@@ -106,7 +106,7 @@ func dateArg() Grammar {
 // decl builds a declaration-like entry.
 func decl(kw string, form Form, kind Kind, allowed Scope, args Grammar, sample, meaning, source string) *Entry {
 	return &Entry{Keyword: kw, Form: form, Kind: kind, Allowed: allowed, Args: args,
-		Sample: sample, Meaning: meaning, Source: source}
+		Sample: sample, Repeatable: kind == Declaration, Meaning: meaning, Source: source}
 }
 
 // sub builds a block substatement entry.
