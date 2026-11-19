@@ -18,4 +18,25 @@ Quartermaster.
 | `mooring-helper` | ns10 host, systemd socket | the API's only way to test config and restart dhcpd |
 | `moor` | laptop/desktop | single static client binary for the API |
 
-All written in Go. Status: design in progress; nothing built yet.
+All written in Go. Status: leg 1 (lexer, concrete syntax tree, printer, comment attachment) is built on branch leg/1-lexer-cst, awaiting review; later legs not started.
+
+## Development
+
+Gate (all must pass, `gofmt -l .` must print nothing):
+
+    gofmt -l .
+    go vet ./...
+    go tool staticcheck ./...
+    go test ./...
+
+Fuzzing:
+
+    go test -fuzz=FuzzLex -fuzztime=30s ./internal/conf/lexer/
+    go test -fuzz=FuzzParse -fuzztime=60s ./internal/conf/parser/
+
+Anonymise a live config into a fixture:
+
+    go run ./tools/anonymise -domain <site-domain> <in> <out>
+
+`TestLiveRoundTrip` and `TestFixtureIsAnonymised` run only where the
+gitignored `template/live/` exists; elsewhere they skip.
