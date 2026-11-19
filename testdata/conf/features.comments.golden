@@ -1,0 +1,20 @@
+1:1 free file # Invented fixture covering the dhcpd.conf grammar. Documentation addresses only.
+5:37 interior option@5 # search list
+30:15 interior class@30 # header comment
+33:3 interior match@32 # between words
+40:2 before subnet@41 # the first subnet
+42:31 inline option@42 # gateway
+44:23 inline failover@44 # pool failover
+46:4 before range@47 # the range
+48:4 trailing pool@43 # last in pool
+51:46 inline subnet@51 # second
+53:4 trailing subnet@51 # after second
+54:2 trailing shared-network@39 # last in shared-network
+58:2 interior subnet@57 # interior of header
+65:3 before host@66 # inner host
+67:41 inline hardware@67 # mac
+92:1 section host@95 ####
+93:1 section host@95 # Section: hosts
+94:1 section host@95 ####
+100:1 free file # before beta
+104:1 free file # end of file

@@ -306,6 +306,14 @@ only into the rendered file. Semantic equivalence is dhcpres §6.2 / R24's
 `semantic_diff`, comments included, and is what proves the import and what
 `GET /draft/diff` shows next to the textual diff.
 
+**Self-check on every render (Dan, 2026-11-19, added during leg 1).** Every
+rendered draft is parsed again by Mooring's own parser and turned back into a
+model, and the semantic diff against the model it was rendered from must be
+empty, before `dhcpd -t` (L4) runs. A mismatch is an internal error: the
+draft is not validated or deployed, and the error names the first differing
+entity (secret-masked). This catches renderer bugs in Mooring instead of
+relying on dhcpd to reject them.
+
 ### 5.5a Expressions, conditionals and events (Dan: option C)
 
 The expression language of dhcp-eval(5) is parsed into a **typed tree**:
@@ -660,7 +668,7 @@ The split is Claude's call; Dan may reorder or merge legs at any review.
 | 2 | `leg/2-catalogue-statements` | catalogue of declarations and parameters (dhcpd.conf(5)), placement per scope, argument grammar; `dhcpd -t` 4.4.3-P1 test container; corpus | every statement × scope fixture agrees with dhcpd where dhcpd rejects; "accepted but no effect" entries cite their source |
 | 3 | `leg/3-catalogue-options` | option catalogue (dhcp-options(5)), wire types, custom option definitions (R11) | as leg 2, for options |
 | 4 | `leg/4-expressions` | typed expression language, conditional and event blocks (§5.5a) | every function/operator has a fixture; type errors refused; corpus agrees with dhcpd |
-| 5 | `leg/5-model-semantics` | typed region model for all regions, semantic analysis (§5.3), core checks (§5.7), renderer, semantic diff | ns10 file: import → render → equal (semantic diff empty, second render byte-identical); inheritance tests citing source |
+| 5 | `leg/5-model-semantics` | typed region model for all regions, semantic analysis (§5.3), core checks (§5.7), renderer, semantic diff | ns10 file: import → render → equal (semantic diff empty, second render byte-identical); render self-check (§5.5) on every render; inheritance tests citing source |
 | 6 | `leg/6-store-api-core` | SQLite store, drafts, batches, L1–L3, effects, diff, import, export; endpoints for global, option definitions, keys, zones, subnets, pools, reservations, comments | API tests for every endpoint; import of the ns10 fixture through the API |
 | 7 | `leg/7-api-advanced-regions` | endpoints for shared networks, groups, classes/subclasses, failover peers, conditionals and events | API tests per region, including nesting and placement refusals |
 | 8 | `leg/8-helper-deploy` | `mooring-helper` container, L4, deployments, restore, drift, reconcile, images and compose files | end to end against a local test container (never ns10) |
