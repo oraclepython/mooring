@@ -17,7 +17,7 @@ In:
 
 - **Option catalogue:** every option dhcpd 4.4.3-P1 knows, per option space,
   with code, value format, meaning and source:
-  - `dhcp` (124 options, `common/tables.c`);
+  - `dhcp` (119 options compiled into ns10's binary, `common/tables.c`; see §4);
   - `agent` (6, `server/stables.c`);
   - `nwip` (11), `fqdn` (8), `vendor-class`, `vendor`, `vsio`;
   - `server` (the leg-2 parameters, also writable as
