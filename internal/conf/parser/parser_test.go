@@ -7,6 +7,7 @@ import (
 
 	"github.com/oraclepython/mooring/internal/conf/cst"
 	"github.com/oraclepython/mooring/internal/conf/lexer"
+	"github.com/oraclepython/mooring/internal/conf/pos"
 )
 
 var roundTripInputs = []string{
@@ -140,7 +141,7 @@ func TestParseErrors(t *testing.T) {
 	}
 	for _, tc := range tests {
 		_, err := Parse(tc.in)
-		var le *lexer.Error
+		var le *pos.Error
 		if !errors.As(err, &le) {
 			t.Errorf("Parse(%q) err = %v", tc.in, err)
 			continue
@@ -158,7 +159,7 @@ func TestParseDepthLimit(t *testing.T) {
 	}
 	bad := strings.Repeat("g {", 65) + strings.Repeat("}", 65)
 	_, err := Parse(bad)
-	var le *lexer.Error
+	var le *pos.Error
 	if !errors.As(err, &le) || le.Msg != "blocks nested too deeply" {
 		t.Fatalf("depth 65 err = %v", err)
 	}
@@ -234,7 +235,7 @@ func TestParseShapeEOFAndGroups(t *testing.T) {
 func TestLexErrorPassesThrough(t *testing.T) {
 	_, perr := Parse("a \"b")
 	_, lerr := lexer.Lex("a \"b")
-	var pe, le *lexer.Error
+	var pe, le *pos.Error
 	if !errors.As(perr, &pe) || !errors.As(lerr, &le) {
 		t.Fatalf("errors: %v / %v", perr, lerr)
 	}

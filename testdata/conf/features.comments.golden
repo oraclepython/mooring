@@ -13,8 +13,8 @@
 58:2 interior subnet@57 # interior of header
 65:3 before host@66 # inner host
 67:41 inline hardware@67 # mac
-92:1 section host@95 ####
-93:1 section host@95 # Section: hosts
-94:1 section host@95 ####
-100:1 free file # before beta
-104:1 free file # end of file
+90:1 section host@93 ####
+91:1 section host@93 # Section: hosts
+92:1 section host@93 ####
+98:1 free file # before beta
+102:1 free file # end of file
