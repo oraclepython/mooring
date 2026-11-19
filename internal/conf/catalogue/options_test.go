@@ -211,3 +211,39 @@ func TestCompiledInOptions(t *testing.T) {
 		}
 	}
 }
+
+// TestOptionNoEffect pins the options dhcpd always overwrites (no effect in any
+// scope, with the overwrite site cited) against those it only fills in when
+// absent (effect).
+func TestOptionNoEffect(t *testing.T) {
+	for _, name := range []string{"dhcp-message-type", "dhcp-lease-time"} {
+		o, ok := catalogue.BuiltinOption("dhcp", name)
+		if !ok {
+			t.Fatalf("%s missing", name)
+		}
+		if o.NoEffect != catalogue.AllDeclScopes || !strings.Contains(o.Source, "server/dhcp.c") {
+			t.Errorf("%s: NoEffect=%v Source=%q", name, o.NoEffect, o.Source)
+		}
+	}
+	for _, name := range []string{"subnet-mask", "routers", "domain-name-servers",
+		"dhcp-renewal-time", "dhcp-rebinding-time", "dhcp-server-identifier",
+		"dhcp-parameter-request-list", "dhcp-client-identifier", "host-name"} {
+		o, ok := catalogue.BuiltinOption("dhcp", name)
+		if !ok {
+			t.Fatalf("%s missing", name)
+		}
+		if o.NoEffect != 0 {
+			t.Errorf("%s: NoEffect=%v, want 0", name, o.NoEffect)
+		}
+	}
+	if o, _ := catalogue.BuiltinOption("dhcp", "dhcp-client-identifier"); !strings.Contains(o.Meaning, "match key") {
+		t.Errorf("dhcp-client-identifier Meaning %q does not record the host match key", o.Meaning)
+	}
+	runCases(t, []checkerCase{
+		{"lease-time", "subnet 192.0.2.0 netmask 255.255.255.0 { option dhcp-lease-time 600; }",
+			[]string{"1:42 L3-no-effect option in subnet: no effect in this scope"}},
+		{"message-type host", "host h { option dhcp-message-type 5; }",
+			[]string{"1:10 L3-no-effect option in host: no effect in this scope"}},
+		{"renewal accepted", "option dhcp-renewal-time 300;", nil},
+	})
+}
