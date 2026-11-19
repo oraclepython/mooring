@@ -1,0 +1,93 @@
+# Leg 3: option catalogue, option values, option definitions — design notes
+
+Status: **draft for Dan's review**, 2026-11-19. Branch
+`leg/3-catalogue-options`. Implements §5.2 of the architecture
+([2026-11-19-mooring-design.md](2026-11-19-mooring-design.md)) for options:
+dhcp-options(5), wire types, and custom option definitions (R11). Builds on
+leg 2 ([leg-02-catalogue-statements.md](leg-02-catalogue-statements.md)).
+The task plan is
+[docs/plans/leg-03-catalogue-options.md](../plans/leg-03-catalogue-options.md).
+
+The markers are the same as in earlier documents: **(Dan)** and
+**(Claude's call)**.
+
+## 1. Scope
+
+In:
+
+- **Option catalogue:** every option dhcpd 4.4.3-P1 knows, per option space,
+  with code, value format, meaning and source:
+  - `dhcp` (124 options, `common/tables.c`);
+  - `agent` (6, `server/stables.c`);
+  - `nwip` (11), `fqdn` (8), `vendor-class`, `vendor`, `vsio`;
+  - `server` (the leg-2 parameters, also writable as
+    `option server.<name> …`).
+
+  DHCPv6 spaces are Unsupported.
+- **Option values:** a compiler from dhcpd format strings (`I`, `t`, `X`,
+  `L`/`l`/`S`/`s`/`B`/`b`, `f`, `D`, `d`, `E`, `A`/`a`, `o`, `6`, `N`, `Z`,
+  `c`, …) to argument grammars. It mirrors `parse_option_data` and
+  `parse_option_token` (`common/parse.c` :4774, :4940).
+- **Option definitions and spaces:**
+  - `option space NAME […];` (`parse_option_space_decl`);
+  - `option [space.]NAME code N = TYPE;` (`parse_option_code_definition`,
+    `common/parse.c:1537`).
+
+    The types are `boolean`, `[signed|unsigned] integer 8|16|32`,
+    `ip-address`, `ip6-address`, `text`, `string`,
+    `domain-list [compressed]`, `encapsulate SPACE`, `zerolen`, records
+    `{ … }` and `array of …`.
+
+    Both are allowed **only at global scope** (`server/confpars.c:718`,
+    :734).
+- **Option statements:** `option NAME VALUE;` and
+  `supersede` / `default` / `prepend` / `append NAME VALUE;`, with placement,
+  value grammar, unknown options, and use before definition (R11). An unknown
+  option is a dhcpd error (`server/confpars.c:765`).
+- **File context:** custom spaces and definitions extend the catalogue for the
+  rest of that file, in order. That turns `Check(f)` into a `Checker` (leg-2
+  notes §8); `Check(f)` stays as a wrapper.
+- The per-statement check that leg 6 needs (leg-2 notes §8), exported from
+  the `Checker`.
+- Corpus extension and dhcpd agreement for all of the above.
+
+Out:
+
+- `option NAME = <expression>;` and other expression forms: the placement is
+  checked here, but the expression itself is parsed in leg 4.
+- What options mean for inheritance and effects: leg 5.
+- `send` and the client-only statements: Unsupported, because Mooring
+  manages the server.
+
+**Accepted when** (architecture §13, as leg 2, for options): every option ×
+scope fixture, every value-format fixture (one good and one bad value per
+format) and every definition fixture agrees with dhcpd wherever dhcpd
+rejects. Every "accepted but no effect" entry cites its source.
+
+## 2. "No effect" for options (Claude's call: proposed method)
+
+dhcpd sends configured options to clients, but `server/dhcp.c` overwrites
+some of them for every reply: `dhcp-message-type`, and `dhcp-lease-time` from
+the lease-time parameters (:1635, :3349). It also computes others when they
+are absent, such as `subnet-mask`, `dhcp-renewal-time` and
+`dhcp-rebinding-time`. A configured value that the server **always**
+overwrites has no effect, so Mooring refuses it, as in leg 2. A value the
+server only fills in when it is absent has effect, so Mooring accepts it.
+Each classification cites the code in `ack_lease` / `dhcpinform` /
+`bootp` that proves it. `dhcp-client-identifier` inside a `host` block is a
+match key, not an option sent to the client; that is recorded in its
+Meaning and handled by the leg-5 model.
+
+## 3. Open for Dan
+
+1. **Redefining a built-in option.** dhcpd lets
+   `option domain-name code 15 = text;` replace a standard option silently
+   (`server/confpars.c:745-756`). **Recommended:** Mooring refuses to
+   redefine a built-in option unless the definition is identical. A changed
+   type changes what every existing statement means. ns10's
+   `option-128` / `option-129` define codes that are not built in, so they
+   are unaffected.
+2. **`option server.<parameter>`.** dhcpd also accepts parameters in option
+   syntax. **Recommended:** accept it, with the same placement and no-effect
+   rules as the plain form, but leg 5 renders the plain form. Alternatively,
+   refuse the option form to keep one spelling.
