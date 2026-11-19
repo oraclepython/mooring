@@ -156,7 +156,7 @@ findings, one per `ddns-txt` line, and nothing else.
 
 - **Image:** `wastrachan/dhcpd@sha256:12f36271…122d4` (`latest` on
   2026-11-19, built 2022-10-17, Alpine `dhcp-server-vanilla-4.4.3_p1-r0`).
-  ns10 runs `wastrachan/dhcpd` with no tag; Dan confirms the digest (§7).
+  ns10 runs the same digest (confirmed by Dan, §7).
 - **Harness:** `internal/conf/dhcpdtest`. It runs one container per batch
   (`--network none`, `--read-only`, fixtures mounted read-only) and loops
   `dhcpd -t -4 -q -cf` over every file, recording each exit code. It
@@ -193,7 +193,6 @@ findings, one per `ddns-txt` line, and nothing else.
 
    Not blocking for leg 2. If they were meant to publish TXT records, that
    needs a real mechanism, which would be a separate topic.
-2. **Image digest:** please confirm ns10 runs the same image, by running
-   `docker image inspect wastrachan/dhcpd --format '{{index .RepoDigests 0}}'`
-   on ns10 yourself (read-only). Not blocking. The version string matches
-   (4.4.3-P1).
+2. ~~Image digest~~ **Settled (Dan, 2026-11-19):** ns10 runs
+   `wastrachan/dhcpd@sha256:12f3627115b13a2071ad07b7360e15cbf61020ff1310974129fccba963f122d4`,
+   the same image as the test harness. Dan checked this on ns10 himself.
