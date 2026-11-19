@@ -16,6 +16,7 @@ var roundTripInputs = []string{
 	"subnet 192.168.10.0 netmask 255.255.255.0{}",
 	"# top\n\nallow bootp; # why\n", "group {\n\tgroup { host h { fixed-address 10.0.0.1; } }\n}\n",
 	"a; # c\n# trailing\n", "x {\n\ty;\n\t# last\n} # after\n",
+	"option t code 240 = { unsigned integer 8, ip-address }; # rec\n",
 }
 
 func TestRoundTrip(t *testing.T) {
@@ -138,6 +139,9 @@ func TestParseErrors(t *testing.T) {
 		{"a; ;", "empty statement", 1, 4},
 		{"{ a; }", "block without a header", 1, 1},
 		{"a } b;", "unexpected } inside a statement", 1, 3},
+		{"option t code 240 = { text", "unterminated option record", 1, 21},
+		{"option t code 240 = { a; }", "unexpected token inside an option record", 1, 24},
+		{"option t code 240 = array of { a, { b } }", "unexpected token inside an option record", 1, 35},
 	}
 	for _, tc := range tests {
 		_, err := Parse(tc.in)
@@ -149,6 +153,27 @@ func TestParseErrors(t *testing.T) {
 		if le.Msg != tc.msg || le.Pos.Line != tc.line || le.Pos.Col != tc.col {
 			t.Errorf("Parse(%q) = %q at %d:%d, want %q at %d:%d", tc.in, le.Msg, le.Pos.Line, le.Pos.Col, tc.msg, tc.line, tc.col)
 		}
+	}
+}
+
+// TestParseOptionRecord checks that a record type in an option definition
+// stays inside the statement, while other braces still open blocks.
+func TestParseOptionRecord(t *testing.T) {
+	for _, in := range []string{
+		"option t code 240 = { unsigned integer 8, ip-address };",
+		"OPTION sp.t CODE 240 = array of { ip-address, text };",
+	} {
+		f := mustParse(t, in)
+		if len(f.Items) != 1 {
+			t.Fatalf("Parse(%q) = %d items", in, len(f.Items))
+		}
+		if _, ok := f.Items[0].(*cst.Statement); !ok {
+			t.Errorf("Parse(%q) item = %T, want statement", in, f.Items[0])
+		}
+	}
+	f := mustParse(t, "option t code 240 x { y; }")
+	if _, ok := f.Items[0].(*cst.Block); !ok {
+		t.Errorf("non-definition header item = %T, want block", f.Items[0])
 	}
 }
 
