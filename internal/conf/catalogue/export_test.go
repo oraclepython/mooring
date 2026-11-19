@@ -29,13 +29,27 @@ func SkeletonFixtures() []Fixture {
 	return out
 }
 
-// FixtureOrigin returns the entry and scope the named corpus fixture was
-// built from.
-func FixtureOrigin(name string) (*Entry, Scope, bool) {
+// Origin is what a corpus fixture was built from: the entry (statement
+// family) or built-in option (option and value families) under test, and the
+// scope the statement is in.
+type Origin struct {
+	Entry  *Entry
+	Option *Option
+	Scope  Scope
+}
+
+// FixtureOrigin returns what the named corpus fixture was built from.
+func FixtureOrigin(name string) (Origin, bool) {
 	for _, it := range corpus() {
 		if it.Name == name {
-			return it.entry, it.scope, true
+			return Origin{it.entry, it.opt, it.scope}, true
 		}
 	}
-	return nil, 0, false
+	return Origin{}, false
 }
+
+// BadValue exposes badValue to tests.
+func BadValue(format string) string { return badValue(format) }
+
+// SupportedOptions exposes supportedOptions to tests.
+func SupportedOptions() []*Option { return supportedOptions() }
