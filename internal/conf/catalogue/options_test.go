@@ -187,6 +187,8 @@ func TestCompiledInOptions(t *testing.T) {
 		"option-6rd", "pcode", "pxe-client-id", "pxe-interface-id", "pxe-system-type",
 		"rdnss-selection", "sip-ua-cs-domains", "tcode", "tftp-server-address",
 		"v4-captive-portal", "v4-portparams", "v6-only-preferred",
+		"pana-agent", "v4-lost", "capwap-ac-v4", "loader-configfile", "loader-pathprefix",
+		"loader-reboottime", "v4-access-domain",
 	}
 	for _, n := range present {
 		o, ok := catalogue.BuiltinOption("dhcp", n)
