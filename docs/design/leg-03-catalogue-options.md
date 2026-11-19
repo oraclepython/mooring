@@ -19,11 +19,15 @@ In:
   with code, value format, meaning and source:
   - `dhcp` (119 options compiled into ns10's binary, `common/tables.c`; see §4);
   - `agent` (6, `server/stables.c`);
-  - `nwip` (11), `fqdn` (8), `vendor-class`, `vendor`, `vsio`;
+  - `nwip` (11), `fqdn` (8), `vendor-class`, `vendor`, `isc` (2);
   - `server` (the leg-2 parameters, also writable as
     `option server.<name> …`).
 
-  DHCPv6 spaces are Unsupported.
+  DHCPv6 spaces are Unsupported: `dhcp6`, `isc6` and `vsio`. Ruling: listing
+  `vsio` as supported was a slip; it is the DHCPv6 vendor-identified space
+  (`common/tables.c:1076`), reached only through `dhcp6.vendor-opts`
+  (`common/tables.c:402`). The dhcp count (119) differs from the raw tally of
+  the source table because an `#if 0` block there is not compiled in.
 - **Option values:** a compiler from dhcpd format strings (`I`, `t`, `X`,
   `L`/`l`/`S`/`s`/`B`/`b`, `f`, `D`, `d`, `E`, `A`/`a`, `o`, `6`, `N`, `Z`,
   `c`, …) to argument grammars. It mirrors `parse_option_data` and
@@ -116,10 +120,19 @@ Meaning and handled by the leg-5 model.
 - A second `option` / `supersede` / `default` of the same option in one scope
   is L2-repeat (`prepend` / `append` combine and are exempt). Plain
   parameter X and `option server.X` share one key.
+- Record formats with an array in the middle (for example
+  `{ array of ip-address, text }`, format "Iat") are accepted by dhcpd
+  (`common/parse.c:1762`) but refused by Mooring as a policy: arrays must come
+  last.
 - The leg-1 parser now keeps `option … code … = [array of] { … };` record
   definitions as one statement.
 
 ## 5. Notes for later legs
+
+- Leg 4 must add an executable-body context: statements inside `if` / `elsif`
+  / `else` / `on` / `switch` bodies are skipped today, but dhcpd rejects, for
+  example, unknown options there. Plan the `Scope` / `CheckStatement`
+  extension once, so the signature does not change twice.
 
 - Leg 5: options sent but harmful or pointless when configured
   (`option-overload`, `dhcp-requested-address`, `agent.*`, `associated-ip`)
