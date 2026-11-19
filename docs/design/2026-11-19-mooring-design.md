@@ -58,8 +58,10 @@ profile on top of a generic core (§5.7).
   `else` and `on commit|release|expiry` blocks inside every scope that allows
   them (Dan: option C, target-agnostic).
 - G4b. Target-agnostic: nothing ns10-specific in the core; site rules are
-  an optional profile (§5.7); the restart helper supports more than one way
-  of running dhcpd (§9.2) (Dan's goal; the split is Claude's call).
+  an optional profile (§5.7); container, path and log-marker names are
+  configuration (Dan's goal; the split is Claude's call).
+- G9. **Every Mooring component runs as a Docker container**; nothing is
+  installed on the host itself (Dan).
 - G5. One-time import of the live file, proven lossless by regeneration
   (dhcpres §6.1 carried over).
 - G6. Changes are staged in a draft and go live only through an explicit
@@ -80,6 +82,9 @@ profile on top of a generic core (§5.7).
   mention them).
 - One API instance managing several DHCP servers. Each server runs its own
   instance.
+- dhcpd not running in Docker (installed as a host service). v1 manages
+  dhcpd in a Docker container only; a host-service target is a later
+  feature (follows from G9, Claude's call).
 - A web UI.
 - Multi-user accounts and roles. One bearer token for now (Dan).
 - Moving to Kea (considered and rejected by Dan, §3).
@@ -93,8 +98,9 @@ profile on top of a generic core (§5.7).
   shown and tested.
 - dhcpd is left stopped or running a broken config after a failed deployment.
 - Mooring overwrites a `dhcpd.conf` someone edited by hand on ns10.
-- The API container can do more on ns10 than write the config folder, test a
-  config and restart dhcpd.
+- The API container can do more on ns10 than write the config folder and
+  ask the helper to test a config or restart dhcpd; the helper container can
+  be made to do anything beyond its three commands.
 - The TSIG secret or an API token appears in git, issues, PRs, logs, API
   responses or error messages (repo CLAUDE.md).
 
@@ -108,7 +114,8 @@ profile on top of a generic core (§5.7).
 | Work in legs (§13): each leg on its own branch, reviewed and approved by Dan before the next starts | Dan |
 | Go for every component | Dan |
 | The API runs in its **own container** next to `isc-dhcpd`, sharing the config folder | Dan |
-| dhcpd is restarted only through a small **host restart helper** (§9) | Dan |
+| dhcpd is restarted only through a small **restart helper** (§9) | Dan |
+| Every Mooring component (API, helper) runs as a Docker container; nothing standalone on the host | Dan |
 | Auth: one bearer token for now | Dan |
 | Storage: SQLite through `modernc.org/sqlite` (pure Go, no cgo); the model stored as a JSON document per revision (§6) | Dan |
 | Build order: parser first (§13) | Dan |
@@ -140,10 +147,17 @@ binary per component, standard library HTTP/JSON, a pure-Go SQLite, fast
 builds.
 
 **Where the API runs.** Inside the `isc-dhcpd` container (custom image; a bad
-dhcpd restart takes the API down) vs **its own container plus a host restart
+dhcpd restart takes the API down) vs **its own container plus a restart
 helper (Dan)**. Docker socket in the API container was rejected: root-equivalent
-on ns10. A systemd path unit watching a trigger file was rejected: no reply
-channel (Claude's call).
+on ns10. The helper itself is a container too (Dan: no standalone host
+components); a host systemd unit was the first proposal and is dropped.
+Within containers (Claude's calls): a separate **helper container holding the
+Docker socket**, reached by the API over a Unix socket, is chosen; a Docker
+socket proxy (e.g. tecnativa/docker-socket-proxy) was rejected because it
+filters by API section, so allowing `exec` allows any command in any
+container; sharing dhcpd's PID namespace and signalling it was rejected as
+dependent on the dhcpd image's entrypoint and blind to the logs needed to
+verify a restart.
 
 **Storage.**
 
@@ -179,7 +193,7 @@ be added later without changing endpoints.
                                          │  /dockerdata/data/isc-dhcp/config  (shared) ◄───┼── isc-dhcpd container (stock)
                                          │            │ "test" / "restart" / "wait-ready"  │
                                          │            ▼  /run/mooring/helper.sock          │
-                                         │  mooring-helper (systemd, host) ─► docker ──────┼──►
+                                         │  mooring-helper container ─► docker.sock ───────┼──►
                                          └─────────────────────────────────────────────────┘
 ```
 
@@ -191,7 +205,7 @@ be added later without changing endpoints.
 | API | HTTP handlers per region; decoding into region types; error format (§8) |
 | Validation | Layers L1–L4 (§7) |
 | Deploy | Draft → test → backup → install → restart → verify → record; rollback (§9) |
-| `mooring-helper` | Host side: `dhcpd -t`, restart, wait for start (§9.2) |
+| `mooring-helper` | Container with the Docker socket: `dhcpd -t`, restart, wait for start; nothing else (§9.2) |
 | `moor` | Laptop client (§10) |
 
 ## 5. The dhcpd.conf language layer
@@ -512,10 +526,20 @@ file work and the helper):
 
 ### 9.2 `mooring-helper` (Dan's choice; protocol is Claude's call)
 
-A small Go binary on the ns10 host, started by **systemd socket activation**:
-`mooring-helper.socket` listens on `/run/mooring/helper.sock`, mode 660,
-group shared with the API container's user; `/run/mooring` is bind-mounted
-into the API container. No TCP port; no Docker socket in the container.
+A small Go binary in its **own container** (Dan: every component is a
+container). It is the **only** Mooring container with the Docker socket
+(`/var/run/docker.sock` mounted). It listens on a Unix socket
+`/run/mooring/helper.sock` in a named volume shared with the API container,
+mode 660, group shared with the API container's user. It has no TCP port
+and no network (`network_mode: none`), a read-only root filesystem, no
+mounts besides the Docker socket and that volume, and drops all Linux
+capabilities. The API container has no Docker socket and no host access.
+
+**Trade-off (stated plainly):** the Docker socket is root-equivalent on the
+host, so a compromise of the helper container is a compromise of the host.
+The exposure is limited to what can reach its Unix socket (only the API
+container) and to its fixed command set below; the helper never interprets
+anything beyond these three requests.
 
 It accepts one request per connection, as one JSON line, and answers with one
 JSON line `{ok, rc, output}` (output secret-masked):
@@ -526,16 +550,12 @@ JSON line `{ok, rc, output}` (output secret-masked):
 | `{"op":"restart"}` | reads ns10's UTC time, `docker restart <container>`, returns the time (R13) |
 | `{"op":"wait-ready","since":"<time>","timeout_s":N}` | polls `docker logs --since <time>` every second for `Server starting service.` up to N s (R14) |
 
-The helper has a **backend** set in its config (Claude's call, follows from
-target-agnostic): `docker` (ns10: `docker exec` / `docker restart` / `docker
-logs` on a named container) or `systemd` (dhcpd installed on the host:
-`dhcpd -t` directly, `systemctl restart <unit>`, `journalctl -u <unit>
---since`). The protocol is the same for both; the start marker and
-timeouts are configurable.
-
-Container or unit name, config paths and limits come from the helper's own
-config file on the host, never from requests. A file lock serialises requests; every
-request is logged to journald (op, result, duration). Timeouts as R15.
+It talks to the Docker Engine API over the socket (no `docker` CLI in the
+image). Target container name, its config directory, the start marker
+(`Server starting service.`) and timeouts come from the helper's own
+configuration (environment or a mounted read-only file), never from
+requests. One request at a time; every request is logged as one JSON line to
+stdout (op, result, duration). Timeouts as R15.
 
 ### 9.3 Container setup
 
@@ -547,10 +567,14 @@ any change to ns10 and without a file-install op in the helper (Claude's
 call). It never writes `dhcpd.leases` (read only, for warnings). The config
 folder and the data volume are mounted read-write and `/run/mooring` is
 mounted. If the owner ever changes, the container's UID follows it; widening
-the helper is the fallback, not the default. Compose file,
-systemd units and a setup README live in the repo (`deploy/`), next to the
-existing compose in `/dockerdata/data/isc-dhcp/` on ns10 (builder decides
-whether to extend that compose file or add a second one).
+the helper is the fallback, not the default.
+
+Both containers are defined in a compose file in the repo (`deploy/`), with
+a setup README, next to the existing compose in `/dockerdata/data/isc-dhcp/`
+on ns10 (builder decides whether to extend that compose file or add a second
+one). Images are built from the repo (multi-stage, static binaries on a
+minimal base such as distroless or scratch). Nothing is installed on the
+host outside Docker (Dan).
 
 ### 9.4 Drift and reconcile
 
@@ -639,7 +663,7 @@ The split is Claude's call; Dan may reorder or merge legs at any review.
 | 5 | `leg/5-model-semantics` | typed region model for all regions, semantic analysis (§5.3), core checks (§5.7), renderer, semantic diff | ns10 file: import → render → equal (semantic diff empty, second render byte-identical); inheritance tests citing source |
 | 6 | `leg/6-store-api-core` | SQLite store, drafts, batches, L1–L3, effects, diff, import, export; endpoints for global, option definitions, keys, zones, subnets, pools, reservations, comments | API tests for every endpoint; import of the ns10 fixture through the API |
 | 7 | `leg/7-api-advanced-regions` | endpoints for shared networks, groups, classes/subclasses, failover peers, conditionals and events | API tests per region, including nesting and placement refusals |
-| 8 | `leg/8-helper-deploy` | `mooring-helper` (docker and systemd backends), L4, deployments, restore, drift, reconcile, container and systemd setup files | end to end against a local test container (never ns10) |
+| 8 | `leg/8-helper-deploy` | `mooring-helper` container, L4, deployments, restore, drift, reconcile, images and compose files | end to end against a local test container (never ns10) |
 | 9 | `leg/9-profile-ns10` | profile mechanism and the `ns10` profile (§5.7) | dhcpres C2/pair/twin behaviour reproduced on the ns10 fixture |
 | 10 | `leg/10-client` | `moor` | commands against a local API instance |
 | 11 | `leg/11-cutover-ns10` | install on ns10, import, first deployment (§11) | **only with Dan's explicit go at each ns10-touching step** |
