@@ -1,0 +1,180 @@
+package catalogue_test
+
+import (
+	"bufio"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/oraclepython/mooring/internal/conf/catalogue"
+)
+
+type optRow struct {
+	space, name string
+	code        int
+	format      string
+}
+
+func readDhcpOptions(t *testing.T) []optRow {
+	t.Helper()
+	f, err := os.Open("../../../testdata/isc/dhcp-options.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var rows []optRow
+	sc := bufio.NewScanner(f)
+	sc.Buffer(nil, 1<<20)
+	for sc.Scan() {
+		line := sc.Text()
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fs := strings.Fields(line)
+		if len(fs) < 3 || len(fs) > 4 {
+			t.Fatalf("bad row %q", line)
+		}
+		code, err := strconv.Atoi(fs[2])
+		if err != nil {
+			t.Fatalf("bad code in %q", line)
+		}
+		r := optRow{fs[0], fs[1], code, ""}
+		if len(fs) == 4 {
+			r.format = fs[3]
+		}
+		rows = append(rows, r)
+	}
+	if err := sc.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return rows
+}
+
+func TestBuiltinMatchesISC(t *testing.T) {
+	want := map[optRow]bool{}
+	for _, r := range readDhcpOptions(t) {
+		want[r] = true
+	}
+	got := map[optRow]bool{}
+	for _, sp := range catalogue.BuiltinSpaces() {
+		for _, o := range catalogue.BuiltinOptions(sp.Name) {
+			r := optRow{o.Space, o.Name, o.Code, o.Format}
+			if got[r] {
+				t.Errorf("duplicate %v", r)
+			}
+			got[r] = true
+			if o.Source == "" {
+				t.Errorf("%s.%s: no Source", o.Space, o.Name)
+			}
+		}
+	}
+	for r := range want {
+		if !got[r] {
+			t.Errorf("missing built-in %v", r)
+		}
+	}
+	for r := range got {
+		if !want[r] {
+			t.Errorf("unexpected built-in %v", r)
+		}
+	}
+}
+
+func TestBuiltinLookups(t *testing.T) {
+	for _, r := range readDhcpOptions(t) {
+		o, ok := catalogue.BuiltinOption(r.space, r.name)
+		if !ok || o.Code != r.code {
+			t.Errorf("BuiltinOption(%s,%s) = %v, %v", r.space, r.name, o, ok)
+		}
+		o, ok = catalogue.BuiltinOptionByCode(r.space, r.code)
+		if !ok || o.Name != r.name {
+			t.Errorf("BuiltinOptionByCode(%s,%d) = %v, %v", r.space, r.code, o, ok)
+		}
+	}
+	if _, ok := catalogue.BuiltinOption("dhcp", "no-such-option"); ok {
+		t.Error("unknown option found")
+	}
+	if _, ok := catalogue.BuiltinOptionByCode("nosuchspace", 1); ok {
+		t.Error("unknown space found")
+	}
+}
+
+func TestKnownOptions(t *testing.T) {
+	o, ok := catalogue.BuiltinOption("dhcp", "routers")
+	if !ok || o.Code != 3 || o.Format != "IA" {
+		t.Errorf("dhcp.routers = %+v, %v", o, ok)
+	}
+	if o, ok := catalogue.BuiltinOption("dhcp", "domain-search"); !ok || o.Code != 119 {
+		t.Errorf("dhcp.domain-search = %+v, %v", o, ok)
+	}
+	if o, ok := catalogue.BuiltinOption("agent", "circuit-id"); !ok || o.Code != 1 {
+		t.Errorf("agent.circuit-id = %+v, %v", o, ok)
+	}
+	if _, ok := catalogue.BuiltinOption("server", "default-lease-time"); !ok {
+		t.Error("server.default-lease-time missing")
+	}
+}
+
+func TestServerSpaceFollowsParameters(t *testing.T) {
+	params := map[string]string{}
+	for _, e := range catalogue.Entries() {
+		if e.Kind == catalogue.Parameter {
+			params[e.Keyword] = strings.SplitN(e.Source, ";", 2)[0]
+		}
+	}
+	opts := catalogue.BuiltinOptions("server")
+	if len(opts) != len(params) {
+		t.Errorf("server options %d, parameter entries %d", len(opts), len(params))
+	}
+	for _, o := range opts {
+		src, ok := params[o.Name]
+		if !ok {
+			t.Errorf("server.%s has no parameter entry", o.Name)
+			continue
+		}
+		if o.Source != src {
+			t.Errorf("server.%s Source %q, parameter %q", o.Name, o.Source, src)
+		}
+	}
+}
+
+func TestSpaces(t *testing.T) {
+	widths := map[string][2]int{
+		"dhcp": {1, 1}, "agent": {1, 1}, "server": {4, 1}, "nwip": {1, 1},
+		"fqdn": {1, 1}, "vendor-class": {4, 1}, "vendor": {4, 1}, "isc": {2, 2},
+		"vsio": {4, 0}, "dhcp6": {2, 2}, "isc6": {4, 0},
+	}
+	seen := map[string]bool{}
+	for _, sp := range catalogue.BuiltinSpaces() {
+		seen[sp.Name] = true
+		w, ok := widths[sp.Name]
+		if !ok {
+			t.Errorf("unexpected space %q", sp.Name)
+			continue
+		}
+		if sp.CodeWidth != w[0] || sp.LengthWidth != w[1] {
+			t.Errorf("%s widths %d/%d, want %d/%d", sp.Name, sp.CodeWidth, sp.LengthWidth, w[0], w[1])
+		}
+		if sp.Source == "" {
+			t.Errorf("%s: no Source", sp.Name)
+		}
+	}
+	for n := range widths {
+		if !seen[n] {
+			t.Errorf("missing space %q", n)
+		}
+	}
+}
+
+func TestDhcp6Unsupported(t *testing.T) {
+	for _, sp := range catalogue.BuiltinSpaces() {
+		unsup := sp.Name == "dhcp6" || sp.Name == "isc6"
+		if (sp.Unsupported != "") != unsup {
+			t.Errorf("%s: Unsupported = %q", sp.Name, sp.Unsupported)
+		}
+		if unsup && len(catalogue.BuiltinOptions(sp.Name)) != 0 {
+			t.Errorf("%s: unsupported space has options", sp.Name)
+		}
+	}
+}
