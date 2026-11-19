@@ -142,3 +142,12 @@ Meaning and handled by the leg-5 model.
 - Corpus: 32-bit overflow for `L`/`l` formats is refused under leg 2's
   "stricter on junk" ruling and is not corpus-exercised; one sample per
   format.
+
+## 6. Confirmed by Dan (2026-11-19)
+
+- A configured `dhcp-lease-time` / `dhcp-message-type` is "no effect"
+  although it still appears in BOOTP and leasequery replies: no DHCP client
+  ever receives it.
+- `option-overload`, `dhcp-requested-address`, `agent.*` and `associated-ip`
+  are accepted in leg 3. A refusal rule for options that are sent but
+  harmful or pointless is a candidate for leg 5.
