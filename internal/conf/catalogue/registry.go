@@ -35,7 +35,10 @@ func NewRegistry() *Registry {
 }
 
 // Space returns the option space called name, built-in or defined here.
+// Space names match case-insensitively, as dhcpd's universe hash does
+// (do_case_hash, common/tables.c:35-36; parse.c:1717 looks up encapsulate).
 func (r *Registry) Space(name string) (*OptionSpace, bool) {
+	name = strings.ToLower(name)
 	if s, ok := r.spaces[name]; ok {
 		return s, true
 	}
@@ -48,8 +51,10 @@ func (r *Registry) Space(name string) (*OptionSpace, bool) {
 }
 
 // Option returns the option called name in space: a definition made in this
-// registry, else the built-in.
+// registry, else the built-in. Space and option names match
+// case-insensitively (do_case_hash, common/tables.c:35-38).
 func (r *Registry) Option(space, name string) (*Option, bool) {
+	space, name = strings.ToLower(space), strings.ToLower(name)
 	if o, ok := r.opts[space+"\x00"+name]; ok {
 		return o, true
 	}
@@ -71,7 +76,7 @@ func (r *Registry) DefineSpace(s *OptionSpace) error {
 		return errRegSpaceWidth
 	}
 	c := *s
-	r.spaces[s.Name] = &c
+	r.spaces[strings.ToLower(s.Name)] = &c
 	return nil
 }
 
@@ -90,6 +95,9 @@ func (r *Registry) Define(o *Option) error {
 	if o == nil || o.Name == "" {
 		return errRegName
 	}
+	lo := *o // names are stored lower-cased, as Option looks them up
+	lo.Space, lo.Name = strings.ToLower(o.Space), strings.ToLower(o.Name)
+	o = &lo
 	s, ok := r.Space(o.Space)
 	if !ok || s.Unsupported != "" {
 		return errRegSpace

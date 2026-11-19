@@ -67,7 +67,7 @@ func (c *Checker) CheckStatement(words []lexer.Token, block bool, scope Scope) [
 	saved := c.reg
 	c.reg = saved.clone()
 	c.out = nil
-	c.item(words, block, words[0].Pos, scope, map[*Entry]bool{})
+	c.item(words, block, words[0].Pos, scope, map[any]bool{})
 	out := c.out
 	c.reg, c.out = saved, nil
 	return out
@@ -78,7 +78,7 @@ func (r *Registry) clone() *Registry {
 	return &Registry{spaces: maps.Clone(r.spaces), opts: maps.Clone(r.opts), codes: maps.Clone(r.codes)}
 }
 
-// optKey is the prescan key of an option name.
+// optKey is the prescan and repeat key of an option name.
 func optKey(space, name string) string { return space + "\x00" + name }
 
 // splitOptionName splits "[space.]name" as parse_option_name does
@@ -95,7 +95,10 @@ func splitOptionName(s string) (space, name string, ok bool) {
 }
 
 // prescan records the position of the first global option definition of each
-// name, so a use before it can be told apart from an unknown option.
+// name, so a use before it can be told apart from an unknown option. Two edges
+// are accepted: a use whose space is declared only later is reported as
+// L3-unknown-option (the space lookup fails first), and a later definition
+// that the Registry refuses still makes an earlier use L3-undefined.
 func prescan(items []cst.Item) map[string]pos.Pos {
 	m := map[string]pos.Pos{}
 	for _, it := range items {
@@ -127,7 +130,7 @@ func (c *Checker) placement(p pos.Pos, kw string, sc, allowed Scope) {
 
 // walk checks the items of one scope instance.
 func (c *Checker) walk(items []cst.Item, scope Scope) {
-	seen := map[*Entry]bool{}
+	seen := map[any]bool{}
 	for _, it := range items {
 		switch n := it.(type) {
 		case *cst.Statement:
@@ -146,7 +149,7 @@ func (c *Checker) walk(items []cst.Item, scope Scope) {
 
 // item checks one statement or block header and returns its entry, or nil
 // when it was not found.
-func (c *Checker) item(w []lexer.Token, block bool, p pos.Pos, scope Scope, seen map[*Entry]bool) *Entry {
+func (c *Checker) item(w []lexer.Token, block bool, p pos.Pos, scope Scope, seen map[any]bool) *Entry {
 	texts := make([]string, len(w))
 	for i, t := range w {
 		texts[i] = t.Text
@@ -161,7 +164,7 @@ func (c *Checker) item(w []lexer.Token, block bool, p pos.Pos, scope Scope, seen
 		return nil
 	}
 	if e.Kind == OptionStatement {
-		c.option(e, w[n:], p, scope)
+		c.option(e, w[n:], p, scope, seen)
 		return e
 	}
 	switch {
@@ -180,17 +183,14 @@ func (c *Checker) item(w []lexer.Token, block bool, p pos.Pos, scope Scope, seen
 				return e
 			}
 		}
-		if seen[e] && !e.Repeatable {
-			c.add(CheckRepeat, p, e.Keyword, scope, "may appear only once per scope")
-		}
-		seen[e] = true
+		c.repeat(repeatKey(e), e.Repeatable, p, e.Keyword, scope, seen)
 	}
 	return e
 }
 
 // option checks an option, supersede, default, prepend or append statement;
 // rest are the words after the keyword.
-func (c *Checker) option(e *Entry, rest []lexer.Token, p pos.Pos, scope Scope) {
+func (c *Checker) option(e *Entry, rest []lexer.Token, p pos.Pos, scope Scope, seen map[any]bool) {
 	kwd := e.Keyword
 	// "default;" and "default:" are the switch default, valid only in a switch
 	// body (common/parse.c:2233-2237, :2295).
@@ -269,8 +269,17 @@ func (c *Checker) option(e *Entry, rest []lexer.Token, p pos.Pos, scope Scope) {
 		}
 		return
 	}
+	// option, supersede and default set one saved value per scope; prepend
+	// and append combine with it (execute.c:310-342, set_option at
+	// options.c:2373-2400), so only the first three count for repeats.
+	sets := kwd == "option" || kwd == "supersede" || kwd == "default"
+	repeatable := param != nil && param.Repeatable
 	if value[0].Kind == lexer.Equals {
-		return // "NAME = expression": the expression layer (leg 4)
+		// "NAME = expression": the expression layer (leg 4) parses the value.
+		if sets {
+			c.repeat(optKey(space, name), repeatable, p, kwd, scope, seen)
+		}
+		return
 	}
 	var g Grammar
 	if param != nil {
@@ -285,8 +294,34 @@ func (c *Checker) option(e *Entry, rest []lexer.Token, p pos.Pos, scope Scope) {
 	if g != nil {
 		if err := g(value); err != nil {
 			c.add(CheckValue, p, kwd, scope, err.Error())
+			return
 		}
 	}
+	if sets {
+		c.repeat(optKey(space, name), repeatable, p, kwd, scope, seen)
+	}
+}
+
+// repeatKey is the per-scope repeat key of a non-option entry. A parameter
+// is a supersede of its server option (server/confpars.c:778), so it shares
+// the key of "option server.NAME".
+func repeatKey(e *Entry) any {
+	if e.Kind == Parameter {
+		return optKey("server", e.Keyword)
+	}
+	return e
+}
+
+// repeat records key in the scope instance's seen set and reports L2-repeat
+// when it was already there and is not repeatable. For options the key is
+// "space\x00name": a second option, supersede or default replaces or is
+// dropped in favour of the saved value (options.c:2373-2379, save_option at
+// options.c:2838-2842), so the earlier or later statement has no effect.
+func (c *Checker) repeat(key any, repeatable bool, p pos.Pos, kwd string, scope Scope, seen map[any]bool) {
+	if seen[key] && !repeatable {
+		c.add(CheckRepeat, p, kwd, scope, "may appear only once per scope")
+	}
+	seen[key] = true
 }
 
 // knownSpace reports whether the Registry knows the option space name.

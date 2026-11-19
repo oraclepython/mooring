@@ -191,3 +191,36 @@ func TestCheckStatementUsesFileRegistry(t *testing.T) {
 		t.Errorf("second file: got %v", fs)
 	}
 }
+
+func TestOptionRepeat(t *testing.T) {
+	const rep = " in global: may appear only once per scope"
+	const sub = "subnet 192.0.2.0 netmask 255.255.255.0 { option routers 192.0.2.1; }"
+	runCases(t, []checkerCase{
+		{"routers twice", "option routers 192.0.2.1; option routers 192.0.2.2;", []string{"1:27 L2-repeat option" + rep}},
+		{"case folded", "option routers 192.0.2.1; option ROUTERS 192.0.2.2;", []string{"1:27 L2-repeat option" + rep}},
+		{"option then supersede", "option routers 192.0.2.1; supersede routers 192.0.2.2;", []string{"1:27 L2-repeat supersede" + rep}},
+		{"default then option", "default routers 192.0.2.1; option routers 192.0.2.2;", []string{"1:28 L2-repeat option" + rep}},
+		{"option then default", "option routers 192.0.2.1; default routers 192.0.2.2;", []string{"1:27 L2-repeat default" + rep}},
+		{"expression counts", `option routers 192.0.2.1; option routers = concat("a");`, []string{"1:27 L2-repeat option" + rep}},
+		{"prepend and option", "prepend domain-name-servers 192.0.2.1; option domain-name-servers 192.0.2.2; append domain-name-servers 192.0.2.3;", nil},
+		{"parameter then server option", "default-lease-time 60; option server.default-lease-time 70;", []string{"1:24 L2-repeat option" + rep}},
+		{"server option then parameter", "option server.default-lease-time 70; default-lease-time 60;", []string{"1:38 L2-repeat default-lease-time" + rep}},
+		{"sibling subnets", sub + " " + sub, nil},
+		{"outer and inner", "option routers 192.0.2.1; " + sub, nil},
+	})
+}
+
+func TestSpaceNamesCaseFolded(t *testing.T) {
+	runCases(t, []checkerCase{
+		{"encapsulate", "option space Foo; option bar code 200 = encapsulate Foo;", nil},
+		{"encapsulate other case", "option space Foo; option bar code 200 = encapsulate FOO;", nil},
+		{"use", "option space foo; option FOO.x code 1 = text; option foo.X \"a\";", nil},
+	})
+	r := catalogue.NewRegistry()
+	if _, ok := r.Space("AGENT"); !ok {
+		t.Error("Space is case-sensitive for built-ins")
+	}
+	if _, ok := r.Option("DHCP", "Routers"); !ok {
+		t.Error("Option is case-sensitive for built-ins")
+	}
+}
