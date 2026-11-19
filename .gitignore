@@ -1,0 +1,17 @@
+# Build output
+/bin/
+/dist/
+*.test
+*.out
+
+# Local state: databases, live config copies, tokens. They hold the TSIG
+# secret and real host data. Never commit.
+/template/
+*.sqlite
+*.sqlite-*
+*.token
+
+# Local agent state (Claude Code, Cursor)
+.claude/
+.agents/
+skills-lock.json
