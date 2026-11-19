@@ -3779,17 +3779,6 @@ option:vendor.isc@shared-network accept
 option:vendor.isc@subclass accept
 option:vendor.isc@subnet accept
 option:vendor.isc@zone reject
-option:vsio.isc@class accept
-option:vsio.isc@failover-peer reject
-option:vsio.isc@global accept
-option:vsio.isc@group accept
-option:vsio.isc@host accept
-option:vsio.isc@key reject
-option:vsio.isc@pool accept
-option:vsio.isc@shared-network accept
-option:vsio.isc@subclass accept
-option:vsio.isc@subnet accept
-option:vsio.isc@zone reject
 parse-vendor-option@class accept
 parse-vendor-option@global accept
 parse-vendor-option@group accept
@@ -4220,8 +4209,6 @@ value:Efqdn.:bad@global reject
 value:Efqdn.:good@global accept
 value:Eisc.:bad@global reject
 value:Eisc.:good@global accept
-value:Eisc6.:bad@global reject
-value:Eisc6.:good@global accept
 value:Enwip.:bad@global reject
 value:Enwip.:good@global accept
 value:Evendor-class.:bad@global reject

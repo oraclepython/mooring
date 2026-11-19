@@ -2,6 +2,7 @@ package catalogue_test
 
 import (
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/oraclepython/mooring/internal/conf/catalogue"
@@ -36,18 +37,18 @@ func TestOptionStatements(t *testing.T) {
 	runCases(t, []checkerCase{
 		{"known", "option routers 192.0.2.1;", nil},
 		{"unknown", "option frobnitz 1;", []string{"1:1 L3-unknown-option option in global: not a known option"}},
-		{"bad value", "option routers 192.0.2.300;", []string{"1:1 L3-value option in global: expected a comma-separated list"}},
+		{"bad value", "option routers 192.0.2.300;", []string{"1:1 L3-value option routers in global: expected a comma-separated list"}},
 		{"in subnet", "subnet 192.0.2.0 netmask 255.255.255.0 { option routers 192.0.2.1; }", nil},
 		{"in key", "key k { algorithm hmac-sha256; secret AAAA; option routers 192.0.2.1; }", []string{"1:45 L2-placement option in key: allowed in: " + allDecl}},
 		{"expression", `option routers = concat("a");`, nil},
-		{"bare", "option routers;", []string{"1:1 L3-value option in global: expected a value"}},
+		{"bare", "option routers;", []string{"1:1 L3-value option routers in global: expected a value"}},
 		{"no name", "option;", []string{"1:1 L3-unknown-option option in global: expecting an option name"}},
 		{"space prefix", "option agent.circuit-id \"x\";", nil},
 		{"unknown space", "option nosuch.foo 1;", []string{"1:1 L3-unknown-option option in global: not a known option space"}},
 		{"v6 space", "option dhcp6.name-servers 2001:db8::1;", []string{"1:1 L3-unsupported option in global: DHCPv6 option space; Mooring manages DHCPv4 only"}},
 		{"server ok", "option server.default-lease-time 60;", nil},
-		{"server no-effect", "subnet 192.0.2.0 netmask 255.255.255.0 { option server.log-facility local7; }", []string{"1:42 L3-no-effect option in subnet: no effect in this scope"}},
-		{"server value", "option server.default-lease-time x;", []string{"1:1 L3-value option in global: arguments do not match the expected form"}},
+		{"server no-effect", "subnet 192.0.2.0 netmask 255.255.255.0 { option server.log-facility local7; }", []string{"1:42 L3-no-effect option server.log-facility in subnet: no effect in this scope"}},
+		{"server value", "option server.default-lease-time x;", []string{"1:1 L3-value option server.default-lease-time in global: arguments do not match the expected form"}},
 		{"supersede", "supersede routers 192.0.2.1;", nil},
 		{"prepend", "subnet 192.0.2.0 netmask 255.255.255.0 { prepend domain-name-servers 192.0.2.1; }", nil},
 		{"append unknown", "append frobnitz 1;", []string{"1:1 L3-unknown-option append in global: not a known option"}},
@@ -58,7 +59,7 @@ func TestOptionStatements(t *testing.T) {
 func TestOptionDefinitions(t *testing.T) {
 	runCases(t, []checkerCase{
 		{"space and use", "option space foo; option foo.bar code 1 = text; option foo.bar \"x\";", nil},
-		{"user option value", "option foo code 200 = unsigned integer 8; option foo 300;", []string{"1:43 L3-value option in global: arguments do not match the expected form"}},
+		{"user option value", "option foo code 200 = unsigned integer 8; option foo 300;", []string{"1:43 L3-value option foo in global: arguments do not match the expected form"}},
 		{"bad space", "option space foo code width 3;", []string{"1:1 L3-definition option in global: invalid code width; expecting 1, 2 or 4"}},
 		{"duplicate space", "option space agent;", []string{"1:1 L3-definition option in global: option space is already defined"}},
 		{"bad definition", "option foo code 200 = banana;", []string{"1:1 L3-definition option in global: unknown option data type"}},
@@ -95,7 +96,7 @@ func TestDefaultDisambiguation(t *testing.T) {
 		{"option default", "default routers 192.0.2.1;", nil},
 		{"option default in host", "host h { default domain-name \"example.net\"; }", nil},
 		{"unknown", "default frobnitz 1;", []string{"1:1 L3-unknown-option default in global: not a known option"}},
-		{"bad value", "default routers 192.0.2.300;", []string{"1:1 L3-value default in global: expected a comma-separated list"}},
+		{"bad value", "default routers 192.0.2.300;", []string{"1:1 L3-value default routers in global: expected a comma-separated list"}},
 	})
 }
 
@@ -192,19 +193,50 @@ func TestCheckStatementUsesFileRegistry(t *testing.T) {
 	}
 }
 
+func TestCheckStatementConcurrent(t *testing.T) {
+	c := catalogue.NewChecker()
+	f, err := parser.Parse("option foo code 200 = text;")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Check(f)
+	words := [][]lexer.Token{
+		firstWords(t, "option foo \"x\";"),
+		firstWords(t, "option bar code 201 = text;"),
+		firstWords(t, "option routers 192.0.2.300;"),
+	}
+	var wg sync.WaitGroup
+	for g := range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range 200 {
+				c.CheckStatement(words[(i+g)%len(words)], false, catalogue.Global)
+			}
+		}()
+	}
+	wg.Wait()
+	if _, ok := c.Registry().Option("dhcp", "bar"); ok {
+		t.Error("CheckStatement changed the Registry")
+	}
+}
+
 func TestOptionRepeat(t *testing.T) {
 	const rep = " in global: may appear only once per scope"
 	const sub = "subnet 192.0.2.0 netmask 255.255.255.0 { option routers 192.0.2.1; }"
 	runCases(t, []checkerCase{
-		{"routers twice", "option routers 192.0.2.1; option routers 192.0.2.2;", []string{"1:27 L2-repeat option" + rep}},
-		{"case folded", "option routers 192.0.2.1; option ROUTERS 192.0.2.2;", []string{"1:27 L2-repeat option" + rep}},
-		{"option then supersede", "option routers 192.0.2.1; supersede routers 192.0.2.2;", []string{"1:27 L2-repeat supersede" + rep}},
-		{"default then option", "default routers 192.0.2.1; option routers 192.0.2.2;", []string{"1:28 L2-repeat option" + rep}},
-		{"option then default", "option routers 192.0.2.1; default routers 192.0.2.2;", []string{"1:27 L2-repeat default" + rep}},
-		{"expression counts", `option routers 192.0.2.1; option routers = concat("a");`, []string{"1:27 L2-repeat option" + rep}},
+		{"routers twice", "option routers 192.0.2.1; option routers 192.0.2.2;", []string{"1:27 L2-repeat option routers" + rep}},
+		{"case folded", "option routers 192.0.2.1; option ROUTERS 192.0.2.2;", []string{"1:27 L2-repeat option routers" + rep}},
+		{"option then supersede", "option routers 192.0.2.1; supersede routers 192.0.2.2;", []string{"1:27 L2-repeat supersede routers" + rep}},
+		{"default then option", "default routers 192.0.2.1; option routers 192.0.2.2;", []string{"1:28 L2-repeat option routers" + rep}},
+		{"option then default", "option routers 192.0.2.1; default routers 192.0.2.2;", []string{"1:27 L2-repeat default routers" + rep}},
+		{"expression counts", `option routers 192.0.2.1; option routers = concat("a");`, []string{"1:27 L2-repeat option routers" + rep}},
 		{"prepend and option", "prepend domain-name-servers 192.0.2.1; option domain-name-servers 192.0.2.2; append domain-name-servers 192.0.2.3;", nil},
-		{"parameter then server option", "default-lease-time 60; option server.default-lease-time 70;", []string{"1:24 L2-repeat option" + rep}},
+		{"parameter then server option", "default-lease-time 60; option server.default-lease-time 70;", []string{"1:24 L2-repeat option server.default-lease-time" + rep}},
 		{"server option then parameter", "option server.default-lease-time 70; default-lease-time 60;", []string{"1:38 L2-repeat default-lease-time" + rep}},
+		{"permit then server option", "deny bootp; option server.allow-bootp true;", []string{"1:13 L2-repeat option server.allow-bootp" + rep}},
+		{"server option then permit", "option server.allow-bootp true; allow bootp;", nil},
+		{"permits repeat", "allow bootp; deny bootp;", nil},
 		{"sibling subnets", sub + " " + sub, nil},
 		{"outer and inner", "option routers 192.0.2.1; " + sub, nil},
 	})

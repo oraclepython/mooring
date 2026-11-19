@@ -175,7 +175,10 @@ func excused(fx catalogue.Fixture, o catalogue.Origin) bool {
 			allowed[catalogue.CheckNoEffect] = true
 		}
 	case o.Option != nil:
-		kw = "option"
+		kw = "option " + o.Option.Name
+		if o.Option.Space != "dhcp" {
+			kw = "option " + o.Option.Space + "." + o.Option.Name
+		}
 		noEffect := o.Option.NoEffect
 		if o.Option.Space == "server" {
 			if pe, n, ok := catalogue.Lookup([]string{o.Option.Name}, false); ok && n == 1 && pe.Kind == catalogue.Parameter {

@@ -169,11 +169,11 @@ func TestSpaces(t *testing.T) {
 
 func TestDhcp6Unsupported(t *testing.T) {
 	for _, sp := range catalogue.BuiltinSpaces() {
-		unsup := sp.Name == "dhcp6" || sp.Name == "isc6"
+		unsup := sp.Name == "dhcp6" || sp.Name == "isc6" || sp.Name == "vsio"
 		if (sp.Unsupported != "") != unsup {
 			t.Errorf("%s: Unsupported = %q", sp.Name, sp.Unsupported)
 		}
-		if unsup && len(catalogue.BuiltinOptions(sp.Name)) != 0 {
+		if unsup && sp.Name != "vsio" && len(catalogue.BuiltinOptions(sp.Name)) != 0 {
 			t.Errorf("%s: unsupported space has options", sp.Name)
 		}
 	}
@@ -241,9 +241,9 @@ func TestOptionNoEffect(t *testing.T) {
 	}
 	runCases(t, []checkerCase{
 		{"lease-time", "subnet 192.0.2.0 netmask 255.255.255.0 { option dhcp-lease-time 600; }",
-			[]string{"1:42 L3-no-effect option in subnet: no effect in this scope"}},
+			[]string{"1:42 L3-no-effect option dhcp-lease-time in subnet: no effect in this scope"}},
 		{"message-type host", "host h { option dhcp-message-type 5; }",
-			[]string{"1:10 L3-no-effect option in host: no effect in this scope"}},
+			[]string{"1:10 L3-no-effect option dhcp-message-type in host: no effect in this scope"}},
 		{"renewal accepted", "option dhcp-renewal-time 300;", nil},
 	})
 }

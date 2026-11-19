@@ -44,7 +44,7 @@ var builtinSpaces = []*OptionSpace{
 	{Name: "vendor-class", CodeWidth: 4, LengthWidth: 1, Source: "common/tables.c:1231"},
 	{Name: "vendor", CodeWidth: 4, LengthWidth: 1, Source: "common/tables.c:1278"},
 	{Name: "isc", CodeWidth: 2, LengthWidth: 2, Source: "common/tables.c:1325"},
-	{Name: "vsio", CodeWidth: 4, LengthWidth: 0, Source: "common/tables.c:1412"},
+	{Name: "vsio", CodeWidth: 4, LengthWidth: 0, Unsupported: reasonV6Space, Source: "common/tables.c:1412"},
 	{Name: "dhcp6", CodeWidth: 2, LengthWidth: 2, Unsupported: reasonV6Space, Source: "common/tables.c:1371"},
 	{Name: "isc6", CodeWidth: 4, LengthWidth: 0, Unsupported: reasonV6Space, Source: "common/tables.c:1453"},
 }
@@ -111,7 +111,7 @@ func loadOptions() {
 }
 
 // BuiltinSpaces returns the built-in option spaces: dhcp, agent, server, nwip,
-// fqdn, vendor-class, vendor, isc and vsio, and dhcp6 and isc6, which are
+// fqdn, vendor-class, vendor and isc, and vsio, dhcp6 and isc6, which are
 // marked Unsupported.
 func BuiltinSpaces() []*OptionSpace {
 	return append([]*OptionSpace(nil), builtinSpaces...)

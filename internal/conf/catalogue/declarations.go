@@ -170,7 +170,15 @@ func paramPermit(verb, key string, allowed, noEffect Scope, alsoPool bool, row, 
 		src += "; server/confpars.c:1578 (get_permit UNKNOWN_CLIENTS), :1657 (need_clients)"
 	}
 	return &Entry{Keyword: verb + " " + key, Form: Statement, Kind: Permit, Allowed: allowed,
-		NoEffect: noEffect, Args: None(), Repeatable: true, Meaning: meaning, Source: src}
+		NoEffect: noEffect, Args: None(), Repeatable: true, Meaning: meaning, Source: src, ServerOption: permitOption[key]}
+}
+
+// permitOption maps a parse_allow_deny key to the server option it stores
+// (server/stables.c rows named at each paramPermit call).
+var permitOption = map[string]string{
+	"bootp": "allow-bootp", "booting": "allow-booting", "dynamic-bootp": "dynamic-bootp",
+	"unknown-clients": "boot-unknown-clients", "duplicates": "duplicates", "declines": "declines",
+	"client-updates": "client-updates", "leasequery": "leasequery",
 }
 
 // poolPermit builds an allow/deny entry accepted only by get_permit.

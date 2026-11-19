@@ -54,24 +54,27 @@ func (c *Checker) Check(f *cst.File) []Finding {
 // CheckStatement checks one statement (block=false) or block header
 // (block=true) in scope, in the same order as the file walk, and returns its
 // findings, positioned at the first word. It is the per-statement check for
-// edits. The repeat state is fresh on every call, so "may appear only once per
-// scope" needs the whole scope: use Check for file-level repeat checks. Option
-// statements resolve through the Checker's current Registry (the built-ins,
-// or the last file given to Check); a definition or space declaration is
-// validated against it but not added to it, and with no file context an option
-// defined later is reported as unknown, not as used before its definition.
+// edits, and a pre-check only: it runs against a clone of the Registry of the
+// last Check (the built-ins before any Check) and never changes the Checker,
+// so concurrent calls are safe once no Check is running. Position-dependent
+// rules (an option used before its definition) and repeats ("may appear only
+// once per scope") need Check over the whole, rendered file; the repeat state
+// is fresh on every call here. A definition or space declaration is validated
+// against the clone but not kept, and with no file context an option defined
+// later is reported as unknown, not as used before its definition.
 func (c *Checker) CheckStatement(words []lexer.Token, block bool, scope Scope) []Finding {
 	if len(words) == 0 {
 		return nil
 	}
-	saved := c.reg
-	c.reg = saved.clone()
-	c.out = nil
-	c.item(words, block, words[0].Pos, scope, map[any]bool{})
-	out := c.out
-	c.reg, c.out = saved, nil
-	return out
+	child := &Checker{reg: c.reg.clone()}
+	child.item(words, block, words[0].Pos, scope, map[any]bool{})
+	return child.out
 }
+
+// Registry returns the Registry built by the last Check (the built-ins before
+// any Check). It is the Checker's own, not a copy: use it read-only, and not
+// while a Check runs.
+func (c *Checker) Registry() *Registry { return c.reg }
 
 // clone returns an independent copy of r.
 func (r *Registry) clone() *Registry {
@@ -183,7 +186,7 @@ func (c *Checker) item(w []lexer.Token, block bool, p pos.Pos, scope Scope, seen
 				return e
 			}
 		}
-		c.repeat(repeatKey(e), e.Repeatable, p, e.Keyword, scope, seen)
+		c.repeat(repeatKey(e, scope), e.Repeatable, p, e.Keyword, scope, seen)
 	}
 	return e
 }
@@ -237,6 +240,10 @@ func (c *Checker) option(e *Entry, rest []lexer.Token, p pos.Pos, scope Scope, s
 		}
 		return
 	}
+	// From here the name is resolved: findings carry the statement and the
+	// catalogue's canonical name, never the input spelling.
+	stmt := kwd
+	kwd = stmt + " " + canonName(space, name)
 	// A server option keeps the rules of the parameter it stores (leg 3 notes
 	// §3, item 2).
 	var param *Entry
@@ -272,7 +279,7 @@ func (c *Checker) option(e *Entry, rest []lexer.Token, p pos.Pos, scope Scope, s
 	// option, supersede and default set one saved value per scope; prepend
 	// and append combine with it (execute.c:310-342, set_option at
 	// options.c:2373-2400), so only the first three count for repeats.
-	sets := kwd == "option" || kwd == "supersede" || kwd == "default"
+	sets := stmt == "option" || stmt == "supersede" || stmt == "default"
 	repeatable := param != nil && param.Repeatable
 	if value[0].Kind == lexer.Equals {
 		// "NAME = expression": the expression layer (leg 4) parses the value.
@@ -300,12 +307,26 @@ func (c *Checker) option(e *Entry, rest []lexer.Token, p pos.Pos, scope Scope, s
 	}
 }
 
+// canonName is the canonical spelling of an option name: bare in the dhcp
+// space, "space.name" elsewhere.
+func canonName(space, name string) string {
+	if space == "dhcp" {
+		return name
+	}
+	return space + "." + name
+}
+
 // repeatKey is the per-scope repeat key of a non-option entry. A parameter
 // is a supersede of its server option (server/confpars.c:778), so it shares
 // the key of "option server.NAME".
-func repeatKey(e *Entry) any {
+// A permit that stores a server option (allow/deny/ignore bootp, ...) shares
+// the key of that option, except in a pool, where it is a pool permit.
+func repeatKey(e *Entry, scope Scope) any {
 	if e.Kind == Parameter {
 		return optKey("server", e.Keyword)
+	}
+	if e.Kind == Permit && e.ServerOption != "" && scope != Pool {
+		return optKey("server", e.ServerOption)
 	}
 	return e
 }
