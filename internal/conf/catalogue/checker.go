@@ -1,0 +1,335 @@
+package catalogue
+
+import (
+	"maps"
+	"strings"
+
+	"github.com/oraclepython/mooring/internal/conf/cst"
+	"github.com/oraclepython/mooring/internal/conf/lexer"
+	"github.com/oraclepython/mooring/internal/conf/pos"
+)
+
+// Fixed messages of the option checks; none carries input text.
+const (
+	msgNoOptionName  = "expecting an option name"
+	msgUnknownOption = "not a known option"
+	msgUnknownSpace  = "not a known option space"
+	msgUndefined     = "option is used before its definition"
+	msgBare          = "an option statement without a value has no effect"
+	msgNoEffect      = "no effect in this scope"
+	msgDefScope      = "option definitions are allowed only at global scope"
+	msgSpaceScope    = "option space declarations are allowed only at global scope"
+)
+
+// Checker applies the catalogue with per-file option context: the option
+// spaces and definitions a file makes extend the catalogue for the rest of
+// that file, in file order. A Checker is not safe for concurrent use.
+type Checker struct {
+	reg   *Registry
+	later map[string]pos.Pos // Check only: global definitions by "space\x00name", first position
+	out   []Finding
+}
+
+// NewChecker returns a Checker whose Registry holds only the built-in option
+// spaces and options.
+func NewChecker() *Checker {
+	return &Checker{reg: NewRegistry()}
+}
+
+// Check applies the catalogue to a parsed file and returns findings in file
+// order. Conditional blocks and everything inside them are skipped. Check
+// starts from a fresh Registry and applies the file's option spaces and
+// definitions in order; that Registry stays in the Checker, so CheckStatement
+// afterwards sees the file's definitions.
+func (c *Checker) Check(f *cst.File) []Finding {
+	c.reg = NewRegistry()
+	c.later = prescan(f.Items)
+	c.out = nil
+	c.walk(f.Items, Global)
+	out := c.out
+	c.later, c.out = nil, nil
+	return out
+}
+
+// CheckStatement checks one statement (block=false) or block header
+// (block=true) in scope, in the same order as the file walk, and returns its
+// findings, positioned at the first word. It is the per-statement check for
+// edits. The repeat state is fresh on every call, so "may appear only once per
+// scope" needs the whole scope: use Check for file-level repeat checks. Option
+// statements resolve through the Checker's current Registry (the built-ins,
+// or the last file given to Check); a definition or space declaration is
+// validated against it but not added to it, and with no file context an option
+// defined later is reported as unknown, not as used before its definition.
+func (c *Checker) CheckStatement(words []lexer.Token, block bool, scope Scope) []Finding {
+	if len(words) == 0 {
+		return nil
+	}
+	saved := c.reg
+	c.reg = saved.clone()
+	c.out = nil
+	c.item(words, block, words[0].Pos, scope, map[*Entry]bool{})
+	out := c.out
+	c.reg, c.out = saved, nil
+	return out
+}
+
+// clone returns an independent copy of r.
+func (r *Registry) clone() *Registry {
+	return &Registry{spaces: maps.Clone(r.spaces), opts: maps.Clone(r.opts), codes: maps.Clone(r.codes)}
+}
+
+// optKey is the prescan key of an option name.
+func optKey(space, name string) string { return space + "\x00" + name }
+
+// splitOptionName splits "[space.]name" as parse_option_name does
+// (common/parse.c:1173-1218); a bare name is in the dhcp space. dhcpd hashes
+// space and option names case-insensitively (do_case_hash,
+// common/tables.c:35-38), so both are folded to lower case.
+func splitOptionName(s string) (space, name string, ok bool) {
+	s = strings.ToLower(s)
+	sp, n, dotted := strings.Cut(s, ".")
+	if !dotted {
+		return "dhcp", s, s != ""
+	}
+	return sp, n, sp != "" && n != "" && !strings.Contains(n, ".")
+}
+
+// prescan records the position of the first global option definition of each
+// name, so a use before it can be told apart from an unknown option.
+func prescan(items []cst.Item) map[string]pos.Pos {
+	m := map[string]pos.Pos{}
+	for _, it := range items {
+		st, ok := it.(*cst.Statement)
+		if !ok {
+			continue
+		}
+		w := st.Words()
+		if len(w) < 3 || !kw(w[0], "option") || w[1].Kind != lexer.Word || !kw(w[2], "code") {
+			continue
+		}
+		if sp, n, ok := splitOptionName(w[1].Text); ok {
+			if _, seen := m[optKey(sp, n)]; !seen {
+				m[optKey(sp, n)] = w[0].Pos
+			}
+		}
+	}
+	return m
+}
+
+func (c *Checker) add(check CheckID, p pos.Pos, kw string, sc Scope, msg string) {
+	c.out = append(c.out, Finding{Check: check, Pos: p, Keyword: kw, Scope: sc, Msg: msg})
+}
+
+func (c *Checker) placement(p pos.Pos, kw string, sc, allowed Scope) {
+	c.out = append(c.out, Finding{Check: CheckPlacement, Pos: p, Keyword: kw, Scope: sc,
+		Allowed: allowed, Msg: "allowed in: " + allowed.String()})
+}
+
+// walk checks the items of one scope instance.
+func (c *Checker) walk(items []cst.Item, scope Scope) {
+	seen := map[*Entry]bool{}
+	for _, it := range items {
+		switch n := it.(type) {
+		case *cst.Statement:
+			c.item(n.Words(), false, n.Pos(), scope, seen)
+		case *cst.Block:
+			e := c.item(n.HeaderWords(), true, n.Pos(), scope, seen)
+			if e == nil || e.Unsupported != "" || e.Kind == Deferred {
+				continue
+			}
+			if bs, deferred, ok := BlockScope(n); ok && !deferred {
+				c.walk(n.Body, bs)
+			}
+		}
+	}
+}
+
+// item checks one statement or block header and returns its entry, or nil
+// when it was not found.
+func (c *Checker) item(w []lexer.Token, block bool, p pos.Pos, scope Scope, seen map[*Entry]bool) *Entry {
+	texts := make([]string, len(w))
+	for i, t := range w {
+		texts[i] = t.Text
+	}
+	e, n, ok := Lookup(texts, block)
+	if !ok {
+		c.add(CheckUnknown, p, "", scope, "not a dhcpd statement")
+		return nil
+	}
+	if block && e.Keyword == "failover peer" && len(texts) > 3 && strings.EqualFold(texts[3], "state") {
+		c.add(CheckUnsupported, p, e.Keyword, scope, "failover peer state blocks belong to the lease file")
+		return nil
+	}
+	if e.Kind == OptionStatement {
+		c.option(e, w[n:], p, scope)
+		return e
+	}
+	switch {
+	case e.Unsupported != "":
+		c.add(CheckUnsupported, p, e.Keyword, scope, e.Unsupported)
+	case e.NoEffect&scope != 0:
+		c.add(CheckNoEffect, p, e.Keyword, scope, msgNoEffect)
+	case e.Allowed&scope == 0:
+		c.placement(p, e.Keyword, scope, e.Allowed)
+	case e.Kind == Deferred:
+		// Arguments and bodies belong to the expression layer.
+	default:
+		if args := e.ArgsIn(scope); args != nil {
+			if err := args(w[n:]); err != nil {
+				c.add(CheckArgs, p, e.Keyword, scope, err.Error())
+				return e
+			}
+		}
+		if seen[e] && !e.Repeatable {
+			c.add(CheckRepeat, p, e.Keyword, scope, "may appear only once per scope")
+		}
+		seen[e] = true
+	}
+	return e
+}
+
+// option checks an option, supersede, default, prepend or append statement;
+// rest are the words after the keyword.
+func (c *Checker) option(e *Entry, rest []lexer.Token, p pos.Pos, scope Scope) {
+	kwd := e.Keyword
+	// "default;" and "default:" are the switch default, valid only in a switch
+	// body (common/parse.c:2233-2237, :2295).
+	if kwd == "default" && (len(rest) == 0 || rest[0].Kind != lexer.Word) {
+		c.placement(p, kwd, scope, 0)
+		return
+	}
+	if e.Allowed&scope == 0 {
+		c.placement(p, kwd, scope, e.Allowed)
+		return
+	}
+	if kwd == "option" && len(rest) > 0 && kw(rest[0], "space") {
+		c.spaceDecl(rest, p, scope)
+		return
+	}
+	if kwd == "option" && len(rest) > 1 && kw(rest[1], "code") {
+		c.definition(rest, p, scope)
+		return
+	}
+	if len(rest) == 0 || rest[0].Kind != lexer.Word {
+		c.add(CheckUnknownOption, p, kwd, scope, msgNoOptionName)
+		return
+	}
+	space, name, ok := splitOptionName(rest[0].Text)
+	if !ok {
+		c.add(CheckUnknownOption, p, kwd, scope, msgNoOptionName)
+		return
+	}
+	sp, ok := c.reg.Space(space)
+	if !ok {
+		c.add(CheckUnknownOption, p, kwd, scope, msgUnknownSpace)
+		return
+	}
+	if sp.Unsupported != "" {
+		c.add(CheckOptionUnsupported, p, kwd, scope, sp.Unsupported)
+		return
+	}
+	o, ok := c.reg.Option(space, name)
+	if !ok {
+		if at, later := c.later[optKey(space, name)]; later && before(p, at) {
+			c.add(CheckUndefined, p, kwd, scope, msgUndefined)
+		} else {
+			c.add(CheckUnknownOption, p, kwd, scope, msgUnknownOption)
+		}
+		return
+	}
+	// A server option keeps the rules of the parameter it stores (leg 3 notes
+	// §3, item 2).
+	var param *Entry
+	if space == "server" {
+		if pe, n, ok := Lookup([]string{name}, false); ok && n == 1 && pe.Kind == Parameter && pe.Keyword == name {
+			param = pe
+		}
+	}
+	switch {
+	case o.Unsupported != "":
+		c.add(CheckOptionUnsupported, p, kwd, scope, o.Unsupported)
+		return
+	case param != nil && param.Unsupported != "":
+		c.add(CheckOptionUnsupported, p, kwd, scope, param.Unsupported)
+		return
+	case o.NoEffect&scope != 0 || (param != nil && param.NoEffect&scope != 0):
+		c.add(CheckOptionNoEffect, p, kwd, scope, msgNoEffect)
+		return
+	case param != nil && param.Allowed&scope == 0:
+		c.placement(p, kwd, scope, param.Allowed)
+		return
+	}
+	value := rest[1:]
+	if len(value) == 0 {
+		// parse_option_statement eats the ";" and makes a statement with no
+		// option cache unless the format is zero-length
+		// (common/parse.c:4894-4901).
+		if !strings.HasPrefix(o.Format, "Z") {
+			c.add(CheckOptionNoEffect, p, kwd, scope, msgBare)
+		}
+		return
+	}
+	if value[0].Kind == lexer.Equals {
+		return // "NAME = expression": the expression layer (leg 4)
+	}
+	var g Grammar
+	if param != nil {
+		g = param.ArgsIn(scope)
+	} else {
+		var err error
+		if g, err = FormatGrammar(o.Format, c.knownSpace); err != nil {
+			c.add(CheckValue, p, kwd, scope, err.Error())
+			return
+		}
+	}
+	if g != nil {
+		if err := g(value); err != nil {
+			c.add(CheckValue, p, kwd, scope, err.Error())
+		}
+	}
+}
+
+// knownSpace reports whether the Registry knows the option space name.
+func (c *Checker) knownSpace(name string) bool {
+	_, ok := c.reg.Space(name)
+	return ok
+}
+
+// spaceDecl checks "option space …" (server/confpars.c:717-727: global only)
+// and adds the space to the Registry.
+func (c *Checker) spaceDecl(rest []lexer.Token, p pos.Pos, scope Scope) {
+	if scope != Global {
+		c.add(CheckScope, p, "option", scope, msgSpaceScope)
+		return
+	}
+	s, err := ParseOptionSpace(rest)
+	if err == nil {
+		s.Name = strings.ToLower(s.Name)
+		err = c.reg.DefineSpace(s)
+	}
+	if err != nil {
+		c.add(CheckDefinition, p, "option", scope, err.Error())
+	}
+}
+
+// definition checks "option [space.]NAME code N = TYPE"
+// (server/confpars.c:733-759: global only) and adds it to the Registry.
+func (c *Checker) definition(rest []lexer.Token, p pos.Pos, scope Scope) {
+	if scope != Global {
+		c.add(CheckScope, p, "option", scope, msgDefScope)
+		return
+	}
+	space, name, code, format, err := ParseOptionDefinition(rest)
+	if err == nil {
+		err = c.reg.Define(&Option{Space: strings.ToLower(space), Name: strings.ToLower(name),
+			Code: code, Format: format})
+	}
+	if err != nil {
+		c.add(CheckDefinition, p, "option", scope, err.Error())
+	}
+}
+
+// before reports whether a comes before b in the file.
+func before(a, b pos.Pos) bool {
+	return a.Line < b.Line || (a.Line == b.Line && a.Col < b.Col)
+}

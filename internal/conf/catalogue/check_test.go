@@ -25,25 +25,28 @@ func TestCheckUnsupported(t *testing.T) {
 	}
 }
 
+// checkCases are the leg-2 file-walk cases; TestCheckStatementMatchesFileWalk
+// reuses them.
+var checkCases = []struct {
+	name, src string
+	want      []string
+}{
+	{"no-effect", "subnet 192.0.2.0 netmask 255.255.255.0 { log-facility local7; }", []string{"1:42 L2-no-effect log-facility in subnet: no effect in this scope"}},
+	{"placement", "host h { authoritative; }", []string{"1:10 L2-placement authoritative in host: allowed in: global, shared-network, subnet, group"}},
+	{"args", "host h { hardware ethernet 00:zz; }", []string{"1:10 L2-args hardware in host: arguments do not match the expected form"}},
+	{"repeat", "default-lease-time 60; default-lease-time 70;", []string{"1:24 L2-repeat default-lease-time in global: may appear only once per scope"}},
+	{"unknown", "frobnicate 1;", []string{"1:1 L2-unknown in global: not a dhcpd statement"}},
+	{"pool top", "pool { range 192.0.2.10 192.0.2.20; }", []string{"1:1 L2-placement pool in global: allowed in: shared-network, subnet"}},
+	{"allows ok", "allow unknown-clients; allow bootp;", nil},
+	{"hardware twice", "host h { hardware ethernet 00:11:22:33:44:55; hardware ethernet 00:11:22:33:44:66; }", []string{"1:47 L2-repeat hardware in host: may appear only once per scope"}},
+	{"fixed-address twice", "host h { fixed-address 192.0.2.1; fixed-address 192.0.2.2; }", []string{"1:35 L2-repeat fixed-address in host: may appear only once per scope"}},
+	{"sibling hosts", "host a { hardware ethernet 00:11:22:33:44:55; } host b { hardware ethernet 00:11:22:33:44:66; }", nil},
+	{"lease time nested", "default-lease-time 60; subnet 192.0.2.0 netmask 255.255.255.0 { default-lease-time 70; }", nil},
+	{"range twice", "subnet 192.0.2.0 netmask 255.255.255.0 { range 192.0.2.10 192.0.2.20; range 192.0.2.30 192.0.2.40; }", nil},
+}
+
 func TestCheckCases(t *testing.T) {
-	tests := []struct {
-		name, src string
-		want      []string
-	}{
-		{"no-effect", "subnet 192.0.2.0 netmask 255.255.255.0 { log-facility local7; }", []string{"1:42 L2-no-effect log-facility in subnet: no effect in this scope"}},
-		{"placement", "host h { authoritative; }", []string{"1:10 L2-placement authoritative in host: allowed in: global, shared-network, subnet, group"}},
-		{"args", "host h { hardware ethernet 00:zz; }", []string{"1:10 L2-args hardware in host: arguments do not match the expected form"}},
-		{"repeat", "default-lease-time 60; default-lease-time 70;", []string{"1:24 L2-repeat default-lease-time in global: may appear only once per scope"}},
-		{"unknown", "frobnicate 1;", []string{"1:1 L2-unknown in global: not a dhcpd statement"}},
-		{"pool top", "pool { range 192.0.2.10 192.0.2.20; }", []string{"1:1 L2-placement pool in global: allowed in: shared-network, subnet"}},
-		{"allows ok", "allow unknown-clients; allow bootp;", nil},
-		{"hardware twice", "host h { hardware ethernet 00:11:22:33:44:55; hardware ethernet 00:11:22:33:44:66; }", []string{"1:47 L2-repeat hardware in host: may appear only once per scope"}},
-		{"fixed-address twice", "host h { fixed-address 192.0.2.1; fixed-address 192.0.2.2; }", []string{"1:35 L2-repeat fixed-address in host: may appear only once per scope"}},
-		{"sibling hosts", "host a { hardware ethernet 00:11:22:33:44:55; } host b { hardware ethernet 00:11:22:33:44:66; }", nil},
-		{"lease time nested", "default-lease-time 60; subnet 192.0.2.0 netmask 255.255.255.0 { default-lease-time 70; }", nil},
-		{"range twice", "subnet 192.0.2.0 netmask 255.255.255.0 { range 192.0.2.10 192.0.2.20; range 192.0.2.30 192.0.2.40; }", nil},
-	}
-	for _, tc := range tests {
+	for _, tc := range checkCases {
 		t.Run(tc.name, func(t *testing.T) {
 			var got []string
 			for _, f := range findings(t, tc.src) {

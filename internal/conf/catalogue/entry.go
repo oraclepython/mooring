@@ -12,6 +12,10 @@ const (
 	Permit
 	Substatement
 	Deferred
+	// OptionStatement is an option, supersede, default, prepend or append
+	// statement: its arguments are an option name and value checked by the
+	// Checker against the file's Registry, not by Args.
+	OptionStatement
 )
 
 // Form says whether an entry describes a statement or a block. A keyword can

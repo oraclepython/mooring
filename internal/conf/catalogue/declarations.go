@@ -134,6 +134,15 @@ func deferred(kw string, form Form, source string) *Entry {
 		Meaning: "statement or expression grammar, parsed by the expression layer", Source: source}
 }
 
+// optionStmt builds an OptionStatement entry, accepted in every declaration
+// scope (parse_statement hands it to parse_option_statement or
+// parse_executable_statement); key, zone and failover peer bodies have their
+// own parsers and refuse it.
+func optionStmt(kw, meaning, source string) *Entry {
+	return &Entry{Keyword: kw, Form: Statement, Kind: OptionStatement, Allowed: AllDeclScopes,
+		Repeatable: true, Meaning: meaning, Source: source}
+}
+
 // switchOnly builds the deferred case/default statement entry: dhcpd accepts
 // it only inside a switch body, which the checker skips, so it is allowed in
 // no declaration scope.
@@ -359,22 +368,27 @@ func init() {
 		}(),
 
 		// Deferred: statements.
-		deferred("option", Statement, "common/parse.c:2201 (OPTION case)"),
+		optionStmt("option", "an option for the client, a definition (code) or an option space declaration (space)",
+			"server/confpars.c:715 (OPTION case); common/parse.c:4881 (parse_option_statement)"),
 		deferred("set", Statement, "common/parse.c:2311 (TOKEN_SET case)"),
 		deferred("unset", Statement, "common/parse.c:2437 (UNSET case)"),
 		deferred("eval", Statement, "common/parse.c:2462 (EVAL case)"),
 		deferred("log", Statement, "common/parse.c:2583 (LOG case)"),
 		deferred("execute", Statement, "common/parse.c:2486 (EXECUTE case)"),
 		deferred("return", Statement, "common/parse.c:2557 (RETURN case)"),
-		deferred("supersede", Statement, "common/parse.c:2200 (SUPERSEDE case)"),
-		deferred("prepend", Statement, "common/parse.c:2249 (PREPEND case)"),
-		deferred("append", Statement, "common/parse.c:2262 (APPEND case)"),
+		optionStmt("supersede", "set an option, replacing any value from an outer scope or the client", "common/parse.c:2200 (SUPERSEDE case); common/parse.c:4881 (parse_option_statement)"),
+		optionStmt("prepend", "set an option, placed before the value the client sent", "common/parse.c:2249 (PREPEND case); common/parse.c:4881 (parse_option_statement)"),
+		optionStmt("append", "set an option, placed after the value the client sent", "common/parse.c:2262 (APPEND case); common/parse.c:4881 (parse_option_statement)"),
 		deferred("send", Statement, "common/parse.c:2187 (SEND case)"),
 		deferred("add", Statement, "common/parse.c:2148 (TOKEN_ADD case)"),
 		deferred("break", Statement, "common/parse.c:2176 (BREAK case)"),
 		deferred("define", Statement, "common/parse.c:2310 (DEFINE case)"),
 		switchOnly("case", "common/parse.c:2285 (case statement in inappropriate scope; valid only in a switch body)"),
-		switchOnly("default", "common/parse.c:2285 (default statement in inappropriate scope; valid only in a switch body)"),
+		// "default NAME VALUE" is an option statement; "default;" and the switch
+		// default ("default:") are valid only in a switch body (:2295), which
+		// the Checker reports as placement with no allowed scope.
+		optionStmt("default", "set an option unless the client sent one",
+			"common/parse.c:2233 (DEFAULT case; the switch default at :2295); common/parse.c:4881 (parse_option_statement)"),
 		// Deferred: blocks.
 		deferred("if", Block, "common/parse.c:2144 (IF case)"),
 		deferred("elsif", Block, "common/parse.c:3409 (parse_if_statement ELSIF)"),

@@ -13,7 +13,8 @@ import (
 // keyword, so both forms have distinct names (subclass, failover peer, key).
 type Fixture struct{ Name, Text string }
 
-// corpusScopes are the scopes every non-Deferred entry is placed in.
+// corpusScopes are the scopes every non-Deferred, non-OptionStatement entry
+// is placed in.
 // Substatements are also placed in substatementScopes.
 const (
 	corpusScopes       = AllDeclScopes
@@ -96,7 +97,7 @@ var postludes = map[regKey]string{
 	{"failover peer", Block}:     fmt.Sprintf(peerUser, "dhcp-failover"),
 }
 
-// Corpus returns one fixture per non-Deferred entry and scope, in Entries
+// Corpus returns one fixture per entry (not Deferred or OptionStatement) and scope, in Entries
 // order then scope order. Each fixture is the scope skeleton with the entry's
 // statement (or block) added; a skeleton line that is the entry under test is
 // left out, so the fixture checks placement, not repetition.
@@ -125,8 +126,8 @@ func corpus() []corpusItem {
 	}
 	var out []corpusItem
 	for _, e := range es {
-		if e.Kind == Deferred {
-			continue
+		if e.Kind == Deferred || e.Kind == OptionStatement {
+			continue // option statements get their own fixture families
 		}
 		scopes := corpusScopes
 		if e.Kind == Substatement {
