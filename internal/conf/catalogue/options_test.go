@@ -247,3 +247,40 @@ func TestOptionNoEffect(t *testing.T) {
 		{"renewal accepted", "option dhcp-renewal-time 300;", nil},
 	})
 }
+
+// TestOptionNoEffectRelayAndClientOptions pins the follow-up analysis: agent
+// and fqdn space options and the client-originated dhcp options can all reach
+// a client from configuration, so none has NoEffect, and each Meaning says why.
+func TestOptionNoEffectRelayAndClientOptions(t *testing.T) {
+	var opts []*catalogue.Option
+	opts = append(opts, catalogue.BuiltinOptions("agent")...)
+	opts = append(opts, catalogue.BuiltinOptions("fqdn")...)
+	for _, name := range []string{"subnet-selection", "client-last-transaction-time",
+		"associated-ip", "vendor-class-identifier", "user-class", "fqdn",
+		"dhcp-option-overload", "dhcp-requested-address"} {
+		o, ok := catalogue.BuiltinOption("dhcp", name)
+		if !ok {
+			t.Fatalf("%s missing", name)
+		}
+		opts = append(opts, o)
+	}
+	if len(opts) < 14 {
+		t.Fatalf("only %d options", len(opts))
+	}
+	for _, o := range opts {
+		if o.NoEffect != 0 || o.Meaning == "" || !strings.Contains(o.Source, "; ") {
+			t.Errorf("%s.%s: NoEffect=%v Meaning=%q Source=%q", o.Space, o.Name, o.NoEffect, o.Meaning, o.Source)
+		}
+	}
+	for name, cites := range map[string][]string{
+		"dhcp-message-type": {"bootp.c:147", "bootp.c:256"},
+		"dhcp-lease-time":   {"bootp.c:147", "bootp.c:256", "dhcpleasequery.c:488"},
+	} {
+		o, _ := catalogue.BuiltinOption("dhcp", name)
+		for _, c := range cites {
+			if !strings.Contains(o.Meaning, c) {
+				t.Errorf("%s Meaning lacks %s: %q", name, c, o.Meaning)
+			}
+		}
+	}
+}

@@ -76,7 +76,11 @@ func loadOptions() {
 	}
 	for _, r := range tableRows {
 		o := &Option{Space: r.space, Name: r.name, Code: r.code, Format: r.format, Source: r.source}
-		if n, ok := optionNotes[r.space+"\x00"+r.name]; ok {
+		n, ok := optionNotes[r.space+"\x00"+r.name]
+		if !ok {
+			n, ok = spaceNotes[r.space]
+		}
+		if ok {
 			o.Meaning, o.NoEffect = n.meaning, n.noEffect
 			o.Source += "; " + n.source
 		}
@@ -160,7 +164,9 @@ var optionNotes = map[string]optionNote{
 	"dhcp\x00dhcp-message-type": {
 		meaning: "DHCP message type; dhcpd always sets it itself: DHCPOFFER/DHCPACK " +
 			"(ack_lease), DHCPACK (dhcpinform), DHCPNAK (nak_lease), leasequery replies. " +
-			"A configured value reaches only BOOTP replies, where it does not belong",
+			"A configured value reaches only BOOTP replies (ack_lease with offer 0 from " +
+			"server/bootp.c:147 skips the overwrite; server/bootp.c:256 sends all " +
+			"configured options), which go only to non-DHCP clients",
 		noEffect: AllDeclScopes,
 		source: "server/dhcp.c:3326 (ack_lease); server/dhcp.c:1527 (dhcpinform); " +
 			"server/dhcp.c:1814 (nak_lease); server/dhcpleasequery.c:599",
@@ -168,8 +174,11 @@ var optionNotes = map[string]optionNote{
 	"dhcp\x00dhcp-lease-time": {
 		meaning: "lease time; dhcpd always sets it from default-lease-time / max-lease-time " +
 			"/ min-lease-time in DHCPOFFER/DHCPACK and deletes it from DHCPINFORM replies. " +
-			"A configured value reaches only BOOTP replies and leasequery " +
-			"DHCPLEASEUNKNOWN replies to relays",
+			"A configured value reaches only BOOTP replies (server/bootp.c:147 via " +
+			"ack_lease with offer 0, and server/bootp.c:256), which go only to non-DHCP " +
+			"clients, and leasequery DHCPLEASEUNKNOWN replies to relays (the reply keeps " +
+			"the relay's configured scope; a found lease gets dhcpd's own value, " +
+			"server/dhcpleasequery.c:488)",
 		noEffect: AllDeclScopes,
 		source:   "server/dhcp.c:3349 (ack_lease); server/dhcp.c:1635 (dhcpinform); server/dhcpleasequery.c:488",
 	},
@@ -226,13 +235,71 @@ var optionNotes = map[string]optionNote{
 	},
 	"dhcp\x00dhcp-requested-address": {
 		meaning: "client's requested address (a client option); dhcpd never overwrites " +
-			"or deletes a configured value, so it is sent in replies",
+			"or deletes a configured value, so it is sent in every DHCP reply, where it " +
+			"is meaningless (accepted here; leg 5 decides a separate rule)",
 		source: "common/options.c:669 (priority list)",
 	},
 	"dhcp\x00dhcp-option-overload": {
 		meaning: "option overload flag; dhcpd writes its own after the stored options " +
 			"when it overloads, and does not remove a configured value, which is then " +
-			"sent as well",
+			"sent as well and can mislead the client (harmful; accepted here, leg 5 " +
+			"decides a separate rule)",
 		source: "common/options.c:815-837 (cons_options)",
+	},
+	"dhcp\x00subnet-selection": {
+		meaning: "subnet selection (a client/relay option); dhcpd replaces a configured " +
+			"value with the client's when the client sends one, and otherwise sends the " +
+			"configured value when the request list or BOOTP selects it",
+		source: "server/dhcp.c:3302-3320 (ack_lease)",
+	},
+	"dhcp\x00client-last-transaction-time": {
+		meaning: "leasequery transaction time; dhcpd sets it in DHCPLEASEACTIVE replies " +
+			"(fresh option state), while a configured value is sent in DHCP replies " +
+			"when requested",
+		source: "server/dhcpleasequery.c:561",
+	},
+	"dhcp\x00associated-ip": {
+		meaning: "leasequery associated addresses; dhcpd sets it in DHCPLEASEACTIVE " +
+			"replies, while a configured value is in the protocol header of every DHCP " +
+			"reply, so it is always sent",
+		source: "server/dhcpleasequery.c:577; common/options.c:670 (priority list)",
+	},
+	"dhcp\x00vendor-class-identifier": {
+		meaning: "vendor class; dhcpd reads the client's for classing and sends a " +
+			"configured value (an implicit vendor class adds one itself)",
+		source: "server/confpars.c:2370-2389; server/dhcp.c:3073-3080",
+	},
+	"dhcp\x00user-class": {
+		meaning: "user class; a configured value is sent (an implicit user class adds " +
+			"one itself)",
+		source: "server/confpars.c:2370-2389",
+	},
+	"dhcp\x00fqdn": {
+		meaning: "client FQDN (encapsulates the fqdn space); sent when the client sent " +
+			"one or the request list asks for it; see the fqdn space for which " +
+			"sub-options dhcpd replaces",
+		source: "common/options.c:704-713, :740 (priority list); server/ddns.c:636-775",
+	},
+}
+
+// spaceNotes annotates every option of a space that has no entry in
+// optionNotes.
+var spaceNotes = map[string]optionNote{
+	"agent": {
+		meaning: "relay agent information sub-option; dhcpd puts the request's option " +
+			"82 into the reply options before running the configuration, and a " +
+			"configured value replaces the relay's sub-option of the same code (or " +
+			"creates option 82 when there is none); cons_options sends the result as " +
+			"option 82, to the relay or straight to an unrelayed client",
+		source: "server/dhcp.c:2232, :1262 (maybe_return_agent_options, :5635-5664); " +
+			"common/options.c:622-635 (cons_options); common/options.c:3822 (save_linked_option)",
+	},
+	"fqdn": {
+		meaning: "client FQDN sub-option; the DDNS code fills sub-options 1-5 and 8 only " +
+			"in DHCPACK when the client sent an FQDN option and fqdn-reply is not off; " +
+			"otherwise (DHCPOFFER, no DDNS, fqdn-reply off) and for hostname and " +
+			"domainname always, a configured value is sent when option 81 goes out",
+		source: "server/dhcp.c:3177-3186 (ddns_updates call); server/ddns.c:636-775; " +
+			"common/options.c:704-713, :740",
 	},
 }
