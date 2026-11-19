@@ -313,6 +313,7 @@ func badElem(el string) string {
 		// computes to all ones, so dhcpd wraps any 32-bit overflow silently
 		// (common/parse.c:813-862) where Mooring refuses it. A leading 0 makes
 		// the number octal, and 8 is not an octal digit (:824-852).
+		// 32-bit overflow stays refused: leg-2 ruling, stricter on junk.
 		return "08"
 	case 'S', 's':
 		return "65536"
@@ -412,8 +413,8 @@ func optionCorpus() []corpusItem {
 
 // bareOptionFixture names the fixture that gives a non-zero-length option
 // (format "IA") without a value. dhcpd rejects it: parse_option_statement eats
-// the ";" (common/parse.c:4894-4901) and then parse_semi wants another one
-// (:4924), so it needs no excuse.
+// the ";" and then parse_semi wants another one (common/parse.c:4924), so
+// Mooring reports L3-value and it needs no excuse.
 const bareOptionFixture = "value:bare@global"
 
 // valueCorpus builds the value family, "value:<format>:good|bad@global": per

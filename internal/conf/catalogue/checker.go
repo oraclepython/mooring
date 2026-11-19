@@ -15,7 +15,7 @@ const (
 	msgUnknownOption = "not a known option"
 	msgUnknownSpace  = "not a known option space"
 	msgUndefined     = "option is used before its definition"
-	msgBare          = "an option statement without a value has no effect"
+	msgBare          = "expected a value"
 	msgNoEffect      = "no effect in this scope"
 	msgDefScope      = "option definitions are allowed only at global scope"
 	msgSpaceScope    = "option space declarations are allowed only at global scope"
@@ -261,11 +261,11 @@ func (c *Checker) option(e *Entry, rest []lexer.Token, p pos.Pos, scope Scope, s
 	}
 	value := rest[1:]
 	if len(value) == 0 {
-		// parse_option_statement eats the ";" and makes a statement with no
-		// option cache unless the format is zero-length
-		// (common/parse.c:4894-4901).
+		// Unless the format is zero-length, parse_option_statement eats the
+		// ";" and parse_semi then wants a second one, so dhcpd rejects a bare
+		// option (common/parse.c:4924; corpus fixture value:bare@global).
 		if !strings.HasPrefix(o.Format, "Z") {
-			c.add(CheckOptionNoEffect, p, kwd, scope, msgBare)
+			c.add(CheckValue, p, kwd, scope, msgBare)
 		}
 		return
 	}

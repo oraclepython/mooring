@@ -40,7 +40,7 @@ func TestOptionStatements(t *testing.T) {
 		{"in subnet", "subnet 192.0.2.0 netmask 255.255.255.0 { option routers 192.0.2.1; }", nil},
 		{"in key", "key k { algorithm hmac-sha256; secret AAAA; option routers 192.0.2.1; }", []string{"1:45 L2-placement option in key: allowed in: " + allDecl}},
 		{"expression", `option routers = concat("a");`, nil},
-		{"bare", "option routers;", []string{"1:1 L3-no-effect option in global: an option statement without a value has no effect"}},
+		{"bare", "option routers;", []string{"1:1 L3-value option in global: expected a value"}},
 		{"no name", "option;", []string{"1:1 L3-unknown-option option in global: expecting an option name"}},
 		{"space prefix", "option agent.circuit-id \"x\";", nil},
 		{"unknown space", "option nosuch.foo 1;", []string{"1:1 L3-unknown-option option in global: not a known option space"}},
