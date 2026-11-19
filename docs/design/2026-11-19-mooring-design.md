@@ -1,6 +1,6 @@
 # Mooring: design
 
-Status: **draft for Dan's approval**, 2026-11-19. Branch `design/architecture`.
+Status: **approved by Dan, 2026-11-19** (leg 0). Branch `design/architecture`.
 "Mooring" is a working name (alternatives kept open: Lessor, Leash, Dibs,
 Quartermaster).
 
