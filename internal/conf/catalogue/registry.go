@@ -1,0 +1,123 @@
+package catalogue
+
+import "errors"
+
+// Fixed errors from Registry.
+var (
+	errRegSpace      = errors.New("option space is not defined or is not supported")
+	errRegBuiltin    = errors.New("a built-in option may not be redefined differently")
+	errRegRedefined  = errors.New("option is already defined differently")
+	errRegCodeClash  = errors.New("option code is already used by another option in the space")
+	errRegFormat     = errors.New("option format is not valid")
+	errRegName       = errors.New("option name is empty")
+	errRegSpaceDup   = errors.New("option space is already defined")
+	errRegSpaceWidth = errors.New("option space widths are not valid")
+)
+
+// Registry is the per-file view of option spaces and options: the built-ins
+// plus whatever the file has defined so far. Registries do not share state.
+type Registry struct {
+	spaces map[string]*OptionSpace
+	opts   map[string]*Option   // "space\x00name", user definitions only
+	codes  map[spaceCode]string // user definitions: space and code to name
+}
+
+// NewRegistry returns a registry holding only the built-in spaces and options.
+func NewRegistry() *Registry {
+	return &Registry{
+		spaces: map[string]*OptionSpace{},
+		opts:   map[string]*Option{},
+		codes:  map[spaceCode]string{},
+	}
+}
+
+// Space returns the option space called name, built-in or defined here.
+func (r *Registry) Space(name string) (*OptionSpace, bool) {
+	if s, ok := r.spaces[name]; ok {
+		return s, true
+	}
+	for _, s := range builtinSpaces {
+		if s.Name == name {
+			return s, true
+		}
+	}
+	return nil, false
+}
+
+// Option returns the option called name in space: a definition made in this
+// registry, else the built-in.
+func (r *Registry) Option(space, name string) (*Option, bool) {
+	if o, ok := r.opts[space+"\x00"+name]; ok {
+		return o, true
+	}
+	return BuiltinOption(space, name)
+}
+
+// DefineSpace adds a user-defined option space. A name already in use, built-in
+// or not, is refused (dhcpd would add a second universe under the same name,
+// common/parse.c:1503-1504); widths must be valid.
+func (r *Registry) DefineSpace(s *OptionSpace) error {
+	if s == nil || s.Name == "" {
+		return errRegSpaceWidth
+	}
+	if _, ok := r.Space(s.Name); ok {
+		return errRegSpaceDup
+	}
+	if (s.CodeWidth != 1 && s.CodeWidth != 2 && s.CodeWidth != 4) ||
+		(s.LengthWidth != 1 && s.LengthWidth != 2) {
+		return errRegSpaceWidth
+	}
+	c := *s
+	r.spaces[s.Name] = &c
+	return nil
+}
+
+// Define adds an option definition. The space must exist and be supported, the
+// code must fit the space's code width and the format must compile
+// (FormatGrammar, with the spaces known to this registry for 'E').
+//
+// A built-in option may be defined again only identically (same space, name,
+// code and format); dhcpd instead drops the built-in and takes the new
+// definition (server/confpars.c:745-756), which Mooring refuses (leg 3 notes
+// §3). A user definition likewise only repeats identically. A code already used
+// by another option in the space is refused: dhcpd silently replaces the
+// code-to-name mapping and keeps both names (common/parse.c:1741-1763), leaving
+// the old option undecodable by code.
+func (r *Registry) Define(o *Option) error {
+	if o == nil || o.Name == "" {
+		return errRegName
+	}
+	s, ok := r.Space(o.Space)
+	if !ok || s.Unsupported != "" {
+		return errRegSpace
+	}
+	if o.Code < 0 || o.Code > codeMax(s.CodeWidth) {
+		return errDefCodeRange
+	}
+	known := func(n string) bool { _, ok := r.Space(n); return ok }
+	if _, err := FormatGrammar(o.Format, known); err != nil {
+		return errRegFormat
+	}
+	if b, ok := BuiltinOption(o.Space, o.Name); ok {
+		if b.Code == o.Code && b.Format == o.Format {
+			return nil
+		}
+		return errRegBuiltin
+	}
+	if u, ok := r.opts[o.Space+"\x00"+o.Name]; ok {
+		if u.Code == o.Code && u.Format == o.Format {
+			return nil
+		}
+		return errRegRedefined
+	}
+	if _, ok := BuiltinOptionByCode(o.Space, o.Code); ok {
+		return errRegCodeClash
+	}
+	if _, ok := r.codes[spaceCode{o.Space, o.Code}]; ok {
+		return errRegCodeClash
+	}
+	c := *o
+	r.opts[o.Space+"\x00"+o.Name] = &c
+	r.codes[spaceCode{o.Space, o.Code}] = o.Name
+	return nil
+}
