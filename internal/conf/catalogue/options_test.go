@@ -178,3 +178,34 @@ func TestDhcp6Unsupported(t *testing.T) {
 		}
 	}
 }
+
+// TestCompiledInOptions pins the RFC-guarded dhcp options that ns10's dhcpd
+// binary was probed to know, and the options it does not know.
+func TestCompiledInOptions(t *testing.T) {
+	present := []string{
+		"auto-config", "geoconf-civic", "ipv4-address-andsf", "name-service-search",
+		"option-6rd", "pcode", "pxe-client-id", "pxe-interface-id", "pxe-system-type",
+		"rdnss-selection", "sip-ua-cs-domains", "tcode", "tftp-server-address",
+		"v4-captive-portal", "v4-portparams", "v6-only-preferred",
+	}
+	for _, n := range present {
+		o, ok := catalogue.BuiltinOption("dhcp", n)
+		if !ok {
+			t.Errorf("dhcp.%s missing", n)
+			continue
+		}
+		if !strings.Contains(o.Source, "compiled in (probed against wastrachan/dhcpd@sha256:12f36271") {
+			t.Errorf("dhcp.%s Source %q lacks the probe note", n, o.Source)
+		}
+	}
+	absent := []string{
+		"pxe-undefined-1", "pxe-undefined-2", "pxe-undefined-3", "pxe-undefined-4",
+		"pxe-undefined-5", "pxe-undefined-6", "pxe-undefined-7", "pxe-undefined-8",
+		"pxelinux-magic",
+	}
+	for _, n := range absent {
+		if _, ok := catalogue.BuiltinOption("dhcp", n); ok {
+			t.Errorf("dhcp.%s present", n)
+		}
+	}
+}

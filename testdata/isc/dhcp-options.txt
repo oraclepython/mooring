@@ -1,4 +1,4 @@
-# ISC-DHCP 4.4.3-P1, rows: space name code format (empty format omitted). Compiled-out #if blocks of tables.c are skipped (their macros are never defined; server_options keeps its #if rows as in server-options.txt); SV_* codes resolved from includes/dhcpd.h. Run in the source root. Made with: awk 'BEGIN{M["dhcp"]="dhcp";M["nwip"]="nwip";M["fqdn"]="fqdn";M["vendor_class"]="vendor-class";M["vendor"]="vendor";M["isc"]="isc";M["vsio"]="vsio";M["agent"]="agent";M["server"]="server"} FILENAME~/dhcpd\.h$/{if(/^#[ \t]*define[ \t]+SV_/){x=$0;sub(/^#[ \t]*define[ \t]+/,"",x);split(x,b," ");V[b[1]]=b[2]};next} /^#[ \t]*if/{d++;next} /^#[ \t]*endif/{d--;next} /^static struct option [a-z_0-9]+ *\[\]/{n=$4;sub(/_options.*/,"",n);sp=(n in M)?M[n]:"";inT=(sp!="");d=0;next} inT&&/^\};/{inT=0;next} inT&&(d==0||sp=="server"){if(rec==""&&$0~/^[ \t]*\{/)ln=FNR; if(rec!=""||ln==FNR){rec=rec" "$0; if($0~/\}/){if(match(rec,/"[^"]+",[ \t]*"[^"]*",[ \t]*[^,]+,[ \t]*[A-Za-z_0-9]+/)){s=substr(rec,RSTART,RLENGTH);gsub(/"/,"",s);split(s,a,/[ \t]*,[ \t]*/);c=(a[4] in V)?V[a[4]]:a[4];print sp,a[1],c,a[2],(L?FILENAME":"ln:"")};rec=""}}}' includes/dhcpd.h common/tables.c server/stables.c
+# ISC-DHCP 4.4.3-P1, rows: space name code format (empty format omitted). Rows under '#if 0' in tables.c are dropped. Rows under '#if defined(RFC..._OPTIONS)' are kept only for the 16 names listed in K, because ns10's dhcpd binary (wastrachan/dhcpd@sha256:12f36271...) was probed with 'option NAME 1;' and knows exactly those 16 (the build defines their macros); the other guarded rows (pana-agent, v4-lost, capwap-ac-v4, loader-*, v4-access-domain) are unknown to it. server_options keeps its #if rows as in server-options.txt; SV_* codes resolved from includes/dhcpd.h. Run in the source root. Made with: awk 'BEGIN{n=split("auto-config geoconf-civic ipv4-address-andsf name-service-search option-6rd pcode pxe-client-id pxe-interface-id pxe-system-type rdnss-selection sip-ua-cs-domains tcode tftp-server-address v4-captive-portal v4-portparams v6-only-preferred",kk," ");for(i=1;i<=n;i++)K[kk[i]]=1;M["dhcp"]="dhcp";M["nwip"]="nwip";M["fqdn"]="fqdn";M["vendor_class"]="vendor-class";M["vendor"]="vendor";M["isc"]="isc";M["vsio"]="vsio";M["agent"]="agent";M["server"]="server"} FILENAME~/dhcpd\.h$/{if(/^#[ \t]*define[ \t]+SV_/){x=$0;sub(/^#[ \t]*define[ \t]+/,"",x);split(x,b," ");V[b[1]]=b[2]};next} /^#[ \t]*if/{d++;if(z>0)z++;else if(/^#[ \t]*if[ \t]+0/)z=1;next} /^#[ \t]*endif/{d--;if(z>0)z--;next} /^static struct option [a-z_0-9]+ *\[\]/{n=$4;sub(/_options.*/,"",n);sp=(n in M)?M[n]:"";inT=(sp!="");d=0;z=0;next} inT&&/^\};/{inT=0;next} inT&&(z==0||sp=="server"){if(rec==""&&$0~/^[ \t]*\{/){ln=FNR;g=(d>0)} if(rec!=""||ln==FNR){rec=rec" "$0; if($0~/\}/){if(match(rec,/"[^"]+",[ \t]*"[^"]*",[ \t]*[^,]+,[ \t]*[A-Za-z_0-9]+/)){s=substr(rec,RSTART,RLENGTH);gsub(/"/,"",s);split(s,a,/[ \t]*,[ \t]*/);c=(a[4] in V)?V[a[4]]:a[4];if(g&&sp=="dhcp"&&!(a[1] in K)){rec="";next};print sp,a[1],c,a[2],(L?FILENAME":"ln(g&&sp=="dhcp"?"!":""):"")};rec=""}}}' includes/dhcpd.h common/tables.c server/stables.c
 dhcp subnet-mask 1 I
 dhcp time-offset 2 l
 dhcp routers 3 IA
@@ -87,14 +87,30 @@ dhcp bcms-controller-names 88 D
 dhcp bcms-controller-address 89 Ia
 dhcp client-last-transaction-time 91 L
 dhcp associated-ip 92 Ia
+dhcp pxe-system-type 93 Sa
+dhcp pxe-interface-id 94 BBB
+dhcp pxe-client-id 97 BX
 dhcp uap-servers 98 t
+dhcp geoconf-civic 99 X
+dhcp pcode 100 t
+dhcp tcode 101 t
+dhcp v6-only-preferred 108 L
 dhcp netinfo-server-address 112 Ia
 dhcp netinfo-server-tag 113 t
 dhcp default-url 114 t
+dhcp auto-config 116 B
+dhcp name-service-search 117 Sa
 dhcp subnet-selection 118 I
 dhcp domain-search 119 Dc
 dhcp vivco 124 Evendor-class.
 dhcp vivso 125 Evendor.
+dhcp sip-ua-cs-domains 141 Dc
+dhcp ipv4-address-andsf 142 IA
+dhcp rdnss-selection 146 BIID
+dhcp tftp-server-address 150 Ia
+dhcp v4-portparams 159 BBS
+dhcp v4-captive-portal 160 t
+dhcp option-6rd 212 BB6Ia
 nwip illegal-1 1
 nwip illegal-2 2
 nwip illegal-3 3
