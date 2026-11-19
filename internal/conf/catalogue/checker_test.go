@@ -47,7 +47,7 @@ func TestOptionStatements(t *testing.T) {
 		{"v6 space", "option dhcp6.name-servers 2001:db8::1;", []string{"1:1 L3-unsupported option in global: DHCPv6 option space; Mooring manages DHCPv4 only"}},
 		{"server ok", "option server.default-lease-time 60;", nil},
 		{"server no-effect", "subnet 192.0.2.0 netmask 255.255.255.0 { option server.log-facility local7; }", []string{"1:42 L3-no-effect option in subnet: no effect in this scope"}},
-		{"server value", "option server.default-lease-time x;", []string{"1:1 L3-value option in global: expected a lease time"}},
+		{"server value", "option server.default-lease-time x;", []string{"1:1 L3-value option in global: arguments do not match the expected form"}},
 		{"supersede", "supersede routers 192.0.2.1;", nil},
 		{"prepend", "subnet 192.0.2.0 netmask 255.255.255.0 { prepend domain-name-servers 192.0.2.1; }", nil},
 		{"append unknown", "append frobnitz 1;", []string{"1:1 L3-unknown-option append in global: not a known option"}},

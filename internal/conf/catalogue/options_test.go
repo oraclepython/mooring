@@ -133,7 +133,7 @@ func TestServerSpaceFollowsParameters(t *testing.T) {
 			t.Errorf("server.%s has no parameter entry", o.Name)
 			continue
 		}
-		if o.Source != src {
+		if first, _, _ := strings.Cut(o.Source, ";"); first != src {
 			t.Errorf("server.%s Source %q, parameter %q", o.Name, o.Source, src)
 		}
 	}

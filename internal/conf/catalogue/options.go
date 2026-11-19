@@ -52,7 +52,7 @@ var builtinSpaces = []*OptionSpace{
 var (
 	optionsOnce  sync.Once
 	optionsBy    map[string][]*Option // space -> options in code order
-	optionByName map[string]*Option   // "space\x00name"
+	optionByName map[string]*Option   // "space\x00name", name lower-cased
 	optionByCode map[spaceCode]*Option
 )
 
@@ -71,7 +71,7 @@ func loadOptions() {
 	optionByCode = map[spaceCode]*Option{}
 	add := func(o *Option) {
 		optionsBy[o.Space] = append(optionsBy[o.Space], o)
-		optionByName[o.Space+"\x00"+o.Name] = o
+		optionByName[o.Space+"\x00"+strings.ToLower(o.Name)] = o
 		optionByCode[spaceCode{o.Space, o.Code}] = o
 	}
 	for _, r := range tableRows {
@@ -95,10 +95,15 @@ func loadOptions() {
 			panic("catalogue: parameter " + e.Keyword + " has no server option row")
 		}
 		src, _, _ := strings.Cut(e.Source, ";")
-		add(&Option{
+		o := &Option{
 			Space: "server", Name: e.Keyword, Code: row.code, Format: row.format,
 			Meaning: e.Meaning, Source: src, Unsupported: e.Unsupported,
-		})
+		}
+		if n, ok := optionNotes["server\x00"+e.Keyword]; ok {
+			o.Meaning, o.NoEffect = n.meaning, n.noEffect
+			o.Source += "; " + n.source
+		}
+		add(o)
 	}
 	for _, os := range optionsBy {
 		sort.Slice(os, func(i, j int) bool { return os[i].Code < os[j].Code })
@@ -119,10 +124,13 @@ func BuiltinOptions(space string) []*Option {
 	return append([]*Option(nil), optionsBy[space]...)
 }
 
-// BuiltinOption returns the built-in option called name in space.
+// BuiltinOption returns the built-in option called name in space. Names
+// match case-insensitively, as dhcpd's option hash does (do_case_hash,
+// common/tables.c:35-38), so "agent.docsis-device-class" finds
+// DOCSIS-device-class (corpus fixture option:agent.DOCSIS-device-class@global).
 func BuiltinOption(space, name string) (*Option, bool) {
 	optionsOnce.Do(loadOptions)
-	o, ok := optionByName[space+"\x00"+name]
+	o, ok := optionByName[strings.ToLower(space)+"\x00"+strings.ToLower(name)]
 	return o, ok
 }
 
@@ -143,7 +151,8 @@ type optionNote struct {
 }
 
 // optionNotes holds the no-effect analysis of the options that server/dhcp.c,
-// server/bootp.c or server/dhcpleasequery.c set, delete or overwrite.
+// server/bootp.c or server/dhcpleasequery.c set, delete or overwrite, and of
+// server options whose value dhcpd never reads.
 //
 // The rule: a configured value has no effect when dhcpd replaces or deletes
 // it in every reply it sends to a DHCP client, which are ack_lease (DHCPOFFER
@@ -273,6 +282,18 @@ var optionNotes = map[string]optionNote{
 		meaning: "user class; a configured value is sent (an implicit user class adds " +
 			"one itself)",
 		source: "server/confpars.c:2370-2389",
+	},
+	// The option form of a parameter normally stores the value the server
+	// looks up; authoritative is the exception (corpus fixtures
+	// option:server.authoritative@*).
+	"server\x00authoritative": {
+		meaning: "authoritative flag in option form; dhcpd reads only the group flag that " +
+			"the plain \"authoritative;\" / \"not authoritative;\" statement sets, and never " +
+			"looks up the server option (SV_AUTHORITATIVE is referenced by no .c file), so " +
+			"\"option server.authoritative\" has no effect in any scope",
+		noEffect: AllDeclScopes,
+		source: "server/confpars.c:682-697 (group->authoritative); server/dhcp.c:724, :742, :1236 " +
+			"(group->authoritative read); includes/dhcpd.h:724 (SV_AUTHORITATIVE, unused)",
 	},
 	"dhcp\x00fqdn": {
 		meaning: "client FQDN (encapsulates the fqdn space); sent when the client sent " +

@@ -281,21 +281,19 @@ func (c *Checker) option(e *Entry, rest []lexer.Token, p pos.Pos, scope Scope, s
 		}
 		return
 	}
-	var g Grammar
-	if param != nil {
-		g = param.ArgsIn(scope)
-	} else {
-		var err error
-		if g, err = FormatGrammar(o.Format, c.knownSpace); err != nil {
-			c.add(CheckValue, p, kwd, scope, err.Error())
-			return
-		}
+	// The value is read by parse_option_data with the option's format
+	// (common/parse.c:4920), also for a server option: its plain form has its
+	// own parser, so "option server.authoritative true;" takes a boolean (format
+	// "f") where "authoritative;" takes none (corpus fixture
+	// option:server.authoritative@global).
+	g, err := FormatGrammar(o.Format, c.knownSpace)
+	if err != nil {
+		c.add(CheckValue, p, kwd, scope, err.Error())
+		return
 	}
-	if g != nil {
-		if err := g(value); err != nil {
-			c.add(CheckValue, p, kwd, scope, err.Error())
-			return
-		}
+	if err := g(value); err != nil {
+		c.add(CheckValue, p, kwd, scope, err.Error())
+		return
 	}
 	if sets {
 		c.repeat(optKey(space, name), repeatable, p, kwd, scope, seen)
