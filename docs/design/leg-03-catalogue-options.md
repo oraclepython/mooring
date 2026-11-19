@@ -1,6 +1,6 @@
 # Leg 3: option catalogue, option values, option definitions — design notes
 
-Status: **draft for Dan's review**, 2026-11-19. Branch
+Status: **built, awaiting Dan's review**, 2026-11-19. Branch
 `leg/3-catalogue-options`. Implements §5.2 of the architecture
 ([2026-11-19-mooring-design.md](2026-11-19-mooring-design.md)) for options:
 dhcp-options(5), wire types, and custom option definitions (R11). Builds on
@@ -68,9 +68,11 @@ rejects. Every "accepted but no effect" entry cites its source.
 
 dhcpd sends configured options to clients, but `server/dhcp.c` overwrites
 some of them for every reply: `dhcp-message-type`, and `dhcp-lease-time` from
-the lease-time parameters (:1635, :3349). It also computes others when they
-are absent, such as `subnet-mask`, `dhcp-renewal-time` and
-`dhcp-rebinding-time`. A configured value that the server **always**
+the lease-time parameters (:1635, :3349). Others are only filled in or
+filtered. In 4.4.3 `subnet-mask` (and `routers`, `host-name`) are filled in
+only when absent, while `dhcp-renewal-time` / `dhcp-rebinding-time` are kept
+if valid and dropped otherwise (`server/dhcp.c:3366-3392`); nothing is
+computed. A configured value that the server **always**
 overwrites has no effect, so Mooring refuses it, as in leg 2. A value the
 server only fills in when it is absent has effect, so Mooring accepts it.
 Each classification cites the code in `ack_lease` / `dhcpinform` /
@@ -91,3 +93,39 @@ Meaning and handled by the leg-5 model.
    syntax. **Decided (Dan):** accept it, with the same placement and no-effect
    rules as the plain form; leg 5 renders the plain form. Alternatively,
    refuse the option form to keep one spelling.
+
+## 4. Results (built 2026-11-19)
+
+- Only `dhcp-message-type` and `dhcp-lease-time` are NoEffect, in every
+  declaration scope. A configured value still reaches BOOTP replies and
+  leasequery DHCPLEASEUNKNOWN (`server/bootp.c:147` / `:256`,
+  `server/dhcpleasequery.c:488`), but never a DHCP client.
+- `option server.authoritative` is NoEffect: `SV_AUTHORITATIVE` is never
+  read. Plain `authoritative` works.
+- The catalogue follows ns10's compiled binary. All 23
+  `#if defined(RFC…_OPTIONS)` dhcp options are included (probed with
+  `dhcpd -t` on the pinned image). The `#if 0` block (`pxe-undefined-1..8`,
+  `pxelinux-magic`; codes 128+) is not, which is why ns10's option-128/129
+  definitions are valid.
+- A bare `option NAME;` is a dhcpd error (`common/parse.c:4924`); Mooring
+  reports L3-value.
+- Registry-policy refusals beyond Dan's built-in decision (same rationale:
+  each silently changes the meaning of existing statements): a code outside
+  the space's code width, a code clash in a space, duplicate or malformed
+  space declarations.
+- A second `option` / `supersede` / `default` of the same option in one scope
+  is L2-repeat (`prepend` / `append` combine and are exempt). Plain
+  parameter X and `option server.X` share one key.
+- The leg-1 parser now keeps `option … code … = [array of] { … };` record
+  definitions as one statement.
+
+## 5. Notes for later legs
+
+- Leg 5: options sent but harmful or pointless when configured
+  (`option-overload`, `dhcp-requested-address`, `agent.*`, `associated-ip`)
+  are accepted by L3; consider a separate refusal rule.
+- Leg 5: `dhcp-client-identifier` in a host is the host match key
+  (`common/mdb.c`), not an option sent to the client.
+- Corpus: 32-bit overflow for `L`/`l` formats is refused under leg 2's
+  "stricter on junk" ruling and is not corpus-exercised; one sample per
+  format.
