@@ -178,3 +178,36 @@ func TestRegistryDefine(t *testing.T) {
 		t.Error("registries share state")
 	}
 }
+
+func TestRedefineBuiltinSemantic(t *testing.T) {
+	r := catalogue.NewRegistry()
+	def := func(src string) error {
+		sp, n, c, f, err := catalogue.ParseOptionDefinition(words(t, src))
+		if err != nil {
+			t.Fatalf("%q: %v", src, err)
+		}
+		return r.Define(&catalogue.Option{Space: sp, Name: n, Code: c, Format: f})
+	}
+	for _, src := range []string{
+		"routers code 3 = array of ip-address",
+		"ntp-servers code 42 = array of ip-address",
+	} {
+		if err := def(src); err != nil {
+			t.Errorf("%q: %v", src, err)
+		}
+	}
+	if def("routers code 3 = text") == nil {
+		t.Error("different redefinition accepted")
+	}
+	// user definitions: IBA (array of record) differs from IBa (array inside).
+	if def("rec code 200 = array of { ip-address, unsigned integer 8 }") != nil {
+		t.Fatal("define rec")
+	}
+	if def("rec code 200 = { ip-address, array of unsigned integer 8 }") == nil {
+		t.Error("IBA and IBa treated as the same")
+	}
+	if def("arr code 201 = array of unsigned integer 16") != nil ||
+		r.Define(&catalogue.Option{Space: "dhcp", Name: "arr", Code: 201, Format: "SA"}) != nil {
+		t.Error("SA and Sa treated as different")
+	}
+}

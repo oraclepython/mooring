@@ -1,6 +1,9 @@
 package catalogue
 
-import "errors"
+import (
+	"errors"
+	"strings"
+)
 
 // Fixed errors from Registry.
 var (
@@ -99,13 +102,13 @@ func (r *Registry) Define(o *Option) error {
 		return errRegFormat
 	}
 	if b, ok := BuiltinOption(o.Space, o.Name); ok {
-		if b.Code == o.Code && b.Format == o.Format {
+		if b.Code == o.Code && sameFormat(b.Format, o.Format) {
 			return nil
 		}
 		return errRegBuiltin
 	}
 	if u, ok := r.opts[o.Space+"\x00"+o.Name]; ok {
-		if u.Code == o.Code && u.Format == o.Format {
+		if u.Code == o.Code && sameFormat(u.Format, o.Format) {
 			return nil
 		}
 		return errRegRedefined
@@ -121,3 +124,31 @@ func (r *Registry) Define(o *Option) error {
 	r.codes[spaceCode{o.Space, o.Code}] = o.Name
 	return nil
 }
+
+// canonFormat rewrites a trailing 'A' over a single element to 'a' on that
+// element ("IA" becomes "Ia"): both mean a list of one kind of value. A
+// multi-element format keeps its 'A' (an array of records differs from a record
+// ending in an array, "IBA" versus "IBa"). Encapsulation and enumeration
+// elements ('E<space>.', 'N<enum>.') and "Dc" count as one element.
+func canonFormat(f string) string {
+	body, ok := strings.CutSuffix(f, "A")
+	if !ok || body == "" {
+		return f
+	}
+	n := 1
+	switch body[0] {
+	case 'E', 'N':
+		n = strings.IndexByte(body, '.') + 1
+	case 'D':
+		if len(body) > 1 && body[1] == 'c' {
+			n = 2
+		}
+	}
+	if n == len(body) {
+		return body + "a"
+	}
+	return f
+}
+
+// sameFormat reports whether two format strings mean the same thing.
+func sameFormat(a, b string) bool { return canonFormat(a) == canonFormat(b) }
