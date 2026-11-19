@@ -59,11 +59,11 @@ func BlockScope(b *cst.Block) (s Scope, deferred bool, ok bool) {
 	if len(w) == 0 {
 		return 0, false, false
 	}
-	switch kw := w[0].Text; kw {
+	switch kw := strings.ToLower(w[0].Text); kw {
 	case "if", "elsif", "else", "on", "switch":
 		return 0, true, true
 	case "failover":
-		if len(w) > 1 && w[1].Text == "peer" {
+		if len(w) > 1 && strings.EqualFold(w[1].Text, "peer") {
 			return FailoverPeer, false, true
 		}
 	default:

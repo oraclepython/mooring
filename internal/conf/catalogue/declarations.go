@@ -134,6 +134,15 @@ func deferred(kw string, form Form, source string) *Entry {
 		Meaning: "statement or expression grammar, parsed by the expression layer", Source: source}
 }
 
+// switchOnly builds the deferred case/default statement entry: dhcpd accepts
+// it only inside a switch body, which the checker skips, so it is allowed in
+// no declaration scope.
+func switchOnly(kw, source string) *Entry {
+	e := deferred(kw, Statement, source)
+	e.Allowed = 0
+	return e
+}
+
 // paramPermit builds the allow/deny/ignore entry for one parse_allow_deny
 // key. allowed and noEffect are those of the server option it stores. A pool
 // intercepts allow and deny (get_permit), so those verbs lose Pool unless the
@@ -364,8 +373,8 @@ func init() {
 		deferred("add", Statement, "common/parse.c:2148 (TOKEN_ADD case)"),
 		deferred("break", Statement, "common/parse.c:2176 (BREAK case)"),
 		deferred("define", Statement, "common/parse.c:2310 (DEFINE case)"),
-		deferred("case", Statement, "common/parse.c:2283 (CASE case)"),
-		deferred("default", Statement, "common/parse.c:2233 (DEFAULT case)"),
+		switchOnly("case", "common/parse.c:2285 (case statement in inappropriate scope; valid only in a switch body)"),
+		switchOnly("default", "common/parse.c:2285 (default statement in inappropriate scope; valid only in a switch body)"),
 		// Deferred: blocks.
 		deferred("if", Block, "common/parse.c:2144 (IF case)"),
 		deferred("elsif", Block, "common/parse.c:3409 (parse_if_statement ELSIF)"),

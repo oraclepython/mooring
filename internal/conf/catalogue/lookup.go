@@ -32,8 +32,12 @@ func Lookup(words []string, block bool) (*Entry, int, bool) {
 	if block {
 		form = Block
 	}
-	for n := len(words); n > 0; n-- {
-		if e, ok := registry[regKey{strings.Join(words[:n], " "), form}]; ok {
+	lw := make([]string, len(words))
+	for i, w := range words {
+		lw[i] = strings.ToLower(w) // dhcpd matches keywords case-insensitively (common/conflex.c intern)
+	}
+	for n := len(lw); n > 0; n-- {
+		if e, ok := registry[regKey{strings.Join(lw[:n], " "), form}]; ok {
 			return e, n, true
 		}
 	}

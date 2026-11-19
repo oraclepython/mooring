@@ -2,18 +2,33 @@ package catalogue
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/cst"
 	"github.com/oraclepython/mooring/internal/conf/lexer"
 	"github.com/oraclepython/mooring/internal/conf/pos"
 )
 
+// CheckID names one L2 check.
+type CheckID string
+
+// The L2 checks.
+const (
+	CheckUnknown     CheckID = "L2-unknown"
+	CheckPlacement   CheckID = "L2-placement"
+	CheckNoEffect    CheckID = "L2-no-effect"
+	CheckUnsupported CheckID = "L2-unsupported"
+	CheckArgs        CheckID = "L2-args"
+	CheckRepeat      CheckID = "L2-repeat"
+)
+
 // Finding is one L2 problem. It never carries source token text.
 type Finding struct {
-	Check   string // L2-unknown, L2-placement, L2-no-effect, L2-unsupported, L2-args or L2-repeat
+	Check   CheckID
 	Pos     pos.Pos
 	Keyword string // catalogue keyword; empty for L2-unknown
 	Scope   Scope  // scope the statement appears in
+	Allowed Scope  // L2-placement only: scopes the statement is allowed in
 	Msg     string
 }
 
@@ -37,7 +52,7 @@ func Check(f *cst.File) []Finding {
 
 type checker struct{ out []Finding }
 
-func (c *checker) add(check string, p pos.Pos, kw string, sc Scope, msg string) {
+func (c *checker) add(check CheckID, p pos.Pos, kw string, sc Scope, msg string) {
 	c.out = append(c.out, Finding{Check: check, Pos: p, Keyword: kw, Scope: sc, Msg: msg})
 }
 
@@ -69,26 +84,32 @@ func (c *checker) item(w []lexer.Token, block bool, p pos.Pos, scope Scope, seen
 	}
 	e, n, ok := Lookup(texts, block)
 	if !ok {
-		c.add("L2-unknown", p, "", scope, "not a dhcpd statement")
+		c.add(CheckUnknown, p, "", scope, "not a dhcpd statement")
+		return nil
+	}
+	if block && e.Keyword == "failover peer" && len(texts) > 3 && strings.EqualFold(texts[3], "state") {
+		c.add(CheckUnsupported, p, e.Keyword, scope, "failover peer state blocks belong to the lease file")
 		return nil
 	}
 	switch {
 	case e.Unsupported != "":
-		c.add("L2-unsupported", p, e.Keyword, scope, e.Unsupported)
-	case e.Kind == Deferred:
+		c.add(CheckUnsupported, p, e.Keyword, scope, e.Unsupported)
 	case e.NoEffect&scope != 0:
-		c.add("L2-no-effect", p, e.Keyword, scope, "no effect in this scope")
+		c.add(CheckNoEffect, p, e.Keyword, scope, "no effect in this scope")
 	case e.Allowed&scope == 0:
-		c.add("L2-placement", p, e.Keyword, scope, "allowed in: "+e.Allowed.String())
+		c.out = append(c.out, Finding{Check: CheckPlacement, Pos: p, Keyword: e.Keyword, Scope: scope,
+			Allowed: e.Allowed, Msg: "allowed in: " + e.Allowed.String()})
+	case e.Kind == Deferred:
+		// Arguments and bodies belong to the expression layer.
 	default:
 		if args := e.ArgsIn(scope); args != nil {
 			if err := args(w[n:]); err != nil {
-				c.add("L2-args", p, e.Keyword, scope, err.Error())
+				c.add(CheckArgs, p, e.Keyword, scope, err.Error())
 				return e
 			}
 		}
 		if seen[e] && !e.Repeatable {
-			c.add("L2-repeat", p, e.Keyword, scope, "may appear only once per scope")
+			c.add(CheckRepeat, p, e.Keyword, scope, "may appear only once per scope")
 		}
 		seen[e] = true
 	}

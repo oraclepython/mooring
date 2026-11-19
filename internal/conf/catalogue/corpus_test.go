@@ -158,7 +158,7 @@ func excused(fx catalogue.Fixture, e *catalogue.Entry, sc catalogue.Scope) bool 
 		return false
 	}
 	for _, fd := range catalogue.Check(f) {
-		if fd.Keyword != e.Keyword || (fd.Check != "L2-unsupported" && fd.Check != "L2-no-effect") {
+		if fd.Keyword != e.Keyword || (fd.Scope != sc || (fd.Check != catalogue.CheckUnsupported && fd.Check != catalogue.CheckNoEffect)) {
 			return false
 		}
 	}

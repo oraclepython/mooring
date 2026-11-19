@@ -20,7 +20,7 @@ func findings(t *testing.T, src string) []catalogue.Finding {
 
 func TestCheckUnsupported(t *testing.T) {
 	fs := findings(t, "subnet6 2001:db8::/64 { }")
-	if len(fs) != 1 || fs[0].Check != "L2-unsupported" || fs[0].Keyword != "subnet6" {
+	if len(fs) != 1 || fs[0].Check != catalogue.CheckUnsupported || fs[0].Keyword != "subnet6" {
 		t.Fatalf("got %v", fs)
 	}
 }
@@ -58,7 +58,7 @@ func TestCheckCases(t *testing.T) {
 
 func TestRepeatPosition(t *testing.T) {
 	fs := findings(t, "default-lease-time 60;\ndefault-lease-time 70;")
-	if len(fs) != 1 || fs[0].Pos.Line != 2 || fs[0].Check != "L2-repeat" {
+	if len(fs) != 1 || fs[0].Pos.Line != 2 || fs[0].Check != catalogue.CheckRepeat {
 		t.Fatalf("got %v", fs)
 	}
 }
@@ -91,7 +91,7 @@ func TestCheckNS10Fixture(t *testing.T) {
 		t.Errorf("got %d findings, want 34", len(fs))
 	}
 	for _, f := range fs {
-		if f.Check != "L2-unknown" || !strings.HasPrefix(strings.TrimSpace(lines[f.Pos.Line-1]), "ddns-txt") {
+		if f.Check != catalogue.CheckUnknown || !strings.HasPrefix(strings.TrimSpace(lines[f.Pos.Line-1]), "ddns-txt") {
 			t.Errorf("unexpected finding %s", f)
 		}
 	}
@@ -106,5 +106,40 @@ func TestCheckFeaturesFixture(t *testing.T) {
 		for _, f := range fs {
 			t.Error(f.String())
 		}
+	}
+}
+
+var deferredPlacementCases = []string{
+	"key k { algorithm hmac-sha256; secret AAAA; option routers 192.0.2.1; }\n",
+	"failover peer \"fp\" { primary; address 192.0.2.1; port 519; peer address 192.0.2.2; peer port 520; max-response-delay 30; max-unacked-updates 10; load balance max seconds 3; mclt 3600; split 128; set x = 1; }\n",
+	"zone example.com. { primary 192.0.2.53; on commit { } }\n",
+	"default;\n",
+	"case \"a\";\n",
+}
+
+func TestDeferredPlacement(t *testing.T) {
+	for _, src := range deferredPlacementCases {
+		fs := findings(t, src)
+		if len(fs) != 1 || fs[0].Check != catalogue.CheckPlacement {
+			t.Errorf("%q: got %v", src, fs)
+		}
+	}
+}
+
+func TestKeywordCaseInsensitive(t *testing.T) {
+	if fs := findings(t, "Default-Lease-Time 60;"); len(fs) != 0 {
+		t.Errorf("got %v", fs)
+	}
+	fs := findings(t, "SUBNET 192.0.2.0 netmask 255.255.255.0 { host h { authoritative; } }")
+	if len(fs) != 1 || fs[0].Check != catalogue.CheckPlacement || fs[0].Keyword != "authoritative" || fs[0].Allowed == 0 {
+		t.Errorf("got %v", fs)
+	}
+}
+
+func TestFailoverPeerStateBlock(t *testing.T) {
+	fs := findings(t, "failover peer \"x\" state { my state active at 1 2023/01/01 00:00:00; }")
+	if len(fs) != 1 || fs[0].Check != catalogue.CheckUnsupported ||
+		fs[0].Msg != "failover peer state blocks belong to the lease file" {
+		t.Errorf("got %v", fs)
 	}
 }
