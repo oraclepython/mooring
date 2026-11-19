@@ -96,3 +96,15 @@ func TestCheckNS10Fixture(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckFeaturesFixture(t *testing.T) {
+	b, err := os.ReadFile("../../../testdata/conf/features.conf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fs := findings(t, string(b)); len(fs) != 0 {
+		for _, f := range fs {
+			t.Error(f.String())
+		}
+	}
+}
