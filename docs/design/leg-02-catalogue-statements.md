@@ -223,3 +223,22 @@ findings, one per `ddns-txt` line, and nothing else.
   dhcpd fixtures.
 - Argument parsers are stricter than dhcpd on junk (e.g. negative numbers for
   unsigned formats are refused; dhcpd wraps them).
+- Leg 5/6: `lease-id-format` and `db-time-format` are accepted in every
+  scope but act file-wide at parse time; placing one in a host silently
+  changes the whole file. Leg 5 should refuse them outside the global scope.
+- Leg 5: contradictory pairs in one scope (`authoritative; not
+  authoritative;`, `allow X; deny X;`) pass L2; semantic analysis should flag
+  them.
+- Leg 3: option checking needs per-file context (user-defined option spaces
+  and `option … code …` definitions), so `Check` will need a context
+  parameter or a `Checker` type. That change only adds to the API.
+- Leg 6: the API decodes one statement into a scope it already knows. Export
+  a per-statement check (for example `CheckItem(words, block, scope)`, or a
+  `Checker` holding the per-scope repeat state) rather than copying the
+  check order. `Grammar` works on lexed tokens (`Base64` relies on token
+  adjacency), so the API must lex the statement text, not build tokens by
+  hand.
+- Housekeeping: `BlockScope` keeps its own header→scope map separate from
+  the catalogue, so a new block type means editing two places. The
+  `SetTestTable` hook swaps the global registry, so catalogue tests must not
+  use `t.Parallel()`.
