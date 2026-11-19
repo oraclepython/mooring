@@ -4,6 +4,7 @@ package parser
 import (
 	"github.com/oraclepython/mooring/internal/conf/cst"
 	"github.com/oraclepython/mooring/internal/conf/lexer"
+	"github.com/oraclepython/mooring/internal/conf/pos"
 )
 
 // MaxDepth is the deepest allowed block nesting.
@@ -14,7 +15,7 @@ type parser struct {
 	i    int
 }
 
-// Parse parses src into a CST. The error is a *lexer.Error whose message
+// Parse parses src into a CST. The error is a *pos.Error whose message
 // never contains source text.
 func Parse(src string) (*cst.File, error) {
 	toks, err := lexer.Lex(src)
@@ -29,7 +30,7 @@ func Parse(src string) (*cst.File, error) {
 	return &cst.File{Items: items, End: end}, nil
 }
 
-func fail(pos lexer.Pos, msg string) error { return &lexer.Error{Pos: pos, Msg: msg} }
+func fail(at pos.Pos, msg string) error { return &pos.Error{Pos: at, Msg: msg} }
 
 func (p *parser) peek() lexer.Token { return p.toks[p.i] }
 

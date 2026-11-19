@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/oraclepython/mooring/internal/conf/cst"
-	"github.com/oraclepython/mooring/internal/conf/lexer"
+	"github.com/oraclepython/mooring/internal/conf/pos"
 )
 
 func FuzzParse(f *testing.F) {
@@ -25,7 +25,7 @@ func FuzzParse(f *testing.F) {
 	f.Fuzz(func(t *testing.T, in string) {
 		file, err := Parse(in)
 		if err != nil {
-			var le *lexer.Error
+			var le *pos.Error
 			if errors.As(err, &le) && (le.Pos.Offset < 0 || le.Pos.Offset > len(in)) {
 				t.Fatalf("error offset %d outside [0,%d]", le.Pos.Offset, len(in))
 			}

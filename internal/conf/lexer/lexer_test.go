@@ -1,6 +1,7 @@
 package lexer
 
 import (
+	"github.com/oraclepython/mooring/internal/conf/pos"
 	"strings"
 	"testing"
 )
@@ -93,10 +94,10 @@ func TestLexPositions(t *testing.T) {
 	}
 	want := []struct {
 		text string
-		pos  Pos
+		pos  pos.Pos
 	}{
-		{"a", Pos{0, 1, 1}}, {";", Pos{1, 1, 2}}, {"\n", Pos{2, 1, 3}}, {"\t", Pos{3, 2, 1}},
-		{"bb", Pos{4, 2, 2}}, {" ", Pos{6, 2, 4}}, {"# c", Pos{7, 2, 5}}, {"\n", Pos{10, 2, 8}}, {"", Pos{11, 3, 1}},
+		{"a", pos.Pos{Offset: 0, Line: 1, Col: 1}}, {";", pos.Pos{Offset: 1, Line: 1, Col: 2}}, {"\n", pos.Pos{Offset: 2, Line: 1, Col: 3}}, {"\t", pos.Pos{Offset: 3, Line: 2, Col: 1}},
+		{"bb", pos.Pos{Offset: 4, Line: 2, Col: 2}}, {" ", pos.Pos{Offset: 6, Line: 2, Col: 4}}, {"# c", pos.Pos{Offset: 7, Line: 2, Col: 5}}, {"\n", pos.Pos{Offset: 10, Line: 2, Col: 8}}, {"", pos.Pos{Offset: 11, Line: 3, Col: 1}},
 	}
 	if len(toks) != len(want) {
 		t.Fatalf("got %d tokens, want %d", len(toks), len(want))
@@ -108,10 +109,10 @@ func TestLexPositions(t *testing.T) {
 	}
 
 	toks, _ = Lex("\"a\nb\" x")
-	if p := toks[1].Pos; p != (Pos{5, 2, 3}) {
+	if p := toks[1].Pos; p != (pos.Pos{Offset: 5, Line: 2, Col: 3}) {
 		t.Errorf("space after string at %v", p)
 	}
-	if p := toks[2].Pos; p != (Pos{6, 2, 4}) {
+	if p := toks[2].Pos; p != (pos.Pos{Offset: 6, Line: 2, Col: 4}) {
 		t.Errorf("word after string at %v", p)
 	}
 }
@@ -139,11 +140,11 @@ func TestLexBytesUnchanged(t *testing.T) {
 
 func TestLexUnterminatedString(t *testing.T) {
 	_, err := Lex(`key k { secret "abc`)
-	e, ok := err.(*Error)
+	e, ok := err.(*pos.Error)
 	if !ok {
 		t.Fatalf("error %T, want *Error", err)
 	}
-	if e.Pos != (Pos{15, 1, 16}) || e.Msg != "unterminated string" {
+	if e.Pos != (pos.Pos{Offset: 15, Line: 1, Col: 16}) || e.Msg != "unterminated string" {
 		t.Errorf("got %v %q", e.Pos, e.Msg)
 	}
 	if strings.Contains(e.Error(), "abc") {

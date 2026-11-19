@@ -1,33 +1,37 @@
 package lexer
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/oraclepython/mooring/internal/conf/pos"
+)
 
 // Lex splits src into tokens. Every byte of src belongs to exactly one
 // token, so concatenating the token texts reproduces src. The last token is
 // always EOF. The only possible error is an unterminated string, returned
-// as *Error.
+// as *pos.Error.
 func Lex(src string) ([]Token, error) {
 	var toks []Token
-	pos := Pos{Offset: 0, Line: 1, Col: 1}
+	cur := pos.Pos{Offset: 0, Line: 1, Col: 1}
 	i := 0
 	for i < len(src) {
-		start := pos
+		start := cur
 		kind, n, err := scan(src[i:])
 		if err {
-			return nil, &Error{Pos: start, Msg: "unterminated string"}
+			return nil, &pos.Error{Pos: start, Msg: "unterminated string"}
 		}
 		text := src[i : i+n]
 		toks = append(toks, Token{Kind: kind, Text: text, Pos: start})
 		i += n
-		pos.Offset = i
+		cur.Offset = i
 		if nl := strings.Count(text, "\n"); nl > 0 {
-			pos.Line += nl
-			pos.Col = len(text) - strings.LastIndexByte(text, '\n')
+			cur.Line += nl
+			cur.Col = len(text) - strings.LastIndexByte(text, '\n')
 		} else {
-			pos.Col += n
+			cur.Col += n
 		}
 	}
-	toks = append(toks, Token{Kind: EOF, Pos: pos})
+	toks = append(toks, Token{Kind: EOF, Pos: cur})
 	return toks, nil
 }
 

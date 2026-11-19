@@ -2,7 +2,10 @@
 // owns every token exactly once, so printing it reproduces the input.
 package cst
 
-import "github.com/oraclepython/mooring/internal/conf/lexer"
+import (
+	"github.com/oraclepython/mooring/internal/conf/lexer"
+	"github.com/oraclepython/mooring/internal/conf/pos"
+)
 
 // Trivia is a run of Space, Newline and Comment tokens.
 type Trivia []lexer.Token
@@ -12,7 +15,7 @@ type Trivia []lexer.Token
 type Item interface {
 	// Pos returns the position of the item's first significant token (for a
 	// CommentGroup, its first comment).
-	Pos() lexer.Pos
+	Pos() pos.Pos
 	item()
 }
 
@@ -56,13 +59,13 @@ func (*Block) item()        {}
 func (*CommentGroup) item() {}
 
 // Pos returns the position of the first token of the statement.
-func (s *Statement) Pos() lexer.Pos { return s.Tokens[0].Pos }
+func (s *Statement) Pos() pos.Pos { return s.Tokens[0].Pos }
 
 // Pos returns the position of the first token of the header.
-func (b *Block) Pos() lexer.Pos { return b.Header[0].Pos }
+func (b *Block) Pos() pos.Pos { return b.Header[0].Pos }
 
 // Pos returns the position of the first comment in the group.
-func (g *CommentGroup) Pos() lexer.Pos {
+func (g *CommentGroup) Pos() pos.Pos {
 	for _, t := range g.Trivia {
 		if t.Kind == lexer.Comment {
 			return t.Pos
