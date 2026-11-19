@@ -201,7 +201,15 @@ findings, one per `ddns-txt` line, and nothing else.
    whose state is `ddns-dhcid` (server/ddns.c:548-550). ns10's forced DNS
    updates come from `update-conflict-detection off` (startup-only, read via
    get_conflict_mask, server/ddns.c:2268, called from server/dhcpd.c:1307)
-   and `update-optimization off`. Dan has not yet ruled on (a)/(b)/(c).
+   and `update-optimization off`.
+
+   **Decision (Dan, 2026-11-19):** test before deciding. A later leg runs
+   dhcpd together with a throwaway DNS server in local containers, never
+   touching ns10. It registers a reserved host with and without its
+   `ddns-txt` line and compares the resulting zone records. The choice
+   between (a), (b) and (c) is made on that evidence, before leg 6 settles
+   how import treats these lines. Scheduling (Claude's call): the first task
+   of leg 6, unless Dan wants it sooner.
 2. ~~Image digest~~ **Settled (Dan, 2026-11-19):** ns10 runs
    `wastrachan/dhcpd@sha256:12f3627115b13a2071ad07b7360e15cbf61020ff1310974129fccba963f122d4`,
    the same image as the test harness. Dan checked this on ns10 himself.
