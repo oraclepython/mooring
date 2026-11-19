@@ -78,16 +78,16 @@ Each classification cites the code in `ack_lease` / `dhcpinform` /
 match key, not an option sent to the client; that is recorded in its
 Meaning and handled by the leg-5 model.
 
-## 3. Open for Dan
+## 3. Settled with Dan (2026-11-19)
 
 1. **Redefining a built-in option.** dhcpd lets
    `option domain-name code 15 = text;` replace a standard option silently
-   (`server/confpars.c:745-756`). **Recommended:** Mooring refuses to
+   (`server/confpars.c:745-756`). **Decided (Dan):** Mooring refuses to
    redefine a built-in option unless the definition is identical. A changed
    type changes what every existing statement means. ns10's
    `option-128` / `option-129` define codes that are not built in, so they
    are unaffected.
 2. **`option server.<parameter>`.** dhcpd also accepts parameters in option
-   syntax. **Recommended:** accept it, with the same placement and no-effect
-   rules as the plain form, but leg 5 renders the plain form. Alternatively,
+   syntax. **Decided (Dan):** accept it, with the same placement and no-effect
+   rules as the plain form; leg 5 renders the plain form. Alternatively,
    refuse the option form to keep one spelling.
