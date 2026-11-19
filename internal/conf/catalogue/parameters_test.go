@@ -80,8 +80,8 @@ func TestParametersMatchISC(t *testing.T) {
 			t.Errorf("%s: missing", r.name)
 			continue
 		}
-		if e.Form != catalogue.Statement || e.Repeatable || e.Args == nil {
-			t.Errorf("%s: want non-repeatable Statement with Args", r.name)
+		if e.Form != catalogue.Statement || e.Repeatable != (r.name == "authoritative") || e.Args == nil {
+			t.Errorf("%s: want Statement with Args, repeatable only for authoritative", r.name)
 			continue
 		}
 		if r.name == "authoritative" {

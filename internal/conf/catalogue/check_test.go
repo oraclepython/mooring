@@ -18,19 +18,30 @@ func findings(t *testing.T, src string) []catalogue.Finding {
 	return catalogue.Check(f)
 }
 
+func TestCheckUnsupported(t *testing.T) {
+	fs := findings(t, "subnet6 2001:db8::/64 { }")
+	if len(fs) != 1 || fs[0].Check != "L2-unsupported" || fs[0].Keyword != "subnet6" {
+		t.Fatalf("got %v", fs)
+	}
+}
+
 func TestCheckCases(t *testing.T) {
 	tests := []struct {
 		name, src string
 		want      []string
 	}{
-		{"no-effect", "subnet 192.0.2.0 netmask 255.255.255.0 { log-facility local7; }", []string{"1:46 L2-no-effect log-facility in subnet: no effect in this scope"}},
-		{"placement", "host h { authoritative; }", nil},
-		{"args", "host h { hardware ethernet 00:zz; }", nil},
-		{"repeat", "default-lease-time 60; default-lease-time 70;", nil},
+		{"no-effect", "subnet 192.0.2.0 netmask 255.255.255.0 { log-facility local7; }", []string{"1:42 L2-no-effect log-facility in subnet: no effect in this scope"}},
+		{"placement", "host h { authoritative; }", []string{"1:10 L2-placement authoritative in host: allowed in: global, shared-network, subnet, group"}},
+		{"args", "host h { hardware ethernet 00:zz; }", []string{"1:10 L2-args hardware in host: arguments do not match the expected form"}},
+		{"repeat", "default-lease-time 60; default-lease-time 70;", []string{"1:24 L2-repeat default-lease-time in global: may appear only once per scope"}},
 		{"unknown", "frobnicate 1;", []string{"1:1 L2-unknown in global: not a dhcpd statement"}},
-		{"unsupported", "subnet6 2001:db8::/64 { }", nil},
-		{"pool top", "pool { range 192.0.2.10 192.0.2.20; }", nil},
-		{"allows ok", "allow unknown-clients; allow bootp;", []string{}},
+		{"pool top", "pool { range 192.0.2.10 192.0.2.20; }", []string{"1:1 L2-placement pool in global: allowed in: shared-network, subnet"}},
+		{"allows ok", "allow unknown-clients; allow bootp;", nil},
+		{"hardware twice", "host h { hardware ethernet 00:11:22:33:44:55; hardware ethernet 00:11:22:33:44:66; }", []string{"1:47 L2-repeat hardware in host: may appear only once per scope"}},
+		{"fixed-address twice", "host h { fixed-address 192.0.2.1; fixed-address 192.0.2.2; }", []string{"1:35 L2-repeat fixed-address in host: may appear only once per scope"}},
+		{"sibling hosts", "host a { hardware ethernet 00:11:22:33:44:55; } host b { hardware ethernet 00:11:22:33:44:66; }", nil},
+		{"lease time nested", "default-lease-time 60; subnet 192.0.2.0 netmask 255.255.255.0 { default-lease-time 70; }", nil},
+		{"range twice", "subnet 192.0.2.0 netmask 255.255.255.0 { range 192.0.2.10 192.0.2.20; range 192.0.2.30 192.0.2.40; }", nil},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -38,24 +49,8 @@ func TestCheckCases(t *testing.T) {
 			for _, f := range findings(t, tc.src) {
 				got = append(got, f.String())
 			}
-			if tc.want == nil {
-				// Only the check id and keyword are pinned here.
-				want := map[string]string{"placement": "L2-placement authoritative", "args": "L2-args hardware", "repeat": "L2-repeat default-lease-time", "unsupported": "L2-unsupported subnet6", "pool top": "L2-placement pool"}[tc.name]
-				if len(got) != 1 || !strings.Contains(got[0], want) {
-					t.Fatalf("got %q, want one containing %q", got, want)
-				}
-				return
-			}
-			if len(got) != len(tc.want) {
-				t.Fatalf("got %q, want %q", got, tc.want)
-			}
-			for i := range got {
-				if i < len(tc.want) && tc.name != "no-effect" && got[i] != tc.want[i] {
-					t.Errorf("got %q, want %q", got[i], tc.want[i])
-				}
-				if tc.name == "no-effect" && !strings.Contains(got[i], "L2-no-effect log-facility in subnet:") {
-					t.Errorf("got %q", got[i])
-				}
+			if strings.Join(got, "\n") != strings.Join(tc.want, "\n") {
+				t.Errorf("got %q, want %q", got, tc.want)
 			}
 		})
 	}

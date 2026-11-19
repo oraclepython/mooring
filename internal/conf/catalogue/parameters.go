@@ -146,12 +146,13 @@ func init() {
 		// read for it (server/db.c:954 only writes class statements).
 		&Entry{
 			Keyword: "authoritative", Form: Statement, Kind: Parameter, Args: None(),
-			Allowed:   Global | SharedNetwork | Subnet | Group,
-			NoEffect:  Pool | Class | Subclass,
-			Inherited: true,
-			Sample:    "",
-			Meaning:   "answer and NAK as the authority for the network; rejected in a host (\"authority makes no sense here\"), no effect in pool, class, subclass",
-			Source:    "server/stables.c:196; server/confpars.c:695 (AUTHORITATIVE case, host_decl parse_warn at :699); server/dhcp.c:724; server/dhcp.c:742; server/dhcp.c:1236; common/memory.c:144",
+			Repeatable: true, // confpars.c:682-700 has no repeat check
+			Allowed:    Global | SharedNetwork | Subnet | Group,
+			NoEffect:   Pool | Class | Subclass,
+			Inherited:  true,
+			Sample:     "",
+			Meaning:    "answer and NAK as the authority for the network; rejected in a host (\"authority makes no sense here\"), no effect in pool, class, subclass",
+			Source:     "server/stables.c:196; server/confpars.c:695 (AUTHORITATIVE case, host_decl parse_warn at :699); server/dhcp.c:724; server/dhcp.c:742; server/dhcp.c:1236; common/memory.c:144",
 		},
 		perLease(param(197, "vendor-option-space", Identifier(), "PXE", "option space used to encapsulate vendor-encapsulated-options"),
 			"common/options.c:1385 (cons_options); common/options.c:4581 (parse_vendor_option); vendor_cfg_option set at server/stables.c:551; "+ackLease, 0, ""),

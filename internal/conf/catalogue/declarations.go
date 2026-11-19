@@ -103,10 +103,21 @@ func dateArg() Grammar {
 	}
 }
 
-// decl builds a declaration-like entry.
+// repeatableStatements lists Statement-form declarations that dhcpd accepts
+// more than once in a scope: include, range, subclass and failover peer
+// add entries, and the global formats are plain last-wins assignments with
+// no "already" check in server/confpars.c.
+var repeatableStatements = map[string]bool{
+	"include": true, "range": true, "subclass": true, "failover peer": true,
+	"server-identifier": true, "lease-id-format": true, "db-time-format": true,
+	"parse-vendor-option": true,
+}
+
+// decl builds a declaration-like entry. Block declarations are repeatable;
+// statements only when listed in repeatableStatements.
 func decl(kw string, form Form, kind Kind, allowed Scope, args Grammar, sample, meaning, source string) *Entry {
 	return &Entry{Keyword: kw, Form: form, Kind: kind, Allowed: allowed, Args: args,
-		Sample: sample, Repeatable: kind == Declaration, Meaning: meaning, Source: source}
+		Sample: sample, Repeatable: kind == Declaration && (form == Block || repeatableStatements[kw]), Meaning: meaning, Source: source}
 }
 
 // sub builds a block substatement entry.
@@ -247,11 +258,12 @@ func init() {
 			"parse the vendor-encapsulated-options of the packet when executed",
 			"common/parse.c:2647 (PARSE_VENDOR_OPT case)"),
 		&Entry{Keyword: "not authoritative", Form: Statement, Kind: Declaration, Args: None(),
-			Allowed:   Global | SharedNetwork | Subnet | Group,
-			NoEffect:  Pool | Class | Subclass,
-			Inherited: true,
-			Meaning:   "withdraw authority for the network; rejected in a host (\"authority makes no sense here\"), no effect in pool, class, subclass",
-			Source:    "server/confpars.c:682 (TOKEN_NOT case, sets group->authoritative = 0 and joins the AUTHORITATIVE path at :699); server/dhcp.c:724; server/dhcp.c:742; server/dhcp.c:1236; common/memory.c:144"},
+			Repeatable: true, // confpars.c:682-700 has no repeat check
+			Allowed:    Global | SharedNetwork | Subnet | Group,
+			NoEffect:   Pool | Class | Subclass,
+			Inherited:  true,
+			Meaning:    "withdraw authority for the network; rejected in a host (\"authority makes no sense here\"), no effect in pool, class, subclass",
+			Source:     "server/confpars.c:682 (TOKEN_NOT case, sets group->authoritative = 0 and joins the AUTHORITATIVE path at :699); server/dhcp.c:724; server/dhcp.c:742; server/dhcp.c:1236; common/memory.c:144"},
 
 		// DHCPv6 declarations (non-goal).
 		v6(decl("subnet6", Block, Declaration, Global|SharedNetwork|Pool|Group, anyArgs(), "", reasonV6Decl, "server/confpars.c:439 (parse_statement SUBNET6)")),
