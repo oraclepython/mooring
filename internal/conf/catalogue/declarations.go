@@ -66,17 +66,6 @@ func anyArgs() Grammar {
 	}
 }
 
-// either accepts what a or b accepts, for keywords shared by two scopes with
-// different argument forms.
-func either(a, b Grammar) Grammar {
-	return func(ts []lexer.Token) error {
-		if a(ts) == nil {
-			return nil
-		}
-		return b(ts)
-	}
-}
-
 var dateTail = regexp.MustCompile(`^[0-9]+/[0-9]+/[0-9]+[0-9]+:[0-9]+:[0-9]+$`)
 
 // dateArg mirrors parse_date_core (common/parse.c:943): "never", "epoch N",
@@ -123,6 +112,13 @@ func decl(kw string, form Form, kind Kind, allowed Scope, args Grammar, sample, 
 // sub builds a block substatement entry.
 func sub(kw string, allowed Scope, args Grammar, sample, meaning, source string) *Entry {
 	return decl(kw, Statement, Substatement, allowed, args, sample, meaning, source)
+}
+
+// zoneOrPeer gives e no arguments in a failover peer, keeping Args for a
+// zone.
+func zoneOrPeer(e *Entry) *Entry {
+	e.ScopeArgs = map[Scope]Grammar{FailoverPeer: None()}
+	return e
 }
 
 // v6 marks e as refused everywhere with the DHCPv6 reason.
@@ -191,7 +187,9 @@ func init() {
 
 	register(
 		// Declarations.
-		decl("include", Statement, Declaration, AllDeclScopes, quoted(), `"/etc/dhcp/extra.conf"`,
+		// The sample names a file that exists in the dhcpd image, so the corpus
+		// tests placement rather than a missing file.
+		decl("include", Statement, Declaration, AllDeclScopes, quoted(), `"/dev/null"`,
 			"read another configuration file at this point", "server/confpars.c:379"),
 		decl("host", Block, Declaration, noHostScopes, hostName(), "printer",
 			"fixed host declaration; dhcpd makes host names global whatever the scope",
@@ -278,12 +276,16 @@ func init() {
 		sub("algorithm", Key, hostName(), "hmac-sha256", "TSIG algorithm of a key declaration", "common/parse.c:2998 (parse_key ALGORITHM)"),
 		sub("secret", Key, Base64(), "c2VjcmV0c2VjcmV0", "base64 TSIG secret of a key declaration; may arrive split at + and /", "common/parse.c:3044 (parse_key SECRET); common/parse.c:1861 (parse_base64)"),
 		// Zone and failover peer share primary and secondary.
-		sub("primary", Zone|FailoverPeer, either(None(), List(IPv4OrHost())), "192.0.2.53",
+		// A zone needs at least one address (common/parse.c:2820, the
+		// address loop fails on ";"); a failover peer takes none
+		// (server/confpars.c:989-993 set i_am only). Corpus:
+		// primary@failover-peer, secondary@failover-peer.
+		zoneOrPeer(sub("primary", Zone|FailoverPeer, List(IPv4OrHost()), "192.0.2.53",
 			"zone: primary DNS server addresses; failover peer: this server is the primary",
-			"common/parse.c:2795 (parse_zone PRIMARY), :2820 (address list); server/confpars.c:989 (parse_failover_peer PRIMARY)"),
-		sub("secondary", Zone|FailoverPeer, either(None(), List(IPv4OrHost())), "192.0.2.54",
+			"common/parse.c:2795 (parse_zone PRIMARY), :2820 (address list); server/confpars.c:989 (parse_failover_peer PRIMARY)")),
+		zoneOrPeer(sub("secondary", Zone|FailoverPeer, List(IPv4OrHost()), "192.0.2.54",
 			"zone: secondary DNS server addresses; failover peer: this server is the secondary",
-			"common/parse.c:2807 (parse_zone SECONDARY), :2820 (address list); server/confpars.c:993 (parse_failover_peer SECONDARY)"),
+			"common/parse.c:2807 (parse_zone SECONDARY), :2820 (address list); server/confpars.c:993 (parse_failover_peer SECONDARY)")),
 		v6(sub("primary6", Zone, anyArgs(), "", reasonV6Decl, "common/parse.c:2853 (parse_zone PRIMARY6)")),
 		v6(sub("secondary6", Zone, anyArgs(), "", reasonV6Decl, "common/parse.c:2864 (parse_zone SECONDARY6)")),
 		sub("key", Zone, KeyName(), "rndc-key", "key used to sign updates to the zone; it must already be declared", "common/parse.c:2908 (parse_zone KEY)"),
@@ -316,11 +318,20 @@ func init() {
 			"server/confpars.c:2525 (LEASE, LIMIT)"),
 
 		// Substatements: bodies of several declarations.
-		sub("dynamic", Host|Group|Class|Subclass, None(), "", "marks the declaration dynamic (lease-file style flag)",
-			"server/confpars.c:2003 (host); server/confpars.c:2437 (class); server/confpars.c:3016 (group)"),
-		sub("deleted", Host|Group|Class|Subclass, None(), "", "marks the declaration deleted (lease-file style flag)",
-			"server/confpars.c:2012 (host); server/confpars.c:2443 (class); server/confpars.c:3012 (group)"),
-		sub("static", Group, None(), "", "marks the group static (lease-file style flag)", "server/confpars.c:3020 (group)"),
+		// NOTE: in a group the source reads these flags and then falls
+		// through to parse_statement on the next token
+		// (server/confpars.c:3012-3027), so dhcpd rejects a flag that ends
+		// the group body. Mooring refuses them in a group. Corpus:
+		// dynamic@group, deleted@group, static@group.
+		sub("dynamic", Host|Class|Subclass, None(), "", "marks the declaration dynamic (lease-file style flag)",
+			"server/confpars.c:2003 (host); server/confpars.c:2437 (class); server/confpars.c:3016 (group, see NOTE)"),
+		sub("deleted", Host|Class|Subclass, None(), "", "marks the declaration deleted (lease-file style flag)",
+			"server/confpars.c:2012 (host); server/confpars.c:2443 (class); server/confpars.c:3012 (group, see NOTE)"),
+		func() *Entry {
+			e := sub("static", Group, None(), "", "marks the group static (lease-file style flag)", "server/confpars.c:3020 (group, see NOTE)")
+			e.Unsupported = "dhcpd 4.4.3-P1 rejects \"static;\" at the end of a group and it only matters in the lease file"
+			return e
+		}(),
 		sub("interface", SharedNetwork|Subnet, Text(), "eth0", "interface the network is on",
 			"server/confpars.c:2665 (shared-network); server/confpars.c:2708 (common_subnet_parsing)"),
 		sub("group", Host, Text(), "lab", "attach the host to a named group", "server/confpars.c:2020 (parse_host_declaration GROUP)"),
@@ -328,7 +339,15 @@ func init() {
 		sub("host-identifier option", Host, anyArgs(), "agent.circuit-id \"port1\"", "match the host by an option value", "server/confpars.c:2102 (parse_host_declaration HOST_IDENTIFIER)"),
 
 		// Pool statements.
-		sub("no failover peer", Pool, None(), "", "detach the pool from any failover peer", "server/confpars.c:1777 (parse_pool_statement TOKEN_NO)"),
+		// NOTE: the source and the manual allow it in a pool, but dhcpd
+		// 4.4.3-P1 rejects it: the TOKEN_NO case reads "no failover peer"
+		// and leaves the ";" to parse_statement (server/confpars.c:1777-1797).
+		// Corpus: no_failover_peer@pool.
+		func() *Entry {
+			e := sub("no failover peer", Pool, None(), "", "detach the pool from any failover peer", "server/confpars.c:1777 (parse_pool_statement TOKEN_NO)")
+			e.Unsupported = "dhcpd 4.4.3-P1 rejects \"no failover peer;\" (the pool parser leaves its semicolon unread)"
+			return e
+		}(),
 
 		// Deferred: statements.
 		deferred("option", Statement, "common/parse.c:2201 (OPTION case)"),

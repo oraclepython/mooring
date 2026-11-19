@@ -36,9 +36,21 @@ type Entry struct {
 	NoEffect    Scope  // scopes where dhcpd accepts but ignores it
 	Unsupported string // non-empty: refused everywhere, with this reason
 	Args        Grammar
+	ScopeArgs   map[Scope]Grammar // overrides Args in the given scopes; see ArgsIn
 	Repeatable  bool
 	Inherited   bool
 	Meaning     string
 	Source      string
 	Sample      string
+}
+
+// ArgsIn returns the argument grammar of e in scope sc: the ScopeArgs entry
+// for sc when there is one, else Args. A keyword shared by two block kinds
+// can take different arguments in each (primary and secondary take an
+// address list in a zone but nothing in a failover peer).
+func (e *Entry) ArgsIn(sc Scope) Grammar {
+	if g, ok := e.ScopeArgs[sc]; ok {
+		return g
+	}
+	return e.Args
 }

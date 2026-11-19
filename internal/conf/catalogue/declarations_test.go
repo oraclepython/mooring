@@ -138,3 +138,21 @@ func TestDeclarationSourcesAndSamples(t *testing.T) {
 		}
 	}
 }
+
+func TestPrimarySecondaryArgsByScope(t *testing.T) {
+	for _, kw := range []string{"primary", "secondary"} {
+		e := look(t, kw, false)
+		if err := e.ArgsIn(catalogue.Zone)(sig(t, "")); err == nil {
+			t.Errorf("%s with no address accepted in a zone", kw)
+		}
+		if err := e.ArgsIn(catalogue.Zone)(sig(t, "192.0.2.53, ns.example.net")); err != nil {
+			t.Errorf("%s address list refused in a zone: %v", kw, err)
+		}
+		if err := e.ArgsIn(catalogue.FailoverPeer)(sig(t, "")); err != nil {
+			t.Errorf("%s refused bare in a failover peer: %v", kw, err)
+		}
+		if err := e.ArgsIn(catalogue.FailoverPeer)(sig(t, "192.0.2.53")); err == nil {
+			t.Errorf("%s with an address accepted in a failover peer", kw)
+		}
+	}
+}

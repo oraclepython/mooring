@@ -81,8 +81,8 @@ func (c *checker) item(w []lexer.Token, block bool, p pos.Pos, scope Scope, seen
 	case e.Allowed&scope == 0:
 		c.add("L2-placement", p, e.Keyword, scope, "allowed in: "+e.Allowed.String())
 	default:
-		if e.Args != nil {
-			if err := e.Args(w[n:]); err != nil {
+		if args := e.ArgsIn(scope); args != nil {
+			if err := args(w[n:]); err != nil {
 				c.add("L2-args", p, e.Keyword, scope, err.Error())
 				return e
 			}
