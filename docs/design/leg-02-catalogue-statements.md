@@ -1,6 +1,6 @@
 # Leg 2: statement catalogue, placement, argument grammar — design notes
 
-Status: **draft for Dan's review**, 2026-11-19. Branch
+Status: **built, awaiting Dan's review**, 2026-11-19. Branch
 `leg/2-catalogue-statements`. Implements §5.2 and §5.6 of the architecture
 ([2026-11-19-mooring-design.md](2026-11-19-mooring-design.md)) for
 declarations and parameters. The task plan is
@@ -107,7 +107,7 @@ as already decided.
 
 **Non-goals are explicit entries (Claude's call):** DHCPv6 statements
 (`subnet6`, `range6`, `prefix6`, `pool6`, `fixed-address6`, `dhcpv6-*`,
-`preferred-lifetime`, …) and the 22 `ldap-*` parameters are catalogued with
+`preferred-lifetime`, …) and the 21 `ldap-*` parameters are catalogued with
 an `Unsupported` reason. They are refused with a clear message, never
 reported as "unknown".
 
@@ -193,6 +193,33 @@ findings, one per `ddns-txt` line, and nothing else.
 
    Not blocking for leg 2. If they were meant to publish TXT records, that
    needs a real mechanism, which would be a separate topic.
+
+   Established facts (ISC 4.4.3-P1): `ddns-txt` is the lease-binding variable
+   dhcpd itself writes in interim style (server/ddns.c:912) and reads back
+   from the lease (server/ddns.c:325). A config line without `set` is an eval
+   statement that stores nothing. ns10 uses `ddns-update-style standard`,
+   whose state is `ddns-dhcid` (server/ddns.c:548-550). ns10's forced DNS
+   updates come from `update-conflict-detection off` (startup-only, read via
+   get_conflict_mask, server/ddns.c:2268, called from server/dhcpd.c:1307)
+   and `update-optimization off`. Dan has not yet ruled on (a)/(b)/(c).
 2. ~~Image digest~~ **Settled (Dan, 2026-11-19):** ns10 runs
    `wastrachan/dhcpd@sha256:12f3627115b13a2071ad07b7360e15cbf61020ff1310974129fccba963f122d4`,
    the same image as the test harness. Dan checked this on ns10 himself.
+
+## 8. Notes for later legs (from the leg 2 build)
+
+- Leg 5: a group holding only hosts makes parameters whose Host scope is
+  NoEffect (one-lease-per-client, duplicates, min-secs, boot-unknown-clients)
+  ineffective. The L2 checker can't see group contents; semantic analysis
+  should.
+- Leg 5: `authoritative` in a group applies only to subnets declared after it
+  (clone_group, common/memory.c:144).
+- Leg 5/6: `dynamic`/`deleted` are refused in groups (dhcpd 4.4.3-P1 rejects
+  them as the last statement of a group body, server/confpars.c:3012-3027);
+  `static`, `no failover peer` are Unsupported because dhcpd 4.4.3-P1 cannot
+  parse them in config.
+- Corpus: each entry has one Sample, so scope-specific argument forms
+  (failover peer `primary;`/`secondary;`) are covered by unit tests, not
+  dhcpd fixtures.
+- Argument parsers are stricter than dhcpd on junk (e.g. negative numbers for
+  unsigned formats are refused; dhcpd wraps them).
