@@ -75,7 +75,7 @@ func dateArg() Grammar {
 		if len(ts) == 1 && isWord(ts[0]) && strings.EqualFold(ts[0].Text, "never") {
 			return nil
 		}
-		if len(ts) == 2 && isWord(ts[0]) && strings.EqualFold(ts[0].Text, "epoch") && Uint(64)(ts[1:]) == nil {
+		if len(ts) == 2 && isWord(ts[0]) && strings.EqualFold(ts[0].Text, "epoch") && Decimal(31)(ts[1:]) == nil {
 			return nil
 		}
 		var b strings.Builder
@@ -214,7 +214,7 @@ func init() {
 		return sub(kw, FailoverPeer, args, sample, meaning, failoverSrc+"; server/confpars.c:"+itoa(line))
 	}
 	idle := func(kw, meaning string, line int) *Entry {
-		return fo(kw, "30", meaning, Uint(32), line)
+		return fo(kw, "30", meaning, Decimal(31), line)
 	}
 	const (
 		sites = "server/dhcp.c:2255 (ack_lease: subnet scope), server/dhcp.c:2262 (pool), server/dhcp.c:2271 (classes), server/dhcp.c:2478 (host)"
@@ -327,9 +327,9 @@ func init() {
 
 		// Substatements: failover peer.
 		fo("address", "192.0.2.1", "address this server listens on for the peer", IPv4OrHost(), 1005),
-		fo("port", "519", "port this server listens on for the peer", Uint(32), 1018),
+		fo("port", "519", "port this server listens on for the peer", Decimal(31), 1018),
 		fo("peer address", "192.0.2.2", "address of the partner server", IPv4OrHost(), 1001),
-		fo("peer port", "519", "port of the partner server", Uint(32), 1001),
+		fo("peer port", "519", "port of the partner server", Decimal(31), 1001),
 		idle("max-lease-misbalance", "lease misbalance percentage", 1027),
 		idle("max-lease-ownership", "lease ownership percentage", 1031),
 		idle("max-balance", "seconds before a misbalance is acted on", 1035),
@@ -339,8 +339,8 @@ func init() {
 		idle("max-unacked-updates", "binding updates in flight", 1060),
 		idle("mclt", "maximum client lead time, seconds (primary only)", 1064),
 		fo("hba", "ff:ff:ff:ff:ff:ff:ff:ff:ff:ff:ff:ff:ff:ff:ff:ff:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00", "hash bucket array, 32 octets (primary only)", Hex(), 1068),
-		fo("split", "128", "number of the 256 buckets the primary serves (primary only)", Uint(16), 1094),
-		fo("load balance max seconds", "3", "seconds a client may wait before the other peer answers (primary only)", Uint(32), 1120),
+		fo("split", "128", "number of the 256 buckets the primary serves (primary only)", Decimal(16), 1094),
+		fo("load balance max seconds", "3", "seconds a client may wait before the other peer answers (primary only)", Decimal(31), 1120),
 
 		// Substatements: class.
 		sub("match if", Class, anyArgs(), "option vendor-class-identifier = \"x\"", "boolean expression selecting class members; one per class; invalid in a subclass",
@@ -349,7 +349,7 @@ func init() {
 			"server/confpars.c:2449 (MATCH, submatch label)"),
 		sub("spawn with", Class, anyArgs(), "option agent.circuit-id", "spawn a subclass per distinct value of the expression; invalid in a subclass",
 			"server/confpars.c:2484 (SPAWN, WITH)"),
-		sub("lease limit", Class|Subclass, Uint(32), "10", "maximum number of leases for the class",
+		sub("lease limit", Class|Subclass, Decimal(31), "10", "maximum number of leases for the class",
 			"server/confpars.c:2525 (LEASE, LIMIT)"),
 
 		// Substatements: bodies of several declarations.

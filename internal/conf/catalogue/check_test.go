@@ -140,3 +140,25 @@ func TestFailoverPeerStateBlock(t *testing.T) {
 		t.Errorf("got %v", fs)
 	}
 }
+
+// TestAtoiSitesRefuseHex: dhcpd lexes 0x10 as NUMBER_OR_NAME, which the
+// atoi sites refuse ("expecting number"); leading zeros stay decimal.
+func TestAtoiSitesRefuseHex(t *testing.T) {
+	for _, src := range []string{
+		`failover peer "p" { port 0x10; }`,
+		`class "c" { lease limit 0x10; }`,
+		`subnet 10.0.0.0 netmask 255.0.0.0 { pool { range 10.0.0.1 10.0.0.2; allow after epoch 0x10; } }`,
+	} {
+		if len(findings(t, src)) == 0 {
+			t.Errorf("%s: no finding", src)
+		}
+	}
+	for _, src := range []string{
+		`failover peer "p" { port 0647; }`,
+		`class "c" { lease limit 010; }`,
+	} {
+		if fs := findings(t, src); len(fs) != 0 {
+			t.Errorf("%s: %v", src, fs)
+		}
+	}
+}

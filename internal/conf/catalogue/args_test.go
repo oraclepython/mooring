@@ -43,6 +43,16 @@ func TestGrammars(t *testing.T) {
 		{"leasetime word", catalogue.LeaseTime(), "forever", false},
 		{"uint16 max", catalogue.Uint(16), "65535", true},
 		{"uint16 hex", catalogue.Uint(16), "0xff", true},
+		{"uint16 0X refused", catalogue.Uint(16), "0X10", false},
+		{"uint16 0o refused", catalogue.Uint(16), "0o17", false},
+		{"uint16 0b refused", catalogue.Uint(16), "0b1", false},
+		{"uint16 underscore refused", catalogue.Uint(16), "1_0", false},
+		{"uint16 plus refused", catalogue.Uint(16), "+1", false},
+		{"decimal leading zero", catalogue.Decimal(31), "0647", true},
+		{"decimal hex refused", catalogue.Decimal(31), "0x10", false},
+		{"decimal neg refused", catalogue.Decimal(31), "-1", false},
+		{"decimal int max", catalogue.Decimal(31), "2147483647", true},
+		{"decimal over int", catalogue.Decimal(31), "2147483648", false},
 		{"uint16 over", catalogue.Uint(16), "65536", false},
 		{"uint8 neg", catalogue.Uint(8), "-1", false},
 		{"uint8 two", catalogue.Uint(8), "1 2", false},
@@ -136,6 +146,33 @@ func TestHex(t *testing.T) {
 	for in, ok := range map[string]bool{`"text"`: true, "0a:1b:ff": true, "10": true, "zz:00": false, "": false} {
 		if err := g(sig(t, in)); (err == nil) != ok {
 			t.Errorf("Hex(%q) err=%v want ok=%v", in, err, ok)
+		}
+	}
+}
+
+func TestNumReaders(t *testing.T) {
+	for _, c := range []struct {
+		in     string
+		conv   int64
+		convOK bool
+		atoi   int64
+		atoiOK bool
+	}{
+		{"0647", 0647, true, 647, true},
+		{"010", 8, true, 10, true},
+		{"0x10", 16, true, 0, false},
+		{"0X10", 0, false, 0, false},
+		{"0o17", 0, false, 0, false},
+		{"1_000", 0, false, 0, false},
+		{"+5", 0, false, 0, false},
+		{"-5", -5, true, -5, true},
+		{"08", 0, false, 8, true},
+	} {
+		if v, ok := catalogue.ConvertNum(c.in); ok != c.convOK || v != c.conv {
+			t.Errorf("ConvertNum(%q) = %d, %v; want %d, %v", c.in, v, ok, c.conv, c.convOK)
+		}
+		if v, ok := catalogue.AtoiNum(c.in); ok != c.atoiOK || v != c.atoi {
+			t.Errorf("AtoiNum(%q) = %d, %v; want %d, %v", c.in, v, ok, c.atoi, c.atoiOK)
 		}
 	}
 }

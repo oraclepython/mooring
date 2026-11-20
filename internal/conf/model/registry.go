@@ -88,6 +88,7 @@ const (
 	ShapeAddrOrHostList              // zero or more Addr or HostName
 	ShapeSecret                      // one Secret
 	ShapeDate                        // one Date
+	ShapeDecimal                     // one Integer, read as dhcpd's atoi reads a NUMBER: decimal digits only
 )
 
 type paramSpec struct {
@@ -186,23 +187,23 @@ var paramTable = map[string]paramSpec{
 	"key":                      {shape: ShapeIdentifier},
 	"address":                  {shape: ShapeAddrOrHost},
 	"peer address":             {shape: ShapeAddrOrHost},
-	"port":                     {shape: ShapeInteger},
-	"peer port":                {shape: ShapeInteger},
-	"max-lease-misbalance":     {shape: ShapeInteger},
-	"max-lease-ownership":      {shape: ShapeInteger},
-	"max-balance":              {shape: ShapeInteger},
-	"min-balance":              {shape: ShapeInteger},
-	"auto-partner-down":        {shape: ShapeInteger},
-	"max-response-delay":       {shape: ShapeInteger},
-	"max-unacked-updates":      {shape: ShapeInteger},
-	"mclt":                     {shape: ShapeInteger},
+	"port":                     {shape: ShapeDecimal},
+	"peer port":                {shape: ShapeDecimal},
+	"max-lease-misbalance":     {shape: ShapeDecimal},
+	"max-lease-ownership":      {shape: ShapeDecimal},
+	"max-balance":              {shape: ShapeDecimal},
+	"min-balance":              {shape: ShapeDecimal},
+	"auto-partner-down":        {shape: ShapeDecimal},
+	"max-response-delay":       {shape: ShapeDecimal},
+	"max-unacked-updates":      {shape: ShapeDecimal},
+	"mclt":                     {shape: ShapeDecimal},
 	"hba":                      {shape: ShapeHex},
-	"split":                    {shape: ShapeInteger},
-	"load balance max seconds": {shape: ShapeInteger},
+	"split":                    {shape: ShapeDecimal},
+	"load balance max seconds": {shape: ShapeDecimal},
 	// Host, class and network substatements.
 	"group":       {shape: ShapeText},
 	"uid":         {shape: ShapeHex},
-	"lease limit": {shape: ShapeInteger},
+	"lease limit": {shape: ShapeDecimal},
 	"dynamic":     {shape: ShapeNone},
 	"deleted":     {shape: ShapeNone},
 	"interface":   {shape: ShapeText},

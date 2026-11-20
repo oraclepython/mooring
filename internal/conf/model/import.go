@@ -2,6 +2,7 @@ package model
 
 import (
 	"fmt"
+	"math"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -929,16 +930,26 @@ func leaseTime(t lexer.Token) (Value, error) {
 	if strings.EqualFold(t.Text, "infinite") {
 		return LeaseTime{Infinite: true}, nil
 	}
-	n, err := strconv.ParseUint(t.Text, 0, 32)
-	if err != nil {
+	n, ok := catalogue.ConvertNum(t.Text)
+	if !ok || n < 0 || n > math.MaxUint32 {
 		return nil, errValue
 	}
 	return LeaseTime{Seconds: uint32(n)}, nil
 }
 
+// integer reads a number as convert_num with base 0 does (option formats).
 func integer(t lexer.Token) (Value, error) {
-	n, err := strconv.ParseInt(t.Text, 0, 64)
-	if err != nil {
+	n, ok := catalogue.ConvertNum(t.Text)
+	if !ok {
+		return nil, errValue
+	}
+	return Integer(n), nil
+}
+
+// decimal reads a NUMBER token as dhcpd's atoi sites do: decimal only.
+func decimal(t lexer.Token) (Value, error) {
+	n, ok := catalogue.AtoiNum(t.Text)
+	if !ok {
 		return nil, errValue
 	}
 	return Integer(n), nil
@@ -981,6 +992,8 @@ func shapeArgs(shape Shape, ts []lexer.Token, p pos.Pos) ([]Value, error) {
 		return single(flag)
 	case ShapeInteger:
 		return single(integer)
+	case ShapeDecimal:
+		return single(decimal)
 	case ShapeLeaseTime:
 		return single(leaseTime)
 	case ShapeText:
@@ -1045,8 +1058,8 @@ func date(ts []lexer.Token) (Date, error) {
 	case len(ts) == 1 && strings.EqualFold(ts[0].Text, "never"):
 		return Date{Never: true}, nil
 	case len(ts) == 2 && strings.EqualFold(ts[0].Text, "epoch"):
-		n, err := strconv.ParseInt(ts[1].Text, 0, 64)
-		if err != nil {
+		n, ok := catalogue.AtoiNum(ts[1].Text)
+		if !ok {
 			return Date{}, errValue
 		}
 		return Date{Epoch: true, Unix: n}, nil
