@@ -276,7 +276,7 @@ func inBody(e *Entry) bool {
 // bodyItem checks a statement or block header inside an executable body.
 // It returns the entry to check as usual, or nil when it is done: a
 // parameter is checked as "supersede server.NAME VALUE" (the config_universe
-// fallback, common/parse.c:2730-2743, parses it with the option's format),
+// fallback, common/parse.c:2714-2727, parses it with the option's format),
 // and anything else dhcpd refuses is L2-placement. An allow or deny of a
 // server option is a parameter here, never a pool permit, so it takes the
 // scopes of its ignore form.

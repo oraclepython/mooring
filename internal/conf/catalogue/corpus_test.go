@@ -213,7 +213,7 @@ func excused(fx catalogue.Fixture, o catalogue.Origin) bool {
 	}
 	fds := catalogue.Check(f)
 	// In an executable body a parameter is checked as its server option
-	// (common/parse.c:2730-2743), so its findings are the L3 forms of the
+	// (common/parse.c:2714-2727), so its findings are the L3 forms of the
 	// entry's own excuses, under "supersede server.NAME".
 	var param string
 	paramAllowed := map[catalogue.CheckID]bool{}

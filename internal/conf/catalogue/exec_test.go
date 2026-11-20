@@ -44,7 +44,7 @@ if known { key j { algorithm hmac-md5; secret "c2VjcmV0c2VjcmV0"; } zone example
 		{"permit parameter in pool if", `subnet 10.0.0.0 netmask 255.0.0.0 { pool { range 10.0.0.5 10.0.0.9; if known { allow bootp; } } }`, nil},
 		{"db-time-format in if", `if known { db-time-format local; }`, nil},
 		// A parameter in a body is parsed as a server option with the
-		// option's format (config_universe fallback, P:2730-2743).
+		// option's format (config_universe fallback, P:2714-2727).
 		// Probed: "authoritative;" fails, "authoritative true;" passes; the
 		// server option is never read (authority is group->authoritative).
 		{"parameter bare in if", `if known { default-lease-time; }`,

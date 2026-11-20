@@ -57,7 +57,7 @@ func (s Scope) String() string {
 // which dhcpd parses with parse_executable_statements (common/parse.c:2079):
 // only parse_executable_statement's cases are accepted there, a parameter
 // is parsed as a supersede of its server option (the config_universe
-// fallback, common/parse.c:2730-2743), and declarations are refused.
+// fallback, common/parse.c:2714-2727), and declarations are refused.
 //
 // Flags are the things that may be present when the statement runs (see the
 // expression context map: Packet|Lease in a declaration scope, if and else

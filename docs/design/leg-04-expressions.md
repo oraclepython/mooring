@@ -1,6 +1,6 @@
 # Leg 4: expressions, conditional and event blocks — design notes
 
-Status: **draft for Dan's review**, 2026-11-19. Branch `leg/4-expressions`.
+Status: **built, awaiting Dan's review**, 2026-11-19. Branch `leg/4-expressions`.
 Implements §5.5a of the architecture
 ([2026-11-19-mooring-design.md](2026-11-19-mooring-design.md)) on top of
 legs 2 and 3 (catalogue, Checker, option registry). The task plan is
@@ -82,3 +82,54 @@ rejects; every "no meaning" refusal cites its source.
    **Decided (Dan): support them** (target-agnostic, full grammar, G4), with
    the function's parameters typed "any" and calls type-checked by arity only.
    The alternative is to mark them Unsupported to keep the language smaller.
+
+## 3. Results (built 2026-11-19)
+
+- dhcpd's operator precedence is not arithmetic: `1 + 2 * 3` parses as
+  `(1 + 2) * 3` (common/tree.c:3200 `op_precedence`, used at parse.c:4633).
+  Mooring mirrors it.
+- dhcpd never lexes a minus operator (common/conflex.c:687-691): a lone `-` is
+  a number and subtraction never parses. Mooring mirrors it.
+- The 306 conflex keywords (`intern()`, common/conflex.c) cannot be variable
+  or function names; `check` accepts only the `default` collection; `pick` is
+  an alias of `pick-first-value`; the test is `defined (x)`, not
+  `variable-exists`.
+- Functions that need a run-time context are refused as L4-no-meaning where
+  that context can never exist:
+  - needs a packet: `known`, `packet`, `filename`, `server-name`, `option`,
+    `config-option`;
+  - packet or lease: `hardware`;
+  - lease: `leased-address`, `lease-time`, `host-decl-name`;
+  - never in dhcpd.conf: `client-state`.
+
+  Examples: packet functions in `on expiry`; lease functions in a class match
+  unless the file uses `check`.
+- Bodies of if/elsif/else, switch, `on` and `define` accept only executable
+  statements; declarations there are refused. `on` bodies replace the context
+  (`on expiry` has no packet); `on` resets the define context (its handlers
+  run later with no result).
+- Mooring refuses some things dhcpd accepts, each because they can never do
+  anything (L4-no-meaning / no-effect, with source cites): calls to undefined
+  functions, wrong argument count for a user function, `return` outside
+  `define`, a boolean `switch`, a case value whose type differs from the
+  switch, statements before the first case, duplicate case values and
+  defaults.
+- `add "CLASS"` must name a class declared earlier in the file
+  (case-sensitive; dhcpd checks at parse time).
+- `execute` is refused everywhere (Dan). `log (fatal, ...)` is refused
+  everywhere: at global scope it makes `dhcpd -t` fail (statements there run
+  at startup, server/dhcpd.c:1087), elsewhere it stops the running server on
+  the first matching packet (controller ruling, for Dan to confirm).
+- DNS-update expressions (`ns-update`, `update`, `delete`) are not accepted by
+  dhcpd 4.4.3-P1 and are Unsupported.
+
+## 4. Notes for later legs
+
+- Leg 5: conditional and event statements are reported as "conditional" for
+  inheritance/effects (architecture §5.5a); the context map (packet/lease per
+  position) is in the catalogue `Context` type.
+- Leg 6: `CheckStatement(words, block, ctx)` is a pre-check; define-before-use,
+  add-class-before-use, repeats and pairing need `Check` over the whole
+  rendered file.
+- Corpus: a reject fixture only proves Mooring refuses, not that the intended
+  check fired.
