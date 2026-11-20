@@ -151,7 +151,9 @@ Package `internal/conf/model`:
   (Dan).
 - Leg 6: only `SelfCheck` output is ever written to disk (staging, swap,
   backups); never the bare `Render` output, never client-supplied text.
-- Leg 6: masked-secret input policy (decided in the leg-5a final review):
+- Leg 6: masked-secret input policy (**provisional** — proposed in the
+  leg-5a final review; Dan decides at leg 6, the alternative being that
+  `[REDACTED]` means "keep the stored secret"):
   a write (PUT/POST/PATCH) whose decoded body holds a `Secret` equal to
   `Redacted` ("[REDACTED]") anywhere, however deeply nested, is refused
   with a 4xx; it never means "keep the stored secret" (that would need a
