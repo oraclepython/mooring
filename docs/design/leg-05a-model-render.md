@@ -41,9 +41,14 @@ Package `internal/conf/model`:
 - **Each region holds an ordered `Body []Item`.** `Item` is a sum type
   restricted per region: in Go, a per-region interface with a marker method,
   implemented only by the item types the leg-2/3/4 catalogue allows there. So
-  `authoritative` cannot be put in a Host by construction. The catalogue stays
-  the single source of truth: a test cross-checks every type's allowed items
-  against `catalogue.Lookup` scopes.
+  a Subnet cannot be put in a Host by construction. That guarantee covers
+  item *types* only: the generic `Param` and `Permit` (which carry any
+  keyword as a string), free-text names, `Verbatim` words and comment text
+  are not checked by the type system, so `Param{Name: "authoritative"}` can
+  be put in a Host. Those rely on the catalogue checker, which `SelfCheck`
+  re-runs on the rendered text (with `Model.Validate` refusing missing
+  parts first). The catalogue stays the single source of truth: a test
+  cross-checks every type's allowed items against `catalogue.Lookup` scopes.
 - **Identity fields are typed fields, not statements.** Subnet network/netmask,
   Host name, Pool (no name; identified by its ranges), Class / Subclass name and
   data, Key / Zone name, FailoverPeer name, and SharedNetwork name.
@@ -144,3 +149,24 @@ Package `internal/conf/model`:
   shows as Removed+Added in the diff.
 - Leg 6: the `ddns-txt` Verbatim decision follows the container DNS test
   (Dan).
+- Leg 6: only `SelfCheck` output is ever written to disk (staging, swap,
+  backups); never the bare `Render` output, never client-supplied text.
+- Leg 6: masked-secret input policy (decided in the leg-5a final review):
+  a write (PUT/POST/PATCH) whose decoded body holds a `Secret` equal to
+  `Redacted` ("[REDACTED]") anywhere, however deeply nested, is refused
+  with a 4xx; it never means "keep the stored secret" (that would need a
+  stable address for the secret, which ordinal paths are not) and is never
+  stored. A client changing a key must send the real secret. The
+  nested-secret mask test (`TestMaskedNestedSecret`) pins that every
+  shown form masks a secret inside Group → Key.
+- Leg 6: ordinal path suffixes (`#n`, as in `equiv.Diff` paths and anchors
+  for anonymous Groups and Pools) are positions, not stable addresses: they
+  shift when a sibling is inserted or removed, so the API must not use them
+  as resource identifiers or as edit targets across requests.
+- Leg 6: decoded models are validated (`Model.Validate`, called by
+  `UnmarshalJSON` / `UnmarshalItem`; `Render`, `equiv.Diff` and
+  `expr.Format` return errors, never panic, on malformed hand-built trees).
+- Leg 6: numbers at dhcpd's atoi sites (failover port, peer port, idle
+  limits, mclt, split, load balance max seconds, lease limit, allow after
+  epoch) are decimal only (`catalogue.Decimal`, model `ShapeDecimal`); option
+  format numbers keep convert_num's 0x / leading-0 octal reading.
