@@ -172,3 +172,8 @@ Package `internal/conf/model`:
   limits, mclt, split, load balance max seconds, lease limit, allow after
   epoch) are decimal only (`catalogue.Decimal`, model `ShapeDecimal`); option
   format numbers keep convert_num's 0x / leading-0 octal reading.
+
+## 6. Approved by Dan (2026-11-20)
+
+Leg 5a and the rulings made during the build were approved. The masked-secret
+input policy stays open for leg 6.
