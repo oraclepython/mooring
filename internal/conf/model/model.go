@@ -1,0 +1,189 @@
+// Package model is Mooring's typed, region-shaped model of a dhcpd.conf
+// (architecture §5.4; leg-5a design §1). Import fills it from the CST, the
+// renderer writes dhcpd.conf from it, the semantic diff compares two of
+// them, and later legs store it as JSON and edit it through the API.
+//
+// Shape:
+//
+//   - One Go type per region (Global, SharedNetwork, Subnet, Pool, Group,
+//     Host, Class, Subclass, Key, Zone, FailoverPeer) with typed identity
+//     fields and an ordered Body of that region's item interface
+//     (GlobalItem, HostItem, ...). Each interface has an unexported marker
+//     method, implemented only by the item types the catalogue allows in
+//     that region, so a Range in a Host cannot be built or decoded.
+//   - Executable bodies (If with Elsif and Else, Switch, On, Define) hold
+//     []ExecItem: dhcpd's executable statements. A Switch body holds
+//     []SwitchItem, which adds the Case and SwitchDefault labels. An
+//     executable body also takes the restrictions of the region it sits in
+//     (an option or permit allowed there); that intersection is not
+//     multiplied into types: the import and the checker enforce it.
+//   - Param and Permit are generic: one type each for the many
+//     keyword-plus-arguments statements (parameters, simple declarations,
+//     and the substatements of key, zone, failover peer, host and class).
+//     Their keyword is checked against the catalogue for the region, as
+//     architecture §5.4 says; the model's keyword tables (ParamKeywords,
+//     PermitKeywords) hold exactly the keywords Mooring accepts somewhere.
+//   - Verbatim keeps a statement that dhcpd accepts but the checker
+//     reports (ns10's ddns-txt lines), word for word.
+//   - Comments are anchored (comments.go): each region and item has a
+//     Comments field; free comments are FreeComment items in Global's body.
+//
+// The model carries no source positions, and nothing in it that reaches an
+// error or finding carries source text or secrets: decode errors name only
+// the JSON path, and Secret values print as Redacted.
+package model
+
+import (
+	"net/netip"
+
+	"github.com/oraclepython/mooring/internal/conf/expr"
+)
+
+// ModelVersion is the version of the model JSON (architecture §6.3).
+// Decoding refuses any other version.
+const ModelVersion = 1
+
+// Model is one dhcpd.conf: its version and its top-level region.
+type Model struct {
+	Version int
+	Global  *Global
+}
+
+// Global is the top level of the file.
+type Global struct {
+	Comments []Comment
+	Body     []GlobalItem
+}
+
+// SharedNetwork is a shared-network block.
+type SharedNetwork struct {
+	Name     string
+	Comments []Comment
+	Body     []SharedNetworkItem
+}
+
+// Subnet is a subnet block, identified by its network and netmask.
+type Subnet struct {
+	Network  netip.Addr
+	Netmask  netip.Addr
+	Comments []Comment
+	Body     []SubnetItem
+}
+
+// Pool is a pool block. It has no name; its ranges identify it.
+type Pool struct {
+	Comments []Comment
+	Body     []PoolItem
+}
+
+// Group is a group block; Name is empty for an anonymous group.
+type Group struct {
+	Name     string
+	Comments []Comment
+	Body     []GroupItem
+}
+
+// Host is a host block.
+type Host struct {
+	Name     string
+	Comments []Comment
+	Body     []HostItem
+}
+
+// Class is a class block. Keyword is "class", "vendor-class" or
+// "user-class" (dhcpd treats them alike; the spelling is kept).
+type Class struct {
+	Keyword  string
+	Name     Text
+	Comments []Comment
+	Body     []ClassItem
+}
+
+// Subclass is a subclass of Class with its match data (Text or HexData). A
+// subclass with an empty Body renders as the statement form
+// ("subclass "c" data;"); dhcpd gives both forms the same meaning.
+type Subclass struct {
+	Class    Text
+	Data     Value
+	Comments []Comment
+	Body     []SubclassItem
+}
+
+// Key is a TSIG key block; its algorithm and secret are Params of its body.
+type Key struct {
+	Name     string
+	Comments []Comment
+	Body     []KeyItem
+}
+
+// Zone is a DNS zone block (primary, secondary, key).
+type Zone struct {
+	Name     string
+	Comments []Comment
+	Body     []ZoneItem
+}
+
+// FailoverPeer is a "failover peer" block.
+type FailoverPeer struct {
+	Name     Text
+	Comments []Comment
+	Body     []FailoverPeerItem
+}
+
+// If is an if block with its elsif and else branches.
+type If struct {
+	Cond     expr.Node
+	Comments []Comment
+	Body     []ExecItem
+	Elsifs   []*Elsif
+	Else     *Else
+}
+
+// Elsif is one elsif branch of an If.
+type Elsif struct {
+	Cond     expr.Node
+	Comments []Comment
+	Body     []ExecItem
+}
+
+// Else is the else branch of an If.
+type Else struct {
+	Comments []Comment
+	Body     []ExecItem
+}
+
+// Switch is a switch block. Its body is the statements and labels in
+// order, as dhcpd runs them: from the first matching Case (or the
+// SwitchDefault) to the next Break.
+type Switch struct {
+	Expr     expr.Node
+	Comments []Comment
+	Body     []SwitchItem
+}
+
+// Case is a "case value:" label of a Switch.
+type Case struct {
+	Value    expr.Node
+	Comments []Comment
+}
+
+// SwitchDefault is the "default:" label of a Switch.
+type SwitchDefault struct {
+	Comments []Comment
+}
+
+// On is an "on events { ... }" block; Events are commit, release and
+// expiry, in source order.
+type On struct {
+	Events   []string
+	Comments []Comment
+	Body     []ExecItem
+}
+
+// Define is a function definition "define name(params) { ... }".
+type Define struct {
+	Name     string
+	Params   []string
+	Comments []Comment
+	Body     []ExecItem
+}
