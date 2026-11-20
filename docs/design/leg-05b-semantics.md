@@ -95,7 +95,18 @@ source text or the secret.
    Leg 6 writes warning findings to the structured log **at the warning log
    level** (and returns them in API responses), so they appear whenever the
    configured log level includes warnings.
-2. **C6 on ns10.** If a subnet with reservations has no zone (VLAN 10 may be one),
-   the finding exists already in today's file. **Recommended:** C6 is an
-   error, applied relative to the baseline in leg 6, so a finding that is
-   already there does not block (R24, as in dhcpres).
+2. **C6 — decided (Dan, 2026-11-20): an error, applied relative to the existing file.** This is a
+   deliberate departure from dhcpd, which silently skips a DNS update when no
+   declared zone matches. It still hands out the lease
+   (`common/dns.c:2554`, `:2792`; DNS zone lookup is "not yet implemented",
+   `:2556-2570`). When DDNS is on, every subnet holding reservations must have
+   a declared forward zone (matching each host's name built from
+   `ddns-hostname` / host name plus the effective `ddns-domainname` or
+   `domain-name`) and its `in-addr.arpa.` reverse zone.
+   - A change that **introduces** the gap is refused, and the draft is
+     unchanged. A batch can add a reservation and its zones together.
+   - A gap that **already exists** (e.g. after reconciling a hand edit) is
+     reported as an **error** on every draft view and diff and logged at error
+     level. It blocks no unrelated change and no deployment (R24).
+   - ns10 passes today: reservations exist only in 192.168.30.0/24 and
+     192.168.40.0/24, which both have both zones.

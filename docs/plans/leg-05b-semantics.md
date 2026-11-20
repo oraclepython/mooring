@@ -111,7 +111,8 @@ It is wired into `model.FromFile`'s import report and into `render.SelfCheck`'s 
   - `S-ddns-zone` (C6): forward and reverse zones for subnets with reservations when DDNS is on.
 - For each, find what dhcpd does with duplicates (`server/mdb.c` `enter_host`; does a duplicate name warn?) and cite it. Where dhcpd refuses, it is an error; otherwise use the dhcpres rule.
 - Tests per check.
-- ns10 expectations: list the C6 findings, without asserting their absence.
+- `S-ddns-zone` is an **error** (Dan, spec §2.2). Baseline-relative blocking is leg 6's job; here it is simply an error finding with a stable ID.
+- ns10 expectations: no C6 findings. Reservations are only in subnets 30 and 40, which both have forward and reverse zones; assert this.
 - Commit "semantic: uniqueness, identity, DDNS zones (leg 5b)".
 
 ### Task 5: Leftovers from legs 2–4
