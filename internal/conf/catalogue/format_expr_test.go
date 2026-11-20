@@ -25,13 +25,16 @@ func TestFormatRoundTrip(t *testing.T) {
 			}
 		}
 		parsed := 0
-		for _, want := range []expr.Type{expr.Boolean, expr.Data, expr.Numeric, expr.Any} {
+		for _, want := range []expr.Type{expr.Boolean, expr.Data, expr.Numeric, expr.Any, expr.DataOrNumeric} {
 			n, _, err := expr.Parse(toks, want)
 			if err != nil {
 				continue
 			}
 			parsed++
-			out := expr.Format(n)
+			out, err := expr.Format(n, want)
+			if err != nil {
+				t.Fatalf("%q (%v): %v", src, want, err)
+			}
 			lt, err := lexer.Lex(out)
 			if err != nil {
 				t.Fatalf("%q -> %q: lex: %v", src, out, err)
@@ -43,8 +46,9 @@ func TestFormatRoundTrip(t *testing.T) {
 				}
 			}
 			m, rest, err := expr.Parse(rt, want)
-			if err != nil || len(rest) > 1 || !expr.Equal(n, m) {
-				t.Errorf("%q (%v) -> %q: err %v rest %d equal %v", src, want, out, err, len(rest), err == nil && expr.Equal(n, m))
+			atEnd := len(rest) == 0 || len(rest) == 1 && rest[0].Kind == lexer.EOF
+			if err != nil || !atEnd || !expr.Equal(n, m) {
+				t.Errorf("%q (%v) -> %q: err %v atEnd %v", src, want, out, err, atEnd)
 			}
 		}
 		if parsed == 0 && !isStatement(src) {

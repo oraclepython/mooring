@@ -5,190 +5,279 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-
-	"github.com/oraclepython/mooring/internal/conf/lexer"
 )
 
-// Format prints n as canonical dhcpd expression text that Parse reads back
-// to an equal tree (see Equal). Binary operators are surrounded by spaces
-// and every operand that is itself a binary operator is parenthesised, so
-// the result never depends on dhcpd's idiosyncratic precedence
-// (common/tree.c op_precedence). Keywords use their canonical spelling,
-// strings are escaped the way dhcpd's read_string decodes them (printable
-// ASCII as is, everything else as a three-digit octal escape), hex data is
-// lower-case colon-hex and numbers are decimal. Paren nodes are not
-// reproduced.
+// maxCandidates bounds the parenthesisation choices tried for one chain.
+const maxCandidates = 1 << 12
+
+// Format prints n as canonical dhcpd expression text that, parsed in
+// context ctx (as Parse(toks, ctx) reads it), gives a tree Equal to n. The
+// text depends only on the tree and ctx: Paren nodes are ignored.
 //
-// dhcpd reads a digit string as a number in a numeric context and as hex
-// data elsewhere, and the context of an operand depends on its neighbours
-// and on how the chain was regrouped. Where parentheses would change that
-// (only possible next to an operand of unknown type, a variable), Format
-// falls back to the text that keeps the tree's own Paren nodes and leaves
-// everything else bare, as the tree was parsed, if that re-parses in more
-// contexts.
-func Format(n Node) string {
-	s := render(n, false)
-	if !hasBinary(n) {
-		return s
+// Binary operators are surrounded by spaces. dhcpd's precedence is not
+// arithmetic (common/tree.c op_precedence), so the printer prefers explicit
+// parentheses around every nested binary operator. dhcpd reads a digit
+// string as a number in a numeric context and as hex data elsewhere, and the
+// context of an operand follows the type of the operand before it, so the
+// printer computes each operand's context as the parser will and, where
+// parentheses would give a literal the wrong reading, leaves the chain bare
+// where dhcpd's own grouping reproduces the tree (mixed choices are tried
+// in a fixed order). Keywords use their canonical spelling, strings are
+// escaped the way dhcpd's read_string decodes them (printable ASCII as is,
+// everything else as a three-digit octal escape), hex data is lower-case
+// colon-hex and numbers are decimal. Format returns an error when no text
+// reads back as n in ctx, for instance a number literal in a data context.
+func Format(n Node, ctx Type) (string, error) {
+	f := &formatter{memo: map[memoKey]memoVal{}}
+	s, ok := f.expr(n, ctx)
+	if !ok {
+		return "", fmt.Errorf("expr: no text reads back as this tree in a %s context", ctx)
 	}
-	f := render(n, true)
-	if f == s {
-		return s
-	}
-	ws, wf := contexts(s, n), contexts(f, n)
-	if wf&^ws != 0 {
-		return f
-	}
-	return s
+	return s, nil
 }
 
-// render writes n; faithful keeps Paren nodes and leaves binary operands
-// bare, as a parse of the text would have produced n.
-func render(n Node, faithful bool) string {
-	var b strings.Builder
-	write(&b, n, faithful)
-	return b.String()
+type memoKey struct {
+	n *Binary
+	c Type
 }
 
-// hasBinary reports whether a Binary occurs in n.
-func hasBinary(n Node) bool {
-	switch n := n.(type) {
-	case *Binary:
+type memoVal struct {
+	s  string
+	ok bool
+}
+
+// formatter holds the memo of binary trees already printed in a context.
+type formatter struct {
+	memo map[memoKey]memoVal
+}
+
+// expr prints n as a complete expression parsed in context c.
+func (f *formatter) expr(n Node, c Type) (string, bool) {
+	n = unparen(n)
+	b, ok := n.(*Binary)
+	if !ok {
+		return f.leaf(n, c)
+	}
+	key := memoKey{b, c}
+	if v, ok := f.memo[key]; ok {
+		return v.s, v.ok
+	}
+	var out string
+	found, count := false, 0
+	f.chains(b, true, func(leaves []Node, ops []string) bool {
+		if count++; count > maxCandidates {
+			return true
+		}
+		if s, ok := f.try(b, leaves, ops, c); ok {
+			out, found = s, true
+			return true
+		}
+		return false
+	})
+	f.memo[key] = memoVal{out, found}
+	return out, found
+}
+
+// chains yields every way to write the binary tree n as a chain of operands
+// and operators: each nested binary is either a parenthesised operand (a
+// *Binary leaf, tried first) or merged bare into the chain. The root is
+// always merged. yield returns true to stop; chains then returns true.
+func (f *formatter) chains(n Node, root bool, yield func(leaves []Node, ops []string) bool) bool {
+	n = unparen(n)
+	b, ok := n.(*Binary)
+	if !ok {
+		return yield([]Node{n}, nil)
+	}
+	if !root && yield([]Node{b}, nil) {
 		return true
-	case *Paren:
-		return hasBinary(n.X)
-	case *Not:
-		return hasBinary(n.X)
-	case *Call:
-		for _, a := range n.Args {
-			if hasBinary(a) {
-				return true
+	}
+	return f.chains(b.L, false, func(ll []Node, lo []string) bool {
+		return f.chains(b.R, false, func(rl []Node, ro []string) bool {
+			leaves := append(append([]Node{}, ll...), rl...)
+			ops := append(append(append([]string{}, lo...), b.Op), ro...)
+			return yield(leaves, ops)
+		})
+	})
+}
+
+// try prints the chain if dhcpd regroups it into b and every operand reads
+// back in the context the parser gives it.
+func (f *formatter) try(b *Binary, leaves []Node, ops []string, c Type) (string, bool) {
+	ctxs := make([]Type, len(leaves))
+	k := 0
+	if !Equal(b, regroup(leaves, ops, ctxs, &k, c, nil, "")) {
+		return "", false
+	}
+	var sb strings.Builder
+	for i, l := range leaves {
+		if i > 0 {
+			sb.WriteString(" " + ops[i-1] + " ")
+		}
+		if g, ok := l.(*Binary); ok {
+			s, ok := f.expr(g, ctxs[i])
+			if !ok {
+				return "", false
 			}
+			sb.WriteString("(" + s + ")")
+			continue
 		}
+		s, ok := f.leaf(l, ctxs[i])
+		if !ok {
+			return "", false
+		}
+		sb.WriteString(s)
 	}
-	return false
+	return sb.String(), true
 }
 
-// contexts returns the set of parse contexts, as a bit set of Type values,
-// in which text parses completely to a tree equal to n.
-func contexts(text string, n Node) (set uint) {
-	all, err := lexer.Lex(text)
-	if err != nil {
-		return 0
-	}
-	var toks []lexer.Token
-	for _, tk := range all {
-		if !tk.Kind.IsTrivia() {
-			toks = append(toks, tk)
+// regroup is the operand grouping of parse_expression (P:4475-4660) over
+// already parsed operands: left associative, except that when the pending
+// operator's op_val is lower than the next one's the right operand becomes
+// the left operand of the next. k is the next operand to read; ctxs[i]
+// receives the parse context of operand i as the parser derives it
+// (ctx = rhs.Type() while an operator follows, opContext after a regroup).
+func regroup(leaves []Node, ops []string, ctxs []Type, k *int, ctx Type, lhs Node, binop string) Node {
+	for {
+		rhs := leaves[*k]
+		ctxs[*k] = ctx
+		next := ""
+		if *k < len(ops) {
+			next = ops[*k]
 		}
-	}
-	for _, want := range []Type{Boolean, Data, Numeric, Any, DataOrNumeric} {
-		m, rest, err := Parse(toks, want)
-		if err == nil && (len(rest) == 0 || len(rest) == 1 && rest[0].Kind == lexer.EOF) && Equal(n, m) {
-			set |= 1 << want
+		*k++
+		if next != "" {
+			ctx = rhs.Type()
 		}
+		if lhs == nil {
+			if next == "" {
+				return rhs
+			}
+			lhs, binop = rhs, next
+			continue
+		}
+		if next != "" && opVal(binop)-opVal(next) < 0 {
+			rhs, next = regroup(leaves, ops, ctxs, k, opContext(next), rhs, next), ""
+		}
+		if next == "" {
+			return &Binary{Op: binop, L: lhs, R: rhs}
+		}
+		lhs, binop = &Binary{Op: binop, L: lhs, R: rhs}, next
 	}
-	return set
 }
 
-// write appends the text of n to b.
-func write(b *strings.Builder, n Node, f bool) {
-	switch n := n.(type) {
-	case *Paren:
-		if f {
-			b.WriteByte('(')
-			write(b, n.X, f)
-			b.WriteByte(')')
-			return
-		}
-		write(b, n.X, f)
-	case *Binary:
-		operand(b, n.L, f)
-		b.WriteString(" " + n.Op + " ")
-		operand(b, n.R, f)
-	case *Not:
-		b.WriteString("not ")
-		operand(b, n.X, f)
+// leaf prints a non-binary operand parsed in context c.
+func (f *formatter) leaf(n Node, c Type) (string, bool) {
+	switch n := unparen(n).(type) {
 	case *Literal:
+		numeric := c == Numeric || c == DataOrNumeric
 		switch n.Kind {
 		case LitString:
-			quote(b, n.Bytes)
+			var b strings.Builder
+			quote(&b, n.Bytes)
+			return b.String(), true
 		case LitNumber:
-			b.WriteString(strconv.FormatInt(n.Num, 10))
+			return strconv.FormatInt(n.Num, 10), numeric
 		case LitHex:
-			for i, c := range n.Bytes {
-				if i > 0 {
-					b.WriteByte(':')
-				}
-				fmt.Fprintf(b, "%02x", c)
+			if len(n.Bytes) == 0 {
+				return "", false
 			}
+			parts := make([]string, len(n.Bytes))
+			for i, x := range n.Bytes {
+				parts[i] = fmt.Sprintf("%02x", x)
+			}
+			// A first byte of two decimal digits is a number token.
+			digits := parts[0][0] <= '9' && parts[0][1] <= '9'
+			return strings.Join(parts, ":"), !(digits && numeric)
 		}
+	case *Not:
+		x := unparen(n.X)
+		if _, ok := x.(*Binary); ok {
+			s, ok := f.expr(x, Boolean)
+			return "not (" + s + ")", ok
+		}
+		s, ok := f.leaf(x, Boolean)
+		return "not " + s, ok
 	case *OptionRef:
-		b.WriteString("option ")
-		if n.Space != "" {
-			b.WriteString(n.Space + ".")
-		}
-		b.WriteString(n.Name)
+		return "option " + optName(n), true
 	case *VarRef:
-		b.WriteString(n.Name)
+		// A name of only hex digits (and a lone letter) reads as hex data.
+		k, w := scanWord(n.Name)
+		return n.Name, n.Name != "" && k == aName && w == len(n.Name) && !isReserved(n.Name)
 	case *Call:
-		call(b, n, f)
+		return f.call(n)
 	}
+	return "", false
 }
 
-// operand writes n as an operand of an operator or `not`, in parentheses
-// when it is a binary expression (unless faithful: then as parsed).
-func operand(b *strings.Builder, n Node, f bool) {
-	if !f && isBinary(n) {
-		b.WriteByte('(')
-		write(b, n, f)
-		b.WriteByte(')')
-		return
+// optName is [space.]name.
+func optName(o *OptionRef) string {
+	if o.Space != "" {
+		return o.Space + "." + o.Name
 	}
-	write(b, n, f)
+	return o.Name
 }
 
-// isBinary reports whether n, without Paren wrappers, is a Binary.
-func isBinary(n Node) bool {
-	_, ok := unparen(n).(*Binary)
-	return ok
+// argCtx is the context the parser reads argument i of keyword form name in.
+func argCtx(name string, i int) Type {
+	if fa, ok := fixedArgs[name]; ok && i < len(fa.spec) {
+		if fa.spec[i] == 'n' {
+			return Numeric
+		}
+		return Data
+	}
+	switch name {
+	case "concat", "pick-first-value":
+		return Data
+	case "extract-int":
+		if i == 0 {
+			return Data
+		}
+		return Numeric
+	case "encode-int":
+		return Numeric
+	}
+	return Any
 }
 
-// call writes a keyword form or function call.
-func call(b *strings.Builder, c *Call, f bool) {
-	b.WriteString(c.Name)
+// call prints a keyword form or function call.
+func (f *formatter) call(c *Call) (string, bool) {
 	switch c.Name {
 	case "exists", "config-option":
 		// These take the option name directly, with no `option` keyword.
-		b.WriteByte(' ')
-		if o, ok := c.Args[0].(*OptionRef); ok {
-			if o.Space != "" {
-				b.WriteString(o.Space + ".")
-			}
-			b.WriteString(o.Name)
-			return
+		if len(c.Args) != 1 {
+			return "", false
 		}
-		write(b, c.Args[0], f)
-		return
+		if o, ok := unparen(c.Args[0]).(*OptionRef); ok {
+			return c.Name + " " + optName(o), true
+		}
+		return "", false
+	case "defined": // the parser takes any non-reserved name here
+		if len(c.Args) != 1 {
+			return "", false
+		}
+		v, ok := unparen(c.Args[0]).(*VarRef)
+		return "defined(" + v.Name + ")", ok && v.Name != "" && !isReserved(v.Name)
 	case "check":
-		b.WriteByte(' ')
-		write(b, c.Args[0], f)
-		return
+		if len(c.Args) != 1 {
+			return "", false
+		}
+		s, ok := f.leaf(c.Args[0], Any)
+		return c.Name + " " + s, ok
 	case "gethostname":
-		b.WriteString("()")
-		return
+		return c.Name + "()", true
 	}
 	if _, ok := noArg[c.Name]; ok && len(c.Args) == 0 {
-		return
+		return c.Name, true
 	}
-	b.WriteByte('(')
+	parts := make([]string, len(c.Args))
 	for i, a := range c.Args {
-		if i > 0 {
-			b.WriteString(", ")
+		s, ok := f.expr(a, argCtx(c.Name, i))
+		if !ok {
+			return "", false
 		}
-		write(b, a, f)
+		parts[i] = s
 	}
-	b.WriteByte(')')
+	return c.Name + "(" + strings.Join(parts, ", ") + ")", true
 }
 
 // quote writes s as a double-quoted dhcpd string.
