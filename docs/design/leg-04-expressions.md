@@ -66,17 +66,17 @@ Unsupported with a clear message.
 fixture; type errors are refused; the corpus agrees with dhcpd wherever dhcpd
 rejects; every "no meaning" refusal cites its source.
 
-## 2. Open for Dan
+## 2. Settled with Dan (2026-11-19)
 
 1. **`execute`.** ns10's dhcpd is built with `execute` support (probed:
    `on commit { execute ("/bin/true", "x"); }` is accepted). It runs
    arbitrary programs on the dhcpd host when a lease event happens.
-   **Recommended: Unsupported (refused everywhere).** A configuration the API
+   **Decided (Dan): Unsupported (refused everywhere).** A configuration the API
    can write must never be able to run commands on ns10. That is the spirit
    of anti-goal 6, which limits what any Mooring component can make the host
    do. If you ever need it, it could come back as a separate, explicit
    feature.
 2. **`define` (user functions) and `return`.** dhcpd accepts them (probed).
-   **Recommended: support them** (target-agnostic, full grammar, G4), with
+   **Decided (Dan): support them** (target-agnostic, full grammar, G4), with
    the function's parameters typed "any" and calls type-checked by arity only.
    The alternative is to mark them Unsupported to keep the language smaller.
