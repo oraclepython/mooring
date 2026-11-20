@@ -9,11 +9,11 @@ render self-check Dan added in leg 1. The task plan is
 The markers are the same as in earlier documents: **(Dan)** and
 **(Claude's call)**.
 
-## 0. Splitting leg 5 (Claude's call, for Dan to confirm)
+## 0. Splitting leg 5 (Dan, 2026-11-20)
 
 Architecture leg 5 bundles the typed model, import, renderer, semantic diff,
 self-check, inheritance, references, containment and the core checks. That is
-twice the size of leg 4. Proposal:
+twice the size of leg 4. **Decided (Dan): split into two legs, each with its own branch, plan, review and PR:**
 
 - **Leg 5a (this document): model and round trip.** Typed region model, import
   from CST, expression printer, renderer, semantic diff, render self-check, and
@@ -105,8 +105,8 @@ Package `internal/conf/model`:
   the result is an internal error naming the first differing entity, with the
   secret masked.
 
-## 3. Open for Dan
+## 3. Settled with Dan (2026-11-20)
 
-1. **Split leg 5 into 5a and 5b** as in §0?
-2. **ns10's `ddns-txt` lines stay as `Verbatim` until leg 6** decides from the DNS
-   test. Agreed?
+1. Leg 5 is split into 5a and 5b as in §0 (Dan).
+2. ns10's `ddns-txt` lines stay as `Verbatim` until leg 6 decides from the DNS
+   test (Dan).
