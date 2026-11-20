@@ -42,21 +42,14 @@ const (
 
 var errEvents = errors.New("expected lease events (commit, release, expiry) joined by or")
 
-// frame is the expression context of the statements being walked: the
-// things that may be present when they run, and whether they are in a
-// define body. Event bodies (Task 4) get their own flags.
-type frame struct {
-	flags    expr.Context
-	inDefine bool
-}
-
-// declFrame is the frame of a declaration scope: options and executable
+// declFlags are the flags of a declaration scope: options and executable
 // statements there run while the server answers a packet for a lease
-// (server/dhcp.c:2255-2271, 2478; server/bootp.c:156-172).
-var declFrame = frame{flags: expr.Packet | expr.Lease}
+// (server/dhcp.c:2255-2271, 2478; server/bootp.c:156-172). A define body has
+// them too: the call site is unknown.
+const declFlags = expr.Packet | expr.Lease
 
-// defineFrame is the frame of a define body: the call site is unknown.
-var defineFrame = frame{flags: expr.Packet | expr.Lease, inDefine: true}
+// declContext is the Context of the statements of declaration scope sc.
+func declContext(sc Scope) Context { return Context{Scope: sc, Flags: declFlags} }
 
 // classExpr are the class substatements that carry an expression, with the
 // type dhcpd parses (C:2470 parse_boolean_expression, C:2511
@@ -180,8 +173,8 @@ func (c *Checker) classFlags() expr.Context {
 
 // executable checks an Executable statement or block header; rest are the
 // words after the keyword.
-func (c *Checker) executable(e *Entry, rest []lexer.Token, p pos.Pos, scope Scope, fr frame) {
-	kwd := e.Keyword
+func (c *Checker) executable(e *Entry, rest []lexer.Token, p pos.Pos, ctx Context) {
+	kwd, scope := e.Keyword, ctx.Scope
 	switch kwd {
 	case "execute":
 		f, _ := expr.Lookup("execute")
@@ -201,36 +194,36 @@ func (c *Checker) executable(e *Entry, rest []lexer.Token, p pos.Pos, scope Scop
 			c.add(CheckSyntax, at(rest, 1, p), kwd, scope, msgEqual)
 			return
 		}
-		c.whole(rest[2:], expr.Any, expr.Any, fr.flags, p, kwd, scope, msgSemi)
+		c.whole(rest[2:], expr.Any, expr.Any, ctx.Flags, p, kwd, scope, msgSemi)
 	case "unset":
 		if len(rest) != 1 || !isVarName(rest[0]) {
 			c.add(CheckSyntax, at(rest, 0, p), kwd, scope, msgVarName)
 		}
 	case "eval":
 		// parse_expression with context_data and no type check (P:2466).
-		c.whole(rest, expr.Any, expr.Any, fr.flags, p, kwd, scope, msgSemi)
+		c.whole(rest, expr.Any, expr.Any, ctx.Flags, p, kwd, scope, msgSemi)
 	case "return":
 		// Outside a define, return evaluates into a NULL result (every
 		// top-level execute_statements caller passes result=NULL:
 		// server/dhcpd.c:1087, server/dhcp.c:1010, 1265, 2255) and the stop
 		// guard (common/execute.c:63, 281-291) never fires, so it neither
 		// returns nor stops.
-		if !fr.inDefine {
+		if !ctx.InDefine {
 			c.add(CheckNoEffect, p, kwd, scope, msgReturn)
 			return
 		}
-		c.whole(rest, expr.Any, expr.Any, fr.flags, p, kwd, scope, msgSemi)
+		c.whole(rest, expr.Any, expr.Any, ctx.Flags, p, kwd, scope, msgSemi)
 	case "log":
-		c.log(rest, p, scope, fr)
+		c.log(rest, p, scope, ctx.Flags)
 	case "if", "elsif":
-		c.condition(rest, p, kwd, scope, fr)
+		c.condition(rest, p, kwd, scope, ctx.Flags)
 	case "else":
 		if len(rest) > 0 {
 			if !kw(rest[0], "if") {
 				c.add(CheckSyntax, rest[0].Pos, kwd, scope, msgElse)
 				return
 			}
-			c.condition(rest[1:], p, kwd, scope, fr)
+			c.condition(rest[1:], p, kwd, scope, ctx.Flags)
 		}
 	case "switch":
 		// parse_expression with context_data_or_numeric (P:3209-3218).
@@ -238,7 +231,7 @@ func (c *Checker) executable(e *Entry, rest []lexer.Token, p pos.Pos, scope Scop
 			c.add(CheckSyntax, at(rest, 0, p), kwd, scope, msgLParen)
 			return
 		}
-		if tail, ok := c.switchExpr(rest[1:], fr.flags, rest[0].Pos, scope); ok {
+		if tail, ok := c.switchExpr(rest[1:], ctx.Flags, rest[0].Pos, scope); ok {
 			c.closeParen(tail, p, kwd, scope, msgLBrace)
 		}
 	default:
@@ -285,18 +278,18 @@ func at(ts []lexer.Token, i int, p pos.Pos) pos.Pos {
 
 // condition checks an if or elsif condition: a boolean expression, which
 // may be wrapped in parentheses that then end it (P:3314-3346).
-func (c *Checker) condition(rest []lexer.Token, p pos.Pos, kwd string, scope Scope, fr frame) {
+func (c *Checker) condition(rest []lexer.Token, p pos.Pos, kwd string, scope Scope, flags expr.Context) {
 	if len(rest) > 0 && rest[0].Kind == lexer.LParen {
-		if tail, ok := c.expression(rest[1:], expr.Boolean, expr.Boolean, fr.flags, rest[0].Pos, kwd, scope); ok {
+		if tail, ok := c.expression(rest[1:], expr.Boolean, expr.Boolean, flags, rest[0].Pos, kwd, scope); ok {
 			c.closeParen(tail, p, kwd, scope, msgLBrace)
 		}
 		return
 	}
-	c.whole(rest, expr.Boolean, expr.Boolean, fr.flags, p, kwd, scope, msgLBrace)
+	c.whole(rest, expr.Boolean, expr.Boolean, flags, p, kwd, scope, msgLBrace)
 }
 
 // log checks "( [PRIORITY ,] data-expression )" (P:2583-2640).
-func (c *Checker) log(rest []lexer.Token, p pos.Pos, scope Scope, fr frame) {
+func (c *Checker) log(rest []lexer.Token, p pos.Pos, scope Scope, flags expr.Context) {
 	const kwd = "log"
 	if len(rest) == 0 || rest[0].Kind != lexer.LParen {
 		c.add(CheckSyntax, at(rest, 0, p), kwd, scope, msgLParen)
@@ -313,7 +306,7 @@ func (c *Checker) log(rest []lexer.Token, p pos.Pos, scope Scope, fr frame) {
 		}
 		open, body = body[1].Pos, body[2:]
 	}
-	if tail, ok := c.expression(body, expr.Data, expr.Data, fr.flags, open, kwd, scope); ok {
+	if tail, ok := c.expression(body, expr.Data, expr.Data, flags, open, kwd, scope); ok {
 		c.closeParen(tail, p, kwd, scope, msgSemi)
 	}
 }

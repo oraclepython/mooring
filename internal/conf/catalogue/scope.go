@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/cst"
+	"github.com/oraclepython/mooring/internal/conf/expr"
 )
 
 // Scope is a bitset of dhcpd.conf scopes.
@@ -43,6 +44,34 @@ func (s Scope) String() string {
 		}
 	}
 	return strings.Join(parts, ", ")
+}
+
+// Context is where a statement is checked.
+//
+// Scope is the enclosing declaration scope: the scope rules of options and
+// parameters, and the Scope of findings, are those of the nearest
+// declaration, also inside an executable body.
+//
+// Exec is true inside an executable body (if, elsif, else, on, define),
+// which dhcpd parses with parse_executable_statements (common/parse.c:2079):
+// only parse_executable_statement's cases are accepted there, a parameter
+// is parsed as a supersede of its server option (the config_universe
+// fallback, common/parse.c:2730-2743), and declarations are refused.
+//
+// Flags are the things that may be present when the statement runs (see the
+// expression context map: Packet|Lease in a declaration scope, if and else
+// bodies inherit, an on body replaces them with its events'). CheckStatement
+// treats zero Flags as Packet|Lease, the declaration-scope value.
+//
+// InDefine is true in a define body and in the if, elsif and else bodies
+// nested in it (an on body runs later, on a lease event, so it resets it).
+// Event is true inside an on body.
+type Context struct {
+	Scope    Scope
+	Exec     bool
+	Flags    expr.Context
+	InDefine bool
+	Event    bool
 }
 
 var blockScopes = map[string]Scope{

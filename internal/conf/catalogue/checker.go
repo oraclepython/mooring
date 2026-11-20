@@ -41,8 +41,8 @@ func NewChecker() *Checker {
 
 // Check applies the catalogue to a parsed file and returns findings in file
 // order. Expressions in statements and block headers are checked; the
-// bodies of conditional and event blocks are skipped, define bodies are
-// walked. Check starts from a fresh Registry and applies the file's option
+// bodies of if, elsif, else, on and define are walked with dhcpd's
+// executable-statement rules (see Context); switch bodies are skipped. Check starts from a fresh Registry and applies the file's option
 // spaces and definitions in order; that Registry, and the file's defined
 // functions, stay in the Checker, so CheckStatement afterwards sees them.
 func (c *Checker) Check(f *cst.File) []Finding {
@@ -50,14 +50,14 @@ func (c *Checker) Check(f *cst.File) []Finding {
 	c.later = prescan(f.Items)
 	c.funcs, c.hasCheck = exprPrescan(f.Items)
 	c.out = nil
-	c.walk(f.Items, Global, declFrame)
+	c.walk(f.Items, declContext(Global))
 	out := c.out
 	c.later, c.out = nil, nil
 	return out
 }
 
 // CheckStatement checks one statement (block=false) or block header
-// (block=true) in scope, in the same order as the file walk, and returns its
+// (block=true) in ctx, in the same order as the file walk, and returns its
 // findings, positioned at the first word (expression findings at the
 // offending token). It is the per-statement check for
 // edits, and a pre-check only: it runs against a clone of the Registry of the
@@ -67,13 +67,17 @@ func (c *Checker) Check(f *cst.File) []Finding {
 // once per scope") need Check over the whole, rendered file; the repeat state
 // is fresh on every call here. A definition or space declaration is validated
 // against the clone but not kept, and with no file context an option defined
-// later is reported as unknown, not as used before its definition.
-func (c *Checker) CheckStatement(words []lexer.Token, block bool, scope Scope) []Finding {
+// later is reported as unknown, not as used before its definition. Zero
+// ctx.Flags means Packet|Lease, the flags of a declaration scope.
+func (c *Checker) CheckStatement(words []lexer.Token, block bool, ctx Context) []Finding {
 	if len(words) == 0 {
 		return nil
 	}
+	if ctx.Flags == 0 {
+		ctx.Flags = declFlags
+	}
 	child := &Checker{reg: c.reg.clone(), funcs: c.funcs, hasCheck: c.hasCheck}
-	child.item(words, block, words[0].Pos, scope, map[any]bool{}, declFrame)
+	child.item(words, block, words[0].Pos, ctx, map[any]bool{})
 	return child.out
 }
 
@@ -137,37 +141,135 @@ func (c *Checker) placement(p pos.Pos, kw string, sc, allowed Scope) {
 		Allowed: allowed, Msg: "allowed in: " + allowed.String()})
 }
 
-// walk checks the items of one scope instance; fr is the expression
-// context of its statements.
-func (c *Checker) walk(items []cst.Item, scope Scope, fr frame) {
+// msgNotInBody is the placement message of a statement that dhcpd's
+// parse_executable_statement refuses.
+const (
+	msgNotInBody      = "not allowed inside a conditional or event block"
+	msgDefInBody      = "option definitions are not allowed inside a conditional or event block"
+	msgSpaceDefInBody = "option space declarations are not allowed inside a conditional or event block"
+)
+
+// walk checks the items of one scope or body instance in ctx; repeats are
+// per instance, so the branches of an if are checked apart.
+func (c *Checker) walk(items []cst.Item, ctx Context) {
 	seen := map[any]bool{}
 	for _, it := range items {
 		switch n := it.(type) {
 		case *cst.Statement:
-			c.item(n.Words(), false, n.Pos(), scope, seen, fr)
+			c.item(n.Words(), false, n.Pos(), ctx, seen)
 		case *cst.Block:
-			e := c.item(n.HeaderWords(), true, n.Pos(), scope, seen, fr)
+			e := c.item(n.HeaderWords(), true, n.Pos(), ctx, seen)
 			if e == nil || e.Unsupported != "" || e.Kind == Deferred {
 				continue
 			}
 			if e.Kind == Executable {
-				// A define body runs where the function is called; the
-				// bodies of if, elsif, else, switch and on are not walked.
-				if e.Keyword == "define" {
-					c.walk(n.Body, scope, defineFrame)
+				if bctx, ok := bodyContext(e, n.HeaderWords(), ctx); ok {
+					c.walk(n.Body, bctx)
 				}
 				continue
 			}
 			if bs, deferred, ok := BlockScope(n); ok && !deferred {
-				c.walk(n.Body, bs, declFrame)
+				c.walk(n.Body, declContext(bs))
 			}
 		}
 	}
 }
 
-// item checks one statement or block header in expression context fr and
-// returns its entry, or nil when it was not found.
-func (c *Checker) item(w []lexer.Token, block bool, p pos.Pos, scope Scope, seen map[any]bool, fr frame) *Entry {
+// bodyContext returns the Context of the body of executable block e whose
+// header is w, opened in ctx. ok is false for a switch, whose body (case
+// labels) is not walked yet.
+func bodyContext(e *Entry, w []lexer.Token, ctx Context) (Context, bool) {
+	body := Context{Scope: ctx.Scope, Exec: true, Flags: ctx.Flags, InDefine: ctx.InDefine, Event: ctx.Event}
+	switch e.Keyword {
+	case "define":
+		body.Flags, body.InDefine = declFlags, true
+	case "on":
+		// The event replaces the flags (expression context map): expiry has
+		// no packet (server/mdb.c:1532), commit and release have both
+		// (server/dhcp.c:3168, server/mdb.c:1764). The body runs later, so
+		// it is not in a define.
+		body.Flags, body.InDefine, body.Event = onFlags(w[1:]), false, true
+	case "switch":
+		return Context{}, false
+	}
+	return body, true
+}
+
+// onFlags are the flags of an on body: the union over its events; an
+// unknown event (already reported) counts as commit.
+func onFlags(events []lexer.Token) expr.Context {
+	var f expr.Context
+	for i, t := range events {
+		switch {
+		case i%2 == 1:
+		case kw(t, "expiry"):
+			f |= expr.Lease
+		default:
+			f |= declFlags
+		}
+	}
+	if f == 0 {
+		f = declFlags
+	}
+	return f
+}
+
+// inBody reports whether dhcpd's parse_executable_statement
+// (common/parse.c:2095) accepts statement or block e: its own cases, the
+// parameter permits of parse_allow_deny, and key and zone blocks.
+// Parameters are not listed: they are reached through their server option.
+func inBody(e *Entry) bool {
+	switch e.Kind {
+	case Executable, OptionStatement, Deferred:
+		return true
+	case Permit:
+		return e.ServerOption != ""
+	}
+	switch e.Keyword {
+	case "db-time-format", "parse-vendor-option":
+		return e.Form == Statement
+	case "key", "zone":
+		return e.Form == Block
+	}
+	return false
+}
+
+// bodyItem checks a statement or block header inside an executable body.
+// It returns the entry to check as usual, or nil when it is done: a
+// parameter is checked as "supersede server.NAME VALUE" (the config_universe
+// fallback, common/parse.c:2730-2743, parses it with the option's format),
+// and anything else dhcpd refuses is L2-placement. An allow or deny of a
+// server option is a parameter here, never a pool permit, so it takes the
+// scopes of its ignore form.
+func (c *Checker) bodyItem(e *Entry, w []lexer.Token, block bool, p pos.Pos, ctx Context, seen map[any]bool) *Entry {
+	if inBody(e) {
+		if e.Kind == Permit && !strings.HasPrefix(e.Keyword, "ignore ") {
+			_, key, _ := strings.Cut(e.Keyword, " ")
+			if ie, _, ok := Lookup([]string{"ignore", key}, false); ok {
+				cp := *e
+				cp.Allowed, cp.NoEffect = ie.Allowed, ie.NoEffect
+				return &cp
+			}
+		}
+		return e
+	}
+	if !block {
+		if _, ok := c.reg.Option("server", strings.ToLower(w[0].Text)); ok {
+			sup, _, _ := Lookup([]string{"supersede"}, false)
+			name := w[0]
+			name.Text = "server." + name.Text
+			c.option(sup, append([]lexer.Token{name}, w[1:]...), p, ctx, seen)
+			return nil
+		}
+	}
+	c.out = append(c.out, Finding{Check: CheckPlacement, Pos: p, Keyword: e.Keyword, Scope: ctx.Scope, Msg: msgNotInBody})
+	return nil
+}
+
+// item checks one statement or block header in ctx and returns its entry,
+// or nil when it was not found or an executable body refuses it.
+func (c *Checker) item(w []lexer.Token, block bool, p pos.Pos, ctx Context, seen map[any]bool) *Entry {
+	scope := ctx.Scope
 	texts := make([]string, len(w))
 	for i, t := range w {
 		texts[i] = t.Text
@@ -177,12 +279,17 @@ func (c *Checker) item(w []lexer.Token, block bool, p pos.Pos, scope Scope, seen
 		c.add(CheckUnknown, p, "", scope, "not a dhcpd statement")
 		return nil
 	}
+	if ctx.Exec {
+		if e = c.bodyItem(e, w, block, p, ctx, seen); e == nil {
+			return nil
+		}
+	}
 	if block && e.Keyword == "failover peer" && len(texts) > 3 && strings.EqualFold(texts[3], "state") {
 		c.add(CheckUnsupported, p, e.Keyword, scope, "failover peer state blocks belong to the lease file")
 		return nil
 	}
 	if e.Kind == OptionStatement {
-		c.option(e, w[n:], p, scope, seen, fr)
+		c.option(e, w[n:], p, ctx, seen)
 		return e
 	}
 	switch {
@@ -195,7 +302,7 @@ func (c *Checker) item(w []lexer.Token, block bool, p pos.Pos, scope Scope, seen
 	case e.Kind == Deferred:
 		// Arguments and bodies belong to the expression layer.
 	case e.Kind == Executable:
-		c.executable(e, w[n:], p, scope, fr)
+		c.executable(e, w[n:], p, ctx)
 	default:
 		if want, ok := classExpr[e.Keyword]; ok {
 			c.whole(w[n:], want, want, c.classFlags(), p, e.Keyword, scope, msgSemi)
@@ -205,15 +312,15 @@ func (c *Checker) item(w []lexer.Token, block bool, p pos.Pos, scope Scope, seen
 				return e
 			}
 		}
-		c.repeat(repeatKey(e, scope), e.Repeatable, p, e.Keyword, scope, seen)
+		c.repeat(repeatKey(e, ctx), e.Repeatable, p, e.Keyword, scope, seen)
 	}
 	return e
 }
 
 // option checks an option, supersede, default, prepend or append statement;
-// rest are the words after the keyword, fr the expression context.
-func (c *Checker) option(e *Entry, rest []lexer.Token, p pos.Pos, scope Scope, seen map[any]bool, fr frame) {
-	kwd := e.Keyword
+// rest are the words after the keyword.
+func (c *Checker) option(e *Entry, rest []lexer.Token, p pos.Pos, ctx Context, seen map[any]bool) {
+	kwd, scope := e.Keyword, ctx.Scope
 	// "default;" and "default:" are the switch default, valid only in a switch
 	// body (common/parse.c:2233-2237, :2295).
 	if kwd == "default" && (len(rest) == 0 || rest[0].Kind != lexer.Word) {
@@ -222,6 +329,16 @@ func (c *Checker) option(e *Entry, rest []lexer.Token, p pos.Pos, scope Scope, s
 	}
 	if e.Allowed&scope == 0 {
 		c.placement(p, kwd, scope, e.Allowed)
+		return
+	}
+	// In an executable body the OPTION case reads an option name and value
+	// only (common/parse.c:2200-2213); probed: "no option named space".
+	if ctx.Exec && kwd == "option" && len(rest) > 0 && kw(rest[0], "space") {
+		c.add(CheckScope, p, kwd, scope, msgSpaceDefInBody)
+		return
+	}
+	if ctx.Exec && kwd == "option" && len(rest) > 1 && kw(rest[1], "code") {
+		c.add(CheckScope, p, kwd, scope, msgDefInBody)
 		return
 	}
 	if kwd == "option" && len(rest) > 0 && kw(rest[0], "space") {
@@ -305,7 +422,7 @@ func (c *Checker) option(e *Entry, rest []lexer.Token, p pos.Pos, scope Scope, s
 		// option's format (parse_option_statement, common/parse.c:4903-4907
 		// parse_data_expression; probed: a numeric expression for an integer
 		// option is rejected).
-		c.whole(value[1:], expr.Data, expr.Data, fr.flags, value[0].Pos, kwd, scope, msgSemi)
+		c.whole(value[1:], expr.Data, expr.Data, ctx.Flags, value[0].Pos, kwd, scope, msgSemi)
 		if sets {
 			c.repeat(optKey(space, name), repeatable, p, kwd, scope, seen)
 		}
@@ -343,12 +460,13 @@ func canonName(space, name string) string {
 // is a supersede of its server option (server/confpars.c:778), so it shares
 // the key of "option server.NAME".
 // A permit that stores a server option (allow/deny/ignore bootp, ...) shares
-// the key of that option, except in a pool, where it is a pool permit.
-func repeatKey(e *Entry, scope Scope) any {
+// the key of that option, except in a pool outside an executable body,
+// where it is a pool permit.
+func repeatKey(e *Entry, ctx Context) any {
 	if e.Kind == Parameter {
 		return optKey("server", e.Keyword)
 	}
-	if e.Kind == Permit && e.ServerOption != "" && scope != Pool {
+	if e.Kind == Permit && e.ServerOption != "" && (ctx.Scope != Pool || ctx.Exec) {
 		return optKey("server", e.ServerOption)
 	}
 	return e

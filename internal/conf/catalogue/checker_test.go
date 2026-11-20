@@ -139,7 +139,7 @@ func TestCheckStatementMatchesFileWalk(t *testing.T) {
 			c := catalogue.NewChecker()
 			var got []string
 			walkStatements(f.Items, catalogue.Global, func(w []lexer.Token, block bool, sc catalogue.Scope) {
-				for _, fd := range c.CheckStatement(w, block, sc) {
+				for _, fd := range c.CheckStatement(w, block, catalogue.Context{Scope: sc}) {
 					got = append(got, fd.String())
 				}
 			})
@@ -162,7 +162,7 @@ func firstWords(t *testing.T, src string) []lexer.Token {
 func TestCheckStatementUsesFileRegistry(t *testing.T) {
 	c := catalogue.NewChecker()
 	use := firstWords(t, "option foo \"x\";")
-	if fs := c.CheckStatement(use, false, catalogue.Subnet); len(fs) != 1 || fs[0].Check != catalogue.CheckUnknownOption {
+	if fs := c.CheckStatement(use, false, catalogue.Context{Scope: catalogue.Subnet}); len(fs) != 1 || fs[0].Check != catalogue.CheckUnknownOption {
 		t.Fatalf("before Check: got %v", fs)
 	}
 	f, err := parser.Parse("option foo code 200 = text;")
@@ -172,15 +172,15 @@ func TestCheckStatementUsesFileRegistry(t *testing.T) {
 	if fs := c.Check(f); len(fs) != 0 {
 		t.Fatalf("Check: %v", fs)
 	}
-	if fs := c.CheckStatement(use, false, catalogue.Subnet); len(fs) != 0 {
+	if fs := c.CheckStatement(use, false, catalogue.Context{Scope: catalogue.Subnet}); len(fs) != 0 {
 		t.Errorf("after Check: got %v", fs)
 	}
 	// A definition checked on its own is validated but not registered.
 	def := firstWords(t, "option bar code 201 = text;")
-	if fs := c.CheckStatement(def, false, catalogue.Global); len(fs) != 0 {
+	if fs := c.CheckStatement(def, false, catalogue.Context{Scope: catalogue.Global}); len(fs) != 0 {
 		t.Errorf("definition: got %v", fs)
 	}
-	if fs := c.CheckStatement(firstWords(t, "option bar \"x\";"), false, catalogue.Global); len(fs) != 1 {
+	if fs := c.CheckStatement(firstWords(t, "option bar \"x\";"), false, catalogue.Context{Scope: catalogue.Global}); len(fs) != 1 {
 		t.Errorf("CheckStatement registered a definition: %v", fs)
 	}
 	// A new file starts again from the built-ins.
@@ -211,7 +211,7 @@ func TestCheckStatementConcurrent(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for i := range 200 {
-				c.CheckStatement(words[(i+g)%len(words)], false, catalogue.Global)
+				c.CheckStatement(words[(i+g)%len(words)], false, catalogue.Context{Scope: catalogue.Global})
 			}
 		}()
 	}

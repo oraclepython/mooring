@@ -77,7 +77,8 @@ func (f Finding) String() string {
 }
 
 // Check applies the catalogue to a parsed file and returns findings in file
-// order. Conditional blocks and everything inside them are skipped. It is
+// order. The bodies of if, elsif, else, on and define are checked with
+// dhcpd's executable-statement rules; switch bodies are skipped. It is
 // NewChecker().Check(f).
 func Check(f *cst.File) []Finding {
 	return NewChecker().Check(f)
