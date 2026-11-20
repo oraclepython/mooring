@@ -1,0 +1,112 @@
+# Leg 5a: typed region model, import, renderer, semantic diff — design notes
+
+Status: **draft for Dan's review**, 2026-11-20. Branch `leg/5a-model-render`.
+Implements §5.4 and §5.5 of the architecture
+([2026-11-19-mooring-design.md](2026-11-19-mooring-design.md)), including the
+render self-check Dan added in leg 1. The task plan is
+[docs/plans/leg-05a-model-render.md](../plans/leg-05a-model-render.md).
+
+The markers are the same as in earlier documents: **(Dan)** and
+**(Claude's call)**.
+
+## 0. Splitting leg 5 (Claude's call, for Dan to confirm)
+
+Architecture leg 5 bundles the typed model, import, renderer, semantic diff,
+self-check, inheritance, references, containment and the core checks. That is
+twice the size of leg 4. Proposal:
+
+- **Leg 5a (this document): model and round trip.** Typed region model, import
+  from CST, expression printer, renderer, semantic diff, render self-check, and
+  model JSON with a version number. **Accepted when:** the ns10 fixture goes
+  import → render → import and the semantic diff is empty; a second render is
+  byte-identical to the first; the self-check passes on ns10 and on
+  `features.conf`; and the rendered files pass `dhcpd -t`.
+- **Leg 5b: semantics.** Inheritance taken from the 4.4.3-P1 source with cites;
+  references, containment and the core checks C1 and C3–C9; and the items left
+  open by legs 2–4 for leg 5:
+  - harmful-but-sent options;
+  - `lease-id-format` / `db-time-format` outside the global scope;
+  - contradictory pairs;
+  - groups that hold only hosts;
+  - `authoritative` in a group applying only to later subnets;
+  - conditional reporting.
+
+## 1. The model (Claude's call)
+
+Package `internal/conf/model`:
+
+- **One Go type per region.** The regions are Global, SharedNetwork, Subnet,
+  Pool, Group, Host, Class, Subclass, Key, Zone and FailoverPeer, plus the
+  executable bodies If, Switch, On and Define.
+- **Each region holds an ordered `Body []Item`.** `Item` is a sum type
+  restricted per region: in Go, a per-region interface with a marker method,
+  implemented only by the item types the leg-2/3/4 catalogue allows there. So
+  `authoritative` cannot be put in a Host by construction. The catalogue stays
+  the single source of truth: a test cross-checks every type's allowed items
+  against `catalogue.Lookup` scopes.
+- **Identity fields are typed fields, not statements.** Subnet network/netmask,
+  Host name, Pool (no name; identified by its ranges), Class / Subclass name and
+  data, Key / Zone name, FailoverPeer name, and SharedNetwork name.
+- **Items:**
+  - `Param` (catalogue parameter plus typed value);
+  - `Option` (space, name, plus a typed value from its format, or an
+    expression);
+  - `Permit`;
+  - `Range`, `Hardware`, `FixedAddress`;
+  - `OptionDefinition`, `OptionSpace`;
+  - `Set`, `Unset`, `Eval`, `Log`, `Return`, `Break`, `Add`;
+  - nested declarations and bodies;
+  - `Verbatim`: a statement the checker reports but dhcpd accepts and ignores,
+    such as ns10's `ddns-txt = "…";` lines. It is kept losslessly so the
+    round trip holds and leg 6 can decide (after the DNS test Dan asked for)
+    whether import drops them.
+- **Values are typed and canonical.** IPs, MACs, numbers, flags, enums, strings
+  and hex data each have a canonical rendering. Comparison is by value, not by
+  source text. The first deployment therefore shows a textual diff and an empty
+  semantic diff (dhcpres §6.3, carried over).
+- **Comments are anchored, per leg-1 §5 and leg-2/3/4 notes:**
+  - `before`, `inline` and `trailing` go to the item or region.
+  - `free` goes to Global, at its position among the items.
+  - `section` goes to the Subnet that contains the lowest-address host it
+    preceded (dhcpres §5.8), falling back to that host when no subnet contains
+    it.
+  - `interior` goes to the item it sits in (Dan: the upper layer associates
+    it).
+  - A comment between an Allman-style header and `{` is the block's inline
+    comment (leg-1 §9).
+- **JSON with a `model_version`** (architecture §6.3). Items are encoded with a
+  `kind` discriminator, and the encoding round-trips. The TSIG secret is a
+  `Secret` type: it is present in the JSON (the model is the storage format)
+  and masked by an explicit `Masked()` copy for anything shown (leg 6).
+
+## 2. Import, render, diff, self-check (Claude's call)
+
+- **Import** (`model.FromFile`): CST → catalogue `Check` → model. A finding that
+  dhcpd itself would reject refuses the import. ns10's 34 `L2-unknown`
+  `ddns-txt` lines become `Verbatim` and are listed in the import report.
+- **Expression printer** (`expr.Format`): canonical text that re-parses to the
+  same AST. This was missing after leg 4 (leg-4 notes §4).
+- **Renderer** (`internal/conf/render`):
+  - Deterministic, in **ns10's house style**: tabs, braces on their own lines,
+    one statement per line, and a blank line between top-level blocks.
+  - Items are emitted in model order, which preserves file order. New items
+    are placed by the API (leg 6), not re-sorted here.
+  - Comments are rendered at their anchors.
+  - The secret is written only here.
+- **Semantic diff** (`internal/conf/equiv`):
+  - Compares two models as sets where dhcpd's behaviour is order-independent
+    and as sequences where order matters. Which is which is taken from the
+    source and cited per collection.
+  - For example, statements in one scope are order-sensitive for definitions
+    before use, and class match order can matter. Hosts are matched by key.
+  - Comments are compared by text, position and anchor (dhcpres §6.2).
+- **Render self-check** (`render.SelfCheck`, Dan, architecture §5.5): render →
+  parse → import → semantic diff against the source model. It must be empty, or
+  the result is an internal error naming the first differing entity, with the
+  secret masked.
+
+## 3. Open for Dan
+
+1. **Split leg 5 into 5a and 5b** as in §0?
+2. **ns10's `ddns-txt` lines stay as `Verbatim` until leg 6** decides from the DNS
+   test. Agreed?
