@@ -85,7 +85,6 @@ func TestPrecedence(t *testing.T) {
 		// Unspaced and spaced operators split the same way.
 		{`1+2`, Numeric, `(+ 1 2)`},
 		{`1 + 2`, Numeric, `(+ 1 2)`},
-		{`1 - 2`, Numeric, `(- 1 2)`},
 		{`4/2%3`, Numeric, `(% (/ 4 2) 3)`},
 		{`foo+bar`, Numeric, `(+ $foo $bar)`},
 		{`foo&bar`, Numeric, `(& $foo $bar)`},
@@ -227,6 +226,12 @@ func TestRemaining(t *testing.T) {
 	if err != nil || sexp(n) != `$foo` || rest[0].Text != ":bar" ||
 		rest[0].Pos != (pos.Pos{Offset: 3, Line: 1, Col: 4}) {
 		t.Fatalf("residue: %v %v %v", n, rest, err)
+	}
+	// A lone "-" is a NUMBER, never the minus operator (conflex.c:687-691),
+	// so subtraction ends the expression.
+	n, rest, err = Parse(sig(t, "1 - 2"), Numeric)
+	if err != nil || sexp(n) != `1` || rest[0].Text != "-" {
+		t.Fatalf("minus: %v %v %v", n, rest, err)
 	}
 	n, rest, err = Parse(sig(t, "foo bar"), Any)
 	if err != nil || sexp(n) != `$foo` || rest[0].Text != "bar" {

@@ -23,8 +23,11 @@ import (
 //   - a token starting with a digit or "-" runs through [A-Za-z0-9_-]
 //     (C:540-650, read_number). It is a number when all digits, a
 //     number-or-name when all hex digits, a name otherwise. A token that is
-//     only "-" is the minus operator. So `1-2` is ONE name, `1 - 2` and
-//     `1 -2` are not, and `host-name` stays a name;
+//     only "-" is a NUMBER too: read_number means to return MINUS for it but
+//     tests tokbuf[1], the terminator it has just written (C:687-691), so
+//     dhcpd never produces the minus operator and `1 - 2` ends the
+//     expression after 1 (probed: rejected). So `1-2` is ONE name, `1 -2`
+//     is 1 then the number -2, and `host-name` stays a name;
 //   - any other character is a one-character punctuation token. "." and ":"
 //     only matter inside option names (taken whole by parseOptionName) and
 //     inside colon-separated hex (`01:02`, parse_cshl, P:3454).
@@ -41,7 +44,6 @@ const (
 	aName                    // dhcpd NAME
 	aNum                     // dhcpd NUMBER
 	aNumName                 // dhcpd NUMBER_OR_NAME
-	aMinus                   // lone "-"
 	aPunct                   // any other single character
 	aString
 	aLParen
@@ -161,9 +163,6 @@ func scanWord(w string) (atomKind, int) {
 			}
 			break
 		}
-		if n == 1 && c == '-' {
-			return aMinus, 1
-		}
 		return kind, n
 	}
 	n := 1
@@ -281,9 +280,6 @@ func (p *parser) peekOp() (op string, after stream, err error) {
 	case aEquals:
 		p.skip(a)
 		return "=", p.s, nil
-	case aMinus:
-		p.skip(a)
-		return "-", p.s, nil
 	case aName:
 		if l := strings.ToLower(a.text); l == "and" || l == "or" {
 			p.skip(a)
