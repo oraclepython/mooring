@@ -116,7 +116,7 @@ func TestNamesAndOptions(t *testing.T) {
 		{"option dhcp6.client-id", Data, Packet, nil, nil},
 		{"myfn(1, \"x\")", Data, Packet, nil, []ProblemKind{UnknownFunction}},
 		{"myfn(1, \"x\")", Data, Packet, map[string]int{"myfn": 2}, nil},
-		{"myfn(1)", Data, Packet, map[string]int{"myfn": 2}, []ProblemKind{ArityMismatch}},
+		{"myfn(1)", Data, Packet, map[string]int{"myfn": 2}, []ProblemKind{UserArity}},
 		{"ns-update(\"a\")", Data, Packet, nil, []ProblemKind{Unsupported}},
 		// A problem inside an argument is found too.
 		{"concat(option nope, myfn(1))", Data, Packet, nil, []ProblemKind{UnknownOption, UnknownFunction}},

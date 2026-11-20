@@ -20,7 +20,9 @@ import (
 // name that is neither a dhcpd function nor defined anywhere in the file
 // never yields a value: the evaluator logs "no such function" and returns 0
 // (T:539-551; bindings come only from define, T:552-555), so it is
-// CheckNoMeaning. The number of arguments is checked too.
+// CheckNoMeaning. The number of arguments is checked too: a wrong count is
+// CheckNoMeaning as well, because the call then yields no value
+// (T:590-606).
 
 // Fixed messages of the expression statements; none carries input text.
 const (
@@ -39,6 +41,7 @@ const (
 	msgNoFunc       = "no such function; the call never yields a value"
 	msgWrongType    = "expression has the wrong type"
 	msgArity        = "wrong number of arguments"
+	msgUserArity    = "wrong number of arguments for the defined function; the call never yields a value"
 	msgPairing      = "else or elsif must directly follow an if or elsif block"
 	msgBeforeCase   = "a statement before the first case of a switch never runs"
 	msgDupCase      = "an earlier case has the same value; this case never matches"
@@ -407,6 +410,9 @@ func (c *Checker) problem(root expr.Node, pr expr.Problem, kwd string, scope Sco
 		c.add(CheckType, pr.Pos, kwd, scope, msgWrongType)
 	case expr.ArityMismatch:
 		c.add(CheckType, pr.Pos, kwd, scope, msgArity)
+	case expr.UserArity:
+		// dhcpd accepts the call; it yields no value (common/tree.c:590-606).
+		c.add(CheckNoMeaning, pr.Pos, kwd, scope, msgUserArity)
 	case expr.UnknownFunction:
 		c.add(CheckNoMeaning, pr.Pos, kwd, scope, msgNoFunc)
 	case expr.UnknownOption:
@@ -529,6 +535,16 @@ func (c *Checker) walkSwitch(items []cst.Item, t expr.Type, ctx Context) {
 				seen = map[any]bool{}
 			}
 			open, broken = false, false
+			// Labels may follow each other ("case 1: case 2: STATEMENT"):
+			// each is a statement of its own (common/parse.c:3254-3289) and
+			// execution runs on past it (common/execute.c:1042-1116).
+			for len(rest) > 0 {
+				r, more := c.caseLabel(rest, t, ctx, st)
+				if !more {
+					break
+				}
+				rest = r
+			}
 			if len(rest) == 0 {
 				if block {
 					c.add(CheckSyntax, w[0].Pos, strings.ToLower(labelKeyword(w[0])), ctx.Scope, msgCaseStmt)

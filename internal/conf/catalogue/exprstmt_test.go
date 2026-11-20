@@ -22,6 +22,9 @@ func TestExpressionStatements(t *testing.T) {
 		{"match lease with check", `class "c" { match leased-address; } class "d" { match if check "default"; }`, nil},
 		{"if", `if (option host-name = "a") { } elsif known { } else { } if known { } else if known { }`, nil},
 		{"switch", `switch (option host-name) { } switch (lease-time) { }`, nil},
+		// Labels may follow each other and may end the body (probed: accepted).
+		{"switch labels", `switch (lease-time) { case 1: case 2: break; case 3: }`, nil},
+		{"switch default at end", `switch (lease-time) { case 1: break; default: }`, nil},
 		{"on", `on commit or release { } on expiry { }`, nil},
 		{"subclass data", `class "c" { match option host-name; } subclass "c" "abc"; subclass "c" 1:2:3;`, nil},
 
@@ -51,7 +54,7 @@ func TestExpressionStatements(t *testing.T) {
 		{"switch type", `switch (substring("a", 0, known)) { }`,
 			[]string{"1:27 L4-type switch in global: expecting a numeric expression"}},
 		{"arity", `define fun (a) { } set y = fun(1, 2);`,
-			[]string{"1:28 L4-type set in global: wrong number of arguments"}},
+			[]string{"1:28 L4-no-meaning set in global: wrong number of arguments for the defined function; the call never yields a value"}},
 
 		// Meaning, names and support.
 		{"match no meaning", `class "c" { match leased-address; }`,

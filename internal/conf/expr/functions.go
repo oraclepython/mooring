@@ -123,7 +123,10 @@ var catalogue = []Func{
 	{Name: "client-state", Result: tn, Meaning: "dhclient's state (booting, reboot, …)", Source: "P:3988 T:2655-2662 (no client_state: return 0)", NeedsContext: ClientState},
 	{Name: nameNumber, Result: tn, Meaning: "a decimal constant", Source: "P:4201 (expr_const_int) T:2355"},
 	{Name: "+", Args: []Type{tn, tn}, Result: tn, Meaning: "sum", Source: "P:4568 T:2431"},
-	{Name: "-", Args: []Type{tn, tn}, Result: tn, Meaning: "difference", Source: "P:4573 T:2458"},
+	// "-": dhcpd 4.4.3-P1 never lexes the MINUS token (common/conflex.c:687-691
+	// tests the terminator), so P:4573 is unreachable and any subtraction
+	// fails to parse (probed); kept for the enum expr_op mapping.
+	{Name: "-", Args: []Type{tn, tn}, Result: tn, Meaning: "difference; unreachable in dhcpd 4.4.3-P1, which never lexes MINUS", Source: "P:4573 T:2458; conflex.c:687-691"},
 	{Name: "*", Args: []Type{tn, tn}, Result: tn, Meaning: "product", Source: "P:4583 T:2485"},
 	{Name: "/", Args: []Type{tn, tn}, Result: tn, Meaning: "quotient", Source: "P:4578 T:2512"},
 	{Name: "%", Args: []Type{tn, tn}, Result: tn, Meaning: "remainder", Source: "P:4588 T:2543"},
@@ -206,4 +209,24 @@ var byName = func() map[string]*Func {
 func Lookup(name string) (*Func, bool) {
 	f, ok := byName[name]
 	return f, ok
+}
+
+// Names returns the name of every catalogue entry (functions, operators,
+// literal and reference kinds, constants), in catalogue order.
+func Names() []string {
+	out := make([]string, len(catalogue))
+	for i, f := range catalogue {
+		out[i] = f.Name
+	}
+	return out
+}
+
+// Constants returns the keyword constants (DNS rcodes and dhclient
+// states), in source order.
+func Constants() []string {
+	out := make([]string, len(constants))
+	for i, c := range constants {
+		out[i] = c.name
+	}
+	return out
 }

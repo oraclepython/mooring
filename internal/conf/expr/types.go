@@ -35,8 +35,13 @@ const (
 	UnknownOption
 	// Unsupported: Mooring refuses the function (see Func.Unsupported).
 	Unsupported
-	// ArityMismatch: a call has the wrong number of arguments.
+	// ArityMismatch: a call of a built-in function has the wrong number
+	// of arguments.
 	ArityMismatch
+	// UserArity: a call of a function declared with `define` has the wrong
+	// number of arguments. dhcpd accepts it but the call logs "too many" or
+	// "too few arguments" and yields no value (common/tree.c:590-606).
+	UserArity
 )
 
 // String returns the kind's name.
@@ -54,6 +59,8 @@ func (k ProblemKind) String() string {
 		return "unsupported"
 	case ArityMismatch:
 		return "arity-mismatch"
+	case UserArity:
+		return "user-arity"
 	}
 	return "invalid"
 }
@@ -156,7 +163,7 @@ func (c *checker) call(n *Call) {
 	}
 	if arity, user := c.funcs[strings.ToLower(n.Name)]; user {
 		if arity != len(n.Args) {
-			c.add(n.P, ArityMismatch)
+			c.add(n.P, UserArity)
 		}
 	} else if ok {
 		c.add(n.P, Unsupported)
