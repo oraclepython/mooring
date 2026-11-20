@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/oraclepython/mooring/internal/conf/cst"
 	"github.com/oraclepython/mooring/internal/conf/parser"
 )
 
@@ -13,7 +14,8 @@ import (
 // keyword, so both forms have distinct names (subclass, failover peer, key).
 type Fixture struct{ Name, Text string }
 
-// corpusScopes are the scopes every non-Deferred entry is placed in.
+// corpusScopes are the scopes every non-Deferred, non-OptionStatement entry
+// is placed in.
 // Substatements are also placed in substatementScopes.
 const (
 	corpusScopes       = AllDeclScopes
@@ -96,10 +98,13 @@ var postludes = map[regKey]string{
 	{"failover peer", Block}:     fmt.Sprintf(peerUser, "dhcp-failover"),
 }
 
-// Corpus returns one fixture per non-Deferred entry and scope, in Entries
-// order then scope order. Each fixture is the scope skeleton with the entry's
-// statement (or block) added; a skeleton line that is the entry under test is
-// left out, so the fixture checks placement, not repetition.
+// Corpus returns every corpus fixture: the statement family (one fixture per
+// entry, not Deferred or OptionStatement, and scope, in Entries order then
+// scope order), then the option, value and definition families (see
+// optionCorpus, valueCorpus and defCorpus). A statement fixture is the scope
+// skeleton with the entry's statement (or block) added; a skeleton line that
+// is the entry under test is left out, so the fixture checks placement, not
+// repetition.
 func Corpus() []Fixture {
 	items := corpus()
 	out := make([]Fixture, len(items))
@@ -109,15 +114,26 @@ func Corpus() []Fixture {
 	return out
 }
 
-// corpusItem is a fixture with the entry and scope it was built from.
+// corpusItem is a fixture with what it was built from: the entry (statement
+// family) or the built-in option (option and value families) under test, and
+// the scope the statement is in. Definition fixtures have neither.
 type corpusItem struct {
 	Fixture
 	entry *Entry
+	opt   *Option
 	scope Scope
 }
 
-// corpus builds the fixtures of Corpus with their entry and scope.
+// corpus builds the fixtures of Corpus with their origin.
 func corpus() []corpusItem {
+	out := statementCorpus()
+	out = append(out, optionCorpus()...)
+	out = append(out, valueCorpus()...)
+	return append(out, defCorpus()...)
+}
+
+// statementCorpus builds the statement family, named "<keyword>@<scope>".
+func statementCorpus() []corpusItem {
 	es := Entries()
 	forms := map[string]int{}
 	for _, e := range es {
@@ -125,8 +141,8 @@ func corpus() []corpusItem {
 	}
 	var out []corpusItem
 	for _, e := range es {
-		if e.Kind == Deferred {
-			continue
+		if e.Kind == Deferred || e.Kind == OptionStatement {
+			continue // option statements get their own fixture families
 		}
 		scopes := corpusScopes
 		if e.Kind == Substatement {
@@ -141,7 +157,7 @@ func corpus() []corpusItem {
 			if scopes&sc == 0 {
 				continue
 			}
-			out = append(out, corpusItem{Fixture{name + "@" + sc.String(), fixtureText(e, sc)}, e, sc})
+			out = append(out, corpusItem{Fixture{name + "@" + sc.String(), fixtureText(e, sc)}, e, nil, sc})
 		}
 	}
 	return out
@@ -149,26 +165,36 @@ func corpus() []corpusItem {
 
 // fixtureText renders entry e placed in scope sc.
 func fixtureText(e *Entry, sc Scope) string {
-	var b strings.Builder
-	b.WriteString(preludes[regKey{e.Keyword, e.Form}])
-	sk := skeletons[sc]
-	b.WriteString(sk.pre)
-	for _, l := range sk.lines {
-		if lineEntry(l) != e {
-			b.WriteString(l + "\n")
-		}
-	}
 	head := e.Keyword
 	if e.Sample != "" {
 		head += " " + e.Sample
 	}
+	var body string
 	if e.Form == Block {
-		b.WriteString(head + " {\n" + blockBodies[e.Keyword] + "}\n")
+		body = head + " {\n" + blockBodies[e.Keyword] + "}\n"
 	} else {
-		b.WriteString(head + ";\n")
+		body = head + ";\n"
 	}
+	k := regKey{e.Keyword, e.Form}
+	return place(preludes[k], body, postludes[k], sc, e)
+}
+
+// place renders body (one or more complete lines) inside the skeleton of sc,
+// with prelude before and postlude after it. A skeleton line that resolves to
+// skip is left out; skip may be nil.
+func place(prelude, body, postlude string, sc Scope, skip *Entry) string {
+	var b strings.Builder
+	b.WriteString(prelude)
+	sk := skeletons[sc]
+	b.WriteString(sk.pre)
+	for _, l := range sk.lines {
+		if skip == nil || lineEntry(l) != skip {
+			b.WriteString(l + "\n")
+		}
+	}
+	b.WriteString(body)
 	b.WriteString(sk.post)
-	b.WriteString(postludes[regKey{e.Keyword, e.Form}])
+	b.WriteString(postlude)
 	return b.String()
 }
 
@@ -191,3 +217,317 @@ func MooringAccepts(fx Fixture) bool {
 	}
 	return len(Check(f)) == 0
 }
+
+// formatElems splits a dhcpd option format into its value elements, as
+// FormatGrammar reads it: "E<space>.", "N<enum>." and "Dc" are one element
+// each, and the modifiers 'a', 'A' and 'o' are dropped.
+func formatElems(format string) []string {
+	var out []string
+	for i := 0; i < len(format); i++ {
+		switch c := format[i]; c {
+		case 'a', 'A', 'o':
+		case 'E', 'N':
+			j := strings.IndexByte(format[i:], '.')
+			if j < 0 {
+				j = len(format) - i - 1
+			}
+			out = append(out, format[i:i+j+1])
+			i += j
+		case 'D':
+			if i+1 < len(format) && format[i+1] == 'c' {
+				out = append(out, "Dc")
+				i++
+			} else {
+				out = append(out, "D")
+			}
+		default:
+			out = append(out, string(c))
+		}
+	}
+	return out
+}
+
+// sampleKeyName is the key SampleValue uses for format 'k'; a fixture that
+// needs it declares the key (the omapi-key prelude).
+const sampleKeyName = "omapi-key"
+
+// goodElem returns a value for one format element that dhcpd and
+// FormatGrammar accept. Addresses are documentation addresses (RFC 5737,
+// RFC 3849), never host names that would need resolving.
+func goodElem(el string) string {
+	switch el[0] {
+	case 'I':
+		return "192.0.2.1"
+	case '6':
+		return "2001:db8::1"
+	case 't':
+		return `"x"`
+	case 'X', 'E':
+		return "01:02"
+	case 'D':
+		return `"example.net"`
+	case 'd':
+		return "example.net"
+	case 'U':
+		return "x"
+	case 'k':
+		return sampleKeyName
+	case 'N':
+		if vals := enumTables[strings.TrimSuffix(el[1:], ".")]; len(vals) > 0 {
+			return vals[0]
+		}
+	case 'T':
+		return "600"
+	case 'L', 'l', 'S', 's', 'B', 'b':
+		return "1"
+	case 'f':
+		return "true"
+	}
+	return ""
+}
+
+// badElem returns a value for one format element that dhcpd rejects: the wrong
+// token kind, a number just past the element's range, or a malformed number.
+func badElem(el string) string {
+	switch el[0] {
+	case 'I':
+		return `"x"`
+	case '6':
+		return "192.0.2.1"
+	case 't', 'U':
+		return "1"
+	case 'X', 'E':
+		return "xyz"
+	case 'D':
+		return "example.net"
+	case 'd':
+		return `"example.net"`
+	case 'k':
+		return "-x"
+	case 'N':
+		return "nosuchvalue"
+	case 'T':
+		return "infinitely"
+	case 'L', 'l':
+		// Not 2^32: convert_num accumulates in a u_int32_t and its 32-bit max
+		// computes to all ones, so dhcpd wraps any 32-bit overflow silently
+		// (common/parse.c:813-862) where Mooring refuses it. A leading 0 makes
+		// the number octal, and 8 is not an octal digit (:824-852).
+		// 32-bit overflow stays refused: leg-2 ruling, stricter on junk.
+		return "08"
+	case 'S', 's':
+		return "65536"
+	case 'B', 'b':
+		return "256"
+	case 'f':
+		return "maybe"
+	case 'Z':
+		return "1"
+	}
+	return ""
+}
+
+// SampleValue returns a value for an option with the given dhcpd format: one
+// good value per element (an array gets one item, an optional element is
+// given). A zero-length format ("Z") gets the empty value.
+func SampleValue(format string) string {
+	var parts []string
+	for _, el := range formatElems(format) {
+		if v := goodElem(el); v != "" {
+			parts = append(parts, v)
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+// badValue returns SampleValue with its first element replaced by a value
+// dhcpd rejects; for "Z" it is a value where none is allowed.
+func badValue(format string) string {
+	els := formatElems(format)
+	if len(els) == 0 {
+		return ""
+	}
+	parts := []string{badElem(els[0])}
+	for _, el := range els[1:] {
+		if v := goodElem(el); v != "" {
+			parts = append(parts, v)
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+// optionRef is how a fixture names o: bare in the dhcp space, else space.name.
+func optionRef(o *Option) string {
+	if o.Space == "dhcp" {
+		return o.Name
+	}
+	return o.Space + "." + o.Name
+}
+
+// optionLudes returns the prelude and postlude a statement setting o needs: a
+// server option shares those of its parameter's plain form.
+func optionLudes(o *Option) (pre, post string) {
+	if o.Space != "server" {
+		return "", ""
+	}
+	k := regKey{o.Name, Statement}
+	return preludes[k], postludes[k]
+}
+
+// supportedOptions returns the built-in options of the supported spaces that
+// are not Unsupported themselves, in BuiltinSpaces then code order.
+func supportedOptions() []*Option {
+	var out []*Option
+	for _, sp := range BuiltinSpaces() {
+		if sp.Unsupported != "" {
+			continue
+		}
+		for _, o := range BuiltinOptions(sp.Name) {
+			if o.Unsupported == "" {
+				out = append(out, o)
+			}
+		}
+	}
+	return out
+}
+
+// optionCorpus builds the option family, "option:<space>.<name>@<scope>": every
+// supported built-in option set to SampleValue of its format in every
+// declaration scope and in key, zone and failover peer bodies.
+func optionCorpus() []corpusItem {
+	var out []corpusItem
+	for _, o := range supportedOptions() {
+		pre, post := optionLudes(o)
+		stmt := strings.TrimSpace("option "+optionRef(o)+" "+SampleValue(o.Format)) + ";\n"
+		for i := range scopeNames {
+			sc := Scope(1 << i)
+			if (corpusScopes|substatementScopes)&sc == 0 {
+				continue
+			}
+			name := "option:" + o.Space + "." + o.Name + "@" + sc.String()
+			out = append(out, corpusItem{Fixture{name, place(pre, stmt, post, sc, nil)}, nil, o, sc})
+		}
+	}
+	return out
+}
+
+// bareOptionFixture names the fixture that gives a non-zero-length option
+// (format "IA") without a value. dhcpd rejects it: parse_option_statement eats
+// the ";" and then parse_semi wants another one (common/parse.c:4924), so
+// Mooring reports L3-value and it needs no excuse.
+const bareOptionFixture = "value:bare@global"
+
+// valueCorpus builds the value family, "value:<format>:good|bad@global": per
+// distinct built-in format, a representative option (the first supported one
+// that has effect at global scope, else the first) set to SampleValue and to
+// badValue; plus bareOptionFixture. The empty format (nwip illegal-1 to -4)
+// has no valid value and is covered by the option family only.
+func valueCorpus() []corpusItem {
+	rep := map[string]*Option{}
+	var formats []string
+	for _, o := range supportedOptions() {
+		if o.Format == "" {
+			continue
+		}
+		cur, seen := rep[o.Format]
+		if !seen {
+			formats = append(formats, o.Format)
+		}
+		if !seen || (cur.NoEffect&Global != 0 && o.NoEffect&Global == 0) {
+			rep[o.Format] = o
+		}
+	}
+	var out []corpusItem
+	for _, f := range formats {
+		o := rep[f]
+		pre, post := optionLudes(o)
+		for _, v := range []struct{ tag, value string }{{"good", SampleValue(f)}, {"bad", badValue(f)}} {
+			stmt := strings.TrimSpace("option "+optionRef(o)+" "+v.value) + ";\n"
+			name := "value:" + f + ":" + v.tag + "@" + Global.String()
+			out = append(out, corpusItem{Fixture{name, place(pre, stmt, post, Global, nil)}, nil, o, Global})
+		}
+	}
+	o, _ := BuiltinOption("dhcp", "domain-name-servers")
+	out = append(out, corpusItem{Fixture{bareOptionFixture, "option domain-name-servers;\n"}, nil, o, Global})
+	return out
+}
+
+// Definition fixture building blocks: a dhcp-space code that is not built in
+// (site-specific range, RFC 3942) and the option space encapsulate names.
+const (
+	defName     = "mooring-test"
+	defCode     = "240"
+	defSpace    = "mooring"
+	defSpaceDec = "option space " + defSpace + ";\n"
+)
+
+// defTypes lists one TYPE per form of parse_option_code_definition
+// (common/parse.c:1572-1770), with a name tag for the fixture.
+var defTypes = []struct{ tag, typ string }{
+	{"boolean", "boolean"},
+	{"integer-8", "integer 8"},
+	{"integer-16", "integer 16"},
+	{"integer-32", "integer 32"},
+	{"signed-integer-8", "signed integer 8"},
+	{"signed-integer-16", "signed integer 16"},
+	{"signed-integer-32", "signed integer 32"},
+	{"unsigned-integer-8", "unsigned integer 8"},
+	{"unsigned-integer-16", "unsigned integer 16"},
+	{"unsigned-integer-32", "unsigned integer 32"},
+	{"ip-address", "ip-address"},
+	{"ip6-address", "ip6-address"},
+	{"text", "text"},
+	{"string", "string"},
+	{"domain-name", "domain-name"},
+	{"domain-list", "domain-list"},
+	{"domain-list-compressed", "domain-list compressed"},
+	{"encapsulate", "encapsulate " + defSpace},
+	{"zerolen", "zerolen"},
+	{"record", "{ unsigned integer 8, ip-address, text }"},
+	{"array", "array of ip-address"},
+	{"array-of-record", "array of { ip-address, unsigned integer 16 }"},
+	{"record-with-array", "{ unsigned integer 8, array of ip-address }"},
+}
+
+// defFormat returns the format Mooring compiles a definition line to. Every
+// defTypes entry must compile, so a failure is a bug in the corpus or in the
+// parser and panics rather than producing a fixture without a value.
+func defFormat(line string) string {
+	f, err := parser.Parse(line)
+	if err == nil && len(f.Items) == 1 {
+		if st, ok := f.Items[0].(*cst.Statement); ok {
+			if _, _, _, format, err := ParseOptionDefinition(st.Words()[1:]); err == nil {
+				return format
+			}
+		}
+	}
+	panic("catalogue: corpus option definition does not compile")
+}
+
+// defCorpus builds the definition family: "def:<type>@global" (the definition
+// and a statement using it with SampleValue of its format) and
+// "def:<type>@subnet" (the definition inside a subnet), per defTypes; plus
+// "def-use-before@global" (a use before the definition, R11) and
+// "def-redefine-builtin@global" (a built-in option given another type).
+func defCorpus() []corpusItem {
+	var out []corpusItem
+	for _, d := range defTypes {
+		pre := ""
+		if strings.HasPrefix(d.typ, "encapsulate") {
+			pre = defSpaceDec
+		}
+		def := "option " + defName + " code " + defCode + " = " + d.typ + ";\n"
+		use := strings.TrimSpace("option "+defName+" "+SampleValue(defFormat(def))) + ";\n"
+		out = append(out,
+			corpusItem{Fixture: Fixture{"def:" + d.tag + "@" + Global.String(), pre + def + use}, scope: Global},
+			corpusItem{Fixture: Fixture{"def:" + d.tag + "@" + Subnet.String(), place(pre, def, "", Subnet, nil)}, scope: Subnet})
+	}
+	return append(out,
+		corpusItem{Fixture: Fixture{"def-use-before@global",
+			"option " + defName + " 1;\noption " + defName + " code " + defCode + " = unsigned integer 8;\n"}, scope: Global},
+		corpusItem{Fixture: Fixture{RedefineBuiltinFixture, "option domain-name code 15 = unsigned integer 8;\n"}, scope: Global})
+}
+
+// RedefineBuiltinFixture names the fixture that redefines a built-in option
+// with a different type.
+const RedefineBuiltinFixture = "def-redefine-builtin@global"

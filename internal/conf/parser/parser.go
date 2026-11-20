@@ -2,6 +2,8 @@
 package parser
 
 import (
+	"strings"
+
 	"github.com/oraclepython/mooring/internal/conf/cst"
 	"github.com/oraclepython/mooring/internal/conf/lexer"
 	"github.com/oraclepython/mooring/internal/conf/pos"
@@ -124,7 +126,53 @@ func (p *parser) item(leading cst.Trivia, depth int) (cst.Item, error) {
 			toks := p.toks[start:p.i:p.i]
 			return &cst.Statement{Leading: leading, Tokens: toks, Tail: p.tail()}, nil
 		case lexer.LBrace:
+			if recordDef(p.toks[start:p.i]) {
+				if err := p.record(); err != nil {
+					return nil, err
+				}
+				continue
+			}
 			return p.block(leading, p.toks[start:p.i:p.i], depth)
+		}
+		p.i++
+	}
+}
+
+// recordDef reports whether toks, the statement so far, is the head of an
+// option definition whose type is a record: "option NAME code N =", optionally
+// followed by "array of". dhcpd reads the record's braces as part of the
+// definition (parse_option_code_definition, common/parse.c:1574-1589), not as
+// a block.
+func recordDef(toks []lexer.Token) bool {
+	var w []lexer.Token
+	for _, t := range toks {
+		if !t.Kind.IsTrivia() {
+			w = append(w, t)
+		}
+	}
+	isKw := func(t lexer.Token, k string) bool { return t.Kind == lexer.Word && strings.EqualFold(t.Text, k) }
+	if len(w) != 5 && !(len(w) == 7 && isKw(w[5], "array") && isKw(w[6], "of")) {
+		return false
+	}
+	return isKw(w[0], "option") && w[1].Kind == lexer.Word && isKw(w[2], "code") &&
+		w[3].Kind == lexer.Word && w[4].Kind == lexer.Equals
+}
+
+// record consumes an option record type, from "{" through the matching "}",
+// as statement tokens. dhcpd allows no nested braces and no ";" inside it.
+func (p *parser) record() error {
+	open := p.peek()
+	p.i++
+	for {
+		t := p.peek()
+		switch t.Kind {
+		case lexer.EOF:
+			return fail(open.Pos, "unterminated option record")
+		case lexer.LBrace, lexer.Semi:
+			return fail(t.Pos, "unexpected token inside an option record")
+		case lexer.RBrace:
+			p.i++
+			return nil
 		}
 		p.i++
 	}

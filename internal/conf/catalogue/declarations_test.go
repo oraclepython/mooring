@@ -125,7 +125,7 @@ func TestDeclarationSourcesAndSamples(t *testing.T) {
 		if !site.MatchString(e.Source) {
 			t.Errorf("%s: Source %q", e.Keyword, e.Source)
 		}
-		if e.Kind == catalogue.Deferred || e.Unsupported != "" || strings.HasPrefix(e.Source, "server/stables.c") {
+		if e.Kind == catalogue.Deferred || e.Kind == catalogue.OptionStatement || e.Unsupported != "" || strings.HasPrefix(e.Source, "server/stables.c") {
 			continue
 		}
 		if e.Args == nil {

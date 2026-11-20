@@ -12,6 +12,10 @@ const (
 	Permit
 	Substatement
 	Deferred
+	// OptionStatement is an option, supersede, default, prepend or append
+	// statement: its arguments are an option name and value checked by the
+	// Checker against the file's Registry, not by Args.
+	OptionStatement
 )
 
 // Form says whether an entry describes a statement or a block. A keyword can
@@ -29,19 +33,20 @@ type Grammar func([]lexer.Token) error
 
 // Entry describes one statement or block keyword.
 type Entry struct {
-	Keyword     string // space-separated, e.g. "allow unknown-clients"
-	Form        Form
-	Kind        Kind
-	Allowed     Scope  // scopes where dhcpd accepts it and it has effect
-	NoEffect    Scope  // scopes where dhcpd accepts but ignores it
-	Unsupported string // non-empty: refused everywhere, with this reason
-	Args        Grammar
-	ScopeArgs   map[Scope]Grammar // overrides Args in the given scopes; see ArgsIn
-	Repeatable  bool
-	Inherited   bool
-	Meaning     string
-	Source      string
-	Sample      string
+	Keyword      string // space-separated, e.g. "allow unknown-clients"
+	Form         Form
+	Kind         Kind
+	Allowed      Scope  // scopes where dhcpd accepts it and it has effect
+	NoEffect     Scope  // scopes where dhcpd accepts but ignores it
+	Unsupported  string // non-empty: refused everywhere, with this reason
+	Args         Grammar
+	ScopeArgs    map[Scope]Grammar // overrides Args in the given scopes; see ArgsIn
+	Repeatable   bool
+	Inherited    bool
+	Meaning      string
+	Source       string
+	Sample       string
+	ServerOption string // Permit: the server option it stores, the repeat key shared with "option server.NAME"
 }
 
 // ArgsIn returns the argument grammar of e in scope sc: the ScopeArgs entry

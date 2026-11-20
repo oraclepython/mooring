@@ -10,7 +10,9 @@ import (
 	"testing"
 
 	"github.com/oraclepython/mooring/internal/conf/catalogue"
+	"github.com/oraclepython/mooring/internal/conf/cst"
 	"github.com/oraclepython/mooring/internal/conf/dhcpdtest"
+	"github.com/oraclepython/mooring/internal/conf/lexer"
 	"github.com/oraclepython/mooring/internal/conf/parser"
 )
 
@@ -146,28 +148,70 @@ func verdict(ok bool) string {
 	return "reject"
 }
 
-// excused reports whether Mooring may refuse a fixture dhcpd accepts: every
-// finding is about the entry under test and is L2-unsupported (the entry is
-// Unsupported) or L2-no-effect (the scope is in the entry's NoEffect).
-func excused(fx catalogue.Fixture, e *catalogue.Entry, sc catalogue.Scope) bool {
-	if e.Unsupported == "" && e.NoEffect&sc == 0 {
+// excused reports whether Mooring may refuse fixture fx, which dhcpd accepts.
+// Every finding must be about the statement under test (keyword and scope) and
+// be one of the checks the fixture's excuse allows:
+//
+//   - statement family: L2-unsupported for an Unsupported entry, L2-no-effect
+//     in a scope in the entry's NoEffect (as leg 2);
+//   - option and value families: L3-no-effect in a scope in the option's
+//     NoEffect, or for a server option in its parameter's NoEffect (leg 3
+//     notes §3 item 2: same no-effect rules as the plain form). This covers
+//     dhcp-message-type and dhcp-lease-time, which are NoEffect everywhere;
+//   - RedefineBuiltinFixture: L3-definition. Registry policy settled with Dan:
+//     Mooring refuses to redefine a built-in option unless the definition is
+//     identical, although dhcpd accepts it (docs/design/leg-03-catalogue-options.md
+//     §3 item 1, server/confpars.c:745-756).
+func excused(fx catalogue.Fixture, o catalogue.Origin) bool {
+	var kw string
+	allowed := map[catalogue.CheckID]bool{}
+	switch {
+	case o.Entry != nil:
+		kw = o.Entry.Keyword
+		if o.Entry.Unsupported != "" {
+			allowed[catalogue.CheckUnsupported] = true
+		}
+		if o.Entry.NoEffect&o.Scope != 0 {
+			allowed[catalogue.CheckNoEffect] = true
+		}
+	case o.Option != nil:
+		kw = "option " + o.Option.Name
+		if o.Option.Space != "dhcp" {
+			kw = "option " + o.Option.Space + "." + o.Option.Name
+		}
+		noEffect := o.Option.NoEffect
+		if o.Option.Space == "server" {
+			if pe, n, ok := catalogue.Lookup([]string{o.Option.Name}, false); ok && n == 1 && pe.Kind == catalogue.Parameter {
+				noEffect |= pe.NoEffect
+			}
+		}
+		if noEffect&o.Scope != 0 {
+			allowed[catalogue.CheckOptionNoEffect] = true
+		}
+	case fx.Name == catalogue.RedefineBuiltinFixture:
+		kw = "option"
+		allowed[catalogue.CheckDefinition] = true
+	}
+	if len(allowed) == 0 {
 		return false
 	}
 	f, err := parser.Parse(fx.Text)
 	if err != nil {
 		return false
 	}
-	for _, fd := range catalogue.Check(f) {
-		if fd.Keyword != e.Keyword || (fd.Scope != sc || (fd.Check != catalogue.CheckUnsupported && fd.Check != catalogue.CheckNoEffect)) {
+	fds := catalogue.Check(f)
+	for _, fd := range fds {
+		if fd.Keyword != kw || fd.Scope != o.Scope || !allowed[fd.Check] {
 			return false
 		}
 	}
-	return true
+	return len(fds) > 0
 }
 
 // TestCorpusAgreement compares Mooring's verdicts with dhcpd's golden ones
 // without Docker: a dhcpd reject must be refused by Mooring, and Mooring may
-// refuse a dhcpd accept only for an Unsupported entry or a NoEffect scope.
+// refuse a dhcpd accept only as excused allows (Unsupported, NoEffect, or the
+// built-in redefinition policy).
 func TestCorpusAgreement(t *testing.T) {
 	golden := readGolden(t)
 	fxs := catalogue.Corpus()
@@ -186,8 +230,8 @@ func TestCorpusAgreement(t *testing.T) {
 			continue
 		}
 		if dhcpd {
-			e, sc, _ := catalogue.FixtureOrigin(fx.Name)
-			if excused(fx, e, sc) {
+			o, _ := catalogue.FixtureOrigin(fx.Name)
+			if excused(fx, o) {
 				continue
 			}
 		}
@@ -195,5 +239,41 @@ func TestCorpusAgreement(t *testing.T) {
 	}
 	for _, b := range bad {
 		t.Error(b)
+	}
+}
+
+// valueTokens lexes an option value the way the checker sees it.
+func valueTokens(t *testing.T, v string) []lexer.Token {
+	t.Helper()
+	f, err := parser.Parse("option x " + v + ";")
+	if err != nil {
+		t.Fatalf("value %q does not parse", v)
+	}
+	return f.Items[0].(*cst.Statement).Words()[2:]
+}
+
+// TestSampleValue checks that, for every built-in format, FormatGrammar
+// accepts SampleValue and refuses the corpus's bad value.
+func TestSampleValue(t *testing.T) {
+	known := func(string) bool { return true }
+	seen := map[string]bool{}
+	for _, sp := range catalogue.BuiltinSpaces() {
+		for _, o := range catalogue.BuiltinOptions(sp.Name) {
+			if o.Format == "" || seen[o.Format] {
+				continue
+			}
+			seen[o.Format] = true
+			g, err := catalogue.FormatGrammar(o.Format, known)
+			if err != nil {
+				t.Errorf("format %q: %v", o.Format, err)
+				continue
+			}
+			if v := catalogue.SampleValue(o.Format); g(valueTokens(t, v)) != nil {
+				t.Errorf("format %q: sample %q refused", o.Format, v)
+			}
+			if v := catalogue.BadValue(o.Format); g(valueTokens(t, v)) == nil {
+				t.Errorf("format %q: bad value %q accepted", o.Format, v)
+			}
+		}
 	}
 }
