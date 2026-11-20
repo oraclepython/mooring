@@ -124,7 +124,7 @@ It is wired into `model.FromFile`'s import report and into `render.SelfCheck`'s 
   - `S-contradiction` (the earlier of a contradictory pair has no effect);
   - `S-group-hosts-noeffect`;
   - `S-authoritative-group` (no later subnet in that group);
-  - `S-harmful-option` (per Dan's answer to spec §2 question 1; until he answers, implement the recommendation: errors for `option-overload`, `dhcp-requested-address` and `associated-ip`, a warning for `agent.*`).
+  - `S-harmful-option`: a **warning** for `dhcp-option-overload`, `dhcp-requested-address`, `associated-ip` and any `agent.*` option (Dan's decision, spec §2.1). Each gets a fixed message stating dhcpd's actual behaviour, with its cite. These never block.
 - Tests per check, citing the source.
 - Commit "semantic: leftover rules from legs 2–4 (leg 5b)".
 

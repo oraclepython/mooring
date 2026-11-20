@@ -78,12 +78,23 @@ source text or the secret.
 
 ## 2. Open for Dan
 
-1. **Options that are sent to clients but are harmful or pointless** (leg-3 §6).
-   **Recommended:**
-   - refuse `option-overload`, `dhcp-requested-address` and `associated-ip` as
-     errors: they are meaningless or break the reply;
-   - give `agent.*` a warning, because a configured relay sub-option replaces
-     the relay's own, which is rarely intended but has legitimate uses.
+1. ~~Harmful-but-sent options~~ **Decided (Dan, 2026-11-20): accept, with
+   explicit warnings.** `dhcp-option-overload`, `dhcp-requested-address`,
+   `associated-ip` and `agent.*` never block. Each gets a **warning** finding
+   (`S-harmful-option`) whose fixed message says what dhcpd will actually do,
+   from the source:
+   - `dhcp-option-overload`: sent only to clients that send no request list. It
+     is not removed when dhcpd adds its own (`common/options.c:656-790`,
+     `:833-840`), and without real overloading it makes the client decode the
+     boot filename and server name as options.
+   - `dhcp-requested-address` and `associated-ip`: sent in every reply, where
+     they mean nothing (`common/options.c:669-670`).
+   - `agent.*`: replaces the relay's own sub-option in the echoed option 82
+     (`server/dhcp.c:2232`, `:5635-5664`).
+
+   Leg 6 writes warning findings to the structured log **at the warning log
+   level** (and returns them in API responses), so they appear whenever the
+   configured log level includes warnings.
 2. **C6 on ns10.** If a subnet with reservations has no zone (VLAN 10 may be one),
    the finding exists already in today's file. **Recommended:** C6 is an
    error, applied relative to the baseline in leg 6, so a finding that is
