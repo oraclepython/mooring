@@ -84,3 +84,8 @@ func segment(it reflect.Value) string {
 	}
 	return name + "(" + strings.Join(key, " ") + ")"
 }
+
+// Segment returns the path segment that CommentAnchors uses for the region
+// or item v (a pointer to a model struct): its Go type name and, when it has
+// one, its identity key in parentheses. The "#n" ordinal is the caller's.
+func Segment(v any) string { return segment(reflect.ValueOf(v)) }
