@@ -47,7 +47,10 @@ func (k Kind) String() string {
 // model.CommentAnchors uses ("Global/Subnet(10.0.1.0 255.255.255.0)#0"),
 // stable across a render and re-import. Node is the region (*model.Global,
 // *model.Subnet, ...); for KindConditionalClasses, Key is empty and Node is
-// a []Scope of every class and subclass, in declaration order.
+// a []Scope of every class and subclass, in declaration order. A
+// subclass's group is cloned from its class's (server/confpars.c:2416), so
+// a matching subclass also runs its class's statements; Task 2 (effective
+// values) must expand a subclass into class then subclass.
 type Scope struct {
 	Kind Kind
 	Key  string
@@ -115,10 +118,12 @@ func Chain(m *model.Model, target any) ([]Scope, error) {
 // HostSubnet returns the subnet dhcpd places host in: the first address of
 // its fixed-address that lies in a declared subnet, the narrowest such
 // subnet first, wherever the host block is declared. dhcpd tries each
-// fixed address against the client's network's subnets in turn
+// fixed address against the subnets of the client's shared network in turn
 // (server/mdb.c:735-775 find_host_for_network, via find_grouped_subnet
-// :952), and keeps the subnet list narrowest mask first (server/mdb.c:1021
-// enter_subnet; find_subnet :932 scans it). Only one fixed-address per
+// :952), whose sibling list is kept narrowest first
+// (server/confpars.c:2722-2746). HostSubnet searches every subnet, which
+// gives the same answer as long as subnets in different shared networks do
+// not overlap; C8 flags any overlap. Only one fixed-address per
 // host is accepted (server/confpars.c:590-594). Host names in fixed-address
 // need DNS and are not resolved here. ok is false when no address lies in
 // a subnet.
@@ -156,6 +161,10 @@ type node struct {
 	key    string
 	v      any
 	parent *node
+	// seq is the region's place in declaration order: its opening for most
+	// regions, the end of its block for a group, which is when dhcpd
+	// registers a named group (server/confpars.c:3050).
+	seq int
 }
 
 // index maps the regions of a model to their nodes.
@@ -163,12 +172,13 @@ type index struct {
 	byPtr   map[any]*node
 	order   []*node // every region, in declaration order
 	subnets []*node
-	groups  map[string]*node // named groups, first declaration wins
+	groups  map[string][]*node // named groups, by end of block
+	seq     int
 }
 
 // buildIndex walks m's regions.
 func buildIndex(m *model.Model) *index {
-	ix := &index{byPtr: map[any]*node{}, groups: map[string]*node{}}
+	ix := &index{byPtr: map[any]*node{}, groups: map[string][]*node{}}
 	if m == nil || m.Global == nil {
 		return ix
 	}
@@ -179,7 +189,8 @@ func buildIndex(m *model.Model) *index {
 
 // add records one region.
 func (ix *index) add(k Kind, key string, v any, parent *node) *node {
-	n := &node{kind: k, key: key, v: v, parent: parent}
+	ix.seq++
+	n := &node{kind: k, key: key, v: v, parent: parent, seq: ix.seq}
 	ix.byPtr[v] = n
 	ix.order = append(ix.order, n)
 	return n
@@ -202,10 +213,12 @@ func (ix *index) walk(parent *node, body any) {
 			ix.walk(n, r.Body)
 		case *model.Group:
 			n := ix.add(KindGroup, key, r, parent)
-			if _, dup := ix.groups[r.Name]; r.Name != "" && !dup {
-				ix.groups[r.Name] = n
-			}
 			ix.walk(n, r.Body)
+			ix.seq++
+			n.seq = ix.seq
+			if r.Name != "" {
+				ix.groups[r.Name] = append(ix.groups[r.Name], n)
+			}
 		case *model.Pool:
 			ix.walk(ix.add(KindPool, key, r, parent), r.Body)
 		case *model.Host:
@@ -268,13 +281,25 @@ func (ix *index) next(n *node) *node {
 	return n.parent
 }
 
-// namedGroup returns the group a host names with "group "name";", if it
-// resolves; a missing one is a reference check's business.
+// namedGroup returns the group a host names with "group "name";", as dhcpd
+// resolves it while parsing the host (server/confpars.c:2031
+// group_hash_lookup): the last group of that name whose block ended before
+// the host, since a later same-named group supersedes the earlier one
+// (server/confpars.c:3050 supersede_group, common/memory.c:74-107). A
+// forward or missing reference is nil; dhcpd refuses it ("unknown group")
+// and the reference check reports it.
 func (ix *index) namedGroup(h *model.Host) *node {
+	hn := ix.byPtr[h]
 	for _, it := range h.Body {
 		if p, ok := it.(*model.Param); ok && p.Name == "group" && len(p.Args) == 1 {
 			if t, ok := p.Args[0].(model.Text); ok {
-				return ix.groups[string(t)]
+				var got *node
+				for _, g := range ix.groups[string(t)] {
+					if g.seq < hn.seq {
+						got = g
+					}
+				}
+				return got
 			}
 		}
 	}
@@ -343,7 +368,10 @@ func (ix *index) poolSubnet(p *node) *node {
 }
 
 // subnetOf returns the narrowest subnet holding a, among those directly in
-// share when share is not nil (find_grouped_subnet), else among all.
+// share when share is not nil, else among all (assuming, as HostSubnet
+// documents, that subnets of different shared networks do not overlap).
+// Narrowest first follows find_grouped_subnet's sibling order
+// (server/mdb.c:952, server/confpars.c:2722-2746).
 func (ix *index) subnetOf(a netip.Addr, share *node) *node {
 	var best *node
 	bits := -1

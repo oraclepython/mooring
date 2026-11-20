@@ -83,8 +83,9 @@ host a { hardware ethernet 00:00:00:00:00:01; fixed-address 10.0.2.7; }
 	})
 }
 
-// The most specific subnet wins (server/mdb.c:1021-1024 keeps the
-// narrowest mask first in the list find_subnet scans).
+// The most specific subnet wins: find_grouped_subnet scans the shared
+// network's subnets narrowest first (server/mdb.c:952,
+// server/confpars.c:2722-2746).
 func TestHostNarrowestSubnet(t *testing.T) {
 	m := load(t, `
 subnet 10.0.0.0 netmask 255.255.0.0 { }
@@ -141,6 +142,35 @@ host c { group "lab"; hardware ethernet 00:00:00:00:00:03; fixed-address 10.0.1.
 		"group:Global/Group(lab)#0",
 		"host:Global/Host(c)#0",
 	})
+}
+
+// Duplicate group names: the host gets the last same-named group declared
+// before it (server/confpars.c:2031, 3050 supersede_group); a forward
+// reference does not resolve (dhcpd refuses "unknown group").
+func TestHostNamedGroupDuplicateAndForward(t *testing.T) {
+	m := load(t, `
+group "lab" { }
+group "lab" { }
+subnet 10.0.1.0 netmask 255.255.255.0 { }
+host c { group "lab"; hardware ethernet 00:00:00:00:00:03; fixed-address 10.0.1.3; }
+host f { group "late"; hardware ethernet 00:00:00:00:00:06; fixed-address 10.0.1.6; }
+group "late" { }
+`)
+	c, err := Chain(m, hosts(m)["c"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c[len(c)-2].Key; got != "Global/Group(lab)#1" {
+		t.Fatalf("named group = %q", got)
+	}
+	ix := buildIndex(m)
+	if g := ix.namedGroup(hosts(m)["f"]); g != nil {
+		t.Fatalf("forward reference resolved to %q", g.key)
+	}
+	c, err = Chain(m, hosts(m)["f"])
+	if err != nil || c[len(c)-1].Kind != KindHost || c[len(c)-2].Kind != KindSubnet {
+		t.Fatalf("forward-ref chain %v, %v", keys(c), err)
+	}
 }
 
 // Classes that may apply are listed once, as conditional, between the pool
