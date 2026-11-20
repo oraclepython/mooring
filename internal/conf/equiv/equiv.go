@@ -16,13 +16,14 @@
 // the ISC-DHCP 4.4.3-P1 source:
 //
 //   - Keyed sets, whose order dhcpd does not use (orderFree): hosts, subnets,
-//     shared networks, groups, keys, zones, failover peers and subclasses.
+//     shared networks, zones and subclasses.
 //     The citations are on orderFree. Such an item is reported as Moved only
 //     when it crosses an order-sensitive item (the set of order-sensitive
 //     items before it changes): a declaration can depend on a statement
 //     read before it (an option definition, a class, "authoritative"), so
 //     the diff stays conservative there.
-//   - Sequences, everything else: classes, pools, and every statement of a
+//   - Sequences, everything else: keys, failover peers, groups (resolved by
+//     name at parse time), classes, pools, and every statement of a
 //     scope (options, parameters, permits, ranges, if, switch, on, set,
 //     define, log, ...). Items left out of the longest common subsequence of
 //     the two orders are reported as Moved.
@@ -227,18 +228,24 @@ func commentText(cs []model.Comment, k model.CommentKind) string {
 //   - Subnet: enter_subnet keeps the global list sorted, inner subnets
 //     first (server/mdb.c:1014-1046), and find_subnet/find_grouped_subnet
 //     match by network (server/mdb.c:932-970).
-//   - SharedNetwork, Group: hold their subnets, hosts and statements; no
-//     lookup walks them in declaration order.
-//   - Key: omapi_auth_key_enter hashes by name (omapip/auth.c:73-95).
-//   - Zone: enter_dns_zone hashes by name (common/dns.c:640-661).
-//   - FailoverPeer: find_failover_peer looks up by name
-//     (server/failover.c:174-186).
+//   - SharedNetwork: holds its subnets and statements; nothing looks it up
+//     by name.
+//   - Zone: enter_dns_zone hashes by name (common/dns.c:640-661) and DDNS
+//     finds it at run time (common/dns.c:684).
 //   - Subclass: entered in its class's hash by match data
 //     (server/confpars.c:2360) and found by lookup (server/class.c:118).
 //
 // Every other type is a sequence:
 //
-//   - Class: classes join their collection in declaration order
+//   - Key, FailoverPeer, Group: resolved by name at parse time, so each
+//     must precede its users: a zone's key (common/parse.c:2927-2929,
+//     "unknown key"), a pool's failover peer (server/confpars.c:1812-1816),
+//     a host's named group (server/confpars.c:2031-2034); a parse warning
+//     makes the read fail (server/confpars.c:260, 321, DHCP_R_BADPARSE).
+//   - Class: also resolved by name at parse time by subclass
+//     (server/confpars.c:2247-2258), "allow members of"
+//     (server/confpars.c:3463) and "add" (common/parse.c:2158). Classes
+//     join their collection in declaration order
 //     (server/confpars.c:2581-2583), are matched in that order
 //     (server/class.c:74), and the matches are kept in that order
 //     (server/class.c:199-200) for statement execution
@@ -252,9 +259,8 @@ func commentText(cs []model.Comment, k model.CommentKind) string {
 //     sequences too, being unsure is a reason to report a reorder.
 func orderFree(it reflect.Value) bool {
 	switch it.Interface().(type) {
-	case *model.Host, *model.Subnet, *model.SharedNetwork, *model.Group,
-		*model.Key, *model.Zone, *model.FailoverPeer, *model.Subclass,
-		*model.FreeComment:
+	case *model.Host, *model.Subnet, *model.SharedNetwork, *model.Zone,
+		*model.Subclass, *model.FreeComment:
 		// A FreeComment is not configuration; its anchor is the
 		// order-sensitive items before it.
 		return true
@@ -572,7 +578,7 @@ func hostIDs(h *model.Host) []string {
 			}
 		case *model.Option:
 			if qualified(x.Space, x.Name) == "dhcp-client-identifier" {
-				out = append(out, "uid "+values(x.Values)+exprText(x.Expr))
+				out = append(out, "uid "+join(values(x.Values), exprText(x.Expr)))
 			}
 		case *model.HostIdentifier:
 			out = append(out, "host-identifier "+qualified(x.Space, x.Name)+" "+values(x.Values))

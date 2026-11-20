@@ -56,6 +56,9 @@ host h1 { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.5; }
 host h2 { hardware ethernet 00:11:22:33:44:66; fixed-address 10.0.0.6; }
 `
 
+const peer = `failover peer "p" { primary; address 10.0.0.1; port 647; peer address 10.0.0.2; peer port 647; max-response-delay 60; max-unacked-updates 10; mclt 3600; split 128; load balance max seconds 3; }
+`
+
 func swap(s, a, b string) string {
 	return strings.NewReplacer(a, b, b, a).Replace(s)
 }
@@ -85,12 +88,19 @@ func TestDiffDetects(t *testing.T) {
 		{"changed comment", strings.Replace(base, "# note", "# notes", 1), []want{{equiv.Changed, "Option(domain-name)#0"}}},
 		{"added option", strings.Replace(base, "fixed-address 10.0.0.6;", "fixed-address 10.0.0.6; option host-name \"h2\";", 1), []want{{equiv.Added, "Host(h2)#0/Option(host-name)#0"}}},
 		{"pool reorder", swap(base, p1, p2), []want{{equiv.Moved, "/Pool("}}},
+		{"key after its zone", "zone example.org. { primary 10.0.0.1; key k; }\nkey k { algorithm hmac-md5; secret c2VjcmV0; }\n", []want{{equiv.Moved, "Zone(example.org.)"}}},
+		{"peer after its pool", "subnet 10.0.0.0 netmask 255.255.255.0 { pool { failover peer \"p\"; range 10.0.0.10 10.0.0.20; } }\n" + peer, []want{{equiv.Moved, "Subnet("}}},
 		{"same MAC reorder", swap(strings.Replace(base, "44:66", "44:55", 1), h1, strings.Replace(h2, "44:66", "44:55", 1)), []want{{equiv.Moved, "Host(h"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := base
-			if tc.name == "same MAC reorder" {
+			switch tc.name {
+			case "same MAC reorder":
 				a = strings.Replace(base, "44:66", "44:55", 1)
+			case "key after its zone":
+				a = "key k { algorithm hmac-md5; secret c2VjcmV0; }\nzone example.org. { primary 10.0.0.1; key k; }\n"
+			case "peer after its pool":
+				a = peer + "subnet 10.0.0.0 netmask 255.255.255.0 { pool { failover peer \"p\"; range 10.0.0.10 10.0.0.20; } }\n"
 			}
 			d := equiv.Diff(load(t, a), load(t, tc.src))
 			if len(d) != len(tc.want) {
