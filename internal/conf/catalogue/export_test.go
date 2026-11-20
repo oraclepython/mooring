@@ -71,3 +71,19 @@ var Leg4Unsupported = func() map[string]bool {
 
 // MsgReturn is the L2-no-effect message of return outside a define.
 const MsgReturn = msgReturn
+
+// ExprFormTexts returns the bare expression text of every expression
+// family the corpus generator uses (forms, no-value forms and constants).
+func ExprFormTexts() []string {
+	var out []string
+	for _, f := range exprForms {
+		out = append(out, f.render(f.args))
+	}
+	for _, f := range noValueForms {
+		out = append(out, f.render(f.args))
+	}
+	for _, c := range expr.Constants() {
+		out = append(out, numExpr+" = "+c)
+	}
+	return out
+}

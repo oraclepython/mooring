@@ -101,12 +101,59 @@ func LeaseTime() Grammar {
 	}
 }
 
+// ConvertNum reads s as convert_num with base 0 does (common/parse.c:805):
+// optional '-', then 0x hex, leading-0 octal or decimal. It refuses the
+// forms Go's base-0 parsing would add (0X, 0o, 0b, '_', '+').
+func ConvertNum(s string) (int64, bool) {
+	neg, v, ok := parseNum(s)
+	return signed(neg, v, ok)
+}
+
+// AtoiNum reads s as dhcpd's lexer and atoi read a NUMBER token: optional
+// '-', then decimal digits only; leading zeros stay decimal. "0x10" is a
+// NUMBER_OR_NAME token (common/conflex.c:620), which the atoi sites refuse.
+func AtoiNum(s string) (int64, bool) {
+	neg, v, ok := parseDec(s)
+	return signed(neg, v, ok)
+}
+
+func signed(neg bool, v uint64, ok bool) (int64, bool) {
+	if !ok || v > 1<<63 || (!neg && v == 1<<63) {
+		return 0, false
+	}
+	if neg {
+		return -int64(v), true
+	}
+	return int64(v), true
+}
+
+// parseDec reads a NUMBER token as atoi does: optional '-', digits only.
+func parseDec(s string) (neg bool, v uint64, ok bool) {
+	if strings.HasPrefix(s, "-") {
+		neg, s = true, s[1:]
+	}
+	if s == "" {
+		return false, 0, false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false, 0, false
+		}
+	}
+	v, err := strconv.ParseUint(s, 10, 64)
+	return neg, v, err == nil
+}
+
 func intGrammar(bits int, signed bool) Grammar {
+	return numGrammar(bits, signed, parseNum)
+}
+
+func numGrammar(bits int, signed bool, parse func(string) (bool, uint64, bool)) Grammar {
 	return one(errNumber, func(t lexer.Token) bool {
 		if !isWord(t) {
 			return false
 		}
-		neg, v, ok := parseNum(t.Text)
+		neg, v, ok := parse(t.Text)
 		if !ok {
 			return false
 		}
@@ -128,6 +175,13 @@ func Uint(bits int) Grammar { return intGrammar(bits, false) }
 // parse_option_token (common/parse.c:5145-5182) with convert_num's range
 // check (common/parse.c:805): -2^(bits-1) up to 2^bits-1.
 func Int(bits int) Grammar { return intGrammar(bits, true) }
+
+// Decimal mirrors the sites that require a NUMBER token and read it with
+// atoi (server/confpars.c:1024 port, :1057 idle limits and mclt, :1106
+// split, :1143 load balance max seconds, :2541 lease limit; common/parse.c:973
+// epoch): decimal digits only, leading zeros read as decimal, unsigned and
+// within bits (atoi yields a C int, so at most 31).
+func Decimal(bits int) Grammar { return numGrammar(bits, false, parseDec) }
 
 func isIdentWord(s string) bool {
 	if s == "" {
@@ -249,6 +303,11 @@ func IPv6() Grammar {
 // allowed when fqdn is true) of letters, digits and hyphens, a label neither
 // starting nor ending with a hyphen, at most 63 bytes, at most 253 in total.
 // Names are never resolved.
+// ValidHost reports whether s is a host name parse_host_name reads from
+// bare words (common/parse.c:196) as the catalogue checks it: dot-separated
+// labels of letters, digits and inner hyphens; fqdn allows a trailing dot.
+func ValidHost(s string, fqdn bool) bool { return validHost(s, fqdn) }
+
 func validHost(s string, fqdn bool) bool {
 	if fqdn {
 		s = strings.TrimSuffix(s, ".")

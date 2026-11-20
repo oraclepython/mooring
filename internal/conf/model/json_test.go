@@ -1,0 +1,390 @@
+package model
+
+import (
+	"encoding/json"
+	"net/netip"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/oraclepython/mooring/internal/conf/expr"
+	"github.com/oraclepython/mooring/internal/conf/pos"
+)
+
+func mustAddr(s string) Addr { return Addr{IP: netip.MustParseAddr(s)} }
+
+const testSecret = "c2VjcmV0c2VjcmV0"
+
+// fullModel covers every item kind, value kind, expression node kind and
+// comment kind.
+func fullModel() *Model {
+	optHost := &expr.OptionRef{Space: "dhcp", Name: "host-name"}
+	str := func(s string) *expr.Literal { return &expr.Literal{Kind: expr.LitString, Bytes: []byte(s)} }
+	cond := &expr.Binary{Op: "=", L: optHost, R: str("x")}
+	c := func(text string, k CommentKind) []Comment { return []Comment{{Text: text, Kind: k}} }
+	return &Model{Version: ModelVersion, Global: &Global{
+		Comments: c("# interior", Interior),
+		Body: []GlobalItem{
+			&FreeComment{Lines: []string{"# ns10", "# managed by Mooring"}},
+			&Param{Name: "authoritative", Comments: c("# before", Before)},
+			&Param{Name: "default-lease-time", Args: []Value{LeaseTime{Seconds: 600}}, Comments: c("# ten minutes", Inline)},
+			&Param{Name: "max-lease-time", Args: []Value{LeaseTime{Infinite: true}}},
+			&Param{Name: "ddns-update-style", Args: []Value{Enum("interim")}},
+			&Param{Name: "ddns-updates", Args: []Value{Flag(true)}},
+			&Param{Name: "filename", Args: []Value{Text("pxe\x00\xff")}},
+			&Param{Name: "omapi-key", Args: []Value{Identifier("omapi")}},
+			&Param{Name: "next-server", Args: []Value{mustAddr("192.0.2.5")}},
+			&Param{Name: "server-identifier", Args: []Value{HostName("ns10.example.net")}},
+			&Param{Name: "local-port", Args: []Value{Integer(67)}},
+			&Permit{Keyword: "allow unknown-clients"},
+			&Option{Op: OpOption, Space: "dhcp", Name: "domain-name-servers", Values: []Value{mustAddr("192.0.2.53"), mustAddr("192.0.2.54")}},
+			&Option{Op: OpSupersede, Space: "dhcp", Name: "host-name", Expr: &expr.Call{Name: "concat", Args: []expr.Node{str("h-"), &expr.Call{Name: "binary-to-ascii", Args: []expr.Node{&expr.Literal{Kind: expr.LitNumber, Num: 16}, &expr.Literal{Kind: expr.LitNumber, Num: 8}, str(":"), &expr.Literal{Kind: expr.LitHex, Bytes: []byte{1, 2}}}, T: expr.Data}}, T: expr.Data}},
+			&Option{Op: OpSend, Space: "dhcp", Name: "domain-search", Values: []Value{DomainList{"example.net", "example.org"}}},
+			&OptionDefinition{Space: "site", Name: "pxe-path", Code: 224, Format: "t"},
+			&OptionSpace{Name: "site", CodeWidth: 1, LengthWidth: 1, HashSize: 3},
+			&Key{Name: "rndc-key", Body: []KeyItem{
+				&Param{Name: "algorithm", Args: []Value{Identifier("hmac-sha256")}},
+				&Param{Name: "secret", Args: []Value{Secret(testSecret)}},
+			}},
+			&Zone{Name: "example.net.", Comments: c("# fwd", Trailing), Body: []ZoneItem{
+				&Param{Name: "primary", Args: []Value{mustAddr("127.0.0.1")}},
+				&Param{Name: "key", Args: []Value{Identifier("rndc-key")}},
+			}},
+			&FailoverPeer{Name: Text("fo"), Body: []FailoverPeerItem{
+				&Param{Name: "primary"},
+				&Param{Name: "address", Args: []Value{mustAddr("192.0.2.1")}},
+				&Param{Name: "hba", Args: []Value{HexData{0xff, 0}}},
+			}},
+			&Class{Keyword: "class", Name: Text("phones"), Body: []ClassItem{
+				&ClassExpr{Keyword: "match if", Expr: cond},
+				&Param{Name: "lease limit", Args: []Value{Integer(4)}},
+			}},
+			&Subclass{Class: Text("phones"), Data: HexData{1, 2}},
+			&SharedNetwork{Name: "lan", Body: []SharedNetworkItem{
+				&Subnet{Network: netip.MustParseAddr("192.0.2.0"), Netmask: netip.MustParseAddr("255.255.255.0"), Body: []SubnetItem{
+					&Range{Low: netip.MustParseAddr("192.0.2.10"), High: netip.MustParseAddr("192.0.2.20")},
+					&Pool{Body: []PoolItem{
+						&Range{DynamicBootp: true, Low: netip.MustParseAddr("192.0.2.30")},
+						&Permit{Keyword: "allow after", Args: []Value{Date{Epoch: true, Unix: 5}}},
+						&Permit{Keyword: "deny members of", Args: []Value{Text("phones")}},
+						&Param{Name: "failover peer", Args: []Value{Text("fo")}},
+						&Param{Name: "db-time-format", Args: []Value{Enum("local")}},
+						&Permit{Keyword: "allow after", Args: []Value{Date{Never: true}}},
+					}},
+				}},
+			}},
+			&Group{Body: []GroupItem{
+				&Host{Name: "pc1", Comments: c("# lab", Section), Body: []HostItem{
+					&Hardware{MAC: MAC{Type: "ethernet", Addr: []byte{0, 0x1a, 0x2b, 3, 4, 5}}},
+					&FixedAddress{Addrs: []Value{mustAddr("192.0.2.40"), HostName("pc1.example.net")}},
+					&HostIdentifier{Space: "agent", Name: "circuit-id", Values: []Value{Text("p1")}},
+					&Param{Name: "uid", Args: []Value{HexData{1, 0xaa}}},
+				}},
+			}},
+			&If{Cond: cond, Body: []ExecItem{
+				&Set{Name: "v", Expr: str("a")},
+				&Log{Priority: "info", Expr: &expr.VarRef{Name: "v"}},
+			}, Elsifs: []*Elsif{{Cond: &expr.Not{X: cond}, Body: []ExecItem{&Unset{Name: "v"}}}},
+				Else: &Else{Body: []ExecItem{&Eval{Expr: &expr.Paren{X: optHost}}}}},
+			&Switch{Expr: optHost, Body: []SwitchItem{
+				&Case{Value: str("a")},
+				&Add{Class: Text("phones")},
+				&Break{},
+				&SwitchDefault{},
+				&Break{},
+			}},
+			&On{Events: []string{"commit", "expiry"}, Body: []ExecItem{&Set{Name: "w", Define: true, Expr: str("b")}}},
+			&Define{Name: "f", Params: []string{"a"}, Body: []ExecItem{&Return{Expr: &expr.VarRef{Name: "a"}}}},
+			&Verbatim{Words: []string{"ddns-txt", "=", `"x"`}},
+		},
+	}}
+}
+
+// collectKinds gathers every "kind" discriminator in decoded JSON.
+func collectKinds(v any, out map[string]bool) {
+	switch v := v.(type) {
+	case map[string]any:
+		if k, ok := v["kind"].(string); ok {
+			out[k] = true
+		}
+		for _, x := range v {
+			collectKinds(x, out)
+		}
+	case []any:
+		for _, x := range v {
+			collectKinds(x, out)
+		}
+	}
+}
+
+func TestJSONRoundTrip(t *testing.T) {
+	m := fullModel()
+	b, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got Model
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(m, &got) {
+		t.Fatalf("round trip differs:\n%s", b)
+	}
+	b2, err := json.Marshal(&got)
+	if err != nil || string(b2) != string(b) {
+		t.Fatalf("second encoding differs (err %v)", err)
+	}
+	if !strings.Contains(string(b), testSecret) {
+		t.Error("the stored JSON must keep the secret (it is the storage format)")
+	}
+	var tree any
+	if err := json.Unmarshal(b, &tree); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	collectKinds(tree, seen)
+	for k := range kindTypes {
+		if !seen[k] {
+			t.Errorf("kind %q not covered by the round-trip model", k)
+		}
+	}
+	comments := map[CommentKind]bool{}
+	walkComments(m, func(c Comment) { comments[c.Kind] = true })
+	for k := Before; k <= Interior; k++ {
+		if k != Free && !comments[k] {
+			t.Errorf("comment kind %s not covered", k)
+		}
+	}
+}
+
+func TestMaskedHidesSecret(t *testing.T) {
+	m := fullModel()
+	masked, err := m.Masked()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(masked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), testSecret) {
+		t.Fatal("masked model still contains the secret")
+	}
+	if !strings.Contains(string(b), Redacted) {
+		t.Fatal("masked model does not mark the secret as redacted")
+	}
+	if !reflect.DeepEqual(m, fullModel()) {
+		t.Fatal("Masked changed the original model")
+	}
+	var key *Key
+	for _, it := range masked.Global.Body {
+		if k, ok := it.(*Key); ok {
+			key = k
+		}
+	}
+	if got := key.Body[1].(*Param).Args[0]; got != Secret(Redacted) {
+		t.Fatalf("masked secret = %v", got)
+	}
+}
+
+func TestUnknownVersionRefused(t *testing.T) {
+	for _, in := range []string{
+		`{"model_version":2,"global":{}}`,
+		`{"model_version":0,"global":{}}`,
+		`{"global":{}}`,
+	} {
+		var m Model
+		if err := json.Unmarshal([]byte(in), &m); err == nil {
+			t.Errorf("%s: accepted", in)
+		}
+	}
+	if _, err := json.Marshal(&Model{Version: 7, Global: &Global{}}); err == nil {
+		t.Error("marshalling an unknown version must fail")
+	}
+}
+
+func TestDecodeRefusesMisplacedItems(t *testing.T) {
+	// A Range is not a Host item; the error names the path, not the input.
+	in := `{"model_version":1,"global":{"body":[{"kind":"host","name":"pc","body":[{"kind":"range","low":"192.0.2.1"}]}]}}`
+	var m Model
+	err := json.Unmarshal([]byte(in), &m)
+	if err == nil {
+		t.Fatal("range inside a host was accepted")
+	}
+	if strings.Contains(err.Error(), "192.0.2.1") || strings.Contains(err.Error(), `"pc"`) {
+		t.Errorf("error carries input text: %v", err)
+	}
+}
+
+func TestDecodeErrorsHideInput(t *testing.T) {
+	for _, in := range []string{
+		`{"model_version":1,"global":{"body":[{"kind":"param","name":"next-server","args":[{"kind":"addr","value":"SECRETVALUE"}]}]}}`,
+		`{"model_version":1,"global":{"body":[{"kind":"SECRETVALUE"}]}}`,
+		`{"model_version":1,"global":{"body":[{"kind":"param","SECRETVALUE":1}]}}`,
+		`{"model_version":1,"global":{"body":[{"kind":"param","name":["SECRETVALUE"]}]}}`,
+	} {
+		var m Model
+		err := json.Unmarshal([]byte(in), &m)
+		if err == nil {
+			t.Errorf("%s: accepted", in)
+			continue
+		}
+		if strings.Contains(err.Error(), "SECRETVALUE") {
+			t.Errorf("error carries input text: %v", err)
+		}
+	}
+}
+
+func TestKindsAreUnique(t *testing.T) {
+	var names []string
+	for k := range kindTypes {
+		names = append(names, k)
+	}
+	slices.Sort(names)
+	if len(slices.Compact(names)) != len(typeKinds) {
+		t.Fatal("kind registry is not one-to-one")
+	}
+}
+
+func TestDecodeRefusesNull(t *testing.T) {
+	for _, in := range []string{
+		`{"model_version":1,"global":{"body":[{"kind":"host","name":"pc","body":[null]}]}}`,
+		`{"model_version":1,"global":{"body":[{"kind":"if","elsifs":[null]}]}}`,
+		`{"model_version":1,"global":{"body":[null]}}`,
+		`{"model_version":1,"global":{"body":null}}`,
+		`{"model_version":1,"global":null}`,
+		`{"model_version":1}`,
+	} {
+		var m Model
+		if err := json.Unmarshal([]byte(in), &m); err == nil {
+			t.Errorf("%s: accepted", in)
+		}
+	}
+	if _, err := json.Marshal(&Model{Version: ModelVersion}); err == nil {
+		t.Error("marshalling a model without Global must fail")
+	}
+}
+
+func hostAndKey() (*Host, *Key) {
+	for _, it := range fullModel().Global.Body {
+		if g, ok := it.(*Group); ok {
+			h := g.Body[0].(*Host)
+			for _, it := range fullModel().Global.Body {
+				if k, ok := it.(*Key); ok {
+					return h, k
+				}
+			}
+		}
+	}
+	panic("fixture changed")
+}
+
+func TestItemJSON(t *testing.T) {
+	h, k := hostAndKey()
+	b, err := MarshalItem(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"kind":"host"`) || !strings.Contains(string(b), `"kind":"hardware"`) {
+		t.Fatalf("item JSON lacks kinds: %s", b)
+	}
+	var got *Host
+	if err := UnmarshalItem(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(h, got) {
+		t.Fatalf("host round trip differs: %s", b)
+	}
+	var gi GlobalItem
+	if err := UnmarshalItem(b, &gi); err != nil || !reflect.DeepEqual(gi, GlobalItem(h)) {
+		t.Fatalf("decode into GlobalItem: %v", err)
+	}
+	var ki KeyItem
+	if err := UnmarshalItem(b, &ki); err == nil {
+		t.Error("a host decoded as a KeyItem")
+	}
+	var wrong *Subnet
+	if err := UnmarshalItem(b, &wrong); err == nil {
+		t.Error("a host decoded as a Subnet")
+	}
+	kb, err := MarshalItem(k)
+	if err != nil || !strings.Contains(string(kb), testSecret) {
+		t.Fatalf("stored key JSON must keep the secret (err %v)", err)
+	}
+	mb, err := MarshalItemMasked(k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(mb), testSecret) || !strings.Contains(string(mb), Redacted) {
+		t.Fatalf("masked key JSON: %s", mb)
+	}
+	sb, err := MarshalItemMasked(Secret(testSecret))
+	if err != nil || strings.Contains(string(sb), testSecret) {
+		t.Fatalf("masked bare secret: %s (err %v)", sb, err)
+	}
+}
+
+func TestTextJSONStrict(t *testing.T) {
+	var x Text
+	if err := json.Unmarshal([]byte(`{"bytes":"/w==","extra":1}`), &x); err == nil {
+		t.Error("extra key accepted")
+	}
+	if err := json.Unmarshal([]byte(`{"bytes":"/w=="}`), &x); err != nil || x != "\xff" {
+		t.Errorf("bytes form: %q %v", x, err)
+	}
+}
+
+func TestPositionFree(t *testing.T) {
+	p := pos.Pos{Offset: 3, Line: 1, Col: 4}
+	n := &expr.Binary{P: p, Op: "=", L: &expr.Call{P: p, Name: "f", Args: []expr.Node{&expr.VarRef{P: p, Name: "v"}}},
+		R: &expr.Not{P: p, X: &expr.Paren{P: p, X: &expr.OptionRef{P: p, Space: "dhcp", Name: "x"}}}}
+	got := PositionFree(n)
+	want := &expr.Binary{Op: "=", L: &expr.Call{Name: "f", Args: []expr.Node{&expr.VarRef{Name: "v"}}},
+		R: &expr.Not{X: &expr.Paren{X: &expr.OptionRef{Space: "dhcp", Name: "x"}}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatal("positions not stripped")
+	}
+	if n.P != p {
+		t.Fatal("PositionFree changed its input")
+	}
+}
+
+// TestMaskedNestedSecret: a secret inside Group -> Key is masked in every
+// shown form (Masked model, masked item JSON of the enclosing region), and
+// the storage form keeps it.
+func TestMaskedNestedSecret(t *testing.T) {
+	src := "group {\n\tkey k {\n\t\talgorithm hmac-md5;\n\t\tsecret " + testSecret + ";\n\t}\n}\n"
+	m, _, err := FromFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, ok := m.Global.Body[0].(*Group)
+	if !ok {
+		t.Fatalf("first item is %T", m.Global.Body[0])
+	}
+	masked, err := m.Masked()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mj, err := masked.MarshalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gj, err := MarshalItemMasked(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, b := range map[string][]byte{"Masked model": mj, "masked group": gj} {
+		if strings.Contains(string(b), testSecret) || !strings.Contains(string(b), Redacted) {
+			t.Errorf("%s: secret not masked", name)
+		}
+	}
+	sj, err := MarshalItem(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(sj), testSecret) {
+		t.Error("storage form lost the secret")
+	}
+}
