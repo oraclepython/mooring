@@ -54,6 +54,9 @@ const (
 	CheckExprUnsupported CheckID = "L4-unsupported"
 	// CheckPairing: else or elsif without an if before it.
 	CheckPairing CheckID = "L4-pairing"
+	// CheckUnknownClass: add names a class not declared before it; dhcpd
+	// looks the class up while parsing (common/parse.c:2158) and fails.
+	CheckUnknownClass CheckID = "L4-unknown-class"
 )
 
 // Finding is one L2, L3 or L4 problem. It never carries source token text.

@@ -2,6 +2,7 @@ package catalogue
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/cst"
@@ -38,6 +39,14 @@ const (
 	msgNoFunc       = "no such function; the call never yields a value"
 	msgWrongType    = "expression has the wrong type"
 	msgArity        = "wrong number of arguments"
+	msgPairing      = "else or elsif must directly follow an if or elsif block"
+	msgBeforeCase   = "a statement before the first case of a switch never runs"
+	msgDupCase      = "an earlier case has the same value; this case never matches"
+	msgDupDefault   = "only the first default of a switch is used"
+	msgHexCase      = "expecting hexadecimal number"
+	msgColon        = "colon expected"
+	msgCaseStmt     = "expecting a statement after the case label"
+	msgUnknownClass = "the class is not declared before this statement"
 )
 
 var errEvents = errors.New("expected lease events (commit, release, expiry) joined by or")
@@ -224,6 +233,14 @@ func (c *Checker) executable(e *Entry, rest []lexer.Token, p pos.Pos, ctx Contex
 				return
 			}
 			c.condition(rest[1:], p, kwd, scope, ctx.Flags)
+		}
+	case "add":
+		if err := e.ArgsIn(scope)(rest); err != nil {
+			c.add(CheckArgs, p, kwd, scope, err.Error())
+			return
+		}
+		if name, ok := stringValue(rest[0]); !ok || !c.classes[name] {
+			c.add(CheckUnknownClass, p, kwd, scope, msgUnknownClass)
 		}
 	case "switch":
 		// parse_expression with context_data_or_numeric (P:3209-3218).
@@ -439,4 +456,189 @@ func funcAt(n expr.Node, p pos.Pos) string {
 		return funcAt(n.X, p)
 	}
 	return ""
+}
+
+// stringValue decodes a String token, as dhcpd compares class names.
+func stringValue(t lexer.Token) (string, bool) {
+	n, _, err := expr.Parse([]lexer.Token{t}, expr.Data)
+	if lit, ok := n.(*expr.Literal); err == nil && ok && lit.Kind == expr.LitString {
+		return string(lit.Bytes), true
+	}
+	return "", false
+}
+
+// switchType returns the type of the case values of a switch whose header
+// words after the keyword are w: data when the switch expression is a data
+// expression (is_data_expression, T:3233), numeric otherwise
+// (parse_switch_statement, P:3229-3233). ok is false when the expression
+// does not parse (already reported).
+func switchType(w []lexer.Token) (expr.Type, bool) {
+	if len(w) == 0 || w[0].Kind != lexer.LParen {
+		return 0, false
+	}
+	n, _, err := expr.Parse(w[1:], expr.DataOrNumeric)
+	if err != nil {
+		return 0, false
+	}
+	if n.Type() == expr.Data {
+		return expr.Data, true
+	}
+	return expr.Numeric, true
+}
+
+// switchState is the label state of one switch body.
+type switchState struct {
+	labelled   bool            // a case or default label came before
+	hasDefault bool            // a default label came before
+	values     map[string]bool // literal case values so far
+}
+
+// walkSwitch checks the body of a switch whose case values have type t.
+// dhcpd parses it as executable statements with case labels
+// (common/parse.c:3238, :3254); Mooring's lexer keeps ":" in words, so a
+// label and the statement after it are one CST item, split here. The
+// statement is checked like any statement of an executable body in ctx.
+// Execution starts after the first matching case, or the first default
+// (common/execute.c:1042-1116), so a statement before the first label, a
+// repeated literal value and a second default are CheckNoMeaning.
+func (c *Checker) walkSwitch(items []cst.Item, t expr.Type, ctx Context) {
+	seen := map[any]bool{}
+	st := &switchState{values: map[string]bool{}}
+	open, broken := false, false
+	for _, it := range items {
+		var w []lexer.Token
+		var body []cst.Item
+		block := false
+		switch n := it.(type) {
+		case *cst.Statement:
+			w = n.Words()
+		case *cst.Block:
+			w, body, block = n.HeaderWords(), n.Body, true
+		default:
+			continue
+		}
+		if len(w) == 0 {
+			continue
+		}
+		if rest, ok := c.caseLabel(w, t, ctx, st); ok {
+			// A label after break starts a separate path, so repeats are
+			// counted apart, like the branches of an if.
+			if broken {
+				seen = map[any]bool{}
+			}
+			open, broken = false, false
+			if len(rest) == 0 {
+				if block {
+					c.add(CheckSyntax, w[0].Pos, strings.ToLower(labelKeyword(w[0])), ctx.Scope, msgCaseStmt)
+				}
+				continue
+			}
+			w = rest
+		} else if !st.labelled {
+			texts := make([]string, len(w))
+			for i, tok := range w {
+				texts[i] = tok.Text
+			}
+			kwd := ""
+			if e, _, ok := Lookup(texts, block); ok {
+				kwd = e.Keyword
+			}
+			c.add(CheckNoMeaning, w[0].Pos, kwd, ctx.Scope, msgBeforeCase)
+		}
+		if block {
+			open = c.block(w, body, w[0].Pos, ctx, seen, open)
+		} else {
+			c.item(w, false, w[0].Pos, ctx, seen)
+			open, broken = false, kw(w[0], "break")
+		}
+	}
+}
+
+// labelKeyword is "case" or "default" for the first word of a label.
+func labelKeyword(t lexer.Token) string {
+	if kw(t, "case") {
+		return "case"
+	}
+	return "default"
+}
+
+// caseLabel checks the case or default label at the start of w, a switch
+// body item, and returns the words after it. ok is false when w does not
+// start with a label. A case value is parsed in the case context t
+// (parse_case_statement, P:3254) and must have type t: dhcpd accepts a
+// mismatch, but evaluating it never matches (execute.c:1053-1105), so it is
+// L4-type. Repeats are counted per switch body, apart only after a break.
+// In a data switch a hex value takes the colon as one more
+// separator (parse_cshl, P:3454), so dhcpd fails (probed).
+func (c *Checker) caseLabel(w []lexer.Token, t expr.Type, ctx Context, st *switchState) ([]lexer.Token, bool) {
+	scope := ctx.Scope
+	switch {
+	case w[0].Kind == lexer.Word && strings.EqualFold(w[0].Text, "default:"):
+		c.defaultLabel(w[0].Pos, scope, st)
+		return w[1:], true
+	case kw(w[0], "default") && len(w) > 1 && w[1].Kind == lexer.Word && w[1].Text == ":":
+		c.defaultLabel(w[0].Pos, scope, st)
+		return w[2:], true
+	case !kw(w[0], "case"):
+		return nil, false
+	}
+	const kwd = "case"
+	st.labelled = true
+	value, rest := w[1:], []lexer.Token(nil)
+	colon := false
+	for i := 1; i < len(w); i++ {
+		if w[i].Kind == lexer.Word && strings.HasSuffix(w[i].Text, ":") {
+			value, rest, colon = append([]lexer.Token(nil), w[1:i]...), w[i+1:], true
+			if v := w[i]; len(v.Text) > 1 {
+				v.Text = v.Text[:len(v.Text)-1]
+				value = append(value, v)
+			}
+			break
+		}
+	}
+	if len(value) == 0 {
+		c.add(CheckSyntax, w[0].Pos, kwd, scope, msgExprExpected)
+		return rest, true
+	}
+	n, tail, err := expr.Parse(value, t)
+	if err != nil {
+		c.parseError(err, value, kwd, scope)
+		return rest, true
+	}
+	if len(tail) > 0 {
+		c.add(CheckSyntax, tail[0].Pos, kwd, scope, msgColon)
+		return rest, true
+	}
+	if !colon {
+		c.add(CheckSyntax, value[len(value)-1].Pos, kwd, scope, msgColon)
+		return rest, true
+	}
+	lit, isLit := n.(*expr.Literal)
+	if t == expr.Data && isLit && lit.Kind == expr.LitHex {
+		c.add(CheckSyntax, n.Pos(), kwd, scope, msgHexCase)
+		return rest, true
+	}
+	before := len(c.out)
+	c.problems(n, t, ctx.Flags, kwd, scope)
+	if isLit && len(c.out) == before {
+		key := string(lit.Bytes)
+		if lit.Kind == expr.LitNumber {
+			key = "#" + strconv.FormatInt(lit.Num, 10)
+		}
+		if st.values[key] {
+			c.add(CheckNoMeaning, w[0].Pos, kwd, scope, msgDupCase)
+		}
+		st.values[key] = true
+	}
+	return rest, true
+}
+
+// defaultLabel records a default label; only the first is ever selected
+// (common/execute.c:1108-1113).
+func (c *Checker) defaultLabel(p pos.Pos, scope Scope, st *switchState) {
+	st.labelled = true
+	if st.hasDefault {
+		c.add(CheckNoMeaning, p, "default", scope, msgDupDefault)
+	}
+	st.hasDefault = true
 }

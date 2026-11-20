@@ -30,6 +30,7 @@ type Checker struct {
 	later    map[string]pos.Pos // Check only: global definitions by "space\x00name", first position
 	funcs    map[string]int     // functions the file defines, by lower-case name, with their arity
 	hasCheck bool               // the file has a check expression (see classFlags)
+	classes  map[string]bool    // classes declared so far (Check) or in the last Check's file
 	out      []Finding
 }
 
@@ -41,14 +42,17 @@ func NewChecker() *Checker {
 
 // Check applies the catalogue to a parsed file and returns findings in file
 // order. Expressions in statements and block headers are checked; the
-// bodies of if, elsif, else, on and define are walked with dhcpd's
-// executable-statement rules (see Context); switch bodies are skipped. Check starts from a fresh Registry and applies the file's option
-// spaces and definitions in order; that Registry, and the file's defined
-// functions, stay in the Checker, so CheckStatement afterwards sees them.
+// bodies of if, elsif, else, on, define and switch are walked with dhcpd's
+// executable-statement rules (see Context). Check starts from a fresh
+// Registry and applies the file's option spaces and definitions in order;
+// that Registry, and the file's defined functions and classes, stay in the
+// Checker, so CheckStatement afterwards sees them (add then accepts any
+// class of that file, wherever it is declared).
 func (c *Checker) Check(f *cst.File) []Finding {
 	c.reg = NewRegistry()
 	c.later = prescan(f.Items)
 	c.funcs, c.hasCheck = exprPrescan(f.Items)
+	c.classes = map[string]bool{}
 	c.out = nil
 	c.walk(f.Items, declContext(Global))
 	out := c.out
@@ -76,7 +80,7 @@ func (c *Checker) CheckStatement(words []lexer.Token, block bool, ctx Context) [
 	if ctx.Flags == 0 {
 		ctx.Flags = declFlags
 	}
-	child := &Checker{reg: c.reg.clone(), funcs: c.funcs, hasCheck: c.hasCheck}
+	child := &Checker{reg: c.reg.clone(), funcs: c.funcs, hasCheck: c.hasCheck, classes: c.classes}
 	child.item(words, block, words[0].Pos, ctx, map[any]bool{})
 	return child.out
 }
@@ -150,35 +154,66 @@ const (
 )
 
 // walk checks the items of one scope or body instance in ctx; repeats are
-// per instance, so the branches of an if are checked apart.
+// per instance, so the branches of an if are checked apart. open tracks
+// whether the previous item ends an if chain that else or elsif may
+// continue (comments do not break it).
 func (c *Checker) walk(items []cst.Item, ctx Context) {
 	seen := map[any]bool{}
+	open := false
 	for _, it := range items {
 		switch n := it.(type) {
 		case *cst.Statement:
 			c.item(n.Words(), false, n.Pos(), ctx, seen)
+			open = false
 		case *cst.Block:
-			e := c.item(n.HeaderWords(), true, n.Pos(), ctx, seen)
-			if e == nil || e.Unsupported != "" || e.Kind == Deferred {
-				continue
-			}
-			if e.Kind == Executable {
-				if bctx, ok := bodyContext(e, n.HeaderWords(), ctx); ok {
-					c.walk(n.Body, bctx)
-				}
-				continue
-			}
-			if bs, deferred, ok := BlockScope(n); ok && !deferred {
-				c.walk(n.Body, declContext(bs))
-			}
+			open = c.block(n.HeaderWords(), n.Body, n.Pos(), ctx, seen, open)
 		}
 	}
 }
 
+// block checks the block with header w and body in ctx, walking the body
+// unless the header is refused, and reports whether it leaves an if chain
+// open. An else or elsif with no open chain is L4-pairing: dhcpd parses
+// them only as part of an if (common/parse.c:3368-3419), so a stray one
+// fails. A class joins dhcpd's class list after its body
+// (server/confpars.c:2575), so it is recorded for add after the walk.
+func (c *Checker) block(w []lexer.Token, body []cst.Item, p pos.Pos, ctx Context, seen map[any]bool, open bool) bool {
+	if len(w) > 0 && !open && (kw(w[0], "else") || kw(w[0], "elsif")) {
+		c.add(CheckPairing, p, strings.ToLower(w[0].Text), ctx.Scope, msgPairing)
+		return false
+	}
+	e := c.item(w, true, p, ctx, seen)
+	if e == nil || e.Unsupported != "" || e.Kind == Deferred {
+		return false
+	}
+	if e.Kind == Executable {
+		if e.Allowed&ctx.Scope == 0 {
+			return false
+		}
+		bctx := bodyContext(e, w, ctx)
+		if e.Keyword == "switch" {
+			if t, ok := switchType(w[1:]); ok {
+				c.walkSwitch(body, t, bctx)
+			}
+			return false
+		}
+		c.walk(body, bctx)
+		return e.Keyword == "if" || e.Keyword == "elsif" || (e.Keyword == "else" && len(w) > 1 && kw(w[1], "if"))
+	}
+	if bs, deferred, ok := headerScope(w); ok && !deferred {
+		c.walk(body, declContext(bs))
+	}
+	if e.Keyword == "class" && len(w) > 1 && w[1].Kind == lexer.String {
+		if name, ok := stringValue(w[1]); ok {
+			c.classes[name] = true
+		}
+	}
+	return false
+}
+
 // bodyContext returns the Context of the body of executable block e whose
-// header is w, opened in ctx. ok is false for a switch, whose body (case
-// labels) is not walked yet.
-func bodyContext(e *Entry, w []lexer.Token, ctx Context) (Context, bool) {
+// header is w, opened in ctx. A switch body inherits ctx's flags.
+func bodyContext(e *Entry, w []lexer.Token, ctx Context) Context {
 	body := Context{Scope: ctx.Scope, Exec: true, Flags: ctx.Flags, InDefine: ctx.InDefine, Event: ctx.Event}
 	switch e.Keyword {
 	case "define":
@@ -189,10 +224,8 @@ func bodyContext(e *Entry, w []lexer.Token, ctx Context) (Context, bool) {
 		// (server/dhcp.c:3168, server/mdb.c:1764). The body runs later, so
 		// it is not in a define.
 		body.Flags, body.InDefine, body.Event = onFlags(w[1:]), false, true
-	case "switch":
-		return Context{}, false
 	}
-	return body, true
+	return body
 }
 
 // onFlags are the flags of an on body: the union over its events; an

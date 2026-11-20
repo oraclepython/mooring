@@ -95,7 +95,7 @@ func TestExpressionCheckIDs(t *testing.T) {
 	for id, want := range map[catalogue.CheckID]string{
 		catalogue.CheckType: "L4-type", catalogue.CheckNoMeaning: "L4-no-meaning",
 		catalogue.CheckSyntax: "L4-syntax", catalogue.CheckExprUnsupported: "L4-unsupported",
-		catalogue.CheckPairing: "L4-pairing",
+		catalogue.CheckPairing: "L4-pairing", catalogue.CheckUnknownClass: "L4-unknown-class",
 	} {
 		if string(id) != want {
 			t.Errorf("%s != %s", id, want)

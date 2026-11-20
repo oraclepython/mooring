@@ -7,6 +7,7 @@ import (
 
 	"github.com/oraclepython/mooring/internal/conf/cst"
 	"github.com/oraclepython/mooring/internal/conf/expr"
+	"github.com/oraclepython/mooring/internal/conf/lexer"
 )
 
 // Scope is a bitset of dhcpd.conf scopes.
@@ -84,7 +85,11 @@ var blockScopes = map[string]Scope{
 // blocks (if, elsif, else, on, switch) report deferred=true. An unknown
 // header reports ok=false.
 func BlockScope(b *cst.Block) (s Scope, deferred bool, ok bool) {
-	w := b.HeaderWords()
+	return headerScope(b.HeaderWords())
+}
+
+// headerScope is BlockScope of the block whose header words are w.
+func headerScope(w []lexer.Token) (s Scope, deferred bool, ok bool) {
 	if len(w) == 0 {
 		return 0, false, false
 	}

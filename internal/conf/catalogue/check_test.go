@@ -66,14 +66,6 @@ func TestRepeatPosition(t *testing.T) {
 	}
 }
 
-// TestSwitchBodiesSkipped: switch bodies (case labels) are not walked yet;
-// if, else, on and define bodies are (TestExecutableBodies).
-func TestSwitchBodiesSkipped(t *testing.T) {
-	if fs := findings(t, "switch (option host-name) { frobnicate 1; host h { } }"); len(fs) != 0 {
-		t.Fatalf("got %v", fs)
-	}
-}
-
 func TestFindingsDoNotQuoteSource(t *testing.T) {
 	for _, src := range []string{"key k { secret S3CR3T!!; }", "frobnicate S3CR3T;"} {
 		for _, f := range findings(t, src) {
