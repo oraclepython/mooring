@@ -231,7 +231,7 @@ func (ix *index) walk(parent *node, body any) {
 	}
 }
 
-// items returns the elements of a region's Body slice.
+// items returns the elements of a Body slice (a region's, a host's, a class's or an executable body's).
 func items(body any) []any {
 	var out []any
 	switch b := body.(type) {
@@ -252,6 +252,26 @@ func items(body any) []any {
 			out = append(out, it)
 		}
 	case []model.PoolItem:
+		for _, it := range b {
+			out = append(out, it)
+		}
+	case []model.HostItem:
+		for _, it := range b {
+			out = append(out, it)
+		}
+	case []model.ClassItem:
+		for _, it := range b {
+			out = append(out, it)
+		}
+	case []model.SubclassItem:
+		for _, it := range b {
+			out = append(out, it)
+		}
+	case []model.ExecItem:
+		for _, it := range b {
+			out = append(out, it)
+		}
+	case []model.SwitchItem:
 		for _, it := range b {
 			out = append(out, it)
 		}
