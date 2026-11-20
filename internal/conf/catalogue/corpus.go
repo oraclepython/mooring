@@ -14,7 +14,8 @@ import (
 // keyword, so both forms have distinct names (subclass, failover peer, key).
 type Fixture struct{ Name, Text string }
 
-// corpusScopes are the scopes every non-Deferred, non-OptionStatement entry
+// corpusScopes are the scopes every non-Deferred, non-OptionStatement,
+// non-Executable entry
 // is placed in.
 // Substatements are also placed in substatementScopes.
 const (
@@ -99,7 +100,7 @@ var postludes = map[regKey]string{
 }
 
 // Corpus returns every corpus fixture: the statement family (one fixture per
-// entry, not Deferred or OptionStatement, and scope, in Entries order then
+// entry, not Deferred, OptionStatement or Executable, and scope, in Entries order then
 // scope order), then the option, value and definition families (see
 // optionCorpus, valueCorpus and defCorpus). A statement fixture is the scope
 // skeleton with the entry's statement (or block) added; a skeleton line that
@@ -141,7 +142,7 @@ func statementCorpus() []corpusItem {
 	}
 	var out []corpusItem
 	for _, e := range es {
-		if e.Kind == Deferred || e.Kind == OptionStatement {
+		if e.Kind == Deferred || e.Kind == OptionStatement || e.Kind == Executable {
 			continue // option statements get their own fixture families
 		}
 		scopes := corpusScopes

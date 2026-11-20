@@ -134,6 +134,15 @@ func deferred(kw string, form Form, source string) *Entry {
 		Meaning: "statement or expression grammar, parsed by the expression layer", Source: source}
 }
 
+// executable builds an Executable entry, accepted in every declaration
+// scope (parse_statement hands it to parse_executable_statement); the
+// Checker parses its arguments (exprstmt.go), and args, when set, is the
+// grammar of a statement that carries no expression.
+func executable(kw string, form Form, args Grammar, meaning, source string) *Entry {
+	return &Entry{Keyword: kw, Form: form, Kind: Executable, Allowed: AllDeclScopes, Args: args,
+		Repeatable: true, Meaning: meaning, Source: source}
+}
+
 // optionStmt builds an OptionStatement entry, accepted in every declaration
 // scope (parse_statement hands it to parse_option_statement or
 // parse_executable_statement); key, zone and failover peer bodies have their
@@ -375,34 +384,35 @@ func init() {
 			return e
 		}(),
 
-		// Deferred: statements.
+		// Option and executable statements.
 		optionStmt("option", "an option for the client, a definition (code) or an option space declaration (space)",
 			"server/confpars.c:715 (OPTION case); common/parse.c:4881 (parse_option_statement)"),
-		deferred("set", Statement, "common/parse.c:2311 (TOKEN_SET case)"),
-		deferred("unset", Statement, "common/parse.c:2437 (UNSET case)"),
-		deferred("eval", Statement, "common/parse.c:2462 (EVAL case)"),
-		deferred("log", Statement, "common/parse.c:2583 (LOG case)"),
-		deferred("execute", Statement, "common/parse.c:2486 (EXECUTE case)"),
-		deferred("return", Statement, "common/parse.c:2557 (RETURN case)"),
+		executable("set", Statement, nil, "set a variable to the value of an expression", "common/parse.c:2311 (TOKEN_SET case)"),
+		executable("unset", Statement, nil, "remove a variable", "common/parse.c:2437 (UNSET case)"),
+		executable("eval", Statement, nil, "evaluate an expression for its side effects", "common/parse.c:2462 (EVAL case)"),
+		executable("log", Statement, nil, "log a data expression at a priority (fatal, error, info, debug)", "common/parse.c:2583 (LOG case)"),
+		executable("execute", Statement, nil, "run a program on the DHCP server; refused by Mooring", "common/parse.c:2486 (EXECUTE case)"),
+		executable("return", Statement, nil, "return a value from a define body", "common/parse.c:2557 (RETURN case)"),
 		optionStmt("supersede", "set an option, replacing any value from an outer scope or the client", "common/parse.c:2200 (SUPERSEDE case); common/parse.c:4881 (parse_option_statement)"),
 		optionStmt("prepend", "set an option, placed before the value the client sent", "common/parse.c:2249 (PREPEND case); common/parse.c:4881 (parse_option_statement)"),
 		optionStmt("append", "set an option, placed after the value the client sent", "common/parse.c:2262 (APPEND case); common/parse.c:4881 (parse_option_statement)"),
 		deferred("send", Statement, "common/parse.c:2187 (SEND case)"),
-		deferred("add", Statement, "common/parse.c:2148 (TOKEN_ADD case)"),
-		deferred("break", Statement, "common/parse.c:2176 (BREAK case)"),
-		deferred("define", Statement, "common/parse.c:2310 (DEFINE case)"),
+		executable("add", Statement, quoted(), "add the client to the named class", "common/parse.c:2148 (TOKEN_ADD case)"),
+		executable("break", Statement, None(), "leave the enclosing switch", "common/parse.c:2176 (BREAK case)"),
+		executable("define", Statement, nil, "define a variable (define NAME = expression)", "common/parse.c:2310 (DEFINE case)"),
+		executable("define", Block, nil, "define a function (define NAME (PARAMS) { statements })", "common/parse.c:2335 (DEFINE case, function form)"),
 		switchOnly("case", "common/parse.c:2285 (case statement in inappropriate scope; valid only in a switch body)"),
 		// "default NAME VALUE" is an option statement; "default;" and the switch
 		// default ("default:") are valid only in a switch body (:2295), which
 		// the Checker reports as placement with no allowed scope.
 		optionStmt("default", "set an option unless the client sent one",
 			"common/parse.c:2233 (DEFAULT case; the switch default at :2295); common/parse.c:4881 (parse_option_statement)"),
-		// Deferred: blocks.
-		deferred("if", Block, "common/parse.c:2144 (IF case)"),
-		deferred("elsif", Block, "common/parse.c:3409 (parse_if_statement ELSIF)"),
-		deferred("else", Block, "common/parse.c:3372 (parse_if_statement ELSE)"),
-		deferred("switch", Block, "common/parse.c:2279 (SWITCH case)"),
-		deferred("on", Block, "common/parse.c:2275 (ON case)"),
+		// Executable blocks.
+		executable("if", Block, nil, "run the body when a boolean expression is true", "common/parse.c:2144 (IF case); common/parse.c:3300 (parse_if_statement)"),
+		executable("elsif", Block, nil, "alternative condition of an if", "common/parse.c:3409 (parse_if_statement ELSIF)"),
+		executable("else", Block, nil, "body run when no condition of the if holds; \"else if\" nests an if", "common/parse.c:3372 (parse_if_statement ELSE)"),
+		executable("switch", Block, nil, "select the case matching a data or numeric expression", "common/parse.c:2279 (SWITCH case); common/parse.c:3186 (parse_switch_statement)"),
+		executable("on", Block, onEvents(), "statements run on lease events", "common/parse.c:2275 (ON case); common/parse.c:3106 (parse_on_statement)"),
 	)
 
 	// Pool permits, shared across allow and deny.

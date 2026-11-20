@@ -321,3 +321,15 @@ var reserved = map[string]struct{}{
 	"zerolen":                          {},
 	"zone":                             {},
 }
+
+// IsVariableName reports whether dhcpd reads w as one NAME or
+// NUMBER_OR_NAME token, as set, unset and define require of a variable or
+// function name and define of each parameter (P:2316-2323, 2346-2353,
+// 2439-2445). A keyword token is not a name.
+func IsVariableName(w string) bool {
+	if w == "" || isReserved(w) {
+		return false
+	}
+	k, n := scanWord(w)
+	return n == len(w) && (k == aName || k == aNumName)
+}

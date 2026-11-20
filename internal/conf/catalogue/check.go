@@ -40,7 +40,23 @@ const (
 	CheckOptionUnsupported CheckID = "L3-unsupported"
 )
 
-// Finding is one L2 or L3 problem. It never carries source token text.
+// The L4 checks, on statements that carry expressions.
+const (
+	// CheckType: an expression or argument has the wrong type, or a call
+	// has the wrong number of arguments.
+	CheckType CheckID = "L4-type"
+	// CheckNoMeaning: a function can never yield a value where it is used.
+	CheckNoMeaning CheckID = "L4-no-meaning"
+	// CheckSyntax: the statement or expression does not parse, or calls a
+	// function that is neither a dhcpd function nor defined in the file.
+	CheckSyntax CheckID = "L4-syntax"
+	// CheckExprUnsupported: Mooring refuses the statement or function.
+	CheckExprUnsupported CheckID = "L4-unsupported"
+	// CheckPairing: else or elsif without an if before it.
+	CheckPairing CheckID = "L4-pairing"
+)
+
+// Finding is one L2, L3 or L4 problem. It never carries source token text.
 type Finding struct {
 	Check   CheckID
 	Pos     pos.Pos

@@ -101,10 +101,10 @@ func TestSubstatements(t *testing.T) {
 }
 
 func TestDeferredAndUnsupported(t *testing.T) {
-	if e := look(t, "if", true); e.Kind != catalogue.Deferred {
+	if e := look(t, "if", true); e.Kind != catalogue.Executable {
 		t.Errorf("if: %+v", e)
 	}
-	if e := look(t, "set", false); e.Kind != catalogue.Deferred {
+	if e := look(t, "set", false); e.Kind != catalogue.Executable {
 		t.Errorf("set: %+v", e)
 	}
 	for _, kw := range []string{"subnet6", "pool6"} {
@@ -125,7 +125,7 @@ func TestDeclarationSourcesAndSamples(t *testing.T) {
 		if !site.MatchString(e.Source) {
 			t.Errorf("%s: Source %q", e.Keyword, e.Source)
 		}
-		if e.Kind == catalogue.Deferred || e.Kind == catalogue.OptionStatement || e.Unsupported != "" || strings.HasPrefix(e.Source, "server/stables.c") {
+		if e.Kind == catalogue.Deferred || e.Kind == catalogue.OptionStatement || e.Kind == catalogue.Executable || e.Unsupported != "" || strings.HasPrefix(e.Source, "server/stables.c") {
 			continue
 		}
 		if e.Args == nil {

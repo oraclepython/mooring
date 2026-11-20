@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/cst"
+	"github.com/oraclepython/mooring/internal/conf/expr"
 	"github.com/oraclepython/mooring/internal/conf/lexer"
 	"github.com/oraclepython/mooring/internal/conf/pos"
 )
@@ -25,9 +26,11 @@ const (
 // spaces and definitions a file makes extend the catalogue for the rest of
 // that file, in file order. A Checker is not safe for concurrent use.
 type Checker struct {
-	reg   *Registry
-	later map[string]pos.Pos // Check only: global definitions by "space\x00name", first position
-	out   []Finding
+	reg      *Registry
+	later    map[string]pos.Pos // Check only: global definitions by "space\x00name", first position
+	funcs    map[string]int     // functions the file defines, by lower-case name, with their arity
+	hasCheck bool               // the file has a check expression (see classFlags)
+	out      []Finding
 }
 
 // NewChecker returns a Checker whose Registry holds only the built-in option
@@ -37,15 +40,17 @@ func NewChecker() *Checker {
 }
 
 // Check applies the catalogue to a parsed file and returns findings in file
-// order. Conditional blocks and everything inside them are skipped. Check
-// starts from a fresh Registry and applies the file's option spaces and
-// definitions in order; that Registry stays in the Checker, so CheckStatement
-// afterwards sees the file's definitions.
+// order. Expressions in statements and block headers are checked; the
+// bodies of conditional and event blocks are skipped, define bodies are
+// walked. Check starts from a fresh Registry and applies the file's option
+// spaces and definitions in order; that Registry, and the file's defined
+// functions, stay in the Checker, so CheckStatement afterwards sees them.
 func (c *Checker) Check(f *cst.File) []Finding {
 	c.reg = NewRegistry()
 	c.later = prescan(f.Items)
+	c.funcs, c.hasCheck = exprPrescan(f.Items)
 	c.out = nil
-	c.walk(f.Items, Global)
+	c.walk(f.Items, Global, declFrame)
 	out := c.out
 	c.later, c.out = nil, nil
 	return out
@@ -53,7 +58,8 @@ func (c *Checker) Check(f *cst.File) []Finding {
 
 // CheckStatement checks one statement (block=false) or block header
 // (block=true) in scope, in the same order as the file walk, and returns its
-// findings, positioned at the first word. It is the per-statement check for
+// findings, positioned at the first word (expression findings at the
+// offending token). It is the per-statement check for
 // edits, and a pre-check only: it runs against a clone of the Registry of the
 // last Check (the built-ins before any Check) and never changes the Checker,
 // so concurrent calls are safe once no Check is running. Position-dependent
@@ -66,8 +72,8 @@ func (c *Checker) CheckStatement(words []lexer.Token, block bool, scope Scope) [
 	if len(words) == 0 {
 		return nil
 	}
-	child := &Checker{reg: c.reg.clone()}
-	child.item(words, block, words[0].Pos, scope, map[any]bool{})
+	child := &Checker{reg: c.reg.clone(), funcs: c.funcs, hasCheck: c.hasCheck}
+	child.item(words, block, words[0].Pos, scope, map[any]bool{}, declFrame)
 	return child.out
 }
 
@@ -131,28 +137,37 @@ func (c *Checker) placement(p pos.Pos, kw string, sc, allowed Scope) {
 		Allowed: allowed, Msg: "allowed in: " + allowed.String()})
 }
 
-// walk checks the items of one scope instance.
-func (c *Checker) walk(items []cst.Item, scope Scope) {
+// walk checks the items of one scope instance; fr is the expression
+// context of its statements.
+func (c *Checker) walk(items []cst.Item, scope Scope, fr frame) {
 	seen := map[any]bool{}
 	for _, it := range items {
 		switch n := it.(type) {
 		case *cst.Statement:
-			c.item(n.Words(), false, n.Pos(), scope, seen)
+			c.item(n.Words(), false, n.Pos(), scope, seen, fr)
 		case *cst.Block:
-			e := c.item(n.HeaderWords(), true, n.Pos(), scope, seen)
+			e := c.item(n.HeaderWords(), true, n.Pos(), scope, seen, fr)
 			if e == nil || e.Unsupported != "" || e.Kind == Deferred {
 				continue
 			}
+			if e.Kind == Executable {
+				// A define body runs where the function is called; the
+				// bodies of if, elsif, else, switch and on are not walked.
+				if e.Keyword == "define" {
+					c.walk(n.Body, scope, defineFrame)
+				}
+				continue
+			}
 			if bs, deferred, ok := BlockScope(n); ok && !deferred {
-				c.walk(n.Body, bs)
+				c.walk(n.Body, bs, declFrame)
 			}
 		}
 	}
 }
 
-// item checks one statement or block header and returns its entry, or nil
-// when it was not found.
-func (c *Checker) item(w []lexer.Token, block bool, p pos.Pos, scope Scope, seen map[any]bool) *Entry {
+// item checks one statement or block header in expression context fr and
+// returns its entry, or nil when it was not found.
+func (c *Checker) item(w []lexer.Token, block bool, p pos.Pos, scope Scope, seen map[any]bool, fr frame) *Entry {
 	texts := make([]string, len(w))
 	for i, t := range w {
 		texts[i] = t.Text
@@ -167,7 +182,7 @@ func (c *Checker) item(w []lexer.Token, block bool, p pos.Pos, scope Scope, seen
 		return nil
 	}
 	if e.Kind == OptionStatement {
-		c.option(e, w[n:], p, scope, seen)
+		c.option(e, w[n:], p, scope, seen, fr)
 		return e
 	}
 	switch {
@@ -179,8 +194,12 @@ func (c *Checker) item(w []lexer.Token, block bool, p pos.Pos, scope Scope, seen
 		c.placement(p, e.Keyword, scope, e.Allowed)
 	case e.Kind == Deferred:
 		// Arguments and bodies belong to the expression layer.
+	case e.Kind == Executable:
+		c.executable(e, w[n:], p, scope, fr)
 	default:
-		if args := e.ArgsIn(scope); args != nil {
+		if want, ok := classExpr[e.Keyword]; ok {
+			c.whole(w[n:], want, want, c.classFlags(), p, e.Keyword, scope, msgSemi)
+		} else if args := e.ArgsIn(scope); args != nil {
 			if err := args(w[n:]); err != nil {
 				c.add(CheckArgs, p, e.Keyword, scope, err.Error())
 				return e
@@ -192,8 +211,8 @@ func (c *Checker) item(w []lexer.Token, block bool, p pos.Pos, scope Scope, seen
 }
 
 // option checks an option, supersede, default, prepend or append statement;
-// rest are the words after the keyword.
-func (c *Checker) option(e *Entry, rest []lexer.Token, p pos.Pos, scope Scope, seen map[any]bool) {
+// rest are the words after the keyword, fr the expression context.
+func (c *Checker) option(e *Entry, rest []lexer.Token, p pos.Pos, scope Scope, seen map[any]bool, fr frame) {
 	kwd := e.Keyword
 	// "default;" and "default:" are the switch default, valid only in a switch
 	// body (common/parse.c:2233-2237, :2295).
@@ -282,7 +301,11 @@ func (c *Checker) option(e *Entry, rest []lexer.Token, p pos.Pos, scope Scope, s
 	sets := stmt == "option" || stmt == "supersede" || stmt == "default"
 	repeatable := param != nil && param.Repeatable
 	if value[0].Kind == lexer.Equals {
-		// "NAME = expression": the expression layer (leg 4) parses the value.
+		// "NAME = expression" is always a data expression, whatever the
+		// option's format (parse_option_statement, common/parse.c:4903-4907
+		// parse_data_expression; probed: a numeric expression for an integer
+		// option is rejected).
+		c.whole(value[1:], expr.Data, expr.Data, fr.flags, value[0].Pos, kwd, scope, msgSemi)
 		if sets {
 			c.repeat(optKey(space, name), repeatable, p, kwd, scope, seen)
 		}
