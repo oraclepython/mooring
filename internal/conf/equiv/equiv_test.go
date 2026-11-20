@@ -35,10 +35,10 @@ func TestDiffEmptyAfterRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatalf("render: %v", err)
 			}
-			if d := equiv.Diff(m, load(t, string(out))); len(d) != 0 {
+			if d := diff(t, m, load(t, string(out))); len(d) != 0 {
 				t.Errorf("diff after round trip: %v", d)
 			}
-			if d := equiv.Diff(m, m); len(d) != 0 {
+			if d := diff(t, m, m); len(d) != 0 {
 				t.Errorf("diff with itself: %v", d)
 			}
 		})
@@ -102,7 +102,7 @@ func TestDiffDetects(t *testing.T) {
 			case "peer after its pool":
 				a = peer + "subnet 10.0.0.0 netmask 255.255.255.0 { pool { failover peer \"p\"; range 10.0.0.10 10.0.0.20; } }\n"
 			}
-			d := equiv.Diff(load(t, a), load(t, tc.src))
+			d := diff(t, load(t, a), load(t, tc.src))
 			if len(d) != len(tc.want) {
 				t.Fatalf("got %d changes %v, want %v", len(d), d, tc.want)
 			}
@@ -119,7 +119,7 @@ func TestDiffDetects(t *testing.T) {
 // sides, and the secret appears nowhere in the changes.
 func TestDiffMasksSecret(t *testing.T) {
 	src := "key k { algorithm hmac-md5; secret c2VjcmV0MQ==; }\n"
-	d := equiv.Diff(load(t, src), load(t, strings.Replace(src, "MQ==", "Mg==", 1)))
+	d := diff(t, load(t, src), load(t, strings.Replace(src, "MQ==", "Mg==", 1)))
 	if len(d) != 1 || d[0].Kind != equiv.Changed {
 		t.Fatalf("got %v, want one Changed", d)
 	}
@@ -128,5 +128,55 @@ func TestDiffMasksSecret(t *testing.T) {
 	}
 	if all := fmt.Sprintf("%+v %#v", d, d); strings.Contains(all, "c2Vj") {
 		t.Error("secret in the changes")
+	}
+}
+
+// TestAtoiSitesDecimal: dhcpd reads port and lease limit with atoi, so
+// leading zeros are decimal, not octal; the value survives a round trip.
+func TestAtoiSitesDecimal(t *testing.T) {
+	src := `failover peer "p" { primary; address 10.0.0.1; port 0647; peer address 10.0.0.2; peer port 647; mclt 3600; split 128; }
+class "c" { lease limit 010; }
+`
+	m := load(t, src)
+	out, err := render.Render(m)
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	for _, want := range []string{"port 647;", "lease limit 10;"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("render lacks %q:\n%s", want, out)
+		}
+	}
+	if d := diff(t, m, load(t, string(out))); len(d) != 0 {
+		t.Errorf("diff after round trip: %v", d)
+	}
+	if d := diff(t, m, load(t, strings.Replace(src, "port 0647", "port 423", 1))); len(d) == 0 {
+		t.Error("port 0647 and port 423 compare equal")
+	}
+}
+
+func diff(t *testing.T, a, b *model.Model) []equiv.Change {
+	t.Helper()
+	d, err := equiv.Diff(a, b)
+	if err != nil {
+		t.Fatalf("Diff: %v", err)
+	}
+	return d
+}
+
+// TestDomainListKeepsCase: a domain list renders as stored and a case-only
+// edit is a change.
+func TestDomainListKeepsCase(t *testing.T) {
+	src := "option domain-search \"Example.COM\", \"b.example.org\";\n"
+	m := load(t, src)
+	out, err := render.Render(m)
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	if string(out) != src {
+		t.Errorf("render = %q, want %q", out, src)
+	}
+	if d := diff(t, m, load(t, strings.Replace(src, "Example.COM", "example.com", 1))); len(d) != 1 {
+		t.Errorf("case-only edit: %v", d)
 	}
 }

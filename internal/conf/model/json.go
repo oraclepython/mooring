@@ -117,6 +117,9 @@ func marshalItem(v any, mask bool) ([]byte, error) {
 	if !rv.IsValid() {
 		return nil, fmt.Errorf("model: nil item")
 	}
+	if err := ValidateItem(v); err != nil {
+		return nil, err
+	}
 	x, err := encoder{mask}.kinded(rv)
 	if err != nil {
 		return nil, err
@@ -132,19 +135,19 @@ func UnmarshalItem(raw []byte, into any) error {
 	if rv.Kind() != reflect.Pointer || rv.IsNil() {
 		return fmt.Errorf("model: UnmarshalItem needs a non-nil pointer")
 	}
-	return decodeKinded(raw, rv.Elem(), "item")
+	if err := decodeKinded(raw, rv.Elem(), "item"); err != nil {
+		return err
+	}
+	return ValidateItem(rv.Elem().Interface())
 }
 
-// MarshalJSON encodes the model. It refuses a Version other than
-// ModelVersion and a nil Global.
+// MarshalJSON encodes the model. It refuses a model Validate refuses, so
+// storage never holds one UnmarshalJSON cannot read back.
 func (m *Model) MarshalJSON() ([]byte, error) { return m.marshal(false) }
 
 func (m *Model) marshal(mask bool) ([]byte, error) {
-	if m.Version != ModelVersion {
-		return nil, fmt.Errorf("model: version %d is not %d", m.Version, ModelVersion)
-	}
-	if m.Global == nil {
-		return nil, fmt.Errorf("model: no global region")
+	if err := m.Validate(); err != nil {
+		return nil, err
 	}
 	g, err := encoder{mask}.encode(reflect.ValueOf(m.Global))
 	if err != nil {
@@ -154,7 +157,9 @@ func (m *Model) marshal(mask bool) ([]byte, error) {
 }
 
 // UnmarshalJSON decodes the model. It refuses a missing or unknown
-// model_version and a missing or null global.
+// model_version, a missing or null global, and anything Validate refuses
+// (an absent required member, a missing operand, an expression nested too
+// deep).
 func (m *Model) UnmarshalJSON(b []byte) error {
 	var top map[string]json.RawMessage
 	if json.Unmarshal(b, &top) != nil {
@@ -172,7 +177,11 @@ func (m *Model) UnmarshalJSON(b []byte) error {
 	if err := decode(raw, reflect.ValueOf(&g).Elem(), "global"); err != nil {
 		return err
 	}
-	*m = Model{Version: v, Global: g}
+	nm := Model{Version: v, Global: g}
+	if err := nm.Validate(); err != nil {
+		return err
+	}
+	*m = nm
 	return nil
 }
 
@@ -245,7 +254,8 @@ func (e encoder) encode(v reflect.Value) (any, error) {
 	switch {
 	case t.Kind() == reflect.Interface:
 		if v.IsNil() {
-			return nil, nil
+			// Only list elements reach here (nil fields are omitted).
+			return nil, fmt.Errorf("model: nil element")
 		}
 		return e.kinded(v.Elem())
 	case leaf(t):
@@ -256,7 +266,7 @@ func (e encoder) encode(v reflect.Value) (any, error) {
 		return v.Interface(), nil
 	case t.Kind() == reflect.Pointer:
 		if v.IsNil() {
-			return nil, nil
+			return nil, fmt.Errorf("model: nil element")
 		}
 		return e.encode(v.Elem())
 	case t.Kind() == reflect.Slice:

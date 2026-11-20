@@ -303,6 +303,11 @@ func IPv6() Grammar {
 // allowed when fqdn is true) of letters, digits and hyphens, a label neither
 // starting nor ending with a hyphen, at most 63 bytes, at most 253 in total.
 // Names are never resolved.
+// ValidHost reports whether s is a host name parse_host_name reads from
+// bare words (common/parse.c:196) as the catalogue checks it: dot-separated
+// labels of letters, digits and inner hyphens; fqdn allows a trailing dot.
+func ValidHost(s string, fqdn bool) bool { return validHost(s, fqdn) }
+
 func validHost(s string, fqdn bool) bool {
 	if fqdn {
 		s = strings.TrimSuffix(s, ".")

@@ -349,3 +349,42 @@ func TestPositionFree(t *testing.T) {
 		t.Fatal("PositionFree changed its input")
 	}
 }
+
+// TestMaskedNestedSecret: a secret inside Group -> Key is masked in every
+// shown form (Masked model, masked item JSON of the enclosing region), and
+// the storage form keeps it.
+func TestMaskedNestedSecret(t *testing.T) {
+	src := "group {\n\tkey k {\n\t\talgorithm hmac-md5;\n\t\tsecret " + testSecret + ";\n\t}\n}\n"
+	m, _, err := FromFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, ok := m.Global.Body[0].(*Group)
+	if !ok {
+		t.Fatalf("first item is %T", m.Global.Body[0])
+	}
+	masked, err := m.Masked()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mj, err := masked.MarshalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gj, err := MarshalItemMasked(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, b := range map[string][]byte{"Masked model": mj, "masked group": gj} {
+		if strings.Contains(string(b), testSecret) || !strings.Contains(string(b), Redacted) {
+			t.Errorf("%s: secret not masked", name)
+		}
+	}
+	sj, err := MarshalItem(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(sj), testSecret) {
+		t.Error("storage form lost the secret")
+	}
+}

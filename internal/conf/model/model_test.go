@@ -121,7 +121,7 @@ func TestValuesCanonical(t *testing.T) {
 		{Text("a\"b\\c\n"), `"a\"b\\c\n"`},
 		{Text("\x01"), `"\001"`},
 		{Identifier("rndc-key"), "rndc-key"},
-		{Enum("Interim"), "interim"},
+		{Enum("Interim"), "Interim"},
 		{mustAddr("192.0.2.1"), "192.0.2.1"},
 		{HostName("NS1.Example.NET"), "ns1.example.net"},
 		{HexData{0x1, 0xab}, "01:ab"},
@@ -140,8 +140,13 @@ func TestValuesCanonical(t *testing.T) {
 			t.Errorf("%T: not Equal to itself", c.v)
 		}
 	}
-	if !Enum("Interim").Equal(Enum("interim")) || !HostName("A.b").Equal(HostName("a.B")) {
+	if !HostName("A.b").Equal(HostName("a.B")) {
 		t.Error("case-insensitive values must compare equal")
+	}
+	// dhcpd matches enumerations with strcmp (common/parse.c:71), and keeps
+	// domain-list spellings.
+	if Enum("Interim").Equal(Enum("interim")) || (DomainList{"A.b"}).Equal(DomainList{"a.b"}) {
+		t.Error("case-sensitive values must compare unequal")
 	}
 	if Secret("a").Equal(Secret("b")) || !Secret("a").Equal(Secret("a")) {
 		t.Error("Secret.Equal must compare the secret, not its canonical form")

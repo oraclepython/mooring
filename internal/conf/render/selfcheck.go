@@ -28,7 +28,11 @@ func SelfCheck(m *model.Model) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("render self-check: re-import: %w", err)
 	}
-	if ch := equiv.Diff(m, again); len(ch) > 0 {
+	ch, err := equiv.Diff(m, again)
+	if err != nil {
+		return nil, fmt.Errorf("render self-check: %w", err)
+	}
+	if len(ch) > 0 {
 		return nil, fmt.Errorf("render self-check: %d change(s), first at %s (%s)", len(ch), ch[0].Path, ch[0].Kind)
 	}
 	return out, nil

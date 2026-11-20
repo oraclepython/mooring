@@ -58,6 +58,9 @@ func Render(m *model.Model) ([]byte, error) {
 	if m == nil || m.Global == nil {
 		return nil, errors.New("render: empty model")
 	}
+	if err := m.Validate(); err != nil {
+		return nil, fmt.Errorf("render: %w", err)
+	}
 	r := &renderer{formats: map[string]string{}, sections: map[*model.Host][]model.Comment{},
 		placed: map[*model.Subnet]bool{}}
 	r.prepare(m.Global)
@@ -443,7 +446,7 @@ func (r *renderer) item(ind int, it model.Item) {
 			r.stmt(ind, header+";", n.Comments)
 		}
 	case *model.SharedNetwork:
-		r.block(ind, "shared-network "+name(n.Name), n.Comments, items(r, n.Body))
+		r.block(ind, "shared-network "+keyName(n.Name), n.Comments, items(r, n.Body))
 	case *model.Subnet:
 		cs := n.Comments
 		if r.placed[n] {
@@ -456,19 +459,19 @@ func (r *renderer) item(ind int, it model.Item) {
 	case *model.Group:
 		header := "group"
 		if n.Name != "" {
-			header += " " + name(n.Name)
+			header += " " + textName(n.Name)
 		}
 		r.block(ind, header, n.Comments, items(r, n.Body))
 	case *model.Host:
 		r.lines(ind, r.sections[n])
 		r.lines(ind, sectionOf(n.Comments))
-		r.block(ind, "host "+name(n.Name), n.Comments, items(r, n.Body))
+		r.block(ind, "host "+r.hostName("host", n.Name, false), n.Comments, items(r, n.Body))
 	case *model.Class:
 		r.block(ind, n.Keyword+" "+n.Name.Canonical(), n.Comments, items(r, n.Body))
 	case *model.Key:
-		r.block(ind, "key "+name(n.Name), n.Comments, items(r, n.Body))
+		r.block(ind, "key "+keyName(n.Name), n.Comments, items(r, n.Body))
 	case *model.Zone:
-		r.block(ind, "zone "+name(n.Name), n.Comments, items(r, n.Body))
+		r.block(ind, "zone "+r.hostName("zone", n.Name, true), n.Comments, items(r, n.Body))
 	case *model.FailoverPeer:
 		r.block(ind, "failover peer "+n.Name.Canonical(), n.Comments, items(r, n.Body))
 	case *model.If:
@@ -534,11 +537,16 @@ func (r *renderer) checkLabelComments(body []model.SwitchItem) {
 
 // hasBefore reports whether item it holds a before comment.
 func hasBefore(it model.Item) bool {
-	f := reflect.ValueOf(it).Elem().FieldByName("Comments")
+	v := reflect.ValueOf(it)
+	if v.Kind() != reflect.Pointer || v.IsNil() {
+		return false
+	}
+	f := v.Elem().FieldByName("Comments")
 	if !f.IsValid() {
 		return false
 	}
-	for _, c := range f.Interface().([]model.Comment) {
+	cs, _ := f.Interface().([]model.Comment)
+	for _, c := range cs {
 		if c.Kind == model.Before {
 			return true
 		}
@@ -581,6 +589,38 @@ var (
 	plainWord = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
 	base64    = regexp.MustCompile(`^[A-Za-z0-9+/=]+$`)
 )
+
+var bareText = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*$`)
+
+// hostName writes the name of a host or zone declaration, which dhcpd
+// reads only as a bare host name (parse_host_name, common/parse.c:196; the
+// catalogue's hostName grammar). A name that cannot be written bare is a
+// render error: quoting it would not read back.
+func (r *renderer) hostName(region, s string, fqdn bool) string {
+	if catalogue.ValidHost(s, fqdn) {
+		return s
+	}
+	r.fail(fmt.Errorf("render: a %s name must be a bare host name (letters, digits, inner hyphens, dots)", region))
+	return ""
+}
+
+// keyName writes a key or shared-network name (format 'k',
+// common/parse.c:5062): bare when it is a host name, else quoted.
+func keyName(s string) string {
+	if catalogue.ValidHost(s, false) {
+		return s
+	}
+	return model.Text(s).Canonical()
+}
+
+// textName writes a group name (format 't', common/parse.c:5042): bare
+// only when it is an identifier (never a number), else quoted.
+func textName(s string) string {
+	if bareText.MatchString(s) {
+		return s
+	}
+	return model.Text(s).Canonical()
+}
 
 // name writes a declaration name: bare when it is a plain word, else
 // quoted.

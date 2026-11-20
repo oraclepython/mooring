@@ -148,14 +148,16 @@ func (i Identifier) Canonical() string { return string(i) }
 func (i Identifier) Equal(v Value) bool { return canonEqual(i, v) }
 
 // Enum is one keyword of a fixed set (ddns-update-style, log-facility, an
-// 'N' option field). dhcpd matches keywords case-insensitively, so the
-// canonical form is lower case.
+// 'N' option field). dhcpd's find_enumeration_value matches with strcmp
+// (common/parse.c:71), so case matters: the catalogue accepts only the
+// exact spelling, and Enum keeps it. (The flag value "ignore", which dhcpd
+// reads case-insensitively, is imported in lower case.)
 type Enum string
 
-// Canonical returns the keyword in lower case.
-func (e Enum) Canonical() string { return strings.ToLower(string(e)) }
+// Canonical returns the keyword as stored.
+func (e Enum) Canonical() string { return string(e) }
 
-// Equal reports whether v is the same keyword, ignoring case.
+// Equal reports whether v is the same keyword, byte for byte.
 func (e Enum) Equal(v Value) bool { return canonEqual(e, v) }
 
 // Addr is an IP address (IPv4 for every DHCPv4 statement).
@@ -230,16 +232,18 @@ func (m MAC) Equal(v Value) bool { return canonEqual(m, v) }
 // DomainList is a list of domain names (option format 'D').
 type DomainList []string
 
-// Canonical returns the quoted names joined by ", ".
+// Canonical returns the quoted names, as stored, joined by ", ". dhcpd
+// stores the spelling it reads (the encoded labels keep their case), so
+// Mooring keeps it too.
 func (d DomainList) Canonical() string {
 	q := make([]string, len(d))
 	for i, s := range d {
-		q[i] = Text(strings.ToLower(s)).Canonical()
+		q[i] = Text(s).Canonical()
 	}
 	return strings.Join(q, ", ")
 }
 
-// Equal reports whether v is the same names in the same order, ignoring case.
+// Equal reports whether v is the same names in the same order, byte for byte.
 func (d DomainList) Equal(v Value) bool { return canonEqual(d, v) }
 
 // Date is a pool permit date ("allow after"): never, "epoch N", or

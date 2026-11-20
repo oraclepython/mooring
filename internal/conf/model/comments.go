@@ -18,7 +18,10 @@ const (
 	// comment between an Allman-style header and its "{" is inline too
 	// (leg-1 §9).
 	Inline
-	// Trailing: after the closing "}" of a region on the same line.
+	// Trailing: imported from after the closing "}" of a region on the same
+	// line; rendered inside the block, on its own line before the "}" (so
+	// it stays with its region; what follows a "}" on the line belongs to
+	// the next statement in dhcpd's reading).
 	Trailing
 	// Free: a top-level comment group closed by a blank line. The model
 	// keeps free comments as FreeComment items in Global's body, at their

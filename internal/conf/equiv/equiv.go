@@ -91,8 +91,18 @@ func (c Change) String() string {
 
 // Diff returns the semantic differences from a to b, in a deterministic
 // order: depth first along a's items, each body's additions after its
-// other changes, then the host chain moves. Nil models compare as empty.
-func Diff(a, b *model.Model) []Change {
+// other changes, then the host chain moves. Nil models compare as empty. It
+// returns an error, and no changes, when either model's global region is
+// malformed (model.ValidateItem: a nil item, value or operand, an absent
+// required field, an expression nested too deep).
+func Diff(a, b *model.Model) ([]Change, error) {
+	for _, m := range []*model.Model{a, b} {
+		if g := globalOf(m); g != nil {
+			if err := model.ValidateItem(g); err != nil {
+				return nil, fmt.Errorf("equiv: %w", err)
+			}
+		}
+	}
 	d := &differ{moved: map[string]bool{}}
 	va, vb := versionOf(a), versionOf(b)
 	if va != vb {
@@ -100,7 +110,7 @@ func Diff(a, b *model.Model) []Change {
 	}
 	d.node("Global", reflect.ValueOf(globalOf(a)), reflect.ValueOf(globalOf(b)))
 	d.hostChains(a, b)
-	return d.out
+	return d.out, nil
 }
 
 func versionOf(m *model.Model) int {

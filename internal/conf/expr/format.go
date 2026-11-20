@@ -28,6 +28,9 @@ const maxCandidates = 1 << 12
 // colon-hex and numbers are decimal. Format returns an error when no text
 // reads back as n in ctx, for instance a number literal in a data context.
 func Format(n Node, ctx Type) (string, error) {
+	if err := Validate(n); err != nil {
+		return "", err
+	}
 	f := &formatter{memo: map[memoKey]memoVal{}}
 	s, ok := f.typed(n, ctx)
 	if !ok {
