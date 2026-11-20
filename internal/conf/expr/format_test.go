@@ -1,6 +1,7 @@
 package expr
 
 import (
+	"math/rand"
 	"testing"
 
 	"github.com/oraclepython/mooring/internal/conf/lexer"
@@ -186,6 +187,19 @@ func FuzzFormat(f *testing.F) {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, in string) {
+		// Hand-built trees from the input's hash as seed.
+		var seed int64
+		for _, c := range []byte(in) {
+			seed = seed*131 + int64(c)
+		}
+		r := rand.New(rand.NewSource(seed))
+		hb, hctx := randTree(r, 3), allCtx[r.Intn(len(allCtx))]
+		if out, err := Format(hb, hctx); err == nil {
+			m, rest, err := Parse(sigOrNil(out), hctx)
+			if err != nil || !atEnd(rest) || !Equal(hb, m) {
+				t.Fatalf("hand-built %q (%s): err %v", out, hctx, err)
+			}
+		}
 		all, err := lexer.Lex(in)
 		if err != nil {
 			return
@@ -214,4 +228,113 @@ func FuzzFormat(f *testing.F) {
 			_ = out
 		}
 	})
+}
+
+// TestFormatIllTyped: hand-built trees that cannot read back are errors,
+// never panics or text that parses differently.
+func TestFormatIllTyped(t *testing.T) {
+	str := &Literal{Kind: LitString, Bytes: []byte("a")}
+	num := &Literal{Kind: LitNumber, Num: 1}
+	opt := &OptionRef{Name: "host-name"}
+	cases := []struct {
+		name string
+		n    Node
+		ctx  Type
+	}{
+		{"defined of option", &Call{Name: "defined", T: Boolean, Args: []Node{opt}}, Boolean},
+		{"defined of nothing", &Call{Name: "defined", T: Boolean}, Boolean},
+		{"string as boolean", str, Boolean},
+		{"option as numeric", opt, Numeric},
+		{"hex as boolean", &Literal{Kind: LitHex, Bytes: []byte{0xab}}, Boolean},
+		{"not string", &Not{X: str}, Boolean},
+		{"minus", &Binary{Op: "-", L: num, R: num}, Numeric},
+		{"minus negative", &Binary{Op: "-", L: num, R: &Literal{Kind: LitNumber, Num: -5}}, Numeric},
+		{"unknown op", &Binary{Op: "<<", L: num, R: num}, Numeric},
+		{"known as data", &Call{Name: "known", T: Data}, Data},
+		{"known args", &Call{Name: "known", T: Boolean, Args: []Node{num}}, Boolean},
+		{"keyword variable", &VarRef{Name: "known"}, Any},
+		{"mixed operands", &Binary{Op: "+", L: num, R: str}, Numeric},
+		{"substring arity", &Call{Name: "substring", T: Data, Args: []Node{str}}, Data},
+		{"nil", nil, Any},
+	}
+	for _, c := range cases {
+		if s, err := Format(c.n, c.ctx); err == nil {
+			t.Errorf("%s: got %q, want an error", c.name, s)
+		}
+	}
+}
+
+// randTree builds a small random typed-ish tree from the node set, with
+// invalid operators and shapes included.
+func randTree(r *rand.Rand, depth int) Node {
+	if depth == 0 || r.Intn(4) == 0 {
+		switch r.Intn(7) {
+		case 0:
+			return &Literal{Kind: LitNumber, Num: int64(r.Intn(20) - 3)}
+		case 1:
+			return &Literal{Kind: LitHex, Bytes: []byte{byte(r.Intn(256)), byte(r.Intn(256))}[:1+r.Intn(2)]}
+		case 2:
+			return &Literal{Kind: LitString, Bytes: []byte{byte(r.Intn(256)), 'a', '"'}[:r.Intn(4)]}
+		case 3:
+			return &OptionRef{Space: []string{"", "dhcp6"}[r.Intn(2)], Name: []string{"host-name", "x", "1a"}[r.Intn(3)]}
+		case 4:
+			return &VarRef{Name: []string{"foo", "ab", "x", "known", "v1"}[r.Intn(5)]}
+		case 5:
+			return &Call{Name: []string{"known", "static", "hardware"}[r.Intn(3)], T: []Type{Boolean, Data}[r.Intn(2)]}
+		}
+		return &Call{Name: "gethostname", T: Data}
+	}
+	ops := []string{"=", "!=", "~=", "~~", "and", "or", "+", "-", "*", "/", "%", "&", "|", "^", "<<"}
+	switch r.Intn(6) {
+	case 0:
+		return &Not{X: randTree(r, depth-1)}
+	case 1:
+		return &Paren{X: randTree(r, depth-1)}
+	case 2:
+		names := []string{"concat", "substring", "lcase", "pick-first-value", "extract-int", "encode-int", "fn", "defined", "exists", "check"}
+		c := &Call{Name: names[r.Intn(len(names))], T: []Type{Data, Numeric, Boolean, Any}[r.Intn(4)]}
+		for range r.Intn(4) {
+			c.Args = append(c.Args, randTree(r, depth-1))
+		}
+		return c
+	}
+	return &Binary{Op: ops[r.Intn(len(ops))], L: randTree(r, depth-1), R: randTree(r, depth-1)}
+}
+
+// TestFormatRandom: Format on random hand-built trees never panics, and any
+// text it returns reads back Equal in the same context.
+func TestFormatRandom(t *testing.T) {
+	r := rand.New(rand.NewSource(1))
+	ok := 0
+	for range 20000 {
+		n := randTree(r, 3)
+		ctx := allCtx[r.Intn(len(allCtx))]
+		out, err := Format(n, ctx)
+		if err != nil {
+			continue
+		}
+		ok++
+		m, rest, err := Parse(sig(t, out), ctx)
+		if err != nil || !atEnd(rest) || !Equal(n, m) {
+			t.Fatalf("%q (%s): err %v\n got %s\nwant %s", out, ctx, err, sexp(m), sexp(n))
+		}
+	}
+	if ok < 200 {
+		t.Fatalf("only %d random trees printed", ok)
+	}
+}
+
+// sigOrNil lexes s and drops trivia; unlexable text gives no tokens.
+func sigOrNil(s string) []lexer.Token {
+	all, err := lexer.Lex(s)
+	if err != nil {
+		return nil
+	}
+	var out []lexer.Token
+	for _, tk := range all {
+		if !tk.Kind.IsTrivia() {
+			out = append(out, tk)
+		}
+	}
+	return out
 }

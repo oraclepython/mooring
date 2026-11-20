@@ -29,7 +29,7 @@ const maxCandidates = 1 << 12
 // reads back as n in ctx, for instance a number literal in a data context.
 func Format(n Node, ctx Type) (string, error) {
 	f := &formatter{memo: map[memoKey]memoVal{}}
-	s, ok := f.expr(n, ctx)
+	s, ok := f.typed(n, ctx)
 	if !ok {
 		return "", fmt.Errorf("expr: no text reads back as this tree in a %s context", ctx)
 	}
@@ -51,12 +51,43 @@ type formatter struct {
 	memo map[memoKey]memoVal
 }
 
+// typed is expr for a position the parser reads with typed(want): the tree
+// must have the wanted type (Any and DataOrNumeric accept every type).
+func (f *formatter) typed(n Node, want Type) (string, bool) {
+	if n == nil || want != Any && want != DataOrNumeric && n.Type() != want && n.Type() != Any {
+		return "", false
+	}
+	return f.expr(n, want)
+}
+
+// binaryOps are the binary operators the parser can produce.
+var binaryOps = map[string]bool{
+	"=": true, "!=": true, "~=": true, "~~": true, "and": true, "or": true,
+	"+": true, "*": true, "/": true, "%": true, "&": true, "|": true, "^": true,
+}
+
+// opsOK reports whether every binary operator of the tree n, through Binary
+// nodes, is one the parser produces and has operand types it accepts.
+func opsOK(n Node) bool {
+	b, ok := unparen(n).(*Binary)
+	if !ok {
+		return true
+	}
+	return binaryOps[b.Op] && opTypeError(b.Op, b.L.Type(), b.R.Type()) == "" && opsOK(b.L) && opsOK(b.R)
+}
+
 // expr prints n as a complete expression parsed in context c.
 func (f *formatter) expr(n Node, c Type) (string, bool) {
+	if n == nil {
+		return "", false
+	}
 	n = unparen(n)
 	b, ok := n.(*Binary)
 	if !ok {
 		return f.leaf(n, c)
+	}
+	if !opsOK(b) {
+		return "", false
 	}
 	key := memoKey{b, c}
 	if v, ok := f.memo[key]; ok {
@@ -190,6 +221,9 @@ func (f *formatter) leaf(n Node, c Type) (string, bool) {
 			return strings.Join(parts, ":"), !(digits && numeric)
 		}
 	case *Not:
+		if n.X == nil || n.X.Type() != Boolean {
+			return "", false
+		}
 		x := unparen(n.X)
 		if _, ok := x.(*Binary); ok {
 			s, ok := f.expr(x, Boolean)
@@ -198,15 +232,37 @@ func (f *formatter) leaf(n Node, c Type) (string, bool) {
 		s, ok := f.leaf(x, Boolean)
 		return "not " + s, ok
 	case *OptionRef:
-		return "option " + optName(n), true
+		return "option " + optName(n), validOption(n)
 	case *VarRef:
 		// A name of only hex digits (and a lone letter) reads as hex data.
 		k, w := scanWord(n.Name)
-		return n.Name, n.Name != "" && k == aName && w == len(n.Name) && !isReserved(n.Name)
+		return n.Name, n.Name != "" && k == aName && w == len(n.Name) && !isReserved(n.Name) && !isKeyword(strings.ToLower(n.Name))
 	case *Call:
 		return f.call(n)
 	}
 	return "", false
+}
+
+// validOption reports whether the option reference lexes back: a name of
+// letters, digits, underscores and hyphens, with an optional space of the
+// same form; the whole reference starts with a letter.
+func validOption(o *OptionRef) bool {
+	chars := func(w string) bool {
+		if w == "" {
+			return false
+		}
+		for i := 0; i < len(w); i++ {
+			if !isNameChar(w[i]) {
+				return false
+			}
+		}
+		return true
+	}
+	first := o.Name
+	if o.Space != "" {
+		first = o.Space
+	}
+	return chars(o.Name) && (o.Space == "" || chars(o.Space)) && isAlpha(first[0])
 }
 
 // optName is [space.]name.
@@ -217,62 +273,136 @@ func optName(o *OptionRef) string {
 	return o.Name
 }
 
-// argCtx is the context the parser reads argument i of keyword form name in.
-func argCtx(name string, i int) Type {
-	if fa, ok := fixedArgs[name]; ok && i < len(fa.spec) {
-		if fa.spec[i] == 'n' {
-			return Numeric
-		}
-		return Data
+// builtinType is the result type of the keyword form name that Call
+// holds, when it is one.
+func builtinType(name string) (Type, bool) {
+	if t, ok := noArg[name]; ok {
+		return t, true
+	}
+	if fa, ok := fixedArgs[name]; ok {
+		return fa.typ, true
 	}
 	switch name {
-	case "concat", "pick-first-value":
-		return Data
+	case "check", "exists", "defined":
+		return Boolean, true
+	case "config-option", "concat", "pick-first-value", "encode-int", "gethostname", "gethostbyname":
+		return Data, true
 	case "extract-int":
-		if i == 0 {
-			return Data
-		}
-		return Numeric
-	case "encode-int":
-		return Numeric
+		return Numeric, true
 	}
-	return Any
+	return 0, false
 }
 
-// call prints a keyword form or function call.
+// call prints a keyword form or function call, checking its shape (T,
+// argument count and types) against what the parser produces.
 func (f *formatter) call(c *Call) (string, bool) {
+	t, builtin := builtinType(c.Name)
+	if builtin && c.T != t {
+		return "", false
+	}
+	for _, a := range c.Args {
+		if a == nil {
+			return "", false
+		}
+	}
 	switch c.Name {
 	case "exists", "config-option":
 		// These take the option name directly, with no `option` keyword.
 		if len(c.Args) != 1 {
 			return "", false
 		}
-		if o, ok := unparen(c.Args[0]).(*OptionRef); ok {
-			return c.Name + " " + optName(o), true
+		o, ok := unparen(c.Args[0]).(*OptionRef)
+		if !ok {
+			return "", false
 		}
-		return "", false
+		return c.Name + " " + optName(o), validOption(o)
 	case "defined": // the parser takes any non-reserved name here
 		if len(c.Args) != 1 {
 			return "", false
 		}
 		v, ok := unparen(c.Args[0]).(*VarRef)
-		return "defined(" + v.Name + ")", ok && v.Name != "" && !isReserved(v.Name)
-	case "check":
+		if !ok {
+			return "", false
+		}
+		return "defined(" + v.Name + ")", v.Name != "" && !isReserved(v.Name)
+	case "check", "gethostbyname":
 		if len(c.Args) != 1 {
 			return "", false
 		}
-		s, ok := f.leaf(c.Args[0], Any)
-		return c.Name + " " + s, ok
+		l, ok := unparen(c.Args[0]).(*Literal)
+		if !ok || l.Kind != LitString || c.Name == "check" && string(l.Bytes) != "default" {
+			return "", false
+		}
+		s, _ := f.leaf(l, Any)
+		if c.Name == "check" {
+			return c.Name + " " + s, true
+		}
+		return c.Name + "(" + s + ")", true
 	case "gethostname":
-		return c.Name + "()", true
+		return c.Name + "()", len(c.Args) == 0
 	}
-	if _, ok := noArg[c.Name]; ok && len(c.Args) == 0 {
-		return c.Name, true
+	if builtin {
+		return f.builtin(c)
+	}
+	// A call of a user function.
+	k, w := scanWord(c.Name)
+	if len(c.Args) == 0 || c.T != Any || k != aName || w != len(c.Name) || isReserved(c.Name) || isKeyword(strings.ToLower(c.Name)) {
+		return "", false
+	}
+	return f.args(c, func(int) Type { return Any }, true)
+}
+
+// builtin prints the keyword forms with typed argument lists.
+func (f *formatter) builtin(c *Call) (string, bool) {
+	if _, ok := noArg[c.Name]; ok {
+		return c.Name, len(c.Args) == 0
+	}
+	switch c.Name {
+	case "concat":
+		return f.args(c, func(int) Type { return Data }, len(c.Args) >= 2)
+	case "pick-first-value":
+		return f.args(c, func(int) Type { return Data }, len(c.Args) >= 1)
+	case "extract-int", "encode-int":
+		if len(c.Args) != 2 {
+			return "", false
+		}
+		w, ok := unparen(c.Args[1]).(*Literal)
+		if !ok || w.Kind != LitNumber || w.Num != 8 && w.Num != 16 && w.Num != 32 {
+			return "", false
+		}
+		first := Data
+		if c.Name == "encode-int" {
+			first = Numeric
+		}
+		s, ok1 := f.typed(c.Args[0], first)
+		return c.Name + "(" + s + ", " + strconv.FormatInt(w.Num, 10) + ")", ok1
+	}
+	fa := fixedArgs[c.Name]
+	return f.args(c, func(i int) Type {
+		if fa.spec[i] == 'n' {
+			return Numeric
+		}
+		return Data
+	}, len(c.Args) == len(fa.spec))
+}
+
+// args prints the argument list of c; ctx gives each argument's context
+// and, unless it is Any, the type the parser demands. ok is whether the
+// argument count is acceptable.
+func (f *formatter) args(c *Call, ctx func(int) Type, ok bool) (string, bool) {
+	if !ok {
+		return "", false
 	}
 	parts := make([]string, len(c.Args))
 	for i, a := range c.Args {
-		s, ok := f.expr(a, argCtx(c.Name, i))
-		if !ok {
+		var s string
+		var good bool
+		if t := ctx(i); t == Any {
+			s, good = f.expr(a, Any)
+		} else {
+			s, good = f.typed(a, t)
+		}
+		if !good {
 			return "", false
 		}
 		parts[i] = s

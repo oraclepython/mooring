@@ -392,31 +392,39 @@ func (p *parser) expr(ctx Type, lhs Node, binop string) (Node, error) {
 
 // checkTypes is the operand check at P:4663-4733.
 func (p *parser) checkTypes(op string, lhs, rhs Node) error {
-	rt, lt := rhs.Type(), lhs.Type()
-	at := rhs.Pos()
+	if msg := opTypeError(op, lhs.Type(), rhs.Type()); msg != "" {
+		return p.errAt(rhs.Pos(), msg)
+	}
+	return nil
+}
+
+// opTypeError is the operand check at P:4663-4733 for operator op with
+// operand types lt and rt; it returns the error message, or "" when the
+// operands are fine.
+func opTypeError(op string, lt, rt Type) string {
 	if rt != Any && lt != Any && rt != lt {
-		return p.errAt(at, "illegal expression relating different types")
+		return "illegal expression relating different types"
 	}
 	switch op {
 	case "=", "!=":
 		if rt == Boolean {
-			return p.errAt(at, "expecting data/numeric expression")
+			return "expecting data/numeric expression"
 		}
 	case "~~": // iregex_match has no case in the C switch
 	case "~=":
 		if rt != Data {
-			return p.errAt(at, "expecting data expression")
+			return "expecting data expression"
 		}
 	case "and", "or":
 		if rt != Boolean && rt != Any {
-			return p.errAt(at, "expecting boolean expressions")
+			return "expecting boolean expressions"
 		}
 	default:
 		if rt != Numeric && rt != Any {
-			return p.errAt(at, "expecting numeric expressions")
+			return "expecting numeric expressions"
 		}
 	}
-	return nil
+	return ""
 }
 
 // A keyword that takes no arguments, with its result type (P:3657-3668,
@@ -513,19 +521,25 @@ func (p *parser) nonBinary(ctx Type) (Node, error) {
 // expression forms are variable names here.
 func (p *parser) keywordKind(a atom) (string, bool) {
 	l := strings.ToLower(a.text)
+	return l, isKeyword(l)
+}
+
+// isKeyword reports whether the lower-case name is a keyword form this
+// parser handles.
+func isKeyword(l string) bool {
 	if _, ok := noArg[l]; ok {
-		return l, true
+		return true
 	}
 	if _, ok := fixedArgs[l]; ok {
-		return l, true
+		return true
 	}
 	switch l {
 	case "check", "not", "exists", "concat", "pick-first-value", "pick", "option",
 		"config-option", "extract-int", "encode-int", "defined",
 		"gethostname", "gethostbyname", "and", "or", "encapsulate":
-		return l, true
+		return true
 	}
-	return "", false
+	return false
 }
 
 // isReserved reports whether intern() makes the word a keyword token (see
