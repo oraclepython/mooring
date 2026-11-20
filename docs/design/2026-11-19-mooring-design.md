@@ -659,7 +659,7 @@ single change (change, diff, confirm, deploy). Change files (TOML, dhcpres
 Parser first (Dan). The work is split into **legs** (Dan). Each leg has its
 own topic branch, its own plan and a stated acceptance test, and **ends with
 Dan's review and approval; the next leg does not start without it** (Dan).
-The split is Claude's call; Dan may reorder or merge legs at any review.
+The split is Claude's call; Dan may reorder or merge legs at any review. Leg 5 was split into 5a and 5b (Dan, 2026-11-20).
 
 | Leg | Branch (suggested) | Builds | Accepted when |
 | --- | --- | --- | --- |
@@ -668,7 +668,8 @@ The split is Claude's call; Dan may reorder or merge legs at any review.
 | 2 | `leg/2-catalogue-statements` | catalogue of declarations and parameters (dhcpd.conf(5)), placement per scope, argument grammar; `dhcpd -t` 4.4.3-P1 test container; corpus | every statement × scope fixture agrees with dhcpd where dhcpd rejects; "accepted but no effect" entries cite their source |
 | 3 | `leg/3-catalogue-options` | option catalogue (dhcp-options(5)), wire types, custom option definitions (R11) | as leg 2, for options |
 | 4 | `leg/4-expressions` | typed expression language, conditional and event blocks (§5.5a) | every function/operator has a fixture; type errors refused; corpus agrees with dhcpd |
-| 5 | `leg/5-model-semantics` | typed region model for all regions, semantic analysis (§5.3), core checks (§5.7), renderer, semantic diff | ns10 file: import → render → equal (semantic diff empty, second render byte-identical); render self-check (§5.5) on every render; inheritance tests citing source |
+| 5a | `leg/5a-model-render` | typed region model for all regions, import, expression printer, renderer, semantic diff, render self-check (§5.4, §5.5) | ns10 file: import → render → equal (semantic diff empty, second render byte-identical); render self-check (§5.5) on every render |
+| 5b | `leg/5b-semantics` | semantic analysis (§5.3): inheritance, references, containment, core checks (§5.7) | inheritance tests citing source; core checks on the ns10 fixture |
 | 6 | `leg/6-store-api-core` | SQLite store, drafts, batches, L1–L3, effects, diff, import, export; endpoints for global, option definitions, keys, zones, subnets, pools, reservations, comments | API tests for every endpoint; import of the ns10 fixture through the API |
 | 7 | `leg/7-api-advanced-regions` | endpoints for shared networks, groups, classes/subclasses, failover peers, conditionals and events | API tests per region, including nesting and placement refusals |
 | 8 | `leg/8-helper-deploy` | `mooring-helper` container, L4, deployments, restore, drift, reconcile, images and compose files | end to end against a local test container (never ns10) |
