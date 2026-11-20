@@ -120,6 +120,10 @@ func (p *parser) item(leading cst.Trivia, depth int) (cst.Item, error) {
 		case lexer.EOF:
 			return nil, fail(first.Pos, "unterminated statement")
 		case lexer.RBrace:
+			if end, ok := labelEnd(p.toks[start:p.i]); ok {
+				p.i = start + end
+				return &cst.Statement{Leading: leading, Tokens: p.toks[start:p.i:p.i], Tail: p.tail()}, nil
+			}
 			return nil, fail(t.Pos, "unexpected } inside a statement")
 		case lexer.Semi:
 			p.i++
@@ -136,6 +140,32 @@ func (p *parser) item(leading cst.Trivia, depth int) (cst.Item, error) {
 		}
 		p.i++
 	}
+}
+
+// labelEnd reports whether toks, the statement so far when a "}" is met,
+// is a switch label with no statement after it ("case VALUE:" or
+// "default:"), and returns the length up to its last significant token.
+// dhcpd parses a label as a statement of its own (parse_case_statement,
+// common/parse.c:3254-3289, reads no ";"), so a label may end a switch body;
+// the label then becomes a Statement without ";" and the trivia before "}"
+// stays with the body.
+func labelEnd(toks []lexer.Token) (int, bool) {
+	var first, last lexer.Token
+	end := 0
+	for i, t := range toks {
+		if t.Kind.IsTrivia() {
+			continue
+		}
+		if end == 0 {
+			first = t
+		}
+		last, end = t, i+1
+	}
+	if end == 0 || first.Kind != lexer.Word || last.Kind != lexer.Word || !strings.HasSuffix(last.Text, ":") {
+		return 0, false
+	}
+	f := strings.ToLower(first.Text)
+	return end, f == "case" || f == "default" || f == "default:"
 }
 
 // recordDef reports whether toks, the statement so far, is the head of an
