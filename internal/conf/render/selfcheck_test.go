@@ -31,7 +31,7 @@ func TestSelfCheckPasses(t *testing.T) {
 func TestSelfCheckCatchesRendererBug(t *testing.T) {
 	m, _ := importFixture(t, "ns10-anon.conf")
 	defer render.SetRenderHook(func(b []byte) []byte {
-		return bytes.Replace(b, []byte("default-lease-time"), []byte("max-lease-time"), 1)
+		return bytes.Replace(b, []byte("max-lease-time"), []byte("min-lease-time"), 1)
 	})()
 	out, err := render.SelfCheck(m)
 	if err == nil {
@@ -40,8 +40,12 @@ func TestSelfCheckCatchesRendererBug(t *testing.T) {
 	if out != nil {
 		t.Error("bytes returned with an error")
 	}
-	if !strings.Contains(err.Error(), "self-check") {
-		t.Errorf("error does not say self-check: %v", err)
+	msg := err.Error()
+	if !strings.Contains(msg, "self-check") || !strings.Contains(msg, "first at") {
+		t.Errorf("error does not name self-check and the first path: %v", err)
+	}
+	if strings.Contains(msg, "min-lease-time") {
+		t.Errorf("error quotes the corrupted value: %v", err)
 	}
 }
 
@@ -66,10 +70,14 @@ func TestByteIdenticalSecondRender(t *testing.T) {
 // error (first path and kind); never content: the raw file holds the TSIG
 // secret.
 func TestLiveModelRoundTrip(t *testing.T) {
-	paths, _ := filepath.Glob("../../../template/live/*.conf")
+	paths, err := filepath.Glob("../../../template/live/*.conf")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(paths) == 0 {
 		t.Skip("no live file in template/live")
 	}
+	n := 0
 	for _, path := range paths {
 		name := filepath.Base(path)
 		// The sanitizer's placeholder makes the TSIG secret invalid base64, so
@@ -100,7 +108,12 @@ func TestLiveModelRoundTrip(t *testing.T) {
 		if err != nil || !bytes.Equal(first, second) {
 			t.Errorf("%s: second render is not byte-identical (%d vs %d bytes)", name, len(first), len(second))
 		}
+		n++
 	}
+	if n == 0 {
+		t.Skip("only sanitized live copies present")
+	}
+	t.Logf("%d live file(s) round-tripped", n)
 }
 
 // TestSelfCheckedRendersAcceptedByDhcpd: with MOORING_DHCPD=1 the
