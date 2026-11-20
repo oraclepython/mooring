@@ -158,7 +158,7 @@ func TestParseForms(t *testing.T) {
 		{`ns-noerror`, Numeric, `(ns-noerror)`, Numeric},
 		{`host-decl-name`, Data, `(host-decl-name)`, Data},
 		{`null`, Data, `(null)`, Data},
-		{`check "x"`, Boolean, `(check "x")`, Boolean},
+		{`check "default"`, Boolean, `(check "default")`, Boolean},
 		{`01:02`, Data, `0x0102`, Data},
 		{`ab`, Data, `0xab`, Data},
 		{`01:02:ff:A0`, Any, `0x0102ffa0`, Data},
@@ -170,6 +170,12 @@ func TestParseForms(t *testing.T) {
 		{`foo`, Any, `$foo`, Any},
 		{`foo`, Boolean, `$foo`, Any},
 		{`defined(foo)`, Boolean, `(defined $foo)`, Boolean},
+		{`ddns-hostname`, Any, `$ddns-hostname`, Any},
+		{`pick(option routers, "x")`, Data, `(pick-first-value option:routers "x")`, Data},
+		{`1`, DataOrNumeric, `1`, Numeric},
+		{`1 + 2`, DataOrNumeric, `(+ 1 2)`, Numeric},
+		{`option routers`, DataOrNumeric, `option:routers`, Data},
+		{`"a"`, DataOrNumeric, `"a"`, Data},
 		{`foo(1, "a")`, Any, `(foo 0x01 "a")`, Any},
 		{`foo(bar(1))`, Any, `(foo (bar 0x01))`, Any},
 		{`(known)`, Boolean, `(paren (known))`, Boolean},
@@ -228,6 +234,19 @@ func TestRemaining(t *testing.T) {
 	}
 }
 
+func TestOptionNameKeywords(t *testing.T) {
+	// option names go through is_identifier, which accepts keywords.
+	for _, src := range []string{`option host`, `exists class`, `config-option option`} {
+		if _, _, err := Parse(sig(t, src), Any); err != nil {
+			t.Errorf("%q: %v", src, err)
+		}
+	}
+	n, _, _ := Parse(sig(t, "  exists foo"), Boolean)
+	if o := n.(*Call).Args[0]; o.Pos().Offset != 2 {
+		t.Errorf("option ref position %v, want the keyword's", o.Pos())
+	}
+}
+
 func TestPositions(t *testing.T) {
 	n, _, err := Parse(sig(t, "  foo = bar"), Any)
 	if err != nil {
@@ -282,6 +301,17 @@ func TestParseErrors(t *testing.T) {
 		{`defined foo`, Boolean, 8, "left paren expected"},
 		{`gethostname(1)`, Data, 12, "right paren expected"},
 		{`gethostbyname(1)`, Data, 14, "string expected"},
+		{`check "x"`, Boolean, 6, "unknown collection"},
+		{`check "Default"`, Boolean, 6, "unknown collection"},
+		{`host`, Any, 0, "expression expected"},
+		{`class`, Any, 0, "expression expected"},
+		{`HOST + 1`, Numeric, 0, "expression expected"},
+		{`add`, Data, 0, "expression expected"},
+		{`host(1)`, Any, 0, "expression expected"},
+		{`defined(host)`, Boolean, 8, "variable name expected"},
+		{`defined(known)`, Boolean, 8, "variable name expected"},
+		{`1 + pick(foo)`, Numeric, 4, "illegal expression relating different types"},
+		{`foo + pick(bar)`, Numeric, 6, "expecting numeric expressions"},
 		{`check 1`, Boolean, 6, "string expected"},
 		{`1ff:01`, Data, 0, "invalid hex byte"},
 		{`01:zz`, Data, 3, "hexadecimal byte expected"},

@@ -78,7 +78,9 @@ type parser struct {
 // tokens (trivia dropped), and returns the tokens after it. want is the
 // context type as dhcpd's parse_boolean_expression (P:3437),
 // parse_data_expression (P:3504) and parse_numeric_expression (P:3531) pass
-// it; Any is parse_expression with context_any. A numeric literal is a number
+// it; Any is parse_expression with context_any, and DataOrNumeric is
+// context_data_or_numeric as `switch` uses it (P:3210), with no check of the
+// result type. A numeric literal is a number
 // only in the Numeric context and hex data elsewhere (P:4201).
 func Parse(toks []lexer.Token, want Type) (Node, []lexer.Token, error) {
 	p := &parser{s: stream{rest: toks}, end: pos.Pos{Offset: 0, Line: 1, Col: 1}}
@@ -232,7 +234,7 @@ func (p *parser) typed(want Type) (Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	if want != Any && n.Type() != want && n.Type() != Any {
+	if want != Any && want != DataOrNumeric && n.Type() != want && n.Type() != Any {
 		return nil, p.errAt(n.Pos(), "expecting a "+want.String()+" expression")
 	}
 	return n, nil
@@ -465,7 +467,7 @@ func (p *parser) nonBinary(ctx Type) (Node, error) {
 		}
 		return &Paren{P: a.pos, X: x}, nil
 	case aNum: // P:4201
-		if ctx == Numeric {
+		if ctx == Numeric || ctx == DataOrNumeric {
 			v, err := strconv.ParseInt(a.text, 10, 64)
 			if err != nil {
 				return nil, p.errAt(a.pos, "number out of range")
@@ -475,7 +477,7 @@ func (p *parser) nonBinary(ctx Type) (Node, error) {
 		}
 		return p.hexData()
 	case aNumName: // P:4214
-		if _, ok := p.keywordKind(a); !ok {
+		if _, ok := p.keywordKind(a); !ok && !isReserved(a.text) {
 			return p.hexData()
 		}
 	case aName:
@@ -497,12 +499,19 @@ func (p *parser) keywordKind(a atom) (string, bool) {
 		return l, true
 	}
 	switch l {
-	case "check", "not", "exists", "concat", "pick-first-value", "option",
+	case "check", "not", "exists", "concat", "pick-first-value", "pick", "option",
 		"config-option", "extract-int", "encode-int", "defined",
 		"gethostname", "gethostbyname", "and", "or", "encapsulate":
 		return l, true
 	}
 	return "", false
+}
+
+// isReserved reports whether intern() makes the word a keyword token (see
+// reserved); such a word is not NAME or NUMBER_OR_NAME.
+func isReserved(w string) bool {
+	_, ok := reserved[strings.ToLower(w)]
+	return ok
 }
 
 func (p *parser) noExpr(a atom) error {
@@ -521,6 +530,9 @@ func (p *parser) name(a atom) (Node, error) {
 		}
 		p.skip(a)
 		return p.keyword(l, a)
+	}
+	if isReserved(a.text) { // P:4396: keyword tokens are not names
+		return nil, p.noExpr(a)
 	}
 	p.skip(a)
 	if b := p.peek(); b.kind == aLParen { // P:4396
@@ -569,6 +581,9 @@ func (p *parser) keyword(l string, a atom) (Node, error) {
 		if !ok {
 			return nil, p.errAt(s.pos, "invalid string escape")
 		}
+		if string(b) != "default" { // P:3580: the only collection (P:33)
+			return nil, p.errAt(s.pos, "unknown collection")
+		}
 		return &Call{P: a.pos, Name: l, T: Boolean, Args: []Node{&Literal{P: s.pos, Kind: LitString, Bytes: b}}}, nil
 	case "not": // P:3596: the operand is a non-binary boolean
 		x, err := p.nonBinary(Boolean)
@@ -580,23 +595,23 @@ func (p *parser) keyword(l string, a atom) (Node, error) {
 		}
 		return &Not{P: a.pos, X: x}, nil
 	case "exists": // P:3640
-		o, err := p.parseOptionName()
+		o, err := p.parseOptionName(a.pos)
 		if err != nil {
 			return nil, err
 		}
 		return &Call{P: a.pos, Name: l, T: Boolean, Args: []Node{o}}, nil
 	case "option": // P:3954
-		return p.parseOptionName()
+		return p.parseOptionName(a.pos)
 	case "config-option": // P:3955
-		o, err := p.parseOptionName()
+		o, err := p.parseOptionName(a.pos)
 		if err != nil {
 			return nil, err
 		}
 		return &Call{P: a.pos, Name: l, T: Data, Args: []Node{o}}, nil
 	case "concat": // P:3804: two or more data expressions
 		return p.list(a, l, 2)
-	case "pick-first-value": // P:3916: one or more
-		return p.list(a, l, 1)
+	case "pick-first-value", "pick": // P:3916 and conflex.c:564: one or more
+		return p.list(a, "pick-first-value", 1)
 	case "extract-int", "encode-int": // P:4064, P:4134
 		return p.intWidth(a, l)
 	case "defined": // P:4304
@@ -604,7 +619,7 @@ func (p *parser) keyword(l string, a atom) (Node, error) {
 			return nil, err
 		}
 		v := p.peek()
-		if v.kind != aName && v.kind != aNumName {
+		if v.kind != aName && v.kind != aNumName || isReserved(v.text) {
 			return nil, p.errAt(v.pos, "variable name expected")
 		}
 		p.skip(v)
@@ -752,7 +767,7 @@ func (p *parser) hexData() (Node, error) {
 
 // parseOptionName reads `[space.]name` from the head Word (the whole name,
 // dots included, is one Mooring Word) and leaves any rest of the Word.
-func (p *parser) parseOptionName() (Node, error) {
+func (p *parser) parseOptionName(kw pos.Pos) (Node, error) {
 	p.load()
 	t := p.s.cur
 	if !p.s.has || t.Kind != lexer.Word || !isAlpha(t.Text[0]) {
@@ -770,7 +785,7 @@ func (p *parser) parseOptionName() (Node, error) {
 		return nil, p.errAt(t.Pos, "option name expected")
 	}
 	p.skip(atom{kind: aName, n: n})
-	return &OptionRef{P: t.Pos, Space: space, Name: name}, nil
+	return &OptionRef{P: kw, Space: space, Name: name}, nil
 }
 
 // decodeString decodes a quoted String token the way dhcpd's read_string

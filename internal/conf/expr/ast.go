@@ -18,6 +18,9 @@ const (
 	Data
 	Numeric
 	Any
+	// DataOrNumeric is only a Parse context (dhcpd's context_data_or_numeric,
+	// used by `switch`); no node has this type.
+	DataOrNumeric
 )
 
 // String returns the lower-case type name.
@@ -31,6 +34,8 @@ func (t Type) String() string {
 		return "numeric"
 	case Any:
 		return "any"
+	case DataOrNumeric:
+		return "data-or-numeric"
 	}
 	return "invalid"
 }
@@ -120,7 +125,8 @@ func (n *Paren) Pos() pos.Pos { return n.P }
 // Pos returns the position of the literal.
 func (n *Literal) Pos() pos.Pos { return n.P }
 
-// Pos returns the position of the `option` keyword.
+// Pos returns the position of the keyword (`option`, `exists`,
+// `config-option`) that introduced the name.
 func (n *OptionRef) Pos() pos.Pos { return n.P }
 
 // Pos returns the position of the name.
