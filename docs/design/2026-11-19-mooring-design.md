@@ -89,6 +89,17 @@ profile on top of a generic core (§5.7).
 - Multi-user accounts and roles. One bearer token for now (Dan).
 - Moving to Kea (considered and rejected by Dan, §3).
 
+### Principle: close dhcpd's silent failures (Dan, 2026-11-20)
+
+Where dhcpd fails silently (accepts a configuration but quietly does not do
+what it says, or drops something at run time without an error), Mooring covers
+that gap through its workflows. It either **prevents** the failure: refusing the
+change, or warning where Dan has ruled the case is legitimate. Or it **detects
+and reports** it: for example, DDNS update failures read from dhcpd's log
+after a deployment (leg 8). Examples so far: no-effect statements and options
+(legs 2–4), C6 missing DDNS zones (leg 5b), harmful-but-sent options
+(warnings, leg 5b).
+
 ### Anti-goals (failure even if it works)
 
 - A statement ends up in a region where dhcpd would reject it or silently
