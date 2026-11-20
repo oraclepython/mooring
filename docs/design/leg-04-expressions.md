@@ -153,3 +153,9 @@ rejects; every "no meaning" refusal cites its source.
   expression it needs) with `expr.Parse`.
 - Corpus: a reject fixture only proves Mooring refuses, not that the intended
   check fired.
+
+## 5. Confirmed by Dan (2026-11-20)
+
+- `log (fatal, …)` is refused everywhere, not only in the global scope:
+  anywhere else it stops the running server on the first matching packet,
+  which is the same reasoning as the `execute` decision.
