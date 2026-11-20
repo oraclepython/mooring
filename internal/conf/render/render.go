@@ -40,6 +40,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -237,7 +238,7 @@ func (r *renderer) lines(ind int, cs []model.Comment) {
 // interior comments split it after its first word.
 func (r *renderer) stmt(ind int, text string, cs []model.Comment) {
 	kw, _, _ := strings.Cut(text, " ")
-	r.stmtK(ind, strings.TrimSuffix(kw, ";"), text, cs)
+	r.stmtK(ind, strings.TrimRight(kw, ";:"), text, cs)
 }
 
 // stmtK is stmt for a statement whose keyword kw (a prefix of text) may be
@@ -485,6 +486,7 @@ func (r *renderer) item(ind int, it model.Item) {
 		if n.Expr != nil && n.Expr.Type() == expr.Data {
 			r.swType = expr.Data
 		}
+		r.checkLabelComments(n.Body)
 		r.block(ind, header, n.Comments, items(r, n.Body))
 		r.swType = saved
 	case *model.On:
@@ -494,6 +496,54 @@ func (r *renderer) item(ind int, it model.Item) {
 	default:
 		r.fail(fmt.Errorf("render: unsupported item %T", it))
 	}
+}
+
+// checkLabelComments fails when a comment in a switch body would not come
+// back where it is. A label and the statement it heads are one statement in
+// the source, so only a before comment on the first label of a run keeps
+// its anchor: any other comment on a Case or SwitchDefault, a before
+// comment on a label after another label, and a before comment on the
+// statement right after a label all re-import elsewhere.
+func (r *renderer) checkLabelComments(body []model.SwitchItem) {
+	afterLabel := false
+	for _, it := range body {
+		var cs []model.Comment
+		label := true
+		switch n := it.(type) {
+		case *model.Case:
+			cs = n.Comments
+		case *model.SwitchDefault:
+			cs = n.Comments
+		default:
+			label = false
+		}
+		if label {
+			for _, c := range cs {
+				if c.Kind != model.Before || afterLabel {
+					r.fail(fmt.Errorf("render: %T cannot hold a %s comment there", it, c.Kind))
+					return
+				}
+			}
+		} else if afterLabel && hasBefore(it) {
+			r.fail(fmt.Errorf("render: %T after a label cannot hold a before comment", it))
+			return
+		}
+		afterLabel = label
+	}
+}
+
+// hasBefore reports whether item it holds a before comment.
+func hasBefore(it model.Item) bool {
+	f := reflect.ValueOf(it).Elem().FieldByName("Comments")
+	if !f.IsValid() {
+		return false
+	}
+	for _, c := range f.Interface().([]model.Comment) {
+		if c.Kind == model.Before {
+			return true
+		}
+	}
+	return false
 }
 
 func withoutSections(cs []model.Comment) []model.Comment {
