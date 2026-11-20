@@ -33,8 +33,11 @@ var dedicatedItems = []struct {
 	keys  []ItemKind
 }{
 	{(*Option)(nil), stmt("option", "supersede", "default", "prepend", "append", "send")},
-	{(*OptionDefinition)(nil), stmt("option")},
-	{(*OptionSpace)(nil), stmt("option")},
+	// OptionDefinition and OptionSpace share "option" with Option; they
+	// add no keyword, and TestOptionDefinitionsGlobalOnly pins their
+	// placement instead.
+	{(*OptionDefinition)(nil), nil},
+	{(*OptionSpace)(nil), nil},
 	{(*Range)(nil), stmt("range")},
 	{(*Hardware)(nil), stmt("hardware")},
 	{(*FixedAddress)(nil), stmt("fixed-address")},

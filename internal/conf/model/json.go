@@ -58,7 +58,7 @@ func init() {
 	register[*If]("if")
 	register[*Switch]("switch")
 	register[*Case]("case")
-	register[*SwitchDefault]("default")
+	register[*SwitchDefault]("switch-default")
 	register[*On]("on")
 	register[*Define]("define")
 	register[*Verbatim]("verbatim")
@@ -96,13 +96,57 @@ func init() {
 	register[*expr.VarRef]("var-ref")
 }
 
+// Item JSON. MarshalItem, MarshalItemMasked and UnmarshalItem are the one
+// wire format for a single item, region or Value (leg 6's API bodies): the
+// same kinded object it has inside a Model. Model's MarshalJSON and
+// UnmarshalJSON use the same codec; the region and item types have no
+// MarshalJSON of their own, so plain json.Marshal of a *Host is not the
+// wire format.
+
+// MarshalItem encodes v, a registered item, region or Value (a *Host, a
+// *Param, a Text, ...), as its kinded object. Secrets are kept: this is the
+// storage form.
+func MarshalItem(v any) ([]byte, error) { return marshalItem(v, false) }
+
+// MarshalItemMasked is MarshalItem with every Secret written as Redacted:
+// the form for anything shown.
+func MarshalItemMasked(v any) ([]byte, error) { return marshalItem(v, true) }
+
+func marshalItem(v any, mask bool) ([]byte, error) {
+	rv := reflect.ValueOf(v)
+	if !rv.IsValid() {
+		return nil, fmt.Errorf("model: nil item")
+	}
+	x, err := encoder{mask}.kinded(rv)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(x)
+}
+
+// UnmarshalItem decodes a kinded object into into, which points at either
+// an item interface (*HostItem, *GlobalItem, *Value, ...: any kind allowed
+// there) or a registered type (**Host, *Text: exactly that kind).
+func UnmarshalItem(raw []byte, into any) error {
+	rv := reflect.ValueOf(into)
+	if rv.Kind() != reflect.Pointer || rv.IsNil() {
+		return fmt.Errorf("model: UnmarshalItem needs a non-nil pointer")
+	}
+	return decodeKinded(raw, rv.Elem(), "item")
+}
+
 // MarshalJSON encodes the model. It refuses a Version other than
-// ModelVersion.
-func (m *Model) MarshalJSON() ([]byte, error) {
+// ModelVersion and a nil Global.
+func (m *Model) MarshalJSON() ([]byte, error) { return m.marshal(false) }
+
+func (m *Model) marshal(mask bool) ([]byte, error) {
 	if m.Version != ModelVersion {
 		return nil, fmt.Errorf("model: version %d is not %d", m.Version, ModelVersion)
 	}
-	g, err := encode(reflect.ValueOf(m.Global))
+	if m.Global == nil {
+		return nil, fmt.Errorf("model: no global region")
+	}
+	g, err := encoder{mask}.encode(reflect.ValueOf(m.Global))
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +154,7 @@ func (m *Model) MarshalJSON() ([]byte, error) {
 }
 
 // UnmarshalJSON decodes the model. It refuses a missing or unknown
-// model_version.
+// model_version and a missing or null global.
 func (m *Model) UnmarshalJSON(b []byte) error {
 	var top map[string]json.RawMessage
 	if json.Unmarshal(b, &top) != nil {
@@ -120,38 +164,30 @@ func (m *Model) UnmarshalJSON(b []byte) error {
 	if raw, ok := top["model_version"]; !ok || json.Unmarshal(raw, &v) != nil || v != ModelVersion {
 		return fmt.Errorf("model: model_version missing or not %d", ModelVersion)
 	}
-	for k := range top {
-		if k != "model_version" && k != "global" {
-			return fmt.Errorf("model: unknown top-level field")
-		}
+	raw, ok := top["global"]
+	if !ok || len(top) != 2 {
+		return fmt.Errorf("model: expected exactly model_version and global")
 	}
 	var g *Global
-	if raw, ok := top["global"]; ok {
-		if err := decode(raw, reflect.ValueOf(&g).Elem(), "global"); err != nil {
-			return err
-		}
+	if err := decode(raw, reflect.ValueOf(&g).Elem(), "global"); err != nil {
+		return err
 	}
 	*m = Model{Version: v, Global: g}
 	return nil
 }
 
 // Masked returns a deep copy of m in which every Secret is Redacted: the
-// form for anything shown (API responses, logs, diffs).
-func (m *Model) Masked() *Model {
-	g, err := encode(reflect.ValueOf(m.Global))
+// form for anything shown (API responses, logs, diffs). m is not changed.
+func (m *Model) Masked() (*Model, error) {
+	b, err := m.marshal(true)
 	if err != nil {
-		panic("model: Masked: " + err.Error())
+		return nil, err
 	}
-	b, err := json.Marshal(g)
-	if err != nil {
-		panic("model: Masked: " + err.Error())
+	out := new(Model)
+	if err := out.UnmarshalJSON(b); err != nil {
+		return nil, err
 	}
-	out := &Model{Version: m.Version}
-	if err := decode(b, reflect.ValueOf(&out.Global).Elem(), "global"); err != nil {
-		panic("model: Masked: " + err.Error())
-	}
-	redact(reflect.ValueOf(out))
-	return out
+	return out, nil
 }
 
 var (
@@ -163,39 +199,6 @@ var (
 	jsonUnmar  = reflect.TypeFor[json.Unmarshaler]()
 	textUnmar  = reflect.TypeFor[encoding.TextUnmarshaler]()
 )
-
-// redact replaces every Secret reachable from v with Redacted.
-func redact(v reflect.Value) {
-	switch v.Kind() {
-	case reflect.Interface:
-		if v.IsNil() {
-			return
-		}
-		if v.Elem().Type() == secretType {
-			v.Set(reflect.ValueOf(Secret(Redacted)))
-			return
-		}
-		redact(v.Elem())
-	case reflect.Pointer:
-		if !v.IsNil() {
-			redact(v.Elem())
-		}
-	case reflect.Slice:
-		for i := range v.Len() {
-			redact(v.Index(i))
-		}
-	case reflect.Struct:
-		for i := range v.NumField() {
-			if v.Type().Field(i).IsExported() {
-				redact(v.Field(i))
-			}
-		}
-	case reflect.String:
-		if v.Type() == secretType && v.CanSet() {
-			v.SetString(Redacted)
-		}
-	}
-}
 
 // jsonName is the JSON name of struct field f of a type; kinded types
 // rename a field that would clash with the discriminator.
@@ -233,29 +236,36 @@ func leaf(t reflect.Type) bool {
 	return true
 }
 
-func encode(v reflect.Value) (any, error) {
+// encoder builds the JSON tree; with mask set, every Secret is written as
+// Redacted.
+type encoder struct{ mask bool }
+
+func (e encoder) encode(v reflect.Value) (any, error) {
 	t := v.Type()
 	switch {
 	case t.Kind() == reflect.Interface:
 		if v.IsNil() {
 			return nil, nil
 		}
-		return encodeKinded(v.Elem())
+		return e.kinded(v.Elem())
 	case leaf(t):
+		if e.mask && t == secretType {
+			return Redacted, nil
+		}
 		// encoding/json ignores String methods, so a Secret is stored as is.
 		return v.Interface(), nil
 	case t.Kind() == reflect.Pointer:
 		if v.IsNil() {
 			return nil, nil
 		}
-		return encode(v.Elem())
+		return e.encode(v.Elem())
 	case t.Kind() == reflect.Slice:
 		if v.IsNil() {
 			return nil, nil
 		}
 		out := make([]any, v.Len())
 		for i := range out {
-			x, err := encode(v.Index(i))
+			x, err := e.encode(v.Index(i))
 			if err != nil {
 				return nil, err
 			}
@@ -263,12 +273,12 @@ func encode(v reflect.Value) (any, error) {
 		}
 		return out, nil
 	case t.Kind() == reflect.Struct:
-		return encodeFields(v, false)
+		return e.fields(v, false)
 	}
 	return nil, fmt.Errorf("model: cannot encode %s", t)
 }
 
-func encodeKinded(v reflect.Value) (any, error) {
+func (e encoder) kinded(v reflect.Value) (any, error) {
 	kind, ok := typeKinds[v.Type()]
 	if !ok {
 		return nil, fmt.Errorf("model: unregistered type %s", v.Type())
@@ -280,21 +290,21 @@ func encodeKinded(v reflect.Value) (any, error) {
 		v = v.Elem()
 	}
 	if v.Kind() == reflect.Struct && !leaf(v.Type()) {
-		obj, err := encodeFields(v, true)
+		obj, err := e.fields(v, true)
 		if err != nil {
 			return nil, err
 		}
 		obj["kind"] = kind
 		return obj, nil
 	}
-	x, err := encode(v)
+	x, err := e.encode(v)
 	if err != nil {
 		return nil, err
 	}
 	return map[string]any{"kind": kind, "value": x}, nil
 }
 
-func encodeFields(v reflect.Value, kinded bool) (map[string]any, error) {
+func (e encoder) fields(v reflect.Value, kinded bool) (map[string]any, error) {
 	obj := map[string]any{}
 	for i := range v.NumField() {
 		f := v.Type().Field(i)
@@ -302,7 +312,7 @@ func encodeFields(v reflect.Value, kinded bool) (map[string]any, error) {
 		if !stored(f) || fv.IsZero() {
 			continue
 		}
-		x, err := encode(fv)
+		x, err := e.encode(fv)
 		if err != nil {
 			return nil, err
 		}
@@ -318,8 +328,8 @@ func isNull(raw json.RawMessage) bool { return bytes.Equal(bytes.TrimSpace(raw),
 func decode(raw json.RawMessage, v reflect.Value, path string) error {
 	t := v.Type()
 	if isNull(raw) {
-		v.SetZero()
-		return nil
+		// The encoder never writes null (nil fields are omitted).
+		return decodeErr(path, "null not allowed")
 	}
 	switch {
 	case t.Kind() == reflect.Interface:
@@ -372,7 +382,7 @@ func decodeKinded(raw json.RawMessage, v reflect.Value, path string) error {
 	if !ok {
 		return decodeErr(path, "unknown kind")
 	}
-	if !t.Implements(v.Type()) {
+	if want := v.Type(); want.Kind() == reflect.Interface && !t.Implements(want) || want.Kind() != reflect.Interface && t != want {
 		return decodeErr(path, "kind not allowed here")
 	}
 	delete(obj, "kind")

@@ -28,15 +28,18 @@
 //   - Comments are anchored (comments.go): each region and item has a
 //     Comments field; free comments are FreeComment items in Global's body.
 //
-// The model carries no source positions, and nothing in it that reaches an
-// error or finding carries source text or secrets: decode errors name only
-// the JSON path, and Secret values print as Redacted.
+// The model carries no source positions: import stores expressions through
+// PositionFree, and the JSON does not hold them. Nothing in it that
+// reaches an error or finding carries source text or secrets: decode
+// errors name only the JSON path, and Secret values print as Redacted.
 package model
 
 import (
 	"net/netip"
+	"slices"
 
 	"github.com/oraclepython/mooring/internal/conf/expr"
+	"github.com/oraclepython/mooring/internal/conf/pos"
 )
 
 // ModelVersion is the version of the model JSON (architecture §6.3).
@@ -186,4 +189,38 @@ type Define struct {
 	Params   []string
 	Comments []Comment
 	Body     []ExecItem
+}
+
+// PositionFree returns a copy of expression n with every position zeroed:
+// the form the model stores, so that equal expressions are DeepEqual
+// whatever their place in the source. n is not changed.
+func PositionFree(n expr.Node) expr.Node {
+	switch n := n.(type) {
+	case *expr.Call:
+		c := *n
+		c.P = pos.Pos{}
+		if n.Args != nil {
+			c.Args = make([]expr.Node, len(n.Args))
+			for i, a := range n.Args {
+				c.Args[i] = PositionFree(a)
+			}
+		}
+		return &c
+	case *expr.Binary:
+		return &expr.Binary{Op: n.Op, L: PositionFree(n.L), R: PositionFree(n.R)}
+	case *expr.Not:
+		return &expr.Not{X: PositionFree(n.X)}
+	case *expr.Paren:
+		return &expr.Paren{X: PositionFree(n.X)}
+	case *expr.Literal:
+		c := *n
+		c.P = pos.Pos{}
+		c.Bytes = slices.Clone(n.Bytes)
+		return &c
+	case *expr.OptionRef:
+		return &expr.OptionRef{Space: n.Space, Name: n.Name}
+	case *expr.VarRef:
+		return &expr.VarRef{Name: n.Name}
+	}
+	return n
 }

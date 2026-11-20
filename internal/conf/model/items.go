@@ -446,25 +446,12 @@ func (*Zone) subclassItem()        {}
 func (*Zone) execItem()            {}
 func (*Zone) switchItem()          {}
 
-// Option definitions: declaration regions only (not executable bodies).
-func (*OptionDefinition) item()              {}
-func (*OptionDefinition) globalItem()        {}
-func (*OptionDefinition) sharedNetworkItem() {}
-func (*OptionDefinition) subnetItem()        {}
-func (*OptionDefinition) poolItem()          {}
-func (*OptionDefinition) groupItem()         {}
-func (*OptionDefinition) hostItem()          {}
-func (*OptionDefinition) classItem()         {}
-func (*OptionDefinition) subclassItem()      {}
-func (*OptionSpace) item()                   {}
-func (*OptionSpace) globalItem()             {}
-func (*OptionSpace) sharedNetworkItem()      {}
-func (*OptionSpace) subnetItem()             {}
-func (*OptionSpace) poolItem()               {}
-func (*OptionSpace) groupItem()              {}
-func (*OptionSpace) hostItem()               {}
-func (*OptionSpace) classItem()              {}
-func (*OptionSpace) subclassItem()           {}
+// Option definitions and option space declarations: top level only
+// (server/confpars.c:733-759; catalogue msgDefScope).
+func (*OptionDefinition) item()       {}
+func (*OptionDefinition) globalItem() {}
+func (*OptionSpace) item()            {}
+func (*OptionSpace) globalItem()      {}
 
 // Region-specific items.
 func (*FreeComment) item()               {}

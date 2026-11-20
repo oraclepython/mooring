@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/oraclepython/mooring/internal/conf/expr"
+	"github.com/oraclepython/mooring/internal/conf/pos"
 )
 
 func mustAddr(s string) Addr { return Addr{IP: netip.MustParseAddr(s)} }
@@ -159,7 +160,10 @@ func TestJSONRoundTrip(t *testing.T) {
 
 func TestMaskedHidesSecret(t *testing.T) {
 	m := fullModel()
-	masked := m.Masked()
+	masked, err := m.Masked()
+	if err != nil {
+		t.Fatal(err)
+	}
 	b, err := json.Marshal(masked)
 	if err != nil {
 		t.Fatal(err)
@@ -173,7 +177,12 @@ func TestMaskedHidesSecret(t *testing.T) {
 	if !reflect.DeepEqual(m, fullModel()) {
 		t.Fatal("Masked changed the original model")
 	}
-	key := masked.Global.Body[17].(*Key)
+	var key *Key
+	for _, it := range masked.Global.Body {
+		if k, ok := it.(*Key); ok {
+			key = k
+		}
+	}
 	if got := key.Body[1].(*Param).Args[0]; got != Secret(Redacted) {
 		t.Fatalf("masked secret = %v", got)
 	}
@@ -235,5 +244,108 @@ func TestKindsAreUnique(t *testing.T) {
 	slices.Sort(names)
 	if len(slices.Compact(names)) != len(typeKinds) {
 		t.Fatal("kind registry is not one-to-one")
+	}
+}
+
+func TestDecodeRefusesNull(t *testing.T) {
+	for _, in := range []string{
+		`{"model_version":1,"global":{"body":[{"kind":"host","name":"pc","body":[null]}]}}`,
+		`{"model_version":1,"global":{"body":[{"kind":"if","elsifs":[null]}]}}`,
+		`{"model_version":1,"global":{"body":[null]}}`,
+		`{"model_version":1,"global":{"body":null}}`,
+		`{"model_version":1,"global":null}`,
+		`{"model_version":1}`,
+	} {
+		var m Model
+		if err := json.Unmarshal([]byte(in), &m); err == nil {
+			t.Errorf("%s: accepted", in)
+		}
+	}
+	if _, err := json.Marshal(&Model{Version: ModelVersion}); err == nil {
+		t.Error("marshalling a model without Global must fail")
+	}
+}
+
+func hostAndKey() (*Host, *Key) {
+	for _, it := range fullModel().Global.Body {
+		if g, ok := it.(*Group); ok {
+			h := g.Body[0].(*Host)
+			for _, it := range fullModel().Global.Body {
+				if k, ok := it.(*Key); ok {
+					return h, k
+				}
+			}
+		}
+	}
+	panic("fixture changed")
+}
+
+func TestItemJSON(t *testing.T) {
+	h, k := hostAndKey()
+	b, err := MarshalItem(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"kind":"host"`) || !strings.Contains(string(b), `"kind":"hardware"`) {
+		t.Fatalf("item JSON lacks kinds: %s", b)
+	}
+	var got *Host
+	if err := UnmarshalItem(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(h, got) {
+		t.Fatalf("host round trip differs: %s", b)
+	}
+	var gi GlobalItem
+	if err := UnmarshalItem(b, &gi); err != nil || !reflect.DeepEqual(gi, GlobalItem(h)) {
+		t.Fatalf("decode into GlobalItem: %v", err)
+	}
+	var ki KeyItem
+	if err := UnmarshalItem(b, &ki); err == nil {
+		t.Error("a host decoded as a KeyItem")
+	}
+	var wrong *Subnet
+	if err := UnmarshalItem(b, &wrong); err == nil {
+		t.Error("a host decoded as a Subnet")
+	}
+	kb, err := MarshalItem(k)
+	if err != nil || !strings.Contains(string(kb), testSecret) {
+		t.Fatalf("stored key JSON must keep the secret (err %v)", err)
+	}
+	mb, err := MarshalItemMasked(k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(mb), testSecret) || !strings.Contains(string(mb), Redacted) {
+		t.Fatalf("masked key JSON: %s", mb)
+	}
+	sb, err := MarshalItemMasked(Secret(testSecret))
+	if err != nil || strings.Contains(string(sb), testSecret) {
+		t.Fatalf("masked bare secret: %s (err %v)", sb, err)
+	}
+}
+
+func TestTextJSONStrict(t *testing.T) {
+	var x Text
+	if err := json.Unmarshal([]byte(`{"bytes":"/w==","extra":1}`), &x); err == nil {
+		t.Error("extra key accepted")
+	}
+	if err := json.Unmarshal([]byte(`{"bytes":"/w=="}`), &x); err != nil || x != "\xff" {
+		t.Errorf("bytes form: %q %v", x, err)
+	}
+}
+
+func TestPositionFree(t *testing.T) {
+	p := pos.Pos{Offset: 3, Line: 1, Col: 4}
+	n := &expr.Binary{P: p, Op: "=", L: &expr.Call{P: p, Name: "f", Args: []expr.Node{&expr.VarRef{P: p, Name: "v"}}},
+		R: &expr.Not{P: p, X: &expr.Paren{P: p, X: &expr.OptionRef{P: p, Space: "dhcp", Name: "x"}}}}
+	got := PositionFree(n)
+	want := &expr.Binary{Op: "=", L: &expr.Call{Name: "f", Args: []expr.Node{&expr.VarRef{Name: "v"}}},
+		R: &expr.Not{X: &expr.Paren{X: &expr.OptionRef{Space: "dhcp", Name: "x"}}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatal("positions not stripped")
+	}
+	if n.P != p {
+		t.Fatal("PositionFree changed its input")
 	}
 }

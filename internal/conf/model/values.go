@@ -56,7 +56,8 @@ func (n Integer) Canonical() string { return strconv.FormatInt(int64(n), 10) }
 // Equal reports whether v is the same Integer.
 func (n Integer) Equal(v Value) bool { return canonEqual(n, v) }
 
-// LeaseTime is a number of seconds or "infinite".
+// LeaseTime is a number of seconds or "infinite". dhcpd reads infinite as
+// 0xffffffff, so the two are the same value.
 type LeaseTime struct {
 	Seconds  uint32
 	Infinite bool
@@ -64,7 +65,7 @@ type LeaseTime struct {
 
 // Canonical returns "infinite" or the decimal seconds.
 func (l LeaseTime) Canonical() string {
-	if l.Infinite {
+	if l.Infinite || l.Seconds == 0xffffffff {
 		return "infinite"
 	}
 	return strconv.FormatUint(uint64(l.Seconds), 10)
@@ -123,11 +124,12 @@ func (t *Text) UnmarshalJSON(b []byte) error {
 		*t = Text(s)
 		return nil
 	}
-	var o struct{ Bytes string }
-	if json.Unmarshal(b, &o) != nil {
+	var o map[string]json.RawMessage
+	var enc string
+	if json.Unmarshal(b, &o) != nil || len(o) != 1 || json.Unmarshal(o["bytes"], &enc) != nil {
 		return errInvalid
 	}
-	raw, err := base64.StdEncoding.DecodeString(o.Bytes)
+	raw, err := base64.StdEncoding.DecodeString(enc)
 	if err != nil {
 		return errInvalid
 	}
@@ -203,7 +205,8 @@ func (h HexData) Equal(v Value) bool { return canonEqual(h, v) }
 // MarshalText encodes the canonical form.
 func (h HexData) MarshalText() ([]byte, error) { return []byte(hexColon(h)), nil }
 
-// UnmarshalText decodes colon-separated hex with one or two digits per byte.
+// UnmarshalText decodes colon-separated hex with one or two digits per
+// byte. Empty data decodes as nil, the one form of no bytes.
 func (h *HexData) UnmarshalText(b []byte) error {
 	raw, err := parseHexColon(string(b))
 	*h = raw
@@ -271,7 +274,7 @@ const Redacted = "[REDACTED]"
 
 // Secret is a base64 TSIG secret. It is stored as is (the model JSON is the
 // storage format) but never shown: String, GoString and Canonical return
-// Redacted, and Model.Masked replaces it. Only the renderer calls Reveal.
+// Redacted, and Model.Masked and MarshalItemMasked replace it. Only the renderer calls Reveal.
 type Secret string
 
 // Canonical returns Redacted; comparison uses Equal, rendering uses Reveal.
@@ -301,7 +304,7 @@ func hexColon(b []byte) string {
 
 func parseHexColon(s string) ([]byte, error) {
 	if s == "" {
-		return []byte{}, nil
+		return nil, nil
 	}
 	parts := strings.Split(s, ":")
 	out := make([]byte, len(parts))

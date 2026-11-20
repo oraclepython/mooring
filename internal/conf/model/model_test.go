@@ -2,6 +2,7 @@ package model
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -150,5 +151,36 @@ func TestValuesCanonical(t *testing.T) {
 	}
 	if s := fmt.Sprintf("%v %s %q %#v", Secret("x9"), Secret("x9"), Secret("x9"), Secret("x9")); slices.Contains([]rune(s), '9') {
 		t.Errorf("formatted Secret leaks its value: %s", s)
+	}
+}
+
+func TestOptionDefinitionsGlobalOnly(t *testing.T) {
+	// Option definitions and space declarations share the catalogue
+	// keyword "option" with Option, so TestItemsMatchCatalogue cannot see
+	// them; dhcpd accepts them at the top level only (confpars.c:733-759).
+	for _, proto := range []Item{(*OptionDefinition)(nil), (*OptionSpace)(nil)} {
+		for sc, iface := range scopeIface {
+			if implements(proto, iface) != (sc == catalogue.Global) {
+				t.Errorf("%T: implements %s item = %v", proto, sc, implements(proto, iface))
+			}
+		}
+		for _, iface := range []reflect.Type{reflect.TypeFor[ExecItem](), reflect.TypeFor[SwitchItem]()} {
+			if implements(proto, iface) {
+				t.Errorf("%T implements %s", proto, iface)
+			}
+		}
+	}
+}
+
+func TestLeaseTimeInfinite(t *testing.T) {
+	if !(LeaseTime{Infinite: true}).Equal(LeaseTime{Seconds: 0xffffffff}) || (LeaseTime{Seconds: 0xffffffff}).Canonical() != "infinite" {
+		t.Error("infinite and 0xffffffff must be the same lease time")
+	}
+}
+
+func TestHexDataEmptyIsNil(t *testing.T) {
+	var h HexData
+	if err := h.UnmarshalText(nil); err != nil || h != nil {
+		t.Errorf("empty hex decodes to %#v (%v), want nil", h, err)
 	}
 }
