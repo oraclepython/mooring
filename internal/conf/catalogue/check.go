@@ -45,10 +45,10 @@ const (
 	// CheckType: an expression or argument has the wrong type, or a call
 	// has the wrong number of arguments.
 	CheckType CheckID = "L4-type"
-	// CheckNoMeaning: a function can never yield a value where it is used.
+	// CheckNoMeaning: a function can never yield a value where it is used,
+	// or a construct can never have its effect.
 	CheckNoMeaning CheckID = "L4-no-meaning"
-	// CheckSyntax: the statement or expression does not parse, or calls a
-	// function that is neither a dhcpd function nor defined in the file.
+	// CheckSyntax: the statement or expression does not parse.
 	CheckSyntax CheckID = "L4-syntax"
 	// CheckExprUnsupported: Mooring refuses the statement or function.
 	CheckExprUnsupported CheckID = "L4-unsupported"

@@ -15,9 +15,11 @@ import (
 //
 // dhcpd resolves a call of a user function at run time (expr_funcall keeps
 // only the name, P:4424; the binding is looked up when the call is
-// evaluated), so a call may come before its define in the file. Mooring
-// refuses a call of a name that is neither a dhcpd function nor defined
-// anywhere in the file (CheckSyntax), and checks the number of arguments.
+// evaluated), so a call may come before its define in the file. A call of a
+// name that is neither a dhcpd function nor defined anywhere in the file
+// never yields a value: the evaluator logs "no such function" and returns 0
+// (T:539-551; bindings come only from define, T:552-555), so it is
+// CheckNoMeaning. The number of arguments is checked too.
 
 // Fixed messages of the expression statements; none carries input text.
 const (
@@ -30,10 +32,12 @@ const (
 	msgLBrace       = "left brace expected"
 	msgElse         = "expecting if or a body after else"
 	msgFuncHeader   = "expecting a function name and a parenthesised list of parameter names"
-	msgReturn       = "allowed only in a define body"
+	msgReturn       = "return outside a define body neither returns nor stops; use eval"
+	msgBoolSwitch   = "a boolean switch never matches a case; only default runs"
+	msgLogFatal     = "log (fatal, …) stops dhcpd; not supported"
+	msgNoFunc       = "no such function; the call never yields a value"
 	msgWrongType    = "expression has the wrong type"
 	msgArity        = "wrong number of arguments"
-	msgUnknownFunc  = "not a known function"
 )
 
 var errEvents = errors.New("expected lease events (commit, release, expiry) joined by or")
@@ -105,7 +109,8 @@ func onEvents() Grammar {
 }
 
 // exprPrescan returns the arity of each function a define block declares
-// anywhere in items, and whether any word is "check": a check expression
+// anywhere in items, and whether any `check "NAME"` expression (the word
+// check followed by a string, P:3573) appears: a check expression
 // gives class matching a lease (server/class.c:87, 110), so then class
 // match expressions may use lease functions.
 func exprPrescan(items []cst.Item) (funcs map[string]int, check bool) {
@@ -126,8 +131,8 @@ func exprPrescan(items []cst.Item) (funcs map[string]int, check bool) {
 				}
 				scan(n.Body)
 			}
-			for _, t := range w {
-				if t.Kind == lexer.Word && kw(t, "check") {
+			for i, t := range w {
+				if t.Kind == lexer.Word && kw(t, "check") && i+1 < len(w) && w[i+1].Kind == lexer.String {
 					check = true
 				}
 			}
@@ -205,8 +210,13 @@ func (c *Checker) executable(e *Entry, rest []lexer.Token, p pos.Pos, scope Scop
 		// parse_expression with context_data and no type check (P:2466).
 		c.whole(rest, expr.Any, expr.Any, fr.flags, p, kwd, scope, msgSemi)
 	case "return":
+		// Outside a define, return evaluates into a NULL result (every
+		// top-level execute_statements caller passes result=NULL:
+		// server/dhcpd.c:1087, server/dhcp.c:1010, 1265, 2255) and the stop
+		// guard (common/execute.c:63, 281-291) never fires, so it neither
+		// returns nor stops.
 		if !fr.inDefine {
-			c.out = append(c.out, Finding{Check: CheckPlacement, Pos: p, Keyword: kwd, Scope: scope, Msg: msgReturn})
+			c.add(CheckNoEffect, p, kwd, scope, msgReturn)
 			return
 		}
 		c.whole(rest, expr.Any, expr.Any, fr.flags, p, kwd, scope, msgSemi)
@@ -228,7 +238,7 @@ func (c *Checker) executable(e *Entry, rest []lexer.Token, p pos.Pos, scope Scop
 			c.add(CheckSyntax, at(rest, 0, p), kwd, scope, msgLParen)
 			return
 		}
-		if tail, ok := c.expression(rest[1:], expr.DataOrNumeric, expr.DataOrNumeric, fr.flags, rest[0].Pos, kwd, scope); ok {
+		if tail, ok := c.switchExpr(rest[1:], fr.flags, rest[0].Pos, scope); ok {
 			c.closeParen(tail, p, kwd, scope, msgLBrace)
 		}
 	default:
@@ -238,6 +248,31 @@ func (c *Checker) executable(e *Entry, rest []lexer.Token, p pos.Pos, scope Scop
 			}
 		}
 	}
+}
+
+// switchExpr checks a switch expression. dhcpd accepts a boolean one
+// (P:3209-3218; cases are then parsed numeric, P:3231-3233), but
+// evaluate_numeric_expression yields nothing for boolean operators
+// (T:2250-2265), so no case matches and only default runs
+// (common/execute.c:1084-1116): that is CheckNoMeaning.
+func (c *Checker) switchExpr(ts []lexer.Token, flags expr.Context, p pos.Pos, scope Scope) ([]lexer.Token, bool) {
+	const kwd = "switch"
+	if len(ts) == 0 {
+		c.add(CheckSyntax, p, kwd, scope, msgExprExpected)
+		return nil, false
+	}
+	n, tail, err := expr.Parse(ts, expr.DataOrNumeric)
+	if err != nil {
+		c.parseError(err, ts, kwd, scope)
+		return nil, false
+	}
+	want := expr.DataOrNumeric
+	if n.Type() == expr.Boolean {
+		c.add(CheckNoMeaning, n.Pos(), kwd, scope, msgBoolSwitch)
+		want = expr.Boolean
+	}
+	c.problems(n, want, flags, kwd, scope)
+	return tail, true
 }
 
 // at is the position of ts[i], or p when ts is shorter.
@@ -269,6 +304,13 @@ func (c *Checker) log(rest []lexer.Token, p pos.Pos, scope Scope, fr frame) {
 	}
 	open, body := rest[0].Pos, rest[1:]
 	if len(body) > 1 && body[0].Kind == lexer.Word && logPriorities[strings.ToLower(body[0].Text)] && body[1].Kind == lexer.Comma {
+		// log (fatal, …) calls log_fatal, which exits dhcpd
+		// (common/execute.c:506-521): at global scope it runs at start-up
+		// and makes dhcpd -t fail (server/dhcpd.c:830, 855, 1087);
+		// elsewhere it stops the server on the first matching packet.
+		if kw(body[0], "fatal") {
+			c.add(CheckExprUnsupported, p, kwd, scope, msgLogFatal)
+		}
 		open, body = body[1].Pos, body[2:]
 	}
 	if tail, ok := c.expression(body, expr.Data, expr.Data, fr.flags, open, kwd, scope); ok {
@@ -305,22 +347,33 @@ func (c *Checker) expression(ts []lexer.Token, ctx, want expr.Type, flags expr.C
 	}
 	n, tail, err := expr.Parse(ts, ctx)
 	if err != nil {
-		var pe *pos.Error
-		if !errors.As(err, &pe) {
-			c.add(CheckSyntax, ts[0].Pos, kwd, scope, msgExprExpected)
-			return nil, false
-		}
-		check := CheckSyntax
-		if typeError(pe.Msg) {
-			check = CheckType
-		}
-		c.add(check, pe.Pos, kwd, scope, pe.Msg)
+		c.parseError(err, ts, kwd, scope)
 		return nil, false
 	}
+	c.problems(n, want, flags, kwd, scope)
+	return tail, true
+}
+
+// parseError reports a parse error of the expression in ts: L4-type for
+// dhcpd's type checks, L4-syntax otherwise.
+func (c *Checker) parseError(err error, ts []lexer.Token, kwd string, scope Scope) {
+	var pe *pos.Error
+	if !errors.As(err, &pe) {
+		c.add(CheckSyntax, ts[0].Pos, kwd, scope, msgExprExpected)
+		return
+	}
+	check := CheckSyntax
+	if typeError(pe.Msg) {
+		check = CheckType
+	}
+	c.add(check, pe.Pos, kwd, scope, pe.Msg)
+}
+
+// problems checks n where want is required and reports what expr.Check finds.
+func (c *Checker) problems(n expr.Node, want expr.Type, flags expr.Context, kwd string, scope Scope) {
 	for _, pr := range expr.Check(n, want, flags, optionResolver{c.reg}, c.funcs) {
 		c.problem(n, pr, kwd, scope)
 	}
-	return tail, true
 }
 
 // typeError reports whether a parser message is one of dhcpd's type checks
@@ -343,7 +396,7 @@ func (c *Checker) problem(root expr.Node, pr expr.Problem, kwd string, scope Sco
 	case expr.ArityMismatch:
 		c.add(CheckType, pr.Pos, kwd, scope, msgArity)
 	case expr.UnknownFunction:
-		c.add(CheckSyntax, pr.Pos, kwd, scope, msgUnknownFunc)
+		c.add(CheckNoMeaning, pr.Pos, kwd, scope, msgNoFunc)
 	case expr.UnknownOption:
 		c.add(CheckUnknownOption, pr.Pos, kwd, scope, msgUnknownOption)
 	case expr.NoMeaning:

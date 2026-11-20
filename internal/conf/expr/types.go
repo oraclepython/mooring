@@ -1,6 +1,10 @@
 package expr
 
-import "github.com/oraclepython/mooring/internal/conf/pos"
+import (
+	"strings"
+
+	"github.com/oraclepython/mooring/internal/conf/pos"
+)
 
 // OptionInfo is what the checker needs to know about an option: the type
 // of its format (Data, or Numeric for integer formats).
@@ -64,7 +68,8 @@ type Problem struct {
 // Check verifies n where a value of type want is required (Any accepts
 // every type, DataOrNumeric data or numeric), in context ctx. reg resolves
 // option names; nil skips option checks. funcs maps each function declared
-// with `define` to its number of parameters. Problems come in tree order.
+// with `define`, by lower-case name, to its number of parameters; calls match
+// it case-insensitively as dhcpd's strcasecmp binding lookup does (T:3762). Problems come in tree order.
 func Check(n Node, want Type, ctx Context, reg OptionResolver, funcs map[string]int) []Problem {
 	c := &checker{ctx: ctx, reg: reg, funcs: funcs}
 	c.node(n, want)
@@ -149,7 +154,7 @@ func (c *checker) call(n *Call) {
 		c.args(n.Args, f.Args, n.Name == "exists" || n.Name == "config-option")
 		return
 	}
-	if arity, user := c.funcs[n.Name]; user {
+	if arity, user := c.funcs[strings.ToLower(n.Name)]; user {
 		if arity != len(n.Args) {
 			c.add(n.P, ArityMismatch)
 		}
