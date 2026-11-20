@@ -12,6 +12,7 @@ import (
 	"github.com/oraclepython/mooring/internal/conf/catalogue"
 	"github.com/oraclepython/mooring/internal/conf/cst"
 	"github.com/oraclepython/mooring/internal/conf/dhcpdtest"
+	"github.com/oraclepython/mooring/internal/conf/expr"
 	"github.com/oraclepython/mooring/internal/conf/lexer"
 	"github.com/oraclepython/mooring/internal/conf/parser"
 )
@@ -158,6 +159,13 @@ func verdict(ok bool) string {
 //     NoEffect, or for a server option in its parameter's NoEffect (leg 3
 //     notes §3 item 2: same no-effect rules as the plain form). This covers
 //     dhcp-message-type and dhcp-lease-time, which are NoEffect everywhere;
+//   - expression families (leg 4: expr:, type:, body:, pair:, case:), on the
+//     fixture's keyword under test (its entry's, or Origin.Keyword):
+//     L4-no-meaning whose message cites its source ("source:" in it, or a
+//     fixed message with a Finding.Source); L4-unsupported for execute
+//     (Dan, leg-4 notes §2 item 1) and log (fatal, …) (controller ruling 4);
+//     L2-no-effect for return outside a define (common/execute.c:63,
+//     281-291);
 //   - RedefineBuiltinFixture: L3-definition. Registry policy settled with Dan:
 //     Mooring refuses to redefine a built-in option unless the definition is
 //     identical, although dhcpd accepts it (docs/design/leg-03-catalogue-options.md
@@ -192,7 +200,11 @@ func excused(fx catalogue.Fixture, o catalogue.Origin) bool {
 		kw = "option"
 		allowed[catalogue.CheckDefinition] = true
 	}
-	if len(allowed) == 0 {
+	leg4 := isExprFamily(fx.Name)
+	if o.Keyword != "" {
+		kw = o.Keyword
+	}
+	if len(allowed) == 0 && !leg4 {
 		return false
 	}
 	f, err := parser.Parse(fx.Text)
@@ -200,18 +212,81 @@ func excused(fx catalogue.Fixture, o catalogue.Origin) bool {
 		return false
 	}
 	fds := catalogue.Check(f)
+	// In an executable body a parameter is checked as its server option
+	// (common/parse.c:2714-2727), so its findings are the L3 forms of the
+	// entry's own excuses, under "supersede server.NAME".
+	var param string
+	paramAllowed := map[catalogue.CheckID]bool{}
+	if leg4 && o.Entry != nil && o.Entry.Kind == catalogue.Parameter {
+		param = "supersede server." + o.Entry.Keyword
+		paramAllowed[catalogue.CheckOptionUnsupported] = allowed[catalogue.CheckUnsupported]
+		paramAllowed[catalogue.CheckOptionNoEffect] = allowed[catalogue.CheckNoEffect]
+	}
 	for _, fd := range fds {
-		if fd.Keyword != kw || fd.Scope != o.Scope || !allowed[fd.Check] {
+		if fd.Scope != o.Scope {
+			return false
+		}
+		switch {
+		case param != "" && fd.Keyword == param:
+			if !paramAllowed[fd.Check] {
+				return false
+			}
+		case fd.Keyword != kw:
+			return false
+		case !allowed[fd.Check] && !(leg4 && leg4Excused(fd)):
 			return false
 		}
 	}
 	return len(fds) > 0
 }
 
+// exprFamilies are the name prefixes of the leg-4 fixture families.
+var exprFamilies = []string{"expr:", "type:", "body:", "pair:", "case:"}
+
+// isExprFamily reports whether name is a leg-4 fixture.
+func isExprFamily(name string) bool {
+	for _, p := range exprFamilies {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// leg4Excused reports whether fd is one of the leg-4 refusals of a
+// statement dhcpd accepts (see excused).
+func leg4Excused(fd catalogue.Finding) bool {
+	switch fd.Check {
+	case catalogue.CheckNoMeaning:
+		return fd.Source != "" || strings.Contains(fd.Msg, "source: ")
+	case catalogue.CheckExprUnsupported:
+		return catalogue.Leg4Unsupported[fd.Msg]
+	case catalogue.CheckNoEffect:
+		return fd.Keyword == "return" && fd.Msg == catalogue.MsgReturn
+	}
+	return false
+}
+
+// TestCorpusCoversExpressions checks that every expression catalogue entry
+// has an expr: fixture.
+func TestCorpusCoversExpressions(t *testing.T) {
+	have := map[string]bool{}
+	for _, fx := range catalogue.Corpus() {
+		if o, _ := catalogue.FixtureOrigin(fx.Name); strings.HasPrefix(fx.Name, "expr:") {
+			have[o.Func] = true
+		}
+	}
+	for _, n := range expr.Names() {
+		if !have[n] {
+			t.Errorf("%s: no expr: fixture", n)
+		}
+	}
+}
+
 // TestCorpusAgreement compares Mooring's verdicts with dhcpd's golden ones
 // without Docker: a dhcpd reject must be refused by Mooring, and Mooring may
-// refuse a dhcpd accept only as excused allows (Unsupported, NoEffect, or the
-// built-in redefinition policy).
+// refuse a dhcpd accept only as excused allows (Unsupported, NoEffect, the
+// built-in redefinition policy, or a cited L4-no-meaning).
 func TestCorpusAgreement(t *testing.T) {
 	golden := readGolden(t)
 	fxs := catalogue.Corpus()

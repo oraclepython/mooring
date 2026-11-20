@@ -63,7 +63,7 @@ func TestRegisterDuplicatePanics(t *testing.T) {
 }
 
 func TestBlockScope(t *testing.T) {
-	f, err := parser.Parse("subnet 192.0.2.0 netmask 255.255.255.0 { }\nfailover peer \"p\" { }\nif a = b { }\nfrobnicate { }\n")
+	f, err := parser.Parse("subnet 192.0.2.0 netmask 255.255.255.0 { }\nfailover peer \"p\" { }\nif a = b { }\nfrobnicate { }\ndefine f(x) { }\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestBlockScope(t *testing.T) {
 			bs = append(bs, b)
 		}
 	}
-	if len(bs) != 4 {
+	if len(bs) != 5 {
 		t.Fatalf("blocks = %d", len(bs))
 	}
 	if s, d, ok := catalogue.BlockScope(bs[0]); s != catalogue.Subnet || d || !ok {
@@ -87,6 +87,9 @@ func TestBlockScope(t *testing.T) {
 	}
 	if _, _, ok := catalogue.BlockScope(bs[3]); ok {
 		t.Error("frobnicate ok")
+	}
+	if _, x, ok := catalogue.BlockScope(bs[4]); !x || !ok {
+		t.Errorf("define: %v %v", x, ok)
 	}
 }
 

@@ -16,6 +16,11 @@ const (
 	// statement: its arguments are an option name and value checked by the
 	// Checker against the file's Registry, not by Args.
 	OptionStatement
+	// Executable is an executable statement or block header (set, eval, log,
+	// if, switch, define, ...): the Checker parses its expression or name
+	// arguments itself (exprstmt.go); Args, when set, is the grammar of a
+	// statement that carries no expression (break, add).
+	Executable
 )
 
 // Form says whether an entry describes a statement or a block. A keyword can

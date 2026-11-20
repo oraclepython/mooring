@@ -66,12 +66,6 @@ func TestRepeatPosition(t *testing.T) {
 	}
 }
 
-func TestDeferredContextsSkipped(t *testing.T) {
-	if fs := findings(t, "if exists user-class { frobnicate 1; host h { } }"); len(fs) != 0 {
-		t.Fatalf("got %v", fs)
-	}
-}
-
 func TestFindingsDoNotQuoteSource(t *testing.T) {
 	for _, src := range []string{"key k { secret S3CR3T!!; }", "frobnicate S3CR3T;"} {
 		for _, f := range findings(t, src) {

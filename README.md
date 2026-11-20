@@ -18,7 +18,7 @@ Quartermaster.
 | `mooring-helper` | ns10 host, systemd socket | the API's only way to test config and restart dhcpd |
 | `moor` | laptop/desktop | single static client binary for the API |
 
-All written in Go. Status: leg 1 (lexer, concrete syntax tree, printer, comment attachment) is built on branch leg/1-lexer-cst, awaiting review; leg 2 (statement catalogue, placement and argument checker, dhcpd corpus) is built on branch leg/2-catalogue-statements, awaiting review; later legs not started.
+All written in Go. Status: legs 1–4 (lexer and CST; statement catalogue and checker; option catalogue; expressions, conditional and event blocks) are built: legs 1–3 are merged into main, leg 4 is on branch leg/4-expressions, awaiting review; later legs not started.
 
 ## Development
 
@@ -33,6 +33,7 @@ Fuzzing:
 
     go test -fuzz=FuzzLex -fuzztime=30s ./internal/conf/lexer/
     go test -fuzz=FuzzParse -fuzztime=60s ./internal/conf/parser/
+    go test -fuzz=FuzzParse -fuzztime=30s ./internal/conf/expr/
 
 dhcpd tests (need Docker; skipped unless `MOORING_DHCPD=1`). They run the
 pinned dhcpd 4.4.3-P1 image against the generated corpus. On a machine whose

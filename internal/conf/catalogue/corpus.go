@@ -14,7 +14,8 @@ import (
 // keyword, so both forms have distinct names (subclass, failover peer, key).
 type Fixture struct{ Name, Text string }
 
-// corpusScopes are the scopes every non-Deferred, non-OptionStatement entry
+// corpusScopes are the scopes every non-Deferred, non-OptionStatement,
+// non-Executable entry
 // is placed in.
 // Substatements are also placed in substatementScopes.
 const (
@@ -99,9 +100,10 @@ var postludes = map[regKey]string{
 }
 
 // Corpus returns every corpus fixture: the statement family (one fixture per
-// entry, not Deferred or OptionStatement, and scope, in Entries order then
+// entry, not Deferred, OptionStatement or Executable, and scope, in Entries order then
 // scope order), then the option, value and definition families (see
-// optionCorpus, valueCorpus and defCorpus). A statement fixture is the scope
+// optionCorpus, valueCorpus and defCorpus) and the expression families of
+// leg 4 (expr:, type:, body:, pair:, case:; see exprCorpus). A statement fixture is the scope
 // skeleton with the entry's statement (or block) added; a skeleton line that
 // is the entry under test is left out, so the fixture checks placement, not
 // repetition.
@@ -122,6 +124,10 @@ type corpusItem struct {
 	entry *Entry
 	opt   *Option
 	scope Scope
+	// kw is the statement keyword under test of an expression-family
+	// fixture (leg 4) that has no entry, and fn the expression catalogue
+	// name an expr: fixture uses.
+	kw, fn string
 }
 
 // corpus builds the fixtures of Corpus with their origin.
@@ -129,7 +135,8 @@ func corpus() []corpusItem {
 	out := statementCorpus()
 	out = append(out, optionCorpus()...)
 	out = append(out, valueCorpus()...)
-	return append(out, defCorpus()...)
+	out = append(out, defCorpus()...)
+	return append(out, exprCorpus()...)
 }
 
 // statementCorpus builds the statement family, named "<keyword>@<scope>".
@@ -141,7 +148,7 @@ func statementCorpus() []corpusItem {
 	}
 	var out []corpusItem
 	for _, e := range es {
-		if e.Kind == Deferred || e.Kind == OptionStatement {
+		if e.Kind == Deferred || e.Kind == OptionStatement || e.Kind == Executable {
 			continue // option statements get their own fixture families
 		}
 		scopes := corpusScopes
@@ -157,7 +164,7 @@ func statementCorpus() []corpusItem {
 			if scopes&sc == 0 {
 				continue
 			}
-			out = append(out, corpusItem{Fixture{name + "@" + sc.String(), fixtureText(e, sc)}, e, nil, sc})
+			out = append(out, corpusItem{Fixture{name + "@" + sc.String(), fixtureText(e, sc)}, e, nil, sc, "", ""})
 		}
 	}
 	return out
@@ -165,18 +172,21 @@ func statementCorpus() []corpusItem {
 
 // fixtureText renders entry e placed in scope sc.
 func fixtureText(e *Entry, sc Scope) string {
+	k := regKey{e.Keyword, e.Form}
+	return place(preludes[k], entryText(e), postludes[k], sc, e)
+}
+
+// entryText is entry e written out with its Sample: a statement line, or a
+// block with the minimal body dhcpd needs.
+func entryText(e *Entry) string {
 	head := e.Keyword
 	if e.Sample != "" {
 		head += " " + e.Sample
 	}
-	var body string
 	if e.Form == Block {
-		body = head + " {\n" + blockBodies[e.Keyword] + "}\n"
-	} else {
-		body = head + ";\n"
+		return head + " {\n" + blockBodies[e.Keyword] + "}\n"
 	}
-	k := regKey{e.Keyword, e.Form}
-	return place(preludes[k], body, postludes[k], sc, e)
+	return head + ";\n"
 }
 
 // place renders body (one or more complete lines) inside the skeleton of sc,
@@ -405,7 +415,7 @@ func optionCorpus() []corpusItem {
 				continue
 			}
 			name := "option:" + o.Space + "." + o.Name + "@" + sc.String()
-			out = append(out, corpusItem{Fixture{name, place(pre, stmt, post, sc, nil)}, nil, o, sc})
+			out = append(out, corpusItem{Fixture{name, place(pre, stmt, post, sc, nil)}, nil, o, sc, "", ""})
 		}
 	}
 	return out
@@ -444,11 +454,11 @@ func valueCorpus() []corpusItem {
 		for _, v := range []struct{ tag, value string }{{"good", SampleValue(f)}, {"bad", badValue(f)}} {
 			stmt := strings.TrimSpace("option "+optionRef(o)+" "+v.value) + ";\n"
 			name := "value:" + f + ":" + v.tag + "@" + Global.String()
-			out = append(out, corpusItem{Fixture{name, place(pre, stmt, post, Global, nil)}, nil, o, Global})
+			out = append(out, corpusItem{Fixture{name, place(pre, stmt, post, Global, nil)}, nil, o, Global, "", ""})
 		}
 	}
 	o, _ := BuiltinOption("dhcp", "domain-name-servers")
-	out = append(out, corpusItem{Fixture{bareOptionFixture, "option domain-name-servers;\n"}, nil, o, Global})
+	out = append(out, corpusItem{Fixture{bareOptionFixture, "option domain-name-servers;\n"}, nil, o, Global, "", ""})
 	return out
 }
 

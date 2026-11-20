@@ -40,7 +40,7 @@ func TestOptionStatements(t *testing.T) {
 		{"bad value", "option routers 192.0.2.300;", []string{"1:1 L3-value option routers in global: expected a comma-separated list"}},
 		{"in subnet", "subnet 192.0.2.0 netmask 255.255.255.0 { option routers 192.0.2.1; }", nil},
 		{"in key", "key k { algorithm hmac-sha256; secret AAAA; option routers 192.0.2.1; }", []string{"1:45 L2-placement option in key: allowed in: " + allDecl}},
-		{"expression", `option routers = concat("a");`, nil},
+		{"expression", `option routers = concat("a", "b");`, nil},
 		{"bare", "option routers;", []string{"1:1 L3-value option routers in global: expected a value"}},
 		{"no name", "option;", []string{"1:1 L3-unknown-option option in global: expecting an option name"}},
 		{"space prefix", "option agent.circuit-id \"x\";", nil},
@@ -92,7 +92,7 @@ func TestDefinitionScope(t *testing.T) {
 
 func TestDefaultDisambiguation(t *testing.T) {
 	runCases(t, []checkerCase{
-		{"switch default", "default;", []string{"1:1 L2-placement default in global: allowed in: "}},
+		{"switch default", "default;", []string{"1:1 L2-placement default in global: only allowed as a label inside a switch"}},
 		{"option default", "default routers 192.0.2.1;", nil},
 		{"option default in host", "host h { default domain-name \"example.net\"; }", nil},
 		{"unknown", "default frobnitz 1;", []string{"1:1 L3-unknown-option default in global: not a known option"}},
@@ -119,7 +119,7 @@ func walkStatements(items []cst.Item, scope catalogue.Scope, fn func([]lexer.Tok
 			fn(n.Words(), false, scope)
 		case *cst.Block:
 			fn(n.HeaderWords(), true, scope)
-			if bs, deferred, ok := catalogue.BlockScope(n); ok && !deferred {
+			if bs, executable, ok := catalogue.BlockScope(n); ok && !executable {
 				walkStatements(n.Body, bs, fn)
 			}
 		}
@@ -139,7 +139,7 @@ func TestCheckStatementMatchesFileWalk(t *testing.T) {
 			c := catalogue.NewChecker()
 			var got []string
 			walkStatements(f.Items, catalogue.Global, func(w []lexer.Token, block bool, sc catalogue.Scope) {
-				for _, fd := range c.CheckStatement(w, block, sc) {
+				for _, fd := range c.CheckStatement(w, block, catalogue.Context{Scope: sc}) {
 					got = append(got, fd.String())
 				}
 			})
@@ -162,7 +162,7 @@ func firstWords(t *testing.T, src string) []lexer.Token {
 func TestCheckStatementUsesFileRegistry(t *testing.T) {
 	c := catalogue.NewChecker()
 	use := firstWords(t, "option foo \"x\";")
-	if fs := c.CheckStatement(use, false, catalogue.Subnet); len(fs) != 1 || fs[0].Check != catalogue.CheckUnknownOption {
+	if fs := c.CheckStatement(use, false, catalogue.Context{Scope: catalogue.Subnet}); len(fs) != 1 || fs[0].Check != catalogue.CheckUnknownOption {
 		t.Fatalf("before Check: got %v", fs)
 	}
 	f, err := parser.Parse("option foo code 200 = text;")
@@ -172,15 +172,15 @@ func TestCheckStatementUsesFileRegistry(t *testing.T) {
 	if fs := c.Check(f); len(fs) != 0 {
 		t.Fatalf("Check: %v", fs)
 	}
-	if fs := c.CheckStatement(use, false, catalogue.Subnet); len(fs) != 0 {
+	if fs := c.CheckStatement(use, false, catalogue.Context{Scope: catalogue.Subnet}); len(fs) != 0 {
 		t.Errorf("after Check: got %v", fs)
 	}
 	// A definition checked on its own is validated but not registered.
 	def := firstWords(t, "option bar code 201 = text;")
-	if fs := c.CheckStatement(def, false, catalogue.Global); len(fs) != 0 {
+	if fs := c.CheckStatement(def, false, catalogue.Context{Scope: catalogue.Global}); len(fs) != 0 {
 		t.Errorf("definition: got %v", fs)
 	}
-	if fs := c.CheckStatement(firstWords(t, "option bar \"x\";"), false, catalogue.Global); len(fs) != 1 {
+	if fs := c.CheckStatement(firstWords(t, "option bar \"x\";"), false, catalogue.Context{Scope: catalogue.Global}); len(fs) != 1 {
 		t.Errorf("CheckStatement registered a definition: %v", fs)
 	}
 	// A new file starts again from the built-ins.
@@ -211,7 +211,7 @@ func TestCheckStatementConcurrent(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for i := range 200 {
-				c.CheckStatement(words[(i+g)%len(words)], false, catalogue.Global)
+				c.CheckStatement(words[(i+g)%len(words)], false, catalogue.Context{Scope: catalogue.Global})
 			}
 		}()
 	}
@@ -230,7 +230,7 @@ func TestOptionRepeat(t *testing.T) {
 		{"option then supersede", "option routers 192.0.2.1; supersede routers 192.0.2.2;", []string{"1:27 L2-repeat supersede routers" + rep}},
 		{"default then option", "default routers 192.0.2.1; option routers 192.0.2.2;", []string{"1:28 L2-repeat option routers" + rep}},
 		{"option then default", "option routers 192.0.2.1; default routers 192.0.2.2;", []string{"1:27 L2-repeat default routers" + rep}},
-		{"expression counts", `option routers 192.0.2.1; option routers = concat("a");`, []string{"1:27 L2-repeat option routers" + rep}},
+		{"expression counts", `option routers 192.0.2.1; option routers = concat("a", "b");`, []string{"1:27 L2-repeat option routers" + rep}},
 		{"prepend and option", "prepend domain-name-servers 192.0.2.1; option domain-name-servers 192.0.2.2; append domain-name-servers 192.0.2.3;", nil},
 		{"parameter then server option", "default-lease-time 60; option server.default-lease-time 70;", []string{"1:24 L2-repeat option server.default-lease-time" + rep}},
 		{"server option then parameter", "option server.default-lease-time 70; default-lease-time 60;", []string{"1:38 L2-repeat default-lease-time" + rep}},

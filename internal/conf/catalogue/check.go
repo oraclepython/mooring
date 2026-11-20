@@ -40,7 +40,26 @@ const (
 	CheckOptionUnsupported CheckID = "L3-unsupported"
 )
 
-// Finding is one L2 or L3 problem. It never carries source token text.
+// The L4 checks, on statements that carry expressions.
+const (
+	// CheckType: an expression or argument has the wrong type, or a call
+	// has the wrong number of arguments.
+	CheckType CheckID = "L4-type"
+	// CheckNoMeaning: a function can never yield a value where it is used,
+	// or a construct can never have its effect.
+	CheckNoMeaning CheckID = "L4-no-meaning"
+	// CheckSyntax: the statement or expression does not parse.
+	CheckSyntax CheckID = "L4-syntax"
+	// CheckExprUnsupported: Mooring refuses the statement or function.
+	CheckExprUnsupported CheckID = "L4-unsupported"
+	// CheckPairing: else or elsif without an if before it.
+	CheckPairing CheckID = "L4-pairing"
+	// CheckUnknownClass: add names a class not declared before it; dhcpd
+	// looks the class up while parsing (common/parse.c:2158) and fails.
+	CheckUnknownClass CheckID = "L4-unknown-class"
+)
+
+// Finding is one L2, L3 or L4 problem. It never carries source token text.
 type Finding struct {
 	Check   CheckID
 	Pos     pos.Pos
@@ -48,6 +67,10 @@ type Finding struct {
 	Scope   Scope  // scope the statement appears in
 	Allowed Scope  // L2-placement only: scopes the statement is allowed in
 	Msg     string
+	// Source is the dhcpd source that proves an L4-no-meaning finding with
+	// a fixed message (one without "source:" text of its own): the
+	// construct parses but has no effect. Empty otherwise.
+	Source string
 }
 
 // String renders "<line>:<col> <check> <keyword> in <scope>: <msg>". For
@@ -61,8 +84,9 @@ func (f Finding) String() string {
 }
 
 // Check applies the catalogue to a parsed file and returns findings in file
-// order. Conditional blocks and everything inside them are skipped. It is
-// NewChecker().Check(f).
+// order. The bodies of if, elsif, else, on, define and switch are checked
+// with dhcpd's executable-statement rules, switch bodies with their case and
+// default labels too. It is NewChecker().Check(f).
 func Check(f *cst.File) []Finding {
 	return NewChecker().Check(f)
 }
