@@ -89,7 +89,9 @@ rejects; every "no meaning" refusal cites its source.
   `(1 + 2) * 3` (common/tree.c:3200 `op_precedence`, used at parse.c:4633).
   Mooring mirrors it.
 - dhcpd never lexes a minus operator (common/conflex.c:687-691): a lone `-` is
-  a number and subtraction never parses. Mooring mirrors it.
+  a number and subtraction never parses. Mooring mirrors it. dhcpd reads the
+  number with `atoi` (common/parse.c:4201), so a lone `-` is 0
+  (`encode-int(-, 8)` passes `dhcpd -t`, probed); Mooring reads it as 0 too.
 - The 306 conflex keywords (`intern()`, common/conflex.c) cannot be variable
   or function names; `check` accepts only the `default` collection; `pick` is
   an alias of `pick-first-value`; the test is `defined (x)`, not
@@ -114,6 +116,15 @@ rejects; every "no meaning" refusal cites its source.
   `define`, a boolean `switch`, a case value whose type differs from the
   switch, statements before the first case, duplicate case values and
   defaults.
+- Stricter than dhcpd (refused on purpose, as junk rather than meaning):
+  - negative hex bytes (`-1:02`), which dhcpd's `parse_cshl` converts with
+    `convert_num` (common/parse.c:3454);
+  - option names with spaces around the `.` (`option foo . bar`);
+  - expressions nested deeper than 400 levels (Mooring's recursion limit;
+    dhcpd has none);
+  - numeric overflow: a number that does not fit 64 bits is a syntax error
+    (dhcpd's `atoi` silently wraps it; an over-long number passes `dhcpd -t`,
+    probed).
 - `add "CLASS"` must name a class declared earlier in the file
   (case-sensitive; dhcpd checks at parse time).
 - `execute` is refused everywhere (Dan). `log (fatal, ...)` is refused
@@ -131,5 +142,14 @@ rejects; every "no meaning" refusal cites its source.
 - Leg 6: `CheckStatement(words, block, ctx)` is a pre-check; define-before-use,
   add-class-before-use, repeats and pairing need `Check` over the whole
   rendered file.
+- The context map is exported: `DeclContext(scope)` for a declaration
+  scope, `BodyContext(parent, header)` for each enclosing block header in
+  turn (the file walk uses the same pair). A switch body's `Context.Switch`
+  is its case type; `SplitLabel` splits a case or default label off a
+  switch-body item, and `CheckStatement` checks label and statement in such a
+  context.
+- There is no expression printer yet, and the Checker keeps no expression
+  AST: leg 5 must re-parse the value of `option x = expr` (and any other
+  expression it needs) with `expr.Parse`.
 - Corpus: a reject fixture only proves Mooring refuses, not that the intended
   check fired.
