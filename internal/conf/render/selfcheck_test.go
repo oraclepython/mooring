@@ -72,6 +72,11 @@ func TestLiveModelRoundTrip(t *testing.T) {
 	}
 	for _, path := range paths {
 		name := filepath.Base(path)
+		// The sanitizer's placeholder makes the TSIG secret invalid base64, so
+		// import refuses it; the leg-1 CST round trip still covers sanitized copies.
+		if strings.Contains(name, ".sanitized.") {
+			continue
+		}
 		b, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatalf("%s: read failed", name)
