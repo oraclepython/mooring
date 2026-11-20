@@ -1,0 +1,90 @@
+# Leg 5b: semantic analysis — design notes
+
+Status: **draft for Dan's review**, 2026-11-20. Branch `leg/5b-semantics`.
+Implements §5.3 and the core checks of §5.7 of the architecture
+([2026-11-19-mooring-design.md](2026-11-19-mooring-design.md)) over the
+leg-5a model. The task plan is
+[docs/plans/leg-05b-semantics.md](../plans/leg-05b-semantics.md).
+
+The markers are the same as in earlier documents: **(Dan)** and
+**(Claude's call)**.
+
+## 1. Scope
+
+Package `internal/conf/semantic`, which works over `model.Model`:
+
+- **Scope chains and membership.** For every host and pool: which subnet,
+  shared network, groups and pool apply. A host is placed by its
+  `fixed-address`, as dhcpd does: it searches the subnets for that address, and
+  where the host block is declared does not decide it. Classes that may apply
+  are reported as conditional.
+- **Inheritance.** The effective value of every parameter and option for a host
+  or pool, following dhcpd's evaluation order in `ack_lease`, in this order:
+  1. the subnet's group chain up to the global scope;
+  2. the pool's chain up to the shared network;
+  3. class scopes, last matched first;
+  4. the host's group chain.
+
+  Later scopes override earlier ones (`server/dhcp.c` :2255–2271, :2478).
+  The statement operators follow `common/options.c` `set_option`:
+  - `option` and `supersede` replace;
+  - `default` sets the value only if nothing has set it;
+  - `prepend` and `append` combine.
+
+  Values set inside `if`, `switch`, `on` or a class scope are reported as
+  **conditional** (architecture §5.5a). Every rule cites its source line and
+  has a unit test.
+- **References.** Each of these must resolve: a zone → its key; a pool's
+  `failover peer` → the peer; `allow` / `deny members of "c"`, `subclass` and
+  `add` → the class; a host's `group "name"` → the group. dhcpd resolves these
+  while parsing, so a missing one makes it refuse the file.
+- **Containment.**
+  - The subnet number and netmask must be consistent.
+  - Ranges and pools must lie inside their subnet.
+  - C1: every host's `fixed-address` lies in a declared subnet.
+  - C8: subnets do not overlap.
+  - C3: pools do not overlap each other.
+- **Uniqueness and identity.**
+  - C4: host names, fixed addresses and client IDs are unique. A MAC address
+    is unique among hosts that have no client ID (R10).
+  - C5: every host has a hardware address, a client ID or a host-identifier.
+- **Context rule C6.** When DDNS is on, every subnet holding reservations has a
+  forward and a reverse zone. The reverse zone is matched by the subnet's
+  `in-addr.arpa.` name and the forward zone by the effective `ddns-domainname`
+  or `domain-name`.
+- **The items that legs 2–4 left for this leg:**
+  - `lease-id-format` and `db-time-format` outside the global scope (they act on
+    the whole file);
+  - contradictory pairs in one scope (`authoritative; not authoritative;`,
+    `allow X; deny X;`): the later one wins, so the earlier one has no effect;
+  - parameters that have no effect in a host, placed in a group that holds only
+    hosts;
+  - `authoritative` in a group that declares no subnet after it;
+  - options that are sent to clients but are harmful or pointless (question 1
+    below).
+
+**Findings.** Each finding has a stable `ID` made of the check and the subject,
+so leg 6 can apply checks relative to the baseline (R24), plus a `Path` from
+`model.CommentAnchors`. There are two severities, **error** (blocking) and
+**warning** (shown, but does not block, architecture §7). Findings never contain
+source text or the secret.
+
+**Accepted when** (architecture §13):
+- the inheritance tests cite their sources;
+- the core checks run on the ns10 fixture, and their findings are listed for
+  Dan;
+- the corpus agrees with dhcpd for every reference and containment refusal that
+  dhcpd itself makes at parse time.
+
+## 2. Open for Dan
+
+1. **Options that are sent to clients but are harmful or pointless** (leg-3 §6).
+   **Recommended:**
+   - refuse `option-overload`, `dhcp-requested-address` and `associated-ip` as
+     errors: they are meaningless or break the reply;
+   - give `agent.*` a warning, because a configured relay sub-option replaces
+     the relay's own, which is rarely intended but has legitimate uses.
+2. **C6 on ns10.** If a subnet with reservations has no zone (VLAN 10 may be one),
+   the finding exists already in today's file. **Recommended:** C6 is an
+   error, applied relative to the baseline in leg 6, so a finding that is
+   already there does not block (R24, as in dhcpres).
