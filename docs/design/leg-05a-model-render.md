@@ -1,6 +1,6 @@
 # Leg 5a: typed region model, import, renderer, semantic diff — design notes
 
-Status: **draft for Dan's review**, 2026-11-20. Branch `leg/5a-model-render`.
+Status: **built, awaiting Dan's review**, 2026-11-20. Branch `leg/5a-model-render`.
 Implements §5.4 and §5.5 of the architecture
 ([2026-11-19-mooring-design.md](2026-11-19-mooring-design.md)), including the
 render self-check Dan added in leg 1. The task plan is
@@ -110,3 +110,37 @@ Package `internal/conf/model`:
 1. Leg 5 is split into 5a and 5b as in §0 (Dan).
 2. ns10's `ddns-txt` lines stay as `Verbatim` until leg 6 decides from the DNS
    test (Dan).
+
+## 4. Results (built 2026-11-20)
+
+- Acceptance holds: the anonymised ns10 fixture, `features.conf`, `crlf.conf`
+  and (locally) ns10's raw live file import → render → import with an empty
+  semantic diff; a second render is byte-identical; the self-checked renders
+  pass real `dhcpd -t` 4.4.3-P1. Rendering ns10 reproduces the source exactly
+  except that hex digits come out lower-case.
+- Import refuses any checker finding except no-op statements dhcpd parses as
+  an eval, which become `Verbatim` (ns10: the 34 `ddns-txt` lines).
+- Expression printer: `Format(n, ctx) (string, error)` decides grouping from
+  the tree alone (dhcpd's precedence and number-vs-hex context simulated) and
+  returns an error rather than ever printing text that re-parses differently.
+- Semantic diff: hosts, subnets, shared networks, zones and subclasses are
+  compared as keyed sets; classes, pools, keys, failover peers, named groups
+  and statements as sequences, because dhcpd's behaviour or its parse-time
+  name lookups depend on their order (cites in `internal/conf/equiv`).
+- Comments: every kind round-trips with text, kind and anchor; comments on
+  switch labels are allowed only where they re-import to the same anchor
+  (`Render` refuses drift-prone ones).
+- The live model round trip skips sanitized copies (their placeholder secret
+  is not valid base64).
+
+## 5. Notes for later legs
+
+- Leg 5b: inheritance, references, containment, core checks C1/C3–C9, and the
+  open items listed in §0.
+- Leg 6: per-item JSON is `MarshalItem` / `MarshalItemMasked` /
+  `UnmarshalItem`; anonymous Group and Pool have no natural key (needs a
+  positional or derived key); a decoded model must pass the catalogue Checker
+  before render; `Format` errors must surface as API errors; a pool range edit
+  shows as Removed+Added in the diff.
+- Leg 6: the `ddns-txt` Verbatim decision follows the container DNS test
+  (Dan).
