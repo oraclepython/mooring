@@ -1,0 +1,335 @@
+package model
+
+import (
+	"errors"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/oraclepython/mooring/internal/conf/catalogue"
+	"github.com/oraclepython/mooring/internal/conf/pos"
+)
+
+func importFixture(t *testing.T, name string) (*Model, *ImportReport) {
+	t.Helper()
+	b, err := os.ReadFile("../../../testdata/conf/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, rep, err := FromFile(string(b))
+	if err != nil {
+		t.Fatalf("FromFile(%s): %v", name, err)
+	}
+	return m, rep
+}
+
+// itemCounts counts every region and item in m by Go type name, and
+// collects every value of type T it meets.
+func itemCounts(m *Model) map[string]int {
+	out := map[string]int{}
+	var walk func(v reflect.Value)
+	walk = func(v reflect.Value) {
+		switch v.Kind() {
+		case reflect.Interface:
+			if !v.IsNil() {
+				walk(v.Elem())
+			}
+		case reflect.Pointer:
+			if v.IsNil() {
+				return
+			}
+			if v.Elem().Kind() == reflect.Struct {
+				out[v.Elem().Type().Name()]++
+			}
+			walk(v.Elem())
+		case reflect.Slice:
+			for i := range v.Len() {
+				walk(v.Index(i))
+			}
+		case reflect.Struct:
+			if v.Type() == commentType || v.Type().PkgPath() != reflect.TypeFor[Model]().PkgPath() {
+				return
+			}
+			for i := range v.NumField() {
+				if v.Type().Field(i).IsExported() {
+					walk(v.Field(i))
+				}
+			}
+		}
+	}
+	walk(reflect.ValueOf(m.Global))
+	return out
+}
+
+// subnets returns every Subnet of m, in model order.
+func subnets(m *Model) []*Subnet {
+	var out []*Subnet
+	var walk func(v reflect.Value)
+	walk = func(v reflect.Value) {
+		switch v.Kind() {
+		case reflect.Interface, reflect.Pointer:
+			if !v.IsNil() {
+				if s, ok := v.Interface().(*Subnet); ok && v.Kind() == reflect.Pointer {
+					out = append(out, s)
+				}
+				walk(v.Elem())
+			}
+		case reflect.Slice:
+			for i := range v.Len() {
+				walk(v.Index(i))
+			}
+		case reflect.Struct:
+			if v.Type().PkgPath() != reflect.TypeFor[Model]().PkgPath() {
+				return
+			}
+			for i := range v.NumField() {
+				if v.Type().Field(i).IsExported() {
+					walk(v.Field(i))
+				}
+			}
+		}
+	}
+	walk(reflect.ValueOf(m.Global))
+	return out
+}
+
+func commentKinds(cs []Comment) map[CommentKind]int {
+	out := map[CommentKind]int{}
+	for _, c := range cs {
+		out[c.Kind]++
+	}
+	return out
+}
+
+func TestImportNS10(t *testing.T) {
+	m, rep := importFixture(t, "ns10-anon.conf")
+	n := itemCounts(m)
+	want := map[string]int{"Host": 70, "Subnet": 3, "Pool": 2, "Zone": 4, "Key": 1, "Verbatim": 34}
+	for k, v := range want {
+		if n[k] != v {
+			t.Errorf("%s: got %d, want %d", k, n[k], v)
+		}
+	}
+	if len(rep.Verbatim) != 34 || len(rep.Findings) != 34 {
+		t.Errorf("report: %d verbatim, %d findings; want 34, 34", len(rep.Verbatim), len(rep.Findings))
+	}
+	for _, f := range rep.Findings {
+		if f.Check != catalogue.CheckUnknown || f.Msg != "" || f.Keyword != "" {
+			t.Errorf("report finding carries more than position and check: %+v", f)
+		}
+	}
+	// Every Verbatim is a ddns-txt line.
+	verb := 0
+	var hostBefore, globalBefore int
+	for _, gi := range m.Global.Body {
+		switch it := gi.(type) {
+		case *Param:
+			globalBefore += commentKinds(it.Comments)[Before]
+		case *Permit:
+			globalBefore += commentKinds(it.Comments)[Before]
+		case *Host:
+			for _, hi := range it.Body {
+				switch h := hi.(type) {
+				case *Verbatim:
+					verb++
+					if len(h.Words) == 0 || h.Words[0] != "ddns-txt" {
+						t.Errorf("verbatim item is not ddns-txt")
+					}
+				case *Option:
+					hostBefore += commentKinds(h.Comments)[Before]
+				}
+			}
+		}
+	}
+	if verb != 34 {
+		t.Errorf("ddns-txt verbatim items in hosts: %d, want 34", verb)
+	}
+	if globalBefore != 2 || hostBefore != 2 {
+		t.Errorf("before comments: %d global, %d host options; want 2, 2", globalBefore, hostBefore)
+	}
+	sectionSubnets, sectionLines := 0, 0
+	for _, s := range subnets(m) {
+		if k := commentKinds(s.Comments)[Section]; k > 0 {
+			sectionSubnets++
+			sectionLines += k
+		}
+	}
+	if sectionSubnets != 2 || sectionLines != 4 {
+		t.Errorf("section comments: %d subnets, %d lines; want 2, 4", sectionSubnets, sectionLines)
+	}
+	walkComments(m, func(c Comment) {
+		if c.Kind == Free {
+			t.Errorf("free comment in a Comments field")
+		}
+	})
+	// The secret is typed.
+	for _, gi := range m.Global.Body {
+		if k, ok := gi.(*Key); ok {
+			found := false
+			for _, ki := range k.Body {
+				if p, ok := ki.(*Param); ok && p.Name == "secret" {
+					_, found = p.Args[0].(Secret)
+				}
+			}
+			if !found {
+				t.Error("key secret is not a Secret value")
+			}
+		}
+	}
+}
+
+func TestImportFeatures(t *testing.T) {
+	m, rep := importFixture(t, "features.conf")
+	if len(rep.Verbatim) != 0 || len(rep.Findings) != 0 {
+		t.Errorf("report not empty: %+v", rep)
+	}
+	n := itemCounts(m)
+	for _, k := range []string{"SharedNetwork", "Subnet", "Pool", "Group", "Host", "Class", "Subclass",
+		"Key", "Zone", "FailoverPeer", "If", "Elsif", "Else", "On", "Option", "Param", "Permit", "Range",
+		"Hardware", "FixedAddress", "ClassExpr", "Log", "Set", "FreeComment"} {
+		if n[k] == 0 {
+			t.Errorf("no %s imported", k)
+		}
+	}
+	kinds := map[CommentKind]int{}
+	walkComments(m, func(c Comment) { kinds[c.Kind]++ })
+	for _, k := range []CommentKind{Before, Inline, Trailing, Section, Interior} {
+		if kinds[k] == 0 {
+			t.Errorf("no %s comment anchored", k)
+		}
+	}
+	if kinds[Free] != 0 {
+		t.Errorf("free comments must be FreeComment items, got %d in Comments", kinds[Free])
+	}
+	// The Allman header comment of class "multi" and subnet 203.0.113.0 is
+	// the block's inline comment.
+	for _, gi := range m.Global.Body {
+		switch it := gi.(type) {
+		case *Class:
+			if it.Name == "multi" && commentKinds(it.Comments)[Inline] != 1 {
+				t.Errorf("class multi comments: %+v", it.Comments)
+			}
+		case *Subnet:
+			if commentKinds(it.Comments)[Inline] != 1 {
+				t.Errorf("subnet header comment not inline: %+v", it.Comments)
+			}
+		case *Host:
+			// "# Section: hosts" precedes alpha (192.0.2.10), which is in
+			// 192.0.2.0/24 inside shared-network "s".
+			if commentKinds(it.Comments)[Section] != 0 {
+				t.Errorf("section comment left on host %s", it.Name)
+			}
+		}
+	}
+	var sec int
+	for _, s := range subnets(m) {
+		if s.Network.String() == "192.0.2.0" {
+			sec = commentKinds(s.Comments)[Section]
+		}
+	}
+	if sec != 3 {
+		t.Errorf("section comments on 192.0.2.0: %d, want 3", sec)
+	}
+	// Free groups: the header line, "# before beta", "# end of file".
+	free := 0
+	for _, gi := range m.Global.Body {
+		if _, ok := gi.(*FreeComment); ok {
+			free++
+		}
+	}
+	if free != 3 {
+		t.Errorf("free comment groups: %d, want 3", free)
+	}
+}
+
+func TestImportExecutable(t *testing.T) {
+	src := `define f(a, b) {
+	return concat(a, b);
+}
+class "k" { match option vendor-class-identifier; }
+switch (option host-name) {
+case "a": log(info, "a"); break;
+default:
+	set y = "z";
+}
+`
+	m, _, err := FromFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := itemCounts(m)
+	for k, v := range map[string]int{"Define": 1, "Return": 1, "Switch": 1, "Case": 1, "SwitchDefault": 1, "Log": 1, "Break": 1, "Set": 1} {
+		if n[k] != v {
+			t.Errorf("%s: got %d, want %d", k, n[k], v)
+		}
+	}
+	d := m.Global.Body[0].(*Define)
+	if d.Name != "f" || strings.Join(d.Params, ",") != "a,b" {
+		t.Errorf("define: %q %q", d.Name, d.Params)
+	}
+	sw := m.Global.Body[2].(*Switch)
+	if sw.Expr.Pos() != (pos.Pos{}) {
+		t.Error("switch expression keeps a position")
+	}
+}
+
+func refusedAt(t *testing.T, src string, line int) error {
+	t.Helper()
+	m, rep, err := FromFile(src)
+	var pe *pos.Error
+	if !errors.As(err, &pe) {
+		t.Fatalf("want *pos.Error, got %v (model %v, report %v)", err, m, rep)
+	}
+	if pe.Pos.Line != line {
+		t.Errorf("refused at line %d, want %d", pe.Pos.Line, line)
+	}
+	return err
+}
+
+func TestImportRefusesRejects(t *testing.T) {
+	refusedAt(t, "host h { authoritative; }\n", 1)
+	// An unknown statement dhcpd cannot read as an expression.
+	refusedAt(t, "authoritative;\nfoo bar baz;\n", 2)
+	// An unknown block.
+	refusedAt(t, "\nfoo { }\n", 2)
+	// A no-effect statement: Mooring does not accept what it reports.
+	refusedAt(t, "host h {\n\tdefault-lease-time 600;\n\tfixed-address 192.0.2.1;\n\trange 192.0.2.1 192.0.2.2;\n}\n", 4)
+	// The parser's own errors pass through.
+	refusedAt(t, "host h {\n", 1)
+}
+
+func TestImportSecretNotInErrors(t *testing.T) {
+	const secret = "c2VjcmV0c2VjcmV0"
+	for _, src := range []string{
+		"key k {\n\talgorithm hmac-sha256;\n\tsecret " + secret + ";\n}\nhost h { authoritative; }\n",
+		"key k {\n\talgorithm hmac-sha256;\n\tsecret " + secret + " !!;\n}\n",
+		"key k {\n\tsecret " + secret + ";\n}\nhost h { fixed-address " + secret + "/!; }\n",
+	} {
+		_, _, err := FromFile(src)
+		if err == nil {
+			t.Fatalf("no error for %q", src)
+		}
+		if strings.Contains(err.Error(), secret[:8]) {
+			t.Errorf("error carries the secret: %v", err)
+		}
+	}
+}
+
+// TestImportCorpus: every leg-2/3/4 corpus fixture the checker accepts with
+// no finding imports.
+func TestImportCorpus(t *testing.T) {
+	n := 0
+	for _, fx := range catalogue.Corpus() {
+		if !catalogue.MooringAccepts(fx) {
+			continue
+		}
+		n++
+		if _, _, err := FromFile(fx.Text); err != nil {
+			t.Errorf("%s: %v", fx.Name, err)
+		}
+	}
+	if n < 100 {
+		t.Errorf("only %d accepted corpus fixtures", n)
+	}
+}
