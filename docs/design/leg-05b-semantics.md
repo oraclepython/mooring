@@ -108,5 +108,7 @@ source text or the secret.
    - A gap that **already exists** (e.g. after reconciling a hand edit) is
      reported as an **error** on every draft view and diff and logged at error
      level. It blocks no unrelated change and no deployment (R24).
+   - Either zone missing is an error (Dan). Whether the DNS server actually
+     accepts the updates is checked at run time from dhcpd's log, in leg 8 (Dan).
    - ns10 passes today: reservations exist only in 192.168.30.0/24 and
      192.168.40.0/24, which both have both zones.

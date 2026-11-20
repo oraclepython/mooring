@@ -672,7 +672,7 @@ The split is Claude's call; Dan may reorder or merge legs at any review. Leg 5 w
 | 5b | `leg/5b-semantics` | semantic analysis (§5.3): inheritance, references, containment, core checks (§5.7) | inheritance tests citing source; core checks on the ns10 fixture |
 | 6 | `leg/6-store-api-core` | SQLite store, drafts, batches, L1–L3, effects, diff, import, export; endpoints for global, option definitions, keys, zones, subnets, pools, reservations, comments | API tests for every endpoint; import of the ns10 fixture through the API |
 | 7 | `leg/7-api-advanced-regions` | endpoints for shared networks, groups, classes/subclasses, failover peers, conditionals and events | API tests per region, including nesting and placement refusals |
-| 8 | `leg/8-helper-deploy` | `mooring-helper` container, L4, deployments, restore, drift, reconcile, images and compose files | end to end against a local test container (never ns10) |
+| 8 | `leg/8-helper-deploy` | `mooring-helper` container, L4, deployments, restore, drift, reconcile, images and compose files; DDNS run-time feedback: after each deployment the helper reads dhcpd's log for DDNS update failures (rejected key, server not authoritative, unreachable) and the API reports them (Dan, 2026-11-20) | end to end against a local test container (never ns10) |
 | 9 | `leg/9-profile-ns10` | profile mechanism and the `ns10` profile (§5.7) | dhcpres C2/pair/twin behaviour reproduced on the ns10 fixture |
 | 10 | `leg/10-client` | `moor` | commands against a local API instance |
 | 11 | `leg/11-cutover-ns10` | install on ns10, import, first deployment (§11) | **only with Dan's explicit go at each ns10-touching step** |
