@@ -92,7 +92,7 @@ func TestDefinitionScope(t *testing.T) {
 
 func TestDefaultDisambiguation(t *testing.T) {
 	runCases(t, []checkerCase{
-		{"switch default", "default;", []string{"1:1 L2-placement default in global: allowed in: "}},
+		{"switch default", "default;", []string{"1:1 L2-placement default in global: only allowed as a label inside a switch"}},
 		{"option default", "default routers 192.0.2.1;", nil},
 		{"option default in host", "host h { default domain-name \"example.net\"; }", nil},
 		{"unknown", "default frobnitz 1;", []string{"1:1 L3-unknown-option default in global: not a known option"}},

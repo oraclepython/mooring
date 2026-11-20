@@ -48,9 +48,11 @@ In:
 - **if / elsif / else pairing** across CST blocks: `else` / `elsif` must
   follow an `if` or `elsif` block in the same body.
 - **switch / case:** Mooring's lexer keeps `case "a":` as a token run, so the
-  checker splits `case EXPR: STATEMENT` and `default: STATEMENT` itself. A case
-  value's type must match the switch expression's type (dhcpd checks this,
-  `parse_case_statement` :3254).
+  checker splits `case EXPR: STATEMENT` and `default: STATEMENT` itself. dhcpd
+  does not check a case value's type (`parse_case_statement` :3254): a value
+  whose type differs from the switch expression's is accepted but never
+  matches (`find_matching_case`, execute.c:1054-1098), so Mooring refuses it
+  as `L4-no-meaning`.
 - **Corpus families:**
   - one valid use of each operator or function, and a type error for each;
   - executable-body placement: each statement kind inside `if` and `on`;

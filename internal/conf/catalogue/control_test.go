@@ -10,6 +10,7 @@ const (
 	msgDupDefault = "only the first default of a switch is used"
 	msgHexCase    = "expecting hexadecimal number"
 	msgColon      = "colon expected"
+	msgCaseType   = "case value type differs from the switch; it never matches"
 	msgNotInBody  = "not allowed inside a conditional or event block"
 )
 
@@ -46,9 +47,9 @@ func TestSwitchCase(t *testing.T) {
 		{"default spaced", hs + `case "a": break; default : break; }`, nil},
 		{"numeric switch", `switch (extract-int(option host-name, 8)) { case 1: break; case 2 : break; default: break; }`, nil},
 		{"numeric case in data switch", hs + `case extract-int(option host-name, 8): break; }`,
-			[]string{"1:34 L4-type case in global: expecting a data expression"}},
+			[]string{"1:34 L4-no-meaning case in global: " + msgCaseType}},
 		{"data case in numeric switch", `switch (extract-int(option host-name, 8)) { case "a": break; }`,
-			[]string{"1:50 L4-type case in global: expecting a numeric expression"}},
+			[]string{"1:50 L4-no-meaning case in global: " + msgCaseType}},
 		// parse_cshl takes the colon after a number in a data context.
 		{"hex case in data switch", hs + `case 1: break; }`,
 			[]string{"1:34 L4-syntax case in global: " + msgHexCase}},
@@ -67,7 +68,7 @@ func TestSwitchCase(t *testing.T) {
 			[]string{"1:46 L4-no-meaning case in global: " + msgDupCase,
 				"1:79 L4-no-meaning default in global: " + msgDupDefault}},
 		{"case in an if in a switch", hs + `case "a": if known { case "b": break; } }`,
-			[]string{"1:50 L2-placement case in global: allowed in: "}},
+			[]string{"1:50 L2-placement case in global: only allowed as a label inside a switch"}},
 		{"if else after a label", hs + `case "a": if known { } else { } }`, nil},
 		{"flags inherited", `subnet 10.0.0.0 netmask 255.0.0.0 { on expiry { switch (lease-time) { case 1: set y = option host-name; } } }`,
 			[]string{"1:87 L4-no-meaning set in subnet: option has no value here; source: " +

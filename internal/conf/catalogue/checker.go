@@ -140,9 +140,15 @@ func (c *Checker) add(check CheckID, p pos.Pos, kw string, sc Scope, msg string)
 	c.out = append(c.out, Finding{Check: check, Pos: p, Keyword: kw, Scope: sc, Msg: msg})
 }
 
+// placement reports L2-placement. No allowed scope means a switch label
+// (case, default; or default:), valid only inside a switch body.
 func (c *Checker) placement(p pos.Pos, kw string, sc, allowed Scope) {
+	msg := "allowed in: " + allowed.String()
+	if allowed == 0 {
+		msg = msgSwitchLabel
+	}
 	c.out = append(c.out, Finding{Check: CheckPlacement, Pos: p, Keyword: kw, Scope: sc,
-		Allowed: allowed, Msg: "allowed in: " + allowed.String()})
+		Allowed: allowed, Msg: msg})
 }
 
 // msgNotInBody is the placement message of a statement that dhcpd's

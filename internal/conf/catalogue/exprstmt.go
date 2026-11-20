@@ -45,6 +45,8 @@ const (
 	msgDupDefault   = "only the first default of a switch is used"
 	msgHexCase      = "expecting hexadecimal number"
 	msgColon        = "colon expected"
+	msgCaseType     = "case value type differs from the switch; it never matches"
+	msgSwitchLabel  = "only allowed as a label inside a switch"
 	msgCaseStmt     = "expecting a statement after the case label"
 	msgUnknownClass = "the class is not declared before this statement"
 )
@@ -469,8 +471,8 @@ func stringValue(t lexer.Token) (string, bool) {
 
 // switchType returns the type of the case values of a switch whose header
 // words after the keyword are w: data when the switch expression is a data
-// expression (is_data_expression, T:3233), numeric otherwise
-// (parse_switch_statement, P:3229-3233). ok is false when the expression
+// expression (is_data_expression, T:3048-3075), numeric otherwise
+// (the call in parse_switch_statement, P:3233). ok is false when the expression
 // does not parse (already reported).
 func switchType(w []lexer.Token) (expr.Type, bool) {
 	if len(w) == 0 || w[0].Kind != lexer.LParen {
@@ -564,10 +566,12 @@ func labelKeyword(t lexer.Token) string {
 
 // caseLabel checks the case or default label at the start of w, a switch
 // body item, and returns the words after it. ok is false when w does not
-// start with a label. A case value is parsed in the case context t
-// (parse_case_statement, P:3254) and must have type t: dhcpd accepts a
-// mismatch, but evaluating it never matches (execute.c:1053-1105), so it is
-// L4-type. Repeats are counted per switch body, apart only after a break.
+// start with a label. dhcpd parses a case value in the case context t
+// (parse_case_statement, P:3254) but does not check its type; a value of
+// another type never matches, because find_matching_case evaluates each case
+// with the switch's evaluator (common/execute.c:1054-1098), which returns 0
+// for it (T:2204 numeric in a data switch, T:2292 data in a numeric switch),
+// so it is CheckNoMeaning. Repeats are counted per switch body, apart only after a break.
 // In a data switch a hex value takes the colon as one more
 // separator (parse_cshl, P:3454), so dhcpd fails (probed).
 func (c *Checker) caseLabel(w []lexer.Token, t expr.Type, ctx Context, st *switchState) ([]lexer.Token, bool) {
@@ -600,7 +604,7 @@ func (c *Checker) caseLabel(w []lexer.Token, t expr.Type, ctx Context, st *switc
 		c.add(CheckSyntax, w[0].Pos, kwd, scope, msgExprExpected)
 		return rest, true
 	}
-	n, tail, err := expr.Parse(value, t)
+	n, tail, err := expr.Parse(value, expr.DataOrNumeric)
 	if err != nil {
 		c.parseError(err, value, kwd, scope)
 		return rest, true
@@ -614,12 +618,15 @@ func (c *Checker) caseLabel(w []lexer.Token, t expr.Type, ctx Context, st *switc
 		return rest, true
 	}
 	lit, isLit := n.(*expr.Literal)
-	if t == expr.Data && isLit && lit.Kind == expr.LitHex {
+	if t == expr.Data && isLit && lit.Kind != expr.LitString {
 		c.add(CheckSyntax, n.Pos(), kwd, scope, msgHexCase)
 		return rest, true
 	}
 	before := len(c.out)
-	c.problems(n, t, ctx.Flags, kwd, scope)
+	if got := n.Type(); got != t && got != expr.Any {
+		c.add(CheckNoMeaning, n.Pos(), kwd, scope, msgCaseType)
+	}
+	c.problems(n, expr.Any, ctx.Flags, kwd, scope)
 	if isLit && len(c.out) == before {
 		key := string(lit.Bytes)
 		if lit.Kind == expr.LitNumber {
