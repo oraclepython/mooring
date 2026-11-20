@@ -297,6 +297,8 @@ func TestImportRefusesRejects(t *testing.T) {
 	refusedAt(t, "host h {\n\tdefault-lease-time 600;\n\tfixed-address 192.0.2.1;\n\trange 192.0.2.1 192.0.2.2;\n}\n", 4)
 	// The parser's own errors pass through.
 	refusedAt(t, "host h {\n", 1)
+	// split above 256 (server/confpars.c:1107).
+	refusedAt(t, "failover peer \"p\" {\n\tsplit 257;\n}\n", 2)
 }
 
 func TestImportSecretNotInErrors(t *testing.T) {

@@ -82,3 +82,19 @@ func TestNameQuotingPerRegion(t *testing.T) {
 		}
 	}
 }
+
+// TestHostTrailingDot: parse_host_name accepts a trailing dot
+// (common/parse.c:224-243), so a host named "printer." round-trips.
+func TestHostTrailingDot(t *testing.T) {
+	m, _, err := model.FromFile("host printer. { }\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := render.SelfCheck(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(out), "host printer.\n") {
+		t.Errorf("got %q", out)
+	}
+}

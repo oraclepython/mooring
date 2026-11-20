@@ -54,6 +54,21 @@ func hostName() Grammar {
 	return one(errHostName, func(t lexer.Token) bool { return isWord(t) && validHost(t.Text, true) })
 }
 
+// splitArg mirrors split (server/confpars.c:1106-1109): a decimal NUMBER
+// read with atoi; dhcpd warns, and so refuses the file, above 256.
+func splitArg() Grammar {
+	d := Decimal(16)
+	return func(ts []lexer.Token) error {
+		if err := d(ts); err != nil {
+			return err
+		}
+		if n, _ := AtoiNum(ts[0].Text); n > 256 {
+			return errNumber
+		}
+		return nil
+	}
+}
+
 // anyArgs accepts any non-empty argument list. It stands in for
 // expression grammars (match, spawn with, host-identifier option), which are
 // parsed by the expression layer, not the catalogue.
@@ -339,7 +354,7 @@ func init() {
 		idle("max-unacked-updates", "binding updates in flight", 1060),
 		idle("mclt", "maximum client lead time, seconds (primary only)", 1064),
 		fo("hba", "ff:ff:ff:ff:ff:ff:ff:ff:ff:ff:ff:ff:ff:ff:ff:ff:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00", "hash bucket array, 32 octets (primary only)", Hex(), 1068),
-		fo("split", "128", "number of the 256 buckets the primary serves (primary only)", Decimal(16), 1094),
+		fo("split", "128", "number of the 256 buckets the primary serves (primary only)", splitArg(), 1094),
 		fo("load balance max seconds", "3", "seconds a client may wait before the other peer answers (primary only)", Decimal(31), 1120),
 
 		// Substatements: class.

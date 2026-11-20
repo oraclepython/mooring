@@ -19,7 +19,7 @@ var renderHook func([]byte) []byte
 func SelfCheck(m *model.Model) ([]byte, error) {
 	out, err := Render(m)
 	if err != nil {
-		return nil, fmt.Errorf("render self-check: render: %w", err)
+		return nil, fmt.Errorf("render self-check: %w", err)
 	}
 	if renderHook != nil {
 		out = renderHook(out)

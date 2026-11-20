@@ -162,3 +162,13 @@ func TestAtoiSitesRefuseHex(t *testing.T) {
 		}
 	}
 }
+
+// TestSplitRange: dhcpd refuses split above 256 (server/confpars.c:1107).
+func TestSplitRange(t *testing.T) {
+	if fs := findings(t, `failover peer "p" { split 256; }`); len(fs) != 0 {
+		t.Errorf("split 256: %v", fs)
+	}
+	if fs := findings(t, `failover peer "p" { split 257; }`); len(fs) == 0 {
+		t.Error("split 257 accepted")
+	}
+}

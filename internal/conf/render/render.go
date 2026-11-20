@@ -465,7 +465,7 @@ func (r *renderer) item(ind int, it model.Item) {
 	case *model.Host:
 		r.lines(ind, r.sections[n])
 		r.lines(ind, sectionOf(n.Comments))
-		r.block(ind, "host "+r.hostName("host", n.Name, false), n.Comments, items(r, n.Body))
+		r.block(ind, "host "+r.hostName("host", n.Name, true), n.Comments, items(r, n.Body))
 	case *model.Class:
 		r.block(ind, n.Keyword+" "+n.Name.Canonical(), n.Comments, items(r, n.Body))
 	case *model.Key:
