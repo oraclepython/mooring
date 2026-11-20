@@ -162,7 +162,7 @@ func verdict(ok bool) string {
 //   - expression families (leg 4: expr:, type:, body:, pair:, case:), on the
 //     fixture's keyword under test (its entry's, or Origin.Keyword):
 //     L4-no-meaning whose message cites its source ("source:" in it, or a
-//     fixed message listed in NoMeaningCites); L4-unsupported for execute
+//     fixed message with a Finding.Source); L4-unsupported for execute
 //     (Dan, leg-4 notes §2 item 1) and log (fatal, …) (controller ruling 4);
 //     L2-no-effect for return outside a define (common/execute.c:63,
 //     281-291);
@@ -258,8 +258,7 @@ func isExprFamily(name string) bool {
 func leg4Excused(fd catalogue.Finding) bool {
 	switch fd.Check {
 	case catalogue.CheckNoMeaning:
-		_, cited := catalogue.NoMeaningCites[fd.Msg]
-		return cited || strings.Contains(fd.Msg, "source: ")
+		return fd.Source != "" || strings.Contains(fd.Msg, "source: ")
 	case catalogue.CheckExprUnsupported:
 		return catalogue.Leg4Unsupported[fd.Msg]
 	case catalogue.CheckNoEffect:

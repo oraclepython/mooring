@@ -130,7 +130,10 @@ func TestParseShape(t *testing.T) {
 // TestLabelEndsBody checks that a switch label may be the last item of a
 // body, as a Statement without ";".
 func TestLabelEndsBody(t *testing.T) {
-	for _, src := range []string{"s {\ncase 1:\n}", "s {\ndefault:\n}", "s {\ndefault :\n}", "s {\n\tcase 1: # c\n\t# d\n}"} {
+	for _, src := range []string{"s {\ncase 1:\n}", "s {\ndefault:\n}", "s {\ndefault :\n}", "s {\n\tcase 1: # c\n\t# d\n}",
+		// A label may end any body (the parser does not know switch);
+		// the checker refuses it outside a switch, as dhcpd does (probed).
+		"if exists a {\ncase 1:\n}", "group {\ndefault:\n}"} {
 		f := mustParse(t, src)
 		b := f.Items[0].(*cst.Block)
 		if len(b.Body) != 1 {

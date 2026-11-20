@@ -233,6 +233,15 @@ func TestRemaining(t *testing.T) {
 	if err != nil || sexp(n) != `1` || rest[0].Text != "-" {
 		t.Fatalf("minus: %v %v %v", n, rest, err)
 	}
+	// dhcpd reads a number with atoi (P:4201), so a lone "-" is 0 (probed:
+	// encode-int(-, 8) passes dhcpd -t).
+	n, rest, err = Parse(sig(t, "-"), Numeric)
+	if err != nil || sexp(n) != `0` || len(rest) > 1 {
+		t.Fatalf("lone minus: %v %v %v", n, rest, err)
+	}
+	if n, _, err = Parse(sig(t, "encode-int(-, 8)"), Data); err != nil {
+		t.Fatalf("encode-int(-, 8): %v %v", n, err)
+	}
 	n, rest, err = Parse(sig(t, "foo bar"), Any)
 	if err != nil || sexp(n) != `$foo` || rest[0].Text != "bar" {
 		t.Fatalf("two names: %v %v %v", n, rest, err)
@@ -347,5 +356,29 @@ func TestDeepNesting(t *testing.T) {
 	var pe *pos.Error
 	if !errors.As(err, &pe) || pe.Msg != "expression too deeply nested" {
 		t.Errorf("got %v", err)
+	}
+}
+
+// TestParseIn checks parse_expression in a case context (P:3263): the
+// context steers literals, the result type is not checked.
+func TestParseIn(t *testing.T) {
+	cases := []struct {
+		src  string
+		ctx  Type
+		want Type
+	}{
+		{`"a"`, Numeric, Data},
+		{`1`, Numeric, Numeric},
+		{`1`, Data, Data},
+		{`"a"`, Data, Data},
+	}
+	for _, c := range cases {
+		n, rest, err := ParseIn(sig(t, c.src), c.ctx)
+		if err != nil || len(rest) > 1 || n.Type() != c.want {
+			t.Errorf("%q in %v: %v %v %v", c.src, c.ctx, n, rest, err)
+		}
+	}
+	if _, _, err := Parse(sig(t, `"a"`), Numeric); err == nil {
+		t.Error(`Parse("a", Numeric) accepted`)
 	}
 }

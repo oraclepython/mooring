@@ -62,18 +62,6 @@ func BadValue(format string) string { return badValue(format) }
 // SupportedOptions exposes supportedOptions to tests.
 func SupportedOptions() []*Option { return supportedOptions() }
 
-// NoMeaningCites maps each fixed L4-no-meaning message that carries no
-// "source:" text to the source that proves the construct has no effect.
-var NoMeaningCites = map[string]string{
-	msgNoFunc:     "common/tree.c:539-551",
-	msgUserArity:  "common/tree.c:590-606",
-	msgBoolSwitch: "common/tree.c:2250-2265; common/execute.c:1084-1116",
-	msgCaseType:   "common/execute.c:1054-1098; common/tree.c:2204, 2292",
-	msgBeforeCase: "common/execute.c:1042-1116",
-	msgDupCase:    "common/execute.c:1042-1116",
-	msgDupDefault: "common/execute.c:1108-1113",
-}
-
 // Leg4Unsupported are the L4-unsupported messages of statements dhcpd
 // accepts: execute (Dan, leg-4 notes §2 item 1) and log (fatal, …).
 var Leg4Unsupported = func() map[string]bool {

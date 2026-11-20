@@ -119,7 +119,7 @@ func walkStatements(items []cst.Item, scope catalogue.Scope, fn func([]lexer.Tok
 			fn(n.Words(), false, scope)
 		case *cst.Block:
 			fn(n.HeaderWords(), true, scope)
-			if bs, deferred, ok := catalogue.BlockScope(n); ok && !deferred {
+			if bs, executable, ok := catalogue.BlockScope(n); ok && !executable {
 				walkStatements(n.Body, bs, fn)
 			}
 		}

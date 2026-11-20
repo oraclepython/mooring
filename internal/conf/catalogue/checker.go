@@ -54,7 +54,7 @@ func (c *Checker) Check(f *cst.File) []Finding {
 	c.funcs, c.hasCheck = exprPrescan(f.Items)
 	c.classes = map[string]bool{}
 	c.out = nil
-	c.walk(f.Items, declContext(Global))
+	c.walk(f.Items, DeclContext(Global))
 	out := c.out
 	c.later, c.out = nil, nil
 	return out
@@ -71,8 +71,17 @@ func (c *Checker) Check(f *cst.File) []Finding {
 // once per scope") need Check over the whole, rendered file; the repeat state
 // is fresh on every call here. A definition or space declaration is validated
 // against the clone but not kept, and with no file context an option defined
-// later is reported as unknown, not as used before its definition. Zero
-// ctx.Flags means Packet|Lease, the flags of a declaration scope.
+// later is reported as unknown, not as used before its definition.
+//
+// ctx is DeclContext of the enclosing declaration scope for a statement
+// there; inside an executable body it must be BodyContext of each enclosing
+// block header in turn, or the executable-statement rules, expression flags
+// and define rules are not applied. A zero-value Context (zero Flags) means
+// Packet|Lease, the flags of a declaration scope. With ctx.Switch set (a
+// switch body), case and default labels at the start of words are checked
+// against the case type and the statement after them like any other; the
+// label rules that need the whole body (a statement before the first label,
+// a repeated value or default) need Check.
 func (c *Checker) CheckStatement(words []lexer.Token, block bool, ctx Context) []Finding {
 	if len(words) == 0 {
 		return nil
@@ -81,6 +90,17 @@ func (c *Checker) CheckStatement(words []lexer.Token, block bool, ctx Context) [
 		ctx.Flags = declFlags
 	}
 	child := &Checker{reg: c.reg.clone(), funcs: c.funcs, hasCheck: c.hasCheck, classes: c.classes}
+	if ctx.Switch != 0 {
+		if rest, ok := child.labels(words, ctx, newSwitchState()); ok {
+			if len(rest) == 0 {
+				if block {
+					child.add(CheckSyntax, words[0].Pos, labelKeyword(words[0]), ctx.Scope, msgCaseStmt)
+				}
+				return child.out
+			}
+			words = rest
+		}
+	}
 	child.item(words, block, words[0].Pos, ctx, map[any]bool{})
 	return child.out
 }
@@ -137,7 +157,11 @@ func prescan(items []cst.Item) map[string]pos.Pos {
 }
 
 func (c *Checker) add(check CheckID, p pos.Pos, kw string, sc Scope, msg string) {
-	c.out = append(c.out, Finding{Check: check, Pos: p, Keyword: kw, Scope: sc, Msg: msg})
+	f := Finding{Check: check, Pos: p, Keyword: kw, Scope: sc, Msg: msg}
+	if check == CheckNoMeaning {
+		f.Source = noMeaningSources[msg]
+	}
+	c.out = append(c.out, f)
 }
 
 // placement reports L2-placement. No allowed scope means a switch label
@@ -196,18 +220,18 @@ func (c *Checker) block(w []lexer.Token, body []cst.Item, p pos.Pos, ctx Context
 		if e.Allowed&ctx.Scope == 0 {
 			return false
 		}
-		bctx := bodyContext(e, w, ctx)
+		bctx := BodyContext(ctx, w)
 		if e.Keyword == "switch" {
-			if t, ok := switchType(w[1:]); ok {
-				c.walkSwitch(body, t, bctx)
+			if bctx.Switch != 0 {
+				c.walkSwitch(body, bctx)
 			}
 			return false
 		}
 		c.walk(body, bctx)
 		return e.Keyword == "if" || e.Keyword == "elsif" || (e.Keyword == "else" && len(w) > 1 && kw(w[1], "if"))
 	}
-	if bs, deferred, ok := headerScope(w); ok && !deferred {
-		c.walk(body, declContext(bs))
+	if _, executable, ok := headerScope(w); ok && !executable {
+		c.walk(body, BodyContext(ctx, w))
 	}
 	if e.Keyword == "class" && len(w) > 1 && w[1].Kind == lexer.String {
 		if name, ok := stringValue(w[1]); ok {
@@ -217,19 +241,40 @@ func (c *Checker) block(w []lexer.Token, body []cst.Item, p pos.Pos, ctx Context
 	return false
 }
 
-// bodyContext returns the Context of the body of executable block e whose
-// header is w, opened in ctx. A switch body inherits ctx's flags.
-func bodyContext(e *Entry, w []lexer.Token, ctx Context) Context {
-	body := Context{Scope: ctx.Scope, Exec: true, Flags: ctx.Flags, InDefine: ctx.InDefine, Event: ctx.Event}
-	switch e.Keyword {
+// BodyContext returns the Context of the body of the block whose header
+// words are header, opened in parent: the expression context map the file
+// walk uses. A declaration block (subnet, host, class, ...) gives
+// DeclContext of its scope. An executable block keeps parent's Scope and
+// sets Exec: if, elsif and else inherit parent's Flags and InDefine; define
+// sets Packet|Lease and InDefine; on replaces the flags with its events'
+// (expiry has no packet, server/mdb.c:1532; commit and release have both,
+// server/dhcp.c:3168, server/mdb.c:1764) and, running later, resets
+// InDefine; switch inherits and sets Switch to its case type (zero when its
+// expression does not parse). Only a switch body is a switch body: Switch is
+// zero in every other body. A zero parent.Flags counts as Packet|Lease. An
+// unknown header gives parent with Switch zero.
+func BodyContext(parent Context, header []lexer.Token) Context {
+	if parent.Flags == 0 {
+		parent.Flags = declFlags
+	}
+	sc, executable, ok := headerScope(header)
+	if !ok {
+		parent.Switch = 0
+		return parent
+	}
+	if !executable {
+		return DeclContext(sc)
+	}
+	body := Context{Scope: parent.Scope, Exec: true, Flags: parent.Flags, InDefine: parent.InDefine}
+	switch strings.ToLower(header[0].Text) {
 	case "define":
 		body.Flags, body.InDefine = declFlags, true
 	case "on":
-		// The event replaces the flags (expression context map): expiry has
-		// no packet (server/mdb.c:1532), commit and release have both
-		// (server/dhcp.c:3168, server/mdb.c:1764). The body runs later, so
-		// it is not in a define.
-		body.Flags, body.InDefine, body.Event = onFlags(w[1:]), false, true
+		body.Flags, body.InDefine = onFlags(header[1:]), false
+	case "switch":
+		if t, ok := switchType(header[1:]); ok {
+			body.Switch = t
+		}
 	}
 	return body
 }

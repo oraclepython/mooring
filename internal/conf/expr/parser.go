@@ -85,6 +85,19 @@ type parser struct {
 // result type. A numeric literal is a number
 // only in the Numeric context and hex data elsewhere (P:4201).
 func Parse(toks []lexer.Token, want Type) (Node, []lexer.Token, error) {
+	return parse(toks, want, true)
+}
+
+// ParseIn is parse_expression in context ctx with no check of the result
+// type, as parse_case_statement parses a case value in the switch's case
+// context (P:3263): a string value in a numeric switch parses, and only
+// never matches.
+func ParseIn(toks []lexer.Token, ctx Type) (Node, []lexer.Token, error) {
+	return parse(toks, ctx, false)
+}
+
+// parse is Parse, checking the result type only when check is set.
+func parse(toks []lexer.Token, want Type, check bool) (Node, []lexer.Token, error) {
 	p := &parser{s: stream{rest: toks}, end: pos.Pos{Offset: 0, Line: 1, Col: 1}}
 	if n := len(toks); n > 0 {
 		last := toks[n-1]
@@ -92,7 +105,13 @@ func Parse(toks []lexer.Token, want Type) (Node, []lexer.Token, error) {
 		p.end.Offset += len(last.Text)
 		p.end.Col += len(last.Text)
 	}
-	n, err := p.typed(want)
+	var n Node
+	var err error
+	if check {
+		n, err = p.typed(want)
+	} else {
+		n, err = p.expr(want, nil, "")
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -464,6 +483,12 @@ func (p *parser) nonBinary(ctx Type) (Node, error) {
 		return &Paren{P: a.pos, X: x}, nil
 	case aNum: // P:4201
 		if ctx == Numeric || ctx == DataOrNumeric {
+			// dhcpd reads a number with atoi (P:4201), so a lone "-" is 0
+			// (probed: encode-int(-, 8) passes dhcpd -t).
+			if a.text == "-" {
+				p.skip(a)
+				return &Literal{P: a.pos, Kind: LitNumber, Num: 0}, nil
+			}
 			v, err := strconv.ParseInt(a.text, 10, 64)
 			if err != nil {
 				return nil, p.errAt(a.pos, "number out of range")

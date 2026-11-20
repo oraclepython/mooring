@@ -67,6 +67,10 @@ type Finding struct {
 	Scope   Scope  // scope the statement appears in
 	Allowed Scope  // L2-placement only: scopes the statement is allowed in
 	Msg     string
+	// Source is the dhcpd source that proves an L4-no-meaning finding with
+	// a fixed message (one without "source:" text of its own): the
+	// construct parses but has no effect. Empty otherwise.
+	Source string
 }
 
 // String renders "<line>:<col> <check> <keyword> in <scope>: <msg>". For
@@ -80,9 +84,9 @@ func (f Finding) String() string {
 }
 
 // Check applies the catalogue to a parsed file and returns findings in file
-// order. The bodies of if, elsif, else, on and define are checked with
-// dhcpd's executable-statement rules; switch bodies are skipped. It is
-// NewChecker().Check(f).
+// order. The bodies of if, elsif, else, on, define and switch are checked
+// with dhcpd's executable-statement rules, switch bodies with their case and
+// default labels too. It is NewChecker().Check(f).
 func Check(f *cst.File) []Finding {
 	return NewChecker().Check(f)
 }

@@ -11,12 +11,12 @@ import (
 // fakeOptions is an OptionResolver over a fixed set of "space.name" keys.
 type fakeOptions map[string]Type
 
-func (f fakeOptions) Option(space, name string) (OptionInfo, bool) {
+func (f fakeOptions) Option(space, name string) bool {
 	if space == "" {
 		space = "dhcp"
 	}
-	t, ok := f[space+"."+name]
-	return OptionInfo{Type: t}, ok
+	_, ok := f[space+"."+name]
+	return ok
 }
 
 var testOpts = fakeOptions{

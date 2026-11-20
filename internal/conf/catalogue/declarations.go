@@ -153,8 +153,8 @@ func optionStmt(kw, meaning, source string) *Entry {
 }
 
 // switchOnly builds the deferred case/default statement entry: dhcpd accepts
-// it only inside a switch body, which the checker skips, so it is allowed in
-// no declaration scope.
+// it only as a label inside a switch body, which the checker splits off
+// before the lookup (SplitLabel), so as a statement it is allowed nowhere.
 func switchOnly(kw, source string) *Entry {
 	e := deferred(kw, Statement, source)
 	e.Allowed = 0

@@ -6,17 +6,11 @@ import (
 	"github.com/oraclepython/mooring/internal/conf/pos"
 )
 
-// OptionInfo is what the checker needs to know about an option: the type
-// of its format (Data, or Numeric for integer formats).
-type OptionInfo struct {
-	Type Type
-}
-
 // OptionResolver answers whether option space.name exists; space is empty
 // for the default (dhcp) space. The option catalogue implements it, so expr
 // does not depend on the catalogue.
 type OptionResolver interface {
-	Option(space, name string) (OptionInfo, bool)
+	Option(space, name string) bool
 }
 
 // ProblemKind classifies a Problem.
@@ -176,7 +170,7 @@ func (c *checker) call(n *Call) {
 // option reports an option name the resolver does not know.
 func (c *checker) option(n *OptionRef) {
 	if c.reg != nil {
-		if _, ok := c.reg.Option(n.Space, n.Name); !ok {
+		if !c.reg.Option(n.Space, n.Name) {
 			c.add(n.P, UnknownOption)
 		}
 	}

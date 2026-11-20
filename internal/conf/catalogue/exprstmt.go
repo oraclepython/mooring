@@ -62,8 +62,22 @@ var errEvents = errors.New("expected lease events (commit, release, expiry) join
 // them too: the call site is unknown.
 const declFlags = expr.Packet | expr.Lease
 
-// declContext is the Context of the statements of declaration scope sc.
-func declContext(sc Scope) Context { return Context{Scope: sc, Flags: declFlags} }
+// noMeaningSources maps each fixed L4-no-meaning message (one with no
+// "source:" text of its own) to the dhcpd source that proves the construct
+// has no effect; it is the Source of those findings.
+var noMeaningSources = map[string]string{
+	msgNoFunc:     "common/tree.c:539-551",
+	msgUserArity:  "common/tree.c:590-606",
+	msgBoolSwitch: "common/tree.c:2250-2265; common/execute.c:1084-1116",
+	msgCaseType:   "common/execute.c:1054-1098; common/tree.c:2204, 2292",
+	msgBeforeCase: "common/execute.c:1042-1116",
+	msgDupCase:    "common/execute.c:1042-1116",
+	msgDupDefault: "common/execute.c:1108-1113",
+}
+
+// DeclContext is the Context of the statements of declaration scope sc
+// (Global for the top level): not executable, flags Packet|Lease.
+func DeclContext(sc Scope) Context { return Context{Scope: sc, Flags: declFlags} }
 
 // classExpr are the class substatements that carry an expression, with the
 // type dhcpd parses (C:2470 parse_boolean_expression, C:2511
@@ -77,20 +91,13 @@ var logPriorities = map[string]bool{"fatal": true, "error": true, "info": true, 
 type optionResolver struct{ r *Registry }
 
 // Option reports whether option space.name is known; an empty space is
-// the dhcp space. An option with one integer format is Numeric.
-func (o optionResolver) Option(space, name string) (expr.OptionInfo, bool) {
+// the dhcp space.
+func (o optionResolver) Option(space, name string) bool {
 	if space == "" {
 		space = "dhcp"
 	}
-	opt, ok := o.r.Option(strings.ToLower(space), strings.ToLower(name))
-	if !ok {
-		return expr.OptionInfo{}, false
-	}
-	t := expr.Data
-	if len(opt.Format) == 1 && strings.ContainsAny(opt.Format, "BbSsLlT") {
-		t = expr.Numeric
-	}
-	return expr.OptionInfo{Type: t}, true
+	_, ok := o.r.Option(strings.ToLower(space), strings.ToLower(name))
+	return ok
 }
 
 // onEvents is the header grammar of on: one or more of commit, release and
@@ -501,7 +508,55 @@ type switchState struct {
 	values     map[string]bool // literal case values so far
 }
 
-// walkSwitch checks the body of a switch whose case values have type t.
+func newSwitchState() *switchState { return &switchState{values: map[string]bool{}} }
+
+// SplitLabel splits a switch body item's words into the case or default
+// label at their start and the words after it. A label is "default:",
+// "default :", or "case" up to the first word ending in ":" (the colon may
+// be a word of its own or end the value's last word, "case 1:"); a case with
+// no colon is all label. ok is false when words start with no label (a bare
+// default is not one). dhcpd parses each label as a statement of its own
+// (common/parse.c:3238-3289).
+func SplitLabel(words []lexer.Token) (label, rest []lexer.Token, ok bool) {
+	switch {
+	case len(words) == 0:
+		return nil, nil, false
+	case words[0].Kind == lexer.Word && strings.EqualFold(words[0].Text, "default:"):
+		return words[:1], words[1:], true
+	case kw(words[0], "default") && len(words) > 1 && words[1].Kind == lexer.Word && words[1].Text == ":":
+		return words[:2], words[2:], true
+	case !kw(words[0], "case"):
+		return nil, nil, false
+	}
+	for i := 1; i < len(words); i++ {
+		if words[i].Kind == lexer.Word && strings.HasSuffix(words[i].Text, ":") {
+			return words[:i+1], words[i+1:], true
+		}
+	}
+	return words, nil, true
+}
+
+// labels checks the case and default labels at the start of w, a switch
+// body item, and returns the words after them; ok is false when w starts
+// with no label. Labels may follow each other ("case 1: case 2: STATEMENT"):
+// each is a statement of its own (common/parse.c:3254-3289) and execution
+// runs on past it (common/execute.c:1042-1116).
+func (c *Checker) labels(w []lexer.Token, ctx Context, st *switchState) ([]lexer.Token, bool) {
+	label, rest, ok := SplitLabel(w)
+	if !ok {
+		return w, false
+	}
+	for {
+		c.caseLabel(label, ctx, st)
+		next, r, more := SplitLabel(rest)
+		if !more {
+			return rest, true
+		}
+		label, rest = next, r
+	}
+}
+
+// walkSwitch checks the body of a switch; ctx.Switch is its case type.
 // dhcpd parses it as executable statements with case labels
 // (common/parse.c:3238, :3254); Mooring's lexer keeps ":" in words, so a
 // label and the statement after it are one CST item, split here. The
@@ -509,9 +564,9 @@ type switchState struct {
 // Execution starts after the first matching case, or the first default
 // (common/execute.c:1042-1116), so a statement before the first label, a
 // repeated literal value and a second default are CheckNoMeaning.
-func (c *Checker) walkSwitch(items []cst.Item, t expr.Type, ctx Context) {
+func (c *Checker) walkSwitch(items []cst.Item, ctx Context) {
 	seen := map[any]bool{}
-	st := &switchState{values: map[string]bool{}}
+	st := newSwitchState()
 	open, broken := false, false
 	for _, it := range items {
 		var w []lexer.Token
@@ -528,26 +583,16 @@ func (c *Checker) walkSwitch(items []cst.Item, t expr.Type, ctx Context) {
 		if len(w) == 0 {
 			continue
 		}
-		if rest, ok := c.caseLabel(w, t, ctx, st); ok {
+		if rest, ok := c.labels(w, ctx, st); ok {
 			// A label after break starts a separate path, so repeats are
 			// counted apart, like the branches of an if.
 			if broken {
 				seen = map[any]bool{}
 			}
 			open, broken = false, false
-			// Labels may follow each other ("case 1: case 2: STATEMENT"):
-			// each is a statement of its own (common/parse.c:3254-3289) and
-			// execution runs on past it (common/execute.c:1042-1116).
-			for len(rest) > 0 {
-				r, more := c.caseLabel(rest, t, ctx, st)
-				if !more {
-					break
-				}
-				rest = r
-			}
 			if len(rest) == 0 {
 				if block {
-					c.add(CheckSyntax, w[0].Pos, strings.ToLower(labelKeyword(w[0])), ctx.Scope, msgCaseStmt)
+					c.add(CheckSyntax, w[0].Pos, labelKeyword(w[0]), ctx.Scope, msgCaseStmt)
 				}
 				continue
 			}
@@ -580,63 +625,54 @@ func labelKeyword(t lexer.Token) string {
 	return "default"
 }
 
-// caseLabel checks the case or default label at the start of w, a switch
-// body item, and returns the words after it. ok is false when w does not
-// start with a label. dhcpd parses a case value in the case context t
-// (parse_case_statement, P:3254) but does not check its type; a value of
-// another type never matches, because find_matching_case evaluates each case
-// with the switch's evaluator (common/execute.c:1054-1098), which returns 0
-// for it (T:2204 numeric in a data switch, T:2292 data in a numeric switch),
-// so it is CheckNoMeaning. Repeats are counted per switch body, apart only after a break.
-// In a data switch a hex value takes the colon as one more
-// separator (parse_cshl, P:3454), so dhcpd fails (probed).
-func (c *Checker) caseLabel(w []lexer.Token, t expr.Type, ctx Context, st *switchState) ([]lexer.Token, bool) {
-	scope := ctx.Scope
-	switch {
-	case w[0].Kind == lexer.Word && strings.EqualFold(w[0].Text, "default:"):
-		c.defaultLabel(w[0].Pos, scope, st)
-		return w[1:], true
-	case kw(w[0], "default") && len(w) > 1 && w[1].Kind == lexer.Word && w[1].Text == ":":
-		c.defaultLabel(w[0].Pos, scope, st)
-		return w[2:], true
-	case !kw(w[0], "case"):
-		return nil, false
+// caseLabel checks label, one case or default label as SplitLabel returns
+// it, in the switch body ctx. dhcpd parses a case value in the case context
+// ctx.Switch (parse_case_statement, P:3263) but does not check its type; a
+// value of another type never matches, because find_matching_case evaluates
+// each case with the switch's evaluator (common/execute.c:1054-1098), which
+// returns 0 for it (T:2204 numeric in a data switch, T:2292 data in a
+// numeric switch), so it is CheckNoMeaning. Repeats are counted per switch
+// body, apart only after a break. In a data switch a hex value takes the
+// colon as one more separator (parse_cshl, P:3454), so dhcpd fails (probed).
+func (c *Checker) caseLabel(label []lexer.Token, ctx Context, st *switchState) {
+	scope, t := ctx.Scope, ctx.Switch
+	if !kw(label[0], "case") {
+		c.defaultLabel(label[0].Pos, scope, st)
+		return
 	}
 	const kwd = "case"
 	st.labelled = true
-	value, rest := w[1:], []lexer.Token(nil)
-	colon := false
-	for i := 1; i < len(w); i++ {
-		if w[i].Kind == lexer.Word && strings.HasSuffix(w[i].Text, ":") {
-			value, rest, colon = append([]lexer.Token(nil), w[1:i]...), w[i+1:], true
-			if v := w[i]; len(v.Text) > 1 {
-				v.Text = v.Text[:len(v.Text)-1]
-				value = append(value, v)
-			}
-			break
+	value, colon := append([]lexer.Token(nil), label[1:]...), false
+	if n := len(value); n > 0 && value[n-1].Kind == lexer.Word && strings.HasSuffix(value[n-1].Text, ":") {
+		colon = true
+		if v := value[n-1]; len(v.Text) > 1 {
+			v.Text = v.Text[:len(v.Text)-1]
+			value[n-1] = v
+		} else {
+			value = value[:n-1]
 		}
 	}
 	if len(value) == 0 {
-		c.add(CheckSyntax, w[0].Pos, kwd, scope, msgExprExpected)
-		return rest, true
+		c.add(CheckSyntax, label[0].Pos, kwd, scope, msgExprExpected)
+		return
 	}
-	n, tail, err := expr.Parse(value, expr.DataOrNumeric)
+	n, tail, err := expr.ParseIn(value, t)
 	if err != nil {
 		c.parseError(err, value, kwd, scope)
-		return rest, true
+		return
 	}
 	if len(tail) > 0 {
 		c.add(CheckSyntax, tail[0].Pos, kwd, scope, msgColon)
-		return rest, true
+		return
 	}
 	if !colon {
 		c.add(CheckSyntax, value[len(value)-1].Pos, kwd, scope, msgColon)
-		return rest, true
+		return
 	}
 	lit, isLit := n.(*expr.Literal)
 	if t == expr.Data && isLit && lit.Kind != expr.LitString {
 		c.add(CheckSyntax, n.Pos(), kwd, scope, msgHexCase)
-		return rest, true
+		return
 	}
 	before := len(c.out)
 	if got := n.Type(); got != t && got != expr.Any {
@@ -649,11 +685,10 @@ func (c *Checker) caseLabel(w []lexer.Token, t expr.Type, ctx Context, st *switc
 			key = "#" + strconv.FormatInt(lit.Num, 10)
 		}
 		if st.values[key] {
-			c.add(CheckNoMeaning, w[0].Pos, kwd, scope, msgDupCase)
+			c.add(CheckNoMeaning, label[0].Pos, kwd, scope, msgDupCase)
 		}
 		st.values[key] = true
 	}
-	return rest, true
 }
 
 // defaultLabel records a default label; only the first is ever selected
