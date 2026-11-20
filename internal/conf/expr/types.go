@@ -104,11 +104,10 @@ func (c *checker) node(n Node, want Type) {
 	}
 	switch n := n.(type) {
 	case *OptionRef:
-		if c.reg != nil {
-			if _, ok := c.reg.Option(n.Space, n.Name); !ok {
-				c.add(n.P, UnknownOption)
-			}
+		if f, _ := Lookup("option"); c.ctx&f.NeedsContext == 0 {
+			c.add(n.P, NoMeaning)
 		}
+		c.option(n)
 	case *Not:
 		c.node(n.X, Boolean)
 	case *Binary:
@@ -162,13 +161,28 @@ func (c *checker) call(n *Call) {
 	c.args(n.Args, nil)
 }
 
-// args checks each argument against types; past its end the last type
-// repeats, and with no types every argument is Any.
+// option reports an option name the resolver does not know.
+func (c *checker) option(n *OptionRef) {
+	if c.reg != nil {
+		if _, ok := c.reg.Option(n.Space, n.Name); !ok {
+			c.add(n.P, UnknownOption)
+		}
+	}
+}
+
+// args checks each argument against types. The option name of `exists`
+// and `config-option` is not a value of its own: only its name is checked.
+// Past the end of types the last one repeats; with no types every
+// argument is Any.
 func (c *checker) args(args []Node, types []Type) {
 	for i, x := range args {
 		t := Any
 		if len(types) > 0 {
 			t = types[min(i, len(types)-1)]
+		}
+		if o, ok := x.(*OptionRef); ok && len(types) > 0 {
+			c.option(o)
+			continue
 		}
 		c.node(x, t)
 	}

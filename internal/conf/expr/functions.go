@@ -12,7 +12,9 @@ package expr
 // without (the packet, lease and client_state arguments of evaluate_*).
 type Context uint16
 
-// The context flags.
+// The context flags. A flag means the thing may be present at run time;
+// Check refuses a function only when none of the flags it needs can be
+// present. The cites are for the DHCPv4 server (ns10 runs dhcpd -4).
 const (
 	// Packet: a client packet is being evaluated (class matching, option
 	// evaluation while answering a client).
@@ -20,20 +22,12 @@ const (
 	// Lease: a lease is at hand, as inside `on commit|release|expiry` and
 	// while building a lease's options.
 	Lease
-	// Host: the lease belongs to a host declaration (lease->host); it
-	// implies Lease.
-	Host
 	// ClientState: dhclient's client state. dhcpd's server code always
 	// passes a null client_state (every evaluate_* / execute_statements
 	// call in server/*.c passes `(struct client_state *)0` or NULL), so a
 	// dhcpd.conf never has it.
 	ClientState
 )
-
-// LeaseEvent is the context of an `on commit|release|expiry` body: a lease
-// is at hand. It is an alias of Lease; the statement checker adds Packet
-// where the event has one.
-const LeaseEvent = Lease
 
 // Func is one catalogue entry: a keyword form, an operator or a literal
 // kind. Args lists the argument types (operands, for operators); with
@@ -102,16 +96,17 @@ var catalogue = []Func{
 	{Name: "binary-to-ascii", Args: []Type{tn, tn, td, td}, Result: td, Meaning: "data as text in base, width bits per number, separated", Source: "P:3846 T:1636"},
 	{Name: "reverse", Args: []Type{tn, td}, Result: td, Meaning: "data with its width-byte chunks reversed", Source: "P:3889 T:1764"},
 	{Name: "pick-first-value", Args: []Type{td}, Variadic: true, Result: td, Meaning: "the first argument that yields a value", Source: "P:3916 T:1848"},
-	// UNSURE: T:1315 needs in_options, which execute_statements may
-	// supply without a packet (lease scopes); no context is proven.
-	{Name: "option", Args: []Type{td}, Result: td, Meaning: "the option's value from the incoming options", Source: "P:3954 T:1314"},
-	{Name: "config-option", Args: []Type{td}, Result: td, Meaning: "the option's value as configured for this client", Source: "P:3955 T:1334"},
+	// option and config-option: T:1315/T:1335 yield nothing without
+	// in_options/cfg_options, which the v4 server leaves NULL when no
+	// packet is evaluated (lease events: server/mdb.c:1532, :1596).
+	{Name: "option", Args: []Type{td}, Result: td, Meaning: "the option's value from the incoming options", Source: "P:3954 T:1314-1323 (no in_options: s0 = 0); mdb.c:1532,1596", NeedsContext: Packet},
+	{Name: "config-option", Args: []Type{td}, Result: td, Meaning: "the option's value as configured for this client", Source: "P:3955 T:1334-1343 (no cfg_options: s0 = 0); mdb.c:1532,1596", NeedsContext: Packet},
 	{Name: "hardware", Result: td, Meaning: "the client's hardware type and address", Source: "P:3974 T:1355-1405 (client_state, packet->raw or lease, else return 0)", NeedsContext: Packet | Lease},
 	{Name: "leased-address", Result: td, Meaning: "the lease's IP address", Source: "P:3981 T:1824-1830 (no lease: return 0)", NeedsContext: Lease},
 	{Name: "filename", Result: td, Meaning: "the packet's boot file name field", Source: "P:3995 T:1959-1984 (no packet: s0 = 0)", NeedsContext: Packet},
 	{Name: "server-name", Result: td, Meaning: "the packet's server name field", Source: "P:4002 T:1991-2016 (no packet: s0 = 0)", NeedsContext: Packet},
 	{Name: "null", Result: td, Meaning: "the empty value", Source: "P:4016 T:1901"},
-	{Name: "host-decl-name", Result: td, Meaning: "the name of the host declaration the lease belongs to", Source: "P:4023 T:1880-1884 (!lease || !lease->host: return 0)", NeedsContext: Host},
+	{Name: "host-decl-name", Result: td, Meaning: "the name of the host declaration the lease belongs to", Source: "P:4023 T:1880-1884 (!lease || !lease->host: return 0; lease->host is set for any client matching a host, dhcp.c:3047, mdb.c:1722)", NeedsContext: Lease},
 	{Name: "packet", Args: []Type{tn, tn}, Result: td, Meaning: "raw bytes of the client packet", Source: "P:4030 T:1415-1419 (no raw packet: return 0)", NeedsContext: Packet},
 	{Name: "encode-int", Args: []Type{tn, tn}, Result: td, Meaning: "a number as 8, 16 or 32-bit network-order data", Source: "P:4134 T:1545-1606"},
 	{Name: "gethostname", Result: td, Meaning: "the DHCP server's host name", Source: "P:4331 T:2023"},

@@ -70,7 +70,7 @@ func runChecks(t *testing.T, cases []checkCase) {
 }
 
 func TestTypes(t *testing.T) {
-	const all = Packet | Lease | Host
+	const all = Packet | Lease
 	runChecks(t, []checkCase{
 		// `if substring(…)`: a data expression where a boolean is required.
 		{"substring(option host-name, 0, 3)", Boolean, all, nil, []ProblemKind{TypeMismatch}},
@@ -109,20 +109,20 @@ func TestTypes(t *testing.T) {
 
 func TestNamesAndOptions(t *testing.T) {
 	runChecks(t, []checkCase{
-		{"option no-such-option", Data, 0, nil, []ProblemKind{UnknownOption}},
-		{"exists nope.circuit-id", Boolean, 0, nil, []ProblemKind{UnknownOption}},
-		{"config-option nope", Data, 0, nil, []ProblemKind{UnknownOption}},
-		{"option agent.circuit-id", Data, 0, nil, nil},
-		{"option dhcp6.client-id", Data, 0, nil, nil},
-		{"myfn(1, \"x\")", Data, 0, nil, []ProblemKind{UnknownFunction}},
-		{"myfn(1, \"x\")", Data, 0, map[string]int{"myfn": 2}, nil},
-		{"myfn(1)", Data, 0, map[string]int{"myfn": 2}, []ProblemKind{ArityMismatch}},
-		{"ns-update(\"a\")", Data, 0, nil, []ProblemKind{Unsupported}},
+		{"option no-such-option", Data, Packet, nil, []ProblemKind{UnknownOption}},
+		{"exists nope.circuit-id", Boolean, Packet, nil, []ProblemKind{UnknownOption}},
+		{"config-option nope", Data, Packet, nil, []ProblemKind{UnknownOption}},
+		{"option agent.circuit-id", Data, Packet, nil, nil},
+		{"option dhcp6.client-id", Data, Packet, nil, nil},
+		{"myfn(1, \"x\")", Data, Packet, nil, []ProblemKind{UnknownFunction}},
+		{"myfn(1, \"x\")", Data, Packet, map[string]int{"myfn": 2}, nil},
+		{"myfn(1)", Data, Packet, map[string]int{"myfn": 2}, []ProblemKind{ArityMismatch}},
+		{"ns-update(\"a\")", Data, Packet, nil, []ProblemKind{Unsupported}},
 		// A problem inside an argument is found too.
-		{"concat(option nope, myfn(1))", Data, 0, nil, []ProblemKind{UnknownOption, UnknownFunction}},
+		{"concat(option nope, myfn(1))", Data, Packet, nil, []ProblemKind{UnknownOption, UnknownFunction}},
 	})
 	// Without a resolver, option names are not checked.
-	if p := Check(parseAny(t, "option no-such-option"), Data, 0, nil, nil); len(p) != 0 {
+	if p := Check(parseAny(t, "option no-such-option"), Data, Packet, nil, nil); len(p) != 0 {
 		t.Errorf("nil resolver: got %v", p)
 	}
 	for _, name := range []string{"execute", "ns-update", "update", "delete"} {
@@ -140,8 +140,9 @@ func TestNamesAndOptions(t *testing.T) {
 // yields no value outside it (cites in functions.go):
 //   - Lease: leased-address, tree.c:1825-1830 (`if (!lease) … return 0`).
 //   - Packet: known, tree.c:957-962 (`if (!packet) return 0`).
-//   - Host: host-decl-name, tree.c:1881-1884 (`!lease || !lease->host`);
-//     Host implies a lease, so Lease alone is not enough.
+//   - host-decl-name, tree.c:1881-1884 (`!lease || !lease->host`): Lease.
+//   - option / config-option: Packet, tree.c:1315/1335 with in_options and
+//     cfg_options NULL in lease events (mdb.c:1532, :1596).
 //   - ClientState: client-state, tree.c:2656-2662; dhcpd's server code
 //     always passes a null client_state.
 func TestNoMeaning(t *testing.T) {
@@ -156,14 +157,18 @@ func TestNoMeaning(t *testing.T) {
 		{"hardware", Data, 0, nil, []ProblemKind{NoMeaning}},
 		{"hardware", Data, Lease, nil, nil},
 		{"filename", Data, Lease, nil, []ProblemKind{NoMeaning}},
-		{"host-decl-name", Data, Lease, nil, []ProblemKind{NoMeaning}},
-		{"host-decl-name", Data, Lease | Host, nil, nil},
-		{"client-state", Numeric, Packet | Lease | Host, nil, []ProblemKind{NoMeaning}},
+		{"host-decl-name", Data, Packet, nil, []ProblemKind{NoMeaning}},
+		{"host-decl-name", Data, Lease, nil, nil},
+		{"option host-name", Data, Lease, nil, []ProblemKind{NoMeaning}},
+		{"option host-name", Data, Packet, nil, nil},
+		{"config-option host-name", Data, Lease, nil, []ProblemKind{NoMeaning}},
+		// exists names an option but yields false without one (T:938).
+		{"exists host-name", Boolean, Lease, nil, nil},
+		{"client-state", Numeric, Packet | Lease, nil, []ProblemKind{NoMeaning}},
 		{"client-state", Numeric, ClientState, nil, nil},
 		// Context-free functions never get NoMeaning.
 		{"static", Boolean, 0, nil, nil},
 		{"gethostname()", Data, 0, nil, nil},
-		{"option host-name", Data, 0, nil, nil}, // UNSURE in the catalogue
 		// Nested: the problem is reported at the inner call.
 		{"concat(\"a\", leased-address)", Data, 0, nil, []ProblemKind{NoMeaning}},
 	})
