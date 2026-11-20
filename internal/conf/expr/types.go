@@ -143,10 +143,10 @@ func (c *checker) call(n *Call) {
 		}
 		if len(n.Args) < len(f.Args) || !f.Variadic && len(n.Args) > len(f.Args) {
 			c.add(n.P, ArityMismatch)
-			c.args(n.Args, nil)
+			c.args(n.Args, nil, false)
 			return
 		}
-		c.args(n.Args, f.Args)
+		c.args(n.Args, f.Args, n.Name == "exists" || n.Name == "config-option")
 		return
 	}
 	if arity, user := c.funcs[n.Name]; user {
@@ -158,7 +158,7 @@ func (c *checker) call(n *Call) {
 	} else {
 		c.add(n.P, UnknownFunction)
 	}
-	c.args(n.Args, nil)
+	c.args(n.Args, nil, false)
 }
 
 // option reports an option name the resolver does not know.
@@ -170,17 +170,18 @@ func (c *checker) option(n *OptionRef) {
 	}
 }
 
-// args checks each argument against types. The option name of `exists`
-// and `config-option` is not a value of its own: only its name is checked.
+// args checks each argument against types. With nameOnly (the operand of
+// `exists` and `config-option`, which names an option rather than reading
+// it) an option reference gets only its name checked.
 // Past the end of types the last one repeats; with no types every
 // argument is Any.
-func (c *checker) args(args []Node, types []Type) {
+func (c *checker) args(args []Node, types []Type, nameOnly bool) {
 	for i, x := range args {
 		t := Any
 		if len(types) > 0 {
 			t = types[min(i, len(types)-1)]
 		}
-		if o, ok := x.(*OptionRef); ok && len(types) > 0 {
+		if o, ok := x.(*OptionRef); ok && nameOnly {
 			c.option(o)
 			continue
 		}

@@ -162,6 +162,10 @@ func TestNoMeaning(t *testing.T) {
 		{"option host-name", Data, Lease, nil, []ProblemKind{NoMeaning}},
 		{"option host-name", Data, Packet, nil, nil},
 		{"config-option host-name", Data, Lease, nil, []ProblemKind{NoMeaning}},
+		{"concat(option host-name, \"a\")", Data, Lease, nil, []ProblemKind{NoMeaning}},
+		{"concat(option host-name, \"a\")", Data, Packet, nil, nil},
+		{"substring(option host-name, 0, 3)", Data, Lease, nil, []ProblemKind{NoMeaning}},
+		{"config-option host-name", Data, Packet, nil, nil},
 		// exists names an option but yields false without one (T:938).
 		{"exists host-name", Boolean, Lease, nil, nil},
 		{"client-state", Numeric, Packet | Lease, nil, []ProblemKind{NoMeaning}},
@@ -248,5 +252,20 @@ func TestEveryOperatorCatalogued(t *testing.T) {
 		if f.Source == "" {
 			t.Errorf("%q: no source", f.Name)
 		}
+	}
+}
+
+// TestOptionRefArgument: an option reference used as a value argument is
+// type-checked like any other node (only exists/config-option name it).
+func TestOptionRefArgument(t *testing.T) {
+	at := pos.Pos{Line: 1, Col: 18}
+	n := &Call{Name: "substring", T: Data, Args: []Node{
+		&Literal{Kind: LitString, Bytes: []byte("a")},
+		&OptionRef{P: at, Name: "host-name"},
+		&Literal{Kind: LitNumber, Num: 1},
+	}}
+	got := Check(n, Data, Packet, testOpts, nil)
+	if len(got) != 1 || got[0].Kind != TypeMismatch || got[0].Pos != at {
+		t.Errorf("substring(\"a\", option host-name, 1): got %+v, want TypeMismatch at %v", got, at)
 	}
 }
