@@ -1,0 +1,725 @@
+authoritative;
+default-lease-time 86400;
+max-lease-time 86400;
+allow leasequery;
+# comment 1
+ddns-updates on;
+ddns-update-style standard;
+update-conflict-detection off;
+update-optimization off;
+update-static-leases on;
+use-host-decl-names on;
+allow unknown-clients;
+# comment 2
+allow bootp;
+option option-128 code 128 = string;
+option option-129 code 129 = text;
+log-facility local7;
+allow client-updates;
+option domain-name-servers 192.168.10.10;
+option ntp-servers 192.168.10.1;
+
+key rndc-key
+{
+	algorithm hmac-sha256;
+	secret TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs;
+}
+
+zone 30.168.192.in-addr.arpa.
+{
+	primary 192.168.10.10;
+	key rndc-key;
+}
+
+zone 40.168.192.in-addr.arpa.
+{
+	primary 192.168.10.10;
+	key rndc-key;
+}
+
+zone wifi.example.net.
+{
+	primary 192.168.10.10;
+	key rndc-key;
+}
+
+zone wired.example.net.
+{
+	primary 192.168.10.10;
+	key rndc-key;
+}
+
+subnet 192.168.10.0 netmask 255.255.255.0
+{
+}
+
+subnet 192.168.30.0 netmask 255.255.255.0
+{
+	pool
+	{
+		range 192.168.30.151 192.168.30.253;
+	}
+	option routers 192.168.30.1;
+	option broadcast-address 192.168.30.255;
+	option domain-name-servers 192.168.10.6;
+	option domain-search "mgmt.example.net", "wired.example.net", "wifi.example.net", "apps.example.net", "stor.example.net", "printscan.example.net", "ipmi.example.net", "infra.example.net";
+	option domain-name "wired.example.net";
+}
+
+subnet 192.168.40.0 netmask 255.255.255.0
+{
+	pool
+	{
+		range 192.168.40.151 192.168.40.253;
+	}
+	option routers 192.168.40.1;
+	option broadcast-address 192.168.40.255;
+	option domain-name-servers 192.168.10.6;
+	option domain-search "mgmt.example.net", "wifi.example.net", "wired.example.net", "apps.example.net", "stor.example.net", "printscan.example.net", "ipmi.example.net", "infra.example.net";
+	option domain-name "wifi.example.net";
+}
+
+#########################################################################################################################
+# comment 3
+host host001
+{
+	fixed-address 192.168.30.21;
+	ddns-txt = "txt-001";
+	option host-name "host001";
+	ddns-hostname "host001";
+	option dhcp-client-identifier "client-001";
+}
+
+host host002
+{
+	fixed-address 192.168.30.22;
+	ddns-txt = "txt-001";
+	option host-name "host002";
+	ddns-hostname "host002";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-002";
+}
+
+host host003
+{
+	fixed-address 192.168.30.23;
+	hardware ethernet 02:00:00:00:00:01;
+	ddns-txt = "txt-002";
+	option host-name "host003";
+	ddns-hostname "host003";
+}
+
+host host004
+{
+	fixed-address 192.168.30.24;
+	ddns-txt = "txt-002";
+	option host-name "host004";
+	ddns-hostname "host004";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-003";
+}
+
+host host005
+{
+	fixed-address 192.168.30.25;
+	hardware ethernet 02:00:00:00:00:02;
+	ddns-txt = "txt-003";
+	option host-name "host071";
+	ddns-hostname "host071";
+	option domain-name-servers 192.168.10.10;
+}
+
+host host006
+{
+	fixed-address 192.168.30.26;
+	hardware ethernet 02:00:00:00:00:02;
+	ddns-txt = "txt-003";
+	option host-name "host071";
+	ddns-hostname "host071";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-004";
+}
+
+host host007
+{
+	fixed-address 192.168.30.29;
+	hardware ethernet 02:00:00:00:00:03;
+	option host-name "host007";
+	ddns-hostname "host007";
+}
+
+host host008
+{
+	fixed-address 192.168.30.30;
+	option host-name "host008";
+	ddns-hostname "host008";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-005";
+}
+
+host host009
+{
+	fixed-address 192.168.30.31;
+	hardware ethernet 02:00:00:00:00:04;
+	option host-name "host009";
+	ddns-hostname "host009";
+}
+
+host host010
+{
+	fixed-address 192.168.30.33;
+	hardware ethernet 02:00:00:00:00:05;
+	option host-name "host010";
+	ddns-hostname "host010";
+	option domain-name-servers 192.168.10.10;
+}
+
+host host011
+{
+	fixed-address 192.168.30.35;
+	hardware ethernet 02:00:00:00:00:06;
+	option host-name "host072";
+	ddns-hostname "host072";
+}
+
+host host012
+{
+	fixed-address 192.168.30.37;
+	hardware ethernet 02:00:00:00:00:07;
+	option host-name "host012";
+	ddns-hostname "host012";
+	option domain-name-servers 192.168.10.10;
+}
+
+#########################################################################################################################
+# comment 4
+host host013
+{
+	fixed-address 192.168.40.31;
+	hardware ethernet 02:00:00:00:00:08;
+	ddns-txt = "txt-004";
+	option host-name "host013";
+	ddns-hostname "host013";
+	option domain-name-servers 192.168.10.10;
+}
+
+host host014
+{
+	fixed-address 192.168.40.32;
+	hardware ethernet 02:00:00:00:00:08;
+	ddns-txt = "txt-004";
+	option host-name "host014";
+	ddns-hostname "host014";
+	option dhcp-client-identifier "client-006";
+}
+
+host host015
+{
+	fixed-address 192.168.40.33;
+	ddns-txt = "txt-005";
+	option host-name "host015";
+	ddns-hostname "host015";
+	option dhcp-client-identifier "client-007";
+}
+
+host host016
+{
+	fixed-address 192.168.40.34;
+	ddns-txt = "txt-005";
+	option host-name "host015";
+	ddns-hostname "host015";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-008";
+}
+
+host host017
+{
+	fixed-address 192.168.40.35;
+	hardware ethernet 02:00:00:00:00:09;
+	ddns-txt = "txt-006";
+	option host-name "host017";
+	ddns-hostname "host017";
+	option dhcp-client-identifier "client-009";
+}
+
+host host018
+{
+	fixed-address 192.168.40.36;
+	ddns-txt = "txt-006";
+	option host-name "host018";
+	ddns-hostname "host018";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-010";
+}
+
+host host019
+{
+	fixed-address 192.168.40.37;
+	ddns-txt = "txt-007";
+	option host-name "host019";
+	ddns-hostname "host019";
+	option dhcp-client-identifier "client-011";
+}
+
+host host020
+{
+	fixed-address 192.168.40.38;
+	ddns-txt = "txt-007";
+	option host-name "host020";
+	ddns-hostname "host020";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-012";
+}
+
+host host021
+{
+	fixed-address 192.168.40.39;
+	ddns-txt = "txt-008";
+	option host-name "host021";
+	ddns-hostname "host021";
+	option dhcp-client-identifier "client-013";
+}
+
+host host022
+{
+	fixed-address 192.168.40.40;
+	ddns-txt = "txt-008";
+	option host-name "host022";
+	ddns-hostname "host022";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-014";
+}
+
+host host023
+{
+	fixed-address 192.168.40.41;
+	hardware ethernet 02:00:00:00:00:0a;
+	option host-name "host023";
+	ddns-hostname "host023";
+	option dhcp-client-identifier "client-015";
+}
+
+host host024
+{
+	fixed-address 192.168.40.42;
+	option host-name "host024";
+	ddns-hostname "host024";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-016";
+}
+
+host host025
+{
+	fixed-address 192.168.40.43;
+	hardware ethernet 02:00:00:00:00:0b;
+	option host-name "host025";
+	ddns-hostname "host025";
+}
+
+host host026
+{
+	fixed-address 192.168.40.45;
+	ddns-txt = "txt-009";
+	option host-name "host026";
+	ddns-hostname "host026";
+	option dhcp-client-identifier "client-017";
+}
+
+host host027
+{
+	fixed-address 192.168.40.46;
+	ddns-txt = "txt-009";
+	option host-name "host027";
+	ddns-hostname "host027";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-018";
+}
+
+host host028
+{
+	fixed-address 192.168.40.47;
+	hardware ethernet 02:00:00:00:00:0c;
+	ddns-txt = "txt-010";
+	option host-name "host028";
+	ddns-hostname "host028";
+}
+
+host host029
+{
+	fixed-address 192.168.40.48;
+	ddns-txt = "txt-010";
+	option host-name "host029";
+	ddns-hostname "host029";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-019";
+}
+
+host host030
+{
+	fixed-address 192.168.40.49;
+	hardware ethernet 02:00:00:00:00:0d;
+	option host-name "host030";
+	ddns-hostname "host030";
+}
+
+host host031
+{
+	fixed-address 192.168.40.51;
+	hardware ethernet 02:00:00:00:00:0e;
+	option host-name "host031";
+	ddns-hostname "host031";
+}
+
+host host032
+{
+	fixed-address 192.168.40.53;
+	ddns-txt = "txt-011";
+	option host-name "host032";
+	ddns-hostname "host032";
+	option dhcp-client-identifier "client-020";
+}
+
+host host033
+{
+	fixed-address 192.168.40.54;
+	ddns-txt = "txt-012";
+	option host-name "host033";
+	ddns-hostname "host033";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-021";
+}
+
+host host034
+{
+	fixed-address 192.168.40.55;
+	hardware ethernet 02:00:00:00:00:0f;
+	ddns-txt = "txt-013";
+	option host-name "host034";
+	ddns-hostname "host034";
+}
+
+host host035
+{
+	fixed-address 192.168.40.56;
+	ddns-txt = "txt-014";
+	option host-name "host035";
+	ddns-hostname "host035";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-022";
+}
+
+host host036
+{
+	fixed-address 192.168.40.57;
+	hardware ethernet 02:00:00:00:00:10;
+	ddns-txt = "txt-015";
+	option host-name "host036";
+	ddns-hostname "host036";
+}
+
+host host037
+{
+	fixed-address 192.168.40.58;
+	ddns-txt = "txt-016";
+	option host-name "host037";
+	ddns-hostname "host037";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-023";
+}
+
+host host038
+{
+	fixed-address 192.168.40.59;
+	hardware ethernet 02:00:00:00:00:11;
+	option host-name "host038";
+	ddns-hostname "host038";
+}
+
+host host039
+{
+	fixed-address 192.168.40.60;
+	option host-name "host039";
+	ddns-hostname "host039";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-024";
+}
+
+host host040
+{
+	fixed-address 192.168.40.61;
+	hardware ethernet 02:00:00:00:00:12;
+	ddns-txt = "txt-017";
+	option host-name "host040";
+	ddns-hostname "host040";
+	# comment 5
+	option domain-name-servers 192.168.10.10;
+}
+
+host host041
+{
+	fixed-address 192.168.40.63;
+	hardware ethernet 02:00:00:00:00:13;
+	ddns-txt = "txt-018";
+	option host-name "host041";
+	ddns-hostname "host041";
+	# comment 6
+	option domain-name-servers 192.168.10.10;
+}
+
+host host042
+{
+	fixed-address 192.168.40.65;
+	ddns-txt = "txt-019";
+	option host-name "host042";
+	ddns-hostname "host042";
+	option dhcp-client-identifier "client-025";
+}
+
+host host043
+{
+	fixed-address 192.168.40.66;
+	ddns-txt = "txt-020";
+	option host-name "host043";
+	ddns-hostname "host043";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-026";
+}
+
+host host044
+{
+	fixed-address 192.168.40.67;
+	hardware ethernet 02:00:00:00:00:14;
+	ddns-txt = "txt-021";
+	option host-name "host044";
+	ddns-hostname "host044";
+	option domain-name-servers 192.168.10.10;
+}
+
+host host045
+{
+	fixed-address 192.168.40.69;
+	hardware ethernet 02:00:00:00:00:15;
+	ddns-txt = "txt-022";
+	option host-name "host045";
+	ddns-hostname "host045";
+}
+
+host host046
+{
+	fixed-address 192.168.40.71;
+	hardware ethernet 02:00:00:00:00:16;
+	ddns-txt = "txt-023";
+	option host-name "host046";
+	ddns-hostname "host046";
+}
+
+host host047
+{
+	fixed-address 192.168.40.72;
+	ddns-txt = "txt-024";
+	option host-name "host047";
+	ddns-hostname "host047";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-027";
+}
+
+host host048
+{
+	fixed-address 192.168.40.73;
+	hardware ethernet 02:00:00:00:00:17;
+	option host-name "host048";
+	ddns-hostname "host048";
+	option domain-name-servers 192.168.10.10;
+}
+
+host host049
+{
+	fixed-address 192.168.40.75;
+	option host-name "host049";
+	ddns-hostname "host049";
+	option dhcp-client-identifier "client-028";
+}
+
+host host050
+{
+	fixed-address 192.168.40.76;
+	option host-name "host050";
+	ddns-hostname "host050";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-029";
+}
+
+host host051
+{
+	fixed-address 192.168.40.77;
+	option host-name "host051";
+	ddns-hostname "host051";
+	option dhcp-client-identifier "client-030";
+}
+
+host host052
+{
+	fixed-address 192.168.40.78;
+	option host-name "host052";
+	ddns-hostname "host052";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-031";
+}
+
+host host053
+{
+	fixed-address 192.168.40.79;
+	hardware ethernet 02:00:00:00:00:18;
+	option host-name "host053";
+	ddns-hostname "host053";
+	option dhcp-client-identifier "client-032";
+}
+
+host host054
+{
+	fixed-address 192.168.40.80;
+	option host-name "host054";
+	ddns-hostname "host054";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-033";
+}
+
+host host055
+{
+	fixed-address 192.168.40.83;
+	hardware ethernet 02:00:00:00:00:19;
+	option host-name "host055";
+	ddns-hostname "host055";
+	option dhcp-client-identifier "client-034";
+}
+
+host host056
+{
+	fixed-address 192.168.40.84;
+	option host-name "host056";
+	ddns-hostname "host056";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-035";
+}
+
+host host057
+{
+	fixed-address 192.168.40.87;
+	hardware ethernet 02:00:00:00:00:1a;
+	option host-name "host057";
+	ddns-hostname "host057";
+}
+
+host host058
+{
+	fixed-address 192.168.40.88;
+	option host-name "host058";
+	ddns-hostname "host058";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-036";
+}
+
+host host059
+{
+	fixed-address 192.168.40.89;
+	hardware ethernet 02:00:00:00:00:1b;
+	option host-name "host059";
+	ddns-hostname "host059";
+}
+
+host host060
+{
+	fixed-address 192.168.40.91;
+	option host-name "host060";
+	ddns-hostname "host060";
+	option dhcp-client-identifier "client-037";
+}
+
+host host061
+{
+	fixed-address 192.168.40.92;
+	option host-name "host061";
+	ddns-hostname "host061";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-038";
+}
+
+host host062
+{
+	fixed-address 192.168.40.93;
+	hardware ethernet 02:00:00:00:00:1c;
+	option host-name "host062";
+	ddns-hostname "host062";
+	option dhcp-client-identifier "client-039";
+}
+
+host host063
+{
+	fixed-address 192.168.40.94;
+	option host-name "host063";
+	ddns-hostname "host063";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-040";
+}
+
+host host064
+{
+	fixed-address 192.168.40.95;
+	hardware ethernet 02:00:00:00:00:1d;
+	option host-name "host064";
+	ddns-hostname "host064";
+	option dhcp-client-identifier "client-041";
+}
+
+host host065
+{
+	fixed-address 192.168.40.96;
+	option host-name "host063";
+	ddns-hostname "host065";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-042";
+}
+
+host host066
+{
+	fixed-address 192.168.40.97;
+	hardware ethernet 02:00:00:00:00:1e;
+	option host-name "host066";
+	ddns-hostname "host066";
+	option domain-name-servers 192.168.10.10;
+}
+
+host host067
+{
+	fixed-address 192.168.40.99;
+	hardware ethernet 02:00:00:00:00:1f;
+	option host-name "host067";
+	ddns-hostname "host067";
+	option domain-name-servers 192.168.10.6;
+}
+
+host host068
+{
+	fixed-address 192.168.40.101;
+	hardware ethernet 02:00:00:00:00:20;
+	option host-name "host068";
+	ddns-hostname "host068";
+	option domain-name-servers 192.168.10.10;
+}
+
+host host069
+{
+	fixed-address 192.168.40.103;
+	hardware ethernet 02:00:00:00:00:21;
+	option host-name "host069";
+	ddns-hostname "host069";
+	option domain-name-servers 192.168.10.10;
+}
+
+host host070
+{
+	fixed-address 192.168.40.105;
+	hardware ethernet 02:00:00:00:00:22;
+	option host-name "host070";
+	ddns-hostname "host070";
+}

@@ -1,6 +1,6 @@
 # Fix: `= expression` on server parameters — design notes
 
-Status: **planned, awaiting Dan's review**, 2026-11-21. Branch
+Status: **PARKED by Dan, 2026-11-21** (resume later; see §4). Plan approved 2026-11-21. Branch
 `fix/param-expressions`. A small fix branch between leg 6a and leg 6b (Dan,
 2026-11-21). The task plan is
 [docs/plans/fix-param-expressions.md](../plans/fix-param-expressions.md).
@@ -59,3 +59,49 @@ The leg 6a notes are corrected.
 5. **API.** It follows automatically: L2 parses the statement text with the
    same catalogue, so `POST /v1/global/statements {"statement": "ddns-hostname = concat(…)"}`
    works.
+
+## 4. Parked: where to resume (2026-11-21)
+
+Dan parked this branch to put the time into the path to ns10. ns10 does not
+use the form, and a file that does is refused loudly at import, so nothing
+depends on this fix.
+
+- **Task 1 (catalogue and corpus): done and reviewed.** Commits `f4d89c5`
+  and `2fa163a`:
+  - 102 parameters accept `= <data-expression>`: every server option except
+    `authoritative`.
+  - 12 parameters that dhcpd evaluates at startup refuse the form as
+    Unsupported (Ruling F1, cited to `server/dhcpd.c`).
+  - The `pexpr:` corpus has 118 cases, all agreeing with `dhcpd -t`; no
+    earlier verdict changed.
+- **Task 2 (model, import, render, equiv): stopped at RED.** The WIP commit
+  on this branch holds:
+  - the failing tests: the `Param.Expr` round trip in global, subnet, host
+    and class scope (`internal/conf/render/param_expr_test.go`), the
+    Args↔Expr diff (`equiv_test.go`), JSON and the old-JSON decode
+    (`json_test.go`), and import (`import_test.go`);
+  - golden files captured from `main` *before* any change:
+    `testdata/conf/{ns10-anon,features}.{model.golden.json,render.golden}`.
+    They prove that ns10's and `features.conf`'s model JSON and rendered
+    bytes stay identical.
+
+  **Next step:** add `Param.Expr` (Args XOR Expr, mirroring `model.Option`),
+  then JSON with an optional `expr` key, `Validate`, import from the CST,
+  render via `expr.Format` (data context) and `equiv` via `expr.Equal`.
+  Delete the `pexpr:` tripwire branch in `TestImportCorpus`, make the RED
+  tests pass, and check the views in `internal/api` and `internal/draft`
+  that render a `Param`.
+- **Task 3 (semantics, API check, close-out): not started.** The plan is
+  unchanged, plus these carries:
+  - `ddns-local-address4/6` set by an expression gets a Warning, because
+    dhcpd silently ignores a value of the wrong length
+    (`server/dhcpd.c:1271-1290`);
+  - the notes record that F1 over-refuses inside `if` bodies and non-root
+    scopes, which is acceptable under Unsupported;
+  - correct the leg 6a notes §7 duplicate-hardware line (not a gap).
+- **On resume:** rebase onto `main` first. Later legs (6b, 7) add code that
+  reads `Param`, and each place needs the `Expr` case. Grep for
+  `*model.Param` and `.Args`.
+- The ledger with every ruling is
+  `.superpowers/sdd/fix-param-expressions/progress.md`. It is gitignored and
+  local to this machine; this section is the durable copy.

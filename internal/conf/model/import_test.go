@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/oraclepython/mooring/internal/conf/catalogue"
+	"github.com/oraclepython/mooring/internal/conf/expr"
 	"github.com/oraclepython/mooring/internal/conf/pos"
 )
 
@@ -328,16 +329,6 @@ func TestImportCorpus(t *testing.T) {
 		}
 		n++
 		_, _, err := FromFileNoSemantic(fx.Text)
-		if strings.HasPrefix(fx.Name, "pexpr:") {
-			// Tripwire, fix/param-expressions Task 1: the catalogue accepts
-			// "parameter = expression" but Param has no Expr field until
-			// Task 2, which must delete this branch (it fails once import
-			// succeeds).
-			if err == nil || !strings.Contains(err.Error(), "value does not convert to the model") {
-				t.Errorf("%s: want the pre-Task-2 refusal, got %v", fx.Name, err)
-			}
-			continue
-		}
 		if err != nil {
 			t.Errorf("%s: %v", fx.Name, err)
 		}
@@ -360,5 +351,25 @@ func TestImportNoAnalyzer(t *testing.T) {
 		DhcpdRefuses: func(CheckID) bool { return false }}
 	if _, rep, err := FromFile("subnet 192.0.2.0 netmask 255.255.255.0 { }\n"); err != nil || rep.Semantic != nil {
 		t.Fatalf("with an analyzer: err %v", err)
+	}
+}
+
+// TestImportParamExpr: the spec §1 probe, which dhcpd -t accepts, imports
+// as a Param holding the expression and no arguments.
+func TestImportParamExpr(t *testing.T) {
+	src := `ddns-hostname = concat("h-", binary-to-ascii(16, 8, "-", substring(hardware, 1, 6)));` + "\n"
+	m, _, err := FromFileNoSemantic(src)
+	if err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	if len(m.Global.Body) != 1 {
+		t.Fatalf("body: %d items", len(m.Global.Body))
+	}
+	p, ok := m.Global.Body[0].(*Param)
+	if !ok || p.Name != "ddns-hostname" || p.Expr == nil || len(p.Args) != 0 {
+		t.Fatalf("got %#v", m.Global.Body[0])
+	}
+	if s, err := expr.Format(p.Expr, expr.Data); err != nil || !strings.HasPrefix(s, `concat("h-", `) {
+		t.Errorf("expression %q, %v", s, err)
 	}
 }

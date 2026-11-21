@@ -3,6 +3,7 @@ package model
 import (
 	"encoding/json"
 	"net/netip"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -386,5 +387,54 @@ func TestMaskedNestedSecret(t *testing.T) {
 	}
 	if !strings.Contains(string(sj), testSecret) {
 		t.Error("storage form lost the secret")
+	}
+}
+
+// TestJSONFromMainUnchanged: model JSON written by main (before Param had
+// an expression) decodes, validates and re-encodes to the same bytes.
+func TestJSONFromMainUnchanged(t *testing.T) {
+	for _, name := range []string{"ns10-anon", "features"} {
+		want, err := os.ReadFile("../../../testdata/conf/" + name + ".model.golden.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m Model
+		if err := json.Unmarshal(want, &m); err != nil {
+			t.Fatalf("%s: decode: %v", name, err)
+		}
+		got, err := m.MarshalJSON()
+		if err != nil {
+			t.Fatalf("%s: encode: %v", name, err)
+		}
+		if string(got) != string(want) {
+			t.Errorf("%s: re-encoded JSON differs from main's", name)
+		}
+	}
+}
+
+// TestParamExprJSON: a Param with an expression round-trips through the
+// optional "expr" key, and a Param with both arguments and an expression
+// is refused.
+func TestParamExprJSON(t *testing.T) {
+	x := &expr.Call{Name: "concat", T: expr.Data, Args: []expr.Node{
+		&expr.Literal{Kind: expr.LitString, Bytes: []byte("a")}, &expr.Literal{Kind: expr.LitString, Bytes: []byte("b")}}}
+	m := &Model{Version: ModelVersion, Global: &Global{Body: []GlobalItem{&Param{Name: "ddns-hostname", Expr: x}}}}
+	b, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"expr":{"kind":"call"`) {
+		t.Errorf("no expr key: %s", b)
+	}
+	var back Model
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	if p := back.Global.Body[0].(*Param); p.Expr == nil || !expr.Equal(p.Expr, x) || p.Args != nil {
+		t.Errorf("decoded %#v", p)
+	}
+	both := &Model{Version: ModelVersion, Global: &Global{Body: []GlobalItem{&Param{Name: "ddns-hostname", Args: []Value{Text("h")}, Expr: x}}}}
+	if err := both.Validate(); err == nil {
+		t.Error("Validate accepted a Param with both Args and Expr")
 	}
 }

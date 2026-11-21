@@ -1,0 +1,125 @@
+# Invented fixture covering the dhcpd.conf grammar. Documentation addresses only.
+
+authoritative;
+default-lease-time 600;
+max-lease-time 7200;
+log-facility local7;
+option domain-name "lab.example";
+option
+	# search list
+	domain-search "lab.example", "corp.example", "test.example";
+
+key demo-key
+{
+	algorithm hmac-sha256;
+	secret Zm9vYmFy+/Zm9vYmFy+/Zm9vYmFy+/Zm9vYmFy+/AAAA==;
+}
+
+failover peer "p"
+{
+	primary;
+	address 192.0.2.1;
+	port 647;
+	peer address 192.0.2.2;
+	peer port 647;
+	max-response-delay 60;
+	mclt 3600;
+	split 128;
+	load balance max seconds 3;
+}
+
+class "c"
+{
+	match if substring(option vendor-class-identifier, 0, 4) = "MSFT";
+}
+
+class "multi" # header comment
+{
+	match if
+		# between words
+		option host-name = "x";
+}
+
+subclass "c" 01:aa:bb:cc:dd:ee:ff;
+
+shared-network s
+{
+	# the first subnet
+	subnet 192.0.2.0 netmask 255.255.255.0
+	{
+		option routers 192.0.2.254; # gateway
+		pool
+		{
+			failover peer "p"; # pool failover
+			deny members of "c";
+			# the range
+			range 192.0.2.100 192.0.2.200;
+			# last in pool
+		}
+	}
+	subnet 198.51.100.0 netmask 255.255.255.0 # second
+	{
+		range 198.51.100.10 198.51.100.50;
+		# after second
+	}
+	# last in shared-network
+}
+
+subnet 203.0.113.0 netmask 255.255.255.0 # interior of header
+{
+}
+
+group
+{
+	option domain-name "g1.example";
+	group
+	{
+		# inner host
+		host inner
+		{
+			hardware ethernet 00:11:22:33:44:55; # mac
+			fixed-address 192.0.2.50;
+		}
+	}
+}
+
+if ((option host-name != "a") and not (option host-name ~= "^b"))
+{
+	log(info, "one");
+}
+elsif ((option host-name ~~ "c") or (option host-name = "d"))
+{
+	log(info, "two");
+}
+else
+{
+	log(info, "three");
+}
+
+on commit
+{
+	set x = concat("a\"b", "\\");
+}
+
+option nis-domain "first line\nsecond line";
+
+zone empty
+{
+}
+
+####
+# Section: hosts
+####
+host alpha
+{
+	hardware ethernet 00:de:ad:be:ef:01;
+	fixed-address 192.0.2.10;
+}
+
+# before beta
+
+host beta
+{
+}
+
+# end of file
