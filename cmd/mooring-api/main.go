@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/oraclepython/mooring/internal/api"
+	_ "github.com/oraclepython/mooring/internal/conf/semantic" // registers the import analyzer
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/store"
 )
@@ -92,8 +93,10 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	for _, w := range api.CheckCert(cfg.DataDir, cert, cfg.TLSHosts, time.Now()) {
 		log.Warn("tls: " + w)
 	}
+	handler := api.NewServer(cfg, st, &draft.Pipeline{Store: st}, log)
+	handler.RegisterRead()
 	srv := &http.Server{
-		Handler:           api.New(cfg, st, &draft.Pipeline{Store: st}, log),
+		Handler:           handler,
 		TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       time.Minute,

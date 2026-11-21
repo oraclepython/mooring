@@ -1,0 +1,133 @@
+package api
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"mime"
+	"net/http"
+	"strings"
+
+	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/conf/pos"
+	"github.com/oraclepython/mooring/internal/conf/render"
+	"github.com/oraclepython/mooring/internal/store"
+	"github.com/oraclepython/mooring/internal/validate"
+)
+
+// posView is a source position; the statement's text is never shown.
+type posView struct {
+	Line int `json:"line"`
+	Col  int `json:"col"`
+}
+
+type importFinding struct {
+	Check string `json:"check"`
+	posView
+}
+
+// ddnsTxtKeyword is the statement import keeps verbatim and warns about:
+// dhcpd reads it as an ignored expression.
+const ddnsTxtKeyword = "ddns-txt"
+
+// handleImport imports a dhcpd.conf into an empty store as its first
+// revision. It answers 201 with the ETag and the import report, 400 for a
+// masked secret, 409 for a non-empty store and 422 when import refuses.
+func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
+	if ct := r.Header.Get("Content-Type"); ct != "" {
+		if mt, _, err := mime.ParseMediaType(ct); err != nil || mt != "text/plain" {
+			writeProblem(w, http.StatusUnsupportedMediaType, "", nil, nil)
+			return
+		}
+	}
+	body, err := readBody(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	src := string(body)
+	m, rep, err := model.FromFile(src)
+	if err != nil {
+		// A masked secret is not valid base64, so import refuses it before
+		// the decoded model can be checked: answer it as the 400 it is.
+		if strings.Contains(src, model.Redacted) {
+			writeProblem(w, http.StatusBadRequest, "", validate.Errors{{Code: "masked_secret",
+				Message: "the body holds " + model.Redacted + "; send the real secret"}}, nil)
+			return
+		}
+		s.importRefused(w, r, err)
+		return
+	}
+	if errs := validate.RefuseMasked("", m); len(errs) > 0 {
+		writeProblem(w, http.StatusBadRequest, "", errs, nil)
+		return
+	}
+	out, err := render.SelfCheck(m)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	js, err := m.MarshalJSON()
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	sum := sha256.Sum256(out)
+	rev, err := s.store.Import(r.Context(), store.Revision{
+		Model: js, ModelVersion: model.ModelVersion, RenderedSHA256: hex.EncodeToString(sum[:]), Summary: "import",
+	})
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	verb := []posView{}
+	warns := []map[string]any{}
+	for _, p := range rep.Verbatim {
+		verb = append(verb, posView{p.Line, p.Col})
+		if keywordAt(src, p) == ddnsTxtKeyword {
+			warns = append(warns, map[string]any{
+				"check": "ddns-txt", "line": p.Line, "col": p.Col,
+				"message": "ddns-txt is not a dhcpd statement; dhcpd ignores it",
+			})
+		}
+	}
+	fs := []importFinding{}
+	for _, f := range rep.Findings {
+		fs = append(fs, importFinding{string(f.Check), posView{f.Pos.Line, f.Pos.Col}})
+	}
+	w.Header().Set("ETag", etag(rev.ID))
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"revision": metaOf(rev), "verbatim_count": len(verb), "verbatim": verb,
+		"findings": fs, "semantic": findingViews(rep.Semantic), "warnings": warns,
+	})
+}
+
+// keywordAt returns the first word of the statement at p in src.
+func keywordAt(src string, p pos.Pos) string {
+	if p.Offset < 0 || p.Offset > len(src) {
+		return ""
+	}
+	f := strings.FieldsFunc(src[p.Offset:min(len(src), p.Offset+64)], func(r rune) bool {
+		return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '=' || r == ';'
+	})
+	if len(f) == 0 {
+		return ""
+	}
+	return f[0]
+}
+
+// importRefused answers 422 for a refusal by model.FromFile: the check IDs
+// and key paths for semantic findings, the fixed position message otherwise.
+func (s *Server) importRefused(w http.ResponseWriter, r *http.Request, err error) {
+	var se *model.SemanticError
+	var pe *pos.Error
+	switch {
+	case errors.As(err, &se):
+		writeProblem(w, http.StatusUnprocessableEntity, "import refused", nil, se.Findings)
+	case errors.As(err, &pe):
+		writeProblem(w, http.StatusUnprocessableEntity, "import refused",
+			validate.Errors{{Code: "import_refused", Message: pe.Error()}}, nil)
+	default:
+		s.fail(w, r, err)
+	}
+}
