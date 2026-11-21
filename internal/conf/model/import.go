@@ -27,7 +27,8 @@ type ImportReport struct {
 	// only).
 	Findings []catalogue.Finding
 	// Semantic are the semantic findings of the imported model, in the
-	// registered Analyzer's order (nil when no Analyzer is registered).
+	// registered Analyzer's order (nil when there are none). FromFile
+	// refuses with ErrNoSemantic when no Analyzer is registered.
 	// Import accepted them: none is one dhcpd refuses.
 	Semantic []SemanticFinding
 }

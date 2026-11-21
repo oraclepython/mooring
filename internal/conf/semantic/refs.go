@@ -174,9 +174,21 @@ func References(m *model.Model) []Finding {
 // with dhcpd -t 4.4.3-P1 (task-6 report).
 func nameKey(ns, name string) string {
 	if ns == "key" {
-		return strings.ToLower(name)
+		return asciiLower(name)
 	}
 	return name
+}
+
+// asciiLower folds ASCII letters only, as dhcpd's casecmp does
+// (omapip/hash.c); strings.ToLower would also fold non-ASCII letters.
+func asciiLower(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
 }
 
 // isA reports whether v holds an item of type T.

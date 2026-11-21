@@ -3,6 +3,7 @@ package semantic
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -121,5 +122,36 @@ func TestNS10Analyze(t *testing.T) {
 	}
 	if len(counts) != 0 {
 		t.Errorf("ns10 semantic findings by check: %v", counts)
+	}
+}
+
+// TestLiveSemantic analyzes the gitignored live copies of ns10's dhcpd.conf.
+// It logs finding counts by check ID only, never content.
+func TestLiveSemantic(t *testing.T) {
+	paths, _ := filepath.Glob("../../../template/live/*.conf")
+	n := 0
+	for _, path := range paths {
+		name := filepath.Base(path)
+		if strings.Contains(name, ".sanitized.") {
+			continue
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("%s: read failed", name)
+		}
+		_, rep, err := model.FromFile(string(b))
+		if err != nil {
+			t.Errorf("%s: import: %v", name, err)
+			continue
+		}
+		counts := map[CheckID]int{}
+		for _, f := range rep.Semantic {
+			counts[f.Check]++
+		}
+		t.Logf("%s: semantic findings by check: %v (total %d)", name, counts, len(rep.Semantic))
+		n++
+	}
+	if n == 0 {
+		t.Skip("no live file in template/live")
 	}
 }

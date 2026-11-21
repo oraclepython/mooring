@@ -97,3 +97,15 @@ func TestNS10ReferencesContainment(t *testing.T) {
 	}
 	eq(t, checkAll(t, string(b)), nil)
 }
+
+// Key names fold ASCII case only, like dhcpd's casecmp: an ASCII case
+// variant is the same key, a non-ASCII one is a different key.
+func TestKeyNameFolding(t *testing.T) {
+	mk := func(decl, use string) string {
+		return "key \"" + decl + "\" { algorithm hmac-md5; secret \"AAAA\"; }\nzone z.example. { primary 127.0.0.1; key \"" + use + "\"; }"
+	}
+	eq(t, ids(References(load(t, mk("Kk", "kK")))), nil)
+	if got := ids(References(load(t, mk("\u00c9", "\u00e9")))); len(got) != 1 || !strings.HasPrefix(got[0], "S-ref-key error") {
+		t.Errorf("non-ASCII case variants must differ: %v", got)
+	}
+}
