@@ -157,7 +157,9 @@ func verdict(ok bool) string {
 // be one of the checks the fixture's excuse allows:
 //
 //   - statement family: L2-unsupported for an Unsupported entry, L2-no-effect
-//     in a scope in the entry's NoEffect (as leg 2);
+//     in a scope in the entry's NoEffect (as leg 2); pexpr: family: the same,
+//     and L2-unsupported for an entry with ExprUnsupported (a parameter dhcpd
+//     computes at startup, Controller Ruling F1);
 //   - option and value families: L3-no-effect in a scope in the option's
 //     NoEffect, or for a server option in its parameter's NoEffect (leg 3
 //     notes §3 item 2: same no-effect rules as the plain form). This covers
@@ -179,7 +181,7 @@ func excused(fx catalogue.Fixture, o catalogue.Origin) bool {
 	switch {
 	case o.Entry != nil:
 		kw = o.Entry.Keyword
-		if o.Entry.Unsupported != "" {
+		if o.Entry.Unsupported != "" || (o.Entry.ExprUnsupported != "" && strings.HasPrefix(fx.Name, "pexpr:")) {
 			allowed[catalogue.CheckUnsupported] = true
 		}
 		if o.Entry.NoEffect&o.Scope != 0 {
