@@ -32,6 +32,30 @@ func TestUniqueness(t *testing.T) {
 		{"mac", "host a { hardware ethernet 00:11:22:33:44:55; }\nhost b { hardware ethernet 00:11:22:33:44:55; }",
 			[]string{"S-dup-mac error S-dup-mac:Host(b)"}},
 		{"mac shared with client id (R10)", "host a { hardware ethernet 00:11:22:33:44:55; option dhcp-client-identifier \"x\"; }\nhost b { hardware ethernet 00:11:22:33:44:55; option dhcp-client-identifier \"y\"; }", nil},
+		// R10 (Dan): duplicates count only within one shared network, or
+		// among hosts without a fixed-address (dhcp.c:2435-2470).
+		{"mac cross-network", r10Nets + "host a { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.5; }\nhost b { hardware ethernet 00:11:22:33:44:55; fixed-address 10.1.0.5; }", nil},
+		{"mac same network", r10Nets + "host a { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.5; }\nhost b { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.6; }",
+			[]string{"S-dup-mac error S-dup-mac:Host(b)"}},
+		{"mac same shared network", "shared-network s { subnet 10.0.0.0 netmask 255.255.255.0 { }\nsubnet 10.1.0.0 netmask 255.255.255.0 { } }\n" +
+			"host a { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.5; }\nhost b { hardware ethernet 00:11:22:33:44:55; fixed-address 10.1.0.5; }",
+			[]string{"S-dup-mac error S-dup-mac:Host(b)"}},
+		{"mac fixed and dynamic", r10Nets + "host a { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.5; }\nhost b { hardware ethernet 00:11:22:33:44:55; }", nil},
+		{"mac unresolved", r10Nets + "host a { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.5; }\nhost b { hardware ethernet 00:11:22:33:44:55; fixed-address 10.9.0.5; }", nil},
+		{"cid cross-network", r10Nets + "host a { option dhcp-client-identifier \"x\"; fixed-address 10.0.0.5; }\nhost b { option dhcp-client-identifier \"x\"; fixed-address 10.1.0.5; }", nil},
+		{"cid same network", r10Nets + "host a { option dhcp-client-identifier \"x\"; fixed-address 10.0.0.5; }\nhost b { option dhcp-client-identifier \"x\"; fixed-address 10.0.0.6; }",
+			[]string{"S-dup-client-id error S-dup-client-id:Host(b)"}},
+		// S-id-shadow: the uid match wins and skips the MAC lookup
+		// (dhcp.c:4252-4269).
+		{"shadow embedded", r10Nets + "host a { option dhcp-client-identifier 01:00:11:22:33:44:55; fixed-address 10.0.0.5; }\nhost b { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.6; }",
+			[]string{"S-id-shadow error S-id-shadow:Host(b)"}},
+		{"shadow hardware equal", r10Nets + "host a { hardware ethernet 00:11:22:33:44:55; option dhcp-client-identifier \"x\"; fixed-address 10.0.0.5; }\nhost b { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.6; }",
+			[]string{"S-id-shadow error S-id-shadow:Host(b)"}},
+		// The MAC-only host declared first is used for a client sending no
+		// identifier (first in the hardware chain).
+		{"shadow hardware equal, MAC host first", r10Nets + "host b { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.6; }\nhost a { hardware ethernet 00:11:22:33:44:55; option dhcp-client-identifier \"x\"; fixed-address 10.0.0.5; }", nil},
+		{"shadow cross-network", r10Nets + "host a { option dhcp-client-identifier 01:00:11:22:33:44:55; fixed-address 10.0.0.5; }\nhost b { hardware ethernet 00:11:22:33:44:55; fixed-address 10.1.0.6; }", nil},
+		{"shadow unrelated id", r10Nets + "host a { option dhcp-client-identifier 01:00:11:22:33:44:66; fixed-address 10.0.0.5; }\nhost b { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.6; }", nil},
 		{"no identity", "host a { fixed-address 10.0.0.5; }",
 			[]string{"S-host-no-identity error S-host-no-identity:Host(a)"}},
 		{"host-identifier", "host a { host-identifier option agent.circuit-id \"c\"; }", nil},
@@ -40,6 +64,9 @@ func TestUniqueness(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) { eq(t, uniq(t, c.src), c.want) })
 	}
 }
+
+// r10Nets is two subnets, each its own shared network.
+const r10Nets = "subnet 10.0.0.0 netmask 255.255.255.0 { }\nsubnet 10.1.0.0 netmask 255.255.255.0 { }\n"
 
 const ddnsBase = "ddns-update-style standard;\nupdate-static-leases on;\nzone example.org. { primary 127.0.0.1; }\nzone 0.0.10.in-addr.arpa. { primary 127.0.0.1; }\n"
 const ddnsSub = "subnet 10.0.0.0 netmask 255.255.255.0 { option domain-name \"example.org\"; host a { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.5; } }\n"

@@ -4601,10 +4601,13 @@ sem:S-dup-group-name:dup accept
 sem:S-dup-host-name-case:case accept
 sem:S-dup-host-name:distinct accept
 sem:S-dup-host-name:exact reject
+sem:S-dup-mac:cross-network accept
+sem:S-dup-mac:same-network accept
 sem:S-global-only:subnet accept
 sem:S-group-hosts-noeffect:hosts-only accept
 sem:S-host-no-identity:none accept
 sem:S-host-outside:outside accept
+sem:S-id-shadow:embedded accept
 sem:S-pool-overlap:ok accept
 sem:S-pool-overlap:pool-range reject
 sem:S-pool-overlap:pools reject

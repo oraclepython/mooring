@@ -15,6 +15,7 @@ const (
 	CheckDupClientID     CheckID = "S-dup-client-id"
 	CheckDupMAC          CheckID = "S-dup-mac"
 	CheckHostNoIdentity  CheckID = "S-host-no-identity"
+	CheckIDShadow        CheckID = "S-id-shadow"
 )
 
 // Citations. dhcpd refuses a duplicate host name; it accepts the other
@@ -31,6 +32,15 @@ const (
 		"and one of them never matches); dhcpres: a client identifier belongs to one host"
 	srcDupMAC = "server/mdb.c:290-308 (a second host with the same hardware address is chained onto the first; dhcpd accepts it silently); " +
 		"dhcpres R10: hosts matched by a client identifier may share a MAC, any others may not"
+	srcR10 = "R10 (Dan, 2026-11-20): dhcpd chains hosts of one identity (server/mdb.c:283-307) and, for a fixed address, takes the " +
+		"first in the chain with an address on the client's shared network (server/mdb.c:735-778 find_host_for_network); for a " +
+		"dynamic lease, the first without a fixed-address (server/dhcp.c:2435-2470). A later host on the same shared network, or a " +
+		"second without a fixed-address, is never used, silently"
+	srcShadow = "server/dhcp.c:4252-4269 (the client-identifier lookup runs first; once it finds a host, the hardware-address lookup " +
+		"is skipped, \"if (!fixed_lease && !host)\"). Flagged when the host with the identifier is declared earlier with the same " +
+		"hardware address (it is also first in the hardware chain, server/mdb.c:283-307, and find_host_for_network, server/mdb.c:735-778, " +
+		"picks it for a client sending no identifier too), or when its identifier is type-1 (0x01 + MAC) embedding this host's MAC " +
+		"(the NIC that sends it is matched by identifier)"
 	srcNoID = "server/mdb.c:284-420 (a host with no hardware address, client identifier or host-identifier is never entered in a " +
 		"lookup hash; dhcpd accepts it silently and it never matches a client); dhcpres: every host needs an identity"
 )
@@ -42,7 +52,10 @@ type hostFacts struct {
 	h     *model.Host
 	cid   string // canonical client identifier, "" if none
 	mac   string // canonical hardware address, "" if none
-	hasID bool   // host-identifier present
+	hw    []byte // hardware address bytes, with hwEth for ethernet
+	hwEth bool
+	fa    bool // has a fixed-address statement
+	hasID bool // host-identifier present
 	addrs []string
 }
 
@@ -59,6 +72,7 @@ func facts(m *model.Model) []hostFacts {
 			switch x := it.(type) {
 			case *model.Hardware:
 				f.mac = x.MAC.Canonical()
+				f.hw, f.hwEth = x.MAC.Addr, strings.EqualFold(x.MAC.Type, "ethernet")
 			case *model.Option:
 				if x.Name == "dhcp-client-identifier" && len(x.Values) > 0 {
 					var raw []byte
@@ -77,6 +91,7 @@ func facts(m *model.Model) []hostFacts {
 			case *model.HostIdentifier:
 				f.hasID = true
 			case *model.FixedAddress:
+				f.fa = true
 				for _, a := range x.Addrs {
 					if ad, ok := a.(model.Addr); ok {
 						f.addrs = append(f.addrs, ad.Canonical())
@@ -98,9 +113,25 @@ func Uniqueness(m *model.Model) []Finding {
 	add := func(c CheckID, f hostFacts, msg, src string) {
 		out = append(out, Finding{ID: string(c) + ":" + f.id, Check: c, Severity: Error, Path: f.path, Msg: msg, Source: src})
 	}
-	names, exact, cids, macs := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
+	names, exact := map[string]bool{}, map[string]bool{}
 	addrs := map[string]bool{}
-	for _, f := range facts(m) {
+	all := facts(m)
+	ix := buildIndex(m)
+	reach := make([]netReach, len(all))
+	for i, f := range all {
+		reach[i] = hostReach(ix, f)
+	}
+	// dup reports whether host i shares an identity key with an earlier
+	// host j that dhcpd would prefer on a network i reaches (R10).
+	dup := func(i int, same func(j int) bool) bool {
+		for j := range i {
+			if same(j) && reach[i].clash(reach[j], true) {
+				return true
+			}
+		}
+		return false
+	}
+	for i, f := range all {
 		switch n := strings.ToLower(f.h.Name); {
 		case exact[f.h.Name]:
 			add(CheckDupHostName, f, "host name is already used by an earlier host", srcDupName)
@@ -121,19 +152,78 @@ func Uniqueness(m *model.Model) []Finding {
 			add(CheckDupFixedAddress, f, "fixed-address is already reserved by an earlier host", srcDupAddr)
 		}
 		if f.cid != "" {
-			if cids[f.cid] {
-				add(CheckDupClientID, f, "client identifier is already used by an earlier host", srcDupCID)
+			if dup(i, func(j int) bool { return all[j].cid == f.cid }) {
+				add(CheckDupClientID, f, "client identifier is already used by an earlier host on the same shared network (or both have no "+
+					"fixed-address): dhcpd never uses this host there", srcDupCID+"; "+srcR10)
 			}
-			cids[f.cid] = true
 		} else if f.mac != "" {
-			if macs[f.mac] {
-				add(CheckDupMAC, f, "hardware address is already used by an earlier host without a client identifier", srcDupMAC)
+			if dup(i, func(j int) bool { return all[j].cid == "" && all[j].mac == f.mac }) {
+				add(CheckDupMAC, f, "hardware address is already used by an earlier host without a client identifier on the same shared "+
+					"network (or both have no fixed-address): dhcpd never uses this host there", srcDupMAC+"; "+srcR10)
 			}
-			macs[f.mac] = true
+			for j, a := range all {
+				if j != i && a.cid != "" && (a.mac == f.mac && j < i || a.embeds(f)) && reach[i].clash(reach[j], false) {
+					add(CheckIDShadow, f, "a host with a client identifier for this hardware address reaches the same shared network; dhcpd "+
+						"matches it first and never uses this host for that client", srcShadow)
+					break
+				}
+			}
 		}
 		if f.mac == "" && f.cid == "" && !f.hasID {
 			add(CheckHostNoIdentity, f, "host has no hardware address, client identifier or host-identifier", srcNoID)
 		}
 	}
 	return out
+}
+
+// netReach is where dhcpd can use a host: dyn (no fixed-address: any
+// network, for dynamic leases), the shared networks its fixed addresses
+// lie in, or none when they lie in no declared subnet (S-host-outside and
+// S-host-unresolved report that; R10 does not report it twice).
+type netReach struct {
+	dyn  bool
+	nets map[*node]bool
+}
+
+// hostReach is f's netReach. A subnet directly in a shared network belongs
+// to it; any other subnet is its own shared network, as dhcpd makes it.
+func hostReach(ix *index, f hostFacts) netReach {
+	if !f.fa {
+		return netReach{dyn: true}
+	}
+	r := netReach{nets: map[*node]bool{}}
+	for _, a := range hostAddrs(f.h) {
+		if s := ix.subnetOf(a, nil); s != nil {
+			if s.parent != nil && s.parent.kind == KindSharedNetwork {
+				s = s.parent
+			}
+			r.nets[s] = true
+		}
+	}
+	return r
+}
+
+// clash reports whether two hosts compete on some network. For duplicates
+// (dupe): both without a fixed-address, or fixed addresses on a common
+// shared network. For a shadow: in addition, a host without a
+// fixed-address reaches every network the other does.
+func (r netReach) clash(o netReach, dupe bool) bool {
+	switch {
+	case r.dyn && o.dyn:
+		return true
+	case r.dyn || o.dyn:
+		return !dupe && len(r.nets)+len(o.nets) > 0
+	}
+	for n := range r.nets {
+		if o.nets[n] {
+			return true
+		}
+	}
+	return false
+}
+
+// embeds reports whether a's client identifier is a type-1 (ethernet)
+// identifier, 0x01 then six bytes, holding f's ethernet address.
+func (a hostFacts) embeds(f hostFacts) bool {
+	return f.hwEth && len(f.hw) == 6 && a.cid == "01"+hex.EncodeToString(f.hw)
 }

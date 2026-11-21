@@ -106,6 +106,13 @@ func semCorpus() []corpusItem {
 		f("S-ddns-zone:static-leases-absent", "ddns-update-style standard;\n"+semDDNSSub),
 		f("S-ddns-zone:static-leases-off", "ddns-update-style standard;\nupdate-static-leases off;\n"+semDDNSSub),
 		f("S-ddns-zone:style-conditional", "if option host-name = \"x\" {\nddns-update-style standard;\n}\nupdate-static-leases on;\n"+semDDNSSub),
+		// R10 (Dan): one identity on two shared networks is accepted; on one
+		// it shadows the later host. S-id-shadow: a type-1 client identifier
+		// embedding a MAC-only host's address.
+		f("S-dup-mac:cross-network", semSubnet+"subnet 198.51.100.0 netmask 255.255.255.0 {\n}\n"+semHostAt("a", 1, "192.0.2.5")+semHostAt("b", 1, "198.51.100.5")),
+		f("S-dup-mac:same-network", semSubnet+semHostAt("a", 1, "192.0.2.5")+semHostAt("b", 1, "192.0.2.6")),
+		f("S-id-shadow:embedded", semSubnet+"host a {\noption dhcp-client-identifier 1:00:00:5e:00:53:01;\nfixed-address 192.0.2.5;\n}\n"+
+			semHostAt("b", 1, "192.0.2.6")),
 		f("S-dup-group-name:dup", sf(semGroup, "g")+sf(semGroup, "g")),
 		f("S-global-only:subnet", "subnet 192.0.2.0 netmask 255.255.255.0 {\nlease-id-format hex;\n}\n"),
 	}

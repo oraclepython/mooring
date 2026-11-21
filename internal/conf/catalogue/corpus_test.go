@@ -302,7 +302,7 @@ func semCheck(name string) semantic.CheckID {
 // every error finding is of that check.
 var silentFailure = map[semantic.CheckID]bool{
 	semantic.CheckHostOutside: true, semantic.CheckDupHostNameCase: true, semantic.CheckDupFixedAddress: true,
-	semantic.CheckDupClientID: true, semantic.CheckDupMAC: true, semantic.CheckHostNoIdentity: true,
+	semantic.CheckDupClientID: true, semantic.CheckDupMAC: true, semantic.CheckIDShadow: true, semantic.CheckHostNoIdentity: true,
 	semantic.CheckSubnetOverlap: true, semantic.CheckDDNSZone: true,
 	semantic.CheckGlobalOnly: true, semantic.CheckContradiction: true, semantic.CheckGroupHostsNoEffect: true,
 	semantic.CheckAuthoritativeGroup: true, semantic.CheckSubnetGroupShare: true,

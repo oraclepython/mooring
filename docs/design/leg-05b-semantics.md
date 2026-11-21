@@ -114,6 +114,26 @@ source text or the secret.
      accepts the updates is checked at run time from dhcpd's log, in leg 8 (Dan).
    - ns10 passes today: reservations exist only in 192.168.30.0/24 and
      192.168.40.0/24, which both have both zones.
+3. **R10 — decided (Dan, 2026-11-20): scope by shared network.** dhcpd chains
+   hosts of one MAC or client ID (server/mdb.c:283-307). For a fixed address
+   it takes the first host in the chain with an address on the client's shared
+   network (server/mdb.c:735-778 find_host_for_network). For a dynamic lease
+   it takes the first host with no fixed-address (server/dhcp.c:2435-2470).
+   - S-dup-mac / S-dup-client-id are an error only when a later host shares
+     the identity with an earlier one on the same shared network, or when both
+     have no fixed-address. The later host is then never used there. A subnet
+     outside any shared network is its own. Hosts on different shared networks
+     are accepted. A host whose fixed-address lies in no subnet is left to
+     S-host-outside / S-host-unresolved.
+   - S-id-shadow (an error, silent failure): dhcpd looks up the client ID
+     first and then skips the MAC lookup (server/dhcp.c:4252-4269). So a
+     MAC-only host B is shadowed by a host A with a client ID that reaches the
+     same shared network in two cases. The first is when A has the same
+     hardware address and is declared before B, so A is also first in the
+     hardware chain for a client that sends no ID. The second is when A's ID
+     is type-1 (0x01 + MAC) and embeds B's MAC. If B is declared before an A
+     with the same MAC, B is still used by a client that sends no ID, so it is
+     not flagged.
 
 ## 3. Results (built 2026-11-20)
 
@@ -133,8 +153,10 @@ in `ImportReport.Semantic` for leg 6 (baseline-relative blocking, R24).
 **Silent failures now closed** (Dan's principle):
 - C1; C5; C8.
 - C4: duplicate fixed-address; client ID compared by raw bytes; MAC compared
-  among hosts without a client ID; case-only duplicate host names (same DNS
-  name).
+  among hosts without a client ID, both scoped by shared network (R10, §2.3);
+  case-only duplicate host names (same DNS name).
+- S-id-shadow: a MAC-only host shadowed by a client-ID host for the same NIC
+  (§2.3).
 - C6: either zone missing; no domain. DDNS counts as on only when the
   global `ddns-update-style` is set and not none (dhcpd reads it from the
   global scope at startup, server/dhcpd.c:1250-1261), and a reserved host
@@ -156,7 +178,7 @@ in `ImportReport.Semantic` for leg 6 (baseline-relative blocking, R24).
 omapip/hash.c casecmp); class, group and peer names are case-sensitive.
 Duplicate-group semantics: common/memory.c:58-61, :74-118.
 
-**Corpus.** `sem:` corpus of 50 fixtures, all agreeing with real dhcpd under
+**Corpus.** `sem:` corpus of 53 fixtures, all agreeing with real dhcpd under
 the rules.
 
 **ns10.** Analyze findings by check ID: anonymised fixture none; the raw live
