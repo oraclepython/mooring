@@ -1,6 +1,7 @@
 package render_test
 
 import (
+	"net/netip"
 	"strings"
 	"testing"
 
@@ -67,10 +68,12 @@ func TestNameQuotingPerRegion(t *testing.T) {
 		}
 	}
 	for want, m := range map[string]*model.Model{
-		"group \"123\"\n{\n}\n":  global(&model.Group{Name: "123"}),
-		"group \"a.b\"\n{\n}\n":  global(&model.Group{Name: "a.b"}),
-		"group lab\n{\n}\n":      global(&model.Group{Name: "lab"}),
-		"shared-network \"a_b\"": global(&model.SharedNetwork{Name: "a_b"}),
+		"group \"123\"\n{\n}\n": global(&model.Group{Name: "123"}),
+		"group \"a.b\"\n{\n}\n": global(&model.Group{Name: "a.b"}),
+		"group lab\n{\n}\n":     global(&model.Group{Name: "lab"}),
+		// A shared network needs a subnet (S-sharednet-empty).
+		"shared-network \"a_b\"": global(&model.SharedNetwork{Name: "a_b", Body: []model.SharedNetworkItem{
+			&model.Subnet{Network: netip.MustParseAddr("192.0.2.0"), Netmask: netip.MustParseAddr("255.255.255.0")}}}),
 	} {
 		out, err := render.SelfCheck(m)
 		if err != nil {

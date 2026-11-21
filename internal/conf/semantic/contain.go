@@ -3,12 +3,14 @@ package semantic
 import (
 	"fmt"
 	"net/netip"
+	"slices"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
 )
 
-// The containment checks. S-subnet-mask, S-range-outside and S-pool-overlap
-// are refusals of dhcpd; S-host-outside (C1) and S-subnet-overlap (C8) are
+// The containment checks. S-subnet-mask, S-range-outside, S-pool-overlap,
+// S-sharednet-empty and S-pool-no-range are refusals of dhcpd;
+// S-host-outside (C1) and S-subnet-overlap (C8) are
 // dhcpres rules over files dhcpd accepts silently or with only a log line.
 const (
 	CheckSubnetMask     CheckID = "S-subnet-mask"
@@ -17,6 +19,8 @@ const (
 	CheckHostUnresolved CheckID = "S-host-unresolved"
 	CheckSubnetOverlap  CheckID = "S-subnet-overlap"
 	CheckPoolOverlap    CheckID = "S-pool-overlap"
+	CheckShareEmpty     CheckID = "S-sharednet-empty"
+	CheckPoolNoRange    CheckID = "S-pool-no-range"
 )
 
 // The cites of the containment checks.
@@ -27,6 +31,8 @@ const (
 	srcHost       = "dhcpres C1; dhcpd accepts it silently and never offers the address (server/mdb.c:756-776 find_host_for_network)"
 	srcHostName   = "dhcpres C1; dhcpd resolves a host name by DNS when it uses the host (server/mdb.c:748-754)"
 	srcSubnetOv   = "dhcpres C8; dhcpd accepts it and only logs \"subnet overlaps subnet\" (server/mdb.c:996)"
+	srcShareEmpty = "server/confpars.c:2656 (parse_shared_net_declaration: \"empty shared-network decl\"; dhcpd refuses the file)"
+	srcPoolRange  = "server/confpars.c:1910 (parse_pool_statement: \"Pool declaration with no address range.\"; dhcpd refuses the file)"
 	srcPoolOv     = "dhcpres C3; dhcpd refuses the file: \"lease is declared twice\" (server/mdb.c:908-912)"
 )
 
@@ -45,8 +51,9 @@ type subnetAt struct {
 	share *visit
 }
 
-// Containment checks that each subnet's number fits its mask, each range
-// lies in its subnet, each host's fixed addresses lie in declared subnets
+// Containment checks that each subnet's number fits its mask, each shared
+// network declares a subnet, each pool a range, each range lies in its
+// subnet, each host's fixed addresses lie in declared subnets
 // (C1), and that no two subnets (C8) and no two ranges (C3) overlap.
 // Findings come in declaration order: per-item checks first, then the
 // overlapping pairs.
@@ -83,6 +90,16 @@ func Containment(m *model.Model) []Finding {
 			}
 		case *model.Host:
 			hosts = append(hosts, v)
+		case *model.SharedNetwork:
+			// Only its own subnets count: a subnet in a group inside it is
+			// a shared network of its own (S-subnet-group-sharednet).
+			if !slices.ContainsFunc(it.Body, func(x model.SharedNetworkItem) bool { _, ok := x.(*model.Subnet); return ok }) {
+				add(CheckShareEmpty, Error, v.path, v.id, "shared network declares no subnet", srcShareEmpty)
+			}
+		case *model.Pool:
+			if !slices.ContainsFunc(it.Body, func(x model.PoolItem) bool { _, ok := x.(*model.Range); return ok }) {
+				add(CheckPoolNoRange, Error, v.path, v.id, "pool declares no range", srcPoolRange)
+			}
 		}
 	}, func(*visit) {})
 	for _, hv := range hosts {

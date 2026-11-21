@@ -35,8 +35,9 @@ func semHostAt(name string, n int, addr string) string { return fmt.Sprintf(semH
 // semCorpus builds the semantic family, "sem:<check>:<case>" (leg 5b): for
 // each condition dhcpd refuses at parse time (undeclared or forward
 // references, a subnet number outside its mask, a range outside its subnet,
-// an exact duplicate host name, overlapping ranges) a fixture dhcpd rejects
-// and a corrected twin it accepts; the name-case rules of the reference
+// an exact duplicate host name, overlapping ranges, a shared network without
+// a subnet, a pool without a range) a fixture dhcpd rejects and a
+// corrected twin it accepts; the name-case rules of the reference
 // lookups (keys case-insensitive, classes, groups and peers exact); and a
 // few conditions dhcpd accepts that Mooring refuses on purpose because they
 // fail silently (host outside every subnet, names differing in case,
@@ -87,6 +88,11 @@ func semCorpus() []corpusItem {
 		f("S-pool-overlap:pools", "subnet 192.0.2.0 netmask 255.255.255.0 {\npool {\nrange 192.0.2.10 192.0.2.20;\n}\npool {\nrange 192.0.2.15 192.0.2.25;\n}\n}\n"),
 		f("S-pool-overlap:pool-range", "subnet 192.0.2.0 netmask 255.255.255.0 {\npool {\nrange 192.0.2.10 192.0.2.20;\n}\nrange 192.0.2.20;\n}\n"),
 		f("S-pool-overlap:ok", "subnet 192.0.2.0 netmask 255.255.255.0 {\npool {\nrange 192.0.2.10 192.0.2.20;\n}\nrange 192.0.2.21;\n}\n"),
+		f("S-sharednet-empty:empty", "shared-network sn {\n}\n"),
+		f("S-sharednet-empty:group-subnet", "shared-network sn {\ngroup {\n"+semSubnet+"}\n}\n"),
+		f("S-sharednet-empty:ok", "shared-network sn {\n"+semSubnet+"}\n"),
+		f("S-pool-no-range:empty", "subnet 192.0.2.0 netmask 255.255.255.0 {\npool {\n}\n}\n"),
+		f("S-pool-no-range:ok", "subnet 192.0.2.0 netmask 255.255.255.0 {\npool {\nrange 192.0.2.10 192.0.2.20;\n}\n}\n"),
 		// dhcpd accepts these; Mooring refuses them as silent failures.
 		f("S-host-outside:outside", semSubnet+semHostAt("a", 1, "198.51.100.5")),
 		f("S-dup-host-name-case:case", semSubnet+semHostAt("a", 1, "192.0.2.5")+semHostAt("A", 2, "192.0.2.6")),

@@ -4609,6 +4609,8 @@ sem:S-group-hosts-noeffect:hosts-only accept
 sem:S-host-no-identity:none accept
 sem:S-host-outside:outside accept
 sem:S-id-shadow:embedded-warning accept
+sem:S-pool-no-range:empty reject
+sem:S-pool-no-range:ok accept
 sem:S-pool-overlap:ok accept
 sem:S-pool-overlap:pool-range reject
 sem:S-pool-overlap:pools reject
@@ -4640,6 +4642,9 @@ sem:S-ref-peer:forward reject
 sem:S-ref-peer:shared-network reject
 sem:S-ref-peer:shared-network-declared accept
 sem:S-ref-peer:undeclared reject
+sem:S-sharednet-empty:empty reject
+sem:S-sharednet-empty:group-subnet reject
+sem:S-sharednet-empty:ok accept
 sem:S-subnet-group-sharednet:in-group accept
 sem:S-subnet-mask:host-bits reject
 sem:S-subnet-mask:ok accept

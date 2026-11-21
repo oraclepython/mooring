@@ -289,8 +289,8 @@ func maskedSubnets(m *model.Model) (*model.Model, []model.GlobalItem, []subnetAt
 	return mm, defs, findSubnets(mm), nil
 }
 
-// subnetResource is the view of the subnet of m with key, or {"network":
-// key} when there is none (after a delete).
+// subnetResource is the view of the subnet of m with key, or goneSubnet
+// when there is none (after a delete).
 func subnetResource(key string) func(*model.Model) (map[string]any, error) {
 	return func(m *model.Model) (map[string]any, error) {
 		mm, defs, _, err := maskedSubnets(m)
@@ -299,10 +299,23 @@ func subnetResource(key string) func(*model.Model) (map[string]any, error) {
 		}
 		sa, err := findSubnet(mm, key)
 		if err != nil {
-			return map[string]any{"network": key}, nil
+			return goneSubnet(key), nil
 		}
 		return subnetView(mm, defs, sa)
 	}
+}
+
+// goneSubnet is the answer naming a subnet no longer declared: network as
+// every view shows it (CIDR, or the address with netmask).
+func goneSubnet(key string) map[string]any {
+	n, m, ok := parseSubnetKey(key)
+	if !ok {
+		return map[string]any{"network": key}
+	}
+	if bits, ok := prefixLen(m); ok {
+		return map[string]any{"network": n.String() + "/" + strconv.Itoa(bits)}
+	}
+	return map[string]any{"network": n.String(), "netmask": m.String()}
 }
 
 // subnetView0 answers with the subnet keyed by the first path value.
@@ -421,7 +434,9 @@ func (p subnetFields) apply(sn *model.Subnet) {
 
 // placeSubnet inserts sn at the top level after the top-level subnet with
 // the nearest lower network, else before the first top-level subnet, else
-// at the end.
+// at the end. Only top-level subnets are considered: subnets inside shared
+// networks or groups are neither neighbours nor insertion points, as POST
+// creates at the top level only.
 func placeSubnet(g *model.Global, sn *model.Subnet) {
 	best, first := -1, -1
 	var bestNet netip.Addr

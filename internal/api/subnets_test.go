@@ -243,3 +243,27 @@ func TestSubnetNs10RoundTrip(t *testing.T) {
 		}
 	}
 }
+
+// TestSubnetDeleteLastOfSharedNetwork: deleting a shared network's only
+// subnet would leave a declaration dhcpd refuses; L3 refuses it
+// (S-sharednet-empty) and the draft is unchanged.
+func TestSubnetDeleteLastOfSharedNetwork(t *testing.T) {
+	f, tag := subnetFixture(t, subnetBatchSrc)
+	w := f.do("DELETE", "/v1/subnets/10.1.0.0_24", f.authHdr(), "", "If-Match", tag)
+	if _, checks := problemOf(t, w.Body.Bytes()); w.Code != 422 || !slices.Contains(checks, "S-sharednet-empty") {
+		t.Errorf("delete: %d %s", w.Code, w.Body.String())
+	}
+	f.unchanged(t, tag)
+	w = f.do("DELETE", "/v1/subnets/10.0.1.0_24", f.authHdr(), "", "If-Match", tag)
+	if w.Code != 409 {
+		t.Fatalf("setup: %d", w.Code)
+	}
+	code, m := f.write(t, "POST", "/v1/subnets", tag, `{"network":"10.0.9.0/24"}`)
+	if code != 201 {
+		t.Fatal(code, m)
+	}
+	w = f.do("DELETE", "/v1/subnets/10.0.9.0_24", f.authHdr(), "", "If-Match", m["etag"].(string))
+	if got := decodeObject(t, w)["network"]; w.Code != 200 || got != "10.0.9.0/24" {
+		t.Errorf("delete answer network %v (%d)", got, w.Code)
+	}
+}
