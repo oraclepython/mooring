@@ -26,12 +26,16 @@ type auditRecorder struct {
 	store.Store
 	mu      sync.Mutex
 	entries []store.AuditEntry
+	failErr error
 }
 
 func (a *auditRecorder) Audit(ctx context.Context, e store.AuditEntry) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.entries = append(a.entries, e)
+	if a.failErr != nil {
+		return a.failErr
+	}
 	return a.Store.Audit(ctx, e)
 }
 
@@ -79,6 +83,9 @@ func newFixture(t *testing.T, maxBody int64) *fixture {
 		}
 		w.Header().Set("ETag", etag("rev-2"))
 		writeJSON(w, http.StatusOK, map[string]string{"ok": "yes"})
+	})
+	s.HandleFunc("GET /v1/panic", func(http.ResponseWriter, *http.Request) {
+		panic("PANIC-VALUE " + marker)
 	})
 	return &fixture{srv: s, audit: rec, logs: logs, token: tok, tokID: id}
 }

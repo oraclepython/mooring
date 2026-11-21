@@ -145,3 +145,58 @@ func writeAtomic(dir, path string, data []byte) error {
 	}
 	return os.Rename(f.Name(), path)
 }
+
+// expiryWarning is how close to expiry CheckCert starts warning.
+const expiryWarning = 30 * 24 * time.Hour
+
+// CheckCert returns warnings, never errors, about the certificate pair kept
+// in dir at time now: its subject alternative names differ from hosts
+// (skipped when hosts is empty), it has expired or expires within 30 days,
+// or the key file's mode is looser than 0600, which CheckCert then tightens.
+// The caller logs them; none blocks the start, since changing the
+// certificate changes the fingerprint clients pin.
+func CheckCert(dir string, cert tls.Certificate, hosts []string, now time.Time) []string {
+	var warns []string
+	leaf := cert.Leaf
+	if leaf == nil {
+		var err error
+		if leaf, err = x509.ParseCertificate(cert.Certificate[0]); err != nil {
+			return []string{"certificate cannot be parsed"}
+		}
+	}
+	if len(hosts) > 0 {
+		want := map[string]bool{}
+		for _, h := range hosts {
+			want[h] = true
+		}
+		var have []string
+		have = append(have, leaf.DNSNames...)
+		for _, ip := range leaf.IPAddresses {
+			have = append(have, ip.String())
+		}
+		same := len(have) == len(want)
+		for _, h := range have {
+			same = same && want[h]
+		}
+		if !same {
+			warns = append(warns, fmt.Sprintf("certificate names %v differ from TLS hosts %v; remove %s and %s to regenerate (the fingerprint changes)", have, hosts, certFile, keyFile))
+		}
+	}
+	switch {
+	case !now.Before(leaf.NotAfter):
+		warns = append(warns, "certificate expired at "+leaf.NotAfter.UTC().Format(time.RFC3339))
+	case leaf.NotAfter.Sub(now) < expiryWarning:
+		warns = append(warns, "certificate expires at "+leaf.NotAfter.UTC().Format(time.RFC3339))
+	}
+	keyPath := filepath.Join(dir, keyFile)
+	if fi, err := os.Stat(keyPath); err != nil {
+		warns = append(warns, "key file cannot be checked")
+	} else if fi.Mode().Perm()&^0o600 != 0 {
+		msg := fmt.Sprintf("key file mode was %v, set to 0600", fi.Mode().Perm())
+		if err := os.Chmod(keyPath, 0o600); err != nil {
+			msg = fmt.Sprintf("key file mode is %v and could not be set to 0600", fi.Mode().Perm())
+		}
+		warns = append(warns, msg)
+	}
+	return warns
+}

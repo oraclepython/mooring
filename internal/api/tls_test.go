@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -72,5 +73,30 @@ func TestEnsureCertDefaultHost(t *testing.T) {
 	}
 	if len(cert.Leaf.DNSNames) != 1 || cert.Leaf.DNSNames[0] != "localhost" {
 		t.Errorf("default SANs %v", cert.Leaf.DNSNames)
+	}
+}
+
+func TestCheckCertWarns(t *testing.T) {
+	dir := t.TempDir()
+	cert, _, err := EnsureCert(dir, []string{"a.example"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := CheckCert(dir, cert, []string{"a.example"}, time.Now()); len(w) != 0 {
+		t.Errorf("clean cert warned: %v", w)
+	}
+	if err := os.Chmod(filepath.Join(dir, keyFile), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w := CheckCert(dir, cert, []string{"b.example"}, cert.Leaf.NotAfter.Add(-24*time.Hour))
+	if len(w) != 3 {
+		t.Errorf("want SAN, expiry and mode warnings, got %v", w)
+	}
+	fi, _ := os.Stat(filepath.Join(dir, keyFile))
+	if fi.Mode().Perm() != 0o600 {
+		t.Errorf("key mode not fixed: %v", fi.Mode().Perm())
+	}
+	if w := CheckCert(dir, cert, nil, cert.Leaf.NotAfter.Add(time.Hour)); len(w) != 1 || !strings.Contains(w[0], "expired") {
+		t.Errorf("expired: %v", w)
 	}
 }

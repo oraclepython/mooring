@@ -89,6 +89,9 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	if err != nil {
 		return err
 	}
+	for _, w := range api.CheckCert(cfg.DataDir, cert, cfg.TLSHosts, time.Now()) {
+		log.Warn("tls: " + w)
+	}
 	srv := &http.Server{
 		Handler:           api.New(cfg, st, &draft.Pipeline{Store: st}, log),
 		TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
@@ -96,7 +99,8 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		ReadTimeout:       time.Minute,
 		WriteTimeout:      time.Minute,
 		IdleTimeout:       2 * time.Minute,
-		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+		MaxHeaderBytes:    16 << 10,
+		ErrorLog:          api.ErrorLog(log),
 	}
 	ln, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
