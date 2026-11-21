@@ -1,0 +1,308 @@
+// Package api is Mooring's HTTP server: routing on a net/http ServeMux,
+// bearer authentication, the request body limit, the audit log, JSON request
+// logging and RFC 9457 problem responses. Resource handlers are registered on
+// a Server with Handle or HandleFunc and get every middleware applied.
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"time"
+	"unicode/utf8"
+
+	"github.com/oraclepython/mooring/internal/draft"
+	"github.com/oraclepython/mooring/internal/store"
+)
+
+// DefaultMaxBody is the request body limit when Config.MaxBody is not set.
+const DefaultMaxBody int64 = 4 << 20
+
+// healthPath is the one route served without authentication.
+const healthPath = "/v1/health"
+
+// Config is the server's settings.
+type Config struct {
+	// Listen is the TCP address to listen on.
+	Listen string
+	// DataDir holds the database and the TLS certificate and key.
+	DataDir string
+	// TLSHosts are the certificate's subject alternative names (DNS names
+	// or IP addresses), used only when the certificate is first generated.
+	TLSHosts []string
+	// MaxBody is the request body limit in bytes; 0 means DefaultMaxBody.
+	MaxBody int64
+}
+
+// LoadConfig reads the settings from args (flags -listen, -data,
+// -tls-hosts), falling back to the MOORING_LISTEN, MOORING_DATA and
+// MOORING_TLS_HOSTS variables from getenv, then to the defaults ":8443" and
+// "/data". Host lists are comma-separated.
+func LoadConfig(args []string, getenv func(string) string) (Config, error) {
+	c := Config{Listen: ":8443", DataDir: "/data", MaxBody: DefaultMaxBody}
+	if v := getenv("MOORING_LISTEN"); v != "" {
+		c.Listen = v
+	}
+	if v := getenv("MOORING_DATA"); v != "" {
+		c.DataDir = v
+	}
+	c.TLSHosts = splitHosts(getenv("MOORING_TLS_HOSTS"))
+	fs := flag.NewFlagSet("mooring-api", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.StringVar(&c.Listen, "listen", c.Listen, "listen address (MOORING_LISTEN)")
+	fs.StringVar(&c.DataDir, "data", c.DataDir, "data directory (MOORING_DATA)")
+	fs.Func("tls-hosts", "comma-separated certificate host names (MOORING_TLS_HOSTS)", func(v string) error {
+		c.TLSHosts = splitHosts(v)
+		return nil
+	})
+	if err := fs.Parse(args); err != nil {
+		return Config{}, err
+	}
+	if fs.NArg() > 0 {
+		return Config{}, errors.New("unexpected argument " + fs.Arg(0))
+	}
+	return c, nil
+}
+
+func splitHosts(v string) []string {
+	var hosts []string
+	for h := range strings.SplitSeq(v, ",") {
+		if h = strings.TrimSpace(h); h != "" {
+			hosts = append(hosts, h)
+		}
+	}
+	return hosts
+}
+
+// Server is the Mooring API handler. Requests other than GET /v1/health
+// must carry a valid bearer token, even for routes that do not exist, so
+// routes cannot be probed. Every request is logged as one JSON line; every
+// request except the health check is written to the audit log.
+type Server struct {
+	cfg      Config
+	store    store.Store
+	pipeline *draft.Pipeline
+	log      *slog.Logger
+	mux      *http.ServeMux
+	routes   []string
+
+	// auditFailures counts audit rows that could not be written. Known gap:
+	// it is exposed nowhere yet (no metrics endpoint), only through
+	// AuditFailures and the error log line each failure writes.
+	auditFailures atomic.Int64
+}
+
+// The audit row and the log line carry at most maxPath bytes of the request
+// path; a longer path is cut and ends in pathMarker.
+const (
+	maxPath    = 256
+	pathMarker = "...[truncated]"
+)
+
+// capPath returns p cut to maxPath bytes, marked, on a rune boundary.
+func capPath(p string) string {
+	if len(p) <= maxPath {
+		return p
+	}
+	cut := maxPath - len(pathMarker)
+	for cut > 0 && !utf8.RuneStart(p[cut]) {
+		cut--
+	}
+	return p[:cut] + pathMarker
+}
+
+// ErrorLog returns a logger for http.Server.ErrorLog that writes a fixed
+// warning to l for every message and drops the message text, which may hold
+// a panic value, a stack or client input.
+func ErrorLog(l *slog.Logger) *log.Logger {
+	return log.New(errorLogWriter{l}, "", 0)
+}
+
+type errorLogWriter struct{ l *slog.Logger }
+
+func (w errorLogWriter) Write(p []byte) (int, error) {
+	w.l.Warn("http server error")
+	return len(p), nil
+}
+
+// New returns the API handler; see NewServer.
+func New(cfg Config, st store.Store, p *draft.Pipeline, log *slog.Logger) http.Handler {
+	return NewServer(cfg, st, p, log)
+}
+
+// NewServer returns a Server with the health route registered. Resource
+// routes are added with Handle or HandleFunc before the server starts.
+func NewServer(cfg Config, st store.Store, p *draft.Pipeline, log *slog.Logger) *Server {
+	if cfg.MaxBody <= 0 {
+		cfg.MaxBody = DefaultMaxBody
+	}
+	s := &Server{cfg: cfg, store: st, pipeline: p, log: log, mux: http.NewServeMux()}
+	s.routes = append(s.routes, "GET "+healthPath)
+	s.mux.HandleFunc("GET "+healthPath, func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+	return s
+}
+
+// Handle registers h for a ServeMux pattern such as "GET /v1/global". The
+// handler runs behind authentication, the body limit, audit and logging.
+// It must not be called once the server is serving.
+func (s *Server) Handle(pattern string, h http.Handler) {
+	s.routes = append(s.routes, pattern)
+	s.mux.Handle(pattern, h)
+}
+
+// HandleFunc is Handle for a handler function.
+func (s *Server) HandleFunc(pattern string, h http.HandlerFunc) {
+	s.routes = append(s.routes, pattern)
+	s.mux.HandleFunc(pattern, h)
+}
+
+// Routes returns the registered ServeMux patterns ("METHOD /path"), health
+// included, in registration order.
+func (s *Server) Routes() []string { return append([]string(nil), s.routes...) }
+
+// statusWriter records the status a handler wrote.
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	if w.status == 0 {
+		w.status = code
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+// Unwrap lets http.ResponseController reach the underlying writer.
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// ServeHTTP authenticates, limits the body, dispatches to the route, then
+// audits and logs the request. Neither the audit row nor the log line holds
+// a body, a query string or a header value.
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	sw := &statusWriter{ResponseWriter: w}
+	public := (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.URL.Path == healthPath
+	path := capPath(r.URL.Path)
+	var tokenID string
+	defer func() {
+		// A panicking handler is answered with a 500 and still audited and
+		// logged; the panic value and stack are never logged.
+		if v := recover(); v != nil {
+			s.log.Error("handler panicked", "method", r.Method, "path", path)
+			if sw.status == 0 {
+				writeProblem(sw, http.StatusInternalServerError, "", nil, nil)
+			}
+			sw.status = http.StatusInternalServerError
+		}
+		if sw.status == 0 {
+			sw.status = http.StatusOK
+		}
+		if !public {
+			s.audit(r, start, tokenID, path, sw.status)
+		}
+		s.log.Info("request", "method", r.Method, "path", path, "status", sw.status,
+			"token_id", tokenID, "duration_ms", time.Since(start).Milliseconds())
+	}()
+	if public {
+		s.route(sw, r)
+		return
+	}
+	id, ok, err := s.authenticate(r)
+	switch {
+	case err != nil:
+		s.fail(sw, r, err)
+	case !ok:
+		sw.Header().Set("WWW-Authenticate", "Bearer")
+		writeProblem(sw, http.StatusUnauthorized, "", nil, nil)
+	case r.ContentLength > s.cfg.MaxBody:
+		tokenID = id
+		writeProblem(sw, http.StatusRequestEntityTooLarge, "", nil, nil)
+	default:
+		tokenID = id
+		r.Body = http.MaxBytesReader(sw, r.Body, s.cfg.MaxBody)
+		s.route(sw, r)
+	}
+}
+
+// route dispatches r on the mux. When no pattern matches, the mux's own
+// plain-text 404 or 405 is replaced by a problem response (405 keeps the
+// Allow header) and its redirects are passed on without a body. A catch-all
+// "/" route would hide 405s, as it matches every method.
+func (s *Server) route(w http.ResponseWriter, r *http.Request) {
+	h, pattern := s.mux.Handler(r)
+	if pattern != "" {
+		s.mux.ServeHTTP(w, r)
+		return
+	}
+	probe := &probeWriter{header: http.Header{}}
+	h.ServeHTTP(probe, r)
+	switch probe.status {
+	case http.StatusMethodNotAllowed:
+		w.Header().Set("Allow", probe.header.Get("Allow"))
+		writeProblem(w, http.StatusMethodNotAllowed, "", nil, nil)
+	case http.StatusMovedPermanently, http.StatusFound, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+		w.Header().Set("Location", probe.header.Get("Location"))
+		w.WriteHeader(probe.status)
+	default:
+		writeProblem(w, http.StatusNotFound, "", nil, nil)
+	}
+}
+
+// probeWriter captures the header and status of the mux's fallback
+// handlers and discards their body.
+type probeWriter struct {
+	header http.Header
+	status int
+}
+
+func (p *probeWriter) Header() http.Header { return p.header }
+func (p *probeWriter) WriteHeader(code int) {
+	if p.status == 0 {
+		p.status = code
+	}
+}
+func (p *probeWriter) Write(b []byte) (int, error) {
+	p.WriteHeader(http.StatusOK)
+	return len(b), nil
+}
+
+// AuditFailures returns how many audit rows could not be written since the
+// server started.
+func (s *Server) AuditFailures() int64 { return s.auditFailures.Load() }
+
+// errType names err's type for logging without its text, which may hold a
+// value.
+func errType(err error) string { return fmt.Sprintf("%T", err) }
+
+// readBody reads the whole request body. A body over the server's limit
+// gives an *http.MaxBytesError, which fail maps to 413.
+func readBody(r *http.Request) ([]byte, error) {
+	if r.Body == nil {
+		return nil, nil
+	}
+	return io.ReadAll(r.Body)
+}
+
+// writeJSON writes v as a JSON response with status.
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}

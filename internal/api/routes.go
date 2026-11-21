@@ -1,0 +1,211 @@
+package api
+
+import (
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+
+	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/draft"
+)
+
+// writeRoute is one global or reservation write endpoint. The same entry
+// registers the HTTP route and plans the operation inside a batch, so a
+// single write and a batch operation cannot drift apart.
+type writeRoute struct {
+	method  string
+	pattern string // ServeMux path pattern, e.g. "/v1/global/options/{name}"
+	status  int    // the status of an accepted write
+	// prevOp: the single route words its summary with the option's
+	// current op (a batch cannot know it before its edits run).
+	prevOp bool
+	// plan builds the operation from the path values (in pattern order),
+	// the body and the option's current op ("" when unknown). Its target is
+	// what the batch refusal rules see.
+	plan func(pv []string, body []byte, prevOp string) (plannedOp, error)
+	// view is the single route's answer resource; nil is the global view.
+	view func(pv []string, op plannedOp) func(*model.Model) (map[string]any, error)
+	// location is the single route's Location header; nil is none.
+	location func(op plannedOp) string
+}
+
+// writeRoutes are every global and reservation write endpoint; each is
+// also a batch operation.
+var writeRoutes = []writeRoute{
+	{method: http.MethodPatch, pattern: "/v1/global", plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
+		p, err := opOf(editGlobalPatch(b))
+		p.target.fields = present(b, map[string]string{"options": "option", "statements": "statement"})
+		return p, err
+	}},
+	{method: http.MethodPut, pattern: "/v1/global/options/{name}", prevOp: true, plan: func(pv []string, b []byte, prev string) (plannedOp, error) {
+		p, err := opOf(editGlobalOptionPut(pv[0], b, prev))
+		p.target.fields, p.target.adds = one(optionKey(pv[0])), one(optionKey(pv[0]))
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/global/options/{name}", plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		p, err := opOf(editGlobalOptionDelete(pv[0]))
+		p.target.fields, p.target.removes = one(optionKey(pv[0])), one(optionKey(pv[0]))
+		return p, err
+	}},
+	{method: http.MethodPost, pattern: "/v1/global/statements", plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
+		p, err := opOf(editGlobalStatementPost(b))
+		if err == nil {
+			p.target = statementTarget(b, globalStatementAny, false)
+		}
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/global/statements", plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
+		p, err := opOf(editGlobalStatementDelete(b))
+		if err == nil {
+			p.target = statementTarget(b, globalStatementAny, true)
+		}
+		return p, err
+	}},
+	{method: http.MethodPost, pattern: "/v1/reservations", status: http.StatusCreated,
+		plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
+			var p plannedOp
+			var name string
+			var err error
+			p.edit, p.desc, name, err = hostPost(b)
+			p.target = opTarget{host: name, fields: one(""), adds: one(""), created: one("")}
+			return p, err
+		},
+		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
+			return hostResource(op.target.host)
+		},
+		location: func(op plannedOp) string { return hostPath(url.PathEscape(op.target.host)) }},
+	{method: http.MethodPatch, pattern: "/v1/reservations/{host}",
+		plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+			p, err := opOf(editHostPatch(pv[0], b))
+			p.target.fields = present(b, map[string]string{"mac": "mac", "client_id": "client_id", "fixed_addresses": "fixed_addresses",
+				"options": "option", "statements": "statement", "comments": "comments"})
+			return p, err
+		},
+		view: func(pv []string, op plannedOp) func(*model.Model) (map[string]any, error) {
+			if n, ok := op.desc.Renames[pv[0]]; ok {
+				return hostResource(n)
+			}
+			return hostResource(pv[0])
+		}},
+	{method: http.MethodDelete, pattern: "/v1/reservations/{host}", view: hostView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		p, err := opOf(editHostDelete(pv[0]))
+		p.target = opTarget{fields: one(""), removes: one("")}
+		return p, err
+	}},
+	{method: http.MethodPut, pattern: "/v1/reservations/{host}/options/{name}", view: hostView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		p, err := opOf(editHostOptionPut(pv[0], pv[1], b))
+		p.target.fields, p.target.adds = one(optionKey(pv[1])), one(optionKey(pv[1]))
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/reservations/{host}/options/{name}", view: hostView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		p, err := opOf(editHostOptionDelete(pv[0], pv[1]))
+		p.target.fields, p.target.removes = one(optionKey(pv[1])), one(optionKey(pv[1]))
+		return p, err
+	}},
+	{method: http.MethodPost, pattern: "/v1/reservations/{host}/statements", view: hostView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		p, err := opOf(editHostStatementPost(pv[0], b))
+		if err == nil {
+			p.target = statementTarget(b, hostStatementAny, false)
+		}
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/reservations/{host}/statements", view: hostView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		p, err := opOf(editHostStatementDelete(pv[0], b))
+		if err == nil {
+			p.target = statementTarget(b, hostStatementAny, true)
+		}
+		return p, err
+	}},
+}
+
+// opOf is the plannedOp of an edit form's results.
+func opOf(edit func(*model.Model) error, desc draft.ChangeDesc, err error) (plannedOp, error) {
+	return plannedOp{edit: edit, desc: desc}, err
+}
+
+// hostView0 answers with the host named by the first path value.
+func hostView0(pv []string, _ plannedOp) func(*model.Model) (map[string]any, error) {
+	return hostResource(pv[0])
+}
+
+// shape is the route's batch path shape: the pattern below /v1 with
+// variable segments as "*" ("global options *").
+func (rt writeRoute) shape() string {
+	seg := strings.Split(strings.TrimPrefix(rt.pattern, "/v1/"), "/")
+	for i, s := range seg {
+		if strings.HasPrefix(s, "{") {
+			seg[i] = "*"
+		}
+	}
+	return strings.Join(seg, " ")
+}
+
+// vars are the names of the route's path variables, in order.
+func (rt writeRoute) vars() []string {
+	var out []string
+	for s := range strings.SplitSeq(rt.pattern, "/") {
+		if v, ok := strings.CutPrefix(s, "{"); ok {
+			out = append(out, strings.TrimSuffix(v, "}"))
+		}
+	}
+	return out
+}
+
+// lookupWrite returns the write route of method and shape.
+func lookupWrite(method, shape string) (writeRoute, bool) {
+	for _, rt := range writeRoutes {
+		if rt.method == method && rt.shape() == shape {
+			return rt, true
+		}
+	}
+	return writeRoute{}, false
+}
+
+// knownShape reports whether shape is the shape of some write route.
+func knownShape(shape string) bool {
+	return slices.ContainsFunc(writeRoutes, func(rt writeRoute) bool { return rt.shape() == shape })
+}
+
+// registerWrites registers the write routes whose pattern starts with
+// prefix.
+func (s *Server) registerWrites(prefix string) {
+	for _, rt := range writeRoutes {
+		if rt.pattern == prefix || strings.HasPrefix(rt.pattern, prefix+"/") {
+			s.HandleFunc(rt.method+" "+rt.pattern, s.writeHandler(rt))
+		}
+	}
+}
+
+// writeHandler is the single-request handler of rt.
+func (s *Server) writeHandler(rt writeRoute) http.HandlerFunc {
+	status := rt.status
+	if status == 0 {
+		status = http.StatusOK
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		var pv []string
+		for _, v := range rt.vars() {
+			pv = append(pv, r.PathValue(v))
+		}
+		prev := ""
+		if rt.prevOp {
+			prev = s.currentOp(r, pv[len(pv)-1])
+		}
+		var op plannedOp
+		mk := func(b []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
+			var err error
+			op, err = rt.plan(pv, b, prev)
+			return op.edit, op.desc, err
+		}
+		view := globalView
+		if rt.view != nil {
+			view = func(m *model.Model) (map[string]any, error) { return rt.view(pv, op)(m) }
+		}
+		var loc func() string
+		if rt.location != nil {
+			loc = func() string { return rt.location(op) }
+		}
+		s.applyAs(w, r, mk, view, status, loc)
+	}
+}

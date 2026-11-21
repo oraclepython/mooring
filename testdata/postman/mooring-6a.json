@@ -1,0 +1,308 @@
+{
+ "info": {
+  "name": "mooring-6a smoke",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "item": [
+  {
+   "name": "health",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/health",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "health"
+     ]
+    },
+    "auth": {
+     "type": "noauth"
+    }
+   }
+  },
+  {
+   "name": "import ns10-anon.conf",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 201\", function () { pm.response.to.have.status(201); });",
+       "pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\"));"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "text/plain"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/import",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "import"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "file",
+     "file": {
+      "src": "testdata/conf/ns10-anon.conf"
+     }
+    }
+   }
+  },
+  {
+   "name": "get global",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\"));"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/global",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "global"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "list reservations",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/reservations",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "reservations"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "write without If-Match",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 428\", function () { pm.response.to.have.status(428); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "PUT",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/global/options/ntp-servers",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "global",
+      "options",
+      "ntp-servers"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"value\":\"192.0.2.1\",\"op\":\"option\"}"
+    }
+   }
+  },
+  {
+   "name": "write with If-Match",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "PUT",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/global/options/ntp-servers",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "global",
+      "options",
+      "ntp-servers"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"value\":\"192.0.2.1\",\"op\":\"option\"}"
+    }
+   }
+  },
+  {
+   "name": "draft diff",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"diff has text\", function () { pm.expect(pm.response.text().length).to.be.above(0); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/draft/diff",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "draft",
+      "diff"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

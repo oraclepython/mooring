@@ -1,0 +1,392 @@
+package store
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"database/sql"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"entgo.io/ent/dialect"
+	entsql "entgo.io/ent/dialect/sql"
+	"github.com/google/uuid"
+	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/store/ent"
+	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
+	"github.com/oraclepython/mooring/internal/store/ent/revision"
+	_ "github.com/oraclepython/mooring/internal/store/ent/runtime" // schema hooks
+	"github.com/oraclepython/mooring/internal/store/ent/token"
+	_ "modernc.org/sqlite" // registers "sqlite"
+)
+
+// dbFile is the database file name inside the data directory.
+const dbFile = "mooring.db"
+
+// draftID is the primary key of the single draft row.
+const draftID = 1
+
+// pragmas are applied to every connection. Write transactions take the
+// write lock at BEGIN, so read-then-write transactions never deadlock.
+// busy_timeout comes first so the switch to WAL waits for a lock too.
+const pragmas = "_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_txlock=immediate"
+
+// SQLite is the Store backed by an SQLite file through ent.
+type SQLite struct {
+	db     *sql.DB
+	client *ent.Client
+	// afterRevision, when set by tests, runs inside Commit's transaction
+	// right after the revision insert; an error aborts the commit.
+	afterRevision func() error
+}
+
+var _ Store = (*SQLite)(nil)
+
+// Open creates dir (mode 0700) and dir/mooring.db (mode 0600) if needed,
+// opens the database and applies pending migrations.
+func Open(ctx context.Context, dir string) (*SQLite, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return nil, err
+	}
+	path := filepath.Join(dir, dbFile)
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := f.Close(); err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		return nil, err
+	}
+	if err := enableWAL(ctx, path); err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", "file:"+path+"?"+pragmas)
+	if err != nil {
+		return nil, err
+	}
+	if err := migrate(ctx, db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &SQLite{db: db, client: ent.NewClient(ent.Driver(entsql.OpenDB(dialect.SQLite, db)))}, nil
+}
+
+// enableWAL switches a fresh database file to WAL before the pool opens.
+// SQLite does not run the busy handler for the rollback-to-WAL switch, so
+// concurrent first opens would fail with SQLITE_BUSY; retry it here, for up
+// to the busy timeout. On a file already in WAL this is a no-op.
+func enableWAL(ctx context.Context, path string) error {
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var mode string
+		err := db.QueryRowContext(ctx, "PRAGMA journal_mode=WAL").Scan(&mode)
+		if err == nil && mode == "wal" {
+			return nil
+		}
+		if err == nil {
+			err = fmt.Errorf("journal_mode is %q", mode)
+		}
+		if time.Now().After(deadline) || ctx.Err() != nil {
+			return fmt.Errorf("store: enable WAL: %w", err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// Close closes the database.
+func (s *SQLite) Close() error {
+	return s.client.Close()
+}
+
+// Empty reports whether the store has no revisions.
+func (s *SQLite) Empty(ctx context.Context) (bool, error) {
+	ok, err := s.client.Revision.Query().Exist(ctx)
+	return !ok, err
+}
+
+// Import stores rev as the first revision, base and head of the draft.
+func (s *SQLite) Import(ctx context.Context, rev Revision) (Revision, error) {
+	var out Revision
+	err := s.tx(ctx, func(tx *ent.Tx) error {
+		if ok, err := tx.Revision.Query().Exist(ctx); err != nil {
+			return err
+		} else if ok {
+			return ErrNotEmpty
+		}
+		r, err := createRevision(ctx, tx, rev, "", CauseImport)
+		if err != nil {
+			return err
+		}
+		if err := tx.Draft.Create().SetID(draftID).SetBaseRevisionID(r.ID).SetHeadRevisionID(r.ID).Exec(ctx); err != nil {
+			return err
+		}
+		out = fromEnt(r)
+		return nil
+	})
+	return out, err
+}
+
+// Draft returns the draft with its changes.
+func (s *SQLite) Draft(ctx context.Context) (Draft, error) {
+	return readDraft(ctx, s.client)
+}
+
+// Revision returns one revision with its model.
+func (s *SQLite) Revision(ctx context.Context, id string) (Revision, error) {
+	r, err := s.client.Revision.Get(ctx, id)
+	if ent.IsNotFound(err) {
+		return Revision{}, ErrNotFound
+	}
+	if err != nil {
+		return Revision{}, err
+	}
+	if r.ModelVersion != model.ModelVersion {
+		return Revision{}, fmt.Errorf("%w: revision %s has %d", ErrModelVersion, id, r.ModelVersion)
+	}
+	return fromEnt(r), nil
+}
+
+// Revisions lists all revisions newest first, without their models.
+func (s *SQLite) Revisions(ctx context.Context) ([]Revision, error) {
+	rs, err := s.client.Revision.Query().
+		Select(revision.FieldID, revision.FieldParentID, revision.FieldModelVersion, revision.FieldRenderedSha256,
+			revision.FieldCreatedAt, revision.FieldCause, revision.FieldSummary).
+		Order(ent.Desc(revision.FieldCreatedAt), ent.Desc(revision.FieldID)).
+		All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Revision, len(rs))
+	for i, r := range rs {
+		out[i] = fromEnt(r)
+		out[i].Model = nil
+	}
+	return out, nil
+}
+
+// Commit stores rev as the new head with change ch, in one transaction.
+func (s *SQLite) Commit(ctx context.Context, expectHead string, rev Revision, ch Change) (Draft, error) {
+	var out Draft
+	err := s.tx(ctx, func(tx *ent.Tx) error {
+		d, err := currentDraft(ctx, tx.Client(), expectHead)
+		if err != nil {
+			return err
+		}
+		r, err := createRevision(ctx, tx, rev, d.HeadRevisionID, CauseDraft)
+		if err != nil {
+			return err
+		}
+		if s.afterRevision != nil {
+			if err := s.afterRevision(); err != nil {
+				return err
+			}
+		}
+		n, err := tx.DraftChange.Query().Count(ctx)
+		if err != nil {
+			return err
+		}
+		c := tx.DraftChange.Create().SetSeq(n + 1).SetMethod(ch.Method).SetPath(ch.Path).
+			SetSummary(ch.Summary).SetResult(ch.Result).SetRevisionID(r.ID)
+		if len(ch.Renames) > 0 {
+			c.SetRenames(ch.Renames)
+		}
+		if err := c.Exec(ctx); err != nil {
+			return err
+		}
+		if err := tx.Draft.UpdateOneID(draftID).SetHeadRevisionID(r.ID).Exec(ctx); err != nil {
+			return err
+		}
+		out, err = readDraft(ctx, tx.Client())
+		return err
+	})
+	return out, err
+}
+
+// Reset sets the head back to the base and clears the changes.
+func (s *SQLite) Reset(ctx context.Context, expectHead string) (Draft, error) {
+	var out Draft
+	err := s.tx(ctx, func(tx *ent.Tx) error {
+		d, err := currentDraft(ctx, tx.Client(), expectHead)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.DraftChange.Delete().Exec(ctx); err != nil {
+			return err
+		}
+		if err := tx.Draft.UpdateOneID(draftID).SetHeadRevisionID(d.BaseRevisionID).Exec(ctx); err != nil {
+			return err
+		}
+		out, err = readDraft(ctx, tx.Client())
+		return err
+	})
+	return out, err
+}
+
+// Audit appends an audit log entry; a zero Time means now.
+func (s *SQLite) Audit(ctx context.Context, e AuditEntry) error {
+	if e.Time.IsZero() {
+		e.Time = time.Now()
+	}
+	return s.client.AuditLog.Create().SetTime(e.Time.UTC()).SetTokenID(e.TokenID).
+		SetMethod(e.Method).SetPath(e.Path).SetStatus(e.Status).Exec(ctx)
+}
+
+// TokenCreate creates a token from 256 random bits; only the SHA-256 of the
+// plaintext is stored.
+func (s *SQLite) TokenCreate(ctx context.Context) (string, string, error) {
+	var raw [32]byte
+	rand.Read(raw[:]) // never returns an error; crashes the program instead
+	plain := base64.RawURLEncoding.EncodeToString(raw[:])
+	id, err := newID()
+	if err != nil {
+		return "", "", err
+	}
+	sum := sha256.Sum256([]byte(plain))
+	if err := s.client.Token.Create().SetID(id).SetHash(sum[:]).SetCreatedAt(time.Now().UTC()).Exec(ctx); err != nil {
+		return "", "", err
+	}
+	return id, plain, nil
+}
+
+// TokenCheck compares the plaintext's SHA-256 with every stored hash in
+// constant time.
+func (s *SQLite) TokenCheck(ctx context.Context, plaintext string) (string, bool, error) {
+	toks, err := s.client.Token.Query().All(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	sum := sha256.Sum256([]byte(plaintext))
+	found := ""
+	for _, t := range toks {
+		if subtle.ConstantTimeCompare(sum[:], t.Hash) == 1 {
+			found = t.ID
+		}
+	}
+	return found, found != "", nil
+}
+
+// TokenList lists the tokens oldest first, without their hashes.
+func (s *SQLite) TokenList(ctx context.Context) ([]TokenInfo, error) {
+	toks, err := s.client.Token.Query().Order(ent.Asc(token.FieldCreatedAt), ent.Asc(token.FieldID)).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]TokenInfo, len(toks))
+	for i, t := range toks {
+		out[i] = TokenInfo{ID: t.ID, CreatedAt: t.CreatedAt}
+	}
+	return out, nil
+}
+
+// TokenDelete deletes a token.
+func (s *SQLite) TokenDelete(ctx context.Context, id string) error {
+	err := s.client.Token.DeleteOneID(id).Exec(ctx)
+	if ent.IsNotFound(err) {
+		return ErrNotFound
+	}
+	return err
+}
+
+// tx runs fn in a transaction, rolling back on any error.
+func (s *SQLite) tx(ctx context.Context, fn func(*ent.Tx) error) error {
+	tx, err := s.client.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	if err := fn(tx); err != nil {
+		return errors.Join(err, rollback(tx))
+	}
+	return tx.Commit()
+}
+
+// rollback rolls tx back, ignoring an already-finished transaction.
+func rollback(tx *ent.Tx) error {
+	if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
+		return err
+	}
+	return nil
+}
+
+// newID returns a new UUIDv7 string.
+func newID() (string, error) {
+	u, err := uuid.NewV7()
+	if err != nil {
+		return "", err
+	}
+	return u.String(), nil
+}
+
+// createRevision inserts rev with a new ID, the given parent and cause.
+func createRevision(ctx context.Context, tx *ent.Tx, rev Revision, parent string, cause Cause) (*ent.Revision, error) {
+	if rev.ModelVersion != model.ModelVersion {
+		return nil, fmt.Errorf("%w: %d", ErrModelVersion, rev.ModelVersion)
+	}
+	id, err := newID()
+	if err != nil {
+		return nil, err
+	}
+	c := tx.Revision.Create().SetID(id).SetModel(string(rev.Model)).SetModelVersion(rev.ModelVersion).
+		SetRenderedSha256(rev.RenderedSHA256).SetCreatedAt(time.Now().UTC()).
+		SetCause(revision.Cause(cause)).SetSummary(rev.Summary)
+	if parent != "" {
+		c.SetParentID(parent)
+	}
+	return c.Save(ctx)
+}
+
+// currentDraft reads the draft row and checks its head is expectHead.
+func currentDraft(ctx context.Context, c *ent.Client, expectHead string) (*ent.Draft, error) {
+	d, err := c.Draft.Get(ctx, draftID)
+	if ent.IsNotFound(err) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if d.HeadRevisionID != expectHead {
+		return nil, ErrStale
+	}
+	return d, nil
+}
+
+// readDraft reads the draft row and its changes in sequence order.
+func readDraft(ctx context.Context, c *ent.Client) (Draft, error) {
+	d, err := c.Draft.Get(ctx, draftID)
+	if ent.IsNotFound(err) {
+		return Draft{}, ErrNotFound
+	}
+	if err != nil {
+		return Draft{}, err
+	}
+	chs, err := c.DraftChange.Query().Order(ent.Asc(draftchange.FieldSeq)).All(ctx)
+	if err != nil {
+		return Draft{}, err
+	}
+	out := Draft{BaseID: d.BaseRevisionID, HeadID: d.HeadRevisionID, Changes: make([]Change, len(chs))}
+	for i, ch := range chs {
+		out.Changes[i] = Change{Seq: ch.Seq, Method: ch.Method, Path: ch.Path, Summary: ch.Summary,
+			Result: ch.Result, RevisionID: ch.RevisionID, Renames: ch.Renames}
+	}
+	return out, nil
+}
+
+// fromEnt converts an ent revision to the store type.
+func fromEnt(r *ent.Revision) Revision {
+	return Revision{ID: r.ID, ParentID: r.ParentID, Model: []byte(r.Model), ModelVersion: r.ModelVersion,
+		RenderedSHA256: r.RenderedSha256, CreatedAt: r.CreatedAt, Cause: Cause(r.Cause), Summary: r.Summary}
+}

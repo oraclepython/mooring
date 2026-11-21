@@ -1,0 +1,159 @@
+package validate
+
+import (
+	"strings"
+
+	"github.com/oraclepython/mooring/internal/conf/catalogue"
+	"github.com/oraclepython/mooring/internal/conf/lexer"
+	"github.com/oraclepython/mooring/internal/conf/model"
+)
+
+// Codes for the L2 statement parsers.
+const (
+	// CodeInvalidStatement is text that is not exactly one statement: a parse
+	// error, a smuggled ";", "{", "}", newline or comment, or several items.
+	CodeInvalidStatement = "invalid_statement"
+	// CodeNotAllowed is a statement the catalogue refuses in the scope; its
+	// message names the scopes where it is allowed.
+	CodeNotAllowed = "not_allowed"
+	// CodeWrongKind is a statement of another kind than the one expected
+	// (for example a parameter where an option is required).
+	CodeWrongKind = "wrong_kind"
+)
+
+// Kind is the region a statement text is parsed into.
+type Kind uint8
+
+// The regions L2 parses statement text in.
+const (
+	// Global is the top level of dhcpd.conf.
+	Global Kind = iota + 1
+	// Host is the body of a host declaration.
+	Host
+)
+
+// l2Host is the synthetic host that wraps host-scope statement text.
+const l2Host = "mooring-l2"
+
+// ParseOption parses text as one option statement (option, supersede,
+// default, prepend, append or send) in a region of scope, as ParseStatement
+// does, and refuses any other statement kind.
+func ParseOption(scope Kind, text string) (model.Option, error) {
+	it, err := ParseStatement(scope, text)
+	if err != nil {
+		return model.Option{}, err
+	}
+	o, ok := it.(*model.Option)
+	if !ok {
+		return model.Option{}, l2err(CodeWrongKind, "statement is not an option")
+	}
+	return *o, nil
+}
+
+// ParseStatement parses text as exactly one simple statement in a region of
+// scope and returns it as a model.GlobalItem (Global) or model.HostItem
+// (Host).
+//
+// The ";" rule: the client sends the statement without its terminating ";"
+// and Mooring appends it. Text holding a ";", "{", "}", a newline or a
+// comment outside quoted strings is refused before parsing, as is "include"
+// in every scope (its file would bypass every check), so a value can
+// never close the statement or the region, open a block or hide text. The
+// text is then wrapped in a synthetic region (Global: the text alone; Host:
+// a host block around it), run through the lexer, parser, catalogue check
+// and model import, and must yield exactly one item and nothing else. A
+// statement the catalogue refuses in scope gives CodeNotAllowed naming the
+// scopes where it is allowed. Errors are Errors with an empty Path for the
+// caller to fill; messages never quote the text.
+func ParseStatement(scope Kind, text string) (any, error) {
+	toks, err := lexer.Lex(text)
+	if err != nil {
+		return nil, l2err(CodeInvalidStatement, "statement has an unterminated string")
+	}
+	var words []string
+	for _, t := range toks {
+		switch t.Kind {
+		case lexer.Semi, lexer.LBrace, lexer.RBrace, lexer.Newline, lexer.Comment:
+			return nil, l2err(CodeInvalidStatement, "statement must not contain \";\", braces, a newline or a comment")
+		case lexer.Word:
+			if len(words) < 4 {
+				words = append(words, strings.ToLower(t.Text))
+			}
+		}
+	}
+	if len(words) == 0 {
+		return nil, l2err(CodeInvalidStatement, "statement is empty")
+	}
+	if words[0] == "include" {
+		return nil, l2err(CodeNotAllowed, "statement \"include\" is not allowed through the API")
+	}
+	var src string
+	switch scope {
+	case Global:
+		src = text + ";\n"
+	case Host:
+		src = "host " + l2Host + " {\n" + text + ";\n}\n"
+	default:
+		return nil, l2err(CodeInvalidStatement, "unknown statement scope")
+	}
+	m, _, err := model.FromFileNoSemantic(src)
+	if err != nil {
+		return nil, refusal(words, scope)
+	}
+	if len(model.CommentAnchors(m)) != 0 {
+		return nil, l2err(CodeInvalidStatement, "statement must not contain a comment")
+	}
+	var items []model.Item
+	switch scope {
+	case Global:
+		for _, it := range m.Global.Body {
+			items = append(items, it)
+		}
+	case Host:
+		if len(m.Global.Body) != 1 {
+			return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
+		}
+		h, ok := m.Global.Body[0].(*model.Host)
+		if !ok || h.Name != l2Host {
+			return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
+		}
+		for _, it := range h.Body {
+			items = append(items, it)
+		}
+	}
+	if len(items) != 1 {
+		return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
+	}
+	switch items[0].(type) {
+	case *model.Verbatim, *model.FreeComment:
+		return nil, refusal(words, scope)
+	}
+	return items[0], nil
+}
+
+// refusal explains why the statement starting with words was refused in
+// scope: where the catalogue allows it, or that it is not one valid
+// statement.
+func refusal(words []string, scope Kind) Errors {
+	e, _, ok := catalogue.Lookup(words, false)
+	if !ok || e.Unsupported != "" {
+		return l2err(CodeInvalidStatement, "statement is not one valid dhcpd.conf statement")
+	}
+	sc := catalogue.Global
+	if scope == Host {
+		sc = catalogue.Host
+	}
+	if e.Allowed&sc == 0 {
+		where := e.Allowed.String()
+		if where == "" {
+			where = "no scope"
+		}
+		return l2err(CodeNotAllowed, "statement \""+e.Keyword+"\" is not allowed here; it is allowed in: "+where)
+	}
+	return l2err(CodeInvalidStatement, "statement \""+e.Keyword+"\" has invalid arguments")
+}
+
+// l2err is a one-field L2 error with an empty path.
+func l2err(code, msg string) Errors {
+	return Errors{{Code: code, Message: msg}}
+}

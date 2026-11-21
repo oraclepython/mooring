@@ -1,0 +1,357 @@
+package draft
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"maps"
+	"net/http"
+	"sync"
+	"testing"
+
+	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/conf/render"
+	"github.com/oraclepython/mooring/internal/store"
+	"github.com/oraclepython/mooring/internal/validate"
+)
+
+// base has two pre-existing errors: a C6 gap (host g's reverse name in
+// 192.168.4.0 falls under no zone) and S-dup-mac:Host(a). Subnet
+// 192.168.3.0 has no reverse zone and no reservation yet.
+const base = `ddns-update-style standard;
+update-static-leases on;
+option domain-name "example.org";
+default-lease-time 600;
+zone example.org. { primary 127.0.0.1; }
+zone 1.168.192.in-addr.arpa. { primary 127.0.0.1; }
+zone 2.168.192.in-addr.arpa. { primary 127.0.0.1; }
+subnet 192.168.1.0 netmask 255.255.255.0 { }
+subnet 192.168.2.0 netmask 255.255.255.0 { }
+subnet 192.168.3.0 netmask 255.255.255.0 { }
+subnet 192.168.4.0 netmask 255.255.255.0 { }
+host x { hardware ethernet 00:00:00:00:00:01; fixed-address 192.168.1.10; }
+host a { hardware ethernet 00:00:00:00:00:01; fixed-address 192.168.1.11; }
+host g { hardware ethernet 00:00:00:00:00:02; fixed-address 192.168.4.10; }
+`
+
+const desc0 = "PUT /v1/test"
+
+func setup(t *testing.T, st store.Store) (*Pipeline, store.Draft) {
+	t.Helper()
+	ctx := context.Background()
+	m, _, err := model.FromFile(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := render.SelfCheck(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := m.MarshalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(out)
+	if _, err := st.Import(ctx, store.Revision{Model: b, ModelVersion: model.ModelVersion, RenderedSHA256: hex.EncodeToString(sum[:]), Summary: "import"}); err != nil {
+		t.Fatal(err)
+	}
+	d, err := st.Draft(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &Pipeline{Store: st}, d
+}
+
+func open(t *testing.T) store.Store {
+	t.Helper()
+	s, err := store.Open(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	return s
+}
+
+func desc() ChangeDesc { return ChangeDesc{Method: "PUT", Path: "/v1/test", Summary: desc0} }
+
+func setLease(v int64) func(*model.Model) error {
+	return func(m *model.Model) error {
+		it, err := validate.ParseStatement(validate.Global, fmt.Sprintf("default-lease-time %d", v))
+		if err != nil {
+			return err
+		}
+		for i, old := range m.Global.Body {
+			if p, ok := old.(*model.Param); ok && p.Name == "default-lease-time" {
+				m.Global.Body[i] = it.(model.GlobalItem)
+			}
+		}
+		return nil
+	}
+}
+
+func addHost(src string) func(*model.Model) error {
+	return func(m *model.Model) error {
+		h, _, err := model.FromFileNoSemantic(src)
+		if err != nil {
+			return err
+		}
+		m.Global.Body = append(m.Global.Body, h.Global.Body...)
+		return nil
+	}
+}
+
+func head(t *testing.T, st store.Store) store.Draft {
+	t.Helper()
+	d, err := st.Draft(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func TestBaselineRelative(t *testing.T) {
+	st := open(t)
+	p, d := setup(t, st)
+	ctx := context.Background()
+	// Head 1 introduces a reservation in 192.168.3.0, which has no reverse
+	// zone: a new C6 error, refused.
+	_, err := p.Apply(ctx, ETag(d.HeadID), desc(), addHost("host c { hardware ethernet 00:00:00:00:00:03; fixed-address 192.168.3.10; }\n"))
+	var ref *Refusal
+	if !errors.As(err, &ref) || ref.Status != http.StatusUnprocessableEntity || len(ref.Findings) == 0 || ref.Findings[0].Check != "S-ddns-zone" {
+		t.Fatalf("new C6 gap: got %v", err)
+	}
+	if head(t, st).HeadID != d.HeadID {
+		t.Fatal("refused write moved the head")
+	}
+	// The base's pre-existing errors (S-dup-mac:Host(a), and C6 for
+	// 192.168.4.0) do not block an unrelated edit and are returned.
+	r, err := p.Apply(ctx, ETag(d.HeadID), desc(), setLease(7200))
+	if err != nil {
+		t.Fatalf("unrelated edit: %v", err)
+	}
+	ids := map[string]bool{}
+	for _, f := range r.PreExisting {
+		ids[f.ID] = true
+	}
+	if !ids["S-dup-mac:Host(a)"] || len(r.PreExisting) < 2 {
+		t.Errorf("pre-existing: %v", r.PreExisting)
+	}
+	if r.ETag != ETag(r.Draft.HeadID) || r.Draft.HeadID == d.HeadID || len(r.Draft.Changes) != 1 {
+		t.Errorf("result: %+v", r)
+	}
+	rev, err := st.Revision(ctx, r.Draft.HeadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m model.Model
+	if err := m.UnmarshalJSON(rev.Model); err != nil {
+		t.Fatal(err)
+	}
+	out, err := render.SelfCheck(&m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum := sha256.Sum256(out); rev.RenderedSHA256 != hex.EncodeToString(sum[:]) {
+		t.Error("stored hash is not of SelfCheck output")
+	}
+	// Renaming a to b keeps the pre-existing dup-mac finding (now on b)
+	// from counting as new; without the rename map it would be refused.
+	rename := func(m *model.Model) error {
+		for _, it := range m.Global.Body {
+			if h, ok := it.(*model.Host); ok && h.Name == "a" {
+				h.Name = "b"
+			}
+		}
+		return nil
+	}
+	if _, err := p.Apply(ctx, r.ETag, desc(), rename); !errors.As(err, &ref) {
+		t.Fatalf("rename without map: got %v", err)
+	}
+	dd := desc()
+	dd.Renames = map[string]string{"a": "b"}
+	r, err = p.Apply(ctx, r.ETag, dd, rename)
+	if err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	// After the rename, an unrelated edit is still accepted.
+	r, err = p.Apply(ctx, r.ETag, desc(), setLease(900))
+	if err != nil {
+		t.Fatalf("edit after rename: %v", err)
+	}
+	// A base error fixed in one write and reintroduced later is refused.
+	setMAC := func(mac string) func(*model.Model) error {
+		return func(m *model.Model) error {
+			for _, it := range m.Global.Body {
+				if h, ok := it.(*model.Host); ok && h.Name == "b" {
+					for i, hi := range h.Body {
+						if _, ok := hi.(*model.Hardware); ok {
+							hw, err := validate.ParseStatement(validate.Host, "hardware ethernet "+mac)
+							if err != nil {
+								return err
+							}
+							h.Body[i] = hw.(model.HostItem)
+						}
+					}
+				}
+			}
+			return nil
+		}
+	}
+	r, err = p.Apply(ctx, r.ETag, desc(), setMAC("00:00:00:00:00:09"))
+	if err != nil {
+		t.Fatalf("fix dup-mac: %v", err)
+	}
+	if _, err := p.Apply(ctx, r.ETag, desc(), setMAC("00:00:00:00:00:01")); !errors.As(err, &ref) {
+		t.Fatalf("reintroduced dup-mac: got %v", err)
+	}
+}
+
+func TestNewFindings(t *testing.T) {
+	e := func(id string) model.SemanticFinding {
+		return model.SemanticFinding{ID: id, Severity: model.SeverityError}
+	}
+	base := []model.SemanticFinding{e("S-dup-mac:Host(a)"), e("S-x:Host(ab)")}
+	next := []model.SemanticFinding{e("S-dup-mac:Host(b)"), e("S-x:Host(ab)"), e("S-new:Host(c)"),
+		{ID: "S-w:Host(d)", Severity: model.SeverityWarning}}
+	got := NewFindings(base, next, map[string]string{"a": "b"})
+	if len(got) != 1 || got[0].ID != "S-new:Host(c)" {
+		t.Errorf("got %v", got)
+	}
+}
+
+type failCommit struct{ store.Store }
+
+func (failCommit) Commit(context.Context, string, store.Revision, store.Change) (store.Draft, error) {
+	return store.Draft{}, errors.New("disk on fire")
+}
+
+func TestRefusalsLeaveHead(t *testing.T) {
+	ctx := context.Background()
+	for name, tc := range map[string]struct {
+		edit   func(*model.Model) error
+		status int
+		fail   bool
+	}{
+		"L1": {func(*model.Model) error {
+			_, errs := validate.ParseMAC("body.mac", "zz")
+			return errs
+		}, 400, false},
+		"L2": {func(*model.Model) error {
+			_, err := validate.ParseStatement(validate.Global, "default-lease-time 1; } host x {")
+			return err
+		}, 422, false},
+		"Validate": {func(m *model.Model) error {
+			m.Global.Body = append(m.Global.Body, nil)
+			return nil
+		}, 422, false},
+		"L3": {addHost("host c { hardware ethernet 00:00:00:00:00:03; fixed-address 192.168.3.10; }\n"), 422, false},
+		"SelfCheck": {func(m *model.Model) error {
+			m.Global.Body = append(m.Global.Body, &model.Param{Name: "default-lease-time", Args: []model.Value{model.Text("x")}})
+			return nil
+		}, 500, false},
+		"Commit": {setLease(1), 0, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var st store.Store = open(t)
+			p, d := setup(t, st)
+			if tc.fail {
+				p.Store = failCommit{st}
+			}
+			_, err := p.Apply(ctx, ETag(d.HeadID), desc(), tc.edit)
+			var ref *Refusal
+			switch {
+			case err == nil:
+				t.Fatal("accepted")
+			case tc.status != 0 && (!errors.As(err, &ref) || ref.Status != tc.status):
+				t.Fatalf("got %v (%+v), want status %d", err, ref, tc.status)
+			}
+			if got := head(t, st); got.HeadID != d.HeadID || len(got.Changes) != 0 {
+				t.Fatal("refused write changed the draft")
+			}
+		})
+	}
+}
+
+func TestPreconditions(t *testing.T) {
+	st := open(t)
+	p, d := setup(t, st)
+	ctx := context.Background()
+	if _, err := p.Apply(ctx, "", desc(), setLease(1)); !errors.Is(err, ErrNoPrecondition) {
+		t.Errorf("missing: %v", err)
+	}
+	if _, err := p.Apply(ctx, ETag("nope"), desc(), setLease(1)); !errors.Is(err, ErrPrecondition) {
+		t.Errorf("stale: %v", err)
+	}
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i := range errs {
+		wg.Go(func() { _, errs[i] = p.Apply(ctx, ETag(d.HeadID), desc(), setLease(int64(100+i))) })
+	}
+	wg.Wait()
+	ok, stale := 0, 0
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			ok++
+		case errors.Is(err, ErrPrecondition):
+			stale++
+		}
+	}
+	if ok != 1 || stale != 1 {
+		t.Errorf("concurrent: %v", errs)
+	}
+	if n := len(head(t, st).Changes); n != 1 {
+		t.Errorf("changes: %d", n)
+	}
+}
+
+func TestComposeRenames(t *testing.T) {
+	chs := []store.Change{{Renames: map[string]string{"a": "b", "x": "y"}}, {}, {Renames: map[string]string{"b": "c", "y": "x"}}, {Renames: map[string]string{"n": "m"}}}
+	if got, want := ComposeRenames(chs), map[string]string{"a": "c", "n": "m"}; !maps.Equal(got, want) {
+		t.Errorf("ComposeRenames = %v, want %v", got, want)
+	}
+}
+
+// TestNoChangeCommitsNothing is Ruling R16: a write whose result equals the
+// head (no semantic diff, no secret change) stores no revision and no
+// change and returns the head's ETag with NoChange; a secret-only change is
+// a change.
+func TestNoChangeCommitsNothing(t *testing.T) {
+	ctx := context.Background()
+	st := open(t)
+	p, d := setup(t, st)
+	revs, _ := st.Revisions(ctx)
+	r, err := p.Apply(ctx, ETag(d.HeadID), desc(), setLease(600))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.NoChange || r.ETag != ETag(d.HeadID) || r.Draft.HeadID != d.HeadID {
+		t.Fatalf("no-op: NoChange %v, ETag %s, want %s", r.NoChange, r.ETag, ETag(d.HeadID))
+	}
+	if now, _ := st.Revisions(ctx); len(now) != len(revs) || len(head(t, st).Changes) != 0 {
+		t.Fatalf("no-op stored: %d revisions (was %d), %d changes", len(now), len(revs), len(head(t, st).Changes))
+	}
+	key := addHost("key k { algorithm hmac-md5; secret \"QUFBQUFBQUFBQUFBQUFBQQ==\"; }\n")
+	r, err = p.Apply(ctx, r.ETag, desc(), key)
+	if err != nil || r.NoChange {
+		t.Fatalf("add key: %v, NoChange %v", err, r.NoChange)
+	}
+	swap := func(m *model.Model) error {
+		for _, it := range m.Global.Body {
+			if k, ok := it.(*model.Key); ok {
+				for _, ki := range k.Body {
+					if pa, ok := ki.(*model.Param); ok && pa.Name == "secret" {
+						pa.Args[0] = model.Secret("QkJCQkJCQkJCQkJCQkJCQg==")
+					}
+				}
+			}
+		}
+		return nil
+	}
+	r2, err := p.Apply(ctx, r.ETag, desc(), swap)
+	if err != nil || r2.NoChange || r2.ETag == r.ETag {
+		t.Fatalf("secret-only change: %v, NoChange %v", err, r2.NoChange)
+	}
+}
