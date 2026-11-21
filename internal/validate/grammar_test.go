@@ -83,3 +83,19 @@ func TestIncludeRefused(t *testing.T) {
 		}
 	}
 }
+
+// TestExpressionForms: the "= expression" option form is accepted by L2, as
+// by import. A parameter in "= expression" form (ddns-hostname) is refused by
+// import of a real file too, so L2 refuses it the same way; L2 must never
+// accept what import refuses.
+func TestExpressionForms(t *testing.T) {
+	if _, err := ParseOption(Global, `option domain-name = concat("a", "b")`); err != nil {
+		t.Errorf("option = expression refused: %v", err)
+	}
+	const param = `ddns-hostname = concat("a", "b")`
+	_, l2 := ParseStatement(Global, param)
+	_, _, imp := model.FromFileNoSemantic(param + ";\n")
+	if (l2 == nil) != (imp == nil) {
+		t.Errorf("L2 (%v) and import (%v) disagree on %q", l2, imp, param)
+	}
+}

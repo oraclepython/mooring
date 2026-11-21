@@ -95,6 +95,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	}
 	handler := api.NewServer(cfg, st, &draft.Pipeline{Store: st}, log)
 	handler.RegisterRead()
+	handler.RegisterGlobal()
 	srv := &http.Server{
 		Handler:           handler,
 		TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
