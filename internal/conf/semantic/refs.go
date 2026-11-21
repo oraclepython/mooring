@@ -113,7 +113,7 @@ func References(m *model.Model) []Finding {
 	groups := map[string]int{}    // declarations of each group name so far
 	var out []Finding
 	ref := func(r refRule, ns string, v *visit, args []model.Value) {
-		if len(args) == 1 && !declared[ns+"\x00"+refName(args[0])] {
+		if len(args) == 1 && !declared[ns+"\x00"+nameKey(ns, refName(args[0]))] {
 			out = append(out, Finding{
 				ID: string(r.check) + ":" + v.path, Check: r.check, Severity: Error,
 				Path: v.path, Msg: r.msg, Source: r.source,
@@ -150,7 +150,7 @@ func References(m *model.Model) []Finding {
 	post := func(v *visit) {
 		switch it := v.it.(type) {
 		case *model.Key:
-			declared["key\x00"+it.Name] = true
+			declared["key\x00"+nameKey("key", it.Name)] = true
 		case *model.FailoverPeer:
 			declared["peer\x00"+string(it.Name)] = true
 		case *model.Class:
@@ -164,6 +164,19 @@ func References(m *model.Model) []Finding {
 	}
 	walk(m, pre, post)
 	return out
+}
+
+// nameKey is the form of name that dhcpd's lookup in namespace ns
+// compares. Keys are looked up case-insensitively (omapip/auth.c:38-41
+// do_case_hash, omapip/hash.c:231-232 casecmp); classes, groups and
+// failover peers by exact bytes (server/class.c:240 strcmp,
+// common/tables.c:34 do_string_hash, server/failover.c:183 strcmp). Probed
+// with dhcpd -t 4.4.3-P1 (task-6 report).
+func nameKey(ns, name string) string {
+	if ns == "key" {
+		return strings.ToLower(name)
+	}
+	return name
 }
 
 // isA reports whether v holds an item of type T.

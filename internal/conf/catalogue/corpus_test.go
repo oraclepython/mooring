@@ -1,6 +1,7 @@
 package catalogue_test
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -14,7 +15,9 @@ import (
 	"github.com/oraclepython/mooring/internal/conf/dhcpdtest"
 	"github.com/oraclepython/mooring/internal/conf/expr"
 	"github.com/oraclepython/mooring/internal/conf/lexer"
+	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/parser"
+	"github.com/oraclepython/mooring/internal/conf/semantic"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/corpus/dhcpd-verdicts.golden from the real dhcpd")
@@ -283,10 +286,104 @@ func TestCorpusCoversExpressions(t *testing.T) {
 	}
 }
 
+// semPrefix starts the names of the semantic family (leg 5b).
+const semPrefix = "sem:"
+
+// semCheck returns the check a sem:<check>:<case> fixture is about.
+func semCheck(name string) semantic.CheckID {
+	c, _, _ := strings.Cut(strings.TrimPrefix(name, semPrefix), ":")
+	return semantic.CheckID(c)
+}
+
+// silentFailure are the checks whose findings Mooring refuses although
+// dhcpd accepts the file, because the configuration fails silently (Dan's
+// principle, leg-5b notes §2; each check's Source cites why dhcpd accepts
+// it). A sem: fixture of one of these that dhcpd accepts is excused when
+// every error finding is of that check.
+var silentFailure = map[semantic.CheckID]bool{
+	semantic.CheckHostOutside: true, semantic.CheckDupHostNameCase: true, semantic.CheckDupFixedAddress: true,
+	semantic.CheckDupClientID: true, semantic.CheckDupMAC: true, semantic.CheckHostNoIdentity: true,
+	semantic.CheckSubnetOverlap: true, semantic.CheckDDNSZone: true, semantic.CheckDupGroupName: true,
+	semantic.CheckGlobalOnly: true, semantic.CheckContradiction: true, semantic.CheckGroupHostsNoEffect: true,
+	semantic.CheckAuthoritativeGroup: true, semantic.CheckSubnetGroupShare: true,
+}
+
+// checkerRefs are the checker findings that already refuse an undeclared
+// reference before the semantic pass runs: the catalogue checker resolves
+// an executable add's class itself (L4-unknown-class, common/parse.c:2158-2161).
+var checkerRefs = map[catalogue.CheckID]semantic.CheckID{catalogue.CheckUnknownClass: semantic.CheckRefClass}
+
+// semVerdict judges a sem: fixture the way Mooring treats a file: import
+// (checker, model, semantic analysis), with any error-severity finding a
+// refusal. It returns the check of the refusal: the SemanticError's when
+// import refuses for a semantic finding, the semantic check a checker
+// refusal stands for (checkerRefs), else the single check of every error
+// finding ("" when they differ or import refuses for another reason);
+// accept is true with no refusal at all.
+func semVerdict(fx catalogue.Fixture) (accept bool, check semantic.CheckID) {
+	_, rep, err := model.FromFile(fx.Text)
+	if err != nil {
+		var se *model.SemanticError
+		if errors.As(err, &se) {
+			return false, se.Finding.Check
+		}
+		if f, perr := parser.Parse(fx.Text); perr == nil {
+			if fds := catalogue.Check(f); len(fds) == 1 {
+				return false, checkerRefs[fds[0].Check]
+			}
+		}
+		return false, ""
+	}
+	accept = true
+	for _, f := range rep.Semantic {
+		if f.Severity != semantic.Error {
+			continue
+		}
+		if accept {
+			check = f.Check
+		} else if f.Check != check {
+			check = ""
+		}
+		accept = false
+	}
+	return accept, check
+}
+
+// TestSemCorpus checks each sem: fixture's own intent without Docker: a
+// rejected fixture is refused by import for its named check, which dhcpd
+// refuses; an accepted twin imports with no error finding; a silent-failure
+// fixture is refused for its named check only.
+func TestSemCorpus(t *testing.T) {
+	golden := readGolden(t)
+	n := 0
+	for _, fx := range catalogue.Corpus() {
+		if !strings.HasPrefix(fx.Name, semPrefix) {
+			continue
+		}
+		n++
+		want := semCheck(fx.Name)
+		accept, check := semVerdict(fx)
+		switch {
+		case !golden[fx.Name]:
+			if accept || check != want || !semantic.DhcpdRefuses(want) {
+				t.Errorf("%s: dhcpd rejects; mooring accept=%v check %q", fx.Name, accept, check)
+			}
+		case accept:
+		case silentFailure[want] && check == want && !semantic.DhcpdRefuses(want):
+		default:
+			t.Errorf("%s: dhcpd accepts; mooring refuses for %q", fx.Name, check)
+		}
+	}
+	if n == 0 {
+		t.Error("no sem: fixtures")
+	}
+}
+
 // TestCorpusAgreement compares Mooring's verdicts with dhcpd's golden ones
 // without Docker: a dhcpd reject must be refused by Mooring, and Mooring may
 // refuse a dhcpd accept only as excused allows (Unsupported, NoEffect, the
-// built-in redefinition policy, or a cited L4-no-meaning).
+// built-in redefinition policy, or a cited L4-no-meaning; for a sem:
+// fixture, judged by semVerdict, a silent-failure check, keyed by check ID).
 func TestCorpusAgreement(t *testing.T) {
 	golden := readGolden(t)
 	fxs := catalogue.Corpus()
@@ -298,6 +395,13 @@ func TestCorpusAgreement(t *testing.T) {
 		dhcpd, present := golden[fx.Name]
 		if !present {
 			t.Errorf("%s: no golden verdict", fx.Name)
+			continue
+		}
+		if strings.HasPrefix(fx.Name, semPrefix) {
+			mooring, check := semVerdict(fx)
+			if dhcpd != mooring && !(dhcpd && silentFailure[check] && check == semCheck(fx.Name)) {
+				bad = append(bad, fmt.Sprintf("%s: dhcpd %s, mooring %s", fx.Name, verdict(dhcpd), verdict(mooring)))
+			}
 			continue
 		}
 		mooring := catalogue.MooringAccepts(fx)

@@ -25,6 +25,10 @@ type ImportReport struct {
 	// Findings are the checker findings import accepted (Check and Pos
 	// only).
 	Findings []catalogue.Finding
+	// Semantic are the semantic findings of the imported model, in the
+	// registered Analyzer's order (nil when no Analyzer is registered).
+	// Import accepted them: none is one dhcpd refuses.
+	Semantic []SemanticFinding
 }
 
 // Fixed refusal messages; none carries source text or a secret.
@@ -55,7 +59,40 @@ const (
 // message naming the check; parse errors are the parser's *pos.Error.
 // Comments are anchored as anchor.go describes; expressions are stored
 // through PositionFree.
+//
+// The built model then goes through the registered semantic Analyzer
+// (package semantic, leg 5b), and its findings go into the report's
+// Semantic. Import does not refuse on them — leg 6 decides blocking
+// relative to the baseline (R24) — except a finding of a check dhcpd itself
+// refuses at parse time (Analyzer.DhcpdRefuses: undeclared references,
+// subnet number/mask, a range outside its subnet, an exact duplicate host
+// name, overlapping ranges): Mooring never accepts a file dhcpd rejects, so
+// the first such finding refuses the import with a *SemanticError. With no
+// Analyzer registered (package semantic not linked) the semantic pass is
+// skipped.
 func FromFile(src string) (*Model, *ImportReport, error) {
+	m, rep, err := FromFileNoSemantic(src)
+	if err != nil || analyzer == nil {
+		return m, rep, err
+	}
+	fs, err := analyzer.Analyze(m)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, f := range fs {
+		if analyzer.DhcpdRefuses(f.Check) {
+			return nil, nil, &SemanticError{Finding: f}
+		}
+	}
+	rep.Semantic = fs
+	return m, rep, nil
+}
+
+// FromFileNoSemantic is FromFile without the semantic pass: the checker and
+// the model build only. It is for the semantic checks themselves (and
+// their tests), which must see models dhcpd would refuse; it never
+// accepts a file for Mooring.
+func FromFileNoSemantic(src string) (*Model, *ImportReport, error) {
 	f, err := parser.Parse(src)
 	if err != nil {
 		return nil, nil, err
