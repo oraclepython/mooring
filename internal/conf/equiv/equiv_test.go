@@ -180,3 +180,35 @@ func TestDomainListKeepsCase(t *testing.T) {
 		t.Errorf("case-only edit: %v", d)
 	}
 }
+
+// TestDiffParamExpr: a parameter switching between arguments and an
+// expression, or to a different expression, is a change; the same
+// expression is not.
+func TestDiffParamExpr(t *testing.T) {
+	args := load(t, `ddns-hostname "h";`+"\n")
+	e1 := load(t, `ddns-hostname = concat("h", "");`+"\n")
+	e1b := load(t, `ddns-hostname = concat ( "h" , "" ) ;`+"\n")
+	e2 := load(t, `ddns-hostname = concat("g", "");`+"\n")
+	for _, tc := range []struct {
+		name   string
+		a, b   *model.Model
+		change bool
+	}{
+		{"args to expr", args, e1, true},
+		{"expr to args", e1, args, true},
+		{"other expr", e1, e2, true},
+		{"same expr", e1, e1b, false},
+	} {
+		d, err := equiv.Diff(tc.a, tc.b)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got := len(d) > 0; got != tc.change {
+			t.Errorf("%s: changes %v", tc.name, d)
+			continue
+		}
+		if tc.change && (d[0].Kind != equiv.Changed || !strings.Contains(d[0].Path, "Param(ddns-hostname)")) {
+			t.Errorf("%s: %+v", tc.name, d[0])
+		}
+	}
+}

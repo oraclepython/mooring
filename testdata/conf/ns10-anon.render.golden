@@ -1,0 +1,805 @@
+authoritative;
+default-lease-time 86400;
+max-lease-time 86400;
+allow leasequery;
+# comment 1
+ddns-updates on;
+ddns-update-style standard;
+update-conflict-detection off;
+update-optimization off;
+update-static-leases on;
+use-host-decl-names on;
+allow unknown-clients;
+# comment 2
+allow bootp;
+option option-128 code 128 = string;
+option option-129 code 129 = text;
+log-facility local7;
+allow client-updates;
+option domain-name-servers 192.168.10.10;
+option ntp-servers 192.168.10.1;
+
+key rndc-key
+{
+	# mooring-id: key=01a2603e-b0e8-7002-b30d-f604c54d412d
+	algorithm hmac-sha256;
+	secret TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs;
+}
+
+zone 30.168.192.in-addr.arpa.
+{
+	# mooring-id: zone=01a2603e-b0e8-74de-badb-eee736323460
+	primary 192.168.10.10;
+	key rndc-key;
+}
+
+zone 40.168.192.in-addr.arpa.
+{
+	# mooring-id: zone=01a2603e-b0e8-74df-9aaa-3e47399f14f4
+	primary 192.168.10.10;
+	key rndc-key;
+}
+
+zone wifi.example.net.
+{
+	# mooring-id: zone=01a2603e-b0e8-74e1-be88-f037952410bc
+	primary 192.168.10.10;
+	key rndc-key;
+}
+
+zone wired.example.net.
+{
+	# mooring-id: zone=01a2603e-b0e8-74e2-b86b-8a0723acf7f8
+	primary 192.168.10.10;
+	key rndc-key;
+}
+
+subnet 192.168.10.0 netmask 255.255.255.0
+{
+	# mooring-id: subnet=01a2603e-b0e6-74e0-851a-e2c32f7cc621
+}
+
+subnet 192.168.30.0 netmask 255.255.255.0
+{
+	# mooring-id: subnet=01a2603e-b0e6-74e1-95e3-015420f36636
+	pool
+	{
+		# mooring-id: pool=01a2603e-b0e6-794d-af79-c2a9c0d85968
+		range 192.168.30.151 192.168.30.253;
+	}
+	option routers 192.168.30.1;
+	option broadcast-address 192.168.30.255;
+	option domain-name-servers 192.168.10.6;
+	option domain-search "mgmt.example.net", "wired.example.net", "wifi.example.net", "apps.example.net", "stor.example.net", "printscan.example.net", "ipmi.example.net", "infra.example.net";
+	option domain-name "wired.example.net";
+}
+
+subnet 192.168.40.0 netmask 255.255.255.0
+{
+	# mooring-id: subnet=01a2603e-b0e6-74e3-be9d-17c3cefe6ebe
+	pool
+	{
+		# mooring-id: pool=01a2603e-b0e6-794f-9e40-17896caf211a
+		range 192.168.40.151 192.168.40.253;
+	}
+	option routers 192.168.40.1;
+	option broadcast-address 192.168.40.255;
+	option domain-name-servers 192.168.10.6;
+	option domain-search "mgmt.example.net", "wifi.example.net", "wired.example.net", "apps.example.net", "stor.example.net", "printscan.example.net", "ipmi.example.net", "infra.example.net";
+	option domain-name "wifi.example.net";
+}
+
+#########################################################################################################################
+# comment 3
+host host001
+{
+	# mooring-id: host=01a2603e-b0e5-7c2d-b88b-42d74cec9bc8
+	fixed-address 192.168.30.21;
+	ddns-txt = "txt-001";
+	option host-name "host001";
+	ddns-hostname "host001";
+	option dhcp-client-identifier "client-001";
+}
+
+host host002
+{
+	# mooring-id: host=01a2603e-b0e5-7c33-9aa6-0f2d0a3c7aff
+	fixed-address 192.168.30.22;
+	ddns-txt = "txt-001";
+	option host-name "host002";
+	ddns-hostname "host002";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-002";
+}
+
+host host003
+{
+	# mooring-id: host=01a2603e-b0e5-7c34-a463-89fa703585b8
+	fixed-address 192.168.30.23;
+	hardware ethernet 02:00:00:00:00:01;
+	ddns-txt = "txt-002";
+	option host-name "host003";
+	ddns-hostname "host003";
+}
+
+host host004
+{
+	# mooring-id: host=01a2603e-b0e5-7c35-92df-8c0327eec8e5
+	fixed-address 192.168.30.24;
+	ddns-txt = "txt-002";
+	option host-name "host004";
+	ddns-hostname "host004";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-003";
+}
+
+host host005
+{
+	# mooring-id: host=01a2603e-b0e5-7c36-abd1-f5793050c1e5
+	fixed-address 192.168.30.25;
+	hardware ethernet 02:00:00:00:00:02;
+	ddns-txt = "txt-003";
+	option host-name "host071";
+	ddns-hostname "host071";
+	option domain-name-servers 192.168.10.10;
+}
+
+host host006
+{
+	# mooring-id: host=01a2603e-b0e5-7c38-af05-18510a3bd1f8
+	fixed-address 192.168.30.26;
+	hardware ethernet 02:00:00:00:00:02;
+	ddns-txt = "txt-003";
+	option host-name "host071";
+	ddns-hostname "host071";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-004";
+}
+
+host host007
+{
+	# mooring-id: host=01a2603e-b0e5-7c39-9794-9d2f48a34f6c
+	fixed-address 192.168.30.29;
+	hardware ethernet 02:00:00:00:00:03;
+	option host-name "host007";
+	ddns-hostname "host007";
+}
+
+host host008
+{
+	# mooring-id: host=01a2603e-b0e5-7c3a-a70e-c1e423a4de8d
+	fixed-address 192.168.30.30;
+	option host-name "host008";
+	ddns-hostname "host008";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-005";
+}
+
+host host009
+{
+	# mooring-id: host=01a2603e-b0e5-7c3b-9e6f-2b70f7d2692c
+	fixed-address 192.168.30.31;
+	hardware ethernet 02:00:00:00:00:04;
+	option host-name "host009";
+	ddns-hostname "host009";
+}
+
+host host010
+{
+	# mooring-id: host=01a2603e-b0e5-7c3e-8444-b2fe2126f2c6
+	fixed-address 192.168.30.33;
+	hardware ethernet 02:00:00:00:00:05;
+	option host-name "host010";
+	ddns-hostname "host010";
+	option domain-name-servers 192.168.10.10;
+}
+
+host host011
+{
+	# mooring-id: host=01a2603e-b0e5-7c3f-8b29-f1976a4fe6db
+	fixed-address 192.168.30.35;
+	hardware ethernet 02:00:00:00:00:06;
+	option host-name "host072";
+	ddns-hostname "host072";
+}
+
+host host012
+{
+	# mooring-id: host=01a2603e-b0e5-7c40-8acb-6058ae289c33
+	fixed-address 192.168.30.37;
+	hardware ethernet 02:00:00:00:00:07;
+	option host-name "host012";
+	ddns-hostname "host012";
+	option domain-name-servers 192.168.10.10;
+}
+
+#########################################################################################################################
+# comment 4
+host host013
+{
+	# mooring-id: host=01a2603e-b0e5-7c42-aba5-8533d4239b49
+	fixed-address 192.168.40.31;
+	hardware ethernet 02:00:00:00:00:08;
+	ddns-txt = "txt-004";
+	option host-name "host013";
+	ddns-hostname "host013";
+	option domain-name-servers 192.168.10.10;
+}
+
+host host014
+{
+	# mooring-id: host=01a2603e-b0e5-7c43-86b2-16d529dd4172
+	fixed-address 192.168.40.32;
+	hardware ethernet 02:00:00:00:00:08;
+	ddns-txt = "txt-004";
+	option host-name "host014";
+	ddns-hostname "host014";
+	option dhcp-client-identifier "client-006";
+}
+
+host host015
+{
+	# mooring-id: host=01a2603e-b0e5-7c44-b9d0-14b8419c87a3
+	fixed-address 192.168.40.33;
+	ddns-txt = "txt-005";
+	option host-name "host015";
+	ddns-hostname "host015";
+	option dhcp-client-identifier "client-007";
+}
+
+host host016
+{
+	# mooring-id: host=01a2603e-b0e5-7c4a-af96-f16e3ba80a52
+	fixed-address 192.168.40.34;
+	ddns-txt = "txt-005";
+	option host-name "host015";
+	ddns-hostname "host015";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-008";
+}
+
+host host017
+{
+	# mooring-id: host=01a2603e-b0e5-7c4b-b3dd-1cd3d8441ac0
+	fixed-address 192.168.40.35;
+	hardware ethernet 02:00:00:00:00:09;
+	ddns-txt = "txt-006";
+	option host-name "host017";
+	ddns-hostname "host017";
+	option dhcp-client-identifier "client-009";
+}
+
+host host018
+{
+	# mooring-id: host=01a2603e-b0e5-7c4c-8b4b-32146455995f
+	fixed-address 192.168.40.36;
+	ddns-txt = "txt-006";
+	option host-name "host018";
+	ddns-hostname "host018";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-010";
+}
+
+host host019
+{
+	# mooring-id: host=01a2603e-b0e5-7c4e-a600-6ca92eb37fcc
+	fixed-address 192.168.40.37;
+	ddns-txt = "txt-007";
+	option host-name "host019";
+	ddns-hostname "host019";
+	option dhcp-client-identifier "client-011";
+}
+
+host host020
+{
+	# mooring-id: host=01a2603e-b0e5-7c4f-bf75-7f1155acb7d3
+	fixed-address 192.168.40.38;
+	ddns-txt = "txt-007";
+	option host-name "host020";
+	ddns-hostname "host020";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-012";
+}
+
+host host021
+{
+	# mooring-id: host=01a2603e-b0e5-7c5c-b022-59e974e7db18
+	fixed-address 192.168.40.39;
+	ddns-txt = "txt-008";
+	option host-name "host021";
+	ddns-hostname "host021";
+	option dhcp-client-identifier "client-013";
+}
+
+host host022
+{
+	# mooring-id: host=01a2603e-b0e5-7c5d-afc3-70005c018493
+	fixed-address 192.168.40.40;
+	ddns-txt = "txt-008";
+	option host-name "host022";
+	ddns-hostname "host022";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-014";
+}
+
+host host023
+{
+	# mooring-id: host=01a2603e-b0e5-7c5e-8b23-98b3cf694b64
+	fixed-address 192.168.40.41;
+	hardware ethernet 02:00:00:00:00:0a;
+	option host-name "host023";
+	ddns-hostname "host023";
+	option dhcp-client-identifier "client-015";
+}
+
+host host024
+{
+	# mooring-id: host=01a2603e-b0e5-7c5f-bd29-e4c22dfde017
+	fixed-address 192.168.40.42;
+	option host-name "host024";
+	ddns-hostname "host024";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-016";
+}
+
+host host025
+{
+	# mooring-id: host=01a2603e-b0e5-7c60-b5a2-c3f6033a3978
+	fixed-address 192.168.40.43;
+	hardware ethernet 02:00:00:00:00:0b;
+	option host-name "host025";
+	ddns-hostname "host025";
+}
+
+host host026
+{
+	# mooring-id: host=01a2603e-b0e5-7c61-9c25-f14e3afa579f
+	fixed-address 192.168.40.45;
+	ddns-txt = "txt-009";
+	option host-name "host026";
+	ddns-hostname "host026";
+	option dhcp-client-identifier "client-017";
+}
+
+host host027
+{
+	# mooring-id: host=01a2603e-b0e5-7c62-8d77-49b09ba34071
+	fixed-address 192.168.40.46;
+	ddns-txt = "txt-009";
+	option host-name "host027";
+	ddns-hostname "host027";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-018";
+}
+
+host host028
+{
+	# mooring-id: host=01a2603e-b0e5-7c63-b3b2-5924c6ade077
+	fixed-address 192.168.40.47;
+	hardware ethernet 02:00:00:00:00:0c;
+	ddns-txt = "txt-010";
+	option host-name "host028";
+	ddns-hostname "host028";
+}
+
+host host029
+{
+	# mooring-id: host=01a2603e-b0e5-7c64-b2a1-b72822d8c28b
+	fixed-address 192.168.40.48;
+	ddns-txt = "txt-010";
+	option host-name "host029";
+	ddns-hostname "host029";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-019";
+}
+
+host host030
+{
+	# mooring-id: host=01a2603e-b0e5-7c6c-87e9-ff03fb43857c
+	fixed-address 192.168.40.49;
+	hardware ethernet 02:00:00:00:00:0d;
+	option host-name "host030";
+	ddns-hostname "host030";
+}
+
+host host031
+{
+	# mooring-id: host=01a2603e-b0e5-7c6e-9f1b-1754df2087ac
+	fixed-address 192.168.40.51;
+	hardware ethernet 02:00:00:00:00:0e;
+	option host-name "host031";
+	ddns-hostname "host031";
+}
+
+host host032
+{
+	# mooring-id: host=01a2603e-b0e5-7c6f-bb22-380013b80633
+	fixed-address 192.168.40.53;
+	ddns-txt = "txt-011";
+	option host-name "host032";
+	ddns-hostname "host032";
+	option dhcp-client-identifier "client-020";
+}
+
+host host033
+{
+	# mooring-id: host=01a2603e-b0e5-7c70-8b42-249e96048da1
+	fixed-address 192.168.40.54;
+	ddns-txt = "txt-012";
+	option host-name "host033";
+	ddns-hostname "host033";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-021";
+}
+
+host host034
+{
+	# mooring-id: host=01a2603e-b0e5-7c71-bf4e-81354f730dec
+	fixed-address 192.168.40.55;
+	hardware ethernet 02:00:00:00:00:0f;
+	ddns-txt = "txt-013";
+	option host-name "host034";
+	ddns-hostname "host034";
+}
+
+host host035
+{
+	# mooring-id: host=01a2603e-b0e5-7c72-a1a0-3c0a83e2c9f3
+	fixed-address 192.168.40.56;
+	ddns-txt = "txt-014";
+	option host-name "host035";
+	ddns-hostname "host035";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-022";
+}
+
+host host036
+{
+	# mooring-id: host=01a2603e-b0e5-7c73-9910-ac45fc8e254b
+	fixed-address 192.168.40.57;
+	hardware ethernet 02:00:00:00:00:10;
+	ddns-txt = "txt-015";
+	option host-name "host036";
+	ddns-hostname "host036";
+}
+
+host host037
+{
+	# mooring-id: host=01a2603e-b0e5-7c74-8774-cca4e9966387
+	fixed-address 192.168.40.58;
+	ddns-txt = "txt-016";
+	option host-name "host037";
+	ddns-hostname "host037";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-023";
+}
+
+host host038
+{
+	# mooring-id: host=01a2603e-b0e5-7c75-b698-85ca9e52184d
+	fixed-address 192.168.40.59;
+	hardware ethernet 02:00:00:00:00:11;
+	option host-name "host038";
+	ddns-hostname "host038";
+}
+
+host host039
+{
+	# mooring-id: host=01a2603e-b0e5-7c76-90aa-730cf3f2000b
+	fixed-address 192.168.40.60;
+	option host-name "host039";
+	ddns-hostname "host039";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-024";
+}
+
+host host040
+{
+	# mooring-id: host=01a2603e-b0e5-7c77-9961-5d7ac94dd484
+	fixed-address 192.168.40.61;
+	hardware ethernet 02:00:00:00:00:12;
+	ddns-txt = "txt-017";
+	option host-name "host040";
+	ddns-hostname "host040";
+	# comment 5
+	option domain-name-servers 192.168.10.10;
+}
+
+host host041
+{
+	# mooring-id: host=01a2603e-b0e5-7c78-b50c-2ac24a6ac0b7
+	fixed-address 192.168.40.63;
+	hardware ethernet 02:00:00:00:00:13;
+	ddns-txt = "txt-018";
+	option host-name "host041";
+	ddns-hostname "host041";
+	# comment 6
+	option domain-name-servers 192.168.10.10;
+}
+
+host host042
+{
+	# mooring-id: host=01a2603e-b0e5-7c79-bba9-9ac735f76ec9
+	fixed-address 192.168.40.65;
+	ddns-txt = "txt-019";
+	option host-name "host042";
+	ddns-hostname "host042";
+	option dhcp-client-identifier "client-025";
+}
+
+host host043
+{
+	# mooring-id: host=01a2603e-b0e5-7c7a-8d22-43c1dc8b7c23
+	fixed-address 192.168.40.66;
+	ddns-txt = "txt-020";
+	option host-name "host043";
+	ddns-hostname "host043";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-026";
+}
+
+host host044
+{
+	# mooring-id: host=01a2603e-b0e5-7c7b-901f-719315bcca4f
+	fixed-address 192.168.40.67;
+	hardware ethernet 02:00:00:00:00:14;
+	ddns-txt = "txt-021";
+	option host-name "host044";
+	ddns-hostname "host044";
+	option domain-name-servers 192.168.10.10;
+}
+
+host host045
+{
+	# mooring-id: host=01a2603e-b0e5-7c7c-8d37-33bb631521c8
+	fixed-address 192.168.40.69;
+	hardware ethernet 02:00:00:00:00:15;
+	ddns-txt = "txt-022";
+	option host-name "host045";
+	ddns-hostname "host045";
+}
+
+host host046
+{
+	# mooring-id: host=01a2603e-b0e5-7c7d-a142-b7d2f3f9f758
+	fixed-address 192.168.40.71;
+	hardware ethernet 02:00:00:00:00:16;
+	ddns-txt = "txt-023";
+	option host-name "host046";
+	ddns-hostname "host046";
+}
+
+host host047
+{
+	# mooring-id: host=01a2603e-b0e5-7c7e-9b6e-8dee00dc8f87
+	fixed-address 192.168.40.72;
+	ddns-txt = "txt-024";
+	option host-name "host047";
+	ddns-hostname "host047";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-027";
+}
+
+host host048
+{
+	# mooring-id: host=01a2603e-b0e5-7c7f-b84b-c873fa111ec5
+	fixed-address 192.168.40.73;
+	hardware ethernet 02:00:00:00:00:17;
+	option host-name "host048";
+	ddns-hostname "host048";
+	option domain-name-servers 192.168.10.10;
+}
+
+host host049
+{
+	# mooring-id: host=01a2603e-b0e5-7c81-ac28-41d1ea34db97
+	fixed-address 192.168.40.75;
+	option host-name "host049";
+	ddns-hostname "host049";
+	option dhcp-client-identifier "client-028";
+}
+
+host host050
+{
+	# mooring-id: host=01a2603e-b0e5-7c82-8d88-95c69366b5fd
+	fixed-address 192.168.40.76;
+	option host-name "host050";
+	ddns-hostname "host050";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-029";
+}
+
+host host051
+{
+	# mooring-id: host=01a2603e-b0e5-7c83-a011-7b5d61c8cbea
+	fixed-address 192.168.40.77;
+	option host-name "host051";
+	ddns-hostname "host051";
+	option dhcp-client-identifier "client-030";
+}
+
+host host052
+{
+	# mooring-id: host=01a2603e-b0e5-7c84-a4f6-ad1f306cbbfd
+	fixed-address 192.168.40.78;
+	option host-name "host052";
+	ddns-hostname "host052";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-031";
+}
+
+host host053
+{
+	# mooring-id: host=01a2603e-b0e5-7c85-b7d6-ae69d49472a6
+	fixed-address 192.168.40.79;
+	hardware ethernet 02:00:00:00:00:18;
+	option host-name "host053";
+	ddns-hostname "host053";
+	option dhcp-client-identifier "client-032";
+}
+
+host host054
+{
+	# mooring-id: host=01a2603e-b0e5-7c86-b7a0-dfa883d22684
+	fixed-address 192.168.40.80;
+	option host-name "host054";
+	ddns-hostname "host054";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-033";
+}
+
+host host055
+{
+	# mooring-id: host=01a2603e-b0e5-7c87-9f08-5a3e45d064b1
+	fixed-address 192.168.40.83;
+	hardware ethernet 02:00:00:00:00:19;
+	option host-name "host055";
+	ddns-hostname "host055";
+	option dhcp-client-identifier "client-034";
+}
+
+host host056
+{
+	# mooring-id: host=01a2603e-b0e5-7c88-a405-540566801e04
+	fixed-address 192.168.40.84;
+	option host-name "host056";
+	ddns-hostname "host056";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-035";
+}
+
+host host057
+{
+	# mooring-id: host=01a2603e-b0e5-7c8d-ac65-2c0e82584783
+	fixed-address 192.168.40.87;
+	hardware ethernet 02:00:00:00:00:1a;
+	option host-name "host057";
+	ddns-hostname "host057";
+}
+
+host host058
+{
+	# mooring-id: host=01a2603e-b0e5-7cbd-a376-735973296231
+	fixed-address 192.168.40.88;
+	option host-name "host058";
+	ddns-hostname "host058";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-036";
+}
+
+host host059
+{
+	# mooring-id: host=01a2603e-b0e5-7cc2-b939-be07973914f5
+	fixed-address 192.168.40.89;
+	hardware ethernet 02:00:00:00:00:1b;
+	option host-name "host059";
+	ddns-hostname "host059";
+}
+
+host host060
+{
+	# mooring-id: host=01a2603e-b0e5-7cc7-972a-b1dedbf7feb5
+	fixed-address 192.168.40.91;
+	option host-name "host060";
+	ddns-hostname "host060";
+	option dhcp-client-identifier "client-037";
+}
+
+host host061
+{
+	# mooring-id: host=01a2603e-b0e5-7ccf-a0df-f27c27c42ad3
+	fixed-address 192.168.40.92;
+	option host-name "host061";
+	ddns-hostname "host061";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-038";
+}
+
+host host062
+{
+	# mooring-id: host=01a2603e-b0e5-7cd3-8421-1e1cfe9948da
+	fixed-address 192.168.40.93;
+	hardware ethernet 02:00:00:00:00:1c;
+	option host-name "host062";
+	ddns-hostname "host062";
+	option dhcp-client-identifier "client-039";
+}
+
+host host063
+{
+	# mooring-id: host=01a2603e-b0e5-7cd7-a779-c898f6fdb283
+	fixed-address 192.168.40.94;
+	option host-name "host063";
+	ddns-hostname "host063";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-040";
+}
+
+host host064
+{
+	# mooring-id: host=01a2603e-b0e5-7cdb-9539-93150d8a1046
+	fixed-address 192.168.40.95;
+	hardware ethernet 02:00:00:00:00:1d;
+	option host-name "host064";
+	ddns-hostname "host064";
+	option dhcp-client-identifier "client-041";
+}
+
+host host065
+{
+	# mooring-id: host=01a2603e-b0e5-7ce0-af90-fe04832c39e1
+	fixed-address 192.168.40.96;
+	option host-name "host063";
+	ddns-hostname "host065";
+	option domain-name-servers 192.168.10.10;
+	option dhcp-client-identifier "client-042";
+}
+
+host host066
+{
+	# mooring-id: host=01a2603e-b0e5-7ce4-9b21-2067f2e3e597
+	fixed-address 192.168.40.97;
+	hardware ethernet 02:00:00:00:00:1e;
+	option host-name "host066";
+	ddns-hostname "host066";
+	option domain-name-servers 192.168.10.10;
+}
+
+host host067
+{
+	# mooring-id: host=01a2603e-b0e5-7ceb-9ba2-3f1f4d69df98
+	fixed-address 192.168.40.99;
+	hardware ethernet 02:00:00:00:00:1f;
+	option host-name "host067";
+	ddns-hostname "host067";
+	option domain-name-servers 192.168.10.6;
+}
+
+host host068
+{
+	# mooring-id: host=01a2603e-b0e5-7cf0-88a6-24d2062ee7c6
+	fixed-address 192.168.40.101;
+	hardware ethernet 02:00:00:00:00:20;
+	option host-name "host068";
+	ddns-hostname "host068";
+	option domain-name-servers 192.168.10.10;
+}
+
+host host069
+{
+	# mooring-id: host=01a2603e-b0e5-7cf4-a661-c2803788163b
+	fixed-address 192.168.40.103;
+	hardware ethernet 02:00:00:00:00:21;
+	option host-name "host069";
+	ddns-hostname "host069";
+	option domain-name-servers 192.168.10.10;
+}
+
+host host070
+{
+	# mooring-id: host=01a2603e-b0e5-7cf9-b792-2f1b5da108c7
+	fixed-address 192.168.40.105;
+	hardware ethernet 02:00:00:00:00:22;
+	option host-name "host070";
+	ddns-hostname "host070";
+}

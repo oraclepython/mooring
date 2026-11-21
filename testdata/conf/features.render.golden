@@ -1,0 +1,142 @@
+# Invented fixture covering the dhcpd.conf grammar. Documentation addresses only.
+
+authoritative;
+default-lease-time 600;
+max-lease-time 7200;
+log-facility local7;
+option domain-name "lab.example";
+option
+	# search list
+	domain-search "lab.example", "corp.example", "test.example";
+
+key demo-key
+{
+	# mooring-id: key=01a2603e-b10d-7766-b629-53ffab06c973
+	algorithm hmac-sha256;
+	secret Zm9vYmFy+/Zm9vYmFy+/Zm9vYmFy+/Zm9vYmFy+/AAAA==;
+}
+
+failover peer "p"
+{
+	# mooring-id: failover-peer=01a2603e-b10d-7853-9fa1-53b62181a5c2
+	primary;
+	address 192.0.2.1;
+	port 647;
+	peer address 192.0.2.2;
+	peer port 647;
+	max-response-delay 60;
+	mclt 3600;
+	split 128;
+	load balance max seconds 3;
+}
+
+class "c"
+{
+	# mooring-id: class=01a2603e-b10d-7679-8859-d2d358467a56
+	match if substring(option vendor-class-identifier, 0, 4) = "MSFT";
+}
+
+class "multi" # header comment
+{
+	# mooring-id: class=01a2603e-b10d-767a-b8a2-eb0b660a61c1
+	match if
+		# between words
+		option host-name = "x";
+}
+
+subclass "c" 01:aa:bb:cc:dd:ee:ff;
+
+shared-network s
+{
+	# mooring-id: shared-network=01a2603e-b10d-7583-bc0c-5366823856af
+	# the first subnet
+	subnet 192.0.2.0 netmask 255.255.255.0
+	{
+		# mooring-id: subnet=01a2603e-b10d-7490-bb2a-8cfcd737bb29
+		option routers 192.0.2.254; # gateway
+		pool
+		{
+			# mooring-id: pool=01a2603e-b10d-750e-aba7-313df65b2fd3
+			failover peer "p"; # pool failover
+			deny members of "c";
+			# the range
+			range 192.0.2.100 192.0.2.200;
+			# last in pool
+		}
+	}
+	subnet 198.51.100.0 netmask 255.255.255.0 # second
+	{
+		# mooring-id: subnet=01a2603e-b10d-7491-beac-25141977f5a6
+		range 198.51.100.10 198.51.100.50;
+		# after second
+	}
+	# last in shared-network
+}
+
+subnet 203.0.113.0 netmask 255.255.255.0 # interior of header
+{
+	# mooring-id: subnet=01a2603e-b10d-7497-9daa-abc2694937e3
+}
+
+group
+{
+	# mooring-id: group=01a2603e-b10d-75fc-8102-9a55857684e3
+	option domain-name "g1.example";
+	group
+	{
+		# mooring-id: group=01a2603e-b10d-7603-8d2b-c813d5abb3ee
+		# inner host
+		host inner
+		{
+			# mooring-id: host=01a2603e-b10d-73e5-bf18-af07c7a572a6
+			hardware ethernet 00:11:22:33:44:55; # mac
+			fixed-address 192.0.2.50;
+		}
+	}
+}
+
+if ((option host-name != "a") and not (option host-name ~= "^b"))
+{
+	# mooring-id: if=01a2603e-b10d-78c6-8d6b-7e91ffc1ea71
+	log(info, "one");
+}
+elsif ((option host-name ~~ "c") or (option host-name = "d"))
+{
+	log(info, "two");
+}
+else
+{
+	log(info, "three");
+}
+
+on commit
+{
+	# mooring-id: on=01a2603e-b10d-79ad-a839-49f986de9cca
+	set x = concat("a\"b", "\\");
+}
+
+option nis-domain "first line\nsecond line";
+
+zone empty
+{
+	# mooring-id: zone=01a2603e-b10d-77db-9b4f-a8830c8019a7
+}
+
+####
+# Section: hosts
+####
+host alpha
+{
+	# mooring-id: host=01a2603e-b10d-73e8-9a1f-80b10652f4aa
+	hardware ethernet 00:de:ad:be:ef:01;
+	fixed-address 192.0.2.10;
+}
+
+# before beta
+
+host beta
+{
+	# mooring-id: host=01a2603e-b10d-73e9-9a56-6e83f505568a
+}
+
+# end of file
