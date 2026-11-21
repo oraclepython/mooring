@@ -161,6 +161,15 @@ func globalOther(mm *model.Model) ([]otherItem, error) {
 }
 
 // readOnly is the 400 for a read-only field sent on a write.
+// commentsReadOnly is Ruling R17's refusal of the comments field: in 6a no
+// write edits comments (a before-comment on a region's first item would
+// re-read as the region's section comment); views show them and edits
+// keep them.
+func commentsReadOnly() validate.FieldError {
+	return validate.FieldError{Path: "comments", Code: "read_only",
+		Message: "comments are read-only; comment editing comes with the comments endpoints (leg 6b)"}
+}
+
 func readOnly(path string) validate.FieldError {
 	return validate.FieldError{Path: path, Code: "read_only", Message: path + " is read-only"}
 }
@@ -585,12 +594,20 @@ func editGlobalPatch(body []byte) (func(*model.Model) error, draft.ChangeDesc, e
 		Options    *[]globalOption    `json:"options"`
 		Statements *[]globalStatement `json:"statements"`
 		Other      json.RawMessage    `json:"other"`
+		Comments   json.RawMessage    `json:"comments"`
 	}
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
+	var ro validate.Errors
 	if req.Other != nil {
-		return nil, draft.ChangeDesc{}, validate.Errors{readOnly("other")}
+		ro = append(ro, readOnly("other"))
+	}
+	if req.Comments != nil {
+		ro = append(ro, commentsReadOnly())
+	}
+	if len(ro) > 0 {
+		return nil, draft.ChangeDesc{}, ro
 	}
 	var opts, stmts []model.GlobalItem
 	var errs validate.Errors

@@ -337,14 +337,8 @@ func parseHost(body []byte) (hostFields, error) {
 		}
 	}
 	if req.Comments != nil {
-		p.commentsSet = true
-		for i, c := range *req.Comments {
-			if !strings.HasPrefix(c, "#") || strings.ContainsAny(c, "\r\n") {
-				errs = append(errs, validate.FieldError{Path: "comments[" + strconv.Itoa(i) + "]", Code: "invalid_comment", Message: `must be one line starting with "#"`})
-				continue
-			}
-			p.comments = append(p.comments, model.Comment{Text: c, Kind: model.Before})
-		}
+		// Ruling R17: comment editing comes with leg 6b's endpoints.
+		errs = append(errs, commentsReadOnly())
 	}
 	if len(errs) > 0 {
 		return p, errs

@@ -99,12 +99,12 @@ func TestReservationPostPlacement(t *testing.T) {
 
 func TestReservationPostEmptyGlobal(t *testing.T) {
 	f, tag := hostFixture(t, "subnet 10.0.0.0 netmask 255.0.0.0 { }\n")
-	if code, m := f.write(t, "POST", "/v1/reservations", tag, `{"name":"a","mac":"02:00:00:00:00:01","fixed_addresses":["10.0.0.5"],"comments":["# first"]}`); code != 201 {
+	if code, m := f.write(t, "POST", "/v1/reservations", tag, `{"name":"a","mac":"02:00:00:00:00:01","fixed_addresses":["10.0.0.5"]}`); code != 201 {
 		t.Fatal(code, m)
 	}
 	body := headModel(t, f).Global.Body
 	h, ok := body[len(body)-1].(*model.Host)
-	if !ok || len(h.Comments) != 1 || h.Comments[0].Text != "# first" {
+	if !ok || h.Name != "a" {
 		t.Errorf("end of global: %#v", body[len(body)-1])
 	}
 }
@@ -120,7 +120,7 @@ func TestReservationRefusals(t *testing.T) {
 		{`{"name":"x1","mac":"02:00:00:00:00:zz","fixed_addresses":["192.168.30.40"]}`, 400, "mac", ""},
 		{`{"name":"x1","mac":"02:00:00:00:00:a1","fixed_addresses":["192.168.30.400"]}`, 400, "fixed_addresses[0]", ""},
 		{`{"name":"x1","mac":"02:00:00:00:00:a1","parent":"Global"}`, 400, "parent", ""},
-		{`{"name":"x1","mac":"02:00:00:00:00:a1","comments":["no hash"]}`, 400, "comments[0]", ""},
+		{`{"name":"x1","mac":"02:00:00:00:00:a1","comments":["# c"]}`, 400, "comments", ""},
 		{`{"name":"host001","mac":"02:00:00:00:00:a1"}`, 409, "", ""},
 		{`{"name":"x1","mac":"02:00:00:00:00:01","fixed_addresses":["192.168.30.40"]}`, 422, "", "S-dup-mac"},
 		{`{"name":"x1","fixed_addresses":["192.168.30.40"],"statements":[{"text":"fixed-address 192.168.30.41"}]}`, 422, "statements[0]", ""},

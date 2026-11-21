@@ -2570,7 +2570,9 @@
       "type": "array",
       "items": {
        "type": "string"
-      }
+      },
+      "readOnly": true,
+      "description": "Read-only in 6a (Ruling R17): a write that sends comments is 400 read_only; comment editing comes with leg 6b's comments endpoints. Edits keep existing comments."
      },
      "parent": {
       "readOnly": true,

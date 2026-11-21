@@ -214,6 +214,7 @@ from the spec or a spec path with no route (routes come from
 - R14: host identity changes (address, hardware, client ID) are effects.
 - R15: `"[REDACTED]"` (quoted or not) in any string of a write body, single or batch operation, is a 400 `masked_secret` at its JSON path; nothing is stored.
 - R16: a write semantically identical to the head (empty `equiv.Diff`, no `SecretChanges`) commits nothing and answers 200 with the same ETag and `"changed": false`.
+- R17: `comments` is read-only on every 6a write (reservation POST/PATCH, global PATCH, and the same in batch bodies): 400 `read_only`; comments stay visible in views and are kept on edits. Comment editing comes with 6b's comments endpoints.
 - Token rotation: `mooring-api token list` (ID and creation time, never a hash) and `mooring-api token delete ID`; `serve` warns when no token exists.
 
 ## 7. Notes for later legs
@@ -222,6 +223,9 @@ from the spec or a spec path with no route (routes come from
   Carried to 6b: MAC fields are ethernet-only, `fixed_addresses` is
   IPv4-only, and "secret changed" covers global keys only (not keys nested
   in groups).
+- **6b:** comment anchors for an item that is the first of its region need
+  a design: a before-comment on a subnet's first host re-reads as the
+  subnet's section comment (found as a 500 self-check, now refused by R17).
 - **6b:** write results for key writes must include `SecretChanges`, so a
   secret-only change is reported (R7) rather than looking like no change.
 - **Leg 8:** adds `deployments` and `backups`, moves the base on deploy,
