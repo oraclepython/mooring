@@ -52,6 +52,9 @@ type Entry struct {
 	Source       string
 	Sample       string
 	ServerOption string // Permit: the server option it stores, the repeat key shared with "option server.NAME"
+	// Expr marks a Parameter that dhcpd also accepts as "keyword =
+	// <data-expression>;": see param.
+	Expr bool
 }
 
 // ArgsIn returns the argument grammar of e in scope sc: the ScopeArgs entry

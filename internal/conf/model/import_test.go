@@ -327,7 +327,18 @@ func TestImportCorpus(t *testing.T) {
 			continue
 		}
 		n++
-		if _, _, err := FromFileNoSemantic(fx.Text); err != nil {
+		_, _, err := FromFileNoSemantic(fx.Text)
+		if strings.HasPrefix(fx.Name, "pexpr:") {
+			// Tripwire, fix/param-expressions Task 1: the catalogue accepts
+			// "parameter = expression" but Param has no Expr field until
+			// Task 2, which must delete this branch (it fails once import
+			// succeeds).
+			if err == nil || !strings.Contains(err.Error(), "value does not convert to the model") {
+				t.Errorf("%s: want the pre-Task-2 refusal, got %v", fx.Name, err)
+			}
+			continue
+		}
+		if err != nil {
 			t.Errorf("%s: %v", fx.Name, err)
 		}
 	}

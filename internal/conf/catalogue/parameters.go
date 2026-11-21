@@ -54,9 +54,24 @@ var (
 
 // param builds a parameter entry for the server_options row at the given
 // stables.c line.
+//
+// The entry is Expr: besides its plain arguments it takes "= <data-expression>".
+// Its keyword has no case of its own in parse_statement (server/confpars.c:
+// 379-823) or parse_executable_statement (common/parse.c:2119-2712), so the
+// default case finds it in config_universe, the server option space, and
+// calls parse_option_statement (common/parse.c:2714-2727). That reads "="
+// followed by a data expression, whatever the option's format
+// (common/parse.c:4903-4918). This holds for the numeric formats too:
+// "default-lease-time = encode-int(600, 32);" passes dhcpd -t and
+// "default-lease-time = 600;" fails, because a number is not a data expression
+// (corpus fixtures pexpr:default-lease-time and pexpr:numeric-expression).
+// The Checker checks the expression's syntax and type only, not the width or
+// value it computes.
+// authoritative, the only row with its own parse_statement case
+// (server/confpars.c:695-702), is built without param and is not Expr.
 func param(row int, kw string, args Grammar, sample, meaning string) *Entry {
 	return &Entry{
-		Keyword: kw, Form: Statement, Kind: Parameter, Args: args,
+		Keyword: kw, Form: Statement, Kind: Parameter, Args: args, Expr: true,
 		Sample: sample, Meaning: meaning, Source: "server/stables.c:" + strconv.Itoa(row),
 	}
 }
