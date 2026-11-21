@@ -381,3 +381,35 @@ func TestRevisionCopyAndRetain(t *testing.T) {
 		t.Errorf("cache holds %d snapshots", len(p.snaps))
 	}
 }
+
+func TestEffectsHostIdentity(t *testing.T) {
+	base := fixture(t, nil)
+	head := fixture(t, func(s string) string {
+		s = strings.Replace(s, "fixed-address 192.168.30.21;", "fixed-address 192.168.30.29;", 1)
+		s = strings.Replace(s, `"client-001"`, `"client-009"`, 1)
+		return strings.Replace(s, "hardware ethernet 02:00:00:00:00:01;", "hardware ethernet 02:00:00:00:00:0a;", 1)
+	})
+	es, err := Effects(base, head, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]Effect{
+		"host host001 fixed-address": {Old: "192.168.30.21", New: "192.168.30.29"},
+		"host host001 client-id":     {Old: `"client-001"`, New: `"client-009"`},
+		"host host003 hardware":      {Old: "ethernet 02:00:00:00:00:01", New: "ethernet 02:00:00:00:00:0a"},
+	}
+	got := 0
+	for _, e := range es {
+		w, ok := want[e.Subject+" "+e.Key]
+		if !ok {
+			continue
+		}
+		got++
+		if e.Kind != EffectChanged || e.Old != w.Old || e.New != w.New {
+			t.Errorf("%s %s: %+v", e.Subject, e.Key, e)
+		}
+	}
+	if got != len(want) {
+		t.Errorf("identity effects %d of %d: %+v", got, len(want), es)
+	}
+}

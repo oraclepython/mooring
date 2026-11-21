@@ -125,8 +125,10 @@ func subnetText(s *model.Subnet) string {
 // Effect per semantic.Effective key whose value or conditionality differs,
 // and a moved-subnet Effect when its subnet differs (an empty subnet means
 // placed nowhere; then only the move is reported, as nothing else compares).
-// A subject in one model only is one added or removed Effect with an empty
-// Key. renames maps old host names to new ones: such a pair is compared
+// A host pair also gets identity Effects (R14): Key "fixed-address" (the
+// address list), "hardware" (the MAC) and "client-id" (the client
+// identifier, instead of its option key). A subject in one model only is
+// one added or removed Effect with an empty Key. renames maps old host names to new ones: such a pair is compared
 // under the new name, instead of being a removal and an addition. Values
 // are the masked canonical texts; a secret is never in an Effect. The
 // result is ordered by subject, then key.
@@ -178,6 +180,9 @@ func Effects(base, head *model.Model, renames map[string]string) ([]Effect, erro
 		if p.b.subnet != p.h.subnet && strings.HasPrefix(p.subj, "host ") {
 			out = append(out, Effect{Subject: p.subj, Key: "subnet", Old: p.b.subnet, New: p.h.subnet, Kind: EffectMovedSubnet})
 		}
+		if hb, ok := p.b.ptr.(*model.Host); ok {
+			out = append(out, diffValues(p.subj, hostIdentity(hb), hostIdentity(p.h.ptr.(*model.Host)))...)
+		}
 		ob, ok1, err := effective(base, p.b.ptr)
 		if err != nil {
 			return nil, fmt.Errorf("draft: effects of %s in base: %w", p.subj, err)
@@ -189,9 +194,58 @@ func Effects(base, head *model.Model, renames map[string]string) ([]Effect, erro
 		if !ok1 || !ok2 {
 			continue // placed nowhere on a side: nothing to compare
 		}
+		if strings.HasPrefix(p.subj, "host ") {
+			// The client ID is reported as identity, under its own key.
+			moveKey(ob, clientIDKey, keyClientID)
+			moveKey(nb, clientIDKey, keyClientID)
+		}
 		out = append(out, diffValues(p.subj, ob, nb)...)
 	}
+	slices.SortStableFunc(out, func(x, y Effect) int {
+		if c := strings.Compare(x.Subject, y.Subject); c != 0 {
+			return c
+		}
+		return strings.Compare(x.Key, y.Key)
+	})
 	return out, nil
+}
+
+// Keys of the host identity Effects (R14, dhcpres EFFECTS): a host's
+// addresses, MAC and client ID changing is a change of what it is.
+const (
+	keyFixedAddress = "fixed-address"
+	keyHardware     = "hardware"
+	keyClientID     = "client-id"
+	// clientIDKey is the semantic.Effective key of the client identifier.
+	clientIDKey = "dhcp.dhcp-client-identifier"
+)
+
+// hostIdentity is the fixed-address list and hardware of h as canonical
+// texts, keyed like Effects; absent ones are left out. Neither ever holds
+// a secret.
+func hostIdentity(h *model.Host) map[string]semantic.Value {
+	out := map[string]semantic.Value{}
+	for _, it := range h.Body {
+		switch v := it.(type) {
+		case *model.FixedAddress:
+			var as []string
+			for _, a := range v.Addrs {
+				as = append(as, a.Canonical())
+			}
+			out[keyFixedAddress] = semantic.Value{Value: strings.Join(as, ", ")}
+		case *model.Hardware:
+			out[keyHardware] = semantic.Value{Value: v.MAC.Canonical()}
+		}
+	}
+	return out
+}
+
+// moveKey renames key from to to in m, when present.
+func moveKey(m map[string]semantic.Value, from, to string) {
+	if v, ok := m[from]; ok {
+		delete(m, from)
+		m[to] = v
+	}
 }
 
 // effective is semantic.Effective, with ok false (and no error) for a

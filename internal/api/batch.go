@@ -26,6 +26,9 @@ const (
 	codeBatchConflict = "conflict"
 )
 
+// maxBatchOps is the most operations a batch takes.
+const maxBatchOps = 1000
+
 // RegisterBatch registers POST /v1/draft/batch (§8.4): an ordered list of
 // global and reservation writes applied all or nothing as one revision.
 func (s *Server) RegisterBatch() {
@@ -48,7 +51,8 @@ type opTarget struct {
 	host    string // the host name in the path or POST body
 	isHost  bool   // a reservation operation; else the global scope
 	fields  []string
-	adds    []string
+	adds    []string // restored or set: refused after an earlier removal
+	created []string // new in the batch: removing it later is an undo
 	removes []string
 }
 
@@ -72,12 +76,12 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	plan, err := planBatch(b)
+	plan, perr := planBatch(b)
 	var edit func(*model.Model) error
 	var desc draft.ChangeDesc
-	if err != nil {
+	if perr != nil {
 		// Through the pipeline, so If-Match is checked first.
-		edit = func(*model.Model) error { return err }
+		edit = func(*model.Model) error { return perr }
 	} else {
 		edit, desc = composeBatch(plan)
 	}
@@ -104,6 +108,9 @@ func planBatch(body []byte) ([]plannedOp, error) {
 	}
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, err
+	}
+	if len(req.Operations) > maxBatchOps {
+		return nil, validate.Errors{{Path: "operations", Code: "too_many", Message: "a batch takes at most 1000 operations"}}
 	}
 	if len(req.Operations) == 0 {
 		return nil, validate.Errors{{Path: "operations", Code: "required", Message: "a batch needs at least one operation"}}
@@ -133,7 +140,8 @@ func planBatch(body []byte) ([]plannedOp, error) {
 // composeBatch is phase two: one edit that runs every operation's edit in
 // order on the same copy, and one change description with the operation
 // count and the operations' renames chained in order (a→b then b→c gives
-// a→c; a name renamed back to itself is dropped). The pipeline then runs L3
+// a→c; a name renamed back to itself, a host deleted later in the batch
+// and a host the batch added get no pair). The pipeline then runs L3
 // and the self-check once, on the final state.
 func composeBatch(plan []plannedOp) (func(*model.Model) error, draft.ChangeDesc) {
 	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/draft/batch",
@@ -142,8 +150,27 @@ func composeBatch(plan []plannedOp) (func(*model.Model) error, draft.ChangeDesc)
 		desc.Summary = "batch of 1 operation"
 	}
 	renames := map[string]string{}
+	born := map[string]bool{} // current names of hosts the batch added
 	for _, p := range plan {
+		switch {
+		case p.desc.Method == http.MethodPost && p.desc.Path == "/v1/reservations":
+			born[p.target.host] = true
+		case p.desc.Method == http.MethodDelete && p.target.isHost && p.desc.Path == hostPath(p.target.host):
+			// A host renamed and then deleted needs no rename pair.
+			for k, v := range renames {
+				if v == p.target.host {
+					delete(renames, k)
+				}
+			}
+			delete(born, p.target.host)
+		}
 		for old, nw := range p.desc.Renames {
+			if born[old] {
+				// A host the batch added has no base findings to map.
+				delete(born, old)
+				born[nw] = true
+				continue
+			}
 			from := old
 			for k, v := range renames {
 				if v == old {
@@ -273,7 +300,7 @@ func planOp(op batchOp) (plannedOp, error) {
 		var name string
 		p.edit, p.desc, name, err = hostPost(body)
 		p.status = http.StatusCreated
-		p.target = opTarget{host: name, fields: one(""), adds: one("")}
+		p.target = opTarget{host: name, fields: one(""), adds: one(""), created: one("")}
 	case "PATCH reservations *":
 		p.edit, p.desc, err = editHostPatch(seg[1], body)
 		p.target.fields = present(body, map[string]string{"mac": "mac", "client_id": "client_id", "fixed_addresses": "fixed_addresses",
@@ -406,7 +433,7 @@ func statementTarget(body []byte, parse func(string) (any, error), del bool) opT
 			t.fields = append(t.fields, o)
 		}
 	default:
-		t.adds = one(k)
+		t.adds, t.created = one(k), one(k)
 	}
 	return t
 }
@@ -418,14 +445,14 @@ func statementTarget(body []byte, parse func(string) (any, error), del bool) opT
 // identities of PUT, POST and DELETE, a whole-list field covering each item
 // of it. An operation is refused when it
 //   - restores what an earlier one removed, removes what an earlier one
-//     added, or renames a host back to a name it had in the batch (undo);
+//     created (a PUT may replace, so a PUT then DELETE is a set twice), or renames a host back to a name it had in the batch (undo);
 //   - touches an entity or item an earlier one deleted;
 //   - sets a field (or item) an earlier one set; a rename is not a set, so
 //     names can be swapped through a temporary name.
 //
 // Each error names the operation and the earlier one it conflicts with.
 func checkTargets(plan []plannedOp) validate.Errors {
-	type done struct{ fields, adds, removes []string }
+	type done struct{ fields, adds, created, removes []string }
 	var hist []done
 	alias := map[string]string{} // host name → entity ID
 	used := map[string]bool{}
@@ -457,7 +484,7 @@ func checkTargets(plan []plannedOp) validate.Errors {
 			}
 			return out
 		}
-		cur := done{abs(p.target.fields), abs(p.target.adds), abs(p.target.removes)}
+		cur := done{abs(p.target.fields), abs(p.target.adds), abs(p.target.created), abs(p.target.removes)}
 		// What the operation touches: its fields and, for a host, the host.
 		touches := cur.fields
 		if p.target.isHost {
@@ -466,7 +493,7 @@ func checkTargets(plan []plannedOp) validate.Errors {
 		code, j := "", -1
 		for jj, h := range hist {
 			switch {
-			case overlaps(cur.adds, h.removes) || overlaps(cur.removes, h.adds):
+			case overlaps(cur.adds, h.removes) || overlaps(cur.removes, h.created):
 				code, j = codeBatchUndo, jj
 			case overlaps(touches, h.removes):
 				code, j = codeBatchDeleted, jj

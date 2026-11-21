@@ -120,14 +120,21 @@ draft head, and the draft is unchanged unless every step passes:
 `GET /v1/draft`, never blocking): for every host and pool, the effective
 values (`semantic.Effective`) of the base and the head compared key by key
 (old → new, conditional marked), hosts and pools added or removed, and hosts
-whose subnet changed. **Warnings** are the Warning-severity findings plus the
+whose subnet changed. Host identity fields are effects too (R14, from
+dhcpres's EFFECTS): a changed fixed-address list, hardware (MAC) or client
+ID is reported under the keys `fixed-address`, `hardware` and `client-id`.
+**Warnings** are the Warning-severity findings plus the
 pre-existing Errors; leg 6a logs them at warning level (Dan) and returns them.
 
 **Batches** (`POST /v1/draft/batch`, §8.4): L1 and L2 on every operation,
 applied in order to one copy, L3 and SelfCheck once on the final state, one
 revision. Refused as a whole when any operation fails, or when an operation
 targets an entity an earlier one deleted, sets a field an earlier one set, or
-undoes an earlier one.
+undoes an earlier one. A POST of a host covers all its fields, so a later
+PATCH or PUT of the same host in the batch is refused: put the fields in the
+POST. Renames do not count as setting a field, so names can be swapped
+through a temporary name; renaming a host back to a name it had in the batch
+is an undo. At most 1000 operations per batch.
 
 ## 4. API (Claude's call within §8)
 

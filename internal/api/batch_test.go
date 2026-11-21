@@ -138,3 +138,68 @@ func TestBatchPreconditions(t *testing.T) {
 		t.Errorf("no If-Match: %d", w.Code)
 	}
 }
+
+// effectKeys lists a write result's effects as "subject key".
+func effectKeys(m map[string]any) []string {
+	var out []string
+	for _, e := range m["effects"].([]any) {
+		e := e.(map[string]any)
+		out = append(out, e["subject"].(string)+" "+e["key"].(string))
+	}
+	return out
+}
+
+func TestBatchIdentityEffects(t *testing.T) {
+	f, tag := batchFixture(t)
+	code, m, body := f.batch(t, tag, `[
+		{"method":"PATCH","path":"/v1/reservations/a","body":{"fixed_addresses":["192.0.2.6"],"mac":"02:00:00:00:00:02"}},
+		{"method":"PATCH","path":"/v1/reservations/b","body":{"fixed_addresses":["192.0.2.5"],"mac":"02:00:00:00:00:01"}}]`)
+	if code != 200 {
+		t.Fatalf("batch: %d %s", code, body)
+	}
+	want := []string{"host a fixed-address", "host a hardware", "host b fixed-address", "host b hardware"}
+	if got := effectKeys(m); !slices.Equal(got, want) {
+		t.Errorf("effects %v, want %v", got, want)
+	}
+	f, tag = batchFixture(t)
+	code, m = f.write(t, "PATCH", "/v1/reservations/a", tag, `{"client_id":"01:aa:bb"}`)
+	if got := effectKeys(m); code != 200 || !slices.Equal(got, []string{"host a client-id"}) {
+		t.Errorf("client_id PATCH: %d %v", code, got)
+	}
+}
+
+func TestBatchLimitAndCodes(t *testing.T) {
+	f, tag := batchFixture(t)
+	op := `{"method":"DELETE","path":"/v1/global/options/domain-name"}`
+	code, _, body := f.batch(t, tag, "["+strings.Repeat(op+",", 1000)+op+"]")
+	if paths, _ := problemOf(t, body); code != 400 || !slices.Equal(paths, []string{"operations"}) {
+		t.Errorf("1001 operations: %d %s", code, body)
+	}
+	f.unchanged(t, tag)
+	_, _, body = f.batch(t, tag, `[{"method":"PUT","path":"/v1/global/options/domain-name","body":{"value":"\"example.net\""}},
+		{"method":"DELETE","path":"/v1/global/options/domain-name"}]`)
+	if !strings.Contains(string(body), `"code":"set_twice"`) {
+		t.Errorf("PUT then DELETE: %s", body)
+	}
+	code, _, body = f.batch(t, tag, `[{"method":"PATCH","path":"/v1/reservations/a","body":{"mac":"zz"}},
+		{"method":"POST","path":"/v1/global/statements","body":{"statement":"no-such-statement 1"}}]`)
+	if code != 422 {
+		t.Errorf("L1 and L2 mixed: %d %s", code, body)
+	}
+}
+
+func TestBatchRenamesDropped(t *testing.T) {
+	f, tag := batchFixture(t)
+	code, _, body := f.batch(t, tag, `[
+		{"method":"PATCH","path":"/v1/reservations/a","body":{"name":"z"}},
+		{"method":"DELETE","path":"/v1/reservations/z"},
+		{"method":"POST","path":"/v1/reservations","body":{"name":"n","mac":"02:00:00:00:00:07"}},
+		{"method":"PATCH","path":"/v1/reservations/n","body":{"name":"m"}}]`)
+	if code != 200 {
+		t.Fatalf("batch: %d %s", code, body)
+	}
+	d, _ := f.srv.store.Draft(context.Background())
+	if r := d.Changes[0].Renames; len(r) != 0 {
+		t.Errorf("renames %v, want none", r)
+	}
+}
