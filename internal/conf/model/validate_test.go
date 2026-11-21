@@ -6,6 +6,8 @@ import (
 
 	"github.com/oraclepython/mooring/internal/conf/expr"
 	"github.com/oraclepython/mooring/internal/conf/model"
+
+	_ "github.com/oraclepython/mooring/internal/conf/semantic" // registers the Analyzer model.FromFile needs
 )
 
 // TestUnmarshalRefusesAbsentOperand: a decoded binary expression without

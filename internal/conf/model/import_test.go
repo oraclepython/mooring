@@ -17,9 +17,9 @@ func importFixture(t *testing.T, name string) (*Model, *ImportReport) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, rep, err := FromFile(string(b))
+	m, rep, err := FromFileNoSemantic(string(b))
 	if err != nil {
-		t.Fatalf("FromFile(%s): %v", name, err)
+		t.Fatalf("FromFileNoSemantic(%s): %v", name, err)
 	}
 	return m, rep
 }
@@ -254,7 +254,7 @@ default:
 	set y = "z";
 }
 `
-	m, _, err := FromFile(src)
+	m, _, err := FromFileNoSemantic(src)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +276,7 @@ default:
 
 func refusedAt(t *testing.T, src string, line int) error {
 	t.Helper()
-	m, rep, err := FromFile(src)
+	m, rep, err := FromFileNoSemantic(src)
 	var pe *pos.Error
 	if !errors.As(err, &pe) {
 		t.Fatalf("want *pos.Error, got %v (model %v, report %v)", err, m, rep)
@@ -308,7 +308,7 @@ func TestImportSecretNotInErrors(t *testing.T) {
 		"key k {\n\talgorithm hmac-sha256;\n\tsecret " + secret + " !!;\n}\n",
 		"key k {\n\tsecret " + secret + ";\n}\nhost h { fixed-address " + secret + "/!; }\n",
 	} {
-		_, _, err := FromFile(src)
+		_, _, err := FromFileNoSemantic(src)
 		if err == nil {
 			t.Fatalf("no error for %q", src)
 		}
@@ -327,11 +327,27 @@ func TestImportCorpus(t *testing.T) {
 			continue
 		}
 		n++
-		if _, _, err := FromFile(fx.Text); err != nil {
+		if _, _, err := FromFileNoSemantic(fx.Text); err != nil {
 			t.Errorf("%s: %v", fx.Name, err)
 		}
 	}
 	if n < 100 {
 		t.Errorf("only %d accepted corpus fixtures", n)
+	}
+}
+
+// With no semantic Analyzer registered, import refuses instead of
+// skipping Mooring's own checks (controller ruling 6).
+func TestImportNoAnalyzer(t *testing.T) {
+	saved := analyzer
+	t.Cleanup(func() { analyzer = saved })
+	analyzer = nil
+	if _, _, err := FromFile("subnet 192.0.2.0 netmask 255.255.255.0 { }\n"); !errors.Is(err, ErrNoSemantic) {
+		t.Fatalf("err %v, want ErrNoSemantic", err)
+	}
+	analyzer = &Analyzer{Analyze: func(*Model) ([]SemanticFinding, error) { return nil, nil },
+		DhcpdRefuses: func(CheckID) bool { return false }}
+	if _, rep, err := FromFile("subnet 192.0.2.0 netmask 255.255.255.0 { }\n"); err != nil || rep.Semantic != nil {
+		t.Fatalf("with an analyzer: err %v", err)
 	}
 }

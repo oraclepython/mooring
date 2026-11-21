@@ -1,6 +1,7 @@
 package model
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"net/netip"
@@ -30,6 +31,10 @@ type ImportReport struct {
 	// Import accepted them: none is one dhcpd refuses.
 	Semantic []SemanticFinding
 }
+
+// ErrNoSemantic refuses an import when no semantic Analyzer is registered
+// (package semantic is not linked into the program).
+var ErrNoSemantic = errors.New("import refused: semantic analysis not available")
 
 // Fixed refusal messages; none carries source text or a secret.
 const (
@@ -68,11 +73,14 @@ const (
 // subnet number/mask, a range outside its subnet, an exact duplicate host
 // name, overlapping ranges): Mooring never accepts a file dhcpd rejects, so
 // the first such finding refuses the import with a *SemanticError. With no
-// Analyzer registered (package semantic not linked) the semantic pass is
-// skipped.
+// Analyzer registered (package semantic not linked) import refuses with
+// ErrNoSemantic: Mooring never skips its own checks (controller ruling 6).
 func FromFile(src string) (*Model, *ImportReport, error) {
+	if analyzer == nil {
+		return nil, nil, ErrNoSemantic
+	}
 	m, rep, err := FromFileNoSemantic(src)
-	if err != nil || analyzer == nil {
+	if err != nil {
 		return m, rep, err
 	}
 	fs, err := analyzer.Analyze(m)
@@ -89,9 +97,9 @@ func FromFile(src string) (*Model, *ImportReport, error) {
 }
 
 // FromFileNoSemantic is FromFile without the semantic pass: the checker and
-// the model build only. It is for the semantic checks themselves (and
-// their tests), which must see models dhcpd would refuse; it never
-// accepts a file for Mooring.
+// the model build only. It is for tests and tooling only — the semantic
+// checks themselves, which must see models dhcpd would refuse, and tests of
+// the structural import; it never accepts a file for Mooring.
 func FromFileNoSemantic(src string) (*Model, *ImportReport, error) {
 	f, err := parser.Parse(src)
 	if err != nil {
