@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"sync"
 	"testing"
@@ -303,5 +304,12 @@ func TestPreconditions(t *testing.T) {
 	}
 	if n := len(head(t, st).Changes); n != 1 {
 		t.Errorf("changes: %d", n)
+	}
+}
+
+func TestComposeRenames(t *testing.T) {
+	chs := []store.Change{{Renames: map[string]string{"a": "b", "x": "y"}}, {}, {Renames: map[string]string{"b": "c", "y": "x"}}, {Renames: map[string]string{"n": "m"}}}
+	if got, want := ComposeRenames(chs), map[string]string{"a": "c", "n": "m"}; !maps.Equal(got, want) {
+		t.Errorf("ComposeRenames = %v, want %v", got, want)
 	}
 }

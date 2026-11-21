@@ -261,6 +261,35 @@ func TestEffectsRename(t *testing.T) {
 	}
 }
 
+func TestEffectsRenameReuseAndSwap(t *testing.T) {
+	// g→g2, then a new host takes the name g: g2 compares with the old g
+	// and the new g is added.
+	base := fixture(t, func(s string) string { return withSubnet50(s) })
+	head := fixture(t, func(s string) string {
+		return strings.Replace(withSubnet50(s), "host inh {", "host inh { fixed-address 192.168.50.6; }\nhost inh2 {", 1)
+	})
+	es, err := Effects(base, head, map[string]string{"inh": "inh2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(es) != 1 || find(es, "host inh", EffectAdded) == nil {
+		t.Errorf("reuse: %+v", es)
+	}
+	// b→c, then a→b: composed {b: c, a: b}.
+	two := func(a, b string) func(string) string {
+		return func(s string) string {
+			return s + "\nsubnet 192.168.50.0 netmask 255.255.255.0 { }\nhost " + a + " { fixed-address 192.168.50.5; }\nhost " + b + " { fixed-address 192.168.30.5; }\n"
+		}
+	}
+	es, err = Effects(fixture(t, two("pa", "pb")), fixture(t, two("pb", "pc")), map[string]string{"pb": "pc", "pa": "pb"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(es) != 0 {
+		t.Errorf("swap should have no effects: %+v", es)
+	}
+}
+
 func TestEffectsNotPlaced(t *testing.T) {
 	lost := func(s string) string { return withSubnet50(s) + "host lost { fixed-address 10.99.0.1; }\n" }
 	base, head := fixture(t, lost), fixture(t, lost)

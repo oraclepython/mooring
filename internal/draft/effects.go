@@ -138,21 +138,24 @@ func Effects(base, head *model.Model, renames map[string]string) ([]Effect, erro
 		hasB, hasH bool
 	}
 	var pairs []pair
+	// A renamed host pairs with its new name only: a rename source is never
+	// paired by name in base, nor a rename target by name in head.
+	targets := map[string]bool{}
+	for _, n := range renames {
+		targets["host "+n] = true
+	}
 	paired := map[string]bool{} // head subjects already matched
 	for subj, b := range bt {
-		if h, ok := ht[subj]; ok {
-			pairs = append(pairs, pair{subj, b, h, true, true})
-			paired[subj] = true
-			continue
+		ns := subj
+		if n, ok := renames[strings.TrimPrefix(subj, "host ")]; ok && strings.HasPrefix(subj, "host ") {
+			ns = "host " + n
+		} else if targets[subj] {
+			ns = ""
 		}
-		if nn, ok := renames[strings.TrimPrefix(subj, "host ")]; ok && strings.HasPrefix(subj, "host ") {
-			ns := "host " + nn
-			_, inBase := bt[ns]
-			if h, inHead := ht[ns]; inHead && !inBase {
-				pairs = append(pairs, pair{ns, b, h, true, true})
-				paired[ns] = true
-				continue
-			}
+		if h, ok := ht[ns]; ok && ns != "" && !paired[ns] {
+			pairs = append(pairs, pair{ns, b, h, true, true})
+			paired[ns] = true
+			continue
 		}
 		pairs = append(pairs, pair{subj: subj, b: b, hasB: true})
 	}
