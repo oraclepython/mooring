@@ -1,0 +1,197 @@
+// Package draft is the write pipeline every API write goes through: it copies
+// the draft head, applies the edit, validates the result, checks it against
+// the base relative to its findings (R24), renders it through the self-check
+// and commits it atomically. A refused write leaves the draft unchanged.
+package draft
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"sync"
+
+	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/conf/render"
+	"github.com/oraclepython/mooring/internal/conf/semantic"
+	"github.com/oraclepython/mooring/internal/store"
+	"github.com/oraclepython/mooring/internal/validate"
+)
+
+var (
+	// ErrPrecondition means If-Match names a revision that is not the draft
+	// head (HTTP 412).
+	ErrPrecondition = errors.New("draft: If-Match does not match the draft head")
+	// ErrNoPrecondition means a write came without If-Match (HTTP 428).
+	ErrNoPrecondition = errors.New("draft: If-Match is required")
+)
+
+// Codes of the FieldErrors the pipeline itself produces.
+const (
+	// CodeInvalidModel is a result Model.Validate refuses.
+	CodeInvalidModel = "invalid_model"
+	// CodeSelfCheck is a result that does not survive render.SelfCheck.
+	CodeSelfCheck = "self_check"
+)
+
+// Refusal is a write the pipeline refused, with the HTTP status it maps to:
+// 400 for L1 values, 422 for L2 statement text, Validate and new L3 errors,
+// 500 for a failed render self-check. Errors and Findings never hold a
+// secret.
+type Refusal struct {
+	Status   int
+	Errors   validate.Errors
+	Findings []model.SemanticFinding
+}
+
+// Error summarises the refusal.
+func (r *Refusal) Error() string {
+	switch {
+	case len(r.Errors) > 0:
+		return fmt.Sprintf("draft: refused (%d): %v", r.Status, r.Errors)
+	case len(r.Findings) > 0:
+		return fmt.Sprintf("draft: refused (%d): %s at %s", r.Status, r.Findings[0].Check, r.Findings[0].Path)
+	}
+	return fmt.Sprintf("draft: refused (%d)", r.Status)
+}
+
+// Effect is one effect of an accepted change on the effective configuration.
+// Task 4 of leg 6a gives it its fields; until then Result.Effects is empty.
+type Effect struct{}
+
+// ChangeDesc describes a write for the change list: the request's method,
+// path and a summary without body values. Renames maps old to new host names
+// the edit renames, so their base findings are not counted as new.
+type ChangeDesc struct {
+	Method  string
+	Path    string
+	Summary string
+	Renames map[string]string
+}
+
+// Result is an accepted write: the new draft, its ETag, the change's effects,
+// the Warning-severity findings of the new head and the pre-existing Error
+// findings it still carries (returned, never blocking).
+type Result struct {
+	Draft       store.Draft
+	ETag        string
+	Effects     []Effect
+	Warnings    []model.SemanticFinding
+	PreExisting []model.SemanticFinding
+}
+
+// Pipeline runs writes against Store one at a time. The zero value with a
+// Store set is ready to use.
+type Pipeline struct {
+	Store store.Store
+	mu    sync.Mutex
+	base  map[string][]model.SemanticFinding // findings by revision ID
+}
+
+// ETag is the entity tag of revision id: the ID in double quotes.
+func ETag(id string) string { return `"` + id + `"` }
+
+// Apply runs one write. Under the pipeline's lock it checks ifMatch against
+// the draft head (ErrNoPrecondition when empty, ErrPrecondition when stale),
+// decodes a deep copy of the head, runs edit on it, then Model.Validate, the
+// baseline-relative L3 check, render.SelfCheck and a Store.Commit of the
+// result with desc as its change. edit may return a *Refusal, which is passed
+// through, or validate.Errors, which become a 400 refusal (422 for L2 codes);
+// any other error is returned as is. A refusal or error at any stage leaves
+// the draft unchanged.
+func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, edit func(*model.Model) error) (Result, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if ifMatch == "" {
+		return Result{}, ErrNoPrecondition
+	}
+	d, err := p.Store.Draft(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	if ifMatch != ETag(d.HeadID) {
+		return Result{}, ErrPrecondition
+	}
+	headRev, err := p.Store.Revision(ctx, d.HeadID)
+	if err != nil {
+		return Result{}, err
+	}
+	m := new(model.Model)
+	if err := m.UnmarshalJSON(headRev.Model); err != nil {
+		return Result{}, fmt.Errorf("draft: decode head: %w", err)
+	}
+	if err := edit(m); err != nil {
+		return Result{}, editRefusal(err)
+	}
+	if err := m.Validate(); err != nil {
+		return Result{}, &Refusal{Status: http.StatusUnprocessableEntity,
+			Errors: validate.Errors{{Code: CodeInvalidModel, Message: err.Error()}}}
+	}
+	baseF, err := p.baseFindings(ctx, d.BaseID)
+	if err != nil {
+		return Result{}, err
+	}
+	next, err := semantic.Analyze(m)
+	if err != nil {
+		return Result{}, fmt.Errorf("draft: analyze: %w", err)
+	}
+	if nf := NewFindings(baseF, next, desc.Renames); len(nf) > 0 {
+		return Result{}, &Refusal{Status: http.StatusUnprocessableEntity, Findings: nf}
+	}
+	out, err := render.SelfCheck(m)
+	if err != nil {
+		// SelfCheck's message names the first differing path only, never
+		// values or secrets.
+		return Result{}, &Refusal{Status: http.StatusInternalServerError,
+			Errors: validate.Errors{{Code: CodeSelfCheck, Message: err.Error()}}}
+	}
+	b, err := m.MarshalJSON()
+	if err != nil {
+		return Result{}, fmt.Errorf("draft: encode: %w", err)
+	}
+	sum := sha256.Sum256(out)
+	rev := store.Revision{Model: b, ModelVersion: model.ModelVersion, RenderedSHA256: hex.EncodeToString(sum[:]), Summary: desc.Summary}
+	ch := store.Change{Method: desc.Method, Path: desc.Path, Summary: desc.Summary, Result: "accepted"}
+	nd, err := p.Store.Commit(ctx, d.HeadID, rev, ch)
+	if errors.Is(err, store.ErrStale) {
+		return Result{}, ErrPrecondition
+	}
+	if err != nil {
+		return Result{}, fmt.Errorf("draft: commit: %w", err)
+	}
+	warn, pre := split(baseF, next, desc.Renames)
+	return Result{Draft: nd, ETag: ETag(nd.HeadID), Warnings: warn, PreExisting: pre}, nil
+}
+
+// editRefusal maps an error from an edit func to the pipeline's error.
+func editRefusal(err error) error {
+	var ref *Refusal
+	if errors.As(err, &ref) {
+		return ref
+	}
+	var errs validate.Errors
+	if !errors.As(err, &errs) {
+		return err
+	}
+	status := http.StatusBadRequest
+	for _, e := range errs {
+		switch e.Code {
+		case validate.CodeInvalidStatement, validate.CodeNotAllowed, validate.CodeWrongKind:
+			status = http.StatusUnprocessableEntity
+		}
+	}
+	return &Refusal{Status: status, Errors: errs}
+}
+
+// renamer rewrites the Host(old) subjects of finding IDs to Host(new) in one
+// pass, so chained renames (a to b, b to c) do not compound.
+func renamer(renames map[string]string) *strings.Replacer {
+	var pairs []string
+	for o, n := range renames {
+		pairs = append(pairs, "Host("+o+")", "Host("+n+")")
+	}
+	return strings.NewReplacer(pairs...)
+}

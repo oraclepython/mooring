@@ -1,0 +1,76 @@
+package validate
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/oraclepython/mooring/internal/conf/model"
+)
+
+func TestStatementInjectionRefused(t *testing.T) {
+	for _, v := range []string{"7200; } host x {", "7200\nhost x", "7200 # c", "7200 }", "7200;", "7200 {"} {
+		if it, err := ParseStatement(Global, "default-lease-time "+v); err == nil {
+			t.Errorf("%q: accepted as %T", v, it)
+		}
+		if it, err := ParseStatement(Host, "default-lease-time "+v); err == nil {
+			t.Errorf("host %q: accepted as %T", v, it)
+		}
+	}
+	for _, s := range []string{"", "  ", "option domain-name \"a\"; option routers 10.0.0.1", "#x"} {
+		if _, err := ParseStatement(Global, s); err == nil {
+			t.Errorf("%q accepted", s)
+		}
+		if _, err := ParseOption(Global, s); err == nil {
+			t.Errorf("option %q accepted", s)
+		}
+	}
+}
+
+func TestOptionMatchesImport(t *testing.T) {
+	const line = "option domain-name-servers 192.168.10.6, 192.168.10.7"
+	m, _, err := model.FromFileNoSemantic(line + ";\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sc := range []Kind{Global, Host} {
+		got, err := ParseOption(sc, line)
+		if err != nil {
+			t.Fatalf("%v: %v", sc, err)
+		}
+		if !reflect.DeepEqual(&got, m.Global.Body[0]) {
+			t.Errorf("%v: got %#v, want %#v", sc, got, m.Global.Body[0])
+		}
+	}
+}
+
+func TestStatementKinds(t *testing.T) {
+	it, err := ParseStatement(Global, "default-lease-time 7200")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, ok := it.(*model.Param); !ok || p.Name != "default-lease-time" {
+		t.Errorf("got %#v", it)
+	}
+	it, err = ParseStatement(Host, "fixed-address 10.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := it.(*model.FixedAddress); !ok {
+		t.Errorf("got %T", it)
+	}
+	if _, err := ParseOption(Global, "default-lease-time 7200"); err == nil {
+		t.Error("a parameter parsed as an option")
+	}
+}
+
+func TestStatementPlacementNamesAllowed(t *testing.T) {
+	_, err := ParseStatement(Host, "authoritative")
+	errs, ok := err.(Errors)
+	if !ok || len(errs) != 1 || errs[0].Code != CodeNotAllowed {
+		t.Fatalf("got %v", err)
+	}
+	if !strings.Contains(errs[0].Message, "global") {
+		t.Errorf("message does not name where it is allowed: %s", errs[0].Message)
+	}
+}
