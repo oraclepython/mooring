@@ -1,0 +1,99 @@
+# Leg 6b: remaining core regions — design notes
+
+Status: **planned, awaiting Dan's review**, 2026-11-21. Branch
+`leg/6b-api-core-regions`. Implements the rest of the architecture's leg 6
+row ([2026-11-19-mooring-design.md](2026-11-19-mooring-design.md) §8.2) on
+the leg 6a framework
+([leg-06a-store-api-core.md](leg-06a-store-api-core.md)). The task plan is
+[docs/plans/leg-06b-api-core-regions.md](../plans/leg-06b-api-core-regions.md).
+
+Markers as before: **(Dan)** and **(Claude's call)**.
+
+## 1. Scope
+
+Endpoints for option definitions and option spaces, keys, zones, subnets,
+pools and comments. Each one uses leg 6a's machinery:
+- the route table, edit funcs and the one write pipeline;
+- If-Match, L1/L2/L3 baseline-relative and SelfCheck;
+- effects, warnings and pre-existing findings in every write response;
+- batches, the OpenAPI parity test, and `?view=deployed`.
+
+It also carries these items from leg 6a's notes §7:
+- **Hardware types:** reservations accept hardware types other than ethernet
+  (token-ring, fddi, infiniband), as import does.
+- **Secret changes:** "secret changed" covers keys wherever they are declared,
+  including inside groups. Key write responses include it, not only the draft
+  view and diff.
+- **Comments:** the comment anchor design (§3), which lifts leg 6a's
+  read-only rule R17.
+- **A wrong note:** the leg 6a line on duplicate `hardware` is corrected. It
+  is not a gap: dhcpd refuses the file too.
+
+**Accepted when:**
+- every endpoint has API tests, including refusals that leave the draft
+  unchanged;
+- a comment added, moved or deleted through the API renders and re-imports
+  to the same anchor on the ns10 fixture;
+- the secret sweep covers every new route;
+- the Postman smoke run is extended to the new resources.
+
+## 2. Resources (Claude's call within §8.2)
+
+- **Natural keys:**
+  - subnets by network and prefix length, written `192.168.30.0_24` in URLs
+    (the architecture leaves the encoding to the builder);
+  - pools by their subnet plus their first range, `…/pools/192.168.30.20-192.168.30.150`;
+  - keys and zones by name; zone names keep their trailing dot;
+  - option definitions by `space.name`, and option spaces by name.
+
+  Ordinal suffixes are never used as identifiers (leg 5a notes).
+- **Subnets and pools** carry options and statements sub-resources, as
+  global and hosts do in 6a.
+- **Deletes refuse a non-empty container.** A subnet that still holds pools,
+  or that hosts are placed in, cannot be deleted. Neither can a key that a
+  zone references, or an option space that definitions use.
+  - The refusal says what is in the way.
+  - A batch can delete the contents and the container together, and L3 runs
+    on the final state.
+  - Rationale: a cascade would silently remove reservations, which Dan's
+    principle forbids.
+- **Keys** (Dan's decision, leg 6a §1.3):
+  - the secret is write-only;
+  - `"[REDACTED]"` anywhere in a body is refused (400);
+  - a PATCH without `secret` keeps the stored one;
+  - create and PUT require valid base64.
+
+## 3. Comments (Claude's call, following Dan's leg 1 decision)
+
+Dan, leg 1: the syntax tree keeps comments as they are, and an upper layer
+associates each comment with its block or region. Leg 6b is that layer for
+writes.
+
+- **Resource.** `GET/POST /v1/comments`, `PATCH/DELETE /v1/comments/{id}`.
+  - A comment has an anchor, as dhcpres §5.8 anchors:
+    - `global`;
+    - `reservation:<host>`, optionally with a property, e.g. `fixed-address`;
+    - `subnet:<net>`, `pool:<range>`, `zone:<name>`, `key:<name>`;
+    - `option_definition:<name>`;
+    - `option:<owner>/<name>`, `statement:<owner>/<keyword text>`.
+  - It also has a position (`before`, `inline`, `trailing`, `section`) and
+    its text, which includes the `#`.
+  - Its `id` is derived from anchor, position, text and the ordinal among
+    identical comments at that anchor. The ID is stable across unrelated
+    edits, and a comment is never addressed by its position in the file.
+- **The anchor rule.** A write is accepted only if the rendered file
+  re-imports with the comment at the same anchor and position.
+  - Leg 6a showed one way this fails: a `before` comment on a subnet's first
+    host re-reads as the subnet's `section` comment, because the two are only
+    separated by blank lines.
+  - The renderer is fixed so a host's `before` comments always re-read as
+    that host's: a blank line separates a section group from the first host's
+    `before` group, following leg 1's grouping rules.
+  - Any placement that still cannot round-trip is refused with a 422 that
+    names the anchor it would land on. It never becomes a 500.
+- **Embedded comments on resources** stay read-only (R17): editing goes
+  through `/v1/comments` only, so there is one write path for comments.
+
+## 4. Open for Dan
+
+None blocking.
