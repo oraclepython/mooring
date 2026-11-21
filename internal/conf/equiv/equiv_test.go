@@ -14,7 +14,7 @@ import (
 
 func load(t *testing.T, src string) *model.Model {
 	t.Helper()
-	m, _, err := model.FromFile(src)
+	m, _, err := model.FromFileNoSemantic(src) // equiv compares structural models, incl. ones dhcpd refuses
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}

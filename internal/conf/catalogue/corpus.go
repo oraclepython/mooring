@@ -103,7 +103,8 @@ var postludes = map[regKey]string{
 // entry, not Deferred, OptionStatement or Executable, and scope, in Entries order then
 // scope order), then the option, value and definition families (see
 // optionCorpus, valueCorpus and defCorpus) and the expression families of
-// leg 4 (expr:, type:, body:, pair:, case:; see exprCorpus). A statement fixture is the scope
+// leg 4 (expr:, type:, body:, pair:, case:; see exprCorpus) and the
+// semantic family of leg 5b (sem:; see semCorpus). A statement fixture is the scope
 // skeleton with the entry's statement (or block) added; a skeleton line that
 // is the entry under test is left out, so the fixture checks placement, not
 // repetition.
@@ -136,7 +137,8 @@ func corpus() []corpusItem {
 	out = append(out, optionCorpus()...)
 	out = append(out, valueCorpus()...)
 	out = append(out, defCorpus()...)
-	return append(out, exprCorpus()...)
+	out = append(out, exprCorpus()...)
+	return append(out, semCorpus()...)
 }
 
 // statementCorpus builds the statement family, named "<keyword>@<scope>".

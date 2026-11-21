@@ -355,7 +355,7 @@ func TestPositionFree(t *testing.T) {
 // the storage form keeps it.
 func TestMaskedNestedSecret(t *testing.T) {
 	src := "group {\n\tkey k {\n\t\talgorithm hmac-md5;\n\t\tsecret " + testSecret + ";\n\t}\n}\n"
-	m, _, err := FromFile(src)
+	m, _, err := FromFileNoSemantic(src)
 	if err != nil {
 		t.Fatal(err)
 	}

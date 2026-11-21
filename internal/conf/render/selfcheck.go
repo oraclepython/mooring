@@ -5,6 +5,9 @@ import (
 
 	"github.com/oraclepython/mooring/internal/conf/equiv"
 	"github.com/oraclepython/mooring/internal/conf/model"
+	// SelfCheck re-imports through model.FromFile, which needs the
+	// semantic Analyzer registered (controller ruling 6).
+	_ "github.com/oraclepython/mooring/internal/conf/semantic"
 )
 
 // renderHook, when non-nil, rewrites the rendered bytes before SelfCheck

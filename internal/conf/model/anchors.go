@@ -67,7 +67,9 @@ func anchorsOf(v reflect.Value, path string, out *[]AnchoredComment) {
 	}
 }
 
-// segment names an item for a path: its type and identity key.
+// segment names an item for a path: its type and identity key. An item
+// with a Space field outside the dhcp space (an option, option definition
+// or host-identifier) has its name qualified by the space.
 func segment(it reflect.Value) string {
 	t := reflect.Indirect(it)
 	name := t.Type().Name()
@@ -75,6 +77,9 @@ func segment(it reflect.Value) string {
 	for _, f := range []string{"Name", "Keyword", "Network", "Netmask"} {
 		if fv := t.FieldByName(f); fv.IsValid() {
 			if s := fmt.Sprint(fv.Interface()); s != "" && s != "invalid IP" {
+				if sp := t.FieldByName("Space"); f == "Name" && sp.IsValid() && sp.String() != "" && sp.String() != "dhcp" {
+					s = sp.String() + "." + s // a non-dhcp option: keep the space so keys can't collide
+				}
 				key = append(key, s)
 			}
 		}
@@ -84,3 +89,8 @@ func segment(it reflect.Value) string {
 	}
 	return name + "(" + strings.Join(key, " ") + ")"
 }
+
+// Segment returns the path segment that CommentAnchors uses for the region
+// or item v (a pointer to a model struct): its Go type name and, when it has
+// one, its identity key in parentheses. The "#n" ordinal is the caller's.
+func Segment(v any) string { return segment(reflect.ValueOf(v)) }
