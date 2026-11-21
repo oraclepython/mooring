@@ -71,6 +71,8 @@ func TestReferences(t *testing.T) {
 			"S-ref-group error S-ref-group:Global/Host(h)#0/Param(group)#0"},
 		{"group forward", "host h { group \"g\"; hardware ethernet 00:11:22:33:44:55; }\ngroup \"g\" { }",
 			"S-ref-group error S-ref-group:Global/Host(h)#0/Param(group)#0"},
+		{"group deleted by a duplicate", "group \"g\" { }\ngroup \"g\" { }\nhost h { group \"g\"; hardware ethernet 00:11:22:33:44:55; }",
+			"S-ref-group-dup warning S-ref-group-dup:Global/Host(h)#0/Param(group)#0"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { eq(t, ids(References(load(t, c.src))), []string{c.want}) })

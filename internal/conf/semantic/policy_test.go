@@ -51,6 +51,12 @@ func TestPolicyContradiction(t *testing.T) {
 		{"three verbs", "ignore booting;\nallow booting;\ndeny booting;", []string{
 			"S-contradiction error S-contradiction:Global/Permit(ignore booting)#0",
 			"S-contradiction error S-contradiction:Global/Permit(allow booting)#0"}},
+		{"authoritative per subnet, global", "authoritative;\n" + polSub + "\nnot authoritative;\nsubnet 10.0.1.0 netmask 255.255.255.0 { }",
+			[]string{"S-authoritative-group warning S-authoritative-group:Global/Param(not authoritative)#0"}},
+		{"authoritative per subnet, group", "group { authoritative; " + polSub + " not authoritative; group { subnet 10.0.1.0 netmask 255.255.255.0 { } } }",
+			[]string{"S-authoritative-group warning S-authoritative-group:Global/Group#0/Param(not authoritative)#0"}},
+		{"permits across subnet", "allow bootp;\n" + polSub + "\ndeny bootp;",
+			[]string{"S-contradiction error S-contradiction:Global/Permit(allow bootp)#0"}},
 		{"different keys", "allow bootp;\ndeny booting;", nil},
 		{"different scopes", "allow bootp;\nsubnet 10.0.0.0 netmask 255.255.255.0 { deny bootp; }", nil},
 		{"pool permit lists", "subnet 10.0.0.0 netmask 255.255.255.0 { pool { allow unknown-clients; deny unknown-clients; range 10.0.0.10 10.0.0.20; } }", nil},
@@ -169,6 +175,15 @@ group { }`), []string{"S-dup-group-name error S-dup-group-name:Global/Group(x)#1
 // ns10 sets none of these.
 func TestNS10Policy(t *testing.T) {
 	b, err := os.ReadFile("../../../testdata/conf/ns10-anon.conf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, pol(t, string(b)), nil)
+}
+
+// The features fixture raises no policy findings either.
+func TestFeaturesPolicy(t *testing.T) {
+	b, err := os.ReadFile("../../../testdata/conf/features.conf")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"fmt"
 	"strings"
 	"sync"
 
@@ -39,14 +40,14 @@ const (
 const (
 	msgOverload  = "dhcp-option-overload is sent only to clients that send no parameter request list and is not removed when dhcpd adds its own; without real overloading the client decodes the boot filename and server name as options"
 	msgRequested = "is sent in every reply, where it means nothing"
-	msgAgent     = "agent sub-option replaces the relay's own sub-option in the option 82 dhcpd echoes back"
+	msgAgent     = "a configured agent sub-option stops dhcpd echoing the relay's option 82: the reply carries only the configured agent sub-options, none of the relay's own"
 )
 
 // Cites of S-harmful-option.
 const (
 	srcOverload  = "common/options.c:656-790 (priority list: sent only without a request list), :833-840 (dhcpd stores its own overload option first)"
 	srcRequested = "common/options.c:669-670 (always in the priority list)"
-	srcAgent     = "server/dhcp.c:2232, :5635-5664 (maybe_return_agent_options merges the configured agent options into the echoed option 82)"
+	srcAgent     = "server/dhcp.c:2232, :5643-5654 (maybe_return_agent_options copies the relay's agent options only when none is configured; the XXX note says they are not merged)"
 )
 
 // statements maps catalogue statement keywords to their entries.
@@ -153,7 +154,9 @@ func Policy(m *model.Model) []Finding {
 		}
 	}, func(v *visit) {
 		if !isA[*model.Pool](v) {
-			out = append(out, contradictions(kids[v])...)
+			out = append(out, contradictions(kids[v], func(c *visit) bool {
+				return isA[*model.Subnet](c) || isA[*model.SharedNetwork](c) || hasSubnet[c]
+			})...)
 		}
 		for _, i := range byScope[v] {
 			a, group := auths[i], isA[*model.Group](v)
@@ -215,18 +218,26 @@ func harmful(o *model.Option) (msg, src string, ok bool) {
 // a later statement of the same body overrides: for authoritative, the last of
 // authoritative / not authoritative stands; for permits that set a server
 // option, the last verb stands. Earlier statements of the winning kind are
-// redundant, not contradicted, and are not reported.
-func contradictions(body []*visit) []Finding {
+// redundant, not contradicted, and are not reported. The authoritative
+// flag is copied into each subnet and shared network as it is parsed
+// (common/memory.c:144 clone_group), so a body item for which net is true
+// (a subnet, shared network, or group holding one) separates two
+// authoritative statements: both take effect.
+func contradictions(body []*visit, net func(*visit) bool) []Finding {
 	type stmt struct {
 		path, key, kind string
 		auth            bool
 	}
 	var list []stmt
+	cut := 0 // subnets and shared networks seen: each starts a new authoritative run
 	for _, c := range body {
+		if net(c) {
+			cut++
+		}
 		switch it := c.it.(type) {
 		case *model.Param:
 			if it.Name == "authoritative" || it.Name == "not authoritative" {
-				list = append(list, stmt{c.path, "authoritative", it.Name, true})
+				list = append(list, stmt{c.path, fmt.Sprint("authoritative#", cut), it.Name, true})
 			}
 		case *model.Permit:
 			if e, ok := statements()[it.Keyword]; ok && e.ServerOption != "" {
