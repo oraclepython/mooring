@@ -1,6 +1,6 @@
 # Leg 5b: semantic analysis — design notes
 
-Status: **draft for Dan's review**, 2026-11-20. Branch `leg/5b-semantics`.
+Status: **built, awaiting Dan's review**, 2026-11-20. Branch `leg/5b-semantics`.
 Implements §5.3 and the core checks of §5.7 of the architecture
 ([2026-11-19-mooring-design.md](2026-11-19-mooring-design.md)) over the
 leg-5a model. The task plan is
@@ -114,3 +114,55 @@ source text or the secret.
      accepts the updates is checked at run time from dhcpd's log, in leg 8 (Dan).
    - ns10 passes today: reservations exist only in 192.168.30.0/24 and
      192.168.40.0/24, which both have both zones.
+
+## 3. Results (built 2026-11-20)
+
+**Evaluation order** (cited from dhcpd): subnet chain, then pool, then
+classes, then host. Classes are applied first-matched last, so the first
+match wins; a subclass takes its parent class's slot. On commit, only the last
+executed body applies. The pool's chain is the pool itself.
+
+**What import refuses.** Only conditions dhcpd itself refuses at parse or
+start time: S-ref-key, S-ref-peer, S-ref-class, S-ref-group, S-subnet-mask,
+S-range-outside, S-pool-overlap, S-dup-host-name. Everything else is reported
+in `ImportReport.Semantic` for leg 6 (baseline-relative blocking, R24).
+`FromFile` errors with `ErrNoSemantic` if the semantic Analyzer is not linked.
+
+**Silent failures now closed** (Dan's principle):
+- C1; C5; C8.
+- C4: duplicate fixed-address; client ID compared by raw bytes; MAC compared
+  among hosts without a client ID; case-only duplicate host names (same DNS
+  name).
+- C6: either zone missing; no domain.
+- Global-only `lease-id-format` / `db-time-format`.
+- Contradictions (`authoritative` only when no subnet lies between).
+- group-hosts-noeffect.
+- `authoritative` placement: Error when it has no effect, Warning when partial;
+  per-subnet toggles are not flagged.
+- A subnet inside a group inside a shared network.
+- Duplicate group names: the second declaration deletes the first, later
+  references get no group; plus a host-side warning.
+- Harmful-but-sent options (warnings); `agent.*` suppresses the relay's whole
+  option 82.
+
+**dhcpd facts found.** Key names are case-insensitive (ASCII fold only,
+omapip/hash.c casecmp); class, group and peer names are case-sensitive.
+Duplicate-group semantics: server/memory.c:58-61, :74-118.
+
+**Corpus.** `sem:` corpus of 38 fixtures, all agreeing with real dhcpd under
+the rules.
+
+**ns10.** Analyze findings by check ID: anonymised fixture none; the raw live
+file (counts and IDs only, run locally by `TestLiveSemantic`) none.
+
+## 4. Notes for later legs
+
+- Leg 6 imports package `semantic` explicitly in its own packages (the
+  Analyzer registers itself on import).
+- Blocking is baseline-relative, keyed by `Finding.ID`.
+- `Value` holds a single candidate (the fallback is lost); API views should say
+  "conditional".
+- `Effective` keys carry a `dhcp.` prefix while equiv paths do not; one mapping
+  is needed.
+- Range and Pool finding IDs are ordinal-based, so they are unstable under
+  insertion.
