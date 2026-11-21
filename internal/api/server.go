@@ -91,6 +91,7 @@ type Server struct {
 	pipeline *draft.Pipeline
 	log      *slog.Logger
 	mux      *http.ServeMux
+	routes   []string
 
 	// auditFailures counts audit rows that could not be written. Known gap:
 	// it is exposed nowhere yet (no metrics endpoint), only through
@@ -143,6 +144,7 @@ func NewServer(cfg Config, st store.Store, p *draft.Pipeline, log *slog.Logger) 
 		cfg.MaxBody = DefaultMaxBody
 	}
 	s := &Server{cfg: cfg, store: st, pipeline: p, log: log, mux: http.NewServeMux()}
+	s.routes = append(s.routes, "GET "+healthPath)
 	s.mux.HandleFunc("GET "+healthPath, func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
@@ -152,10 +154,20 @@ func NewServer(cfg Config, st store.Store, p *draft.Pipeline, log *slog.Logger) 
 // Handle registers h for a ServeMux pattern such as "GET /v1/global". The
 // handler runs behind authentication, the body limit, audit and logging.
 // It must not be called once the server is serving.
-func (s *Server) Handle(pattern string, h http.Handler) { s.mux.Handle(pattern, h) }
+func (s *Server) Handle(pattern string, h http.Handler) {
+	s.routes = append(s.routes, pattern)
+	s.mux.Handle(pattern, h)
+}
 
 // HandleFunc is Handle for a handler function.
-func (s *Server) HandleFunc(pattern string, h http.HandlerFunc) { s.mux.HandleFunc(pattern, h) }
+func (s *Server) HandleFunc(pattern string, h http.HandlerFunc) {
+	s.routes = append(s.routes, pattern)
+	s.mux.HandleFunc(pattern, h)
+}
+
+// Routes returns the registered ServeMux patterns ("METHOD /path"), health
+// included, in registration order.
+func (s *Server) Routes() []string { return append([]string(nil), s.routes...) }
 
 // statusWriter records the status a handler wrote.
 type statusWriter struct {

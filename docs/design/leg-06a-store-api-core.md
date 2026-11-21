@@ -1,6 +1,6 @@
 # Leg 6a: store and API core — design notes
 
-Status: **planned, awaiting Dan's review**, 2026-11-20. Branch `leg/6-store-api`.
+Status: **built, awaiting Dan's review**, 2026-11-20. Branch `leg/6-store-api`.
 Implements §6, §7 (L1–L3), §8.1 and the core of §8.2–§8.4 of the architecture
 ([2026-11-19-mooring-design.md](2026-11-19-mooring-design.md)) over the leg-5
 model and semantics. The task plan is
@@ -173,3 +173,56 @@ is an undo. At most 1000 operations per batch.
 ## 5. Open for Dan
 
 None blocking. Leg 6b's plan follows 6a's approval.
+
+## 6. Results
+
+**Built:** SQLite store (migrations 0001, 0002) and the draft pipeline (L1-L3
+checks, effects, persisted renames); `cmd/mooring-api` (`serve`, `token
+create`, self-signed TLS, bearer auth, audit, slog); routes for import,
+export, revisions, draft, draft diff, reset and `POST /v1/draft/batch`
+(max 1000 operations), global and reservations (with options and
+statements), health and an embedded OpenAPI 3.1 description at
+`GET /v1/openapi.json`. `TestOpenAPIMatchesRoutes` fails on a route missing
+from the spec or a spec path with no route (routes come from
+`Server.Routes()`).
+
+**Acceptance:**
+- ns10 import then export: empty semantic diff (tests in `internal/api`).
+- Secret sweep: no TSIG secret or token in responses, logs, audit rows,
+  diffs or errors; `[REDACTED]` is refused in write bodies.
+- Postman CLI 1.73 smoke run (`testdata/postman/mooring-6a.json`, local
+  instance, temp data dir, no login needed): 7 requests, 8 assertions, 0
+  failed. Covers health, import of `ns10-anon.conf`, global and reservation
+  reads, a 428 without If-Match, a write with If-Match, and the diff.
+- Gate: gofmt, vet and staticcheck clean; `go test ./...` and the
+  `MOORING_DHCPD=1` run pass; the live conf test: 3 PASS, 0 SKIP.
+
+**Controller rulings:**
+- R1: `Effect` placeholder in T3, filled and moved by T4.
+- R2: write handlers are decode, `editX`, `Pipeline.Apply`; batch reuses the edit funcs.
+- R3: a masked model that Render refuses renders with a placeholder secret (unused so far).
+- R4: Postman runs a local collection against the local instance only.
+- R5: API writes never contain `include` (refused at L2).
+- R6: an audit-write failure is logged and counted, never failing the request (known gap, not silent).
+- R7: a secret-only change is reported as "secret changed", never the value.
+- R8: import takes text/plain, application/octet-stream or no type; form-urlencoded is 415.
+- R9: duplicate param/option in a scope is 409; ambiguous PUT/DELETE is 409; PATCH edits in place.
+- R10: remaining items are listed read-only as `other` (400 `read_only` on write).
+- R11: change renames are persisted (migration 0002) and composed for Effects.
+- R12: POST /v1/reservations answers 201 with Location.
+- R13: batch capped at 1000 operations (400 at `operations`).
+- R14: host identity changes (address, hardware, client ID) are effects.
+
+## 7. Notes for later legs
+
+- **6b:** regions (subnets, pools, groups) go on the same pipeline.
+  Carried to 6b: MAC fields are ethernet-only, `fixed_addresses` is
+  IPv4-only, and "secret changed" covers global keys only (not keys nested
+  in groups).
+- **Leg 8:** adds `deployments` and `backups`, moves the base on deploy,
+  and tests `ddns-txt`.
+- **Conf-layer fix branch (proposed):** the server-parameter `= expression`
+  form (dhcpd accepts it, import refuses it; confirmed with `dhcpd -t`);
+  duplicate Hardware in imported hosts (API refuses a second one, imports
+  do not report it); an S-dup-param check for duplicates already in
+  imported files.
