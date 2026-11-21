@@ -16,6 +16,7 @@ func TestOpenAPIMatchesRoutes(t *testing.T) {
 	s.RegisterGlobal()
 	s.RegisterReservations()
 	s.RegisterSubnets()
+	s.RegisterOptionDefs()
 	s.RegisterBatch()
 	s.RegisterOpenAPI()
 

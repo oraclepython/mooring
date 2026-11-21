@@ -166,6 +166,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.RegisterGlobal()
 	handler.RegisterReservations()
 	handler.RegisterSubnets()
+	handler.RegisterOptionDefs()
 	handler.RegisterBatch()
 	handler.RegisterOpenAPI()
 	srv := &http.Server{

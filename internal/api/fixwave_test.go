@@ -80,6 +80,7 @@ func TestPipelineReset(t *testing.T) {
 func TestWriteRouteParity(t *testing.T) {
 	f, _ := batchFixture(t)
 	f.srv.RegisterSubnets()
+	f.srv.RegisterOptionDefs()
 	table := map[string]bool{}
 	for _, rt := range writeRoutes {
 		table[rt.method+" "+rt.pattern] = true

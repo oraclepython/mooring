@@ -70,6 +70,9 @@ type plannedOp struct {
 	desc   draft.ChangeDesc
 	status int
 	target opTarget
+	// whole: the catalogue checks the whole result (checkWhole), after
+	// this edit alone or after the batch's last such operation.
+	whole bool
 }
 
 func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
@@ -201,6 +204,17 @@ func composeBatch(plan []plannedOp) (func(*model.Model) error, draft.ChangeDesc)
 				return indexedRefusal(i, err)
 			}
 		}
+		if last := slices.IndexFunc(plan, func(p plannedOp) bool { return p.whole }); last >= 0 {
+			for i := len(plan) - 1; i > last; i-- {
+				if plan[i].whole {
+					last = i
+					break
+				}
+			}
+			if err := checkWhole(m); err != nil {
+				return indexedRefusal(last, err)
+			}
+		}
 		return nil
 	}, desc
 }
@@ -278,7 +292,7 @@ func planOp(op batchOp) (plannedOp, error) {
 	seg, ok := opSegments(op.Path)
 	if !ok {
 		return plannedOp{}, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "path", Code: codeBatchPath,
-			Message: "a batch takes /v1/global, /v1/reservations and /v1/subnets paths only"}}}
+			Message: "a batch takes /v1/global, /v1/reservations, /v1/subnets, /v1/option-spaces and /v1/option-definitions paths only"}}}
 	}
 	shape := strings.Join(routeShape(seg), " ")
 	rt, ok := lookupWrite(op.Method, shape)
@@ -288,7 +302,7 @@ func planOp(op batchOp) (plannedOp, error) {
 				Message: "the endpoint does not take this method"}}}
 		}
 		return plannedOp{}, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "path", Code: codeBatchPath,
-			Message: "a batch takes /v1/global, /v1/reservations and /v1/subnets write paths only"}}}
+			Message: "a batch takes /v1/global, /v1/reservations, /v1/subnets, /v1/option-spaces and /v1/option-definitions write paths only"}}}
 	}
 	var pv []string
 	for i, s := range routeShape(seg) {
@@ -331,7 +345,7 @@ func opSegments(p string) ([]string, bool) {
 		return nil, false
 	}
 	parts := strings.Split(raw, "/")
-	if parts[0] != "global" && parts[0] != "reservations" && parts[0] != "subnets" {
+	if parts[0] != "global" && parts[0] != "reservations" && parts[0] != "subnets" && parts[0] != "option-spaces" && parts[0] != "option-definitions" {
 		return nil, false
 	}
 	for i, s := range parts {
@@ -348,7 +362,7 @@ func opSegments(p string) ([]string, bool) {
 func routeShape(seg []string) []string {
 	out := slices.Clone(seg)
 	for i := range out {
-		if i > 0 && (out[i-1] == "reservations" || out[i-1] == "subnets" || out[i-1] == "pools" || out[i-1] == "options") {
+		if i > 0 && (out[i-1] == "reservations" || out[i-1] == "subnets" || out[i-1] == "option-spaces" || out[i-1] == "option-definitions" || out[i-1] == "pools" || out[i-1] == "options") {
 			out[i] = "*"
 		}
 	}
