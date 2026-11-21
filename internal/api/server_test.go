@@ -1,0 +1,354 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/draft"
+	"github.com/oraclepython/mooring/internal/store"
+	"github.com/oraclepython/mooring/internal/validate"
+)
+
+const marker = "BODY-MARKER-7f3a"
+
+// auditRecorder is a store that records audit entries.
+type auditRecorder struct {
+	store.Store
+	mu      sync.Mutex
+	entries []store.AuditEntry
+}
+
+func (a *auditRecorder) Audit(ctx context.Context, e store.AuditEntry) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.entries = append(a.entries, e)
+	return a.Store.Audit(ctx, e)
+}
+
+type fixture struct {
+	srv   *Server
+	audit *auditRecorder
+	logs  *bytes.Buffer
+	token string
+	tokID string
+}
+
+func newFixture(t *testing.T, maxBody int64) *fixture {
+	t.Helper()
+	ctx := context.Background()
+	st, err := store.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	id, tok, err := st.TokenCreate(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := &auditRecorder{Store: st}
+	logs := &bytes.Buffer{}
+	log := slog.New(slog.NewJSONHandler(logs, nil))
+	s := NewServer(Config{MaxBody: maxBody}, rec, &draft.Pipeline{Store: rec}, log)
+	// Test routes: echo reads the body; write checks If-Match against "rev-1".
+	s.HandleFunc("POST /v1/echo", func(w http.ResponseWriter, r *http.Request) {
+		b, err := readBody(r)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]int{"len": len(b)})
+	})
+	s.HandleFunc("PUT /v1/write", func(w http.ResponseWriter, r *http.Request) {
+		tag, err := ifMatch(r)
+		if err == nil && tag != etag("rev-1") {
+			err = draft.ErrPrecondition
+		}
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		w.Header().Set("ETag", etag("rev-2"))
+		writeJSON(w, http.StatusOK, map[string]string{"ok": "yes"})
+	})
+	return &fixture{srv: s, audit: rec, logs: logs, token: tok, tokID: id}
+}
+
+func (f *fixture) do(method, path, auth, body string, hdr ...string) *httptest.ResponseRecorder {
+	var rd io.Reader
+	if body != "" {
+		rd = strings.NewReader(body)
+	}
+	req := httptest.NewRequest(method, path, rd)
+	if auth != "" {
+		req.Header.Set("Authorization", auth)
+	}
+	for i := 0; i+1 < len(hdr); i += 2 {
+		req.Header.Add(hdr[i], hdr[i+1])
+	}
+	w := httptest.NewRecorder()
+	f.srv.ServeHTTP(w, req)
+	return w
+}
+
+func decodeObject(t *testing.T, w *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil {
+		t.Fatalf("body %q: %v", w.Body.String(), err)
+	}
+	return m
+}
+
+func TestAuthRefusesWithoutDetails(t *testing.T) {
+	f := newFixture(t, 0)
+	for name, auth := range map[string]string{
+		"missing":   "",
+		"wrong":     "Bearer not-a-token",
+		"no-scheme": f.token,
+		"basic":     "Basic " + f.token,
+	} {
+		w := f.do("POST", "/v1/echo", auth, `{"a":1}`)
+		if w.Code != http.StatusUnauthorized {
+			t.Errorf("%s: status %d, want 401", name, w.Code)
+			continue
+		}
+		if ct := w.Header().Get("Content-Type"); ct != "application/problem+json" {
+			t.Errorf("%s: content type %q", name, ct)
+		}
+		if w.Header().Get("WWW-Authenticate") != "Bearer" {
+			t.Errorf("%s: WWW-Authenticate %q", name, w.Header().Get("WWW-Authenticate"))
+		}
+		m := decodeObject(t, w)
+		for k := range m {
+			if k != "type" && k != "title" && k != "status" {
+				t.Errorf("%s: 401 body has %q: %s", name, k, w.Body)
+			}
+		}
+	}
+	// Unknown routes are refused too, so they cannot be probed.
+	if w := f.do("GET", "/v1/nope", "", ""); w.Code != http.StatusUnauthorized {
+		t.Errorf("unknown route without auth: %d", w.Code)
+	}
+	if w := f.do("POST", "/v1/echo", "Bearer "+f.token, `{}`); w.Code != http.StatusOK {
+		t.Errorf("valid token: status %d %s", w.Code, w.Body)
+	}
+	if w := f.do("POST", "/v1/echo", "bearer "+f.token, `{}`); w.Code != http.StatusOK {
+		t.Errorf("lower-case scheme: status %d", w.Code)
+	}
+}
+
+func TestHealthWithoutAuth(t *testing.T) {
+	f := newFixture(t, 0)
+	w := f.do("GET", "/v1/health", "", "")
+	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"status":"ok"}` {
+		t.Fatalf("health: %d %q", w.Code, w.Body)
+	}
+	if ct := w.Header().Get("Content-Type"); ct != "application/json" {
+		t.Errorf("content type %q", ct)
+	}
+	if w := f.do("POST", "/v1/health", "", ""); w.Code != http.StatusUnauthorized {
+		t.Errorf("POST health without auth: %d", w.Code)
+	}
+}
+
+func TestBodyLimit(t *testing.T) {
+	f := newFixture(t, 16)
+	big := strings.Repeat("x", 17)
+	if w := f.do("POST", "/v1/echo", "Bearer "+f.token, big); w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("declared length: %d %s", w.Code, w.Body)
+	}
+	// Without a declared length the limit applies while reading.
+	req := httptest.NewRequest("POST", "/v1/echo", strings.NewReader(big))
+	req.ContentLength = -1
+	req.Header.Set("Authorization", "Bearer "+f.token)
+	w := httptest.NewRecorder()
+	f.srv.ServeHTTP(w, req)
+	if w.Code != http.StatusRequestEntityTooLarge || w.Header().Get("Content-Type") != "application/problem+json" {
+		t.Errorf("streamed: %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
+	if w := f.do("POST", "/v1/echo", "Bearer "+f.token, strings.Repeat("x", 16)); w.Code != http.StatusOK {
+		t.Errorf("at limit: %d", w.Code)
+	}
+}
+
+func TestDefaultMaxBody(t *testing.T) {
+	s := NewServer(Config{}, nil, nil, slog.New(slog.DiscardHandler))
+	if s.cfg.MaxBody != 4<<20 {
+		t.Fatalf("MaxBody %d", s.cfg.MaxBody)
+	}
+}
+
+func TestAuditRowHasNoBody(t *testing.T) {
+	f := newFixture(t, 0)
+	f.do("POST", "/v1/echo?q="+marker, "Bearer "+f.token, `{"m":"`+marker+`"}`)
+	f.do("POST", "/v1/echo", "Bearer wrong", `{"m":"`+marker+`"}`)
+	f.do("GET", "/v1/health", "", "")
+	if len(f.audit.entries) != 2 {
+		t.Fatalf("audit entries: %d, want 2 (health is not audited)", len(f.audit.entries))
+	}
+	ok, refused := f.audit.entries[0], f.audit.entries[1]
+	if ok.TokenID != f.tokID || ok.Method != "POST" || ok.Path != "/v1/echo" || ok.Status != 200 || ok.Time.IsZero() {
+		t.Errorf("audit row %+v", ok)
+	}
+	if refused.TokenID != "" || refused.Status != 401 {
+		t.Errorf("refused audit row %+v", refused)
+	}
+	for _, e := range f.audit.entries {
+		if s := fmt.Sprintf("%+v", e); strings.Contains(s, marker) {
+			t.Errorf("audit row carries the body or query: %s", s)
+		}
+	}
+}
+
+func TestLogLinesAreJSONWithoutBodies(t *testing.T) {
+	f := newFixture(t, 0)
+	f.do("POST", "/v1/echo", "Bearer "+f.token, `{"m":"`+marker+`"}`)
+	f.do("PUT", "/v1/write", "Bearer "+f.token, `{"m":"`+marker+`"}`)
+	f.do("POST", "/v1/echo", "", `{"m":"`+marker+`"}`)
+	out := f.logs.String()
+	if strings.Contains(out, marker) {
+		t.Fatalf("logs carry a body: %s", out)
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("want one line per request, got %d: %s", len(lines), out)
+	}
+	for _, l := range lines {
+		var m map[string]any
+		if err := json.Unmarshal([]byte(l), &m); err != nil {
+			t.Fatalf("not JSON: %q", l)
+		}
+		for _, k := range []string{"method", "path", "status"} {
+			if _, ok := m[k]; !ok {
+				t.Errorf("log line lacks %q: %s", k, l)
+			}
+		}
+	}
+}
+
+func TestIfMatch(t *testing.T) {
+	f := newFixture(t, 0)
+	auth := "Bearer " + f.token
+	cases := []struct {
+		name   string
+		hdr    []string
+		status int
+	}{
+		{"missing", nil, http.StatusPreconditionRequired},
+		{"empty", []string{"If-Match", ""}, http.StatusPreconditionRequired},
+		{"stale", []string{"If-Match", `"rev-0"`}, http.StatusPreconditionFailed},
+		{"star", []string{"If-Match", "*"}, http.StatusPreconditionFailed},
+		{"weak", []string{"If-Match", `W/"rev-1"`}, http.StatusPreconditionFailed},
+		{"list", []string{"If-Match", `"rev-1", "rev-0"`}, http.StatusPreconditionFailed},
+		{"two headers", []string{"If-Match", `"rev-1"`, "If-Match", `"rev-1"`}, http.StatusPreconditionFailed},
+		{"unquoted", []string{"If-Match", "rev-1"}, http.StatusPreconditionFailed},
+		{"current", []string{"If-Match", `"rev-1"`}, http.StatusOK},
+	}
+	for _, c := range cases {
+		w := f.do("PUT", "/v1/write", auth, `{}`, c.hdr...)
+		if w.Code != c.status {
+			t.Errorf("%s: status %d, want %d", c.name, w.Code, c.status)
+			continue
+		}
+		if c.status != http.StatusOK {
+			if w.Header().Get("Content-Type") != "application/problem+json" {
+				t.Errorf("%s: content type %q", c.name, w.Header().Get("Content-Type"))
+			}
+			if m := decodeObject(t, w); m["status"] != float64(c.status) {
+				t.Errorf("%s: problem %v", c.name, m)
+			}
+		}
+	}
+	if etag("abc") != `"abc"` {
+		t.Errorf("etag %q", etag("abc"))
+	}
+}
+
+func TestWriteProblem(t *testing.T) {
+	w := httptest.NewRecorder()
+	errs := validate.Errors{{Path: "body.mac", Code: "invalid_mac", Message: "not a MAC"}}
+	findings := []model.SemanticFinding{{
+		ID: "x", Check: "S-ref-key", Severity: model.SeverityError,
+		Path: "zone[example.]", Msg: "key undefined", Source: "secret " + marker,
+	}}
+	writeProblem(w, http.StatusUnprocessableEntity, "", errs, findings)
+	if w.Code != 422 || w.Header().Get("Content-Type") != "application/problem+json" {
+		t.Fatalf("%d %q", w.Code, w.Header().Get("Content-Type"))
+	}
+	if strings.Contains(w.Body.String(), marker) {
+		t.Fatalf("problem carries Source: %s", w.Body)
+	}
+	var p struct {
+		Type, Title string
+		Status      int
+		Errors      []validate.FieldError
+		Findings    []map[string]string
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil {
+		t.Fatal(err)
+	}
+	if p.Type != "about:blank" || p.Title != "Unprocessable Entity" || p.Status != 422 {
+		t.Errorf("header fields %+v", p)
+	}
+	if len(p.Errors) != 1 || p.Errors[0] != errs[0] {
+		t.Errorf("errors %+v", p.Errors)
+	}
+	want := map[string]string{"check": "S-ref-key", "subject": "zone[example.]", "severity": "error", "message": "key undefined"}
+	if len(p.Findings) != 1 || fmt.Sprint(p.Findings[0]) != fmt.Sprint(want) {
+		t.Errorf("findings %+v", p.Findings)
+	}
+}
+
+func TestFailMapsRefusal(t *testing.T) {
+	s := NewServer(Config{}, nil, nil, slog.New(slog.DiscardHandler))
+	w := httptest.NewRecorder()
+	ref := &draft.Refusal{Status: 400, Errors: validate.Errors{{Path: "p", Code: "c", Message: "m"}}}
+	s.fail(w, httptest.NewRequest("GET", "/", nil), fmt.Errorf("wrapped: %w", ref))
+	if w.Code != 400 || !strings.Contains(w.Body.String(), `"code":"c"`) {
+		t.Errorf("refusal: %d %s", w.Code, w.Body)
+	}
+	w = httptest.NewRecorder()
+	s.fail(w, httptest.NewRequest("GET", "/", nil), fmt.Errorf("db broke: %s", marker))
+	if w.Code != 500 || strings.Contains(w.Body.String(), marker) {
+		t.Errorf("internal: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestLoadConfig(t *testing.T) {
+	env := map[string]string{}
+	getenv := func(k string) string { return env[k] }
+	c, err := LoadConfig(nil, getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Listen != ":8443" || c.DataDir != "/data" || c.MaxBody != 4<<20 || len(c.TLSHosts) != 0 {
+		t.Errorf("defaults %+v", c)
+	}
+	env["MOORING_LISTEN"] = "127.0.0.1:9443"
+	env["MOORING_DATA"] = "/srv/m"
+	env["MOORING_TLS_HOSTS"] = "a.example, 10.0.0.1"
+	c, err = LoadConfig([]string{"-listen", ":7443"}, getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Listen != ":7443" || c.DataDir != "/srv/m" || fmt.Sprint(c.TLSHosts) != "[a.example 10.0.0.1]" {
+		t.Errorf("env and flags %+v", c)
+	}
+	c, err = LoadConfig([]string{"-tls-hosts", "b.example"}, getenv)
+	if err != nil || fmt.Sprint(c.TLSHosts) != "[b.example]" {
+		t.Errorf("tls-hosts flag %+v %v", c, err)
+	}
+	if _, err := LoadConfig([]string{"-bogus"}, getenv); err == nil {
+		t.Error("unknown flag accepted")
+	}
+}

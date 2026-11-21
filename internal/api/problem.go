@@ -1,0 +1,73 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/draft"
+	"github.com/oraclepython/mooring/internal/validate"
+)
+
+// problem is an RFC 9457 problem details body.
+type problem struct {
+	Type     string           `json:"type"`
+	Title    string           `json:"title"`
+	Status   int              `json:"status"`
+	Detail   string           `json:"detail,omitempty"`
+	Errors   validate.Errors  `json:"errors,omitempty"`
+	Findings []problemFinding `json:"findings,omitempty"`
+}
+
+// problemFinding is a semantic finding as the API shows it: the finding's
+// key path is its subject. The finding's source text is never shown, as it
+// may hold a secret.
+type problemFinding struct {
+	Check    string `json:"check"`
+	Subject  string `json:"subject"`
+	Severity string `json:"severity"`
+	Message  string `json:"message"`
+}
+
+// writeProblem writes an application/problem+json response. An empty title
+// is the status text. errs and findings may be nil.
+func writeProblem(w http.ResponseWriter, status int, title string, errs validate.Errors, findings []model.SemanticFinding) {
+	if title == "" {
+		title = http.StatusText(status)
+	}
+	p := problem{Type: "about:blank", Title: title, Status: status, Errors: errs}
+	for _, f := range findings {
+		p.Findings = append(p.Findings, problemFinding{
+			Check: string(f.Check), Subject: f.Path, Severity: f.Severity.String(), Message: f.Msg,
+		})
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(p)
+}
+
+// fail writes the problem response for err: 413 for a body over the limit,
+// 428 and 412 for If-Match failures, the refusal's status for a
+// *draft.Refusal, 400 for validate.Errors and 500 otherwise. A 500 is
+// logged at error level and its response carries no detail.
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	var tooLarge *http.MaxBytesError
+	var refusal *draft.Refusal
+	var errs validate.Errors
+	switch {
+	case errors.As(err, &tooLarge):
+		writeProblem(w, http.StatusRequestEntityTooLarge, "", nil, nil)
+	case errors.Is(err, draft.ErrNoPrecondition):
+		writeProblem(w, http.StatusPreconditionRequired, "", nil, nil)
+	case errors.Is(err, draft.ErrPrecondition):
+		writeProblem(w, http.StatusPreconditionFailed, "", nil, nil)
+	case errors.As(err, &refusal):
+		writeProblem(w, refusal.Status, "", refusal.Errors, refusal.Findings)
+	case errors.As(err, &errs):
+		writeProblem(w, http.StatusBadRequest, "", errs, nil)
+	default:
+		s.log.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+		writeProblem(w, http.StatusInternalServerError, "", nil, nil)
+	}
+}
