@@ -51,3 +51,17 @@ func TestRefuseMaskedSliceAndMany(t *testing.T) {
 		t.Fatalf("errs = %+v", errs)
 	}
 }
+
+func TestRefuseMaskedAnyString(t *testing.T) {
+	p := &model.Param{Name: "x", Args: []model.Value{model.Text(model.Redacted)}}
+	if errs := RefuseMasked("b", p); len(errs) != 1 || errs[0].Path != "b.x" {
+		t.Errorf("Text: %+v", errs)
+	}
+	vs := []model.Value{model.Text("a"), model.Secret(model.Redacted)}
+	if errs := RefuseMasked("v", vs); len(errs) != 1 || errs[0].Path != "v[1]" {
+		t.Errorf("bare Secret: %+v", errs)
+	}
+	if errs := RefuseMasked("h", &model.Host{Name: model.Redacted}); len(errs) != 1 || errs[0].Path != "h.name" {
+		t.Errorf("plain string: %+v", errs)
+	}
+}

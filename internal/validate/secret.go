@@ -10,10 +10,9 @@ import (
 // CodeMaskedSecret is the code for a secret that still holds model.Redacted.
 const CodeMaskedSecret = "masked_secret"
 
-var secretType = reflect.TypeFor[model.Secret]()
-
 // RefuseMasked walks v (a model item, tree or slice of either) and reports
-// every model.Secret equal to model.Redacted: a client echoing a read-back
+// every string-kinded value (model.Secret, Text, enums, plain strings) equal
+// to model.Redacted: a client echoing a read-back
 // body must not overwrite the stored secret with its mask. Paths start at
 // path and use lower-case field names and [i] indexes; the argument list of
 // a named parameter is shown under the parameter's name (for example
@@ -31,7 +30,7 @@ func walkMasked(v reflect.Value, path string, errs *Errors) {
 			walkMasked(v.Elem(), path, errs)
 		}
 	case reflect.String:
-		if v.Type() == secretType && v.String() == model.Redacted {
+		if v.String() == model.Redacted {
 			*errs = append(*errs, FieldError{Path: path, Code: CodeMaskedSecret,
 				Message: "the masked placeholder is not a secret; send the real value or omit the field"})
 		}

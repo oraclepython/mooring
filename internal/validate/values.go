@@ -98,6 +98,13 @@ func ParseHostName(path, s string) (model.HostName, Errors) {
 			}
 		}
 	}
+	if ok {
+		labels := strings.Split(s, ".")
+		if last := labels[len(labels)-1]; strings.Trim(last, "0123456789") == "" {
+			return "", fieldErr(path, CodeInvalidHostName,
+				"a name whose last label is all digits is not a host name; use the address field for an IP address")
+		}
+	}
 	if !ok {
 		return "", fieldErr(path, CodeInvalidHostName,
 			"must be an RFC 1123 host name: dot-separated labels of letters, digits and hyphens")
@@ -130,7 +137,7 @@ func ParseClientID(path, s string) (model.Value, Errors) {
 	}
 	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
 		inner := s[1 : len(s)-1]
-		if inner == "" || strings.ContainsAny(inner, `"\`) {
+		if inner == "" || strings.ContainsAny(inner, `"\`) || strings.ContainsFunc(inner, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
 			return bad()
 		}
 		return model.Text(inner), nil
@@ -145,6 +152,9 @@ func ParseClientID(path, s string) (model.Value, Errors) {
 // ParseUint parses a plain decimal number (digits only) and checks
 // min <= n <= max.
 func ParseUint(path, s string, minV, maxV uint64) (uint64, Errors) {
+	if minV > maxV {
+		return 0, fieldErr(path, CodeOutOfRange, "invalid range: minimum exceeds maximum")
+	}
 	for i := range len(s) {
 		if s[i] < '0' || s[i] > '9' {
 			return 0, fieldErr(path, CodeInvalidUint, "must be a non-negative decimal number")
