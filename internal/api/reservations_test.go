@@ -66,7 +66,7 @@ func problemOf(t *testing.T, body []byte) (paths, checks []string) {
 func TestReservationPostPlacement(t *testing.T) {
 	f, tag := hostFixture(t, "")
 	code, m := f.write(t, "POST", "/v1/reservations", tag, `{"name":"new032","mac":"02:00:00:00:00:aa","fixed_addresses":["192.168.30.32"]}`)
-	if code != 200 {
+	if code != 201 {
 		t.Fatal(code, m)
 	}
 	if m["name"] != "new032" || m["mac"] != "02:00:00:00:00:aa" || m["parent"] != "Global" {
@@ -83,7 +83,7 @@ func TestReservationPostPlacement(t *testing.T) {
 	}
 	// Without a fixed address: after the last host.
 	code, _ = f.write(t, "POST", "/v1/reservations", f.etagNow(t), `{"name":"nofa","mac":"02:00:00:00:00:ab"}`)
-	if code != 200 {
+	if code != 201 {
 		t.Fatal(code)
 	}
 	var last string
@@ -99,7 +99,7 @@ func TestReservationPostPlacement(t *testing.T) {
 
 func TestReservationPostEmptyGlobal(t *testing.T) {
 	f, tag := hostFixture(t, "subnet 10.0.0.0 netmask 255.0.0.0 { }\n")
-	if code, m := f.write(t, "POST", "/v1/reservations", tag, `{"name":"a","mac":"02:00:00:00:00:01","fixed_addresses":["10.0.0.5"],"comments":["# first"]}`); code != 200 {
+	if code, m := f.write(t, "POST", "/v1/reservations", tag, `{"name":"a","mac":"02:00:00:00:00:01","fixed_addresses":["10.0.0.5"],"comments":["# first"]}`); code != 201 {
 		t.Fatal(code, m)
 	}
 	body := headModel(t, f).Global.Body
@@ -134,7 +134,7 @@ func TestReservationRefusals(t *testing.T) {
 		f.unchanged(t, tag)
 	}
 	// The same MAC on another shared network is accepted (leg 5b R10).
-	if code, m := f.write(t, "POST", "/v1/reservations", tag, `{"name":"x2","mac":"02:00:00:00:00:01","fixed_addresses":["192.168.40.141"]}`); code != 200 {
+	if code, m := f.write(t, "POST", "/v1/reservations", tag, `{"name":"x2","mac":"02:00:00:00:00:01","fixed_addresses":["192.168.40.141"]}`); code != 201 {
 		t.Error(code, m)
 	}
 }
@@ -323,5 +323,84 @@ func TestReservationOptionAmbiguous(t *testing.T) {
 		if err := edit(mk()); !errors.As(err, &r) || r.Status != 409 {
 			t.Errorf("ambiguous: %v", err)
 		}
+	}
+}
+
+func TestReservationOtherItems(t *testing.T) {
+	src := readFixture(t) + "host hid {\n\thost-identifier option agent.circuit-id \"c1\";\n\tfixed-address 192.168.40.141;\n}\n"
+	f, tag := hostFixture(t, src)
+	m := decodeObject(t, f.do("GET", "/v1/reservations/host001", f.authHdr(), ""))
+	if b, _ := json.Marshal(m["other"]); !strings.Contains(string(b), `"kind":"Verbatim"`) || !strings.Contains(string(b), "txt-001") {
+		t.Errorf("host001 other: %s", b)
+	}
+	m = decodeObject(t, f.do("GET", "/v1/reservations/hid", f.authHdr(), ""))
+	if b, _ := json.Marshal(m["other"]); !strings.Contains(string(b), `"kind":"HostIdentifier"`) || !strings.Contains(string(b), "circuit-id") {
+		t.Errorf("hid other: %s", b)
+	}
+	g := f.do("GET", "/v1/global", f.authHdr(), "")
+	if !strings.Contains(g.Body.String(), `"other"`) {
+		t.Errorf("global has no other: %s", g.Body.String())
+	}
+	for _, p := range []string{"/v1/global", "/v1/reservations"} {
+		if w := f.do("GET", p, f.authHdr(), ""); strings.Contains(w.Body.String(), fixtureSecret) {
+			t.Errorf("%s leaks the secret", p)
+		}
+	}
+	for _, req := range [][2]string{{"PATCH /v1/reservations/host001", `{"other":[]}`}, {"PATCH /v1/global", `{"other":[]}`}} {
+		mp := strings.SplitN(req[0], " ", 2)
+		w := f.do(mp[0], mp[1], f.authHdr(), req[1], "If-Match", tag)
+		if paths, _ := problemOf(t, w.Body.Bytes()); w.Code != 400 || strings.Join(paths, " ") != "other" {
+			t.Errorf("%s other: %d %s", req[0], w.Code, w.Body.String())
+		}
+	}
+}
+
+func TestReservationPostCreated(t *testing.T) {
+	f, tag := hostFixture(t, "")
+	w := f.do("POST", "/v1/reservations", f.authHdr(), `{"name":"new-1","mac":"02:00:00:00:00:aa"}`, "If-Match", tag)
+	if w.Code != 201 || w.Header().Get("Location") != "/v1/reservations/new-1" || !strings.Contains(w.Body.String(), `"effects"`) {
+		t.Errorf("post: %d %q %s", w.Code, w.Header().Get("Location"), w.Body.String())
+	}
+}
+
+func TestReservationRenameEffectsPersist(t *testing.T) {
+	f, tag := hostFixture(t, "")
+	if code, m := f.write(t, "PATCH", "/v1/reservations/host006", tag, `{"name":"host006b"}`); code != 200 {
+		t.Fatal(code, m)
+	}
+	if code, m := f.write(t, "PUT", "/v1/reservations/host001/options/routers", f.etagNow(t), `{"value":"192.168.30.1"}`); code != 200 {
+		t.Fatal(code, m)
+	} else if b, _ := json.Marshal(m["effects"]); strings.Contains(string(b), "host006") && strings.Contains(string(b), "removed") {
+		t.Errorf("write effects: %s", b)
+	}
+	check := func() {
+		t.Helper()
+		w := f.do("GET", "/v1/draft", f.authHdr(), "")
+		var d struct{ Effects []effectView }
+		_ = json.Unmarshal(w.Body.Bytes(), &d)
+		for _, e := range d.Effects {
+			if strings.Contains(e.Subject, "host006") && (e.Kind == "removed" || e.Kind == "added") {
+				t.Errorf("rename shown as %s of %s", e.Kind, e.Subject)
+			}
+		}
+	}
+	check()
+	f.srv.pipeline = &draft.Pipeline{Store: f.srv.pipeline.Store}
+	check()
+}
+
+func TestReservationSecondHardwareRefused(t *testing.T) {
+	hw := func(b byte) *model.Hardware {
+		return &model.Hardware{MAC: model.MAC{Type: "ethernet", Addr: model.HexData{2, 0, 0, 0, 0, b}}}
+	}
+	h := &model.Host{Name: "a", Body: []model.HostItem{hw(1), hw(2)}}
+	m := &model.Model{Version: model.ModelVersion, Global: &model.Global{Body: []model.GlobalItem{h}}}
+	edit, _, err := editHostPatch("a", []byte(`{"fixed_addresses":["10.0.0.5"]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r *draft.Refusal
+	if err := edit(m); !errors.As(err, &r) || r.Status != 409 {
+		t.Errorf("second hardware: %v", err)
 	}
 }

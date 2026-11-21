@@ -38,7 +38,7 @@ func (f *fixture) write(t *testing.T, method, path, tag, body string) (int, map[
 	w := f.do(method, path, f.authHdr(), body, "If-Match", tag)
 	var m map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &m)
-	if w.Code == 200 {
+	if w.Code == 200 || w.Code == 201 {
 		if w.Header().Get("ETag") == "" || w.Header().Get("ETag") == tag {
 			t.Errorf("%s %s: ETag %q", method, path, w.Header().Get("ETag"))
 		}

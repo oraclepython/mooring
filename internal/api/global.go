@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -99,11 +100,72 @@ func globalView(m *model.Model) (map[string]any, error) {
 			stmts = append(stmts, globalStatement{Keyword: n.Keyword, Text: line})
 		}
 	}
+	other, err := globalOther(mm)
+	if err != nil {
+		return nil, err
+	}
 	comments := []string{}
 	for _, c := range mm.Global.Comments {
 		comments = append(comments, c.Text)
 	}
-	return map[string]any{"options": opts, "statements": stmts, "comments": comments}, nil
+	return map[string]any{"options": opts, "statements": stmts, "comments": comments, "other": other}, nil
+}
+
+// otherItem is a read-only item no endpoint manages, rendered in full.
+type otherItem struct {
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+}
+
+// kindName is the model type name of the item it points to.
+func kindName(it any) string { return reflect.TypeOf(it).Elem().Name() }
+
+// bareItem is a shallow copy of the model struct it points to, without its
+// comments.
+func bareItem(it any) any {
+	v := reflect.ValueOf(it).Elem()
+	c := reflect.New(v.Type())
+	c.Elem().Set(v)
+	if f := c.Elem().FieldByName("Comments"); f.IsValid() {
+		f.SetZero()
+	}
+	return c.Interface()
+}
+
+// globalOther lists the top-level items of the masked model mm that neither
+// the global endpoints nor another resource manage (verbatim statements,
+// conditionals, option definitions and spaces, ...), each rendered in full
+// after the option definitions declared before it, without comments.
+func globalOther(mm *model.Model) ([]otherItem, error) {
+	out := []otherItem{}
+	var defs []model.GlobalItem
+	for _, it := range mm.Global.Body {
+		switch it.(type) {
+		case *model.Option, *model.Param, *model.Permit, *model.FreeComment,
+			*model.Subnet, *model.SharedNetwork, *model.Host, *model.Group, *model.Class,
+			*model.Subclass, *model.Key, *model.Zone, *model.FailoverPeer:
+			continue
+		}
+		prefix, err := render.Render(&model.Model{Version: mm.Version, Global: &model.Global{Body: defs}})
+		if err != nil {
+			return nil, err
+		}
+		full, err := render.Render(&model.Model{Version: mm.Version, Global: &model.Global{Body: append(slices.Clone(defs), bareItem(it).(model.GlobalItem))}})
+		if err != nil {
+			return nil, err
+		}
+		text := strings.TrimSpace(strings.TrimPrefix(string(full), string(prefix)))
+		out = append(out, otherItem{Kind: kindName(it), Text: strings.TrimSuffix(text, ";")})
+		if isDefinition(it) {
+			defs = append(defs, it)
+		}
+	}
+	return out, nil
+}
+
+// readOnly is the 400 for a read-only field sent on a write.
+func readOnly(path string) validate.FieldError {
+	return validate.FieldError{Path: path, Code: "read_only", Message: path + " is read-only"}
 }
 
 // optionName is space.name, or name alone in the default (dhcp) space.
@@ -134,10 +196,10 @@ func (s *Server) handleGlobalGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, v)
 }
 
-// writeResult answers an accepted write: 200 with the new ETag, the
-// resource built by view from the new head, and the write's effects,
-// warnings and pre-existing findings.
-func (s *Server) writeResult(w http.ResponseWriter, r *http.Request, res draft.Result, view func(*model.Model) (map[string]any, error)) {
+// writeResult answers an accepted write: status with the new ETag (and
+// location, when set, as Location), the resource built by view from the new
+// head, and the write's effects, warnings and pre-existing findings.
+func (s *Server) writeResult(w http.ResponseWriter, r *http.Request, res draft.Result, view func(*model.Model) (map[string]any, error), status int, location string) {
 	m, _, err := s.pipeline.Revision(r.Context(), res.Draft.HeadID)
 	if err != nil {
 		s.failStore(w, r, err)
@@ -158,7 +220,10 @@ func (s *Server) writeResult(w http.ResponseWriter, r *http.Request, res draft.R
 	body["warnings"] = findingViews(res.Warnings)
 	body["pre_existing"] = findingViews(res.PreExisting)
 	w.Header().Set("ETag", res.ETag)
-	writeJSON(w, http.StatusOK, body)
+	if location != "" {
+		w.Header().Set("Location", location)
+	}
+	writeJSON(w, status, body)
 }
 
 // apply runs one global write: it reads If-Match, builds the edit from the
@@ -169,6 +234,12 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, mk func([]byte) (
 
 // applyView is apply answering with the resource view builds.
 func (s *Server) applyView(w http.ResponseWriter, r *http.Request, mk func([]byte) (func(*model.Model) error, draft.ChangeDesc, error), view func(*model.Model) (map[string]any, error)) {
+	s.applyAs(w, r, mk, view, http.StatusOK, nil)
+}
+
+// applyAs is applyView answering with status and, when location is set,
+// the Location header it returns.
+func (s *Server) applyAs(w http.ResponseWriter, r *http.Request, mk func([]byte) (func(*model.Model) error, draft.ChangeDesc, error), view func(*model.Model) (map[string]any, error), status int, location func() string) {
 	tag, err := ifMatch(r)
 	if err != nil {
 		s.fail(w, r, err)
@@ -190,7 +261,11 @@ func (s *Server) applyView(w http.ResponseWriter, r *http.Request, mk func([]byt
 		s.failStore(w, r, err)
 		return
 	}
-	s.writeResult(w, r, res, view)
+	loc := ""
+	if location != nil {
+		loc = location()
+	}
+	s.writeResult(w, r, res, view, status, loc)
 }
 
 // badBody is the 400 for a request body that is not the expected JSON.
@@ -470,9 +545,13 @@ func editGlobalPatch(body []byte) (func(*model.Model) error, draft.ChangeDesc, e
 	var req struct {
 		Options    *[]globalOption    `json:"options"`
 		Statements *[]globalStatement `json:"statements"`
+		Other      json.RawMessage    `json:"other"`
 	}
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, err
+	}
+	if req.Other != nil {
+		return nil, draft.ChangeDesc{}, validate.Errors{readOnly("other")}
 	}
 	var opts, stmts []model.GlobalItem
 	var errs validate.Errors

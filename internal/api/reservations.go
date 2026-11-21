@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"reflect"
 	"slices"
 	"strconv"
@@ -104,43 +105,37 @@ func isHostOption(x model.HostItem) bool { return isOption(x) && !isClientID(x) 
 func isHardware(x model.HostItem) bool { _, ok := x.(*model.Hardware); return ok }
 func isFixed(x model.HostItem) bool    { _, ok := x.(*model.FixedAddress); return ok }
 
-// bare is a copy of an option, parameter or permit without its comments.
-func bare(it model.HostItem) model.HostItem {
-	switch n := it.(type) {
-	case *model.Option:
-		c := *n
-		c.Comments = nil
-		return &c
-	case *model.Param:
-		c := *n
-		c.Comments = nil
-		return &c
-	case *model.Permit:
-		c := *n
-		c.Comments = nil
-		return &c
-	}
-	return it
-}
+// bare is a copy of a host item without its comments.
+func bare(it model.HostItem) model.HostItem { return bareItem(it).(model.HostItem) }
 
 // hostView is the reservation resource of h, read from the masked model mm
 // whose option definitions are defs.
 func hostView(mm *model.Model, defs []model.GlobalItem, h hostAt) (map[string]any, error) {
-	// text renders it in a host after the option definitions and returns
-	// its line without ";".
+	// text renders it, without comments, alone in a host after the option
+	// definitions and returns its lines, unindented, without the final ";".
 	text := func(it model.HostItem) (string, error) {
 		body := append(slices.Clone(defs), &model.Host{Name: "x", Body: []model.HostItem{bare(it)}})
 		out, err := render.Render(&model.Model{Version: mm.Version, Global: &model.Global{Body: body}})
 		if err != nil {
 			return "", err
 		}
+		// The host renders as "host x", "{", the item's lines, "}".
 		lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-		return strings.TrimSuffix(strings.TrimSpace(lines[len(lines)-2]), ";"), nil
+		hdr := len(lines) - 1
+		for hdr > 0 && lines[hdr] != "host x" {
+			hdr--
+		}
+		item := lines[min(hdr+2, len(lines)-1) : len(lines)-1]
+		for i, l := range item {
+			item[i] = strings.TrimPrefix(l, "\t")
+		}
+		return strings.TrimSuffix(strings.TrimSpace(strings.Join(item, "\n")), ";"), nil
 	}
 	v := map[string]any{"name": h.host.Name, "mac": "", "client_id": "", "parent": h.parent}
 	fixed := []string{}
 	opts := []globalOption{}
 	stmts := []globalStatement{}
+	other := []otherItem{}
 	for _, it := range h.host.Body {
 		switch n := it.(type) {
 		case *model.Hardware:
@@ -176,13 +171,19 @@ func hostView(mm *model.Model, defs []model.GlobalItem, h hostAt) (map[string]an
 				kw = n.(*model.Permit).Keyword
 			}
 			stmts = append(stmts, globalStatement{Keyword: kw, Text: line})
+		default:
+			line, err := text(n)
+			if err != nil {
+				return nil, err
+			}
+			other = append(other, otherItem{Kind: kindName(n), Text: line})
 		}
 	}
 	comments := []string{}
 	for _, c := range h.host.Comments {
 		comments = append(comments, c.Text)
 	}
-	v["fixed_addresses"], v["options"], v["statements"], v["comments"] = fixed, opts, stmts, comments
+	v["fixed_addresses"], v["options"], v["statements"], v["comments"], v["other"] = fixed, opts, stmts, comments, other
 	return v, nil
 }
 
@@ -235,14 +236,16 @@ func (o *optString) UnmarshalJSON(b []byte) error {
 
 // hostRequest is the body of POST and PATCH /v1/reservations.
 type hostRequest struct {
-	Name           *string            `json:"name"`
-	MAC            optString          `json:"mac"`
-	ClientID       optString          `json:"client_id"`
+	Name     *string   `json:"name"`
+	MAC      optString `json:"mac"`
+	ClientID optString `json:"client_id"`
+	// FixedAddresses takes IPv4 addresses only, not host names.
 	FixedAddresses *[]string          `json:"fixed_addresses"`
 	Options        *[]globalOption    `json:"options"`
 	Statements     *[]globalStatement `json:"statements"`
 	Comments       *[]string          `json:"comments"`
 	Parent         json.RawMessage    `json:"parent"`
+	Other          json.RawMessage    `json:"other"`
 }
 
 // hostFields is a parsed hostRequest. A nil item with its set flag clears
@@ -277,7 +280,10 @@ func parseHost(body []byte) (hostFields, error) {
 		}
 	}
 	if req.Parent != nil {
-		errs = append(errs, validate.FieldError{Path: "parent", Code: "read_only", Message: "parent is read-only"})
+		errs = append(errs, readOnly("parent"))
+	}
+	if req.Other != nil {
+		errs = append(errs, readOnly("other"))
 	}
 	if req.Name != nil {
 		n, e := validate.ParseHostName("name", *req.Name)
@@ -503,7 +509,9 @@ func (p hostFields) apply(h *model.Host) error {
 }
 
 // placeHost inserts h at the top level after the host with the nearest
-// lower fixed address, else after the last host, else at the end.
+// lower fixed address, else after the last host, else at the end. The new
+// host is placed by its first IPv4 fixed address; every address of a
+// neighbour counts.
 func placeHost(g *model.Global, h *model.Host) {
 	var addr netip.Addr
 	for _, it := range h.Body {
@@ -555,15 +563,15 @@ func hostExists() error {
 
 func hostPath(name string) string { return "/v1/reservations/" + name }
 
-// editHostPost is the edit of POST /v1/reservations: a new host placed by
-// placeHost; a duplicate exact name is a 409.
-func editHostPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
+// hostPost is the edit of POST /v1/reservations, with the new host's name:
+// a new host placed by placeHost; a duplicate exact name is a 409.
+func hostPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, error) {
 	p, err := parseHost(body)
 	if err != nil {
-		return nil, draft.ChangeDesc{}, err
+		return nil, draft.ChangeDesc{}, "", err
 	}
 	if !p.hasName {
-		return nil, draft.ChangeDesc{}, validate.Errors{{Path: "name", Code: "required", Message: "name is required"}}
+		return nil, draft.ChangeDesc{}, "", validate.Errors{{Path: "name", Code: "required", Message: "name is required"}}
 	}
 	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/reservations", Summary: "add reservation " + p.name}
 	return func(m *model.Model) error {
@@ -574,9 +582,26 @@ func editHostPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, erro
 		if err := p.apply(h); err != nil {
 			return err
 		}
+		if err := oneHardware(h); err != nil {
+			return err
+		}
 		placeHost(m.Global, h)
 		return nil
-	}, desc, nil
+	}, desc, p.name, nil
+}
+
+// oneHardware refuses a host with more than one hardware statement.
+func oneHardware(h *model.Host) error {
+	n := 0
+	for _, it := range h.Body {
+		if isHardware(it) {
+			n++
+		}
+	}
+	if n > 1 {
+		return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "mac", Code: "several_hardware", Message: "the host has more than one hardware statement, which the API does not manage"}}}
+	}
+	return nil
 }
 
 // editHostPatch is the edit of PATCH /v1/reservations/{host}: the fields
@@ -604,7 +629,10 @@ func editHostPatch(name string, body []byte) (func(*model.Model) error, draft.Ch
 			}
 			h.host.Name = p.name
 		}
-		return p.apply(h.host)
+		if err := p.apply(h.host); err != nil {
+			return err
+		}
+		return oneHardware(h.host)
 	}, desc, nil
 }
 
@@ -628,8 +656,10 @@ func onHost(name string, f func([]model.HostItem) ([]model.HostItem, error)) fun
 		if !ok {
 			return notFound()
 		}
-		h.host.Body, err = f(h.host.Body)
-		return err
+		if h.host.Body, err = f(h.host.Body); err != nil {
+			return err
+		}
+		return oneHardware(h.host)
 	}
 }
 
@@ -785,12 +815,12 @@ func (s *Server) handleHostGet(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleHostPost(w http.ResponseWriter, r *http.Request) {
 	var name string
-	s.applyView(w, r, func(b []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-		var req struct{ Name string }
-		_ = json.Unmarshal(b, &req)
-		name = req.Name
-		return editHostPost(b)
-	}, func(m *model.Model) (map[string]any, error) { return hostResource(name)(m) })
+	s.applyAs(w, r, func(b []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
+		edit, desc, n, err := hostPost(b)
+		name = n
+		return edit, desc, err
+	}, func(m *model.Model) (map[string]any, error) { return hostResource(name)(m) },
+		http.StatusCreated, func() string { return hostPath(url.PathEscape(name)) })
 }
 
 func (s *Server) handleHostPatch(w http.ResponseWriter, r *http.Request) {
