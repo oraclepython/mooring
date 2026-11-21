@@ -1,0 +1,127 @@
+// Package store is Mooring's persistent store: append-only revisions of the
+// configuration model, the single draft, API tokens and the audit log. The
+// API sees only this package's types, never ent's.
+package store
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+// Errors returned by Store methods.
+var (
+	// ErrStale means the draft head moved since the caller read it.
+	ErrStale = errors.New("store: draft head is stale")
+	// ErrNotEmpty means an import was attempted on a store that has revisions.
+	ErrNotEmpty = errors.New("store: not empty")
+	// ErrNotFound means the requested revision, draft or token does not exist.
+	ErrNotFound = errors.New("store: not found")
+	// ErrModelVersion means a revision carries a model version this build
+	// does not know.
+	ErrModelVersion = errors.New("store: unknown model version")
+)
+
+// Cause says why a revision was created.
+type Cause string
+
+// Revision causes in leg 6a.
+const (
+	// CauseImport marks the revision created by importing the live file.
+	CauseImport Cause = "import"
+	// CauseDraft marks a revision created by an accepted draft change.
+	CauseDraft Cause = "draft"
+)
+
+// Revision is one immutable snapshot of the model. The store assigns ID,
+// ParentID, CreatedAt and Cause; callers supply the rest.
+type Revision struct {
+	// ID is the revision's UUIDv7.
+	ID string
+	// ParentID is the previous head, empty for the import revision.
+	ParentID string
+	// Model is the JSON from model.Model.MarshalJSON, stored untouched.
+	// Revisions lists omit it.
+	Model []byte
+	// ModelVersion is the model JSON's model_version.
+	ModelVersion int
+	// RenderedSHA256 is the hex SHA-256 of the render.SelfCheck output.
+	RenderedSHA256 string
+	// CreatedAt is when the store created the revision (UTC).
+	CreatedAt time.Time
+	// Cause says why the revision exists.
+	Cause Cause
+	// Summary is a short human description.
+	Summary string
+}
+
+// Draft is the pending work: the base (last deployed or imported) revision,
+// the head, and the changes that lead from one to the other.
+type Draft struct {
+	// BaseID is the base revision; HeadID equals it when nothing is pending.
+	BaseID string
+	// HeadID is the newest revision of the draft.
+	HeadID string
+	// Changes are the accepted changes in sequence order.
+	Changes []Change
+}
+
+// Change is one accepted draft change. It never carries body values.
+type Change struct {
+	// Seq is the change's 1-based position in the draft.
+	Seq int
+	// Method is the HTTP method of the request.
+	Method string
+	// Path is the request path.
+	Path string
+	// Summary describes the request without body values.
+	Summary string
+	// Result describes the outcome.
+	Result string
+	// RevisionID is the revision the change produced; the store sets it.
+	RevisionID string
+}
+
+// AuditEntry is one audited request: never a body or a value.
+type AuditEntry struct {
+	// Time is when the request was handled.
+	Time time.Time
+	// TokenID identifies the bearer token used, empty if none.
+	TokenID string
+	// Method is the HTTP method.
+	Method string
+	// Path is the request path.
+	Path string
+	// Status is the HTTP status code returned.
+	Status int
+}
+
+// Store is the persistent store used by the API.
+type Store interface {
+	// Empty reports whether the store has no revisions.
+	Empty(ctx context.Context) (bool, error)
+	// Import stores rev as the first revision and makes it the draft's base
+	// and head. It returns ErrNotEmpty unless the store is empty.
+	Import(ctx context.Context, rev Revision) (Revision, error)
+	// Draft returns the draft, or ErrNotFound before the first import.
+	Draft(ctx context.Context) (Draft, error)
+	// Revision returns one revision with its model.
+	Revision(ctx context.Context, id string) (Revision, error)
+	// Revisions lists all revisions newest first, without their models.
+	Revisions(ctx context.Context) ([]Revision, error)
+	// Commit stores rev as the new draft head with change ch, in one
+	// transaction. It returns ErrStale if the head is not expectHead.
+	Commit(ctx context.Context, expectHead string, rev Revision, ch Change) (Draft, error)
+	// Reset sets the head back to the base and clears the changes. It
+	// returns ErrStale if the head is not expectHead.
+	Reset(ctx context.Context, expectHead string) (Draft, error)
+	// Audit appends an audit log entry.
+	Audit(ctx context.Context, e AuditEntry) error
+	// TokenCreate creates a bearer token and returns its ID and plaintext;
+	// only the plaintext's SHA-256 is stored.
+	TokenCreate(ctx context.Context) (id, plaintext string, err error)
+	// TokenCheck reports whether plaintext is a stored token, and its ID.
+	TokenCheck(ctx context.Context, plaintext string) (id string, ok bool, err error)
+	// TokenDelete deletes a token; ErrNotFound if it does not exist.
+	TokenDelete(ctx context.Context, id string) error
+}

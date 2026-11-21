@@ -1,0 +1,276 @@
+package store
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/google/uuid"
+)
+
+var testModel = []byte(`{"model_version":1,"global":{"comments":[],"body":[]}}`)
+
+func rev(summary string) Revision {
+	return Revision{Model: testModel, ModelVersion: 1, RenderedSHA256: "ab", Summary: summary}
+}
+
+func change(path string) Change {
+	return Change{Method: "PATCH", Path: path, Summary: "s", Result: "ok"}
+}
+
+func imported(t *testing.T) (*SQLite, Revision) {
+	t.Helper()
+	s, _ := openTest(t)
+	r, err := s.Import(context.Background(), rev("import"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, r
+}
+
+func TestImport(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	if e, err := s.Empty(ctx); err != nil || !e {
+		t.Fatalf("Empty = %v, %v", e, err)
+	}
+	if _, err := s.Draft(ctx); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Draft before import: %v", err)
+	}
+	r, err := s.Import(ctx, rev("import"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Cause != CauseImport || r.ParentID != "" || r.CreatedAt.IsZero() {
+		t.Fatalf("import revision %+v", r)
+	}
+	d, err := s.Draft(ctx)
+	if err != nil || d.BaseID != r.ID || d.HeadID != r.ID || len(d.Changes) != 0 {
+		t.Fatalf("Draft = %+v, %v", d, err)
+	}
+	if _, err := s.Import(ctx, rev("again")); !errors.Is(err, ErrNotEmpty) {
+		t.Fatalf("second Import: %v", err)
+	}
+	got, err := s.Revision(ctx, r.ID)
+	if err != nil || string(got.Model) != string(testModel) {
+		t.Fatalf("Revision = %q, %v", got.Model, err)
+	}
+	if _, err := s.Revision(ctx, uuid.NewString()); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing revision: %v", err)
+	}
+}
+
+func TestIDsAreV7AndSortByCreation(t *testing.T) {
+	ctx := context.Background()
+	s, r := imported(t)
+	ids := []string{r.ID}
+	head := r.ID
+	for range 20 {
+		d, err := s.Commit(ctx, head, rev("c"), change("/v1/x"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		head = d.HeadID
+		ids = append(ids, head)
+	}
+	for _, id := range ids {
+		u, err := uuid.Parse(id)
+		if err != nil || u.Version() != 7 {
+			t.Fatalf("id %s: version %v, %v", id, u.Version(), err)
+		}
+	}
+	if !slices.IsSorted(ids) {
+		t.Fatalf("ids not sorted by creation: %v", ids)
+	}
+	list, err := s.Revisions(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listed []string
+	for _, l := range list {
+		if l.Model != nil {
+			t.Fatal("Revisions includes the model")
+		}
+		listed = append(listed, l.ID)
+	}
+	slices.Reverse(listed)
+	if !slices.Equal(listed, ids) {
+		t.Fatalf("Revisions not newest first")
+	}
+}
+
+func TestCommitAndReset(t *testing.T) {
+	ctx := context.Background()
+	s, r := imported(t)
+	d, err := s.Commit(ctx, r.ID, rev("one"), change("/v1/a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err = s.Commit(ctx, d.HeadID, rev("two"), change("/v1/b"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.BaseID != r.ID || len(d.Changes) != 2 || d.Changes[0].Seq != 1 || d.Changes[1].Seq != 2 ||
+		d.Changes[1].RevisionID != d.HeadID || d.Changes[1].Path != "/v1/b" {
+		t.Fatalf("draft %+v", d)
+	}
+	head, err := s.Revision(ctx, d.HeadID)
+	if err != nil || head.Cause != CauseDraft || head.ParentID != d.Changes[0].RevisionID {
+		t.Fatalf("head %+v, %v", head, err)
+	}
+	if _, err := s.Reset(ctx, r.ID); !errors.Is(err, ErrStale) {
+		t.Fatalf("stale Reset: %v", err)
+	}
+	d, err = s.Reset(ctx, d.HeadID)
+	if err != nil || d.HeadID != r.ID || len(d.Changes) != 0 {
+		t.Fatalf("Reset = %+v, %v", d, err)
+	}
+}
+
+func TestCommitStaleWritesNothing(t *testing.T) {
+	ctx := context.Background()
+	s, r := imported(t)
+	d, err := s.Commit(ctx, r.ID, rev("one"), change("/v1/a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := s.Revisions(ctx)
+	if _, err := s.Commit(ctx, r.ID, rev("stale"), change("/v1/b")); !errors.Is(err, ErrStale) {
+		t.Fatalf("stale Commit: %v", err)
+	}
+	after, _ := s.Revisions(ctx)
+	d2, _ := s.Draft(ctx)
+	if len(after) != len(before) || d2.HeadID != d.HeadID || len(d2.Changes) != 1 {
+		t.Fatalf("stale Commit wrote: %d -> %d revisions, draft %+v", len(before), len(after), d2)
+	}
+}
+
+func TestCommitFailureRollsBack(t *testing.T) {
+	ctx := context.Background()
+	s, r := imported(t)
+	boom := errors.New("boom")
+	s.afterRevision = func() error { return boom }
+	if _, err := s.Commit(ctx, r.ID, rev("one"), change("/v1/a")); !errors.Is(err, boom) {
+		t.Fatalf("Commit: %v", err)
+	}
+	s.afterRevision = nil
+	list, _ := s.Revisions(ctx)
+	d, _ := s.Draft(ctx)
+	if len(list) != 1 || d.HeadID != r.ID || len(d.Changes) != 0 {
+		t.Fatalf("not rolled back: %d revisions, draft %+v", len(list), d)
+	}
+}
+
+func TestModelVersionChecked(t *testing.T) {
+	ctx := context.Background()
+	s, r := imported(t)
+	bad := rev("bad")
+	bad.ModelVersion = 99
+	if _, err := s.Commit(ctx, r.ID, bad, change("/v1/a")); !errors.Is(err, ErrModelVersion) {
+		t.Fatalf("Commit unknown model version: %v", err)
+	}
+}
+
+// revisionRows reads every revisions column of every row as text.
+func revisionRows(t *testing.T, s *SQLite) map[string]string {
+	t.Helper()
+	rows, err := s.db.QueryContext(context.Background(),
+		"SELECT id, coalesce(parent_id,''), model, model_version, rendered_sha256, created_at, cause, summary FROM revisions")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var id, p, m, v, h, c, ca, su string
+		if err := rows.Scan(&id, &p, &m, &v, &h, &c, &ca, &su); err != nil {
+			t.Fatal(err)
+		}
+		out[id] = p + "|" + m + "|" + v + "|" + h + "|" + c + "|" + ca + "|" + su
+	}
+	return out
+}
+
+func TestRevisionsAreNeverRewritten(t *testing.T) {
+	ctx := context.Background()
+	s, r := imported(t)
+	head := r.ID
+	seen := map[string]string{}
+	for i := range 12 {
+		if i%4 == 3 {
+			d, err := s.Reset(ctx, head)
+			if err != nil {
+				t.Fatal(err)
+			}
+			head = d.HeadID
+		} else {
+			d, err := s.Commit(ctx, head, rev("c"), change("/v1/x"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			head = d.HeadID
+		}
+		now := revisionRows(t, s)
+		for id, row := range seen {
+			if now[id] != row {
+				t.Fatalf("revision %s changed or vanished", id)
+			}
+		}
+		seen = now
+	}
+	if len(seen) != 10 {
+		t.Fatalf("%d revisions, want 10", len(seen))
+	}
+	if err := s.client.Revision.DeleteOneID(r.ID).Exec(ctx); err == nil {
+		t.Fatal("deleting a revision through ent succeeded")
+	}
+}
+
+func TestTokens(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	id, plain, err := s.TokenCreate(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(plain)
+	if err != nil || len(raw) != 32 {
+		t.Fatalf("plaintext not 256-bit: %d bytes, %v", len(raw), err)
+	}
+	tok, err := s.client.Token.Get(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum := sha256.Sum256([]byte(plain)); string(tok.Hash) != string(sum[:]) {
+		t.Fatal("stored value is not the SHA-256 of the plaintext")
+	}
+	if got, ok, err := s.TokenCheck(ctx, plain); err != nil || !ok || got != id {
+		t.Fatalf("TokenCheck = %q, %v, %v", got, ok, err)
+	}
+	if _, ok, _ := s.TokenCheck(ctx, plain+"x"); ok {
+		t.Fatal("wrong token accepted")
+	}
+	if err := s.TokenDelete(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := s.TokenCheck(ctx, plain); ok {
+		t.Fatal("deleted token accepted")
+	}
+	if err := s.TokenDelete(ctx, id); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("second delete: %v", err)
+	}
+}
+
+func TestAudit(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	if err := s.Audit(ctx, AuditEntry{TokenID: "t", Method: "GET", Path: "/v1/draft", Status: 200}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.client.AuditLog.Query().Count(ctx); err != nil || n != 1 {
+		t.Fatalf("audit rows %d, %v", n, err)
+	}
+}
