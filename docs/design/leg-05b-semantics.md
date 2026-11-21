@@ -89,8 +89,10 @@ source text or the secret.
      boot filename and server name as options.
    - `dhcp-requested-address` and `associated-ip`: sent in every reply, where
      they mean nothing (`common/options.c:669-670`).
-   - `agent.*`: replaces the relay's own sub-option in the echoed option 82
-     (`server/dhcp.c:2232`, `:5635-5664`).
+   - `agent.*`: when any agent sub-option is configured, dhcpd does **not**
+     echo the relay's option 82 at all; only the configured sub-options are sent
+     (`server/dhcp.c:5643-5654`, no merging). Corrected 2026-11-20 from an
+     earlier wording ("replaces the relay's own sub-option") that understated it.
 
    Leg 6 writes warning findings to the structured log **at the warning log
    level** (and returns them in API responses), so they appear whenever the
