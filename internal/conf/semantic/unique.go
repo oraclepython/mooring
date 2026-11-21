@@ -168,9 +168,13 @@ func Uniqueness(m *model.Model) []Finding {
 				add(CheckDupMAC, Error, f, "hardware address is already used by an earlier host on the same shared network (or both have "+
 					"no fixed-address): dhcpd never uses this host there", srcDupMAC+"; "+srcR10)
 			}
-			for j := i + 1; j < len(all); j++ {
-				if a := all[j]; a.cid != "" && (a.mac == f.mac || a.embeds(f)) && reach[i].uncovered(reach[j]) {
-					add(CheckIDShadow, Warning, f, "a later host has this hardware address or a client identifier embedding it, and no "+
+			// Order matters only for a host with this MAC (an earlier one is
+			// S-dup-mac's); one with only a type-1 ID embedding it shadows from
+			// anywhere: its ID lookup wins and skips the MAC lookup even with
+			// no address here (server/dhcp.c:4265-4275).
+			for j, a := range all {
+				if j != i && a.cid != "" && (a.mac == f.mac && j > i || a.mac != f.mac && a.embeds(f)) && reach[i].uncovered(reach[j]) {
+					add(CheckIDShadow, Warning, f, "another host has this hardware address (declared later) or a client identifier embedding it, and no "+
 						"fixed-address on this host's shared network: a client sending that identifier here gets no reservation", srcShadow)
 					break
 				}

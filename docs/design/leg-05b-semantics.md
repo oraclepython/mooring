@@ -140,12 +140,14 @@ source text or the secret.
      used, by different earlier hosts, so it is not in its ID's list. A client
      sending the ID matches the earlier host, never this one. It is still
      used for clients that send no ID.
-   - S-id-shadow (warning): a MAC-only host B is followed by a host A with B's
-     MAC, or with a type-1 ID (0x01 + MAC) that embeds it. A has no fixed
+   - S-id-shadow (warning): a MAC-only host B has a host A that either has
+     B's MAC and is declared after B, or (anywhere in the file) has a type-1
+     ID (0x01 + MAC) that embeds it. A has no fixed
      address on B's network. A client that sends A's ID there gets no
      reservation. A warning, because whether the client sends that ID can't
      be known statically. The split layout (B and A both fixed on one
-     network, as ns10 has) and A-before-B (S-dup-mac) give no S-id-shadow.
+     network, as ns10 has) and an A with B's MAC declared before B (S-dup-mac) give
+     no S-id-shadow.
 
 ## 3. Results (built 2026-11-20)
 
