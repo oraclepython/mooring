@@ -111,3 +111,18 @@ if it is wrong. Smaller build rulings are in the SDD ledger.
    - Why: it makes "JSON in, JSON out" true for every endpoint and breaks
      nothing.
    - Cost if wrong: dropping `text/plain` later is a one-line change.
+2. **Empty containers dhcpd refuses get semantic checks**, rather than API
+   special cases. Two new checks, each an Error that also refuses import,
+   as every condition dhcpd refuses does:
+   - `S-sharednet-empty`: a shared-network with no subnet
+     (`server/confpars.c:2656`, "empty shared-network decl");
+   - `S-pool-no-range`: a pool with no range (`server/confpars.c:1910`).
+
+   Each has `sem:` corpus fixtures against real `dhcpd -t`.
+   - Why: the Task 1 review found that deleting a shared-network's only
+     subnet left a file dhcpd refuses. The corpus never tested the empty
+     forms, so import was blind to them too. Through L3 the API refuses
+     these changes, and a batch that removes the container as well still
+     works.
+   - Cost if wrong: none, since dhcpd refuses these files anyway. A config
+     already in this state could not have been running.
