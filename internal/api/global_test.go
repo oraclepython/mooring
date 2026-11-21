@@ -390,3 +390,11 @@ func TestGlobalRefusalsLeaveDraftAndMaskSecrets(t *testing.T) {
 		t.Error("GET /v1/global shows the secret")
 	}
 }
+
+func TestGlobalPostPermit(t *testing.T) {
+	f, tag := globalFixture(t)
+	code, m := f.write(t, "POST", "/v1/global/statements", tag, `{"statement":"allow duplicates"}`)
+	if code != 200 || !hasStatement(m, "allow duplicates") {
+		t.Fatalf("permit: %d %v", code, m)
+	}
+}

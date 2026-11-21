@@ -573,11 +573,12 @@ func editGlobalStatementPost(body []byte) (func(*model.Model) error, draft.Chang
 	return func(m *model.Model) error {
 		g := m.Global
 		if old == nil {
+			sp, isParam := st.(*model.Param)
 			for _, x := range g.Body {
 				if sameStatement(x, st) {
 					return &draft.Refusal{Status: http.StatusConflict}
 				}
-				if p, ok := x.(*model.Param); ok && p.Name == st.(*model.Param).Name {
+				if p, ok := x.(*model.Param); ok && isParam && p.Name == sp.Name {
 					return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "statement", Code: "exists", Message: "this parameter is already set; use replace to change it"}}}
 				}
 			}
