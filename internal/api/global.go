@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -43,58 +44,58 @@ type globalStatement struct {
 }
 
 // globalView is the global resource: options, statements and comments of
-// the top level, secrets masked.
+// the top level, secrets masked. Each item's text is its own rendering.
 func globalView(m *model.Model) (map[string]any, error) {
 	mm, err := m.Masked()
 	if err != nil {
 		return nil, err
 	}
-	var kept []model.GlobalItem
+	var defs []model.GlobalItem
 	for _, it := range mm.Global.Body {
-		switch n := it.(type) {
+		switch it.(type) {
 		case *model.OptionDefinition, *model.OptionSpace:
-			kept = append(kept, it)
-		case *model.Option:
-			c := *n
-			c.Comments = nil
-			kept = append(kept, &c)
-		case *model.Param:
-			c := *n
-			c.Comments = nil
-			kept = append(kept, &c)
-		case *model.Permit:
-			c := *n
-			c.Comments = nil
-			kept = append(kept, &c)
+			defs = append(defs, it)
 		}
 	}
-	view := &model.Model{Version: mm.Version, Global: &model.Global{Body: kept}}
-	out, err := render.Render(view)
-	if err != nil {
-		return nil, err
-	}
-	var lines []string
-	for _, l := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		if strings.TrimSpace(l) != "" {
-			lines = append(lines, strings.TrimSuffix(strings.TrimSpace(l), ";"))
+	// text renders it after the option definitions and returns its line
+	// without comments or ";".
+	text := func(it model.GlobalItem) (string, error) {
+		body := append(slices.Clone(defs), it)
+		out, err := render.Render(&model.Model{Version: mm.Version, Global: &model.Global{Body: body}})
+		if err != nil {
+			return "", err
 		}
-	}
-	if len(lines) != len(kept) {
-		return nil, errors.New("api: global view does not match its rendering")
+		lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+		return strings.TrimSuffix(strings.TrimSpace(lines[len(lines)-1]), ";"), nil
 	}
 	opts := []globalOption{}
 	stmts := []globalStatement{}
-	li := 0
-	for _, it := range kept {
-		line := lines[li]
-		li++
+	for _, it := range mm.Global.Body {
 		switch n := it.(type) {
 		case *model.Option:
+			c := *n
+			c.Comments = nil
+			line, err := text(&c)
+			if err != nil {
+				return nil, err
+			}
 			prefix := string(n.Op) + " " + optionName(n.Space, n.Name)
 			opts = append(opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: strings.TrimSpace(strings.TrimPrefix(line, prefix))})
 		case *model.Param:
+			c := *n
+			c.Comments = nil
+			line, err := text(&c)
+			if err != nil {
+				return nil, err
+			}
 			stmts = append(stmts, globalStatement{Keyword: n.Name, Text: line})
 		case *model.Permit:
+			c := *n
+			c.Comments = nil
+			line, err := text(&c)
+			if err != nil {
+				return nil, err
+			}
 			stmts = append(stmts, globalStatement{Keyword: n.Keyword, Text: line})
 		}
 	}
@@ -227,6 +228,7 @@ func optionText(op, name, value string) string { return op + " " + name + " " + 
 // parseGlobalOption builds the option of one request element through L2 and
 // refuses a masked secret; path locates errors.
 func parseGlobalOption(path, op, name, value string) (*model.Option, error) {
+	name = strings.TrimPrefix(name, "dhcp.")
 	if !optionOps[op] {
 		return nil, validate.Errors{{Path: path + ".op", Code: "invalid_op", Message: "op must be option, supersede, default, prepend or append"}}
 	}
@@ -273,7 +275,8 @@ func parseGlobalStatement(path, text string) (model.GlobalItem, error) {
 	return nil, validate.Errors{{Path: path, Code: validate.CodeWrongKind, Message: msg}}
 }
 
-// statementKey identifies a Param or Permit for replacing in a whole list.
+// itemKey identifies a global item for matching old and new lists: options
+// by space.name, parameters by name, permits by keyword and arguments.
 func itemKey(it model.GlobalItem) string {
 	switch n := it.(type) {
 	case *model.Option:
@@ -281,7 +284,11 @@ func itemKey(it model.GlobalItem) string {
 	case *model.Param:
 		return "p:" + n.Name
 	case *model.Permit:
-		return "a:" + n.Keyword
+		k := "a:" + n.Keyword
+		for _, a := range n.Args {
+			k += " " + a.Canonical()
+		}
+		return k
 	}
 	return ""
 }
@@ -344,37 +351,41 @@ func isStatement(x model.GlobalItem) bool {
 	return false
 }
 
-// replaceAll replaces every item of g.Body for which kind is true by items,
-// placed where the first replaced item was (else after the last item of the
-// kind's neighbours, as insertAfterKind). An item keeps the comments of a
-// replaced item with the same key.
+// replaceAll edits g.Body in place so that its items of kind match items:
+// the k-th old item with a key is replaced by the k-th new item with that
+// key, at the same position and with a copy of the old item's comments; old
+// items without a counterpart are deleted; new ones are inserted after the
+// last item of their kind. Items of other kinds are not moved.
 func replaceAll(g *model.Global, kind func(model.GlobalItem) bool, items []model.GlobalItem) {
-	old := map[string][]model.Comment{}
-	first := -1
-	var rest []model.GlobalItem
+	byKey := map[string][]int{}
+	for i, it := range items {
+		k := itemKey(it)
+		byKey[k] = append(byKey[k], i)
+	}
+	used := make([]bool, len(items))
+	seen := map[string]int{}
+	var out []model.GlobalItem
 	for _, x := range g.Body {
-		if kind(x) {
-			if first < 0 {
-				first = len(rest)
-			}
-			old[itemKey(x)] = commentsOf(x)
+		if !kind(x) {
+			out = append(out, x)
 			continue
 		}
-		rest = append(rest, x)
+		k := itemKey(x)
+		n := seen[k]
+		seen[k]++
+		if n < len(byKey[k]) {
+			i := byKey[k][n]
+			used[i] = true
+			setComments(items[i], slices.Clone(commentsOf(x)))
+			out = append(out, items[i])
+		}
 	}
-	for _, it := range items {
-		setComments(it, old[itemKey(it)])
-	}
-	if first < 0 {
-		g.Body = rest
-		for _, it := range items {
+	g.Body = out
+	for i, it := range items {
+		if !used[i] {
 			insertAfterKind(g, it, kindOf(it), isOption(it))
 		}
-		return
 	}
-	out := append([]model.GlobalItem{}, rest[:first]...)
-	out = append(out, items...)
-	g.Body = append(out, rest[first:]...)
 }
 
 // kindOf is the same-kind test for placing it.
@@ -383,6 +394,40 @@ func kindOf(it model.GlobalItem) func(model.GlobalItem) bool {
 		return isOption
 	}
 	return isStatement
+}
+
+// repeated lists the items of a request list that repeat an option identity
+// or a parameter name (permits may repeat), as errors at their indexes.
+func repeated(items []model.GlobalItem, list string) validate.Errors {
+	var errs validate.Errors
+	seen := map[string]bool{}
+	for i, it := range items {
+		if _, ok := it.(*model.Permit); ok {
+			continue
+		}
+		k := itemKey(it)
+		if seen[k] {
+			errs = append(errs, validate.FieldError{Path: list + "[" + strconv.Itoa(i) + "]", Code: "duplicate", Message: "repeats an earlier item of the list"})
+		}
+		seen[k] = true
+	}
+	return errs
+}
+
+// ambiguous is the 409 for an option identity held by several items.
+func ambiguous() error {
+	return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Code: "ambiguous", Message: "several items have this option identity; the request is ambiguous"}}}
+}
+
+// optionMatches returns the indexes of g.Body items named name.
+func optionMatches(g *model.Global, name string) []int {
+	var at []int
+	for i, x := range g.Body {
+		if n, ok := x.(*model.Option); ok && optionName(n.Space, n.Name) == name {
+			at = append(at, i)
+		}
+	}
+	return at
 }
 
 // editGlobalPatch is the edit of PATCH /v1/global: whole-list replacement of
@@ -427,6 +472,12 @@ func editGlobalPatch(body []byte) (func(*model.Model) error, draft.ChangeDesc, e
 	if len(errs) > 0 {
 		return nil, draft.ChangeDesc{}, errs
 	}
+	if dups := repeated(opts, "options"); len(dups) > 0 {
+		return nil, draft.ChangeDesc{}, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: dups}
+	}
+	if dups := repeated(stmts, "statements"); len(dups) > 0 {
+		return nil, draft.ChangeDesc{}, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: dups}
+	}
 	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: "/v1/global", Summary: "replace global options and statements"}
 	return func(m *model.Model) error {
 		if req.Options != nil {
@@ -440,8 +491,11 @@ func editGlobalPatch(body []byte) (func(*model.Model) error, draft.ChangeDesc, e
 }
 
 // editGlobalOptionPut is the edit of PUT /v1/global/options/{name}: replace
-// the option, or add it after the last option.
-func editGlobalOptionPut(name string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
+// the option in place, or add it after the last option. prevOp is the op of
+// the existing option, if the caller knows it, for the change summary. Several
+// items with the name are refused as ambiguous.
+func editGlobalOptionPut(name string, body []byte, prevOp string) (func(*model.Model) error, draft.ChangeDesc, error) {
+	name = strings.TrimPrefix(name, "dhcp.")
 	var req struct {
 		Value string `json:"value"`
 		Op    string `json:"op"`
@@ -456,49 +510,42 @@ func editGlobalOptionPut(name string, body []byte) (func(*model.Model) error, dr
 	if err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
-	desc := draft.ChangeDesc{Method: http.MethodPut, Path: "/v1/global/options/" + name, Summary: "set global option " + name}
+	sum := "set global option " + name
+	if prevOp != "" && prevOp != req.Op {
+		sum += ": op changed from " + prevOp + " to " + req.Op
+	}
+	desc := draft.ChangeDesc{Method: http.MethodPut, Path: "/v1/global/options/" + name, Summary: sum}
 	return func(m *model.Model) error {
 		g := m.Global
-		first := -1
-		var rest []model.GlobalItem
-		for _, x := range g.Body {
-			if n, ok := x.(*model.Option); ok && optionName(n.Space, n.Name) == name {
-				if first < 0 {
-					first = len(rest)
-					o.Comments = n.Comments
-				}
-				continue
-			}
-			rest = append(rest, x)
-		}
-		if first < 0 {
-			g.Body = rest
+		at := optionMatches(g, name)
+		switch {
+		case len(at) > 1:
+			return ambiguous()
+		case len(at) == 1:
+			o.Comments = slices.Clone(commentsOf(g.Body[at[0]]))
+			g.Body[at[0]] = o
+		default:
 			insertAfterKind(g, o, isOption, true)
-			return nil
 		}
-		out := append([]model.GlobalItem{}, rest[:first]...)
-		out = append(out, o)
-		g.Body = append(out, rest[first:]...)
 		return nil
 	}, desc, nil
 }
 
-// editGlobalOptionDelete is the edit of DELETE /v1/global/options/{name}.
+// editGlobalOptionDelete is the edit of DELETE /v1/global/options/{name}:
+// 404 when absent, 409 when several items have the name.
 func editGlobalOptionDelete(name string) (func(*model.Model) error, draft.ChangeDesc, error) {
+	name = strings.TrimPrefix(name, "dhcp.")
 	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: "/v1/global/options/" + name, Summary: "delete global option " + name}
 	return func(m *model.Model) error {
-		var rest []model.GlobalItem
-		for _, x := range m.Global.Body {
-			if n, ok := x.(*model.Option); ok && optionName(n.Space, n.Name) == name {
-				continue
-			}
-			rest = append(rest, x)
-		}
-		if len(rest) == len(m.Global.Body) {
+		at := optionMatches(m.Global, name)
+		switch len(at) {
+		case 0:
 			return notFound()
+		case 1:
+			m.Global.Body = slices.Delete(m.Global.Body, at[0], at[0]+1)
+			return nil
 		}
-		m.Global.Body = rest
-		return nil
+		return ambiguous()
 	}, desc, nil
 }
 
@@ -529,6 +576,9 @@ func editGlobalStatementPost(body []byte) (func(*model.Model) error, draft.Chang
 			for _, x := range g.Body {
 				if sameStatement(x, st) {
 					return &draft.Refusal{Status: http.StatusConflict}
+				}
+				if p, ok := x.(*model.Param); ok && p.Name == st.(*model.Param).Name {
+					return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "statement", Code: "exists", Message: "this parameter is already set; use replace to change it"}}}
 				}
 			}
 			insertAfterKind(g, st, isStatement, false)
@@ -575,8 +625,9 @@ func (s *Server) handleGlobalPatch(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleGlobalOptionPut(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
+	prev := s.currentOp(r, name)
 	s.apply(w, r, func(b []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-		return editGlobalOptionPut(name, b)
+		return editGlobalOptionPut(name, b, prev)
 	})
 }
 
@@ -618,4 +669,22 @@ func setComments(it model.GlobalItem, c []model.Comment) {
 	case *model.Permit:
 		n.Comments = c
 	}
+}
+
+// currentOp is the op of the single head option named name, or "" (none,
+// several or unreadable); it only words the change summary.
+func (s *Server) currentOp(r *http.Request, name string) string {
+	d, err := s.store.Draft(r.Context())
+	if err != nil {
+		return ""
+	}
+	m, _, err := s.pipeline.Revision(r.Context(), d.HeadID)
+	if err != nil {
+		return ""
+	}
+	at := optionMatches(m.Global, strings.TrimPrefix(name, "dhcp."))
+	if len(at) != 1 {
+		return ""
+	}
+	return string(m.Global.Body[at[0]].(*model.Option).Op)
 }
