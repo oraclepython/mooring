@@ -1,0 +1,213 @@
+package semantic
+
+import (
+	"strings"
+	"sync"
+
+	"github.com/oraclepython/mooring/internal/conf/catalogue"
+	"github.com/oraclepython/mooring/internal/conf/model"
+)
+
+// The policy checks: the rules legs 2–4 left for this leg (spec §1) and
+// one silent failure of dhcpd found during it. All are errors except
+// S-harmful-option, a warning by Dan's decision (spec §2.1).
+const (
+	CheckGlobalOnly         CheckID = "S-global-only"
+	CheckContradiction      CheckID = "S-contradiction"
+	CheckGroupHostsNoEffect CheckID = "S-group-hosts-noeffect"
+	CheckAuthoritativeGroup CheckID = "S-authoritative-group"
+	CheckHarmfulOption      CheckID = "S-harmful-option"
+	CheckSubnetGroupShare   CheckID = "S-subnet-group-sharednet"
+)
+
+// The cites of the policy checks.
+const (
+	srcLeaseIDFormat = "server/confpars.c:813-816, :1486-1499 (parse_lease_id_format sets the global lease_id_format while parsing, wherever it stands; read file-wide by server/db.c:209, :564)"
+	srcDBTimeFormat  = "common/parse.c:2119-2126 (sets the global db_time_format while parsing, wherever it stands; read file-wide by common/print.c:1338)"
+	srcAuthContra    = "server/confpars.c:682-697 (each statement assigns group->authoritative; the last one in the scope stands)"
+	srcPermitContra  = "common/parse.c:2214-2230 (allow, deny and ignore are supersede statements of one server option); common/options.c:2381 (set_option: a later supersede replaces the earlier)"
+	srcGroupHosts    = "a group holding only hosts is reached only through a host's scope chain (common/memory.c:131-147 clone_group, server/dhcp.c:2478-2483); the parameter's lookup never runs a host's scope: "
+	srcAuthGroup     = "common/memory.c:144 (clone_group copies authoritative into subnets and shared networks declared later); server/dhcp.c:724, :742, :1236 (read only from a subnet's or shared network's group)"
+	srcSubnetShare   = "common/memory.c:131-147 (clone_group gives a group no shared network); server/confpars.c:449-475 (a subnet whose group has no shared network gets an implicit one); server/dhcpd.c:1601-1605 (an interface on both is fatal at startup)"
+)
+
+// The fixed messages of S-harmful-option, by option.
+const (
+	msgOverload  = "dhcp-option-overload is sent only to clients that send no parameter request list and is not removed when dhcpd adds its own; without real overloading the client decodes the boot filename and server name as options"
+	msgRequested = "is sent in every reply, where it means nothing"
+	msgAgent     = "agent sub-option replaces the relay's own sub-option in the option 82 dhcpd echoes back"
+)
+
+// Cites of S-harmful-option.
+const (
+	srcOverload  = "common/options.c:656-790 (priority list: sent only without a request list), :833-840 (dhcpd stores its own overload option first)"
+	srcRequested = "common/options.c:669-670 (always in the priority list)"
+	srcAgent     = "server/dhcp.c:2232, :5635-5664 (maybe_return_agent_options merges the configured agent options into the echoed option 82)"
+)
+
+// statements maps catalogue statement keywords to their entries.
+var statements = sync.OnceValue(func() map[string]*catalogue.Entry {
+	out := map[string]*catalogue.Entry{}
+	for _, e := range catalogue.Entries() {
+		if e.Form == catalogue.Statement {
+			out[e.Keyword] = e
+		}
+	}
+	return out
+})
+
+// Policy runs the policy checks over m:
+//   - S-global-only: lease-id-format or db-time-format outside the global
+//     scope; it acts on the whole file wherever it stands.
+//   - S-contradiction: an earlier authoritative / not authoritative, or
+//     allow / deny / ignore of one server option, that a later statement of
+//     the other kind in the same body overrides. Pools are skipped: there
+//     allow and deny are permit lists that both apply.
+//   - S-group-hosts-noeffect: a parameter or permit that has no effect in a
+//     host (catalogue NoEffect Host) in a group whose block holds no
+//     subnet, shared network, pool or class.
+//   - S-authoritative-group: authoritative or not authoritative in a group
+//     with no subnet or shared network after it in the group's block.
+//   - S-harmful-option: a warning for any dhcp-option-overload,
+//     dhcp-requested-address, associated-ip or agent.* option statement.
+//   - S-subnet-group-sharednet: a subnet in a group in a shared network.
+//
+// A contradicted statement is reported, not the one that wins. Findings
+// come in walk order (a group's findings when its block ends).
+func Policy(m *model.Model) []Finding {
+	var out []Finding
+	add := func(c CheckID, sev Severity, path, msg, src string) {
+		out = append(out, Finding{ID: string(c) + ":" + path, Check: c, Severity: sev, Path: path, Msg: msg, Source: src})
+	}
+	hasNet := map[*visit]bool{}   // groups whose block holds a subnet, shared network, pool or class
+	pending := map[*visit][]int{} // groups' authoritative statements not yet followed by a subnet
+	var auths []*visit
+	kids := map[*visit][]*visit{} // each visited item's own body items
+	walk(m, func(v *visit) {
+		kids[v.up] = append(kids[v.up], v)
+		switch it := v.it.(type) {
+		case *model.Param:
+			switch it.Name {
+			case "lease-id-format", "db-time-format":
+				if !isA[*model.Global](v.up) {
+					src := srcLeaseIDFormat
+					if it.Name == "db-time-format" {
+						src = srcDBTimeFormat
+					}
+					add(CheckGlobalOnly, Error, v.path, it.Name+" acts on the whole file wherever it stands; declare it in the global scope", src)
+				}
+			case "authoritative", "not authoritative":
+				if isA[*model.Group](v.up) {
+					pending[v.up] = append(pending[v.up], len(auths))
+					auths = append(auths, v)
+				}
+			}
+		case *model.Option:
+			if msg, src, ok := harmful(it); ok {
+				add(CheckHarmfulOption, Warning, v.path, msg, src)
+			}
+		case *model.Subnet, *model.SharedNetwork, *model.Pool, *model.Class, *model.Subclass:
+			net := isA[*model.Subnet](v) || isA[*model.SharedNetwork](v)
+			for up := v.up; up != nil; up = up.up {
+				if isA[*model.Group](up) {
+					hasNet[up] = true
+					if net {
+						delete(pending, up)
+					}
+				}
+			}
+			if isA[*model.Subnet](v) {
+				up := v.up
+				for isA[*model.Group](up) {
+					up = up.up
+				}
+				if up != v.up && isA[*model.SharedNetwork](up) {
+					add(CheckSubnetGroupShare, Error, v.path, "subnet in a group is not part of the enclosing shared network; dhcpd makes it a shared network of its own", srcSubnetShare)
+				}
+			}
+		}
+	}, func(v *visit) {
+		if !isA[*model.Pool](v) {
+			out = append(out, contradictions(kids[v])...)
+		}
+		if _, ok := v.it.(*model.Group); !ok {
+			return
+		}
+		for _, i := range pending[v] {
+			add(CheckAuthoritativeGroup, Error, auths[i].path, "no subnet or shared network follows it in this group, so it has no effect", srcAuthGroup)
+		}
+		if hasNet[v] {
+			return
+		}
+		for _, c := range kids[v] {
+			kw := ""
+			switch it := c.it.(type) {
+			case *model.Param:
+				kw = it.Name
+			case *model.Permit:
+				kw = it.Keyword
+			}
+			if e, ok := statements()[kw]; ok && e.NoEffect&catalogue.Host != 0 && e.Allowed&catalogue.Group != 0 {
+				add(CheckGroupHostsNoEffect, Error, c.path, "no effect: this group holds only hosts, and dhcpd never reads it from a host's scope", srcGroupHosts+e.Source)
+			}
+		}
+	})
+	return out
+}
+
+// harmful returns the fixed message and cite of S-harmful-option for o.
+func harmful(o *model.Option) (msg, src string, ok bool) {
+	switch {
+	case o.Space == "agent":
+		return msgAgent, srcAgent, true
+	case o.Space != "dhcp":
+		return "", "", false
+	case o.Name == "dhcp-option-overload":
+		return msgOverload, srcOverload, true
+	case o.Name == "dhcp-requested-address", o.Name == "associated-ip":
+		return o.Name + " " + msgRequested, srcRequested, true
+	}
+	return "", "", false
+}
+
+// contradictions reports the statements of body, one item's own body, that
+// a later statement of the same body overrides: for authoritative, the last of
+// authoritative / not authoritative stands; for permits that set a server
+// option, the last verb stands. Earlier statements of the winning kind are
+// redundant, not contradicted, and are not reported.
+func contradictions(body []*visit) []Finding {
+	type stmt struct {
+		path, key, kind string
+		auth            bool
+	}
+	var list []stmt
+	for _, c := range body {
+		switch it := c.it.(type) {
+		case *model.Param:
+			if it.Name == "authoritative" || it.Name == "not authoritative" {
+				list = append(list, stmt{c.path, "authoritative", it.Name, true})
+			}
+		case *model.Permit:
+			if e, ok := statements()[it.Keyword]; ok && e.ServerOption != "" {
+				verb, _, _ := strings.Cut(it.Keyword, " ")
+				list = append(list, stmt{c.path, e.ServerOption, verb, false})
+			}
+		}
+	}
+	last := map[string]string{}
+	for _, s := range list {
+		last[s.key] = s.kind
+	}
+	var out []Finding
+	for _, s := range list {
+		if s.kind == last[s.key] {
+			continue
+		}
+		msg, src := "a later \""+last[s.key]+"\" in the same scope overrides it, so it has no effect", srcPermitContra
+		if s.auth {
+			src = srcAuthContra
+		}
+		out = append(out, Finding{ID: string(CheckContradiction) + ":" + s.path, Check: CheckContradiction, Severity: Error, Path: s.path, Msg: msg, Source: src})
+	}
+	return out
+}
