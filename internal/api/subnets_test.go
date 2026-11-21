@@ -148,6 +148,15 @@ func TestSubnetBatchDeleteWithHosts(t *testing.T) {
 		t.Fatalf("batch: %d %s", code, body)
 	}
 	tag = f.etagNow(t)
+	// A subnet with its pool: refused alone, accepted in one batch.
+	if w := f.do("DELETE", "/v1/subnets/10.0.0.0_24", f.authHdr(), "", "If-Match", tag); w.Code != 409 || !strings.Contains(w.Body.String(), "10.0.0.100-10.0.0.200") {
+		t.Fatalf("single with pool: %d %s", w.Code, w.Body.String())
+	}
+	code, _, body = f.batch(t, tag, `[{"method":"DELETE","path":"/v1/subnets/10.0.0.0_24/pools/10.0.0.100-10.0.0.200"},{"method":"DELETE","path":"/v1/subnets/10.0.0.0_24"}]`)
+	if code != 200 || strings.Contains(rendered(t, f), "10.0.0.100") || strings.Contains(rendered(t, f), "subnet 10.0.0.0 ") {
+		t.Fatalf("pool and subnet batch: %d %s", code, body)
+	}
+	f, tag = subnetFixture(t, subnetBatchSrc)
 	code, _, body = f.batch(t, tag, `[{"method":"PUT","path":"/v1/subnets/10.0.0.0_24/options/routers","body":{"value":"10.0.0.1"}},
 		{"method":"PUT","path":"/v1/subnets/10.0.0.0_24/options/routers","body":{"value":"10.0.0.2"}}]`)
 	if code != 400 && code != 409 && code != 422 || !strings.Contains(string(body), codeBatchTwice) {

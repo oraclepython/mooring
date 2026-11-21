@@ -118,3 +118,16 @@ func TestSubnetScope(t *testing.T) {
 		t.Errorf("fixed-address: %v", err)
 	}
 }
+
+// TestPoolScope parses statement text in a pool: permits, pool options and
+// the failover peer are pool statements; a host statement is refused.
+func TestPoolScope(t *testing.T) {
+	for _, text := range []string{"allow unknown-clients", "deny members of \"x\"", "option routers 10.0.0.1", "failover peer \"p\"", "range 10.0.0.10 10.0.0.20"} {
+		if _, err := ParseStatement(Pool, text); err != nil {
+			t.Errorf("%q: %v", text, err)
+		}
+	}
+	if _, err := ParseStatement(Pool, "fixed-address 10.0.0.1"); err == nil {
+		t.Error("fixed-address accepted in a pool")
+	}
+}

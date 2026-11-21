@@ -24,6 +24,8 @@ import (
 func (s *Server) RegisterSubnets() {
 	s.HandleFunc("GET /v1/subnets", s.handleSubnetList)
 	s.HandleFunc("GET /v1/subnets/{net}", s.handleSubnetGet)
+	s.HandleFunc("GET /v1/subnets/{net}/pools", s.handlePoolList)
+	s.HandleFunc("GET /v1/subnets/{net}/pools/{range}", s.handlePoolGet)
 	s.registerWrites("/v1/subnets")
 }
 
@@ -179,15 +181,12 @@ func parseSubnetStatement(path, text string) (model.SubnetItem, error) {
 	return nil, validate.Errors{{Path: path, Code: validate.CodeWrongKind, Message: msg}}
 }
 
-// poolKey is a pool's key below its subnet: its first range, "low-high" or
-// "low"; "" for a pool without one.
+// poolKey is a pool's key below its subnet: its first range, "low-high"
+// ("low-low" for a single address); "" for a pool without one.
 func poolKey(p *model.Pool) string {
 	for _, it := range p.Body {
 		if r, ok := it.(*model.Range); ok {
-			if r.High.IsValid() {
-				return r.Low.String() + "-" + r.High.String()
-			}
-			return r.Low.String()
+			return poolRangeKey(r.Low, r.High)
 		}
 	}
 	return ""

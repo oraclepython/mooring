@@ -32,6 +32,8 @@ const (
 	Host
 	// Subnet is the body of a subnet declaration.
 	Subnet
+	// Pool is the body of a pool declaration in a subnet.
+	Pool
 )
 
 // l2Host is the synthetic host that wraps host-scope statement text.
@@ -102,6 +104,8 @@ func ParseStatement(scope Kind, text string) (any, error) {
 		src = "host " + l2Host + " {\n" + text + ";\n}\n"
 	case Subnet:
 		src = l2Subnet + " {\n" + text + ";\n}\n"
+	case Pool:
+		src = l2Subnet + " {\npool {\n" + text + ";\n}\n}\n"
 	default:
 		return nil, l2err(CodeInvalidStatement, "unknown statement scope")
 	}
@@ -140,6 +144,21 @@ func ParseStatement(scope Kind, text string) (any, error) {
 		for _, it := range sn.Body {
 			items = append(items, it)
 		}
+	case Pool:
+		if len(m.Global.Body) != 1 {
+			return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
+		}
+		sn, ok := m.Global.Body[0].(*model.Subnet)
+		if !ok || len(sn.Body) != 1 {
+			return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
+		}
+		p, ok := sn.Body[0].(*model.Pool)
+		if !ok {
+			return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
+		}
+		for _, it := range p.Body {
+			items = append(items, it)
+		}
 	}
 	if len(items) != 1 {
 		return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
@@ -159,7 +178,7 @@ func refusal(words []string, scope Kind) Errors {
 	if !ok || e.Unsupported != "" {
 		return l2err(CodeInvalidStatement, "statement is not one valid dhcpd.conf statement")
 	}
-	sc := map[Kind]catalogue.Scope{Global: catalogue.Global, Host: catalogue.Host, Subnet: catalogue.Subnet}[scope]
+	sc := map[Kind]catalogue.Scope{Global: catalogue.Global, Host: catalogue.Host, Subnet: catalogue.Subnet, Pool: catalogue.Pool}[scope]
 	if e.Allowed&sc == 0 {
 		where := e.Allowed.String()
 		if where == "" {

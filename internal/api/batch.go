@@ -58,6 +58,9 @@ type opTarget struct {
 	adds    []string // restored or set: refused after an earlier removal
 	created []string // new in the batch: removing it later is an undo
 	removes []string
+	// answer is the pool key a pool route's answer shows (a PATCH of the
+	// first range moves it); location is that route's Location header.
+	answer, location string
 }
 
 // plannedOp is a decoded operation: its edit, change description, the
@@ -300,7 +303,7 @@ func planOp(op batchOp) (plannedOp, error) {
 	if err != nil {
 		return plannedOp{}, err
 	}
-	if seg[0] == "subnets" && len(seg) > 1 {
+	if seg[0] == "subnets" && len(seg) > 1 && p.target.entity == "" {
 		p.target.entity = "subnet/" + canonKey(seg[1])
 	}
 	if seg[0] == "reservations" {
@@ -345,7 +348,7 @@ func opSegments(p string) ([]string, bool) {
 func routeShape(seg []string) []string {
 	out := slices.Clone(seg)
 	for i := range out {
-		if i > 0 && (out[i-1] == "reservations" || out[i-1] == "subnets" || out[i-1] == "options") {
+		if i > 0 && (out[i-1] == "reservations" || out[i-1] == "subnets" || out[i-1] == "pools" || out[i-1] == "options") {
 			out[i] = "*"
 		}
 	}

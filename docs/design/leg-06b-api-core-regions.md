@@ -43,6 +43,8 @@ It also carries these items from leg 6a's notes §7:
   - subnets by network and prefix length, written `192.168.30.0_24` in URLs
     (the architecture leaves the encoding to the builder);
   - pools by their subnet plus their first range, `…/pools/192.168.30.20-192.168.30.150`;
+    a single-address range is `low-low`. A PATCH that changes the first range changes the
+    key: the answer carries the new key and a `Location` header, and the old key is a 404;
   - keys and zones by name; zone names keep their trailing dot;
   - option definitions by `space.name`, and option spaces by name.
 

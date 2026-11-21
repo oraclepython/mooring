@@ -165,6 +165,65 @@ var writeRoutes = []writeRoute{
 		}
 		return p, err
 	}},
+	{method: http.MethodPost, pattern: "/v1/subnets/{net}/pools", status: http.StatusCreated, view: poolView0, location: poolMoved,
+		plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+			var p plannedOp
+			var key string
+			var err error
+			net := canonKey(pv[0])
+			p.edit, p.desc, key, err = poolPost(net, b)
+			p.target = opTarget{entity: poolEntity(net, key), fields: one(""), adds: one(""), created: one(""), answer: key,
+				location: poolPath(net, key)}
+			return p, err
+		}},
+	{method: http.MethodPatch, pattern: "/v1/subnets/{net}/pools/{range}", view: poolView0, location: poolMoved,
+		plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+			var p plannedOp
+			var key string
+			var err error
+			net, old := canonKey(pv[0]), canonPoolKey(pv[1])
+			p.edit, p.desc, key, err = editPoolPatch(net, old, b)
+			p.target = opTarget{entity: poolEntity(net, old), answer: key,
+				fields: present(b, map[string]string{"ranges": "range", "permits": "permit", "failover_peer": "failover", "options": "option", "statements": "statement"})}
+			if key != old {
+				p.target.location = poolPath(net, key)
+			}
+			return p, err
+		}},
+	{method: http.MethodDelete, pattern: "/v1/subnets/{net}/pools/{range}", view: poolView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		net, key := canonKey(pv[0]), canonPoolKey(pv[1])
+		p, err := opOf(editPoolDelete(net, key))
+		p.target = opTarget{entity: poolEntity(net, key), fields: one(""), removes: one("")}
+		return p, err
+	}},
+	{method: http.MethodPut, pattern: "/v1/subnets/{net}/pools/{range}/options/{name}", view: poolView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		p, err := opOf(poolScope(pv[0], pv[1]).optionPut(pv[2], b, ""))
+		p.target = opTarget{entity: poolEntity(canonKey(pv[0]), canonPoolKey(pv[1])), fields: one(optionKey(pv[2])), adds: one(optionKey(pv[2]))}
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/subnets/{net}/pools/{range}/options/{name}", view: poolView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		p, err := opOf(poolScope(pv[0], pv[1]).optionDelete(pv[2]))
+		p.target = opTarget{entity: poolEntity(canonKey(pv[0]), canonPoolKey(pv[1])), fields: one(optionKey(pv[2])), removes: one(optionKey(pv[2]))}
+		return p, err
+	}},
+	{method: http.MethodPost, pattern: "/v1/subnets/{net}/pools/{range}/statements", view: poolView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		sc := poolScope(pv[0], pv[1])
+		p, err := opOf(sc.statementPost(b))
+		if err == nil {
+			p.target = statementTarget(b, sc.statementAny, false)
+			p.target.entity = poolEntity(canonKey(pv[0]), canonPoolKey(pv[1]))
+		}
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/subnets/{net}/pools/{range}/statements", view: poolView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		sc := poolScope(pv[0], pv[1])
+		p, err := opOf(sc.statementDelete(b))
+		if err == nil {
+			p.target = statementTarget(b, sc.statementAny, true)
+			p.target.entity = poolEntity(canonKey(pv[0]), canonPoolKey(pv[1]))
+		}
+		return p, err
+	}},
 }
 
 // opOf is the plannedOp of an edit form's results.
