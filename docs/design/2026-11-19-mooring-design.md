@@ -129,6 +129,7 @@ after a deployment (leg 8). Examples so far: no-effect statements and options
 | Every Mooring component (API, helper) runs as a Docker container; nothing standalone on the host | Dan |
 | Auth: one bearer token for now | Dan |
 | Storage: SQLite through `modernc.org/sqlite` (pure Go, no cgo); the model stored as a JSON document per revision (§6) | Dan |
+| Data access through the `ent` ORM behind `internal/store`; replication, if ever built, is an application-layer protocol, not a database feature (§6.4) | Dan, 2026-11-20 |
 | Build order: parser first (§13) | Dan |
 | Code in `github.com/oraclepython/mooring` (private); all new work on a dedicated topic branch | Dan |
 | VLAN layout, DDNS on, pair convention, comment rules: as in dhcpres §2, §5.5, §5.8 | Dan (#34, #36) |
@@ -413,13 +414,22 @@ revision). Every accepted CRUD call writes a new working revision in one
 transaction. **One draft at a time** (Claude's call: one operator; it removes
 dhcpres's held values and supersede rules). Every write must name the draft
 revision it was based on (`If-Match` with the revision as ETag); a mismatch is
-409, so two clients cannot overwrite each other's changes.
+412 and a missing `If-Match` 428 (leg 6a), so two clients cannot overwrite
+each other's changes.
 
 ### 6.3 Model versioning
 
 `model_version` is stored with every revision. When the model shape changes,
 a Go upgrade function per version converts old documents on read; deployed
 revisions are never rewritten in place (Claude's call).
+
+### 6.4 Future direction: clustering (Dan, 2026-11-20; not a planned leg)
+
+If Mooring grows into a full DHCP server, several Mooring nodes may hold the
+same data. Replication would be an application-layer protocol between nodes,
+not a database feature. Leg 6a keeps that open cheaply: every write goes
+through the ent client (one place to capture changes), revision IDs are
+UUIDv7 (no collisions between nodes), and revisions are append-only.
 
 ## 7. Validation layers
 
@@ -446,6 +456,8 @@ every accepted change and by `GET /draft`; they never block.
   writes need `If-Match` (§6.2).
 - The TSIG secret is write-only: accepted on `key` create/update, never
   returned (shown as `"[REDACTED]"`), never logged.
+  `"[REDACTED]"` in a write body is refused with a 400 and never stored;
+  omitting the secret on a PATCH keeps it (Dan, 2026-11-20).
 - Region resources are addressed by natural keys as in dhcpres: hosts by
   name, subnets by network (`192.168.30.0/24` URL-encoded as
   `192.168.30.0_24`, builder decides the encoding), zones and keys by name,
@@ -670,7 +682,7 @@ single change (change, diff, confirm, deploy). Change files (TOML, dhcpres
 Parser first (Dan). The work is split into **legs** (Dan). Each leg has its
 own topic branch, its own plan and a stated acceptance test, and **ends with
 Dan's review and approval; the next leg does not start without it** (Dan).
-The split is Claude's call; Dan may reorder or merge legs at any review. Leg 5 was split into 5a and 5b (Dan, 2026-11-20).
+The split is Claude's call; Dan may reorder or merge legs at any review. Legs 5 and 6 were each split into a and b (Dan, 2026-11-20).
 
 | Leg | Branch (suggested) | Builds | Accepted when |
 | --- | --- | --- | --- |
@@ -681,7 +693,8 @@ The split is Claude's call; Dan may reorder or merge legs at any review. Leg 5 w
 | 4 | `leg/4-expressions` | typed expression language, conditional and event blocks (§5.5a) | every function/operator has a fixture; type errors refused; corpus agrees with dhcpd |
 | 5a | `leg/5a-model-render` | typed region model for all regions, import, expression printer, renderer, semantic diff, render self-check (§5.4, §5.5) | ns10 file: import → render → equal (semantic diff empty, second render byte-identical); render self-check (§5.5) on every render |
 | 5b | `leg/5b-semantics` | semantic analysis (§5.3): inheritance, references, containment, core checks (§5.7) | inheritance tests citing source; core checks on the ns10 fixture |
-| 6 | `leg/6-store-api-core` | SQLite store, drafts, batches, L1–L3, effects, diff, import, export; endpoints for global, option definitions, keys, zones, subnets, pools, reservations, comments | API tests for every endpoint; import of the ns10 fixture through the API |
+| 6a | `leg/6-store-api` | SQLite store (ent), drafts, batches, L1–L3, effects, diff, import, export, auth, TLS; endpoints for global and reservations | API tests for every endpoint; import of the ns10 fixture through the API; the secret appears in no output |
+| 6b | `leg/6b-api-core-regions` | endpoints for option definitions, keys, zones, subnets, pools, comments | API tests for every endpoint |
 | 7 | `leg/7-api-advanced-regions` | endpoints for shared networks, groups, classes/subclasses, failover peers, conditionals and events | API tests per region, including nesting and placement refusals |
 | 8 | `leg/8-helper-deploy` | `mooring-helper` container, L4, deployments, restore, drift, reconcile, images and compose files; DDNS run-time feedback: after each deployment the helper reads dhcpd's log for DDNS update failures (rejected key, server not authoritative, unreachable) and the API reports them (Dan, 2026-11-20) | end to end against a local test container (never ns10) |
 | 9 | `leg/9-profile-ns10` | profile mechanism and the `ns10` profile (§5.7) | dhcpres C2/pair/twin behaviour reproduced on the ns10 fixture |
@@ -720,8 +733,6 @@ None blocking leg 1. To settle before the legs they affect:
 - **Licence and visibility** (before others can use it): the repo is
   private; target-agnostic suggests an open-source licence and a public repo
   at some point. Dan's decision.
-- **Access model for other organisations** (before leg 6 is finalised): one
-  bearer token is fine for one operator; companies may need several tokens
-  with names, or read-only tokens. v1 keeps one token unless Dan says
-  otherwise.
+- ~~Access model~~ **Decided (Dan, 2026-11-20): one bearer token for v1**;
+  named and read-only tokens are later work.
 - The name; mTLS; one draft vs several named drafts; DHCPv6 later.
