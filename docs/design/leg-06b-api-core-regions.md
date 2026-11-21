@@ -122,7 +122,8 @@ if it is wrong. Smaller build rulings are in the SDD ledger.
    - Why: the Task 1 review found that deleting a shared-network's only
      subnet left a file dhcpd refuses. The corpus never tested the empty
      forms, so import was blind to them too. Through L3 the API refuses
-     these changes, and a batch that removes the container as well still
-     works.
+     these changes. A batch that removes the container as well will work
+     once shared-networks have endpoints (leg 7); until then a
+     shared-network's last subnet cannot be removed through the API.
    - Cost if wrong: none, since dhcpd refuses these files anyway. A config
      already in this state could not have been running.
