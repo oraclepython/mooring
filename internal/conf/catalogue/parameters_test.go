@@ -229,3 +229,27 @@ func TestEverySourceCited(t *testing.T) {
 		}
 	}
 }
+
+// TestParameterExpressions checks "keyword = <data-expression>;" on
+// parameters: every server_options row except authoritative is reached
+// through parse_option_statement (common/parse.c:2714-2727, :4903-4918) and
+// takes a data expression, also for a numeric format; authoritative has its
+// own parse_statement case (server/confpars.c:695-702) and takes none.
+func TestParameterExpressions(t *testing.T) {
+	for kw, e := range parameters() {
+		if e.Expr != (kw != "authoritative") {
+			t.Errorf("%s: Expr = %v", kw, e.Expr)
+		}
+	}
+	const dlt = "default-lease-time"
+	runCases(t, []checkerCase{
+		{"text", `ddns-hostname = concat("h-", binary-to-ascii(16, 8, "-", substring(hardware, 1, 6)));`, nil},
+		{"numeric format", dlt + " = encode-int(600, 32);", nil},
+		{"in subnet", "subnet 192.0.2.0 netmask 255.255.255.0 { " + dlt + ` = concat("a", "b"); }`, nil},
+		{"numeric expression", dlt + " = 600;", []string{"1:22 L4-syntax " + dlt + " in global: invalid hex byte"}},
+		{"no expression", dlt + " =;", []string{"1:20 L4-syntax " + dlt + " in global: expression expected"}},
+		{"trailing", dlt + ` = "a" "b";`, []string{"1:26 L4-syntax " + dlt + " in global: semicolon expected"}},
+		{"repeat", dlt + " 60; " + dlt + ` = "a";`, []string{"1:24 L2-repeat " + dlt + " in global: may appear only once per scope"}},
+		{"authoritative", `authoritative = "a";`, []string{"1:1 L2-args authoritative in global: unexpected arguments"}},
+	})
+}

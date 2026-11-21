@@ -390,6 +390,10 @@ func (c *Checker) item(w []lexer.Token, block bool, p pos.Pos, ctx Context, seen
 	default:
 		if want, ok := classExpr[e.Keyword]; ok {
 			c.whole(w[n:], want, want, c.classFlags(), p, e.Keyword, scope, msgSemi)
+		} else if e.Expr && len(w) > n && w[n].Kind == lexer.Equals {
+			// "keyword = expression": parse_option_statement reads a data
+			// expression whatever the format (see param).
+			c.whole(w[n+1:], expr.Data, expr.Data, ctx.Flags, w[n].Pos, e.Keyword, scope, msgSemi)
 		} else if args := e.ArgsIn(scope); args != nil {
 			if err := args(w[n:]); err != nil {
 				c.add(CheckArgs, p, e.Keyword, scope, err.Error())
