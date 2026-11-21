@@ -48,11 +48,32 @@ func baseIDs(base []model.SemanticFinding, renames map[string]string) map[string
 	return seen
 }
 
-// baseFindings returns the semantic findings of revision id, computing them
-// once per ID: revisions are immutable. The caller holds p.mu.
-func (p *Pipeline) baseFindings(ctx context.Context, id string) ([]model.SemanticFinding, error) {
-	if f, ok := p.base[id]; ok {
-		return f, nil
+// snapshot is a decoded revision: its stored JSON, the model and its
+// semantic findings. Revisions are immutable, so it is computed once per ID.
+type snapshot struct {
+	json     []byte
+	model    *model.Model
+	findings []model.SemanticFinding
+}
+
+// Revision returns the decoded model of revision id and its semantic
+// findings, from the pipeline's cache (for effects and draft views). The
+// model is shared: callers must not modify it.
+func (p *Pipeline) Revision(ctx context.Context, id string) (*model.Model, []model.SemanticFinding, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s, err := p.snapshot(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	return s.model, s.findings, nil
+}
+
+// snapshot returns the cached snapshot of revision id, loading and analysing
+// it on first use. The caller holds p.mu.
+func (p *Pipeline) snapshot(ctx context.Context, id string) (*snapshot, error) {
+	if s, ok := p.snaps[id]; ok {
+		return s, nil
 	}
 	rev, err := p.Store.Revision(ctx, id)
 	if err != nil {
@@ -60,15 +81,16 @@ func (p *Pipeline) baseFindings(ctx context.Context, id string) ([]model.Semanti
 	}
 	m := new(model.Model)
 	if err := m.UnmarshalJSON(rev.Model); err != nil {
-		return nil, fmt.Errorf("draft: decode base: %w", err)
+		return nil, fmt.Errorf("draft: decode revision: %w", err)
 	}
 	f, err := semantic.Analyze(m)
 	if err != nil {
-		return nil, fmt.Errorf("draft: analyze base: %w", err)
+		return nil, fmt.Errorf("draft: analyze revision: %w", err)
 	}
-	if p.base == nil {
-		p.base = map[string][]model.SemanticFinding{}
+	if p.snaps == nil {
+		p.snaps = map[string]*snapshot{}
 	}
-	p.base[id] = f
-	return f, nil
+	s := &snapshot{json: rev.Model, model: m, findings: f}
+	p.snaps[id] = s
+	return s, nil
 }

@@ -74,3 +74,12 @@ func TestStatementPlacementNamesAllowed(t *testing.T) {
 		t.Errorf("message does not name where it is allowed: %s", errs[0].Message)
 	}
 }
+
+func TestIncludeRefused(t *testing.T) {
+	for _, sc := range []Kind{Global, Host} {
+		_, err := ParseStatement(sc, `include "/etc/x.conf"`)
+		if errs, ok := err.(Errors); !ok || errs[0].Code != CodeNotAllowed {
+			t.Errorf("%v: got %v", sc, err)
+		}
+	}
+}

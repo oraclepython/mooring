@@ -170,8 +170,40 @@ func TestBaselineRelative(t *testing.T) {
 	}
 	dd := desc()
 	dd.Renames = map[string]string{"a": "b"}
-	if _, err := p.Apply(ctx, r.ETag, dd, rename); err != nil {
+	r, err = p.Apply(ctx, r.ETag, dd, rename)
+	if err != nil {
 		t.Fatalf("rename: %v", err)
+	}
+	// After the rename, an unrelated edit is still accepted.
+	r, err = p.Apply(ctx, r.ETag, desc(), setLease(900))
+	if err != nil {
+		t.Fatalf("edit after rename: %v", err)
+	}
+	// A base error fixed in one write and reintroduced later is refused.
+	setMAC := func(mac string) func(*model.Model) error {
+		return func(m *model.Model) error {
+			for _, it := range m.Global.Body {
+				if h, ok := it.(*model.Host); ok && h.Name == "b" {
+					for i, hi := range h.Body {
+						if _, ok := hi.(*model.Hardware); ok {
+							hw, err := validate.ParseStatement(validate.Host, "hardware ethernet "+mac)
+							if err != nil {
+								return err
+							}
+							h.Body[i] = hw.(model.HostItem)
+						}
+					}
+				}
+			}
+			return nil
+		}
+	}
+	r, err = p.Apply(ctx, r.ETag, desc(), setMAC("00:00:00:00:00:09"))
+	if err != nil {
+		t.Fatalf("fix dup-mac: %v", err)
+	}
+	if _, err := p.Apply(ctx, r.ETag, desc(), setMAC("00:00:00:00:00:01")); !errors.As(err, &ref) {
+		t.Fatalf("reintroduced dup-mac: got %v", err)
 	}
 }
 

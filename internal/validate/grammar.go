@@ -56,7 +56,8 @@ func ParseOption(scope Kind, text string) (model.Option, error) {
 //
 // The ";" rule: the client sends the statement without its terminating ";"
 // and Mooring appends it. Text holding a ";", "{", "}", a newline or a
-// comment outside quoted strings is refused before parsing, so a value can
+// comment outside quoted strings is refused before parsing, as is "include"
+// in every scope (its file would bypass every check), so a value can
 // never close the statement or the region, open a block or hide text. The
 // text is then wrapped in a synthetic region (Global: the text alone; Host:
 // a host block around it), run through the lexer, parser, catalogue check
@@ -82,6 +83,9 @@ func ParseStatement(scope Kind, text string) (any, error) {
 	}
 	if len(words) == 0 {
 		return nil, l2err(CodeInvalidStatement, "statement is empty")
+	}
+	if words[0] == "include" {
+		return nil, l2err(CodeNotAllowed, "statement \"include\" is not allowed through the API")
 	}
 	var src string
 	switch scope {

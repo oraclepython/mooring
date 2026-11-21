@@ -88,7 +88,7 @@ type Result struct {
 type Pipeline struct {
 	Store store.Store
 	mu    sync.Mutex
-	base  map[string][]model.SemanticFinding // findings by revision ID
+	snaps map[string]*snapshot // decoded revisions by ID
 }
 
 // ETag is the entity tag of revision id: the ID in double quotes.
@@ -97,7 +97,7 @@ func ETag(id string) string { return `"` + id + `"` }
 // Apply runs one write. Under the pipeline's lock it checks ifMatch against
 // the draft head (ErrNoPrecondition when empty, ErrPrecondition when stale),
 // decodes a deep copy of the head, runs edit on it, then Model.Validate, the
-// baseline-relative L3 check, render.SelfCheck and a Store.Commit of the
+// L3 check relative to the head's findings (with desc.Renames applied), render.SelfCheck and a Store.Commit of the
 // result with desc as its change. edit may return a *Refusal, which is passed
 // through, or validate.Errors, which become a 400 refusal (422 for L2 codes);
 // any other error is returned as is. A refusal or error at any stage leaves
@@ -115,12 +115,12 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	if ifMatch != ETag(d.HeadID) {
 		return Result{}, ErrPrecondition
 	}
-	headRev, err := p.Store.Revision(ctx, d.HeadID)
+	head, err := p.snapshot(ctx, d.HeadID)
 	if err != nil {
 		return Result{}, err
 	}
 	m := new(model.Model)
-	if err := m.UnmarshalJSON(headRev.Model); err != nil {
+	if err := m.UnmarshalJSON(head.json); err != nil {
 		return Result{}, fmt.Errorf("draft: decode head: %w", err)
 	}
 	if err := edit(m); err != nil {
@@ -130,10 +130,10 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 		return Result{}, &Refusal{Status: http.StatusUnprocessableEntity,
 			Errors: validate.Errors{{Code: CodeInvalidModel, Message: err.Error()}}}
 	}
-	baseF, err := p.baseFindings(ctx, d.BaseID)
-	if err != nil {
-		return Result{}, err
-	}
+	// Blocking is relative to the head: every accepted head holds only the
+	// base's errors (renamed where hosts were renamed), so comparing with the
+	// head is R24, and a rename's mapping carries forward to later writes.
+	baseF := head.findings
 	next, err := semantic.Analyze(m)
 	if err != nil {
 		return Result{}, fmt.Errorf("draft: analyze: %w", err)
@@ -162,6 +162,7 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	if err != nil {
 		return Result{}, fmt.Errorf("draft: commit: %w", err)
 	}
+	p.snaps[nd.HeadID] = &snapshot{json: b, model: m, findings: next}
 	warn, pre := split(baseF, next, desc.Renames)
 	return Result{Draft: nd, ETag: ETag(nd.HeadID), Warnings: warn, PreExisting: pre}, nil
 }
