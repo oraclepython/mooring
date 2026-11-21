@@ -5,11 +5,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/oraclepython/mooring/internal/conf/lexer"
 	"mime"
 	"net/http"
 	"strings"
 
+	"github.com/oraclepython/mooring/internal/conf/lexer"
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/pos"
 	"github.com/oraclepython/mooring/internal/conf/render"

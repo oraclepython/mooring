@@ -131,8 +131,18 @@ func subnetText(s *model.Subnet) string {
 // one added or removed Effect with an empty Key. renames maps old host names to new ones: such a pair is compared
 // under the new name, instead of being a removal and an addition. Values
 // are the masked canonical texts; a secret is never in an Effect. The
-// result is ordered by subject, then key.
+// result is ordered by subject, then key. Effects works on masked copies
+// of base and head, so no value it reads can hold a secret, whatever
+// semantic.Effective does.
 func Effects(base, head *model.Model, renames map[string]string) ([]Effect, error) {
+	base, err := base.Masked()
+	if err != nil {
+		return nil, err
+	}
+	head, err = head.Masked()
+	if err != nil {
+		return nil, err
+	}
 	bt, ht := collect(base), collect(head)
 	type pair struct {
 		subj       string

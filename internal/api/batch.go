@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -257,7 +258,7 @@ func indexed(i int, err error) (int, validate.Errors) {
 	return status, out
 }
 
-// planOp routes one operation to the edit form of its endpoint. Only
+// planOp routes one operation to its endpoint's entry in writeRoutes. Only
 // /v1/global… and /v1/reservations… are allowed, with the methods their
 // endpoints accept; anything else is a 422.
 func planOp(op batchOp) (plannedOp, error) {
@@ -265,73 +266,34 @@ func planOp(op batchOp) (plannedOp, error) {
 	if len(body) == 0 {
 		body = []byte("{}")
 	}
+	if masked := refuseMaskedJSON(body, "body"); len(masked) > 0 {
+		return plannedOp{}, masked
+	}
 	seg, ok := opSegments(op.Path)
 	if !ok {
 		return plannedOp{}, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "path", Code: codeBatchPath,
 			Message: "a batch takes /v1/global and /v1/reservations paths only"}}}
 	}
-	route := strings.Join(slices.Concat([]string{op.Method}, routeShape(seg)), " ")
-	var p plannedOp
-	var err error
-	p.status = http.StatusOK
-	switch route {
-	case "PATCH global":
-		p.edit, p.desc, err = editGlobalPatch(body)
-		p.target.fields = present(body, map[string]string{"options": "option", "statements": "statement"})
-	case "PUT global options *":
-		// prevOp "": the op the option has at this point of the batch is not
-		// known before the edits run, so the summary never words an op change.
-		p.edit, p.desc, err = editGlobalOptionPut(seg[2], body, "")
-		p.target.fields, p.target.adds = one(optionKey(seg[2])), one(optionKey(seg[2]))
-	case "DELETE global options *":
-		p.edit, p.desc, err = editGlobalOptionDelete(seg[2])
-		p.target.fields, p.target.removes = one(optionKey(seg[2])), one(optionKey(seg[2]))
-	case "POST global statements":
-		p.edit, p.desc, err = editGlobalStatementPost(body)
-		if err == nil {
-			p.target = statementTarget(body, globalStatementAny, false)
-		}
-	case "DELETE global statements":
-		p.edit, p.desc, err = editGlobalStatementDelete(body)
-		if err == nil {
-			p.target = statementTarget(body, globalStatementAny, true)
-		}
-	case "POST reservations":
-		var name string
-		p.edit, p.desc, name, err = hostPost(body)
-		p.status = http.StatusCreated
-		p.target = opTarget{host: name, fields: one(""), adds: one(""), created: one("")}
-	case "PATCH reservations *":
-		p.edit, p.desc, err = editHostPatch(seg[1], body)
-		p.target.fields = present(body, map[string]string{"mac": "mac", "client_id": "client_id", "fixed_addresses": "fixed_addresses",
-			"options": "option", "statements": "statement", "comments": "comments"})
-	case "DELETE reservations *":
-		p.edit, p.desc, err = editHostDelete(seg[1])
-		p.target = opTarget{fields: one(""), removes: one("")}
-	case "PUT reservations * options *":
-		p.edit, p.desc, err = editHostOptionPut(seg[1], seg[3], body)
-		p.target.fields, p.target.adds = one(optionKey(seg[3])), one(optionKey(seg[3]))
-	case "DELETE reservations * options *":
-		p.edit, p.desc, err = editHostOptionDelete(seg[1], seg[3])
-		p.target.fields, p.target.removes = one(optionKey(seg[3])), one(optionKey(seg[3]))
-	case "POST reservations * statements":
-		p.edit, p.desc, err = editHostStatementPost(seg[1], body)
-		if err == nil {
-			p.target = statementTarget(body, hostStatementAny, false)
-		}
-	case "DELETE reservations * statements":
-		p.edit, p.desc, err = editHostStatementDelete(seg[1], body)
-		if err == nil {
-			p.target = statementTarget(body, hostStatementAny, true)
-		}
-	default:
-		if slices.Contains(knownShapes, strings.Join(routeShape(seg), " ")) {
+	shape := strings.Join(routeShape(seg), " ")
+	rt, ok := lookupWrite(op.Method, shape)
+	if !ok {
+		if knownShape(shape) {
 			return plannedOp{}, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "method", Code: codeBatchMethod,
 				Message: "the endpoint does not take this method"}}}
 		}
 		return plannedOp{}, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "path", Code: codeBatchPath,
 			Message: "a batch takes /v1/global and /v1/reservations write paths only"}}}
 	}
+	var pv []string
+	for i, s := range routeShape(seg) {
+		if s == "*" {
+			pv = append(pv, seg[i])
+		}
+	}
+	// prevOp "": the op the option has at this point of the batch is not
+	// known before the edits run, so the summary never words an op change.
+	p, err := rt.plan(pv, body, "")
+	p.status = cmp.Or(rt.status, http.StatusOK)
 	if err != nil {
 		return plannedOp{}, err
 	}
@@ -346,10 +308,6 @@ func planOp(op batchOp) (plannedOp, error) {
 
 func globalStatementAny(t string) (any, error) { return parseGlobalStatement("", t) }
 func hostStatementAny(t string) (any, error)   { return parseHostStatement("", t) }
-
-// knownShapes are the path shapes of the batchable endpoints.
-var knownShapes = []string{"global", "global options *", "global statements", "reservations",
-	"reservations *", "reservations * options *", "reservations * statements"}
 
 // opSegments splits an operation path below /v1 into unescaped segments; ok
 // is false for a path outside /v1/global and /v1/reservations, or with a

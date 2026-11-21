@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"reflect"
 	"slices"
@@ -18,11 +19,7 @@ import (
 // RegisterGlobal registers the global-scope routes.
 func (s *Server) RegisterGlobal() {
 	s.HandleFunc("GET /v1/global", s.handleGlobalGet)
-	s.HandleFunc("PATCH /v1/global", s.handleGlobalPatch)
-	s.HandleFunc("PUT /v1/global/options/{name}", s.handleGlobalOptionPut)
-	s.HandleFunc("DELETE /v1/global/options/{name}", s.handleGlobalOptionDelete)
-	s.HandleFunc("POST /v1/global/statements", s.handleGlobalStatementPost)
-	s.HandleFunc("DELETE /v1/global/statements", s.handleGlobalStatementDelete)
+	s.registerWrites("/v1/global")
 }
 
 // optionOps are the option keywords a request may use.
@@ -201,13 +198,12 @@ func (s *Server) handleGlobalGet(w http.ResponseWriter, r *http.Request) {
 // head, and the write's effects, warnings and pre-existing findings.
 func (s *Server) writeResult(w http.ResponseWriter, r *http.Request, res draft.Result, view func(*model.Model) (map[string]any, error), status int, location string) {
 	m, _, err := s.pipeline.Revision(r.Context(), res.Draft.HeadID)
-	if err != nil {
-		s.failStore(w, r, err)
-		return
+	var body map[string]any
+	if err == nil {
+		body, err = view(m)
 	}
-	body, err := view(m)
 	if err != nil {
-		s.fail(w, r, err)
+		s.storedButUnread(w, r, res, err)
 		return
 	}
 	ev := []effectView{}
@@ -216,6 +212,7 @@ func (s *Server) writeResult(w http.ResponseWriter, r *http.Request, res draft.R
 	}
 	s.logFindings(res.PreExisting, res.Warnings)
 	body["etag"] = res.ETag
+	body["changed"] = !res.NoChange
 	body["effects"] = ev
 	body["warnings"] = findingViews(res.Warnings)
 	body["pre_existing"] = findingViews(res.PreExisting)
@@ -226,19 +223,22 @@ func (s *Server) writeResult(w http.ResponseWriter, r *http.Request, res draft.R
 	writeJSON(w, status, body)
 }
 
-// apply runs one global write: it reads If-Match, builds the edit from the
-// request with mk, applies it and answers.
-func (s *Server) apply(w http.ResponseWriter, r *http.Request, mk func([]byte) (func(*model.Model) error, draft.ChangeDesc, error)) {
-	s.applyView(w, r, mk, globalView)
+// storedButUnread answers a write whose change was committed but whose
+// answer could not be built: the new ETag, and a 500 saying the change was
+// stored, so the client does not resend it.
+func (s *Server) storedButUnread(w http.ResponseWriter, r *http.Request, res draft.Result, err error) {
+	s.log.Error("write stored, answer failed", "method", r.Method, "path", capPath(r.URL.Path), "err_type", errType(err))
+	w.Header().Set("ETag", res.ETag)
+	detail := "the change was stored as the new draft head; reading it back failed. Use the ETag; do not resend the change"
+	if res.NoChange {
+		detail = "nothing was stored (no change); reading the draft failed"
+	}
+	writeProblemDetail(w, http.StatusInternalServerError, detail)
 }
 
-// applyView is apply answering with the resource view builds.
-func (s *Server) applyView(w http.ResponseWriter, r *http.Request, mk func([]byte) (func(*model.Model) error, draft.ChangeDesc, error), view func(*model.Model) (map[string]any, error)) {
-	s.applyAs(w, r, mk, view, http.StatusOK, nil)
-}
-
-// applyAs is applyView answering with status and, when location is set,
-// the Location header it returns.
+// applyAs runs one write: it reads If-Match, builds the edit from the
+// request body with mk, applies it and answers status with the resource
+// view builds and, when location is set, the Location header it returns.
 func (s *Server) applyAs(w http.ResponseWriter, r *http.Request, mk func([]byte) (func(*model.Model) error, draft.ChangeDesc, error), view func(*model.Model) (map[string]any, error), status int, location func() string) {
 	tag, err := ifMatch(r)
 	if err != nil {
@@ -251,6 +251,9 @@ func (s *Server) applyAs(w http.ResponseWriter, r *http.Request, mk func([]byte)
 		return
 	}
 	edit, desc, err := mk(b)
+	if masked := refuseMaskedJSON(b, ""); len(masked) > 0 {
+		err = masked
+	}
 	if err != nil {
 		// Run the refusal through the pipeline so If-Match is checked first
 		// and L2 errors map to their status as an edit's would.
@@ -266,6 +269,42 @@ func (s *Server) applyAs(w http.ResponseWriter, r *http.Request, mk func([]byte)
 		loc = location()
 	}
 	s.writeResult(w, r, res, view, status, loc)
+}
+
+// refuseMaskedJSON reports every string of the JSON body equal to
+// model.Redacted once surrounding double quotes are trimmed (Ruling R15), at
+// its JSON path below prefix ("options[0].value"). A body that is not JSON
+// gives none; decoding refuses it.
+func refuseMaskedJSON(body []byte, prefix string) validate.Errors {
+	var v any
+	if json.Unmarshal(body, &v) != nil {
+		return nil
+	}
+	var errs validate.Errors
+	var walk func(path string, v any)
+	walk = func(path string, v any) {
+		switch x := v.(type) {
+		case string:
+			if strings.Trim(x, `"`) == model.Redacted {
+				errs = append(errs, validate.FieldError{Path: path, Code: validate.CodeMaskedSecret,
+					Message: "the masked placeholder is not a value; send the real value or omit the field"})
+			}
+		case []any:
+			for i, e := range x {
+				walk(path+"["+strconv.Itoa(i)+"]", e)
+			}
+		case map[string]any:
+			for _, k := range slices.Sorted(maps.Keys(x)) {
+				sub := k
+				if path != "" {
+					sub = path + "." + k
+				}
+				walk(sub, x[k])
+			}
+		}
+	}
+	walk(prefix, v)
+	return errs
 }
 
 // badBody is the 400 for a request body that is not the expected JSON.
@@ -759,33 +798,6 @@ func editGlobalStatementDelete(body []byte) (func(*model.Model) error, draft.Cha
 		m.Global.Body, err = deleteStatement(m.Global.Body, st)
 		return err
 	}, desc, nil
-}
-
-func (s *Server) handleGlobalPatch(w http.ResponseWriter, r *http.Request) {
-	s.apply(w, r, editGlobalPatch)
-}
-
-func (s *Server) handleGlobalOptionPut(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("name")
-	prev := s.currentOp(r, name)
-	s.apply(w, r, func(b []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-		return editGlobalOptionPut(name, b, prev)
-	})
-}
-
-func (s *Server) handleGlobalOptionDelete(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("name")
-	s.apply(w, r, func([]byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-		return editGlobalOptionDelete(name)
-	})
-}
-
-func (s *Server) handleGlobalStatementPost(w http.ResponseWriter, r *http.Request) {
-	s.apply(w, r, editGlobalStatementPost)
-}
-
-func (s *Server) handleGlobalStatementDelete(w http.ResponseWriter, r *http.Request) {
-	s.apply(w, r, editGlobalStatementDelete)
 }
 
 // commentsOf returns the comments of a global item.

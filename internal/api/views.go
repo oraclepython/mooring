@@ -297,12 +297,11 @@ func (s *Server) handleReset(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	d, err := s.store.Reset(r.Context(), tag[1:len(tag)-1])
+	d, err := s.pipeline.Reset(r.Context(), tag)
 	if err != nil {
 		s.failStore(w, r, err)
 		return
 	}
-	s.pipeline.Retain(d)
 	v, err := s.draftView(r, d)
 	if err != nil {
 		s.failStore(w, r, err)

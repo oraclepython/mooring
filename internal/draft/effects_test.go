@@ -191,13 +191,20 @@ func TestRenderMaskedFallback(t *testing.T) {
 }
 
 func TestEffectsNeverHoldSecret(t *testing.T) {
-	base := fixture(t, nil)
-	head := fixture(t, func(s string) string { return strings.Replace(s, realSecret, "QUFBQUFBQUFBQUFBQUFBQQ==", 1) })
+	const newSecret = "QUFBQUFBQUFBQUFBQUFBQQ=="
+	base := fixture(t, withSubnet50)
+	head := fixture(t, func(s string) string {
+		s = strings.Replace(withSubnet50(s), realSecret, newSecret, 1)
+		return strings.Replace(s, "option domain-name-servers 192.168.10.10;", "option domain-name-servers 192.168.10.99;", 1)
+	})
 	es, err := Effects(base, head, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fmt.Sprintf("%+v", es) == "" || strings.Contains(fmt.Sprintf("%+v", es), realSecret) {
+	if e := find(es, "host inh", EffectChanged); e == nil || e.Key != "dhcp.domain-name-servers" || e.New != "192.168.10.99" {
+		t.Errorf("option effect missing: %+v", es)
+	}
+	if all := fmt.Sprintf("%+v %#v", es, es); strings.Contains(all, realSecret) || strings.Contains(all, newSecret) {
 		t.Error("secret in effects")
 	}
 }

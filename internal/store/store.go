@@ -99,6 +99,14 @@ type AuditEntry struct {
 	Status int
 }
 
+// TokenInfo describes a bearer token without its hash.
+type TokenInfo struct {
+	// ID identifies the token in the audit log.
+	ID string
+	// CreatedAt is when the token was created.
+	CreatedAt time.Time
+}
+
 // Store is the persistent store used by the API.
 type Store interface {
 	// Empty reports whether the store has no revisions.
@@ -125,6 +133,9 @@ type Store interface {
 	TokenCreate(ctx context.Context) (id, plaintext string, err error)
 	// TokenCheck reports whether plaintext is a stored token, and its ID.
 	TokenCheck(ctx context.Context, plaintext string) (id string, ok bool, err error)
+	// TokenList lists the tokens oldest first: IDs and creation times,
+	// never hashes.
+	TokenList(ctx context.Context) ([]TokenInfo, error)
 	// TokenDelete deletes a token; ErrNotFound if it does not exist.
 	TokenDelete(ctx context.Context, id string) error
 }

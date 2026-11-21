@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/oraclepython/mooring/internal/conf/equiv"
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
 	"github.com/oraclepython/mooring/internal/conf/semantic"
@@ -78,6 +79,9 @@ type Result struct {
 	Effects     []Effect
 	Warnings    []model.SemanticFinding
 	PreExisting []model.SemanticFinding
+	// NoChange is set when the result equalled the head (Ruling R16):
+	// nothing was stored and Draft and ETag are the unchanged head's.
+	NoChange bool
 }
 
 // Pipeline runs writes against Store one at a time. The zero value with a
@@ -97,7 +101,9 @@ func ETag(id string) string { return `"` + id + `"` }
 // L3 check relative to the head's findings (with desc.Renames applied), render.SelfCheck and a Store.Commit of the
 // result with desc as its change. edit may return a *Refusal, which is passed
 // through, or validate.Errors, which become a 400 refusal (422 for L2 codes);
-// any other error is returned as is. A refusal or error at any stage leaves
+// any other error is returned as is. A result with no semantic difference
+// from the head and no secret change is not committed: Apply returns the
+// head with NoChange set (Ruling R16). A refusal or error at any stage leaves
 // the draft unchanged.
 func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, edit func(*model.Model) error) (Result, error) {
 	p.mu.Lock()
@@ -157,6 +163,16 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	if err != nil {
 		return Result{}, err
 	}
+	warn, pre := split(baseF, next, desc.Renames)
+	// Ruling R16: a result semantically identical to the head, secrets
+	// included, commits nothing.
+	same, err := equiv.Diff(head.model, m)
+	if err != nil {
+		return Result{}, fmt.Errorf("draft: diff: %w", err)
+	}
+	if len(same) == 0 && len(SecretChanges(head.model, m)) == 0 {
+		return Result{Draft: d, ETag: ETag(d.HeadID), Effects: effects, Warnings: warn, PreExisting: pre, NoChange: true}, nil
+	}
 	sum := sha256.Sum256(out)
 	rev := store.Revision{Model: b, ModelVersion: model.ModelVersion, RenderedSHA256: hex.EncodeToString(sum[:]), Summary: desc.Summary}
 	ch := store.Change{Method: desc.Method, Path: desc.Path, Summary: desc.Summary, Result: "accepted", Renames: desc.Renames}
@@ -169,7 +185,6 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	}
 	p.snaps[nd.HeadID] = &snapshot{json: b, model: m, findings: next}
 	p.retain(nd)
-	warn, pre := split(baseF, next, desc.Renames)
 	return Result{Draft: nd, ETag: ETag(nd.HeadID), Effects: effects, Warnings: warn, PreExisting: pre}, nil
 }
 

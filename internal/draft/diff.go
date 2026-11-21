@@ -9,11 +9,11 @@ import (
 	"github.com/oraclepython/mooring/internal/conf/render"
 )
 
-// secretPlaceholder replaces secrets when the masked model cannot be
-// rendered: valid base64, and not any real secret.
 // renderFn renders a model; a variable so tests can force the fallback.
 var renderFn = render.Render
 
+// secretPlaceholder replaces secrets when the masked model cannot be
+// rendered: valid base64, and not any real secret.
 const secretPlaceholder = "UkVEQUNURUQ="
 
 // renderMasked renders m with every secret masked, for display only. When

@@ -39,10 +39,12 @@ func (f *fixture) write(t *testing.T, method, path, tag, body string) (int, map[
 	var m map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &m)
 	if w.Code == 200 || w.Code == 201 {
-		if w.Header().Get("ETag") == "" || w.Header().Get("ETag") == tag {
+		// A write equal to the head answers "changed": false with the same
+		// ETag (Ruling R16); any other success carries a new one.
+		if got := w.Header().Get("ETag"); got == "" || (got == tag) != (m["changed"] == false) {
 			t.Errorf("%s %s: ETag %q", method, path, w.Header().Get("ETag"))
 		}
-		for _, k := range []string{"effects", "warnings", "pre_existing", "options", "statements"} {
+		for _, k := range []string{"changed", "effects", "warnings", "pre_existing", "options", "statements"} {
 			if _, ok := m[k]; !ok {
 				t.Errorf("%s %s: no %q in %s", method, path, k, w.Body.String())
 			}
@@ -396,5 +398,26 @@ func TestGlobalPostPermit(t *testing.T) {
 	code, m := f.write(t, "POST", "/v1/global/statements", tag, `{"statement":"allow duplicates"}`)
 	if code != 200 || !hasStatement(m, "allow duplicates") {
 		t.Fatalf("permit: %d %v", code, m)
+	}
+}
+
+// TestNoChangeWrite is Ruling R16: PATCH /v1/global {} stores nothing and
+// answers 200 with the same ETag and "changed": false.
+func TestNoChangeWrite(t *testing.T) {
+	f, tag := globalFixture(t)
+	ctx := context.Background()
+	revs, _ := f.srv.store.Revisions(ctx)
+	w := f.do("PATCH", "/v1/global", f.authHdr(), `{}`, "If-Match", tag)
+	var m map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &m)
+	if w.Code != 200 || w.Header().Get("ETag") != tag || m["etag"] != tag || m["changed"] != false {
+		t.Fatalf("no-op: %d ETag %s changed %v", w.Code, w.Header().Get("ETag"), m["changed"])
+	}
+	d, _ := f.srv.store.Draft(ctx)
+	if now, _ := f.srv.store.Revisions(ctx); len(now) != len(revs) || len(d.Changes) != 0 {
+		t.Fatalf("no-op stored: %d revisions (was %d), %d changes", len(now), len(revs), len(d.Changes))
+	}
+	if _, m := f.write(t, "PUT", "/v1/global/options/domain-name-servers", tag, `{"value":"192.168.10.11, 192.168.10.12"}`); m["changed"] != true {
+		t.Errorf("real write: changed %v", m["changed"])
 	}
 }

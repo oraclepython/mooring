@@ -5,9 +5,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -61,7 +63,7 @@ func TestTokenCreatePrintsOnlyTheToken(t *testing.T) {
 
 func TestUsage(t *testing.T) {
 	env := func(string) string { return "" }
-	for _, args := range [][]string{nil, {"bogus"}, {"token"}, {"token", "list"}} {
+	for _, args := range [][]string{nil, {"bogus"}, {"token"}, {"token", "bogus"}, {"token", "delete"}} {
 		if err := run(context.Background(), args, env, io.Discard, io.Discard); err == nil {
 			t.Errorf("%v accepted", args)
 		}
@@ -108,8 +110,90 @@ func TestServeLogsAddressAndFingerprint(t *testing.T) {
 	if resp.StatusCode != 200 || hex.EncodeToString(sum[:]) != line.Fingerprint {
 		t.Errorf("health %d, served fingerprint %x, logged %s", resp.StatusCode, sum, line.Fingerprint)
 	}
+	if !strings.Contains(out.String(), "no API token; run `mooring-api token create`") {
+		t.Errorf("no missing-token warning: %s", out.String())
+	}
 	cancel()
 	if err := <-done; err != nil {
 		t.Errorf("serve: %v", err)
+	}
+}
+
+func TestWarnNoTokenQuietWithToken(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, _, err := st.TokenCreate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := warnNoToken(ctx, st, slog.New(slog.NewJSONHandler(&out, nil))); err != nil {
+		t.Fatal(err)
+	}
+	if out.Len() != 0 {
+		t.Errorf("warning with a token stored: %s", out.String())
+	}
+}
+
+func TestTokenListAndDelete(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	env := func(string) string { return "" }
+	var tokOut bytes.Buffer
+	for range 2 {
+		if err := run(ctx, []string{"token", "create", "-data", dir}, env, &tokOut, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plains := strings.Fields(tokOut.String())
+	st, err := store.Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	toks, err := st.TokenList(ctx)
+	st.Close()
+	if err != nil || len(toks) != 2 {
+		t.Fatalf("TokenList = %v, %v", toks, err)
+	}
+	var out, errOut bytes.Buffer
+	if err := run(ctx, []string{"token", "list", "-data", dir}, env, &out, &errOut); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("list output %q, want 2 lines", out.String())
+	}
+	for i, tk := range toks {
+		if f := strings.Fields(lines[i]); len(f) != 2 || f[0] != tk.ID {
+			t.Errorf("line %d = %q, want ID and time", i, lines[i])
+		} else if _, err := time.Parse(time.RFC3339, f[1]); err != nil {
+			t.Errorf("line %d time: %v", i, err)
+		}
+	}
+	all := out.String() + errOut.String()
+	for _, p := range plains {
+		sum := sha256.Sum256([]byte(p))
+		for _, secret := range []string{p, hex.EncodeToString(sum[:]), base64.StdEncoding.EncodeToString(sum[:]), base64.RawURLEncoding.EncodeToString(sum[:])} {
+			if strings.Contains(all, secret) {
+				t.Fatal("list output holds a token or its hash")
+			}
+		}
+	}
+	out.Reset()
+	if err := run(ctx, []string{"token", "delete", "-data", dir, toks[0].ID}, env, &out, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(ctx, []string{"token", "delete", "-data", dir, toks[0].ID}, env, io.Discard, io.Discard); err == nil {
+		t.Error("second delete accepted")
+	}
+	out.Reset()
+	if err := run(ctx, []string{"token", "list", "-data", dir}, env, &out, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), toks[0].ID) || !strings.Contains(out.String(), toks[1].ID) {
+		t.Errorf("after delete: %q", out.String())
 	}
 }

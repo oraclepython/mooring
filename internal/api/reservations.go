@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
-	"net/url"
 	"reflect"
 	"slices"
 	"strconv"
@@ -21,14 +20,8 @@ import (
 // RegisterReservations registers the reservation (host) routes.
 func (s *Server) RegisterReservations() {
 	s.HandleFunc("GET /v1/reservations", s.handleHostList)
-	s.HandleFunc("POST /v1/reservations", s.handleHostPost)
 	s.HandleFunc("GET /v1/reservations/{host}", s.handleHostGet)
-	s.HandleFunc("PATCH /v1/reservations/{host}", s.handleHostPatch)
-	s.HandleFunc("DELETE /v1/reservations/{host}", s.handleHostDelete)
-	s.HandleFunc("PUT /v1/reservations/{host}/options/{name}", s.handleHostOptionPut)
-	s.HandleFunc("DELETE /v1/reservations/{host}/options/{name}", s.handleHostOptionDelete)
-	s.HandleFunc("POST /v1/reservations/{host}/statements", s.handleHostStatementPost)
-	s.HandleFunc("DELETE /v1/reservations/{host}/statements", s.handleHostStatementDelete)
+	s.registerWrites("/v1/reservations")
 }
 
 // clientIDOption is the option that holds a host's client identifier.
@@ -302,6 +295,8 @@ func parseHost(body []byte) (hostFields, error) {
 			o, err := validate.ParseOption(validate.Host, "option "+clientIDOption+" "+v.Canonical())
 			if err != nil {
 				collect(atPath(err, "client_id"))
+			} else if m := validate.RefuseMasked("client_id", &o); len(m) > 0 {
+				errs = append(errs, m...)
 			}
 			p.cid = &o
 		}
@@ -811,61 +806,4 @@ func (s *Server) handleHostGet(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.fail(w, r, notFound())
-}
-
-func (s *Server) handleHostPost(w http.ResponseWriter, r *http.Request) {
-	var name string
-	s.applyAs(w, r, func(b []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-		edit, desc, n, err := hostPost(b)
-		name = n
-		return edit, desc, err
-	}, func(m *model.Model) (map[string]any, error) { return hostResource(name)(m) },
-		http.StatusCreated, func() string { return hostPath(url.PathEscape(name)) })
-}
-
-func (s *Server) handleHostPatch(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("host")
-	view := name
-	s.applyView(w, r, func(b []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-		edit, desc, err := editHostPatch(name, b)
-		if n, ok := desc.Renames[name]; ok {
-			view = n
-		}
-		return edit, desc, err
-	}, func(m *model.Model) (map[string]any, error) { return hostResource(view)(m) })
-}
-
-func (s *Server) handleHostDelete(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("host")
-	s.applyView(w, r, func([]byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-		return editHostDelete(name)
-	}, hostResource(name))
-}
-
-func (s *Server) handleHostOptionPut(w http.ResponseWriter, r *http.Request) {
-	host, name := r.PathValue("host"), r.PathValue("name")
-	s.applyView(w, r, func(b []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-		return editHostOptionPut(host, name, b)
-	}, hostResource(host))
-}
-
-func (s *Server) handleHostOptionDelete(w http.ResponseWriter, r *http.Request) {
-	host, name := r.PathValue("host"), r.PathValue("name")
-	s.applyView(w, r, func([]byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-		return editHostOptionDelete(host, name)
-	}, hostResource(host))
-}
-
-func (s *Server) handleHostStatementPost(w http.ResponseWriter, r *http.Request) {
-	host := r.PathValue("host")
-	s.applyView(w, r, func(b []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-		return editHostStatementPost(host, b)
-	}, hostResource(host))
-}
-
-func (s *Server) handleHostStatementDelete(w http.ResponseWriter, r *http.Request) {
-	host := r.PathValue("host")
-	s.applyView(w, r, func(b []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-		return editHostStatementDelete(host, b)
-	}, hostResource(host))
 }

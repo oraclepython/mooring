@@ -269,6 +269,29 @@ func TestTokens(t *testing.T) {
 	}
 }
 
+func TestTokenList(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	if l, err := s.TokenList(ctx); err != nil || len(l) != 0 {
+		t.Fatalf("empty store: %v, %v", l, err)
+	}
+	a, _, err := s.TokenCreate(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _, err := s.TokenCreate(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := s.TokenList(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l) != 2 || l[0].ID != a || l[1].ID != b || l[0].CreatedAt.IsZero() {
+		t.Fatalf("TokenList = %+v, want %s then %s with times", l, a, b)
+	}
+}
+
 func TestAudit(t *testing.T) {
 	ctx := context.Background()
 	s, _ := openTest(t)

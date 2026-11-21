@@ -2,6 +2,7 @@ package draft
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
@@ -81,6 +82,29 @@ func (p *Pipeline) Retain(d store.Draft) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.retain(d)
+}
+
+// Reset sets the draft head back to the base under the pipeline's lock
+// (ErrNoPrecondition for an empty ifMatch, ErrPrecondition when it is not
+// the head's ETag) and keeps only the base and head cached.
+func (p *Pipeline) Reset(ctx context.Context, ifMatch string) (store.Draft, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if ifMatch == "" {
+		return store.Draft{}, ErrNoPrecondition
+	}
+	if len(ifMatch) < 3 || ifMatch[0] != '"' || ifMatch[len(ifMatch)-1] != '"' {
+		return store.Draft{}, ErrPrecondition
+	}
+	d, err := p.Store.Reset(ctx, ifMatch[1:len(ifMatch)-1])
+	if errors.Is(err, store.ErrStale) {
+		return store.Draft{}, ErrPrecondition
+	}
+	if err != nil {
+		return store.Draft{}, err
+	}
+	p.retain(d)
+	return d, nil
 }
 
 // retain is Retain with p.mu held.

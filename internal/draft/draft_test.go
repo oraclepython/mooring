@@ -313,3 +313,45 @@ func TestComposeRenames(t *testing.T) {
 		t.Errorf("ComposeRenames = %v, want %v", got, want)
 	}
 }
+
+// TestNoChangeCommitsNothing is Ruling R16: a write whose result equals the
+// head (no semantic diff, no secret change) stores no revision and no
+// change and returns the head's ETag with NoChange; a secret-only change is
+// a change.
+func TestNoChangeCommitsNothing(t *testing.T) {
+	ctx := context.Background()
+	st := open(t)
+	p, d := setup(t, st)
+	revs, _ := st.Revisions(ctx)
+	r, err := p.Apply(ctx, ETag(d.HeadID), desc(), setLease(600))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.NoChange || r.ETag != ETag(d.HeadID) || r.Draft.HeadID != d.HeadID {
+		t.Fatalf("no-op: NoChange %v, ETag %s, want %s", r.NoChange, r.ETag, ETag(d.HeadID))
+	}
+	if now, _ := st.Revisions(ctx); len(now) != len(revs) || len(head(t, st).Changes) != 0 {
+		t.Fatalf("no-op stored: %d revisions (was %d), %d changes", len(now), len(revs), len(head(t, st).Changes))
+	}
+	key := addHost("key k { algorithm hmac-md5; secret \"QUFBQUFBQUFBQUFBQUFBQQ==\"; }\n")
+	r, err = p.Apply(ctx, r.ETag, desc(), key)
+	if err != nil || r.NoChange {
+		t.Fatalf("add key: %v, NoChange %v", err, r.NoChange)
+	}
+	swap := func(m *model.Model) error {
+		for _, it := range m.Global.Body {
+			if k, ok := it.(*model.Key); ok {
+				for _, ki := range k.Body {
+					if pa, ok := ki.(*model.Param); ok && pa.Name == "secret" {
+						pa.Args[0] = model.Secret("QkJCQkJCQkJCQkJCQkJCQg==")
+					}
+				}
+			}
+		}
+		return nil
+	}
+	r2, err := p.Apply(ctx, r.ETag, desc(), swap)
+	if err != nil || r2.NoChange || r2.ETag == r.ETag {
+		t.Fatalf("secret-only change: %v, NoChange %v", err, r2.NoChange)
+	}
+}

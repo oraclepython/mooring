@@ -215,9 +215,6 @@ func TestSecretOnlyChangeVisible(t *testing.T) {
 	if strings.Contains(w.Body.String()+dv, changedSecret) || strings.Contains(w.Body.String()+dv, fixtureSecret) {
 		t.Fatal("secret shown")
 	}
-	for _, l := range []string{"GET /v1/draft/diff"} {
-		_ = l
-	}
 }
 
 func TestMaskedSecretDetection(t *testing.T) {

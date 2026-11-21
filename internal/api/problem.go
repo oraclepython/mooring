@@ -50,7 +50,8 @@ func writeProblem(w http.ResponseWriter, status int, title string, errs validate
 // fail writes the problem response for err: 413 for a body over the limit,
 // 428 and 412 for If-Match failures, the refusal's status for a
 // *draft.Refusal (500 if that status is outside 400-599), 400 for
-// validate.Errors and 500 otherwise. A 500 is logged at error level with the
+// validate.Errors and 500 otherwise. A refusal of status 500 or more is
+// logged at error level with its codes and the path only. A 500 is logged at error level with the
 // error's type only, never its text, and its response carries no detail.
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var tooLarge *http.MaxBytesError
@@ -64,6 +65,13 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, draft.ErrPrecondition):
 		writeProblem(w, http.StatusPreconditionFailed, "", nil, nil)
 	case errors.As(err, &refusal) && refusal.Status >= 400 && refusal.Status <= 599:
+		if refusal.Status >= 500 {
+			codes := make([]string, len(refusal.Errors))
+			for i, e := range refusal.Errors {
+				codes[i] = e.Code
+			}
+			s.log.Error("request refused", "method", r.Method, "path", capPath(r.URL.Path), "status", refusal.Status, "codes", codes)
+		}
 		writeProblem(w, refusal.Status, "", refusal.Errors, refusal.Findings)
 	case errors.As(err, &errs):
 		writeProblem(w, http.StatusBadRequest, "", errs, nil)

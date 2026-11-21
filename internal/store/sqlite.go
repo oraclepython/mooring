@@ -21,7 +21,8 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
 	_ "github.com/oraclepython/mooring/internal/store/ent/runtime" // schema hooks
-	_ "modernc.org/sqlite"                                         // registers "sqlite"
+	"github.com/oraclepython/mooring/internal/store/ent/token"
+	_ "modernc.org/sqlite" // registers "sqlite"
 )
 
 // dbFile is the database file name inside the data directory.
@@ -277,6 +278,19 @@ func (s *SQLite) TokenCheck(ctx context.Context, plaintext string) (string, bool
 		}
 	}
 	return found, found != "", nil
+}
+
+// TokenList lists the tokens oldest first, without their hashes.
+func (s *SQLite) TokenList(ctx context.Context) ([]TokenInfo, error) {
+	toks, err := s.client.Token.Query().Order(ent.Asc(token.FieldCreatedAt), ent.Asc(token.FieldID)).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]TokenInfo, len(toks))
+	for i, t := range toks {
+		out[i] = TokenInfo{ID: t.ID, CreatedAt: t.CreatedAt}
+	}
+	return out, nil
 }
 
 // TokenDelete deletes a token.
