@@ -393,6 +393,10 @@ func (c *Checker) item(w []lexer.Token, block bool, p pos.Pos, ctx Context, seen
 		} else if e.Expr && len(w) > n && w[n].Kind == lexer.Equals {
 			// "keyword = expression": parse_option_statement reads a data
 			// expression whatever the format (see param).
+			if e.ExprUnsupported != "" {
+				c.add(CheckUnsupported, p, e.Keyword, scope, e.ExprUnsupported)
+				return e
+			}
 			c.whole(w[n+1:], expr.Data, expr.Data, ctx.Flags, w[n].Pos, e.Keyword, scope, msgSemi)
 		} else if args := e.ArgsIn(scope); args != nil {
 			if err := args(w[n:]); err != nil {
@@ -506,6 +510,10 @@ func (c *Checker) option(e *Entry, rest []lexer.Token, p pos.Pos, ctx Context, s
 	sets := stmt == "option" || stmt == "supersede" || stmt == "default"
 	repeatable := param != nil && param.Repeatable
 	if value[0].Kind == lexer.Equals {
+		if param != nil && param.ExprUnsupported != "" {
+			c.add(CheckOptionUnsupported, p, kwd, scope, param.ExprUnsupported)
+			return
+		}
 		// "NAME = expression" is always a data expression, whatever the
 		// option's format (parse_option_statement, common/parse.c:4903-4907
 		// parse_data_expression; probed: a numeric expression for an integer

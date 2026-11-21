@@ -251,5 +251,24 @@ func TestParameterExpressions(t *testing.T) {
 		{"trailing", dlt + ` = "a" "b";`, []string{"1:26 L4-syntax " + dlt + " in global: semicolon expected"}},
 		{"repeat", dlt + " 60; " + dlt + ` = "a";`, []string{"1:24 L2-repeat " + dlt + " in global: may appear only once per scope"}},
 		{"authoritative", `authoritative = "a";`, []string{"1:1 L2-args authoritative in global: unexpected arguments"}},
+		{"startup-checked", "log-facility = encode-int(0, 8);", []string{"1:1 L2-unsupported log-facility in global: " + startupMsg("1341")}},
+		{"startup-checked plain", "log-facility local7;", nil},
+		{"startup-checked option", "option server.log-facility = encode-int(0, 8);", []string{"1:1 L3-unsupported option server.log-facility in global: " + startupMsg("1341")}},
+		{"startup-checked in body", "if exists user-class { log-facility = encode-int(0, 8); }", []string{"1:24 L3-unsupported supersede server.log-facility in global: " + startupMsg("1341")}},
 	})
+	// The parameters whose computed value dhcpd -t evaluates at startup and
+	// exits on when it has the wrong length or is invalid (server/dhcpd.c
+	// postconf_initialization; probed with a 3-byte value on every Expr row).
+	want := map[string]bool{"abandon-lease-time": true, "ddns-update-style": true, "delayed-ack": true,
+		"limited-broadcast-address": true, "local-address": true, "local-port": true, "log-facility": true,
+		"max-ack-delay": true, "omapi-key": true, "omapi-port": true, "prefix-length-mode": true, "remote-port": true}
+	for kw, e := range parameters() {
+		if (e.ExprUnsupported != "") != want[kw] {
+			t.Errorf("%s: ExprUnsupported = %q", kw, e.ExprUnsupported)
+		}
+	}
+}
+
+func startupMsg(line string) string {
+	return "set by an expression: dhcpd -t computes it at startup and exits when it has the wrong length or is invalid (server/dhcpd.c:" + line + ")"
 }

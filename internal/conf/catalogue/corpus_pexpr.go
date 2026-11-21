@@ -41,6 +41,11 @@ const pexprKey = "key ab {\n" + keyBody + "}\n"
 // "keyword = <pexprValue>;" (parse_option_statement, common/parse.c:2714-2727
 // and :4903-4918; see param), and fixtures that pin the edges of the set:
 //
+//   - pexpr:<keyword>:bad-value per startup-checked parameter (see
+//     startupChecked), set to a 3-byte string: the wrong length for each, and
+//     not a declared key for omapi-key; dhcpd -t refuses it, and Mooring
+//     refuses the "= expression" form of these parameters altogether, so their
+//     pexpr:<keyword> accept fixture is excused as Unsupported;
 //   - pexpr:numeric-expression, a numeric-format parameter
 //     (default-lease-time) set by a number, which is not a data expression;
 //   - pexpr:authoritative, pexpr:hardware and pexpr:fixed-address, keywords
@@ -64,6 +69,11 @@ func pexprCorpus() []corpusItem {
 	for _, e := range Entries() {
 		if e.Kind == Parameter && e.Expr {
 			f(e.Keyword, e.Keyword+" = "+pexprValue(e.Keyword)+";\n", e, Global, nil)
+		}
+	}
+	for _, e := range Entries() {
+		if e.Kind == Parameter && e.ExprUnsupported != "" {
+			f(e.Keyword+":bad-value", e.Keyword+` = "abc";`+"\n", e, Global, nil)
 		}
 	}
 	f("numeric-expression", "default-lease-time = 600;\n", entry("default-lease-time"), Global, nil)
