@@ -97,3 +97,17 @@ writes.
 ## 4. Open for Dan
 
 None blocking.
+
+## 7. Decisions taken while Dan was away (2026-11-21)
+
+Dan asked me to keep development going on good judgement and to record every
+decision for his review. Each entry gives what was decided, why, and the cost
+if it is wrong. Smaller build rulings are in the SDD ledger.
+
+1. **Import accepts JSON** (Dan asked whether the API is JSON in and out).
+   `POST /v1/import` documents `{"config": "<dhcpd.conf text>"}` as
+   `application/json`. `text/plain` and `application/octet-stream` stay as a
+   `curl` convenience. Every response stays JSON. Done in Task 7.
+   - Why: it makes "JSON in, JSON out" true for every endpoint and breaks
+     nothing.
+   - Cost if wrong: dropping `text/plain` later is a one-line change.
