@@ -133,7 +133,11 @@ in `ImportReport.Semantic` for leg 6 (baseline-relative blocking, R24).
 - C4: duplicate fixed-address; client ID compared by raw bytes; MAC compared
   among hosts without a client ID; case-only duplicate host names (same DNS
   name).
-- C6: either zone missing; no domain.
+- C6: either zone missing; no domain. DDNS counts as on only when the
+  global `ddns-update-style` is set and not none (dhcpd reads it from the
+  global scope at startup, server/dhcpd.c:1250-1261), and a reserved host
+  counts only when its effective `update-static-leases` is true (static
+  leases skip the DNS update otherwise, server/ddns.c:234-245).
 - Global-only `lease-id-format` / `db-time-format`.
 - Contradictions (`authoritative` only when no subnet lies between).
 - group-hosts-noeffect.
@@ -147,9 +151,9 @@ in `ImportReport.Semantic` for leg 6 (baseline-relative blocking, R24).
 
 **dhcpd facts found.** Key names are case-insensitive (ASCII fold only,
 omapip/hash.c casecmp); class, group and peer names are case-sensitive.
-Duplicate-group semantics: server/memory.c:58-61, :74-118.
+Duplicate-group semantics: common/memory.c:58-61, :74-118.
 
-**Corpus.** `sem:` corpus of 38 fixtures, all agreeing with real dhcpd under
+**Corpus.** `sem:` corpus of 47 fixtures, all agreeing with real dhcpd under
 the rules.
 
 **ns10.** Analyze findings by check ID: anonymised fixture none; the raw live
@@ -164,5 +168,17 @@ file (counts and IDs only, run locally by `TestLiveSemantic`) none.
   "conditional".
 - `Effective` keys carry a `dhcp.` prefix while equiv paths do not; one mapping
   is needed.
-- Range and Pool finding IDs are ordinal-based, so they are unstable under
-  insertion.
+- Finding IDs are anchored for stability: each is the check plus the subject
+  key, built from the nearest named ancestor (Global, named group, subnet,
+  shared network, class, zone, key, failover peer) and the subject's segment
+  with an ordinal counted among that segment's items anywhere below the
+  anchor; anonymous groups, pools, ranges, ifs and the like are skipped. A
+  host is keyed by its name alone (`S-dup-mac:Host(b)`) and a subclass by
+  class and data (`Subclass(c 01:00:...)`), so moving them between groups
+  keeps the ID. The remaining ordinal (e.g. `Global/Subnet(...)#0/Range#1`)
+  shifts only when an item of the same segment is inserted earlier under the
+  same anchor. `Path` is still the full display path.
+- Open: dhcpd -t refuses the S-ref-group-dup condition (a host naming a
+  group declared an even number of times: "unknown group g in host a",
+  server/confpars.c:2031-2034; probe 2026-11-20), so that check, now a
+  warning, should become a refusal; awaiting a decision.
