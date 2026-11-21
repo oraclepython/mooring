@@ -11,6 +11,9 @@ import (
 
 // secretPlaceholder replaces secrets when the masked model cannot be
 // rendered: valid base64, and not any real secret.
+// renderFn renders a model; a variable so tests can force the fallback.
+var renderFn = render.Render
+
 const secretPlaceholder = "UkVEQUNURUQ="
 
 // renderMasked renders m with every secret masked, for display only. When
@@ -22,7 +25,7 @@ func renderMasked(m *model.Model) (out string, masked bool, err error) {
 	if err != nil {
 		return "", false, err
 	}
-	if b, err := render.Render(mm); err == nil {
+	if b, err := renderFn(mm); err == nil {
 		return string(b), false, nil
 	}
 	j, err := mm.MarshalJSON()
@@ -34,7 +37,7 @@ func renderMasked(m *model.Model) (out string, masked bool, err error) {
 	if err := cp.UnmarshalJSON(j); err != nil {
 		return "", false, err
 	}
-	b, err := render.Render(cp)
+	b, err := renderFn(cp)
 	return string(b), true, err
 }
 

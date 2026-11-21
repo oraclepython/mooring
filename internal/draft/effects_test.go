@@ -2,6 +2,8 @@ package draft
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -43,7 +45,7 @@ func TestEffectsInheritance(t *testing.T) {
 	head := fixture(t, func(s string) string {
 		return strings.Replace(withSubnet50(s), "option domain-name-servers 192.168.10.10;", "option domain-name-servers 192.168.10.99;", 1)
 	})
-	es, err := Effects(base, head)
+	es, err := Effects(base, head, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +71,7 @@ func TestEffectsInheritance(t *testing.T) {
 			t.Errorf("subnet 30/40 subject %q has an effect", s)
 		}
 	}
-	if more, _ := Effects(base, base); len(more) != 0 {
+	if more, _ := Effects(base, base, nil); len(more) != 0 {
 		t.Errorf("base=head: %v", more)
 	}
 }
@@ -79,7 +81,7 @@ func TestEffectsMovedSubnet(t *testing.T) {
 	head := fixture(t, func(s string) string {
 		return strings.Replace(s, "fixed-address 192.168.30.21;", "fixed-address 192.168.40.21;", 1)
 	})
-	es, err := Effects(base, head)
+	es, err := Effects(base, head, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +101,7 @@ func TestEffectsConditional(t *testing.T) {
 	head := fixture(t, func(s string) string {
 		return strings.Replace(s, "option ntp-servers 192.168.10.1;", `if exists agent.circuit-id { option ntp-servers 192.168.10.2; }`, 1)
 	})
-	es, err := Effects(base, head)
+	es, err := Effects(base, head, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +132,7 @@ func TestDiffsMaskedAndEmpty(t *testing.T) {
 	if err != nil || len(sd) == 0 {
 		t.Fatalf("semantic diff: %v %v", sd, err)
 	}
-	es, _ := Effects(base, head)
+	es, _ := Effects(base, head, nil)
 	all := td
 	for _, c := range sd {
 		all += c.String()
@@ -164,10 +166,136 @@ func TestDiffsMaskedAndEmpty(t *testing.T) {
 }
 
 func TestRenderMaskedFallback(t *testing.T) {
-	m := fixture(t, nil)
-	out, masked, err := renderMasked(m)
-	if err != nil || strings.Contains(out, realSecret) {
-		t.Fatalf("renderMasked: %v masked=%v", err, masked)
+	old := renderFn
+	defer func() { renderFn = old }()
+	// A renderer that refuses the redacted secret, as a base64-only one would.
+	renderFn = func(m *model.Model) ([]byte, error) {
+		b, err := old(m)
+		if err == nil && strings.Contains(string(b), model.Redacted) {
+			return nil, errors.New("secret is not base64")
+		}
+		return b, err
+	}
+	base := fixture(t, nil)
+	head := fixture(t, func(s string) string {
+		return strings.Replace(s, "option ntp-servers 192.168.10.1;", "option ntp-servers 192.168.10.7;", 1)
+	})
+	out, masked, err := renderMasked(base)
+	if err != nil || !masked || !strings.Contains(out, secretPlaceholder) || strings.Contains(out, realSecret) {
+		t.Fatalf("fallback: err=%v masked=%v", err, masked)
+	}
+	td, err := TextDiff(base, head)
+	if err != nil || !strings.Contains(td, "secret masked") || strings.Contains(td, realSecret) {
+		t.Errorf("header: %v\n%s", err, td)
+	}
+}
+
+func TestEffectsNeverHoldSecret(t *testing.T) {
+	base := fixture(t, nil)
+	head := fixture(t, func(s string) string { return strings.Replace(s, realSecret, "QUFBQUFBQUFBQUFBQUFBQQ==", 1) })
+	es, err := Effects(base, head, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprintf("%+v", es) == "" || strings.Contains(fmt.Sprintf("%+v", es), realSecret) {
+		t.Error("secret in effects")
+	}
+}
+
+func find(es []Effect, subj string, k EffectKind) *Effect {
+	for i := range es {
+		if es[i].Subject == subj && es[i].Kind == k {
+			return &es[i]
+		}
+	}
+	return nil
+}
+
+func TestEffectsOneSided(t *testing.T) {
+	base := fixture(t, func(s string) string { return withSubnet50(s) })
+	head := fixture(t, func(s string) string {
+		return withSubnet50(s) + "host extra { fixed-address 192.168.50.6; }\nsubnet 192.168.60.0 netmask 255.255.255.0 { pool { range 192.168.60.10 192.168.60.20; } }\n"
+	})
+	es, err := Effects(base, head, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := find(es, "host extra", EffectAdded); e == nil || e.Key != "" {
+		t.Errorf("add host: %+v", es)
+	}
+	if find(es, "pool 192.168.60.0/24 192.168.60.10-192.168.60.20", EffectAdded) == nil {
+		t.Errorf("add pool: %+v", es)
+	}
+	es, _ = Effects(head, base, nil)
+	if find(es, "host extra", EffectRemoved) == nil || find(es, "pool 192.168.60.0/24 192.168.60.10-192.168.60.20", EffectRemoved) == nil {
+		t.Errorf("remove: %+v", es)
+	}
+}
+
+func TestEffectsRename(t *testing.T) {
+	base := fixture(t, func(s string) string { return withSubnet50(s) })
+	head := fixture(t, func(s string) string {
+		return strings.Replace(withSubnet50(s), "host inh {", "host inh2 {", 1)
+	})
+	es, err := Effects(base, head, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if find(es, "host inh", EffectRemoved) == nil || find(es, "host inh2", EffectAdded) == nil {
+		t.Errorf("no map: %+v", es)
+	}
+	es, err = Effects(base, head, map[string]string{"inh": "inh2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(es) != 0 {
+		t.Errorf("pure rename should have no effects: %+v", es)
+	}
+	// A rename that also moves the host is compared under the new name.
+	head2 := fixture(t, func(s string) string {
+		return strings.Replace(withSubnet50(s), "host inh { fixed-address 192.168.50.5;", "host inh2 { fixed-address 192.168.30.5;", 1)
+	})
+	es, err = Effects(base, head2, map[string]string{"inh": "inh2"})
+	if err != nil || find(es, "host inh2", EffectMovedSubnet) == nil {
+		t.Errorf("renamed+moved: %v %+v", err, es)
+	}
+}
+
+func TestEffectsNotPlaced(t *testing.T) {
+	lost := func(s string) string { return withSubnet50(s) + "host lost { fixed-address 10.99.0.1; }\n" }
+	base, head := fixture(t, lost), fixture(t, lost)
+	es, err := Effects(base, head, nil)
+	if err != nil || len(es) != 0 {
+		t.Fatalf("unplaced on both sides: %v %+v", err, es)
+	}
+	out := fixture(t, func(s string) string {
+		return strings.Replace(withSubnet50(s), "fixed-address 192.168.50.5;", "fixed-address 10.99.0.2;", 1)
+	})
+	es, err = Effects(fixture(t, func(s string) string { return withSubnet50(s) }), out, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := find(es, "host inh", EffectMovedSubnet); e == nil || e.New != "" || e.Old != "192.168.50.0/24" {
+		t.Errorf("moved out: %+v", es)
+	}
+	es, err = Effects(out, fixture(t, func(s string) string { return withSubnet50(s) }), nil)
+	if err != nil || find(es, "host inh", EffectMovedSubnet) == nil {
+		t.Errorf("moved in: %v %+v", err, es)
+	}
+}
+
+// BenchmarkEffectsNS10 times Effects on the ns10 fixture for a one-key global change.
+func BenchmarkEffectsNS10(b *testing.B) {
+	t := &testing.T{}
+	base := fixture(t, nil)
+	head := fixture(t, func(s string) string {
+		return strings.Replace(s, "option ntp-servers 192.168.10.1;", "option ntp-servers 192.168.10.7;", 1)
+	})
+	b.ResetTimer()
+	for b.Loop() {
+		if _, err := Effects(base, head, nil); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
 
@@ -201,7 +329,7 @@ func TestRevisionCopyAndRetain(t *testing.T) {
 	b0, _, _ := p.Revision(ctx, r.Draft.BaseID)
 	j := func(m *model.Model) string { x, _ := m.MarshalJSON(); return string(x) }
 	s0, s1 := j(b0), j(h)
-	if _, err := Effects(b0, h); err != nil {
+	if _, err := Effects(b0, h, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := TextDiff(b0, h); err != nil {

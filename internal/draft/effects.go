@@ -1,6 +1,7 @@
 package draft
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -119,60 +120,115 @@ func subnetText(s *model.Subnet) string {
 	return fmt.Sprintf("%s/%d", s.Network, ones)
 }
 
-// Effects lists, for every host (by name) and pool (by subnet and range)
-// present in both models, the keys whose semantic.Effective value differs
-// between base and head, and a host that moved to another subnet. Values
+// Effects lists the changes of effective configuration from base to head.
+// A host (by name) or pool (by subnet and range) in both models gets one
+// Effect per semantic.Effective key whose value or conditionality differs,
+// and a moved-subnet Effect when its subnet differs (an empty subnet means
+// placed nowhere; then only the move is reported, as nothing else compares).
+// A subject in one model only is one added or removed Effect with an empty
+// Key. renames maps old host names to new ones: such a pair is compared
+// under the new name, instead of being a removal and an addition. Values
 // are the masked canonical texts; a secret is never in an Effect. The
 // result is ordered by subject, then key.
-func Effects(base, head *model.Model) ([]Effect, error) {
+func Effects(base, head *model.Model, renames map[string]string) ([]Effect, error) {
 	bt, ht := collect(base), collect(head)
-	subjects := make([]string, 0, len(bt))
-	for s := range bt {
-		if _, ok := ht[s]; ok {
-			subjects = append(subjects, s)
-		}
+	type pair struct {
+		subj       string
+		b, h       target
+		hasB, hasH bool
 	}
-	slices.Sort(subjects)
-	var out []Effect
-	for _, subj := range subjects {
-		b, h := bt[subj], ht[subj]
-		if b.subnet != h.subnet && strings.HasPrefix(subj, "host ") {
-			out = append(out, Effect{Subject: subj, Key: "subnet", Old: b.subnet, New: h.subnet, Kind: EffectMovedSubnet})
+	var pairs []pair
+	paired := map[string]bool{} // head subjects already matched
+	for subj, b := range bt {
+		if h, ok := ht[subj]; ok {
+			pairs = append(pairs, pair{subj, b, h, true, true})
+			paired[subj] = true
+			continue
 		}
-		ob, err := semantic.Effective(base, b.ptr)
-		if err != nil {
-			return nil, fmt.Errorf("draft: effects of %s in base: %w", subj, err)
-		}
-		nb, err := semantic.Effective(head, h.ptr)
-		if err != nil {
-			return nil, fmt.Errorf("draft: effects of %s in head: %w", subj, err)
-		}
-		keys := make([]string, 0, len(ob)+len(nb))
-		for k := range ob {
-			keys = append(keys, k)
-		}
-		for k := range nb {
-			if _, ok := ob[k]; !ok {
-				keys = append(keys, k)
-			}
-		}
-		slices.Sort(keys)
-		for _, k := range keys {
-			o, oko := ob[k]
-			n, okn := nb[k]
-			e := Effect{Subject: subj, Key: k, Old: o.Value, New: n.Value, Conditional: o.Conditional || n.Conditional}
-			switch {
-			case oko && !okn:
-				e.Kind = EffectRemoved
-			case !oko && okn:
-				e.Kind = EffectAdded
-			case o.Value != n.Value || o.Conditional != n.Conditional:
-				e.Kind = EffectChanged
-			default:
+		if nn, ok := renames[strings.TrimPrefix(subj, "host ")]; ok && strings.HasPrefix(subj, "host ") {
+			ns := "host " + nn
+			_, inBase := bt[ns]
+			if h, inHead := ht[ns]; inHead && !inBase {
+				pairs = append(pairs, pair{ns, b, h, true, true})
+				paired[ns] = true
 				continue
 			}
-			out = append(out, e)
+		}
+		pairs = append(pairs, pair{subj: subj, b: b, hasB: true})
+	}
+	for subj, h := range ht {
+		if !paired[subj] {
+			pairs = append(pairs, pair{subj: subj, h: h, hasH: true})
 		}
 	}
+	slices.SortFunc(pairs, func(x, y pair) int { return strings.Compare(x.subj, y.subj) })
+	var out []Effect
+	for _, p := range pairs {
+		switch {
+		case !p.hasH:
+			out = append(out, Effect{Subject: p.subj, Kind: EffectRemoved})
+			continue
+		case !p.hasB:
+			out = append(out, Effect{Subject: p.subj, Kind: EffectAdded})
+			continue
+		}
+		if p.b.subnet != p.h.subnet && strings.HasPrefix(p.subj, "host ") {
+			out = append(out, Effect{Subject: p.subj, Key: "subnet", Old: p.b.subnet, New: p.h.subnet, Kind: EffectMovedSubnet})
+		}
+		ob, ok1, err := effective(base, p.b.ptr)
+		if err != nil {
+			return nil, fmt.Errorf("draft: effects of %s in base: %w", p.subj, err)
+		}
+		nb, ok2, err := effective(head, p.h.ptr)
+		if err != nil {
+			return nil, fmt.Errorf("draft: effects of %s in head: %w", p.subj, err)
+		}
+		if !ok1 || !ok2 {
+			continue // placed nowhere on a side: nothing to compare
+		}
+		out = append(out, diffValues(p.subj, ob, nb)...)
+	}
 	return out, nil
+}
+
+// effective is semantic.Effective, with ok false (and no error) for a
+// target placed in no declared subnet.
+func effective(m *model.Model, t any) (map[string]semantic.Value, bool, error) {
+	v, err := semantic.Effective(m, t)
+	if errors.Is(err, semantic.ErrNotPlaced) {
+		return nil, false, nil
+	}
+	return v, err == nil, err
+}
+
+// diffValues is the per-key Effects of one subject.
+func diffValues(subj string, ob, nb map[string]semantic.Value) []Effect {
+	keys := make([]string, 0, len(ob)+len(nb))
+	for k := range ob {
+		keys = append(keys, k)
+	}
+	for k := range nb {
+		if _, ok := ob[k]; !ok {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	var out []Effect
+	for _, k := range keys {
+		o, oko := ob[k]
+		n, okn := nb[k]
+		e := Effect{Subject: subj, Key: k, Old: o.Value, New: n.Value, Conditional: o.Conditional || n.Conditional}
+		switch {
+		case oko && !okn:
+			e.Kind = EffectRemoved
+		case !oko && okn:
+			e.Kind = EffectAdded
+		case o.Value != n.Value || o.Conditional != n.Conditional:
+			e.Kind = EffectChanged
+		default:
+			continue
+		}
+		out = append(out, e)
+	}
+	return out
 }

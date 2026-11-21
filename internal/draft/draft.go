@@ -152,7 +152,7 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	if err != nil {
 		return Result{}, err
 	}
-	effects, err := Effects(baseSnap.model, m)
+	effects, err := Effects(baseSnap.model, m, desc.Renames)
 	if err != nil {
 		return Result{}, err
 	}
