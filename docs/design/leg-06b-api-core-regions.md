@@ -141,3 +141,28 @@ if it is wrong. Smaller build rulings are in the SDD ledger.
    - Why: consistency with 6a, and a URL rule a client can predict.
    - Cost if wrong: none for dhcpd; a client that sends duplicates must drop
      them.
+4. **Option definitions: the format is dhcpd's type text, and custom
+   options work end to end.**
+   - `format` is written as in dhcpd.conf (`array of ip-address`,
+     `unsigned integer 8`). Input is normalised to dhcpd's spelling. Why:
+     operators read and write it that way, and it round-trips exactly with
+     import.
+   - The write pipeline itself classifies a render self-check failure: if
+     the rendered result fails to re-import, the edit caused it and the
+     answer is 422; a render or diff defect stays 500. The handler-level
+     check is removed. Why: one place decides, and real renderer bugs stay
+     visible as internal errors.
+   - Option text is parsed against the definitions in the draft, so an
+     option defined through the API can be set through any options route,
+     also later in the same batch. Why: without it, Task 3 delivered
+     definitions nothing could use. The review found this gap.
+   - A definition still used anywhere (also inside expressions and
+     `elsif`/`else` branches) cannot be deleted: 409 naming the users.
+   - Cost if wrong: a 422 vs 500 classification error. The tests pin both
+     sides.
+5. **Batch conflict rule fixed (a leg 6a defect).** Two operations on
+   *different* options or statements of the same subnet or host were
+   refused as "targets deleted". The "targets something deleted" rule now
+   only fires when the deleted item is the target or one of its ancestors.
+   Why: the old rule refused valid batches. Cost if wrong: none; "set twice"
+   and "undo" keep their own checks.
