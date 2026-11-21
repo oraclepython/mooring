@@ -1,6 +1,9 @@
 package model
 
-import "fmt"
+import (
+	"fmt"
+	"strconv"
+)
 
 // The semantic finding types live here, not in package semantic, because
 // import carries the findings in its report and package semantic imports
@@ -47,14 +50,24 @@ type SemanticFinding struct {
 	Source   string
 }
 
-// SemanticError is the refusal of an import for a semantic finding that
-// dhcpd itself refuses at parse time. Its message names the check and the
-// key path only.
-type SemanticError struct{ Finding SemanticFinding }
+// SemanticError is the refusal of an import for the semantic findings that
+// dhcpd itself refuses at parse time. Findings holds every one, in
+// Analyze's order, with only Check and Path set; its message names the
+// first check and key path and counts the rest.
+type SemanticError struct{ Findings []SemanticFinding }
 
-// Error returns "import refused: <check> at <path>".
+// Error returns "import refused: <check> at <path>", followed by " (<n>
+// more)" when there are n more refused findings.
 func (e *SemanticError) Error() string {
-	return msgRefused + string(e.Finding.Check) + " at " + e.Finding.Path
+	if len(e.Findings) == 0 {
+		return msgRefused + "semantic check"
+	}
+	f := e.Findings[0]
+	msg := msgRefused + string(f.Check) + " at " + f.Path
+	if n := len(e.Findings) - 1; n > 0 {
+		msg += " (" + strconv.Itoa(n) + " more)"
+	}
+	return msg
 }
 
 // Analyzer is the semantic pass import runs on a built model: every

@@ -325,7 +325,7 @@ func semVerdict(fx catalogue.Fixture) (accept bool, check semantic.CheckID) {
 	if err != nil {
 		var se *model.SemanticError
 		if errors.As(err, &se) {
-			return false, se.Finding.Check
+			return false, se.Findings[0].Check
 		}
 		if f, perr := parser.Parse(fx.Text); perr == nil {
 			if fds := catalogue.Check(f); len(fds) == 1 {

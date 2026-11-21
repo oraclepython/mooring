@@ -32,7 +32,7 @@ const (
 
 // ipv4Range is one range statement with its bounds in order.
 type ipv4Range struct {
-	path     string
+	path, id string
 	low, top uint32
 }
 
@@ -40,6 +40,7 @@ type ipv4Range struct {
 // directly (nil when none).
 type subnetAt struct {
 	path  string
+	id    string
 	s     *model.Subnet
 	share *visit
 }
@@ -64,12 +65,12 @@ func Containment(m *model.Model) []Finding {
 			if isA[*model.SharedNetwork](v.up) {
 				share = v.up
 			}
-			subnets = append(subnets, subnetAt{v.path, it, share})
+			subnets = append(subnets, subnetAt{v.path, v.id, it, share})
 			if u32(it.Network)&u32(it.Netmask) != u32(it.Network) {
-				add(CheckSubnetMask, Error, v.path, v.path, "subnet number has bits outside its netmask", srcSubnetMask)
+				add(CheckSubnetMask, Error, v.path, v.id, "subnet number has bits outside its netmask", srcSubnetMask)
 			}
 		case *model.Range:
-			r := ipv4Range{path: v.path, low: u32(it.Low), top: u32(it.Low)}
+			r := ipv4Range{path: v.path, id: v.id, low: u32(it.Low), top: u32(it.Low)}
 			if it.High.IsValid() {
 				r.top = u32(it.High)
 			}
@@ -78,7 +79,7 @@ func Containment(m *model.Model) []Finding {
 			}
 			ranges = append(ranges, r)
 			if s, src := rangeSubnet(v, it.Low, subnets); s == nil || !inNet(r.low, s) || !inNet(r.top, s) {
-				add(CheckRangeOutside, Error, v.path, v.path, "range is not inside its subnet", src)
+				add(CheckRangeOutside, Error, v.path, v.id, "range is not inside its subnet", src)
 			}
 		case *model.Host:
 			hosts = append(hosts, v)
@@ -91,10 +92,11 @@ func Containment(m *model.Model) []Finding {
 			if !ok {
 				continue
 			}
-			path := fmt.Sprintf("%s/%s#%d", hv.path, model.Segment(fa), seen)
+			seg := fmt.Sprintf("/%s#%d", model.Segment(fa), seen)
+			path := hv.path + seg
 			seen++
 			for i, a := range fa.Addrs {
-				id := fmt.Sprintf("%s[%d]", path, i)
+				id := fmt.Sprintf("%s%s[%d]", hv.id, seg, i)
 				ip, ok := a.(model.Addr)
 				switch {
 				case !ok:
@@ -108,14 +110,14 @@ func Containment(m *model.Model) []Finding {
 	for i, a := range subnets {
 		for _, b := range subnets[i+1:] {
 			if inNet(u32(a.s.Network), b.s) || inNet(u32(b.s.Network), a.s) {
-				add(CheckSubnetOverlap, Error, b.path, a.path+"|"+b.path, "subnet overlaps an earlier subnet", srcSubnetOv)
+				add(CheckSubnetOverlap, Error, b.path, a.id+"|"+b.id, "subnet overlaps an earlier subnet", srcSubnetOv)
 			}
 		}
 	}
 	for i, a := range ranges {
 		for _, b := range ranges[i+1:] {
 			if a.low <= b.top && b.low <= a.top {
-				add(CheckPoolOverlap, Error, b.path, a.path+"|"+b.path, "range overlaps an earlier range", srcPoolOv)
+				add(CheckPoolOverlap, Error, b.path, a.id+"|"+b.id, "range overlaps an earlier range", srcPoolOv)
 			}
 		}
 	}

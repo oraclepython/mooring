@@ -3,6 +3,7 @@ package semantic
 import (
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
@@ -23,26 +24,91 @@ const (
 )
 
 // visit is one item of the model met by walk: its key path (as
-// model.CommentAnchors builds it), the item, and the visit of the region
-// or body holding it (nil for the global scope).
+// model.CommentAnchors builds it), its stable ID key (see walk), the item,
+// and the visit of the region or body holding it (nil for the global
+// scope).
 type visit struct {
-	path string
-	it   any
-	up   *visit
+	path   string
+	id     string
+	it     any
+	up     *visit
+	anchor *visit         // the nearest named visit, this one if named
+	seen   map[string]int // on a named visit: segments counted below it
 }
 
 // walk calls pre for every item of m in declaration order, before the
 // items below it, and post after them. It descends into every Body,
 // Elsifs and Else, as model.CommentAnchors does.
+//
+// Each visit's id is the subject key of finding IDs, which leg 6 compares
+// with the baseline (R24), so it must not move when unrelated items do. It
+// is anchored at the nearest named ancestor (Global, a named group, subnet,
+// shared network, class, zone, key or failover peer): the anchor's id, then
+// the item's segment with an ordinal counted among that segment's items
+// anywhere below the anchor, skipping the anonymous groups, pools, ifs and
+// the like in between. Inserting or removing an anonymous region, or a
+// sibling of another segment, leaves an ID unchanged; only an item of the
+// same segment declared earlier under the same anchor shifts it. A host is
+// keyed by its name alone ("Host(b)", declared names being unique: dhcpd
+// refuses an exact duplicate) and a subclass by its class and data
+// ("Subclass(c 1:00:11:22:33:44:55)"), so moving either between groups
+// keeps its ID; a repeat gets "#n" (n > 0). Path stays the full display
+// path.
 func walk(m *model.Model, pre, post func(v *visit)) {
 	if m == nil || m.Global == nil {
 		return
 	}
-	walkValue(&visit{path: "Global", it: m.Global}, pre, post)
+	root := &visit{path: "Global", id: "Global", it: m.Global, seen: map[string]int{}}
+	root.anchor = root
+	walkValue(root, map[string]int{}, pre, post)
+}
+
+// child returns the visit of it, held by v, at path; seg is its segment and
+// top counts the file-wide keys of hosts and subclasses.
+func (v *visit) child(path, seg string, it any, top map[string]int) *visit {
+	c := &visit{path: path, it: it, up: v, anchor: v.anchor}
+	switch n := it.(type) {
+	case *model.Host, *model.Subclass:
+		if sc, ok := n.(*model.Subclass); ok {
+			seg = "Subclass(" + string(sc.Class) + " " + canonical(sc.Data) + ")"
+		}
+		c.id = seg
+		if k := top[seg]; k > 0 {
+			c.id += "#" + strconv.Itoa(k)
+		}
+		top[seg]++
+	default:
+		a := v.anchor
+		c.id = fmt.Sprintf("%s/%s#%d", a.id, seg, a.seen[seg])
+		a.seen[seg]++
+	}
+	if named(it) {
+		c.anchor, c.seen = c, map[string]int{}
+	}
+	return c
+}
+
+// canonical is v's canonical text, "" for none.
+func canonical(v model.Value) string {
+	if v == nil {
+		return ""
+	}
+	return v.Canonical()
+}
+
+// named reports whether it anchors the IDs below it (see walk).
+func named(it any) bool {
+	switch n := it.(type) {
+	case *model.Group:
+		return n.Name != ""
+	case *model.Host, *model.Subclass, *model.Subnet, *model.SharedNetwork, *model.Class, *model.Zone, *model.Key, *model.FailoverPeer:
+		return true
+	}
+	return false
 }
 
 // walkValue visits v and the items below it.
-func walkValue(v *visit, pre, post func(v *visit)) {
+func walkValue(v *visit, top map[string]int, pre, post func(v *visit)) {
 	pre(v)
 	s := reflect.Indirect(reflect.ValueOf(v.it))
 	if s.Kind() == reflect.Struct {
@@ -51,17 +117,17 @@ func walkValue(v *visit, pre, post func(v *visit)) {
 			for i := range f.Len() {
 				it := f.Index(i).Interface()
 				seg := model.Segment(it)
-				walkValue(&visit{path: fmt.Sprintf("%s/%s#%d", v.path, seg, seen[seg]), it: it, up: v}, pre, post)
+				walkValue(v.child(fmt.Sprintf("%s/%s#%d", v.path, seg, seen[seg]), seg, it, top), top, pre, post)
 				seen[seg]++
 			}
 		}
 		if f := s.FieldByName("Elsifs"); f.IsValid() {
 			for i := range f.Len() {
-				walkValue(&visit{path: fmt.Sprintf("%s/Elsif#%d", v.path, i), it: f.Index(i).Interface(), up: v}, pre, post)
+				walkValue(v.child(fmt.Sprintf("%s/Elsif#%d", v.path, i), "Elsif", f.Index(i).Interface(), top), top, pre, post)
 			}
 		}
 		if f := s.FieldByName("Else"); f.IsValid() && !f.IsNil() {
-			walkValue(&visit{path: v.path + "/Else", it: f.Interface(), up: v}, pre, post)
+			walkValue(v.child(v.path+"/Else", "Else", f.Interface(), top), top, pre, post)
 		}
 	}
 	post(v)
@@ -92,6 +158,8 @@ var (
 		"common/parse.c:2927-2929 (parse_zone: \"unknown key\"; dhcpd refuses the file)"}
 	rulePeer = refRule{CheckRefPeer, "pool names a failover peer that is not declared before it",
 		"server/confpars.c:1812-1816 (parse_pool_statement: \"failover peer: not found\"; dhcpd refuses the file)"}
+	rulePeerShared = refRule{CheckRefPeer, "shared network names a failover peer that is not declared before it",
+		"server/confpars.c:934-937 (parse_failover_peer: \"reference to unknown failover peer\"; dhcpd refuses the file)"}
 	rulePermit = refRule{CheckRefClass, "permit names a class that is not declared before it",
 		"server/confpars.c:1625-1627 (get_permit: \"no such class\"; dhcpd refuses the file)"}
 	ruleSubclass = refRule{CheckRefClass, "subclass names a class that is not declared before it",
@@ -115,7 +183,7 @@ func References(m *model.Model) []Finding {
 	ref := func(r refRule, ns string, v *visit, args []model.Value) {
 		if len(args) == 1 && !declared[ns+"\x00"+nameKey(ns, refName(args[0]))] {
 			out = append(out, Finding{
-				ID: string(r.check) + ":" + v.path, Check: r.check, Severity: Error,
+				ID: string(r.check) + ":" + v.id, Check: r.check, Severity: Error,
 				Path: v.path, Msg: r.msg, Source: r.source,
 			})
 		}
@@ -128,11 +196,13 @@ func References(m *model.Model) []Finding {
 				ref(ruleKey, "key", v, it.Args)
 			case it.Name == "failover peer" && isA[*model.Pool](v.up):
 				ref(rulePeer, "peer", v, it.Args)
+			case it.Name == "failover peer" && isA[*model.SharedNetwork](v.up):
+				ref(rulePeerShared, "peer", v, it.Args)
 			case it.Name == "group" && isA[*model.Host](v.up):
 				ref(ruleGroup, "group", v, it.Args)
 				if len(it.Args) == 1 {
 					if n := groups[refName(it.Args[0])]; n > 0 && n%2 == 0 {
-						out = append(out, Finding{ID: string(ruleGroupDup.check) + ":" + v.path, Check: ruleGroupDup.check,
+						out = append(out, Finding{ID: string(ruleGroupDup.check) + ":" + v.id, Check: ruleGroupDup.check,
 							Severity: Warning, Path: v.path, Msg: ruleGroupDup.msg, Source: ruleGroupDup.source})
 					}
 				}

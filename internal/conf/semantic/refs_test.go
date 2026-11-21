@@ -60,19 +60,23 @@ func TestReferences(t *testing.T) {
 		{"key forward", "zone z.example. { primary 127.0.0.1; key k; }\nkey k { algorithm hmac-md5; secret \"AAAA\"; }",
 			"S-ref-key error S-ref-key:Global/Zone(z.example.)#0/Param(key)#0"},
 		{"peer", `subnet 10.0.0.0 netmask 255.255.255.0 { pool { failover peer "p"; range 10.0.0.10 10.0.0.20; } }`,
-			"S-ref-peer error S-ref-peer:Global/Subnet(10.0.0.0 255.255.255.0)#0/Pool#0/Param(failover peer)#0"},
+			"S-ref-peer error S-ref-peer:Global/Subnet(10.0.0.0 255.255.255.0)#0/Param(failover peer)#0"},
 		{"peer forward", "subnet 10.0.0.0 netmask 255.255.255.0 { pool { failover peer \"p\"; deny dynamic bootp clients; range 10.0.0.10 10.0.0.20; } }\nfailover peer \"p\" { primary; address 127.0.0.1; port 647; peer address 127.0.0.2; peer port 647; max-response-delay 60; max-unacked-updates 10; mclt 3600; split 128; load balance max seconds 3; }",
-			"S-ref-peer error S-ref-peer:Global/Subnet(10.0.0.0 255.255.255.0)#0/Pool#0/Param(failover peer)#0"},
+			"S-ref-peer error S-ref-peer:Global/Subnet(10.0.0.0 255.255.255.0)#0/Param(failover peer)#0"},
+		// server/confpars.c:934-937: a peer reference in a shared network
+		// must name a declared peer ("reference to unknown failover peer").
+		{"peer in shared network", `shared-network s { failover peer "p"; subnet 10.0.0.0 netmask 255.255.255.0 { } }`,
+			"S-ref-peer error S-ref-peer:Global/SharedNetwork(s)#0/Param(failover peer)#0"},
 		{"permit", `subnet 10.0.0.0 netmask 255.255.255.0 { pool { allow members of "c"; range 10.0.0.10 10.0.0.20; } }`,
-			"S-ref-class error S-ref-class:Global/Subnet(10.0.0.0 255.255.255.0)#0/Pool#0/Permit(allow members of)#0"},
+			"S-ref-class error S-ref-class:Global/Subnet(10.0.0.0 255.255.255.0)#0/Permit(allow members of)#0"},
 		{"subclass", `subclass "c" 1:00:11:22:33:44:55;`,
-			"S-ref-class error S-ref-class:Global/Subclass#0"},
+			"S-ref-class error S-ref-class:Subclass(c 01:00:11:22:33:44:55)"},
 		{"group", `host h { group "g"; hardware ethernet 00:11:22:33:44:55; }`,
-			"S-ref-group error S-ref-group:Global/Host(h)#0/Param(group)#0"},
+			"S-ref-group error S-ref-group:Host(h)/Param(group)#0"},
 		{"group forward", "host h { group \"g\"; hardware ethernet 00:11:22:33:44:55; }\ngroup \"g\" { }",
-			"S-ref-group error S-ref-group:Global/Host(h)#0/Param(group)#0"},
+			"S-ref-group error S-ref-group:Host(h)/Param(group)#0"},
 		{"group deleted by a duplicate", "group \"g\" { }\ngroup \"g\" { }\nhost h { group \"g\"; hardware ethernet 00:11:22:33:44:55; }",
-			"S-ref-group-dup warning S-ref-group-dup:Global/Host(h)#0/Param(group)#0"},
+			"S-ref-group-dup warning S-ref-group-dup:Host(h)/Param(group)#0"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { eq(t, ids(References(load(t, c.src))), []string{c.want}) })
@@ -86,7 +90,7 @@ func TestReferencesAdd(t *testing.T) {
 	m := load(t, "class \"c\" { match hardware; }\non commit { add \"c\"; }")
 	eq(t, ids(References(m)), nil)
 	m.Global.Body = m.Global.Body[1:]
-	eq(t, ids(References(m)), []string{"S-ref-class error S-ref-class:Global/On#0/Add#0"})
+	eq(t, ids(References(m)), []string{"S-ref-class error S-ref-class:Global/Add#0"})
 }
 
 // The ns10 fixture resolves every reference and keeps every address in place.

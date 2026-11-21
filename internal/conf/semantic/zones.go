@@ -21,7 +21,9 @@ const (
 
 // DDNSZones checks, for every subnet holding reservations, that with
 // DDNS on each reserved host's forward name and reverse name fall under a
-// declared zone. dhcpd would otherwise skip the update with only a log
+// declared zone. DDNS is on when the global ddns-update-style is set and
+// not none (globalDDNS); a reserved host counts only when its effective
+// update-static-leases is true (server/ddns.c:234-245). dhcpd would otherwise skip the update with only a log
 // line, so Mooring reports it (spec §2.2, an error). It gives one finding
 // per subnet and direction, in declaration order. A host whose name dhcpd
 // takes from the client (no ddns-hostname, host-name or use-host-decl-names
@@ -29,6 +31,7 @@ const (
 func DDNSZones(m *model.Model) []Finding {
 	zones := map[string]bool{}
 	subPath := map[*model.Subnet]string{}
+	subID := map[*model.Subnet]string{}
 	var subs []*model.Subnet
 	walk(m, func(v *visit) {
 		switch it := v.it.(type) {
@@ -36,6 +39,7 @@ func DDNSZones(m *model.Model) []Finding {
 			zones[dnsName(it.Name)] = true
 		case *model.Subnet:
 			subPath[it] = v.path
+			subID[it] = v.id
 			subs = append(subs, it)
 		}
 	}, func(*visit) {})
@@ -52,6 +56,9 @@ func DDNSZones(m *model.Model) []Finding {
 		}
 		return false
 	}
+	if !globalDDNS(m) {
+		return nil
+	}
 	bad := map[*model.Subnet][3]bool{} // forward, reverse missing, no domain
 	for _, f := range facts(m) {
 		sub, ok := HostSubnet(m, f.h)
@@ -59,7 +66,7 @@ func DDNSZones(m *model.Model) []Finding {
 			continue
 		}
 		eff, err := Effective(m, f.h)
-		if err != nil || !ddnsOn(eff) {
+		if err != nil || !ddnsOn(eff) || !isTrue(eff["update-static-leases"]) {
 			continue
 		}
 		b := bad[sub]
@@ -98,31 +105,46 @@ func DDNSZones(m *model.Model) []Finding {
 	for _, s := range subs {
 		b := bad[s]
 		if b[2] {
-			out = append(out, Finding{ID: string(CheckDDNSZone) + ":" + subPath[s] + "/domain", Check: CheckDDNSZone, Severity: Error,
+			out = append(out, Finding{ID: string(CheckDDNSZone) + ":" + subID[s] + "/domain", Check: CheckDDNSZone, Severity: Error,
 				Path: subPath[s], Msg: "DDNS is on but no domain is set, so forward updates are skipped", Source: srcDDNSFwd})
 		}
 		if b[0] {
-			out = append(out, Finding{ID: string(CheckDDNSZone) + ":" + subPath[s] + "/forward", Check: CheckDDNSZone, Severity: Error,
+			out = append(out, Finding{ID: string(CheckDDNSZone) + ":" + subID[s] + "/forward", Check: CheckDDNSZone, Severity: Error,
 				Path: subPath[s], Msg: "DDNS is on but a reserved host's forward name falls under no declared zone", Source: srcDDNSFwd})
 		}
 		if b[1] {
-			out = append(out, Finding{ID: string(CheckDDNSZone) + ":" + subPath[s] + "/reverse", Check: CheckDDNSZone, Severity: Error,
+			out = append(out, Finding{ID: string(CheckDDNSZone) + ":" + subID[s] + "/reverse", Check: CheckDDNSZone, Severity: Error,
 				Path: subPath[s], Msg: "DDNS is on but a reserved host's reverse name falls under no declared zone", Source: srcDDNSRev})
 		}
 	}
 	return out
 }
 
-// ddnsOn reports whether eff turns DDNS updates on: ddns-updates not off
-// (on by default) and ddns-update-style set and not none (dhcpd's default
-// is none, server/dhcpd.c:1261).
-func ddnsOn(eff map[string]Value) bool {
-	if v, ok := eff["ddns-updates"]; ok && v.Value != "on" && v.Value != "true" {
-		return false
+// globalDDNS reports whether ddns-update-style, read from the global
+// scope only, is set and not none. dhcpd reads it once at startup from the
+// root group (server/dhcpd.c:1250-1261; default none); a value in any other
+// scope is ignored. The last global statement wins (supersede).
+func globalDDNS(m *model.Model) bool {
+	st := ""
+	for _, it := range m.Global.Body {
+		if p, ok := it.(*model.Param); ok && p.Name == "ddns-update-style" && len(p.Args) > 0 {
+			st = joinValues("", p.Args)
+		}
 	}
-	st, ok := eff["ddns-update-style"]
-	return ok && st.Value != "none"
+	return st != "" && st != "none"
 }
+
+// ddnsOn reports whether eff leaves DDNS updates on: ddns-updates not off
+// (on by default).
+func ddnsOn(eff map[string]Value) bool {
+	v, ok := eff["ddns-updates"]
+	return !ok || isTrue(v)
+}
+
+// isTrue reports whether a boolean statement's value is true (on or true).
+// A fixed-address host's lease is static, and dhcpd skips its DNS update
+// unless update-static-leases is true for it (server/ddns.c:234-245).
+func isTrue(v Value) bool { return v.Value == "on" || v.Value == "true" }
 
 // dnsName lowercases s, strips quotes and the trailing dot.
 func dnsName(s string) string {

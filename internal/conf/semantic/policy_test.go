@@ -26,7 +26,7 @@ func TestPolicyGlobalOnly(t *testing.T) {
 			"S-global-only error S-global-only:" + polSubKey + "/Param(lease-id-format)#0",
 			"S-global-only error S-global-only:" + polSubKey + "/Param(db-time-format)#0"}},
 		{"group", "group { db-time-format local; }",
-			[]string{"S-global-only error S-global-only:Global/Group#0/Param(db-time-format)#0"}},
+			[]string{"S-global-only error S-global-only:Global/Param(db-time-format)#0"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { eq(t, pol(t, c.src), c.want) })
@@ -73,13 +73,13 @@ func TestPolicyGroupHostsNoEffect(t *testing.T) {
 		want      []string
 	}{
 		{"hosts only", "group { one-lease-per-client true; min-secs 5; default-lease-time 600; host a { hardware ethernet 00:11:22:33:44:55; } }", []string{
-			"S-group-hosts-noeffect error S-group-hosts-noeffect:Global/Group#0/Param(one-lease-per-client)#0",
-			"S-group-hosts-noeffect error S-group-hosts-noeffect:Global/Group#0/Param(min-secs)#0"}},
+			"S-group-hosts-noeffect error S-group-hosts-noeffect:Global/Param(one-lease-per-client)#0",
+			"S-group-hosts-noeffect error S-group-hosts-noeffect:Global/Param(min-secs)#0"}},
 		{"permit", "group { deny duplicates; allow unknown-clients; host a { hardware ethernet 00:11:22:33:44:55; } }", []string{
-			"S-group-hosts-noeffect error S-group-hosts-noeffect:Global/Group#0/Permit(deny duplicates)#0",
-			"S-group-hosts-noeffect error S-group-hosts-noeffect:Global/Group#0/Permit(allow unknown-clients)#0"}},
+			"S-group-hosts-noeffect error S-group-hosts-noeffect:Global/Permit(deny duplicates)#0",
+			"S-group-hosts-noeffect error S-group-hosts-noeffect:Global/Permit(allow unknown-clients)#0"}},
 		{"nested hosts only", "group { boot-unknown-clients false; group { host a { hardware ethernet 00:11:22:33:44:55; } } }",
-			[]string{"S-group-hosts-noeffect error S-group-hosts-noeffect:Global/Group#0/Param(boot-unknown-clients)#0"}},
+			[]string{"S-group-hosts-noeffect error S-group-hosts-noeffect:Global/Param(boot-unknown-clients)#0"}},
 		{"with subnet", "group { one-lease-per-client true; " + polSub + " }", nil},
 		{"with nested subnet", "group { min-secs 5; group { " + polSub + " } }", nil},
 	}
@@ -100,7 +100,7 @@ func TestPolicyAuthoritativeGroup(t *testing.T) {
 		{"before subnet", "group { authoritative; " + polSub + " }", nil},
 		{"before nested shared-network", "group { not authoritative; group { shared-network n { " + polSub + " } } }", nil},
 		{"after subnet", "group { " + polSub + " authoritative; }",
-			[]string{"S-authoritative-group error S-authoritative-group:Global/Group#0/Param(authoritative)#0"}},
+			[]string{"S-authoritative-group error S-authoritative-group:Global/Param(authoritative)#0"}},
 		{"global first", "authoritative;\n" + polSub, nil},
 		{"global after subnets", polSub + "\nauthoritative;",
 			[]string{"S-authoritative-group error S-authoritative-group:Global/Param(authoritative)#0"}},
@@ -111,12 +111,12 @@ func TestPolicyAuthoritativeGroup(t *testing.T) {
 		{"shared-network between subnets", "shared-network n { " + polSub + " authoritative; subnet 10.0.1.0 netmask 255.255.255.0 { } }",
 			[]string{"S-authoritative-group warning S-authoritative-group:Global/SharedNetwork(n)#0/Param(authoritative)#0"}},
 		{"group between subnets", "group { " + polSub + " authoritative; subnet 10.0.1.0 netmask 255.255.255.0 { } }",
-			[]string{"S-authoritative-group warning S-authoritative-group:Global/Group#0/Param(authoritative)#0"}},
+			[]string{"S-authoritative-group warning S-authoritative-group:Global/Param(authoritative)#0"}},
 		{"shared-network after subnets", "shared-network n { " + polSub + " not authoritative; }",
 			[]string{"S-authoritative-group warning S-authoritative-group:Global/SharedNetwork(n)#0/Param(not authoritative)#0"}},
 		{"shared-network first", "shared-network n { authoritative; " + polSub + " }", nil},
 		{"hosts only", "group { not authoritative; host a { hardware ethernet 00:11:22:33:44:55; } }",
-			[]string{"S-authoritative-group error S-authoritative-group:Global/Group#0/Param(not authoritative)#0"}},
+			[]string{"S-authoritative-group error S-authoritative-group:Global/Param(not authoritative)#0"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { eq(t, pol(t, c.src), c.want) })
@@ -152,7 +152,7 @@ func TestPolicySubnetGroupSharedNet(t *testing.T) {
 	}{
 		{"direct", "shared-network n { " + polSub + " }", nil},
 		{"in group", "shared-network n { group { " + polSub + " } }",
-			[]string{"S-subnet-group-sharednet error S-subnet-group-sharednet:Global/SharedNetwork(n)#0/Group#0/Subnet(10.0.0.0 255.255.255.0)#0"}},
+			[]string{"S-subnet-group-sharednet error S-subnet-group-sharednet:Global/SharedNetwork(n)#0/Subnet(10.0.0.0 255.255.255.0)#0"}},
 		{"group outside", "group { shared-network n { " + polSub + " } }", nil},
 	}
 	for _, c := range cases {

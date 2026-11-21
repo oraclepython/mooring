@@ -73,7 +73,7 @@ const (
 // refuses at parse time (Analyzer.DhcpdRefuses: undeclared references,
 // subnet number/mask, a range outside its subnet, an exact duplicate host
 // name, overlapping ranges): Mooring never accepts a file dhcpd rejects, so
-// the first such finding refuses the import with a *SemanticError. With no
+// such findings refuse the import with a *SemanticError holding them all. With no
 // Analyzer registered (package semantic not linked) import refuses with
 // ErrNoSemantic: Mooring never skips its own checks (controller ruling 6).
 func FromFile(src string) (*Model, *ImportReport, error) {
@@ -88,10 +88,14 @@ func FromFile(src string) (*Model, *ImportReport, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	var refused []SemanticFinding
 	for _, f := range fs {
 		if analyzer.DhcpdRefuses(f.Check) {
-			return nil, nil, &SemanticError{Finding: f}
+			refused = append(refused, SemanticFinding{Check: f.Check, Path: f.Path})
 		}
+	}
+	if len(refused) > 0 {
+		return nil, nil, &SemanticError{Findings: refused}
 	}
 	rep.Semantic = fs
 	return m, rep, nil

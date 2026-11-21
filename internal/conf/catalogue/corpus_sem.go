@@ -17,6 +17,16 @@ const (
 	semGHost    = "host h {\ngroup %q;\nhardware ethernet 00:00:5e:00:53:01;\n}\n"
 	semHost     = "host %s {\nhardware ethernet 00:00:5e:00:53:%02x;\nfixed-address %s;\n}\n"
 	semSubnet   = "subnet 192.0.2.0 netmask 255.255.255.0 {\n}\n"
+	// semPeerShared is a shared network naming peer %q (server/confpars.c:934-937)
+	// and holding a pool; semPeerSharedPool names peer %q in the pool too:
+	// dhcpd -t fails a peer that no pool names itself (server/failover.c:74,
+	// probe: inheriting it from the shared network, confpars.c:1763, does
+	// not count).
+	semPeerShared     = "shared-network sn {\nfailover peer %q;\nsubnet 198.51.100.0 netmask 255.255.255.0 {\npool {\n%srange 198.51.100.10 198.51.100.20;\n}\n}\n}\n"
+	semPeerSharedPool = "failover peer %q;\n"
+	// semDDNSSub is a subnet with a domain and a reserved host, and no zone.
+	semDDNSSub = "subnet 192.0.2.0 netmask 255.255.255.0 {\noption domain-name \"example.net\";\n" +
+		"host a {\nhardware ethernet 00:00:5e:00:53:01;\nfixed-address 192.0.2.5;\n}\n}\n"
 )
 
 // semHostAt is host name with a distinct MAC (from n) reserving addr.
@@ -46,6 +56,8 @@ func semCorpus() []corpusItem {
 		f("S-ref-peer:undeclared", sf(semPeerPool, "p")),
 		f("S-ref-peer:forward", sf(semPeerPool, "p")+sf(semPeer, "p")),
 		f("S-ref-peer:declared", sf(semPeer, "p")+sf(semPeerPool, "p")),
+		f("S-ref-peer:shared-network", sf(semPeerShared, "p", "")),
+		f("S-ref-peer:shared-network-declared", sf(semPeer, "p")+sf(semPeerShared, "p", sf(semPeerSharedPool, "p"))),
 		f("S-ref-peer:case", sf(semPeer, "P")+sf(semPeerPool, "p")),
 		f("S-ref-class:permit", sf(semPermit, "c")),
 		f("S-ref-class:subclass", sf(semSubclass, "c")),
@@ -75,8 +87,19 @@ func semCorpus() []corpusItem {
 		f("S-dup-fixed-address:dup", semSubnet+semHostAt("a", 1, "192.0.2.5")+semHostAt("b", 2, "192.0.2.5")),
 		f("S-host-no-identity:none", semSubnet+"host a {\nfixed-address 192.0.2.5;\n}\n"),
 		f("S-subnet-overlap:overlap", semSubnet+"subnet 192.0.2.0 netmask 255.255.255.128 {\n}\n"),
-		f("S-ddns-zone:no-zones", "ddns-update-style standard;\nsubnet 192.0.2.0 netmask 255.255.255.0 {\noption domain-name \"example.net\";\n"+
-			semHostAt("a", 1, "192.0.2.5")+"}\n"),
+		f("S-ddns-zone:no-zones", "ddns-update-style standard;\nupdate-static-leases on;\n"+semDDNSSub),
+		f("S-contradiction:authoritative", "authoritative;\nnot authoritative;\n"+semSubnet),
+		f("S-group-hosts-noeffect:hosts-only", semSubnet+"group {\nmin-secs 5;\n"+semHostAt("a", 1, "192.0.2.5")+"}\n"),
+		f("S-authoritative-group:no-subnet", "group {\nauthoritative;\n}\n"),
+		f("S-subnet-group-sharednet:in-group", "shared-network sn {\n"+semSubnet+"group {\nsubnet 198.51.100.0 netmask 255.255.255.0 {\n}\n}\n}\n"),
+		// dhcpd and Mooring accept these: no DDNS update is attempted. A
+		// reserved host's lease is static and is updated only under
+		// update-static-leases (server/ddns.c:234-245); ddns-update-style is
+		// read from the global scope at startup only (server/dhcpd.c:1250-1261),
+		// where a conditional one does not apply.
+		f("S-ddns-zone:static-leases-absent", "ddns-update-style standard;\n"+semDDNSSub),
+		f("S-ddns-zone:static-leases-off", "ddns-update-style standard;\nupdate-static-leases off;\n"+semDDNSSub),
+		f("S-ddns-zone:style-conditional", "if option host-name = \"x\" {\nddns-update-style standard;\n}\nupdate-static-leases on;\n"+semDDNSSub),
 		f("S-dup-group-name:dup", sf(semGroup, "g")+sf(semGroup, "g")),
 		f("S-global-only:subnet", "subnet 192.0.2.0 netmask 255.255.255.0 {\nlease-id-format hex;\n}\n"),
 	}

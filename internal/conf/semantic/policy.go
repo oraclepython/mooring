@@ -93,8 +93,8 @@ var statements = sync.OnceValue(func() map[string]*catalogue.Entry {
 // come in walk order (a group's findings when its block ends).
 func Policy(m *model.Model) []Finding {
 	var out []Finding
-	add := func(c CheckID, sev Severity, path, msg, src string) {
-		out = append(out, Finding{ID: string(c) + ":" + path, Check: c, Severity: sev, Path: path, Msg: msg, Source: src})
+	add := func(c CheckID, sev Severity, v *visit, msg, src string) {
+		out = append(out, Finding{ID: string(c) + ":" + v.id, Check: c, Severity: sev, Path: v.path, Msg: msg, Source: src})
 	}
 	hasNet := map[*visit]bool{}    // groups whose block holds a subnet, shared network, pool or class
 	hasSubnet := map[*visit]bool{} // scopes whose block holds a subnet or shared network
@@ -119,7 +119,7 @@ func Policy(m *model.Model) []Finding {
 					if it.Name == "db-time-format" {
 						src = srcDBTimeFormat
 					}
-					add(CheckGlobalOnly, Error, v.path, it.Name+" acts on the whole file wherever it stands; declare it in the global scope", src)
+					add(CheckGlobalOnly, Error, v, it.Name+" acts on the whole file wherever it stands; declare it in the global scope", src)
 				}
 			case "authoritative", "not authoritative":
 				if isA[*model.Group](v.up) || isA[*model.SharedNetwork](v.up) || isA[*model.Global](v.up) {
@@ -130,7 +130,7 @@ func Policy(m *model.Model) []Finding {
 			}
 		case *model.Option:
 			if msg, src, ok := harmful(it); ok {
-				add(CheckHarmfulOption, Warning, v.path, msg, src)
+				add(CheckHarmfulOption, Warning, v, msg, src)
 			}
 		case *model.Subnet, *model.SharedNetwork, *model.Pool, *model.Class, *model.Subclass:
 			net := isA[*model.Subnet](v) || isA[*model.SharedNetwork](v)
@@ -152,7 +152,7 @@ func Policy(m *model.Model) []Finding {
 					up = up.up
 				}
 				if up != v.up && isA[*model.SharedNetwork](up) {
-					add(CheckSubnetGroupShare, Error, v.path, "subnet in a group is not part of the enclosing shared network; dhcpd makes it a shared network of its own", srcSubnetShare)
+					add(CheckSubnetGroupShare, Error, v, "subnet in a group is not part of the enclosing shared network; dhcpd makes it a shared network of its own", srcSubnetShare)
 				}
 			}
 		}
@@ -168,13 +168,13 @@ func Policy(m *model.Model) []Finding {
 			case a.before && a.after && !a.first:
 				// a per-subnet toggle of a flag an earlier statement set: explicit
 			case a.before && a.after:
-				add(CheckAuthoritativeGroup, Warning, a.v.path, "subnets declared before it in this scope do not see it; only those declared after it do", srcAuthBetween)
+				add(CheckAuthoritativeGroup, Warning, a.v, "subnets declared before it in this scope do not see it; only those declared after it do", srcAuthBetween)
 			case a.after, !group && !a.before:
 				// covers every subnet of its scope, or there is none
 			case isA[*model.SharedNetwork](v):
-				add(CheckAuthoritativeGroup, Warning, a.v.path, "no subnet follows it in this shared network, so none of its subnets see it; only the shared network's own wrong-network check reads it", srcAuthShare)
+				add(CheckAuthoritativeGroup, Warning, a.v, "no subnet follows it in this shared network, so none of its subnets see it; only the shared network's own wrong-network check reads it", srcAuthShare)
 			default:
-				add(CheckAuthoritativeGroup, Error, a.v.path, "no subnet or shared network follows it in this scope, so it has no effect", srcAuthGroup)
+				add(CheckAuthoritativeGroup, Error, a.v, "no subnet or shared network follows it in this scope, so it has no effect", srcAuthGroup)
 			}
 		}
 		g, ok := v.it.(*model.Group)
@@ -183,7 +183,7 @@ func Policy(m *model.Model) []Finding {
 		}
 		if g.Name != "" {
 			if groupDecls[g.Name]++; groupDecls[g.Name]%2 == 0 {
-				add(CheckDupGroupName, Error, v.path, "a group of this name is already declared: dhcpd deletes it and does not register this one, so hosts naming the group after here get no group", srcDupGroup)
+				add(CheckDupGroupName, Error, v, "a group of this name is already declared: dhcpd deletes it and does not register this one, so hosts naming the group after here get no group", srcDupGroup)
 			}
 		}
 		if hasNet[v] {
@@ -198,7 +198,7 @@ func Policy(m *model.Model) []Finding {
 				kw = it.Keyword
 			}
 			if e, ok := statements()[kw]; ok && e.NoEffect&catalogue.Host != 0 && e.Allowed&catalogue.Group != 0 {
-				add(CheckGroupHostsNoEffect, Error, c.path, "no effect: this group holds only hosts, and dhcpd never reads it from a host's scope", srcGroupHosts+e.Source)
+				add(CheckGroupHostsNoEffect, Error, c, "no effect: this group holds only hosts, and dhcpd never reads it from a host's scope", srcGroupHosts+e.Source)
 			}
 		}
 	})
@@ -231,8 +231,9 @@ func harmful(o *model.Option) (msg, src string, ok bool) {
 // authoritative statements: both take effect.
 func contradictions(body []*visit, net func(*visit) bool) []Finding {
 	type stmt struct {
-		path, key, kind string
-		auth            bool
+		v         *visit
+		key, kind string
+		auth      bool
 	}
 	var list []stmt
 	cut := 0 // subnets and shared networks seen: each starts a new authoritative run
@@ -243,12 +244,12 @@ func contradictions(body []*visit, net func(*visit) bool) []Finding {
 		switch it := c.it.(type) {
 		case *model.Param:
 			if it.Name == "authoritative" || it.Name == "not authoritative" {
-				list = append(list, stmt{c.path, fmt.Sprint("authoritative#", cut), it.Name, true})
+				list = append(list, stmt{c, fmt.Sprint("authoritative#", cut), it.Name, true})
 			}
 		case *model.Permit:
 			if e, ok := statements()[it.Keyword]; ok && e.ServerOption != "" {
 				verb, _, _ := strings.Cut(it.Keyword, " ")
-				list = append(list, stmt{c.path, e.ServerOption, verb, false})
+				list = append(list, stmt{c, e.ServerOption, verb, false})
 			}
 		}
 	}
@@ -265,7 +266,7 @@ func contradictions(body []*visit, net func(*visit) bool) []Finding {
 		if s.auth {
 			src = srcAuthContra
 		}
-		out = append(out, Finding{ID: string(CheckContradiction) + ":" + s.path, Check: CheckContradiction, Severity: Error, Path: s.path, Msg: msg, Source: src})
+		out = append(out, Finding{ID: string(CheckContradiction) + ":" + s.v.id, Check: CheckContradiction, Severity: Error, Path: s.v.path, Msg: msg, Source: src})
 	}
 	return out
 }

@@ -38,6 +38,7 @@ const (
 // hostFacts is what the identity checks read of one host.
 type hostFacts struct {
 	path  string
+	id    string // stable ID key (walk)
 	h     *model.Host
 	cid   string // canonical client identifier, "" if none
 	mac   string // canonical hardware address, "" if none
@@ -53,7 +54,7 @@ func facts(m *model.Model) []hostFacts {
 		if !ok {
 			return
 		}
-		f := hostFacts{path: v.path, h: h}
+		f := hostFacts{path: v.path, id: v.id, h: h}
 		for _, it := range h.Body {
 			switch x := it.(type) {
 			case *model.Hardware:
@@ -95,7 +96,7 @@ func facts(m *model.Model) []hostFacts {
 func Uniqueness(m *model.Model) []Finding {
 	var out []Finding
 	add := func(c CheckID, f hostFacts, msg, src string) {
-		out = append(out, Finding{ID: string(c) + ":" + f.path, Check: c, Severity: Error, Path: f.path, Msg: msg, Source: src})
+		out = append(out, Finding{ID: string(c) + ":" + f.id, Check: c, Severity: Error, Path: f.path, Msg: msg, Source: src})
 	}
 	names, exact, cids, macs := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
 	addrs := map[string]bool{}
