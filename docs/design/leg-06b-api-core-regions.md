@@ -129,3 +129,15 @@ if it is wrong. Smaller build rulings are in the SDD ledger.
      shared-network's last subnet cannot be removed through the API.
    - Cost if wrong: none, since dhcpd refuses these files anyway. A config
      already in this state could not have been running.
+3. **Pools: exact duplicate permits refused; the key is the first-written
+   range.**
+   - A PATCH whose `permits` list repeats the same line gives a 422, the
+     same rule as for global statements (6a R9). dhcpd ignores duplicates,
+     and order does not matter to it, but a doubled line in a list the
+     client sent is a mistake.
+   - A pool's URL key is its first range *as written*, not the lowest.
+     Reordering `ranges` moves the URL; the response gives the new key and a
+     `Location` header.
+   - Why: consistency with 6a, and a URL rule a client can predict.
+   - Cost if wrong: none for dhcpd; a client that sends duplicates must drop
+     them.
