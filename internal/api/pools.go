@@ -412,7 +412,11 @@ func parsePool(body []byte) (poolFields, error) {
 		items []model.PoolItem
 		name  string
 	}{{p.permits, "permits"}, {p.opts, "options"}, {p.stmts, "statements"}} {
-		if dups := repeated(l.items, l.name); len(dups) > 0 {
+		dups := repeated(l.items, l.name)
+		if l.name == "permits" {
+			dups = repeatedPermits(l.items, l.name)
+		}
+		if len(dups) > 0 {
 			return p, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: dups}
 		}
 	}

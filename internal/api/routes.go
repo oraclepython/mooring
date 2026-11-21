@@ -174,6 +174,10 @@ var writeRoutes = []writeRoute{
 			p.edit, p.desc, key, err = poolPost(net, b)
 			p.target = opTarget{entity: poolEntity(net, key), fields: one(""), adds: one(""), created: one(""), answer: key,
 				location: poolPath(net, key)}
+			if key == "" {
+				// No range: L3 refuses it; there is no key to name.
+				p.target.location = ""
+			}
 			return p, err
 		}},
 	{method: http.MethodPatch, pattern: "/v1/subnets/{net}/pools/{range}", view: poolView0, location: poolMoved,

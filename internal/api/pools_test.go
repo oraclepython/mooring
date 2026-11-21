@@ -214,3 +214,23 @@ func TestPoolBatch(t *testing.T) {
 	}
 	f.unchanged(t, tag)
 }
+
+// TestPoolDuplicatePermits refuses an exact repeat in the permits list,
+// naming its index, on POST and PATCH; no-range POST gives no Location.
+func TestPoolDuplicatePermits(t *testing.T) {
+	f, tag := subnetFixture(t, poolSrc)
+	for _, tc := range []struct{ method, path, body string }{
+		{"POST", "/v1/subnets/10.0.0.0_24/pools", `{"ranges":[{"low":"10.0.0.70","high":"10.0.0.71"}],"permits":["allow unknown-clients","allow unknown-clients"]}`},
+		{"PATCH", pool1, `{"permits":["allow unknown-clients","deny known-clients","allow unknown-clients"]}`},
+	} {
+		w := f.do(tc.method, tc.path, f.authHdr(), tc.body, "If-Match", tag)
+		if w.Code != 422 || !strings.Contains(w.Body.String(), "permits[") || !strings.Contains(w.Body.String(), "duplicate") {
+			t.Errorf("%s: %d %s", tc.method, w.Code, w.Body.String())
+		}
+		f.unchanged(t, tag)
+	}
+	w := f.do("POST", "/v1/subnets/10.0.0.0_24/pools", f.authHdr(), `{}`, "If-Match", tag)
+	if w.Code != 422 || w.Header().Get("Location") != "" {
+		t.Errorf("no range: %d %q", w.Code, w.Header().Get("Location"))
+	}
+}

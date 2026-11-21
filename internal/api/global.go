@@ -571,6 +571,22 @@ func repeated[T any](items []T, list string) validate.Errors {
 	return errs
 }
 
+// repeatedPermits lists the permits of a request list that repeat an earlier
+// one's canonical text, as errors at their indexes. Only pools use it:
+// elsewhere permits may repeat.
+func repeatedPermits[T any](items []T, list string) validate.Errors {
+	var errs validate.Errors
+	seen := map[string]bool{}
+	for i, it := range items {
+		k := itemKey(it)
+		if seen[k] {
+			errs = append(errs, validate.FieldError{Path: list + "[" + strconv.Itoa(i) + "]", Code: "duplicate", Message: "repeats an earlier permit of the list"})
+		}
+		seen[k] = true
+	}
+	return errs
+}
+
 // ambiguous is the 409 for an option identity held by several items.
 func ambiguous() error {
 	return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Code: "ambiguous", Message: "several items have this option identity; the request is ambiguous"}}}
