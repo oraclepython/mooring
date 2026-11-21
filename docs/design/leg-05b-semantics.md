@@ -1,6 +1,6 @@
 # Leg 5b: semantic analysis — design notes
 
-Status: **built, awaiting Dan's review**, 2026-11-20. Branch `leg/5b-semantics`.
+Status: **approved by Dan**, 2026-11-20. Branch `leg/5b-semantics`.
 Implements §5.3 and the core checks of §5.7 of the architecture
 ([2026-11-19-mooring-design.md](2026-11-19-mooring-design.md)) over the
 leg-5a model. The task plan is
@@ -216,3 +216,9 @@ file (counts and IDs only, run locally by `TestLiveSemantic`) none.
   keeps the ID. The remaining ordinal (e.g. `Global/Subnet(...)#0/Range#1`)
   shifts only when an item of the same segment is inserted earlier under the
   same anchor. `Path` is still the full display path.
+
+## 5. Approved by Dan (2026-11-20)
+
+Leg 5b and the rulings made during the build were approved, including R10
+scoped by shared network (Dan) and S-id-shadow as a warning. The same
+fixed-address on two hosts with different MACs stays an error.
