@@ -251,3 +251,41 @@ func hostSets(h *model.Host, name string) (string, bool) {
 func hostPath(path, name string) bool {
 	return strings.Contains(path, "/Host("+name+")#")
 }
+
+// Classes join the collection in declaration order
+// (server/confpars.c:2575-2583); check_collection walks it
+// (server/class.c:73) and a matching subclass is appended to
+// packet->classes in its parent class's place (class.c:200). ack_lease runs
+// classes[count-1] down to classes[0] (server/dhcp.c:2269), so the first
+// matched runs last and wins: a/x beats b.
+func TestEffectiveSubclassTakesParentSlot(t *testing.T) {
+	m := load(t, `
+class "a" { match option host-name; }
+class "b" { option routers 10.0.1.9; }
+subclass "a" "x" { option routers 10.0.1.7; }
+subnet 10.0.1.0 netmask 255.255.255.0 { }
+host h { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.1.5; }
+`)
+	v := effective(t, m, hosts(m)["h"])
+	want(t, v, "dhcp.routers", Value{Value: "10.0.1.7", From: "Global/Subclass#0/Option(routers)#0", Op: "option", Conditional: true})
+}
+
+// An on statement releases the stored on commit body before keeping its
+// own (common/execute.c:118-125): only the last one reached runs, so an
+// unconditionally reached on commit drops the earlier ones.
+func TestEffectiveLastOnCommit(t *testing.T) {
+	m := load(t, `
+on commit { option nis-servers 10.0.1.2; }
+subnet 10.0.1.0 netmask 255.255.255.0 { }
+host h {
+  hardware ethernet 00:11:22:33:44:55;
+  fixed-address 10.0.1.5;
+  on commit { option ntp-servers 10.0.1.3; }
+}
+`)
+	v := effective(t, m, hosts(m)["h"])
+	if _, ok := v["dhcp.nis-servers"]; ok {
+		t.Fatal("the global on commit is replaced by the host's")
+	}
+	want(t, v, "dhcp.ntp-servers", Value{Value: "10.0.1.3", From: "Global/Host(h)#0/On#0/Option(ntp-servers)#0", Op: "option", Conditional: true})
+}

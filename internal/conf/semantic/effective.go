@@ -26,7 +26,11 @@ import (
 //
 // Conditional is true when the value is reached only through an if,
 // elsif, else, switch, on commit or class scope: it is the candidate dhcpd
-// would apply if that branch runs.
+// would apply if that branch runs. Value holds a single candidate: a
+// definite value followed by a conditional replace reports only the
+// conditional one (the definite fallback is not kept), and a conditional
+// default followed by an unconditional default stays conditional, though
+// one of the two always applies (a note for leg 6).
 //
 // Op is the statement keyword of the defining statement as written
 // ("option", "supersede", "default", "prepend", "append", "send"); a
@@ -69,16 +73,22 @@ type Value struct {
 // conditional; a default after a conditional value keeps the conditional
 // candidate; a prepend or append is conditional when either part is.
 //
-// Classes run last matched first (server/dhcp.c:2268-2276); the first
-// declared class is taken as the first matched, so the class list is
-// applied in reverse declaration order and the first declared class's
-// candidate wins. A class with a match or spawn with expression is never
-// itself matched, only its subclasses (server/class.c:86-133). A subclass runs its class's statements first, its group
-// being cloned from the class's (server/confpars.c:2416,
-// common/memory.c:145).
+// Classes run last matched first (server/dhcp.c:2268-2276). classify fills
+// packet->classes in declaration order (server/confpars.c:2575-2583,
+// server/class.c:73, :200), a matching subclass in its parent class's
+// place; so the list is applied in reverse of that order and the first
+// declared class's (or its subclass's) candidate wins. A class with a
+// match or spawn with expression is never itself matched, only its
+// subclasses (server/class.c:86-133). A subclass runs its class's
+// statements first, its group being cloned from the class's
+// (server/confpars.c:2416, common/memory.c:145).
 //
 // on commit bodies run on DHCPACK into the reply options after every scope
-// (server/dhcp.c:3167-3170), so they are applied last, conditionally. on
+// (server/dhcp.c:3167-3170), so they are applied last, conditionally. Only
+// the last on commit reached runs: an on statement releases the stored body
+// before keeping its own (common/execute.c:118-125), so an unconditionally
+// reached on commit drops the earlier ones, while a conditional one keeps
+// them as fallback candidates. on
 // expiry and on release bodies only run later with no reply to build
 // (common/execute.c:84-125 stores them in the lease's on_star) and are left
 // out. The authoritative flag is a group field, not a statement
@@ -96,7 +106,7 @@ func Effective(m *model.Model, target any) (map[string]Value, error) {
 			continue
 		}
 		cl := sc.Node.([]Scope)
-		for _, c := range slices.Backward(cl) {
+		for _, c := range slices.Backward(matchOrder(cl)) {
 			if c.Kind == KindSubclass {
 				if k, ok := classOf(cl, c.Node.(*model.Subclass)); ok {
 					e.body(k.Key, regionItems(k.Node), true, false)
@@ -183,6 +193,9 @@ func (e *evaluator) body(path string, its []any, cond, pool bool) {
 			e.body(p, items(n.Body), true, false)
 		case *model.On:
 			if slices.Contains(n.Events, "commit") {
+				if !cond {
+					e.commits = e.commits[:0]
+				}
 				e.commits = append(e.commits, pending{p, items(n.Body)})
 			}
 		}
@@ -321,6 +334,31 @@ func formatElems(format string) int {
 		}
 	}
 	return k
+}
+
+// matchOrder returns the class list in the order classify fills
+// packet->classes: classes in declaration order (server/confpars.c:2575-2583,
+// walked by check_collection, server/class.c:73), each subclass in its
+// parent class's place (class.c:200). A subclass whose class is not
+// declared keeps its own place.
+func matchOrder(cl []Scope) []Scope {
+	var out []Scope
+	for _, c := range cl {
+		switch c.Kind {
+		case KindClass:
+			out = append(out, c)
+			for _, d := range cl {
+				if sc, ok := d.Node.(*model.Subclass); ok && d.Kind == KindSubclass && sc.Class == c.Node.(*model.Class).Name {
+					out = append(out, d)
+				}
+			}
+		case KindSubclass:
+			if _, ok := classOf(cl, c.Node.(*model.Subclass)); !ok {
+				out = append(out, c)
+			}
+		}
+	}
+	return out
 }
 
 // submatch reports a class with a match or spawn with expression: dhcpd
