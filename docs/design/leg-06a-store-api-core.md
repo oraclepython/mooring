@@ -1,6 +1,6 @@
 # Leg 6a: store and API core — design notes
 
-Status: **built, awaiting Dan's review**, 2026-11-20. Branch `leg/6-store-api`.
+Status: **approved by Dan**, 2026-11-21. Branch `leg/6-store-api`.
 Implements §6, §7 (L1–L3), §8.1 and the core of §8.2–§8.4 of the architecture
 ([2026-11-19-mooring-design.md](2026-11-19-mooring-design.md)) over the leg-5
 model and semantics. The task plan is
@@ -235,5 +235,10 @@ from the spec or a spec path with no route (routes come from
 - **Conf-layer fix branch (proposed):** the server-parameter `= expression`
   form (dhcpd accepts it, import refuses it; confirmed with `dhcpd -t`);
   duplicate Hardware in imported hosts (API refuses a second one, imports
-  do not report it); an S-dup-param check for duplicates already in
-  imported files.
+  do not report it). No duplicate-parameter check is needed: import already
+  refuses repeated parameters (L2-repeat; only `authoritative` repeats).
+
+## 8. Approved by Dan (2026-11-21)
+
+Leg 6a and the rulings made during the build (R1–R17) were approved. The
+conf-layer fix branch stays a proposal for Dan.
