@@ -1,0 +1,525 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/draft"
+	"github.com/oraclepython/mooring/internal/validate"
+)
+
+// Codes of the batch's own field errors.
+const (
+	codeBatchPath     = "not_allowed_in_batch"
+	codeBatchMethod   = "method_not_allowed"
+	codeBatchDeleted  = "targets_deleted"
+	codeBatchTwice    = "set_twice"
+	codeBatchUndo     = "undoes_earlier"
+	codeBatchRefused  = "refused"
+	codeBatchNotFound = "not_found"
+	codeBatchConflict = "conflict"
+)
+
+// RegisterBatch registers POST /v1/draft/batch (§8.4): an ordered list of
+// global and reservation writes applied all or nothing as one revision.
+func (s *Server) RegisterBatch() {
+	s.HandleFunc("POST /v1/draft/batch", s.handleBatch)
+}
+
+// batchOp is one operation of a batch: a region endpoint's method, path
+// and body as it would be sent on its own.
+type batchOp struct {
+	Method string          `json:"method"`
+	Path   string          `json:"path"`
+	Body   json.RawMessage `json:"body"`
+}
+
+// opTarget is what one operation touches, for the batch refusal rules.
+// Keys are relative to the operation's entity: "" is the entity itself
+// (the host, or the global scope), "mac", "option/NAME", "statement/KEY" a
+// field or item of it.
+type opTarget struct {
+	host    string // the host name in the path or POST body
+	isHost  bool   // a reservation operation; else the global scope
+	fields  []string
+	adds    []string
+	removes []string
+}
+
+// plannedOp is a decoded operation: its edit, change description, the
+// status it answers alone and its target.
+type plannedOp struct {
+	edit   func(*model.Model) error
+	desc   draft.ChangeDesc
+	status int
+	target opTarget
+}
+
+func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
+	tag, err := ifMatch(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	b, err := readBody(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	plan, err := planBatch(b)
+	var edit func(*model.Model) error
+	var desc draft.ChangeDesc
+	if err != nil {
+		// Through the pipeline, so If-Match is checked first.
+		edit = func(*model.Model) error { return err }
+	} else {
+		edit, desc = composeBatch(plan)
+	}
+	res, err := s.pipeline.Apply(r.Context(), tag, desc, edit)
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	results := make([]map[string]any, len(plan))
+	for i, p := range plan {
+		results[i] = map[string]any{"index": i, "status": p.status}
+	}
+	s.writeResult(w, r, res, func(*model.Model) (map[string]any, error) {
+		return map[string]any{"results": results}, nil
+	}, http.StatusOK, "")
+}
+
+// planBatch is phase one: it decodes the batch and runs L1 and L2 on every
+// operation, collecting all errors with their operation index, then applies
+// the refusal rules (checkTargets). Nothing touches the model.
+func planBatch(body []byte) ([]plannedOp, error) {
+	var req struct {
+		Operations []batchOp `json:"operations"`
+	}
+	if err := decodeStrict(body, &req); err != nil {
+		return nil, err
+	}
+	if len(req.Operations) == 0 {
+		return nil, validate.Errors{{Path: "operations", Code: "required", Message: "a batch needs at least one operation"}}
+	}
+	plan := make([]plannedOp, len(req.Operations))
+	status := 0
+	var errs validate.Errors
+	for i, op := range req.Operations {
+		p, err := planOp(op)
+		if err != nil {
+			st, e := indexed(i, err)
+			status = max(status, st)
+			errs = append(errs, e...)
+			continue
+		}
+		plan[i] = p
+	}
+	if len(errs) > 0 {
+		return nil, &draft.Refusal{Status: status, Errors: errs}
+	}
+	if errs := checkTargets(plan); len(errs) > 0 {
+		return nil, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: errs}
+	}
+	return plan, nil
+}
+
+// composeBatch is phase two: one edit that runs every operation's edit in
+// order on the same copy, and one change description with the operation
+// count and the operations' renames chained in order (a→b then b→c gives
+// a→c; a name renamed back to itself is dropped). The pipeline then runs L3
+// and the self-check once, on the final state.
+func composeBatch(plan []plannedOp) (func(*model.Model) error, draft.ChangeDesc) {
+	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/draft/batch",
+		Summary: "batch of " + strconv.Itoa(len(plan)) + " operations"}
+	if len(plan) == 1 {
+		desc.Summary = "batch of 1 operation"
+	}
+	renames := map[string]string{}
+	for _, p := range plan {
+		for old, nw := range p.desc.Renames {
+			from := old
+			for k, v := range renames {
+				if v == old {
+					from = k
+					break
+				}
+			}
+			if from == nw {
+				delete(renames, from)
+			} else {
+				renames[from] = nw
+			}
+		}
+	}
+	if len(renames) > 0 {
+		desc.Renames = renames
+	}
+	return func(m *model.Model) error {
+		for i, p := range plan {
+			if err := p.edit(m); err != nil {
+				return indexedRefusal(i, err)
+			}
+		}
+		return nil
+	}, desc
+}
+
+// indexedRefusal maps an error of operation i's edit to a refusal whose
+// errors carry the index; an error that is no refusal passes through.
+func indexedRefusal(i int, err error) error {
+	var ref *draft.Refusal
+	var errs validate.Errors
+	if !errors.As(err, &ref) && !errors.As(err, &errs) {
+		return err
+	}
+	st, e := indexed(i, err)
+	out := &draft.Refusal{Status: st, Errors: e}
+	if ref != nil {
+		out.Findings = ref.Findings
+	}
+	return out
+}
+
+// indexed returns the status err maps to (as the pipeline maps an edit's
+// error) and its field errors with paths prefixed by "operations[i]"; a
+// refusal without field errors gets one at the operation.
+func indexed(i int, err error) (int, validate.Errors) {
+	pre := "operations[" + strconv.Itoa(i) + "]"
+	var ref *draft.Refusal
+	var errs validate.Errors
+	status := http.StatusBadRequest
+	switch {
+	case errors.As(err, &ref):
+		status, errs = ref.Status, ref.Errors
+		if len(errs) == 0 {
+			code := codeBatchRefused
+			switch status {
+			case http.StatusNotFound:
+				code = codeBatchNotFound
+			case http.StatusConflict:
+				code = codeBatchConflict
+			}
+			errs = validate.Errors{{Code: code, Message: "the operation was refused"}}
+		}
+	case errors.As(err, &errs):
+		for _, e := range errs {
+			switch e.Code {
+			case validate.CodeInvalidStatement, validate.CodeNotAllowed, validate.CodeWrongKind:
+				status = http.StatusUnprocessableEntity
+			}
+		}
+	default:
+		return http.StatusBadRequest, validate.Errors{{Path: pre, Code: codeBatchRefused, Message: "the operation was refused"}}
+	}
+	out := make(validate.Errors, len(errs))
+	for k, e := range errs {
+		if e.Path == "" {
+			e.Path = pre
+		} else {
+			e.Path = pre + "." + e.Path
+		}
+		out[k] = e
+	}
+	return status, out
+}
+
+// planOp routes one operation to the edit form of its endpoint. Only
+// /v1/global… and /v1/reservations… are allowed, with the methods their
+// endpoints accept; anything else is a 422.
+func planOp(op batchOp) (plannedOp, error) {
+	body := []byte(op.Body)
+	if len(body) == 0 {
+		body = []byte("{}")
+	}
+	seg, ok := opSegments(op.Path)
+	if !ok {
+		return plannedOp{}, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "path", Code: codeBatchPath,
+			Message: "a batch takes /v1/global and /v1/reservations paths only"}}}
+	}
+	route := strings.Join(slices.Concat([]string{op.Method}, routeShape(seg)), " ")
+	var p plannedOp
+	var err error
+	p.status = http.StatusOK
+	switch route {
+	case "PATCH global":
+		p.edit, p.desc, err = editGlobalPatch(body)
+		p.target.fields = present(body, map[string]string{"options": "option", "statements": "statement"})
+	case "PUT global options *":
+		// prevOp "": the op the option has at this point of the batch is not
+		// known before the edits run, so the summary never words an op change.
+		p.edit, p.desc, err = editGlobalOptionPut(seg[2], body, "")
+		p.target.fields, p.target.adds = one(optionKey(seg[2])), one(optionKey(seg[2]))
+	case "DELETE global options *":
+		p.edit, p.desc, err = editGlobalOptionDelete(seg[2])
+		p.target.fields, p.target.removes = one(optionKey(seg[2])), one(optionKey(seg[2]))
+	case "POST global statements":
+		p.edit, p.desc, err = editGlobalStatementPost(body)
+		if err == nil {
+			p.target = statementTarget(body, globalStatementAny, false)
+		}
+	case "DELETE global statements":
+		p.edit, p.desc, err = editGlobalStatementDelete(body)
+		if err == nil {
+			p.target = statementTarget(body, globalStatementAny, true)
+		}
+	case "POST reservations":
+		var name string
+		p.edit, p.desc, name, err = hostPost(body)
+		p.status = http.StatusCreated
+		p.target = opTarget{host: name, fields: one(""), adds: one("")}
+	case "PATCH reservations *":
+		p.edit, p.desc, err = editHostPatch(seg[1], body)
+		p.target.fields = present(body, map[string]string{"mac": "mac", "client_id": "client_id", "fixed_addresses": "fixed_addresses",
+			"options": "option", "statements": "statement", "comments": "comments"})
+	case "DELETE reservations *":
+		p.edit, p.desc, err = editHostDelete(seg[1])
+		p.target = opTarget{fields: one(""), removes: one("")}
+	case "PUT reservations * options *":
+		p.edit, p.desc, err = editHostOptionPut(seg[1], seg[3], body)
+		p.target.fields, p.target.adds = one(optionKey(seg[3])), one(optionKey(seg[3]))
+	case "DELETE reservations * options *":
+		p.edit, p.desc, err = editHostOptionDelete(seg[1], seg[3])
+		p.target.fields, p.target.removes = one(optionKey(seg[3])), one(optionKey(seg[3]))
+	case "POST reservations * statements":
+		p.edit, p.desc, err = editHostStatementPost(seg[1], body)
+		if err == nil {
+			p.target = statementTarget(body, hostStatementAny, false)
+		}
+	case "DELETE reservations * statements":
+		p.edit, p.desc, err = editHostStatementDelete(seg[1], body)
+		if err == nil {
+			p.target = statementTarget(body, hostStatementAny, true)
+		}
+	default:
+		if slices.Contains(knownShapes, strings.Join(routeShape(seg), " ")) {
+			return plannedOp{}, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "method", Code: codeBatchMethod,
+				Message: "the endpoint does not take this method"}}}
+		}
+		return plannedOp{}, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "path", Code: codeBatchPath,
+			Message: "a batch takes /v1/global and /v1/reservations write paths only"}}}
+	}
+	if err != nil {
+		return plannedOp{}, err
+	}
+	if seg[0] == "reservations" {
+		p.target.isHost = true
+		if len(seg) > 1 {
+			p.target.host = seg[1]
+		}
+	}
+	return p, nil
+}
+
+func globalStatementAny(t string) (any, error) { return parseGlobalStatement("", t) }
+func hostStatementAny(t string) (any, error)   { return parseHostStatement("", t) }
+
+// knownShapes are the path shapes of the batchable endpoints.
+var knownShapes = []string{"global", "global options *", "global statements", "reservations",
+	"reservations *", "reservations * options *", "reservations * statements"}
+
+// opSegments splits an operation path below /v1 into unescaped segments; ok
+// is false for a path outside /v1/global and /v1/reservations, or with a
+// query or an empty segment.
+func opSegments(p string) ([]string, bool) {
+	u, err := url.Parse(p)
+	if err != nil || u.RawQuery != "" || u.Fragment != "" || u.Scheme != "" || u.Host != "" {
+		return nil, false
+	}
+	raw, ok := strings.CutPrefix(u.EscapedPath(), "/v1/")
+	if !ok {
+		return nil, false
+	}
+	parts := strings.Split(raw, "/")
+	if parts[0] != "global" && parts[0] != "reservations" {
+		return nil, false
+	}
+	for i, s := range parts {
+		v, err := url.PathUnescape(s)
+		if err != nil || v == "" {
+			return nil, false
+		}
+		parts[i] = v
+	}
+	return parts, true
+}
+
+// routeShape replaces the variable segments (host and option names) by "*".
+func routeShape(seg []string) []string {
+	out := slices.Clone(seg)
+	for i := range out {
+		if i > 0 && (out[i-1] == "reservations" || out[i-1] == "options") {
+			out[i] = "*"
+		}
+	}
+	return out
+}
+
+func one(k string) []string { return []string{k} }
+
+// optionKey is the target key of an option name.
+func optionKey(name string) string { return "option/" + strings.TrimPrefix(name, "dhcp.") }
+
+// present returns the keys of the JSON fields of body that names maps.
+func present(body []byte, names map[string]string) []string {
+	var m map[string]json.RawMessage
+	_ = json.Unmarshal(body, &m)
+	var out []string
+	for f, k := range names {
+		if _, ok := m[f]; ok {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// statementTarget is the target of a statement POST or DELETE (del): the
+// statement's identity (itemKey), plus the replaced one's for a POST with
+// replace. A plain POST adds, a DELETE removes; a replace only sets.
+func statementTarget(body []byte, parse func(string) (any, error), del bool) opTarget {
+	var req struct {
+		Statement string `json:"statement"`
+		Replace   string `json:"replace"`
+	}
+	_ = json.Unmarshal(body, &req)
+	key := func(text string) string {
+		st, err := parse(text)
+		if err != nil || itemKey(st) == "" {
+			return "statement/x:" + text
+		}
+		return "statement/" + itemKey(st)
+	}
+	k := key(req.Statement)
+	t := opTarget{fields: one(k)}
+	switch {
+	case del:
+		t.removes = one(k)
+	case req.Replace != "":
+		if o := key(req.Replace); o != k {
+			t.fields = append(t.fields, o)
+		}
+	default:
+		t.adds = one(k)
+	}
+	return t
+}
+
+// checkTargets applies the batch refusal rules (§8.4, dhcpres §7.3) to the
+// planned operations, in order. Entities are the global scope's options and
+// statements (by identity) and hosts (by name, followed through the batch's
+// renames); fields are a PATCH's JSON fields and the option or statement
+// identities of PUT, POST and DELETE, a whole-list field covering each item
+// of it. An operation is refused when it
+//   - restores what an earlier one removed, removes what an earlier one
+//     added, or renames a host back to a name it had in the batch (undo);
+//   - touches an entity or item an earlier one deleted;
+//   - sets a field (or item) an earlier one set; a rename is not a set, so
+//     names can be swapped through a temporary name.
+//
+// Each error names the operation and the earlier one it conflicts with.
+func checkTargets(plan []plannedOp) validate.Errors {
+	type done struct{ fields, adds, removes []string }
+	var hist []done
+	alias := map[string]string{} // host name → entity ID
+	used := map[string]bool{}
+	resolve := func(name string) string {
+		if id, ok := alias[name]; ok {
+			return id
+		}
+		id := name
+		for k := 1; used[id]; k++ {
+			id = name + "#" + strconv.Itoa(k)
+		}
+		used[id], alias[name] = true, id
+		return id
+	}
+	leftBy := map[string]map[string]int{} // entity ID → name → op that renamed it away
+	var errs validate.Errors
+	for i, p := range plan {
+		scope := "global"
+		if p.target.isHost {
+			scope = "host/" + resolve(p.target.host)
+		}
+		abs := func(ks []string) []string {
+			out := make([]string, len(ks))
+			for k, r := range ks {
+				out[k] = scope
+				if r != "" {
+					out[k] += "/" + r
+				}
+			}
+			return out
+		}
+		cur := done{abs(p.target.fields), abs(p.target.adds), abs(p.target.removes)}
+		// What the operation touches: its fields and, for a host, the host.
+		touches := cur.fields
+		if p.target.isHost {
+			touches = append(slices.Clone(touches), scope)
+		}
+		code, j := "", -1
+		for jj, h := range hist {
+			switch {
+			case overlaps(cur.adds, h.removes) || overlaps(cur.removes, h.adds):
+				code, j = codeBatchUndo, jj
+			case overlaps(touches, h.removes):
+				code, j = codeBatchDeleted, jj
+			case overlaps(cur.fields, h.fields):
+				code, j = codeBatchTwice, jj
+			default:
+				continue
+			}
+			break
+		}
+		for old, nw := range p.desc.Renames {
+			id := resolve(old)
+			if k, ok := leftBy[id][nw]; ok && code == "" {
+				code, j = codeBatchUndo, k
+			}
+			if leftBy[id] == nil {
+				leftBy[id] = map[string]int{}
+			}
+			leftBy[id][old] = i
+			delete(alias, old)
+			alias[nw] = id
+		}
+		if code != "" {
+			errs = append(errs, batchConflict(i, j, code)...)
+		}
+		hist = append(hist, cur)
+	}
+	return errs
+}
+
+// batchConflict is the pair of field errors for operation i conflicting
+// with the earlier operation j.
+func batchConflict(i, j int, code string) validate.Errors {
+	msg := map[string]string{
+		codeBatchUndo:    "the operation undoes an earlier operation of the batch",
+		codeBatchDeleted: "the operation targets what an earlier operation of the batch deleted",
+		codeBatchTwice:   "the operation sets what an earlier operation of the batch set",
+	}[code]
+	return validate.Errors{
+		{Path: "operations[" + strconv.Itoa(i) + "]", Code: code, Message: msg},
+		{Path: "operations[" + strconv.Itoa(j) + "]", Code: code, Message: "the earlier operation it conflicts with"},
+	}
+}
+
+// overlaps reports whether a key of a equals a key of b or one contains the
+// other ("host/a" contains "host/a/mac").
+func overlaps(a, b []string) bool {
+	for _, x := range a {
+		for _, y := range b {
+			if x == y || strings.HasPrefix(x, y+"/") || strings.HasPrefix(y, x+"/") {
+				return true
+			}
+		}
+	}
+	return false
+}

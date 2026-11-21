@@ -97,6 +97,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.RegisterRead()
 	handler.RegisterGlobal()
 	handler.RegisterReservations()
+	handler.RegisterBatch()
 	srv := &http.Server{
 		Handler:           handler,
 		TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
