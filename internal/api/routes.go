@@ -10,7 +10,7 @@ import (
 	"github.com/oraclepython/mooring/internal/draft"
 )
 
-// writeRoute is one global or reservation write endpoint. The same entry
+// writeRoute is one write endpoint (global, reservations, subnets). The same entry
 // registers the HTTP route and plans the operation inside a batch, so a
 // single write and a batch operation cannot drift apart.
 type writeRoute struct {
@@ -30,8 +30,7 @@ type writeRoute struct {
 	location func(op plannedOp) string
 }
 
-// writeRoutes are every global and reservation write endpoint; each is
-// also a batch operation.
+// writeRoutes are every write endpoint; each is also a batch operation.
 var writeRoutes = []writeRoute{
 	{method: http.MethodPatch, pattern: "/v1/global", plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
 		p, err := opOf(editGlobalPatch(b))
@@ -114,6 +113,55 @@ var writeRoutes = []writeRoute{
 		p, err := opOf(editHostStatementDelete(pv[0], b))
 		if err == nil {
 			p.target = statementTarget(b, hostStatementAny, true)
+		}
+		return p, err
+	}},
+	{method: http.MethodPost, pattern: "/v1/subnets", status: http.StatusCreated,
+		plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
+			var p plannedOp
+			var key string
+			var err error
+			p.edit, p.desc, key, err = subnetPost(b)
+			p.target = opTarget{entity: "subnet/" + key, fields: one(""), adds: one(""), created: one("")}
+			return p, err
+		},
+		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
+			return subnetResource(strings.TrimPrefix(op.target.entity, "subnet/"))
+		},
+		location: subnetLocation},
+	{method: http.MethodPatch, pattern: "/v1/subnets/{net}", view: subnetView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		p, err := opOf(editSubnetPatch(canonKey(pv[0]), b))
+		p.target.fields = present(b, map[string]string{"options": "option", "statements": "statement"})
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/subnets/{net}", view: subnetView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		p, err := opOf(editSubnetDelete(canonKey(pv[0])))
+		p.target = opTarget{fields: one(""), removes: one("")}
+		return p, err
+	}},
+	{method: http.MethodPut, pattern: "/v1/subnets/{net}/options/{name}", view: subnetView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		p, err := opOf(subnetScope(canonKey(pv[0])).optionPut(pv[1], b, ""))
+		p.target.fields, p.target.adds = one(optionKey(pv[1])), one(optionKey(pv[1]))
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/subnets/{net}/options/{name}", view: subnetView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		p, err := opOf(subnetScope(canonKey(pv[0])).optionDelete(pv[1]))
+		p.target.fields, p.target.removes = one(optionKey(pv[1])), one(optionKey(pv[1]))
+		return p, err
+	}},
+	{method: http.MethodPost, pattern: "/v1/subnets/{net}/statements", view: subnetView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		sc := subnetScope(canonKey(pv[0]))
+		p, err := opOf(sc.statementPost(b))
+		if err == nil {
+			p.target = statementTarget(b, sc.statementAny, false)
+		}
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/subnets/{net}/statements", view: subnetView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		sc := subnetScope(canonKey(pv[0]))
+		p, err := opOf(sc.statementDelete(b))
+		if err == nil {
+			p.target = statementTarget(b, sc.statementAny, true)
 		}
 		return p, err
 	}},

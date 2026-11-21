@@ -49,8 +49,11 @@ type batchOp struct {
 // (the host, or the global scope), "mac", "option/NAME", "statement/KEY" a
 // field or item of it.
 type opTarget struct {
-	host    string // the host name in the path or POST body
-	isHost  bool   // a reservation operation; else the global scope
+	host   string // the host name in the path or POST body
+	isHost bool   // a reservation operation; else the global scope or entity
+	// entity is the container a non-host operation is on, "subnet/KEY";
+	// "" is the global scope.
+	entity  string
 	fields  []string
 	adds    []string // restored or set: refused after an earlier removal
 	created []string // new in the batch: removing it later is an undo
@@ -259,8 +262,8 @@ func indexed(i int, err error) (int, validate.Errors) {
 }
 
 // planOp routes one operation to its endpoint's entry in writeRoutes. Only
-// /v1/global… and /v1/reservations… are allowed, with the methods their
-// endpoints accept; anything else is a 422.
+// /v1/global…, /v1/reservations… and /v1/subnets… are allowed, with the
+// methods their endpoints accept; anything else is a 422.
 func planOp(op batchOp) (plannedOp, error) {
 	body := []byte(op.Body)
 	if len(body) == 0 {
@@ -272,7 +275,7 @@ func planOp(op batchOp) (plannedOp, error) {
 	seg, ok := opSegments(op.Path)
 	if !ok {
 		return plannedOp{}, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "path", Code: codeBatchPath,
-			Message: "a batch takes /v1/global and /v1/reservations paths only"}}}
+			Message: "a batch takes /v1/global, /v1/reservations and /v1/subnets paths only"}}}
 	}
 	shape := strings.Join(routeShape(seg), " ")
 	rt, ok := lookupWrite(op.Method, shape)
@@ -282,7 +285,7 @@ func planOp(op batchOp) (plannedOp, error) {
 				Message: "the endpoint does not take this method"}}}
 		}
 		return plannedOp{}, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "path", Code: codeBatchPath,
-			Message: "a batch takes /v1/global and /v1/reservations write paths only"}}}
+			Message: "a batch takes /v1/global, /v1/reservations and /v1/subnets write paths only"}}}
 	}
 	var pv []string
 	for i, s := range routeShape(seg) {
@@ -297,6 +300,9 @@ func planOp(op batchOp) (plannedOp, error) {
 	if err != nil {
 		return plannedOp{}, err
 	}
+	if seg[0] == "subnets" && len(seg) > 1 {
+		p.target.entity = "subnet/" + canonKey(seg[1])
+	}
 	if seg[0] == "reservations" {
 		p.target.isHost = true
 		if len(seg) > 1 {
@@ -310,7 +316,7 @@ func globalStatementAny(t string) (any, error) { return parseGlobalStatement("",
 func hostStatementAny(t string) (any, error)   { return parseHostStatement("", t) }
 
 // opSegments splits an operation path below /v1 into unescaped segments; ok
-// is false for a path outside /v1/global and /v1/reservations, or with a
+// is false for a path outside /v1/global, /v1/reservations and /v1/subnets, or with a
 // query or an empty segment.
 func opSegments(p string) ([]string, bool) {
 	u, err := url.Parse(p)
@@ -322,7 +328,7 @@ func opSegments(p string) ([]string, bool) {
 		return nil, false
 	}
 	parts := strings.Split(raw, "/")
-	if parts[0] != "global" && parts[0] != "reservations" {
+	if parts[0] != "global" && parts[0] != "reservations" && parts[0] != "subnets" {
 		return nil, false
 	}
 	for i, s := range parts {
@@ -339,7 +345,7 @@ func opSegments(p string) ([]string, bool) {
 func routeShape(seg []string) []string {
 	out := slices.Clone(seg)
 	for i := range out {
-		if i > 0 && (out[i-1] == "reservations" || out[i-1] == "options") {
+		if i > 0 && (out[i-1] == "reservations" || out[i-1] == "subnets" || out[i-1] == "options") {
 			out[i] = "*"
 		}
 	}
@@ -429,8 +435,11 @@ func checkTargets(plan []plannedOp) validate.Errors {
 	var errs validate.Errors
 	for i, p := range plan {
 		scope := "global"
-		if p.target.isHost {
+		switch {
+		case p.target.isHost:
 			scope = "host/" + resolve(p.target.host)
+		case p.target.entity != "":
+			scope = p.target.entity
 		}
 		abs := func(ks []string) []string {
 			out := make([]string, len(ks))
@@ -445,7 +454,7 @@ func checkTargets(plan []plannedOp) validate.Errors {
 		cur := done{abs(p.target.fields), abs(p.target.adds), abs(p.target.created), abs(p.target.removes)}
 		// What the operation touches: its fields and, for a host, the host.
 		touches := cur.fields
-		if p.target.isHost {
+		if p.target.isHost || p.target.entity != "" {
 			touches = append(slices.Clone(touches), scope)
 		}
 		code, j := "", -1

@@ -79,6 +79,7 @@ func TestPipelineReset(t *testing.T) {
 // registered and planned by a batch operation of its shape.
 func TestWriteRouteParity(t *testing.T) {
 	f, _ := batchFixture(t)
+	f.srv.RegisterSubnets()
 	table := map[string]bool{}
 	for _, rt := range writeRoutes {
 		table[rt.method+" "+rt.pattern] = true
@@ -87,7 +88,7 @@ func TestWriteRouteParity(t *testing.T) {
 	for _, r := range f.srv.Routes() {
 		registered[r] = true
 		method, path, _ := strings.Cut(r, " ")
-		if method == "GET" || !(strings.HasPrefix(path, "/v1/global") || strings.HasPrefix(path, "/v1/reservations")) {
+		if method == "GET" || !(strings.HasPrefix(path, "/v1/global") || strings.HasPrefix(path, "/v1/reservations") || strings.HasPrefix(path, "/v1/subnets")) {
 			continue
 		}
 		if !table[r] {
@@ -99,7 +100,7 @@ func TestWriteRouteParity(t *testing.T) {
 			t.Errorf("writeRoutes entry %s is not registered", k)
 		}
 		method, path, _ := strings.Cut(k, " ")
-		path = strings.NewReplacer("{host}", "a", "{name}", "routers").Replace(path)
+		path = strings.NewReplacer("{host}", "a", "{name}", "routers", "{net}", "192.0.2.0_24").Replace(path)
 		if _, err := planOp(batchOp{Method: method, Path: path}); err != nil {
 			var ref *draft.Refusal
 			if errors.As(err, &ref) && len(ref.Errors) > 0 && (ref.Errors[0].Code == codeBatchPath || ref.Errors[0].Code == codeBatchMethod) {

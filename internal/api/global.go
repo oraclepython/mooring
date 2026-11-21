@@ -664,32 +664,7 @@ func editGlobalPatch(body []byte) (func(*model.Model) error, draft.ChangeDesc, e
 // the existing option, if the caller knows it, for the change summary. Several
 // items with the name are refused as ambiguous.
 func editGlobalOptionPut(name string, body []byte, prevOp string) (func(*model.Model) error, draft.ChangeDesc, error) {
-	name = strings.TrimPrefix(name, "dhcp.")
-	var req struct {
-		Value string `json:"value"`
-		Op    string `json:"op"`
-	}
-	if err := decodeStrict(body, &req); err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	if req.Op == "" {
-		req.Op = "option"
-	}
-	o, err := parseGlobalOption("", req.Op, name, req.Value)
-	if err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	sum := "set global option " + name
-	if prevOp != "" && prevOp != req.Op {
-		sum += ": op changed from " + prevOp + " to " + req.Op
-	}
-	desc := draft.ChangeDesc{Method: http.MethodPut, Path: "/v1/global/options/" + name, Summary: sum}
-	return func(m *model.Model) (err error) {
-		m.Global.Body, err = putOption(m.Global.Body, name, o, func(b []model.GlobalItem, it model.GlobalItem) []model.GlobalItem {
-			return insertAfter(b, it, isOption, isDefinition, false)
-		})
-		return err
-	}, desc, nil
+	return globalScope.optionPut(name, body, prevOp)
 }
 
 // putOption replaces the one option of body named name by o, in place and
@@ -724,41 +699,13 @@ func deleteOption[T any](body []T, name string) ([]T, error) {
 // editGlobalOptionDelete is the edit of DELETE /v1/global/options/{name}:
 // 404 when absent, 409 when several items have the name.
 func editGlobalOptionDelete(name string) (func(*model.Model) error, draft.ChangeDesc, error) {
-	name = strings.TrimPrefix(name, "dhcp.")
-	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: "/v1/global/options/" + name, Summary: "delete global option " + name}
-	return func(m *model.Model) (err error) {
-		m.Global.Body, err = deleteOption(m.Global.Body, name)
-		return err
-	}, desc, nil
+	return globalScope.optionDelete(name)
 }
 
 // editGlobalStatementPost is the edit of POST /v1/global/statements: add the
 // statement after the last statement, or replace the named one in place.
 func editGlobalStatementPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-	var req struct {
-		Statement string `json:"statement"`
-		Replace   string `json:"replace"`
-	}
-	if err := decodeStrict(body, &req); err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	st, err := parseGlobalStatement("statement", req.Statement)
-	if err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	var old model.GlobalItem
-	if req.Replace != "" {
-		if old, err = parseGlobalStatement("replace", req.Replace); err != nil {
-			return nil, draft.ChangeDesc{}, err
-		}
-	}
-	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/global/statements", Summary: "set global statement " + itemKey(st)[2:]}
-	return func(m *model.Model) (err error) {
-		m.Global.Body, err = postStatement(m.Global.Body, st, old, func(b []model.GlobalItem, it model.GlobalItem) []model.GlobalItem {
-			return insertAfter(b, it, isStatement, nil, false)
-		})
-		return err
-	}, desc, nil
+	return globalScope.statementPost(body)
 }
 
 // postStatement adds st to body with ins, or, when old is not nil, replaces
@@ -800,21 +747,7 @@ func deleteStatement[T any](body []T, st any) ([]T, error) {
 
 // editGlobalStatementDelete is the edit of DELETE /v1/global/statements.
 func editGlobalStatementDelete(body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-	var req struct {
-		Statement string `json:"statement"`
-	}
-	if err := decodeStrict(body, &req); err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	st, err := parseGlobalStatement("statement", req.Statement)
-	if err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: "/v1/global/statements", Summary: "delete global statement " + itemKey(st)[2:]}
-	return func(m *model.Model) (err error) {
-		m.Global.Body, err = deleteStatement(m.Global.Body, st)
-		return err
-	}, desc, nil
+	return globalScope.statementDelete(body)
 }
 
 // commentsOf returns the comments of a global item.

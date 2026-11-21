@@ -37,9 +37,11 @@ type hostAt struct {
 	index  int
 }
 
-// findHosts returns every host of m wherever it is declared, in model order.
-func findHosts(m *model.Model) []hostAt {
-	var out []hostAt
+// walkRegions calls visit for each item of m's regions, depth first in
+// model order, with the key path of its enclosing region (as
+// model.CommentAnchors spells it), that region's Body and its index there.
+// It descends into an item that has a Body unless visit returns false.
+func walkRegions(m *model.Model, visit func(it any, parent string, body reflect.Value, i int) bool) {
 	var walk func(v reflect.Value, path string)
 	walk = func(v reflect.Value, path string) {
 		f := v.Elem().FieldByName("Body")
@@ -52,8 +54,7 @@ func findHosts(m *model.Model) []hostAt {
 			if it.Kind() != reflect.Pointer || it.Elem().Kind() != reflect.Struct {
 				continue
 			}
-			if h, ok := it.Interface().(*model.Host); ok {
-				out = append(out, hostAt{h, path, f, i})
+			if !visit(it.Interface(), path, f, i) {
 				continue
 			}
 			seg := model.Segment(it.Interface())
@@ -65,6 +66,18 @@ func findHosts(m *model.Model) []hostAt {
 	if m != nil && m.Global != nil {
 		walk(reflect.ValueOf(m.Global), "Global")
 	}
+}
+
+// findHosts returns every host of m wherever it is declared, in model order.
+func findHosts(m *model.Model) []hostAt {
+	var out []hostAt
+	walkRegions(m, func(it any, parent string, body reflect.Value, i int) bool {
+		h, ok := it.(*model.Host)
+		if ok {
+			out = append(out, hostAt{h, parent, body, i})
+		}
+		return !ok
+	})
 	return out
 }
 
@@ -79,11 +92,14 @@ func findHost(m *model.Model, name string) (hostAt, bool) {
 }
 
 // remove deletes the host from its region.
-func (h hostAt) remove() {
-	n := h.body.Len()
-	reflect.Copy(h.body.Slice(h.index, n), h.body.Slice(h.index+1, n))
-	h.body.Index(n - 1).SetZero()
-	h.body.SetLen(n - 1)
+func (h hostAt) remove() { removeAt(h.body, h.index) }
+
+// removeAt deletes item i of the region Body body.
+func removeAt(body reflect.Value, i int) {
+	n := body.Len()
+	reflect.Copy(body.Slice(i, n), body.Slice(i+1, n))
+	body.Index(n - 1).SetZero()
+	body.SetLen(n - 1)
 }
 
 // isClientID reports whether x is a host's client-identifier option.
@@ -638,9 +654,11 @@ func editHostDelete(name string) (func(*model.Model) error, draft.ChangeDesc, er
 	}, desc, nil
 }
 
-// onHost is an edit of the body of the host named name; 404 when absent.
-func onHost(name string, f func([]model.HostItem) ([]model.HostItem, error)) func(*model.Model) error {
-	return func(m *model.Model) (err error) {
+// onHost is the locator of hostScope: it runs f on the body of the host
+// named name (404 when absent) and then refuses several hardware
+// statements.
+func onHost(name string) func(*model.Model, func([]model.HostItem) ([]model.HostItem, error)) error {
+	return func(m *model.Model, f func([]model.HostItem) ([]model.HostItem, error)) (err error) {
 		h, ok := findHost(m, name)
 		if !ok {
 			return notFound()
@@ -656,85 +674,30 @@ func onHost(name string, f func([]model.HostItem) ([]model.HostItem, error)) fun
 // replace the option in place, or add it after the host's last option.
 // Several items with the name are refused as ambiguous.
 func editHostOptionPut(host, name string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-	name = strings.TrimPrefix(name, "dhcp.")
-	var req struct {
-		Value string `json:"value"`
-		Op    string `json:"op"`
-	}
-	if err := decodeStrict(body, &req); err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	if req.Op == "" {
-		req.Op = "option"
-	}
-	o, err := parseHostOption("", req.Op, name, req.Value)
-	if err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	desc := draft.ChangeDesc{Method: http.MethodPut, Path: hostPath(host) + "/options/" + name, Summary: "set option " + name + " of reservation " + host}
-	return onHost(host, func(b []model.HostItem) ([]model.HostItem, error) {
-		return putOption(b, name, o, atEndAfter(isHostOption))
-	}), desc, nil
+	return hostScope(host).optionPut(name, body, "")
 }
 
 // editHostOptionDelete is the edit of DELETE
 // /v1/reservations/{host}/options/{name}: 404 when absent, 409 when several
 // items have the name.
 func editHostOptionDelete(host, name string) (func(*model.Model) error, draft.ChangeDesc, error) {
-	name = strings.TrimPrefix(name, "dhcp.")
-	if name == clientIDOption {
+	if strings.TrimPrefix(name, "dhcp.") == clientIDOption {
 		return nil, draft.ChangeDesc{}, validate.Errors{{Code: validate.CodeWrongKind, Message: "the client identifier is managed through the client_id field"}}
 	}
-	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: hostPath(host) + "/options/" + name, Summary: "delete option " + name + " of reservation " + host}
-	return onHost(host, func(b []model.HostItem) ([]model.HostItem, error) {
-		return deleteOption(b, name)
-	}), desc, nil
+	return hostScope(host).optionDelete(name)
 }
 
 // editHostStatementPost is the edit of POST
 // /v1/reservations/{host}/statements: add the statement after the host's
 // last statement, or replace the named one in place.
 func editHostStatementPost(host string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-	var req struct {
-		Statement string `json:"statement"`
-		Replace   string `json:"replace"`
-	}
-	if err := decodeStrict(body, &req); err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	st, err := parseHostStatement("statement", req.Statement)
-	if err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	var old any
-	if req.Replace != "" {
-		if old, err = parseHostStatement("replace", req.Replace); err != nil {
-			return nil, draft.ChangeDesc{}, err
-		}
-	}
-	desc := draft.ChangeDesc{Method: http.MethodPost, Path: hostPath(host) + "/statements", Summary: "set statement " + itemKey(st)[2:] + " of reservation " + host}
-	return onHost(host, func(b []model.HostItem) ([]model.HostItem, error) {
-		return postStatement(b, st, old, atEndAfter(isStatement[model.HostItem]))
-	}), desc, nil
+	return hostScope(host).statementPost(body)
 }
 
 // editHostStatementDelete is the edit of DELETE
 // /v1/reservations/{host}/statements.
 func editHostStatementDelete(host string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-	var req struct {
-		Statement string `json:"statement"`
-	}
-	if err := decodeStrict(body, &req); err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	st, err := parseHostStatement("statement", req.Statement)
-	if err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: hostPath(host) + "/statements", Summary: "delete statement " + itemKey(st)[2:] + " of reservation " + host}
-	return onHost(host, func(b []model.HostItem) ([]model.HostItem, error) {
-		return deleteStatement(b, st)
-	}), desc, nil
+	return hostScope(host).statementDelete(body)
 }
 
 // readModel is the model a read answers from (?view=deployed for the base)

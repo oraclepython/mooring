@@ -1,0 +1,245 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/oraclepython/mooring/internal/conf/render"
+)
+
+// subnetFixture imports src (the ns10 fixture plus inheriting when empty)
+// with the read, global, reservation, subnet and batch routes.
+func subnetFixture(t *testing.T, src string) (*fixture, string) {
+	t.Helper()
+	f, tag := hostFixture(t, src)
+	f.srv.RegisterSubnets()
+	f.srv.RegisterBatch()
+	return f, tag
+}
+
+// rendered is the draft head rendered.
+func rendered(t *testing.T, f *fixture) string {
+	t.Helper()
+	out, err := render.Render(headModel(t, f))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}
+
+func TestSubnetListAndGet(t *testing.T) {
+	f, _ := subnetFixture(t, "")
+	w := f.do("GET", "/v1/subnets", f.authHdr(), "")
+	var list struct{ Subnets []map[string]any }
+	if err := json.Unmarshal(w.Body.Bytes(), &list); w.Code != 200 || err != nil || len(list.Subnets) != 4 {
+		t.Fatalf("list: %d %s", w.Code, w.Body.String())
+	}
+	w = f.do("GET", "/v1/subnets/192.168.30.0_24", f.authHdr(), "")
+	m := decodeObject(t, w)
+	if w.Code != 200 || m["network"] != "192.168.30.0/24" || m["parent"] != "Global" || w.Header().Get("ETag") == "" {
+		t.Fatalf("get: %d %v", w.Code, m)
+	}
+	if _, ok := m["netmask"]; ok {
+		t.Errorf("netmask shown for a CIDR mask: %v", m)
+	}
+	if v, ok := optionValue(m, "routers"); !ok || v != "192.168.30.1" {
+		t.Errorf("routers %q %v", v, ok)
+	}
+	if pools, _ := m["pools"].([]any); len(pools) != 1 || pools[0] != "192.168.30.151-192.168.30.253" {
+		t.Errorf("pools %v", m["pools"])
+	}
+	for _, p := range []string{"/v1/subnets/192.168.31.0_24", "/v1/subnets/nonsense", "/v1/subnets/192.168.30.0_23"} {
+		if w := f.do("GET", p, f.authHdr(), ""); w.Code != 404 {
+			t.Errorf("%s: %d", p, w.Code)
+		}
+	}
+}
+
+func TestSubnetPostPlacement(t *testing.T) {
+	f, tag := subnetFixture(t, "")
+	w := f.do("POST", "/v1/subnets", f.authHdr(), `{"network":"192.168.35.0/24","options":[{"name":"routers","op":"option","value":"192.168.35.1"}],"statements":[{"text":"default-lease-time 600"}]}`, "If-Match", tag)
+	m := decodeObject(t, w)
+	if w.Code != 201 || w.Header().Get("Location") != "/v1/subnets/192.168.35.0_24" || m["network"] != "192.168.35.0/24" || m["changed"] != true {
+		t.Fatalf("post: %d %s %v", w.Code, w.Header().Get("Location"), m)
+	}
+	if v, _ := optionValue(m, "routers"); v != "192.168.35.1" || !hasStatement(m, "default-lease-time 600") {
+		t.Errorf("view: %v", m)
+	}
+	out := rendered(t, f)
+	a, b, c := strings.Index(out, "subnet 192.168.30.0 "), strings.Index(out, "subnet 192.168.35.0 "), strings.Index(out, "subnet 192.168.40.0 ")
+	if a < 0 || b < a || c < b {
+		t.Errorf("placement %d %d %d", a, b, c)
+	}
+	code, _ := f.write(t, "POST", "/v1/subnets", w.Header().Get("ETag"), `{"network":"192.168.5.0/24"}`)
+	if out := rendered(t, f); code != 201 || strings.Index(out, "subnet 192.168.5.0 ") > strings.Index(out, "subnet 192.168.10.0 ") {
+		t.Errorf("lowest subnet: %d, not before 192.168.10.0", code)
+	}
+}
+
+func TestSubnetPostRefusals(t *testing.T) {
+	f, tag := subnetFixture(t, "")
+	for _, tc := range []struct {
+		body  string
+		code  int
+		check string
+	}{
+		{`{"network":"192.168.30.128/25"}`, 422, "S-subnet-overlap"},
+		{`{"network":"192.168.60.5/24"}`, 422, "S-subnet-mask"},
+		{`{"network":"192.168.60.0/33"}`, 400, ""},
+		{`{"network":"192.168.60.0"}`, 400, ""},
+		{`{"network":"2001:db8::/64"}`, 400, ""},
+		{`{"network":"192.168.60.0/24","netmask":"255.0.255.0"}`, 400, ""},
+		{`{}`, 400, ""},
+		{`{"network":"192.168.30.0/24"}`, 409, ""},
+		{`{"network":"192.168.60.0/24","statements":[{"text":"fixed-address 192.168.60.1"}]}`, 422, ""},
+		{`{"network":"192.168.60.0/24","comments":["# c"]}`, 400, ""},
+	} {
+		w := f.do("POST", "/v1/subnets", f.authHdr(), tc.body, "If-Match", tag)
+		_, checks := problemOf(t, w.Body.Bytes())
+		if w.Code != tc.code || tc.check != "" && !slices.Contains(checks, tc.check) {
+			t.Errorf("%s: %d %s", tc.body, w.Code, w.Body.String())
+		}
+		f.unchanged(t, tag)
+	}
+}
+
+func TestSubnetDeleteRefusesNonEmpty(t *testing.T) {
+	f, tag := subnetFixture(t, "")
+	for _, tc := range []struct{ key, want string }{
+		{"192.168.30.0_24", "192.168.30.151-192.168.30.253"},
+		{"192.168.50.0_24", "inh"},
+	} {
+		w := f.do("DELETE", "/v1/subnets/"+tc.key, f.authHdr(), "", "If-Match", tag)
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), tc.want) {
+			t.Errorf("%s: %d %s", tc.key, w.Code, w.Body.String())
+		}
+		f.unchanged(t, tag)
+	}
+	code, m := f.write(t, "POST", "/v1/subnets", tag, `{"network":"192.168.60.0/24"}`)
+	if code != 201 {
+		t.Fatal(code, m)
+	}
+	w := f.do("DELETE", "/v1/subnets/192.168.60.0_24", f.authHdr(), "", "If-Match", m["etag"].(string))
+	if w.Code != 200 || strings.Contains(rendered(t, f), "192.168.60.0") {
+		t.Errorf("delete: %d %s", w.Code, w.Body.String())
+	}
+	if w := f.do("DELETE", "/v1/subnets/192.168.60.0_24", f.authHdr(), "", "If-Match", w.Header().Get("ETag")); w.Code != 404 {
+		t.Errorf("second delete: %d", w.Code)
+	}
+}
+
+const subnetBatchSrc = "subnet 10.0.0.0 netmask 255.255.255.0 {\n\tpool { range 10.0.0.100 10.0.0.200; }\n}\n" +
+	"subnet 10.0.1.0 netmask 255.255.255.0 {\n}\n" +
+	"host a { hardware ethernet 02:00:00:00:00:01; fixed-address 10.0.1.5; }\n" +
+	"shared-network sn {\n\tsubnet 10.1.0.0 netmask 255.255.255.0 {\n\t\toption routers 10.1.0.1;\n\t}\n}\n"
+
+// TestSubnetBatchDeleteWithHosts deletes a subnet and the host placed in it
+// in one batch, which a single delete refuses.
+func TestSubnetBatchDeleteWithHosts(t *testing.T) {
+	f, tag := subnetFixture(t, subnetBatchSrc)
+	if w := f.do("DELETE", "/v1/subnets/10.0.1.0_24", f.authHdr(), "", "If-Match", tag); w.Code != 409 || !strings.Contains(w.Body.String(), `a`) {
+		t.Fatalf("single: %d %s", w.Code, w.Body.String())
+	}
+	code, _, body := f.batch(t, tag, `[{"method":"DELETE","path":"/v1/reservations/a"},{"method":"DELETE","path":"/v1/subnets/10.0.1.0_24"}]`)
+	if code != 200 || strings.Contains(rendered(t, f), "10.0.1.0") {
+		t.Fatalf("batch: %d %s", code, body)
+	}
+	tag = f.etagNow(t)
+	code, _, body = f.batch(t, tag, `[{"method":"PUT","path":"/v1/subnets/10.0.0.0_24/options/routers","body":{"value":"10.0.0.1"}},
+		{"method":"PUT","path":"/v1/subnets/10.0.0.0_24/options/routers","body":{"value":"10.0.0.2"}}]`)
+	if code != 400 && code != 409 && code != 422 || !strings.Contains(string(body), codeBatchTwice) {
+		t.Errorf("twice: %d %s", code, body)
+	}
+	code, _, body = f.batch(t, tag, `[{"method":"DELETE","path":"/v1/subnets/10.0.1.0_24"},{"method":"PUT","path":"/v1/subnets/10.0.1.0_24/options/routers","body":{"value":"10.0.1.1"}}]`)
+	if code != 422 {
+		t.Errorf("after delete: %d %s", code, body)
+	}
+	f.unchanged(t, tag)
+}
+
+// TestSubnetOptionsAndStatements edits a top-level subnet and one inside a
+// shared network in place through the scope-generic sub-resources.
+func TestSubnetOptionsAndStatements(t *testing.T) {
+	f, tag := subnetFixture(t, subnetBatchSrc)
+	code, m := f.write(t, "PUT", "/v1/subnets/10.1.0.0_24/options/dhcp.routers", tag, `{"value":"10.1.0.2"}`)
+	if v, _ := optionValue(m, "routers"); code != 200 || v != "10.1.0.2" || !strings.Contains(m["parent"].(string), "SharedNetwork") {
+		t.Fatalf("put nested: %d %v", code, m)
+	}
+	if out := rendered(t, f); !strings.Contains(out, "shared-network sn") || strings.Count(out, "routers") != 1 ||
+		strings.Index(out, "routers 10.1.0.2") < strings.Index(out, "subnet 10.1.0.0") {
+		t.Errorf("not in place:\n%s", out)
+	}
+	code, m = f.write(t, "POST", "/v1/subnets/10.0.0.0_24/statements", m["etag"].(string), `{"statement":"default-lease-time 600"}`)
+	if code != 200 || !hasStatement(m, "default-lease-time 600") {
+		t.Fatalf("post statement: %d %v", code, m)
+	}
+	code, m = f.write(t, "POST", "/v1/subnets/10.0.0.0_24/statements", m["etag"].(string), `{"statement":"default-lease-time 900","replace":"default-lease-time 600"}`)
+	if code != 200 || !hasStatement(m, "default-lease-time 900") {
+		t.Fatalf("replace statement: %d %v", code, m)
+	}
+	cur := m["etag"].(string)
+	for _, tc := range []struct{ method, path, body string }{
+		{"POST", "/v1/subnets/10.0.0.0_24/statements", `{"statement":"default-lease-time 100"}`},
+		{"POST", "/v1/subnets/10.0.0.0_24/statements", `{"statement":"range 10.0.0.5 10.0.0.6"}`},
+		{"PUT", "/v1/subnets/10.0.0.0_24/options/routers", `{"value":"[REDACTED]"}`},
+		{"PUT", "/v1/subnets/10.9.0.0_24/options/routers", `{"value":"10.9.0.1"}`},
+		{"DELETE", "/v1/subnets/10.0.0.0_24/options/routers", ``},
+		{"PATCH", "/v1/subnets/10.0.0.0_24", `{"network":"10.0.2.0/24"}`},
+		{"PATCH", "/v1/subnets/10.0.0.0_24", `{"pools":[]}`},
+		{"PATCH", "/v1/subnets/10.0.0.0_24", `{"other":[]}`},
+		{"PATCH", "/v1/subnets/10.0.0.0_24", `{"comments":[]}`},
+	} {
+		if w := f.do(tc.method, tc.path, f.authHdr(), tc.body, "If-Match", cur); w.Code < 400 {
+			t.Errorf("%s %s %s: %d", tc.method, tc.path, tc.body, w.Code)
+		}
+		f.unchanged(t, cur)
+	}
+	w := f.do("DELETE", "/v1/subnets/10.0.0.0_24/statements", f.authHdr(), `{"statement":"default-lease-time 900"}`, "If-Match", cur)
+	if w.Code != 200 || strings.Contains(rendered(t, f), "default-lease-time") {
+		t.Fatalf("delete statement: %d %s", w.Code, w.Body.String())
+	}
+	code, m = f.write(t, "PATCH", "/v1/subnets/10.1.0.0_24", w.Header().Get("ETag"), `{"options":[{"name":"routers","op":"option","value":"10.1.0.3"},{"name":"domain-name","op":"option","value":"\"x.example\""}]}`)
+	if v, _ := optionValue(m, "domain-name"); code != 200 || v != `"x.example"` {
+		t.Fatalf("patch: %d %v", code, m)
+	}
+	w = f.do("DELETE", "/v1/subnets/10.1.0.0_24/options/routers", f.authHdr(), "", "If-Match", m["etag"].(string))
+	if w.Code != 200 || strings.Contains(rendered(t, f), "routers") {
+		t.Errorf("delete option: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// TestSubnetNonContiguousMask shows a mask CIDR cannot express as netmask
+// and addresses the subnet by it.
+func TestSubnetNonContiguousMask(t *testing.T) {
+	f, tag := subnetFixture(t, "subnet 10.0.0.0 netmask 255.0.255.0 {\n}\n")
+	w := f.do("GET", "/v1/subnets/10.0.0.0_255.0.255.0", f.authHdr(), "")
+	m := decodeObject(t, w)
+	if w.Code != 200 || m["network"] != "10.0.0.0" || m["netmask"] != "255.0.255.0" {
+		t.Fatalf("get: %d %v", w.Code, m)
+	}
+	if code, m := f.write(t, "PUT", "/v1/subnets/10.0.0.0_255.0.255.0/options/routers", tag, `{"value":"10.0.0.1"}`); code != 200 {
+		t.Errorf("put: %d %v", code, m)
+	}
+}
+
+// TestSubnetNs10RoundTrip sends every ns10 subnet's options and statements
+// back unchanged: no change, same ETag.
+func TestSubnetNs10RoundTrip(t *testing.T) {
+	f, tag := subnetFixture(t, readFixture(t))
+	w := f.do("GET", "/v1/subnets", f.authHdr(), "")
+	var list struct{ Subnets []map[string]any }
+	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil || len(list.Subnets) != 3 {
+		t.Fatalf("list: %s", w.Body.String())
+	}
+	for _, s := range list.Subnets {
+		key := strings.Replace(s["network"].(string), "/", "_", 1)
+		body, _ := json.Marshal(map[string]any{"options": s["options"], "statements": s["statements"]})
+		code, m := f.write(t, "PATCH", "/v1/subnets/"+key, tag, string(body))
+		if code != 200 || m["changed"] != false || m["etag"] != tag {
+			t.Errorf("%s: %d %v", key, code, m)
+		}
+	}
+}
