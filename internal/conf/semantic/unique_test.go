@@ -45,17 +45,26 @@ func TestUniqueness(t *testing.T) {
 		{"cid cross-network", r10Nets + "host a { option dhcp-client-identifier \"x\"; fixed-address 10.0.0.5; }\nhost b { option dhcp-client-identifier \"x\"; fixed-address 10.1.0.5; }", nil},
 		{"cid same network", r10Nets + "host a { option dhcp-client-identifier \"x\"; fixed-address 10.0.0.5; }\nhost b { option dhcp-client-identifier \"x\"; fixed-address 10.0.0.6; }",
 			[]string{"S-dup-client-id error S-dup-client-id:Host(b)"}},
-		// S-id-shadow: the uid match wins and skips the MAC lookup
-		// (dhcp.c:4252-4269).
-		{"shadow embedded", r10Nets + "host a { option dhcp-client-identifier 01:00:11:22:33:44:55; fixed-address 10.0.0.5; }\nhost b { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.6; }",
-			[]string{"S-id-shadow error S-id-shadow:Host(b)"}},
-		{"shadow hardware equal", r10Nets + "host a { hardware ethernet 00:11:22:33:44:55; option dhcp-client-identifier \"x\"; fixed-address 10.0.0.5; }\nhost b { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.6; }",
-			[]string{"S-id-shadow error S-id-shadow:Host(b)"}},
-		// The MAC-only host declared first is used for a client sending no
-		// identifier (first in the hardware chain).
-		{"shadow hardware equal, MAC host first", r10Nets + "host b { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.6; }\nhost a { hardware ethernet 00:11:22:33:44:55; option dhcp-client-identifier \"x\"; fixed-address 10.0.0.5; }", nil},
-		{"shadow cross-network", r10Nets + "host a { option dhcp-client-identifier 01:00:11:22:33:44:55; fixed-address 10.0.0.5; }\nhost b { hardware ethernet 00:11:22:33:44:55; fixed-address 10.1.0.6; }", nil},
-		{"shadow unrelated id", r10Nets + "host a { option dhcp-client-identifier 01:00:11:22:33:44:66; fixed-address 10.0.0.5; }\nhost b { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.6; }", nil},
+		// Ruling 12: an earlier host with the MAC counts whatever its client
+		// ID (one n_ipaddr list, server/mdb.c:303-305).
+		{"mac earlier host has a client id", r10Nets + "host a { hardware ethernet 00:11:22:33:44:55; option dhcp-client-identifier \"x\"; fixed-address 10.0.0.5; }\nhost b { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.6; }",
+			[]string{"S-dup-mac error S-dup-mac:Host(b)"}},
+		{"probe A fixed, B dynamic", r10Nets + "host a { hardware ethernet 00:11:22:33:44:55; option dhcp-client-identifier \"x\"; fixed-address 10.0.0.5; }\nhost b { hardware ethernet 00:11:22:33:44:55; }", nil},
+		{"probe A dynamic, B fixed", r10Nets + "host a { hardware ethernet 00:11:22:33:44:55; option dhcp-client-identifier \"x\"; }\nhost b { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.6; }", nil},
+		{"probe split layout", r10Nets + "host b { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.6; }\nhost a { hardware ethernet 00:11:22:33:44:55; option dhcp-client-identifier \"x\"; fixed-address 10.0.0.5; }", nil},
+		// np rule (server/mdb.c:367-374): c joins the MAC list, not the ID
+		// list, so a client sending "x" is matched to a, never to c.
+		{"cid not in its chain", r10Nets + "host h { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.5; }\nhost a { option dhcp-client-identifier \"x\"; }\nhost c { hardware ethernet 00:11:22:33:44:55; option dhcp-client-identifier \"x\"; fixed-address 10.1.0.5; }",
+			[]string{"S-id-shadow warning S-id-shadow:Host(h)", "S-dup-client-id warning S-dup-client-id:Host(c)"}},
+		// S-id-shadow (warning): b first, a later host with b's MAC or a
+		// type-1 ID embedding it has no fixed-address on b's network.
+		{"shadow embedded elsewhere", r10Nets + "host b { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.6; }\nhost a { option dhcp-client-identifier 01:00:11:22:33:44:55; fixed-address 10.1.0.5; }",
+			[]string{"S-id-shadow warning S-id-shadow:Host(b)"}},
+		{"shadow hardware dynamic", r10Nets + "host b { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.6; }\nhost a { hardware ethernet 00:11:22:33:44:55; option dhcp-client-identifier \"x\"; }",
+			[]string{"S-id-shadow warning S-id-shadow:Host(b)"}},
+		{"shadow embedded same network", r10Nets + "host b { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.6; }\nhost a { option dhcp-client-identifier 01:00:11:22:33:44:55; fixed-address 10.0.0.5; }", nil},
+		{"shadow A first, embedded", r10Nets + "host a { option dhcp-client-identifier 01:00:11:22:33:44:55; fixed-address 10.1.0.5; }\nhost b { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.6; }", nil},
+		{"shadow unrelated id", r10Nets + "host b { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.6; }\nhost a { option dhcp-client-identifier 01:00:11:22:33:44:66; }", nil},
 		{"no identity", "host a { fixed-address 10.0.0.5; }",
 			[]string{"S-host-no-identity error S-host-no-identity:Host(a)"}},
 		{"host-identifier", "host a { host-identifier option agent.circuit-id \"c\"; }", nil},

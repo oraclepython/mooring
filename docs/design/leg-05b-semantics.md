@@ -119,21 +119,33 @@ source text or the secret.
    it takes the first host in the chain with an address on the client's shared
    network (server/mdb.c:735-778 find_host_for_network). For a dynamic lease
    it takes the first host with no fixed-address (server/dhcp.c:2435-2470).
-   - S-dup-mac / S-dup-client-id are an error only when a later host shares
-     the identity with an earlier one on the same shared network, or when both
-     have no fixed-address. The later host is then never used there. A subnet
-     outside any shared network is its own. Hosts on different shared networks
-     are accepted. A host whose fixed-address lies in no subnet is left to
-     S-host-outside / S-host-unresolved.
-   - S-id-shadow (an error, silent failure): dhcpd looks up the client ID
-     first and then skips the MAC lookup (server/dhcp.c:4252-4269). So a
-     MAC-only host B is shadowed by a host A with a client ID that reaches the
-     same shared network in two cases. The first is when A has the same
-     hardware address and is declared before B, so A is also first in the
-     hardware chain for a client that sends no ID. The second is when A's ID
-     is type-1 (0x01 + MAC) and embeds B's MAC. If B is declared before an A
-     with the same MAC, B is still used by a client that sends no ID, so it is
-     not flagged.
+   - Chain model (ruling 12). Hardware and client-ID chains share one
+     n_ipaddr list (server/mdb.c:283-307, :303-305). A host appended to an
+     existing hardware list is not linked into an existing client-ID list
+     (np != NULL, :367-374). Lookups walk the list in declaration order. For a
+     fixed address dhcpd looks up the client ID first and keeps that host even
+     when it has no address on the client's network, then skips the MAC
+     lookup (server/dhcp.c:4252-4275). For a dynamic lease it takes the first
+     host with no fixed-address in the ID list, else in the MAC list
+     (dhcp.c:2419-2470).
+   - S-dup-mac / S-dup-client-id (error): a later host shares the identity
+     with an earlier one, and either both have fixed addresses on one shared
+     network or both have no fixed-address. For S-dup-mac the earlier host
+     may also have a client ID. The later host is then never used there. A
+     subnet outside any shared network is its own. Hosts on different shared
+     networks, and a fixed/dynamic pair, are accepted. A host whose
+     fixed-address lies in no subnet is left to S-host-outside /
+     S-host-unresolved.
+   - S-dup-client-id (warning): the host's MAC and client ID are both already
+     used, by different earlier hosts, so it is not in its ID's list. A client
+     sending the ID matches the earlier host, never this one. It is still
+     used for clients that send no ID.
+   - S-id-shadow (warning): a MAC-only host B is followed by a host A with B's
+     MAC, or with a type-1 ID (0x01 + MAC) that embeds it. A has no fixed
+     address on B's network. A client that sends A's ID there gets no
+     reservation. A warning, because whether the client sends that ID can't
+     be known statically. The split layout (B and A both fixed on one
+     network, as ns10 has) and A-before-B (S-dup-mac) give no S-id-shadow.
 
 ## 3. Results (built 2026-11-20)
 
@@ -155,8 +167,7 @@ in `ImportReport.Semantic` for leg 6 (baseline-relative blocking, R24).
 - C4: duplicate fixed-address; client ID compared by raw bytes; MAC compared
   among hosts without a client ID, both scoped by shared network (R10, §2.3);
   case-only duplicate host names (same DNS name).
-- S-id-shadow: a MAC-only host shadowed by a client-ID host for the same NIC
-  (§2.3).
+- S-id-shadow (warning) and the S-dup-client-id chain warning (§2.3).
 - C6: either zone missing; no domain. DDNS counts as on only when the
   global `ddns-update-style` is set and not none (dhcpd reads it from the
   global scope at startup, server/dhcpd.c:1250-1261), and a reserved host
@@ -178,7 +189,7 @@ in `ImportReport.Semantic` for leg 6 (baseline-relative blocking, R24).
 omapip/hash.c casecmp); class, group and peer names are case-sensitive.
 Duplicate-group semantics: common/memory.c:58-61, :74-118.
 
-**Corpus.** `sem:` corpus of 53 fixtures, all agreeing with real dhcpd under
+**Corpus.** `sem:` corpus of 54 fixtures, all agreeing with real dhcpd under
 the rules.
 
 **ns10.** Analyze findings by check ID: anonymised fixture none; the raw live

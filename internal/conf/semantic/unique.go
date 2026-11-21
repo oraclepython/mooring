@@ -36,11 +36,13 @@ const (
 		"first in the chain with an address on the client's shared network (server/mdb.c:735-778 find_host_for_network); for a " +
 		"dynamic lease, the first without a fixed-address (server/dhcp.c:2435-2470). A later host on the same shared network, or a " +
 		"second without a fixed-address, is never used, silently"
-	srcShadow = "server/dhcp.c:4252-4269 (the client-identifier lookup runs first; once it finds a host, the hardware-address lookup " +
-		"is skipped, \"if (!fixed_lease && !host)\"). Flagged when the host with the identifier is declared earlier with the same " +
-		"hardware address (it is also first in the hardware chain, server/mdb.c:283-307, and find_host_for_network, server/mdb.c:735-778, " +
-		"picks it for a client sending no identifier too), or when its identifier is type-1 (0x01 + MAC) embedding this host's MAC " +
-		"(the NIC that sends it is matched by identifier)"
+	srcShadow = "server/mdb.c:303-305, :367-374 (hardware and client-identifier chains share one n_ipaddr list, walked from its head " +
+		"in declaration order); server/dhcp.c:4252-4275 (the identifier lookup runs first and keeps its host even with no address on " +
+		"the client's network, skipping the hardware lookup). A warning: whether the client sends that identifier is not known " +
+		"statically"
+	srcNotInChain = "server/mdb.c:367-374 (enter_host: a host already appended to a hardware-address list, np != NULL, is not linked " +
+		"into the existing identifier's list); server/dhcp.c:4252-4275 (the identifier lookup wins and skips the hardware lookup). " +
+		"A warning: the host is still used for clients that send no identifier"
 	srcNoID = "server/mdb.c:284-420 (a host with no hardware address, client identifier or host-identifier is never entered in a " +
 		"lookup hash; dhcpd accepts it silently and it never matches a client); dhcpres: every host needs an identity"
 )
@@ -110,8 +112,8 @@ func facts(m *model.Model) []hostFacts {
 // so the ID is stable; findings come in declaration order.
 func Uniqueness(m *model.Model) []Finding {
 	var out []Finding
-	add := func(c CheckID, f hostFacts, msg, src string) {
-		out = append(out, Finding{ID: string(c) + ":" + f.id, Check: c, Severity: Error, Path: f.path, Msg: msg, Source: src})
+	add := func(c CheckID, sev Severity, f hostFacts, msg, src string) {
+		out = append(out, Finding{ID: string(c) + ":" + f.id, Check: c, Severity: sev, Path: f.path, Msg: msg, Source: src})
 	}
 	names, exact := map[string]bool{}, map[string]bool{}
 	addrs := map[string]bool{}
@@ -125,7 +127,7 @@ func Uniqueness(m *model.Model) []Finding {
 	// host j that dhcpd would prefer on a network i reaches (R10).
 	dup := func(i int, same func(j int) bool) bool {
 		for j := range i {
-			if same(j) && reach[i].clash(reach[j], true) {
+			if same(j) && reach[i].clash(reach[j]) {
 				return true
 			}
 		}
@@ -134,9 +136,9 @@ func Uniqueness(m *model.Model) []Finding {
 	for i, f := range all {
 		switch n := strings.ToLower(f.h.Name); {
 		case exact[f.h.Name]:
-			add(CheckDupHostName, f, "host name is already used by an earlier host", srcDupName)
+			add(CheckDupHostName, Error, f, "host name is already used by an earlier host", srcDupName)
 		case names[n]:
-			add(CheckDupHostNameCase, f, "host name differs from an earlier host's only in case", srcDupNameCase)
+			add(CheckDupHostNameCase, Error, f, "host name differs from an earlier host's only in case", srcDupNameCase)
 		default:
 			names[n] = true
 		}
@@ -149,28 +151,33 @@ func Uniqueness(m *model.Model) []Finding {
 			addrs[a] = true
 		}
 		if dupAddr {
-			add(CheckDupFixedAddress, f, "fixed-address is already reserved by an earlier host", srcDupAddr)
+			add(CheckDupFixedAddress, Error, f, "fixed-address is already reserved by an earlier host", srcDupAddr)
 		}
 		if f.cid != "" {
-			if dup(i, func(j int) bool { return all[j].cid == f.cid }) {
-				add(CheckDupClientID, f, "client identifier is already used by an earlier host on the same shared network (or both have no "+
-					"fixed-address): dhcpd never uses this host there", srcDupCID+"; "+srcR10)
+			switch {
+			case dup(i, func(j int) bool { return all[j].cid == f.cid }):
+				add(CheckDupClientID, Error, f, "client identifier is already used by an earlier host on the same shared network (or both "+
+					"have no fixed-address): dhcpd never uses this host there", srcDupCID+"; "+srcR10)
+			case notInIDChain(all, i):
+				add(CheckDupClientID, Warning, f, "an earlier host already has this hardware address and another this client identifier: "+
+					"dhcpd does not chain this host by its identifier, so a client sending it is matched to the earlier host, never to this one",
+					srcNotInChain)
 			}
 		} else if f.mac != "" {
-			if dup(i, func(j int) bool { return all[j].cid == "" && all[j].mac == f.mac }) {
-				add(CheckDupMAC, f, "hardware address is already used by an earlier host without a client identifier on the same shared "+
-					"network (or both have no fixed-address): dhcpd never uses this host there", srcDupMAC+"; "+srcR10)
+			if dup(i, func(j int) bool { return all[j].mac == f.mac }) {
+				add(CheckDupMAC, Error, f, "hardware address is already used by an earlier host on the same shared network (or both have "+
+					"no fixed-address): dhcpd never uses this host there", srcDupMAC+"; "+srcR10)
 			}
-			for j, a := range all {
-				if j != i && a.cid != "" && (a.mac == f.mac && j < i || a.embeds(f)) && reach[i].clash(reach[j], false) {
-					add(CheckIDShadow, f, "a host with a client identifier for this hardware address reaches the same shared network; dhcpd "+
-						"matches it first and never uses this host for that client", srcShadow)
+			for j := i + 1; j < len(all); j++ {
+				if a := all[j]; a.cid != "" && (a.mac == f.mac || a.embeds(f)) && reach[i].uncovered(reach[j]) {
+					add(CheckIDShadow, Warning, f, "a later host has this hardware address or a client identifier embedding it, and no "+
+						"fixed-address on this host's shared network: a client sending that identifier here gets no reservation", srcShadow)
 					break
 				}
 			}
 		}
 		if f.mac == "" && f.cid == "" && !f.hasID {
-			add(CheckHostNoIdentity, f, "host has no hardware address, client identifier or host-identifier", srcNoID)
+			add(CheckHostNoIdentity, Error, f, "host has no hardware address, client identifier or host-identifier", srcNoID)
 		}
 	}
 	return out
@@ -203,16 +210,13 @@ func hostReach(ix *index, f hostFacts) netReach {
 	return r
 }
 
-// clash reports whether two hosts compete on some network. For duplicates
-// (dupe): both without a fixed-address, or fixed addresses on a common
-// shared network. For a shadow: in addition, a host without a
-// fixed-address reaches every network the other does.
-func (r netReach) clash(o netReach, dupe bool) bool {
-	switch {
-	case r.dyn && o.dyn:
-		return true
-	case r.dyn || o.dyn:
-		return !dupe && len(r.nets)+len(o.nets) > 0
+// clash reports whether two hosts of one identity compete, so dhcpd
+// takes the earlier: both without a fixed-address (dynamic leases,
+// server/dhcp.c:2419-2470), or fixed addresses on a common shared network
+// (find_host_for_network skips hosts without one, server/mdb.c:750).
+func (r netReach) clash(o netReach) bool {
+	if r.dyn || o.dyn {
+		return r.dyn && o.dyn
 	}
 	for n := range r.nets {
 		if o.nets[n] {
@@ -220,6 +224,41 @@ func (r netReach) clash(o netReach, dupe bool) bool {
 		}
 	}
 	return false
+}
+
+// uncovered reports whether r is fixed on some shared network where o has
+// no fixed address (o dynamic counts as none).
+func (r netReach) uncovered(o netReach) bool {
+	for n := range r.nets {
+		if !o.nets[n] {
+			return true
+		}
+	}
+	return false
+}
+
+// notInIDChain reports whether host i, which has a client identifier, is
+// left out of its identifier's chain: an earlier host has its hardware
+// address (so enter_host appended it to that list, np != NULL) and another
+// earlier host already holds the identifier, while no earlier host has
+// both (whose list would reach it). server/mdb.c:283-307, :367-374.
+func notInIDChain(all []hostFacts, i int) bool {
+	f := all[i]
+	if f.mac == "" {
+		return false
+	}
+	mac, cid := false, false
+	for _, e := range all[:i] {
+		switch {
+		case e.mac == f.mac && e.cid == f.cid:
+			return false
+		case e.mac == f.mac:
+			mac = true
+		case e.cid == f.cid:
+			cid = true
+		}
+	}
+	return mac && cid
 }
 
 // embeds reports whether a's client identifier is a type-1 (ethernet)
