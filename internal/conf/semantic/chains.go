@@ -303,23 +303,30 @@ func (ix *index) next(n *node) *node {
 
 // namedGroup returns the group a host names with "group "name";", as dhcpd
 // resolves it while parsing the host (server/confpars.c:2031
-// group_hash_lookup): the last group of that name whose block ended before
-// the host, since a later same-named group supersedes the earlier one
-// (server/confpars.c:3050 supersede_group, common/memory.c:74-107). A
-// forward or missing reference is nil; dhcpd refuses it ("unknown group")
-// and the reference check reports it.
+// group_hash_lookup) against the groups of that name whose block ended
+// before the host. dhcpd registers the first; the second marks the first
+// deleted, drops its scope (common/memory.c:58-61) and is itself never
+// registered (common/memory.c:115), so the name now finds a group with no
+// scope and the host is not linked to any (server/confpars.c:2184); a third
+// removes the deleted entry and is registered (common/memory.c:100-104,
+// :115-118), and so on alternately. A reference to a deleted name, a
+// forward reference or a missing one is nil; dhcpd refuses the last two
+// ("unknown group") and the reference check reports them.
 func (ix *index) namedGroup(h *model.Host) *node {
 	hn := ix.byPtr[h]
 	for _, it := range h.Body {
 		if p, ok := it.(*model.Param); ok && p.Name == "group" && len(p.Args) == 1 {
 			if t, ok := p.Args[0].(model.Text); ok {
-				var got *node
-				for _, g := range ix.groups[string(t)] {
+				var live *node
+				for i, g := range ix.groups[string(t)] {
 					if g.seq < hn.seq {
-						got = g
+						live = nil
+						if i%2 == 0 {
+							live = g
+						}
 					}
 				}
-				return got
+				return live
 			}
 		}
 	}

@@ -144,26 +144,36 @@ host c { group "lab"; hardware ethernet 00:00:00:00:00:03; fixed-address 10.0.1.
 	})
 }
 
-// Duplicate group names: the host gets the last same-named group declared
-// before it (server/confpars.c:2031, 3050 supersede_group); a forward
-// reference does not resolve (dhcpd refuses "unknown group").
+// Duplicate group names: after a second same-named group the name finds
+// the first, deleted and without a scope (common/memory.c:58-61, :115), so
+// the host gets no group (server/confpars.c:2184); a third is registered
+// again (common/memory.c:100-104, :115-118). A forward reference does not
+// resolve (dhcpd refuses "unknown group").
 func TestHostNamedGroupDuplicateAndForward(t *testing.T) {
 	m := load(t, `
 group "lab" { }
+host a { group "lab"; hardware ethernet 00:00:00:00:00:01; fixed-address 10.0.1.1; }
 group "lab" { }
 subnet 10.0.1.0 netmask 255.255.255.0 { }
 host c { group "lab"; hardware ethernet 00:00:00:00:00:03; fixed-address 10.0.1.3; }
 host f { group "late"; hardware ethernet 00:00:00:00:00:06; fixed-address 10.0.1.6; }
 group "late" { }
+group "lab" { }
+host d { group "lab"; hardware ethernet 00:00:00:00:00:04; fixed-address 10.0.1.4; }
 `)
 	c, err := Chain(m, hosts(m)["c"])
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := c[len(c)-2].Key; got != "Global/Group(lab)#1" {
-		t.Fatalf("named group = %q", got)
+	if got := c[len(c)-2].Kind; got != KindSubnet {
+		t.Fatalf("after two groups: %v", keys(c))
 	}
 	ix := buildIndex(m)
+	for h, want := range map[string]string{"a": "Global/Group(lab)#0", "d": "Global/Group(lab)#2"} {
+		if g := ix.namedGroup(hosts(m)[h]); g == nil || g.key != want {
+			t.Fatalf("host %s: named group %v, want %s", h, g, want)
+		}
+	}
 	if g := ix.namedGroup(hosts(m)["f"]); g != nil {
 		t.Fatalf("forward reference resolved to %q", g.key)
 	}

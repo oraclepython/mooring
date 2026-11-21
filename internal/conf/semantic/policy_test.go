@@ -84,9 +84,10 @@ func TestPolicyGroupHostsNoEffect(t *testing.T) {
 	}
 }
 
-// A group's authoritative flag reaches only the subnets and shared
+// A scope's authoritative flag reaches only the subnets and shared
 // networks cloned from it afterwards (common/memory.c:144 clone_group);
-// dhcpd reads it only there (server/dhcp.c:724, :742, :1236).
+// dhcpd reads it only there (server/dhcp.c:724, :742, :1236), a shared
+// network's own flag only at :742.
 func TestPolicyAuthoritativeGroup(t *testing.T) {
 	cases := []struct {
 		name, src string
@@ -96,6 +97,13 @@ func TestPolicyAuthoritativeGroup(t *testing.T) {
 		{"before nested shared-network", "group { not authoritative; group { shared-network n { " + polSub + " } } }", nil},
 		{"after subnet", "group { " + polSub + " authoritative; }",
 			[]string{"S-authoritative-group error S-authoritative-group:Global/Group#0/Param(authoritative)#0"}},
+		{"global first", "authoritative;\n" + polSub, nil},
+		{"global after subnets", polSub + "\nauthoritative;",
+			[]string{"S-authoritative-group error S-authoritative-group:Global/Param(authoritative)#0"}},
+		{"global before later shared-network", polSub + "\nauthoritative;\nshared-network n { subnet 10.0.1.0 netmask 255.255.255.0 { } }", nil},
+		{"shared-network after subnets", "shared-network n { " + polSub + " not authoritative; }",
+			[]string{"S-authoritative-group error S-authoritative-group:Global/SharedNetwork(n)#0/Param(not authoritative)#0"}},
+		{"shared-network first", "shared-network n { authoritative; " + polSub + " }", nil},
 		{"hosts only", "group { not authoritative; host a { hardware ethernet 00:11:22:33:44:55; } }",
 			[]string{"S-authoritative-group error S-authoritative-group:Global/Group#0/Param(not authoritative)#0"}},
 	}
@@ -114,7 +122,7 @@ func TestPolicyHarmfulOption(t *testing.T) {
 		"S-harmful-option warning S-harmful-option:Global/Option(dhcp-option-overload)#0",
 		"S-harmful-option warning S-harmful-option:Global/Option(dhcp-requested-address)#0",
 		"S-harmful-option warning S-harmful-option:" + polSubKey + "/Option(associated-ip)#0",
-		"S-harmful-option warning S-harmful-option:" + polSubKey + "/Option(circuit-id)#0",
+		"S-harmful-option warning S-harmful-option:" + polSubKey + "/Option(agent.circuit-id)#0",
 	})
 	for _, f := range Policy(load(t, src)) {
 		if f.Severity != Warning {
@@ -139,6 +147,18 @@ func TestPolicySubnetGroupSharedNet(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { eq(t, pol(t, c.src), c.want) })
 	}
+}
+
+// supersede_group deletes the registered group and does not register the
+// second (common/memory.c:58-61, :83-100, :115); a third is registered
+// again (:100-104, :115-118).
+func TestPolicyDupGroupName(t *testing.T) {
+	eq(t, pol(t, `group "x" { }
+group "x" { }
+group "x" { }
+group "y" { }
+group { }
+group { }`), []string{"S-dup-group-name error S-dup-group-name:Global/Group(x)#1"})
 }
 
 // ns10 sets none of these.

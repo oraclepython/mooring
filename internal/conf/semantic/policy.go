@@ -18,6 +18,7 @@ const (
 	CheckAuthoritativeGroup CheckID = "S-authoritative-group"
 	CheckHarmfulOption      CheckID = "S-harmful-option"
 	CheckSubnetGroupShare   CheckID = "S-subnet-group-sharednet"
+	CheckDupGroupName       CheckID = "S-dup-group-name"
 )
 
 // The cites of the policy checks.
@@ -27,7 +28,9 @@ const (
 	srcAuthContra    = "server/confpars.c:682-697 (each statement assigns group->authoritative; the last one in the scope stands)"
 	srcPermitContra  = "common/parse.c:2214-2230 (allow, deny and ignore are supersede statements of one server option); common/options.c:2381 (set_option: a later supersede replaces the earlier)"
 	srcGroupHosts    = "a group holding only hosts is reached only through a host's scope chain (common/memory.c:131-147 clone_group, server/dhcp.c:2478-2483); the parameter's lookup never runs a host's scope: "
+	srcAuthShare     = "common/memory.c:144 (clone_group copies authoritative into subnets declared later); server/dhcp.c:724, :1236 (read from the subnet's group), :742 (the shared network's own flag, read only for a request from outside it)"
 	srcAuthGroup     = "common/memory.c:144 (clone_group copies authoritative into subnets and shared networks declared later); server/dhcp.c:724, :742, :1236 (read only from a subnet's or shared network's group)"
+	srcDupGroup      = "common/memory.c:83-100, :58-61 (supersede_group deletes the registered group, dropping its scope), :115 (and does not register the new one); server/confpars.c:2031, :2184 (a later reference finds the deleted group and links the host to none); a further declaration is registered again (common/memory.c:100-104, :115-118)"
 	srcSubnetShare   = "common/memory.c:131-147 (clone_group gives a group no shared network); server/confpars.c:449-475 (a subnet whose group has no shared network gets an implicit one); server/dhcpd.c:1601-1605 (an interface on both is fatal at startup)"
 )
 
@@ -66,11 +69,16 @@ var statements = sync.OnceValue(func() map[string]*catalogue.Entry {
 //   - S-group-hosts-noeffect: a parameter or permit that has no effect in a
 //     host (catalogue NoEffect Host) in a group whose block holds no
 //     subnet, shared network, pool or class.
-//   - S-authoritative-group: authoritative or not authoritative in a group
-//     with no subnet or shared network after it in the group's block.
+//   - S-authoritative-group: authoritative or not authoritative in a
+//     group, a shared network or the global scope with no subnet or shared
+//     network after it in that scope; earlier subnets never see it. A
+//     global or shared-network scope with no subnet at all is not reported.
 //   - S-harmful-option: a warning for any dhcp-option-overload,
 //     dhcp-requested-address, associated-ip or agent.* option statement.
 //   - S-subnet-group-sharednet: a subnet in a group in a shared network.
+//   - S-dup-group-name: the second (fourth, ...) group of one name, which
+//     deletes the registered one, so hosts naming it after it get no group.
+//     The third is registered again and is not reported.
 //
 // A contradicted statement is reported, not the one that wins. Findings
 // come in walk order (a group's findings when its block ends).
@@ -79,9 +87,11 @@ func Policy(m *model.Model) []Finding {
 	add := func(c CheckID, sev Severity, path, msg, src string) {
 		out = append(out, Finding{ID: string(c) + ":" + path, Check: c, Severity: sev, Path: path, Msg: msg, Source: src})
 	}
-	hasNet := map[*visit]bool{}   // groups whose block holds a subnet, shared network, pool or class
-	pending := map[*visit][]int{} // groups' authoritative statements not yet followed by a subnet
+	hasNet := map[*visit]bool{}    // groups whose block holds a subnet, shared network, pool or class
+	hasSubnet := map[*visit]bool{} // scopes whose block holds a subnet or shared network
+	pending := map[*visit][]int{}  // scopes' authoritative statements not yet followed by a subnet
 	var auths []*visit
+	groupDecls := map[string]int{}
 	kids := map[*visit][]*visit{} // each visited item's own body items
 	walk(m, func(v *visit) {
 		kids[v.up] = append(kids[v.up], v)
@@ -97,7 +107,7 @@ func Policy(m *model.Model) []Finding {
 					add(CheckGlobalOnly, Error, v.path, it.Name+" acts on the whole file wherever it stands; declare it in the global scope", src)
 				}
 			case "authoritative", "not authoritative":
-				if isA[*model.Group](v.up) {
+				if isA[*model.Group](v.up) || isA[*model.SharedNetwork](v.up) || isA[*model.Global](v.up) {
 					pending[v.up] = append(pending[v.up], len(auths))
 					auths = append(auths, v)
 				}
@@ -109,11 +119,12 @@ func Policy(m *model.Model) []Finding {
 		case *model.Subnet, *model.SharedNetwork, *model.Pool, *model.Class, *model.Subclass:
 			net := isA[*model.Subnet](v) || isA[*model.SharedNetwork](v)
 			for up := v.up; up != nil; up = up.up {
+				if net {
+					delete(pending, up)
+					hasSubnet[up] = true
+				}
 				if isA[*model.Group](up) {
 					hasNet[up] = true
-					if net {
-						delete(pending, up)
-					}
 				}
 			}
 			if isA[*model.Subnet](v) {
@@ -130,11 +141,24 @@ func Policy(m *model.Model) []Finding {
 		if !isA[*model.Pool](v) {
 			out = append(out, contradictions(kids[v])...)
 		}
-		if _, ok := v.it.(*model.Group); !ok {
+		for _, i := range pending[v] {
+			if !isA[*model.Group](v) && !hasSubnet[v] {
+				break // no subnet at all: nothing to be after
+			}
+			if isA[*model.SharedNetwork](v) {
+				add(CheckAuthoritativeGroup, Error, auths[i].path, "no subnet follows it in this shared network, so its subnets never see it; only the shared network's wrong-network check reads it", srcAuthShare)
+			} else {
+				add(CheckAuthoritativeGroup, Error, auths[i].path, "no subnet or shared network follows it in this scope, so it has no effect", srcAuthGroup)
+			}
+		}
+		g, ok := v.it.(*model.Group)
+		if !ok {
 			return
 		}
-		for _, i := range pending[v] {
-			add(CheckAuthoritativeGroup, Error, auths[i].path, "no subnet or shared network follows it in this group, so it has no effect", srcAuthGroup)
+		if g.Name != "" {
+			if groupDecls[g.Name]++; groupDecls[g.Name]%2 == 0 {
+				add(CheckDupGroupName, Error, v.path, "a group of this name is already declared: dhcpd deletes it and does not register this one, so hosts naming the group after here get no group", srcDupGroup)
+			}
 		}
 		if hasNet[v] {
 			return
