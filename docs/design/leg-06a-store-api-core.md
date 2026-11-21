@@ -212,6 +212,9 @@ from the spec or a spec path with no route (routes come from
 - R12: POST /v1/reservations answers 201 with Location.
 - R13: batch capped at 1000 operations (400 at `operations`).
 - R14: host identity changes (address, hardware, client ID) are effects.
+- R15: `"[REDACTED]"` (quoted or not) in any string of a write body, single or batch operation, is a 400 `masked_secret` at its JSON path; nothing is stored.
+- R16: a write semantically identical to the head (empty `equiv.Diff`, no `SecretChanges`) commits nothing and answers 200 with the same ETag and `"changed": false`.
+- Token rotation: `mooring-api token list` (ID and creation time, never a hash) and `mooring-api token delete ID`; `serve` warns when no token exists.
 
 ## 7. Notes for later legs
 
@@ -219,8 +222,12 @@ from the spec or a spec path with no route (routes come from
   Carried to 6b: MAC fields are ethernet-only, `fixed_addresses` is
   IPv4-only, and "secret changed" covers global keys only (not keys nested
   in groups).
+- **6b:** write results for key writes must include `SecretChanges`, so a
+  secret-only change is reported (R7) rather than looking like no change.
 - **Leg 8:** adds `deployments` and `backups`, moves the base on deploy,
-  and tests `ddns-txt`.
+  and tests `ddns-txt`. Also: 401 audit flood and audit retention;
+  `Pipeline.Deploy`/`SetBase` on the `Pipeline.Reset` pattern (under the
+  pipeline lock, then retain base and head).
 - **Conf-layer fix branch (proposed):** the server-parameter `= expression`
   form (dhcpd accepts it, import refuses it; confirmed with `dhcpd -t`);
   duplicate Hardware in imported hosts (API refuses a second one, imports

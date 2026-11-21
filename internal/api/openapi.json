@@ -2521,6 +2521,10 @@
      },
      "other": {
       "$ref": "#/components/schemas/Other"
+     },
+     "changed": {
+      "type": "boolean",
+      "description": "On write answers: false when the write equalled the head (Ruling R16): nothing was stored and the ETag is unchanged."
      }
     }
    },
@@ -2574,6 +2578,10 @@
      },
      "other": {
       "$ref": "#/components/schemas/Other"
+     },
+     "changed": {
+      "type": "boolean",
+      "description": "On write answers: false when the write equalled the head (Ruling R16): nothing was stored and the ETag is unchanged."
      }
     }
    },
@@ -2719,7 +2727,13 @@
    },
    "Batch": {
     "type": "object",
-    "description": "Batch result (draft change and effects)"
+    "description": "Batch result (draft change and effects)",
+    "properties": {
+     "changed": {
+      "type": "boolean",
+      "description": "On write answers: false when the write equalled the head (Ruling R16): nothing was stored and the ETag is unchanged."
+     }
+    }
    }
   }
  }
