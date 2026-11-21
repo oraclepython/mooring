@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"encoding/hex"
 	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
@@ -9,6 +10,7 @@ import (
 // The uniqueness and identity checks for reserved hosts.
 const (
 	CheckDupHostName     CheckID = "S-dup-host-name"
+	CheckDupHostNameCase CheckID = "S-dup-host-name-case"
 	CheckDupFixedAddress CheckID = "S-dup-fixed-address"
 	CheckDupClientID     CheckID = "S-dup-client-id"
 	CheckDupMAC          CheckID = "S-dup-mac"
@@ -18,8 +20,11 @@ const (
 // Citations. dhcpd refuses a duplicate host name; it accepts the other
 // duplicates silently, so those are errors by the dhcpres rules.
 const (
-	srcDupName = "server/confpars.c:2207-2210 and server/mdb.c:266-274 (enter_host returns ISC_R_EXISTS, parse_warn sets warnings_occurred, " +
+	srcDupName = "server/confpars.c:2207-2210 and server/mdb.c:266-274 (exact-match duplicate: enter_host returns ISC_R_EXISTS, parse_warn sets warnings_occurred, " +
 		"server/confpars.c:260 turns it into DHCP_R_BADPARSE; dhcpd refuses the file)"
+	srcDupNameCase = "server/mdb.c:2973 and omapip/hash.c:231-234 (host names hash and compare as raw bytes, so dhcpd accepts names differing only " +
+		"in case); RFC 4343 (DNS names are case-insensitive) and dhcpres C4: such hosts get one DNS name and, with update-conflict-detection off, " +
+		"silently overwrite each other's records"
 	srcDupAddr = "server/mdb.c:741-760 (fixed addresses are only looked up per lease; dhcpd accepts two hosts with one address silently); " +
 		"dhcpres: a fixed-address belongs to one host"
 	srcDupCID = "server/mdb.c:346-385 (a second host with the same client identifier is chained onto the first; dhcpd accepts it silently " +
@@ -55,11 +60,18 @@ func facts(m *model.Model) []hostFacts {
 				f.mac = x.MAC.Canonical()
 			case *model.Option:
 				if x.Name == "dhcp-client-identifier" && len(x.Values) > 0 {
-					var parts []string
+					var raw []byte
 					for _, v := range x.Values {
-						parts = append(parts, v.Canonical())
+						switch b := v.(type) {
+						case model.Text:
+							raw = append(raw, b...)
+						case model.HexData:
+							raw = append(raw, b...)
+						default:
+							raw = append(raw, v.Canonical()...)
+						}
 					}
-					f.cid = strings.Join(parts, ",")
+					f.cid = hex.EncodeToString(raw)
 				}
 			case *model.HostIdentifier:
 				f.hasID = true
@@ -85,14 +97,18 @@ func Uniqueness(m *model.Model) []Finding {
 	add := func(c CheckID, f hostFacts, msg, src string) {
 		out = append(out, Finding{ID: string(c) + ":" + f.path, Check: c, Severity: Error, Path: f.path, Msg: msg, Source: src})
 	}
-	names, cids, macs := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	names, exact, cids, macs := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
 	addrs := map[string]bool{}
 	for _, f := range facts(m) {
-		if n := strings.ToLower(f.h.Name); names[n] {
+		switch n := strings.ToLower(f.h.Name); {
+		case exact[f.h.Name]:
 			add(CheckDupHostName, f, "host name is already used by an earlier host", srcDupName)
-		} else {
+		case names[n]:
+			add(CheckDupHostNameCase, f, "host name differs from an earlier host's only in case", srcDupNameCase)
+		default:
 			names[n] = true
 		}
+		exact[f.h.Name] = true
 		dupAddr := false
 		for _, a := range f.addrs {
 			if addrs[a] {

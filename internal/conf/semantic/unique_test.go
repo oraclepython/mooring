@@ -17,8 +17,12 @@ func TestUniqueness(t *testing.T) {
 		want      []string
 	}{
 		{"ok", "host a { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.5; }\nhost b { hardware ethernet 00:11:22:33:44:56; fixed-address 10.0.0.6; }", nil},
-		{"name", "host a { hardware ethernet 00:11:22:33:44:55; }\nhost A { hardware ethernet 00:11:22:33:44:56; }",
-			[]string{"S-dup-host-name error S-dup-host-name:Global/Host(A)#0"}},
+		{"name", "host a { hardware ethernet 00:11:22:33:44:55; }\nhost a { hardware ethernet 00:11:22:33:44:56; }",
+			[]string{"S-dup-host-name error S-dup-host-name:Global/Host(a)#1"}},
+		{"name case", "host a { hardware ethernet 00:11:22:33:44:55; }\nhost A { hardware ethernet 00:11:22:33:44:56; }",
+			[]string{"S-dup-host-name-case error S-dup-host-name-case:Global/Host(A)#0"}},
+		{"cid quoted vs hex", "host a { option dhcp-client-identifier \"abc\"; }\nhost b { option dhcp-client-identifier 61:62:63; }",
+			[]string{"S-dup-client-id error S-dup-client-id:Global/Host(b)#0"}},
 		{"addr", "host a { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.5; }\nhost b { hardware ethernet 00:11:22:33:44:56; fixed-address 10.0.0.5; }",
 			[]string{"S-dup-fixed-address error S-dup-fixed-address:Global/Host(b)#0"}},
 		{"cid", "host a { option dhcp-client-identifier \"x\"; }\nhost b { option dhcp-client-identifier \"x\"; }",
@@ -51,6 +55,8 @@ func TestDDNSZones(t *testing.T) {
 			[]string{"S-ddns-zone error S-ddns-zone:" + sub + "/forward"}},
 		{"neither", "ddns-update-style standard;\n" + ddnsSub, []string{
 			"S-ddns-zone error S-ddns-zone:" + sub + "/forward", "S-ddns-zone error S-ddns-zone:" + sub + "/reverse"}},
+		{"no domain", "ddns-update-style standard;\nzone 0.0.10.in-addr.arpa. { primary 127.0.0.1; }\nsubnet 10.0.0.0 netmask 255.255.255.0 { host a { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.5; } }\n",
+			[]string{"S-ddns-zone error S-ddns-zone:" + sub + "/domain"}},
 		{"ddns-updates off", "ddns-updates off;\n" + ddnsSub, nil},
 		{"style none", ddnsSub, nil},
 		{"ddns-domainname wins", ddnsBase + "ddns-domainname \"other.org.\";\n" + ddnsSub,

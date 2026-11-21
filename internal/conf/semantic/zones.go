@@ -52,7 +52,7 @@ func DDNSZones(m *model.Model) []Finding {
 		}
 		return false
 	}
-	bad := map[*model.Subnet][2]bool{} // forward, reverse missing
+	bad := map[*model.Subnet][3]bool{} // forward, reverse missing, no domain
 	for _, f := range facts(m) {
 		sub, ok := HostSubnet(m, f.h)
 		if !ok || len(f.addrs) == 0 {
@@ -71,7 +71,10 @@ func DDNSZones(m *model.Model) []Finding {
 		if h := strings.Trim(eff["ddns-hostname"].Value, `"`); h != "" && dom != "" {
 			name = dnsName(h + "." + dom)
 		}
-		if dom == "" || !covered(name) {
+		switch {
+		case dom == "":
+			b[2] = true
+		case !covered(name):
 			b[0] = true
 		}
 		rev := dnsName(eff["ddns-rev-domainname"].Value)
@@ -94,6 +97,10 @@ func DDNSZones(m *model.Model) []Finding {
 	var out []Finding
 	for _, s := range subs {
 		b := bad[s]
+		if b[2] {
+			out = append(out, Finding{ID: string(CheckDDNSZone) + ":" + subPath[s] + "/domain", Check: CheckDDNSZone, Severity: Error,
+				Path: subPath[s], Msg: "DDNS is on but no domain is set, so forward updates are skipped", Source: srcDDNSFwd})
+		}
 		if b[0] {
 			out = append(out, Finding{ID: string(CheckDDNSZone) + ":" + subPath[s] + "/forward", Check: CheckDDNSZone, Severity: Error,
 				Path: subPath[s], Msg: "DDNS is on but a reserved host's forward name falls under no declared zone", Source: srcDDNSFwd})
