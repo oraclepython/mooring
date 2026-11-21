@@ -18,8 +18,9 @@ const (
 	CheckRefClass CheckID = "S-ref-class"
 	CheckRefGroup CheckID = "S-ref-group"
 	// CheckRefGroupDup: the host names a group whose name was declared an
-	// even number of times before it; dhcpd accepts it and links the host
-	// to no group (see namedGroup).
+	// even number of times before it; dhcpd -t refuses the file ("unknown
+	// group", server/confpars.c:2031-2034; probe: twice refused, once or
+	// three times accepted).
 	CheckRefGroupDup CheckID = "S-ref-group-dup"
 )
 
@@ -168,8 +169,9 @@ var (
 		"common/parse.c:2158-2161 (parse_executable_statement: \"class: not found\"; dhcpd refuses the file)"}
 	ruleGroup = refRule{CheckRefGroup, "host names a group that is not declared before it",
 		"server/confpars.c:2031-2034 (parse_host_declaration: \"unknown group\"; dhcpd refuses the file)"}
-	ruleGroupDup = refRule{CheckRefGroupDup, "host gets no group: a second group of this name deleted the first and was not registered",
-		"common/memory.c:58-61, :115 (supersede_group); server/confpars.c:2031, :2184 (the host finds the deleted group and is linked to none)"}
+	ruleGroupDup = refRule{CheckRefGroupDup, "dhcpd refuses the file (\"unknown group\"): this group name was declared twice before this host",
+		"server/confpars.c:2031-2034 (parse_host_declaration: \"unknown group\"); common/memory.c:74-118 (supersede_group: the second " +
+			"declaration deletes the first and is not registered); dhcpd -t refuses the file (probe 2026-11-20)"}
 )
 
 // References checks that every key, failover peer, class and group a
@@ -203,7 +205,7 @@ func References(m *model.Model) []Finding {
 				if len(it.Args) == 1 {
 					if n := groups[refName(it.Args[0])]; n > 0 && n%2 == 0 {
 						out = append(out, Finding{ID: string(ruleGroupDup.check) + ":" + v.id, Check: ruleGroupDup.check,
-							Severity: Warning, Path: v.path, Msg: ruleGroupDup.msg, Source: ruleGroupDup.source})
+							Severity: Error, Path: v.path, Msg: ruleGroupDup.msg, Source: ruleGroupDup.source})
 					}
 				}
 			}

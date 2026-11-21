@@ -78,13 +78,13 @@ func TestImportSemantic(t *testing.T) {
 		t.Errorf("message %q does not count the rest", err)
 	}
 	for _, c := range []CheckID{CheckRefKey, CheckRefPeer, CheckRefClass, CheckRefGroup, CheckSubnetMask,
-		CheckRangeOutside, CheckDupHostName, CheckPoolOverlap} {
+		CheckRangeOutside, CheckDupHostName, CheckPoolOverlap, CheckRefGroupDup} {
 		if !DhcpdRefuses(c) {
 			t.Errorf("%s: not a dhcpd refusal", c)
 		}
 	}
 	for _, c := range []CheckID{CheckHostOutside, CheckSubnetOverlap, CheckDupHostNameCase, CheckDupFixedAddress,
-		CheckHostNoIdentity, CheckDDNSZone, CheckDupGroupName, CheckRefGroupDup} {
+		CheckHostNoIdentity, CheckDDNSZone, CheckDupGroupName} {
 		if DhcpdRefuses(c) {
 			t.Errorf("%s: dhcpd accepts it", c)
 		}

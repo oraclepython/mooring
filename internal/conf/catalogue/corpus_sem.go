@@ -70,6 +70,12 @@ func semCorpus() []corpusItem {
 		f("S-ref-group:undeclared", sf(semGHost, "g")),
 		f("S-ref-group:forward", sf(semGHost, "g")+sf(semGroup, "g")),
 		f("S-ref-group:declared", sf(semGroup, "g")+sf(semGHost, "g")),
+		// A host naming a group declared twice before it: dhcpd -t refuses
+		// ("unknown group", server/confpars.c:2031-2034); once or three
+		// times it accepts (the third declaration is registered again).
+		f("S-ref-group-dup:twice", sf(semGroup, "g")+sf(semGroup, "g")+sf(semGHost, "g")),
+		f("S-ref-group-dup:once", sf(semGroup, "g")+sf(semGHost, "g")),
+		f("S-ref-group-dup:thrice", sf(semGroup, "g")+sf(semGroup, "g")+sf(semGroup, "g")+sf(semGHost, "g")),
 		f("S-ref-group:case", sf(semGroup, "G")+sf(semGHost, "g")),
 		f("S-subnet-mask:host-bits", "subnet 192.0.2.1 netmask 255.255.255.0 {\n}\n"),
 		f("S-subnet-mask:ok", semSubnet),

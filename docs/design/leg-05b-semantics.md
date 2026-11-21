@@ -124,7 +124,9 @@ executed body applies. The pool's chain is the pool itself.
 
 **What import refuses.** Only conditions dhcpd itself refuses at parse or
 start time: S-ref-key, S-ref-peer, S-ref-class, S-ref-group, S-subnet-mask,
-S-range-outside, S-pool-overlap, S-dup-host-name. Everything else is reported
+S-range-outside, S-pool-overlap, S-dup-host-name, S-ref-group-dup (a host
+naming a group declared twice before it: "unknown group", dhcpd -t refuses,
+Ruling 10). Everything else is reported
 in `ImportReport.Semantic` for leg 6 (baseline-relative blocking, R24).
 `FromFile` errors with `ErrNoSemantic` if the semantic Analyzer is not linked.
 
@@ -144,8 +146,9 @@ in `ImportReport.Semantic` for leg 6 (baseline-relative blocking, R24).
 - `authoritative` placement: Error when it has no effect, Warning when partial;
   per-subnet toggles are not flagged.
 - A subnet inside a group inside a shared network.
-- Duplicate group names: the second declaration deletes the first, later
-  references get no group; plus a host-side warning.
+- Duplicate group names: a warning (the second declaration deletes the
+  first; earlier hosts keep their group, and a later host naming it is
+  refused as S-ref-group-dup, so nothing fails silently).
 - Harmful-but-sent options (warnings); `agent.*` suppresses the relay's whole
   option 82.
 
@@ -153,7 +156,7 @@ in `ImportReport.Semantic` for leg 6 (baseline-relative blocking, R24).
 omapip/hash.c casecmp); class, group and peer names are case-sensitive.
 Duplicate-group semantics: common/memory.c:58-61, :74-118.
 
-**Corpus.** `sem:` corpus of 47 fixtures, all agreeing with real dhcpd under
+**Corpus.** `sem:` corpus of 50 fixtures, all agreeing with real dhcpd under
 the rules.
 
 **ns10.** Analyze findings by check ID: anonymised fixture none; the raw live
@@ -178,7 +181,3 @@ file (counts and IDs only, run locally by `TestLiveSemantic`) none.
   keeps the ID. The remaining ordinal (e.g. `Global/Subnet(...)#0/Range#1`)
   shifts only when an item of the same segment is inserted earlier under the
   same anchor. `Path` is still the full display path.
-- Open: dhcpd -t refuses the S-ref-group-dup condition (a host naming a
-  group declared an even number of times: "unknown group g in host a",
-  server/confpars.c:2031-2034; probe 2026-11-20), so that check, now a
-  warning, should become a refusal; awaiting a decision.

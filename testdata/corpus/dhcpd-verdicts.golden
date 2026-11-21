@@ -4619,6 +4619,9 @@ sem:S-ref-class:declared accept
 sem:S-ref-class:forward reject
 sem:S-ref-class:permit reject
 sem:S-ref-class:subclass reject
+sem:S-ref-group-dup:once accept
+sem:S-ref-group-dup:thrice accept
+sem:S-ref-group-dup:twice reject
 sem:S-ref-group:case reject
 sem:S-ref-group:declared accept
 sem:S-ref-group:forward reject

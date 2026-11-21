@@ -32,7 +32,7 @@ const (
 	srcAuthShare     = "common/memory.c:144 (clone_group copies authoritative into subnets declared later); server/dhcp.c:724, :1236 (read from the subnet's group), :742 (the shared network's own flag, read only for a request from outside it)"
 	srcAuthBetween   = "common/memory.c:144 (clone_group copies authoritative into subnets and shared networks declared later, not earlier ones); server/dhcp.c:724, :742, :1236 (read only from a subnet's or shared network's group)"
 	srcAuthGroup     = "common/memory.c:144 (clone_group copies authoritative into subnets and shared networks declared later); server/dhcp.c:724, :742, :1236 (read only from a subnet's or shared network's group; the global scope's own flag, server/dhcpd.c:760, is never read)"
-	srcDupGroup      = "common/memory.c:83-100, :58-61 (supersede_group deletes the registered group, dropping its scope), :115 (and does not register the new one); server/confpars.c:2031, :2184 (a later reference finds the deleted group and links the host to none); a further declaration is registered again (common/memory.c:100-104, :115-118)"
+	srcDupGroup      = "common/memory.c:83-100, :58-61 (supersede_group deletes the registered group, dropping its scope), :115 (and does not register the new one); server/confpars.c:2031-2034 (a later host naming it: \"unknown group\", dhcpd refuses the file); a further declaration is registered again (common/memory.c:100-104, :115-118)"
 	srcSubnetShare   = "common/memory.c:131-147 (clone_group gives a group no shared network); server/confpars.c:449-475 (a subnet whose group has no shared network gets an implicit one); server/dhcpd.c:1601-1605 (an interface on both is fatal at startup)"
 )
 
@@ -85,9 +85,11 @@ var statements = sync.OnceValue(func() map[string]*catalogue.Entry {
 //   - S-harmful-option: a warning for any dhcp-option-overload,
 //     dhcp-requested-address, associated-ip or agent.* option statement.
 //   - S-subnet-group-sharednet: a subnet in a group in a shared network.
-//   - S-dup-group-name: the second (fourth, ...) group of one name, which
-//     deletes the registered one, so hosts naming it after it get no group.
-//     The third is registered again and is not reported.
+//   - S-dup-group-name: a warning for the second (fourth, ...) group of one
+//     name, which deletes the registered one. Nothing fails silently: hosts
+//     naming it before keep their group, and a later host naming it is
+//     refused (S-ref-group-dup). The third is registered again and is not
+//     reported.
 //
 // A contradicted statement is reported, not the one that wins. Findings
 // come in walk order (a group's findings when its block ends).
@@ -183,7 +185,7 @@ func Policy(m *model.Model) []Finding {
 		}
 		if g.Name != "" {
 			if groupDecls[g.Name]++; groupDecls[g.Name]%2 == 0 {
-				add(CheckDupGroupName, Error, v, "a group of this name is already declared: dhcpd deletes it and does not register this one, so hosts naming the group after here get no group", srcDupGroup)
+				add(CheckDupGroupName, Warning, v, "a group of this name is already declared: dhcpd deletes it and does not register this one; hosts naming it before here keep their group, and dhcpd refuses a host naming it after here (S-ref-group-dup)", srcDupGroup)
 			}
 		}
 		if hasNet[v] {

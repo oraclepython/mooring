@@ -169,7 +169,7 @@ group "x" { }
 group "x" { }
 group "y" { }
 group { }
-group { }`), []string{"S-dup-group-name error S-dup-group-name:Global/Group(x)#1"})
+group { }`), []string{"S-dup-group-name warning S-dup-group-name:Global/Group(x)#1"})
 }
 
 // ns10 sets none of these.
