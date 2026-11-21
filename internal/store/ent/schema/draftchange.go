@@ -20,6 +20,9 @@ func (DraftChange) Fields() []ent.Field {
 		field.String("summary").Default(""),
 		field.String("result").Default(""),
 		field.String("revision_id"),
+		// renames maps the old to the new names of the hosts the change
+		// renamed; NULL when it renamed none.
+		field.JSON("renames", map[string]string{}).Optional(),
 	}
 }
 

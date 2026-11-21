@@ -109,9 +109,14 @@ func TestCommitAndReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err = s.Commit(ctx, d.HeadID, rev("two"), change("/v1/b"))
+	ch := change("/v1/b")
+	ch.Renames = map[string]string{"a": "b"}
+	d, err = s.Commit(ctx, d.HeadID, rev("two"), ch)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if d.Changes[0].Renames != nil || d.Changes[1].Renames["a"] != "b" {
+		t.Errorf("renames: %v %v", d.Changes[0].Renames, d.Changes[1].Renames)
 	}
 	if d.BaseID != r.ID || len(d.Changes) != 2 || d.Changes[0].Seq != 1 || d.Changes[1].Seq != 2 ||
 		d.Changes[1].RevisionID != d.HeadID || d.Changes[1].Path != "/v1/b" {

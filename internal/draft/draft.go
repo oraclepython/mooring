@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 
@@ -152,13 +153,13 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	if err != nil {
 		return Result{}, err
 	}
-	effects, err := Effects(baseSnap.model, m, desc.Renames)
+	effects, err := Effects(baseSnap.model, m, ComposeRenames(append(slices.Clone(d.Changes), store.Change{Renames: desc.Renames})))
 	if err != nil {
 		return Result{}, err
 	}
 	sum := sha256.Sum256(out)
 	rev := store.Revision{Model: b, ModelVersion: model.ModelVersion, RenderedSHA256: hex.EncodeToString(sum[:]), Summary: desc.Summary}
-	ch := store.Change{Method: desc.Method, Path: desc.Path, Summary: desc.Summary, Result: "accepted"}
+	ch := store.Change{Method: desc.Method, Path: desc.Path, Summary: desc.Summary, Result: "accepted", Renames: desc.Renames}
 	nd, err := p.Store.Commit(ctx, d.HeadID, rev, ch)
 	if errors.Is(err, store.ErrStale) {
 		return Result{}, ErrPrecondition
@@ -170,6 +171,32 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	p.retain(nd)
 	warn, pre := split(baseF, next, desc.Renames)
 	return Result{Draft: nd, ETag: ETag(nd.HeadID), Effects: effects, Warnings: warn, PreExisting: pre}, nil
+}
+
+// ComposeRenames is the base-to-head host rename map of a draft's changes,
+// applied in order and chained (a→b then b→c gives a→c); a name renamed back
+// to itself is dropped.
+func ComposeRenames(changes []store.Change) map[string]string {
+	out := map[string]string{}
+	for _, c := range changes {
+		for o, n := range c.Renames {
+			found := false
+			for k, v := range out {
+				if v == o {
+					out[k], found = n, true
+				}
+			}
+			if !found {
+				out[o] = n
+			}
+		}
+	}
+	for k, v := range out {
+		if k == v {
+			delete(out, k)
+		}
+	}
+	return out
 }
 
 // editRefusal maps an error from an edit func to the pipeline's error.

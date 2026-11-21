@@ -119,6 +119,18 @@ func (_u *DraftChangeUpdate) SetNillableRevisionID(v *string) *DraftChangeUpdate
 	return _u
 }
 
+// SetRenames sets the "renames" field.
+func (_u *DraftChangeUpdate) SetRenames(v map[string]string) *DraftChangeUpdate {
+	_u.mutation.SetRenames(v)
+	return _u
+}
+
+// ClearRenames clears the value of the "renames" field.
+func (_u *DraftChangeUpdate) ClearRenames() *DraftChangeUpdate {
+	_u.mutation.ClearRenames()
+	return _u
+}
+
 // SetRevision sets the "revision" edge to the Revision entity.
 func (_u *DraftChangeUpdate) SetRevision(v *Revision) *DraftChangeUpdate {
 	return _u.SetRevisionID(v.ID)
@@ -204,6 +216,12 @@ func (_u *DraftChangeUpdate) sqlSave(ctx context.Context) (_node int, err error)
 	}
 	if value, ok := _u.mutation.Result(); ok {
 		_spec.SetField(draftchange.FieldResult, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.Renames(); ok {
+		_spec.SetField(draftchange.FieldRenames, field.TypeJSON, value)
+	}
+	if _u.mutation.RenamesCleared() {
+		_spec.ClearField(draftchange.FieldRenames, field.TypeJSON)
 	}
 	if _u.mutation.RevisionCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -345,6 +363,18 @@ func (_u *DraftChangeUpdateOne) SetNillableRevisionID(v *string) *DraftChangeUpd
 	return _u
 }
 
+// SetRenames sets the "renames" field.
+func (_u *DraftChangeUpdateOne) SetRenames(v map[string]string) *DraftChangeUpdateOne {
+	_u.mutation.SetRenames(v)
+	return _u
+}
+
+// ClearRenames clears the value of the "renames" field.
+func (_u *DraftChangeUpdateOne) ClearRenames() *DraftChangeUpdateOne {
+	_u.mutation.ClearRenames()
+	return _u
+}
+
 // SetRevision sets the "revision" edge to the Revision entity.
 func (_u *DraftChangeUpdateOne) SetRevision(v *Revision) *DraftChangeUpdateOne {
 	return _u.SetRevisionID(v.ID)
@@ -460,6 +490,12 @@ func (_u *DraftChangeUpdateOne) sqlSave(ctx context.Context) (_node *DraftChange
 	}
 	if value, ok := _u.mutation.Result(); ok {
 		_spec.SetField(draftchange.FieldResult, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.Renames(); ok {
+		_spec.SetField(draftchange.FieldRenames, field.TypeJSON, value)
+	}
+	if _u.mutation.RenamesCleared() {
+		_spec.ClearField(draftchange.FieldRenames, field.TypeJSON)
 	}
 	if _u.mutation.RevisionCleared() {
 		edge := &sqlgraph.EdgeSpec{

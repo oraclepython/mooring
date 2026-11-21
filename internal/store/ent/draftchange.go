@@ -3,6 +3,7 @@
 package ent
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -29,6 +30,8 @@ type DraftChange struct {
 	Result string `json:"result,omitempty"`
 	// RevisionID holds the value of the "revision_id" field.
 	RevisionID string `json:"revision_id,omitempty"`
+	// Renames holds the value of the "renames" field.
+	Renames map[string]string `json:"renames,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the DraftChangeQuery when eager-loading is set.
 	Edges        DraftChangeEdges `json:"edges"`
@@ -60,6 +63,8 @@ func (*DraftChange) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
+		case draftchange.FieldRenames:
+			values[i] = new([]byte)
 		case draftchange.FieldID, draftchange.FieldSeq:
 			values[i] = new(sql.NullInt64)
 		case draftchange.FieldMethod, draftchange.FieldPath, draftchange.FieldSummary, draftchange.FieldResult, draftchange.FieldRevisionID:
@@ -121,6 +126,14 @@ func (_m *DraftChange) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.RevisionID = value.String
 			}
+		case draftchange.FieldRenames:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field renames", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.Renames); err != nil {
+					return fmt.Errorf("unmarshal field renames: %w", err)
+				}
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -179,6 +192,9 @@ func (_m *DraftChange) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("revision_id=")
 	builder.WriteString(_m.RevisionID)
+	builder.WriteString(", ")
+	builder.WriteString("renames=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Renames))
 	builder.WriteByte(')')
 	return builder.String()
 }

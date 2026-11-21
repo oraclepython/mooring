@@ -199,8 +199,12 @@ func (s *SQLite) Commit(ctx context.Context, expectHead string, rev Revision, ch
 		if err != nil {
 			return err
 		}
-		if err := tx.DraftChange.Create().SetSeq(n + 1).SetMethod(ch.Method).SetPath(ch.Path).
-			SetSummary(ch.Summary).SetResult(ch.Result).SetRevisionID(r.ID).Exec(ctx); err != nil {
+		c := tx.DraftChange.Create().SetSeq(n + 1).SetMethod(ch.Method).SetPath(ch.Path).
+			SetSummary(ch.Summary).SetResult(ch.Result).SetRevisionID(r.ID)
+		if len(ch.Renames) > 0 {
+			c.SetRenames(ch.Renames)
+		}
+		if err := c.Exec(ctx); err != nil {
 			return err
 		}
 		if err := tx.Draft.UpdateOneID(draftID).SetHeadRevisionID(r.ID).Exec(ctx); err != nil {
@@ -362,7 +366,7 @@ func readDraft(ctx context.Context, c *ent.Client) (Draft, error) {
 	out := Draft{BaseID: d.BaseRevisionID, HeadID: d.HeadRevisionID, Changes: make([]Change, len(chs))}
 	for i, ch := range chs {
 		out.Changes[i] = Change{Seq: ch.Seq, Method: ch.Method, Path: ch.Path, Summary: ch.Summary,
-			Result: ch.Result, RevisionID: ch.RevisionID}
+			Result: ch.Result, RevisionID: ch.RevisionID, Renames: ch.Renames}
 	}
 	return out, nil
 }

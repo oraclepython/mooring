@@ -80,6 +80,9 @@ type Change struct {
 	Result string
 	// RevisionID is the revision the change produced; the store sets it.
 	RevisionID string
+	// Renames maps the old to the new names of the hosts the change
+	// renamed; nil when it renamed none.
+	Renames map[string]string
 }
 
 // AuditEntry is one audited request: never a body or a value.

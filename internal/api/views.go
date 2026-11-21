@@ -168,7 +168,7 @@ func (s *Server) draftView(r *http.Request, d store.Draft) (map[string]any, erro
 	if err != nil {
 		return nil, err
 	}
-	effs, err := draft.Effects(base, head, nil)
+	effs, err := draft.Effects(base, head, draft.ComposeRenames(d.Changes))
 	if err != nil {
 		return nil, err
 	}

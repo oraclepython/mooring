@@ -65,6 +65,7 @@ var (
 		{Name: "path", Type: field.TypeString},
 		{Name: "summary", Type: field.TypeString, Default: ""},
 		{Name: "result", Type: field.TypeString, Default: ""},
+		{Name: "renames", Type: field.TypeJSON, Nullable: true},
 		{Name: "revision_id", Type: field.TypeString},
 	}
 	// DraftChangesTable holds the schema information for the "draft_changes" table.
@@ -75,7 +76,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "draft_changes_revisions_revision",
-				Columns:    []*schema.Column{DraftChangesColumns[6]},
+				Columns:    []*schema.Column{DraftChangesColumns[7]},
 				RefColumns: []*schema.Column{RevisionsColumns[0]},
 				OnDelete:   schema.NoAction,
 			},

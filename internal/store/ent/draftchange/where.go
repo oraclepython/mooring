@@ -448,6 +448,16 @@ func RevisionIDContainsFold(v string) predicate.DraftChange {
 	return predicate.DraftChange(sql.FieldContainsFold(FieldRevisionID, v))
 }
 
+// RenamesIsNil applies the IsNil predicate on the "renames" field.
+func RenamesIsNil() predicate.DraftChange {
+	return predicate.DraftChange(sql.FieldIsNull(FieldRenames))
+}
+
+// RenamesNotNil applies the NotNil predicate on the "renames" field.
+func RenamesNotNil() predicate.DraftChange {
+	return predicate.DraftChange(sql.FieldNotNull(FieldRenames))
+}
+
 // HasRevision applies the HasEdge predicate on the "revision" edge.
 func HasRevision() predicate.DraftChange {
 	return predicate.DraftChange(func(s *sql.Selector) {

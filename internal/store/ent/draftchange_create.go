@@ -72,6 +72,12 @@ func (_c *DraftChangeCreate) SetRevisionID(v string) *DraftChangeCreate {
 	return _c
 }
 
+// SetRenames sets the "renames" field.
+func (_c *DraftChangeCreate) SetRenames(v map[string]string) *DraftChangeCreate {
+	_c.mutation.SetRenames(v)
+	return _c
+}
+
 // SetRevision sets the "revision" edge to the Revision entity.
 func (_c *DraftChangeCreate) SetRevision(v *Revision) *DraftChangeCreate {
 	return _c.SetRevisionID(v.ID)
@@ -195,6 +201,10 @@ func (_c *DraftChangeCreate) createSpec() (*DraftChange, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Result(); ok {
 		_spec.SetField(draftchange.FieldResult, field.TypeString, value)
 		_node.Result = value
+	}
+	if value, ok := _c.mutation.Renames(); ok {
+		_spec.SetField(draftchange.FieldRenames, field.TypeJSON, value)
+		_node.Renames = value
 	}
 	if nodes := _c.mutation.RevisionIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

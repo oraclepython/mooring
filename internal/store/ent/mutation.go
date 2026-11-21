@@ -1137,6 +1137,7 @@ type DraftChangeMutation struct {
 	_path           *string
 	summary         *string
 	result          *string
+	renames         *map[string]string
 	clearedFields   map[string]struct{}
 	revision        *string
 	clearedrevision bool
@@ -1479,6 +1480,55 @@ func (m *DraftChangeMutation) ResetRevisionID() {
 	m.revision = nil
 }
 
+// SetRenames sets the "renames" field.
+func (m *DraftChangeMutation) SetRenames(value map[string]string) {
+	m.renames = &value
+}
+
+// Renames returns the value of the "renames" field in the mutation.
+func (m *DraftChangeMutation) Renames() (r map[string]string, exists bool) {
+	v := m.renames
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRenames returns the old "renames" field's value of the DraftChange entity.
+// If the DraftChange object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DraftChangeMutation) OldRenames(ctx context.Context) (v map[string]string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRenames is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRenames requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRenames: %w", err)
+	}
+	return oldValue.Renames, nil
+}
+
+// ClearRenames clears the value of the "renames" field.
+func (m *DraftChangeMutation) ClearRenames() {
+	m.renames = nil
+	m.clearedFields[draftchange.FieldRenames] = struct{}{}
+}
+
+// RenamesCleared returns if the "renames" field was cleared in this mutation.
+func (m *DraftChangeMutation) RenamesCleared() bool {
+	_, ok := m.clearedFields[draftchange.FieldRenames]
+	return ok
+}
+
+// ResetRenames resets all changes to the "renames" field.
+func (m *DraftChangeMutation) ResetRenames() {
+	m.renames = nil
+	delete(m.clearedFields, draftchange.FieldRenames)
+}
+
 // ClearRevision clears the "revision" edge to the Revision entity.
 func (m *DraftChangeMutation) ClearRevision() {
 	m.clearedrevision = true
@@ -1540,7 +1590,7 @@ func (m *DraftChangeMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DraftChangeMutation) Fields() []string {
-	fields := make([]string, 0, 6)
+	fields := make([]string, 0, 7)
 	if m.seq != nil {
 		fields = append(fields, draftchange.FieldSeq)
 	}
@@ -1558,6 +1608,9 @@ func (m *DraftChangeMutation) Fields() []string {
 	}
 	if m.revision != nil {
 		fields = append(fields, draftchange.FieldRevisionID)
+	}
+	if m.renames != nil {
+		fields = append(fields, draftchange.FieldRenames)
 	}
 	return fields
 }
@@ -1579,6 +1632,8 @@ func (m *DraftChangeMutation) Field(name string) (ent.Value, bool) {
 		return m.Result()
 	case draftchange.FieldRevisionID:
 		return m.RevisionID()
+	case draftchange.FieldRenames:
+		return m.Renames()
 	}
 	return nil, false
 }
@@ -1600,6 +1655,8 @@ func (m *DraftChangeMutation) OldField(ctx context.Context, name string) (ent.Va
 		return m.OldResult(ctx)
 	case draftchange.FieldRevisionID:
 		return m.OldRevisionID(ctx)
+	case draftchange.FieldRenames:
+		return m.OldRenames(ctx)
 	}
 	return nil, fmt.Errorf("unknown DraftChange field %s", name)
 }
@@ -1651,6 +1708,13 @@ func (m *DraftChangeMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetRevisionID(v)
 		return nil
+	case draftchange.FieldRenames:
+		v, ok := value.(map[string]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRenames(v)
+		return nil
 	}
 	return fmt.Errorf("unknown DraftChange field %s", name)
 }
@@ -1695,7 +1759,11 @@ func (m *DraftChangeMutation) AddField(name string, value ent.Value) error {
 // ClearedFields returns all nullable fields that were cleared during this
 // mutation.
 func (m *DraftChangeMutation) ClearedFields() []string {
-	return nil
+	var fields []string
+	if m.FieldCleared(draftchange.FieldRenames) {
+		fields = append(fields, draftchange.FieldRenames)
+	}
+	return fields
 }
 
 // FieldCleared returns a boolean indicating if a field with the given name was
@@ -1708,6 +1776,11 @@ func (m *DraftChangeMutation) FieldCleared(name string) bool {
 // ClearField clears the value of the field with the given name. It returns an
 // error if the field is not defined in the schema.
 func (m *DraftChangeMutation) ClearField(name string) error {
+	switch name {
+	case draftchange.FieldRenames:
+		m.ClearRenames()
+		return nil
+	}
 	return fmt.Errorf("unknown DraftChange nullable field %s", name)
 }
 
@@ -1732,6 +1805,9 @@ func (m *DraftChangeMutation) ResetField(name string) error {
 		return nil
 	case draftchange.FieldRevisionID:
 		m.ResetRevisionID()
+		return nil
+	case draftchange.FieldRenames:
+		m.ResetRenames()
 		return nil
 	}
 	return fmt.Errorf("unknown DraftChange field %s", name)

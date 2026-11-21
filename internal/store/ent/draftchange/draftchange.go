@@ -24,6 +24,8 @@ const (
 	FieldResult = "result"
 	// FieldRevisionID holds the string denoting the revision_id field in the database.
 	FieldRevisionID = "revision_id"
+	// FieldRenames holds the string denoting the renames field in the database.
+	FieldRenames = "renames"
 	// EdgeRevision holds the string denoting the revision edge name in mutations.
 	EdgeRevision = "revision"
 	// Table holds the table name of the draftchange in the database.
@@ -46,6 +48,7 @@ var Columns = []string{
 	FieldSummary,
 	FieldResult,
 	FieldRevisionID,
+	FieldRenames,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
