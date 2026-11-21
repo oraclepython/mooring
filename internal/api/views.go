@@ -77,15 +77,6 @@ func maskedJSON(b []byte) ([]byte, error) {
 	return mm.MarshalJSON()
 }
 
-// maskedModel returns the masked copy of revision id's model.
-func (s *Server) maskedModel(r *http.Request, id string) (*model.Model, error) {
-	m, _, err := s.pipeline.Revision(r.Context(), id)
-	if err != nil {
-		return nil, err
-	}
-	return m.Masked()
-}
-
 // readID is the revision a read shows: the draft head, or the base with
 // ?view=deployed.
 func (s *Server) readID(r *http.Request) (string, store.Draft, error) {
@@ -185,6 +176,9 @@ func (s *Server) draftView(r *http.Request, d store.Draft) (map[string]any, erro
 	for _, e := range effs {
 		ev = append(ev, effectView{e.Subject, e.Key, e.Old, e.New, e.Conditional, string(e.Kind)})
 	}
+	for _, path := range draft.SecretChanges(base, head) {
+		ev = append(ev, effectView{Subject: path, Key: "secret", Kind: "secret-changed"})
+	}
 	chs := []changeView{}
 	for _, c := range d.Changes {
 		chs = append(chs, changeView{c.Seq, c.Method, c.Path, c.Summary, c.Result, c.RevisionID})
@@ -194,16 +188,26 @@ func (s *Server) draftView(r *http.Request, d store.Draft) (map[string]any, erro
 		switch f.Severity {
 		case model.SeverityError:
 			pre = append(pre, f)
-			s.log.Error("pre-existing finding", "check", string(f.Check), "path", f.Path)
 		case model.SeverityWarning:
 			warn = append(warn, f)
-			s.log.Warn("finding", "check", string(f.Check), "path", f.Path)
 		}
 	}
+	s.logFindings(pre, warn)
 	return map[string]any{
 		"base": d.BaseID, "head": d.HeadID, "changes": chs, "effects": ev,
 		"warnings": findingViews(warn), "pre_existing": findingViews(pre),
 	}, nil
+}
+
+// logFindings logs each pre-existing Error at error level and each Warning
+// at warning level: check ID and key path only.
+func (s *Server) logFindings(pre, warn []model.SemanticFinding) {
+	for _, f := range pre {
+		s.log.Error("pre-existing finding", "check", string(f.Check), "path", f.Path)
+	}
+	for _, f := range warn {
+		s.log.Warn("finding", "check", string(f.Check), "path", f.Path)
+	}
 }
 
 func (s *Server) handleDraft(w http.ResponseWriter, r *http.Request) {
@@ -227,23 +231,52 @@ func (s *Server) handleDraftDiff(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, r, err)
 		return
 	}
-	base, err := s.maskedModel(r, d.BaseID)
-	if err == nil {
-		var head *model.Model
-		if head, err = s.maskedModel(r, d.HeadID); err == nil {
-			var text string
-			var sem any
-			if text, err = draft.TextDiff(base, head); err == nil {
-				sem, err = semanticView(base, head)
-			}
-			if err == nil {
-				w.Header().Set("ETag", etag(d.HeadID))
-				writeJSON(w, http.StatusOK, map[string]any{"text": text, "semantic": sem})
-				return
-			}
+	base, _, err := s.pipeline.Revision(r.Context(), d.BaseID)
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	head, findings, err := s.pipeline.Revision(r.Context(), d.HeadID)
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	var pre, warn []model.SemanticFinding
+	for _, f := range findings {
+		switch f.Severity {
+		case model.SeverityError:
+			pre = append(pre, f)
+		case model.SeverityWarning:
+			warn = append(warn, f)
 		}
 	}
-	s.failStore(w, r, err)
+	s.logFindings(pre, warn)
+	secrets := draft.SecretChanges(base, head)
+	mb, err := base.Masked()
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	mh, err := head.Masked()
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	text, err := draft.TextDiff(mb, mh)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	sem, err := semanticView(mb, mh)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	for _, p := range secrets {
+		sem = append(sem, map[string]string{"path": p, "kind": "secret-changed"})
+	}
+	w.Header().Set("ETag", etag(d.HeadID))
+	writeJSON(w, http.StatusOK, map[string]any{"text": text, "semantic": sem})
 }
 
 func semanticView(base, head *model.Model) ([]map[string]string, error) {

@@ -3,7 +3,9 @@ package api
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"github.com/oraclepython/mooring/internal/conf/lexer"
 	"mime"
 	"net/http"
 	"strings"
@@ -35,7 +37,14 @@ const ddnsTxtKeyword = "ddns-txt"
 // masked secret, 409 for a non-empty store and 422 when import refuses.
 func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 	if ct := r.Header.Get("Content-Type"); ct != "" {
-		if mt, _, err := mime.ParseMediaType(ct); err != nil || mt != "text/plain" {
+		mt, _, err := mime.ParseMediaType(ct)
+		switch {
+		case err == nil && (mt == "text/plain" || mt == "application/octet-stream"):
+		case err == nil && mt == "application/x-www-form-urlencoded":
+			writeProblemDetail(w, http.StatusUnsupportedMediaType,
+				"send the file as text/plain with curl --data-binary @file; curl -d strips newlines")
+			return
+		default:
 			writeProblem(w, http.StatusUnsupportedMediaType, "", nil, nil)
 			return
 		}
@@ -46,15 +55,13 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	src := string(body)
+	if hasMaskedSecret(src) {
+		writeProblem(w, http.StatusBadRequest, "", validate.Errors{{Code: "masked_secret",
+			Message: "a key secret is " + model.Redacted + "; send the real secret"}}, nil)
+		return
+	}
 	m, rep, err := model.FromFile(src)
 	if err != nil {
-		// A masked secret is not valid base64, so import refuses it before
-		// the decoded model can be checked: answer it as the 400 it is.
-		if strings.Contains(src, model.Redacted) {
-			writeProblem(w, http.StatusBadRequest, "", validate.Errors{{Code: "masked_secret",
-				Message: "the body holds " + model.Redacted + "; send the real secret"}}, nil)
-			return
-		}
 		s.importRefused(w, r, err)
 		return
 	}
@@ -130,4 +137,32 @@ func (s *Server) importRefused(w http.ResponseWriter, r *http.Request, err error
 	default:
 		s.fail(w, r, err)
 	}
+}
+
+// hasMaskedSecret reports whether src has a `secret` keyword followed by the
+// mask, bare or quoted. Comments are not tokens of that shape. Text that
+// does not lex is left to FromFile to refuse.
+func hasMaskedSecret(src string) bool {
+	toks, err := lexer.Lex(src)
+	if err != nil {
+		return false
+	}
+	var prev string
+	for _, t := range toks {
+		if t.Kind.IsTrivia() {
+			continue
+		}
+		if prev == "secret" && strings.Trim(t.Text, `"`) == model.Redacted {
+			return true
+		}
+		prev = t.Text
+	}
+	return false
+}
+
+// writeProblemDetail writes a problem response with a detail text.
+func writeProblemDetail(w http.ResponseWriter, status int, detail string) {
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(problem{Type: "about:blank", Title: http.StatusText(status), Status: status, Detail: detail})
 }

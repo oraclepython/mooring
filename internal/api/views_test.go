@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -26,6 +27,8 @@ func readFixture(t *testing.T) string {
 	}
 	return string(b)
 }
+
+func (f *fixture) authHdr() string { return "Bearer " + f.token }
 
 func importFixture(t *testing.T) (*fixture, string) {
 	t.Helper()
@@ -107,9 +110,6 @@ func TestImportRefusals(t *testing.T) {
 	if w := f.do("POST", "/v1/import", auth, "nonsense {{{"); w.Code != 422 {
 		t.Fatalf("syntax: %d", w.Code)
 	}
-	if w := f.do("POST", "/v1/import", auth, "x", "Content-Type", "application/json"); w.Code != 415 {
-		t.Fatalf("type: %d", w.Code)
-	}
 	if empty, _ := f.audit.Store.Empty(t.Context()); !empty {
 		t.Fatal("a refused import stored a revision")
 	}
@@ -118,31 +118,159 @@ func TestImportRefusals(t *testing.T) {
 	}
 }
 
+const changedSecret = "Q2hhbmdlZFNlY3JldFZhbHVlMTIz"
+
+// changeKeySecret sets the first global key's secret through the pipeline and
+// returns the new head ID.
+func changeKeySecret(t *testing.T, f *fixture, head string) string {
+	t.Helper()
+	res, err := f.srv.pipeline.Apply(t.Context(), draft.ETag(head),
+		draft.ChangeDesc{Method: "PATCH", Path: "/v1/keys/x", Summary: "key secret"},
+		func(m *model.Model) error {
+			for _, it := range m.Global.Body {
+				if k, ok := it.(*model.Key); ok {
+					for _, ki := range k.Body {
+						if p, ok := ki.(*model.Param); ok && p.Name == "secret" {
+							p.Args = []model.Value{model.Secret(changedSecret)}
+							return nil
+						}
+					}
+				}
+			}
+			t.Fatal("no key secret in fixture")
+			return nil
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.Draft.HeadID
+}
+
 func TestSecretSweep(t *testing.T) {
-	f, _ := importFixture(t)
+	f := newFixture(t, 0)
+	f.srv.RegisterRead()
 	auth := "Bearer " + f.token
-	var rid string
-	w := f.do("GET", "/v1/revisions", auth, "")
-	rid = decodeObject(t, w)["revisions"].([]any)[0].(map[string]any)["id"].(string)
-	bodies := []string{w.Body.String()}
-	for _, p := range []string{
-		"/v1/export", "/v1/export?view=deployed", "/v1/revisions/" + rid,
-		"/v1/draft", "/v1/draft/diff",
-	} {
-		w := f.do("GET", p, auth, "")
-		if w.Code != 200 {
-			t.Fatalf("%s: %d", p, w.Code)
+	src := readFixture(t)
+	var bodies []string
+	add := func(w *httptest.ResponseRecorder, want int) {
+		t.Helper()
+		if w.Code != want {
+			t.Fatalf("status %d, want %d: %s", w.Code, want, w.Body.String())
 		}
 		bodies = append(bodies, w.Body.String())
 	}
+	add(f.do("POST", "/v1/import", auth, strings.Replace(src, fixtureSecret, model.Redacted, 1)), 400)
+	add(f.do("POST", "/v1/import", auth, "key k { secret "+fixtureSecret+"; } }"), 422)
+	w := f.do("POST", "/v1/import", auth, src)
+	add(w, 201)
+	head := w.Header().Get("ETag")
+	head = head[1 : len(head)-1]
+	rid := head
+	head = changeKeySecret(t, f, head)
+	for _, p := range []string{
+		"/v1/export", "/v1/export?view=deployed", "/v1/revisions", "/v1/revisions/" + rid, "/v1/revisions/" + head,
+		"/v1/draft", "/v1/draft/diff",
+	} {
+		add(f.do("GET", p, auth, ""), 200)
+	}
+	add(f.do("DELETE", "/v1/draft", auth, "", "If-Match", draft.ETag(head)), 200)
+	for _, e := range f.audit.entries {
+		b, _ := json.Marshal(e)
+		bodies = append(bodies, string(b))
+	}
 	bodies = append(bodies, f.logs.String())
 	for i, b := range bodies {
-		if strings.Contains(b, fixtureSecret) {
-			t.Fatalf("body %d holds the secret", i)
+		if strings.Contains(b, fixtureSecret) || strings.Contains(b, changedSecret) {
+			t.Fatalf("body %d holds a secret", i)
 		}
 	}
-	if !strings.Contains(bodies[1], model.Redacted) {
+	if !strings.Contains(bodies[3], model.Redacted) {
 		t.Fatal("export shows no mask")
+	}
+}
+
+func TestSecretOnlyChangeVisible(t *testing.T) {
+	f, _ := importFixture(t)
+	auth := "Bearer " + f.token
+	d := decodeObject(t, f.do("GET", "/v1/draft", auth, ""))
+	changeKeySecret(t, f, d["head"].(string))
+	w := f.do("GET", "/v1/draft/diff", auth, "")
+	sem := decodeObject(t, w)["semantic"].([]any)
+	n := 0
+	for _, c := range sem {
+		if c.(map[string]any)["kind"] == "secret-changed" {
+			n++
+		}
+	}
+	if n != 1 || len(sem) != 1 {
+		t.Fatalf("semantic: %v", sem)
+	}
+	if !strings.Contains(w.Body.String(), "/secret") {
+		t.Fatal("no secret path")
+	}
+	dv := f.do("GET", "/v1/draft", auth, "").Body.String()
+	if !strings.Contains(dv, "secret-changed") {
+		t.Fatalf("effects miss the change: %s", dv)
+	}
+	if strings.Contains(w.Body.String()+dv, changedSecret) || strings.Contains(w.Body.String()+dv, fixtureSecret) {
+		t.Fatal("secret shown")
+	}
+	for _, l := range []string{"GET /v1/draft/diff"} {
+		_ = l
+	}
+}
+
+func TestMaskedSecretDetection(t *testing.T) {
+	f := newFixture(t, 0)
+	f.srv.RegisterRead()
+	auth := "Bearer " + f.token
+	// a comment holding the mask is not a masked secret
+	w := f.do("POST", "/v1/import", auth, "# [REDACTED]\nkey k { } }")
+	if w.Code != 422 {
+		t.Fatalf("comment: %d", w.Code)
+	}
+	w = f.do("POST", "/v1/import", auth, `key k { algorithm hmac-sha256; secret "[REDACTED]"; }`)
+	if w.Code != 400 {
+		t.Fatalf("quoted: %d", w.Code)
+	}
+}
+
+func TestImportContentTypes(t *testing.T) {
+	f := newFixture(t, 0)
+	f.srv.RegisterRead()
+	auth := "Bearer " + f.token
+	w := f.do("POST", "/v1/import", auth, "x", "Content-Type", "application/x-www-form-urlencoded")
+	if w.Code != 415 || !strings.Contains(w.Body.String(), "--data-binary") {
+		t.Fatalf("form: %d %s", w.Code, w.Body.String())
+	}
+	if w := f.do("POST", "/v1/import", auth, "x", "Content-Type", "application/json"); w.Code != 415 {
+		t.Fatalf("json: %d", w.Code)
+	}
+	for _, ct := range []string{"application/octet-stream", "text/plain; charset=utf-8", ""} {
+		hdr := []string{}
+		if ct != "" {
+			hdr = []string{"Content-Type", ct}
+		}
+		if w := f.do("POST", "/v1/import", auth, "nonsense {{{", hdr...); w.Code != 422 {
+			t.Fatalf("%q: %d", ct, w.Code)
+		}
+	}
+}
+
+func TestDiffLogsFindings(t *testing.T) {
+	f, _ := importFixture(t)
+	f.logs.Reset()
+	d := decodeObject(t, f.do("GET", "/v1/draft", f.authHdr(), ""))
+	nPre := len(d["pre_existing"].([]any))
+	nWarn := len(d["warnings"].([]any))
+	f.logs.Reset()
+	f.do("GET", "/v1/draft/diff", f.authHdr(), "")
+	logs := f.logs.String()
+	if got := strings.Count(logs, `"msg":"pre-existing finding"`); got != nPre {
+		t.Fatalf("pre-existing logs %d want %d", got, nPre)
+	}
+	if got := strings.Count(logs, `"msg":"finding"`); got != nWarn {
+		t.Fatalf("warning logs %d want %d", got, nWarn)
 	}
 }
 
@@ -150,41 +278,41 @@ func TestDraftResetAndDiff(t *testing.T) {
 	f, _ := importFixture(t)
 	auth := "Bearer " + f.token
 	d := decodeObject(t, f.do("GET", "/v1/draft", auth, ""))
-	head := d["head"].(string)
-	if len(d["changes"].([]any)) != 0 || d["base"] != head {
+	base := d["head"].(string)
+	if len(d["changes"].([]any)) != 0 || d["base"] != base {
 		t.Fatalf("fresh draft: %v", d)
 	}
-	// one pipeline write that changes the head
-	_, err := f.srv.pipeline.Apply(t.Context(), draft.ETag(head),
-		draft.ChangeDesc{Method: "PATCH", Path: "/v1/x", Summary: "test"},
-		func(m *model.Model) error { return nil })
-	if err != nil {
-		t.Fatal(err)
-	}
-	w := f.do("GET", "/v1/draft", auth, "")
-	d = decodeObject(t, w)
-	if len(d["changes"].([]any)) != 1 || d["head"] == head {
+	head := changeKeySecret(t, f, base)
+	d = decodeObject(t, f.do("GET", "/v1/draft", auth, ""))
+	if len(d["changes"].([]any)) != 1 || d["head"] != head || d["base"] != base {
 		t.Fatalf("draft after write: %v", d)
 	}
-	if w := f.do("GET", "/v1/draft/diff", auth, ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"semantic"`) {
-		t.Fatalf("diff: %d", w.Code)
+	if got := f.srv.pipeline.CachedIDs(); len(got) < 2 {
+		t.Fatalf("cache before reset: %v", got)
 	}
 	if w := f.do("DELETE", "/v1/draft", auth, ""); w.Code != 428 {
 		t.Fatalf("no if-match: %d", w.Code)
 	}
-	if w := f.do("DELETE", "/v1/draft", auth, "", "If-Match", draft.ETag(head)); w.Code != 412 {
+	if w := f.do("DELETE", "/v1/draft", auth, "", "If-Match", draft.ETag(base)); w.Code != 412 {
 		t.Fatalf("stale: %d", w.Code)
 	}
-	w = f.do("DELETE", "/v1/draft", auth, "", "If-Match", w.Header().Get("ETag"))
-	_ = w
-	cur := decodeObject(t, f.do("GET", "/v1/draft", auth, ""))
-	r := f.do("DELETE", "/v1/draft", auth, "", "If-Match", `"`+cur["head"].(string)+`"`)
+	r := f.do("DELETE", "/v1/draft", auth, "", "If-Match", draft.ETag(head))
 	if r.Code != 200 {
 		t.Fatalf("reset: %d %s", r.Code, r.Body.String())
 	}
 	after := decodeObject(t, r)
-	if after["head"] != head || len(after["changes"].([]any)) != 0 {
+	if after["head"] != base || after["base"] != base || len(after["changes"].([]any)) != 0 {
 		t.Fatalf("reset result: %v", after)
+	}
+	if r.Header().Get("ETag") != draft.ETag(base) {
+		t.Fatal("ETag is not the base")
+	}
+	if got := f.srv.pipeline.CachedIDs(); len(got) != 1 || got[0] != base {
+		t.Fatalf("cache after reset: %v", got)
+	}
+	d = decodeObject(t, f.do("GET", "/v1/draft", auth, ""))
+	if d["head"] != base || len(d["changes"].([]any)) != 0 {
+		t.Fatalf("stored draft after reset: %v", d)
 	}
 }
 
