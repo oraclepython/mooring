@@ -58,10 +58,6 @@ func (r *Refusal) Error() string {
 	return fmt.Sprintf("draft: refused (%d)", r.Status)
 }
 
-// Effect is one effect of an accepted change on the effective configuration.
-// Task 4 of leg 6a gives it its fields; until then Result.Effects is empty.
-type Effect struct{}
-
 // ChangeDesc describes a write for the change list: the request's method,
 // path and a summary without body values. Renames maps old to new host names
 // the edit renames, so their base findings are not counted as new.
@@ -152,6 +148,14 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	if err != nil {
 		return Result{}, fmt.Errorf("draft: encode: %w", err)
 	}
+	baseSnap, err := p.snapshot(ctx, d.BaseID)
+	if err != nil {
+		return Result{}, err
+	}
+	effects, err := Effects(baseSnap.model, m)
+	if err != nil {
+		return Result{}, err
+	}
 	sum := sha256.Sum256(out)
 	rev := store.Revision{Model: b, ModelVersion: model.ModelVersion, RenderedSHA256: hex.EncodeToString(sum[:]), Summary: desc.Summary}
 	ch := store.Change{Method: desc.Method, Path: desc.Path, Summary: desc.Summary, Result: "accepted"}
@@ -163,8 +167,9 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 		return Result{}, fmt.Errorf("draft: commit: %w", err)
 	}
 	p.snaps[nd.HeadID] = &snapshot{json: b, model: m, findings: next}
+	p.retain(nd)
 	warn, pre := split(baseF, next, desc.Renames)
-	return Result{Draft: nd, ETag: ETag(nd.HeadID), Warnings: warn, PreExisting: pre}, nil
+	return Result{Draft: nd, ETag: ETag(nd.HeadID), Effects: effects, Warnings: warn, PreExisting: pre}, nil
 }
 
 // editRefusal maps an error from an edit func to the pipeline's error.

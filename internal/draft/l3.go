@@ -6,6 +6,7 @@ import (
 
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/semantic"
+	"github.com/oraclepython/mooring/internal/store"
 )
 
 // NewFindings returns the Error findings of next whose ID is not among the
@@ -58,7 +59,8 @@ type snapshot struct {
 
 // Revision returns the decoded model of revision id and its semantic
 // findings, from the pipeline's cache (for effects and draft views). The
-// model is shared: callers must not modify it.
+// model is a deep copy decoded from the cached JSON, so callers may modify
+// it without touching the cache.
 func (p *Pipeline) Revision(ctx context.Context, id string) (*model.Model, []model.SemanticFinding, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -66,7 +68,28 @@ func (p *Pipeline) Revision(ctx context.Context, id string) (*model.Model, []mod
 	if err != nil {
 		return nil, nil, err
 	}
-	return s.model, s.findings, nil
+	m := new(model.Model)
+	if err := m.UnmarshalJSON(s.json); err != nil {
+		return nil, nil, fmt.Errorf("draft: decode revision: %w", err)
+	}
+	return m, s.findings, nil
+}
+
+// Retain drops every cached revision except d's base and head (for the
+// draft's reset or any other change of base).
+func (p *Pipeline) Retain(d store.Draft) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.retain(d)
+}
+
+// retain is Retain with p.mu held.
+func (p *Pipeline) retain(d store.Draft) {
+	for id := range p.snaps {
+		if id != d.BaseID && id != d.HeadID {
+			delete(p.snaps, id)
+		}
+	}
 }
 
 // snapshot returns the cached snapshot of revision id, loading and analysing
