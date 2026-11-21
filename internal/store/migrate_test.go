@@ -89,3 +89,67 @@ func TestFileModes(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenTightensExistingModes(t *testing.T) {
+	ctx := context.Background()
+	dir := filepath.Join(t.TempDir(), "data")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	db := filepath.Join(dir, "mooring.db")
+	if err := os.WriteFile(db, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.Import(ctx, rev("import")); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]os.FileMode{dir: 0o700, db: 0o600, db + "-wal": 0o600, db + "-shm": 0o600}
+	for path, mode := range want {
+		fi, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := fi.Mode().Perm(); got != mode {
+			t.Errorf("%s mode %o, want %o", filepath.Base(path), got, mode)
+		}
+	}
+}
+
+func TestConcurrentOpenOnFreshDir(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data")
+	errs := make(chan error, 4)
+	for range 4 {
+		go func() {
+			s, err := Open(context.Background(), dir)
+			if err == nil {
+				s.Close()
+			}
+			errs <- err
+		}()
+	}
+	for range 4 {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// A migration applied meanwhile by another Open is skipped, not re-run.
+func TestApplyMigrationRechecksVersion(t *testing.T) {
+	s, _ := openTest(t)
+	body, err := migrations.ReadFile("migrations/0001_schema.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := applyMigration(context.Background(), s.db, 1, string(body)); err != nil {
+		t.Fatalf("re-applying an applied migration: %v", err)
+	}
+}

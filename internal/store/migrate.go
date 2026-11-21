@@ -60,14 +60,16 @@ func latestVersion() (int, error) {
 // migrate applies every embedded migration newer than the recorded
 // schema_version, each in its own transaction. It refuses a database whose
 // schema_version is newer than this build knows.
+//
+// Not yet handled: when Atlas emits a SQLite table rebuild (PRAGMA
+// foreign_keys = off/on around CREATE new_*, copy, DROP, RENAME), the PRAGMA
+// is a no-op inside a transaction. The first such migration will need the
+// runner to pin one *sql.Conn, run PRAGMA foreign_keys=OFF before BEGIN,
+// apply the file without its PRAGMA lines, run PRAGMA foreign_key_check
+// before COMMIT (refusing on any row), and restore foreign_keys=ON after.
 func migrate(ctx context.Context, db *sql.DB) error {
-	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_version (
-		version integer NOT NULL PRIMARY KEY,
-		applied_at text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))`); err != nil {
-		return fmt.Errorf("store: schema_version: %w", err)
-	}
-	var current int
-	if err := db.QueryRowContext(ctx, `SELECT coalesce(max(version), 0) FROM schema_version`).Scan(&current); err != nil {
+	current, err := ensureVersionTable(ctx, db)
+	if err != nil {
 		return fmt.Errorf("store: schema_version: %w", err)
 	}
 	ms, err := migrationList()
@@ -92,12 +94,43 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
+// ensureVersionTable creates schema_version if needed and returns the
+// highest recorded version. It runs in a write transaction (BEGIN IMMEDIATE
+// via the DSN) so concurrent Opens wait on the busy timeout instead of
+// failing a read-to-write lock upgrade.
+func ensureVersionTable(ctx context.Context, db *sql.DB) (int, error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_version (
+		version integer NOT NULL PRIMARY KEY,
+		applied_at text NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))`); err != nil {
+		return 0, err
+	}
+	var current int
+	if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(version), 0) FROM schema_version`).Scan(&current); err != nil {
+		return 0, err
+	}
+	return current, tx.Commit()
+}
+
 func applyMigration(ctx context.Context, db *sql.DB, version int, body string) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	// Re-read under the write lock (BEGIN IMMEDIATE via the DSN): a
+	// concurrent Open may have applied this migration meanwhile.
+	var current int
+	if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(version), 0) FROM schema_version`).Scan(&current); err != nil {
+		return err
+	}
+	if current >= version {
+		return nil
+	}
 	if _, err := tx.ExecContext(ctx, body); err != nil {
 		return err
 	}

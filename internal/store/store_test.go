@@ -274,3 +274,30 @@ func TestAudit(t *testing.T) {
 		t.Fatalf("audit rows %d, %v", n, err)
 	}
 }
+
+func TestConcurrentCommitsOnSameHead(t *testing.T) {
+	ctx := context.Background()
+	s, r := imported(t)
+	errs := make(chan error, 8)
+	for range 8 {
+		go func() {
+			_, err := s.Commit(ctx, r.ID, rev("c"), change("/v1/x"))
+			errs <- err
+		}()
+	}
+	ok, stale := 0, 0
+	for range 8 {
+		switch err := <-errs; {
+		case err == nil:
+			ok++
+		case errors.Is(err, ErrStale):
+			stale++
+		default:
+			t.Error(err)
+		}
+	}
+	d, err := s.Draft(ctx)
+	if err != nil || ok != 1 || stale != 7 || len(d.Changes) != 1 {
+		t.Fatalf("ok=%d stale=%d changes=%d err=%v", ok, stale, len(d.Changes), err)
+	}
+}

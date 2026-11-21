@@ -32,7 +32,8 @@ const draftID = 1
 
 // pragmas are applied to every connection. Write transactions take the
 // write lock at BEGIN, so read-then-write transactions never deadlock.
-const pragmas = "_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate"
+// busy_timeout comes first so the switch to WAL waits for a lock too.
+const pragmas = "_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_txlock=immediate"
 
 // SQLite is the Store backed by an SQLite file through ent.
 type SQLite struct {
@@ -65,6 +66,9 @@ func Open(ctx context.Context, dir string) (*SQLite, error) {
 	if err := os.Chmod(path, 0o600); err != nil {
 		return nil, err
 	}
+	if err := enableWAL(ctx, path); err != nil {
+		return nil, err
+	}
 	db, err := sql.Open("sqlite", "file:"+path+"?"+pragmas)
 	if err != nil {
 		return nil, err
@@ -74,6 +78,33 @@ func Open(ctx context.Context, dir string) (*SQLite, error) {
 		return nil, err
 	}
 	return &SQLite{db: db, client: ent.NewClient(ent.Driver(entsql.OpenDB(dialect.SQLite, db)))}, nil
+}
+
+// enableWAL switches a fresh database file to WAL before the pool opens.
+// SQLite does not run the busy handler for the rollback-to-WAL switch, so
+// concurrent first opens would fail with SQLITE_BUSY; retry it here, for up
+// to the busy timeout. On a file already in WAL this is a no-op.
+func enableWAL(ctx context.Context, path string) error {
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var mode string
+		err := db.QueryRowContext(ctx, "PRAGMA journal_mode=WAL").Scan(&mode)
+		if err == nil && mode == "wal" {
+			return nil
+		}
+		if err == nil {
+			err = fmt.Errorf("journal_mode is %q", mode)
+		}
+		if time.Now().After(deadline) || ctx.Err() != nil {
+			return fmt.Errorf("store: enable WAL: %w", err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // Close closes the database.
