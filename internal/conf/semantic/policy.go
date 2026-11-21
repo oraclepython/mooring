@@ -76,8 +76,11 @@ var statements = sync.OnceValue(func() map[string]*catalogue.Entry {
 //     since only subnets and shared networks declared after it see it. An
 //     error when it affects nothing: in a group with none after it, or in
 //     the global scope after its last one. A warning when the effect is
-//     partial: between subnets of one scope, or after the last subnet of a
-//     shared network, whose own flag dhcpd still reads. A global or
+//     partial: the first such statement of its scope standing between
+//     subnets, so the earlier ones keep the default (a later one only
+//     toggles a flag an earlier statement set, which is explicit), or one
+//     after the last subnet of a shared network, whose own flag dhcpd
+//     still reads. A global or
 //     shared-network scope with no subnet at all is not reported.
 //   - S-harmful-option: a warning for any dhcp-option-overload,
 //     dhcp-requested-address, associated-ip or agent.* option statement.
@@ -98,6 +101,7 @@ func Policy(m *model.Model) []Finding {
 	type authStmt struct {
 		v             *visit
 		before, after bool // a subnet or shared network precedes / follows it in its scope
+		first         bool // no authoritative statement precedes it in its scope
 	}
 	pending := map[*visit][]int{} // scopes' authoritative statements not yet followed by a subnet
 	var auths []authStmt
@@ -120,8 +124,8 @@ func Policy(m *model.Model) []Finding {
 			case "authoritative", "not authoritative":
 				if isA[*model.Group](v.up) || isA[*model.SharedNetwork](v.up) || isA[*model.Global](v.up) {
 					pending[v.up] = append(pending[v.up], len(auths))
-					byScope[v.up] = append(byScope[v.up], len(auths))
-					auths = append(auths, authStmt{v: v, before: hasSubnet[v.up]})
+					auths = append(auths, authStmt{v: v, before: hasSubnet[v.up], first: len(byScope[v.up]) == 0})
+					byScope[v.up] = append(byScope[v.up], len(auths)-1)
 				}
 			}
 		case *model.Option:
@@ -161,6 +165,8 @@ func Policy(m *model.Model) []Finding {
 		for _, i := range byScope[v] {
 			a, group := auths[i], isA[*model.Group](v)
 			switch {
+			case a.before && a.after && !a.first:
+				// a per-subnet toggle of a flag an earlier statement set: explicit
 			case a.before && a.after:
 				add(CheckAuthoritativeGroup, Warning, a.v.path, "subnets declared before it in this scope do not see it; only those declared after it do", srcAuthBetween)
 			case a.after, !group && !a.before:
