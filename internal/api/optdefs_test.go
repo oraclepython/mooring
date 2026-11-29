@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -328,4 +329,65 @@ func TestCustomOptionWritable(t *testing.T) {
 		}
 		f.unchanged(t, tag)
 	})
+}
+
+// usesSrc uses each corp definition in one place the region walk alone
+// misses: an elsif and an else branch, an if and an elsif condition, a
+// class expression and a config-option inside an on block.
+const usesSrc = "option space corp;\n" +
+	"option corp.inelsif code 1 = text;\noption corp.inelse code 2 = text;\noption corp.ifcond code 3 = text;\n" +
+	"option corp.elsifcond code 4 = text;\noption corp.classexpr code 5 = text;\noption corp.cfgopt code 6 = text;\n" +
+	"option corp.unused code 7 = text;\n" +
+	"class \"c\" {\n\tmatch if option corp.classexpr = \"q\";\n}\n" +
+	"subnet 10.0.0.0 netmask 255.255.255.0 {\n" +
+	"\tif option corp.ifcond = \"a\" {\n\t\toption domain-name \"a\";\n" +
+	"\t} elsif option corp.elsifcond = \"b\" {\n\t\toption corp.inelsif \"y\";\n" +
+	"\t} else {\n\t\toption corp.inelse \"z\";\n\t}\n" +
+	"\ton commit {\n\t\tset v = config-option corp.cfgopt;\n\t}\n" +
+	"}\n"
+
+// TestDefinitionUsesEverywhere pins D4: a definition used in a branch or an
+// expression is not deleted; the 409 names the region of the use.
+func TestDefinitionUsesEverywhere(t *testing.T) {
+	f, tag := subnetFixture(t, usesSrc)
+	f.srv.RegisterOptionDefs()
+	for key, region := range map[string]string{
+		"corp.inelsif":   "Elsif#0",
+		"corp.inelse":    "Else",
+		"corp.ifcond":    "Subnet",
+		"corp.elsifcond": "Elsif#0",
+		"corp.classexpr": "Class(c class)#0 (1)",
+		"corp.cfgopt":    "On",
+	} {
+		w := f.do("DELETE", "/v1/option-definitions/"+key, f.authHdr(), "", "If-Match", tag)
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), region) {
+			t.Errorf("%s: %d %s", key, w.Code, w.Body.String())
+		}
+		f.unchanged(t, tag)
+	}
+	if w := f.do("DELETE", "/v1/option-definitions/corp.unused", f.authHdr(), "", "If-Match", tag); w.Code != 200 {
+		t.Errorf("unused: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// TestPlaceDefinitionBeforeExpressionUse: a new definition goes before the
+// first top-level item that names it in an expression or a branch.
+func TestPlaceDefinitionBeforeExpressionUse(t *testing.T) {
+	for _, src := range []string{
+		"if option corp.late = \"a\" { }\n",
+		"if exists host-name { } elsif exists host-name { } else { option corp.late \"x\"; }\n",
+	} {
+		m, _, err := model.FromFileNoSemantic("option space corp;\noption corp.late code 9 = text;\n" + src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g := m.Global
+		d := g.Body[1].(*model.OptionDefinition)
+		g.Body = slices.Delete(g.Body, 1, 2)
+		g.Body = append(g.Body, &model.OptionSpace{Name: "other"})
+		placeDefinition(g, d)
+		if g.Body[1] != model.GlobalItem(d) {
+			t.Errorf("%q: placed at %v", src, slices.Index(g.Body, model.GlobalItem(d)))
+		}
+	}
 }

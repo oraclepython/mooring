@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -10,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/catalogue"
+	"github.com/oraclepython/mooring/internal/conf/expr"
 	"github.com/oraclepython/mooring/internal/conf/lexer"
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
@@ -68,20 +70,21 @@ func findDef(m *model.Model, key string) (int, *model.OptionDefinition, error) {
 }
 
 // optionUses lists the regions of m (key paths, "Global" for the top level)
-// holding an option named key ("space.name"), each with its count of uses.
+// holding a use of the option named key ("space.name"), each with its count
+// of uses (D4): an option statement, or the option named in an expression
+// (option, exists, config-option), also in if, elsif and else branches.
 func optionUses(m *model.Model, key string) []string {
 	name := strings.TrimPrefix(strings.ToLower(key), "dhcp.")
 	var order []string
 	n := map[string]int{}
-	walkRegions(m, func(it any, parent string, _ reflect.Value, _ int) bool {
-		if o, ok := it.(*model.Option); ok && strings.ToLower(optionName(o.Space, o.Name)) == name {
-			if n[parent] == 0 {
-				order = append(order, parent)
+	if m != nil && m.Global != nil {
+		eachUse(reflect.ValueOf(m.Global), "Global", name, func(region string) {
+			if n[region] == 0 {
+				order = append(order, region)
 			}
-			n[parent]++
-		}
-		return true
-	})
+			n[region]++
+		})
+	}
 	out := make([]string, len(order))
 	for i, p := range order {
 		out[i] = p + " (" + strconv.Itoa(n[p]) + ")"
@@ -89,17 +92,96 @@ func optionUses(m *model.Model, key string) []string {
 	return out
 }
 
-// usesOption reports whether the top-level item it is, or holds, an option
-// named name (lower-case, "dhcp." dropped).
+// usesOption reports whether the top-level item it is, or holds, a use of
+// the option named name (lower-case, "dhcp." dropped), as optionUses counts
+// them.
 func usesOption(it model.GlobalItem, name string) bool {
 	found := false
-	walkRegions(&model.Model{Global: &model.Global{Body: []model.GlobalItem{it}}}, func(x any, _ string, _ reflect.Value, _ int) bool {
-		if o, ok := x.(*model.Option); ok && strings.ToLower(optionName(o.Space, o.Name)) == name {
-			found = true
-		}
-		return !found
-	})
+	eachUse(reflect.ValueOf(&model.Global{Body: []model.GlobalItem{it}}), "Global", name, func(string) { found = true })
 	return found
+}
+
+// regionFields are the fields that hold nested regions, walked as regions
+// rather than searched for expressions.
+var regionFields = map[string]bool{"Body": true, "Elsifs": true, "Else": true}
+
+// eachUse calls use with the key path of the region (as
+// model.CommentAnchors spells it) of each use of the option name in the
+// region v (a pointer to a struct with a Body) and the regions it holds.
+func eachUse(v reflect.Value, path, name string, use func(region string)) {
+	v = reflect.Indirect(v)
+	if f := v.FieldByName("Body"); f.IsValid() && f.Kind() == reflect.Slice {
+		seen := map[string]int{}
+		for i := range f.Len() {
+			it := f.Index(i).Elem()
+			if it.Kind() != reflect.Pointer || it.IsNil() || it.Elem().Kind() != reflect.Struct {
+				continue
+			}
+			// The item's own statement or expressions are uses in this region.
+			if o, ok := it.Interface().(*model.Option); ok && strings.ToLower(optionName(o.Space, o.Name)) == name {
+				use(path)
+			}
+			for range exprUses(it.Elem(), name, true) {
+				use(path)
+			}
+			seg := model.Segment(it.Interface())
+			k := seen[seg]
+			seen[seg]++
+			eachUse(it, fmt.Sprintf("%s/%s#%d", path, seg, k), name, use)
+		}
+	}
+	if f := v.FieldByName("Elsifs"); f.IsValid() && f.Kind() == reflect.Slice {
+		for i := range f.Len() {
+			b := f.Index(i)
+			if b.IsNil() {
+				continue
+			}
+			bp := fmt.Sprintf("%s/Elsif#%d", path, i)
+			for range exprUses(b.Elem(), name, true) {
+				use(bp)
+			}
+			eachUse(b, bp, name, use)
+		}
+	}
+	if f := v.FieldByName("Else"); f.IsValid() && f.Kind() == reflect.Pointer && !f.IsNil() {
+		eachUse(f, path+"/Else", name, use)
+	}
+}
+
+// exprUses counts the expression nodes naming the option name found in v,
+// skipping the nested region fields of v itself when top is set.
+func exprUses(v reflect.Value, name string, top bool) int {
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Interface:
+		if v.IsNil() {
+			return 0
+		}
+		if v.CanInterface() {
+			if r, ok := v.Interface().(*expr.OptionRef); ok {
+				if strings.ToLower(optionName(cmpOr(r.Space, "dhcp"), r.Name)) == name {
+					return 1
+				}
+				return 0
+			}
+		}
+		return exprUses(v.Elem(), name, top)
+	case reflect.Struct:
+		n := 0
+		for i := range v.NumField() {
+			if !v.Type().Field(i).IsExported() || top && regionFields[v.Type().Field(i).Name] {
+				continue
+			}
+			n += exprUses(v.Field(i), name, false)
+		}
+		return n
+	case reflect.Slice, reflect.Array:
+		n := 0
+		for i := range v.Len() {
+			n += exprUses(v.Index(i), name, false)
+		}
+		return n
+	}
+	return 0
 }
 
 // placeDefinition inserts d before the first top-level item that uses it
