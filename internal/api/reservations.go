@@ -387,7 +387,7 @@ func parseHost(body []byte) (hostFields, error) {
 		}
 	}
 	if req.Comments != nil {
-		// Ruling R17: comment editing comes with leg 6b's endpoints.
+		// Ruling R17: comments are edited through /v1/comments only.
 		errs = append(errs, commentsReadOnly())
 	}
 	if len(errs) > 0 {

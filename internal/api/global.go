@@ -162,13 +162,12 @@ func globalOther(mm *model.Model) ([]otherItem, error) {
 }
 
 // readOnly is the 400 for a read-only field sent on a write.
-// commentsReadOnly is Ruling R17's refusal of the comments field: in 6a no
-// write edits comments (a before-comment on a region's first item would
-// re-read as the region's section comment); views show them and edits
-// keep them.
+// commentsReadOnly is Ruling R17's refusal of the comments field: embedded
+// comments are read-only on every resource, so /v1/comments is the one
+// write path for comments (leg-6b §3); views show them and edits keep them.
 func commentsReadOnly() validate.FieldError {
 	return validate.FieldError{Path: "comments", Code: "read_only",
-		Message: "comments are read-only; comment editing comes with the comments endpoints (leg 6b)"}
+		Message: "comments are read-only here; edit them through /v1/comments"}
 }
 
 func readOnly(path string) validate.FieldError {

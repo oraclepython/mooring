@@ -6488,6 +6488,513 @@
      }
     ]
    }
+  },
+  "/v1/comments": {
+   "get": {
+    "summary": "List every comment (model order) with its anchor, position and id; comments in regions without endpoints are read-only, anchored by model path",
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CommentList"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "anchor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Keep only the comments at this anchor"
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Add a comment at an anchor and position (at the end of its group; a global comment is a free group at the end of the file). Accepted only if the rendered file re-imports with every comment in place",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CommentRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Comment"
+        }
+       }
+      },
+      "headers": {
+       "Location": {
+        "schema": {
+         "type": "string"
+        },
+        "description": "/v1/comments/{id}"
+       },
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Field error (L1) or malformed body: text not one line starting with \"#\" or with control characters, an unknown position, a read-only field (id, read_only)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Body over the limit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match stale (not the current head)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "If-Match missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Several items have the anchor (ambiguous)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "unknown_anchor; invalid_position (the anchor does not take it); read_only_anchor (a region without endpoints yet, leg 7); anchor_moved (the rendered file would re-read the comment at another anchor or position, named in the message)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "description": "Strong ETag of the current head, exact match only (no *, no weak tags, one tag).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/v1/comments/{id}": {
+   "get": {
+    "summary": "One comment",
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Comment"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Unknown comment id",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Comment id (derived from anchor, position, text and ordinal among identical comments; stable across unrelated edits)"
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   },
+   "patch": {
+    "summary": "Change a comment's text (in place, a new id), or its anchor or position (moved to the end of its new group); same anchor rule as POST",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CommentRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Comment"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Field error (L1) or malformed body: text not one line starting with \"#\" or with control characters, an unknown position, a read-only field (id, read_only)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Body over the limit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match stale (not the current head)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "If-Match missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Several items have the anchor (ambiguous)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "unknown_anchor; invalid_position (the anchor does not take it); read_only_anchor (a region without endpoints yet, leg 7); anchor_moved (the rendered file would re-read the comment at another anchor or position, named in the message)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Unknown comment id",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Comment id (derived from anchor, position, text and ordinal among identical comments; stable across unrelated edits)"
+     },
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "description": "Strong ETag of the current head, exact match only (no *, no weak tags, one tag).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   },
+   "delete": {
+    "summary": "Delete a comment",
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Comment"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match stale (not the current head)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "If-Match missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Unknown comment id",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "read_only_anchor; anchor_moved",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Comment id (derived from anchor, position, text and ordinal among identical comments; stable across unrelated edits)"
+     },
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "description": "Strong ETag of the current head, exact match only (no *, no weak tags, one tag).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
   }
  },
  "components": {
@@ -6742,7 +7249,7 @@
        "type": "string"
       },
       "readOnly": true,
-      "description": "Read-only in 6a (Ruling R17): a write that sends comments is 400 read_only; comment editing comes with leg 6b's comments endpoints. Edits keep existing comments."
+      "description": "Read-only (Ruling R17): a write that sends comments is 400 read_only; edit comments through /v1/comments. Edits keep existing comments."
      },
      "parent": {
       "readOnly": true,
@@ -6945,7 +7452,7 @@
        "type": "string"
       },
       "readOnly": true,
-      "description": "Read-only (Ruling R17) until the comments endpoints."
+      "description": "Read-only (Ruling R17): edit comments through /v1/comments."
      },
      "parent": {
       "readOnly": true,
@@ -7030,7 +7537,7 @@
        "type": "string"
       },
       "readOnly": true,
-      "description": "Read-only (Ruling R17) until the comments endpoints."
+      "description": "Read-only (Ruling R17): edit comments through /v1/comments."
      },
      "parent": {
       "readOnly": true,
@@ -7235,6 +7742,70 @@
       "type": "array",
       "items": {
        "$ref": "#/components/schemas/Zone"
+      }
+     }
+    }
+   },
+   "Comment": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "readOnly": true
+     },
+     "anchor": {
+      "type": "string",
+      "description": "global; reservation:<host> (optionally /fixed-address or /hardware); subnet:<network>_<prefix>; pool:<first range low-high>; key:<name>; zone:<name>; option_definition:<space.name>; option_space:<name>; option:<owner anchor>/<option name>; statement:<owner anchor>/<statement text without ';'> (in a key or zone the keyword alone); path:<model path> for a region without endpoints yet (read-only)"
+     },
+     "position": {
+      "enum": [
+       "before",
+       "inline",
+       "trailing",
+       "section",
+       "interior"
+      ],
+      "description": "interior (inside a statement's words) is listed, never written"
+     },
+     "text": {
+      "type": "string",
+      "description": "The comment as written, from '#'"
+     },
+     "read_only": {
+      "type": "boolean",
+      "readOnly": true
+     }
+    }
+   },
+   "CommentRequest": {
+    "type": "object",
+    "properties": {
+     "anchor": {
+      "type": "string",
+      "description": "Required on POST"
+     },
+     "position": {
+      "enum": [
+       "before",
+       "inline",
+       "trailing",
+       "section"
+      ],
+      "description": "Required on POST. global takes before; option, statement, property and definition anchors before and inline; pool, key and zone also trailing; reservation and subnet also section"
+     },
+     "text": {
+      "type": "string",
+      "description": "Required on POST: one line starting with '#', no control characters"
+     }
+    }
+   },
+   "CommentList": {
+    "type": "object",
+    "properties": {
+     "comments": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Comment"
       }
      }
     }

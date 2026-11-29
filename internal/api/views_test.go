@@ -192,10 +192,16 @@ func TestSecretSweep(t *testing.T) {
 	write("POST", "/v1/draft/batch", `{"operations":[{"method":"PATCH","path":"/v1/keys/rndc-key","body":{"secret":"`+fakeSecretB+`"}},
 		{"method":"DELETE","path":"/v1/zones/new.example."},{"method":"DELETE","path":"/v1/keys/k2"}]}`, 200)
 	write("PATCH", "/v1/keys/rndc-key", `{"secret":"`+changedSecret+`"}`, 200)
+	// Comment routes: anchors in a key name a statement by keyword only.
+	f.srv.RegisterComments()
+	write("POST", "/v1/comments", `{"anchor":"statement:key:rndc-key/secret","position":"inline","text":"# rotated"}`, 201)
+	write("POST", "/v1/comments", `{"anchor":"key:rndc-key","position":"section","text":"# x"}`, 422)
+	write("POST", "/v1/comments", `{"anchor":"key:rndc-key","position":"before","text":"no hash"}`, 400)
 	exported := len(bodies)
 	for _, p := range []string{
 		"/v1/export", "/v1/export?view=deployed", "/v1/revisions", "/v1/revisions/" + rid, "/v1/revisions/" + head,
 		"/v1/draft", "/v1/draft/diff", "/v1/keys", "/v1/keys/rndc-key", "/v1/zones", "/v1/zones/wifi.example.net.",
+		"/v1/comments", "/v1/comments?anchor=key:rndc-key",
 	} {
 		add(f.do("GET", p, auth, ""), 200)
 	}

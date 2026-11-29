@@ -316,6 +316,36 @@ var writeRoutes = []writeRoute{
 		edit, desc := editZoneDelete(pv[0])
 		return plannedOp{edit: edit, desc: desc, target: opTarget{entity: "zone/" + zoneID(pv[0]), fields: one(""), removes: one("")}}, nil
 	}},
+	{method: http.MethodPost, pattern: "/v1/comments", status: http.StatusCreated,
+		plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
+			id := new(string)
+			p, err := opOf(commentPost(b, id))
+			p.target = opTarget{entity: "comments", comment: id}
+			return p, err
+		},
+		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
+			return commentResource(op.target.comment)
+		},
+		location: func(op plannedOp) string { return commentPath(*op.target.comment) }},
+	{method: http.MethodPatch, pattern: "/v1/comments/{id}",
+		plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+			id := new(string)
+			p, err := opOf(editCommentPatch(pv[0], b, id))
+			p.target = opTarget{entity: "comment/" + pv[0], fields: one(""), comment: id}
+			return p, err
+		},
+		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
+			return commentResource(op.target.comment)
+		}},
+	{method: http.MethodDelete, pattern: "/v1/comments/{id}",
+		plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+			edit, desc := editCommentDelete(pv[0])
+			id := pv[0]
+			return plannedOp{edit: edit, desc: desc, target: opTarget{entity: "comment/" + pv[0], fields: one(""), removes: one(""), comment: &id}}, nil
+		},
+		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
+			return commentResource(op.target.comment)
+		}},
 }
 
 // opOf is the plannedOp of an edit form's results.
