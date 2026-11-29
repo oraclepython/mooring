@@ -13,13 +13,14 @@ func init() {
 }
 
 // checkOrder is the order Analyze reports checks in: references,
-// containment, uniqueness, DDNS zones, policy — each group in its own
+// containment, uniqueness, key algorithms, DDNS zones, policy — each group in its own
 // declaration order.
 var checkOrder = []CheckID{
 	CheckRefKey, CheckRefPeer, CheckRefClass, CheckRefGroup, CheckRefGroupDup,
 	CheckSubnetMask, CheckRangeOutside, CheckHostOutside, CheckHostUnresolved, CheckSubnetOverlap, CheckPoolOverlap,
 	CheckShareEmpty, CheckPoolNoRange,
 	CheckDupHostName, CheckDupHostNameCase, CheckDupFixedAddress, CheckDupClientID, CheckDupMAC, CheckIDShadow, CheckHostNoIdentity,
+	CheckKeyAlgorithm,
 	CheckDDNSZone,
 	CheckGlobalOnly, CheckContradiction, CheckGroupHostsNoEffect, CheckAuthoritativeGroup, CheckHarmfulOption,
 	CheckSubnetGroupShare, CheckDupGroupName,
@@ -47,7 +48,7 @@ var dhcpdRefused = map[CheckID]bool{
 func DhcpdRefuses(c CheckID) bool { return dhcpdRefused[c] }
 
 // Analyze runs every semantic check on m: References, Containment,
-// Uniqueness, DDNSZones and Policy. Findings are ordered by check (as
+// Uniqueness, KeyAlgorithms, DDNSZones and Policy. Findings are ordered by check (as
 // checkOrder lists them), then by ID; they carry no source text or secret.
 func Analyze(m *model.Model) ([]Finding, error) {
 	if m == nil || m.Global == nil {
@@ -58,7 +59,7 @@ func Analyze(m *model.Model) ([]Finding, error) {
 		rank[c] = i
 	}
 	var out []Finding
-	for _, check := range []func(*model.Model) []Finding{References, Containment, Uniqueness, DDNSZones, Policy} {
+	for _, check := range []func(*model.Model) []Finding{References, Containment, Uniqueness, KeyAlgorithms, DDNSZones, Policy} {
 		out = append(out, check(m)...)
 	}
 	for _, f := range out {

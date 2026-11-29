@@ -376,3 +376,52 @@ func TestZoneNeedsServer(t *testing.T) {
 		t.Fatalf("patch: %d %s", w.Code, w.Body.String())
 	}
 }
+
+// D9: a key imported with an algorithm dhcpd cannot sign with shows in the
+// import's semantic findings as a warning. It never refuses a write: an
+// unrelated write and a new key both succeed, and the finding stays in the
+// write's warnings (never in pre_existing, which holds errors) until the
+// key's algorithm is corrected.
+func TestKeyUnknownAlgorithmReportedNotBlocking(t *testing.T) {
+	const src = "max-lease-time 900;\nkey odd {\n\talgorithm hmac-foo;\n\tsecret " + fakeSecretA + ";\n}\n"
+	f := newFixture(t, 0)
+	f.srv.RegisterRead()
+	f.srv.RegisterGlobal()
+	f.srv.RegisterKeysZones()
+	w := f.do("POST", "/v1/import", f.authHdr(), src, "Content-Type", "text/plain")
+	if w.Code != 201 {
+		t.Fatalf("import: %d %s", w.Code, w.Body.String())
+	}
+	if strings.Contains(w.Body.String(), fakeSecretA) {
+		t.Fatal("import answer holds the secret")
+	}
+	hasFinding := func(b map[string]any, field string) bool {
+		fs, _ := b[field].([]any)
+		for _, x := range fs {
+			x := x.(map[string]any)
+			if x["check"] == "S-key-algorithm" && x["severity"] == "warning" &&
+				strings.Contains(x["message"].(string), `"odd"`) && strings.Contains(x["message"].(string), `"hmac-foo"`) {
+				return true
+			}
+		}
+		return false
+	}
+	if !hasFinding(decodeObject(t, w), "semantic") {
+		t.Fatalf("import does not report the algorithm: %s", w.Body.String())
+	}
+	tag := f.do("GET", "/v1/global", f.authHdr(), "").Header().Get("ETag")
+	code, b := f.write(t, "PUT", "/v1/global/options/domain-name-servers", tag, `{"value":"192.168.10.11"}`)
+	if code != 200 || !hasFinding(b, "warnings") || hasFinding(b, "pre_existing") {
+		t.Fatalf("unrelated write: %d %v", code, b)
+	}
+	w = f.do("POST", "/v1/keys", f.authHdr(), `{"name":"k2","algorithm":"hmac-sha256","secret":"`+fakeSecretB+`"}`, "If-Match", b["etag"].(string))
+	b = decodeObject(t, w)
+	if code = w.Code; code != 201 || !hasFinding(b, "warnings") {
+		t.Fatalf("new key: %d %v", code, b)
+	}
+	w = f.do("PATCH", "/v1/keys/odd", f.authHdr(), `{"algorithm":"hmac-sha256"}`, "If-Match", b["etag"].(string))
+	b = decodeObject(t, w)
+	if code = w.Code; code != 200 || hasFinding(b, "warnings") {
+		t.Fatalf("correcting the key: %d %v", code, b)
+	}
+}

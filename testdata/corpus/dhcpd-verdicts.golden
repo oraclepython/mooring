@@ -4609,6 +4609,11 @@ sem:S-group-hosts-noeffect:hosts-only accept
 sem:S-host-no-identity:none accept
 sem:S-host-outside:outside accept
 sem:S-id-shadow:embedded-warning accept
+sem:S-key-algorithm:case accept
+sem:S-key-algorithm:in-group accept
+sem:S-key-algorithm:long-form accept
+sem:S-key-algorithm:ok accept
+sem:S-key-algorithm:unknown accept
 sem:S-pool-no-range:empty reject
 sem:S-pool-no-range:ok accept
 sem:S-pool-overlap:ok accept

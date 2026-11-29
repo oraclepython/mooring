@@ -150,13 +150,15 @@ same pattern):
 - A shared-network's last subnet cannot be removed until shared networks
   have endpoints (D2).
 
-**For Dan (silent-failure rule, both pre-existing, not fixed):**
-1. No L3 reference check for `omapi-key`. Deleting a key that an
-   `omapi-key` statement names is now refused (D7), but an `omapi-key`
+**For Dan (silent-failure rule): decisions of 2026-11-29:**
+1. No L3 reference check for `omapi-key`: kept as is. Deleting a key that
+   an `omapi-key` statement names is refused (D7), but an `omapi-key`
    statement naming an undeclared key can still be written (for example
    through `POST /v1/global/statements`) or imported; `dhcpd -t` refuses
    such a file (final-review probe).
-2. Import does not report a key algorithm outside `catalogue.TSIGAlgorithms`.
+2. A zone with no servers on import: kept as is (D8; import accepts it).
+3. A key algorithm outside the known TSIG algorithms is now reported on
+   import (D9, `S-key-algorithm`, a warning).
 
 Dan's ruling: the `vendor-option-space` / `site-option-space` declared-space
 check is left as is.
@@ -171,7 +173,7 @@ check is left as is.
 - A whole-list PATCH after an item delete in one batch is `set_twice` (6a
   rule).
 - The long algorithm form (`hmac-md5.sig-alg.reg.int`) is outside the
-  OpenAPI enum; the key `secret` is write-only but read back as
+  OpenAPI enum (the L3 check accepts it, D9); the key `secret` is write-only but read back as
   `"[REDACTED]"` (documented).
 - Reservations: the `hardware: null` PATCH test asserts only 200; a GET view
   gives `mac: ""` plus `hardware`, so PATCHing a GET body back is 400
@@ -314,3 +316,27 @@ if it is wrong. Smaller build rulings are in the SDD ledger.
    - Cost if wrong: a client that wanted an empty zone placeholder must
      give it a server; reporting such zones on import (an L3 Warning)
      would be a later change.
+9. **A key algorithm dhcpd does not know is reported on import**
+   (Dan's decision, 2026-11-29). New L3 check `S-key-algorithm`
+   (`semantic.KeyAlgorithms`), at any scope, in groups too. The finding
+   names the key and the algorithm, never the secret. Known algorithms are
+   `catalogue.TSIGAlgorithms`, alone or with the `.sig-alg.reg.int`
+   suffix, compared case-insensitively as dhcpd does; the list is not
+   duplicated. Probe first: real `dhcpd -t` (the pinned 4.4.3-P1 image of
+   `dhcpdtest`) accepts a key with `hmac-foo`, with the long form
+   `hmac-md5.sig-alg.reg.int`, and with a key in a group. So the severity
+   is Warning, not an Error: dhcpd would only fail when the key signs a
+   DDNS update. A warning never refuses import or a write, and it is
+   not a "new L3 error", so it does not stop unrelated writes on a file
+   that already carries it; it shows in the `warnings` of each write
+   until the key is corrected. The key routes already restrict the
+   algorithm to the enum, so only an imported key can carry one. `sem:`
+   corpus fixtures (`S-key-algorithm:*`) record the dhcpd verdicts.
+   - Why: Dan's rule that Mooring prevents, or detects and reports,
+     anything dhcpd fails at silently.
+   - Cost if wrong: none for dhcpd or the files. If an algorithm dhcpd
+     does support is missing from `catalogue.TSIGAlgorithms`, it is
+     reported as a warning, and the list is the one place to fix. A
+     long-form name is judged by its short part, so
+     `hmac-sha256.sig-alg.reg.int` passes though dhcpd's registry names
+     only the md5 long form (not probed at DDNS time).

@@ -93,6 +93,13 @@ func semCorpus() []corpusItem {
 		f("S-sharednet-empty:ok", "shared-network sn {\n"+semSubnet+"}\n"),
 		f("S-pool-no-range:empty", "subnet 192.0.2.0 netmask 255.255.255.0 {\npool {\n}\n}\n"),
 		f("S-pool-no-range:ok", "subnet 192.0.2.0 netmask 255.255.255.0 {\npool {\nrange 192.0.2.10 192.0.2.20;\n}\n}\n"),
+		// The key algorithm is a free host name to dhcpd -t (common/parse.c
+		// parse_key); an unknown one fails only at DDNS time (D9).
+		f("S-key-algorithm:unknown", "key k {\nalgorithm hmac-foo;\nsecret "+fakeSecret+";\n}\n"),
+		f("S-key-algorithm:in-group", "group {\nkey k {\nalgorithm hmac-foo;\nsecret "+fakeSecret+";\n}\n}\n"),
+		f("S-key-algorithm:long-form", "key k {\nalgorithm hmac-md5.sig-alg.reg.int;\nsecret "+fakeSecret+";\n}\n"),
+		f("S-key-algorithm:case", "key k {\nalgorithm HMAC-SHA256;\nsecret "+fakeSecret+";\n}\n"),
+		f("S-key-algorithm:ok", semKey),
 		// dhcpd accepts these; Mooring refuses them as silent failures.
 		f("S-host-outside:outside", semSubnet+semHostAt("a", 1, "198.51.100.5")),
 		f("S-dup-host-name-case:case", semSubnet+semHostAt("a", 1, "192.0.2.5")+semHostAt("A", 2, "192.0.2.6")),
