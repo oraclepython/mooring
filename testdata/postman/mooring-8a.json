@@ -1,0 +1,428 @@
+{
+ "info": {
+  "name": "mooring-8a live smoke",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "item": [
+  {
+   "name": "health",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/health",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "health"
+     ]
+    },
+    "auth": {
+     "type": "noauth"
+    }
+   }
+  },
+  {
+   "name": "import live file",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 201\", function () { pm.response.to.have.status(201); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/import/live",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "import",
+      "live"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "import live refused when store not empty",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 409\", function () { pm.response.to.have.status(409); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/import/live",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "import",
+      "live"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "live: base and head equal",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });",
+       "var j = pm.response.json();",
+       "pm.test(\"sha256 present\", function () { pm.expect(j.sha256).to.match(/^[0-9a-f]{64}$/); });",
+       "pm.test(\"base equal\", function () { pm.expect(j.base.equal).to.be.true; });",
+       "pm.test(\"head equal\", function () { pm.expect(j.head.equal).to.be.true; });",
+       "pm.test(\"rendered_equal is boolean\", function () { pm.expect(j.rendered_equal).to.be.a(\"boolean\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/live",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "live"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "draft etag via HEAD",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"ETag present\", function () { pm.expect(pm.response.headers.get(\"ETag\")).to.be.ok; });",
+       "pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\"));"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "HEAD",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/draft",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "draft"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "adopt without If-Match",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 428\", function () { pm.response.to.have.status(428); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/live/adopt",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "live",
+      "adopt"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "adopt with nothing installed",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"changed false\", function () { pm.expect(pm.response.json().changed).to.be.false; });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/live/adopt",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "live",
+      "adopt"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "add reservation to the draft",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 201\", function () { pm.response.to.have.status(201); });",
+       "pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\"));"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     },
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/reservations",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "reservations"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"name\":\"pm-host\",\"mac\":\"02:00:00:00:7a:01\",\"fixed_addresses\":[\"192.168.30.202\"]}"
+    }
+   }
+  },
+  {
+   "name": "live: head differs from live",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });",
+       "var j = pm.response.json();",
+       "pm.test(\"base equal\", function () { pm.expect(j.base.equal).to.be.true; });",
+       "pm.test(\"head not equal\", function () { pm.expect(j.head.equal).to.be.false; });",
+       "pm.test(\"rendered_equal false\", function () { pm.expect(j.rendered_equal).to.be.false; });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/live",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "live"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "adopt while live is still the base keeps the draft",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });",
+       "pm.test(\"changed false\", function () { pm.expect(pm.response.json().changed).to.be.false; });",
+       "pm.test(\"draft change kept\", function () { pm.expect(pm.response.json().changes.length).to.eql(1); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/live/adopt",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "live",
+      "adopt"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

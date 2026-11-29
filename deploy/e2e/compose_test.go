@@ -122,7 +122,7 @@ func mustBeReadOnlyConfig(t *testing.T, file string) {
 }
 
 // TestComposeConfigMountReadOnlyDetectsRW proves the check fails when :ro is
-// removed, using a scratch copy of the compose file.
+// removed, using a scratch copy of the compose file in a temporary folder.
 func TestComposeConfigMountReadOnlyDetectsRW(t *testing.T) {
 	needDocker(t)
 	raw, err := os.ReadFile("../compose.yml")
@@ -133,13 +133,12 @@ func TestComposeConfigMountReadOnlyDetectsRW(t *testing.T) {
 	if rw == string(raw) {
 		t.Fatal("compose.yml has no :/config:ro")
 	}
-	scratch := filepath.Join("..", "compose.scratch.yml")
+	scratch := filepath.Join(t.TempDir(), "compose.scratch.yml")
 	if err := os.WriteFile(scratch, []byte(rw), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.Remove(scratch) })
-	if ro := configVolumes(t, "compose.scratch.yml")["/config"]; ro {
-		t.Error("scratch copy without :ro still reports read-only")
+	if ro, ok := configVolumes(t, scratch)["/config"]; !ok || ro {
+		t.Errorf("scratch copy without :ro: /config present=%v read-only=%v, want present and RW", ok, ro)
 	}
 }
 

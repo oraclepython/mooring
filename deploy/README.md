@@ -4,6 +4,7 @@ Every step that touches ns10 needs Dan's explicit go. Nothing here is run by
 the build or the tests. Values such as `/dockerdata/mooring` and port `18443`
 are ns10 examples; they live only in `.env` and in this guide. Unless stated,
 commands on ns10 run from `/dockerdata/mooring`.
+Run the ns10 steps as root (or with sudo).
 
 ## 1. What runs and what it can touch
 
@@ -101,7 +102,7 @@ is missing or unreadable the live endpoints answer 404 `no_live_file` or 503
    isc-dhcpd image: no network, never touching the running isc-dhcpd or the
    live file. Exit status 0 is required.
 
-       IMG="$(docker inspect -f '{{.Config.Image}}' isc-dhcpd)"   # confirm the name with docker ps
+       IMG="$(docker inspect -f '{{.Image}}' isc-dhcpd)"   # the running container's exact image; confirm the name with docker ps
        docker run --rm --network none --read-only --user 1000:1000 \
          -v /dockerdata/data/isc-dhcp/config:/config:ro \
          -v /dockerdata/mooring/data/staged/dhcpd.conf:/config/dhcpd.conf:ro \
@@ -113,7 +114,7 @@ is missing or unreadable the live endpoints answer 404 `no_live_file` or 503
        cd /dockerdata/data/isc-dhcp/config
        cp -p dhcpd.conf "dhcpd.conf.bak-$(date +%Y%m%dT%H%M%S)"
        install -o 1000 -g 1000 -m "$(stat -c %a dhcpd.conf)" /dockerdata/mooring/data/staged/dhcpd.conf dhcpd.conf.new
-       sha256sum dhcpd.conf.new     # must equal render's sha256
+       sha256sum dhcpd.conf.new     # its hex must equal render's second line without the "sha256:" prefix
        mv dhcpd.conf.new dhcpd.conf # atomic rename in the same folder
 
    Both containers mount the folder, so they see the renamed file. If
@@ -151,9 +152,13 @@ Build, deliver and check the ID as above, then:
     docker compose up -d
     docker compose ps                    # healthy
 
-Rollback: `docker compose stop`, restore the `data.bak-<old version>` folder
-over `data`, set the old version in `.env`, `docker compose up -d`. Keep the
-old image until the upgrade is accepted.
+Rollback:
+
+    docker compose stop && rm -rf data && cp -a "data.bak-<old version>" data
+    # set the old MOORING_VERSION in .env
+    docker compose up -d
+
+Keep the old image until the upgrade is accepted.
 
 ## 10. Uninstall (needs Dan's go)
 

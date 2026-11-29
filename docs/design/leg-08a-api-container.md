@@ -1,6 +1,6 @@
 # Leg 8a: the API container beside isc-dhcpd
 
-Status: plan approved by Dan 2026-11-29 (with §4 answers); in progress.
+Status: built, awaiting Dan's review (2026-11-29).
 Branch: `leg/8a-api-container`. Plan: `docs/plans/leg-08a-api-container.md`.
 
 ## 1. Scope
@@ -85,8 +85,66 @@ config folder, restarting dhcpd, legs 7 and 9–11.
 
 ## 5. Results
 
-(Filled in by Task 6.)
+- **Gate:** `gofmt -l .` empty; `go vet ./...`, `go tool staticcheck ./...`,
+  `go test ./...` and `CGO_ENABLED=0 go build ./...` clean;
+  `MOORING_E2E=1 DOCKER_CONTEXT=default go test ./deploy/...` passes
+  (11 tests, `TestEndToEnd` about 60 s). The e2e build runs `deploy/build.sh`
+  with `MOORING_ALLOW_DIRTY=1`, so a test build of an uncommitted tree is
+  tagged `-dirty`.
+- **Image (test build):** `mooring-api:12947e8-dirty`, ID
+  `sha256:aac9bf14fc276151b1e12950755d1705ccde4a547796971fe713e6ae2a4975b1`,
+  39.2 MB on disk (9.94 MB content). The release tag and ID come from
+  `deploy/build.sh` on the committed tree.
+- **End to end** (`deploy/e2e/e2e_test.go`, `deploy/e2e/compose.e2e.yaml`):
+  `compose.yml`'s `mooring-api` beside the pinned isc-dhcpd image
+  (`dhcpdtest.Image`) on a bridge network `172.31.250.0/24`, config folder
+  read-write for dhcpd and read-only for the API, as on ns10. It walks the
+  README with its own commands: `token create` via `docker compose run --rm`
+  (one line); `POST /v1/import/live` 201 and `GET /v1/live` base and head
+  equal; a reservation added; `docker compose exec mooring-api /mooring-api
+  render`; `dhcpd -t` in a throwaway `--network none --read-only --user
+  1000:1000` container from `docker inspect -f '{{.Image}}'` of the running
+  dhcpd (exit 0, so the README's `--user` stays); backup, `install -m "$(stat
+  -c %a ...)"` (chown only as root), `sha256sum` equal to render's hex,
+  atomic `mv`; `docker restart`, still `Up` after 10 s; ETag via `HEAD
+  /v1/draft`, adopt 200 `changed: true`, `GET /v1/live` all equal
+  (`rendered_equal` true), draft empty; the API's `/config` mount `RW:
+  false`; the live file's bytes and mode unchanged by import and adopt;
+  `docker compose logs` free of the token and the fixture's TSIG secret.
+  dhcpd runs on the bridge network. After the first import of the
+  hand-written fixture `rendered_equal` is false (it is not Mooring's
+  rendering byte for byte, as `TestLiveRenderedEqual` already shows); it is
+  true once the rendered file is installed. Teardown `down -v` always runs.
+- **Postman CLI 1.73** (`testdata/postman/mooring-8a.json`, local `serve` on
+  127.0.0.1 with a temp data dir, `ns10-anon.conf` as the live file and a
+  throwaway token, `-k`): 10 requests, 25 assertions, 0 failed. It covers
+  `import/live` (201, then 409 on a non-empty store), `live` (base and head
+  equal; after a draft change head and `rendered_equal` false), the ETag via
+  HEAD, adopt without `If-Match` (428), and adopt with nothing installed
+  (200 `changed: false`, the draft kept). The live file was unchanged, the
+  server log held neither token nor secret, and the instance was stopped.
+- **Review fixes carried into Task 6:** README `IMG=` reads the running
+  container's `{{.Image}}`; the sha256 comment names render's second line;
+  the upgrade rollback is a command block (`rm -rf data && cp -a ...`); "Run
+  the ns10 steps as root (or with sudo)"; the read-only-mount negative test
+  writes its scratch compose file into a temp folder and requires `/config`
+  to be present.
 
 ## 6. Notes for later legs
 
-(Filled in by Task 6.)
+- **8b, helper:** `mooring-helper` takes over README §8 steps 4–6 (dhcpd
+  -t, backup, install, rename, restart, running check) and leg 8a's adopt
+  becomes the last step of `POST /v1/deployments`. The e2e harness
+  (`compose.e2e.yaml`, `TestEndToEnd`) is the starting point for its tests.
+- **8b, config mount:** deployments write the config folder, so the
+  `/config` mount becomes `rw` (for the helper, or the API if it writes);
+  `mustBeReadOnlyConfig` and the e2e `RW: false` check change with it.
+- **8b, drift check:** reuse `GET /v1/live` (base comparison and
+  `rendered_equal`, which compares bytes) rather than a second
+  implementation.
+- **isc-dhcpd's entrypoint** runs `chown -R $PUID:$PGID /config` on every
+  start (1000:1000 in the e2e). Check ns10's PUID/PGID before 8b relies
+  on the ownership of files in the config folder (`install -o 1000 -g 1000`
+  in the README assumes 1000:1000).
+- The first import on ns10 will show `rendered_equal: false` until the
+  first supervised install of a rendered file; that is expected.
