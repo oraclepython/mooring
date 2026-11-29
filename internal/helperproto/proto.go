@@ -1,0 +1,143 @@
+// Package helperproto is the protocol between the Mooring API and
+// mooring-helper, the one Mooring container that holds the Docker socket,
+// and the helper's server side.
+//
+// One request per Unix-socket connection: the client writes one JSON line
+// (Request), the helper answers with one JSON line (Response) and closes the
+// connection. The helper accepts exactly three operations (OpTest,
+// OpRestart, OpWaitReady) and refuses anything else, or any field an
+// operation does not use, without touching Docker. Its target container,
+// config directory, start marker and timeouts come from its own
+// configuration, never from a request.
+package helperproto
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"regexp"
+)
+
+// The operations the helper accepts.
+const (
+	// OpTest runs "dhcpd -t -4 -cf <conf dir>/<Name>" in the target.
+	OpTest = "test"
+	// OpRestart restarts the target and returns the helper's UTC time
+	// taken just before the restart.
+	OpRestart = "restart"
+	// OpWaitReady waits up to TimeoutS seconds for the start marker in the
+	// target's log after Since.
+	OpWaitReady = "wait-ready"
+)
+
+// RCNotRun is Response.RC when no command ran: the request was refused or
+// Docker failed. A test whose dhcpd ran carries dhcpd's exit code instead.
+const RCNotRun = -1
+
+// Request is one helper request.
+type Request struct {
+	// Op is OpTest, OpRestart or OpWaitReady.
+	Op string `json:"op"`
+	// Name is the test file's base name (OpTest only); it must match
+	// TestNamePattern.
+	Name string `json:"name,omitempty"`
+	// Since is an RFC 3339 time, normally a restart's Response.Time
+	// (OpWaitReady only).
+	Since string `json:"since,omitempty"`
+	// TimeoutS is the wait in seconds, 1 up to the helper's own timeout
+	// (OpWaitReady only).
+	TimeoutS int `json:"timeout_s,omitempty"`
+}
+
+// Response is the helper's answer.
+type Response struct {
+	// OK is true when the operation succeeded: dhcpd -t exited 0, the
+	// restart was done, or the target came up.
+	OK bool `json:"ok"`
+	// RC is dhcpd's exit code for OpTest, 0 for another operation that
+	// ran, and RCNotRun when nothing ran.
+	RC int `json:"rc"`
+	// Output is dhcpd's output, the failure reason or the log lines that
+	// explain a failed wait, always passed through Mask.
+	Output string `json:"output"`
+	// Time is the helper's UTC time in RFC 3339 with nanoseconds, taken
+	// just before an OpRestart.
+	Time string `json:"time,omitempty"`
+}
+
+// TestNamePattern is the only accepted OpTest file name.
+var TestNamePattern = regexp.MustCompile(`^\.mooring-test-[0-9a-f]{16}\.conf$`)
+
+// maxRequest and maxResponse bound one JSON line each way.
+const (
+	maxRequest  = 4 << 10
+	maxResponse = 1 << 20
+)
+
+// secretRE matches the keyword "secret" (any case) followed by separators
+// and a value: a quoted string, closed or running to the end of the line,
+// or a bare token. It errs towards masking too much.
+var secretRE = regexp.MustCompile(`(?im)secret[\s:=]+(?:"(?:[^"\\\n]|\\.)*(?:"|$)|[^\s;"{}]+)`)
+
+// Mask replaces the value of every secret statement in s with [REDACTED],
+// quoted or not, in any case, so dhcpd output that quotes a config line
+// never carries a key.
+func Mask(s string) string {
+	return secretRE.ReplaceAllString(s, "secret [REDACTED]")
+}
+
+// Call sends req to the helper listening on socket and returns its answer,
+// one request per connection. ctx bounds the whole exchange. The answer's
+// Output is masked again on arrival.
+func Call(ctx context.Context, socket string, req Request) (Response, error) {
+	var d net.Dialer
+	c, err := d.DialContext(ctx, "unix", socket)
+	if err != nil {
+		return Response{}, fmt.Errorf("helper: %w", err)
+	}
+	defer c.Close()
+	stop := context.AfterFunc(ctx, func() { c.Close() })
+	defer stop()
+	if dl, ok := ctx.Deadline(); ok {
+		c.SetDeadline(dl)
+	}
+	line, err := json.Marshal(req)
+	if err != nil {
+		return Response{}, err
+	}
+	if _, err := c.Write(append(line, '\n')); err != nil {
+		return Response{}, fmt.Errorf("helper: %w", err)
+	}
+	r := bufio.NewReader(io.LimitReader(c, maxResponse))
+	b, err := r.ReadBytes('\n')
+	if err != nil {
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		return Response{}, fmt.Errorf("helper: no answer: %w", err)
+	}
+	var resp Response
+	if err := decodeStrict(b, &resp); err != nil {
+		return Response{}, fmt.Errorf("helper: bad answer: %w", err)
+	}
+	resp.Output = Mask(resp.Output)
+	return resp, nil
+}
+
+// decodeStrict decodes exactly one JSON object with no unknown fields.
+func decodeStrict(b []byte, v any) error {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	if dec.More() {
+		return errors.New("trailing data")
+	}
+	return nil
+}

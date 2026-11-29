@@ -1,0 +1,248 @@
+package helperproto
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+const testName = ".mooring-test-0123456789abcdef.conf"
+
+func TestTestOpRunsExec(t *testing.T) {
+	f := newFakeEngine(t)
+	f.exitCode = 1
+	f.execOut = []byte("/config/x.conf line 3: semicolon expected.\n  secret \"c2VjcmV0\"\n")
+	var logBuf bytes.Buffer
+	s := newTestServer(f)
+	s.Log = slog.New(slog.NewJSONHandler(&logBuf, nil))
+
+	resp := s.Handle(context.Background(), Request{Op: "test", Name: testName})
+
+	want := []string{"dhcpd", "-t", "-4", "-cf", "/config/" + testName}
+	if !slices.Equal(f.execCmd, want) {
+		t.Fatalf("exec cmd = %q, want %q", f.execCmd, want)
+	}
+	if resp.OK || resp.RC != 1 {
+		t.Fatalf("resp = %+v, want ok=false rc=1", resp)
+	}
+	if strings.Contains(resp.Output, "c2VjcmV0") || !strings.Contains(resp.Output, "secret [REDACTED]") {
+		t.Fatalf("output not masked: %q", resp.Output)
+	}
+	if !strings.Contains(resp.Output, "stdout line") || !strings.Contains(resp.Output, "semicolon expected") {
+		t.Fatalf("output lost a stream: %q", resp.Output)
+	}
+	if strings.Contains(logBuf.String(), "semicolon") || strings.Contains(logBuf.String(), "c2VjcmV0") {
+		t.Fatalf("log carries output: %s", logBuf.String())
+	}
+	if !strings.Contains(logBuf.String(), `"op":"test"`) || !strings.Contains(logBuf.String(), `"rc":1`) {
+		t.Fatalf("log line lacks op/rc: %s", logBuf.String())
+	}
+
+	f.exitCode = 0
+	if resp := s.Handle(context.Background(), Request{Op: "test", Name: testName}); !resp.OK || resp.RC != 0 {
+		t.Fatalf("rc 0: resp = %+v, want ok", resp)
+	}
+}
+
+func TestRejectsBadNames(t *testing.T) {
+	for _, name := range []string{
+		"../dhcpd.conf",
+		".mooring-test-x.conf",
+		testName + ";x",
+		".mooring-test-0123456789abcdef.conf\n",
+		".mooring-test-0123456789ABCDEF.conf",
+		"/config/" + testName,
+		"dhcpd.conf",
+		"",
+	} {
+		f := newFakeEngine(t)
+		resp := newTestServer(f).Handle(context.Background(), Request{Op: "test", Name: name})
+		if resp.OK || resp.RC != RCNotRun {
+			t.Errorf("name %q: resp = %+v, want refused", name, resp)
+		}
+		if c := f.callList(); len(c) != 0 {
+			t.Errorf("name %q: engine called: %v", name, c)
+		}
+	}
+}
+
+func TestRejectsUnknownOp(t *testing.T) {
+	for _, req := range []Request{
+		{Op: "exec", Name: testName},
+		{Op: "TEST", Name: testName},
+		{Op: ""},
+		{Op: "restart", Name: testName},
+		{Op: "restart", TimeoutS: 5},
+		{Op: "test", Name: testName, Since: "2026-11-29T10:00:00Z"},
+		{Op: "wait-ready", Since: "2026-11-29T10:00:00Z", TimeoutS: 0},
+		{Op: "wait-ready", Since: "2026-11-29T10:00:00Z", TimeoutS: 6}, // above the helper's 5 s
+		{Op: "wait-ready", Since: "yesterday", TimeoutS: 1},
+		{Op: "wait-ready", Since: "2026-11-29T10:00:00Z", TimeoutS: 1, Name: testName},
+	} {
+		f := newFakeEngine(t)
+		resp := newTestServer(f).Handle(context.Background(), req)
+		if resp.OK || resp.RC != RCNotRun {
+			t.Errorf("%+v: resp = %+v, want refused", req, resp)
+		}
+		if c := f.callList(); len(c) != 0 {
+			t.Errorf("%+v: engine called: %v", req, c)
+		}
+	}
+}
+
+func TestRestartReturnsTime(t *testing.T) {
+	f := newFakeEngine(t)
+	before := time.Now().UTC()
+	resp := newTestServer(f).Handle(context.Background(), Request{Op: "restart"})
+	if !resp.OK || resp.RC != 0 {
+		t.Fatalf("resp = %+v", resp)
+	}
+	got, err := time.Parse(time.RFC3339Nano, resp.Time)
+	if err != nil {
+		t.Fatalf("time %q: %v", resp.Time, err)
+	}
+	if got.Before(before.Add(-time.Second)) || got.After(time.Now().Add(time.Second)) || got.Location() != time.UTC {
+		t.Fatalf("time %v not now UTC", got)
+	}
+	if !slices.Contains(f.callList(), "POST /v1.43/containers/dhcp/restart") {
+		t.Fatalf("calls = %v", f.callList())
+	}
+}
+
+func TestWaitReadyMarker(t *testing.T) {
+	f := newFakeEngine(t)
+	f.logs = "Listening on LPF/eth0\nSending on LPF/eth0\nServer starting service.\n"
+	since := time.Date(2026, 11, 29, 10, 0, 0, 500_000_000, time.UTC)
+	resp := newTestServer(f).Handle(context.Background(), Request{Op: "wait-ready", Since: since.Format(time.RFC3339Nano), TimeoutS: 2})
+	if !resp.OK {
+		t.Fatalf("resp = %+v, want ok", resp)
+	}
+	if len(f.logsSince) == 0 || f.logsSince[0] != "1795946400.500000000" {
+		t.Fatalf("logs since = %v", f.logsSince)
+	}
+}
+
+func TestWaitReadyFailsOnRestartingOrCount(t *testing.T) {
+	for name, states := range map[string][]fakeState{
+		"is restarting":      {{Running: true}, {Running: true, Restarting: true}},
+		"restart count grew": {{Running: true, RestartCount: 2}, {Running: true, RestartCount: 3}},
+		"is not running":     {{Running: false}},
+	} {
+		f := newFakeEngine(t)
+		f.states = states
+		f.logs = "Server starting service.\nCan't open lease file\n" // marker alone is not enough
+		if name != "is not running" {
+			f.logs = "No subnet declaration for eth0\n"
+		}
+		start := time.Now()
+		resp := newTestServer(f).Handle(context.Background(), Request{Op: "wait-ready", Since: time.Now().UTC().Format(time.RFC3339Nano), TimeoutS: 5})
+		if resp.OK {
+			t.Errorf("%s: resp = %+v, want not ok", name, resp)
+		}
+		if d := time.Since(start); d > 2*time.Second {
+			t.Errorf("%s: took %v, want before the 5 s timeout", name, d)
+		}
+		if !strings.Contains(resp.Output, "container "+name) {
+			t.Errorf("%s: output %q does not name the failure", name, resp.Output)
+		}
+	}
+}
+
+func TestWaitReadyCountFromRestart(t *testing.T) {
+	// The restart op records RestartCount; a crash-loop restart between
+	// restart and wait-ready is caught although the count is then stable.
+	f := newFakeEngine(t)
+	f.states = []fakeState{{Running: true, RestartCount: 1}, {Running: true, RestartCount: 2}}
+	f.logs = "Server starting service.\n"
+	s := newTestServer(f)
+	r := s.Handle(context.Background(), Request{Op: "restart"})
+	if !r.OK {
+		t.Fatalf("restart = %+v", r)
+	}
+	resp := s.Handle(context.Background(), Request{Op: "wait-ready", Since: r.Time, TimeoutS: 2})
+	if resp.OK || !strings.Contains(resp.Output, "restart count grew from 1 to 2") {
+		t.Fatalf("resp = %+v, want not ok naming the count", resp)
+	}
+}
+
+func TestWaitReadyTimeout(t *testing.T) {
+	f := newFakeEngine(t)
+	f.logs = "Listening on LPF/eth0\n"
+	start := time.Now()
+	resp := newTestServer(f).Handle(context.Background(), Request{Op: "wait-ready", Since: time.Now().UTC().Format(time.RFC3339Nano), TimeoutS: 1})
+	d := time.Since(start)
+	if resp.OK {
+		t.Fatalf("resp = %+v, want not ok", resp)
+	}
+	if d < time.Second || d > 3*time.Second {
+		t.Fatalf("took %v, want about 1 s", d)
+	}
+	if !strings.Contains(resp.Output, "timeout") {
+		t.Fatalf("output %q does not name the timeout", resp.Output)
+	}
+}
+
+func TestOneRequestPerConnection(t *testing.T) {
+	f := newFakeEngine(t)
+	sock := filepath.Join(t.TempDir(), "h.sock")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go newTestServer(f).Serve(l)
+	t.Cleanup(func() { l.Close() })
+
+	c, err := net.Dial("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(5 * time.Second))
+	c.Write([]byte("{\"op\":\"restart\"}\n{\"op\":\"restart\"}\n"))
+	sc := bufio.NewScanner(c)
+	var lines []string
+	for sc.Scan() {
+		lines = append(lines, sc.Text())
+	}
+	if len(lines) != 1 {
+		t.Fatalf("got %d response lines %q, want 1", len(lines), lines)
+	}
+	var r Response
+	if err := json.Unmarshal([]byte(lines[0]), &r); err != nil || !r.OK {
+		t.Fatalf("response %q: %v", lines[0], err)
+	}
+	n := 0
+	for _, c := range f.callList() {
+		if strings.HasSuffix(c, "/restart") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("restarts = %d, want 1", n)
+	}
+
+	// Through Call, and a malformed line is refused without touching Docker.
+	if resp, err := Call(context.Background(), sock, Request{Op: "restart"}); err != nil || !resp.OK {
+		t.Fatalf("Call: %+v %v", resp, err)
+	}
+	before := len(f.callList())
+	c2, _ := net.Dial("unix", sock)
+	defer c2.Close()
+	c2.SetDeadline(time.Now().Add(5 * time.Second))
+	c2.Write([]byte("{\"op\":\"restart\",\"target\":\"other\"}\n"))
+	sc = bufio.NewScanner(c2)
+	if !sc.Scan() || json.Unmarshal(sc.Bytes(), &r) != nil || r.OK || r.RC != RCNotRun {
+		t.Fatalf("unknown field: %q", sc.Text())
+	}
+	if len(f.callList()) != before {
+		t.Fatalf("unknown field reached the engine")
+	}
+}
