@@ -194,3 +194,92 @@ func TestLabelBeforeDrift(t *testing.T) {
 		t.Error("before comment on a second label rendered")
 	}
 }
+
+// holders returns, by a short name, the comment holders of the ns10 fixture
+// model m that TestPlacedCommentsRoundTrip writes to, with the positions
+// each takes: the first host of a subnet (host001, its section's head) and
+// a middle one (host005), their fixed-address and an option, a global
+// option, a subnet, a pool, a zone, a key and a key statement.
+func holders(t *testing.T, m *model.Model) map[string]struct {
+	cs    *[]model.Comment
+	kinds []model.CommentKind
+} {
+	t.Helper()
+	type h = struct {
+		cs    *[]model.Comment
+		kinds []model.CommentKind
+	}
+	block := []model.CommentKind{model.Before, model.Inline, model.Trailing}
+	line := []model.CommentKind{model.Before, model.Inline, model.Interior}
+	out := map[string]h{}
+	for _, it := range m.Global.Body {
+		switch n := it.(type) {
+		case *model.Host:
+			if n.Name != "host001" && n.Name != "host005" {
+				continue
+			}
+			out[n.Name] = h{&n.Comments, block}
+			for _, hi := range n.Body {
+				switch x := hi.(type) {
+				case *model.FixedAddress:
+					out[n.Name+"/fixed-address"] = h{&x.Comments, line}
+				case *model.Option:
+					if x.Name == "host-name" {
+						out[n.Name+"/option"] = h{&x.Comments, line}
+					}
+				}
+			}
+		case *model.Option:
+			if n.Name == "ntp-servers" {
+				out["global/option"] = h{&n.Comments, line}
+			}
+		case *model.Subnet:
+			if n.Network == addr("192.168.30.0") {
+				out["subnet"] = h{&n.Comments, append(slices.Clone(block), model.Section)}
+				for _, si := range n.Body {
+					if p, ok := si.(*model.Pool); ok {
+						out["pool"] = h{&p.Comments, block}
+					}
+				}
+			}
+		case *model.Zone:
+			if _, ok := out["zone"]; !ok {
+				out["zone"] = h{&n.Comments, block}
+			}
+		case *model.Key:
+			out["key"] = h{&n.Comments, block}
+			out["key/statement"] = h{&n.Body[0].(*model.Param).Comments, []model.CommentKind{model.Before, model.Inline}}
+		}
+	}
+	if len(out) != 12 {
+		t.Fatalf("fixture holders: %d, want 12", len(out))
+	}
+	return out
+}
+
+// TestPlacedCommentsRoundTrip: a comment of every position added to the
+// ns10 fixture, on the first and on a middle host of a subnet and on each
+// other kind of region and line, re-reads at the same anchor and kind. The
+// leg 6a repro is a before comment on host001, the head of a section.
+func TestPlacedCommentsRoundTrip(t *testing.T) {
+	m0, _ := importFixture(t, "ns10-anon.conf")
+	for name, h := range holders(t, m0) {
+		for _, k := range h.kinds {
+			t.Run(name+"/"+k.String(), func(t *testing.T) {
+				m, _ := importFixture(t, "ns10-anon.conf")
+				hs := holders(t, m)
+				*hs[name].cs = append(*hs[name].cs, model.Comment{Text: "# added", Kind: k})
+				if diff := cmpKeys(anchorKeys(m), anchorKeys(reimport(t, m))); diff != "" {
+					t.Errorf("re-read differently:\n%s", diff)
+				}
+			})
+		}
+	}
+	t.Run("global/free", func(t *testing.T) {
+		m, _ := importFixture(t, "ns10-anon.conf")
+		m.Global.Body = append(m.Global.Body, &model.FreeComment{Lines: []string{"# added"}})
+		if diff := cmpKeys(anchorKeys(m), anchorKeys(reimport(t, m))); diff != "" {
+			t.Errorf("re-read differently:\n%s", diff)
+		}
+	})
+}

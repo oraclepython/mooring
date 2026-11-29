@@ -351,3 +351,35 @@ func TestImportNoAnalyzer(t *testing.T) {
 		t.Fatalf("with an analyzer: err %v", err)
 	}
 }
+
+// TestSectionGroupBeforeHostComments: a top-level comment group whose first
+// line is only "#" characters, closed by a blank line right above a host
+// that has before comments of its own, is that host's section group (the
+// renderer writes a section and a head host's before comments so); without
+// before comments on the host it stays a free group (leg-1 §5).
+func TestSectionGroupBeforeHostComments(t *testing.T) {
+	const net = "subnet 10.0.0.0 netmask 255.255.255.0\n{\n}\n\n"
+	const host = "host a\n{\n\tfixed-address 10.0.0.5;\n}\n"
+	m, _, err := FromFileNoSemantic(net + "####\n# S\n\n# note\n" + host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sn, h := m.Global.Body[0].(*Subnet), m.Global.Body[len(m.Global.Body)-1].(*Host)
+	if want := []Comment{{"####", Section}, {"# S", Section}}; !reflect.DeepEqual(sn.Comments, want) {
+		t.Errorf("subnet comments %v, want %v", sn.Comments, want)
+	}
+	if want := []Comment{{"# note", Before}}; !reflect.DeepEqual(h.Comments, want) {
+		t.Errorf("host comments %v, want %v", h.Comments, want)
+	}
+	if len(m.Global.Body) != 2 {
+		t.Errorf("body has %d items, want 2 (no free group)", len(m.Global.Body))
+	}
+
+	m, _, err = FromFileNoSemantic(net + "####\n# S\n\n" + host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m.Global.Body[1].(*FreeComment); !ok || len(m.Global.Body[0].(*Subnet).Comments) != 0 {
+		t.Errorf("group above a host without before comments: body %T, subnet comments %v", m.Global.Body[1], m.Global.Body[0].(*Subnet).Comments)
+	}
+}

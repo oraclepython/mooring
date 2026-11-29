@@ -180,6 +180,7 @@ func (im *importer) global(f *cst.File) (*Global, error) {
 	if err != nil {
 		return nil, err
 	}
+	ps = im.sectionGroups(ps)
 	if lines := freeLines(f.End); len(lines) > 0 {
 		ps = append(ps, placed{it: &FreeComment{Lines: lines}})
 	}
@@ -190,6 +191,44 @@ func (im *importer) global(f *cst.File) (*Global, error) {
 	g := &Global{Body: body}
 	anchorSections(g, im.heads)
 	return g, nil
+}
+
+// sectionGroups makes a free comment group the section group of the
+// top-level host right after it when the group's first line is only "#"
+// characters and the host has before comments but no section group of its
+// own: the shape the renderer writes for a section heading a host that
+// has before comments, a blank line closing the section group so the
+// host's before group stays the host's (leg-1 §5 grouping; leg-6b §3).
+func (im *importer) sectionGroups(ps []placed) []placed {
+	out := ps[:0:0]
+	for i, p := range ps {
+		if fc, ok := p.it.(*FreeComment); ok && i+1 < len(ps) && onlyHashes(fc.Lines[0]) {
+			if h, ok := ps[i+1].it.(*Host); ok && im.heads[h] == nil && hasKind(h.Comments, Before) {
+				for _, l := range fc.Lines {
+					im.heads[h] = append(im.heads[h], Comment{Text: l, Kind: Section})
+				}
+				continue
+			}
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// onlyHashes reports whether comment text is only "#" characters, as the
+// first line of a section group is (cst.Comments).
+func onlyHashes(text string) bool {
+	return strings.Trim(strings.TrimRight(text, " \t"), "#") == ""
+}
+
+// hasKind reports whether cs holds a comment of kind k.
+func hasKind(cs []Comment, k CommentKind) bool {
+	for _, c := range cs {
+		if c.Kind == k {
+			return true
+		}
+	}
+	return false
 }
 
 // body converts the items of one scope or executable body in ctx. In a
