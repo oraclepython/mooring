@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -402,5 +404,91 @@ func TestReservationSecondHardwareRefused(t *testing.T) {
 	var r *draft.Refusal
 	if err := edit(m); !errors.As(err, &r) || r.Status != 409 {
 		t.Errorf("second hardware: %v", err)
+	}
+}
+
+func TestReservationHardwareTypesRoundTrip(t *testing.T) {
+	for i, tc := range []struct{ typ, addr, want string }{
+		{"ethernet", "02:00:00:00:00:a1", "02:00:00:00:00:a1"},
+		{"token-ring", "02:00:00:00:00:a2", "02:00:00:00:00:a2"},
+		{"FDDI", "02:00:00:00:00:a3", "02:00:00:00:00:a3"},
+		{"infiniband", "00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff", "00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff"},
+	} {
+		f, tag := hostFixture(t, "")
+		name := "hw" + strconv.Itoa(i)
+		body := `{"name":"` + name + `","hardware":{"type":"` + tc.typ + `","address":"` + tc.addr + `"},"fixed_addresses":["192.168.30.50"]}`
+		code, m := f.write(t, "POST", "/v1/reservations", tag, body)
+		if code != 201 {
+			t.Fatalf("%s: %d %v", tc.typ, code, m)
+		}
+		hw, _ := m["hardware"].(map[string]any)
+		if hw["type"] != strings.ToLower(tc.typ) || hw["address"] != tc.want {
+			t.Errorf("%s: hardware %v", tc.typ, m["hardware"])
+		}
+		if eth := strings.EqualFold(tc.typ, "ethernet"); eth != (m["mac"] == tc.want) || !eth && m["mac"] != "" {
+			t.Errorf("%s: mac %v", tc.typ, m["mac"])
+		}
+		w := f.do("GET", "/v1/reservations/"+name, f.authHdr(), "")
+		var g map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &g)
+		if ghw, _ := g["hardware"].(map[string]any); w.Code != 200 || ghw["type"] != strings.ToLower(tc.typ) {
+			t.Errorf("%s: GET %d %v", tc.typ, w.Code, g)
+		}
+	}
+}
+
+func TestReservationHardwareRefusals(t *testing.T) {
+	f, tag := hostFixture(t, "")
+	for _, tc := range []struct{ body, path string }{
+		{`{"name":"y1","mac":"02:00:00:00:00:b1","hardware":{"type":"fddi","address":"02:00:00:00:00:b2"},"fixed_addresses":["192.168.30.51"]}`, "hardware"},
+		{`{"name":"y1","hardware":{"type":"arcnet","address":"02:00:00:00:00:b2"},"fixed_addresses":["192.168.30.51"]}`, "hardware.type"},
+		{`{"name":"y1","hardware":{"type":"fddi","address":"00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff:00"},"fixed_addresses":["192.168.30.51"]}`, "hardware.address"},
+		{`{"name":"y1","hardware":{"type":"fddi","address":"02:00:zz"},"fixed_addresses":["192.168.30.51"]}`, "hardware.address"},
+		{`{"name":"y1","hardware":{"type":"fddi","address":""},"fixed_addresses":["192.168.30.51"]}`, "hardware.address"},
+		{`{"name":"y1","hardware":{"type":"fddi","address":"02:00:00:00:00:b2","x":1},"fixed_addresses":["192.168.30.51"]}`, ""},
+	} {
+		w := f.do("POST", "/v1/reservations", f.authHdr(), tc.body, "If-Match", tag)
+		paths, _ := problemOf(t, w.Body.Bytes())
+		if w.Code != 400 || tc.path != "" && !strings.Contains(strings.Join(paths, " "), tc.path) {
+			t.Errorf("%s: %d %s", tc.body, w.Code, w.Body.String())
+		}
+		f.unchanged(t, tag)
+	}
+}
+
+func TestReservationHardwarePatchAndEffect(t *testing.T) {
+	f, tag := hostFixture(t, "")
+	code, m := f.write(t, "PATCH", "/v1/reservations/host003", tag, `{"hardware":{"type":"token-ring","address":"02:00:00:00:00:c1"}}`)
+	if code != 200 {
+		t.Fatal(code, m)
+	}
+	if hw, _ := m["hardware"].(map[string]any); hw["type"] != "token-ring" || m["mac"] != "" {
+		t.Errorf("view: %v", m)
+	}
+	if !slices.Contains(effectKeys(m), "host host003 hardware") {
+		t.Errorf("effects %v", effectKeys(m))
+	}
+	// Same type, new address: still an effect.
+	tag = f.etagNow(t)
+	_, m = f.write(t, "PATCH", "/v1/reservations/host003", tag, `{"hardware":{"type":"token-ring","address":"02:00:00:00:00:c2"}}`)
+	if !slices.Contains(effectKeys(m), "host host003 hardware") {
+		t.Errorf("address change effects %v", effectKeys(m))
+	}
+	// Back to ethernet through mac replaces the single hardware line.
+	tag = f.etagNow(t)
+	code, m = f.write(t, "PATCH", "/v1/reservations/host003", tag, `{"mac":"02:00:00:00:00:c3"}`)
+	if code != 200 || m["mac"] != "02:00:00:00:00:c3" || !slices.Contains(effectKeys(m), "host host003 hardware") {
+		t.Errorf("mac patch: %d %v", code, m)
+	}
+	// null clears; sending both mac and hardware on a PATCH is a 400.
+	tag = f.etagNow(t)
+	w := f.do("PATCH", "/v1/reservations/host003", f.authHdr(), `{"mac":"02:00:00:00:00:c4","hardware":{"type":"fddi","address":"02:00:00:00:00:c5"}}`, "If-Match", tag)
+	if w.Code != 400 {
+		t.Errorf("both: %d %s", w.Code, w.Body.String())
+	}
+	f.unchanged(t, tag)
+	w = f.do("PATCH", "/v1/reservations/host003", f.authHdr(), `{"hardware":null,"client_id":"01:aa:bb"}`, "If-Match", tag)
+	if w.Code != 200 {
+		t.Errorf("clear: %d %s", w.Code, w.Body.String())
 	}
 }

@@ -6687,7 +6687,29 @@
        "string",
        "null"
       ],
-      "description": "Ethernet only (6b)"
+      "description": "Ethernet shortcut for hardware; read as an empty value for other types. Sending mac and hardware together is a 400."
+     },
+     "hardware": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "Hardware statement of any type. null clears it on PATCH; null when the host has none.",
+      "properties": {
+       "type": {
+        "type": "string",
+        "enum": [
+         "ethernet",
+         "token-ring",
+         "fddi",
+         "infiniband"
+        ]
+       },
+       "address": {
+        "type": "string",
+        "description": "1 to 16 colon-separated hex octets"
+       }
+      }
      },
      "client_id": {
       "type": [

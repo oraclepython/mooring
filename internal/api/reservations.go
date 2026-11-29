@@ -140,7 +140,7 @@ func hostView(mm *model.Model, defs []model.GlobalItem, h hostAt) (map[string]an
 		}
 		return strings.TrimSuffix(strings.TrimSpace(strings.Join(item, "\n")), ";"), nil
 	}
-	v := map[string]any{"name": h.host.Name, "mac": "", "client_id": "", "parent": h.parent}
+	v := map[string]any{"name": h.host.Name, "mac": "", "hardware": nil, "client_id": "", "parent": h.parent}
 	fixed := []string{}
 	opts := []globalOption{}
 	stmts := []globalStatement{}
@@ -148,10 +148,9 @@ func hostView(mm *model.Model, defs []model.GlobalItem, h hostAt) (map[string]an
 	for _, it := range h.host.Body {
 		switch n := it.(type) {
 		case *model.Hardware:
+			v["hardware"] = hardwareBody{Type: strings.ToLower(n.MAC.Type), Address: n.MAC.Addr.Canonical()}
 			if strings.EqualFold(n.MAC.Type, "ethernet") {
 				v["mac"] = n.MAC.Addr.Canonical()
-			} else {
-				v["mac"] = n.MAC.Canonical()
 			}
 		case *model.FixedAddress:
 			for _, a := range n.Addrs {
@@ -243,11 +242,35 @@ func (o *optString) UnmarshalJSON(b []byte) error {
 	return json.Unmarshal(b, &o.Value)
 }
 
+// hardwareBody is the JSON form of a hardware statement.
+type hardwareBody struct {
+	Type    string `json:"type"`
+	Address string `json:"address"`
+}
+
+// optHardware is the hardware field, telling omitted from null.
+type optHardware struct {
+	Set   bool
+	Value *hardwareBody // nil for null
+}
+
+// UnmarshalJSON records that the field was sent.
+func (o *optHardware) UnmarshalJSON(b []byte) error {
+	o.Set = true
+	if string(b) == "null" {
+		return nil
+	}
+	return decodeStrict(b, &o.Value)
+}
+
 // hostRequest is the body of POST and PATCH /v1/reservations.
 type hostRequest struct {
-	Name     *string   `json:"name"`
-	MAC      optString `json:"mac"`
-	ClientID optString `json:"client_id"`
+	Name *string   `json:"name"`
+	MAC  optString `json:"mac"`
+	// Hardware is the hardware statement of any type; MAC is its ethernet
+	// shortcut and the two cannot be sent together.
+	Hardware optHardware `json:"hardware"`
+	ClientID optString   `json:"client_id"`
 	// FixedAddresses takes IPv4 addresses only, not host names.
 	FixedAddresses *[]string          `json:"fixed_addresses"`
 	Options        *[]globalOption    `json:"options"`
@@ -300,7 +323,17 @@ func parseHost(body []byte) (hostFields, error) {
 		errs = append(errs, e...)
 		p.name, p.hasName = string(n), true
 	}
-	if p.macSet = req.MAC.Set; p.macSet && req.MAC.Value != "" {
+	if req.MAC.Set && req.Hardware.Set {
+		errs = append(errs, validate.Errors{{Path: "hardware", Code: "mac_and_hardware", Message: "send either mac or hardware, not both"}}...)
+	}
+	if req.Hardware.Set {
+		p.macSet = true
+		if hb := req.Hardware.Value; hb != nil {
+			mac, e := validate.ParseHardware("hardware", hb.Type, hb.Address)
+			errs = append(errs, e...)
+			p.mac = &model.Hardware{MAC: mac}
+		}
+	} else if p.macSet = req.MAC.Set; p.macSet && req.MAC.Value != "" {
 		mac, e := validate.ParseMAC("mac", req.MAC.Value)
 		errs = append(errs, e...)
 		p.mac = &model.Hardware{MAC: mac}
@@ -402,7 +435,7 @@ func parseHostStatement(path, text string) (model.HostItem, error) {
 	case *model.Option:
 		msg = "options are managed through PUT /v1/reservations/{host}/options/{name}"
 	case *model.Hardware:
-		msg = "the hardware address is managed through the mac field"
+		msg = "the hardware address is managed through the mac and hardware fields"
 	case *model.FixedAddress:
 		msg = "fixed addresses are managed through the fixed_addresses field"
 	default:
