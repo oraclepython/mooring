@@ -11,6 +11,9 @@
 *.sqlite-*
 *.token
 
+# Deployment settings: host addresses and paths. Never commit a real .env.
+/deploy/.env
+
 # Local agent state (Claude Code, Cursor)
 .claude/
 .agents/

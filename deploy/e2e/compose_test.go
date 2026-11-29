@@ -1,8 +1,10 @@
 package e2e
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -11,6 +13,12 @@ import (
 // deploy directory with the named variables removed from both the environment
 // and the env file, and returns the combined output.
 func composeConfig(t *testing.T, drop ...string) (string, error) {
+	t.Helper()
+	return composeConfigFile(t, "compose.yml", drop...)
+}
+
+// composeConfigFile is composeConfig for the named compose file in deploy/.
+func composeConfigFile(t *testing.T, file string, drop ...string) (string, error) {
 	t.Helper()
 	needDocker(t)
 	raw, err := os.ReadFile("../.env.example")
@@ -33,7 +41,7 @@ func composeConfig(t *testing.T, drop ...string) (string, error) {
 	if err := os.WriteFile(envFile, []byte(strings.Join(keep, "\n")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("docker", "compose", "--env-file", envFile, "-f", "compose.yml", "config")
+	cmd := exec.Command("docker", "compose", "--env-file", envFile, "-f", file, "config")
 	cmd.Dir = ".."
 	env := os.Environ()
 	for _, d := range drop {
@@ -51,15 +59,12 @@ func TestComposeConfigValid(t *testing.T) {
 	if err != nil {
 		t.Fatalf("compose config: %v\n%s", err, out)
 	}
-	for _, want := range []string{"read_only: true", "- ALL", "cap_drop:", "user: 1000:1000", "read_only: true\n", "target: /config", "target: /data", "no-new-privileges:true", "mooring-api:"} {
+	for _, want := range []string{"read_only: true", "- ALL", "cap_drop:", "user: 1000:1000", "target: /config", "target: /data", "no-new-privileges:true", "mooring-api:"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("rendered config lacks %q\n%s", want, out)
 		}
 	}
-	i := strings.Index(out, "target: /config")
-	if i < 0 || !strings.Contains(out[max(0, i-200):i+60], "read_only: true") {
-		t.Errorf("/config mount is not read-only\n%s", out)
-	}
+	mustBeReadOnlyConfig(t, "compose.yml")
 }
 
 // TestComposeRequiresVariables checks that compose refuses to render when a
@@ -75,5 +80,74 @@ func TestComposeRequiresVariables(t *testing.T) {
 				t.Errorf("error does not name %s: %s", v, out)
 			}
 		})
+	}
+}
+
+// configVolumes renders the named compose file as JSON and returns the
+// service's volumes keyed by target.
+func configVolumes(t *testing.T, file string) map[string]bool {
+	t.Helper()
+	needDocker(t)
+	cmd := exec.Command("docker", "compose", "--env-file", ".env.example", "-f", file, "config", "--format", "json")
+	cmd.Dir = ".."
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("compose config json: %v", err)
+	}
+	var cfg struct {
+		Services map[string]struct {
+			Volumes []struct {
+				Target   string `json:"target"`
+				ReadOnly bool   `json:"read_only"`
+			} `json:"volumes"`
+		} `json:"services"`
+	}
+	if err := json.Unmarshal(out, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	m := map[string]bool{}
+	for _, v := range cfg.Services["mooring-api"].Volumes {
+		m[v.Target] = v.ReadOnly
+	}
+	return m
+}
+
+// mustBeReadOnlyConfig fails unless /config is mounted read-only in file.
+func mustBeReadOnlyConfig(t *testing.T, file string) {
+	t.Helper()
+	ro, ok := configVolumes(t, file)["/config"]
+	if !ok || !ro {
+		t.Errorf("/config mount missing or not read-only in %s", file)
+	}
+}
+
+// TestComposeConfigMountReadOnlyDetectsRW proves the check fails when :ro is
+// removed, using a scratch copy of the compose file.
+func TestComposeConfigMountReadOnlyDetectsRW(t *testing.T) {
+	needDocker(t)
+	raw, err := os.ReadFile("../compose.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rw := strings.Replace(string(raw), ":/config:ro", ":/config", 1)
+	if rw == string(raw) {
+		t.Fatal("compose.yml has no :/config:ro")
+	}
+	scratch := filepath.Join("..", "compose.scratch.yml")
+	if err := os.WriteFile(scratch, []byte(rw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Remove(scratch) })
+	if ro := configVolumes(t, "compose.scratch.yml")["/config"]; ro {
+		t.Error("scratch copy without :ro still reports read-only")
+	}
+}
+
+// TestDeployEnvIgnored checks that a real deploy/.env can never be committed.
+func TestDeployEnvIgnored(t *testing.T) {
+	cmd := exec.Command("git", "check-ignore", "-q", "deploy/.env")
+	cmd.Dir = "../.."
+	if err := cmd.Run(); err != nil {
+		t.Errorf("deploy/.env is not git-ignored: %v", err)
 	}
 }
