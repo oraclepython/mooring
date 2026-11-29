@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/oraclepython/mooring/internal/conf/catalogue"
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
 	"github.com/oraclepython/mooring/internal/draft"
@@ -354,13 +355,18 @@ func atPath(err error, path string) error {
 func optionText(op, name, value string) string { return op + " " + name + " " + value }
 
 // parseGlobalOption builds the option of one request element through L2 and
-// refuses a masked secret; path locates errors.
-func parseGlobalOption(path, op, name, value string) (*model.Option, error) {
-	return parseOptionIn(validate.Global, path, op, name, value)
+// refuses a masked secret; path locates errors. An option the built-in
+// catalogue does not know is added to late (when not nil) to be parsed when
+// the edit runs.
+func parseGlobalOption(path, op, name, value string, late *lateOptions) (*model.Option, error) {
+	return parseOptionIn(validate.Global, path, op, name, value, late)
 }
 
-// parseOptionIn is parseGlobalOption for the region scope.
-func parseOptionIn(scope validate.Kind, path, op, name, value string) (*model.Option, error) {
+// parseOptionIn is parseGlobalOption for the region scope. An option the
+// built-in catalogue does not know (a custom option, D4) that the built-in
+// catalogue cannot parse is, with late not nil, a placeholder of its op and
+// name: late.resolve parses it against the draft's definitions.
+func parseOptionIn(scope validate.Kind, path, op, name, value string, late *lateOptions) (*model.Option, error) {
 	name = strings.TrimPrefix(name, "dhcp.")
 	if !optionOps[op] {
 		return nil, validate.Errors{{Path: path + ".op", Code: "invalid_op", Message: "op must be option, supersede, default, prepend or append"}}
@@ -368,7 +374,27 @@ func parseOptionIn(scope validate.Kind, path, op, name, value string) (*model.Op
 	if name == "" || strings.ContainsAny(name, " \t\n;") {
 		return nil, validate.Errors{{Path: path + ".name", Code: "invalid_name", Message: "name is not an option name"}}
 	}
-	o, err := validate.ParseOption(scope, optionText(op, name, value))
+	o, err := parseOptionText(scope, "", path, op, name, value)
+	if err == nil || late == nil {
+		return o, err
+	}
+	space, nm, ok := strings.Cut(name, ".")
+	if !ok {
+		space, nm = "dhcp", name
+	}
+	if _, builtin := catalogue.BuiltinOption(space, nm); builtin {
+		return nil, err
+	}
+	o = &model.Option{Op: model.OptionOp(op), Space: space, Name: nm}
+	*late = append(*late, lateOption{at: o, scope: scope, path: path, op: op, name: name, value: value})
+	return o, nil
+}
+
+// parseOptionText parses the option text after prelude (option space and
+// definition statements) and checks it kept its op and name and holds no
+// masked secret.
+func parseOptionText(scope validate.Kind, prelude, path, op, name, value string) (*model.Option, error) {
+	o, err := validate.ParseOptionAfter(scope, prelude, optionText(op, name, value))
 	if err != nil {
 		return nil, atPath(err, path)
 	}
@@ -379,6 +405,71 @@ func parseOptionIn(scope validate.Kind, path, op, name, value string) (*model.Op
 		return nil, errs
 	}
 	return &o, nil
+}
+
+// lateOption is a request option parsed when its edit runs, against the
+// option definitions in the draft at that moment, so one defined earlier in
+// the same batch parses (D4). at is its placeholder in the request's items.
+type lateOption struct {
+	at                    *model.Option
+	scope                 validate.Kind
+	path, op, name, value string
+}
+
+// lateOptions are the late options of one request.
+type lateOptions []lateOption
+
+// resolve parses each late option against the definitions of m into its
+// placeholder; the errors are those the option would give on its own.
+func (l lateOptions) resolve(m *model.Model) error {
+	if len(l) == 0 {
+		return nil
+	}
+	prelude, err := definitionsText(m)
+	if err != nil {
+		return err
+	}
+	var errs validate.Errors
+	for _, lo := range l {
+		o, err := parseOptionText(lo.scope, prelude, lo.path, lo.op, lo.name, lo.value)
+		var e validate.Errors
+		switch {
+		case errors.As(err, &e):
+			errs = append(errs, e...)
+		case err != nil:
+			return err
+		default:
+			o.Comments = lo.at.Comments
+			*lo.at = *o
+		}
+	}
+	if len(errs) > 0 {
+		return errs
+	}
+	return nil
+}
+
+// definitionsText is the option space and option definition statements of
+// m, without comments, as dhcpd.conf text.
+func definitionsText(m *model.Model) (string, error) {
+	g := &model.Global{}
+	for _, it := range m.Global.Body {
+		switch x := it.(type) {
+		case *model.OptionSpace:
+			c := *x
+			c.Comments = nil
+			g.Body = append(g.Body, &c)
+		case *model.OptionDefinition:
+			c := *x
+			c.Comments = nil
+			g.Body = append(g.Body, &c)
+		}
+	}
+	if len(g.Body) == 0 {
+		return "", nil
+	}
+	out, err := render.Render(&model.Model{Version: model.ModelVersion, Global: g})
+	return string(out), err
 }
 
 // parseGlobalStatement builds a Param or Permit from statement text through
@@ -626,6 +717,7 @@ func editGlobalPatch(body []byte) (func(*model.Model) error, draft.ChangeDesc, e
 		return nil, draft.ChangeDesc{}, ro
 	}
 	var opts, stmts []model.GlobalItem
+	var late lateOptions
 	var errs validate.Errors
 	collect := func(err error) {
 		var e validate.Errors
@@ -636,7 +728,7 @@ func editGlobalPatch(body []byte) (func(*model.Model) error, draft.ChangeDesc, e
 	if req.Options != nil {
 		for i, o := range *req.Options {
 			path := "options[" + strconv.Itoa(i) + "]"
-			it, err := parseGlobalOption(path, o.Op, optionName(o.Space, o.Name), o.Value)
+			it, err := parseGlobalOption(path, o.Op, optionName(o.Space, o.Name), o.Value, &late)
 			if err != nil {
 				collect(err)
 				continue
@@ -665,6 +757,9 @@ func editGlobalPatch(body []byte) (func(*model.Model) error, draft.ChangeDesc, e
 	}
 	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: "/v1/global", Summary: "replace global options and statements"}
 	return func(m *model.Model) error {
+		if err := late.resolve(m); err != nil {
+			return err
+		}
 		if req.Options != nil {
 			replaceAll(m.Global, isOption, opts)
 		}

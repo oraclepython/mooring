@@ -139,8 +139,8 @@ func subnetScope(key string) scope[model.SubnetItem] {
 			sa.subnet.Body, err = f(sa.subnet.Body)
 			return err
 		},
-		parseOption: func(path, op, name, value string) (*model.Option, error) {
-			return parseOptionIn(validate.Subnet, path, op, name, value)
+		parseOption: func(path, op, name, value string, late *lateOptions) (*model.Option, error) {
+			return parseOptionIn(validate.Subnet, path, op, name, value, late)
 		},
 		parseStatement: func(path, text string) (any, error) { return parseSubnetStatement(path, text) },
 		insOption:      firstOrAfter(isOption[model.SubnetItem]),
@@ -340,6 +340,7 @@ type subnetFields struct {
 	network, mask     netip.Addr
 	opts, stmts       []model.SubnetItem
 	optsSet, stmtsSet bool
+	late              lateOptions // options parsed when the edit runs
 }
 
 // parseSubnet runs L1 and L2 on a subnet body; post allows network.
@@ -382,7 +383,7 @@ func parseSubnet(body []byte, post bool) (subnetFields, error) {
 	if req.Options != nil {
 		p.optsSet = true
 		for i, o := range *req.Options {
-			it, err := parseOptionIn(validate.Subnet, "options["+strconv.Itoa(i)+"]", o.Op, optionName(o.Space, o.Name), o.Value)
+			it, err := parseOptionIn(validate.Subnet, "options["+strconv.Itoa(i)+"]", o.Op, optionName(o.Space, o.Name), o.Value, &p.late)
 			if err != nil {
 				collect(err)
 				continue
@@ -478,6 +479,9 @@ func subnetPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string
 			return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "network", Code: "exists", Message: "a subnet with this network and netmask is already declared"}}}
 		}
 		c := *sn
+		if err := p.late.resolve(m); err != nil {
+			return err
+		}
 		p.apply(&c)
 		placeSubnet(m.Global, &c)
 		return nil
@@ -501,6 +505,9 @@ func editSubnetPatch(key string, body []byte) (func(*model.Model) error, draft.C
 	return func(m *model.Model) error {
 		sa, err := findSubnet(m, key)
 		if err != nil {
+			return err
+		}
+		if err := p.late.resolve(m); err != nil {
 			return err
 		}
 		p.apply(sa.subnet)

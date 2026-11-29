@@ -104,8 +104,8 @@ func poolScope(netKey, key string) scope[model.PoolItem] {
 			pa.pool.Body, err = f(pa.pool.Body)
 			return err
 		},
-		parseOption: func(path, op, name, value string) (*model.Option, error) {
-			return parseOptionIn(validate.Pool, path, op, name, value)
+		parseOption: func(path, op, name, value string, late *lateOptions) (*model.Option, error) {
+			return parseOptionIn(validate.Pool, path, op, name, value, late)
 		},
 		parseStatement: func(path, text string) (any, error) { return parsePoolStatement(path, text) },
 		insOption: func(b []model.PoolItem, it model.PoolItem) []model.PoolItem {
@@ -305,6 +305,7 @@ type poolFields struct {
 	permits, opts, stmts                    []model.PoolItem
 	peer                                    string
 	rangesSet, permitsSet, peerSet, optsSet bool
+	late                                    lateOptions // options parsed when the edit runs
 	stmtsSet                                bool
 }
 
@@ -386,7 +387,7 @@ func parsePool(body []byte) (poolFields, error) {
 	if req.Options != nil {
 		p.optsSet = true
 		for i, o := range *req.Options {
-			it, err := parseOptionIn(validate.Pool, "options["+strconv.Itoa(i)+"]", o.Op, optionName(o.Space, o.Name), o.Value)
+			it, err := parseOptionIn(validate.Pool, "options["+strconv.Itoa(i)+"]", o.Op, optionName(o.Space, o.Name), o.Value, &p.late)
 			if err != nil {
 				collect(err)
 				continue
@@ -520,6 +521,9 @@ func poolPost(netKey string, body []byte) (func(*model.Model) error, draft.Chang
 			return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "ranges", Code: "exists", Message: "a pool with this first range is already declared in the subnet"}}}
 		}
 		pl := &model.Pool{}
+		if err := p.late.resolve(m); err != nil {
+			return err
+		}
 		p.apply(pl, poolScope(netKey, key))
 		at := len(sa.subnet.Body)
 		if i := slices.IndexFunc(sa.subnet.Body, func(x model.SubnetItem) bool { _, ok := x.(*model.Host); return ok }); i >= 0 {
@@ -552,6 +556,9 @@ func editPoolPatch(netKey, key string, body []byte) (func(*model.Model) error, d
 	return func(m *model.Model) error {
 		pa, err := findPool(m, netKey, key)
 		if err != nil {
+			return err
+		}
+		if err := p.late.resolve(m); err != nil {
 			return err
 		}
 		p.apply(pa.pool, sc)

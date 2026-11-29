@@ -23,7 +23,8 @@ type scope[T any] struct {
 	on func(m *model.Model, f func([]T) ([]T, error)) error
 	// parseOption and parseStatement run L2 on request text; path locates
 	// errors.
-	parseOption    func(path, op, name, value string) (*model.Option, error)
+	// parseOption adds an option it defers to late (parseOptionIn).
+	parseOption    func(path, op, name, value string, late *lateOptions) (*model.Option, error)
 	parseStatement func(path, text string) (any, error)
 	// insOption and insStatement place a new option or statement.
 	insOption, insStatement func([]T, T) []T
@@ -48,7 +49,8 @@ func (sc scope[T]) optionPut(name string, body []byte, prevOp string) (func(*mod
 	if req.Op == "" {
 		req.Op = "option"
 	}
-	o, err := sc.parseOption("", req.Op, name, req.Value)
+	var late lateOptions
+	o, err := sc.parseOption("", req.Op, name, req.Value, &late)
 	if err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
@@ -58,6 +60,9 @@ func (sc scope[T]) optionPut(name string, body []byte, prevOp string) (func(*mod
 	}
 	desc := draft.ChangeDesc{Method: http.MethodPut, Path: sc.path + "/options/" + name, Summary: sum}
 	return func(m *model.Model) error {
+		if err := late.resolve(m); err != nil {
+			return err
+		}
 		return sc.on(m, func(b []T) ([]T, error) { return putOption(b, name, o, sc.insOption) })
 	}, desc, nil
 }

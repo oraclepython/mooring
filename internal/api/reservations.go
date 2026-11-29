@@ -270,6 +270,7 @@ type hostFields struct {
 	fixedSet          bool
 	opts, stmts       []model.HostItem
 	optsSet, stmtsSet bool
+	late              lateOptions // options parsed when the edit runs
 	comments          []model.Comment
 	commentsSet       bool
 }
@@ -333,7 +334,7 @@ func parseHost(body []byte) (hostFields, error) {
 		p.optsSet = true
 		for i, o := range *req.Options {
 			path := "options[" + strconv.Itoa(i) + "]"
-			it, err := parseHostOption(path, o.Op, optionName(o.Space, o.Name), o.Value)
+			it, err := parseHostOption(path, o.Op, optionName(o.Space, o.Name), o.Value, &p.late)
 			if err != nil {
 				collect(err)
 				continue
@@ -370,8 +371,8 @@ func parseHost(body []byte) (hostFields, error) {
 
 // parseHostOption builds a host option through L2; the client identifier is
 // refused, as it is the client_id field.
-func parseHostOption(path, op, name, value string) (*model.Option, error) {
-	o, err := parseOptionIn(validate.Host, path, op, name, value)
+func parseHostOption(path, op, name, value string, late *lateOptions) (*model.Option, error) {
+	o, err := parseOptionIn(validate.Host, path, op, name, value, late)
 	if err != nil {
 		return nil, err
 	}
@@ -584,6 +585,9 @@ func hostPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, 
 			return hostExists()
 		}
 		h := &model.Host{Name: p.name}
+		if err := p.late.resolve(m); err != nil {
+			return err
+		}
 		if err := p.apply(h); err != nil {
 			return err
 		}
@@ -633,6 +637,9 @@ func editHostPatch(name string, body []byte) (func(*model.Model) error, draft.Ch
 				return hostExists()
 			}
 			h.host.Name = p.name
+		}
+		if err := p.late.resolve(m); err != nil {
+			return err
 		}
 		if err := p.apply(h.host); err != nil {
 			return err

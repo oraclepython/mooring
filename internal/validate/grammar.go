@@ -1,6 +1,7 @@
 package validate
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/catalogue"
@@ -47,7 +48,14 @@ const l2Subnet = "subnet 192.0.2.0 netmask 255.255.255.0"
 // default, prepend, append or send) in a region of scope, as ParseStatement
 // does, and refuses any other statement kind.
 func ParseOption(scope Kind, text string) (model.Option, error) {
-	it, err := ParseStatement(scope, text)
+	return ParseOptionAfter(scope, "", text)
+}
+
+// ParseOptionAfter is ParseOption with the option space and option
+// definition statements prelude (trusted dhcpd.conf text, as rendered from
+// a model) read first, so an option they define parses (D4).
+func ParseOptionAfter(scope Kind, prelude, text string) (model.Option, error) {
+	it, err := parseStatement(scope, prelude, text)
 	if err != nil {
 		return model.Option{}, err
 	}
@@ -75,6 +83,12 @@ func ParseOption(scope Kind, text string) (model.Option, error) {
 // scopes where it is allowed. Errors are Errors with an empty Path for the
 // caller to fill; messages never quote the text.
 func ParseStatement(scope Kind, text string) (any, error) {
+	return parseStatement(scope, "", text)
+}
+
+// parseStatement is ParseStatement after prelude: its items (option spaces
+// and definitions) are dropped from the result.
+func parseStatement(scope Kind, prelude, text string) (any, error) {
 	toks, err := lexer.Lex(text)
 	if err != nil {
 		return nil, l2err(CodeInvalidStatement, "statement has an unterminated string")
@@ -109,9 +123,18 @@ func ParseStatement(scope Kind, text string) (any, error) {
 	default:
 		return nil, l2err(CodeInvalidStatement, "unknown statement scope")
 	}
-	m, _, err := model.FromFileNoSemantic(src)
+	m, _, err := model.FromFileNoSemantic(prelude + src)
 	if err != nil {
 		return nil, refusal(words, scope)
+	}
+	if prelude != "" {
+		m.Global.Body = slices.DeleteFunc(m.Global.Body, func(it model.GlobalItem) bool {
+			switch it.(type) {
+			case *model.OptionSpace, *model.OptionDefinition:
+				return true
+			}
+			return false
+		})
 	}
 	if len(model.CommentAnchors(m)) != 0 {
 		return nil, l2err(CodeInvalidStatement, "statement must not contain a comment")

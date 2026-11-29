@@ -226,3 +226,106 @@ func TestPlaceDefinition(t *testing.T) {
 		t.Errorf("space before its first definition: %v", g.Body)
 	}
 }
+
+// customFixture is scopeSrc with the option definition routes.
+func customFixture(t *testing.T) (*fixture, string) {
+	t.Helper()
+	f, tag := subnetFixture(t, scopeSrc)
+	f.srv.RegisterOptionDefs()
+	return f, tag
+}
+
+// customDefs defines local.foo (code 200, text) as two batch operations.
+const customDefs = `{"method":"POST","path":"/v1/option-spaces","body":{"name":"local"}},
+	{"method":"POST","path":"/v1/option-definitions","body":{"space":"local","name":"foo","code":200,"format":"text"}}`
+
+// customSets set local.foo at global, subnet and host level, and through a
+// whole-list PATCH of the host.
+const customSets = `{"method":"PUT","path":"/v1/global/options/local.foo","body":{"value":"\"g\""}},
+	{"method":"PUT","path":"/v1/subnets/192.0.2.0_24/options/local.foo","body":{"value":"\"s\""}},
+	{"method":"PATCH","path":"/v1/reservations/a","body":{"options":[{"op":"option","name":"local.foo","value":"\"h\""}]}}`
+
+// TestCustomOptionWritable pins D4: an option defined through the API is
+// set through the options routes, after the definition or later in the
+// same batch; an option nothing defines is still a 422.
+func TestCustomOptionWritable(t *testing.T) {
+	want := []string{"option local.foo \"g\";", "\toption local.foo \"s\";", "option local.foo \"h\";"}
+	check := func(t *testing.T, f *fixture) {
+		t.Helper()
+		out := rendered(t, f)
+		for _, s := range want {
+			if !strings.Contains(out, s) {
+				t.Errorf("missing %q:\n%s", s, out)
+			}
+		}
+	}
+	t.Run("separate", func(t *testing.T) {
+		f, tag := customFixture(t)
+		if code, _, body := f.batch(t, tag, "["+customDefs+"]"); code != 200 {
+			t.Fatalf("define: %d %s", code, body)
+		}
+		tag = f.etagNow(t)
+		for _, tc := range []struct{ method, path, body string }{
+			{"PUT", "/v1/global/options/local.foo", `{"value":"\"g\""}`},
+			{"PUT", "/v1/subnets/192.0.2.0_24/options/local.foo", `{"value":"\"s\""}`},
+			{"PUT", "/v1/reservations/a/options/local.foo", `{"value":"\"h\""}`},
+		} {
+			w := f.do(tc.method, tc.path, f.authHdr(), tc.body, "If-Match", tag)
+			if w.Code != 200 {
+				t.Fatalf("%s %s: %d %s", tc.method, tc.path, w.Code, w.Body.String())
+			}
+			tag = w.Header().Get("ETag")
+		}
+		check(t, f)
+		// The definition is now in use: DELETE names the users.
+		w := f.do("DELETE", "/v1/option-definitions/local.foo", f.authHdr(), "", "If-Match", tag)
+		if w.Code != 409 || !strings.Contains(w.Body.String(), "Global") {
+			t.Errorf("delete in use: %d %s", w.Code, w.Body.String())
+		}
+	})
+	t.Run("one batch", func(t *testing.T) {
+		f, tag := customFixture(t)
+		if code, _, body := f.batch(t, tag, "["+customDefs+","+customSets+"]"); code != 200 {
+			t.Fatalf("batch: %d %s", code, body)
+		}
+		check(t, f)
+	})
+	t.Run("global patch list", func(t *testing.T) {
+		f, tag := customFixture(t)
+		code, _, body := f.batch(t, tag, "["+customDefs+`,{"method":"PATCH","path":"/v1/global","body":{"options":[{"op":"option","name":"local.foo","value":"\"g\""}]}}]`)
+		if code != 200 || !strings.Contains(rendered(t, f), "option local.foo \"g\";") {
+			t.Fatalf("patch: %d %s", code, body)
+		}
+	})
+	t.Run("set before definition", func(t *testing.T) {
+		f, tag := customFixture(t)
+		code, _, body := f.batch(t, tag, "["+customSets+","+customDefs+"]")
+		if code != 422 || !strings.Contains(string(body), `"operations[0]`) {
+			t.Errorf("got %d %s", code, body)
+		}
+		f.unchanged(t, tag)
+	})
+	t.Run("unknown", func(t *testing.T) {
+		f, tag := customFixture(t)
+		for _, tc := range []struct{ method, path, body string }{
+			{"PUT", "/v1/global/options/local.foo", `{"value":"\"g\""}`},
+			{"PUT", "/v1/subnets/192.0.2.0_24/options/local.foo", `{"value":"\"s\""}`},
+			{"PUT", "/v1/reservations/a/options/local.foo", `{"value":"\"h\""}`},
+			{"PATCH", "/v1/reservations/a", `{"options":[{"op":"option","name":"local.foo","value":"\"h\""}]}`},
+			{"PUT", "/v1/global/options/no-such-option", `{"value":"1"}`},
+		} {
+			if w := f.do(tc.method, tc.path, f.authHdr(), tc.body, "If-Match", tag); w.Code != 422 {
+				t.Errorf("%s %s: %d %s", tc.method, tc.path, w.Code, w.Body.String())
+			}
+			f.unchanged(t, tag)
+		}
+	})
+	t.Run("wrong value for definition", func(t *testing.T) {
+		f, tag := customFixture(t)
+		code, _, body := f.batch(t, tag, "["+customDefs+`,{"method":"PUT","path":"/v1/global/options/local.foo","body":{"value":"1 2"}}]`)
+		if code != 422 {
+			t.Errorf("got %d %s", code, body)
+		}
+		f.unchanged(t, tag)
+	})
+}
