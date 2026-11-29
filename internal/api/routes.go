@@ -10,7 +10,7 @@ import (
 	"github.com/oraclepython/mooring/internal/draft"
 )
 
-// writeRoute is one write endpoint (global, reservations, subnets). The same entry
+// writeRoute is one write endpoint (global, reservations, subnets, ...). The same entry
 // registers the HTTP route and plans the operation inside a batch, so a
 // single write and a batch operation cannot drift apart.
 type writeRoute struct {
@@ -271,6 +271,50 @@ var writeRoutes = []writeRoute{
 	{method: http.MethodDelete, pattern: "/v1/option-definitions/{key}", view: defView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
 		edit, desc := editDefDelete(pv[0])
 		return plannedOp{edit: edit, desc: desc, target: opTarget{entity: "optdef/" + strings.ToLower(pv[0]), fields: one(""), removes: one("")}}, nil
+	}},
+	{method: http.MethodPost, pattern: "/v1/keys", status: http.StatusCreated,
+		plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
+			var p plannedOp
+			var name string
+			var err error
+			p.edit, p.desc, name, err = keyPost(b)
+			p.target = opTarget{entity: "key/" + keyID(name), fields: one(""), adds: one(""), created: one(""), answer: name}
+			return p, err
+		},
+		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
+			return keyResource(op.target.answer)
+		},
+		location: func(op plannedOp) string { return keyPath(op.target.answer) }},
+	{method: http.MethodPatch, pattern: "/v1/keys/{name}", view: keyView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		p, err := opOf(editKeyPatch(pv[0], b))
+		p.target = entityTarget("key/"+keyID(pv[0]), present(b, map[string]string{"algorithm": "algorithm", "secret": "secret"})...)
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/keys/{name}", view: keyView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		edit, desc := editKeyDelete(pv[0])
+		return plannedOp{edit: edit, desc: desc, target: opTarget{entity: "key/" + keyID(pv[0]), fields: one(""), removes: one("")}}, nil
+	}},
+	{method: http.MethodPost, pattern: "/v1/zones", status: http.StatusCreated,
+		plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
+			var p plannedOp
+			var name string
+			var err error
+			p.edit, p.desc, name, err = zonePost(b)
+			p.target = opTarget{entity: "zone/" + zoneID(name), fields: one(""), adds: one(""), created: one(""), answer: name}
+			return p, err
+		},
+		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
+			return zoneResource(op.target.answer)
+		},
+		location: func(op plannedOp) string { return zonePath(op.target.answer) }},
+	{method: http.MethodPatch, pattern: "/v1/zones/{name}", view: zoneView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		p, err := opOf(editZonePatch(pv[0], b))
+		p.target = entityTarget("zone/"+zoneID(pv[0]), present(b, map[string]string{"primary": "primary", "secondary": "secondary", "key": "key"})...)
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/zones/{name}", view: zoneView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		edit, desc := editZoneDelete(pv[0])
+		return plannedOp{edit: edit, desc: desc, target: opTarget{entity: "zone/" + zoneID(pv[0]), fields: one(""), removes: one("")}}, nil
 	}},
 }
 

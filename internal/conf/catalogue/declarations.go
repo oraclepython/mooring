@@ -81,6 +81,13 @@ func anyArgs() Grammar {
 	}
 }
 
+// TSIGAlgorithms are the key algorithm names dhcpd can sign DNS updates
+// with (omapip/isclib.c isclib_make_dst_key: hmac-md5, hmac-sha1,
+// hmac-sha224, hmac-sha256, hmac-sha384, hmac-sha512). The parser takes any
+// host name (common/parse.c parse_key ALGORITHM), so another name passes
+// dhcpd -t and fails only at update time; the API offers these alone.
+var TSIGAlgorithms = []string{"hmac-md5", "hmac-sha1", "hmac-sha224", "hmac-sha256", "hmac-sha384", "hmac-sha512"}
+
 var dateTail = regexp.MustCompile(`^[0-9]+/[0-9]+/[0-9]+[0-9]+:[0-9]+:[0-9]+$`)
 
 // dateArg mirrors parse_date_core (common/parse.c:943): "never", "epoch N",

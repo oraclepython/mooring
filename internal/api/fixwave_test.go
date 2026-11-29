@@ -81,6 +81,7 @@ func TestWriteRouteParity(t *testing.T) {
 	f, _ := batchFixture(t)
 	f.srv.RegisterSubnets()
 	f.srv.RegisterOptionDefs()
+	f.srv.RegisterKeysZones()
 	table := map[string]bool{}
 	for _, rt := range writeRoutes {
 		table[rt.method+" "+rt.pattern] = true
@@ -89,7 +90,8 @@ func TestWriteRouteParity(t *testing.T) {
 	for _, r := range f.srv.Routes() {
 		registered[r] = true
 		method, path, _ := strings.Cut(r, " ")
-		if method == "GET" || !(strings.HasPrefix(path, "/v1/global") || strings.HasPrefix(path, "/v1/reservations") || strings.HasPrefix(path, "/v1/subnets")) {
+		if method == "GET" || !slices.ContainsFunc([]string{"/v1/global", "/v1/reservations", "/v1/subnets", "/v1/option-", "/v1/keys", "/v1/zones"},
+			func(p string) bool { return strings.HasPrefix(path, p) }) {
 			continue
 		}
 		if !table[r] {

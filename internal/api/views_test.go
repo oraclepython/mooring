@@ -167,9 +167,35 @@ func TestSecretSweep(t *testing.T) {
 	head = head[1 : len(head)-1]
 	rid := head
 	head = changeKeySecret(t, f, head)
+	// Every key and zone route, refusals included, and a rotation through
+	// the API (fakeSecretA, then back to changedSecret).
+	f.srv.RegisterKeysZones()
+	f.srv.RegisterBatch()
+	write := func(method, path, body string, want int) {
+		t.Helper()
+		w := f.do(method, path, auth, body, "If-Match", draft.ETag(head))
+		add(w, want)
+		if want < 300 {
+			head = strings.Trim(w.Header().Get("ETag"), `"`)
+		}
+	}
+	write("POST", "/v1/keys", `{"name":"k2","algorithm":"hmac-sha256","secret":"`+fakeSecretB+`"}`, 201)
+	write("POST", "/v1/keys", `{"name":"k2","algorithm":"hmac-sha256","secret":"`+fakeSecretB+`"}`, 409)
+	write("POST", "/v1/keys", `{"name":"k3","algorithm":"nope","secret":"`+fakeSecretB+`"}`, 400)
+	write("PATCH", "/v1/keys/rndc-key", `{"secret":"`+fakeSecretA+`"}`, 200)
+	write("PATCH", "/v1/keys/rndc-key", `{"algorithm":"hmac-sha512"}`, 200)
+	write("PATCH", "/v1/keys/rndc-key", `{"secret":"[REDACTED]"}`, 400)
+	write("POST", "/v1/zones", `{"name":"new.example.","primary":["192.168.10.10"],"key":"k2"}`, 201)
+	write("PATCH", "/v1/zones/new.example.", `{"secondary":["192.168.10.11"]}`, 200)
+	write("PATCH", "/v1/zones/new.example.", `{"key":"nope"}`, 422)
+	write("DELETE", "/v1/keys/k2", "", 409)
+	write("POST", "/v1/draft/batch", `{"operations":[{"method":"PATCH","path":"/v1/keys/rndc-key","body":{"secret":"`+fakeSecretB+`"}},
+		{"method":"DELETE","path":"/v1/zones/new.example."},{"method":"DELETE","path":"/v1/keys/k2"}]}`, 200)
+	write("PATCH", "/v1/keys/rndc-key", `{"secret":"`+changedSecret+`"}`, 200)
+	exported := len(bodies)
 	for _, p := range []string{
 		"/v1/export", "/v1/export?view=deployed", "/v1/revisions", "/v1/revisions/" + rid, "/v1/revisions/" + head,
-		"/v1/draft", "/v1/draft/diff",
+		"/v1/draft", "/v1/draft/diff", "/v1/keys", "/v1/keys/rndc-key", "/v1/zones", "/v1/zones/wifi.example.net.",
 	} {
 		add(f.do("GET", p, auth, ""), 200)
 	}
@@ -180,11 +206,11 @@ func TestSecretSweep(t *testing.T) {
 	}
 	bodies = append(bodies, f.logs.String())
 	for i, b := range bodies {
-		if strings.Contains(b, fixtureSecret) || strings.Contains(b, changedSecret) {
+		if strings.Contains(b, fixtureSecret) || strings.Contains(b, changedSecret) || strings.Contains(b, fakeSecretA) || strings.Contains(b, fakeSecretB) {
 			t.Fatalf("body %d holds a secret", i)
 		}
 	}
-	if !strings.Contains(bodies[3], model.Redacted) {
+	if !strings.Contains(bodies[exported], model.Redacted) {
 		t.Fatal("export shows no mask")
 	}
 }
