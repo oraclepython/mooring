@@ -203,3 +203,47 @@ func TestBatchRenamesDropped(t *testing.T) {
 		t.Errorf("renames %v, want none", r)
 	}
 }
+
+// scopeSrc has a subnet and a host, each with two options and a statement.
+const scopeSrc = "subnet 192.0.2.0 netmask 255.255.255.0 {\n\toption domain-name \"a.example\";\n\toption domain-search \"a.example\";\n\tdefault-lease-time 600;\n}\n" +
+	"host a { hardware ethernet 02:00:00:00:00:01; fixed-address 192.0.2.5; option domain-name \"a.example\"; option domain-search \"a.example\"; default-lease-time 600; }\n"
+
+// TestBatchDeletedTargetsOnlyAncestors pins D5: "targets deleted" fires only
+// when the deleted item is the target or one of its ancestors, not a
+// sibling in the same subnet or host.
+func TestBatchDeletedTargetsOnlyAncestors(t *testing.T) {
+	sn, h := "/v1/subnets/192.0.2.0_24", "/v1/reservations/a"
+	for _, tc := range []struct {
+		name, ops string
+		code      int
+		paths     []string
+	}{
+		{"subnet two option deletes", `[{"method":"DELETE","path":"` + sn + `/options/domain-name"},
+			{"method":"DELETE","path":"` + sn + `/options/domain-search"}]`, 200, nil},
+		{"subnet option delete then statement delete", `[{"method":"DELETE","path":"` + sn + `/options/domain-name"},
+			{"method":"DELETE","path":"` + sn + `/statements","body":{"statement":"default-lease-time 600"}}]`, 200, nil},
+		{"subnet option delete then set another", `[{"method":"DELETE","path":"` + sn + `/options/domain-name"},
+			{"method":"PUT","path":"` + sn + `/options/domain-search","body":{"value":"\"b.example\""}}]`, 200, nil},
+		{"subnet deleted then option", `[{"method":"DELETE","path":"` + sn + `"},
+			{"method":"PUT","path":"` + sn + `/options/domain-name","body":{"value":"\"b.example\""}}]`, 422, []string{"operations[1]", "operations[0]"}},
+		{"host two option deletes", `[{"method":"DELETE","path":"` + h + `/options/domain-name"},
+			{"method":"DELETE","path":"` + h + `/options/domain-search"}]`, 200, nil},
+		{"host option delete then statement delete", `[{"method":"DELETE","path":"` + h + `/options/domain-name"},
+			{"method":"DELETE","path":"` + h + `/statements","body":{"statement":"default-lease-time 600"}}]`, 200, nil},
+		{"host option delete then patch", `[{"method":"DELETE","path":"` + h + `/options/domain-name"},
+			{"method":"PATCH","path":"` + h + `","body":{"mac":"02:00:00:00:00:09"}}]`, 200, nil},
+		{"host deleted then option", `[{"method":"DELETE","path":"` + h + `"},
+			{"method":"PUT","path":"` + h + `/options/domain-name","body":{"value":"\"b.example\""}}]`, 422, []string{"operations[1]", "operations[0]"}},
+		{"option deleted then same option", `[{"method":"DELETE","path":"` + h + `/options/domain-name"},
+			{"method":"DELETE","path":"` + h + `/options/domain-name"}]`, 422, []string{"operations[1]", "operations[0]"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, tag := subnetFixture(t, scopeSrc)
+			code, _, body := f.batch(t, tag, tc.ops)
+			paths, _ := problemOf(t, body)
+			if code != tc.code || !slices.Equal(paths, tc.paths) {
+				t.Errorf("got %d %v, want %d %v: %s", code, paths, tc.code, tc.paths, body)
+			}
+		})
+	}
+}

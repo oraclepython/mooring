@@ -413,7 +413,8 @@ func statementTarget(body []byte, parse func(string) (any, error), del bool) opT
 // of it. An operation is refused when it
 //   - restores what an earlier one removed, removes what an earlier one
 //     created (a PUT may replace, so a PUT then DELETE is a set twice), or renames a host back to a name it had in the batch (undo);
-//   - touches an entity or item an earlier one deleted;
+//   - touches an entity or item an earlier one deleted, or one inside it
+//     (a sibling in the same scope is not touched: D5);
 //   - sets a field (or item) an earlier one set; a rename is not a set, so
 //     names can be swapped through a temporary name.
 //
@@ -465,7 +466,7 @@ func checkTargets(plan []plannedOp) validate.Errors {
 			switch {
 			case overlaps(cur.adds, h.removes) || overlaps(cur.removes, h.created):
 				code, j = codeBatchUndo, jj
-			case overlaps(touches, h.removes):
+			case within(touches, h.removes):
 				code, j = codeBatchDeleted, jj
 			case overlaps(cur.fields, h.fields):
 				code, j = codeBatchTwice, jj
@@ -506,6 +507,20 @@ func batchConflict(i, j int, code string) validate.Errors {
 		{Path: "operations[" + strconv.Itoa(i) + "]", Code: code, Message: msg},
 		{Path: "operations[" + strconv.Itoa(j) + "]", Code: code, Message: "the earlier operation it conflicts with"},
 	}
+}
+
+// within reports whether a key of a equals a key of b or lies inside it
+// ("host/a/mac" lies inside "host/a"; "host/a" does not lie inside
+// "host/a/mac").
+func within(a, b []string) bool {
+	for _, x := range a {
+		for _, y := range b {
+			if x == y || strings.HasPrefix(x, y+"/") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // overlaps reports whether a key of a equals a key of b or one contains the
