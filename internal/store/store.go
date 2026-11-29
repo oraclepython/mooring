@@ -97,6 +97,9 @@ type AuditEntry struct {
 	Path string
 	// Status is the HTTP status code returned.
 	Status int
+	// LiveSHA256 is the hex SHA-256 of the live file the request read
+	// (POST /v1/live/adopt), empty otherwise; never the file's content.
+	LiveSHA256 string
 }
 
 // TokenInfo describes a bearer token without its hash.
@@ -126,6 +129,10 @@ type Store interface {
 	// Reset sets the head back to the base and clears the changes. It
 	// returns ErrStale if the head is not expectHead.
 	Reset(ctx context.Context, expectHead string) (Draft, error)
+	// Adopt makes the draft head the new base and clears the changes, in
+	// one transaction; revisions are kept. It returns ErrStale if the head
+	// is not expectHead.
+	Adopt(ctx context.Context, expectHead string) (Draft, error)
 	// Audit appends an audit log entry.
 	Audit(ctx context.Context, e AuditEntry) error
 	// TokenCreate creates a bearer token and returns its ID and plaintext;

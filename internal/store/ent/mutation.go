@@ -47,6 +47,7 @@ type AuditLogMutation struct {
 	_path         *string
 	status        *int
 	addstatus     *int
+	live_sha256   *string
 	clearedFields map[string]struct{}
 	done          bool
 	oldValue      func(context.Context) (*AuditLog, error)
@@ -351,6 +352,42 @@ func (m *AuditLogMutation) ResetStatus() {
 	m.addstatus = nil
 }
 
+// SetLiveSha256 sets the "live_sha256" field.
+func (m *AuditLogMutation) SetLiveSha256(s string) {
+	m.live_sha256 = &s
+}
+
+// LiveSha256 returns the value of the "live_sha256" field in the mutation.
+func (m *AuditLogMutation) LiveSha256() (r string, exists bool) {
+	v := m.live_sha256
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLiveSha256 returns the old "live_sha256" field's value of the AuditLog entity.
+// If the AuditLog object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AuditLogMutation) OldLiveSha256(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLiveSha256 is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLiveSha256 requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLiveSha256: %w", err)
+	}
+	return oldValue.LiveSha256, nil
+}
+
+// ResetLiveSha256 resets all changes to the "live_sha256" field.
+func (m *AuditLogMutation) ResetLiveSha256() {
+	m.live_sha256 = nil
+}
+
 // Where appends a list predicates to the AuditLogMutation builder.
 func (m *AuditLogMutation) Where(ps ...predicate.AuditLog) {
 	m.predicates = append(m.predicates, ps...)
@@ -385,7 +422,7 @@ func (m *AuditLogMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AuditLogMutation) Fields() []string {
-	fields := make([]string, 0, 5)
+	fields := make([]string, 0, 6)
 	if m.time != nil {
 		fields = append(fields, auditlog.FieldTime)
 	}
@@ -400,6 +437,9 @@ func (m *AuditLogMutation) Fields() []string {
 	}
 	if m.status != nil {
 		fields = append(fields, auditlog.FieldStatus)
+	}
+	if m.live_sha256 != nil {
+		fields = append(fields, auditlog.FieldLiveSha256)
 	}
 	return fields
 }
@@ -419,6 +459,8 @@ func (m *AuditLogMutation) Field(name string) (ent.Value, bool) {
 		return m.Path()
 	case auditlog.FieldStatus:
 		return m.Status()
+	case auditlog.FieldLiveSha256:
+		return m.LiveSha256()
 	}
 	return nil, false
 }
@@ -438,6 +480,8 @@ func (m *AuditLogMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldPath(ctx)
 	case auditlog.FieldStatus:
 		return m.OldStatus(ctx)
+	case auditlog.FieldLiveSha256:
+		return m.OldLiveSha256(ctx)
 	}
 	return nil, fmt.Errorf("unknown AuditLog field %s", name)
 }
@@ -481,6 +525,13 @@ func (m *AuditLogMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetStatus(v)
+		return nil
+	case auditlog.FieldLiveSha256:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLiveSha256(v)
 		return nil
 	}
 	return fmt.Errorf("unknown AuditLog field %s", name)
@@ -560,6 +611,9 @@ func (m *AuditLogMutation) ResetField(name string) error {
 		return nil
 	case auditlog.FieldStatus:
 		m.ResetStatus()
+		return nil
+	case auditlog.FieldLiveSha256:
+		m.ResetLiveSha256()
 		return nil
 	}
 	return fmt.Errorf("unknown AuditLog field %s", name)

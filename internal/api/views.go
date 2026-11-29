@@ -11,7 +11,8 @@ import (
 	"github.com/oraclepython/mooring/internal/store"
 )
 
-// RegisterRead registers the import, export, revisions and draft routes.
+// RegisterRead registers the import, export, revisions, draft and live
+// file routes.
 func (s *Server) RegisterRead() {
 	s.HandleFunc("POST /v1/import", s.handleImport)
 	s.HandleFunc("GET /v1/export", s.handleExport)
@@ -22,6 +23,7 @@ func (s *Server) RegisterRead() {
 	s.HandleFunc("DELETE /v1/draft", s.handleReset)
 	s.HandleFunc("POST /v1/import/live", s.handleImportLive)
 	s.HandleFunc("GET /v1/live", s.handleLive)
+	s.HandleFunc("POST /v1/live/adopt", s.handleAdopt)
 }
 
 // failStore is fail for store errors: an unknown revision or a store with no

@@ -21,6 +21,10 @@ func init() {
 	auditlogDescTokenID := auditlogFields[1].Descriptor()
 	// auditlog.DefaultTokenID holds the default value on creation for the token_id field.
 	auditlog.DefaultTokenID = auditlogDescTokenID.Default.(string)
+	// auditlogDescLiveSha256 is the schema descriptor for live_sha256 field.
+	auditlogDescLiveSha256 := auditlogFields[5].Descriptor()
+	// auditlog.DefaultLiveSha256 holds the default value on creation for the live_sha256 field.
+	auditlog.DefaultLiveSha256 = auditlogDescLiveSha256.Default.(string)
 	draftFields := schema.Draft{}.Fields()
 	_ = draftFields
 	// draftDescID is the schema descriptor for id field.

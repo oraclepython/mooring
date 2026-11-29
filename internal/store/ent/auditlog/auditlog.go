@@ -21,6 +21,8 @@ const (
 	FieldPath = "path"
 	// FieldStatus holds the string denoting the status field in the database.
 	FieldStatus = "status"
+	// FieldLiveSha256 holds the string denoting the live_sha256 field in the database.
+	FieldLiveSha256 = "live_sha256"
 	// Table holds the table name of the auditlog in the database.
 	Table = "audit_log"
 )
@@ -33,6 +35,7 @@ var Columns = []string{
 	FieldMethod,
 	FieldPath,
 	FieldStatus,
+	FieldLiveSha256,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -48,6 +51,8 @@ func ValidColumn(column string) bool {
 var (
 	// DefaultTokenID holds the default value on creation for the "token_id" field.
 	DefaultTokenID string
+	// DefaultLiveSha256 holds the default value on creation for the "live_sha256" field.
+	DefaultLiveSha256 string
 )
 
 // OrderOption defines the ordering options for the AuditLog queries.
@@ -81,4 +86,9 @@ func ByPath(opts ...sql.OrderTermOption) OrderOption {
 // ByStatus orders the results by the status field.
 func ByStatus(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldStatus, opts...).ToFunc()
+}
+
+// ByLiveSha256 orders the results by the live_sha256 field.
+func ByLiveSha256(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldLiveSha256, opts...).ToFunc()
 }

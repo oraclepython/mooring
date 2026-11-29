@@ -329,3 +329,62 @@ func TestConcurrentCommitsOnSameHead(t *testing.T) {
 		t.Fatalf("ok=%d stale=%d changes=%d err=%v", ok, stale, len(d.Changes), err)
 	}
 }
+
+func TestAdoptMovesBase(t *testing.T) {
+	ctx := context.Background()
+	s, r := imported(t)
+	head := r.ID
+	for range 2 {
+		d, err := s.Commit(ctx, head, rev("c"), change("/v1/x"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		head = d.HeadID
+	}
+	before, err := s.Revisions(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.Adopt(ctx, head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.BaseID != head || d.HeadID != head || len(d.Changes) != 0 {
+		t.Fatalf("Adopt = %+v, want base = head = %s, no changes", d, head)
+	}
+	if got, err := s.Draft(ctx); err != nil || got.BaseID != head || got.HeadID != head || len(got.Changes) != 0 {
+		t.Fatalf("Draft after Adopt = %+v, %v", got, err)
+	}
+	after, err := s.Revisions(ctx)
+	if err != nil || len(after) != len(before) {
+		t.Fatalf("revisions %d -> %d, %v", len(before), len(after), err)
+	}
+}
+
+func TestAdoptStaleHead(t *testing.T) {
+	ctx := context.Background()
+	s, r := imported(t)
+	d, err := s.Commit(ctx, r.ID, rev("c"), change("/v1/x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Adopt(ctx, r.ID); !errors.Is(err, ErrStale) {
+		t.Fatalf("stale Adopt: %v", err)
+	}
+	if got, err := s.Draft(ctx); err != nil || got.BaseID != r.ID || got.HeadID != d.HeadID || len(got.Changes) != 1 {
+		t.Fatalf("stale Adopt changed the draft: %+v, %v", got, err)
+	}
+}
+
+func TestAuditLiveSHA256(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	const sum = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	if err := s.Audit(ctx, AuditEntry{Method: "POST", Path: "/v1/live/adopt", Status: 200, LiveSHA256: sum}); err != nil {
+		t.Fatal(err)
+	}
+	row, err := s.client.AuditLog.Query().Only(ctx)
+	if err != nil || row.LiveSha256 != sum {
+		t.Fatalf("audit row %+v, %v", row, err)
+	}
+}

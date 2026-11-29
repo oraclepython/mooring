@@ -5,6 +5,7 @@
 package draft
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -271,4 +272,130 @@ func renamer(renames map[string]string) *strings.Replacer {
 		pairs = append(pairs, "Host("+o+")", "Host("+n+")")
 	}
 	return strings.NewReplacer(pairs...)
+}
+
+// Codes of the adopt refusals (HTTP 409).
+const (
+	// CodeLiveReformatted is a live file semantically equal to the draft
+	// head but not byte for byte its rendering.
+	CodeLiveReformatted = "live_reformatted"
+	// CodeLiveDrift is a live file equal to neither the base nor the head.
+	CodeLiveDrift = "live_drift"
+)
+
+// ErrLiveUnparseable wraps the importer's refusal of the live file during
+// an adopt (HTTP 422). The wrapped error names the check or the line and
+// column, never the text of a line.
+var ErrLiveUnparseable = errors.New("draft: the live file does not import")
+
+// LiveMismatch is an adopt refused because the live file is not the
+// rendered head: Code is CodeLiveReformatted or CodeLiveDrift. Base, Head
+// and Live are the models compared, unmasked; callers mask them before
+// showing any of them.
+type LiveMismatch struct {
+	Code             string
+	Base, Head, Live *model.Model
+}
+
+// Error names the code only.
+func (e *LiveMismatch) Error() string { return "draft: adopt refused: " + e.Code }
+
+// Adopt records a supervised install. Under the pipeline's lock it checks
+// ifMatch against the draft head (ErrNoPrecondition when empty,
+// ErrPrecondition when stale), then calls read for the live file's bytes,
+// so the bytes it judges are the bytes it records. Live bytes equal to the
+// rendered head make the head the new base (Store.Adopt) and empty the
+// draft; NoChange is set when the head already was the base. A live file
+// semantically equal to the base (nothing installed) changes nothing and
+// sets NoChange. Otherwise it returns a *LiveMismatch: CodeLiveReformatted
+// when the file is semantically equal to the head, CodeLiveDrift when not.
+// A read error is returned as is; a file the importer refuses wraps
+// ErrLiveUnparseable.
+func (p *Pipeline) Adopt(ctx context.Context, ifMatch string, read func() ([]byte, error)) (Result, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if ifMatch == "" {
+		return Result{}, ErrNoPrecondition
+	}
+	d, err := p.Store.Draft(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	if ifMatch != ETag(d.HeadID) {
+		return Result{}, ErrPrecondition
+	}
+	b, err := read()
+	if err != nil {
+		return Result{}, err
+	}
+	head, err := p.snapshot(ctx, d.HeadID)
+	if err != nil {
+		return Result{}, err
+	}
+	out, err := render.Render(head.model)
+	if err != nil {
+		return Result{}, fmt.Errorf("draft: render head: %w", err)
+	}
+	if bytes.Equal(out, b) {
+		if d.BaseID == d.HeadID {
+			return Result{Draft: d, ETag: ETag(d.HeadID), NoChange: true}, nil
+		}
+		nd, err := p.Store.Adopt(ctx, d.HeadID)
+		if errors.Is(err, store.ErrStale) {
+			return Result{}, ErrPrecondition
+		}
+		if err != nil {
+			return Result{}, fmt.Errorf("draft: adopt: %w", err)
+		}
+		p.retain(nd)
+		return Result{Draft: nd, ETag: ETag(nd.HeadID)}, nil
+	}
+	live, _, err := model.FromFile(string(b))
+	if err != nil {
+		return Result{}, fmt.Errorf("%w: %w", ErrLiveUnparseable, err)
+	}
+	base, err := p.snapshot(ctx, d.BaseID)
+	if err != nil {
+		return Result{}, err
+	}
+	if same, err := sameModel(base.model, live); err != nil {
+		return Result{}, err
+	} else if same {
+		return Result{Draft: d, ETag: ETag(d.HeadID), NoChange: true}, nil
+	}
+	code := CodeLiveDrift
+	if same, err := sameModel(head.model, live); err != nil {
+		return Result{}, err
+	} else if same {
+		code = CodeLiveReformatted
+	}
+	mb, err := copyModel(base)
+	if err != nil {
+		return Result{}, err
+	}
+	mh, err := copyModel(head)
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{}, &LiveMismatch{Code: code, Base: mb, Head: mh, Live: live}
+}
+
+// sameModel reports whether a and b have no semantic difference and no
+// secret change.
+func sameModel(a, b *model.Model) (bool, error) {
+	cs, err := equiv.Diff(a, b)
+	if err != nil {
+		return false, fmt.Errorf("draft: diff: %w", err)
+	}
+	return len(cs) == 0 && len(SecretChanges(a, b)) == 0, nil
+}
+
+// copyModel is a deep copy of a cached snapshot's model, decoded from its
+// JSON, so callers cannot touch the cache.
+func copyModel(s *snapshot) (*model.Model, error) {
+	m := new(model.Model)
+	if err := m.UnmarshalJSON(s.json); err != nil {
+		return nil, fmt.Errorf("draft: decode revision: %w", err)
+	}
+	return m, nil
 }

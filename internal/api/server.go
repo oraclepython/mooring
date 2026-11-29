@@ -5,6 +5,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -209,6 +210,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	public := (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.URL.Path == healthPath
 	path := capPath(r.URL.Path)
 	var tokenID string
+	note := &auditNote{}
+	r = r.WithContext(context.WithValue(r.Context(), auditNoteKey{}, note))
 	defer func() {
 		// A panicking handler is answered with a 500 and still audited and
 		// logged; the panic value and stack are never logged.
@@ -223,7 +226,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			sw.status = http.StatusOK
 		}
 		if !public {
-			s.audit(r, start, tokenID, path, sw.status)
+			s.audit(r, start, tokenID, path, sw.status, note.liveSHA256)
 		}
 		s.log.Info("request", "method", r.Method, "path", path, "status", sw.status,
 			"token_id", tokenID, "duration_ms", time.Since(start).Milliseconds())

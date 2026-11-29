@@ -1,3 +1,4 @@
-h1:jQ0B86FQTaOvxXNF2Kx3haS21AQlwOkroXjK+CsrG2g=
+h1:TWspx3LIO0tE7slnU42QSK2xk+AVqM/sLd3SqPNj+v4=
 0001_schema.sql h1:y2/KY3jxidn8EhT9IrtiUPrzwttd7paPvYWVkBSxtCs=
 0002_renames.sql h1:Ai8jClHeScS9JdPyP51IHdXDl0zYu8yNdCR+GkUnJ/Q=
+0003_live_sha256.sql h1:KPhG9UZjUMH/2FTZgRo/YWuQj25mcmhNHmIAi2KUtSQ=

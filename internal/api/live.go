@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -173,3 +174,84 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request) {
 
 // renderBytes renders m as the bytes dhcpd would read.
 func renderBytes(m *model.Model) ([]byte, error) { return render.Render(m) }
+
+// handleAdopt is POST /v1/live/adopt (If-Match: the draft head): records a
+// supervised install. The pipeline reads the live file itself, under its
+// lock, and the audit row carries the SHA-256 of the bytes read. 200 with
+// the draft view and "changed" (false when nothing was installed or the
+// head already was the base); 409 live_reformatted or live_drift, the
+// latter with the masked semantic diffs from base and head to the live
+// file; 422 live_unparseable.
+func (s *Server) handleAdopt(w http.ResponseWriter, r *http.Request) {
+	tag, err := ifMatch(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	read := func() ([]byte, error) {
+		b, err := s.readLive()
+		if err == nil {
+			noteLiveSHA256(r, b)
+		}
+		return b, err
+	}
+	res, err := s.pipeline.Adopt(r.Context(), tag, read)
+	var mm *draft.LiveMismatch
+	switch {
+	case errors.As(err, &mm):
+		s.adoptRefused(w, r, mm)
+		return
+	case errors.Is(err, draft.ErrLiveUnparseable):
+		writeProblem(w, http.StatusUnprocessableEntity, "adopt refused", validate.Errors{{Code: "live_unparseable",
+			Message: "the live file " + s.cfg.LiveFile + " does not import: " + parseErrorText(err)}}, nil)
+		return
+	case errors.Is(err, store.ErrNotFound):
+		writeProblem(w, http.StatusConflict, "", validate.Errors{{Code: "not_imported",
+			Message: "nothing is imported yet; run POST /v1/import/live"}}, nil)
+		return
+	case err != nil:
+		s.failStore(w, r, err)
+		return
+	}
+	v, err := s.draftView(r, res.Draft)
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	v["changed"] = !res.NoChange
+	w.Header().Set("ETag", res.ETag)
+	writeJSON(w, http.StatusOK, v)
+}
+
+// adoptProblem is the 409 body of a refused adopt: the problem, and for
+// live_drift the masked semantic diffs from the base and from the head to
+// the live file.
+type adoptProblem struct {
+	problem
+	BaseDiff []map[string]string `json:"base_diff,omitempty"`
+	HeadDiff []map[string]string `json:"head_diff,omitempty"`
+}
+
+// adoptRefused answers 409 for a live file that is not the rendered head.
+func (s *Server) adoptRefused(w http.ResponseWriter, r *http.Request, mm *draft.LiveMismatch) {
+	msg := "the live file " + s.cfg.LiveFile + " differs from both the draft base and the draft head"
+	if mm.Code == draft.CodeLiveReformatted {
+		msg = "the live file " + s.cfg.LiveFile + " is the draft head reformatted; install GET /v1/export unchanged"
+	}
+	p := adoptProblem{problem: problem{Type: "about:blank", Title: "adopt refused", Status: http.StatusConflict,
+		Errors: validate.Errors{{Code: mm.Code, Message: msg}}}}
+	if mm.Code == draft.CodeLiveDrift {
+		var err error
+		if p.BaseDiff, err = maskedSemanticDiff(mm.Base, mm.Live); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if p.HeadDiff, err = maskedSemanticDiff(mm.Head, mm.Live); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(p)
+}
