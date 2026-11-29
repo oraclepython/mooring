@@ -48,6 +48,7 @@ config folder, restarting dhcpd, legs 7 and 9–11.
 | Host layout: `/dockerdata/<project>/compose.yml` with the data folder beneath it; on ns10 `/dockerdata/mooring/compose.yml` and `/dockerdata/mooring/data` (Dan is moving away from `/dockerdata/data/…`; isc-dhcp's config stays at `/dockerdata/data/isc-dhcp/config` until he moves it) | Dan |
 | Host port above 8443: `MOORING_PORT`, example 18443, published on `MOORING_BIND`; the container listens on 8443 | Dan (above 8443); Claude's call (18443) |
 | Adopt is built | Dan |
+| The installable file is produced in the container: `mooring-api render` (run with `docker compose exec`) writes the rendered draft head, real secret included, to `/data/staged/dhcpd.conf` (mode 600, dir 700) and prints the path and SHA-256, never content. The API never returns the secret, and `GET /v1/export` stays masked model JSON | Dan (2026-11-29) |
 | `serve` refuses to start when the data dir is not writable (a Docker-created root-owned dir otherwise fails later); warns when it is wider than 700 | Claude's call (silent-failure rule) |
 | The live file path is configuration (`-config` / `MOORING_CONFIG`); unset, the live endpoints answer 404 `no_live_file`; set but unreadable, 503 `live_unreadable`; `serve` starts either way and logs a warning | Claude's call |
 
@@ -72,6 +73,9 @@ config folder, restarting dhcpd, legs 7 and 9–11.
   - anything else → 409 `live_drift` with the masked semantic diff.
 
 ## 4. Dan's answers (2026-11-29)
+
+0. **Render path:** `mooring-api render` to the data volume (§2); the operator copies the staged file into the config folder after `dhcpd -t`.
+
 
 1. **Adopt:** build it (Task 3).
 2. **Where on ns10:** `/dockerdata/mooring/compose.yml`, data in

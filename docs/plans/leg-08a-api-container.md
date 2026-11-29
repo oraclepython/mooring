@@ -14,7 +14,7 @@
 
 - **Branch:** `leg/8a-api-container`. Never commit to `main`. Do not push.
 - **ns10 is never touched.** No `ssh`, no `docker save`/`load` to another host, no Docker context other than `default`. The README documents delivery; no task runs it.
-- **Secrets:** never read `template/`. The TSIG secret and tokens never appear in a response, log line, audit row, problem detail, diff, test output or image layer. Tests use `testdata/conf/ns10-anon.conf`.
+- **Secrets:** never read `template/`. The TSIG secret and tokens never appear in a response, log line, audit row, problem detail, diff, test output or image layer. Tests use `testdata/conf/ns10-anon.conf`. The one place the secret is written is the staged file of Task 3b (Dan's choice): mode 0600 in a 0700 dir inside the data volume.
 - **Image:** UID:GID `1000:1000`; static binary (`CGO_ENABLED=0`, `-trimpath`); base `gcr.io/distroless/static-debian12` and builder `golang:1.27`, both pinned by `@sha256:` digest; tag `mooring-api:<git describe --tags --always --dirty>`; the build context holds only `go.mod`, `go.sum`, `cmd/`, `internal/`.
 - **Container:** config folder mounted `:ro` at `/config`; data at `/data`; `read_only: true`, `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`.
 - **Errors:** problem+json as in leg 6a. A missing live-file setting is 404 `no_live_file`; an unreadable live file is 503 `live_unreadable`; never 500 for either.
@@ -90,6 +90,26 @@
 - [ ] **Step 4: Run** the same command. Expected: PASS. Then the gate.
 - [ ] **Step 5: Commit** `api, store: adopt a supervised install (leg 8a)`.
 
+### Task 3b: Render the installable file (Dan, 2026-11-29)
+
+**Files:**
+- Modify: `cmd/mooring-api/main.go`, `cmd/mooring-api/main_test.go`, `internal/api/live_test.go`, `internal/store/store_test.go`
+
+**Interfaces:**
+- Consumes: the store (`store.Open` on the data dir), `render.SelfCheck`, Task 3's adopt.
+- Produces: `mooring-api render [-data dir] [-out path]`. Default `-out` is `<data>/staged/dhcpd.conf`. It renders the draft **head** through `render.SelfCheck`, creates the parent dir with mode 0700, and writes atomically (temp file in the same dir, then rename) with mode 0600. Stdout gets exactly two lines, the path and then `sha256:<hex>`; never content. An empty store gives an error ("nothing imported"). Logs go to stderr as JSON and never carry the content or the secret.
+
+- [ ] **Step 1: Failing tests.**
+  - `TestRenderWritesHead`: import a fixture, PATCH a change, `run(["render","-data",d])` → the file exists with mode 0600, its dir is 0700, its bytes equal `render.Render` of the head, stdout is exactly the two lines and the SHA matches the bytes.
+  - `TestRenderThenAdopt`: copy the rendered file to the live path, `POST /v1/live/adopt` → 200 and the draft is empty. This is the supervised workflow in one test.
+  - `TestRenderEmptyStore`: an empty store gives an error and writes no file.
+  - `TestRenderNoSecretInOutput`: stdout and stderr hold neither the fixture's TSIG secret nor any file line.
+  - Folded from the Task 3 review: `TestAdoptEmptyDraft` (head == base, live ≡ base → 200 `"changed": false`), the wrong "refused adopt" comment in `live_test.go`, and `TestMigrate0003KeepsAuditRows` (migrate to 0002, insert two audit rows, open so 0003 runs → rows, ids and values kept, `live_sha256` is `""`).
+- [ ] **Step 2: Run** `go test ./cmd/mooring-api ./internal/api ./internal/store -run 'Render|AdoptEmptyDraft|Migrate0003'`. Expected: FAIL.
+- [ ] **Step 3: Implement** the subcommand next to `token create`, with the usage string and package doc updated.
+- [ ] **Step 4: Run** the same command. Expected: PASS. Then the gate.
+- [ ] **Step 5: Commit** `mooring-api: render the installable file to the data volume (leg 8a)`.
+
 ### Task 4: Image
 
 **Files:**
@@ -116,7 +136,7 @@
 
 - [ ] **Step 1: Failing tests** (skipped unless `MOORING_E2E=1`): `TestComposeConfigValid` (`docker compose --env-file .env.example config` exits 0 and the rendered config shows the `:ro` mount, `read_only: true`, `cap_drop: [ALL]`, user `1000:1000`); `TestComposeRequiresTLSHosts` (same with `MOORING_TLS_HOSTS` removed → non-zero, message names the variable); same for `MOORING_BIND` and `MOORING_PORT`.
 - [ ] **Step 2: Run** `MOORING_E2E=1 DOCKER_CONTEXT=default go test ./deploy/... -run Compose`. Expected: FAIL.
-- [ ] **Step 3: Implement** the compose file and `.env.example` (ns10 values from spec §4, marked as examples: `MOORING_DATA_DIR=/dockerdata/mooring/data`, `MOORING_CONFIG_DIR=/dockerdata/data/isc-dhcp/config`, `MOORING_PORT=18443`; the README installs the compose file as `/dockerdata/mooring/compose.yml`). README sections, in order: what runs and what it can touch; build (`deploy/build.sh`, record tag + image ID); deliver (`docker save mooring-api:<v> | ssh <host> docker load`, check the image ID on the host); install (create `MOORING_DATA_DIR` as 1000:1000 mode 700, write `.env`, `docker compose up -d`, read the certificate fingerprint from the log); token (`docker compose run --rm mooring-api token create`); first import (`POST /v1/import/live`); supervised workflow (edit draft → `GET /v1/draft/diff` → `GET /v1/export` → `dhcpd -t` with the existing isc-dhcpd container → install by hand → restart isc-dhcpd → `GET /v1/live` → `POST /v1/live/adopt`); upgrade; uninstall (data dir kept). Every ns10-touching step says it needs Dan's go.
+- [ ] **Step 3: Implement** the compose file and `.env.example` (ns10 values from spec §4, marked as examples: `MOORING_DATA_DIR=/dockerdata/mooring/data`, `MOORING_CONFIG_DIR=/dockerdata/data/isc-dhcp/config`, `MOORING_PORT=18443`; the README installs the compose file as `/dockerdata/mooring/compose.yml`). README sections, in order: what runs and what it can touch; build (`deploy/build.sh`, record tag + image ID); deliver (`docker save mooring-api:<v> | ssh <host> docker load`, check the image ID on the host); install (create `MOORING_DATA_DIR` as 1000:1000 mode 700, write `.env`, `docker compose up -d`, read the certificate fingerprint from the log); token (`docker compose run --rm mooring-api token create`); first import (`POST /v1/import/live`); supervised workflow (edit draft → `GET /v1/draft/diff` → `docker compose exec mooring-api /mooring-api render` → `dhcpd -t` on the staged file with the existing isc-dhcpd container → copy `<data>/staged/dhcpd.conf` over the live file by hand (keep a backup copy) → restart isc-dhcpd → `GET /v1/live` → `POST /v1/live/adopt`); the staged file holds the TSIG secret: mode 0600, delete or leave it in the 0700 data dir; document that the live file is read under the request body limit (`MaxBody`); upgrade; uninstall (data dir kept). Every ns10-touching step says it needs Dan's go.
 - [ ] **Step 4: Run** the same command. Expected: PASS. Then the gate.
 - [ ] **Step 5: Commit** `deploy: compose file and install guide (leg 8a)`.
 
@@ -133,7 +153,7 @@
   1. both containers running, `mooring-api` healthy;
   2. `token create` via `docker compose run --rm` prints one token line;
   3. `POST /v1/import/live` → 201; `GET /v1/live` → all equal;
-  4. a draft change (add a reservation), then `GET /v1/export` bytes written into the config folder **by the test, from the host**, then `docker compose restart isc-dhcpd` → still running after 10 s;
+  4. a draft change (add a reservation), then `docker compose exec mooring-api /mooring-api render`, then the staged file copied from the data dir into the config folder **by the test, from the host**, then `docker compose restart isc-dhcpd` → still running after 10 s;
   5. `POST /v1/live/adopt` → 200; `GET /v1/live` → all equal; draft empty;
   6. `docker inspect` of `mooring-api` shows the `/config` mount with `RW: false`, and the live file's bytes and mode are unchanged by steps 3 and 5;
   7. `docker compose logs` contain neither the token nor the fixture's TSIG secret.
