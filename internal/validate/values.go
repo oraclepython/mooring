@@ -5,12 +5,15 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/oraclepython/mooring/internal/conf/catalogue"
+	"github.com/oraclepython/mooring/internal/conf/lexer"
 	"github.com/oraclepython/mooring/internal/conf/model"
 )
 
 // Codes for the value parsers. Messages never quote the rejected input.
 const (
 	CodeInvalidMAC      = "invalid_mac"
+	CodeInvalidHardware = "invalid_hardware"
 	CodeInvalidIPv4     = "invalid_ipv4"
 	CodeInvalidHostName = "invalid_host_name"
 	CodeInvalidClientID = "invalid_client_id"
@@ -169,4 +172,29 @@ func ParseUint(path, s string, minV, maxV uint64) (uint64, Errors) {
 			"must be between "+strconv.FormatUint(minV, 10)+" and "+strconv.FormatUint(maxV, 10))
 	}
 	return n, nil
+}
+
+// ParseHardware validates a hardware type and address the way import does,
+// through the catalogue's grammars: the type is ethernet, token-ring, fddi
+// or infiniband (any case; the unknown-<n> form import also reads is not
+// offered), the address is 1 to 16 colon-separated hex octets. Errors are at
+// path+".type" and path+".address". The result carries the type in lower
+// case.
+func ParseHardware(path, typ, addr string) (model.MAC, Errors) {
+	tok := func(s string) []lexer.Token { return []lexer.Token{{Kind: lexer.Word, Text: s}} }
+	var errs Errors
+	lt := strings.ToLower(typ)
+	if catalogue.HardwareType()(tok(lt)) != nil || strings.HasPrefix(lt, "unknown-") {
+		errs = append(errs, fieldErr(path+".type", CodeInvalidHardware,
+			"hardware type must be ethernet, token-ring, fddi or infiniband")...)
+	}
+	var data model.HexData
+	if catalogue.MAC()(tok(addr)) != nil || data.UnmarshalText([]byte(addr)) != nil {
+		errs = append(errs, fieldErr(path+".address", CodeInvalidMAC,
+			"hardware address must be 1 to 16 hex octets separated by colons")...)
+	}
+	if len(errs) > 0 {
+		return model.MAC{}, errs
+	}
+	return model.MAC{Type: lt, Addr: data}, nil
 }

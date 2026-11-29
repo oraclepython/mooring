@@ -49,12 +49,22 @@ type batchOp struct {
 // (the host, or the global scope), "mac", "option/NAME", "statement/KEY" a
 // field or item of it.
 type opTarget struct {
-	host    string // the host name in the path or POST body
-	isHost  bool   // a reservation operation; else the global scope
+	host   string // the host name in the path or POST body
+	isHost bool   // a reservation operation; else the global scope or entity
+	// entity is the container a non-host operation is on, "subnet/KEY";
+	// "" is the global scope.
+	entity  string
 	fields  []string
 	adds    []string // restored or set: refused after an earlier removal
 	created []string // new in the batch: removing it later is an undo
 	removes []string
+	// answer is the pool key a pool route's answer shows (a PATCH of the
+	// first range moves it), or the name a key or zone POST answers with;
+	// location is a pool route's Location header.
+	answer, location string
+	// comment is the id a comment route answers with: its edit sets it
+	// (a new or edited comment's id depends on the model).
+	comment *string
 }
 
 // plannedOp is a decoded operation: its edit, change description, the
@@ -259,8 +269,8 @@ func indexed(i int, err error) (int, validate.Errors) {
 }
 
 // planOp routes one operation to its endpoint's entry in writeRoutes. Only
-// /v1/global… and /v1/reservations… are allowed, with the methods their
-// endpoints accept; anything else is a 422.
+// /v1/global…, /v1/reservations… and /v1/subnets… are allowed, with the
+// methods their endpoints accept; anything else is a 422.
 func planOp(op batchOp) (plannedOp, error) {
 	body := []byte(op.Body)
 	if len(body) == 0 {
@@ -272,7 +282,7 @@ func planOp(op batchOp) (plannedOp, error) {
 	seg, ok := opSegments(op.Path)
 	if !ok {
 		return plannedOp{}, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "path", Code: codeBatchPath,
-			Message: "a batch takes /v1/global and /v1/reservations paths only"}}}
+			Message: "a batch takes /v1/global, /v1/reservations, /v1/subnets, /v1/option-spaces, /v1/option-definitions, /v1/keys, /v1/zones and /v1/comments paths only"}}}
 	}
 	shape := strings.Join(routeShape(seg), " ")
 	rt, ok := lookupWrite(op.Method, shape)
@@ -282,7 +292,7 @@ func planOp(op batchOp) (plannedOp, error) {
 				Message: "the endpoint does not take this method"}}}
 		}
 		return plannedOp{}, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "path", Code: codeBatchPath,
-			Message: "a batch takes /v1/global and /v1/reservations write paths only"}}}
+			Message: "a batch takes /v1/global, /v1/reservations, /v1/subnets, /v1/option-spaces, /v1/option-definitions, /v1/keys, /v1/zones and /v1/comments write paths only"}}}
 	}
 	var pv []string
 	for i, s := range routeShape(seg) {
@@ -297,6 +307,9 @@ func planOp(op batchOp) (plannedOp, error) {
 	if err != nil {
 		return plannedOp{}, err
 	}
+	if seg[0] == "subnets" && len(seg) > 1 && p.target.entity == "" {
+		p.target.entity = "subnet/" + canonKey(seg[1])
+	}
 	if seg[0] == "reservations" {
 		p.target.isHost = true
 		if len(seg) > 1 {
@@ -310,7 +323,7 @@ func globalStatementAny(t string) (any, error) { return parseGlobalStatement("",
 func hostStatementAny(t string) (any, error)   { return parseHostStatement("", t) }
 
 // opSegments splits an operation path below /v1 into unescaped segments; ok
-// is false for a path outside /v1/global and /v1/reservations, or with a
+// is false for a path outside /v1/global, /v1/reservations and /v1/subnets, or with a
 // query or an empty segment.
 func opSegments(p string) ([]string, bool) {
 	u, err := url.Parse(p)
@@ -322,7 +335,8 @@ func opSegments(p string) ([]string, bool) {
 		return nil, false
 	}
 	parts := strings.Split(raw, "/")
-	if parts[0] != "global" && parts[0] != "reservations" {
+	if parts[0] != "global" && parts[0] != "reservations" && parts[0] != "subnets" && parts[0] != "option-spaces" && parts[0] != "option-definitions" &&
+		parts[0] != "keys" && parts[0] != "zones" && parts[0] != "comments" {
 		return nil, false
 	}
 	for i, s := range parts {
@@ -339,7 +353,7 @@ func opSegments(p string) ([]string, bool) {
 func routeShape(seg []string) []string {
 	out := slices.Clone(seg)
 	for i := range out {
-		if i > 0 && (out[i-1] == "reservations" || out[i-1] == "options") {
+		if i > 0 && (out[i-1] == "reservations" || out[i-1] == "subnets" || out[i-1] == "option-spaces" || out[i-1] == "option-definitions" || out[i-1] == "keys" || out[i-1] == "zones" || out[i-1] == "comments" || out[i-1] == "pools" || out[i-1] == "options") {
 			out[i] = "*"
 		}
 	}
@@ -404,7 +418,8 @@ func statementTarget(body []byte, parse func(string) (any, error), del bool) opT
 // of it. An operation is refused when it
 //   - restores what an earlier one removed, removes what an earlier one
 //     created (a PUT may replace, so a PUT then DELETE is a set twice), or renames a host back to a name it had in the batch (undo);
-//   - touches an entity or item an earlier one deleted;
+//   - touches an entity or item an earlier one deleted, or one inside it
+//     (a sibling in the same scope is not touched: D5);
 //   - sets a field (or item) an earlier one set; a rename is not a set, so
 //     names can be swapped through a temporary name.
 //
@@ -429,8 +444,11 @@ func checkTargets(plan []plannedOp) validate.Errors {
 	var errs validate.Errors
 	for i, p := range plan {
 		scope := "global"
-		if p.target.isHost {
+		switch {
+		case p.target.isHost:
 			scope = "host/" + resolve(p.target.host)
+		case p.target.entity != "":
+			scope = p.target.entity
 		}
 		abs := func(ks []string) []string {
 			out := make([]string, len(ks))
@@ -445,7 +463,7 @@ func checkTargets(plan []plannedOp) validate.Errors {
 		cur := done{abs(p.target.fields), abs(p.target.adds), abs(p.target.created), abs(p.target.removes)}
 		// What the operation touches: its fields and, for a host, the host.
 		touches := cur.fields
-		if p.target.isHost {
+		if p.target.isHost || p.target.entity != "" {
 			touches = append(slices.Clone(touches), scope)
 		}
 		code, j := "", -1
@@ -453,7 +471,7 @@ func checkTargets(plan []plannedOp) validate.Errors {
 			switch {
 			case overlaps(cur.adds, h.removes) || overlaps(cur.removes, h.created):
 				code, j = codeBatchUndo, jj
-			case overlaps(touches, h.removes):
+			case within(touches, h.removes):
 				code, j = codeBatchDeleted, jj
 			case overlaps(cur.fields, h.fields):
 				code, j = codeBatchTwice, jj
@@ -494,6 +512,20 @@ func batchConflict(i, j int, code string) validate.Errors {
 		{Path: "operations[" + strconv.Itoa(i) + "]", Code: code, Message: msg},
 		{Path: "operations[" + strconv.Itoa(j) + "]", Code: code, Message: "the earlier operation it conflicts with"},
 	}
+}
+
+// within reports whether a key of a equals a key of b or lies inside it
+// ("host/a/mac" lies inside "host/a"; "host/a" does not lie inside
+// "host/a/mac").
+func within(a, b []string) bool {
+	for _, x := range a {
+		for _, y := range b {
+			if x == y || strings.HasPrefix(x, y+"/") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // overlaps reports whether a key of a equals a key of b or one contains the

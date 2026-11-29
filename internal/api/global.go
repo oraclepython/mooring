@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/oraclepython/mooring/internal/conf/catalogue"
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
 	"github.com/oraclepython/mooring/internal/draft"
@@ -161,13 +162,12 @@ func globalOther(mm *model.Model) ([]otherItem, error) {
 }
 
 // readOnly is the 400 for a read-only field sent on a write.
-// commentsReadOnly is Ruling R17's refusal of the comments field: in 6a no
-// write edits comments (a before-comment on a region's first item would
-// re-read as the region's section comment); views show them and edits
-// keep them.
+// commentsReadOnly is Ruling R17's refusal of the comments field: embedded
+// comments are read-only on every resource, so /v1/comments is the one
+// write path for comments (leg-6b §3); views show them and edits keep them.
 func commentsReadOnly() validate.FieldError {
 	return validate.FieldError{Path: "comments", Code: "read_only",
-		Message: "comments are read-only; comment editing comes with the comments endpoints (leg 6b)"}
+		Message: "comments are read-only here; edit them through /v1/comments"}
 }
 
 func readOnly(path string) validate.FieldError {
@@ -354,13 +354,18 @@ func atPath(err error, path string) error {
 func optionText(op, name, value string) string { return op + " " + name + " " + value }
 
 // parseGlobalOption builds the option of one request element through L2 and
-// refuses a masked secret; path locates errors.
-func parseGlobalOption(path, op, name, value string) (*model.Option, error) {
-	return parseOptionIn(validate.Global, path, op, name, value)
+// refuses a masked secret; path locates errors. An option the built-in
+// catalogue does not know is added to late (when not nil) to be parsed when
+// the edit runs.
+func parseGlobalOption(path, op, name, value string, late *lateOptions) (*model.Option, error) {
+	return parseOptionIn(validate.Global, path, op, name, value, late)
 }
 
-// parseOptionIn is parseGlobalOption for the region scope.
-func parseOptionIn(scope validate.Kind, path, op, name, value string) (*model.Option, error) {
+// parseOptionIn is parseGlobalOption for the region scope. An option the
+// built-in catalogue does not know (a custom option, D4) that the built-in
+// catalogue cannot parse is, with late not nil, a placeholder of its op and
+// name: late.resolve parses it against the draft's definitions.
+func parseOptionIn(scope validate.Kind, path, op, name, value string, late *lateOptions) (*model.Option, error) {
 	name = strings.TrimPrefix(name, "dhcp.")
 	if !optionOps[op] {
 		return nil, validate.Errors{{Path: path + ".op", Code: "invalid_op", Message: "op must be option, supersede, default, prepend or append"}}
@@ -368,7 +373,27 @@ func parseOptionIn(scope validate.Kind, path, op, name, value string) (*model.Op
 	if name == "" || strings.ContainsAny(name, " \t\n;") {
 		return nil, validate.Errors{{Path: path + ".name", Code: "invalid_name", Message: "name is not an option name"}}
 	}
-	o, err := validate.ParseOption(scope, optionText(op, name, value))
+	o, err := parseOptionText(scope, "", path, op, name, value)
+	if err == nil || late == nil {
+		return o, err
+	}
+	space, nm, ok := strings.Cut(name, ".")
+	if !ok {
+		space, nm = "dhcp", name
+	}
+	if _, builtin := catalogue.BuiltinOption(space, nm); builtin {
+		return nil, err
+	}
+	o = &model.Option{Op: model.OptionOp(op), Space: space, Name: nm}
+	*late = append(*late, lateOption{at: o, scope: scope, path: path, op: op, name: name, value: value})
+	return o, nil
+}
+
+// parseOptionText parses the option text after prelude (option space and
+// definition statements) and checks it kept its op and name and holds no
+// masked secret.
+func parseOptionText(scope validate.Kind, prelude, path, op, name, value string) (*model.Option, error) {
+	o, err := validate.ParseOptionAfter(scope, prelude, optionText(op, name, value))
 	if err != nil {
 		return nil, atPath(err, path)
 	}
@@ -379,6 +404,71 @@ func parseOptionIn(scope validate.Kind, path, op, name, value string) (*model.Op
 		return nil, errs
 	}
 	return &o, nil
+}
+
+// lateOption is a request option parsed when its edit runs, against the
+// option definitions in the draft at that moment, so one defined earlier in
+// the same batch parses (D4). at is its placeholder in the request's items.
+type lateOption struct {
+	at                    *model.Option
+	scope                 validate.Kind
+	path, op, name, value string
+}
+
+// lateOptions are the late options of one request.
+type lateOptions []lateOption
+
+// resolve parses each late option against the definitions of m into its
+// placeholder; the errors are those the option would give on its own.
+func (l lateOptions) resolve(m *model.Model) error {
+	if len(l) == 0 {
+		return nil
+	}
+	prelude, err := definitionsText(m)
+	if err != nil {
+		return err
+	}
+	var errs validate.Errors
+	for _, lo := range l {
+		o, err := parseOptionText(lo.scope, prelude, lo.path, lo.op, lo.name, lo.value)
+		var e validate.Errors
+		switch {
+		case errors.As(err, &e):
+			errs = append(errs, e...)
+		case err != nil:
+			return err
+		default:
+			o.Comments = lo.at.Comments
+			*lo.at = *o
+		}
+	}
+	if len(errs) > 0 {
+		return errs
+	}
+	return nil
+}
+
+// definitionsText is the option space and option definition statements of
+// m, without comments, as dhcpd.conf text.
+func definitionsText(m *model.Model) (string, error) {
+	g := &model.Global{}
+	for _, it := range m.Global.Body {
+		switch x := it.(type) {
+		case *model.OptionSpace:
+			c := *x
+			c.Comments = nil
+			g.Body = append(g.Body, &c)
+		case *model.OptionDefinition:
+			c := *x
+			c.Comments = nil
+			g.Body = append(g.Body, &c)
+		}
+	}
+	if len(g.Body) == 0 {
+		return "", nil
+	}
+	out, err := render.Render(&model.Model{Version: model.ModelVersion, Global: g})
+	return string(out), err
 }
 
 // parseGlobalStatement builds a Param or Permit from statement text through
@@ -497,19 +587,15 @@ func isStatement[T any](x T) bool {
 // the k-th old item with a key is replaced by the k-th new item with that
 // key, at the same position and with a copy of the old item's comments; old
 // items without a counterpart are deleted; new ones are inserted after the
-// last item of their kind. Items of other kinds are not moved.
+// last item of their kind (an option also after its definition,
+// insGlobalOption). Items of other kinds are not moved.
 func replaceAll(g *model.Global, kind func(model.GlobalItem) bool, items []model.GlobalItem) {
 	g.Body = replaceItems(g.Body, kind, items, func(body []model.GlobalItem, it model.GlobalItem) []model.GlobalItem {
-		return insertAfter(body, it, kindOf(it), defsIf(isOption(it)), false)
+		if isOption(it) {
+			return insGlobalOption(body, it)
+		}
+		return insertAfter(body, it, kindOf(it), nil, false)
 	})
-}
-
-// defsIf is isDefinition when b is set, else nil.
-func defsIf(b bool) func(model.GlobalItem) bool {
-	if b {
-		return isDefinition
-	}
-	return nil
 }
 
 // replaceItems is replaceAll on any body: insert places each new item.
@@ -571,6 +657,22 @@ func repeated[T any](items []T, list string) validate.Errors {
 	return errs
 }
 
+// repeatedPermits lists the permits of a request list that repeat an earlier
+// one's canonical text, as errors at their indexes. Only pools use it:
+// elsewhere permits may repeat.
+func repeatedPermits[T any](items []T, list string) validate.Errors {
+	var errs validate.Errors
+	seen := map[string]bool{}
+	for i, it := range items {
+		k := itemKey(it)
+		if seen[k] {
+			errs = append(errs, validate.FieldError{Path: list + "[" + strconv.Itoa(i) + "]", Code: "duplicate", Message: "repeats an earlier permit of the list"})
+		}
+		seen[k] = true
+	}
+	return errs
+}
+
 // ambiguous is the 409 for an option identity held by several items.
 func ambiguous() error {
 	return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Code: "ambiguous", Message: "several items have this option identity; the request is ambiguous"}}}
@@ -610,6 +712,7 @@ func editGlobalPatch(body []byte) (func(*model.Model) error, draft.ChangeDesc, e
 		return nil, draft.ChangeDesc{}, ro
 	}
 	var opts, stmts []model.GlobalItem
+	var late lateOptions
 	var errs validate.Errors
 	collect := func(err error) {
 		var e validate.Errors
@@ -620,7 +723,7 @@ func editGlobalPatch(body []byte) (func(*model.Model) error, draft.ChangeDesc, e
 	if req.Options != nil {
 		for i, o := range *req.Options {
 			path := "options[" + strconv.Itoa(i) + "]"
-			it, err := parseGlobalOption(path, o.Op, optionName(o.Space, o.Name), o.Value)
+			it, err := parseGlobalOption(path, o.Op, optionName(o.Space, o.Name), o.Value, &late)
 			if err != nil {
 				collect(err)
 				continue
@@ -649,6 +752,9 @@ func editGlobalPatch(body []byte) (func(*model.Model) error, draft.ChangeDesc, e
 	}
 	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: "/v1/global", Summary: "replace global options and statements"}
 	return func(m *model.Model) error {
+		if err := late.resolve(m); err != nil {
+			return err
+		}
 		if req.Options != nil {
 			replaceAll(m.Global, isOption, opts)
 		}
@@ -664,32 +770,7 @@ func editGlobalPatch(body []byte) (func(*model.Model) error, draft.ChangeDesc, e
 // the existing option, if the caller knows it, for the change summary. Several
 // items with the name are refused as ambiguous.
 func editGlobalOptionPut(name string, body []byte, prevOp string) (func(*model.Model) error, draft.ChangeDesc, error) {
-	name = strings.TrimPrefix(name, "dhcp.")
-	var req struct {
-		Value string `json:"value"`
-		Op    string `json:"op"`
-	}
-	if err := decodeStrict(body, &req); err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	if req.Op == "" {
-		req.Op = "option"
-	}
-	o, err := parseGlobalOption("", req.Op, name, req.Value)
-	if err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	sum := "set global option " + name
-	if prevOp != "" && prevOp != req.Op {
-		sum += ": op changed from " + prevOp + " to " + req.Op
-	}
-	desc := draft.ChangeDesc{Method: http.MethodPut, Path: "/v1/global/options/" + name, Summary: sum}
-	return func(m *model.Model) (err error) {
-		m.Global.Body, err = putOption(m.Global.Body, name, o, func(b []model.GlobalItem, it model.GlobalItem) []model.GlobalItem {
-			return insertAfter(b, it, isOption, isDefinition, false)
-		})
-		return err
-	}, desc, nil
+	return globalScope.optionPut(name, body, prevOp)
 }
 
 // putOption replaces the one option of body named name by o, in place and
@@ -724,41 +805,13 @@ func deleteOption[T any](body []T, name string) ([]T, error) {
 // editGlobalOptionDelete is the edit of DELETE /v1/global/options/{name}:
 // 404 when absent, 409 when several items have the name.
 func editGlobalOptionDelete(name string) (func(*model.Model) error, draft.ChangeDesc, error) {
-	name = strings.TrimPrefix(name, "dhcp.")
-	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: "/v1/global/options/" + name, Summary: "delete global option " + name}
-	return func(m *model.Model) (err error) {
-		m.Global.Body, err = deleteOption(m.Global.Body, name)
-		return err
-	}, desc, nil
+	return globalScope.optionDelete(name)
 }
 
 // editGlobalStatementPost is the edit of POST /v1/global/statements: add the
 // statement after the last statement, or replace the named one in place.
 func editGlobalStatementPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-	var req struct {
-		Statement string `json:"statement"`
-		Replace   string `json:"replace"`
-	}
-	if err := decodeStrict(body, &req); err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	st, err := parseGlobalStatement("statement", req.Statement)
-	if err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	var old model.GlobalItem
-	if req.Replace != "" {
-		if old, err = parseGlobalStatement("replace", req.Replace); err != nil {
-			return nil, draft.ChangeDesc{}, err
-		}
-	}
-	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/global/statements", Summary: "set global statement " + itemKey(st)[2:]}
-	return func(m *model.Model) (err error) {
-		m.Global.Body, err = postStatement(m.Global.Body, st, old, func(b []model.GlobalItem, it model.GlobalItem) []model.GlobalItem {
-			return insertAfter(b, it, isStatement, nil, false)
-		})
-		return err
-	}, desc, nil
+	return globalScope.statementPost(body)
 }
 
 // postStatement adds st to body with ins, or, when old is not nil, replaces
@@ -800,21 +853,7 @@ func deleteStatement[T any](body []T, st any) ([]T, error) {
 
 // editGlobalStatementDelete is the edit of DELETE /v1/global/statements.
 func editGlobalStatementDelete(body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-	var req struct {
-		Statement string `json:"statement"`
-	}
-	if err := decodeStrict(body, &req); err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	st, err := parseGlobalStatement("statement", req.Statement)
-	if err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: "/v1/global/statements", Summary: "delete global statement " + itemKey(st)[2:]}
-	return func(m *model.Model) (err error) {
-		m.Global.Body, err = deleteStatement(m.Global.Body, st)
-		return err
-	}, desc, nil
+	return globalScope.statementDelete(body)
 }
 
 // commentsOf returns the comments of a global item.

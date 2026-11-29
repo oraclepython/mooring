@@ -1,8 +1,10 @@
 package model
 
 import (
+	"maps"
 	"net/netip"
 	"reflect"
+	"slices"
 
 	"github.com/oraclepython/mooring/internal/conf/cst"
 	"github.com/oraclepython/mooring/internal/conf/lexer"
@@ -85,17 +87,70 @@ func addComments(it any, cs []Comment) {
 // section is one group of section comments and the run of top-level hosts
 // it heads: from the host it precedes up to the next host with section
 // comments or the next top-level item that is neither a host nor a free
-// comment.
+// comment. target is where its comments go.
 type section struct {
 	comments []Comment
 	hosts    []*Host
+	target   any
 }
 
 // anchorSections moves each section's comments to the Subnet containing the
 // lowest fixed address among its hosts; when none has an address inside a
 // subnet, to the first host of the run (the one the comments preceded).
 // heads maps each host with section comments to them.
-func anchorSections(g *Global, heads map[*Host][]Comment) {
+//
+// cands maps hosts to free groups that may be their section group (see
+// importer.sectionGroups). A candidate is kept only when that is a fixed
+// point of render (D6): its host is the first top-level host, in model
+// order, with a fixed address in the subnet it resolves to, and that subnet
+// gets no other section group. Rejecting one candidate can change the runs
+// of the others, so the check repeats until none is rejected; kept groups
+// leave Global's body, rejected ones stay free.
+func anchorSections(g *Global, heads map[*Host][]Comment, cands map[*Host]*FreeComment) {
+	var subnets []*Subnet
+	collectSubnets(g.Body, &subnets)
+	var secs []*section
+	for {
+		all := maps.Clone(heads)
+		for h, fc := range cands {
+			for _, l := range fc.Lines {
+				all[h] = append(all[h], Comment{Text: l, Kind: Section})
+			}
+		}
+		secs = sectionsOf(g, all, subnets)
+		rejected := false
+		for _, s := range secs {
+			h := s.hosts[0]
+			if cands[h] == nil {
+				continue
+			}
+			if sn, ok := s.target.(*Subnet); ok && (firstHostIn(g, sn) != h || targets(secs, sn) > 1) {
+				delete(cands, h)
+				rejected = true
+			}
+		}
+		if !rejected {
+			break
+		}
+	}
+	if len(cands) > 0 {
+		kept := map[*FreeComment]bool{}
+		for _, fc := range cands {
+			kept[fc] = true
+		}
+		g.Body = slices.DeleteFunc(g.Body, func(it GlobalItem) bool {
+			fc, ok := it.(*FreeComment)
+			return ok && kept[fc]
+		})
+	}
+	for _, s := range secs {
+		addComments(s.target, s.comments)
+	}
+}
+
+// sectionsOf lists the sections of g's body that heads gives, each with its
+// target.
+func sectionsOf(g *Global, heads map[*Host][]Comment, subnets []*Subnet) []*section {
 	var secs []*section
 	var cur *section
 	for _, it := range g.Body {
@@ -113,15 +168,49 @@ func anchorSections(g *Global, heads map[*Host][]Comment) {
 			cur = nil
 		}
 	}
-	var subnets []*Subnet
-	collectSubnets(g.Body, &subnets)
 	for _, s := range secs {
-		target := any(s.hosts[0])
+		s.target = any(s.hosts[0])
 		if sn := lowestSubnet(s.hosts, subnets); sn != nil {
-			target = sn
+			s.target = sn
 		}
-		addComments(target, s.comments)
 	}
+	return secs
+}
+
+// firstHostIn is the first top-level host of g with a fixed address in sn,
+// the host the renderer writes sn's section comments above.
+func firstHostIn(g *Global, sn *Subnet) *Host {
+	for _, it := range g.Body {
+		if h, ok := it.(*Host); ok && hostInSubnet(h, sn) {
+			return h
+		}
+	}
+	return nil
+}
+
+// hostInSubnet reports whether h has a fixed address in sn's network.
+func hostInSubnet(h *Host, sn *Subnet) bool {
+	for _, it := range h.Body {
+		if fa, ok := it.(*FixedAddress); ok {
+			for _, v := range fa.Addrs {
+				if a, ok := v.(Addr); ok && subnetContains(sn, a.IP) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// targets counts the sections of secs whose target is t.
+func targets(secs []*section, t any) int {
+	n := 0
+	for _, s := range secs {
+		if s.target == t {
+			n++
+		}
+	}
+	return n
 }
 
 // lowestSubnet returns the first subnet containing the lowest fixed address

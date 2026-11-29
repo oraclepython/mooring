@@ -13,12 +13,14 @@ func init() {
 }
 
 // checkOrder is the order Analyze reports checks in: references,
-// containment, uniqueness, DDNS zones, policy — each group in its own
+// containment, uniqueness, key algorithms, DDNS zones, policy — each group in its own
 // declaration order.
 var checkOrder = []CheckID{
 	CheckRefKey, CheckRefPeer, CheckRefClass, CheckRefGroup, CheckRefGroupDup,
 	CheckSubnetMask, CheckRangeOutside, CheckHostOutside, CheckHostUnresolved, CheckSubnetOverlap, CheckPoolOverlap,
+	CheckShareEmpty, CheckPoolNoRange,
 	CheckDupHostName, CheckDupHostNameCase, CheckDupFixedAddress, CheckDupClientID, CheckDupMAC, CheckIDShadow, CheckHostNoIdentity,
+	CheckKeyAlgorithm,
 	CheckDDNSZone,
 	CheckGlobalOnly, CheckContradiction, CheckGroupHostsNoEffect, CheckAuthoritativeGroup, CheckHarmfulOption,
 	CheckSubnetGroupShare, CheckDupGroupName,
@@ -28,8 +30,9 @@ var checkOrder = []CheckID{
 // for while parsing (task-3 and task-4 probes, cited in each check's
 // Source): undeclared references, a subnet number with bits outside its
 // mask, a range outside its subnet or shared network, an exact duplicate
-// host name, overlapping ranges ("lease is declared twice"), and a host
-// naming a group declared twice before it ("unknown group"). Import
+// host name, overlapping ranges ("lease is declared twice"), a host naming
+// a group declared twice before it ("unknown group"), a shared network
+// without a subnet and a pool without a range. Import
 // refuses on these. Every other check is a condition dhcpd accepts and
 // that fails silently (Dan's principle, leg-5b notes): reported, and
 // blocking is left to leg 6 (R24).
@@ -37,6 +40,7 @@ var dhcpdRefused = map[CheckID]bool{
 	CheckRefKey: true, CheckRefPeer: true, CheckRefClass: true, CheckRefGroup: true,
 	CheckSubnetMask: true, CheckRangeOutside: true, CheckPoolOverlap: true,
 	CheckDupHostName: true, CheckRefGroupDup: true,
+	CheckShareEmpty: true, CheckPoolNoRange: true,
 }
 
 // DhcpdRefuses reports whether dhcpd -t refuses a file that has a finding
@@ -44,7 +48,7 @@ var dhcpdRefused = map[CheckID]bool{
 func DhcpdRefuses(c CheckID) bool { return dhcpdRefused[c] }
 
 // Analyze runs every semantic check on m: References, Containment,
-// Uniqueness, DDNSZones and Policy. Findings are ordered by check (as
+// Uniqueness, KeyAlgorithms, DDNSZones and Policy. Findings are ordered by check (as
 // checkOrder lists them), then by ID; they carry no source text or secret.
 func Analyze(m *model.Model) ([]Finding, error) {
 	if m == nil || m.Global == nil {
@@ -55,7 +59,7 @@ func Analyze(m *model.Model) ([]Finding, error) {
 		rank[c] = i
 	}
 	var out []Finding
-	for _, check := range []func(*model.Model) []Finding{References, Containment, Uniqueness, DDNSZones, Policy} {
+	for _, check := range []func(*model.Model) []Finding{References, Containment, Uniqueness, KeyAlgorithms, DDNSZones, Policy} {
 		out = append(out, check(m)...)
 	}
 	for _, f := range out {

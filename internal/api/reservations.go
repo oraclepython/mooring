@@ -37,9 +37,11 @@ type hostAt struct {
 	index  int
 }
 
-// findHosts returns every host of m wherever it is declared, in model order.
-func findHosts(m *model.Model) []hostAt {
-	var out []hostAt
+// walkRegions calls visit for each item of m's regions, depth first in
+// model order, with the key path of its enclosing region (as
+// model.CommentAnchors spells it), that region's Body and its index there.
+// It descends into an item that has a Body unless visit returns false.
+func walkRegions(m *model.Model, visit func(it any, parent string, body reflect.Value, i int) bool) {
 	var walk func(v reflect.Value, path string)
 	walk = func(v reflect.Value, path string) {
 		f := v.Elem().FieldByName("Body")
@@ -52,8 +54,7 @@ func findHosts(m *model.Model) []hostAt {
 			if it.Kind() != reflect.Pointer || it.Elem().Kind() != reflect.Struct {
 				continue
 			}
-			if h, ok := it.Interface().(*model.Host); ok {
-				out = append(out, hostAt{h, path, f, i})
+			if !visit(it.Interface(), path, f, i) {
 				continue
 			}
 			seg := model.Segment(it.Interface())
@@ -65,6 +66,18 @@ func findHosts(m *model.Model) []hostAt {
 	if m != nil && m.Global != nil {
 		walk(reflect.ValueOf(m.Global), "Global")
 	}
+}
+
+// findHosts returns every host of m wherever it is declared, in model order.
+func findHosts(m *model.Model) []hostAt {
+	var out []hostAt
+	walkRegions(m, func(it any, parent string, body reflect.Value, i int) bool {
+		h, ok := it.(*model.Host)
+		if ok {
+			out = append(out, hostAt{h, parent, body, i})
+		}
+		return !ok
+	})
 	return out
 }
 
@@ -79,11 +92,14 @@ func findHost(m *model.Model, name string) (hostAt, bool) {
 }
 
 // remove deletes the host from its region.
-func (h hostAt) remove() {
-	n := h.body.Len()
-	reflect.Copy(h.body.Slice(h.index, n), h.body.Slice(h.index+1, n))
-	h.body.Index(n - 1).SetZero()
-	h.body.SetLen(n - 1)
+func (h hostAt) remove() { removeAt(h.body, h.index) }
+
+// removeAt deletes item i of the region Body body.
+func removeAt(body reflect.Value, i int) {
+	n := body.Len()
+	reflect.Copy(body.Slice(i, n), body.Slice(i+1, n))
+	body.Index(n - 1).SetZero()
+	body.SetLen(n - 1)
 }
 
 // isClientID reports whether x is a host's client-identifier option.
@@ -124,7 +140,7 @@ func hostView(mm *model.Model, defs []model.GlobalItem, h hostAt) (map[string]an
 		}
 		return strings.TrimSuffix(strings.TrimSpace(strings.Join(item, "\n")), ";"), nil
 	}
-	v := map[string]any{"name": h.host.Name, "mac": "", "client_id": "", "parent": h.parent}
+	v := map[string]any{"name": h.host.Name, "mac": "", "hardware": nil, "client_id": "", "parent": h.parent}
 	fixed := []string{}
 	opts := []globalOption{}
 	stmts := []globalStatement{}
@@ -132,10 +148,9 @@ func hostView(mm *model.Model, defs []model.GlobalItem, h hostAt) (map[string]an
 	for _, it := range h.host.Body {
 		switch n := it.(type) {
 		case *model.Hardware:
+			v["hardware"] = hardwareBody{Type: strings.ToLower(n.MAC.Type), Address: n.MAC.Addr.Canonical()}
 			if strings.EqualFold(n.MAC.Type, "ethernet") {
 				v["mac"] = n.MAC.Addr.Canonical()
-			} else {
-				v["mac"] = n.MAC.Canonical()
 			}
 		case *model.FixedAddress:
 			for _, a := range n.Addrs {
@@ -227,11 +242,35 @@ func (o *optString) UnmarshalJSON(b []byte) error {
 	return json.Unmarshal(b, &o.Value)
 }
 
+// hardwareBody is the JSON form of a hardware statement.
+type hardwareBody struct {
+	Type    string `json:"type"`
+	Address string `json:"address"`
+}
+
+// optHardware is the hardware field, telling omitted from null.
+type optHardware struct {
+	Set   bool
+	Value *hardwareBody // nil for null
+}
+
+// UnmarshalJSON records that the field was sent.
+func (o *optHardware) UnmarshalJSON(b []byte) error {
+	o.Set = true
+	if string(b) == "null" {
+		return nil
+	}
+	return decodeStrict(b, &o.Value)
+}
+
 // hostRequest is the body of POST and PATCH /v1/reservations.
 type hostRequest struct {
-	Name     *string   `json:"name"`
-	MAC      optString `json:"mac"`
-	ClientID optString `json:"client_id"`
+	Name *string   `json:"name"`
+	MAC  optString `json:"mac"`
+	// Hardware is the hardware statement of any type; MAC is its ethernet
+	// shortcut and the two cannot be sent together.
+	Hardware optHardware `json:"hardware"`
+	ClientID optString   `json:"client_id"`
 	// FixedAddresses takes IPv4 addresses only, not host names.
 	FixedAddresses *[]string          `json:"fixed_addresses"`
 	Options        *[]globalOption    `json:"options"`
@@ -254,6 +293,7 @@ type hostFields struct {
 	fixedSet          bool
 	opts, stmts       []model.HostItem
 	optsSet, stmtsSet bool
+	late              lateOptions // options parsed when the edit runs
 	comments          []model.Comment
 	commentsSet       bool
 }
@@ -283,7 +323,17 @@ func parseHost(body []byte) (hostFields, error) {
 		errs = append(errs, e...)
 		p.name, p.hasName = string(n), true
 	}
-	if p.macSet = req.MAC.Set; p.macSet && req.MAC.Value != "" {
+	if req.MAC.Set && req.Hardware.Set {
+		errs = append(errs, validate.Errors{{Path: "hardware", Code: "mac_and_hardware", Message: "send either mac or hardware, not both"}}...)
+	}
+	if req.Hardware.Set {
+		p.macSet = true
+		if hb := req.Hardware.Value; hb != nil {
+			mac, e := validate.ParseHardware("hardware", hb.Type, hb.Address)
+			errs = append(errs, e...)
+			p.mac = &model.Hardware{MAC: mac}
+		}
+	} else if p.macSet = req.MAC.Set; p.macSet && req.MAC.Value != "" {
 		mac, e := validate.ParseMAC("mac", req.MAC.Value)
 		errs = append(errs, e...)
 		p.mac = &model.Hardware{MAC: mac}
@@ -317,7 +367,7 @@ func parseHost(body []byte) (hostFields, error) {
 		p.optsSet = true
 		for i, o := range *req.Options {
 			path := "options[" + strconv.Itoa(i) + "]"
-			it, err := parseHostOption(path, o.Op, optionName(o.Space, o.Name), o.Value)
+			it, err := parseHostOption(path, o.Op, optionName(o.Space, o.Name), o.Value, &p.late)
 			if err != nil {
 				collect(err)
 				continue
@@ -337,7 +387,7 @@ func parseHost(body []byte) (hostFields, error) {
 		}
 	}
 	if req.Comments != nil {
-		// Ruling R17: comment editing comes with leg 6b's endpoints.
+		// Ruling R17: comments are edited through /v1/comments only.
 		errs = append(errs, commentsReadOnly())
 	}
 	if len(errs) > 0 {
@@ -354,8 +404,8 @@ func parseHost(body []byte) (hostFields, error) {
 
 // parseHostOption builds a host option through L2; the client identifier is
 // refused, as it is the client_id field.
-func parseHostOption(path, op, name, value string) (*model.Option, error) {
-	o, err := parseOptionIn(validate.Host, path, op, name, value)
+func parseHostOption(path, op, name, value string, late *lateOptions) (*model.Option, error) {
+	o, err := parseOptionIn(validate.Host, path, op, name, value, late)
 	if err != nil {
 		return nil, err
 	}
@@ -385,7 +435,7 @@ func parseHostStatement(path, text string) (model.HostItem, error) {
 	case *model.Option:
 		msg = "options are managed through PUT /v1/reservations/{host}/options/{name}"
 	case *model.Hardware:
-		msg = "the hardware address is managed through the mac field"
+		msg = "the hardware address is managed through the mac and hardware fields"
 	case *model.FixedAddress:
 		msg = "fixed addresses are managed through the fixed_addresses field"
 	default:
@@ -568,6 +618,9 @@ func hostPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, 
 			return hostExists()
 		}
 		h := &model.Host{Name: p.name}
+		if err := p.late.resolve(m); err != nil {
+			return err
+		}
 		if err := p.apply(h); err != nil {
 			return err
 		}
@@ -618,6 +671,9 @@ func editHostPatch(name string, body []byte) (func(*model.Model) error, draft.Ch
 			}
 			h.host.Name = p.name
 		}
+		if err := p.late.resolve(m); err != nil {
+			return err
+		}
 		if err := p.apply(h.host); err != nil {
 			return err
 		}
@@ -638,9 +694,11 @@ func editHostDelete(name string) (func(*model.Model) error, draft.ChangeDesc, er
 	}, desc, nil
 }
 
-// onHost is an edit of the body of the host named name; 404 when absent.
-func onHost(name string, f func([]model.HostItem) ([]model.HostItem, error)) func(*model.Model) error {
-	return func(m *model.Model) (err error) {
+// onHost is the locator of hostScope: it runs f on the body of the host
+// named name (404 when absent) and then refuses several hardware
+// statements.
+func onHost(name string) func(*model.Model, func([]model.HostItem) ([]model.HostItem, error)) error {
+	return func(m *model.Model, f func([]model.HostItem) ([]model.HostItem, error)) (err error) {
 		h, ok := findHost(m, name)
 		if !ok {
 			return notFound()
@@ -656,85 +714,30 @@ func onHost(name string, f func([]model.HostItem) ([]model.HostItem, error)) fun
 // replace the option in place, or add it after the host's last option.
 // Several items with the name are refused as ambiguous.
 func editHostOptionPut(host, name string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-	name = strings.TrimPrefix(name, "dhcp.")
-	var req struct {
-		Value string `json:"value"`
-		Op    string `json:"op"`
-	}
-	if err := decodeStrict(body, &req); err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	if req.Op == "" {
-		req.Op = "option"
-	}
-	o, err := parseHostOption("", req.Op, name, req.Value)
-	if err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	desc := draft.ChangeDesc{Method: http.MethodPut, Path: hostPath(host) + "/options/" + name, Summary: "set option " + name + " of reservation " + host}
-	return onHost(host, func(b []model.HostItem) ([]model.HostItem, error) {
-		return putOption(b, name, o, atEndAfter(isHostOption))
-	}), desc, nil
+	return hostScope(host).optionPut(name, body, "")
 }
 
 // editHostOptionDelete is the edit of DELETE
 // /v1/reservations/{host}/options/{name}: 404 when absent, 409 when several
 // items have the name.
 func editHostOptionDelete(host, name string) (func(*model.Model) error, draft.ChangeDesc, error) {
-	name = strings.TrimPrefix(name, "dhcp.")
-	if name == clientIDOption {
+	if strings.TrimPrefix(name, "dhcp.") == clientIDOption {
 		return nil, draft.ChangeDesc{}, validate.Errors{{Code: validate.CodeWrongKind, Message: "the client identifier is managed through the client_id field"}}
 	}
-	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: hostPath(host) + "/options/" + name, Summary: "delete option " + name + " of reservation " + host}
-	return onHost(host, func(b []model.HostItem) ([]model.HostItem, error) {
-		return deleteOption(b, name)
-	}), desc, nil
+	return hostScope(host).optionDelete(name)
 }
 
 // editHostStatementPost is the edit of POST
 // /v1/reservations/{host}/statements: add the statement after the host's
 // last statement, or replace the named one in place.
 func editHostStatementPost(host string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-	var req struct {
-		Statement string `json:"statement"`
-		Replace   string `json:"replace"`
-	}
-	if err := decodeStrict(body, &req); err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	st, err := parseHostStatement("statement", req.Statement)
-	if err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	var old any
-	if req.Replace != "" {
-		if old, err = parseHostStatement("replace", req.Replace); err != nil {
-			return nil, draft.ChangeDesc{}, err
-		}
-	}
-	desc := draft.ChangeDesc{Method: http.MethodPost, Path: hostPath(host) + "/statements", Summary: "set statement " + itemKey(st)[2:] + " of reservation " + host}
-	return onHost(host, func(b []model.HostItem) ([]model.HostItem, error) {
-		return postStatement(b, st, old, atEndAfter(isStatement[model.HostItem]))
-	}), desc, nil
+	return hostScope(host).statementPost(body)
 }
 
 // editHostStatementDelete is the edit of DELETE
 // /v1/reservations/{host}/statements.
 func editHostStatementDelete(host string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-	var req struct {
-		Statement string `json:"statement"`
-	}
-	if err := decodeStrict(body, &req); err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	st, err := parseHostStatement("statement", req.Statement)
-	if err != nil {
-		return nil, draft.ChangeDesc{}, err
-	}
-	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: hostPath(host) + "/statements", Summary: "delete statement " + itemKey(st)[2:] + " of reservation " + host}
-	return onHost(host, func(b []model.HostItem) ([]model.HostItem, error) {
-		return deleteStatement(b, st)
-	}), desc, nil
+	return hostScope(host).statementDelete(body)
 }
 
 // readModel is the model a read answers from (?view=deployed for the base)

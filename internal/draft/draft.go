@@ -35,13 +35,21 @@ var (
 const (
 	// CodeInvalidModel is a result Model.Validate refuses.
 	CodeInvalidModel = "invalid_model"
-	// CodeSelfCheck is a result that does not survive render.SelfCheck.
+	// CodeSelfCheck is a result that does not survive render.SelfCheck
+	// through a render or diff defect (500).
 	CodeSelfCheck = "self_check"
+	// CodeReimport is a result whose rendering the importer refuses
+	// (render.ErrReimport): the edit caused it (422).
+	CodeReimport = "reimport"
+	// CodeAnchorMoved is a result whose rendering re-reads a comment at
+	// another anchor or position (422).
+	CodeAnchorMoved = "anchor_moved"
 )
 
 // Refusal is a write the pipeline refused, with the HTTP status it maps to:
-// 400 for L1 values, 422 for L2 statement text, Validate and new L3 errors,
-// 500 for a failed render self-check. Errors and Findings never hold a
+// 400 for L1 values, 422 for L2 statement text, Validate, new L3 errors
+// and a rendering the importer refuses, 500 for any other failed render
+// self-check. Errors and Findings never hold a
 // secret.
 type Refusal struct {
 	Status   int
@@ -88,8 +96,12 @@ type Result struct {
 // Store set is ready to use.
 type Pipeline struct {
 	Store store.Store
-	mu    sync.Mutex
-	snaps map[string]*snapshot // decoded revisions by ID
+	// CommentPlaces lists every comment of a model with the anchor and
+	// position its API names it by; nil uses model.CommentAnchors (the
+	// model path and kind).
+	CommentPlaces func(*model.Model) []CommentPlace
+	mu            sync.Mutex
+	snaps         map[string]*snapshot // decoded revisions by ID
 }
 
 // ETag is the entity tag of revision id: the ID in double quotes.
@@ -98,7 +110,7 @@ func ETag(id string) string { return `"` + id + `"` }
 // Apply runs one write. Under the pipeline's lock it checks ifMatch against
 // the draft head (ErrNoPrecondition when empty, ErrPrecondition when stale),
 // decodes a deep copy of the head, runs edit on it, then Model.Validate, the
-// L3 check relative to the head's findings (with desc.Renames applied), render.SelfCheck and a Store.Commit of the
+// L3 check relative to the head's findings (with desc.Renames applied), the render self-check (render.Reimport, then the comment check: a comment re-read at another anchor or position is a 422 anchor_moved, a lost one a 500 self_check, then render.Compare; a re-import refusal is a 422, any other failure a 500) and a Store.Commit of the
 // result with desc as its change. edit may return a *Refusal, which is passed
 // through, or validate.Errors, which become a 400 refusal (422 for L2 codes);
 // any other error is returned as is. A result with no semantic difference
@@ -144,7 +156,21 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	if nf := NewFindings(baseF, next, desc.Renames); len(nf) > 0 {
 		return Result{}, &Refusal{Status: http.StatusUnprocessableEntity, Findings: nf}
 	}
-	out, err := render.SelfCheck(m)
+	out, again, err := render.Reimport(m)
+	if err == nil {
+		// Every write, comment write or not, keeps each comment at its
+		// anchor and position (leg-6b §3, D6); then the rest must match.
+		if err := p.commentCheck(m, again); err != nil {
+			return Result{}, err
+		}
+		err = render.Compare(m, again)
+	}
+	if errors.Is(err, render.ErrReimport) {
+		// The edit made a model the importer refuses (a definition, width
+		// or order the checker refuses); the message names the check only.
+		return Result{}, &Refusal{Status: http.StatusUnprocessableEntity,
+			Errors: validate.Errors{{Code: CodeReimport, Message: "the result is refused on re-import: " + strings.TrimPrefix(err.Error(), render.ErrReimport.Error()+": ")}}}
+	}
 	if err != nil {
 		// SelfCheck's message names the first differing path only, never
 		// values or secrets.
@@ -163,6 +189,9 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	if err != nil {
 		return Result{}, err
 	}
+	// A secret change is an effect too (base-relative, as the draft view
+	// shows it), never with its values.
+	effects = append(effects, SecretEffects(baseSnap.model, m)...)
 	warn, pre := split(baseF, next, desc.Renames)
 	// Ruling R16: a result semantically identical to the head, secrets
 	// included, commits nothing.

@@ -27,7 +27,8 @@
 //   - section: own lines above the first top-level host, in model order,
 //     with a fixed address in the subnet holding them (above the host
 //     itself when a host holds them; above the subnet as before comments
-//     when no such host exists);
+//     when no such host exists), closed by a blank line when that host has
+//     before comments, so they stay the host's;
 //   - interior: inside the statement, which is split after its first word,
 //     the comments and the rest of the statement one tab deeper.
 //
@@ -42,6 +43,7 @@ import (
 	"net/netip"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -304,6 +306,11 @@ func (r *renderer) block(ind int, header string, cs []model.Comment, body func(i
 	r.line(ind, "}")
 }
 
+// hasKind reports whether cs holds a comment of kind k.
+func hasKind(cs []model.Comment, k model.CommentKind) bool {
+	return slices.ContainsFunc(cs, func(c model.Comment) bool { return c.Kind == k })
+}
+
 // sectionOf returns the Section comments of cs.
 func sectionOf(cs []model.Comment) []model.Comment {
 	var out []model.Comment
@@ -463,8 +470,13 @@ func (r *renderer) item(ind int, it model.Item) {
 		}
 		r.block(ind, header, n.Comments, items(r, n.Body))
 	case *model.Host:
-		r.lines(ind, r.sections[n])
-		r.lines(ind, sectionOf(n.Comments))
+		sec := append(slices.Clone(r.sections[n]), sectionOf(n.Comments)...)
+		r.lines(ind, sec)
+		if len(sec) > 0 && hasKind(n.Comments, model.Before) {
+			// A blank line closes the section group, so the host's before
+			// group re-reads as the host's (leg-1 §5, leg-6b §3).
+			r.b.WriteByte('\n')
+		}
 		r.block(ind, "host "+r.hostName("host", n.Name, true), n.Comments, items(r, n.Body))
 	case *model.Class:
 		r.block(ind, n.Keyword+" "+n.Name.Canonical(), n.Comments, items(r, n.Body))

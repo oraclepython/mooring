@@ -220,7 +220,8 @@ from the spec or a spec path with no route (routes come from
 ## 7. Notes for later legs
 
 - **6b:** regions (subnets, pools, groups) go on the same pipeline.
-  Carried to 6b: MAC fields are ethernet-only, `fixed_addresses` is
+  Carried to 6b: MAC fields were ethernet-only (done in 6b Task 5: `hardware`),
+  `fixed_addresses` is
   IPv4-only, and "secret changed" covers global keys only (not keys nested
   in groups).
 - **6b:** comment anchors for an item that is the first of its region need
@@ -233,9 +234,10 @@ from the spec or a spec path with no route (routes come from
   `Pipeline.Deploy`/`SetBase` on the `Pipeline.Reset` pattern (under the
   pipeline lock, then retain base and head).
 - **Conf-layer fix branch (proposed):** the server-parameter `= expression`
-  form (dhcpd accepts it, import refuses it; confirmed with `dhcpd -t`);
-  duplicate Hardware in imported hosts (API refuses a second one, imports
-  do not report it). No duplicate-parameter check is needed: import already
+  form (dhcpd accepts it, import refuses it; confirmed with `dhcpd -t`).
+  Duplicate `hardware` in imported hosts is not a gap: `dhcpd -t` refuses a
+  second hardware statement too, and Mooring refuses it (L2 repeat).
+  No duplicate-parameter check is needed: import already
   refuses repeated parameters (L2-repeat; only `authoritative` repeats).
 
 ## 8. Approved by Dan (2026-11-21)

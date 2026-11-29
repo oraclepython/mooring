@@ -34,12 +34,17 @@ const ddnsTxtKeyword = "ddns-txt"
 
 // handleImport imports a dhcpd.conf into an empty store as its first
 // revision. It answers 201 with the ETag and the import report, 400 for a
-// masked secret, 409 for a non-empty store and 422 when import refuses.
+// masked secret or a malformed JSON body, 409 for a non-empty store and 422
+// when import refuses. The body is the file as text/plain (or
+// application/octet-stream), or {"config": "<text>"} as application/json.
 func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
+	asJSON := false
 	if ct := r.Header.Get("Content-Type"); ct != "" {
 		mt, _, err := mime.ParseMediaType(ct)
 		switch {
 		case err == nil && (mt == "text/plain" || mt == "application/octet-stream"):
+		case err == nil && mt == "application/json":
+			asJSON = true
 		case err == nil && mt == "application/x-www-form-urlencoded":
 			writeProblemDetail(w, http.StatusUnsupportedMediaType,
 				"send the file as text/plain with curl --data-binary @file; curl -d strips newlines")
@@ -55,6 +60,19 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	src := string(body)
+	if asJSON {
+		var in struct {
+			Config *string `json:"config"`
+		}
+		dec := json.NewDecoder(strings.NewReader(src))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&in); err != nil || in.Config == nil || dec.More() {
+			writeProblem(w, http.StatusBadRequest, "", validate.Errors{{Path: "config", Code: "invalid",
+				Message: `the JSON body must be {"config": "<dhcpd.conf text>"}`}}, nil)
+			return
+		}
+		src = *in.Config
+	}
 	if hasMaskedSecret(src) {
 		writeProblem(w, http.StatusBadRequest, "", validate.Errors{{Code: "masked_secret",
 			Message: "a key secret is " + model.Redacted + "; send the real secret"}}, nil)

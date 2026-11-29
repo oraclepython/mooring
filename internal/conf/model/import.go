@@ -121,7 +121,7 @@ func FromFileNoSemantic(src string) (*Model, *ImportReport, error) {
 		rep.Findings = append(rep.Findings, catalogue.Finding{Check: fd.Check, Pos: fd.Pos})
 	}
 	im := &importer{reg: chk.Registry(), comments: indexComments(f), unknown: unknown,
-		heads: map[*Host][]Comment{}}
+		heads: map[*Host][]Comment{}, cands: map[*Host]*FreeComment{}}
 	g, err := im.global(f)
 	if err != nil {
 		return nil, nil, err
@@ -149,7 +149,8 @@ type importer struct {
 	comments commentIndex
 	unknown  map[int]pos.Pos // L2-unknown findings not yet kept as Verbatim, by offset
 	verbatim []pos.Pos
-	heads    map[*Host][]Comment // section comments of top-level hosts
+	heads    map[*Host][]Comment    // section comments of top-level hosts
+	cands    map[*Host]*FreeComment // free groups that may be a host's section group (D6)
 }
 
 // placed is a converted item and the position of its CST item.
@@ -180,6 +181,7 @@ func (im *importer) global(f *cst.File) (*Global, error) {
 	if err != nil {
 		return nil, err
 	}
+	im.sectionGroups(ps)
 	if lines := freeLines(f.End); len(lines) > 0 {
 		ps = append(ps, placed{it: &FreeComment{Lines: lines}})
 	}
@@ -188,8 +190,42 @@ func (im *importer) global(f *cst.File) (*Global, error) {
 		return nil, err
 	}
 	g := &Global{Body: body}
-	anchorSections(g, im.heads)
+	anchorSections(g, im.heads, im.cands)
 	return g, nil
+}
+
+// sectionGroups records each free comment group that may be the section
+// group of the top-level host right after it: the group's first line is
+// only "#" characters and the host has before comments but no section
+// group of its own. That is the shape the renderer writes for a section
+// heading a host that has before comments, a blank line closing the
+// section group so the host's before group stays the host's (leg-1 §5
+// grouping; leg-6b §3). anchorSections keeps a candidate as a section only
+// where rendering puts it back (D6); the group stays in ps until then.
+func (im *importer) sectionGroups(ps []placed) {
+	for i, p := range ps {
+		if fc, ok := p.it.(*FreeComment); ok && i+1 < len(ps) && onlyHashes(fc.Lines[0]) {
+			if h, ok := ps[i+1].it.(*Host); ok && im.heads[h] == nil && hasKind(h.Comments, Before) {
+				im.cands[h] = fc
+			}
+		}
+	}
+}
+
+// onlyHashes reports whether comment text is only "#" characters, as the
+// first line of a section group is (cst.Comments).
+func onlyHashes(text string) bool {
+	return strings.Trim(strings.TrimRight(text, " \t"), "#") == ""
+}
+
+// hasKind reports whether cs holds a comment of kind k.
+func hasKind(cs []Comment, k CommentKind) bool {
+	for _, c := range cs {
+		if c.Kind == k {
+			return true
+		}
+	}
+	return false
 }
 
 // body converts the items of one scope or executable body in ctx. In a

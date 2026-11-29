@@ -351,3 +351,69 @@ func TestImportNoAnalyzer(t *testing.T) {
 		t.Fatalf("with an analyzer: err %v", err)
 	}
 }
+
+// TestSectionGroupBeforeHostComments: a top-level comment group whose first
+// line is only "#" characters, closed by a blank line right above a host
+// that has before comments of its own, is that host's section group (the
+// renderer writes a section and a head host's before comments so); without
+// before comments on the host it stays a free group (leg-1 §5).
+func TestSectionGroupBeforeHostComments(t *testing.T) {
+	const net = "subnet 10.0.0.0 netmask 255.255.255.0\n{\n}\n\n"
+	const host = "host a\n{\n\tfixed-address 10.0.0.5;\n}\n"
+	m, _, err := FromFileNoSemantic(net + "####\n# S\n\n# note\n" + host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sn, h := m.Global.Body[0].(*Subnet), m.Global.Body[len(m.Global.Body)-1].(*Host)
+	if want := []Comment{{"####", Section}, {"# S", Section}}; !reflect.DeepEqual(sn.Comments, want) {
+		t.Errorf("subnet comments %v, want %v", sn.Comments, want)
+	}
+	if want := []Comment{{"# note", Before}}; !reflect.DeepEqual(h.Comments, want) {
+		t.Errorf("host comments %v, want %v", h.Comments, want)
+	}
+	if len(m.Global.Body) != 2 {
+		t.Errorf("body has %d items, want 2 (no free group)", len(m.Global.Body))
+	}
+
+	m, _, err = FromFileNoSemantic(net + "####\n# S\n\n" + host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m.Global.Body[1].(*FreeComment); !ok || len(m.Global.Body[0].(*Subnet).Comments) != 0 {
+		t.Errorf("group above a host without before comments: body %T, subnet comments %v", m.Global.Body[1], m.Global.Body[0].(*Subnet).Comments)
+	}
+}
+
+// TestSectionGroupOnlyAtFixedPoint (D6): a hashes-first free group above a
+// host with before comments is a section group only where the renderer
+// would put it back: the host is its subnet's first top-level host and the
+// subnet gets no other section group. Otherwise it stays free.
+func TestSectionGroupOnlyAtFixedPoint(t *testing.T) {
+	const s = "subnet 10.0.0.0 netmask 255.255.255.0\n{\n}\n\nsubnet 10.0.1.0 netmask 255.255.255.0\n{\n}\n\n"
+	host := func(n, a string) string { return "host " + n + "\n{\n\tfixed-address " + a + ";\n}\n\n" }
+	for name, src := range map[string]string{
+		// Not the head: host a is the subnet's first host.
+		"not head": s + "####\n# WIRED\n" + host("a", "10.0.0.9") + host("b", "10.0.0.10") + "####\n# P\n\n# hp\n" + host("p", "10.0.0.5"),
+		// The head, but the subnet gets another section group too.
+		"second section": s + "####\n# P\n\n# hp\n" + host("q", "10.0.1.9") + "####\n# A\n" + host("r", "10.0.1.5"),
+	} {
+		m, _, err := FromFileNoSemantic(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var free int
+		for _, it := range m.Global.Body {
+			if fc, ok := it.(*FreeComment); ok && fc.Lines[1] == "# P" {
+				free++
+			}
+		}
+		for _, a := range CommentAnchors(m) {
+			if a.Text == "# P" && a.Kind != Free {
+				t.Errorf("%s: # P is %s at %s, want free", name, a.Kind, a.Path)
+			}
+		}
+		if free != 1 {
+			t.Errorf("%s: %d free # P groups, want 1", name, free)
+		}
+	}
+}

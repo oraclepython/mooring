@@ -27,6 +27,12 @@ func TestContainment(t *testing.T) {
 			[]string{"S-subnet-overlap error S-subnet-overlap:Global/Subnet(10.0.0.0 255.255.0.0)#0|Global/Subnet(10.0.1.0 255.255.255.0)#0"}},
 		{"pool overlap", `subnet 10.0.0.0 netmask 255.255.255.0 { pool { range 10.0.0.10 10.0.0.20; } range 10.0.0.20; }`,
 			[]string{"S-pool-overlap error S-pool-overlap:" + s0 + "/Range#0|" + s0 + "/Range#1"}},
+		{"empty shared network", `shared-network s { }`,
+			[]string{"S-sharednet-empty error S-sharednet-empty:Global/SharedNetwork(s)#0"}},
+		{"shared network with a pool only", `shared-network s { pool { range 10.0.0.10; } }`,
+			[]string{"S-sharednet-empty error S-sharednet-empty:Global/SharedNetwork(s)#0", "S-range-outside error S-range-outside:Global/SharedNetwork(s)#0/Range#0"}},
+		{"pool without range", `subnet 10.0.0.0 netmask 255.255.255.0 { pool { } }`,
+			[]string{"S-pool-no-range error S-pool-no-range:" + s0 + "/Pool#0"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { eq(t, ids(Containment(load(t, c.src))), c.want) })

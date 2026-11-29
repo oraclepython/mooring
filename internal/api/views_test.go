@@ -167,9 +167,58 @@ func TestSecretSweep(t *testing.T) {
 	head = head[1 : len(head)-1]
 	rid := head
 	head = changeKeySecret(t, f, head)
+	// Every key and zone route, refusals included, and a rotation through
+	// the API (fakeSecretA, then back to changedSecret).
+	f.srv.RegisterKeysZones()
+	f.srv.RegisterBatch()
+	write := func(method, path, body string, want int) {
+		t.Helper()
+		w := f.do(method, path, auth, body, "If-Match", draft.ETag(head))
+		add(w, want)
+		if want < 300 {
+			head = strings.Trim(w.Header().Get("ETag"), `"`)
+		}
+	}
+	write("POST", "/v1/keys", `{"name":"k2","algorithm":"hmac-sha256","secret":"`+fakeSecretB+`"}`, 201)
+	write("POST", "/v1/keys", `{"name":"k2","algorithm":"hmac-sha256","secret":"`+fakeSecretB+`"}`, 409)
+	write("POST", "/v1/keys", `{"name":"k3","algorithm":"nope","secret":"`+fakeSecretB+`"}`, 400)
+	write("PATCH", "/v1/keys/rndc-key", `{"secret":"`+fakeSecretA+`"}`, 200)
+	write("PATCH", "/v1/keys/rndc-key", `{"algorithm":"hmac-sha512"}`, 200)
+	write("PATCH", "/v1/keys/rndc-key", `{"secret":"[REDACTED]"}`, 400)
+	write("POST", "/v1/zones", `{"name":"new.example.","primary":["192.168.10.10"],"key":"k2"}`, 201)
+	write("PATCH", "/v1/zones/new.example.", `{"secondary":["192.168.10.11"]}`, 200)
+	write("PATCH", "/v1/zones/new.example.", `{"key":"nope"}`, 422)
+	write("DELETE", "/v1/keys/k2", "", 409)
+	write("POST", "/v1/draft/batch", `{"operations":[{"method":"PATCH","path":"/v1/keys/rndc-key","body":{"secret":"`+fakeSecretB+`"}},
+		{"method":"DELETE","path":"/v1/zones/new.example."},{"method":"DELETE","path":"/v1/keys/k2"}]}`, 200)
+	write("PATCH", "/v1/keys/rndc-key", `{"secret":"`+changedSecret+`"}`, 200)
+	// Subnet, pool and option-definition writes: their answers carry the
+	// draft's secret-changed effect, which must not leak the secret either.
+	f.srv.RegisterSubnets()
+	f.srv.RegisterOptionDefs()
+	for _, wr := range []struct {
+		method, path, body string
+		want               int
+	}{
+		{"POST", "/v1/subnets", `{"network":"192.168.35.0/24"}`, 201},
+		{"POST", "/v1/subnets/192.168.35.0_24/pools", `{"ranges":[{"low":"192.168.35.10","high":"192.168.35.20"}]}`, 201},
+		{"POST", "/v1/option-definitions", `{"name":"other-code","code":225,"format":"text"}`, 201},
+	} {
+		write(wr.method, wr.path, wr.body, wr.want)
+		if !strings.Contains(bodies[len(bodies)-1], "secret-changed") {
+			t.Errorf("%s %s: no secret-changed effect: %s", wr.method, wr.path, bodies[len(bodies)-1])
+		}
+	}
+	// Comment routes: anchors in a key name a statement by keyword only.
+	f.srv.RegisterComments()
+	write("POST", "/v1/comments", `{"anchor":"statement:key:rndc-key/secret","position":"inline","text":"# rotated"}`, 201)
+	write("POST", "/v1/comments", `{"anchor":"key:rndc-key","position":"section","text":"# x"}`, 422)
+	write("POST", "/v1/comments", `{"anchor":"key:rndc-key","position":"before","text":"no hash"}`, 400)
+	exported := len(bodies)
 	for _, p := range []string{
 		"/v1/export", "/v1/export?view=deployed", "/v1/revisions", "/v1/revisions/" + rid, "/v1/revisions/" + head,
-		"/v1/draft", "/v1/draft/diff",
+		"/v1/draft", "/v1/draft/diff", "/v1/keys", "/v1/keys/rndc-key", "/v1/zones", "/v1/zones/wifi.example.net.",
+		"/v1/comments", "/v1/comments?anchor=key:rndc-key",
 	} {
 		add(f.do("GET", p, auth, ""), 200)
 	}
@@ -180,11 +229,11 @@ func TestSecretSweep(t *testing.T) {
 	}
 	bodies = append(bodies, f.logs.String())
 	for i, b := range bodies {
-		if strings.Contains(b, fixtureSecret) || strings.Contains(b, changedSecret) {
+		if strings.Contains(b, fixtureSecret) || strings.Contains(b, changedSecret) || strings.Contains(b, fakeSecretA) || strings.Contains(b, fakeSecretB) {
 			t.Fatalf("body %d holds a secret", i)
 		}
 	}
-	if !strings.Contains(bodies[3], model.Redacted) {
+	if !strings.Contains(bodies[exported], model.Redacted) {
 		t.Fatal("export shows no mask")
 	}
 }
@@ -240,8 +289,8 @@ func TestImportContentTypes(t *testing.T) {
 	if w.Code != 415 || !strings.Contains(w.Body.String(), "--data-binary") {
 		t.Fatalf("form: %d %s", w.Code, w.Body.String())
 	}
-	if w := f.do("POST", "/v1/import", auth, "x", "Content-Type", "application/json"); w.Code != 415 {
-		t.Fatalf("json: %d", w.Code)
+	if w := f.do("POST", "/v1/import", auth, "x", "Content-Type", "application/xml"); w.Code != 415 {
+		t.Fatalf("xml: %d", w.Code)
 	}
 	for _, ct := range []string{"application/octet-stream", "text/plain; charset=utf-8", ""} {
 		hdr := []string{}
@@ -317,5 +366,36 @@ func TestRevisionNotFound(t *testing.T) {
 	f, _ := importFixture(t)
 	if w := f.do("GET", "/v1/revisions/nope", "Bearer "+f.token, ""); w.Code != 404 {
 		t.Fatalf("%d", w.Code)
+	}
+}
+
+// TestImportJSON pins D1: {"config": "<text>"} as application/json imports
+// like the text body, and a malformed JSON body is a 400, not a 422.
+func TestImportJSON(t *testing.T) {
+	src := "subnet 192.0.2.0 netmask 255.255.255.0 {\n}\n"
+	body, _ := json.Marshal(map[string]string{"config": src})
+	f := newFixture(t, 0)
+	f.srv.RegisterRead()
+	w := f.do("POST", "/v1/import", f.authHdr(), string(body), "Content-Type", "application/json; charset=utf-8")
+	if w.Code != 201 || w.Header().Get("ETag") == "" {
+		t.Fatalf("json import: %d %s", w.Code, w.Body.String())
+	}
+	for name, b := range map[string]string{
+		"not json":      "subnet {",
+		"no config":     `{}`,
+		"unknown field": `{"config":"","extra":1}`,
+		"wrong type":    `{"config":5}`,
+		"masked":        `{"config":"key k { algorithm hmac-sha256; secret \"[REDACTED]\"; }"}`,
+	} {
+		h := newFixture(t, 0)
+		h.srv.RegisterRead()
+		if w := h.do("POST", "/v1/import", h.authHdr(), b, "Content-Type", "application/json"); w.Code != 400 {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body.String())
+		}
+	}
+	h := newFixture(t, 0)
+	h.srv.RegisterRead()
+	if w := h.do("POST", "/v1/import", h.authHdr(), `{"config":"nonsense {{{"}`, "Content-Type", "application/json"); w.Code != 422 {
+		t.Errorf("bad config: %d", w.Code)
 	}
 }

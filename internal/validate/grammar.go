@@ -1,6 +1,7 @@
 package validate
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/catalogue"
@@ -30,16 +31,31 @@ const (
 	Global Kind = iota + 1
 	// Host is the body of a host declaration.
 	Host
+	// Subnet is the body of a subnet declaration.
+	Subnet
+	// Pool is the body of a pool declaration in a subnet.
+	Pool
 )
 
 // l2Host is the synthetic host that wraps host-scope statement text.
 const l2Host = "mooring-l2"
 
+// l2Subnet is the header of the synthetic subnet that wraps subnet-scope
+// statement text (a documentation network, RFC 5737).
+const l2Subnet = "subnet 192.0.2.0 netmask 255.255.255.0"
+
 // ParseOption parses text as one option statement (option, supersede,
 // default, prepend, append or send) in a region of scope, as ParseStatement
 // does, and refuses any other statement kind.
 func ParseOption(scope Kind, text string) (model.Option, error) {
-	it, err := ParseStatement(scope, text)
+	return ParseOptionAfter(scope, "", text)
+}
+
+// ParseOptionAfter is ParseOption with the option space and option
+// definition statements prelude (trusted dhcpd.conf text, as rendered from
+// a model) read first, so an option they define parses (D4).
+func ParseOptionAfter(scope Kind, prelude, text string) (model.Option, error) {
+	it, err := parseStatement(scope, prelude, text)
 	if err != nil {
 		return model.Option{}, err
 	}
@@ -51,8 +67,8 @@ func ParseOption(scope Kind, text string) (model.Option, error) {
 }
 
 // ParseStatement parses text as exactly one simple statement in a region of
-// scope and returns it as a model.GlobalItem (Global) or model.HostItem
-// (Host).
+// scope and returns it as a model.GlobalItem (Global), model.HostItem
+// (Host) or model.SubnetItem (Subnet).
 //
 // The ";" rule: the client sends the statement without its terminating ";"
 // and Mooring appends it. Text holding a ";", "{", "}", a newline or a
@@ -60,12 +76,19 @@ func ParseOption(scope Kind, text string) (model.Option, error) {
 // in every scope (its file would bypass every check), so a value can
 // never close the statement or the region, open a block or hide text. The
 // text is then wrapped in a synthetic region (Global: the text alone; Host:
-// a host block around it), run through the lexer, parser, catalogue check
-// and model import, and must yield exactly one item and nothing else. A
+// a host block around it; Subnet: a subnet block around it), run through
+// the lexer, parser, catalogue check and model import, and must yield
+// exactly one item and nothing else. A
 // statement the catalogue refuses in scope gives CodeNotAllowed naming the
 // scopes where it is allowed. Errors are Errors with an empty Path for the
 // caller to fill; messages never quote the text.
 func ParseStatement(scope Kind, text string) (any, error) {
+	return parseStatement(scope, "", text)
+}
+
+// parseStatement is ParseStatement after prelude: its items (option spaces
+// and definitions) are dropped from the result.
+func parseStatement(scope Kind, prelude, text string) (any, error) {
 	toks, err := lexer.Lex(text)
 	if err != nil {
 		return nil, l2err(CodeInvalidStatement, "statement has an unterminated string")
@@ -93,12 +116,25 @@ func ParseStatement(scope Kind, text string) (any, error) {
 		src = text + ";\n"
 	case Host:
 		src = "host " + l2Host + " {\n" + text + ";\n}\n"
+	case Subnet:
+		src = l2Subnet + " {\n" + text + ";\n}\n"
+	case Pool:
+		src = l2Subnet + " {\npool {\n" + text + ";\n}\n}\n"
 	default:
 		return nil, l2err(CodeInvalidStatement, "unknown statement scope")
 	}
-	m, _, err := model.FromFileNoSemantic(src)
+	m, _, err := model.FromFileNoSemantic(prelude + src)
 	if err != nil {
 		return nil, refusal(words, scope)
+	}
+	if prelude != "" {
+		m.Global.Body = slices.DeleteFunc(m.Global.Body, func(it model.GlobalItem) bool {
+			switch it.(type) {
+			case *model.OptionSpace, *model.OptionDefinition:
+				return true
+			}
+			return false
+		})
 	}
 	if len(model.CommentAnchors(m)) != 0 {
 		return nil, l2err(CodeInvalidStatement, "statement must not contain a comment")
@@ -120,6 +156,32 @@ func ParseStatement(scope Kind, text string) (any, error) {
 		for _, it := range h.Body {
 			items = append(items, it)
 		}
+	case Subnet:
+		if len(m.Global.Body) != 1 {
+			return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
+		}
+		sn, ok := m.Global.Body[0].(*model.Subnet)
+		if !ok {
+			return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
+		}
+		for _, it := range sn.Body {
+			items = append(items, it)
+		}
+	case Pool:
+		if len(m.Global.Body) != 1 {
+			return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
+		}
+		sn, ok := m.Global.Body[0].(*model.Subnet)
+		if !ok || len(sn.Body) != 1 {
+			return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
+		}
+		p, ok := sn.Body[0].(*model.Pool)
+		if !ok {
+			return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
+		}
+		for _, it := range p.Body {
+			items = append(items, it)
+		}
 	}
 	if len(items) != 1 {
 		return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
@@ -139,10 +201,7 @@ func refusal(words []string, scope Kind) Errors {
 	if !ok || e.Unsupported != "" {
 		return l2err(CodeInvalidStatement, "statement is not one valid dhcpd.conf statement")
 	}
-	sc := catalogue.Global
-	if scope == Host {
-		sc = catalogue.Host
-	}
+	sc := map[Kind]catalogue.Scope{Global: catalogue.Global, Host: catalogue.Host, Subnet: catalogue.Subnet, Pool: catalogue.Pool}[scope]
 	if e.Allowed&sc == 0 {
 		where := e.Allowed.String()
 		if where == "" {

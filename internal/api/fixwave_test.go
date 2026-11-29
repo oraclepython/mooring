@@ -79,6 +79,10 @@ func TestPipelineReset(t *testing.T) {
 // registered and planned by a batch operation of its shape.
 func TestWriteRouteParity(t *testing.T) {
 	f, _ := batchFixture(t)
+	f.srv.RegisterSubnets()
+	f.srv.RegisterOptionDefs()
+	f.srv.RegisterKeysZones()
+	f.srv.RegisterComments()
 	table := map[string]bool{}
 	for _, rt := range writeRoutes {
 		table[rt.method+" "+rt.pattern] = true
@@ -87,7 +91,8 @@ func TestWriteRouteParity(t *testing.T) {
 	for _, r := range f.srv.Routes() {
 		registered[r] = true
 		method, path, _ := strings.Cut(r, " ")
-		if method == "GET" || !(strings.HasPrefix(path, "/v1/global") || strings.HasPrefix(path, "/v1/reservations")) {
+		if method == "GET" || !slices.ContainsFunc([]string{"/v1/global", "/v1/reservations", "/v1/subnets", "/v1/option-", "/v1/keys", "/v1/zones"},
+			func(p string) bool { return strings.HasPrefix(path, p) }) {
 			continue
 		}
 		if !table[r] {
@@ -99,7 +104,7 @@ func TestWriteRouteParity(t *testing.T) {
 			t.Errorf("writeRoutes entry %s is not registered", k)
 		}
 		method, path, _ := strings.Cut(k, " ")
-		path = strings.NewReplacer("{host}", "a", "{name}", "routers").Replace(path)
+		path = strings.NewReplacer("{host}", "a", "{name}", "routers", "{net}", "192.0.2.0_24").Replace(path)
 		if _, err := planOp(batchOp{Method: method, Path: path}); err != nil {
 			var ref *draft.Refusal
 			if errors.As(err, &ref) && len(ref.Errors) > 0 && (ref.Errors[0].Code == codeBatchPath || ref.Errors[0].Code == codeBatchMethod) {
@@ -110,7 +115,8 @@ func TestWriteRouteParity(t *testing.T) {
 }
 
 // TestCommentsReadOnly is Ruling R17: comments is read-only on every 6a
-// write, single or batch; the draft is unchanged.
+// write, single or batch, and the refusal points at /v1/comments; the
+// draft is unchanged.
 func TestCommentsReadOnly(t *testing.T) {
 	f, tag := hostFixture(t, "")
 	f.srv.RegisterBatch()
@@ -120,7 +126,7 @@ func TestCommentsReadOnly(t *testing.T) {
 		{"PATCH", "/v1/global", `{"comments":["# c"]}`},
 	} {
 		w := f.do(tc.method, tc.path, f.authHdr(), tc.body, "If-Match", tag)
-		if w.Code != 400 || !strings.Contains(w.Body.String(), `"read_only"`) || !strings.Contains(w.Body.String(), "6b") {
+		if w.Code != 400 || !strings.Contains(w.Body.String(), `"read_only"`) || !strings.Contains(w.Body.String(), "/v1/comments") {
 			t.Errorf("%s %s: %d %s", tc.method, tc.path, w.Code, w.Body.String())
 		}
 		f.unchanged(t, tag)

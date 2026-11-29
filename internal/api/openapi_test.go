@@ -15,6 +15,10 @@ func TestOpenAPIMatchesRoutes(t *testing.T) {
 	s.RegisterRead()
 	s.RegisterGlobal()
 	s.RegisterReservations()
+	s.RegisterSubnets()
+	s.RegisterOptionDefs()
+	s.RegisterKeysZones()
+	s.RegisterComments()
 	s.RegisterBatch()
 	s.RegisterOpenAPI()
 
@@ -43,6 +47,107 @@ func TestOpenAPIMatchesRoutes(t *testing.T) {
 	for _, r := range spec {
 		if !slices.Contains(routes, r) {
 			t.Errorf("spec names unregistered route %q", r)
+		}
+	}
+}
+
+// TestOpenAPIListSchemasMatchResponses fetches every collection route and
+// checks that the single property of its spec'd list schema is the key the
+// handler answers with, holding an array.
+func TestOpenAPIListSchemasMatchResponses(t *testing.T) {
+	f, _ := hostFixture(t, regionSrc)
+	f.srv.RegisterSubnets()
+	f.srv.RegisterOptionDefs()
+	f.srv.RegisterKeysZones()
+	f.srv.RegisterComments()
+	var doc struct {
+		Paths map[string]map[string]struct {
+			Responses map[string]struct {
+				Content map[string]struct {
+					Schema struct {
+						Ref string `json:"$ref"`
+					} `json:"schema"`
+				} `json:"content"`
+			} `json:"responses"`
+		} `json:"paths"`
+		Components struct {
+			Schemas map[string]struct {
+				Type       string                     `json:"type"`
+				Properties map[string]json.RawMessage `json:"properties"`
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(openAPISpec, &doc); err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for path, ops := range doc.Paths {
+		get, ok := ops["get"]
+		if !ok || strings.Contains(path, "{") {
+			continue
+		}
+		ref := get.Responses["200"].Content["application/json"].Schema.Ref
+		name := strings.TrimPrefix(ref, "#/components/schemas/")
+		if !strings.HasSuffix(name, "List") {
+			continue
+		}
+		sch := doc.Components.Schemas[name]
+		w := f.do("GET", path, f.authHdr(), "")
+		var got map[string]json.RawMessage
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil {
+			t.Errorf("%s: %d %s", path, w.Code, w.Body.String())
+			continue
+		}
+		n++
+		if sch.Type != "object" || len(sch.Properties) != 1 {
+			t.Errorf("%s: schema %s is not a one-property object", path, name)
+		}
+		for k := range sch.Properties {
+			if v, ok := got[k]; !ok || !strings.HasPrefix(string(v), "[") {
+				t.Errorf("%s: response has no array %q: %s", path, k, w.Body.String())
+			}
+		}
+	}
+	if n < 8 {
+		t.Errorf("only %d list routes checked", n)
+	}
+	// the nested pool list
+	w := f.do("GET", "/v1/subnets/192.0.2.0_24/pools", f.authHdr(), "")
+	var pl struct{ Pools []any }
+	if json.Unmarshal(w.Body.Bytes(), &pl) != nil || len(pl.Pools) != 1 {
+		t.Errorf("pools: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// TestOpenAPIWriteResponses checks that every write operation of the route
+// table documents the answers every write can give: 412 and 428 (If-Match)
+// and 422 (an L3 refusal, or a result that does not re-import or moves a
+// comment); and that one whose path names an existing resource documents
+// 404 (a PUT of an option needs only its scope to exist).
+func TestOpenAPIWriteResponses(t *testing.T) {
+	var doc struct {
+		Paths map[string]map[string]struct {
+			Responses map[string]json.RawMessage `json:"responses"`
+		} `json:"paths"`
+	}
+	if err := json.Unmarshal(openAPISpec, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range writeRoutes {
+		op, ok := doc.Paths[r.pattern][strings.ToLower(r.method)]
+		if !ok {
+			t.Errorf("%s %s missing from the spec", r.method, r.pattern)
+			continue
+		}
+		want := []string{"412", "422", "428"}
+		scoped := strings.Contains(strings.TrimSuffix(r.pattern, "/options/{name}"), "{")
+		if scoped || strings.HasSuffix(r.pattern, "}") && r.method != "PUT" {
+			want = append(want, "404")
+		}
+		for _, code := range want {
+			if _, ok := op.Responses[code]; !ok {
+				t.Errorf("%s %s documents no %s", r.method, r.pattern, code)
+			}
 		}
 	}
 }

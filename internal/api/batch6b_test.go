@@ -1,0 +1,114 @@
+package api
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+// regionSrc has a subnet with a pool and two placed hosts, and a key with a
+// zone using it.
+const regionSrc = "key k1 { algorithm hmac-sha256; secret \"RmFrZVNlY3JldEFBQUFBQUFB\"; }\n" +
+	"zone example.org. { primary 192.0.2.1; key k1; }\n" +
+	"subnet 192.0.2.0 netmask 255.255.255.0 {\n\tpool {\n\t\trange 192.0.2.100 192.0.2.200;\n\t}\n}\n" +
+	"host a { hardware ethernet 02:00:00:00:00:01; fixed-address 192.0.2.5; }\n" +
+	"host b { hardware ethernet 02:00:00:00:00:02; fixed-address 192.0.2.6; }\n"
+
+// TestBatchDeleteSubnetHostsPools deletes a subnet's hosts, pools and the
+// subnet in one batch; each delete alone is refused.
+func TestBatchDeleteSubnetHostsPools(t *testing.T) {
+	f, tag := subnetFixture(t, regionSrc)
+	f.srv.RegisterKeysZones()
+	f.srv.RegisterOptionDefs()
+	if w := f.do("DELETE", "/v1/subnets/192.0.2.0_24", f.authHdr(), "", "If-Match", tag); w.Code != 409 {
+		t.Fatalf("single delete: %d %s", w.Code, w.Body.String())
+	}
+	code, _, body := f.batch(t, tag, `[
+		{"method":"DELETE","path":"/v1/reservations/a"},
+		{"method":"DELETE","path":"/v1/reservations/b"},
+		{"method":"DELETE","path":"/v1/subnets/192.0.2.0_24/pools/192.0.2.100-192.0.2.200"},
+		{"method":"DELETE","path":"/v1/subnets/192.0.2.0_24"}]`)
+	if code != 200 {
+		t.Fatalf("batch: %d %s", code, body)
+	}
+	out := rendered(t, f)
+	for _, gone := range []string{"subnet 192.0.2.0", "host a", "host b", "pool"} {
+		if strings.Contains(out, gone) {
+			t.Errorf("%q still rendered:\n%s", gone, out)
+		}
+	}
+	if !strings.Contains(out, "zone example.org.") {
+		t.Errorf("zone lost:\n%s", out)
+	}
+}
+
+// TestBatchAddKeyAndZone adds a key and the zone that uses it in one batch;
+// the zone alone is refused (S-ref-key).
+func TestBatchAddKeyAndZone(t *testing.T) {
+	f, tag := keyFixture(t)
+	if w := f.do("POST", "/v1/zones", f.authHdr(), `{"name":"new.example.","primary":["192.168.10.10"],"key":"k9"}`, "If-Match", tag); w.Code != 422 {
+		t.Fatalf("zone alone: %d %s", w.Code, w.Body.String())
+	}
+	f.unchanged(t, tag)
+	code, m, body := f.batch(t, tag, `[
+		{"method":"POST","path":"/v1/zones","body":{"name":"new.example.","primary":["192.168.10.10"],"key":"k9"}},
+		{"method":"POST","path":"/v1/keys","body":{"name":"k9","algorithm":"hmac-sha256","secret":"`+fakeSecretA+`"}}]`)
+	if code != 200 || len(m["results"].([]any)) != 2 {
+		t.Fatalf("zone before key in one batch: %d %s", code, body)
+	}
+	f.do("DELETE", "/v1/draft", f.authHdr(), "", "If-Match", f.etagNow(t))
+	tag = f.etagNow(t)
+	code, _, body = f.batch(t, tag, `[
+		{"method":"POST","path":"/v1/keys","body":{"name":"k9","algorithm":"hmac-sha256","secret":"`+fakeSecretA+`"}},
+		{"method":"POST","path":"/v1/zones","body":{"name":"new.example.","primary":["192.168.10.10"],"key":"k9"}}]`)
+	if code != 200 {
+		t.Fatalf("batch: %d %s", code, body)
+	}
+	if strings.Contains(string(body), fakeSecretA) {
+		t.Errorf("secret in the batch answer")
+	}
+	if w := f.do("GET", "/v1/zones/new.example.", f.authHdr(), ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"k9"`) {
+		t.Errorf("zone: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// TestBatchDeleteThenCode pins which code an operation gets after an earlier
+// DELETE of the same thing: undoes_earlier when it re-adds the deleted item,
+// targets_deleted when it edits the deleted item, and a plain 404 when it
+// adds into a container the batch already deleted (nothing to conflict with).
+func TestBatchDeleteThenCode(t *testing.T) {
+	sn, pl := "/v1/subnets/192.0.2.0_24", "/v1/subnets/192.0.2.0_24/pools/192.0.2.100-192.0.2.200"
+	for _, tc := range []struct{ name, ops, code string }{
+		{"host delete, re-add", `[{"method":"DELETE","path":"/v1/reservations/a"},
+			{"method":"POST","path":"/v1/reservations","body":{"name":"a","mac":"02:00:00:00:00:01","fixed_addresses":["192.0.2.5"]}}]`, "undoes_earlier"},
+		{"host delete, patch", `[{"method":"DELETE","path":"/v1/reservations/a"},
+			{"method":"PATCH","path":"/v1/reservations/a","body":{"client_id":"01:aa"}}]`, "targets_deleted"},
+		{"pool delete, patch", `[{"method":"DELETE","path":"` + pl + `"},
+			{"method":"PATCH","path":"` + pl + `","body":{"permits":["allow known-clients"]}}]`, "targets_deleted"},
+		{"pool delete, re-add", `[{"method":"DELETE","path":"` + pl + `"},
+			{"method":"POST","path":"` + sn + `/pools","body":{"ranges":[{"low":"192.0.2.100","high":"192.0.2.200"}]}}]`, "undoes_earlier"},
+		{"subnet delete, pool add (404: the subnet is gone)", `[{"method":"DELETE","path":"/v1/reservations/a"},{"method":"DELETE","path":"/v1/reservations/b"},
+			{"method":"DELETE","path":"` + pl + `"},{"method":"DELETE","path":"` + sn + `"},
+			{"method":"POST","path":"` + sn + `/pools","body":{"ranges":[{"low":"192.0.2.10","high":"192.0.2.20"}]}}]`, "not_found"},
+		{"subnet delete, patch", `[{"method":"DELETE","path":"` + sn + `"},
+			{"method":"PATCH","path":"` + sn + `","body":{"statements":[]}}]`, "targets_deleted"},
+		{"key delete, patch", `[{"method":"DELETE","path":"/v1/zones/example.org."},{"method":"DELETE","path":"/v1/keys/k1"},
+			{"method":"PATCH","path":"/v1/keys/k1","body":{"algorithm":"hmac-sha512"}}]`, "targets_deleted"},
+		{"zone delete, re-add", `[{"method":"DELETE","path":"/v1/zones/example.org."},
+			{"method":"POST","path":"/v1/zones","body":{"name":"example.org.","primary":["192.168.10.10"],"key":"k1"}}]`, "undoes_earlier"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, tag := subnetFixture(t, regionSrc)
+			f.srv.RegisterKeysZones()
+			code, _, body := f.batch(t, tag, tc.ops)
+			_, checks := problemOf(t, body)
+			want := 422
+			if tc.code == "not_found" {
+				want = 404
+			}
+			if code != want || !slices.Contains(strings.Split(string(body), `"`), tc.code) {
+				t.Errorf("got %d %v, want %d %s: %s", code, checks, want, tc.code, body)
+			}
+		})
+	}
+}

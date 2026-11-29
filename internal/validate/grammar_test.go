@@ -99,3 +99,35 @@ func TestExpressionForms(t *testing.T) {
 		t.Errorf("L2 (%v) and import (%v) disagree on %q", l2, imp, param)
 	}
 }
+
+// TestSubnetScope parses statement text in a subnet: subnet statements are
+// accepted, host-only ones refused naming where they are allowed.
+func TestSubnetScope(t *testing.T) {
+	if it, err := ParseStatement(Subnet, "option routers 10.0.0.1"); err != nil {
+		t.Fatal(err)
+	} else if _, ok := it.(*model.Option); !ok {
+		t.Errorf("option: %T", it)
+	}
+	if it, err := ParseStatement(Subnet, "range 10.0.0.10 10.0.0.20"); err != nil {
+		t.Fatal(err)
+	} else if _, ok := it.(*model.Range); !ok {
+		t.Errorf("range: %T", it)
+	}
+	_, err := ParseStatement(Subnet, "fixed-address 10.0.0.1")
+	if errs, ok := err.(Errors); !ok || len(errs) != 1 || errs[0].Code != CodeNotAllowed || !strings.Contains(errs[0].Message, "host") {
+		t.Errorf("fixed-address: %v", err)
+	}
+}
+
+// TestPoolScope parses statement text in a pool: permits, pool options and
+// the failover peer are pool statements; a host statement is refused.
+func TestPoolScope(t *testing.T) {
+	for _, text := range []string{"allow unknown-clients", "deny members of \"x\"", "option routers 10.0.0.1", "failover peer \"p\"", "range 10.0.0.10 10.0.0.20"} {
+		if _, err := ParseStatement(Pool, text); err != nil {
+			t.Errorf("%q: %v", text, err)
+		}
+	}
+	if _, err := ParseStatement(Pool, "fixed-address 10.0.0.1"); err == nil {
+		t.Error("fixed-address accepted in a pool")
+	}
+}
