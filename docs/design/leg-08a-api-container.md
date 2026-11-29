@@ -1,6 +1,6 @@
 # Leg 8a: the API container beside isc-dhcpd
 
-Status: planned, awaiting Dan's review.
+Status: plan approved by Dan 2026-11-29 (with §4 answers); in progress.
 Branch: `leg/8a-api-container`. Plan: `docs/plans/leg-08a-api-container.md`.
 
 ## 1. Scope
@@ -41,10 +41,13 @@ config folder, restarting dhcpd, legs 7 and 9–11.
 | Image ID: `docker save`/`load` keep the image ID (not a repo digest, there is no registry), so the guide records `docker image inspect -f '{{.Id}}'` on the laptop and checks it on ns10 | Claude's call |
 | `.dockerignore` excludes everything except `go.mod`, `go.sum`, `cmd/`, `internal/`; `template/` can never enter the build context | Claude's call (binding rule: no secrets) |
 | `mooring-api healthcheck` subcommand for Docker's `HEALTHCHECK` (distroless has no shell or curl) | Claude's call |
-| A second compose project (`deploy/compose.yaml`, project `mooring`), not an edit of ns10's existing isc-dhcp compose; all host paths and addresses from `.env` (target-agnostic) | Claude's call (§9.3 leaves it open) |
+| A second compose project (`deploy/compose.yml`, project `mooring`), not an edit of ns10's existing isc-dhcp compose; all host paths and addresses from `.env` (target-agnostic) | Claude's call (§9.3 leaves it open) |
 | Hardening: `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges`, `user: "1000:1000"`, restart `unless-stopped`, json-file log rotation | Claude's call (anti-goal: the API container can do no more than it needs) |
 | Port published on an address from `.env` (`MOORING_BIND`), required; TLS hosts required (`MOORING_TLS_HOSTS`); compose refuses to start without them | Claude's call |
-| Data volume is a host bind directory (`MOORING_DATA_DIR`, owned 1000:1000, mode 700) so it can be backed up with the rest of `/dockerdata` | Claude's call |
+| Data volume is a host bind directory (`MOORING_DATA_DIR`, owned 1000:1000, mode 700) under the project directory, so it is backed up with the rest of `/dockerdata` | Claude's call |
+| Host layout: `/dockerdata/<project>/compose.yml` with the data folder beneath it; on ns10 `/dockerdata/mooring/compose.yml` and `/dockerdata/mooring/data` (Dan is moving away from `/dockerdata/data/…`; isc-dhcp's config stays at `/dockerdata/data/isc-dhcp/config` until he moves it) | Dan |
+| Host port above 8443: `MOORING_PORT`, example 18443, published on `MOORING_BIND`; the container listens on 8443 | Dan (above 8443); Claude's call (18443) |
+| Adopt is built | Dan |
 | `serve` refuses to start when the data dir is not writable (a Docker-created root-owned dir otherwise fails later); warns when it is wider than 700 | Claude's call (silent-failure rule) |
 | The live file path is configuration (`-config` / `MOORING_CONFIG`); unset, the live endpoints answer 404 `no_live_file`; set but unreadable, 503 `live_unreadable`; `serve` starts either way and logs a warning | Claude's call |
 
@@ -59,7 +62,7 @@ config folder, restarting dhcpd, legs 7 and 9–11.
   recorded it?) and live against the draft **head** (has the draft been
   installed?). Plus `rendered_equal`: whether the live bytes equal the
   rendered head byte for byte.
-- `POST /v1/live/adopt` (`If-Match`: the draft head), recommended, §4:
+- `POST /v1/live/adopt` (`If-Match`: the draft head), Dan: build it:
   - live bytes equal the rendered head → the head becomes the new base,
     the draft is emptied, an audit row records the live SHA-256; 200;
   - live equals the base already (nothing installed) → 200 `changed: false`;
@@ -68,17 +71,13 @@ config folder, restarting dhcpd, legs 7 and 9–11.
     Mooring records only what it rendered;
   - anything else → 409 `live_drift` with the masked semantic diff.
 
-## 4. Open for Dan
+## 4. Dan's answers (2026-11-29)
 
-1. **Adopt.** Without it, Mooring cannot follow a supervised install: its
-   base stays the first import, and a second import is refused (store not
-   empty). Recommendation: build it (Task 3). If you'd rather keep this leg
-   view-only, Task 3 is dropped and the README's workflow ends at "install by
-   hand".
-2. **Where on ns10.** `.env.example` proposes `MOORING_DATA_DIR=/dockerdata/data/mooring/data`,
-   compose in `/dockerdata/data/mooring/`, config `/dockerdata/data/isc-dhcp/config`.
-   The values live only in `.env`, not in the repo's code.
-3. **Port and address.** Proposed: 8443 on ns10's LAN address only.
+1. **Adopt:** build it (Task 3).
+2. **Where on ns10:** `/dockerdata/mooring/compose.yml`, data in
+   `/dockerdata/mooring/data`; config read from
+   `/dockerdata/data/isc-dhcp/config`. The values live only in `.env`.
+3. **Port:** a number above 8443: host port 18443 on ns10's LAN address.
 
 ## 5. Results
 

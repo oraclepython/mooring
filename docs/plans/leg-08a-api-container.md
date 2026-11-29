@@ -4,7 +4,7 @@
 
 **Goal:** Run `mooring-api` as a hardened container beside the stock `isc-dhcpd` container, reading the live `dhcpd.conf` read-only, so Dan can import, edit drafts, install by hand and have Mooring record what he installed.
 
-**Architecture:** The existing binary gains `version`, `healthcheck`, a data-dir check and a configured live-file path. Three endpoints read the live file (first import, live status, adopt). A multi-stage Dockerfile builds a static image on distroless; `deploy/compose.yaml` runs it with the config folder `:ro`; an opt-in end-to-end test runs both containers locally.
+**Architecture:** The existing binary gains `version`, `healthcheck`, a data-dir check and a configured live-file path. Three endpoints read the live file (first import, live status, adopt). A multi-stage Dockerfile builds a static image on distroless; `deploy/compose.yml` runs it with the config folder `:ro`; an opt-in end-to-end test runs both containers locally.
 
 **Tech Stack:** Go 1.27 (`net/http`, ent/SQLite store), Docker, Compose v2, distroless static, the pinned `wastrachan/dhcpd` image from `internal/conf/dhcpdtest`.
 
@@ -69,7 +69,7 @@
 - [ ] **Step 4: Run** the same command. Expected: PASS. Then the gate.
 - [ ] **Step 5: Commit** `api: live file, first import from it, live status (leg 8a)`.
 
-### Task 3: Adopt a supervised install (spec §4.1; drop this task if Dan declines)
+### Task 3: Adopt a supervised install (spec §3; Dan: build it)
 
 **Files:**
 - Modify: `internal/store/store.go` (interface), the ent implementation and its tests, `internal/draft/draft.go`, `internal/api/live.go`, `internal/api/live_test.go`, `internal/api/openapi.json`
@@ -108,15 +108,15 @@
 ### Task 5: Compose and install guide
 
 **Files:**
-- Create: `deploy/compose.yaml`, `deploy/.env.example`, `deploy/README.md`, `deploy/e2e/compose_test.go`
+- Create: `deploy/compose.yml`, `deploy/.env.example`, `deploy/README.md`, `deploy/e2e/compose_test.go`
 
 **Interfaces:**
 - Consumes: the image tag from Task 4; Task 2's `MOORING_CONFIG`; Task 3's adopt.
-- Produces: compose project `mooring`, service `mooring-api`, image `mooring-api:${MOORING_VERSION:?}`; env vars `MOORING_VERSION`, `MOORING_CONFIG_DIR`, `MOORING_DATA_DIR`, `MOORING_BIND`, `MOORING_TLS_HOSTS` (all `:?` required); mounts `${MOORING_CONFIG_DIR}:/config:ro`, `${MOORING_DATA_DIR}:/data`; container env `MOORING_CONFIG=/config/dhcpd.conf`; port `${MOORING_BIND}:8443:8443`; logging json-file `max-size: 10m`, `max-file: "5"`.
+- Produces: compose project `mooring`, service `mooring-api`, image `mooring-api:${MOORING_VERSION:?}`; env vars `MOORING_VERSION`, `MOORING_CONFIG_DIR`, `MOORING_DATA_DIR`, `MOORING_BIND`, `MOORING_PORT`, `MOORING_TLS_HOSTS` (all `:?` required); mounts `${MOORING_CONFIG_DIR}:/config:ro`, `${MOORING_DATA_DIR}:/data`; container env `MOORING_CONFIG=/config/dhcpd.conf`; port `${MOORING_BIND}:${MOORING_PORT}:8443`; logging json-file `max-size: 10m`, `max-file: "5"`.
 
-- [ ] **Step 1: Failing tests** (skipped unless `MOORING_E2E=1`): `TestComposeConfigValid` (`docker compose --env-file .env.example config` exits 0 and the rendered config shows the `:ro` mount, `read_only: true`, `cap_drop: [ALL]`, user `1000:1000`); `TestComposeRequiresTLSHosts` (same with `MOORING_TLS_HOSTS` removed → non-zero, message names the variable); same for `MOORING_BIND`.
+- [ ] **Step 1: Failing tests** (skipped unless `MOORING_E2E=1`): `TestComposeConfigValid` (`docker compose --env-file .env.example config` exits 0 and the rendered config shows the `:ro` mount, `read_only: true`, `cap_drop: [ALL]`, user `1000:1000`); `TestComposeRequiresTLSHosts` (same with `MOORING_TLS_HOSTS` removed → non-zero, message names the variable); same for `MOORING_BIND` and `MOORING_PORT`.
 - [ ] **Step 2: Run** `MOORING_E2E=1 DOCKER_CONTEXT=default go test ./deploy/... -run Compose`. Expected: FAIL.
-- [ ] **Step 3: Implement** the compose file and `.env.example` (ns10 values from spec §4.2–4.3, marked as examples). README sections, in order: what runs and what it can touch; build (`deploy/build.sh`, record tag + image ID); deliver (`docker save mooring-api:<v> | ssh <host> docker load`, check the image ID on the host); install (create `MOORING_DATA_DIR` as 1000:1000 mode 700, write `.env`, `docker compose up -d`, read the certificate fingerprint from the log); token (`docker compose run --rm mooring-api token create`); first import (`POST /v1/import/live`); supervised workflow (edit draft → `GET /v1/draft/diff` → `GET /v1/export` → `dhcpd -t` with the existing isc-dhcpd container → install by hand → restart isc-dhcpd → `GET /v1/live` → `POST /v1/live/adopt`); upgrade; uninstall (data dir kept). Every ns10-touching step says it needs Dan's go.
+- [ ] **Step 3: Implement** the compose file and `.env.example` (ns10 values from spec §4, marked as examples: `MOORING_DATA_DIR=/dockerdata/mooring/data`, `MOORING_CONFIG_DIR=/dockerdata/data/isc-dhcp/config`, `MOORING_PORT=18443`; the README installs the compose file as `/dockerdata/mooring/compose.yml`). README sections, in order: what runs and what it can touch; build (`deploy/build.sh`, record tag + image ID); deliver (`docker save mooring-api:<v> | ssh <host> docker load`, check the image ID on the host); install (create `MOORING_DATA_DIR` as 1000:1000 mode 700, write `.env`, `docker compose up -d`, read the certificate fingerprint from the log); token (`docker compose run --rm mooring-api token create`); first import (`POST /v1/import/live`); supervised workflow (edit draft → `GET /v1/draft/diff` → `GET /v1/export` → `dhcpd -t` with the existing isc-dhcpd container → install by hand → restart isc-dhcpd → `GET /v1/live` → `POST /v1/live/adopt`); upgrade; uninstall (data dir kept). Every ns10-touching step says it needs Dan's go.
 - [ ] **Step 4: Run** the same command. Expected: PASS. Then the gate.
 - [ ] **Step 5: Commit** `deploy: compose file and install guide (leg 8a)`.
 
@@ -129,7 +129,7 @@
 **Interfaces:**
 - Consumes: everything above; `dhcpdtest.Image` for the dhcpd service.
 
-- [ ] **Step 1: Failing test** `TestEndToEnd` (skipped unless `MOORING_E2E=1`), in a temp dir: config folder (owned by the test user, UID 1000 on the laptop) holding `ns10-anon.conf` plus `subnet 172.31.250.0 netmask 255.255.255.0 { }` as `dhcpd.conf`; `compose.e2e.yaml` adds an `isc-dhcpd` service (pinned image, the config folder read-write as on ns10) on a bridge network `172.31.250.0/24`, beside `compose.yaml`'s `mooring-api`. Asserts, in order:
+- [ ] **Step 1: Failing test** `TestEndToEnd` (skipped unless `MOORING_E2E=1`), in a temp dir: config folder (owned by the test user, UID 1000 on the laptop) holding `ns10-anon.conf` plus `subnet 172.31.250.0 netmask 255.255.255.0 { }` as `dhcpd.conf`; `compose.e2e.yaml` adds an `isc-dhcpd` service (pinned image, the config folder read-write as on ns10) on a bridge network `172.31.250.0/24`, beside `compose.yml`'s `mooring-api`. Asserts, in order:
   1. both containers running, `mooring-api` healthy;
   2. `token create` via `docker compose run --rm` prints one token line;
   3. `POST /v1/import/live` → 201; `GET /v1/live` → all equal;
