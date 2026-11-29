@@ -58,6 +58,20 @@ func (_c *AuditLogCreate) SetStatus(v int) *AuditLogCreate {
 	return _c
 }
 
+// SetLiveSha256 sets the "live_sha256" field.
+func (_c *AuditLogCreate) SetLiveSha256(v string) *AuditLogCreate {
+	_c.mutation.SetLiveSha256(v)
+	return _c
+}
+
+// SetNillableLiveSha256 sets the "live_sha256" field if the given value is not nil.
+func (_c *AuditLogCreate) SetNillableLiveSha256(v *string) *AuditLogCreate {
+	if v != nil {
+		_c.SetLiveSha256(*v)
+	}
+	return _c
+}
+
 // Mutation returns the AuditLogMutation object of the builder.
 func (_c *AuditLogCreate) Mutation() *AuditLogMutation {
 	return _c.mutation
@@ -97,6 +111,10 @@ func (_c *AuditLogCreate) defaults() {
 		v := auditlog.DefaultTokenID
 		_c.mutation.SetTokenID(v)
 	}
+	if _, ok := _c.mutation.LiveSha256(); !ok {
+		v := auditlog.DefaultLiveSha256
+		_c.mutation.SetLiveSha256(v)
+	}
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -115,6 +133,9 @@ func (_c *AuditLogCreate) check() error {
 	}
 	if _, ok := _c.mutation.Status(); !ok {
 		return &ValidationError{Name: "status", err: errors.New(`ent: missing required field "AuditLog.status"`)}
+	}
+	if _, ok := _c.mutation.LiveSha256(); !ok {
+		return &ValidationError{Name: "live_sha256", err: errors.New(`ent: missing required field "AuditLog.live_sha256"`)}
 	}
 	return nil
 }
@@ -161,6 +182,10 @@ func (_c *AuditLogCreate) createSpec() (*AuditLog, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Status(); ok {
 		_spec.SetField(auditlog.FieldStatus, field.TypeInt, value)
 		_node.Status = value
+	}
+	if value, ok := _c.mutation.LiveSha256(); ok {
+		_spec.SetField(auditlog.FieldLiveSha256, field.TypeString, value)
+		_node.LiveSha256 = value
 	}
 	return _node, _spec
 }

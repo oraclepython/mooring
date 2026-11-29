@@ -79,6 +79,11 @@ func Status(v int) predicate.AuditLog {
 	return predicate.AuditLog(sql.FieldEQ(FieldStatus, v))
 }
 
+// LiveSha256 applies equality check predicate on the "live_sha256" field. It's identical to LiveSha256EQ.
+func LiveSha256(v string) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldEQ(FieldLiveSha256, v))
+}
+
 // TimeEQ applies the EQ predicate on the "time" field.
 func TimeEQ(v time.Time) predicate.AuditLog {
 	return predicate.AuditLog(sql.FieldEQ(FieldTime, v))
@@ -352,6 +357,71 @@ func StatusLT(v int) predicate.AuditLog {
 // StatusLTE applies the LTE predicate on the "status" field.
 func StatusLTE(v int) predicate.AuditLog {
 	return predicate.AuditLog(sql.FieldLTE(FieldStatus, v))
+}
+
+// LiveSha256EQ applies the EQ predicate on the "live_sha256" field.
+func LiveSha256EQ(v string) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldEQ(FieldLiveSha256, v))
+}
+
+// LiveSha256NEQ applies the NEQ predicate on the "live_sha256" field.
+func LiveSha256NEQ(v string) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldNEQ(FieldLiveSha256, v))
+}
+
+// LiveSha256In applies the In predicate on the "live_sha256" field.
+func LiveSha256In(vs ...string) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldIn(FieldLiveSha256, vs...))
+}
+
+// LiveSha256NotIn applies the NotIn predicate on the "live_sha256" field.
+func LiveSha256NotIn(vs ...string) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldNotIn(FieldLiveSha256, vs...))
+}
+
+// LiveSha256GT applies the GT predicate on the "live_sha256" field.
+func LiveSha256GT(v string) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldGT(FieldLiveSha256, v))
+}
+
+// LiveSha256GTE applies the GTE predicate on the "live_sha256" field.
+func LiveSha256GTE(v string) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldGTE(FieldLiveSha256, v))
+}
+
+// LiveSha256LT applies the LT predicate on the "live_sha256" field.
+func LiveSha256LT(v string) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldLT(FieldLiveSha256, v))
+}
+
+// LiveSha256LTE applies the LTE predicate on the "live_sha256" field.
+func LiveSha256LTE(v string) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldLTE(FieldLiveSha256, v))
+}
+
+// LiveSha256Contains applies the Contains predicate on the "live_sha256" field.
+func LiveSha256Contains(v string) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldContains(FieldLiveSha256, v))
+}
+
+// LiveSha256HasPrefix applies the HasPrefix predicate on the "live_sha256" field.
+func LiveSha256HasPrefix(v string) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldHasPrefix(FieldLiveSha256, v))
+}
+
+// LiveSha256HasSuffix applies the HasSuffix predicate on the "live_sha256" field.
+func LiveSha256HasSuffix(v string) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldHasSuffix(FieldLiveSha256, v))
+}
+
+// LiveSha256EqualFold applies the EqualFold predicate on the "live_sha256" field.
+func LiveSha256EqualFold(v string) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldEqualFold(FieldLiveSha256, v))
+}
+
+// LiveSha256ContainsFold applies the ContainsFold predicate on the "live_sha256" field.
+func LiveSha256ContainsFold(v string) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldContainsFold(FieldLiveSha256, v))
 }
 
 // And groups predicates with the AND operator between them.

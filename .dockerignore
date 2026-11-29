@@ -1,0 +1,18 @@
+# Deny everything, then allow exactly the Go source. template/ (secrets, live
+# config copies, databases) can never enter the build context, which is
+# tracked files only (deploy/context.sh). The ctxcheck stage in
+# deploy/Dockerfile fails the build on any file outside its per-file allow-list.
+*
+!cmd
+!go.mod
+!go.sum
+!internal
+# Belt and braces for a direct `docker build`; deploy/build.sh sends tracked
+# files only.
+**/*.sqlite*
+**/*.token
+**/*.db
+**/*.pem
+**/*.key
+**/.env
+**/*.env

@@ -26,6 +26,9 @@ func (AuditLog) Fields() []ent.Field {
 		field.String("method").Immutable(),
 		field.String("path").Immutable(),
 		field.Int("status").Immutable(),
+		// live_sha256 is the hex SHA-256 of the live file a request read
+		// (adopt), empty for every other request; never the file's content.
+		field.String("live_sha256").Default("").Immutable(),
 	}
 }
 

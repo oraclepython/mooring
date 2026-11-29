@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -151,6 +152,12 @@ func TestSecretSweep(t *testing.T) {
 	f.srv.RegisterRead()
 	auth := "Bearer " + f.token
 	src := readFixture(t)
+	// The live file holds a key secret the base does not.
+	livePath := filepath.Join(t.TempDir(), "dhcpd.conf")
+	if err := os.WriteFile(livePath, []byte(strings.Replace(src, fixtureSecret, fakeSecretA, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.srv.cfg.LiveFile = livePath
 	var bodies []string
 	add := func(w *httptest.ResponseRecorder, want int) {
 		t.Helper()
@@ -218,7 +225,7 @@ func TestSecretSweep(t *testing.T) {
 	for _, p := range []string{
 		"/v1/export", "/v1/export?view=deployed", "/v1/revisions", "/v1/revisions/" + rid, "/v1/revisions/" + head,
 		"/v1/draft", "/v1/draft/diff", "/v1/keys", "/v1/keys/rndc-key", "/v1/zones", "/v1/zones/wifi.example.net.",
-		"/v1/comments", "/v1/comments?anchor=key:rndc-key",
+		"/v1/comments", "/v1/comments?anchor=key:rndc-key", "/v1/live",
 	} {
 		add(f.do("GET", p, auth, ""), 200)
 	}

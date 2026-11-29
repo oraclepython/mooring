@@ -26,7 +26,9 @@ type AuditLog struct {
 	// Path holds the value of the "path" field.
 	Path string `json:"path,omitempty"`
 	// Status holds the value of the "status" field.
-	Status       int `json:"status,omitempty"`
+	Status int `json:"status,omitempty"`
+	// LiveSha256 holds the value of the "live_sha256" field.
+	LiveSha256   string `json:"live_sha256,omitempty"`
 	selectValues sql.SelectValues
 }
 
@@ -37,7 +39,7 @@ func (*AuditLog) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case auditlog.FieldID, auditlog.FieldStatus:
 			values[i] = new(sql.NullInt64)
-		case auditlog.FieldTokenID, auditlog.FieldMethod, auditlog.FieldPath:
+		case auditlog.FieldTokenID, auditlog.FieldMethod, auditlog.FieldPath, auditlog.FieldLiveSha256:
 			values[i] = new(sql.NullString)
 		case auditlog.FieldTime:
 			values[i] = new(sql.NullTime)
@@ -92,6 +94,12 @@ func (_m *AuditLog) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.Status = int(value.Int64)
 			}
+		case auditlog.FieldLiveSha256:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field live_sha256", values[i])
+			} else if value.Valid {
+				_m.LiveSha256 = value.String
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -142,6 +150,9 @@ func (_m *AuditLog) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("status=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Status))
+	builder.WriteString(", ")
+	builder.WriteString("live_sha256=")
+	builder.WriteString(_m.LiveSha256)
 	builder.WriteByte(')')
 	return builder.String()
 }

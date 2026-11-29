@@ -11,7 +11,8 @@ import (
 	"github.com/oraclepython/mooring/internal/store"
 )
 
-// RegisterRead registers the import, export, revisions and draft routes.
+// RegisterRead registers the import, export, revisions, draft and live
+// file routes.
 func (s *Server) RegisterRead() {
 	s.HandleFunc("POST /v1/import", s.handleImport)
 	s.HandleFunc("GET /v1/export", s.handleExport)
@@ -20,6 +21,9 @@ func (s *Server) RegisterRead() {
 	s.HandleFunc("GET /v1/draft", s.handleDraft)
 	s.HandleFunc("GET /v1/draft/diff", s.handleDraftDiff)
 	s.HandleFunc("DELETE /v1/draft", s.handleReset)
+	s.HandleFunc("POST /v1/import/live", s.handleImportLive)
+	s.HandleFunc("GET /v1/live", s.handleLive)
+	s.HandleFunc("POST /v1/live/adopt", s.handleAdopt)
 }
 
 // failStore is fail for store errors: an unknown revision or a store with no
@@ -248,7 +252,6 @@ func (s *Server) handleDraftDiff(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.logFindings(pre, warn)
-	secrets := draft.SecretChanges(base, head)
 	mb, err := base.Masked()
 	if err != nil {
 		s.fail(w, r, err)
@@ -264,16 +267,34 @@ func (s *Server) handleDraftDiff(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	sem, err := semanticView(mb, mh)
+	sem, err := maskedSemanticDiff(base, head)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	for _, p := range secrets {
-		sem = append(sem, map[string]string{"path": p, "kind": "secret-changed"})
-	}
 	w.Header().Set("ETag", etag(d.HeadID))
 	writeJSON(w, http.StatusOK, map[string]any{"text": text, "semantic": sem})
+}
+
+// maskedSemanticDiff is the semantic diff of two models with secrets masked,
+// plus one secret-changed entry per key whose secret differs.
+func maskedSemanticDiff(base, head *model.Model) ([]map[string]string, error) {
+	mb, err := base.Masked()
+	if err != nil {
+		return nil, err
+	}
+	mh, err := head.Masked()
+	if err != nil {
+		return nil, err
+	}
+	sem, err := semanticView(mb, mh)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range draft.SecretChanges(base, head) {
+		sem = append(sem, map[string]string{"path": p, "kind": "secret-changed"})
+	}
+	return sem, nil
 }
 
 func semanticView(base, head *model.Model) ([]map[string]string, error) {

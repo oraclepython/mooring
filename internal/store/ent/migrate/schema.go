@@ -17,6 +17,7 @@ var (
 		{Name: "method", Type: field.TypeString},
 		{Name: "path", Type: field.TypeString},
 		{Name: "status", Type: field.TypeInt},
+		{Name: "live_sha256", Type: field.TypeString, Default: ""},
 	}
 	// AuditLogTable holds the schema information for the "audit_log" table.
 	AuditLogTable = &schema.Table{

@@ -1,0 +1,19 @@
+# End-to-end overlay for TestEndToEnd only: adds a local isc-dhcpd beside
+# compose.yml's mooring-api, as on ns10 (config folder mounted read-write by
+# dhcpd, read-only by mooring-api). Never used on ns10.
+services:
+  isc-dhcpd:
+    image: ${MOORING_E2E_DHCPD_IMAGE:?set by the test to dhcpdtest.Image}
+    container_name: ${MOORING_E2E_DHCPD_NAME:?set by the test}
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+    volumes:
+      - ${MOORING_CONFIG_DIR:?set MOORING_CONFIG_DIR}:/config
+    networks: [dhcp]
+
+networks:
+  dhcp:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24

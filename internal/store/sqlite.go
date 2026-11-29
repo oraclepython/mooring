@@ -237,13 +237,34 @@ func (s *SQLite) Reset(ctx context.Context, expectHead string) (Draft, error) {
 	return out, err
 }
 
+// Adopt makes the head the new base and clears the changes, in one
+// transaction; no revision is created or removed.
+func (s *SQLite) Adopt(ctx context.Context, expectHead string) (Draft, error) {
+	var out Draft
+	err := s.tx(ctx, func(tx *ent.Tx) error {
+		d, err := currentDraft(ctx, tx.Client(), expectHead)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.DraftChange.Delete().Exec(ctx); err != nil {
+			return err
+		}
+		if err := tx.Draft.UpdateOneID(draftID).SetBaseRevisionID(d.HeadRevisionID).Exec(ctx); err != nil {
+			return err
+		}
+		out, err = readDraft(ctx, tx.Client())
+		return err
+	})
+	return out, err
+}
+
 // Audit appends an audit log entry; a zero Time means now.
 func (s *SQLite) Audit(ctx context.Context, e AuditEntry) error {
 	if e.Time.IsZero() {
 		e.Time = time.Now()
 	}
 	return s.client.AuditLog.Create().SetTime(e.Time.UTC()).SetTokenID(e.TokenID).
-		SetMethod(e.Method).SetPath(e.Path).SetStatus(e.Status).Exec(ctx)
+		SetMethod(e.Method).SetPath(e.Path).SetStatus(e.Status).SetLiveSha256(e.LiveSHA256).Exec(ctx)
 }
 
 // TokenCreate creates a token from 256 random bits; only the SHA-256 of the

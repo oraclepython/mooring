@@ -1,0 +1,31 @@
+# Mooring API container. Install as <project dir>/compose.yml with a .env
+# beside it (see .env.example). Every variable is required: compose refuses
+# to start with one unset, so the certificate always carries the host address.
+name: mooring
+
+services:
+  mooring-api:
+    image: mooring-api:${MOORING_VERSION:?set MOORING_VERSION to the loaded image tag}
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - "/tmp:uid=1000,gid=1000,mode=0700,size=64m"
+    restart: unless-stopped
+    environment:
+      MOORING_LISTEN: ":8443"
+      MOORING_DATA: /data
+      MOORING_CONFIG: /config/dhcpd.conf
+      MOORING_TLS_HOSTS: ${MOORING_TLS_HOSTS:?set MOORING_TLS_HOSTS to the host address(es) clients use}
+    volumes:
+      - ${MOORING_CONFIG_DIR:?set MOORING_CONFIG_DIR to the folder holding dhcpd.conf}:/config:ro
+      - ${MOORING_DATA_DIR:?set MOORING_DATA_DIR to the data folder (1000:1000, mode 700)}:/data
+    ports:
+      - "${MOORING_BIND:?set MOORING_BIND to the host address to publish on}:${MOORING_PORT:?set MOORING_PORT to the host port}:8443"
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
