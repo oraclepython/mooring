@@ -32,6 +32,30 @@ var (
 			},
 		},
 	}
+	// DeploymentsColumns holds the columns for the "deployments" table.
+	DeploymentsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "revision_id", Type: field.TypeString},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"running", "applied", "failed", "restored", "restore_failed", "interrupted"}},
+		{Name: "rendered_sha256", Type: field.TypeString},
+		{Name: "backup", Type: field.TypeString, Default: ""},
+		{Name: "problems", Type: field.TypeJSON, Nullable: true},
+		{Name: "started", Type: field.TypeTime},
+		{Name: "finished", Type: field.TypeTime, Nullable: true},
+	}
+	// DeploymentsTable holds the schema information for the "deployments" table.
+	DeploymentsTable = &schema.Table{
+		Name:       "deployments",
+		Columns:    DeploymentsColumns,
+		PrimaryKey: []*schema.Column{DeploymentsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "deployment_started",
+				Unique:  false,
+				Columns: []*schema.Column{DeploymentsColumns[6]},
+			},
+		},
+	}
 	// DraftsColumns holds the columns for the "drafts" table.
 	DraftsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
@@ -122,6 +146,7 @@ var (
 	// Tables holds all the tables in the schema.
 	Tables = []*schema.Table{
 		AuditLogTable,
+		DeploymentsTable,
 		DraftsTable,
 		DraftChangesTable,
 		RevisionsTable,

@@ -1,0 +1,383 @@
+package deploy
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/oraclepython/mooring/internal/deploy/deploytest"
+	"github.com/oraclepython/mooring/internal/helperproto"
+	"github.com/oraclepython/mooring/internal/store"
+)
+
+const (
+	oldSecret = "OldSecretValue1=="
+	newSecret = "NewSecretValue2"
+	oldConf   = "key k {\n\tsecret \"" + oldSecret + "\";\n}\n"
+	newConf   = "key k {\n\tsecret " + newSecret + ";\n}\n"
+	testID    = "0192f0a1-b2c3-7d4e-8f90-123456789abc"
+)
+
+// setup is a config folder with dhcpd.conf (oldConf, 0640), a data folder
+// and a Deployer on a scripted helper.
+func setup(t *testing.T) (*Deployer, *deploytest.Helper, *bytes.Buffer) {
+	t.Helper()
+	root := t.TempDir()
+	cfg := filepath.Join(root, "config")
+	if err := os.Mkdir(cfg, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfg, "dhcpd.conf"), []byte(oldConf), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(cfg, "dhcpd.conf"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	h := &deploytest.Helper{Dir: cfg, Live: "dhcpd.conf"}
+	var logs bytes.Buffer
+	d := &Deployer{ConfigDir: cfg, LiveName: "dhcpd.conf", DataDir: filepath.Join(root, "data"), Helper: h,
+		Log: slog.New(slog.NewJSONHandler(&logs, nil))}
+	return d, h, &logs
+}
+
+// listing is the config folder's entries as "name mode".
+func listing(t *testing.T, dir string) []string {
+	t.Helper()
+	es, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, e := range es {
+		fi, err := e.Info()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, e.Name()+" "+fi.Mode().Perm().String())
+	}
+	return out
+}
+
+func readFile(t *testing.T, p string) string {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+var backupName = regexp.MustCompile(`^dhcpd\.conf\.mooring-\d{8}T\d{6}Z-0192f0a1$`)
+
+func TestInstallApplied(t *testing.T) {
+	d, h, _ := setup(t)
+	live := filepath.Join(d.ConfigDir, "dhcpd.conf")
+	before, err := os.Stat(live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := d.Install(context.Background(), testID, []byte(newConf))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != store.DeploymentApplied || !backupName.MatchString(res.Backup) {
+		t.Fatalf("result %+v", res)
+	}
+	if got := readFile(t, live); got != newConf {
+		t.Fatalf("live %q", got)
+	}
+	after, err := os.Stat(live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	so, sn := before.Sys().(*syscall.Stat_t), after.Sys().(*syscall.Stat_t)
+	if after.Mode().Perm() != 0o640 || so.Uid != sn.Uid || so.Gid != sn.Gid {
+		t.Fatalf("live mode %v uid %d gid %d, was %d %d", after.Mode(), sn.Uid, sn.Gid, so.Uid, so.Gid)
+	}
+	bk := filepath.Join(d.ConfigDir, res.Backup)
+	if readFile(t, bk) != oldConf {
+		t.Fatal("backup is not the old live file")
+	}
+	if fi, _ := os.Stat(bk); fi.Mode().Perm() != 0o640 {
+		t.Fatalf("backup mode %v", fi.Mode())
+	}
+	dbk := filepath.Join(d.DataDir, "backups", res.Backup)
+	if readFile(t, dbk) != oldConf {
+		t.Fatal("data backup is not the old live file")
+	}
+	if fi, _ := os.Stat(dbk); fi.Mode().Perm() != 0o600 {
+		t.Fatalf("data backup mode %v", fi.Mode())
+	}
+	if want := []string{"dhcpd.conf -rw-r-----", res.Backup + " -rw-r-----"}; !slices.Equal(listing(t, d.ConfigDir), want) {
+		t.Fatalf("folder %v, want %v", listing(t, d.ConfigDir), want)
+	}
+	calls := h.CallList()
+	if len(calls) != 3 || !regexp.MustCompile(`^test \.mooring-test-[0-9a-f]{16}\.conf$`).MatchString(calls[0]) ||
+		calls[1] != "restart" || calls[2] != "wait 30s" {
+		t.Fatalf("calls %v", calls)
+	}
+	if string(h.Tested[0]) != newConf || h.TestModes[0] != 0o600 {
+		t.Fatalf("test file %q mode %v", h.Tested[0], h.TestModes[0])
+	}
+	if string(h.LiveAtRestart[0]) != newConf {
+		t.Fatal("restart before the install")
+	}
+}
+
+// TestInstallFailuresLeaveFolder: every failure kind leaves no test or
+// temp file; a failure before the install leaves the folder as it was, one
+// after it leaves only the backup and the old live file.
+func TestInstallFailuresLeaveFolder(t *testing.T) {
+	waitErr := &HelperError{Op: helperproto.OpWaitReady, RC: helperproto.RCNotRun, Output: "dhcpd exited\n"}
+	for _, c := range []struct {
+		name     string
+		script   func(*Deployer, *deploytest.Helper)
+		status   store.DeploymentStatus
+		is       error
+		calls    []string
+		contains []string
+	}{
+		{"test refused", func(_ *Deployer, h *deploytest.Helper) {
+			h.TestResp = helperproto.Response{RC: 1, Output: "line 3: bad\n"}
+		}, store.DeploymentFailed, ErrTestFailed, []string{"test"}, []string{"test"}},
+		{"test not run", func(_ *Deployer, h *deploytest.Helper) {
+			h.TestResp = helperproto.Response{RC: helperproto.RCNotRun, Output: "refused: busy\n"}
+		}, store.DeploymentFailed, ErrHelper, []string{"test"}, []string{"test"}},
+		{"helper down", func(_ *Deployer, h *deploytest.Helper) {
+			h.TestErr = &net.OpError{Op: "dial", Net: "unix", Err: syscall.ENOENT}
+		}, store.DeploymentFailed, ErrHelperUnavailable, []string{"test"}, []string{"test"}},
+		{"backup fails", func(d *Deployer, _ *deploytest.Helper) {
+			if err := os.WriteFile(d.DataDir, nil, 0o600); err != nil { // not a folder
+				panic(err)
+			}
+		}, store.DeploymentFailed, ErrFiles, []string{"test"}, []string{"backup"}},
+		{"restart fails", func(_ *Deployer, h *deploytest.Helper) {
+			h.RestartErrs = []error{errors.New("docker said no")}
+		}, store.DeploymentRestored, ErrHelper, []string{"test", "restart", "restart", "wait 30s"}, []string{"restart", "docker said no"}},
+		{"wait fails", func(_ *Deployer, h *deploytest.Helper) {
+			h.WaitErrs = []error{waitErr}
+		}, store.DeploymentRestored, ErrHelper, []string{"test", "restart", "wait 30s", "restart", "wait 30s"}, []string{"wait-ready", "dhcpd exited"}},
+		{"restore fails", func(_ *Deployer, h *deploytest.Helper) {
+			h.WaitErrs = []error{waitErr, errors.New("still down")}
+		}, store.DeploymentRestoreFailed, ErrHelper, []string{"test", "restart", "wait 30s", "restart", "wait 30s"},
+			[]string{"wait-ready", "dhcpd exited", "restore", "still down"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d, h, logs := setup(t)
+			c.script(d, h)
+			before := listing(t, d.ConfigDir)
+			res, err := d.Install(context.Background(), testID, []byte(newConf))
+			var de *Error
+			if !errors.As(err, &de) || de.Status != c.status || res.Status != c.status || !errors.Is(err, c.is) {
+				t.Fatalf("got %+v, %v (%T); want %s, %v", res, err, err, c.status, c.is)
+			}
+			for _, s := range c.contains {
+				if !strings.Contains(err.Error(), s) {
+					t.Errorf("error %q lacks %q", err, s)
+				}
+			}
+			if c.is != ErrTestFailed && errors.Is(err, ErrTestFailed) {
+				t.Error("a helper failure reads as dhcpd refusing the file")
+			}
+			calls := h.CallList()
+			for i := range calls {
+				calls[i], _, _ = strings.Cut(calls[i], " .mooring")
+			}
+			if !slices.Equal(calls, c.calls) {
+				t.Errorf("calls %v, want %v", calls, c.calls)
+			}
+			after := listing(t, d.ConfigDir)
+			if c.status == store.DeploymentFailed {
+				if !slices.Equal(after, before) || res.Backup != "" {
+					t.Fatalf("folder %v, want %v (backup %q)", after, before, res.Backup)
+				}
+			} else if want := append(slices.Clone(before), res.Backup+" -rw-r-----"); !slices.Equal(after, want) {
+				t.Fatalf("folder %v, want %v", after, want)
+			}
+			if c.status == store.DeploymentRestored || c.status == store.DeploymentRestoreFailed {
+				if string(h.LiveAtRestart[1]) != oldConf {
+					t.Fatal("second restart not on the restored file")
+				}
+				if !strings.Contains(logs.String(), `"level":"WARN"`) {
+					t.Fatalf("no WARN for %s: %s", c.status, logs)
+				}
+			}
+			if got := readFile(t, filepath.Join(d.ConfigDir, "dhcpd.conf")); got != oldConf {
+				t.Fatalf("live %q", got)
+			}
+		})
+	}
+}
+
+// TestInstallMasksSecrets: a secret value on a line of its own (no secret
+// keyword) is masked in problems, errors and logs, for both the new and the
+// old file's secrets.
+func TestInstallMasksSecrets(t *testing.T) {
+	out := "line 2: secret \"" + newSecret + "\" bad\n" + newSecret + "\n\t" + oldSecret + "\n"
+	check := func(t *testing.T, res Result, err error, logs string) {
+		t.Helper()
+		all := strings.Join(res.Problems, "\n") + "\n" + err.Error() + "\n" + logs
+		if strings.Contains(all, newSecret) || strings.Contains(all, oldSecret) || strings.Contains(all, "NewSecret") {
+			t.Fatalf("secret in output: %s", all)
+		}
+		if !strings.Contains(strings.Join(res.Problems, "\n"), "[REDACTED]") {
+			t.Fatalf("problems %q not masked", res.Problems)
+		}
+	}
+	t.Run("test", func(t *testing.T) {
+		d, h, logs := setup(t)
+		h.TestResp = helperproto.Response{RC: 1, Output: out}
+		res, err := d.Install(context.Background(), testID, []byte(newConf))
+		check(t, res, err, logs.String())
+	})
+	t.Run("wait", func(t *testing.T) {
+		d, h, logs := setup(t)
+		h.WaitErrs = []error{&HelperError{Op: helperproto.OpWaitReady, RC: helperproto.RCNotRun, Output: out},
+			&HelperError{Op: helperproto.OpWaitReady, RC: helperproto.RCNotRun, Output: oldSecret}}
+		res, err := d.Install(context.Background(), testID, []byte(newConf))
+		check(t, res, err, logs.String())
+	})
+}
+
+func TestMaskLiteral(t *testing.T) {
+	got := Mask("a\n"+newSecret+"\nsecret \"x\";\n", []string{newSecret, ""})
+	if strings.Contains(got, newSecret) || !strings.Contains(got, "[REDACTED]") || !strings.Contains(got, "a\n") {
+		t.Fatalf("Mask = %q", got)
+	}
+	if s := Secrets([]byte(oldConf + newConf)); !slices.Contains(s, oldSecret) || !slices.Contains(s, newSecret) {
+		t.Fatalf("Secrets = %q", s)
+	}
+}
+
+func TestDeployInterruptedOnStart(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	now := time.Now().UTC()
+	run, err := st.DeploymentCreate(ctx, store.Deployment{RevisionID: "r2", Status: store.DeploymentRunning, RenderedSHA256: "bb", Started: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := st.DeploymentCreate(ctx, store.Deployment{RevisionID: "r1", Status: store.DeploymentApplied, RenderedSHA256: "aa",
+		Started: now.Add(-time.Hour), Finished: now.Add(-time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	n, err := MarkInterrupted(ctx, st, slog.New(slog.NewJSONHandler(&logs, nil)))
+	if err != nil || n != 1 {
+		t.Fatalf("MarkInterrupted = %d, %v", n, err)
+	}
+	got, err := st.DeploymentGet(ctx, run.ID)
+	if err != nil || got.Status != store.DeploymentInterrupted || got.Finished.IsZero() {
+		t.Fatalf("running row %+v, %v", got, err)
+	}
+	if got, _ := st.DeploymentGet(ctx, done.ID); got.Status != store.DeploymentApplied || !got.Finished.Equal(done.Finished) {
+		t.Fatalf("applied row changed: %+v", got)
+	}
+	var line map[string]any
+	if err := json.Unmarshal(logs.Bytes(), &line); err != nil || line["level"] != "WARN" || line["deployment"] != run.ID || line["revision"] != "r2" {
+		t.Fatalf("log %s (%v)", logs.String(), err)
+	}
+	if n, err := MarkInterrupted(ctx, st, slog.New(slog.NewJSONHandler(&logs, nil))); n != 0 || err != nil {
+		t.Fatalf("second MarkInterrupted = %d, %v", n, err)
+	}
+}
+
+// fakeHelperSocket answers each connection on a Unix socket with the next
+// canned response and records the requests.
+func fakeHelperSocket(t *testing.T, resps ...helperproto.Response) (string, *[]helperproto.Request) {
+	t.Helper()
+	sock := filepath.Join(t.TempDir(), "h.sock")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	var reqs []helperproto.Request
+	go func() {
+		for _, r := range resps {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			line, _ := bufio.NewReader(c).ReadBytes('\n')
+			var req helperproto.Request
+			_ = json.Unmarshal(line, &req)
+			reqs = append(reqs, req)
+			b, _ := json.Marshal(r)
+			c.Write(append(b, '\n'))
+			c.Close()
+		}
+	}()
+	return sock, &reqs
+}
+
+func TestSocketHelper(t *testing.T) {
+	ctx := context.Background()
+	at := "2026-11-29T12:00:00.123456789Z"
+	sock, reqs := fakeHelperSocket(t,
+		helperproto.Response{RC: 1, Output: "bad"},
+		helperproto.Response{OK: true, Time: at},
+		helperproto.Response{RC: helperproto.RCNotRun, Output: "restarting\nlog"},
+		helperproto.Response{OK: true},
+		helperproto.Response{RC: helperproto.RCNotRun, Output: "refused: busy"},
+	)
+	h := &SocketHelper{Socket: sock}
+	if r, err := h.Test(ctx, ".mooring-test-0123456789abcdef.conf"); err != nil || r.OK || r.RC != 1 {
+		t.Fatalf("Test = %+v, %v", r, err)
+	}
+	since, err := h.Restart(ctx)
+	if err != nil || since.Format(time.RFC3339Nano) != at {
+		t.Fatalf("Restart = %v, %v", since, err)
+	}
+	err = h.WaitReady(ctx, since, 1500*time.Millisecond)
+	var he *HelperError
+	if !errors.As(err, &he) || he.Op != helperproto.OpWaitReady || he.Output != "restarting\nlog" {
+		t.Fatalf("WaitReady = %v", err)
+	}
+	if err := h.WaitReady(ctx, since, 30*time.Second); err != nil {
+		t.Fatalf("WaitReady ok = %v", err)
+	}
+	if _, err := h.Restart(ctx); !errors.As(err, &he) || he.Op != helperproto.OpRestart {
+		t.Fatalf("Restart refused = %v", err)
+	}
+	r := *reqs
+	if len(r) != 5 || r[0].Op != "test" || r[1].Op != "restart" || r[2].Op != "wait-ready" || r[2].Since != at || r[2].TimeoutS != 2 || r[3].TimeoutS != 30 {
+		t.Fatalf("requests %+v", r)
+	}
+}
+
+// TestSocketHelperTimeouts: the restart call outlives the stop plus the
+// helper's whole budget, the wait call the wait plus the settle window.
+func TestSocketHelperTimeouts(t *testing.T) {
+	h := &SocketHelper{}
+	if got, min := h.restartTimeout(), 10*time.Second+60*time.Second+2*time.Second; got <= min {
+		t.Fatalf("default restart timeout %v, want > %v", got, min)
+	}
+	h = &SocketHelper{StopTimeout: 120 * time.Second, HelperTimeout: 90 * time.Second, Settle: 5 * time.Second}
+	if got, min := h.restartTimeout(), 215*time.Second; got <= min {
+		t.Fatalf("restart timeout %v, want > %v", got, min)
+	}
+	if got, min := h.waitTimeout(30*time.Second), 35*time.Second; got <= min {
+		t.Fatalf("wait timeout %v, want > %v", got, min)
+	}
+	if got := (&SocketHelper{}).waitTimeout(30 * time.Second); got <= 32*time.Second {
+		t.Fatalf("default wait timeout %v", got)
+	}
+}

@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/oraclepython/mooring/internal/conf/equiv"
 	"github.com/oraclepython/mooring/internal/conf/model"
@@ -102,6 +103,7 @@ type Pipeline struct {
 	// model path and kind).
 	CommentPlaces func(*model.Model) []CommentPlace
 	mu            sync.Mutex
+	deploying     atomic.Bool          // a Deploy is running
 	snaps         map[string]*snapshot // decoded revisions by ID
 }
 
@@ -289,16 +291,22 @@ const (
 var ErrLiveUnparseable = errors.New("draft: the live file does not import")
 
 // LiveMismatch is an adopt refused because the live file is not the
-// rendered head: Code is CodeLiveReformatted or CodeLiveDrift. Base, Head
-// and Live are the models compared, unmasked; callers mask them before
-// showing any of them.
+// rendered head (Code CodeLiveReformatted or CodeLiveDrift), or a
+// deployment refused because it is not the rendered base (Code CodeDrift;
+// Live is nil when the file does not parse). Base, Head and Live are the
+// models compared, unmasked; callers mask them before showing any of them.
 type LiveMismatch struct {
 	Code             string
 	Base, Head, Live *model.Model
 }
 
 // Error names the code only.
-func (e *LiveMismatch) Error() string { return "draft: adopt refused: " + e.Code }
+func (e *LiveMismatch) Error() string {
+	if e.Code == CodeDrift {
+		return "draft: deployment refused: " + e.Code
+	}
+	return "draft: adopt refused: " + e.Code
+}
 
 // Adopt records a supervised install. Under the pipeline's lock it checks
 // ifMatch against the draft head (ErrNoPrecondition when empty,

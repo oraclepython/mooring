@@ -110,6 +110,53 @@ type TokenInfo struct {
 	CreatedAt time.Time
 }
 
+// DeploymentStatus says where a deployment stands or how it ended.
+type DeploymentStatus string
+
+// Deployment statuses.
+const (
+	// DeploymentRunning is a deployment in progress; a row left running
+	// at startup is marked DeploymentInterrupted.
+	DeploymentRunning DeploymentStatus = "running"
+	// DeploymentApplied is a deployment whose file dhcpd now serves.
+	DeploymentApplied DeploymentStatus = "applied"
+	// DeploymentFailed is a deployment refused or failed before the live
+	// file changed: nothing changed.
+	DeploymentFailed DeploymentStatus = "failed"
+	// DeploymentRestored is a deployment that failed after the install;
+	// the backup was put back and dhcpd came up on it.
+	DeploymentRestored DeploymentStatus = "restored"
+	// DeploymentRestoreFailed is a deployment that failed after the
+	// install and whose restore failed too: dhcpd may be down or serving
+	// an untested file.
+	DeploymentRestoreFailed DeploymentStatus = "restore_failed"
+	// DeploymentInterrupted is a deployment the API stopped in the middle
+	// of (a crash or restart); the live file may hold either revision.
+	DeploymentInterrupted DeploymentStatus = "interrupted"
+)
+
+// Deployment is one run of the deployment pipeline. The store assigns ID;
+// Problems never hold a secret.
+type Deployment struct {
+	// ID is the deployment's UUIDv7.
+	ID string
+	// RevisionID is the revision whose rendering was installed.
+	RevisionID string
+	// Status says where the deployment stands.
+	Status DeploymentStatus
+	// RenderedSHA256 is the hex SHA-256 of the installed rendering.
+	RenderedSHA256 string
+	// Backup is the backup file's name, empty when none was made.
+	Backup string
+	// Problems are the first problem lines of the failed step,
+	// secret-masked; nil when there are none.
+	Problems []string
+	// Started is when the deployment started (UTC).
+	Started time.Time
+	// Finished is when it ended; zero while it runs.
+	Finished time.Time
+}
+
 // Store is the persistent store used by the API.
 type Store interface {
 	// Empty reports whether the store has no revisions.
@@ -145,4 +192,14 @@ type Store interface {
 	TokenList(ctx context.Context) ([]TokenInfo, error)
 	// TokenDelete deletes a token; ErrNotFound if it does not exist.
 	TokenDelete(ctx context.Context, id string) error
+	// DeploymentCreate stores d with a new ID and returns it.
+	DeploymentCreate(ctx context.Context, d Deployment) (Deployment, error)
+	// DeploymentUpdate stores d's Status, Backup, Problems and Finished;
+	// ErrNotFound if no deployment has d.ID.
+	DeploymentUpdate(ctx context.Context, d Deployment) error
+	// DeploymentGet returns one deployment; ErrNotFound if it does not
+	// exist.
+	DeploymentGet(ctx context.Context, id string) (Deployment, error)
+	// DeploymentList lists the deployments newest first.
+	DeploymentList(ctx context.Context) ([]Deployment, error)
 }

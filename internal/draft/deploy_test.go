@@ -1,0 +1,346 @@
+package draft
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/oraclepython/mooring/internal/conf/render"
+	"github.com/oraclepython/mooring/internal/deploy"
+	"github.com/oraclepython/mooring/internal/deploy/deploytest"
+	"github.com/oraclepython/mooring/internal/helperproto"
+	"github.com/oraclepython/mooring/internal/store"
+)
+
+// ns10Secret is the TSIG secret of testdata/conf/ns10-anon.conf.
+const ns10Secret = "TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs"
+
+// deployFixture is ns10-anon imported, its rendering live (0640) in a
+// temp config folder, one draft change (default-lease-time 7200) and a
+// Deployer on a scripted helper.
+type deployFixture struct {
+	st   store.Store
+	p    *Pipeline
+	d    *deploy.Deployer
+	h    *deploytest.Helper
+	logs *bytes.Buffer
+	tag  string // the draft head's ETag
+	old  string // the live file (rendered base)
+}
+
+func setupDeploy(t *testing.T) *deployFixture {
+	t.Helper()
+	src, err := os.ReadFile("../../testdata/conf/ns10-anon.conf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := open(t)
+	p, d := setupFrom(t, st, string(src))
+	base, _, err := p.Revision(context.Background(), d.BaseID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := render.Render(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(t.TempDir(), "config")
+	if err := os.Mkdir(cfg, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	live := filepath.Join(cfg, "dhcpd.conf")
+	if err := os.WriteFile(live, out, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(live, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	r, err := p.Apply(context.Background(), ETag(d.HeadID), desc(), setLease(7200))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &deploytest.Helper{Dir: cfg, Live: "dhcpd.conf"}
+	var logs bytes.Buffer
+	dep := &deploy.Deployer{ConfigDir: cfg, LiveName: "dhcpd.conf", DataDir: filepath.Join(t.TempDir(), "data"), Helper: h,
+		Log: slog.New(slog.NewJSONHandler(&logs, nil))}
+	return &deployFixture{st: st, p: p, d: dep, h: h, logs: &logs, tag: r.ETag, old: string(out)}
+}
+
+func (f *deployFixture) live(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile(f.d.LivePath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func (f *deployFixture) listing(t *testing.T) []string {
+	t.Helper()
+	es, err := os.ReadDir(f.d.ConfigDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, e := range es {
+		fi, _ := e.Info()
+		out = append(out, e.Name()+" "+fi.Mode().Perm().String())
+	}
+	return out
+}
+
+func (f *deployFixture) rows(t *testing.T) []store.Deployment {
+	t.Helper()
+	l, err := f.st.DeploymentList(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return l
+}
+
+// renderedHead is the rendering of the draft head.
+func (f *deployFixture) renderedHead(t *testing.T) (string, store.Revision) {
+	t.Helper()
+	d := head(t, f.st)
+	m, _, err := f.p.Revision(context.Background(), d.HeadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rev, err := f.st.Revision(context.Background(), d.HeadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := render.Render(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out), rev
+}
+
+func TestDeployApplied(t *testing.T) {
+	f := setupDeploy(t)
+	want, rev := f.renderedHead(t)
+	before, _ := os.Stat(f.d.LivePath())
+	dep, err := f.p.Deploy(context.Background(), f.tag, f.d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dep.Status != store.DeploymentApplied || dep.RevisionID != rev.ID || dep.RenderedSHA256 != rev.RenderedSHA256 ||
+		dep.Backup == "" || dep.Finished.IsZero() || dep.Started.IsZero() {
+		t.Fatalf("deployment %+v", dep)
+	}
+	if got := f.live(t); got != want {
+		t.Fatal("live file is not the rendered head")
+	}
+	after, _ := os.Stat(f.d.LivePath())
+	if after.Mode() != before.Mode() {
+		t.Fatalf("mode %v, was %v", after.Mode(), before.Mode())
+	}
+	if want := []string{"dhcpd.conf -rw-r-----", dep.Backup + " -rw-r-----"}; !slices.Equal(f.listing(t), want) {
+		t.Fatalf("folder %v, want %v", f.listing(t), want)
+	}
+	if b, err := os.ReadFile(filepath.Join(f.d.DataDir, "backups", dep.Backup)); err != nil || string(b) != f.old {
+		t.Fatalf("data backup: %v", err)
+	}
+	if d := head(t, f.st); d.BaseID != rev.ID || d.HeadID != rev.ID || len(d.Changes) != 0 {
+		t.Fatalf("draft %+v not emptied onto the deployed revision", d)
+	}
+	if rows := f.rows(t); len(rows) != 1 || rows[0].ID != dep.ID || rows[0].Status != store.DeploymentApplied {
+		t.Fatalf("rows %+v", rows)
+	}
+	// The new base is what is live: a second deployment finds no drift
+	// and refuses the empty draft.
+	if _, err := f.p.Deploy(context.Background(), ETag(rev.ID), f.d); !errors.Is(err, ErrEmptyDraft) {
+		t.Fatalf("second deploy: %v", err)
+	}
+}
+
+// failedDeploy checks a deployment that changed nothing on disk.
+func (f *deployFixture) checkUnchanged(t *testing.T, before []string, status store.DeploymentStatus) store.Deployment {
+	t.Helper()
+	if got := f.live(t); got != f.old {
+		t.Fatal("live file changed")
+	}
+	if after := f.listing(t); status == store.DeploymentFailed && !slices.Equal(after, before) {
+		t.Fatalf("folder %v, want %v", after, before)
+	}
+	d := head(t, f.st)
+	if d.BaseID == d.HeadID || len(d.Changes) != 1 || ETag(d.HeadID) != f.tag {
+		t.Fatalf("draft changed: %+v", d)
+	}
+	rows := f.rows(t)
+	if len(rows) != 1 || rows[0].Status != status || rows[0].Finished.IsZero() {
+		t.Fatalf("rows %+v, want one %s", rows, status)
+	}
+	return rows[0]
+}
+
+func TestDeployTestFails(t *testing.T) {
+	f := setupDeploy(t)
+	f.h.TestResp = helperproto.Response{RC: 1, Output: "/config/x line 25: secret \"" + ns10Secret + "\" bad\n" + ns10Secret + "\nConfiguration file errors encountered -- exiting\n"}
+	before := f.listing(t)
+	_, err := f.p.Deploy(context.Background(), f.tag, f.d)
+	var de *deploy.Error
+	if !errors.Is(err, deploy.ErrTestFailed) || !errors.As(err, &de) || de.Step != deploy.StepTest {
+		t.Fatalf("err %v", err)
+	}
+	row := f.checkUnchanged(t, before, store.DeploymentFailed)
+	if p := strings.Join(row.Problems, "\n"); strings.Contains(p, ns10Secret) || !strings.Contains(p, "[REDACTED]") || !strings.Contains(p, "exiting") {
+		t.Fatalf("problems %q", row.Problems)
+	}
+	if calls := f.h.CallList(); len(calls) != 1 {
+		t.Fatalf("calls %v", calls)
+	}
+}
+
+func TestDeployRestartFailsRestores(t *testing.T) {
+	f := setupDeploy(t)
+	want, _ := f.renderedHead(t)
+	f.h.WaitErrs = []error{&deploy.HelperError{Op: helperproto.OpWaitReady, RC: helperproto.RCNotRun, Output: "container is restarting\n"}}
+	dep, err := f.p.Deploy(context.Background(), f.tag, f.d)
+	var de *deploy.Error
+	if !errors.As(err, &de) || de.Status != store.DeploymentRestored || dep.Status != store.DeploymentRestored {
+		t.Fatalf("err %v, deployment %+v", err, dep)
+	}
+	row := f.checkUnchanged(t, nil, store.DeploymentRestored)
+	if row.Backup == "" || !slices.Contains(row.Problems, "container is restarting") {
+		t.Fatalf("row %+v", row)
+	}
+	if string(f.h.LiveAtRestart[0]) != want || string(f.h.LiveAtRestart[1]) != f.old {
+		t.Fatal("restarts not on the new, then the restored file")
+	}
+	if calls := f.h.CallList(); len(calls) != 5 || calls[3] != "restart" {
+		t.Fatalf("calls %v", calls)
+	}
+}
+
+func TestDeployRestoreFails(t *testing.T) {
+	f := setupDeploy(t)
+	f.h.WaitErrs = []error{errors.New("first wait failed"), errors.New("second wait failed")}
+	_, err := f.p.Deploy(context.Background(), f.tag, f.d)
+	var de *deploy.Error
+	if !errors.As(err, &de) || de.Status != store.DeploymentRestoreFailed {
+		t.Fatalf("err %v", err)
+	}
+	for _, s := range []string{"wait-ready: first wait failed", "restore failed at wait-ready: second wait failed"} {
+		if !strings.Contains(err.Error(), s) {
+			t.Errorf("error %q lacks %q", err, s)
+		}
+	}
+	f.checkUnchanged(t, nil, store.DeploymentRestoreFailed)
+	if !strings.Contains(f.logs.String(), `"level":"WARN"`) {
+		t.Fatal("no WARN line")
+	}
+}
+
+func TestDeployDrift(t *testing.T) {
+	f := setupDeploy(t)
+	if err := os.WriteFile(f.d.LivePath(), []byte(f.old+"# edited by hand\n"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	f.old += "# edited by hand\n"
+	before := f.listing(t)
+	_, err := f.p.Deploy(context.Background(), f.tag, f.d)
+	var mm *LiveMismatch
+	if !errors.As(err, &mm) || mm.Code != CodeDrift || mm.Base == nil || mm.Live == nil {
+		t.Fatalf("err %v", err)
+	}
+	if got := f.live(t); got != f.old || !slices.Equal(f.listing(t), before) {
+		t.Fatal("drift wrote the folder")
+	}
+	if len(f.h.CallList()) != 0 || len(f.rows(t)) != 0 {
+		t.Fatalf("calls %v, rows %v", f.h.CallList(), f.rows(t))
+	}
+	// A live file that no longer parses is drift too, without a model.
+	if err := os.WriteFile(f.d.LivePath(), []byte("subnet {{{\n"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.p.Deploy(context.Background(), f.tag, f.d); !errors.As(err, &mm) || mm.Code != CodeDrift || mm.Live != nil {
+		t.Fatalf("unparseable: %v", err)
+	}
+}
+
+func TestDeployPreconditions(t *testing.T) {
+	f := setupDeploy(t)
+	ctx := context.Background()
+	if _, err := f.p.Deploy(ctx, "", f.d); !errors.Is(err, ErrNoPrecondition) {
+		t.Fatalf("no If-Match: %v", err)
+	}
+	if _, err := f.p.Deploy(ctx, `"stale"`, f.d); !errors.Is(err, ErrPrecondition) {
+		t.Fatalf("stale If-Match: %v", err)
+	}
+	if len(f.rows(t)) != 0 || len(f.h.CallList()) != 0 {
+		t.Fatal("a refused deploy did work")
+	}
+}
+
+func TestDeployOneAtATime(t *testing.T) {
+	f := setupDeploy(t)
+	started, release := make(chan struct{}, 1), make(chan struct{})
+	f.h.Started, f.h.Release = started, release
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.p.Deploy(context.Background(), f.tag, f.d)
+		done <- err
+	}()
+	select {
+	case <-started:
+	case err := <-done:
+		t.Fatalf("first deploy ended before the test step: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("first deploy never reached the test step")
+	}
+	if _, err := f.p.Deploy(context.Background(), f.tag, f.d); !errors.Is(err, ErrDeploymentRunning) {
+		t.Fatalf("second deploy: %v", err)
+	}
+	if rows := f.rows(t); len(rows) != 1 || rows[0].Status != store.DeploymentRunning {
+		t.Fatalf("rows while running %+v", rows)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatalf("first deploy: %v", err)
+	}
+	if rows := f.rows(t); len(rows) != 1 || rows[0].Status != store.DeploymentApplied {
+		t.Fatalf("rows %+v", rows)
+	}
+}
+
+// TestDeployNoSecretAnywhere: helper output quoting the TSIG secret, with
+// and without its keyword, reaches neither the row, the error nor the log.
+func TestDeployNoSecretAnywhere(t *testing.T) {
+	out := "line 25: secret " + ns10Secret + ";\n" + ns10Secret + "\n"
+	for _, c := range []struct {
+		name   string
+		script func(*deploytest.Helper)
+	}{
+		{"test", func(h *deploytest.Helper) { h.TestResp = helperproto.Response{RC: 1, Output: out} }},
+		{"restore", func(h *deploytest.Helper) {
+			h.WaitErrs = []error{&deploy.HelperError{Op: helperproto.OpWaitReady, RC: helperproto.RCNotRun, Output: out},
+				fmt.Errorf("wrapped: %w", &deploy.HelperError{Op: helperproto.OpWaitReady, RC: helperproto.RCNotRun, Output: ns10Secret})}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := setupDeploy(t)
+			c.script(f.h)
+			dep, err := f.p.Deploy(context.Background(), f.tag, f.d)
+			if err == nil {
+				t.Fatal("deploy succeeded")
+			}
+			all := fmt.Sprintf("%+v\n%+v\n%s\n%s", dep, f.rows(t), err, f.logs)
+			if strings.Contains(all, ns10Secret) {
+				t.Fatalf("secret leaked:\n%s", all)
+			}
+			if !strings.Contains(fmt.Sprint(f.rows(t)), "[REDACTED]") {
+				t.Fatalf("nothing masked: %+v", f.rows(t))
+			}
+		})
+	}
+}

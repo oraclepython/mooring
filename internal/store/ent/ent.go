@@ -13,6 +13,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/oraclepython/mooring/internal/store/ent/auditlog"
+	"github.com/oraclepython/mooring/internal/store/ent/deployment"
 	"github.com/oraclepython/mooring/internal/store/ent/draft"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
@@ -78,6 +79,7 @@ func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
 			auditlog.Table:    auditlog.ValidColumn,
+			deployment.Table:  deployment.ValidColumn,
 			draft.Table:       draft.ValidColumn,
 			draftchange.Table: draftchange.ValidColumn,
 			revision.Table:    revision.ValidColumn,

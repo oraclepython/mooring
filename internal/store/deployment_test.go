@@ -1,0 +1,123 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+)
+
+func TestDeploymentCRUD(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	t0 := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	a, err := s.DeploymentCreate(ctx, Deployment{RevisionID: "r1", Status: DeploymentRunning, RenderedSHA256: "aa", Started: t0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(a.ID) != 36 || a.RevisionID != "r1" || a.Status != DeploymentRunning {
+		t.Fatalf("created %+v", a)
+	}
+	b, err := s.DeploymentCreate(ctx, Deployment{RevisionID: "r2", Status: DeploymentRunning, RenderedSHA256: "bb", Started: t0.Add(time.Minute)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Status, a.Backup, a.Problems, a.Finished = DeploymentRestored, "dhcpd.conf.mooring-x", []string{"line 1", "line 2"}, t0.Add(30*time.Second)
+	if err := s.DeploymentUpdate(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.DeploymentGet(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != DeploymentRestored || got.Backup != a.Backup || !slices.Equal(got.Problems, a.Problems) ||
+		!got.Finished.Equal(a.Finished) || !got.Started.Equal(t0) || got.RenderedSHA256 != "aa" {
+		t.Fatalf("got %+v, want %+v", got, a)
+	}
+	list, err := s.DeploymentList(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 || list[0].ID != b.ID || list[1].ID != a.ID || !list[0].Finished.IsZero() {
+		t.Fatalf("list %+v", list)
+	}
+	if _, err := s.DeploymentGet(ctx, "nope"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("get missing: %v", err)
+	}
+	if err := s.DeploymentUpdate(ctx, Deployment{ID: "nope", Status: DeploymentFailed}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("update missing: %v", err)
+	}
+}
+
+// TestMigrate0004KeepsData: a database at schema 3 with revisions, a draft,
+// tokens and audit rows keeps them all through 0004, and the deployments
+// table starts empty.
+func TestMigrate0004KeepsData(t *testing.T) {
+	ctx := context.Background()
+	dir := filepath.Join(t.TempDir(), "data")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, dbFile)+"?"+pragmas)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ensureVersionTable(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	ms, err := migrationList()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range ms {
+		if m.version > 3 {
+			break
+		}
+		body, err := migrations.ReadFile("migrations/" + m.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := applyMigration(ctx, db, m.version, string(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, q := range []string{
+		`INSERT INTO revisions (id, model, model_version, rendered_sha256, created_at, cause, summary) VALUES ('r1', '{}', 1, 'aa', '2026-11-29T10:00:00Z', 'import', 'import')`,
+		`INSERT INTO drafts (id, base_revision_id, head_revision_id) VALUES (1, 'r1', 'r1')`,
+		`INSERT INTO tokens (id, hash, created_at) VALUES ('t1', x'00', '2026-11-29T10:00:00Z')`,
+		`INSERT INTO audit_log (id, time, token_id, method, path, status, live_sha256) VALUES (5, '2026-11-29T10:00:00Z', 't1', 'GET', '/v1/a', 200, 'bb')`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	db.Close()
+	s, err := Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if v := schemaVersions(t, s); v[len(v)-1] != 4 {
+		t.Fatalf("versions %v", v)
+	}
+	var got string
+	if err := s.db.QueryRowContext(ctx, `SELECT r.id || '|' || r.rendered_sha256 || '|' || d.head_revision_id || '|' || t.id || '|' || a.id || a.live_sha256
+		FROM revisions r, drafts d, tokens t, audit_log a`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got != "r1|aa|r1|t1|5bb" {
+		t.Fatalf("rows %q", got)
+	}
+	list, err := s.DeploymentList(ctx)
+	if err != nil || len(list) != 0 {
+		t.Fatalf("deployments %v, %v", list, err)
+	}
+	d, err := s.DeploymentCreate(ctx, Deployment{RevisionID: "r1", Status: DeploymentRunning, RenderedSHA256: "aa", Started: time.Now()})
+	if err != nil || d.ID == "" {
+		t.Fatalf("create after migrate: %+v, %v", d, err)
+	}
+}
