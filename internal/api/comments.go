@@ -40,9 +40,10 @@ import (
 //
 // The id is derived from anchor, position, text and the ordinal among
 // identical comments at the anchor, so it stays stable across unrelated
-// edits. A write is accepted only if the rendered file re-imports with
-// every comment at the same anchor and position (the anchor rule): any
-// other placement is a 422 naming the anchor it would land on.
+// edits. A write, of a comment or not, is accepted only if the rendered
+// file re-imports with every comment at the same anchor and position (the
+// anchor rule, checked by the pipeline with commentPlaces): any other
+// placement is a 422 anchor_moved naming the anchor it would land on.
 
 // RegisterComments registers the comment routes.
 func (s *Server) RegisterComments() {
@@ -462,65 +463,20 @@ func removeComment(m *model.Model, c commentRef) {
 	}
 }
 
-// commentKey is a comment's place and text, as the anchor rule compares.
-type commentKey struct{ anchor, position, text string }
-
-func commentKeys(m *model.Model) []commentKey {
-	var out []commentKey
+// commentPlaces lists the comments of m by API anchor and position, for
+// the pipeline's comment check (draft.Pipeline.CommentPlaces).
+func commentPlaces(m *model.Model) []draft.CommentPlace {
+	var out []draft.CommentPlace
 	for _, c := range commentRefs(m) {
-		out = append(out, commentKey{c.anchor, c.position, c.text})
+		out = append(out, draft.CommentPlace{Anchor: c.anchor, Position: c.position, Text: c.text})
 	}
 	return out
 }
 
-// anchorRule renders m, re-imports it and refuses (422 anchor_moved) when a
-// comment re-reads at another anchor or position, naming where it lands;
-// a rendering that does not import is a 422 too. Messages never quote a
-// comment's text.
-func anchorRule(m *model.Model) error {
-	unplaceable := commentRefusal(http.StatusUnprocessableEntity, "anchor", "anchor_moved",
-		"the comment cannot be written at this anchor and position")
-	out, err := render.Render(m)
-	if err != nil {
-		return unplaceable
-	}
-	again, _, err := model.FromFile(string(out))
-	if err != nil {
-		return unplaceable
-	}
-	got := commentKeys(again)
-	var lost []commentKey
-	for _, k := range commentKeys(m) {
-		if i := slices.Index(got, k); i >= 0 {
-			got = slices.Delete(got, i, i+1)
-		} else {
-			lost = append(lost, k)
-		}
-	}
-	if len(lost) == 0 && len(got) == 0 {
-		return nil
-	}
-	if len(lost) == 0 {
-		return unplaceable
-	}
-	l := lost[0]
-	msg := fmt.Sprintf("the comment at %s (%s) would be lost on re-import", l.anchor, l.position)
-	i := slices.IndexFunc(got, func(k commentKey) bool { return k.text == l.text })
-	if i < 0 && len(got) > 0 {
-		i = 0
-	}
-	if i >= 0 {
-		msg = fmt.Sprintf("the comment at %s (%s) would re-read at %s (%s)", l.anchor, l.position, got[i].anchor, got[i].position)
-	}
-	return commentRefusal(http.StatusUnprocessableEntity, "anchor", "anchor_moved", msg)
-}
-
-// settle applies the anchor rule to m and sets *id to the id of the
-// comment now at index i of holder struct it.
+// settle sets *id to the id of the comment now at index i of holder
+// struct it. The pipeline's comment check then refuses a placement that
+// does not round-trip (the anchor rule).
 func settle(m *model.Model, it any, i int, id *string) error {
-	if err := anchorRule(m); err != nil {
-		return err
-	}
 	for _, c := range commentRefs(m) {
 		if c.h.it == it && c.i == i {
 			*id = c.id
@@ -663,7 +619,7 @@ func editCommentDelete(id string) (func(*model.Model) error, draft.ChangeDesc) {
 			return readOnlyAnchor()
 		}
 		removeComment(m, c)
-		return anchorRule(m)
+		return nil
 	}, desc
 }
 

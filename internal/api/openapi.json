@@ -107,7 +107,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -531,7 +531,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -718,7 +718,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -851,7 +851,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -1093,7 +1093,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -1224,7 +1224,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -1416,7 +1416,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -1612,7 +1612,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -1854,7 +1854,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -2114,7 +2114,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -2254,7 +2254,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -2455,7 +2455,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -2651,7 +2651,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -2893,7 +2893,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -3153,7 +3153,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -3293,7 +3293,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -3513,7 +3513,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -3724,7 +3724,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -3984,7 +3984,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4262,7 +4262,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4411,7 +4411,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4622,7 +4622,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4818,7 +4818,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5110,7 +5110,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5306,7 +5306,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5598,7 +5598,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5794,7 +5794,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6096,7 +6096,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6292,7 +6292,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6452,7 +6452,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6653,7 +6653,7 @@
       }
      },
      "422": {
-      "description": "unknown_anchor; invalid_position (the anchor does not take it); read_only_anchor (a region without endpoints yet, leg 7); anchor_moved (the rendered file would re-read the comment at another anchor or position, named in the message)",
+      "description": "unknown_anchor; invalid_position (the anchor does not take it); read_only_anchor (a region without endpoints yet, leg 7); anchor_moved (the rendered file would re-read a comment at another anchor or position: the message names where it lands, or that it lands nowhere)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -7755,7 +7755,7 @@
      },
      "anchor": {
       "type": "string",
-      "description": "global; reservation:<host> (optionally /fixed-address or /hardware); subnet:<network>_<prefix>; pool:<first range low-high>; key:<name>; zone:<name>; option_definition:<space.name>; option_space:<name>; option:<owner anchor>/<option name>; statement:<owner anchor>/<statement text without ';'> (in a key or zone the keyword alone); path:<model path> for a region without endpoints yet (read-only)"
+      "description": "global; reservation:<host> (optionally /fixed-address or /hardware); subnet:<network>_<prefix>; pool:<first range low-high>; key:<name>; zone:<name>; option_definition:<space.name>; option_space:<name>; option:<owner anchor>/<option name>; statement:<owner anchor>/<statement text without ';'> (in a key or zone the keyword alone); path:<model path> for a region without endpoints yet (read-only). A statement anchor carries the statement's text: editing a statement's arguments changes its comments' anchors and ids"
      },
      "position": {
       "enum": [

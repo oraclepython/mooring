@@ -283,3 +283,41 @@ func TestPlacedCommentsRoundTrip(t *testing.T) {
 		}
 	})
 }
+
+// TestFreeDividerAboveHostRoundTrips (D6): a divider group closed by a blank
+// line above a host with before comments, where it cannot be that host's
+// section, stays free and renders byte-identical to its source.
+func TestFreeDividerAboveHostRoundTrips(t *testing.T) {
+	const src = `subnet 10.0.0.0 netmask 255.255.255.0
+{
+}
+
+####
+# WIRED
+host a
+{
+	fixed-address 10.0.0.9;
+}
+
+host b
+{
+	fixed-address 10.0.0.10;
+}
+
+####
+# Printers
+
+# hp
+host p
+{
+	fixed-address 10.0.0.5;
+}
+`
+	m, _, err := model.FromFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(mustRender(t, m)); got != src {
+		t.Errorf("render:\n%s\nwant:\n%s", got, src)
+	}
+}

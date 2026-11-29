@@ -27,27 +27,48 @@ var renderHook func([]byte) []byte
 // success. Any failure is an error naming at most the first changed path
 // and its kind: never values, source text or secrets. A refusal of the
 // re-import wraps ErrReimport and names the refused check (or the semantic
-// check and key path), never the rendered line and column.
+// check and key path), never the rendered line and column. It is Reimport
+// followed by Compare.
 func SelfCheck(m *model.Model) ([]byte, error) {
+	out, again, err := Reimport(m)
+	if err != nil {
+		return nil, err
+	}
+	if err := Compare(m, again); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Reimport renders m and imports the result again, returning the rendered
+// bytes and the re-imported model. Its errors are SelfCheck's: a refused
+// re-import wraps ErrReimport.
+func Reimport(m *model.Model) ([]byte, *model.Model, error) {
 	out, err := Render(m)
 	if err != nil {
-		return nil, fmt.Errorf("render self-check: %w", err)
+		return nil, nil, fmt.Errorf("render self-check: %w", err)
 	}
 	if renderHook != nil {
 		out = renderHook(out)
 	}
 	again, _, err := model.FromFile(string(out))
 	if err != nil {
-		return nil, reimportError(err)
+		return nil, nil, reimportError(err)
 	}
+	return out, again, nil
+}
+
+// Compare requires again (m re-imported by Reimport) to equal m; the error
+// names at most the first changed path and its kind.
+func Compare(m, again *model.Model) error {
 	ch, err := equiv.Diff(m, again)
 	if err != nil {
-		return nil, fmt.Errorf("render self-check: %w", err)
+		return fmt.Errorf("render self-check: %w", err)
 	}
 	if len(ch) > 0 {
-		return nil, fmt.Errorf("render self-check: %d change(s), first at %s (%s)", len(ch), ch[0].Path, ch[0].Kind)
+		return fmt.Errorf("render self-check: %d change(s), first at %s (%s)", len(ch), ch[0].Path, ch[0].Kind)
 	}
-	return out, nil
+	return nil
 }
 
 // reimportError wraps ErrReimport with the reason the importer gave,

@@ -41,6 +41,9 @@ const (
 	// CodeReimport is a result whose rendering the importer refuses
 	// (render.ErrReimport): the edit caused it (422).
 	CodeReimport = "reimport"
+	// CodeAnchorMoved is a result whose rendering re-reads a comment at
+	// another anchor or position (422).
+	CodeAnchorMoved = "anchor_moved"
 )
 
 // Refusal is a write the pipeline refused, with the HTTP status it maps to:
@@ -93,8 +96,12 @@ type Result struct {
 // Store set is ready to use.
 type Pipeline struct {
 	Store store.Store
-	mu    sync.Mutex
-	snaps map[string]*snapshot // decoded revisions by ID
+	// CommentPlaces lists every comment of a model with the anchor and
+	// position its API names it by; nil uses model.CommentAnchors (the
+	// model path and kind).
+	CommentPlaces func(*model.Model) []CommentPlace
+	mu            sync.Mutex
+	snaps         map[string]*snapshot // decoded revisions by ID
 }
 
 // ETag is the entity tag of revision id: the ID in double quotes.
@@ -103,7 +110,7 @@ func ETag(id string) string { return `"` + id + `"` }
 // Apply runs one write. Under the pipeline's lock it checks ifMatch against
 // the draft head (ErrNoPrecondition when empty, ErrPrecondition when stale),
 // decodes a deep copy of the head, runs edit on it, then Model.Validate, the
-// L3 check relative to the head's findings (with desc.Renames applied), render.SelfCheck (a re-import refusal is a 422, any other failure a 500) and a Store.Commit of the
+// L3 check relative to the head's findings (with desc.Renames applied), the render self-check (render.Reimport, then the comment check: a comment re-read at another anchor or position is a 422 anchor_moved, then render.Compare; a re-import refusal is a 422, any other failure a 500) and a Store.Commit of the
 // result with desc as its change. edit may return a *Refusal, which is passed
 // through, or validate.Errors, which become a 400 refusal (422 for L2 codes);
 // any other error is returned as is. A result with no semantic difference
@@ -149,7 +156,15 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	if nf := NewFindings(baseF, next, desc.Renames); len(nf) > 0 {
 		return Result{}, &Refusal{Status: http.StatusUnprocessableEntity, Findings: nf}
 	}
-	out, err := render.SelfCheck(m)
+	out, again, err := render.Reimport(m)
+	if err == nil {
+		// Every write, comment write or not, keeps each comment at its
+		// anchor and position (leg-6b §3, D6); then the rest must match.
+		if err := p.commentCheck(m, again); err != nil {
+			return Result{}, err
+		}
+		err = render.Compare(m, again)
+	}
 	if errors.Is(err, render.ErrReimport) {
 		// The edit made a model the importer refuses (a definition, width
 		// or order the checker refuses); the message names the check only.

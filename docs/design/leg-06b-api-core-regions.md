@@ -166,3 +166,42 @@ if it is wrong. Smaller build rulings are in the SDD ledger.
    only fires when the deleted item is the target or one of its ancestors.
    Why: the old rule refused valid batches. Cost if wrong: none; "set twice"
    and "undo" keep their own checks.
+6. **Comments: a section group above a host's before comments, and one
+   comment check for every write** (Task 6).
+   - The renderer closes a section group with a blank line when the head
+     host has before comments. Under leg 1's grouping rules that group then
+     parses as a free `CommentGroup`, so the importer, which is the upper
+     layer leg 1 leaves association to, reads it back as a section group.
+     It does so only where that is a fixed point of render:
+     - the group's first line is only `#`;
+     - it is directly above a top-level host with before comments and no
+       section group of its own;
+     - that host is the first top-level host, in model order, with a fixed
+       address in the subnet the group resolves to;
+     - that subnet gets no other section group.
+
+     Otherwise the group stays free. The CST is unchanged. Why: it is the
+     only way the 6a repro (a before comment on host001) re-reads at its
+     anchor, and the fixed-point condition keeps the import of existing
+     files byte-identical. Cost if wrong: a divider group in that exact
+     shape imports as a section rather than a free group. Re-rendering
+     writes it back in place, and ns10 has no such shape.
+   - The anchor rule is a pipeline check on every write, not only on
+     comment writes. It runs before the self-check's comparison, on the
+     same render and re-import. Any comment that re-reads at another anchor
+     or position is a 422 `anchor_moved`. The message names where the
+     comment lands, or says it lands nowhere. Why: a non-comment write (a
+     delete or a host move) can leave the shape above, and it was a 500.
+     Cost if wrong: such a write is refused, and the client removes or
+     moves the comment first.
+   - Anchors beyond the list in §3:
+     - `option_space:<name>`, because spaces have routes and comments;
+     - `GET /v1/comments/{id}`.
+
+     A statement anchor carries the statement's rendered text, so editing
+     a statement's arguments changes the ids of its comments. In keys and
+     zones the anchor is the keyword alone, so a secret is never part of an
+     anchor. Comments in regions without endpoints (leg 7) are listed as
+     `path:<model path>`, read-only (422 `read_only_anchor`). Cost if
+     wrong: ids are not stable across argument edits, which matches §3's
+     "unrelated edits".

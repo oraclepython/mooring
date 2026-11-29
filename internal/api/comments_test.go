@@ -361,3 +361,19 @@ func TestCommentBatch(t *testing.T) {
 		t.Errorf("twice: %d %v", code, m)
 	}
 }
+
+// TestNonCommentWriteMovingComment (D6): a write that is not a comment
+// write but leaves a comment to re-read elsewhere is a 422 anchor_moved
+// naming where it lands, not a 500. Deleting the subnet between a divider
+// group and a host with a before comment makes the divider that host's
+// section group.
+func TestNonCommentWriteMovingComment(t *testing.T) {
+	const src = "subnet 10.0.0.0 netmask 255.255.255.0\n{\n}\n\n####\n# X\n\nsubnet 10.0.1.0 netmask 255.255.255.0\n{\n}\n\n# note\nhost a\n{\n\tfixed-address 10.0.0.5;\n}\n"
+	f, tag := commentFixture(t, src)
+	f.srv.RegisterSubnets()
+	code, m, _ := f.cwrite(t, "DELETE", "/v1/subnets/10.0.1.0_24", tag, "")
+	if code != 422 || errCode(m) != "anchor_moved" || !strings.Contains(errMessage(m), "subnet:10.0.0.0_24 (section)") {
+		t.Errorf("DELETE: %d %v, want 422 anchor_moved naming subnet:10.0.0.0_24 (section)", code, m)
+	}
+	f.unchanged(t, tag)
+}
