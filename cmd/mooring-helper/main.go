@@ -22,9 +22,10 @@
 // The Docker Engine API is reached at /var/run/docker.sock. The listen
 // socket is created mode 0660 with the process's GID, so only that group
 // (the API's) can connect; a peer whose SO_PEERCRED shows neither the
-// helper's UID nor that GID is refused, and at most 8 connections are open. One JSON log line per request goes to stdout:
-// op, ok, rc and duration, never output. version prints the build version,
-// "dev" unless set with -ldflags "-X main.version=".
+// helper's UID nor that GID is refused, and at most 8 connections are open.
+// One JSON log line per request goes to stdout: op, ok, rc and duration,
+// never output. version prints the build version, "dev" unless set with
+// -ldflags "-X main.version=". An empty setting counts as unset.
 package main
 
 import (

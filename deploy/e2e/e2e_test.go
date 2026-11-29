@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -285,6 +286,8 @@ func TestEndToEnd(t *testing.T) {
 		"MOORING_BIND=127.0.0.1",
 		"MOORING_PORT=" + strconv.Itoa(port),
 		"MOORING_TLS_HOSTS=127.0.0.1",
+		"MOORING_DOCKER_GID=" + dockerGID(t),
+		"MOORING_TARGET=" + e2eDhcpd,
 		"MOORING_E2E_DHCPD_IMAGE=" + dhcpdtest.Image,
 		"MOORING_E2E_DHCPD_NAME=" + e2eDhcpd,
 	}, "\n") + "\n"
@@ -319,6 +322,16 @@ func TestEndToEnd(t *testing.T) {
 	if running, _ := docker(t, "inspect", "-f", "{{.State.Running}}", e2eDhcpd); running != "true" {
 		logs, _ := docker(t, "logs", "--tail", "30", e2eDhcpd)
 		t.Fatalf("step 1: dhcpd cannot run on a bridge network (running=%q); not weakening the step\n%s", running, e.scrub(logs))
+	}
+
+	// 1b. The helper runs beside it and has made its socket in helper-run.
+	helperID := e.containerID("mooring-helper")
+	if running, _ := docker(t, "inspect", "-f", "{{.State.Running}}", helperID); running != "true" {
+		logs, _ := docker(t, "logs", helperID)
+		t.Fatalf("step 1b: mooring-helper not running\n%s", e.scrub(logs))
+	}
+	if logs, _ := docker(t, "logs", helperID); !strings.Contains(logs, "helper listening") {
+		t.Errorf("step 1b: helper has not logged that it listens:\n%s", e.scrub(logs))
 	}
 
 	// 2. Token via `docker compose run --rm` prints one token line.
@@ -390,7 +403,7 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("step 5: draft not empty after adopt: %s", e.scrub(string(b)))
 	}
 
-	// 6. /config is mounted read-only; adopt left the live file alone.
+	// 6. /config is mounted read-write (the API installs into it); adopt left the live file alone.
 	mounts, _ := docker(t, "inspect", "-f", "{{json .Mounts}}", apiID)
 	var ms []struct {
 		Destination string
@@ -403,8 +416,8 @@ func TestEndToEnd(t *testing.T) {
 	for _, m := range ms {
 		if m.Destination == "/config" {
 			found = true
-			if m.RW {
-				t.Error("step 6: /config is mounted RW")
+			if !m.RW {
+				t.Error("step 6: /config is mounted read-only")
 			}
 		}
 	}
@@ -430,4 +443,18 @@ func TestEndToEnd(t *testing.T) {
 	if !strings.Contains(logs, "mooring-api") || !strings.Contains(logs, "isc-dhcpd") {
 		t.Errorf("step 7: logs do not cover both services")
 	}
+}
+
+// dockerGID returns the group ID that owns the local Docker socket.
+func dockerGID(t *testing.T) string {
+	t.Helper()
+	fi, err := os.Stat("/var/run/docker.sock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		t.Fatal("no stat_t for docker.sock")
+	}
+	return strconv.Itoa(int(st.Gid))
 }

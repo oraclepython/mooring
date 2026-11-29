@@ -19,6 +19,8 @@ var (
 	buildOnce sync.Once
 	buildTag  string
 	buildID   string
+	helperTag string
+	helperID  string
 	buildErr  error
 	buildOut  string
 )
@@ -44,7 +46,7 @@ func docker(t *testing.T, args ...string) (string, error) {
 }
 
 // image builds the image once per test run through deploy/build.sh and
-// returns its tag and ID. The test tree may be dirty, so the dirty guard is
+// returns the mooring-api tag and ID (helperImage returns the helper's). The test tree may be dirty, so the dirty guard is
 // switched off here; the script's own guard is exercised separately.
 func image(t *testing.T) (tag, id string) {
 	t.Helper()
@@ -56,14 +58,24 @@ func image(t *testing.T) (tag, id string) {
 		out, err := cmd.CombinedOutput()
 		buildOut, buildErr = string(out), err
 		lines := strings.Split(strings.TrimSpace(buildOut), "\n")
-		if err == nil && len(lines) >= 2 {
-			buildTag, buildID = strings.TrimSpace(lines[len(lines)-2]), strings.TrimSpace(lines[len(lines)-1])
+		// Last four lines: api tag, helper tag, api ID, helper ID.
+		if err == nil && len(lines) >= 4 {
+			n := len(lines)
+			buildTag, helperTag = strings.TrimSpace(lines[n-4]), strings.TrimSpace(lines[n-3])
+			buildID, helperID = strings.TrimSpace(lines[n-2]), strings.TrimSpace(lines[n-1])
 		}
 	})
-	if buildErr != nil || buildTag == "" {
+	if buildErr != nil || buildTag == "" || helperTag == "" {
 		t.Fatalf("deploy/build.sh failed: %v\n%s", buildErr, buildOut)
 	}
 	return buildTag, buildID
+}
+
+// helperImage returns the mooring-helper tag and ID built with image.
+func helperImage(t *testing.T) (tag, id string) {
+	t.Helper()
+	image(t)
+	return helperTag, helperID
 }
 
 // ctxBuild builds the ctxcheck target from the given context tar on stdin
@@ -206,7 +218,8 @@ func TestBuildScriptRefusesDirty(t *testing.T) {
 		t.Errorf("docker build not called with build args: %q", calls)
 	}
 	lines := strings.Split(strings.TrimSpace(stdout), "\n")
-	if len(lines) != 2 || !strings.HasPrefix(lines[0], "mooring-api:") || !strings.HasSuffix(lines[0], "-dirty") {
+	if len(lines) != 4 || !strings.HasPrefix(lines[0], "mooring-api:") || !strings.HasSuffix(lines[0], "-dirty") ||
+		!strings.HasPrefix(lines[1], "mooring-helper:") || !strings.HasSuffix(lines[1], "-dirty") {
 		t.Errorf("stdout = %q", stdout)
 	}
 }
@@ -228,6 +241,55 @@ func TestImageVersionAndUser(t *testing.T) {
 	rev, _ := docker(t, "image", "inspect", "-f", `{{index .Config.Labels "org.opencontainers.image.revision"}}`, tag)
 	if rev == "" {
 		t.Error("revision label is empty")
+	}
+}
+
+// TestHelperImage checks the helper image: user 1000, no shell, a working
+// version command that matches the tag, and a writable /run/mooring.
+func TestHelperImage(t *testing.T) {
+	tag, _ := helperImage(t)
+	out, err := docker(t, "run", "--rm", tag, "version")
+	if err != nil {
+		t.Fatalf("run version: %v\n%s", err, out)
+	}
+	if want := strings.TrimPrefix(tag, "mooring-helper:"); out != want {
+		t.Errorf("version = %q, want %q", out, want)
+	}
+	user, err := docker(t, "image", "inspect", "-f", "{{.Config.User}}", tag)
+	if err != nil || user != "1000:1000" {
+		t.Errorf("user = %q, %v; want 1000:1000", user, err)
+	}
+	if out, err := docker(t, "run", "--rm", "--entrypoint", "/bin/sh", tag); err == nil {
+		t.Errorf("shell ran in the helper image:\n%s", out)
+	}
+	// A fresh named volume takes /run/mooring's ownership from the image, so
+	// the helper can create its socket there under a read-only root.
+	vol := "mooring-e2e-helper-run"
+	docker(t, "volume", "rm", "-f", vol)
+	t.Cleanup(func() { docker(t, "volume", "rm", "-f", vol) })
+	name := "mooring-e2e-helper-sock"
+	docker(t, "rm", "-f", name)
+	if out, err := docker(t, "run", "-d", "--name", name, "--network", "none", "--read-only", "--cap-drop", "ALL",
+		"-v", vol+":/run/mooring", "-e", "MOORING_TARGET=none-such", tag); err != nil {
+		t.Fatalf("run helper: %v\n%s", err, out)
+	}
+	t.Cleanup(func() { docker(t, "rm", "-f", name) })
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		logs, _ := docker(t, "logs", name)
+		if strings.Contains(logs, "helper listening") {
+			break
+		}
+		if running, _ := docker(t, "inspect", "-f", "{{.State.Running}}", name); running != "true" {
+			t.Fatalf("helper exited:\n%s", logs)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if logs, _ := docker(t, "logs", name); !strings.Contains(logs, "helper listening") {
+		t.Fatalf("helper never listened under a read-only root:\n%s", logs)
+	}
+	if label, _ := docker(t, "image", "inspect", "-f", `{{index .Config.Labels "org.opencontainers.image.title"}}`, tag); label != "mooring-helper" {
+		t.Errorf("title label = %q", label)
 	}
 }
 

@@ -64,7 +64,7 @@ func TestComposeConfigValid(t *testing.T) {
 			t.Errorf("rendered config lacks %q\n%s", want, out)
 		}
 	}
-	mustBeReadOnlyConfig(t, "compose.yml")
+	mustBeRWConfig(t, "compose.yml")
 	// The read-only root needs a writable /tmp owned by the service user.
 	if want := "- /tmp:uid=1000,gid=1000,mode=0700,size=64m"; !strings.Contains(out, want) {
 		t.Errorf("rendered config lacks tmpfs %q\n%s", want, out)
@@ -74,7 +74,7 @@ func TestComposeConfigValid(t *testing.T) {
 // TestComposeRequiresVariables checks that compose refuses to render when a
 // required variable is unset, naming it.
 func TestComposeRequiresVariables(t *testing.T) {
-	for _, v := range []string{"MOORING_TLS_HOSTS", "MOORING_BIND", "MOORING_PORT", "MOORING_VERSION", "MOORING_CONFIG_DIR", "MOORING_DATA_DIR"} {
+	for _, v := range []string{"MOORING_TLS_HOSTS", "MOORING_BIND", "MOORING_PORT", "MOORING_VERSION", "MOORING_CONFIG_DIR", "MOORING_DATA_DIR", "MOORING_DOCKER_GID", "MOORING_TARGET"} {
 		t.Run(v, func(t *testing.T) {
 			out, err := composeConfig(t, v)
 			if err == nil {
@@ -87,62 +87,207 @@ func TestComposeRequiresVariables(t *testing.T) {
 	}
 }
 
-// configVolumes renders the named compose file as JSON and returns the
-// service's volumes keyed by target.
-func configVolumes(t *testing.T, file string) map[string]bool {
+// composeJSON renders the compose file with the example env file as JSON.
+func composeJSON(t *testing.T, file string, drop ...string) (cfgDoc, error) {
 	t.Helper()
 	needDocker(t)
 	cmd := exec.Command("docker", "compose", "--env-file", ".env.example", "-f", file, "config", "--format", "json")
 	cmd.Dir = ".."
+	cmd.Env = os.Environ()
+	for _, d := range drop {
+		cmd.Env = append(cmd.Env, d+"=")
+	}
+	var cfg cfgDoc
 	out, err := cmd.Output()
+	if err != nil {
+		return cfg, err
+	}
+	return cfg, json.Unmarshal(out, &cfg)
+}
+
+// cfgDoc is the part of `docker compose config --format json` the tests read.
+type cfgDoc struct {
+	Services map[string]struct {
+		User        string            `json:"user"`
+		ReadOnly    bool              `json:"read_only"`
+		CapDrop     []string          `json:"cap_drop"`
+		GroupAdd    []string          `json:"group_add"`
+		NetworkMode string            `json:"network_mode"`
+		Networks    map[string]any    `json:"networks"`
+		SecurityOpt []string          `json:"security_opt"`
+		Environment map[string]string `json:"environment"`
+		Volumes     []struct {
+			Type     string `json:"type"`
+			Source   string `json:"source"`
+			Target   string `json:"target"`
+			ReadOnly bool   `json:"read_only"`
+		} `json:"volumes"`
+	} `json:"services"`
+}
+
+// configVolumes returns the service's volume targets mapped to read_only.
+func configVolumes(t *testing.T, file, service string) map[string]bool {
+	t.Helper()
+	cfg, err := composeJSON(t, file)
 	if err != nil {
 		t.Fatalf("compose config json: %v", err)
 	}
-	var cfg struct {
-		Services map[string]struct {
-			Volumes []struct {
-				Target   string `json:"target"`
-				ReadOnly bool   `json:"read_only"`
-			} `json:"volumes"`
-		} `json:"services"`
-	}
-	if err := json.Unmarshal(out, &cfg); err != nil {
-		t.Fatal(err)
-	}
 	m := map[string]bool{}
-	for _, v := range cfg.Services["mooring-api"].Volumes {
+	for _, v := range cfg.Services[service].Volumes {
 		m[v.Target] = v.ReadOnly
 	}
 	return m
 }
 
-// mustBeReadOnlyConfig fails unless /config is mounted read-only in file.
-func mustBeReadOnlyConfig(t *testing.T, file string) {
+// mustBeRWConfig fails unless the API's /config is mounted read-write in file.
+func mustBeRWConfig(t *testing.T, file string) {
 	t.Helper()
-	ro, ok := configVolumes(t, file)["/config"]
-	if !ok || !ro {
-		t.Errorf("/config mount missing or not read-only in %s", file)
+	ro, ok := configVolumes(t, file, "mooring-api")["/config"]
+	if !ok || ro {
+		t.Errorf("API /config mount missing or read-only in %s (present=%v read-only=%v)", file, ok, ro)
 	}
 }
 
-// TestComposeConfigMountReadOnlyDetectsRW proves the check fails when :ro is
-// removed, using a scratch copy of the compose file in a temporary folder.
-func TestComposeConfigMountReadOnlyDetectsRW(t *testing.T) {
+// TestComposeAPIConfigRW checks the API mounts /config read-write (it installs
+// the config), shares helper-run and the socket path with the helper, and has
+// no Docker socket.
+func TestComposeAPIConfigRW(t *testing.T) {
+	mustBeRWConfig(t, "compose.yml")
+	cfg, err := composeJSON(t, "compose.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := cfg.Services["mooring-api"]
+	for _, v := range api.Volumes {
+		if strings.Contains(v.Source, "docker.sock") || strings.Contains(v.Target, "docker.sock") {
+			t.Errorf("API mounts the Docker socket: %+v", v)
+		}
+	}
+	vols := configVolumes(t, "compose.yml", "mooring-api")
+	if ro, ok := vols["/run/mooring"]; !ok || ro {
+		t.Errorf("API /run/mooring present=%v read-only=%v, want present and RW", ok, ro)
+	}
+	if got := api.Environment["MOORING_HELPER_SOCKET"]; got != "/run/mooring/helper.sock" {
+		t.Errorf("MOORING_HELPER_SOCKET = %q", got)
+	}
+}
+
+// TestComposeConfigMountDetectsRO proves the RW check fails when :ro is added,
+// using a scratch copy of the compose file in a temporary folder.
+func TestComposeConfigMountDetectsRO(t *testing.T) {
 	needDocker(t)
 	raw, err := os.ReadFile("../compose.yml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	rw := strings.Replace(string(raw), ":/config:ro", ":/config", 1)
-	if rw == string(raw) {
-		t.Fatal("compose.yml has no :/config:ro")
+	const from = "}:/config\n"
+	ro := strings.Replace(string(raw), from, "}:/config:ro\n", 1)
+	if ro == string(raw) {
+		t.Fatal("compose.yml has no API :/config line")
 	}
 	scratch := filepath.Join(t.TempDir(), "compose.scratch.yml")
-	if err := os.WriteFile(scratch, []byte(rw), 0o600); err != nil {
+	if err := os.WriteFile(scratch, []byte(ro), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if ro, ok := configVolumes(t, scratch)["/config"]; !ok || ro {
-		t.Errorf("scratch copy without :ro: /config present=%v read-only=%v, want present and RW", ok, ro)
+	if got, ok := configVolumes(t, scratch, "mooring-api")["/config"]; !ok || !got {
+		t.Errorf("scratch copy with :ro: /config present=%v read-only=%v, want present and read-only", ok, got)
+	}
+}
+
+// TestComposeHelperHardened checks the helper's isolation: no network, read
+// only root, no capabilities, no new privileges, user 1000:1000 with the
+// docker group added, and only the Docker socket and the shared volume.
+func TestComposeHelperHardened(t *testing.T) {
+	cfg, err := composeJSON(t, "compose.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, ok := cfg.Services["mooring-helper"]
+	if !ok {
+		t.Fatal("no mooring-helper service")
+	}
+	if h.NetworkMode != "none" || len(h.Networks) != 0 {
+		t.Errorf("network_mode=%q networks=%v, want none and no networks", h.NetworkMode, h.Networks)
+	}
+	if !h.ReadOnly || h.User != "1000:1000" || len(h.CapDrop) != 1 || h.CapDrop[0] != "ALL" {
+		t.Errorf("read_only=%v user=%q cap_drop=%v", h.ReadOnly, h.User, h.CapDrop)
+	}
+	if len(h.SecurityOpt) != 1 || h.SecurityOpt[0] != "no-new-privileges:true" {
+		t.Errorf("security_opt = %v", h.SecurityOpt)
+	}
+	if len(h.GroupAdd) != 1 || h.GroupAdd[0] != "985" {
+		t.Errorf("group_add = %v, want [985] (the example MOORING_DOCKER_GID)", h.GroupAdd)
+	}
+	got := map[string]bool{}
+	for _, v := range h.Volumes {
+		got[v.Source+" -> "+v.Target] = true
+	}
+	if len(h.Volumes) != 2 || !got["/var/run/docker.sock -> /var/run/docker.sock"] {
+		t.Errorf("helper volumes = %+v, want only docker.sock and helper-run", h.Volumes)
+	}
+	for _, v := range h.Volumes {
+		if v.Target == "/run/mooring" && (v.Type != "volume" || v.ReadOnly) {
+			t.Errorf("helper /run/mooring = %+v, want a read-write named volume", v)
+		}
+	}
+	if h.Environment["MOORING_TARGET"] != "isc-dhcpd" || h.Environment["MOORING_HELPER_SOCKET"] != "/run/mooring/helper.sock" {
+		t.Errorf("environment = %v", h.Environment)
+	}
+}
+
+// TestComposeRequiresDockerGID checks compose refuses to render without the
+// docker GID, and that it works when the GID equals the service user's GID
+// (1000, as on ns10) and when it differs.
+func TestComposeRequiresDockerGID(t *testing.T) {
+	out, err := composeConfig(t, "MOORING_DOCKER_GID")
+	if err == nil || !strings.Contains(out, "MOORING_DOCKER_GID") {
+		t.Fatalf("compose without MOORING_DOCKER_GID: err=%v\n%s", err, out)
+	}
+	for _, gid := range []string{"1000", "985"} {
+		t.Run(gid, func(t *testing.T) {
+			needDocker(t)
+			cmd := exec.Command("docker", "compose", "--env-file", ".env.example", "-f", "compose.yml", "config", "--format", "json")
+			cmd.Dir = ".."
+			cmd.Env = append(os.Environ(), "MOORING_DOCKER_GID="+gid)
+			raw, err := cmd.Output()
+			if err != nil {
+				t.Fatalf("compose config: %v", err)
+			}
+			var cfg cfgDoc
+			if err := json.Unmarshal(raw, &cfg); err != nil {
+				t.Fatal(err)
+			}
+			if g := cfg.Services["mooring-helper"].GroupAdd; len(g) != 1 || g[0] != gid {
+				t.Errorf("group_add = %v, want [%s]", g, gid)
+			}
+		})
+	}
+}
+
+// TestComposeStopSecondsOptional checks MOORING_TARGET_STOP_S may be unset or
+// empty (Docker's default stop time) and is passed through when set.
+func TestComposeStopSecondsOptional(t *testing.T) {
+	cfg, err := composeJSON(t, "compose.yml", "MOORING_TARGET_STOP_S")
+	if err != nil {
+		t.Fatalf("compose without MOORING_TARGET_STOP_S: %v", err)
+	}
+	if v := cfg.Services["mooring-helper"].Environment["MOORING_TARGET_STOP_S"]; v != "" {
+		t.Errorf("unset renders %q, want empty", v)
+	}
+	needDocker(t)
+	cmd := exec.Command("docker", "compose", "--env-file", ".env.example", "-f", "compose.yml", "config", "--format", "json")
+	cmd.Dir = ".."
+	cmd.Env = append(os.Environ(), "MOORING_TARGET_STOP_S=20")
+	raw, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var set cfgDoc
+	if err := json.Unmarshal(raw, &set); err != nil {
+		t.Fatal(err)
+	}
+	if v := set.Services["mooring-helper"].Environment["MOORING_TARGET_STOP_S"]; v != "20" {
+		t.Errorf("set renders %q, want 20", v)
 	}
 }
 

@@ -6,7 +6,11 @@
 // (Request), the helper answers with one JSON line (Response) and closes the
 // connection. The helper accepts exactly three operations (OpTest,
 // OpRestart, OpWaitReady) and refuses anything else, or any field an
-// operation does not use, without touching Docker. Its target container,
+// operation does not use, without touching Docker. A client that half-closes
+// its write side after the request (nc -N, socat) gets the request
+// cancelled: the helper treats the end of the client's stream as the client
+// going away and stops the work, so such a client must keep the connection
+// open until the answer arrives. Its target container,
 // config directory, start marker and timeouts come from its own
 // configuration, never from a request.
 package helperproto

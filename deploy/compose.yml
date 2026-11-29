@@ -1,9 +1,41 @@
-# Mooring API container. Install as <project dir>/compose.yml with a .env
-# beside it (see .env.example). Every variable is required: compose refuses
-# to start with one unset, so the certificate always carries the host address.
+# Mooring API and helper containers. Install as <project dir>/compose.yml with
+# a .env beside it (see .env.example). Every variable except
+# MOORING_TARGET_STOP_S is required: compose refuses to start with one unset,
+# so the certificate always carries the host address.
 name: mooring
 
 services:
+  # The only container with the Docker socket. It listens on helper.sock in
+  # the shared helper-run volume: the socket is 0660 with the helper's primary
+  # GID (1000, the API's group); group_add gives it access to docker.sock
+  # without changing that. MOORING_DOCKER_GID may equal 1000 or differ.
+  mooring-helper:
+    image: mooring-helper:${MOORING_VERSION:?set MOORING_VERSION to the loaded image tag}
+    user: "1000:1000"
+    group_add: ["${MOORING_DOCKER_GID:?set MOORING_DOCKER_GID to the host's docker group GID}"]
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    environment:
+      MOORING_HELPER_SOCKET: /run/mooring/helper.sock
+      MOORING_TARGET: ${MOORING_TARGET:?set MOORING_TARGET to the dhcpd container name}
+      MOORING_TARGET_CONF_DIR: /config
+      MOORING_START_MARKER: Server starting service.
+      MOORING_HELPER_TIMEOUT_S: "60"
+      MOORING_READY_SETTLE_S: "2"
+      MOORING_TARGET_STOP_S: ${MOORING_TARGET_STOP_S:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - helper-run:/run/mooring
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
   mooring-api:
     image: mooring-api:${MOORING_VERSION:?set MOORING_VERSION to the loaded image tag}
     user: "1000:1000"
@@ -18,10 +50,12 @@ services:
       MOORING_LISTEN: ":8443"
       MOORING_DATA: /data
       MOORING_CONFIG: /config/dhcpd.conf
+      MOORING_HELPER_SOCKET: /run/mooring/helper.sock
       MOORING_TLS_HOSTS: ${MOORING_TLS_HOSTS:?set MOORING_TLS_HOSTS to the host address(es) clients use}
     volumes:
-      - ${MOORING_CONFIG_DIR:?set MOORING_CONFIG_DIR to the folder holding dhcpd.conf}:/config:ro
+      - ${MOORING_CONFIG_DIR:?set MOORING_CONFIG_DIR to the folder holding dhcpd.conf}:/config
       - ${MOORING_DATA_DIR:?set MOORING_DATA_DIR to the data folder (1000:1000, mode 700)}:/data
+      - helper-run:/run/mooring
     ports:
       - "${MOORING_BIND:?set MOORING_BIND to the host address to publish on}:${MOORING_PORT:?set MOORING_PORT to the host port}:8443"
     logging:
@@ -29,3 +63,6 @@ services:
       options:
         max-size: 10m
         max-file: "5"
+
+volumes:
+  helper-run:

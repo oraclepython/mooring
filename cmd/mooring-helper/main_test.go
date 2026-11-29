@@ -68,6 +68,11 @@ func TestConfigFromEnv(t *testing.T) {
 	if c, err := loadConfig(get); err != nil || c.settle != 0 || c.stopS != 20 {
 		t.Fatalf("settle/stop = %+v, %v", c, err)
 	}
+	// Compose passes an unset MOORING_TARGET_STOP_S as an empty value.
+	env = map[string]string{"MOORING_TARGET": "isc-dhcpd", "MOORING_TARGET_STOP_S": "", "MOORING_READY_SETTLE_S": ""}
+	if c, err := loadConfig(get); err != nil || c.stopS != 0 || c.settle != 2*time.Second {
+		t.Fatalf("empty values = %+v, %v; want them treated as unset", c, err)
+	}
 	for k, v := range map[string]string{
 		"MOORING_TARGET":           "",
 		"MOORING_HELPER_TIMEOUT_S": "0",

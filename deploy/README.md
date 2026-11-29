@@ -12,8 +12,9 @@ One container, `mooring-api` (compose project `mooring`), runs as
 `1000:1000`, read-only root filesystem, all capabilities dropped,
 `no-new-privileges`. It touches two mounts only:
 
-- the config folder, read-only at `/config` (the live `dhcpd.conf`; the API
-  never writes it in this leg);
+- the config folder, read-write at `/config` (the live `dhcpd.conf`; from
+  leg 8b the API installs into it; the `mooring-helper` container, which
+  alone has the Docker socket, only tests, restarts and waits);
 - the data folder at `/data` (database, certificate, staged file).
 
 It listens on 8443 inside; the host port and address come from `.env`.
