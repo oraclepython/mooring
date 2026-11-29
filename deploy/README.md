@@ -8,30 +8,34 @@ Run the ns10 steps as root (or with sudo).
 
 ## 1. What runs and what it can touch
 
-One container, `mooring-api` (compose project `mooring`), runs as
-`1000:1000`, read-only root filesystem, all capabilities dropped,
-`no-new-privileges`. It touches two mounts only:
+Two containers (compose project `mooring`), both `1000:1000` with a
+read-only root filesystem, all capabilities dropped and `no-new-privileges`:
 
-- the config folder, read-write at `/config` (the live `dhcpd.conf`; from
-  leg 8b the API installs into it; the `mooring-helper` container, which
-  alone has the Docker socket, only tests, restarts and waits);
-- the data folder at `/data` (database, certificate, staged file).
-
-It listens on 8443 inside; the host port and address come from `.env`.
+- `mooring-api` mounts the config folder read-write at `/config` (the live
+  `dhcpd.conf`; the API installs into it), the data folder at `/data`
+  (database, certificate, staged file) and the shared volume `helper-run` at
+  `/run/mooring`. It has no Docker socket. It listens on 8443 inside; the
+  host port and address come from `.env`.
+- `mooring-helper` has no network and mounts only `/var/run/docker.sock` and
+  `helper-run`. It accepts three fixed requests (test a config file, restart
+  the target, wait for it to be ready) and nothing else. Access to
+  `docker.sock` is root-equivalent on the host, so the helper is the one
+  container to keep minimal.
 
 ## 2. Build (laptop)
 
     deploy/build.sh
 
-The last two lines are the tag (`mooring-api:<version>`) and the image ID.
-Record both. A dirty tree is refused.
+The last four lines are, in order: the `mooring-api:<version>` tag, the
+`mooring-helper:<version>` tag, the mooring-api image ID and the
+mooring-helper image ID. Record all four. A dirty tree is refused.
 
 ## 3. Deliver (needs Dan's go)
 
-    docker save mooring-api:<version> | ssh <host> docker load
-    docker image inspect -f '{{.Id}}' mooring-api:<version>   # on the host
+    docker save mooring-api:<version> mooring-helper:<version> | ssh <host> docker load
+    docker image inspect -f '{{.Id}}' mooring-api:<version> mooring-helper:<version>   # on the host
 
-The ID on the host must equal the ID recorded at build time. There is no
+Both IDs on the host must equal build.sh's lines 3 and 4 (api, then helper). There is no
 registry.
 
 ## 4. Install (needs Dan's go)
@@ -46,7 +50,11 @@ On ns10:
    `MOORING_CONFIG_DIR=/dockerdata/data/isc-dhcp/config`,
    `MOORING_DATA_DIR=/dockerdata/mooring/data`, `MOORING_BIND` (ns10's LAN
    address), `MOORING_PORT=18443`, `MOORING_TLS_HOSTS` (the same address plus
-   any name clients use). Compose refuses to start if any is unset. `.env`
+   any name clients use), `MOORING_DOCKER_GID` (the docker group's GID:
+   `getent group docker | cut -d: -f3`) and `MOORING_TARGET` (the dhcpd
+   container name, `isc-dhcpd`). `MOORING_TARGET_STOP_S` is optional (restart
+   stop timeout in seconds, 1 to 300; empty means Docker's default). Compose
+   refuses to start if a required one is unset. `.env`
    holds host addresses; never commit it.
 4. Confirm the container name with `docker ps` (this guide says
    `isc-dhcpd`), then check that it mounts the config FOLDER, not the file:
