@@ -63,8 +63,10 @@ On ns10:
 
    mooring-api reads the file as UID 1000. The expected case is `PUID:PGID`
    = `1000:1000`, which matches mooring-api. If PGID differs, add that GID to
-   mooring-api with `group_add: ["<PGID>"]` in a compose override file and
-   keep the file 0640. If PUID differs and the file is 0600, stop and ask;
+   mooring-api with `group_add: ["<PGID>"]` under `services: mooring-api:` in
+   `/dockerdata/mooring/compose.override.yml` (Compose loads it automatically
+   beside `compose.yml`, so every later command picks it up) and keep the
+   file 0640. If PUID differs and the file is 0600, stop and ask;
    do not widen the mode. The file holds the TSIG secret and is never made
    other-readable. Backups (`cp -p`) keep the live file's mode, so it must
    already be tight. Otherwise mooring-api answers 503 `live_unreadable`
@@ -103,7 +105,12 @@ Base URL `https://<MOORING_BIND>:<MOORING_PORT>`; every call sends
 `-H @$HOME/.mooring-auth` (above). The certificate is self-signed: after the
 fingerprint was checked once (step 4.7), `curl -k` is acceptable, but
 stronger is `--pinnedpubkey sha256//<base64>` or saving the certificate once
-and passing it with `--cacert`.
+and passing it with `--cacert`. The pin is a hash of the public key, not the
+fingerprint above; compute it once from the laptop:
+
+    openssl s_client -connect <addr>:18443 </dev/null 2>/dev/null \
+      | openssl x509 -pubkey -noout | openssl pkey -pubin -outform DER \
+      | openssl dgst -sha256 -binary | base64
 
 ## 7. First import (needs Dan's go)
 
@@ -170,19 +177,24 @@ the base, so there is nothing new to record.
        cd /dockerdata/data/isc-dhcp/config
        cp -p dhcpd.conf "dhcpd.conf.bak-$(date +%Y%m%dT%H%M%S)"
        install -o "$(stat -c %u dhcpd.conf)" -g "$(stat -c %g dhcpd.conf)" -m "$(stat -c %a dhcpd.conf)" /dockerdata/mooring/data/staged/dhcpd.conf dhcpd.conf.new
-       echo "<hex>  dhcpd.conf.new" | sha256sum -c -   # <hex> is render's second line without "sha256:"; must print OK
-       mv dhcpd.conf.new dhcpd.conf # atomic rename in the same folder
+       # <hex> is render's second line without "sha256:"; the mv runs only if the check prints OK
+       echo "<hex>  dhcpd.conf.new" | sha256sum -c - && mv dhcpd.conf.new dhcpd.conf
 
-   Both containers mount the folder (checked in §4), so they see the renamed
-   file.
+   On `FAILED` stop: `rm dhcpd.conf.new`; the live file is untouched. The
+   `mv` is an atomic rename in the same folder. Both containers mount the
+   folder (checked in §4), so they see the renamed file.
 6. Restart and check:
 
        F='{{.State.Running}} {{.State.Restarting}} {{.RestartCount}}'
        docker inspect -f "$F" isc-dhcpd      # note RestartCount
+       T="$(date -u +%FT%TZ)"
        docker restart isc-dhcpd
        sleep 10
        docker inspect -f "$F" isc-dhcpd      # want: true false <same count>
-       docker logs --since 1m isc-dhcpd | grep -E 'Listening on|Sending on'
+       docker logs --since "$T" isc-dhcpd 2>&1 | grep -E 'Listening on|Sending on'
+
+   (dhcpd logs to stderr, hence `2>&1`; `--since "$T"` shows only this
+   start's lines.)
 
    (`docker ps --filter name=` matches substrings; inspect by exact name.)
    The state must be `true false` with the same RestartCount as before, and

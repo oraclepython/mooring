@@ -208,8 +208,8 @@ func (e *e2eEnv) installRendered(root, step string, review bool) {
 	// human making one install at a time.
 	e.sh(e.configDir, `cp -p dhcpd.conf "dhcpd.conf.bak-$(date +%Y%m%dT%H%M%S%N)"`)
 	e.sh(e.configDir, `install -o "$(stat -c %u dhcpd.conf)" -g "$(stat -c %g dhcpd.conf)" -m "$(stat -c %a dhcpd.conf)" `+staged+` dhcpd.conf.new`)
-	e.sh(e.configDir, `echo "`+renderHex+`  dhcpd.conf.new" | sha256sum -c -`)
-	e.sh(e.configDir, `mv dhcpd.conf.new dhcpd.conf`)
+	// The README's chained form: the mv runs only when the check passes.
+	e.sh(e.configDir, `echo "`+renderHex+`  dhcpd.conf.new" | sha256sum -c - && mv dhcpd.conf.new dhcpd.conf`)
 	if owner := e.sh(e.configDir, `stat -c '%u:%g %a' dhcpd.conf`); owner != owner0 {
 		t.Fatalf("%s: install changed owner/group/mode %s → %s", step, owner0, owner)
 	}
