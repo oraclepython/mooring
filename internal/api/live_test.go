@@ -347,6 +347,19 @@ func TestAdoptNothingInstalled(t *testing.T) {
 	}
 }
 
+// TestAdoptEmptyDraft: head equals base and the live file is the base:
+// 200, nothing changed.
+func TestAdoptEmptyDraft(t *testing.T) {
+	f, _, tag := adoptFixture(t)
+	w := adopt(f, tag)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"changed":false`) || w.Header().Get("ETag") != tag {
+		t.Fatalf("adopt: %d %s", w.Code, w.Body.String())
+	}
+	if n := draftChanges(t, f); n != 0 {
+		t.Fatalf("draft has %d changes", n)
+	}
+}
+
 func TestAdoptReformatted(t *testing.T) {
 	f, path, tag := adoptFixture(t)
 	tag = patchDomain(t, f, tag)
@@ -442,13 +455,13 @@ func TestAdoptAuditsSHA(t *testing.T) {
 	if len(got) != 1 || got[0].LiveSHA256 != want || got[0].Status != 200 {
 		t.Fatalf("adopt audit rows %+v, want one with %s", got, want)
 	}
-	// a refused adopt is audited with the SHA-256 of what it read too
+	// a repeat adopt, now a no-op (head is the base), is audited with the
+	// SHA-256 of what it read too
 	if err := os.WriteFile(path, append(b, '\n'), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	sum = sha256.Sum256(append(b, '\n'))
 	if w := adopt(f, tag); w.Code != 200 {
-		// head is now the base: live equals the base, a no-op
 		t.Fatalf("second adopt: %d %s", w.Code, w.Body.String())
 	}
 	last := f.audit.entries[len(f.audit.entries)-1]

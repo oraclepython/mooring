@@ -7,8 +7,15 @@
 //	mooring-api token create [-data dir]
 //	mooring-api token list [-data dir]
 //	mooring-api token delete [-data dir] ID
+//	mooring-api render [-data dir] [-out path]
 //	mooring-api healthcheck [-listen addr]
 //	mooring-api version
+//
+// render writes the installable dhcpd.conf, the draft head rendered and
+// self-checked, to <data>/staged/dhcpd.conf (or -out), mode 0600 in a 0700
+// directory, atomically. It is the one place the TSIG secret is written.
+// stdout gets the path and then "sha256:<hex>", never content; the log on
+// stderr carries neither. An empty store is an error.
 //
 // Settings fall back to MOORING_LISTEN, MOORING_DATA and MOORING_TLS_HOSTS,
 // then to ":8443" and "/data". serve logs JSON to stdout, including the
@@ -26,8 +33,11 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/hex"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"log/slog"
@@ -35,17 +45,20 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/oraclepython/mooring/internal/api"
+	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/conf/render"
 	_ "github.com/oraclepython/mooring/internal/conf/semantic" // registers the import analyzer
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/store"
 )
 
-const usage = "usage: mooring-api serve [flags] | mooring-api token create|list [flags] | mooring-api token delete [flags] ID | mooring-api healthcheck [-listen addr] | mooring-api version"
+const usage = "usage: mooring-api serve [flags] | mooring-api token create|list [flags] | mooring-api token delete [flags] ID | mooring-api render [-data dir] [-out path] | mooring-api healthcheck [-listen addr] | mooring-api version"
 
 // version is the build version, set with -ldflags "-X main.version=...".
 var version = "dev"
@@ -70,6 +83,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		return err
 	case len(args) >= 1 && args[0] == "healthcheck":
 		return healthcheck(ctx, args[1:], getenv)
+	case len(args) >= 1 && args[0] == "render":
+		return renderStaged(ctx, args[1:], getenv, stdout, stderr)
 	case len(args) >= 2 && args[0] == "token" && args[1] == "create":
 		return tokenCreate(ctx, args[2:], getenv, stdout, stderr)
 	case len(args) >= 2 && args[0] == "token" && args[1] == "list":
@@ -97,6 +112,96 @@ func tokenCreate(ctx context.Context, args []string, getenv func(string) string,
 	slog.New(slog.NewJSONHandler(stderr, nil)).Info("token created", "token_id", id)
 	_, err = fmt.Fprintln(stdout, tok)
 	return err
+}
+
+// renderStaged renders the draft head through render.SelfCheck, so a
+// defective render is never written, and writes it atomically (temp file in
+// the same directory, then rename) with mode 0600.
+func renderStaged(ctx context.Context, args []string, getenv func(string) string, stdout, stderr io.Writer) error {
+	data := "/data"
+	if v := getenv("MOORING_DATA"); v != "" {
+		data = v
+	}
+	var out string
+	fs := flag.NewFlagSet("render", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.StringVar(&data, "data", data, "data directory (MOORING_DATA)")
+	fs.StringVar(&out, "out", "", "output path (default <data>/staged/dhcpd.conf)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return errors.New("unexpected argument " + fs.Arg(0))
+	}
+	if out == "" {
+		out = filepath.Join(data, "staged", "dhcpd.conf")
+	}
+	st, err := store.Open(ctx, data)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	d, err := st.Draft(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return errors.New("nothing imported: import a dhcpd.conf first")
+	}
+	if err != nil {
+		return err
+	}
+	rev, err := st.Revision(ctx, d.HeadID)
+	if err != nil {
+		return err
+	}
+	m := new(model.Model)
+	if err := m.UnmarshalJSON(rev.Model); err != nil {
+		return fmt.Errorf("decode head: %w", err)
+	}
+	b, err := render.SelfCheck(m)
+	if err != nil {
+		return fmt.Errorf("render head: %w", err)
+	}
+	if err := writeAtomic(out, b); err != nil {
+		return err
+	}
+	sum := "sha256:" + hex.EncodeToString(sha256Of(b))
+	slog.New(slog.NewJSONHandler(stderr, nil)).Info("rendered", "path", out, "sha256", sum, "bytes", len(b))
+	_, err = fmt.Fprintf(stdout, "%s\n%s\n", out, sum)
+	return err
+}
+
+func sha256Of(b []byte) []byte {
+	s := sha256.Sum256(b)
+	return s[:]
+}
+
+// writeAtomic writes b to path with mode 0600, creating the parent with
+// mode 0700: a temp file in the same directory, synced, then renamed.
+func writeAtomic(path string, b []byte) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".render-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name()) // no-op after a successful rename
+	if err := f.Chmod(0o600); err != nil {
+		f.Close()
+		return err
+	}
+	if _, err := f.Write(b); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
 }
 
 // openStore loads the settings from args and opens the store.

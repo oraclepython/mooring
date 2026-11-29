@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +19,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oraclepython/mooring/internal/api"
+	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/conf/render"
+	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/store"
 )
 
@@ -303,5 +308,208 @@ func serveWarnsLive(t *testing.T, missing string) {
 	}
 	if n != 1 {
 		t.Errorf("%d live-file warnings, want 1: %s", n, out.String())
+	}
+}
+
+const renderFixture = "../../testdata/conf/ns10-anon.conf"
+
+// renderSetup imports the fixture into a fresh data dir through the API,
+// patches one change when patch is set, and returns the dir, the API
+// handler and its bearer token.
+func renderSetup(t *testing.T, patch bool) (string, http.Handler, string) {
+	t.Helper()
+	ctx := context.Background()
+	dir := t.TempDir()
+	st, err := store.Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	_, tok, err := st.TokenCreate(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := api.NewServer(api.Config{MaxBody: api.DefaultMaxBody}, st, &draft.Pipeline{Store: st}, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	h.RegisterRead()
+	h.RegisterGlobal()
+	src, err := os.ReadFile(renderFixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := renderDo(h, tok, "POST", "/v1/import", string(src), "Content-Type", "text/plain")
+	if w.Code != 201 {
+		t.Fatalf("import: %d %s", w.Code, w.Body.String())
+	}
+	if patch {
+		w = renderDo(h, tok, "PATCH", "/v1/global", `{"options":[{"name":"domain-name","op":"option","value":"rendered.example"}]}`,
+			"If-Match", w.Header().Get("ETag"), "Content-Type", "application/json")
+		if w.Code != 200 {
+			t.Fatalf("patch: %d %s", w.Code, w.Body.String())
+		}
+	}
+	return dir, h, tok
+}
+
+func renderDo(h http.Handler, tok, method, path, body string, hdr ...string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	r.Header.Set("Authorization", "Bearer "+tok)
+	for i := 0; i+1 < len(hdr); i += 2 {
+		r.Header.Set(hdr[i], hdr[i+1])
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+// headBytes is render.Render of the draft head in dir.
+func headBytes(t *testing.T, dir string) []byte {
+	t.Helper()
+	ctx := context.Background()
+	st, err := store.Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	d, err := st.Draft(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rev, err := st.Revision(ctx, d.HeadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := new(model.Model)
+	if err := m.UnmarshalJSON(rev.Model); err != nil {
+		t.Fatal(err)
+	}
+	b, err := render.Render(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func TestRenderWritesHead(t *testing.T) {
+	dir, _, _ := renderSetup(t, true)
+	var out, errOut bytes.Buffer
+	env := func(string) string { return "" }
+	if err := run(context.Background(), []string{"render", "-data", dir}, env, &out, &errOut); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "staged", "dhcpd.conf")
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := headBytes(t, dir); !bytes.Equal(got, want) {
+		t.Fatal("staged file differs from render.Render of the head")
+	}
+	if !strings.Contains(string(got), "rendered.example") {
+		t.Fatal("staged file lacks the draft change")
+	}
+	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o600 {
+		t.Fatalf("file mode %v", fi.Mode().Perm())
+	}
+	if fi, _ := os.Stat(filepath.Dir(path)); fi.Mode().Perm() != 0o700 {
+		t.Fatalf("dir mode %v", fi.Mode().Perm())
+	}
+	sum := sha256.Sum256(got)
+	if want := path + "\nsha256:" + hex.EncodeToString(sum[:]) + "\n"; out.String() != want {
+		t.Fatalf("stdout %q, want %q", out.String(), want)
+	}
+	if m, _ := filepath.Glob(filepath.Join(dir, "staged", "*")); len(m) != 1 {
+		t.Fatalf("staged dir holds %v, want only the file", m)
+	}
+}
+
+func TestRenderOutFlag(t *testing.T) {
+	dir, _, _ := renderSetup(t, false)
+	out := filepath.Join(t.TempDir(), "sub", "x.conf")
+	var stdout bytes.Buffer
+	if err := run(context.Background(), []string{"render", "-data", dir, "-out", out}, func(string) string { return "" }, &stdout, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(out); err != nil || !bytes.Equal(b, headBytes(t, dir)) {
+		t.Fatalf("-out file: %v", err)
+	}
+	if !strings.HasPrefix(stdout.String(), out+"\n") {
+		t.Fatalf("stdout %q", stdout.String())
+	}
+}
+
+// TestRenderThenAdopt is the supervised workflow: render, install by hand
+// (here a copy), adopt.
+func TestRenderThenAdopt(t *testing.T) {
+	dir, _, tok := renderSetup(t, true)
+	if err := run(context.Background(), []string{"render", "-data", dir}, func(string) string { return "" }, io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "staged", "dhcpd.conf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := filepath.Join(t.TempDir(), "dhcpd.conf")
+	if err := os.WriteFile(live, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	srv := api.NewServer(api.Config{MaxBody: api.DefaultMaxBody, LiveFile: live}, st, &draft.Pipeline{Store: st}, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	srv.RegisterRead()
+	srv.RegisterGlobal()
+	d, err := st.Draft(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := renderDo(srv, tok, "POST", "/v1/live/adopt", "", "If-Match", draft.ETag(d.HeadID))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"changed":true`) {
+		t.Fatalf("adopt: %d %s", w.Code, w.Body.String())
+	}
+	w = renderDo(srv, tok, "GET", "/v1/draft", "")
+	var v struct {
+		Changes []json.RawMessage `json:"changes"`
+	}
+	if json.Unmarshal(w.Body.Bytes(), &v) != nil || len(v.Changes) != 0 {
+		t.Fatalf("draft after adopt: %s", w.Body.String())
+	}
+}
+
+func TestRenderEmptyStore(t *testing.T) {
+	dir := t.TempDir()
+	err := run(context.Background(), []string{"render", "-data", dir}, func(string) string { return "" }, io.Discard, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "nothing imported") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "staged")); !os.IsNotExist(err) {
+		t.Fatalf("staged dir exists: %v", err)
+	}
+}
+
+func TestRenderNoSecretInOutput(t *testing.T) {
+	dir, _, _ := renderSetup(t, false)
+	src, _ := os.ReadFile(renderFixture)
+	var secret string
+	for l := range strings.SplitSeq(string(src), "\n") {
+		if f := strings.Fields(l); len(f) == 2 && f[0] == "secret" {
+			secret = strings.TrimSuffix(f[1], ";")
+		}
+	}
+	if secret == "" {
+		t.Fatal("fixture has no secret line")
+	}
+	var out, errOut bytes.Buffer
+	if err := run(context.Background(), []string{"render", "-data", dir}, func(string) string { return "" }, &out, &errOut); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{out.String(), errOut.String()} {
+		if strings.Contains(s, secret) || strings.Contains(s, "secret ") {
+			t.Fatalf("output leaks: %q", s)
+		}
+	}
+	if n := strings.Count(out.String(), "\n"); n != 2 {
+		t.Fatalf("stdout has %d lines, want 2", n)
 	}
 }

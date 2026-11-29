@@ -3,8 +3,12 @@ package store
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -386,5 +390,71 @@ func TestAuditLiveSHA256(t *testing.T) {
 	row, err := s.client.AuditLog.Query().Only(ctx)
 	if err != nil || row.LiveSha256 != sum {
 		t.Fatalf("audit row %+v, %v", row, err)
+	}
+}
+
+// TestMigrate0003KeepsAuditRows: 0003 rebuilds audit_log; rows, ids and
+// values survive and live_sha256 starts empty.
+func TestMigrate0003KeepsAuditRows(t *testing.T) {
+	ctx := context.Background()
+	dir := filepath.Join(t.TempDir(), "data")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, dbFile)+"?"+pragmas)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ensureVersionTable(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	ms, err := migrationList()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range ms {
+		if m.version > 2 {
+			break
+		}
+		body, err := migrations.ReadFile("migrations/" + m.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := applyMigration(ctx, db, m.version, string(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, r := range []struct {
+		id            int
+		tok, meth, pa string
+		st            int
+	}{{7, "t1", "GET", "/v1/a", 200}, {9, "", "POST", "/v1/b", 409}} {
+		if _, err := db.ExecContext(ctx, `INSERT INTO audit_log (id, time, token_id, method, path, status) VALUES (?, '2026-11-29T10:00:00Z', ?, ?, ?, ?)`,
+			r.id, r.tok, r.meth, r.pa, r.st); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+	s, err := Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	rows, err := s.db.QueryContext(ctx, `SELECT id, token_id, method, path, status, live_sha256 FROM audit_log ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var id, status int
+		var tok, meth, path, sha string
+		if err := rows.Scan(&id, &tok, &meth, &path, &status, &sha); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, fmt.Sprintf("%d|%s|%s|%s|%d|%q", id, tok, meth, path, status, sha))
+	}
+	if want := []string{`7|t1|GET|/v1/a|200|""`, `9||POST|/v1/b|409|""`}; !slices.Equal(got, want) {
+		t.Fatalf("rows %v, want %v", got, want)
 	}
 }
