@@ -1,6 +1,6 @@
 # Leg 8b: restart helper and deployments
 
-Status: planned, awaiting Dan's review.
+Status: plan approved by Dan 2026-11-29 (§4 answers); in progress.
 Branch: `leg/8b-helper-deploy`. Plan: `docs/plans/leg-08b-helper-deploy.md`.
 
 ## 1. Scope
@@ -23,7 +23,7 @@ In this leg:
 - `POST /v1/deployments/{id}/restore` (§9.5);
 - compose, README and end-to-end test against a local isc-dhcpd.
 
-Proposed for a later leg **8c** (Claude's call, §4.2): `POST /v1/reconcile`
+Later leg **8c** (Dan, 2026-11-29): `POST /v1/reconcile`
 (§9.4, draft rebase), DDNS run-time feedback from dhcpd's log, audit-log
 retention for the 401 flood.
 
@@ -31,7 +31,7 @@ retention for the 401 flood.
 
 | Decision | Who |
 | --- | --- |
-| The API writes the config folder (test file, backup, temp file, rename); the helper only tests, restarts and waits. The config mount becomes `rw` for the API (§9.3) | Architecture (Claude's call), §4.1 asks Dan to confirm |
+| The API writes the config folder (test file, backup, temp file, rename); the helper only tests, restarts and waits. The config mount becomes `rw` for the API (§9.3) | Dan (2026-11-29), architecture §9.3 |
 | Helper: `network_mode: none`, `read_only`, `cap_drop: [ALL]`, `no-new-privileges`, mounts only `/var/run/docker.sock` and the shared `/run/mooring` volume; socket `helper.sock` mode 0660, group shared with the API (GID 1000) | Architecture §9.2 |
 | Helper talks to the Docker Engine API over the socket with `net/http` (no `docker` CLI, no SDK dependency); endpoints `POST /containers/{id}/exec`, `POST /exec/{id}/start`, `GET /exec/{id}/json`, `POST /containers/{id}/restart`, `GET /containers/{id}/logs`, `GET /containers/{id}/json` | Claude's call |
 | Target container, its config dir, the start marker `Server starting service.` (confirmed in ns10's log 2026-11-29) and timeouts come from the helper's environment, never from requests | Architecture §9.2 |
@@ -61,20 +61,13 @@ retention for the 401 flood.
   (409 otherwise); re-renders that deployment's revision and runs the same
   pipeline; records a new revision with cause `rollback`.
 
-## 4. Open for Dan
+## 4. Dan's answers (2026-11-29)
 
-1. **Config mount `rw` for the API.** In 8a you chose read-only. Deploying
-   needs a writer: the architecture's choice is the API (UID 1000, the
-   folder's owner), so the helper stays limited to test/restart/wait.
-   Alternative: keep the API read-only and give the helper an `install` op
-   (the Docker-socket container would then also write files).
-   Recommendation: API writes.
-2. **Split 8b / 8c.** Reconcile, DDNS log feedback and audit retention in a
-   separate leg 8c. Recommendation: yes.
-3. **`dhcpd -t` by exec in the running isc-dhcpd** (test file briefly in the
-   live folder, deleted in every case) rather than a throwaway container (no
-   file in the live folder, but the helper would need to create containers).
-   Recommendation: exec, as the architecture says.
+1. **The API writes the config folder**; its `/config` mount becomes `rw`.
+   The helper stays limited to `test`, `restart`, `wait-ready`.
+2. **Leg 8c** takes reconcile, DDNS log feedback and audit retention.
+3. **`dhcpd -t` by exec in the running isc-dhcpd**, with the test file
+   briefly in the live folder (0600, deleted on every path).
 
 ## 5. Results
 
