@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -250,8 +251,23 @@ func TestHealthcheck(t *testing.T) {
 }
 
 func TestServeWarnsLiveUnreadable(t *testing.T) {
-	dir := t.TempDir()
 	missing := filepath.Join(t.TempDir(), "nope.conf")
+	serveWarnsLive(t, missing)
+}
+
+func TestServeWarnsLiveEmpty(t *testing.T) {
+	empty := filepath.Join(t.TempDir(), "empty.conf")
+	if err := os.WriteFile(empty, []byte("\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	serveWarnsLive(t, empty)
+}
+
+// serveWarnsLive runs serve with -config missing and checks for one warning
+// that names the path.
+func serveWarnsLive(t *testing.T, missing string) {
+	t.Helper()
+	dir := t.TempDir()
 	ctx, cancel := context.WithCancel(context.Background())
 	out := &syncBuffer{}
 	done := make(chan error, 1)

@@ -119,7 +119,7 @@ func TestLiveStatus(t *testing.T) {
 	}
 	head := strings.Trim(w.Header().Get("ETag"), `"`)
 	v := decodeLive(t, f)
-	if !v.Base.Equal || !v.Head.Equal || len(v.Base.SemanticDiff) != 0 || v.Size != len(src) || len(v.SHA256) != 64 {
+	if !v.Parses || !v.Base.Equal || !v.Head.Equal || len(v.Base.SemanticDiff) != 0 || v.Size != len(src) || len(v.SHA256) != 64 {
 		t.Fatalf("unchanged file: %+v", v)
 	}
 
@@ -163,13 +163,13 @@ func TestLiveRenderedEqual(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if decodeLive(t, f).RenderedEqual && string(out) != readFixture(t) {
+	if *decodeLive(t, f).RenderedEqual && string(out) != readFixture(t) {
 		t.Fatal("rendered_equal true for bytes that differ from the render")
 	}
 	if err := os.WriteFile(path, out, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if v := decodeLive(t, f); !v.RenderedEqual || !v.Head.Equal {
+	if v := decodeLive(t, f); !*v.RenderedEqual || !v.Head.Equal {
 		t.Fatalf("rendered bytes on disk: %+v", v)
 	}
 }
@@ -193,5 +193,56 @@ func TestLiveStatusMasksSecret(t *testing.T) {
 	_ = json.Unmarshal(w.Body.Bytes(), &v)
 	if v.Base.Equal || !strings.Contains(b, "secret-changed") {
 		t.Fatalf("secret difference not reported: %s", b)
+	}
+}
+
+func TestLiveEmptyFile(t *testing.T) {
+	for _, content := range []string{"", " \n\t\n"} {
+		f, path := liveFixture(t, content)
+		for _, r := range [][2]string{{"POST", "/v1/import/live"}, {"GET", "/v1/live"}} {
+			w := f.do(r[0], r[1], f.authHdr(), "")
+			b := w.Body.String()
+			if w.Code != 503 || problemCode(t, b) != "live_unreadable" || !strings.Contains(b, path+" is empty") {
+				t.Errorf("%q %s %s: %d %s", content, r[0], r[1], w.Code, b)
+			}
+		}
+		// the failed import left the store empty: a real file still imports
+		if err := os.WriteFile(path, []byte(readFixture(t)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if w := f.do("POST", "/v1/import/live", f.authHdr(), ""); w.Code != 201 {
+			t.Errorf("import after empty: %d", w.Code)
+		}
+	}
+}
+
+func TestLiveNotImported(t *testing.T) {
+	f, _ := liveFixture(t, readFixture(t))
+	w := f.do("GET", "/v1/live", f.authHdr(), "")
+	b := w.Body.String()
+	if w.Code != 409 || problemCode(t, b) != "not_imported" || !strings.Contains(b, "POST /v1/import/live") {
+		t.Fatalf("%d %s", w.Code, b)
+	}
+}
+
+func TestLiveUnparseable(t *testing.T) {
+	const leak = "LEAKED-LINE-TEXT-77"
+	bad := "key k { secret " + fixtureSecret + "; }\nsubnet 10.0.0.0 netmask 255.255.255.0 { " + leak + " ??? \n"
+	f, _ := liveFixture(t, bad)
+	w := f.do("GET", "/v1/live", f.authHdr(), "")
+	b := w.Body.String()
+	var v liveView
+	_ = json.Unmarshal(w.Body.Bytes(), &v)
+	if w.Code != 200 || v.Parses || v.ParseError == "" || v.SHA256 == "" || v.Size != len(bad) ||
+		!strings.Contains(b, `"base":null`) || !strings.Contains(b, `"head":null`) || !strings.Contains(b, `"rendered_equal":null`) {
+		t.Fatalf("%d %s", w.Code, b)
+	}
+	if strings.Contains(b, leak) || strings.Contains(b, fixtureSecret) {
+		t.Fatalf("body holds file content: %s", b)
+	}
+	w = f.do("POST", "/v1/import/live", f.authHdr(), "")
+	b = w.Body.String()
+	if w.Code != 422 || problemCode(t, b) != "live_unparseable" || strings.Contains(b, leak) || strings.Contains(b, fixtureSecret) {
+		t.Fatalf("import: %d %s", w.Code, b)
 	}
 }

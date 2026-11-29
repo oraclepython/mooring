@@ -213,7 +213,7 @@
       }
      },
      "422": {
-      "description": "Import refused",
+      "description": "live_unparseable: the live file does not import (code and position only, never file content), or import refused",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -223,7 +223,7 @@
       }
      },
      "503": {
-      "description": "live_unreadable: the live file cannot be read",
+      "description": "live_unreadable: the live file cannot be read, or is empty",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -7198,7 +7198,7 @@
   },
   "/v1/live": {
    "get": {
-    "summary": "The live file's SHA-256 and size, compared with the draft's base and head (secrets masked), and whether it equals the rendered head byte for byte",
+    "summary": "The live file's SHA-256 and size, compared with the draft's base and head (secrets masked), and whether it equals the rendered head byte for byte. A live file that does not parse answers 200 with parses false and parse_error (code and position only); base, head and rendered_equal are then null",
     "responses": {
      "200": {
       "description": "Success",
@@ -7214,7 +7214,7 @@
       "description": "Missing or wrong bearer token (no details)"
      },
      "404": {
-      "description": "no_live_file, or no draft yet",
+      "description": "no_live_file: no live file is configured",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -7223,18 +7223,8 @@
        }
       }
      },
-     "422": {
-      "description": "The live file does not import",
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      }
-     },
-     "503": {
-      "description": "live_unreadable: the live file cannot be read",
+     "409": {
+      "description": "not_imported: nothing is imported yet; run POST /v1/import/live",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -7245,6 +7235,16 @@
      },
      "500": {
       "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "live_unreadable: the live file cannot be read, or is empty",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -8117,58 +8117,67 @@
      "size": {
       "type": "integer"
      },
+     "parses": {
+      "type": "boolean"
+     },
+     "parse_error": {
+      "type": "string"
+     },
      "base": {
-      "type": "object",
-      "properties": {
-       "equal": {
-        "type": "boolean"
+      "oneOf": [
+       {
+        "type": "null"
        },
-       "semantic_diff": {
-        "type": "array",
-        "items": {
-         "type": "object",
-         "additionalProperties": {
-          "type": "string"
-         }
-        }
+       {
+        "$ref": "#/components/schemas/LiveCompare"
        }
-      },
-      "required": [
-       "equal",
-       "semantic_diff"
       ]
      },
      "head": {
-      "type": "object",
-      "properties": {
-       "equal": {
-        "type": "boolean"
+      "oneOf": [
+       {
+        "type": "null"
        },
-       "semantic_diff": {
-        "type": "array",
-        "items": {
-         "type": "object",
-         "additionalProperties": {
-          "type": "string"
-         }
-        }
+       {
+        "$ref": "#/components/schemas/LiveCompare"
        }
-      },
-      "required": [
-       "equal",
-       "semantic_diff"
       ]
      },
      "rendered_equal": {
-      "type": "boolean"
+      "type": [
+       "boolean",
+       "null"
+      ]
      }
     },
     "required": [
      "sha256",
      "size",
+     "parses",
      "base",
      "head",
      "rendered_equal"
+    ]
+   },
+   "LiveCompare": {
+    "type": "object",
+    "properties": {
+     "equal": {
+      "type": "boolean"
+     },
+     "semantic_diff": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "required": [
+     "equal",
+     "semantic_diff"
     ]
    }
   }

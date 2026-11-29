@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -9,8 +10,10 @@ import (
 	"os"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/conf/pos"
 	"github.com/oraclepython/mooring/internal/conf/render"
 	"github.com/oraclepython/mooring/internal/draft"
+	"github.com/oraclepython/mooring/internal/store"
 	"github.com/oraclepython/mooring/internal/validate"
 )
 
@@ -49,6 +52,9 @@ func ReadLiveFile(cfg Config) ([]byte, error) {
 	if int64(len(b)) > max {
 		return nil, unreadable("is larger than the request body limit")
 	}
+	if len(bytes.TrimSpace(b)) == 0 {
+		return nil, unreadable("is empty")
+	}
 	return b, nil
 }
 
@@ -63,7 +69,27 @@ func (s *Server) handleImportLive(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if _, _, err := model.FromFile(string(b)); err != nil {
+		writeProblem(w, http.StatusUnprocessableEntity, "import refused", validate.Errors{{Code: "live_unparseable",
+			Message: "the live file " + s.cfg.LiveFile + " does not import: " + parseErrorText(err)}}, nil)
+		return
+	}
 	s.importText(w, r, string(b))
+}
+
+// parseErrorText describes why the importer refused a file: the check ID and
+// key path of a semantic refusal, or the line, column and fixed message of
+// a syntax error. Never the text of any line.
+func parseErrorText(err error) string {
+	var se *model.SemanticError
+	var pe *pos.Error
+	switch {
+	case errors.As(err, &se):
+		return se.Error()
+	case errors.As(err, &pe):
+		return pe.Error()
+	}
+	return "unparseable"
 }
 
 // liveCompare is the live file compared with one revision: equal, and the
@@ -75,11 +101,13 @@ type liveCompare struct {
 
 // liveView is the body of GET /v1/live.
 type liveView struct {
-	SHA256        string      `json:"sha256"`
-	Size          int         `json:"size"`
-	Base          liveCompare `json:"base"`
-	Head          liveCompare `json:"head"`
-	RenderedEqual bool        `json:"rendered_equal"`
+	SHA256        string       `json:"sha256"`
+	Size          int          `json:"size"`
+	Parses        bool         `json:"parses"`
+	ParseError    string       `json:"parse_error,omitempty"`
+	Base          *liveCompare `json:"base"`
+	Head          *liveCompare `json:"head"`
+	RenderedEqual *bool        `json:"rendered_equal"`
 }
 
 // handleLive is GET /v1/live: the live file's SHA-256 and size, compared
@@ -91,14 +119,24 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	d, err := s.store.Draft(r.Context())
-	if err != nil {
-		s.failStore(w, r, err)
-		return
-	}
+	v := liveView{Size: len(b)}
+	sum := sha256.Sum256(b)
+	v.SHA256 = hex.EncodeToString(sum[:])
 	live, _, err := model.FromFile(string(b))
 	if err != nil {
-		s.importRefused(w, r, err)
+		v.ParseError = parseErrorText(err)
+		writeJSON(w, http.StatusOK, v)
+		return
+	}
+	v.Parses = true
+	d, err := s.store.Draft(r.Context())
+	if errors.Is(err, store.ErrNotFound) {
+		writeProblem(w, http.StatusConflict, "", validate.Errors{{Code: "not_imported",
+			Message: "nothing is imported yet; run POST /v1/import/live"}}, nil)
+		return
+	}
+	if err != nil {
+		s.failStore(w, r, err)
 		return
 	}
 	base, _, err := s.pipeline.Revision(r.Context(), d.BaseID)
@@ -111,13 +149,10 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, r, err)
 		return
 	}
-	cmp := func(m *model.Model) (liveCompare, error) {
+	cmp := func(m *model.Model) (*liveCompare, error) {
 		sem, err := maskedSemanticDiff(m, live)
-		return liveCompare{Equal: len(sem) == 0, SemanticDiff: sem}, err
+		return &liveCompare{Equal: len(sem) == 0, SemanticDiff: sem}, err
 	}
-	v := liveView{Size: len(b)}
-	sum := sha256.Sum256(b)
-	v.SHA256 = hex.EncodeToString(sum[:])
 	if v.Base, err = cmp(base); err != nil {
 		s.fail(w, r, err)
 		return
@@ -131,7 +166,8 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	v.RenderedEqual = string(out) == string(b)
+	eq := string(out) == string(b)
+	v.RenderedEqual = &eq
 	writeJSON(w, http.StatusOK, v)
 }
 
