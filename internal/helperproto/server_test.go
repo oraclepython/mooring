@@ -246,3 +246,175 @@ func TestOneRequestPerConnection(t *testing.T) {
 		t.Fatalf("unknown field reached the engine")
 	}
 }
+
+func TestTestOpMasksBothStreams(t *testing.T) {
+	f := newFakeEngine(t)
+	f.exitCode = 1
+	f.execStd = []byte("line 2: x\nSECRET\"b3V0\";\n")
+	f.execOut = []byte("line 3: y\nsecret \"ZXJy\";\n")
+	resp := newTestServer(f).Handle(context.Background(), Request{Op: "test", Name: testName})
+	for _, v := range []string{"b3V0", "ZXJy"} {
+		if strings.Contains(resp.Output, v) {
+			t.Fatalf("output leaks %s: %q", v, resp.Output)
+		}
+	}
+	if strings.Count(resp.Output, "secret [REDACTED]") != 2 {
+		t.Fatalf("output = %q, want two masked secrets", resp.Output)
+	}
+}
+
+func TestWaitReadySettleReinspect(t *testing.T) {
+	// The marker is seen while running, then dhcpd dies within the settle
+	// window: wait-ready must fail on the second inspect.
+	f := newFakeEngine(t)
+	f.states = []fakeState{{Running: true}, {Running: false}}
+	f.logs = "Server starting service.\n"
+	resp := newTestServer(f).Handle(context.Background(), Request{Op: "wait-ready", Since: time.Now().UTC().Format(time.RFC3339Nano), TimeoutS: 2})
+	if resp.OK || !strings.Contains(resp.Output, "container is not running") {
+		t.Fatalf("resp = %+v, want not running after settle", resp)
+	}
+	for name, after := range map[string]fakeState{
+		"is restarting":      {Running: true, Restarting: true},
+		"restart count grew": {Running: true, RestartCount: 1},
+	} {
+		f := newFakeEngine(t)
+		f.states = []fakeState{{Running: true}, after}
+		f.logs = "Server starting service.\n"
+		resp := newTestServer(f).Handle(context.Background(), Request{Op: "wait-ready", Since: time.Now().UTC().Format(time.RFC3339Nano), TimeoutS: 2})
+		if resp.OK || !strings.Contains(resp.Output, "container "+name) {
+			t.Errorf("%s: resp = %+v", name, resp)
+		}
+	}
+}
+
+// holdLock takes the server's request lock until the returned func runs.
+func holdLock(t *testing.T, s *Server) func() {
+	t.Helper()
+	if err := s.acquire(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	return s.release
+}
+
+func TestQueuedRequestTimesOut(t *testing.T) {
+	f := newFakeEngine(t)
+	s := newTestServer(f)
+	s.Timeout = 100 * time.Millisecond
+	release := holdLock(t, s)
+	resp := s.Handle(context.Background(), Request{Op: "restart"})
+	release()
+	if resp.OK || resp.RC != RCNotRun || !strings.Contains(resp.Output, "timeout") {
+		t.Fatalf("resp = %+v, want refused on timeout", resp)
+	}
+	if c := f.callList(); len(c) != 0 {
+		t.Fatalf("engine called: %v", c)
+	}
+}
+
+// serveTest serves s on a temp socket and returns its path.
+func serveTest(t *testing.T, s *Server) string {
+	t.Helper()
+	sock := filepath.Join(t.TempDir(), "h.sock")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go s.Serve(l)
+	t.Cleanup(func() { l.Close() })
+	return sock
+}
+
+func TestQueuedRequestDisconnected(t *testing.T) {
+	f := newFakeEngine(t)
+	s := newTestServer(f)
+	sock := serveTest(t, s)
+	release := holdLock(t, s)
+	c, err := net.Dial("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Write([]byte("{\"op\":\"restart\"}\n"))
+	time.Sleep(100 * time.Millisecond) // queued behind the held lock
+	c.Close()
+	time.Sleep(100 * time.Millisecond)
+	release()
+	time.Sleep(200 * time.Millisecond)
+	if c := f.callList(); len(c) != 0 {
+		t.Fatalf("abandoned request reached the engine: %v", c)
+	}
+}
+
+func TestConnectionLimit(t *testing.T) {
+	f := newFakeEngine(t)
+	s := newTestServer(f)
+	sock := serveTest(t, s)
+	release := holdLock(t, s)
+	defer release()
+	for range maxConns {
+		c, err := net.Dial("unix", sock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		c.Write([]byte("{\"op\":\"restart\"}\n"))
+	}
+	time.Sleep(100 * time.Millisecond)
+	c, err := net.Dial("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(2 * time.Second))
+	sc := bufio.NewScanner(c)
+	var r Response
+	if !sc.Scan() || json.Unmarshal(sc.Bytes(), &r) != nil || r.OK || r.RC != RCNotRun || !strings.Contains(r.Output, "busy") {
+		t.Fatalf("connection over the limit: %q", sc.Text())
+	}
+}
+
+func TestPeerAllowed(t *testing.T) {
+	for _, tc := range []struct {
+		uid, gid uint32
+		want     bool
+	}{
+		{1000, 1000, true}, // the API: the socket's group
+		{1001, 1000, true}, // another user in the group
+		{2000, 2000, true}, // the helper's own UID
+		{0, 0, false},      // root is not the API
+		{1001, 1001, false},
+	} {
+		if got := peerAllowed(tc.uid, tc.gid, 2000, 1000); got != tc.want {
+			t.Errorf("peerAllowed(uid %d, gid %d) = %v, want %v", tc.uid, tc.gid, got, tc.want)
+		}
+	}
+}
+
+func TestPeerCredChecked(t *testing.T) {
+	// The test process is its own peer: accepted as configured...
+	f := newFakeEngine(t)
+	if resp, err := Call(context.Background(), serveTest(t, newTestServer(f)), Request{Op: "restart"}); err != nil || !resp.OK {
+		t.Fatalf("own peer: %+v %v", resp, err)
+	}
+	// ...and refused, without Docker, when neither its UID nor GID match.
+	f = newFakeEngine(t)
+	s := newTestServer(f)
+	s.PeerUID, s.PeerGID = s.PeerUID+1, s.PeerGID+1
+	resp, err := Call(context.Background(), serveTest(t, s), Request{Op: "restart"})
+	if err != nil || resp.OK || resp.RC != RCNotRun || !strings.Contains(resp.Output, "peer") {
+		t.Fatalf("foreign peer: %+v %v", resp, err)
+	}
+	if c := f.callList(); len(c) != 0 {
+		t.Fatalf("engine called: %v", c)
+	}
+}
+
+func TestRestartStopTimeout(t *testing.T) {
+	f := newFakeEngine(t)
+	s := newTestServer(f)
+	s.Handle(context.Background(), Request{Op: "restart"})
+	s.StopS = 15
+	s.Handle(context.Background(), Request{Op: "restart"})
+	if !slices.Equal(f.restartQ, []string{"", "t=15"}) {
+		t.Fatalf("restart queries = %q, want [\"\" \"t=15\"]", f.restartQ)
+	}
+}

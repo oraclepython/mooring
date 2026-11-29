@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -135,9 +136,14 @@ func (d *Docker) Exec(ctx context.Context, container string, cmd []string) (int,
 	}
 }
 
-// Restart restarts container.
-func (d *Docker) Restart(ctx context.Context, container string) error {
-	return d.doJSON(ctx, http.MethodPost, "/containers/"+url.PathEscape(container)+"/restart", nil, http.StatusNoContent, nil)
+// Restart restarts container. stopS above 0 is the stop timeout in
+// seconds (?t=); 0 leaves Docker's default.
+func (d *Docker) Restart(ctx context.Context, container string, stopS int) error {
+	p := "/containers/" + url.PathEscape(container) + "/restart"
+	if stopS > 0 {
+		p += "?t=" + strconv.Itoa(stopS)
+	}
+	return d.doJSON(ctx, http.MethodPost, p, nil, http.StatusNoContent, nil)
 }
 
 // Inspect returns container's run state and restart count.

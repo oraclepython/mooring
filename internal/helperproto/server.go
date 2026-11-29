@@ -36,12 +36,63 @@ type Server struct {
 	Poll time.Duration
 	// Log gets one line per request: op, ok, rc, duration. Never output.
 	Log *slog.Logger
+	// Settle is how long wait-ready waits after seeing the marker before it
+	// inspects the target again; the target must still run, not be
+	// restarting, and keep its RestartCount.
+	Settle time.Duration
+	// PeerUID and PeerGID admit a connecting process: its UID must be
+	// PeerUID (the helper's own) or its GID PeerGID (the socket's group).
+	// Anyone else is refused before the request is read.
+	PeerUID, PeerGID int
+	// StopS, when above 0, is the stop timeout sent with a restart (?t=);
+	// 0 leaves Docker's default.
+	StopS int
 
-	mu sync.Mutex // one request at a time
+	once  sync.Once
+	lock  chan struct{} // one request at a time; a channel so waiting can be abandoned
+	conns chan struct{} // open connections, at most maxConns
+
 	// restartCount is the target's RestartCount read right after the last
-	// restart, the baseline for the next wait-ready.
+	// restart, the baseline for the next wait-ready. It lives in memory
+	// only: after a helper restart, wait-ready falls back to the count of
+	// its own first poll.
 	restartCount int
 	haveCount    bool
+}
+
+// maxConns caps open connections; more are refused at once as busy.
+const maxConns = 8
+
+func (s *Server) init() {
+	s.once.Do(func() {
+		s.lock = make(chan struct{}, 1)
+		s.conns = make(chan struct{}, maxConns)
+	})
+}
+
+// acquire takes the request lock unless ctx ends first. A ctx that ended
+// while waiting is an error even if the lock came free at the same time.
+func (s *Server) acquire(ctx context.Context) error {
+	s.init()
+	select {
+	case s.lock <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if err := ctx.Err(); err != nil {
+		s.release()
+		return err
+	}
+	return nil
+}
+
+// release frees the request lock.
+func (s *Server) release() { <-s.lock }
+
+// peerAllowed reports whether a peer with uid and gid may talk to the
+// helper: it runs as the helper's own UID or in the socket's group.
+func peerAllowed(uid, gid, selfUID, sockGID uint32) bool {
+	return uid == selfUID || gid == sockGID
 }
 
 // Serve answers connections on l, one request each, until l is closed.
@@ -54,33 +105,60 @@ func (s *Server) Serve(l net.Listener) error {
 			}
 			return err
 		}
-		go s.serveConn(c)
+		s.init()
+		if uid, gid, err := peerCred(c); err != nil || !peerAllowed(uid, gid, uint32(s.PeerUID), uint32(s.PeerGID)) {
+			go s.answer(c, s.logged("peer-refused", time.Now(), refuse("peer uid/gid not allowed")))
+			continue
+		}
+		select {
+		case s.conns <- struct{}{}:
+			go func() {
+				defer func() { <-s.conns }()
+				s.serveConn(c)
+			}()
+		default:
+			go s.answer(c, s.logged("busy", time.Now(), refuse("helper busy: too many connections")))
+		}
 	}
 }
 
-// serveConn reads one request line, answers it and closes c.
-func (s *Server) serveConn(c net.Conn) {
+// answer writes resp as one line and closes c.
+func (s *Server) answer(c net.Conn, resp Response) {
 	defer c.Close()
-	c.SetReadDeadline(time.Now().Add(ioTimeout))
-	line, err := bufio.NewReader(io.LimitReader(c, maxRequest)).ReadBytes('\n')
-	var resp Response
-	if err != nil {
-		resp = s.logged("invalid", time.Now(), refuse("request is not one JSON line of at most 4 KiB"))
-	} else {
-		var req Request
-		if err := decodeStrict(line, &req); err != nil {
-			resp = s.logged("invalid", time.Now(), refuse("request is not valid: "+err.Error()))
-		} else {
-			resp = s.Handle(context.Background(), req)
-		}
-	}
 	b, _ := json.Marshal(resp)
 	c.SetWriteDeadline(time.Now().Add(ioTimeout))
 	c.Write(append(b, '\n'))
 }
 
-// Handle validates req and runs it, one request at a time. A refused
-// request never reaches Docker.
+// serveConn reads one request line, runs it and answers. The request's
+// context is cancelled when the peer closes its side (or sends more than a
+// request's worth of extra bytes), so an abandoned request never runs.
+func (s *Server) serveConn(c net.Conn) {
+	c.SetReadDeadline(time.Now().Add(ioTimeout))
+	br := bufio.NewReaderSize(c, maxRequest)
+	line, err := br.ReadSlice('\n')
+	if err != nil {
+		s.answer(c, s.logged("invalid", time.Now(), refuse("request is not one JSON line of at most 4 KiB")))
+		return
+	}
+	var req Request
+	if err := decodeStrict(line, &req); err != nil {
+		s.answer(c, s.logged("invalid", time.Now(), refuse("request is not valid: "+err.Error())))
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c.SetReadDeadline(time.Time{})
+	go func() {
+		io.Copy(io.Discard, io.LimitReader(br, maxRequest))
+		cancel()
+	}()
+	s.answer(c, s.Handle(ctx, req))
+}
+
+// Handle validates req and runs it, one request at a time, under a context
+// of Timeout plus Settle that starts before it queues. A refused request,
+// or one whose context ends before it gets its turn, never reaches Docker.
 func (s *Server) Handle(ctx context.Context, req Request) Response {
 	start := time.Now()
 	op := req.Op
@@ -90,10 +168,16 @@ func (s *Server) Handle(ctx context.Context, req Request) Response {
 	if msg := s.validate(req); msg != "" {
 		return s.logged(op, start, refuse(msg))
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, s.Timeout)
+	ctx, cancel := context.WithTimeout(ctx, s.Timeout+s.Settle)
 	defer cancel()
+	if err := s.acquire(ctx); err != nil {
+		msg := "caller gone before the request ran"
+		if errors.Is(err, context.DeadlineExceeded) {
+			msg = "timeout waiting for the previous request"
+		}
+		return s.logged(op, start, refuse(msg))
+	}
+	defer s.release()
 	var resp Response
 	switch req.Op {
 	case OpTest:
@@ -167,7 +251,7 @@ func (s *Server) test(ctx context.Context, name string) Response {
 func (s *Server) restart(ctx context.Context) Response {
 	t := time.Now().UTC()
 	s.haveCount = false
-	if err := s.Docker.Restart(ctx, s.Target); err != nil {
+	if err := s.Docker.Restart(ctx, s.Target, s.StopS); err != nil {
 		return failed(err)
 	}
 	if st, err := s.Docker.Inspect(ctx, s.Target); err == nil {
@@ -178,8 +262,9 @@ func (s *Server) restart(ctx context.Context) Response {
 
 // waitReady polls the target until the marker appears in its log after
 // since while it runs, is not restarting and its RestartCount has not grown
-// (from the last restart's, else the first poll's). Any of those failing,
-// or the timeout, ends it early with the log lines since since.
+// (from the last restart's, else the first poll's), and is still so after
+// Settle. Any of those failing, or the timeout, ends it early with the log
+// lines since since.
 func (s *Server) waitReady(ctx context.Context, since time.Time, timeout time.Duration) Response {
 	poll := s.Poll
 	if poll <= 0 {
@@ -201,19 +286,24 @@ func (s *Server) waitReady(ctx context.Context, since time.Time, timeout time.Du
 			return failed(err)
 		}
 		logs = l
-		var why string
-		switch {
-		case !st.Running:
-			why = "container is not running"
-		case st.Restarting:
-			why = "container is restarting"
-		case st.RestartCount > base:
-			why = fmt.Sprintf("container restart count grew from %d to %d", base, st.RestartCount)
-		}
-		if why != "" {
+		if why := unhealthy(st, base); why != "" {
 			return Response{RC: RCNotRun, Output: why + "\n" + logs}
 		}
 		if hasLine(logs, s.Marker) {
+			// The state read above predates the log read: settle, then
+			// require the target to be healthy still.
+			select {
+			case <-ctx.Done():
+				return Response{RC: RCNotRun, Output: "timeout: " + ctx.Err().Error() + "\n" + logs}
+			case <-time.After(s.Settle):
+			}
+			st, err := s.Docker.Inspect(ctx, s.Target)
+			if err != nil {
+				return failed(err)
+			}
+			if why := unhealthy(st, base); why != "" {
+				return Response{RC: RCNotRun, Output: why + " after the start marker\n" + logs}
+			}
 			return Response{OK: true, Output: logs}
 		}
 		left := time.Until(deadline)
@@ -236,4 +326,19 @@ func hasLine(logs, marker string) bool {
 		}
 	}
 	return false
+}
+
+// unhealthy says why st is not a serving target, or "" if it is.
+func unhealthy(st State, base int) string {
+	switch {
+	case !st.Running:
+		return "container is not running"
+	case st.Restarting:
+		return "container is restarting"
+	case st.RestartCount > base:
+		return fmt.Sprintf("container restart count grew from %d to %d", base, st.RestartCount)
+	case st.RestartCount != base:
+		return fmt.Sprintf("container restart count changed from %d to %d", base, st.RestartCount)
+	}
+	return ""
 }

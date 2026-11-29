@@ -16,10 +16,13 @@
 //	MOORING_TARGET_CONF_DIR   config directory inside the target (default /config)
 //	MOORING_START_MARKER      log line that shows dhcpd serves (default "Server starting service.")
 //	MOORING_HELPER_TIMEOUT_S  per-request timeout and longest wait-ready (default 60)
+//	MOORING_READY_SETTLE_S    wait after the start marker before re-checking the target (default 2)
+//	MOORING_TARGET_STOP_S     restart stop timeout, 1 to 300 (default: unset, Docker's own)
 //
 // The Docker Engine API is reached at /var/run/docker.sock. The listen
 // socket is created mode 0660 with the process's GID, so only that group
-// (the API's) can connect. One JSON log line per request goes to stdout:
+// (the API's) can connect; a peer whose SO_PEERCRED shows neither the
+// helper's UID nor that GID is refused, and at most 8 connections are open. One JSON log line per request goes to stdout:
 // op, ok, rc and duration, never output. version prints the build version,
 // "dev" unless set with -ldflags "-X main.version=".
 package main
@@ -76,7 +79,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout 
 // config is the helper's environment.
 type config struct {
 	socket, target, confDir, marker string
-	timeout                         time.Duration
+	timeout, settle                 time.Duration
+	stopS                           int
 }
 
 // containerName is Docker's container name syntax.
@@ -90,6 +94,7 @@ func loadConfig(getenv func(string) string) (config, error) {
 		confDir: "/config",
 		marker:  "Server starting service.",
 		timeout: 60 * time.Second,
+		settle:  2 * time.Second,
 	}
 	if v := getenv("MOORING_HELPER_SOCKET"); v != "" {
 		c.socket = v
@@ -106,6 +111,20 @@ func loadConfig(getenv func(string) string) (config, error) {
 			return config{}, fmt.Errorf("MOORING_HELPER_TIMEOUT_S=%q: want 1 to 3600 seconds", v)
 		}
 		c.timeout = time.Duration(n) * time.Second
+	}
+	if v := getenv("MOORING_READY_SETTLE_S"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 60 {
+			return config{}, fmt.Errorf("MOORING_READY_SETTLE_S=%q: want 0 to 60 seconds", v)
+		}
+		c.settle = time.Duration(n) * time.Second
+	}
+	if v := getenv("MOORING_TARGET_STOP_S"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 300 {
+			return config{}, fmt.Errorf("MOORING_TARGET_STOP_S=%q: want 1 to 300 seconds", v)
+		}
+		c.stopS = n
 	}
 	switch {
 	case !containerName.MatchString(c.target):
@@ -137,6 +156,10 @@ func serve(ctx context.Context, getenv func(string) string, stdout io.Writer) er
 		ConfDir: c.confDir,
 		Marker:  c.marker,
 		Timeout: c.timeout,
+		Settle:  c.settle,
+		StopS:   c.stopS,
+		PeerUID: os.Getuid(),
+		PeerGID: os.Getgid(),
 		Log:     log,
 	}
 	log.Info("helper listening", "socket", c.socket, "target", c.target, "version", version)

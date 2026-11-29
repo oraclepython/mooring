@@ -60,14 +60,21 @@ func TestConfigFromEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c.socket != "/run/mooring/helper.sock" || c.target != "isc-dhcpd" || c.confDir != "/config" ||
-		c.marker != "Server starting service." || c.timeout != 60*time.Second {
+		c.marker != "Server starting service." || c.timeout != 60*time.Second ||
+		c.settle != 2*time.Second || c.stopS != 0 {
 		t.Fatalf("defaults = %+v", c)
+	}
+	env = map[string]string{"MOORING_TARGET": "isc-dhcpd", "MOORING_READY_SETTLE_S": "0", "MOORING_TARGET_STOP_S": "20"}
+	if c, err := loadConfig(get); err != nil || c.settle != 0 || c.stopS != 20 {
+		t.Fatalf("settle/stop = %+v, %v", c, err)
 	}
 	for k, v := range map[string]string{
 		"MOORING_TARGET":           "",
 		"MOORING_HELPER_TIMEOUT_S": "0",
 		"MOORING_TARGET_CONF_DIR":  "config",
 		"MOORING_START_MARKER":     " ",
+		"MOORING_READY_SETTLE_S":   "-1",
+		"MOORING_TARGET_STOP_S":    "0",
 	} {
 		env = map[string]string{"MOORING_TARGET": "isc-dhcpd", k: v}
 		if k == "MOORING_TARGET" {

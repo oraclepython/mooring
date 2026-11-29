@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -28,6 +29,8 @@ type fakeEngine struct {
 	calls     []string // "METHOD path"
 	execCmd   []string
 	execOut   []byte // written as one stderr frame
+	execStd   []byte // written as one stdout frame; nil means "stdout line\n"
+	restartQ  []string
 	exitCode  int
 	states    []fakeState // consumed in order, the last repeats
 	logs      string      // stderr returned by /logs
@@ -61,9 +64,12 @@ func newFakeEngine(t *testing.T) *fakeEngine {
 		w.Header().Set("Content-Type", "application/vnd.docker.multiplexed-stream")
 		w.WriteHeader(200)
 		f.mu.Lock()
-		out := f.execOut
+		out, std := f.execOut, f.execStd
 		f.mu.Unlock()
-		writeFrame(w, 1, []byte("stdout line\n"))
+		if std == nil {
+			std = []byte("stdout line\n")
+		}
+		writeFrame(w, 1, std)
 		writeFrame(w, 2, out)
 	})
 	mux.HandleFunc("GET /v1.43/exec/{id}/json", func(w http.ResponseWriter, r *http.Request) {
@@ -72,6 +78,9 @@ func newFakeEngine(t *testing.T) *fakeEngine {
 		json.NewEncoder(w).Encode(map[string]any{"Running": false, "ExitCode": f.exitCode})
 	})
 	mux.HandleFunc("POST /v1.43/containers/{id}/restart", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.restartQ = append(f.restartQ, r.URL.RawQuery)
+		f.mu.Unlock()
 		w.WriteHeader(204)
 	})
 	mux.HandleFunc("GET /v1.43/containers/{id}/json", func(w http.ResponseWriter, r *http.Request) {
@@ -132,6 +141,9 @@ func newTestServer(f *fakeEngine) *Server {
 		Marker:  "Server starting service.",
 		Timeout: 5 * time.Second,
 		Poll:    10 * time.Millisecond,
+		Settle:  20 * time.Millisecond,
+		PeerUID: os.Getuid(),
+		PeerGID: os.Getgid(),
 		Log:     slog.New(slog.NewJSONHandler(io.Discard, nil)),
 	}
 }

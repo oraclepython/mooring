@@ -14,7 +14,12 @@ func TestMaskSecret(t *testing.T) {
 		{"secret\tabc", "secret [REDACTED]"},
 		{"secret\nabc;", "secret [REDACTED];"},
 		{`Secret: abc`, `secret [REDACTED]`},
-		{"no secrets here, Server starting service.", "no secrets here, Server starting service."},
+		{"no keys here, Server starting service.", "no keys here, Server starting service."},
+		{"secrets are masked too", "secret [REDACTED] are masked too"}, // errs towards masking
+		{`secret"abc==";`, `secret [REDACTED];`},
+		{`SeCrEt"abc==";`, `secret [REDACTED];`},
+		{`secret=abc==;`, `secret [REDACTED];`},
+		{`key k { secret"a b"; }`, `key k { secret [REDACTED]; }`},
 		{"", ""},
 	} {
 		if got := Mask(tc.in); got != tc.want {
@@ -29,5 +34,17 @@ func TestMaskSecret(t *testing.T) {
 				t.Errorf("Mask(%q) = %q leaks the value", form, out)
 			}
 		}
+	}
+}
+
+func TestDecodeStrictTrailing(t *testing.T) {
+	var r Request
+	for _, in := range []string{`{"op":"restart"}}`, `{"op":"restart"} x`, `{"op":"restart"}{}`} {
+		if err := decodeStrict([]byte(in), &r); err == nil {
+			t.Errorf("%q accepted", in)
+		}
+	}
+	if err := decodeStrict([]byte("{\"op\":\"restart\"} \r\n"), &r); err != nil {
+		t.Errorf("trailing whitespace refused: %v", err)
 	}
 }

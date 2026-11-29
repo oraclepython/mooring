@@ -35,8 +35,10 @@ const (
 	OpWaitReady = "wait-ready"
 )
 
-// RCNotRun is Response.RC when no command ran: the request was refused or
-// Docker failed. A test whose dhcpd ran carries dhcpd's exit code instead.
+// RCNotRun is Response.RC when no command ran or an operation failed
+// without one: the request was refused, Docker failed, or a wait-ready
+// after a restart failed. A test whose dhcpd ran carries dhcpd's exit code
+// instead. Callers tell results apart by op and OK, not by RC alone.
 const RCNotRun = -1
 
 // Request is one helper request.
@@ -46,8 +48,9 @@ type Request struct {
 	// Name is the test file's base name (OpTest only); it must match
 	// TestNamePattern.
 	Name string `json:"name,omitempty"`
-	// Since is an RFC 3339 time, normally a restart's Response.Time
-	// (OpWaitReady only).
+	// Since is an RFC 3339 time and must be the Time returned by the
+	// restart being waited for: an older one could match an earlier
+	// start's marker (OpWaitReady only).
 	Since string `json:"since,omitempty"`
 	// TimeoutS is the wait in seconds, 1 up to the helper's own timeout
 	// (OpWaitReady only).
@@ -79,10 +82,10 @@ const (
 	maxResponse = 1 << 20
 )
 
-// secretRE matches the keyword "secret" (any case) followed by separators
-// and a value: a quoted string, closed or running to the end of the line,
+// secretRE matches the keyword "secret" (any case) followed by optional
+// separators (dhcpd's lexer accepts secret"abc";) and a value: a quoted string, closed or running to the end of the line,
 // or a bare token. It errs towards masking too much.
-var secretRE = regexp.MustCompile(`(?im)secret[\s:=]+(?:"(?:[^"\\\n]|\\.)*(?:"|$)|[^\s;"{}]+)`)
+var secretRE = regexp.MustCompile(`(?im)secret[\s:=]*(?:"(?:[^"\\\n]|\\.)*(?:"|$)|[^\s;"{}]+)`)
 
 // Mask replaces the value of every secret statement in s with [REDACTED],
 // quoted or not, in any case, so dhcpd output that quotes a config line
@@ -136,7 +139,7 @@ func decodeStrict(b []byte, v any) error {
 	if err := dec.Decode(v); err != nil {
 		return err
 	}
-	if dec.More() {
+	if len(bytes.TrimSpace(b[dec.InputOffset():])) != 0 {
 		return errors.New("trailing data")
 	}
 	return nil
