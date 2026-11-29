@@ -1,6 +1,6 @@
 # Leg 6b: remaining core regions — design notes
 
-Status: **planned, awaiting Dan's review**, 2026-11-21. Branch
+Status: **built, awaiting Dan's review**, 2026-11-29. Branch
 `leg/6b-api-core-regions`. Implements the rest of the architecture's leg 6
 row ([2026-11-19-mooring-design.md](2026-11-19-mooring-design.md) §8.2) on
 the leg 6a framework
@@ -99,6 +99,89 @@ writes.
 ## 4. Open for Dan
 
 None blocking.
+
+## 5. Results
+
+- **Routes:** subnets, pools, option spaces and definitions, keys, zones and
+  comments, all in the route table. Batches work across them. Two tests pin
+  the headline cases: "delete a subnet's hosts, pools and the subnet in one
+  batch" (each delete alone is 409) and "add a key and the zone that uses
+  it in one batch" (the zone alone is 422, S-ref-key).
+- **Batch codes after a DELETE** (`TestBatchDeleteThenCode`): re-adding the
+  deleted host, pool or zone is 422 `undoes_earlier`; editing a deleted
+  host, pool or key is 422 `targets_deleted`; editing a deleted subnet is
+  `targets_deleted`; adding a pool into a subnet the batch already deleted
+  is a plain 404, as nothing is left to conflict with.
+- **OpenAPI:** every new route is in the spec and the parity test passes.
+  Fixed list schemas: `SubnetList`, `ReservationList`, `PoolList` (and 6a's
+  `RevisionList`) were arrays, but the handlers answer an object
+  (`{"subnets": [...]}` and so on). A new test
+  (`TestOpenAPIListSchemasMatchResponses`) fetches every collection route
+  and checks the spec'd key against the response. Import documents the JSON
+  form `{"config": "..."}` (D1) beside `text/plain` and
+  `application/octet-stream`; a JSON body without a string `config` or with
+  unknown fields is 400. This was not built in the earlier tasks, so it was
+  done here.
+- **Postman CLI 1.73** (`testdata/postman/mooring-6b.json`, local instance on
+  127.0.0.1, temp data dir and throwaway token, `-k` for the self-signed
+  certificate): 23 requests, 33 assertions, 0 failed. It imports
+  `ns10-anon.conf`, adds a subnet and pool, a key and zone (secret never
+  echoed), an option space and definition, and a comment; checks 428, the
+  masked-secret 400, the unknown-key 422 and three 409 refusals; then removes
+  everything in one batch. The instance was stopped afterwards, and the
+  server log held no secret.
+- **Gate:** `gofmt -l .` empty; `go vet`, `go tool staticcheck`,
+  `go test ./...` and `CGO_ENABLED=0 go build ./...` clean;
+  `MOORING_DHCPD=1 DOCKER_CONTEXT=default go test ./internal/conf/...`
+  passes; live tests: 3 PASS, 0 SKIP.
+
+## 6. Notes for later legs
+
+**Leg 7** (shared networks, groups, classes, peers and conditionals, on the
+same pattern):
+- Pair key secrets by folded key name, not by region path with `Group#N`
+  ordinals (`draft/secrets.go`); once groups can be added or removed, a
+  rotation after a shifted group gets no `secret-changed` effect.
+- Key, zone and host/subnet lookups, and the POST duplicate check, skip
+  `elsif`/`else` branches.
+- Comments in regions that have no routes yet (groups, shared networks,
+  classes) are read-only (`read_only_anchor`); give them anchors with their
+  endpoints. The `read_only_anchor` message says "leg 7"; reword it.
+- A shared-network's last subnet cannot be removed until shared networks
+  have endpoints (D2).
+
+**For Dan (silent-failure rule, both pre-existing, not fixed):**
+1. No L3 reference check for `omapi-key`: a key that `omapi-key` names can
+   be deleted, and dhcpd fails at runtime.
+2. Import does not report a key algorithm outside `catalogue.TSIGAlgorithms`.
+
+Dan's ruling: the `vendor-option-space` / `site-option-space` declared-space
+check is left as is.
+
+**Open minors (deferred):**
+- Malformed subnet keys give 404.
+- A custom definition that redefines a built-in option name is still parsed
+  against the built-in format (loud: a 422 or 500, never silent).
+- `lateOptions.resolve` writes into the shared placeholder pointer; insert a
+  copy per edit run.
+- No test sets a custom option on a pool.
+- A whole-list PATCH after an item delete in one batch is `set_twice` (6a
+  rule).
+- The long algorithm form (`hmac-md5.sig-alg.reg.int`) is outside the
+  OpenAPI enum; a zone PATCH may empty both `primary` and `secondary`; the
+  key `secret` is write-only but read back as `"[REDACTED]"` (documented).
+- Reservations: the `hardware: null` PATCH test asserts only 200; a GET view
+  gives `mac: ""` plus `hardware`, so PATCHing a GET body back is 400
+  `mac_and_hardware`; for a non-ethernet host `mac` is now `""` (was
+  `"type addr"`), and an imported `unknown-<n>` type cannot be PATCHed back
+  (visible 400).
+- A "lost" comment (re-reads at no anchor) is a renderer defect and is now
+  422 `anchor_moved`; arguably a 500 `self_check` per D4.
+- `NewServer` mutates the caller's `*draft.Pipeline` (`CommentPlaces`); the
+  comment id is filled before the pipeline check (discarded on refusal).
+- Comments: `anchorRule` uses `FromFile` (a semantic refusal is reported as
+  `anchor_moved`); `hasKind`/`onlyHashes` are duplicated (export from
+  `cst`); `comments.go` is over 700 lines.
 
 ## 7. Decisions taken while Dan was away (2026-11-21)
 

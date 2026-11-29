@@ -272,8 +272,8 @@ func TestImportContentTypes(t *testing.T) {
 	if w.Code != 415 || !strings.Contains(w.Body.String(), "--data-binary") {
 		t.Fatalf("form: %d %s", w.Code, w.Body.String())
 	}
-	if w := f.do("POST", "/v1/import", auth, "x", "Content-Type", "application/json"); w.Code != 415 {
-		t.Fatalf("json: %d", w.Code)
+	if w := f.do("POST", "/v1/import", auth, "x", "Content-Type", "application/xml"); w.Code != 415 {
+		t.Fatalf("xml: %d", w.Code)
 	}
 	for _, ct := range []string{"application/octet-stream", "text/plain; charset=utf-8", ""} {
 		hdr := []string{}
@@ -349,5 +349,36 @@ func TestRevisionNotFound(t *testing.T) {
 	f, _ := importFixture(t)
 	if w := f.do("GET", "/v1/revisions/nope", "Bearer "+f.token, ""); w.Code != 404 {
 		t.Fatalf("%d", w.Code)
+	}
+}
+
+// TestImportJSON pins D1: {"config": "<text>"} as application/json imports
+// like the text body, and a malformed JSON body is a 400, not a 422.
+func TestImportJSON(t *testing.T) {
+	src := "subnet 192.0.2.0 netmask 255.255.255.0 {\n}\n"
+	body, _ := json.Marshal(map[string]string{"config": src})
+	f := newFixture(t, 0)
+	f.srv.RegisterRead()
+	w := f.do("POST", "/v1/import", f.authHdr(), string(body), "Content-Type", "application/json; charset=utf-8")
+	if w.Code != 201 || w.Header().Get("ETag") == "" {
+		t.Fatalf("json import: %d %s", w.Code, w.Body.String())
+	}
+	for name, b := range map[string]string{
+		"not json":      "subnet {",
+		"no config":     `{}`,
+		"unknown field": `{"config":"","extra":1}`,
+		"wrong type":    `{"config":5}`,
+		"masked":        `{"config":"key k { algorithm hmac-sha256; secret \"[REDACTED]\"; }"}`,
+	} {
+		h := newFixture(t, 0)
+		h.srv.RegisterRead()
+		if w := h.do("POST", "/v1/import", h.authHdr(), b, "Content-Type", "application/json"); w.Code != 400 {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body.String())
+		}
+	}
+	h := newFixture(t, 0)
+	h.srv.RegisterRead()
+	if w := h.do("POST", "/v1/import", h.authHdr(), `{"config":"nonsense {{{"}`, "Content-Type", "application/json"); w.Code != 422 {
+		t.Errorf("bad config: %d", w.Code)
 	}
 }

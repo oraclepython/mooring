@@ -61,7 +61,7 @@
   },
   "/v1/import": {
    "post": {
-    "summary": "Import a dhcpd.conf (text body); only into an empty store",
+    "summary": "Import a dhcpd.conf (JSON {config} or text body); only into an empty store",
     "responses": {
      "201": {
       "description": "Success",
@@ -87,7 +87,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1), malformed body (including JSON without a string config) or masked secret",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -127,7 +127,7 @@
       }
      },
      "415": {
-      "description": "Content type not text/plain, application/octet-stream or absent (form-urlencoded refused; use curl --data-binary)",
+      "description": "Content type not application/json, text/plain, application/octet-stream or absent (form-urlencoded refused; use curl --data-binary)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -140,6 +140,11 @@
     "requestBody": {
      "required": true,
      "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImportJSON"
+       }
+      },
       "text/plain": {
        "schema": {
         "type": "string"
@@ -7265,9 +7270,14 @@
     }
    },
    "ReservationList": {
-    "type": "array",
-    "items": {
-     "$ref": "#/components/schemas/Reservation"
+    "type": "object",
+    "properties": {
+     "reservations": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Reservation"
+      }
+     }
     }
    },
    "Model": {
@@ -7302,9 +7312,14 @@
     }
    },
    "RevisionList": {
-    "type": "array",
-    "items": {
-     "$ref": "#/components/schemas/Revision"
+    "type": "object",
+    "properties": {
+     "revisions": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Revision"
+      }
+     }
     }
    },
    "Draft": {
@@ -7468,9 +7483,14 @@
     }
    },
    "SubnetList": {
-    "type": "array",
-    "items": {
-     "$ref": "#/components/schemas/Subnet"
+    "type": "object",
+    "properties": {
+     "subnets": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Subnet"
+      }
+     }
     }
    },
    "Pool": {
@@ -7553,9 +7573,14 @@
     }
    },
    "PoolList": {
-    "type": "array",
-    "items": {
-     "$ref": "#/components/schemas/Pool"
+    "type": "object",
+    "properties": {
+     "pools": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Pool"
+      }
+     }
     }
    },
    "OptionSpace": {
@@ -7807,6 +7832,19 @@
       "items": {
        "$ref": "#/components/schemas/Comment"
       }
+     }
+    }
+   },
+   "ImportJSON": {
+    "type": "object",
+    "required": [
+     "config"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "config": {
+      "type": "string",
+      "description": "The dhcpd.conf text."
      }
     }
    }

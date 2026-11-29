@@ -1,0 +1,1101 @@
+{
+ "info": {
+  "name": "mooring-6b smoke",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "item": [
+  {
+   "name": "health",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/health",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "health"
+     ]
+    },
+    "auth": {
+     "type": "noauth"
+    }
+   }
+  },
+  {
+   "name": "import ns10-anon.conf",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 201\", function () { pm.response.to.have.status(201); });",
+       "if (pm.response.headers.get(\"ETag\")) { pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\")); }"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "text/plain"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/import",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "import"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "file",
+     "file": {
+      "src": "testdata/conf/ns10-anon.conf"
+     }
+    }
+   }
+  },
+  {
+   "name": "openapi spec",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"openapi 3.1\", function () { pm.expect(pm.response.json().openapi.startsWith('3.1')).to.be.true; });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/openapi.json",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "openapi.json"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "list subnets",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"subnets array\", function () { pm.expect(Array.isArray(pm.response.json().subnets) && pm.response.json().subnets.length === 3).to.be.true; });",
+       "if (pm.response.headers.get(\"ETag\")) { pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\")); }"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/subnets",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "subnets"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "add subnet",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 201\", function () { pm.response.to.have.status(201); });",
+       "pm.test(\"network\", function () { pm.expect(pm.response.json().network === '10.99.0.0/24').to.be.true; });",
+       "if (pm.response.headers.get(\"ETag\")) { pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\")); }"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/subnets",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "subnets"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"network\": \"10.99.0.0/24\"}"
+    }
+   }
+  },
+  {
+   "name": "add pool",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 201\", function () { pm.response.to.have.status(201); });",
+       "if (pm.response.headers.get(\"ETag\")) { pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\")); }"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/subnets/10.99.0.0_24/pools",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "subnets",
+      "10.99.0.0_24",
+      "pools"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"ranges\": [{\"low\": \"10.99.0.100\", \"high\": \"10.99.0.200\"}]}"
+    }
+   }
+  },
+  {
+   "name": "list pools",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"one pool\", function () { pm.expect(pm.response.json().pools.length === 1).to.be.true; });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/subnets/10.99.0.0_24/pools",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "subnets",
+      "10.99.0.0_24",
+      "pools"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "subnet delete refused while pools exist",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 409\", function () { pm.response.to.have.status(409); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "DELETE",
+    "header": [
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/subnets/10.99.0.0_24",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "subnets",
+      "10.99.0.0_24"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "write without If-Match",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 428\", function () { pm.response.to.have.status(428); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/keys",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "keys"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"name\": \"smoke-key\", \"algorithm\": \"hmac-sha256\", \"secret\": \"RmFrZVNlY3JldFNtb2tl\"}"
+    }
+   }
+  },
+  {
+   "name": "masked secret refused",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 400\", function () { pm.response.to.have.status(400); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/keys",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "keys"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"name\": \"smoke-key\", \"algorithm\": \"hmac-sha256\", \"secret\": \"[REDACTED]\"}"
+    }
+   }
+  },
+  {
+   "name": "add key",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 201\", function () { pm.response.to.have.status(201); });",
+       "pm.test(\"secret not echoed\", function () { pm.expect(pm.response.text().indexOf('RmFrZVNlY3JldFNtb2tl') === -1).to.be.true; });",
+       "if (pm.response.headers.get(\"ETag\")) { pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\")); }"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/keys",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "keys"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"name\": \"smoke-key\", \"algorithm\": \"hmac-sha256\", \"secret\": \"RmFrZVNlY3JldFNtb2tl\"}"
+    }
+   }
+  },
+  {
+   "name": "add zone using the key",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 201\", function () { pm.response.to.have.status(201); });",
+       "if (pm.response.headers.get(\"ETag\")) { pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\")); }"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/zones",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "zones"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"name\": \"smoke.example.\", \"primary\": [\"10.99.0.1\"], \"key\": \"smoke-key\"}"
+    }
+   }
+  },
+  {
+   "name": "zone with an unknown key refused",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 422\", function () { pm.response.to.have.status(422); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/zones",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "zones"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"name\": \"bad.example.\", \"key\": \"no-such-key\"}"
+    }
+   }
+  },
+  {
+   "name": "key delete refused while a zone uses it",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 409\", function () { pm.response.to.have.status(409); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "DELETE",
+    "header": [
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/keys/smoke-key",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "keys",
+      "smoke-key"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "patch key without secret",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"secret not echoed\", function () { pm.expect(pm.response.text().indexOf('RmFrZVNlY3JldFNtb2tl') === -1).to.be.true; });",
+       "if (pm.response.headers.get(\"ETag\")) { pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\")); }"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "PATCH",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/keys/smoke-key",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "keys",
+      "smoke-key"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"algorithm\": \"hmac-sha512\"}"
+    }
+   }
+  },
+  {
+   "name": "add option space",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 201\", function () { pm.response.to.have.status(201); });",
+       "if (pm.response.headers.get(\"ETag\")) { pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\")); }"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/option-spaces",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "option-spaces"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"name\": \"smoke\"}"
+    }
+   }
+  },
+  {
+   "name": "add option definition",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 201\", function () { pm.response.to.have.status(201); });",
+       "if (pm.response.headers.get(\"ETag\")) { pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\")); }"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/option-definitions",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "option-definitions"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"space\": \"smoke\", \"name\": \"note\", \"code\": 1, \"format\": \"text\"}"
+    }
+   }
+  },
+  {
+   "name": "space delete refused while it has definitions",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 409\", function () { pm.response.to.have.status(409); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "DELETE",
+    "header": [
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/option-spaces/smoke",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "option-spaces",
+      "smoke"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "add comment",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 201\", function () { pm.response.to.have.status(201); });",
+       "pm.test(\"id\", function () { pm.expect(typeof pm.response.json().id === 'string').to.be.true; });",
+       "if (pm.response.headers.get(\"ETag\")) { pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\")); }",
+       "pm.environment.set(\"comment_id\", pm.response.json().id);"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/comments",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "comments"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"anchor\": \"subnet:10.99.0.0_24\", \"position\": \"before\", \"text\": \"# smoke subnet\"}"
+    }
+   }
+  },
+  {
+   "name": "list comments by anchor",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"one comment\", function () { pm.expect(pm.response.json().comments.length === 1).to.be.true; });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/comments?anchor=subnet:10.99.0.0_24",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "comments?anchor=subnet:10.99.0.0_24"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "patch comment",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"text\", function () { pm.expect(pm.response.json().text === '# smoke edited').to.be.true; });",
+       "if (pm.response.headers.get(\"ETag\")) { pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\")); }",
+       "if (pm.response.json().id) { pm.environment.set(\"comment_id\", pm.response.json().id); }"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "PATCH",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/comments/{{comment_id}}",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "comments",
+      "{{comment_id}}"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"text\": \"# smoke edited\"}"
+    }
+   }
+  },
+  {
+   "name": "batch: remove everything added",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"eight results\", function () { pm.expect(pm.response.json().results.length === 8).to.be.true; });",
+       "if (pm.response.headers.get(\"ETag\")) { pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\")); }"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/draft/batch",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "draft",
+      "batch"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"operations\": [{\"method\": \"DELETE\", \"path\": \"/v1/comments/{{comment_id}}\"}, {\"method\": \"DELETE\", \"path\": \"/v1/subnets/10.99.0.0_24/pools/10.99.0.100-10.99.0.200\"}, {\"method\": \"DELETE\", \"path\": \"/v1/subnets/10.99.0.0_24\"}, {\"method\": \"DELETE\", \"path\": \"/v1/zones/smoke.example.\"}, {\"method\": \"DELETE\", \"path\": \"/v1/keys/smoke-key\"}, {\"method\": \"DELETE\", \"path\": \"/v1/option-definitions/smoke.note\"}, {\"method\": \"DELETE\", \"path\": \"/v1/option-spaces/smoke\"}, {\"method\": \"PUT\", \"path\": \"/v1/global/options/ntp-servers\", \"body\": {\"value\": \"192.0.2.1\", \"op\": \"option\"}}]}"
+    }
+   }
+  },
+  {
+   "name": "draft diff",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/draft/diff",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "draft",
+      "diff"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}
