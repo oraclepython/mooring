@@ -12,8 +12,8 @@ if [[ "$version" == *-dirty && "${MOORING_ALLOW_DIRTY:-}" != "1" ]]; then
 fi
 revision="$(git rev-parse HEAD)"
 tag="mooring-api:${version}"
-docker build -f deploy/Dockerfile \
+deploy/context.sh | docker build -f deploy/Dockerfile \
   --build-arg "VERSION=${version}" --build-arg "REVISION=${revision}" \
-  -t "$tag" . >&2
+  -t "$tag" - >&2
 echo "$tag"
 docker image inspect -f '{{.Id}}' "$tag"

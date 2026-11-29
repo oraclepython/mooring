@@ -6,3 +6,12 @@
 !go.mod
 !go.sum
 !internal
+# Belt and braces for a direct `docker build`; deploy/build.sh sends tracked
+# files only.
+**/*.sqlite*
+**/*.token
+**/*.db
+**/*.pem
+**/*.key
+**/.env
+**/*.env

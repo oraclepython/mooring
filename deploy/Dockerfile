@@ -3,13 +3,23 @@
 # Digests were resolved on 2026-11-29 with
 #   docker buildx imagetools inspect golang:1.27.2
 #   docker buildx imagetools inspect gcr.io/distroless/static-debian12
-# (the index digest of each tag on that day). Re-resolve and edit here to bump.
+# (the index digest of each tag on that day). The plan's "golang:1.27" is
+# pinned as golang:1.27.2 at that digest, not at the moving 1.27 tag's digest.
+# Re-resolve and edit here to bump. The context is a tar of tracked files made
+# by deploy/context.sh (build with deploy/build.sh).
 
 FROM golang:1.27.2@sha256:820153096fda4de6ac1b7194d12e416b7dd8f4e9a33d17e0345b111b945162d8 AS ctxcheck
-COPY . /ctx
-# Fails the build unless the context is exactly the four allowed entries.
-RUN set -eu; got="$(ls -A /ctx | sort | tr '\n' ' ')"; echo "context: $got"; \
-    [ "$got" = "cmd go.mod go.sum internal " ] || { echo "unexpected build context" >&2; exit 1; }
+COPY go.mod go.sum /ctx/
+COPY cmd /ctx/cmd
+COPY internal /ctx/internal
+# Fails the build on any file outside the allow-list.
+RUN set -eu; \
+    bad="$(find /ctx -type f ! -name '*.go' ! -path /ctx/go.mod ! -path /ctx/go.sum \
+      ! -path /ctx/internal/api/openapi.json \
+      ! -path '/ctx/internal/store/migrations/*' \
+      ! -path '/ctx/internal/conf/expr/testdata/fuzz/*')"; \
+    echo "context: $(ls -A /ctx | sort | tr '\n' ' ')"; \
+    [ -z "$bad" ] || { echo "unexpected files in build context:" >&2; echo "$bad" >&2; exit 1; }
 
 FROM golang:1.27.2@sha256:820153096fda4de6ac1b7194d12e416b7dd8f4e9a33d17e0345b111b945162d8 AS build
 ARG VERSION=dev
