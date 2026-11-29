@@ -174,6 +174,9 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	if err != nil {
 		return Result{}, err
 	}
+	// A secret change is an effect too (base-relative, as the draft view
+	// shows it), never with its values.
+	effects = append(effects, SecretEffects(baseSnap.model, m)...)
 	warn, pre := split(baseF, next, desc.Renames)
 	// Ruling R16: a result semantically identical to the head, secrets
 	// included, commits nothing.

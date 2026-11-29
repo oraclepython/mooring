@@ -40,8 +40,14 @@ const desc0 = "PUT /v1/test"
 
 func setup(t *testing.T, st store.Store) (*Pipeline, store.Draft) {
 	t.Helper()
+	return setupFrom(t, st, base)
+}
+
+// setupFrom imports src as the base of st's draft.
+func setupFrom(t *testing.T, st store.Store, src string) (*Pipeline, store.Draft) {
+	t.Helper()
 	ctx := context.Background()
-	m, _, err := model.FromFile(base)
+	m, _, err := model.FromFile(src)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -359,5 +365,31 @@ func TestNoChangeCommitsNothing(t *testing.T) {
 	r2, err := p.Apply(ctx, r.ETag, desc(), swap)
 	if err != nil || r2.NoChange || r2.ETag == r.ETag {
 		t.Fatalf("secret-only change: %v, NoChange %v", err, r2.NoChange)
+	}
+}
+
+// TestGroupKeySecretChange: a secret-only change of a base key inside a
+// group commits (not a no-op) and the write's effects say secret-changed.
+func TestGroupKeySecretChange(t *testing.T) {
+	ctx := context.Background()
+	st := open(t)
+	p, d := setupFrom(t, st, base+"group {\n\tkey k { algorithm hmac-sha256; secret QUFBQQ==; }\n}\n")
+	rotate := func(m *model.Model) error {
+		g := m.Global.Body[len(m.Global.Body)-1].(*model.Group)
+		g.Body[0].(*model.Key).Body[1].(*model.Param).Args[0] = model.Secret("QkJCQg==")
+		return nil
+	}
+	r2, err := p.Apply(ctx, ETag(d.HeadID), desc(), rotate)
+	if err != nil || r2.NoChange {
+		t.Fatalf("rotate: %v, NoChange %v", err, r2.NoChange)
+	}
+	n := 0
+	for _, e := range r2.Effects {
+		if e.Kind == EffectSecretChanged && e.Subject == "Global/Group#0/Key(k)#0/secret" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("effects %+v", r2.Effects)
 	}
 }
