@@ -118,3 +118,36 @@ func TestOpenAPIListSchemasMatchResponses(t *testing.T) {
 		t.Errorf("pools: %d %s", w.Code, w.Body.String())
 	}
 }
+
+// TestOpenAPIWriteResponses checks that every write operation of the route
+// table documents the answers every write can give: 412 and 428 (If-Match)
+// and 422 (an L3 refusal, or a result that does not re-import or moves a
+// comment); and that one whose path names an existing resource documents
+// 404 (a PUT of an option needs only its scope to exist).
+func TestOpenAPIWriteResponses(t *testing.T) {
+	var doc struct {
+		Paths map[string]map[string]struct {
+			Responses map[string]json.RawMessage `json:"responses"`
+		} `json:"paths"`
+	}
+	if err := json.Unmarshal(openAPISpec, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range writeRoutes {
+		op, ok := doc.Paths[r.pattern][strings.ToLower(r.method)]
+		if !ok {
+			t.Errorf("%s %s missing from the spec", r.method, r.pattern)
+			continue
+		}
+		want := []string{"412", "422", "428"}
+		scoped := strings.Contains(strings.TrimSuffix(r.pattern, "/options/{name}"), "{")
+		if scoped || strings.HasSuffix(r.pattern, "}") && r.method != "PUT" {
+			want = append(want, "404")
+		}
+		for _, code := range want {
+			if _, ok := op.Responses[code]; !ok {
+				t.Errorf("%s %s documents no %s", r.method, r.pattern, code)
+			}
+		}
+	}
+}

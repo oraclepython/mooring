@@ -468,7 +468,7 @@ func removeComment(m *model.Model, c commentRef) {
 func commentPlaces(m *model.Model) []draft.CommentPlace {
 	var out []draft.CommentPlace
 	for _, c := range commentRefs(m) {
-		out = append(out, draft.CommentPlace{Anchor: c.anchor, Position: c.position, Text: c.text})
+		out = append(out, draft.CommentPlace{Anchor: c.anchor, Position: c.position, Text: c.text, ID: c.id})
 	}
 	return out
 }

@@ -376,4 +376,18 @@ func TestNonCommentWriteMovingComment(t *testing.T) {
 		t.Errorf("DELETE: %d %v, want 422 anchor_moved naming subnet:10.0.0.0_24 (section)", code, m)
 	}
 	f.unchanged(t, tag)
+	// The message names the moving comment by its id, never by its text.
+	msg := errMessage(m)
+	if strings.Contains(msg, "####") || strings.Contains(msg, "# X") || strings.Contains(msg, "# note") {
+		t.Errorf("message quotes a comment: %s", msg)
+	}
+	named := false
+	for _, c := range decodeObject(t, f.do("GET", "/v1/comments", f.authHdr(), ""))["comments"].([]any) {
+		if id := c.(map[string]any)["id"].(string); strings.Contains(msg, "comment "+id+" at ") {
+			named = true
+		}
+	}
+	if !named {
+		t.Errorf("message names no comment id of the head: %s", msg)
+	}
 }

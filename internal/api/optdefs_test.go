@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -389,5 +390,42 @@ func TestPlaceDefinitionBeforeExpressionUse(t *testing.T) {
 		if g.Body[1] != model.GlobalItem(d) {
 			t.Errorf("%q: placed at %v", src, slices.Index(g.Body, model.GlobalItem(d)))
 		}
+	}
+}
+
+// A global custom option goes after the last top-level option and after its
+// definition: in a file whose options precede its definitions, it must not
+// land above the definition (that would not re-import).
+func TestGlobalCustomOptionAfterDefinition(t *testing.T) {
+	src := "option domain-name \"example.net\";\noption space corp code width 2;\noption corp.foo code 1 = text;\n" +
+		"option site-code code 224 = unsigned integer 8;\nsubnet 10.0.0.0 netmask 255.255.255.0 {\n}\n"
+	f, tag := subnetFixture(t, src)
+	for _, tc := range []struct{ name, value, want string }{
+		{"corp.foo", `"x"`, "option corp.foo \"x\";"},
+		{"site-code", "7", "option site-code 7;"},
+	} {
+		w := f.do("PUT", "/v1/global/options/"+tc.name, f.authHdr(), `{"value":`+strconv.Quote(tc.value)+`}`, "If-Match", tag)
+		if w.Code != 200 {
+			t.Fatalf("put %s: %d %s", tc.name, w.Code, w.Body.String())
+		}
+		tag = w.Header().Get("ETag")
+		out := rendered(t, f)
+		if !strings.Contains(out, tc.want) {
+			t.Fatalf("missing %q:\n%s", tc.want, out)
+		}
+	}
+	// PATCH /v1/global with a new custom option in its list places it the same way.
+	g, _ := subnetFixture(t, src)
+	w := g.do("PATCH", "/v1/global", g.authHdr(), `{"options":[{"op":"option","name":"domain-name","value":"\"example.net\""},{"op":"option","name":"corp.foo","value":"\"y\""}]}`,
+		"If-Match", g.etagNow(t))
+	if w.Code != 200 || !strings.Contains(rendered(t, g), "option corp.foo \"y\";") {
+		t.Fatalf("patch: %d %s", w.Code, w.Body.String())
+	}
+	m := headModel(t, f)
+	idx := func(f func(model.GlobalItem) bool) int { return slices.IndexFunc(m.Global.Body, f) }
+	def := idx(func(it model.GlobalItem) bool { d, ok := it.(*model.OptionDefinition); return ok && d.Name == "foo" })
+	opt := idx(func(it model.GlobalItem) bool { o, ok := it.(*model.Option); return ok && o.Name == "foo" })
+	if def < 0 || opt < def {
+		t.Fatalf("option at %d, definition at %d", opt, def)
 	}
 }

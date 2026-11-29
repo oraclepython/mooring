@@ -151,8 +151,11 @@ same pattern):
   have endpoints (D2).
 
 **For Dan (silent-failure rule, both pre-existing, not fixed):**
-1. No L3 reference check for `omapi-key`: a key that `omapi-key` names can
-   be deleted, and dhcpd fails at runtime.
+1. No L3 reference check for `omapi-key`. Deleting a key that an
+   `omapi-key` statement names is now refused (D7), but an `omapi-key`
+   statement naming an undeclared key can still be written (for example
+   through `POST /v1/global/statements`) or imported; `dhcpd -t` refuses
+   such a file (final-review probe).
 2. Import does not report a key algorithm outside `catalogue.TSIGAlgorithms`.
 
 Dan's ruling: the `vendor-option-space` / `site-option-space` declared-space
@@ -168,8 +171,8 @@ check is left as is.
 - A whole-list PATCH after an item delete in one batch is `set_twice` (6a
   rule).
 - The long algorithm form (`hmac-md5.sig-alg.reg.int`) is outside the
-  OpenAPI enum; a zone PATCH may empty both `primary` and `secondary`; the
-  key `secret` is write-only but read back as `"[REDACTED]"` (documented).
+  OpenAPI enum; the key `secret` is write-only but read back as
+  `"[REDACTED]"` (documented).
 - Reservations: the `hardware: null` PATCH test asserts only 200; a GET view
   gives `mac: ""` plus `hardware`, so PATCHing a GET body back is 400
   `mac_and_hardware`; for a non-ethernet host `mac` is now `""` (was
@@ -179,9 +182,7 @@ check is left as is.
   422 `anchor_moved`; arguably a 500 `self_check` per D4.
 - `NewServer` mutates the caller's `*draft.Pipeline` (`CommentPlaces`); the
   comment id is filled before the pipeline check (discarded on refusal).
-- Comments: `anchorRule` uses `FromFile` (a semantic refusal is reported as
-  `anchor_moved`); `hasKind`/`onlyHashes` are duplicated (export from
-  `cst`); `comments.go` is over 700 lines.
+- Comments: `hasKind`/`onlyHashes` are duplicated (export from `cst`).
 
 ## 7. Decisions taken while Dan was away (2026-11-21)
 
@@ -272,8 +273,9 @@ if it is wrong. Smaller build rulings are in the SDD ledger.
    - The anchor rule is a pipeline check on every write, not only on
      comment writes. It runs before the self-check's comparison, on the
      same render and re-import. Any comment that re-reads at another anchor
-     or position is a 422 `anchor_moved`. The message names where the
-     comment lands, or says it lands nowhere. Why: a non-comment write (a
+     or position is a 422 `anchor_moved`. The message names the comment
+     by its id (never its text), so the operator can PATCH or DELETE it,
+     and where it lands, or says it lands nowhere. Why: a non-comment write (a
      delete or a host move) can leave the shape above, and it was a 500.
      Cost if wrong: such a write is refused, and the client removes or
      moves the comment first.
@@ -288,3 +290,27 @@ if it is wrong. Smaller build rulings are in the SDD ledger.
      `path:<model path>`, read-only (422 `read_only_anchor`). Cost if
      wrong: ids are not stable across argument edits, which matches §3's
      "unrelated edits".
+7. **An `omapi-key` statement is a user of its key** (final review).
+   `DELETE /v1/keys/{name}` refuses a key that an `omapi-key` statement
+   names, at any depth, with 409 `in_use` naming the statements, exactly
+   as for zones. A batch that deletes the statement and the key together
+   succeeds. A new key is placed before its first use, an `omapi-key`
+   statement included.
+   - Why: deleting such a key left a file dhcpd refuses (an `omapi-key`
+     naming an undeclared key, exit 1 under `dhcpd -t` in the final-review
+     probe), and no L3 check covers `omapi-key` (§6).
+   - Cost if wrong: none for dhcpd; a client deletes the statement first,
+     or in the same batch.
+8. **A zone needs a server** (final review). A `POST /v1/zones` or
+   `PATCH /v1/zones/{name}` that leaves a zone with neither `primary` nor
+   `secondary` is a 422 `zone_no_server`. Probe first: real `dhcpd -t`
+   (the pinned 4.4.3-P1 image of `dhcpdtest`) accepts such a zone, with a
+   key or with an empty body, so this is an API refusal, not an L3 check;
+   import still accepts a file that has one.
+   - Why: such a zone configures no server for its DNS updates; dhcpd
+     accepts the file, so any problem would only show at runtime (Dan's
+     silent-failure rule). Refusing it at write time is the only signal
+     the API gives. dhcpd's runtime behaviour for it was not probed.
+   - Cost if wrong: a client that wanted an empty zone placeholder must
+     give it a server; reporting such zones on import (an L3 Warning)
+     would be a later change.

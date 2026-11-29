@@ -46,12 +46,12 @@ func TestBatchDeleteSubnetHostsPools(t *testing.T) {
 // the zone alone is refused (S-ref-key).
 func TestBatchAddKeyAndZone(t *testing.T) {
 	f, tag := keyFixture(t)
-	if w := f.do("POST", "/v1/zones", f.authHdr(), `{"name":"new.example.","key":"k9"}`, "If-Match", tag); w.Code != 422 {
+	if w := f.do("POST", "/v1/zones", f.authHdr(), `{"name":"new.example.","primary":["192.168.10.10"],"key":"k9"}`, "If-Match", tag); w.Code != 422 {
 		t.Fatalf("zone alone: %d %s", w.Code, w.Body.String())
 	}
 	f.unchanged(t, tag)
 	code, m, body := f.batch(t, tag, `[
-		{"method":"POST","path":"/v1/zones","body":{"name":"new.example.","key":"k9"}},
+		{"method":"POST","path":"/v1/zones","body":{"name":"new.example.","primary":["192.168.10.10"],"key":"k9"}},
 		{"method":"POST","path":"/v1/keys","body":{"name":"k9","algorithm":"hmac-sha256","secret":"`+fakeSecretA+`"}}]`)
 	if code != 200 || len(m["results"].([]any)) != 2 {
 		t.Fatalf("zone before key in one batch: %d %s", code, body)
@@ -60,7 +60,7 @@ func TestBatchAddKeyAndZone(t *testing.T) {
 	tag = f.etagNow(t)
 	code, _, body = f.batch(t, tag, `[
 		{"method":"POST","path":"/v1/keys","body":{"name":"k9","algorithm":"hmac-sha256","secret":"`+fakeSecretA+`"}},
-		{"method":"POST","path":"/v1/zones","body":{"name":"new.example.","key":"k9"}}]`)
+		{"method":"POST","path":"/v1/zones","body":{"name":"new.example.","primary":["192.168.10.10"],"key":"k9"}}]`)
 	if code != 200 {
 		t.Fatalf("batch: %d %s", code, body)
 	}
@@ -95,7 +95,7 @@ func TestBatchDeleteThenCode(t *testing.T) {
 		{"key delete, patch", `[{"method":"DELETE","path":"/v1/zones/example.org."},{"method":"DELETE","path":"/v1/keys/k1"},
 			{"method":"PATCH","path":"/v1/keys/k1","body":{"algorithm":"hmac-sha512"}}]`, "targets_deleted"},
 		{"zone delete, re-add", `[{"method":"DELETE","path":"/v1/zones/example.org."},
-			{"method":"POST","path":"/v1/zones","body":{"name":"example.org.","key":"k1"}}]`, "undoes_earlier"},
+			{"method":"POST","path":"/v1/zones","body":{"name":"example.org.","primary":["192.168.10.10"],"key":"k1"}}]`, "undoes_earlier"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, tag := subnetFixture(t, regionSrc)

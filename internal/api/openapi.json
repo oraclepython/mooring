@@ -1014,6 +1014,16 @@
         }
        }
       }
+     },
+     "422": {
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
@@ -1775,6 +1785,16 @@
         }
        }
       }
+     },
+     "422": {
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
@@ -2019,6 +2039,16 @@
      },
      "409": {
       "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -2814,6 +2844,16 @@
         }
        }
       }
+     },
+     "422": {
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
@@ -3058,6 +3098,16 @@
      },
      "409": {
       "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -3556,6 +3606,16 @@
         }
        }
       }
+     },
+     "404": {
+      "description": "Unknown subnet",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
@@ -3896,6 +3956,16 @@
         }
        }
       }
+     },
+     "422": {
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
@@ -4158,6 +4228,16 @@
      },
      "409": {
       "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4971,6 +5051,16 @@
         }
        }
       }
+     },
+     "422": {
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
@@ -5452,6 +5542,16 @@
      },
      "409": {
       "description": "An option still uses the definition (names the regions)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5949,7 +6049,17 @@
       }
      },
      "409": {
-      "description": "Zones still use the key, or the name is declared more than once",
+      "description": "Zones or omapi-key statements still use the key (in_use, naming them), or the name is declared more than once",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6101,7 +6211,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); zone_no_server (the zone would have neither a primary nor a secondary)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6297,7 +6407,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); zone_no_server (the zone would have neither a primary nor a secondary)",
       "content": {
        "application/problem+json": {
         "schema": {

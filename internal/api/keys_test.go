@@ -266,7 +266,7 @@ func TestKeyDeleteInUse(t *testing.T) {
 	f.unchanged(t, tag)
 	// A key and the zone using it, deleted together in one batch.
 	if code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/keys","body":{"name":"k2","algorithm":"hmac-sha256","secret":"`+fakeSecretA+`"}},
-		{"method":"POST","path":"/v1/zones","body":{"name":"new.example.","key":"k2"}}]`); code != 200 {
+		{"method":"POST","path":"/v1/zones","body":{"name":"new.example.","primary":["192.168.10.10"],"key":"k2"}}]`); code != 200 {
 		t.Fatalf("setup: %d %s", code, body)
 	}
 	tag = f.etagNow(t)
@@ -296,8 +296,8 @@ func TestZoneWrites(t *testing.T) {
 		method, path, body string
 		code               int
 	}{
-		{"POST", "/v1/zones", `{"name":"x.example.","key":"nope"}`, 422},
-		{"POST", "/v1/zones", `{"name":"NEW.example"}`, 409},
+		{"POST", "/v1/zones", `{"name":"x.example.","primary":["192.168.10.10"],"key":"nope"}`, 422},
+		{"POST", "/v1/zones", `{"name":"NEW.example","primary":["192.168.10.10"]}`, 409},
 		{"POST", "/v1/zones", `{"name":"bad name"}`, 400},
 		{"POST", "/v1/zones", `{"primary":["192.168.10.10"]}`, 400},
 		{"POST", "/v1/zones", `{"name":"y.example.","primary":["192.168.10.10;"]}`, 400},
@@ -322,5 +322,57 @@ func TestZoneWrites(t *testing.T) {
 	}
 	if w := f.do("GET", "/v1/zones/new.example.", f.authHdr(), ""); w.Code != 404 {
 		t.Fatalf("zone still there: %d", w.Code)
+	}
+}
+
+// An omapi-key statement uses its key like a zone does (D7): deleting the
+// key alone is a 409 naming the statement; deleting both in one batch
+// works; a key posted after the statement goes before it.
+func TestKeyDeleteOmapiKeyInUse(t *testing.T) {
+	f, tag := keyFixture(t)
+	code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/global/statements","body":{"statement":"omapi-key k5"}},
+		{"method":"POST","path":"/v1/keys","body":{"name":"k5","algorithm":"hmac-sha256","secret":"`+fakeSecretA+`"}}]`)
+	if code != 200 {
+		t.Fatalf("setup: %d %s", code, body)
+	}
+	m := headModel(t, f)
+	ki := slices.IndexFunc(m.Global.Body, func(it model.GlobalItem) bool { k, ok := it.(*model.Key); return ok && k.Name == "k5" })
+	oi := slices.IndexFunc(m.Global.Body, func(it model.GlobalItem) bool { p, ok := it.(*model.Param); return ok && p.Name == "omapi-key" })
+	if ki < 0 || oi < 0 || ki > oi {
+		t.Fatalf("key k5 at %d, omapi-key at %d: the key must come first", ki, oi)
+	}
+	tag = f.etagNow(t)
+	w := f.do("DELETE", "/v1/keys/K5", f.authHdr(), "", "If-Match", tag)
+	if w.Code != 409 || !strings.Contains(w.Body.String(), "in_use") || !strings.Contains(w.Body.String(), "omapi-key") {
+		t.Fatalf("delete in use: %d %s", w.Code, w.Body.String())
+	}
+	f.unchanged(t, tag)
+	if code, _, body := f.batch(t, tag, `[{"method":"DELETE","path":"/v1/global/statements","body":{"statement":"omapi-key k5"}},
+		{"method":"DELETE","path":"/v1/keys/k5"}]`); code != 200 {
+		t.Fatalf("batch: %d %s", code, body)
+	}
+	if w := f.do("GET", "/v1/keys/k5", f.authHdr(), ""); w.Code != 404 {
+		t.Fatalf("key still there: %d", w.Code)
+	}
+}
+
+// A zone naming no primary or secondary is refused (D8): dhcpd -t accepts
+// it, but such a zone can never be updated.
+func TestZoneNeedsServer(t *testing.T) {
+	f, tag := keyFixture(t)
+	for _, tc := range []struct{ method, path, body string }{
+		{"POST", "/v1/zones", `{"name":"x.example.","key":"rndc-key"}`},
+		{"POST", "/v1/zones", `{"name":"x.example.","primary":[],"secondary":[]}`},
+		{"PATCH", "/v1/zones/wifi.example.net.", `{"primary":[],"secondary":[]}`},
+	} {
+		w := f.do(tc.method, tc.path, f.authHdr(), tc.body, "If-Match", tag)
+		if w.Code != 422 || !strings.Contains(w.Body.String(), codeZoneNoServer) {
+			t.Errorf("%s %s %s: %d %s", tc.method, tc.path, tc.body, w.Code, w.Body.String())
+		}
+		f.unchanged(t, tag)
+	}
+	// Moving the zone from primary to secondary in one PATCH is fine.
+	if w := f.do("PATCH", "/v1/zones/wifi.example.net.", f.authHdr(), `{"primary":[],"secondary":["192.168.10.12"]}`, "If-Match", tag); w.Code != 200 {
+		t.Fatalf("patch: %d %s", w.Code, w.Body.String())
 	}
 }

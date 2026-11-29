@@ -9,32 +9,39 @@ import (
 	"github.com/oraclepython/mooring/internal/validate"
 )
 
-// CommentPlace is one comment of a model: its anchor, position and text.
+// CommentPlace is one comment of a model: its anchor, position and text,
+// and the id the API names it by ("" when there is none). Places are
+// compared without the id; refusals name a comment by its id, never by its
+// text.
 type CommentPlace struct {
-	Anchor, Position, Text string
+	Anchor, Position, Text, ID string
 }
 
 // modelPlaces is the default CommentPlaces: model paths and kinds.
 func modelPlaces(m *model.Model) []CommentPlace {
 	var out []CommentPlace
 	for _, a := range model.CommentAnchors(m) {
-		out = append(out, CommentPlace{a.Path, a.Kind.String(), a.Text})
+		out = append(out, CommentPlace{Anchor: a.Path, Position: a.Kind.String(), Text: a.Text})
 	}
 	return out
 }
 
 // commentCheck refuses (422 anchor_moved) a result m whose re-import again
 // holds a comment at another anchor or position, naming where it lands or
-// saying explicitly that it lands nowhere. Messages never quote a comment.
+// saying explicitly that it lands nowhere. A message names the comment by
+// its id (so the operator can PATCH or DELETE it), never by its text.
 func (p *Pipeline) commentCheck(m, again *model.Model) error {
 	places := p.CommentPlaces
 	if places == nil {
 		places = modelPlaces
 	}
 	got := places(again)
+	same := func(c CommentPlace) func(CommentPlace) bool {
+		return func(g CommentPlace) bool { return g.Anchor == c.Anchor && g.Position == c.Position && g.Text == c.Text }
+	}
 	var lost []CommentPlace
 	for _, c := range places(m) {
-		if i := slices.Index(got, c); i >= 0 {
+		if i := slices.IndexFunc(got, same(c)); i >= 0 {
 			got = slices.Delete(got, i, i+1)
 		} else {
 			lost = append(lost, c)
@@ -48,10 +55,14 @@ func (p *Pipeline) commentCheck(m, again *model.Model) error {
 		msg = fmt.Sprintf("a comment would re-read at %s (%s), where the draft holds no such comment", got[0].Anchor, got[0].Position)
 	default:
 		l := lost[0]
+		what := "the comment"
+		if l.ID != "" {
+			what += " " + l.ID
+		}
 		if i := slices.IndexFunc(got, func(c CommentPlace) bool { return c.Text == l.Text }); i >= 0 {
-			msg = fmt.Sprintf("the comment at %s (%s) would re-read at %s (%s)", l.Anchor, l.Position, got[i].Anchor, got[i].Position)
+			msg = fmt.Sprintf("%s at %s (%s) would re-read at %s (%s)", what, l.Anchor, l.Position, got[i].Anchor, got[i].Position)
 		} else {
-			msg = fmt.Sprintf("the comment at %s (%s) would re-read at no anchor: it would be lost", l.Anchor, l.Position)
+			msg = fmt.Sprintf("%s at %s (%s) would re-read at no anchor: it would be lost", what, l.Anchor, l.Position)
 		}
 	}
 	return &Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "comments", Code: CodeAnchorMoved, Message: msg}}}

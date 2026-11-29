@@ -587,19 +587,15 @@ func isStatement[T any](x T) bool {
 // the k-th old item with a key is replaced by the k-th new item with that
 // key, at the same position and with a copy of the old item's comments; old
 // items without a counterpart are deleted; new ones are inserted after the
-// last item of their kind. Items of other kinds are not moved.
+// last item of their kind (an option also after its definition,
+// insGlobalOption). Items of other kinds are not moved.
 func replaceAll(g *model.Global, kind func(model.GlobalItem) bool, items []model.GlobalItem) {
 	g.Body = replaceItems(g.Body, kind, items, func(body []model.GlobalItem, it model.GlobalItem) []model.GlobalItem {
-		return insertAfter(body, it, kindOf(it), defsIf(isOption(it)), false)
+		if isOption(it) {
+			return insGlobalOption(body, it)
+		}
+		return insertAfter(body, it, kindOf(it), nil, false)
 	})
-}
-
-// defsIf is isDefinition when b is set, else nil.
-func defsIf(b bool) func(model.GlobalItem) bool {
-	if b {
-		return isDefinition
-	}
-	return nil
 }
 
 // replaceItems is replaceAll on any body: insert places each new item.

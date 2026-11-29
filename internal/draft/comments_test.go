@@ -15,10 +15,11 @@ func TestCommentCheckMessages(t *testing.T) {
 		before, after []CommentPlace
 		want          string
 	}{
-		{[]CommentPlace{{"x", "before", "# c"}}, []CommentPlace{{"y", "section", "# c"}}, "the comment at x (before) would re-read at y (section)"},
-		{nil, []CommentPlace{{"y", "section", "# c"}}, "would re-read at y (section), where the draft holds no such comment"},
-		{[]CommentPlace{{"x", "before", "# c"}}, nil, "the comment at x (before) would re-read at no anchor: it would be lost"},
-		{[]CommentPlace{{"x", "before", "# c"}}, []CommentPlace{{"x", "before", "# c"}}, ""},
+		{[]CommentPlace{{"x", "before", "# c", "id1"}}, []CommentPlace{{"y", "section", "# c", "id9"}}, "the comment id1 at x (before) would re-read at y (section)"},
+		{nil, []CommentPlace{{"y", "section", "# c", "id9"}}, "would re-read at y (section), where the draft holds no such comment"},
+		{[]CommentPlace{{"x", "before", "# c", "id1"}}, nil, "the comment id1 at x (before) would re-read at no anchor: it would be lost"},
+		// The ids of the draft and of the re-import may differ for the same comment.
+		{[]CommentPlace{{"x", "before", "# c", "id1"}}, []CommentPlace{{"x", "before", "# c", "id2"}}, ""},
 	} {
 		p := &Pipeline{CommentPlaces: func(m *model.Model) []CommentPlace {
 			if m == a {
@@ -34,7 +35,7 @@ func TestCommentCheckMessages(t *testing.T) {
 			continue
 		}
 		ref, ok := err.(*Refusal)
-		if !ok || ref.Status != 422 || ref.Errors[0].Code != CodeAnchorMoved || !strings.Contains(ref.Errors[0].Message, tc.want) {
+		if !ok || ref.Status != 422 || ref.Errors[0].Code != CodeAnchorMoved || !strings.Contains(ref.Errors[0].Message, tc.want) || strings.Contains(ref.Errors[0].Message, "# c") {
 			t.Errorf("%v -> %v: %v, want %q", tc.before, tc.after, err, tc.want)
 		}
 	}

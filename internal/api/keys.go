@@ -28,6 +28,10 @@ func (s *Server) RegisterKeysZones() {
 	s.registerWrites("/v1/zones")
 }
 
+// codeZoneNoServer is the error code of a zone write that would leave the
+// zone with neither a primary nor a secondary (D8).
+const codeZoneNoServer = "zone_no_server"
+
 func keyPath(name string) string  { return "/v1/keys/" + url.PathEscape(name) }
 func zonePath(name string) string { return "/v1/zones/" + url.PathEscape(name) }
 
@@ -294,16 +298,45 @@ func keyHolder(g *model.Global, id string) int {
 	})
 }
 
+// namesKey reports whether p is a one-argument parameter naming the key id.
+func namesKey(p *model.Param, id string) bool {
+	return p != nil && len(p.Args) == 1 && keyID(strings.Trim(p.Args[0].Canonical(), `"`)) == id
+}
+
 // zoneUsers are the zones of m, at any depth, that use the key id.
 func zoneUsers(m *model.Model, id string) []string {
 	var out []string
 	for _, d := range findDecls(m, false, "") {
 		z := d.it.(*model.Zone)
-		if _, p := param(z.Body, "key"); p != nil && len(p.Args) == 1 && keyID(strings.Trim(p.Args[0].Canonical(), `"`)) == id {
+		if _, p := param(z.Body, "key"); namesKey(p, id) {
 			out = append(out, z.Name)
 		}
 	}
 	return out
+}
+
+// omapiKeyUsers are the omapi-key statements of m, at any depth, that name
+// the key id (D7), each given as "omapi-key in <scope>".
+func omapiKeyUsers(m *model.Model, id string) []string {
+	var out []string
+	walkRegions(m, func(it any, parent string, _ reflect.Value, _ int) bool {
+		if p, ok := it.(*model.Param); ok && p.Name == "omapi-key" && namesKey(p, id) {
+			scope := parent
+			if scope == "Global" {
+				scope = "global"
+			}
+			out = append(out, "omapi-key in "+scope)
+		}
+		return true
+	})
+	return out
+}
+
+// usesKey reports whether the top-level item it is, or holds, a user of
+// the key id: a zone naming it or an omapi-key statement.
+func usesKey(it model.GlobalItem, id string) bool {
+	one := &model.Model{Global: &model.Global{Body: []model.GlobalItem{it}}}
+	return len(zoneUsers(one, id)) > 0 || len(omapiKeyUsers(one, id)) > 0
 }
 
 func isSetting(it model.GlobalItem) bool {
@@ -315,13 +348,12 @@ func isSetting(it model.GlobalItem) bool {
 }
 
 // placeKey inserts k at the top level before the first top-level item that
-// uses it (a zone naming it must follow it); with none, after the last
-// top-level key, else after the global settings, else first.
+// uses it (a zone or an omapi-key statement naming it must follow it); with
+// none, after the last top-level key, else after the global settings, else
+// first.
 func placeKey(g *model.Global, k *model.Key) {
 	id := keyID(k.Name)
-	at := slices.IndexFunc(g.Body, func(it model.GlobalItem) bool {
-		return len(zoneUsers(&model.Model{Global: &model.Global{Body: []model.GlobalItem{it}}}, id)) > 0
-	})
+	at := slices.IndexFunc(g.Body, func(it model.GlobalItem) bool { return usesKey(it, id) })
 	if at >= 0 {
 		g.Body = slices.Insert(g.Body, at, model.GlobalItem(k))
 		return
@@ -432,8 +464,9 @@ func editKeyPatch(name string, body []byte) (func(*model.Model) error, draft.Cha
 	}, desc, nil
 }
 
-// editKeyDelete is the edit of DELETE /v1/keys/{name}: a key a zone still
-// uses is a 409 naming the zones (a batch deleting them first succeeds).
+// editKeyDelete is the edit of DELETE /v1/keys/{name}: a key a zone or an
+// omapi-key statement still uses is a 409 naming them (D7; a batch deleting
+// them first succeeds).
 func editKeyDelete(name string) (func(*model.Model) error, draft.ChangeDesc) {
 	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: keyPath(name), Summary: "delete key " + name}
 	return func(m *model.Model) error {
@@ -441,9 +474,15 @@ func editKeyDelete(name string) (func(*model.Model) error, draft.ChangeDesc) {
 		if err != nil {
 			return err
 		}
+		var errs validate.Errors
 		if users := zoneUsers(m, keyID(name)); len(users) > 0 {
-			return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "zones", Code: "in_use",
-				Message: "zones still use the key: " + listNames(users)}}}
+			errs = append(errs, validate.FieldError{Path: "zones", Code: "in_use", Message: "zones still use the key: " + listNames(users)})
+		}
+		if users := omapiKeyUsers(m, keyID(name)); len(users) > 0 {
+			errs = append(errs, validate.FieldError{Path: "statements", Code: "in_use", Message: "omapi-key statements still use the key: " + listNames(users)})
+		}
+		if len(errs) > 0 {
+			return &draft.Refusal{Status: http.StatusConflict, Errors: errs}
 		}
 		removeAt(d.body, d.index)
 		return nil
@@ -487,6 +526,19 @@ func zoneText(name string, primary, secondary []string, key string) string {
 	return b.String()
 }
 
+// noServer refuses a zone write that leaves z with neither a primary nor a
+// secondary (D8). dhcpd -t accepts such a zone, but it gives dhcpd no
+// server to send updates to.
+func noServer(z *model.Zone) error {
+	for _, kw := range []string{"primary", "secondary"} {
+		if _, p := param(z.Body, kw); p != nil {
+			return nil
+		}
+	}
+	return &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "primary", Code: codeZoneNoServer,
+		Message: "a zone needs a primary or a secondary server"}}}
+}
+
 // zoneFieldErrs checks the servers of a zone request.
 func zoneFieldErrs(req zoneRequest) validate.Errors {
 	var errs validate.Errors
@@ -504,7 +556,8 @@ func zoneFieldErrs(req zoneRequest) validate.Errors {
 }
 
 // zonePost is the edit of POST /v1/zones, with the new zone's name. A key
-// that is not declared before the zone is refused by L3 (S-ref-key).
+// that is not declared before the zone is refused by L3 (S-ref-key); a zone
+// without a server is a 422 (D8).
 func zonePost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, error) {
 	var req zoneRequest
 	if err := decodeStrict(body, &req); err != nil {
@@ -537,6 +590,9 @@ func zonePost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, 
 		if len(findDecls(m, false, zoneID(z.Name))) > 0 {
 			return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "name", Code: "exists", Message: "a zone with this name is already declared"}}}
 		}
+		if err := noServer(z); err != nil {
+			return err
+		}
 		c := *z
 		c.Body = slices.Clone(z.Body)
 		placeZone(m.Global, &c, key)
@@ -545,7 +601,8 @@ func zonePost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, 
 }
 
 // editZonePatch is the edit of PATCH /v1/zones/{name}: the server lists and
-// key given are set (an empty list or a null key removes the statement).
+// key given are set (an empty list or a null key removes the statement). A
+// zone left without a server is a 422 (D8).
 func editZonePatch(name string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
 	var req zoneRequest
 	if err := decodeStrict(body, &req); err != nil {
@@ -584,7 +641,7 @@ func editZonePatch(name string, body []byte) (func(*model.Model) error, draft.Ch
 		set("primary", req.Primary != nil)
 		set("secondary", req.Secondary != nil)
 		set("key", setKey)
-		return nil
+		return noServer(z)
 	}, desc, nil
 }
 

@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
@@ -134,12 +135,35 @@ var globalScope = scope[model.GlobalItem]{
 	},
 	parseOption:    parseGlobalOption,
 	parseStatement: func(path, text string) (any, error) { return parseGlobalStatement(path, text) },
-	insOption: func(b []model.GlobalItem, it model.GlobalItem) []model.GlobalItem {
-		return insertAfter(b, it, isOption, isDefinition, false)
-	},
+	insOption:      insGlobalOption,
 	insStatement: func(b []model.GlobalItem, it model.GlobalItem) []model.GlobalItem {
 		return insertAfter(b, it, isStatement, nil, false)
 	},
+}
+
+// insGlobalOption inserts the top-level option it after the last top-level
+// option, else after the last definition, else first; and in any case after
+// the definition it uses, so a custom option never precedes its definition.
+func insGlobalOption(b []model.GlobalItem, it model.GlobalItem) []model.GlobalItem {
+	o, ok := it.(*model.Option)
+	if !ok {
+		return insertAfter(b, it, isOption, isDefinition, false)
+	}
+	name := strings.ToLower(cmpOr(o.Space, "dhcp") + "." + o.Name)
+	def := slices.IndexFunc(b, func(x model.GlobalItem) bool {
+		d, ok := x.(*model.OptionDefinition)
+		return ok && defKey(d) == name
+	})
+	opt := -1
+	for i, x := range b {
+		if isOption(x) {
+			opt = i
+		}
+	}
+	if def < 0 || opt > def {
+		return insertAfter(b, it, isOption, isDefinition, false)
+	}
+	return slices.Insert(b, def+1, it)
 }
 
 // hostScope is the host named host, wherever it is declared.
