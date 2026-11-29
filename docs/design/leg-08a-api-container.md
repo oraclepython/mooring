@@ -110,11 +110,19 @@ config folder, restarting dhcpd, legs 7 and 9–11.
   /v1/draft`, adopt 200 `changed: true`, `GET /v1/live` all equal
   (`rendered_equal` true), draft empty; the API's `/config` mount `RW:
   false`; the live file's bytes and mode unchanged by import and adopt;
-  `docker compose logs` free of the token and the fixture's TSIG secret.
+  `docker compose logs` free of the token and the fixture's TSIG secret. Fix round 1 added the README §7 first install
+  before the change: with an empty draft (`changes: []`, `semantic: []`),
+  `head.equal` true, render, the secret-free `diff -u` layout review, the
+  install, then `rendered_equal` true and adopt 200 `changed: false`. Both
+  installs use the README's owner-preserving `install -o "$(stat -c %u)"
+  -g "$(stat -c %g)" -m "$(stat -c %a)"` line, and the test checks that
+  owner, group and mode are unchanged. Before the second adopt, the README's
+  pre-adopt check is asserted: `head.equal` and `rendered_equal` true,
+  `base.equal` false.
   dhcpd runs on the bridge network. After the first import of the
   hand-written fixture `rendered_equal` is false (it is not Mooring's
   rendering byte for byte, as `TestLiveRenderedEqual` already shows); it is
-  true once the rendered file is installed. Teardown `down -v` always runs.
+  true once the rendered file is installed. Teardown `down -v --remove-orphans` always runs, and once before `up -d` so a leftover from an interrupted run cannot block the fixed dhcpd container name.
 - **Postman CLI 1.73** (`testdata/postman/mooring-8a.json`, local `serve` on
   127.0.0.1 with a temp data dir, `ns10-anon.conf` as the live file and a
   throwaway token, `-k`): 10 requests, 25 assertions, 0 failed. It covers
@@ -143,8 +151,10 @@ config folder, restarting dhcpd, legs 7 and 9–11.
   `rendered_equal`, which compares bytes) rather than a second
   implementation.
 - **isc-dhcpd's entrypoint** runs `chown -R $PUID:$PGID /config` on every
-  start (1000:1000 in the e2e). Check ns10's PUID/PGID before 8b relies
-  on the ownership of files in the config folder (`install -o 1000 -g 1000`
-  in the README assumes 1000:1000).
-- The first import on ns10 will show `rendered_equal: false` until the
-  first supervised install of a rendered file; that is expected.
+  start (1000:1000 in the e2e). Check ns10's PUID/PGID and the live file's
+  owner and mode before the first install (README §4); the README's install
+  line keeps the live file's owner, group and mode.
+- The first import on ns10 shows `rendered_equal: false` until the first
+  supervised install of a rendered file; README §7 has that install made
+  with an empty draft (layout only; adopt answers `changed: false` and
+  creates no new revision).

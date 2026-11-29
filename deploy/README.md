@@ -47,9 +47,18 @@ On ns10:
    address), `MOORING_PORT=18443`, `MOORING_TLS_HOSTS` (the same address plus
    any name clients use). Compose refuses to start if any is unset. `.env`
    holds host addresses; never commit it.
-4. `docker compose up -d`, then `docker compose ps` until the service is
+4. Check who owns the live file. isc-dhcpd re-owns `/config` to its
+   `PUID:PGID` at every start (`chown -R` in its entrypoint):
+
+       docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' isc-dhcpd | grep -E '^P[UG]ID='
+       stat -c '%u:%g %a' /dockerdata/data/isc-dhcp/config/dhcpd.conf
+
+   mooring-api reads the file as UID 1000. If `PUID:PGID` is not
+   `1000:1000`, the mode must let UID 1000 read it (group or other read),
+   or mooring-api answers 503 `live_unreadable` after each isc-dhcpd restart.
+5. `docker compose up -d`, then `docker compose ps` until the service is
    `healthy`.
-5. Read the certificate fingerprint (SHA-256 of the certificate DER, hex):
+6. Read the certificate fingerprint (SHA-256 of the certificate DER, hex):
 
        docker compose logs mooring-api | grep '"msg":"listening"'
 
@@ -71,7 +80,7 @@ stopped, `docker compose run --rm mooring-api token create` does the same.)
 
 Base URL `https://<MOORING_BIND>:<MOORING_PORT>`, header
 `Authorization: Bearer <token>`. The certificate is self-signed: after the
-fingerprint was checked once (step 4.5), `curl -k` is acceptable; otherwise
+fingerprint was checked once (step 4.6), `curl -k` is acceptable; otherwise
 save the certificate from `openssl s_client ... -showcerts` and pass it with
 `--cacert`.
 
@@ -85,6 +94,28 @@ request body limit (`MaxBody`, default 4 MiB = 4194304 bytes); a larger file
 is refused, so compare it with your file's size first. If the config folder
 is missing or unreadable the live endpoints answer 404 `no_live_file` or 503
 `live_unreadable`.
+
+**The first install changes the file's layout.** After the first import,
+`GET /v1/live` shows `base.equal` and `head.equal` true but
+`rendered_equal: false`: the file is hand-written, not in Mooring's layout,
+so the first rendered file differs in bytes though not in meaning. Make the
+first install (§8) with an **empty** draft, so layout is the only
+difference:
+
+- `GET /v1/draft` shows `"changes": []` and `GET /v1/draft/diff` an empty
+  `semantic` list; `render` works on an empty draft (it renders the head,
+  which is then the base).
+- Before copying, `GET /v1/live` must show `head.equal: true` (true here only
+  because the draft is empty, so the head is the imported file).
+- Review the layout change on ns10 without printing the key's secret line:
+
+      diff -u dhcpd.conf /dockerdata/mooring/data/staged/dhcpd.conf | grep -v -i secret | less
+
+  (run in `/dockerdata/data/isc-dhcp/config`).
+
+After that install `rendered_equal` is true, and it stays true after every
+later install. Adopting it answers 200 `changed: false`: the head already is
+the base, so there is nothing new to record.
 
 ## 8. Supervised workflow (each install on ns10 needs Dan's go)
 
@@ -113,7 +144,7 @@ is missing or unreadable the live endpoints answer 404 `no_live_file` or 503
 
        cd /dockerdata/data/isc-dhcp/config
        cp -p dhcpd.conf "dhcpd.conf.bak-$(date +%Y%m%dT%H%M%S)"
-       install -o 1000 -g 1000 -m "$(stat -c %a dhcpd.conf)" /dockerdata/mooring/data/staged/dhcpd.conf dhcpd.conf.new
+       install -o "$(stat -c %u dhcpd.conf)" -g "$(stat -c %g dhcpd.conf)" -m "$(stat -c %a dhcpd.conf)" /dockerdata/mooring/data/staged/dhcpd.conf dhcpd.conf.new
        sha256sum dhcpd.conf.new     # its hex must equal render's second line without the "sha256:" prefix
        mv dhcpd.conf.new dhcpd.conf # atomic rename in the same folder
 
@@ -132,7 +163,7 @@ is missing or unreadable the live endpoints answer 404 `no_live_file` or 503
    `GET /v1/draft`, check the live file, then adopt:
 
        curl -k -sI -H "Authorization: Bearer $TOKEN" https://<addr>:18443/v1/draft | grep -i '^etag'
-       curl -k -s  -H "Authorization: Bearer $TOKEN" https://<addr>:18443/v1/live   # rendered_equal must be true
+       curl -k -s  -H "Authorization: Bearer $TOKEN" https://<addr>:18443/v1/live   # rendered_equal and head.equal must be true (base.equal is false when the draft had changes)
        curl -k -X POST -H "Authorization: Bearer $TOKEN" -H 'If-Match: <etag>' https://<addr>:18443/v1/live/adopt
 
    A 409 `live_drift` or `live_reformatted` means the live file is not what

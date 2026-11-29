@@ -112,10 +112,9 @@ func (e *e2eEnv) call(method, path, ifMatch, body string) (int, http.Header, []b
 	return resp.StatusCode, resp.Header, b
 }
 
-// liveEqual reads GET /v1/live and reports whether base and head equal the
-// live file and, when rendered is set, whether the live bytes also equal the
-// rendered head.
-func (e *e2eEnv) liveEqual(rendered bool) (bool, string) {
+// liveIs reads GET /v1/live and reports whether base.equal, head.equal and
+// rendered_equal are exactly the wanted values, with the body for messages.
+func (e *e2eEnv) liveIs(base, head, rendered bool) (bool, string) {
 	e.t.Helper()
 	code, _, b := e.call("GET", "/v1/live", "", "")
 	var v struct {
@@ -123,13 +122,10 @@ func (e *e2eEnv) liveEqual(rendered bool) (bool, string) {
 		Head          *struct{ Equal bool } `json:"head"`
 		RenderedEqual *bool                 `json:"rendered_equal"`
 	}
-	if code != 200 || json.Unmarshal(b, &v) != nil {
+	if code != 200 || json.Unmarshal(b, &v) != nil || v.Base == nil || v.Head == nil || v.RenderedEqual == nil {
 		return false, fmt.Sprintf("GET /v1/live = %d %s", code, e.scrub(string(b)))
 	}
-	ok := v.Base != nil && v.Base.Equal && v.Head != nil && v.Head.Equal && v.RenderedEqual != nil
-	if rendered {
-		ok = ok && *v.RenderedEqual
-	}
+	ok := v.Base.Equal == base && v.Head.Equal == head && *v.RenderedEqual == rendered
 	return ok, e.scrub(string(b))
 }
 
@@ -170,9 +166,84 @@ func freePort(t *testing.T) int {
 	return l.Addr().(*net.TCPAddr).Port
 }
 
+// installRendered runs README §8 steps 3–6 from the host: render, dhcpd -t
+// in a throwaway container from the running dhcpd's image, the first-install
+// layout review when review is set, backup, the owner-preserving install, the
+// SHA-256 compare, the atomic rename, and the restart with a running check.
+func (e *e2eEnv) installRendered(root, step string, review bool) {
+	t := e.t
+	t.Helper()
+	so := e.mustCompose("exec", "-T", "mooring-api", "/mooring-api", "render")
+	rl := strings.Split(strings.TrimSpace(so), "\n")
+	if len(rl) != 2 || rl[0] != "/data/staged/dhcpd.conf" || !strings.HasPrefix(rl[1], "sha256:") {
+		t.Fatalf("%s: render printed %q", step, e.scrub(so))
+	}
+	renderHex := strings.TrimPrefix(rl[1], "sha256:")
+	staged := filepath.Join(e.dataDir, "staged", "dhcpd.conf")
+
+	// README §8.4: dhcpd -t in a throwaway container from the running image.
+	img := e.sh(root, `docker inspect -f '{{.Image}}' `+e2eDhcpd)
+	check := exec.Command("docker", "run", "--rm", "--network", "none", "--read-only", "--user", "1000:1000",
+		"-v", e.configDir+":/config:ro", "-v", staged+":/config/dhcpd.conf:ro",
+		"--entrypoint", "dhcpd", img, "-t", "-4", "-cf", "/config/dhcpd.conf")
+	if out, err := check.CombinedOutput(); err != nil {
+		t.Fatalf("%s: dhcpd -t --user 1000:1000 on the staged file: %v\n%s", step, err, e.scrub(string(out)))
+	}
+
+	// README §7: review the first install's layout change without the
+	// secret line (less replaced by the captured output; diff exits 1).
+	if review {
+		out := e.sh(e.configDir, `diff -u dhcpd.conf `+staged+` | grep -v -i secret || true`)
+		if !strings.Contains(out, "+++ ") || strings.Contains(out, e2eSecret) {
+			t.Fatalf("%s: layout review: want a diff without the secret, got %d bytes (secret present: %v)",
+				step, len(out), strings.Contains(out, e2eSecret))
+		}
+	}
+
+	// README §8.5, its exact commands: backup, install keeping owner, group
+	// and mode, sha256 compare, atomic rename.
+	owner0 := e.sh(e.configDir, `stat -c '%u:%g %a' dhcpd.conf`)
+	e.sh(e.configDir, `cp -p dhcpd.conf "dhcpd.conf.bak-$(date +%Y%m%dT%H%M%S%N)"`)
+	e.sh(e.configDir, `install -o "$(stat -c %u dhcpd.conf)" -g "$(stat -c %g dhcpd.conf)" -m "$(stat -c %a dhcpd.conf)" `+staged+` dhcpd.conf.new`)
+	newSum := strings.Fields(e.sh(e.configDir, `sha256sum dhcpd.conf.new`))[0]
+	if newSum != renderHex {
+		t.Fatalf("%s: installed sha256 %s != render's %s", step, newSum, renderHex)
+	}
+	e.sh(e.configDir, `mv dhcpd.conf.new dhcpd.conf`)
+	if owner := e.sh(e.configDir, `stat -c '%u:%g %a' dhcpd.conf`); owner != owner0 {
+		t.Fatalf("%s: install changed owner/group/mode %s → %s", step, owner0, owner)
+	}
+
+	// README §8.6: restart and check it is still running after 10 s.
+	e.sh(root, `docker restart `+e2eDhcpd+` >/dev/null`)
+	time.Sleep(10 * time.Second)
+	status := e.sh(root, `docker ps --filter name=`+e2eDhcpd+` --format '{{.Status}}'`)
+	running, _ := docker(t, "inspect", "-f", "{{.State.Running}} {{.State.Restarting}}", e2eDhcpd)
+	if !strings.HasPrefix(status, "Up") || running != "true false" {
+		logs, _ := docker(t, "logs", "--tail", "50", e2eDhcpd)
+		t.Fatalf("%s: isc-dhcpd not running 10 s after restart (%q, %q)\n%s", step, status, running, e.scrub(logs))
+	}
+}
+
+// adopt reads the draft ETag via HEAD (README §8.7) and adopts, requiring
+// 200 with the wanted "changed" value.
+func (e *e2eEnv) adopt(step string, changed bool) {
+	e.t.Helper()
+	_, h, _ := e.call("HEAD", "/v1/draft", "", "")
+	etag := h.Get("ETag")
+	if etag == "" {
+		e.t.Fatalf("%s: HEAD /v1/draft has no ETag", step)
+	}
+	want := fmt.Sprintf(`"changed":%v`, changed)
+	if code, _, b := e.call("POST", "/v1/live/adopt", etag, ""); code != 200 || !bytes.Contains(b, []byte(want)) {
+		e.t.Fatalf("%s: adopt = %d %s, want 200 %s", step, code, e.scrub(string(b)), want)
+	}
+}
+
 // TestEndToEnd runs compose.yml's mooring-api beside a local isc-dhcpd
 // container on a bridge network and walks the README's first import and
-// supervised workflow with the README's own commands: render, dhcpd -t in a
+// supervised workflow with the README's own commands, first with an empty
+// draft (the layout-only first install), then with a change: render, dhcpd -t in a
 // throwaway container, backup and install, the SHA-256 compare, the atomic
 // rename, the restart, and adopt. It never touches ns10.
 func TestEndToEnd(t *testing.T) {
@@ -220,7 +291,9 @@ func TestEndToEnd(t *testing.T) {
 		}
 	})
 
-	// 1. Both containers running, mooring-api healthy.
+	// 1. Both containers running, mooring-api healthy. A leftover from an
+	// interrupted run would block the fixed dhcpd container name.
+	e.mustCompose("down", "-v", "--remove-orphans")
 	e.mustCompose("up", "-d")
 	apiID := e.containerID("mooring-api")
 	deadline := time.Now().Add(60 * time.Second)
@@ -250,81 +323,57 @@ func TestEndToEnd(t *testing.T) {
 	}
 	e.token = strings.TrimSpace(lines[0])
 
-	// 3. First import, then GET /v1/live: base and head equal. A hand-written
-	// file is not Mooring's rendering byte for byte, so rendered_equal only
-	// becomes true once a rendered file is installed (step 5).
+	// 3. First import, then GET /v1/live: base and head equal, rendered_equal
+	// false (README §7): the hand-written file is not in Mooring's layout.
 	sum0, mode0 := e.liveState()
 	if code, _, b := e.call("POST", "/v1/import/live", "", ""); code != 201 {
 		t.Fatalf("step 3: POST /v1/import/live = %d %s", code, e.scrub(string(b)))
 	}
-	if ok, body := e.liveEqual(false); !ok {
-		t.Fatalf("step 3: live base/head not equal after import: %s", body)
+	if ok, body := e.liveIs(true, true, false); !ok {
+		t.Fatalf("step 3: want base and head equal, rendered_equal false after import: %s", body)
 	}
 	if sum, mode := e.liveState(); sum != sum0 || mode != mode0 {
 		t.Fatalf("step 6: import changed the live file (sha %s→%s, mode %o→%o)", sum0, sum, mode0, mode)
 	}
 
-	// 4. Draft change, render, dhcpd -t, install, restart.
+	// 3b. README §7: the first install is made with an empty draft, so the
+	// layout is the only difference. Adopt then answers changed false (the
+	// head already is the base) and rendered_equal stays true from here on.
+	// The README's empty-draft checks, verbatim.
+	if _, _, b := e.call("GET", "/v1/draft", "", ""); !bytes.Contains(b, []byte(`"changes":[]`)) {
+		t.Fatalf("step 3b: draft not empty before the first install: %s", e.scrub(string(b)))
+	}
+	if _, _, b := e.call("GET", "/v1/draft/diff", "", ""); !bytes.Contains(b, []byte(`"semantic":[]`)) {
+		t.Fatalf("step 3b: draft diff not empty before the first install: %s", e.scrub(string(b)))
+	}
+	e.installRendered(root, "step 3b", true)
+	if ok, body := e.liveIs(true, true, true); !ok {
+		t.Fatalf("step 3b: pre-adopt check after the first install: %s", body)
+	}
+	e.adopt("step 3b", false)
+	if ok, body := e.liveIs(true, true, true); !ok {
+		t.Fatalf("step 3b: live after adopting the first install: %s", body)
+	}
+
+	// 4. Draft change, then render, dhcpd -t, install, restart (README §8).
 	_, h, _ := e.call("GET", "/v1/draft", "", "")
 	if code, _, b := e.call("POST", "/v1/reservations", h.Get("ETag"),
 		`{"name":"e2e-host","mac":"02:00:00:00:e2:01","fixed_addresses":["192.168.30.201"]}`); code != 201 {
 		t.Fatalf("step 4: add reservation = %d %s", code, e.scrub(string(b)))
 	}
-	so = e.mustCompose("exec", "-T", "mooring-api", "/mooring-api", "render")
-	rl := strings.Split(strings.TrimSpace(so), "\n")
-	if len(rl) != 2 || rl[0] != "/data/staged/dhcpd.conf" || !strings.HasPrefix(rl[1], "sha256:") {
-		t.Fatalf("step 4: render printed %q", e.scrub(so))
+	if ok, body := e.liveIs(true, false, false); !ok {
+		t.Fatalf("step 4: live before the install: %s", body)
 	}
-	renderHex := strings.TrimPrefix(rl[1], "sha256:")
-	staged := filepath.Join(e.dataDir, "staged", "dhcpd.conf")
-
-	// README §8.4: dhcpd -t in a throwaway container from the running image.
-	img := e.sh(root, `docker inspect -f '{{.Image}}' `+e2eDhcpd)
-	check := exec.Command("docker", "run", "--rm", "--network", "none", "--read-only", "--user", "1000:1000",
-		"-v", e.configDir+":/config:ro", "-v", staged+":/config/dhcpd.conf:ro",
-		"--entrypoint", "dhcpd", img, "-t", "-4", "-cf", "/config/dhcpd.conf")
-	if out, err := check.CombinedOutput(); err != nil {
-		t.Fatalf("step 4: dhcpd -t --user 1000:1000 on the staged file: %v\n%s", err, e.scrub(string(out)))
-	}
-
-	// README §8.5: backup, install, sha256 compare, atomic rename (as the host
-	// user; chown only when root).
-	owner := ""
-	if os.Geteuid() == 0 {
-		owner = "-o 1000 -g 1000 "
-	}
-	e.sh(e.configDir, `cp -p dhcpd.conf "dhcpd.conf.bak-$(date +%Y%m%dT%H%M%S)"`)
-	e.sh(e.configDir, `install `+owner+`-m "$(stat -c %a dhcpd.conf)" `+staged+` dhcpd.conf.new`)
-	newSum := strings.Fields(e.sh(e.configDir, `sha256sum dhcpd.conf.new`))[0]
-	if newSum != renderHex {
-		t.Fatalf("step 4: installed sha256 %s != render's %s", newSum, renderHex)
-	}
-	e.sh(e.configDir, `mv dhcpd.conf.new dhcpd.conf`)
-	if _, mode := e.liveState(); mode != e2eLiveMode {
-		t.Fatalf("step 4: install changed the live mode to %o", mode)
-	}
-
-	// README §8.6: restart and check it is still running after 10 s.
-	e.sh(root, `docker restart `+e2eDhcpd+` >/dev/null`)
-	time.Sleep(10 * time.Second)
-	status := e.sh(root, `docker ps --filter name=`+e2eDhcpd+` --format '{{.Status}}'`)
-	running, _ := docker(t, "inspect", "-f", "{{.State.Running}} {{.State.Restarting}}", e2eDhcpd)
-	if !strings.HasPrefix(status, "Up") || running != "true false" {
-		logs, _ := docker(t, "logs", "--tail", "50", e2eDhcpd)
-		t.Fatalf("step 4: isc-dhcpd not running 10 s after restart (%q, %q)\n%s", status, running, e.scrub(logs))
+	e.installRendered(root, "step 4", false)
+	// README §8.7 pre-adopt check: the live file is the rendered head.
+	if ok, body := e.liveIs(false, true, true); !ok {
+		t.Fatalf("step 4: pre-adopt check: want base false, head and rendered_equal true: %s", body)
 	}
 
 	// 5. Adopt with the ETag read via HEAD; then all equal and draft empty.
 	sum1, mode1 := e.liveState()
-	_, h, _ = e.call("HEAD", "/v1/draft", "", "")
-	etag := h.Get("ETag")
-	if etag == "" {
-		t.Fatal("step 5: HEAD /v1/draft has no ETag")
-	}
-	if code, _, b := e.call("POST", "/v1/live/adopt", etag, ""); code != 200 || !bytes.Contains(b, []byte(`"changed":true`)) {
-		t.Fatalf("step 5: adopt = %d %s", code, e.scrub(string(b)))
-	}
-	if ok, body := e.liveEqual(true); !ok {
+	e.adopt("step 5", true)
+	if ok, body := e.liveIs(true, true, true); !ok {
 		t.Fatalf("step 5: live not all equal after adopt: %s", body)
 	}
 	_, _, b := e.call("GET", "/v1/draft", "", "")
