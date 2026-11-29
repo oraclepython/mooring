@@ -200,6 +200,11 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	for _, w := range warns {
 		log.Warn(w)
 	}
+	if cfg.LiveFile != "" {
+		if _, err := api.ReadLiveFile(cfg); err != nil {
+			log.Warn("live file unreadable: " + err.Error())
+		}
+	}
 	st, err := store.Open(ctx, cfg.DataDir)
 	if err != nil {
 		return err

@@ -73,6 +73,12 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 		}
 		src = *in.Config
 	}
+	s.importText(w, r, src)
+}
+
+// importText imports the dhcpd.conf text src into an empty store and writes
+// the answer of POST /v1/import; both import routes share it.
+func (s *Server) importText(w http.ResponseWriter, r *http.Request, src string) {
 	if hasMaskedSecret(src) {
 		writeProblem(w, http.StatusBadRequest, "", validate.Errors{{Code: "masked_secret",
 			Message: "a key secret is " + model.Redacted + "; send the real secret"}}, nil)

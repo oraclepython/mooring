@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -245,5 +246,46 @@ func TestHealthcheck(t *testing.T) {
 	}
 	if err := run(context.Background(), []string{"healthcheck", "-listen", line.Addr}, env, io.Discard, io.Discard); err == nil {
 		t.Error("healthcheck against a closed port succeeded")
+	}
+}
+
+func TestServeWarnsLiveUnreadable(t *testing.T) {
+	dir := t.TempDir()
+	missing := filepath.Join(t.TempDir(), "nope.conf")
+	ctx, cancel := context.WithCancel(context.Background())
+	out := &syncBuffer{}
+	done := make(chan error, 1)
+	env := func(k string) string {
+		if k == "MOORING_DATA" {
+			return dir
+		}
+		return ""
+	}
+	go func() {
+		done <- run(ctx, []string{"serve", "-listen", "127.0.0.1:0", "-config", missing}, env, out, io.Discard)
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for !strings.Contains(out.String(), `"listening"`) {
+		if time.Now().After(deadline) {
+			cancel()
+			t.Fatalf("no listen line: %s", out.String())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Errorf("serve: %v", err)
+	}
+	n := 0
+	for l := range strings.SplitSeq(out.String(), "\n") {
+		if strings.Contains(l, "live file") && strings.Contains(l, `"WARN"`) {
+			n++
+			if !strings.Contains(l, missing) {
+				t.Errorf("warning does not name the path: %s", l)
+			}
+		}
+	}
+	if n != 1 {
+		t.Errorf("%d live-file warnings, want 1: %s", n, out.String())
 	}
 }

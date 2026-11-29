@@ -39,11 +39,14 @@ type Config struct {
 	TLSHosts []string
 	// MaxBody is the request body limit in bytes; 0 means DefaultMaxBody.
 	MaxBody int64
+	// LiveFile is the path of the live dhcpd.conf, read only. Empty means
+	// the live endpoints answer 404 no_live_file.
+	LiveFile string
 }
 
 // LoadConfig reads the settings from args (flags -listen, -data,
-// -tls-hosts), falling back to the MOORING_LISTEN, MOORING_DATA and
-// MOORING_TLS_HOSTS variables from getenv, then to the defaults ":8443" and
+// -tls-hosts, -config), falling back to the MOORING_LISTEN, MOORING_DATA,
+// MOORING_CONFIG and MOORING_TLS_HOSTS variables from getenv, then to the defaults ":8443" and
 // "/data". Host lists are comma-separated.
 func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 	c := Config{Listen: ":8443", DataDir: "/data", MaxBody: DefaultMaxBody}
@@ -53,11 +56,13 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 	if v := getenv("MOORING_DATA"); v != "" {
 		c.DataDir = v
 	}
+	c.LiveFile = getenv("MOORING_CONFIG")
 	c.TLSHosts = splitHosts(getenv("MOORING_TLS_HOSTS"))
 	fs := flag.NewFlagSet("mooring-api", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&c.Listen, "listen", c.Listen, "listen address (MOORING_LISTEN)")
 	fs.StringVar(&c.DataDir, "data", c.DataDir, "data directory (MOORING_DATA)")
+	fs.StringVar(&c.LiveFile, "config", c.LiveFile, "live dhcpd.conf, read only (MOORING_CONFIG)")
 	fs.Func("tls-hosts", "comma-separated certificate host names (MOORING_TLS_HOSTS)", func(v string) error {
 		c.TLSHosts = splitHosts(v)
 		return nil
