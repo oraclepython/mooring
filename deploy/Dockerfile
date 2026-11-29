@@ -1,0 +1,31 @@
+# mooring-api image. Build from the repository root with deploy/build.sh.
+#
+# Digests were resolved on 2026-11-29 with
+#   docker buildx imagetools inspect golang:1.27.2
+#   docker buildx imagetools inspect gcr.io/distroless/static-debian12
+# (the index digest of each tag on that day). Re-resolve and edit here to bump.
+
+FROM golang:1.27.2@sha256:820153096fda4de6ac1b7194d12e416b7dd8f4e9a33d17e0345b111b945162d8 AS ctxcheck
+COPY . /ctx
+# Fails the build unless the context is exactly the four allowed entries.
+RUN set -eu; got="$(ls -A /ctx | sort | tr '\n' ' ')"; echo "context: $got"; \
+    [ "$got" = "cmd go.mod go.sum internal " ] || { echo "unexpected build context" >&2; exit 1; }
+
+FROM golang:1.27.2@sha256:820153096fda4de6ac1b7194d12e416b7dd8f4e9a33d17e0345b111b945162d8 AS build
+ARG VERSION=dev
+WORKDIR /src
+COPY --from=ctxcheck /ctx/ ./
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/mooring-api ./cmd/mooring-api
+
+FROM gcr.io/distroless/static-debian12@sha256:d75cdd72874d4790092fcb1b058493ecf6bb5bf2b2b897045b00ff01d91843f2
+ARG VERSION=dev
+ARG REVISION=unknown
+LABEL org.opencontainers.image.title="mooring-api" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}"
+COPY --from=build /out/mooring-api /mooring-api
+USER 1000:1000
+EXPOSE 8443
+HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 CMD ["/mooring-api","healthcheck"]
+ENTRYPOINT ["/mooring-api"]
+CMD ["serve"]
