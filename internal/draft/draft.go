@@ -110,7 +110,7 @@ func ETag(id string) string { return `"` + id + `"` }
 // Apply runs one write. Under the pipeline's lock it checks ifMatch against
 // the draft head (ErrNoPrecondition when empty, ErrPrecondition when stale),
 // decodes a deep copy of the head, runs edit on it, then Model.Validate, the
-// L3 check relative to the head's findings (with desc.Renames applied), the render self-check (render.Reimport, then the comment check: a comment re-read at another anchor or position is a 422 anchor_moved, then render.Compare; a re-import refusal is a 422, any other failure a 500) and a Store.Commit of the
+// L3 check relative to the head's findings (with desc.Renames applied), the render self-check (render.Reimport, then the comment check: a comment re-read at another anchor or position is a 422 anchor_moved, a lost one a 500 self_check, then render.Compare; a re-import refusal is a 422, any other failure a 500) and a Store.Commit of the
 // result with desc as its change. edit may return a *Refusal, which is passed
 // through, or validate.Errors, which become a 400 refusal (422 for L2 codes);
 // any other error is returned as is. A result with no semantic difference

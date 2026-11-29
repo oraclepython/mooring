@@ -181,7 +181,7 @@ check is left as is.
   `"type addr"`), and an imported `unknown-<n>` type cannot be PATCHed back
   (visible 400).
 - A "lost" comment (re-reads at no anchor) is a renderer defect and is now
-  422 `anchor_moved`; arguably a 500 `self_check` per D4.
+  500 `self_check` (Dan, 2026-11-29; see D6); moved or extra stays 422.
 - `NewServer` mutates the caller's `*draft.Pipeline` (`CommentPlaces`); the
   comment id is filled before the pipeline check (discarded on refusal).
 - Comments: `hasKind`/`onlyHashes` are duplicated (export from `cst`).
@@ -281,6 +281,9 @@ if it is wrong. Smaller build rulings are in the SDD ledger.
      delete or a host move) can leave the shape above, and it was a 500.
      Cost if wrong: such a write is refused, and the client removes or
      moves the comment first.
+   - Dan's decision, 2026-11-29: a lost comment (its text re-reads at no
+     anchor) is a renderer defect, so 500 `self_check`; a moved or extra
+     comment stays 422 `anchor_moved`.
    - Anchors beyond the list in §3:
      - `option_space:<name>`, because spaces have routes and comments;
      - `GET /v1/comments/{id}`.

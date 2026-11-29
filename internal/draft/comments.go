@@ -48,6 +48,7 @@ func (p *Pipeline) commentCheck(m, again *model.Model) error {
 		}
 	}
 	var msg string
+	status, code := http.StatusUnprocessableEntity, CodeAnchorMoved
 	switch {
 	case len(lost) == 0 && len(got) == 0:
 		return nil
@@ -63,7 +64,10 @@ func (p *Pipeline) commentCheck(m, again *model.Model) error {
 			msg = fmt.Sprintf("%s at %s (%s) would re-read at %s (%s)", what, l.Anchor, l.Position, got[i].Anchor, got[i].Position)
 		} else {
 			msg = fmt.Sprintf("%s at %s (%s) would re-read at no anchor: it would be lost", what, l.Anchor, l.Position)
+			// Only a renderer defect loses a comment (D4, D6): it stays visible
+			// as an internal error.
+			status, code = http.StatusInternalServerError, CodeSelfCheck
 		}
 	}
-	return &Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "comments", Code: CodeAnchorMoved, Message: msg}}}
+	return &Refusal{Status: status, Errors: validate.Errors{{Path: "comments", Code: code, Message: msg}}}
 }
