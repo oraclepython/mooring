@@ -11,6 +11,8 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+    tmpfs:
+      - "/tmp:uid=1000,gid=1000,mode=0700,size=64m"
     restart: unless-stopped
     environment:
       MOORING_LISTEN: ":8443"

@@ -203,25 +203,31 @@ func (e *e2eEnv) installRendered(root, step string, review bool) {
 	// README §8.5, its exact commands: backup, install keeping owner, group
 	// and mode, sha256 compare, atomic rename.
 	owner0 := e.sh(e.configDir, `stat -c '%u:%g %a' dhcpd.conf`)
+	// %N: the two installs can fall within one second, so the backup names
+	// need nanoseconds to stay distinct; the README's %S-only stamp is for a
+	// human making one install at a time.
 	e.sh(e.configDir, `cp -p dhcpd.conf "dhcpd.conf.bak-$(date +%Y%m%dT%H%M%S%N)"`)
 	e.sh(e.configDir, `install -o "$(stat -c %u dhcpd.conf)" -g "$(stat -c %g dhcpd.conf)" -m "$(stat -c %a dhcpd.conf)" `+staged+` dhcpd.conf.new`)
-	newSum := strings.Fields(e.sh(e.configDir, `sha256sum dhcpd.conf.new`))[0]
-	if newSum != renderHex {
-		t.Fatalf("%s: installed sha256 %s != render's %s", step, newSum, renderHex)
-	}
+	e.sh(e.configDir, `echo "`+renderHex+`  dhcpd.conf.new" | sha256sum -c -`)
 	e.sh(e.configDir, `mv dhcpd.conf.new dhcpd.conf`)
 	if owner := e.sh(e.configDir, `stat -c '%u:%g %a' dhcpd.conf`); owner != owner0 {
 		t.Fatalf("%s: install changed owner/group/mode %s → %s", step, owner0, owner)
 	}
 
-	// README §8.6: restart and check it is still running after 10 s.
+	// README §8.6: record RestartCount, restart, wait 10 s, then inspect by
+	// exact name (running, not restarting, same count) and look for the
+	// listening lines in the log.
+	const inspect = `docker inspect -f '{{.State.Running}} {{.State.Restarting}} {{.RestartCount}}' ` + e2eDhcpd
+	before := strings.Fields(e.sh(root, inspect))
 	e.sh(root, `docker restart `+e2eDhcpd+` >/dev/null`)
 	time.Sleep(10 * time.Second)
-	status := e.sh(root, `docker ps --filter name=`+e2eDhcpd+` --format '{{.Status}}'`)
-	running, _ := docker(t, "inspect", "-f", "{{.State.Running}} {{.State.Restarting}}", e2eDhcpd)
-	if !strings.HasPrefix(status, "Up") || running != "true false" {
+	after := strings.Fields(e.sh(root, inspect))
+	if len(before) != 3 || len(after) != 3 || after[0] != "true" || after[1] != "false" || after[2] != before[2] {
 		logs, _ := docker(t, "logs", "--tail", "50", e2eDhcpd)
-		t.Fatalf("%s: isc-dhcpd not running 10 s after restart (%q, %q)\n%s", step, status, running, e.scrub(logs))
+		t.Fatalf("%s: isc-dhcpd not stable after restart (before %v, after %v)\n%s", step, before, after, e.scrub(logs))
+	}
+	if out := e.sh(root, `docker logs --since 1m `+e2eDhcpd+` 2>&1 | grep -E 'Listening on|Sending on'`); out == "" {
+		t.Fatalf("%s: no Listening on/Sending on lines in the isc-dhcpd log", step)
 	}
 }
 

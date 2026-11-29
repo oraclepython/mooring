@@ -65,6 +65,10 @@ func TestComposeConfigValid(t *testing.T) {
 		}
 	}
 	mustBeReadOnlyConfig(t, "compose.yml")
+	// The read-only root needs a writable /tmp owned by the service user.
+	if want := "- /tmp:uid=1000,gid=1000,mode=0700,size=64m"; !strings.Contains(out, want) {
+		t.Errorf("rendered config lacks tmpfs %q\n%s", want, out)
+	}
 }
 
 // TestComposeRequiresVariables checks that compose refuses to render when a

@@ -24,7 +24,7 @@
 
 ## Review Focus
 
-1. **`template/` or a database reaching the image** through the build context. Task 4's `ctxcheck` stage fails the build if the context holds anything but the four allowed entries.
+1. **`template/` or a database reaching the image** through the build context. Task 4's `ctxcheck` stage fails the build if the tracked-files-only context (made by `deploy/context.sh`) holds any file outside the per-file allow-list.
 2. **A Docker-created, root-owned data dir.** `serve` must exit non-zero naming the dir, not start and fail on first write. Task 1 test.
 3. **The live file changes between `GET /v1/live` and adopt.** Adopt reads the file itself, under the pipeline lock, and the audit row carries the SHA-256 it read. Task 3 test.
 4. **The mount is missing, empty or unreadable.** Live endpoints answer 404/503 with a clear code; `serve` still starts and warns. Task 2 tests.
@@ -121,7 +121,7 @@
 
 - [ ] **Step 1: Failing tests** (skipped unless `MOORING_E2E=1`): `TestBuildContextOnlySource` (`docker build --target ctxcheck` succeeds; it lists `/ctx` and fails unless the entries are exactly `cmd go.mod go.sum internal`); `TestImageVersionAndUser` (`docker run --rm <tag> version` prints the tag's version; `docker image inspect` shows `User == "1000:1000"`); `TestImageNoShell` (`docker run --rm --entrypoint /bin/sh <tag>` fails); `TestImageServesHealth` (run with a tmpfs `/data` owned 1000, `--read-only`, `--cap-drop ALL`; container becomes `healthy` within 30 s).
 - [ ] **Step 2: Run** `MOORING_E2E=1 DOCKER_CONTEXT=default go test ./deploy/... -run Image`. Expected: FAIL (no Dockerfile).
-- [ ] **Step 3: Implement** the Dockerfile (pin both digests; record how they were chosen in a comment), `.dockerignore` (deny `*`, allow the four entries), `build.sh` (`set -euo pipefail`, builds from the repo root).
+- [ ] **Step 3: Implement** the Dockerfile (pin both digests; record how they were chosen in a comment), `.dockerignore` (deny `*`, allow Go source; the context is tracked files only), `build.sh` (`set -euo pipefail`, builds from the repo root).
 - [ ] **Step 4: Run** the same command. Expected: PASS. Without `MOORING_E2E`, `go test ./deploy/...` skips cleanly. Then the gate.
 - [ ] **Step 5: Commit** `deploy: mooring-api image (leg 8a)`.
 

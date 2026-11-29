@@ -47,8 +47,8 @@ type Config struct {
 
 // LoadConfig reads the settings from args (flags -listen, -data,
 // -tls-hosts, -config), falling back to the MOORING_LISTEN, MOORING_DATA,
-// MOORING_CONFIG and MOORING_TLS_HOSTS variables from getenv, then to the defaults ":8443" and
-// "/data". Host lists are comma-separated.
+// MOORING_CONFIG and MOORING_TLS_HOSTS variables from getenv, then to the
+// defaults ":8443" and "/data". Host lists are comma-separated.
 func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 	c := Config{Listen: ":8443", DataDir: "/data", MaxBody: DefaultMaxBody}
 	if v := getenv("MOORING_LISTEN"); v != "" {

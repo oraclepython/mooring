@@ -47,18 +47,31 @@ On ns10:
    address), `MOORING_PORT=18443`, `MOORING_TLS_HOSTS` (the same address plus
    any name clients use). Compose refuses to start if any is unset. `.env`
    holds host addresses; never commit it.
-4. Check who owns the live file. isc-dhcpd re-owns `/config` to its
+4. Confirm the container name with `docker ps` (this guide says
+   `isc-dhcpd`), then check that it mounts the config FOLDER, not the file:
+
+       docker inspect -f '{{json .Mounts}}' isc-dhcpd
+
+   The `/config` source must be the folder `/dockerdata/data/isc-dhcp/config`.
+   If isc-dhcpd mounts the single file instead, stop and ask: an atomic
+   rename (§8) would not reach it.
+5. Check who owns the live file. isc-dhcpd re-owns `/config` to its
    `PUID:PGID` at every start (`chown -R` in its entrypoint):
 
        docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' isc-dhcpd | grep -E '^P[UG]ID='
        stat -c '%u:%g %a' /dockerdata/data/isc-dhcp/config/dhcpd.conf
 
-   mooring-api reads the file as UID 1000. If `PUID:PGID` is not
-   `1000:1000`, the mode must let UID 1000 read it (group or other read),
-   or mooring-api answers 503 `live_unreadable` after each isc-dhcpd restart.
-5. `docker compose up -d`, then `docker compose ps` until the service is
+   mooring-api reads the file as UID 1000. The expected case is `PUID:PGID`
+   = `1000:1000`, which matches mooring-api. If PGID differs, add that GID to
+   mooring-api with `group_add: ["<PGID>"]` in a compose override file and
+   keep the file 0640. If PUID differs and the file is 0600, stop and ask;
+   do not widen the mode. The file holds the TSIG secret and is never made
+   other-readable. Backups (`cp -p`) keep the live file's mode, so it must
+   already be tight. Otherwise mooring-api answers 503 `live_unreadable`
+   after an isc-dhcpd restart.
+6. `docker compose up -d`, then `docker compose ps` until the service is
    `healthy`.
-6. Read the certificate fingerprint (SHA-256 of the certificate DER, hex):
+7. Read the certificate fingerprint (SHA-256 of the certificate DER, hex):
 
        docker compose logs mooring-api | grep '"msg":"listening"'
 
@@ -76,17 +89,25 @@ On ns10:
 The token is printed once on stdout; store it outside git. (With the service
 stopped, `docker compose run --rm mooring-api token create` does the same.)
 
+Keep the token out of argv and shell history: read it once, write a 0600
+header file, and have curl read the header from it (`-H @file`, curl 7.55
+or later):
+
+    read -rs TOKEN
+    ( umask 077; printf 'Authorization: Bearer %s\n' "$TOKEN" > ~/.mooring-auth )
+    unset TOKEN
+
 ## 6. Calling the API
 
-Base URL `https://<MOORING_BIND>:<MOORING_PORT>`, header
-`Authorization: Bearer <token>`. The certificate is self-signed: after the
-fingerprint was checked once (step 4.6), `curl -k` is acceptable; otherwise
-save the certificate from `openssl s_client ... -showcerts` and pass it with
-`--cacert`.
+Base URL `https://<MOORING_BIND>:<MOORING_PORT>`; every call sends
+`-H @$HOME/.mooring-auth` (above). The certificate is self-signed: after the
+fingerprint was checked once (step 4.7), `curl -k` is acceptable, but
+stronger is `--pinnedpubkey sha256//<base64>` or saving the certificate once
+and passing it with `--cacert`.
 
 ## 7. First import (needs Dan's go)
 
-    curl -k -X POST -H "Authorization: Bearer $TOKEN" \
+    curl -k -X POST -H @$HOME/.mooring-auth \
       https://<addr>:18443/v1/import/live
 
 Imports the live file (`/config/dhcpd.conf`). The live file is read under the
@@ -111,7 +132,8 @@ difference:
 
       diff -u dhcpd.conf /dockerdata/mooring/data/staged/dhcpd.conf | grep -v -i secret | less
 
-  (run in `/dockerdata/data/isc-dhcp/config`).
+  (run in `/dockerdata/data/isc-dhcp/config`). The `grep -v` assumes each
+  `secret` statement is on one line.
 
 After that install `rendered_equal` is true, and it stays true after every
 later install. Adopting it answers 200 `changed: false`: the head already is
@@ -137,7 +159,10 @@ the base, so there is nothing new to record.
        docker run --rm --network none --read-only --user 1000:1000 \
          -v /dockerdata/data/isc-dhcp/config:/config:ro \
          -v /dockerdata/mooring/data/staged/dhcpd.conf:/config/dhcpd.conf:ro \
-         --entrypoint dhcpd "$IMG" -t -4 -cf /config/dhcpd.conf; echo "exit $?"
+         --entrypoint dhcpd "$IMG" -t -4 -cf /config/dhcpd.conf \
+         && echo "dhcpd -t OK" || { echo "dhcpd -t FAILED: stop here"; false; }
+
+   On failure stop: do not copy, restart or adopt.
 
 5. Copy it over the live file, keeping a backup (backups hold the TSIG
    secret too):
@@ -145,26 +170,35 @@ the base, so there is nothing new to record.
        cd /dockerdata/data/isc-dhcp/config
        cp -p dhcpd.conf "dhcpd.conf.bak-$(date +%Y%m%dT%H%M%S)"
        install -o "$(stat -c %u dhcpd.conf)" -g "$(stat -c %g dhcpd.conf)" -m "$(stat -c %a dhcpd.conf)" /dockerdata/mooring/data/staged/dhcpd.conf dhcpd.conf.new
-       sha256sum dhcpd.conf.new     # its hex must equal render's second line without the "sha256:" prefix
+       echo "<hex>  dhcpd.conf.new" | sha256sum -c -   # <hex> is render's second line without "sha256:"; must print OK
        mv dhcpd.conf.new dhcpd.conf # atomic rename in the same folder
 
-   Both containers mount the folder, so they see the renamed file. If
-   isc-dhcpd mounts the file itself (`docker inspect -f '{{json .Mounts}}'
-   isc-dhcpd`), use `cat dhcpd.conf.new > dhcpd.conf` instead of `mv`.
+   Both containers mount the folder (checked in §4), so they see the renamed
+   file.
 6. Restart and check:
 
+       F='{{.State.Running}} {{.State.Restarting}} {{.RestartCount}}'
+       docker inspect -f "$F" isc-dhcpd      # note RestartCount
        docker restart isc-dhcpd
-       docker ps --filter name=isc-dhcpd     # Up, not restarting
-       docker logs --tail 50 isc-dhcpd
+       sleep 10
+       docker inspect -f "$F" isc-dhcpd      # want: true false <same count>
+       docker logs --since 1m isc-dhcpd | grep -E 'Listening on|Sending on'
 
-   If it is not running, roll back and do not adopt:
-   `cp -p dhcpd.conf.bak-<stamp> dhcpd.conf && docker restart isc-dhcpd`.
+   (`docker ps --filter name=` matches substrings; inspect by exact name.)
+   The state must be `true false` with the same RestartCount as before, and
+   the grep must print lines. If any check fails, roll back and do not
+   adopt: `cp -p dhcpd.conf.bak-<stamp> dhcpd.conf && docker restart
+   isc-dhcpd`.
 7. Adopt. Get the draft head's ETag from the `ETag` response header of
    `GET /v1/draft`, check the live file, then adopt:
 
-       curl -k -sI -H "Authorization: Bearer $TOKEN" https://<addr>:18443/v1/draft | grep -i '^etag'
-       curl -k -s  -H "Authorization: Bearer $TOKEN" https://<addr>:18443/v1/live   # rendered_equal and head.equal must be true (base.equal is false when the draft had changes)
-       curl -k -X POST -H "Authorization: Bearer $TOKEN" -H 'If-Match: <etag>' https://<addr>:18443/v1/live/adopt
+       curl -k -sI -H @$HOME/.mooring-auth https://<addr>:18443/v1/draft | grep -i '^etag'
+       curl -k -s  -H @$HOME/.mooring-auth https://<addr>:18443/v1/live   # rendered_equal and head.equal must be true (base.equal is false when the draft had changes)
+       curl -k -X POST -H @$HOME/.mooring-auth -H 'If-Match: <etag>' https://<addr>:18443/v1/live/adopt
+
+   After a real change the answer must be 200 with `"changed": true`.
+   `"changed": false` means nothing new was installed (a forgotten `mv`, a
+   rollback): investigate before going on.
 
    A 409 `live_drift` or `live_reformatted` means the live file is not what
    was rendered; investigate before retrying. (`-I` sends HEAD; if the
@@ -178,16 +212,24 @@ unless you want it for comparison.
 
 Build, deliver and check the ID as above, then:
 
-    docker compose stop && cp -a data "data.bak-<old version>"
+    docker compose stop
+    rm -f /dockerdata/mooring/data/staged/dhcpd.conf   # the secret stays out of the copy
+    cp -a /dockerdata/mooring/data "/dockerdata/mooring/data.bak-<old version>"
     # set the new MOORING_VERSION in .env
     docker compose up -d
     docker compose ps                    # healthy
 
 Rollback:
 
-    docker compose stop && rm -rf data && cp -a "data.bak-<old version>" data
+    docker compose stop
+    rm -rf /dockerdata/mooring/data
+    cp -a "/dockerdata/mooring/data.bak-<old version>" /dockerdata/mooring/data
     # set the old MOORING_VERSION in .env
     docker compose up -d
+
+Rolling back the data drops any adopts recorded under the new version;
+`GET /v1/live` then shows `base.equal: false`. Backups of the data folder
+hold the secret (the database): keep them in the 0700 project directory.
 
 Keep the old image until the upgrade is accepted.
 

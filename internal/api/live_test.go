@@ -371,6 +371,9 @@ func TestAdoptReformatted(t *testing.T) {
 	if n := draftChanges(t, f); n != 1 {
 		t.Fatalf("draft has %d changes, want 1", n)
 	}
+	if body := w.Body.String(); !strings.Contains(body, "render") || strings.Contains(body, "/v1/export") {
+		t.Fatalf("message must name render and not /v1/export: %s", body)
+	}
 }
 
 func TestAdoptDrift(t *testing.T) {

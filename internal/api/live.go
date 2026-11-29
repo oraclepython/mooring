@@ -236,7 +236,7 @@ type adoptProblem struct {
 func (s *Server) adoptRefused(w http.ResponseWriter, r *http.Request, mm *draft.LiveMismatch) {
 	msg := "the live file " + s.cfg.LiveFile + " differs from both the draft base and the draft head"
 	if mm.Code == draft.CodeLiveReformatted {
-		msg = "the live file " + s.cfg.LiveFile + " is the draft head reformatted; install GET /v1/export unchanged"
+		msg = "the live file " + s.cfg.LiveFile + " is the draft head reformatted; install the staged file from mooring-api render unchanged"
 	}
 	p := adoptProblem{problem: problem{Type: "about:blank", Title: "adopt refused", Status: http.StatusConflict,
 		Errors: validate.Errors{{Code: mm.Code, Message: msg}}}}

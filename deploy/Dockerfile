@@ -6,7 +6,8 @@
 # (the index digest of each tag on that day). The plan's "golang:1.27" is
 # pinned as golang:1.27.2 at that digest, not at the moving 1.27 tag's digest.
 # Re-resolve and edit here to bump. The context is a tar of tracked files made
-# by deploy/context.sh (build with deploy/build.sh).
+# by deploy/context.sh (build with deploy/build.sh); the ctxcheck stage then
+# enforces a per-file allow-list on what the build copies.
 
 FROM golang:1.27.2@sha256:820153096fda4de6ac1b7194d12e416b7dd8f4e9a33d17e0345b111b945162d8 AS ctxcheck
 COPY go.mod go.sum /ctx/

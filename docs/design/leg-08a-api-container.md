@@ -74,7 +74,8 @@ config folder, restarting dhcpd, legs 7 and 9–11.
 
 ## 4. Dan's answers (2026-11-29)
 
-0. **Render path:** `mooring-api render` to the data volume (§2); the operator copies the staged file into the config folder after `dhcpd -t`.
+0. **Render path:** `mooring-api render` to the data volume (§2); the operator
+copies the staged file into the config folder after `dhcpd -t`.
 
 
 1. **Adopt:** build it (Task 3).
@@ -104,13 +105,16 @@ config folder, restarting dhcpd, legs 7 and 9–11.
   equal; a reservation added; `docker compose exec mooring-api /mooring-api
   render`; `dhcpd -t` in a throwaway `--network none --read-only --user
   1000:1000` container from `docker inspect -f '{{.Image}}'` of the running
-  dhcpd (exit 0, so the README's `--user` stays); backup, `install -m "$(stat
-  -c %a ...)"` (chown only as root), `sha256sum` equal to render's hex,
-  atomic `mv`; `docker restart`, still `Up` after 10 s; ETag via `HEAD
+  dhcpd (exit 0, so the README's `--user` stays); backup, the owner-preserving
+  `install -o "$(stat -c %u ...)" -g "$(stat -c %g ...)" -m "$(stat -c %a
+  ...)"`, `sha256sum -c` against render's hex, atomic `mv`; `docker restart`,
+  then after 10 s inspect by name (`true false`, same RestartCount) and
+  `Listening on`/`Sending on` lines in the log; ETag via `HEAD
   /v1/draft`, adopt 200 `changed: true`, `GET /v1/live` all equal
   (`rendered_equal` true), draft empty; the API's `/config` mount `RW:
   false`; the live file's bytes and mode unchanged by import and adopt;
-  `docker compose logs` free of the token and the fixture's TSIG secret. Fix round 1 added the README §7 first install
+  `docker compose logs` free of the token and the fixture's TSIG secret. Fix
+  round 1 added the README §7 first install
   before the change: with an empty draft (`changes: []`, `semantic: []`),
   `head.equal` true, render, the secret-free `diff -u` layout review, the
   install, then `rendered_equal` true and adopt 200 `changed: false`. Both
@@ -122,7 +126,9 @@ config folder, restarting dhcpd, legs 7 and 9–11.
   dhcpd runs on the bridge network. After the first import of the
   hand-written fixture `rendered_equal` is false (it is not Mooring's
   rendering byte for byte, as `TestLiveRenderedEqual` already shows); it is
-  true once the rendered file is installed. Teardown `down -v --remove-orphans` always runs, and once before `up -d` so a leftover from an interrupted run cannot block the fixed dhcpd container name.
+  true once the rendered file is installed. Teardown `down -v
+  --remove-orphans` always runs, and once before `up -d` so a leftover from an
+  interrupted run cannot block the fixed dhcpd container name.
 - **Postman CLI 1.73** (`testdata/postman/mooring-8a.json`, local `serve` on
   127.0.0.1 with a temp data dir, `ns10-anon.conf` as the live file and a
   throwaway token, `-k`): 10 requests, 25 assertions, 0 failed. It covers
@@ -154,6 +160,10 @@ config folder, restarting dhcpd, legs 7 and 9–11.
   start (1000:1000 in the e2e). Check ns10's PUID/PGID and the live file's
   owner and mode before the first install (README §4); the README's install
   line keeps the live file's owner, group and mode.
+- The import revision's rendered_sha256 is Mooring's rendering, not the
+  hand-written file, so a SHA drift check reports a mismatch until the first
+  (layout-only) install; 8b should report that case as "not yet installed",
+  not drift.
 - The first import on ns10 shows `rendered_equal: false` until the first
   supervised install of a rendered file; README §7 has that install made
   with an empty draft (layout only; adopt answers `changed: false` and
