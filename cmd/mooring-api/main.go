@@ -7,6 +7,8 @@
 //	mooring-api token create [-data dir]
 //	mooring-api token list [-data dir]
 //	mooring-api token delete [-data dir] ID
+//	mooring-api healthcheck [-listen addr]
+//	mooring-api version
 //
 // Settings fall back to MOORING_LISTEN, MOORING_DATA and MOORING_TLS_HOSTS,
 // then to ":8443" and "/data". serve logs JSON to stdout, including the
@@ -14,7 +16,12 @@
 // token create prints the new token, once, as the only line on stdout; its
 // log goes to stderr. token list prints one line per token, its ID and
 // creation time (RFC 3339), never a hash. Rotate by creating a new token and
-// deleting the old one. serve warns at startup when no token exists.
+// deleting the old one. serve warns at startup when no token exists, refuses
+// to start when the data directory is not writable, and warns when its mode is
+// wider than 700. healthcheck requests GET /v1/health on 127.0.0.1 at the port
+// of the listen setting (certificate not verified, 2 s timeout) and exits 0 on
+// 200, else 1 with one line on stderr; a container HEALTHCHECK runs it. version
+// prints the build version, "dev" unless set with -ldflags "-X main.version=".
 package main
 
 import (
@@ -38,7 +45,10 @@ import (
 	"github.com/oraclepython/mooring/internal/store"
 )
 
-const usage = "usage: mooring-api serve [flags] | mooring-api token create|list [flags] | mooring-api token delete [flags] ID"
+const usage = "usage: mooring-api serve [flags] | mooring-api token create|list [flags] | mooring-api token delete [flags] ID | mooring-api healthcheck [-listen addr] | mooring-api version"
+
+// version is the build version, set with -ldflags "-X main.version=...".
+var version = "dev"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -55,6 +65,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	switch {
 	case len(args) >= 1 && args[0] == "serve":
 		return serve(ctx, args[1:], getenv, stdout)
+	case len(args) == 1 && args[0] == "version":
+		_, err := fmt.Fprintln(stdout, version)
+		return err
+	case len(args) >= 1 && args[0] == "healthcheck":
+		return healthcheck(ctx, args[1:], getenv)
 	case len(args) >= 2 && args[0] == "token" && args[1] == "create":
 		return tokenCreate(ctx, args[2:], getenv, stdout, stderr)
 	case len(args) >= 2 && args[0] == "token" && args[1] == "list":
@@ -140,12 +155,51 @@ func warnNoToken(ctx context.Context, st store.Store, log *slog.Logger) error {
 	return nil
 }
 
+// healthcheck requests the health route on the loopback address at the port
+// of the listen setting, without verifying the self-signed certificate.
+func healthcheck(ctx context.Context, args []string, getenv func(string) string) error {
+	cfg, err := api.LoadConfig(args, getenv)
+	if err != nil {
+		return err
+	}
+	_, port, err := net.SplitHostPort(cfg.Listen)
+	if err != nil {
+		return fmt.Errorf("listen address %q: %w", cfg.Listen, err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+net.JoinHostPort("127.0.0.1", port)+"/v1/health", nil)
+	if err != nil {
+		return err
+	}
+	client := &http.Client{Transport: &http.Transport{
+		TLSClientConfig:   &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // loopback probe of our own self-signed certificate
+		DisableKeepAlives: true,
+	}}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("health check: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("health check: status %d", resp.StatusCode)
+	}
+	return nil
+}
+
 func serve(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error {
 	cfg, err := api.LoadConfig(args, getenv)
 	if err != nil {
 		return err
 	}
 	log := slog.New(slog.NewJSONHandler(stdout, nil))
+	warns, err := api.CheckDataDir(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	for _, w := range warns {
+		log.Warn(w)
+	}
 	st, err := store.Open(ctx, cfg.DataDir)
 	if err != nil {
 		return err

@@ -197,3 +197,53 @@ func TestTokenListAndDelete(t *testing.T) {
 		t.Errorf("after delete: %q", out.String())
 	}
 }
+
+func TestVersion(t *testing.T) {
+	var out bytes.Buffer
+	if err := run(context.Background(), []string{"version"}, func(string) string { return "" }, &out, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "dev\n" {
+		t.Errorf("version output %q, want %q", out.String(), "dev\n")
+	}
+}
+
+func TestHealthcheck(t *testing.T) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	out := &syncBuffer{}
+	done := make(chan error, 1)
+	env := func(k string) string {
+		if k == "MOORING_DATA" {
+			return dir
+		}
+		return ""
+	}
+	go func() { done <- run(ctx, []string{"serve", "-listen", "127.0.0.1:0"}, env, out, io.Discard) }()
+	var line struct{ Addr string }
+	deadline := time.Now().Add(10 * time.Second)
+	for line.Addr == "" {
+		if time.Now().After(deadline) {
+			cancel()
+			t.Fatalf("no listen line: %s", out.String())
+		}
+		time.Sleep(20 * time.Millisecond)
+		for l := range strings.SplitSeq(out.String(), "\n") {
+			if strings.Contains(l, `"listening"`) {
+				if err := json.Unmarshal([]byte(l), &line); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	if err := run(context.Background(), []string{"healthcheck", "-listen", line.Addr}, env, io.Discard, io.Discard); err != nil {
+		t.Errorf("healthcheck against a running server: %v", err)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Errorf("serve: %v", err)
+	}
+	if err := run(context.Background(), []string{"healthcheck", "-listen", line.Addr}, env, io.Discard, io.Discard); err == nil {
+		t.Error("healthcheck against a closed port succeeded")
+	}
+}
