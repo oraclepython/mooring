@@ -135,20 +135,6 @@ func placeSpace(g *model.Global, sp *model.OptionSpace) {
 	g.Body = slices.Insert(g.Body, at, model.GlobalItem(sp))
 }
 
-// checkWhole is the catalogue's verdict on m through render.SelfCheck
-// (re-import runs the Checker over the whole file, in order): a result with
-// a width, code, format, order or value the catalogue refuses is a 422, not
-// the pipeline's 500. It runs after the edit of an operation marked whole,
-// and once after the last such operation of a batch, so the order of a
-// batch's operations does not matter.
-func checkWhole(m *model.Model) error {
-	if _, err := render.SelfCheck(m); err != nil {
-		return &draft.Refusal{Status: http.StatusUnprocessableEntity,
-			Errors: validate.Errors{{Code: "invalid_definition", Message: "the catalogue refuses the result: " + err.Error()}}}
-	}
-	return nil
-}
-
 func comments(cs []model.Comment) []string {
 	out := []string{}
 	for _, c := range cs {
@@ -291,7 +277,8 @@ func buildSpace(name string, cw, lw, hs *int) (*model.OptionSpace, error) {
 
 // buildDefinition is the definition of the request through the catalogue's
 // parser (name, code range of a built-in space, and the type grammar);
-// the code width of a declared space and clashes are checkWhole's.
+// the code width of a declared space and clashes are refused by the
+// pipeline's re-import (422).
 func buildDefinition(space, name string, code int, format string) (*model.OptionDefinition, error) {
 	words, err := optionWords(space + "." + name + " code " + strconv.Itoa(code) + " = " + format)
 	if err != nil {
@@ -445,8 +432,8 @@ func defPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, e
 }
 
 // editDefPatch is the edit of PATCH /v1/option-definitions/{key}: the code
-// and, or, format given are set; every existing use must still parse
-// (checkWhole), else 422.
+// and, or, format given are set; every existing use must still parse,
+// else the pipeline's re-import refuses the result (422).
 func editDefPatch(key string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
 	var req defRequest
 	if err := decodeStrict(body, &req); err != nil {

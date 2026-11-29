@@ -70,9 +70,6 @@ type plannedOp struct {
 	desc   draft.ChangeDesc
 	status int
 	target opTarget
-	// whole: the catalogue checks the whole result (checkWhole), after
-	// this edit alone or after the batch's last such operation.
-	whole bool
 }
 
 func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
@@ -202,17 +199,6 @@ func composeBatch(plan []plannedOp) (func(*model.Model) error, draft.ChangeDesc)
 		for i, p := range plan {
 			if err := p.edit(m); err != nil {
 				return indexedRefusal(i, err)
-			}
-		}
-		if last := slices.IndexFunc(plan, func(p plannedOp) bool { return p.whole }); last >= 0 {
-			for i := len(plan) - 1; i > last; i-- {
-				if plan[i].whole {
-					last = i
-					break
-				}
-			}
-			if err := checkWhole(m); err != nil {
-				return indexedRefusal(last, err)
 			}
 		}
 		return nil

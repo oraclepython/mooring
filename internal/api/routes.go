@@ -234,7 +234,6 @@ var writeRoutes = []writeRoute{
 			var name string
 			var err error
 			p.edit, p.desc, name, err = spacePost(b)
-			p.whole = true
 			p.target = opTarget{entity: "optspace/" + strings.ToLower(name), fields: one(""), adds: one(""), created: one("")}
 			return p, err
 		},
@@ -244,13 +243,12 @@ var writeRoutes = []writeRoute{
 		location: func(op plannedOp) string { return spacePath(strings.TrimPrefix(op.target.entity, "optspace/")) }},
 	{method: http.MethodPatch, pattern: "/v1/option-spaces/{name}", view: spaceView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
 		p, err := opOf(editSpacePatch(pv[0], b))
-		p.whole = true
 		p.target = entityTarget("optspace/"+strings.ToLower(pv[0]), present(b, map[string]string{"code_width": "code_width", "length_width": "length_width", "hash_size": "hash_size"})...)
 		return p, err
 	}},
 	{method: http.MethodDelete, pattern: "/v1/option-spaces/{name}", view: spaceView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
 		edit, desc := editSpaceDelete(pv[0])
-		return plannedOp{edit: edit, desc: desc, whole: true, target: opTarget{entity: "optspace/" + strings.ToLower(pv[0]), fields: one(""), removes: one("")}}, nil
+		return plannedOp{edit: edit, desc: desc, target: opTarget{entity: "optspace/" + strings.ToLower(pv[0]), fields: one(""), removes: one("")}}, nil
 	}},
 	{method: http.MethodPost, pattern: "/v1/option-definitions", status: http.StatusCreated,
 		plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
@@ -258,7 +256,6 @@ var writeRoutes = []writeRoute{
 			var key string
 			var err error
 			p.edit, p.desc, key, err = defPost(b)
-			p.whole = true
 			p.target = opTarget{entity: "optdef/" + key, fields: one(""), adds: one(""), created: one("")}
 			return p, err
 		},
@@ -268,13 +265,12 @@ var writeRoutes = []writeRoute{
 		location: func(op plannedOp) string { return defPath(strings.TrimPrefix(op.target.entity, "optdef/")) }},
 	{method: http.MethodPatch, pattern: "/v1/option-definitions/{key}", view: defView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
 		p, err := opOf(editDefPatch(pv[0], b))
-		p.whole = true
 		p.target = entityTarget("optdef/"+strings.ToLower(pv[0]), present(b, map[string]string{"code": "code", "format": "format"})...)
 		return p, err
 	}},
 	{method: http.MethodDelete, pattern: "/v1/option-definitions/{key}", view: defView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
 		edit, desc := editDefDelete(pv[0])
-		return plannedOp{edit: edit, desc: desc, whole: true, target: opTarget{entity: "optdef/" + strings.ToLower(pv[0]), fields: one(""), removes: one("")}}, nil
+		return plannedOp{edit: edit, desc: desc, target: opTarget{entity: "optdef/" + strings.ToLower(pv[0]), fields: one(""), removes: one("")}}, nil
 	}},
 }
 
@@ -365,15 +361,6 @@ func (s *Server) writeHandler(rt writeRoute) http.HandlerFunc {
 		mk := func(b []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
 			var err error
 			op, err = rt.plan(pv, b, prev)
-			if err == nil && op.whole {
-				edit := op.edit
-				return func(m *model.Model) error {
-					if err := edit(m); err != nil {
-						return err
-					}
-					return checkWhole(m)
-				}, op.desc, nil
-			}
 			return op.edit, op.desc, err
 		}
 		view := globalView

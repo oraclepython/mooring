@@ -247,8 +247,14 @@ func TestRefusalsLeaveHead(t *testing.T) {
 			return nil
 		}, 422, false},
 		"L3": {addHost("host c { hardware ethernet 00:00:00:00:00:03; fixed-address 192.168.3.10; }\n"), 422, false},
-		"SelfCheck": {func(m *model.Model) error {
+		// The rendered result does not import again: the edit caused it.
+		"Reimport": {func(m *model.Model) error {
 			m.Global.Body = append(m.Global.Body, &model.Param{Name: "default-lease-time", Args: []model.Value{model.Text("x")}})
+			return nil
+		}, 422, false},
+		// The renderer cannot render the result: an internal error.
+		"SelfCheck": {func(m *model.Model) error {
+			m.Global.Body = append(m.Global.Body, &model.Option{Op: "option", Name: "no-such-option", Values: []model.Value{model.Text("x")}})
 			return nil
 		}, 500, false},
 		"Commit": {setLease(1), 0, true},

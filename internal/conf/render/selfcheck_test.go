@@ -2,6 +2,7 @@ package render_test
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -46,6 +47,27 @@ func TestSelfCheckCatchesRendererBug(t *testing.T) {
 	}
 	if strings.Contains(msg, "min-lease-time") {
 		t.Errorf("error quotes the corrupted value: %v", err)
+	}
+	if errors.Is(err, render.ErrReimport) {
+		t.Errorf("a renderer defect is classified as a re-import refusal: %v", err)
+	}
+}
+
+// TestSelfCheckReimportRefusal: a model whose rendering the importer
+// refuses gives ErrReimport, naming the check but not the rendered
+// position or text.
+func TestSelfCheckReimportRefusal(t *testing.T) {
+	m, _, err := model.FromFile("default-lease-time 1;\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Global.Body[0].(*model.Param).Args = []model.Value{model.Text("secretish")}
+	_, err = render.SelfCheck(m)
+	if !errors.Is(err, render.ErrReimport) {
+		t.Fatalf("want ErrReimport, got %v", err)
+	}
+	if msg := err.Error(); !strings.Contains(msg, "L2-args") || strings.Contains(msg, "line") || strings.Contains(msg, "secretish") {
+		t.Errorf("message: %v", err)
 	}
 }
 
