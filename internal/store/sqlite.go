@@ -259,6 +259,31 @@ func (s *SQLite) Adopt(ctx context.Context, expectHead string) (Draft, error) {
 	return out, err
 }
 
+// Rollback stores rev as a CauseRollback revision whose parent is the base
+// and makes it the base and the head, in one transaction.
+func (s *SQLite) Rollback(ctx context.Context, expectHead string, rev Revision) (Revision, error) {
+	var out Revision
+	err := s.tx(ctx, func(tx *ent.Tx) error {
+		d, err := currentDraft(ctx, tx.Client(), expectHead)
+		if err != nil {
+			return err
+		}
+		if d.BaseRevisionID != d.HeadRevisionID {
+			return ErrDraftNotEmpty
+		}
+		r, err := createRevision(ctx, tx, rev, d.BaseRevisionID, CauseRollback)
+		if err != nil {
+			return err
+		}
+		if err := tx.Draft.UpdateOneID(draftID).SetBaseRevisionID(r.ID).SetHeadRevisionID(r.ID).Exec(ctx); err != nil {
+			return err
+		}
+		out = fromEnt(r)
+		return nil
+	})
+	return out, err
+}
+
 // Audit appends an audit log entry; a zero Time means now.
 func (s *SQLite) Audit(ctx context.Context, e AuditEntry) error {
 	if e.Time.IsZero() {

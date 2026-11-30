@@ -7630,6 +7630,143 @@
     ]
    }
   },
+  "/v1/deployments/{id}/restore": {
+   "post": {
+    "summary": "Return to the state deployment {id} installed (or to the import revision, addressed by its revision id): the same pipeline as a deployment (drift check, dhcpd -t, backup, atomic install, restart, wait, restore on failure) on that revision's rendering. Needs an empty draft. On success a new revision with cause rollback (parent: the deployed revision) becomes the base and head; history is never rewound. The ETag is the new head. One deployment runs at a time; the response outlives the server's usual write timeout",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "A deployment id, or the id of the import revision.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "description": "Strong ETag of the current head, exact match only (no *, no weak tags, one tag).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "description": "The new deployment (applied); revision_id is the revision restored",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deployment"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "Location": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "not_found: no deployment and not the import revision; no_live_file: no live file is configured",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "draft_not_empty: the draft has changes (nothing ran); drift: the live file is not the last deployed revision rendered (semantic_diff is the secret-masked diff; nothing changed, never overwritten); not_restorable: that deployment did not install its revision; deployment_running; not_imported",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match stale (not the current head)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "dhcpd_test_failed: dhcpd -t refused the rendering (problems are its secret-masked lines; nothing changed)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "If-Match missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "restore_failed: the deployment failed and putting the previous file back failed too (step and the restore's step named; dhcpd may be down); deploy_unrecorded: applied, but recording failed at step adopt (POST /v1/live/adopt fixes it); deploy_failed before the install (file operation)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "deploy_failed: failed after the install or at a helper step; deployment_status restored means the previous file is back and dhcpd came up on it",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "helper_unavailable: no helper is configured, or its socket is missing; live_unreadable: the live file cannot be read",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
   "/v1/draft/validate": {
    "post": {
     "summary": "Render the draft head and run dhcpd -t on it through the helper; nothing is installed and the live folder is left as it was. A file dhcpd refuses is still 200 with ok false",

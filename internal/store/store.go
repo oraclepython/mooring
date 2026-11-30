@@ -17,6 +17,8 @@ var (
 	ErrNotEmpty = errors.New("store: not empty")
 	// ErrNotFound means the requested revision, draft or token does not exist.
 	ErrNotFound = errors.New("store: not found")
+	// ErrDraftNotEmpty means a rollback was attempted with pending changes.
+	ErrDraftNotEmpty = errors.New("store: the draft has changes")
 	// ErrModelVersion means a revision carries a model version this build
 	// does not know.
 	ErrModelVersion = errors.New("store: unknown model version")
@@ -25,12 +27,16 @@ var (
 // Cause says why a revision was created.
 type Cause string
 
-// Revision causes in leg 6a.
+// Revision causes.
 const (
 	// CauseImport marks the revision created by importing the live file.
 	CauseImport Cause = "import"
 	// CauseDraft marks a revision created by an accepted draft change.
 	CauseDraft Cause = "draft"
+	// CauseRollback marks a revision created by restoring an earlier
+	// deployment: a copy of that state whose parent is the revision that
+	// was deployed. History is never rewound.
+	CauseRollback Cause = "rollback"
 )
 
 // Revision is one immutable snapshot of the model. The store assigns ID,
@@ -180,6 +186,11 @@ type Store interface {
 	// one transaction; revisions are kept. It returns ErrStale if the head
 	// is not expectHead.
 	Adopt(ctx context.Context, expectHead string) (Draft, error)
+	// Rollback stores rev as a new revision with cause CauseRollback and
+	// the current base as its parent, and makes it both base and head, in
+	// one transaction. It returns ErrStale if the head is not expectHead
+	// and ErrDraftNotEmpty if the draft has changes.
+	Rollback(ctx context.Context, expectHead string, rev Revision) (Revision, error)
 	// Audit appends an audit log entry.
 	Audit(ctx context.Context, e AuditEntry) error
 	// TokenCreate creates a bearer token and returns its ID and plaintext;

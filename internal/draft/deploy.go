@@ -24,6 +24,15 @@ var (
 	// ErrEmptyDraft means the draft has nothing to deploy: its head is its
 	// base (HTTP 409 empty_draft).
 	ErrEmptyDraft = errors.New("draft: the draft is empty")
+	// ErrDraftNotEmpty means a restore was refused because the draft has
+	// pending changes (HTTP 409 draft_not_empty).
+	ErrDraftNotEmpty = errors.New("draft: the draft has changes")
+	// ErrNotRestorable means the deployment did not install its revision
+	// (it failed, was restored or interrupted; HTTP 409 not_restorable).
+	ErrNotRestorable = errors.New("draft: the deployment did not install its revision")
+	// ErrUnknownDeployment means no deployment, and not the import
+	// revision, has the id (HTTP 404).
+	ErrUnknownDeployment = errors.New("draft: no such deployment")
 )
 
 // CodeDrift is a deployment refused because the live file is not byte for
@@ -55,7 +64,7 @@ const CodeDrift = "drift"
 // Install's *deploy.Error, if any. A panic in Install is recorded as
 // DeploymentFailed with the panic in the problems, then re-raised. Once
 // the row exists, ctx's cancellation no longer stops the deployment.
-func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deployer) (out store.Deployment, derr error) {
+func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deployer) (store.Deployment, error) {
 	if !p.deploying.CompareAndSwap(false, true) {
 		return store.Deployment{}, ErrDeploymentRunning
 	}
@@ -64,6 +73,69 @@ func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deploye
 	if err != nil {
 		return store.Deployment{}, err
 	}
+	return p.install(ctx, d, pr, func(ctx context.Context, row *store.Deployment) error {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		nd, err := p.Store.Adopt(ctx, row.RevisionID)
+		if err != nil {
+			// dhcpd serves the new file; only the draft's record lags.
+			row.Problems = append(row.Problems, "the draft could not be emptied onto the deployed revision")
+			return fmt.Errorf("%w: deployment %s: %w", ErrNotAdopted, row.ID, err)
+		}
+		p.retain(nd)
+		return nil
+	})
+}
+
+// Restore returns to the state deployment id installed (architecture
+// §9.5), the same way Deploy runs: one at a time, writes refused with
+// ErrDeploymentRunning meanwhile. id is a deployment's id, or the id of
+// the import revision (the import counts as a deployment). Under the
+// pipeline's lock: ifMatch must be the head's ETag (ErrNoPrecondition,
+// ErrPrecondition); the draft must be empty (ErrDraftNotEmpty); id must be
+// an applied deployment (ErrNotRestorable) or the import revision, else
+// ErrUnknownDeployment; the drift check and the row are Deploy's, so a
+// live file that is not the rendered base is a *LiveMismatch with Code
+// CodeDrift and nothing is written. That revision's rendering is then
+// installed by deploy.Install; on success a new revision with cause
+// store.CauseRollback (a copy of that revision, parent the revision that
+// was deployed) becomes the draft's base and head. History is not rewound.
+// The row's RevisionID is the restored revision. Deploy's row lifecycle,
+// panic handling and errors apply.
+func (p *Pipeline) Restore(ctx context.Context, ifMatch, id string, d *deploy.Deployer) (store.Deployment, error) {
+	if !p.deploying.CompareAndSwap(false, true) {
+		return store.Deployment{}, ErrDeploymentRunning
+	}
+	defer p.deploying.Store(false)
+	pr, err := p.prepareRestore(ctx, ifMatch, id, d)
+	if err != nil {
+		return store.Deployment{}, err
+	}
+	return p.install(ctx, d, pr, func(ctx context.Context, row *store.Deployment) error {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		rb := store.Revision{Model: pr.rev.Model, ModelVersion: pr.rev.ModelVersion, RenderedSHA256: pr.rev.RenderedSHA256,
+			Summary: "restore of " + pr.what}
+		_, err := p.Store.Rollback(ctx, pr.expectHead, rb)
+		if err == nil {
+			var nd store.Draft
+			if nd, err = p.Store.Draft(ctx); err == nil {
+				p.retain(nd)
+			}
+		}
+		if err != nil {
+			row.Problems = append(row.Problems, "the rollback revision could not be recorded")
+			return fmt.Errorf("%w: deployment %s: %w", ErrNotAdopted, row.ID, err)
+		}
+		return nil
+	})
+}
+
+// install runs d.Install for the prepared deployment and finishes it: it
+// updates the row at the end of every path, calls finish on success (under
+// no lock) and re-raises a panic after recording it. See Deploy.
+func (p *Pipeline) install(ctx context.Context, d *deploy.Deployer, pr prepared,
+	finish func(context.Context, *store.Deployment) error) (out store.Deployment, derr error) {
 	row := pr.row
 	ctx = context.WithoutCancel(ctx)
 	defer func() {
@@ -97,19 +169,10 @@ func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deploye
 	if ierr != nil {
 		return row, maskedErr{err: ierr, msg: deploy.Mask(ierr.Error(), pr.secrets)}
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	nd, err := p.Store.Adopt(ctx, row.RevisionID)
-	if err != nil {
-		// dhcpd serves the new file; only the draft's record lags.
-		row.Problems = append(row.Problems, "the draft could not be emptied onto the deployed revision")
-		return row, fmt.Errorf("%w: deployment %s: %w", ErrNotAdopted, row.ID, err)
-	}
-	p.retain(nd)
-	return row, nil
+	return row, finish(ctx, &row)
 }
 
-// Deploying reports whether a Deploy is running: Apply, Reset and Adopt
+// Deploying reports whether a Deploy or Restore is running: Apply, Reset and Adopt
 // refuse with ErrDeploymentRunning meanwhile.
 func (p *Pipeline) Deploying() bool { return p.deploying.Load() }
 
@@ -123,6 +186,11 @@ type prepared struct {
 	rendered []byte
 	liveSHA  string
 	secrets  []string
+	// Restore only: the revision restored, the head the draft must still
+	// have, and what the rollback revision's summary names.
+	rev        store.Revision
+	expectHead string
+	what       string
 }
 
 // prepareDeploy is Deploy's step 1, under the pipeline's lock.
@@ -150,6 +218,67 @@ func (p *Pipeline) prepareDeploy(ctx context.Context, ifMatch string, d *deploy.
 	if err != nil {
 		return prepared{}, err
 	}
+	return p.begin(ctx, d, base, head, dr.HeadID)
+}
+
+// prepareRestore is Restore's first step, under the pipeline's lock.
+func (p *Pipeline) prepareRestore(ctx context.Context, ifMatch, id string, d *deploy.Deployer) (prepared, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if ifMatch == "" {
+		return prepared{}, ErrNoPrecondition
+	}
+	dr, err := p.Store.Draft(ctx)
+	if err != nil {
+		return prepared{}, err
+	}
+	if ifMatch != ETag(dr.HeadID) {
+		return prepared{}, ErrPrecondition
+	}
+	if dr.HeadID != dr.BaseID {
+		return prepared{}, ErrDraftNotEmpty
+	}
+	revID, what := "", "deployment "+id
+	dep, err := p.Store.DeploymentGet(ctx, id)
+	switch {
+	case err == nil:
+		if dep.Status != store.DeploymentApplied {
+			return prepared{}, fmt.Errorf("%w: deployment %s is %s", ErrNotRestorable, id, dep.Status)
+		}
+		revID = dep.RevisionID
+	case errors.Is(err, store.ErrNotFound):
+		// The import revision is a deployment without a row.
+		r, err := p.Store.Revision(ctx, id)
+		if errors.Is(err, store.ErrNotFound) || err == nil && r.Cause != store.CauseImport {
+			return prepared{}, ErrUnknownDeployment
+		}
+		if err != nil {
+			return prepared{}, err
+		}
+		revID, what = r.ID, "the import revision "+id
+	default:
+		return prepared{}, err
+	}
+	base, err := p.snapshot(ctx, dr.BaseID)
+	if err != nil {
+		return prepared{}, err
+	}
+	target, err := p.snapshot(ctx, revID)
+	if err != nil {
+		return prepared{}, err
+	}
+	pr, err := p.begin(ctx, d, base, target, revID)
+	if err != nil {
+		return prepared{}, err
+	}
+	pr.expectHead, pr.what = dr.HeadID, what
+	return pr, nil
+}
+
+// begin is the part of both preparations after the preconditions: the
+// drift check of the live file against the rendered base, the render of
+// target (revision targetID) and its stored hash, and the running row.
+func (p *Pipeline) begin(ctx context.Context, d *deploy.Deployer, base, target *snapshot, targetID string) (prepared, error) {
 	b, err := d.ReadLive()
 	if err != nil {
 		return prepared{}, err
@@ -157,29 +286,29 @@ func (p *Pipeline) prepareDeploy(ctx context.Context, ifMatch string, d *deploy.
 	if eq, err := live.RenderedEqual(base.model, b); err != nil {
 		return prepared{}, fmt.Errorf("draft: render base: %w", err)
 	} else if !eq {
-		return prepared{}, p.drift(base, head, b)
+		return prepared{}, p.drift(base, target, b)
 	}
-	rendered, err := render.SelfCheck(head.model)
+	rendered, err := render.SelfCheck(target.model)
 	if err != nil {
 		return prepared{}, fmt.Errorf("draft: render head: %w", err)
 	}
-	rev, err := p.Store.Revision(ctx, dr.HeadID)
+	rev, err := p.Store.Revision(ctx, targetID)
 	if err != nil {
 		return prepared{}, err
 	}
 	sum := sha256.Sum256(rendered)
 	if hex.EncodeToString(sum[:]) != rev.RenderedSHA256 {
-		return prepared{}, fmt.Errorf("draft: the head's rendering differs from its stored rendered_sha256")
+		return prepared{}, fmt.Errorf("draft: the rendering of revision %s differs from its stored rendered_sha256", targetID)
 	}
-	row, err := p.Store.DeploymentCreate(ctx, store.Deployment{RevisionID: dr.HeadID, Status: store.DeploymentRunning,
+	row, err := p.Store.DeploymentCreate(ctx, store.Deployment{RevisionID: targetID, Status: store.DeploymentRunning,
 		RenderedSHA256: rev.RenderedSHA256, Started: time.Now().UTC()})
 	if err != nil {
 		return prepared{}, fmt.Errorf("draft: record deployment: %w", err)
 	}
 	ls := sha256.Sum256(b)
 	secrets := slices.Collect(maps.Values(keySecrets(base.model)))
-	secrets = append(secrets, slices.Collect(maps.Values(keySecrets(head.model)))...)
-	return prepared{row: row, rendered: rendered, liveSHA: hex.EncodeToString(ls[:]), secrets: secrets}, nil
+	secrets = append(secrets, slices.Collect(maps.Values(keySecrets(target.model)))...)
+	return prepared{row: row, rendered: rendered, liveSHA: hex.EncodeToString(ls[:]), secrets: secrets, rev: rev}, nil
 }
 
 // maskedErr keeps err's chain (errors.Is, errors.As) with a masked text.

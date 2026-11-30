@@ -81,7 +81,7 @@ func readFile(t *testing.T, p string) string {
 	return string(b)
 }
 
-var backupName = regexp.MustCompile(`^dhcpd\.conf\.mooring-\d{8}T\d{6}Z-0192f0a1$`)
+var backupName = regexp.MustCompile(`^dhcpd\.conf\.mooring-\d{8}T\d{6}Z-56789abc$`)
 
 func TestInstallApplied(t *testing.T) {
 	d, h, _ := setup(t)
@@ -501,7 +501,7 @@ func TestInstallDriftSinceCheck(t *testing.T) {
 
 func TestCleanLeftovers(t *testing.T) {
 	d, _, _ := setup(t)
-	keep := []string{"dhcpd.conf", "dhcpd.conf.mooring-20261129T120000Z-0192f0a1", "notes.txt",
+	keep := []string{"dhcpd.conf", "dhcpd.conf.mooring-20261129T120000Z-56789abc", "notes.txt",
 		".mooring-test-0123456789abcdef.conf.bak", ".mooring-test-0123.conf", ".mooring-tmp-xyz"}
 	gone := []string{".mooring-test-0123456789abcdef.conf", ".mooring-tmp-fedcba9876543210"}
 	for _, n := range append(slices.Clone(keep[1:]), gone...) {
@@ -524,5 +524,28 @@ func TestCleanLeftovers(t *testing.T) {
 	}
 	if strings.Count(logs.String(), `"level":"WARN"`) != 2 || strings.Contains(logs.String(), oldSecret) {
 		t.Fatalf("logs %s", logs.String())
+	}
+}
+
+// TestBackupNamesDistinctInOneSecond: two deployments whose UUIDv7 ids
+// share the timestamp prefix (same millisecond, so the same second) get
+// distinct backup names, named by the random tail.
+func TestBackupNamesDistinctInOneSecond(t *testing.T) {
+	d, _, _ := setup(t)
+	ctx := context.Background()
+	sum := func(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
+	r1, err := d.Install(ctx, Request{ID: "0192f0a1-b2c3-7d4e-8f90-123456789abc", LiveSHA256: sum(oldConf), Rendered: []byte(newConf)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r2, err := d.Install(ctx, Request{ID: "0192f0a1-b2c3-7d4e-8f90-fedcba987654", LiveSHA256: sum(newConf), Rendered: []byte(oldConf)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r1.Backup == r2.Backup || !strings.HasSuffix(r1.Backup, "-56789abc") || !strings.HasSuffix(r2.Backup, "-ba987654") {
+		t.Fatalf("backups %q, %q", r1.Backup, r2.Backup)
+	}
+	if readFile(t, filepath.Join(d.ConfigDir, r1.Backup)) != oldConf || readFile(t, filepath.Join(d.ConfigDir, r2.Backup)) != newConf {
+		t.Fatal("a backup was overwritten")
 	}
 }

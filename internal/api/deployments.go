@@ -19,7 +19,7 @@ import (
 	"github.com/oraclepython/mooring/internal/validate"
 )
 
-// RegisterDeployments registers the deployment, validate and drift routes
+// RegisterDeployments registers the deployment, restore, validate and drift routes
 // (none is batchable). h runs dhcpd -t, the restart and the wait; nil (no
 // helper socket configured) makes every route that needs it answer 503
 // helper_unavailable. The deployments write the live file's folder, so
@@ -30,6 +30,7 @@ func (s *Server) RegisterDeployments(h deploy.Helper) {
 	s.HandleFunc("POST /v1/deployments", s.handleDeploy)
 	s.HandleFunc("GET /v1/deployments", s.handleDeployments)
 	s.HandleFunc("GET /v1/deployments/{id}", s.handleDeployment)
+	s.HandleFunc("POST /v1/deployments/{id}/restore", s.handleRestore)
 	s.HandleFunc("POST /v1/draft/validate", s.handleValidate)
 	s.HandleFunc("GET /v1/drift", s.handleDrift)
 }
@@ -151,7 +152,38 @@ func (s *Server) handleDeploy(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, viewOfDeployment(row))
 }
 
-// failDeploy answers the error of Pipeline.Deploy; row is the deployment's
+// handleRestore is POST /v1/deployments/{id}/restore (If-Match: the draft
+// head). {id} is a deployment, or the import revision's id.
+func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
+	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(s.deployBudget())); err != nil {
+		s.log.Debug("write deadline not extended", "err_type", errType(err))
+	}
+	tag, err := ifMatch(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	d, err := s.deployer()
+	if err != nil {
+		s.failDeployer(w, r, err)
+		return
+	}
+	row, err := s.pipeline.Restore(r.Context(), tag, r.PathValue("id"), d)
+	if err != nil {
+		s.failDeploy(w, r, row, err)
+		return
+	}
+	dr, err := s.store.Draft(r.Context())
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	w.Header().Set("ETag", etag(dr.HeadID))
+	w.Header().Set("Location", "/v1/deployments/"+row.ID)
+	writeJSON(w, http.StatusCreated, viewOfDeployment(row))
+}
+
+// failDeploy answers the error of Pipeline.Deploy or Pipeline.Restore; row is the deployment's
 // row when one was recorded.
 func (s *Server) failDeploy(w http.ResponseWriter, r *http.Request, row store.Deployment, err error) {
 	var mm *draft.LiveMismatch
@@ -161,6 +193,14 @@ func (s *Server) failDeploy(w http.ResponseWriter, r *http.Request, row store.De
 	switch {
 	case errors.Is(err, draft.ErrEmptyDraft):
 		p = newDeployProblem(http.StatusConflict, "empty_draft", "the draft has no changes to deploy")
+	case errors.Is(err, draft.ErrDraftNotEmpty):
+		p = newDeployProblem(http.StatusConflict, "draft_not_empty",
+			"the draft has pending changes; deploy or reset it before a restore, so no work is lost")
+	case errors.Is(err, draft.ErrNotRestorable):
+		p = newDeployProblem(http.StatusConflict, "not_restorable",
+			"that deployment did not install its revision (it failed, was restored or was interrupted)")
+	case errors.Is(err, draft.ErrUnknownDeployment):
+		p = newDeployProblem(http.StatusNotFound, "not_found", "no such deployment")
 	case errors.As(err, &mm) && mm.Code == draft.CodeDrift:
 		p = newDeployProblem(http.StatusConflict, draft.CodeDrift,
 			"the live file "+s.cfg.LiveFile+" is not the last deployed revision rendered; nothing was changed. Deployments stop until it is resolved")

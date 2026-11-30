@@ -423,8 +423,26 @@ func TestDeploySecretSweep(t *testing.T) {
 	d.h.WaitErrs = []error{errors.New("failed " + fixtureSecret)}
 	get("POST", "/v1/deployments") // restored
 	d.h.WaitErrs = nil
-	time.Sleep(1100 * time.Millisecond) // backup names carry the second and a near-constant id prefix
-	get("POST", "/v1/deployments")      // applied
+	get("POST", "/v1/deployments") // applied
+	// Restores: drift, a failed one (restored) and a good one.
+	rows0, _ := d.srv.store.DeploymentList(context.Background())
+	dr0, _ := d.srv.store.Draft(context.Background())
+	restore := func() { bodies = append(bodies, d.restore(rows0[0].ID, draft.ETag(dr0.HeadID)).Body.String()) }
+	applied := d.liveNow(t)
+	if err := os.WriteFile(d.path, []byte(strings.Replace(applied, fixtureSecret, fakeSecretA, 1)), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	restore() // drift
+	if err := os.WriteFile(d.path, []byte(applied), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	d.h.TestResp = helperproto.Response{RC: 1, Output: "x " + fixtureSecret + "\n"}
+	restore() // dhcpd_test_failed
+	d.h.TestResp = helperproto.Response{}
+	d.h.WaitErrs = []error{errors.New("failed " + fixtureSecret)}
+	restore() // restored
+	d.h.WaitErrs = nil
+	restore() // applied
 	get("GET", "/v1/deployments")
 	rows, _ := d.srv.store.DeploymentList(context.Background())
 	for _, r := range rows {
@@ -444,5 +462,166 @@ func TestDeploySecretSweep(t *testing.T) {
 	}
 	if len(rows) == 0 {
 		t.Error("no deployments recorded")
+	}
+}
+
+// deployChange patches the global domain-name to v on top of tag and
+// deploys it; it returns the deployment's id and the new head ETag.
+func (d *depFixture) deployChange(t *testing.T, tag, v string) (string, string) {
+	t.Helper()
+	w := d.do("PATCH", "/v1/global", d.authHdr(), `{"options":[{"name":"domain-name","op":"option","value":"`+v+`"}]}`,
+		"If-Match", tag, "Content-Type", "application/json")
+	if w.Code != 200 {
+		t.Fatalf("patch: %d %s", w.Code, w.Body.String())
+	}
+	w = d.deploy(w.Header().Get("ETag"))
+	m := body(t, w, 201)
+	return m["id"].(string), w.Header().Get("ETag")
+}
+
+func (d *depFixture) restore(id, tag string) *httptest.ResponseRecorder {
+	return d.do("POST", "/v1/deployments/"+id+"/restore", d.authHdr(), "", "If-Match", tag)
+}
+
+func (d *depFixture) revisions(t *testing.T) []store.Revision {
+	t.Helper()
+	rs, err := d.srv.store.Revisions(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rs
+}
+
+// TestRestoreReturnsToRevision: after two deployments, restoring the first
+// puts its rendering live, as a new deployment and a new revision with
+// cause rollback whose parent is the deployed revision; history stays.
+func TestRestoreReturnsToRevision(t *testing.T) {
+	d := newDepFixture(t)
+	id1, tag1 := d.deployChange(t, d.tag, "first.example")
+	first := d.liveNow(t)
+	_, tag2 := d.deployChange(t, tag1, "second.example")
+	if !strings.Contains(d.liveNow(t), "second.example") {
+		t.Fatal("second deployment not live")
+	}
+	nRev := len(d.revisions(t))
+	w := d.restore(id1, tag2)
+	m := body(t, w, 201)
+	if m["status"] != "applied" || m["id"] == id1 || m["backup"] == "" {
+		t.Fatalf("body %v", m)
+	}
+	if d.liveNow(t) != first {
+		t.Fatal("live is not the first deployment's rendering")
+	}
+	revs := d.revisions(t) // newest first
+	if len(revs) != nRev+1 || revs[0].Cause != store.CauseRollback || revs[0].ParentID != revs[1].ID {
+		t.Fatalf("revisions %+v", revs)
+	}
+	if w.Header().Get("ETag") != etag(revs[0].ID) || w.Header().Get("Location") != "/v1/deployments/"+m["id"].(string) {
+		t.Errorf("headers %v", w.Header())
+	}
+	dr, _ := d.srv.store.Draft(context.Background())
+	if dr.BaseID != revs[0].ID || dr.HeadID != revs[0].ID || draftChanges(t, d.fixture) != 0 {
+		t.Errorf("draft %+v", dr)
+	}
+	if dp := body(t, d.do("GET", "/v1/drift", d.authHdr(), ""), 200); dp["drift"] != false {
+		t.Errorf("drift after restore: %v", dp)
+	}
+	if l := body(t, d.do("GET", "/v1/deployments", d.authHdr(), ""), 200)["deployments"].([]any); len(l) != 3 {
+		t.Errorf("deployments %d", len(l))
+	}
+}
+
+// TestRestoreNeedsEmptyDraft: a draft with changes refuses, nothing runs.
+func TestRestoreNeedsEmptyDraft(t *testing.T) {
+	d := newDepFixture(t)
+	id1, tag1 := d.deployChange(t, d.tag, "first.example")
+	tag2 := patchDomainTo(t, d, tag1, "pending.example")
+	calls, before := len(d.h.CallList()), d.liveNow(t)
+	w := d.restore(id1, tag2)
+	body(t, w, 409)
+	if problemCode(t, w.Body.String()) != "draft_not_empty" {
+		t.Fatalf("body %s", w.Body.String())
+	}
+	if len(d.h.CallList()) != calls || d.liveNow(t) != before || draftChanges(t, d.fixture) != 1 {
+		t.Error("the refusal changed something")
+	}
+}
+
+func patchDomainTo(t *testing.T, d *depFixture, tag, v string) string {
+	t.Helper()
+	w := d.do("PATCH", "/v1/global", d.authHdr(), `{"options":[{"name":"domain-name","op":"option","value":"`+v+`"}]}`,
+		"If-Match", tag, "Content-Type", "application/json")
+	if w.Code != 200 {
+		t.Fatalf("patch: %d %s", w.Code, w.Body.String())
+	}
+	return w.Header().Get("ETag")
+}
+
+// TestRestoreRefusesDrift: a hand-edited live file is never overwritten.
+func TestRestoreRefusesDrift(t *testing.T) {
+	d := newDepFixture(t)
+	id1, tag1 := d.deployChange(t, d.tag, "first.example")
+	_, tag2 := d.deployChange(t, tag1, "second.example")
+	d.handEdit(t)
+	before, folder, nRev := d.liveNow(t), d.folder(t), len(d.revisions(t))
+	rows, _ := d.srv.store.DeploymentList(context.Background())
+	calls := len(d.h.CallList())
+	w := d.restore(id1, tag2)
+	body(t, w, 409)
+	if problemCode(t, w.Body.String()) != "drift" {
+		t.Fatalf("body %s", w.Body.String())
+	}
+	after, _ := d.srv.store.DeploymentList(context.Background())
+	if d.liveNow(t) != before || !slices.Equal(d.folder(t), folder) || len(d.h.CallList()) != calls ||
+		len(after) != len(rows) || len(d.revisions(t)) != nRev {
+		t.Error("the drift refusal wrote something")
+	}
+}
+
+// TestRestoreImportRevision: the import counts as a deployment; it is
+// addressed by its revision id. Other revisions and unknown ids are 404.
+func TestRestoreImportRevision(t *testing.T) {
+	d := newDepFixture(t)
+	_, tag1 := d.deployChange(t, d.tag, "first.example")
+	revs := d.revisions(t)
+	imp := revs[len(revs)-1]
+	if imp.Cause != store.CauseImport {
+		t.Fatalf("oldest revision %+v", imp)
+	}
+	if string(d.old) == d.liveNow(t) {
+		t.Fatal("deployment did not change the live file")
+	}
+	if w := d.restore(revs[1].ID, tag1); w.Code != 404 { // a draft revision is not a deployment
+		t.Fatalf("draft revision: %d %s", w.Code, w.Body.String())
+	}
+	if w := d.restore("nope", tag1); w.Code != 404 {
+		t.Fatalf("unknown id: %d", w.Code)
+	}
+	m := body(t, d.restore(imp.ID, tag1), 201)
+	if m["status"] != "applied" || d.liveNow(t) != string(d.old) {
+		t.Fatalf("body %v, live changed: %v", m, d.liveNow(t) != string(d.old))
+	}
+}
+
+// TestRestoreOnlyAppliedDeployments: a deployment that did not install
+// (here a failed one) cannot be restored, and a restore needs If-Match.
+func TestRestoreOnlyAppliedDeployments(t *testing.T) {
+	d := newDepFixture(t)
+	d.h.TestResp = helperproto.Response{RC: 1, Output: "bad\n"}
+	body(t, d.deploy(d.tag), 422)
+	rows, _ := d.srv.store.DeploymentList(context.Background())
+	if len(rows) != 1 || rows[0].Status != store.DeploymentFailed {
+		t.Fatalf("rows %+v", rows)
+	}
+	d.h.TestResp = helperproto.Response{}
+	w := d.do("DELETE", "/v1/draft", d.authHdr(), "", "If-Match", d.tag)
+	if w.Code != 200 {
+		t.Fatalf("reset: %d", w.Code)
+	}
+	if w := d.restore(rows[0].ID, w.Header().Get("ETag")); w.Code != 409 || problemCode(t, w.Body.String()) != "not_restorable" {
+		t.Errorf("failed deployment: %d %s", w.Code, w.Body.String())
+	}
+	if w := d.do("POST", "/v1/deployments/x/restore", d.authHdr(), ""); w.Code != 428 {
+		t.Errorf("no If-Match: %d", w.Code)
 	}
 }

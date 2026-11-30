@@ -38,7 +38,7 @@ retention for the 401 flood.
 | `test` runs `dhcpd -t -4 -cf <dir>/<name>` by exec in the running isc-dhcpd; the name must match `^\.mooring-test-[0-9a-f]{16}\.conf$`; the API writes the test file (mode 0600) and always deletes it | Architecture §9.1 step 3, §4.3 |
 | `wait-ready` succeeds on the start marker after `since`, and fails if the container is not running, is restarting, or its RestartCount grew | Claude's call (8a README lesson) |
 | Drift check = 8a's live comparison: the live bytes equal the last deployed revision's rendering (`rendered_equal` on the base). A mismatch is 409 `drift` with the masked semantic diff; deployments stop, reads keep working | Architecture §9.4, 8a notes |
-| Backups: `dhcpd.conf.mooring-<UTC stamp>-<deployment id8>` next to the live file, same owner, group and mode (0640 on ns10), plus a copy in `/data/backups/` (0600). Never pruned (§12) | Architecture §9.1 step 4 |
+| Backups: `dhcpd.conf.mooring-<UTC stamp>-<last 8 hex of the deployment id>` next to the live file, same owner, group and mode (0640 on ns10), plus a copy in `/data/backups/` (0600). Never pruned (§12) | Architecture §9.1 step 4 |
 | Install: temp file in the config folder with the live file's mode, fsync, rename over `dhcpd.conf`, fsync the folder | Architecture §9.1 step 5 (R23) |
 | Restart wait default 30 s (`MOORING_RESTART_WAIT_S`); helper request timeout 60 s; one deployment at a time (409 `deployment_running`) | Claude's call |
 | A deployment row: id (UUIDv7), revision id, status (`applied`, `failed`, `restored`, `restore_failed`), rendered SHA-256, backup name, started/finished times, the first problem lines of dhcpd's output (secret-masked); migration 0004 | Claude's call |

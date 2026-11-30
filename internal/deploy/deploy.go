@@ -200,8 +200,18 @@ func (d *Deployer) Untouched(id, liveSHA256 string) bool {
 	if sum := sha256.Sum256(b); hex.EncodeToString(sum[:]) != liveSHA256 {
 		return false
 	}
-	m, err := filepath.Glob(filepath.Join(d.ConfigDir, globEscape(d.LiveName)+".mooring-*-"+id[:8]))
+	m, err := filepath.Glob(filepath.Join(d.ConfigDir, globEscape(d.LiveName)+".mooring-*-"+idTail(id)))
 	return err == nil && len(m) == 0
+}
+
+// idTail is the last 8 characters of a UUIDv7: its random tail. The first
+// 8 are a near-constant timestamp prefix, so two deployments in one second
+// would share a backup name.
+func idTail(id string) string {
+	if len(id) <= 8 {
+		return id
+	}
+	return id[len(id)-8:]
 }
 
 // globEscape quotes the glob metacharacters of s.
@@ -226,7 +236,7 @@ func (d *Deployer) Validate(ctx context.Context, rendered []byte) (Result, error
 
 // Request is one Install.
 type Request struct {
-	// ID is the deployment's ID (a UUID); its first 8 characters name the
+	// ID is the deployment's ID (a UUID); its last 8 hex characters (the random tail) name the
 	// backup.
 	ID string
 	// LiveSHA256 is the hex SHA-256 of the live file the caller's drift
@@ -287,13 +297,13 @@ type run struct {
 }
 
 // Install puts req.Rendered in place of the live file, for the deployment
-// req.ID (a UUID; its first 8 characters name the backup). It first
+// req.ID (a UUID; its last 8 hex characters (the random tail) name the backup). It first
 // requires the live file's SHA-256 to be req.LiveSHA256 (ErrDrift, nothing
 // changed, otherwise), then follows architecture §9.1:
 //
 //  3. write .mooring-test-<16 hex>.conf (0600) in the config folder, run
 //     Helper.Test on it and delete it whatever the result;
-//  4. copy the live file to <LiveName>.mooring-<UTC stamp>-<id8> next to
+//  4. copy the live file to <LiveName>.mooring-<UTC stamp>-<id tail> next to
 //     it (same owner, group and mode) and to DataDir/backups (0600);
 //  5. write a temp file with the live file's mode, fsync it, rename it over
 //     the live file and fsync the folder;
@@ -430,7 +440,7 @@ func (r *run) test(ctx context.Context, rendered []byte) (Result, error) {
 // backup is step 4; it returns the backup's name. A failure removes the
 // copies it made.
 func (r *run) backup() (string, error) {
-	name := r.d.LiveName + ".mooring-" + time.Now().UTC().Format("20060102T150405Z") + "-" + r.id[:8]
+	name := r.d.LiveName + ".mooring-" + time.Now().UTC().Format("20060102T150405Z") + "-" + idTail(r.id)
 	p := filepath.Join(r.d.ConfigDir, name)
 	if err := newFile(p, r.old, r.mode, r.uid, r.gid); err != nil {
 		return "", err
