@@ -8036,6 +8036,93 @@
      }
     ]
    }
+  },
+  "/v1/ddns": {
+   "get": {
+    "summary": "dhcpd's DDNS failure log lines since a time, read on each request through the helper: only lines matching dhcpd 4.4.3-P1's DDNS failure messages, secret-masked, oldest first, at most 200 (truncated says there were more; page by passing the last line's time as since)",
+    "parameters": [
+     {
+      "name": "since",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "format": "date-time"
+      },
+      "description": "RFC 3339 with a zone, within the last 7 days (less one minute), not in the future. Default: the last applied deployment's start, or the start of the 7-day window when that is older or there is none"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DDNSFailures"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "bad_since: since is malformed, in the future or older than 7 days",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "409": {
+      "description": "deployment_running: a deployment or restore runs (the helper is busy with it)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "ddns_log_failed: the helper could not read the log (masked reason)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "helper_unavailable: no helper is configured, or its socket is missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
   }
  },
  "components": {
@@ -9004,6 +9091,18 @@
      "finished": {
       "type": "string",
       "format": "date-time"
+     },
+     "ddns_failures": {
+      "type": "integer",
+      "description": "GET /v1/deployments/{id} only: DDNS failure lines dhcpd logged from this deployment's start up to the next deployment's start (or now); absent when not counted"
+     },
+     "ddns_failures_truncated": {
+      "type": "boolean",
+      "description": "The count reached the helper's cap of 200: there were at least that many"
+     },
+     "ddns_failures_unavailable": {
+      "type": "string",
+      "description": "Why ddns_failures is absent: no helper, a deployment runs, the deployment started more than 7 days ago, or the helper failed"
      }
     }
    },
@@ -9106,6 +9205,45 @@
      },
      "deployment": {
       "$ref": "#/components/schemas/Deployment"
+     }
+    }
+   },
+   "DDNSFailures": {
+    "type": "object",
+    "required": [
+     "since",
+     "failures",
+     "truncated"
+    ],
+    "properties": {
+     "since": {
+      "type": "string",
+      "format": "date-time",
+      "description": "The since used"
+     },
+     "failures": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "time",
+        "line"
+       ],
+       "properties": {
+        "time": {
+         "type": "string",
+         "description": "Docker's RFC 3339 timestamp of the line"
+        },
+        "line": {
+         "type": "string",
+         "description": "The log line, secret-masked, cut at 512 bytes"
+        }
+       }
+      }
+     },
+     "truncated": {
+      "type": "boolean",
+      "description": "More than 200 lines matched; failures holds the first 200"
      }
     }
    }

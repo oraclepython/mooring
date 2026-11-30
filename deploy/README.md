@@ -17,8 +17,9 @@ read-only root filesystem, all capabilities dropped and `no-new-privileges`:
   `/run/mooring`. It has no Docker socket. It listens on 8443 inside; the
   host port and address come from `.env`.
 - `mooring-helper` has no network and mounts only `/var/run/docker.sock` and
-  `helper-run`. It accepts three fixed requests (test a config file, restart
-  the target, wait for it to be ready) and nothing else. Access to
+  `helper-run`. It accepts four fixed requests (test a config file, restart
+  the target, wait for it to be ready, read the target's DDNS failure log
+  lines of the last 7 days, at most 200, masked) and nothing else. Access to
   `docker.sock` is root-equivalent on the host, so the helper is the one
   container to keep minimal.
 

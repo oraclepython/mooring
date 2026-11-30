@@ -29,7 +29,7 @@ import (
 )
 
 // Helper is the target's helper: it tests a file in the config folder,
-// restarts dhcpd and waits for it to come up.
+// restarts dhcpd, waits for it to come up and reads its DDNS failures.
 type Helper interface {
 	// Test runs dhcpd -t on the file name in the config folder.
 	Test(ctx context.Context, name string) (helperproto.Response, error)
@@ -38,6 +38,11 @@ type Helper interface {
 	Restart(ctx context.Context) (time.Time, error)
 	// WaitReady waits up to timeout for dhcpd's start marker after since.
 	WaitReady(ctx context.Context, since time.Time, timeout time.Duration) error
+	// DDNSLog returns dhcpd's DDNS failure log lines after since (within
+	// helperproto.DDNSWindow, not in the future), masked, oldest first, at
+	// most helperproto.MaxDDNSLines; truncated is true when there were
+	// more.
+	DDNSLog(ctx context.Context, since time.Time) (lines []helperproto.LogLine, truncated bool, err error)
 }
 
 // Deployer installs renderings into ConfigDir/LiveName.
@@ -759,4 +764,20 @@ func (h *SocketHelper) WaitReady(ctx context.Context, since time.Time, timeout t
 		return &HelperError{Op: helperproto.OpWaitReady, RC: resp.RC, Output: resp.Output}
 	}
 	return nil
+}
+
+// DDNSLog sends a ddns-log request; an answer that is not OK is a
+// *HelperError.
+func (h *SocketHelper) DDNSLog(ctx context.Context, since time.Time) ([]helperproto.LogLine, bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, h.testTimeout())
+	defer cancel()
+	resp, err := helperproto.Call(ctx, h.Socket, helperproto.Request{Op: helperproto.OpDDNSLog,
+		Since: since.UTC().Format(time.RFC3339Nano)})
+	if err != nil {
+		return nil, false, err
+	}
+	if !resp.OK {
+		return nil, false, &HelperError{Op: helperproto.OpDDNSLog, RC: resp.RC, Output: resp.Output}
+	}
+	return resp.Lines, resp.Truncated, nil
 }

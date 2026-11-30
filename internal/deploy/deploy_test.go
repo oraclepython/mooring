@@ -552,3 +552,26 @@ func TestBackupNamesDistinctInOneSecond(t *testing.T) {
 		t.Fatal("a backup was overwritten")
 	}
 }
+
+func TestSocketHelperDDNSLog(t *testing.T) {
+	ctx := context.Background()
+	lines := []helperproto.LogLine{{Time: "2026-11-29T12:00:01Z", Line: "Unable to add forward map from a. to 10.0.0.1: secret c2VjcmV0 timed out"}}
+	sock, reqs := fakeHelperSocket(t,
+		helperproto.Response{OK: true, Lines: lines, Truncated: true},
+		helperproto.Response{RC: helperproto.RCNotRun, Output: "refused: ddns-log since is in the future"},
+	)
+	h := &SocketHelper{Socket: sock}
+	since := time.Date(2026, 11, 29, 12, 0, 0, 5, time.FixedZone("x", 3600))
+	got, truncated, err := h.DDNSLog(ctx, since)
+	if err != nil || !truncated || len(got) != 1 || got[0].Time != lines[0].Time || strings.Contains(got[0].Line, "c2VjcmV0") {
+		t.Fatalf("DDNSLog = %+v, %v, %v", got, truncated, err)
+	}
+	var he *HelperError
+	if _, _, err := h.DDNSLog(ctx, since); !errors.As(err, &he) || he.Op != helperproto.OpDDNSLog || !strings.Contains(he.Output, "future") {
+		t.Fatalf("refused DDNSLog = %v", err)
+	}
+	r := *reqs
+	if len(r) != 2 || r[0].Op != "ddns-log" || r[0].Since != "2026-11-29T11:00:00.000000005Z" || r[0].Name != "" || r[0].TimeoutS != 0 {
+		t.Fatalf("requests %+v", r)
+	}
+}

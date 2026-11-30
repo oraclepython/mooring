@@ -175,12 +175,12 @@ const StartAllowance = 10 * time.Second
 // or one whose context ends before it gets its turn, never reaches Docker.
 // Once a request holds the lock, ctx's cancellation no longer reaches its
 // Docker calls: a restart cut between stop and start would leave the
-// target stopped. Test and wait-ready keep the queueing deadline; a restart
+// target stopped. Test, wait-ready and ddns-log keep the queueing deadline; a restart
 // gets a fresh Timeout, which exceeds stop plus StartAllowance.
 func (s *Server) Handle(ctx context.Context, req Request) Response {
 	start := time.Now()
 	op := req.Op
-	if op != OpTest && op != OpRestart && op != OpWaitReady {
+	if op != OpTest && op != OpRestart && op != OpWaitReady && op != OpDDNSLog {
 		op = "invalid"
 	}
 	if msg := s.validate(req); msg != "" {
@@ -211,8 +211,12 @@ func (s *Server) Handle(ctx context.Context, req Request) Response {
 	case OpWaitReady:
 		since, _ := time.Parse(time.RFC3339Nano, req.Since)
 		resp = s.waitReady(ctx, since, time.Duration(req.TimeoutS)*time.Second)
+	case OpDDNSLog:
+		since, _ := time.Parse(time.RFC3339Nano, req.Since)
+		resp = s.ddnsLog(ctx, since)
 	}
 	resp.Output = Mask(resp.Output)
+	resp.Lines = maskLines(resp.Lines)
 	return s.logged(op, start, resp)
 }
 
@@ -240,8 +244,15 @@ func (s *Server) validate(req Request) string {
 		if limit := int(s.Timeout / time.Second); req.TimeoutS < 1 || req.TimeoutS > limit {
 			return fmt.Sprintf("wait-ready timeout_s must be 1 to %d", limit)
 		}
+	case OpDDNSLog:
+		if req.Name != "" || req.TimeoutS != 0 {
+			return "ddns-log takes only since"
+		}
+		if msg := validDDNSSince(req.Since, time.Now()); msg != "" {
+			return msg
+		}
 	default:
-		return "unknown op; accepted: test, restart, wait-ready"
+		return "unknown op; accepted: test, restart, wait-ready, ddns-log"
 	}
 	return ""
 }

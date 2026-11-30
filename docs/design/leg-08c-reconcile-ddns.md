@@ -36,10 +36,17 @@ From the architecture's leg 8 row and the 8b notes §6 (Dan, 2026-11-29):
   revision; 200 `changed: false` when there is no drift; 409
   `draft_not_empty`, `deployment_running`; 422 `live_unparseable` or the
   import refusal; 404 `no_live_file`, 503 `live_unreadable`.
-- `GET /v1/ddns?since=<RFC 3339>`: `{since, failures: [{time, line}]}`
-  (masked); 503 `helper_unavailable`.
+- `GET /v1/ddns?since=<RFC 3339>`: `{since, failures: [{time, line}],
+  truncated}` (masked; `truncated` when more than 200 matched, the first
+  200 shown); 400 `bad_since` (malformed, future, older than 7 days less a
+  minute), 409 `deployment_running`, 502 `ddns_log_failed`, 503
+  `helper_unavailable`. The default since older than the window is clamped
+  to its start; `since` in the answer is the one used.
 - `GET /v1/deployments/{id}` gains `ddns_failures` (count since its start,
-  up to the next deployment).
+  up to the next deployment), `ddns_failures_truncated` (the cap of 200
+  was reached) and, when it is not counted, `ddns_failures_unavailable`
+  with the reason (no helper, a deployment runs, started more than 7 days
+  ago, helper failure). The list does not call the helper.
 
 ## 5. Results
 

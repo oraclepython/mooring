@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -444,6 +445,17 @@ func TestDeploySecretSweep(t *testing.T) {
 	restore() // restored
 	d.h.WaitErrs = nil
 	restore() // applied
+	// DDNS failure lines quoting a key's secret, with and without the
+	// keyword.
+	d.h.DDNSLines = []helperproto.LogLine{
+		{Time: time.Now().UTC().Format(time.RFC3339Nano), Line: "Unable to add forward map from a. to 10.0.0.1: " + fixtureSecret},
+		{Time: time.Now().UTC().Format(time.RFC3339Nano), Line: `Forward map from a. to 10.0.0.1 FAILED: key "k" { secret "` + fakeSecretA + `"; }`},
+	}
+	get("GET", "/v1/ddns")
+	get("GET", "/v1/ddns?since="+url.QueryEscape(time.Now().Add(-time.Hour).Format(time.RFC3339)))
+	if n := strings.Count(bodies[len(bodies)-1], "[REDACTED]"); n != 2 {
+		t.Errorf("ddns lines not both masked (%d): %s", n, bodies[len(bodies)-1])
+	}
 	get("GET", "/v1/deployments")
 	rows, _ := d.srv.store.DeploymentList(context.Background())
 	for _, r := range rows {

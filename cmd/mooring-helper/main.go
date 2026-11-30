@@ -1,8 +1,10 @@
 // Command mooring-helper is the only Mooring container with the Docker
 // socket. It listens on a Unix socket shared with the API and accepts
-// exactly three requests (internal/helperproto): test a config file with
-// dhcpd -t in the target container, restart the target, and wait for the
-// target's start marker.
+// exactly four requests (internal/helperproto): test a config file with
+// dhcpd -t in the target container, restart the target, wait for the
+// target's start marker, and return the target's DDNS failure log lines
+// since a time within the last 7 days (only lines matching dhcpd's DDNS
+// failure messages, masked, at most 200).
 //
 // Usage:
 //

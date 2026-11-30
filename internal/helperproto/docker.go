@@ -1,6 +1,7 @@
 package helperproto
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/binary"
@@ -171,6 +172,73 @@ func (d *Docker) Logs(ctx context.Context, container string, since time.Time) (s
 		return "", fmt.Errorf("docker logs: %w", err)
 	}
 	return out, nil
+}
+
+// maxLogLine is the longest log line LogLines passes on; the rest of a
+// longer line is dropped.
+const maxLogLine = 64 << 10
+
+// LogLines streams container's stdout and stderr written after since, with
+// Docker's timestamp before each line, and calls fn with each line (at most
+// maxLogLine bytes, newline removed) until the log ends or fn returns
+// false. Nothing is kept beyond the line at hand.
+func (d *Docker) LogLines(ctx context.Context, container string, since time.Time, fn func(line string) bool) error {
+	q := url.Values{"stdout": {"1"}, "stderr": {"1"}, "timestamps": {"1"},
+		"since": {fmt.Sprintf("%d.%09d", since.Unix(), since.Nanosecond())}}
+	resp, err := d.do(ctx, http.MethodGet, "/containers/"+url.PathEscape(container)+"/logs?"+q.Encode(), nil, http.StatusOK)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	br := bufio.NewReaderSize(&frameReader{r: resp.Body}, maxLogLine)
+	for {
+		b, err := br.ReadSlice('\n')
+		line := string(b)
+		for err == bufio.ErrBufferFull { // drop the rest of a long line
+			_, err = br.ReadSlice('\n')
+		}
+		if len(line) > 0 && !fn(strings.TrimSuffix(line, "\n")) {
+			return nil
+		}
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("docker logs: %w", err)
+		}
+	}
+}
+
+// frameReader is the payload of a multiplexed stream (see demux), stdout
+// and stderr interleaved.
+type frameReader struct {
+	r    io.Reader
+	left int64 // payload bytes left in the current frame
+}
+
+func (f *frameReader) Read(p []byte) (int, error) {
+	for f.left == 0 {
+		var h [8]byte
+		if _, err := io.ReadFull(f.r, h[:]); err != nil {
+			if err == io.EOF {
+				return 0, io.EOF
+			}
+			return 0, fmt.Errorf("frame header: %w", err)
+		}
+		if h[0] > 2 || h[1] != 0 || h[2] != 0 || h[3] != 0 {
+			return 0, errors.New("not a multiplexed stream")
+		}
+		f.left = int64(binary.BigEndian.Uint32(h[4:]))
+	}
+	n, err := f.r.Read(p[:min(int64(len(p)), f.left)])
+	f.left -= int64(n)
+	if err == io.EOF {
+		if f.left > 0 {
+			return n, fmt.Errorf("frame payload: %w", io.ErrUnexpectedEOF)
+		}
+		err = nil
+	}
+	return n, err
 }
 
 // demux reads a multiplexed stream (8-byte header per frame: stream type,
