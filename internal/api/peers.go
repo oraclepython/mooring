@@ -1,0 +1,304 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"reflect"
+	"strconv"
+	"strings"
+
+	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/draft"
+	"github.com/oraclepython/mooring/internal/validate"
+)
+
+// RegisterFailoverPeers registers the failover peer routes. A peer is keyed
+// by its name (quoted text in dhcpd.conf; URL-encoded in the path) and holds
+// the peer's substatements (primary, address, mclt, split, ...) as statement
+// text.
+func (s *Server) RegisterFailoverPeers() {
+	s.HandleFunc("GET /v1/failover-peers", s.handlePeerList)
+	s.HandleFunc("GET /v1/failover-peers/{name}", s.handlePeerGet)
+	s.registerWrites("/v1/failover-peers")
+}
+
+func peerPath(name string) string { return "/v1/failover-peers/" + url.PathEscape(name) }
+
+// peerAt is a failover peer found in a model: the block, the key path of its
+// enclosing region and its place in that region's Body.
+type peerAt struct {
+	p      *model.FailoverPeer
+	parent string
+	body   reflect.Value
+	index  int
+}
+
+// findPeers returns every failover peer of m wherever it is declared, in
+// model order.
+func findPeers(m *model.Model) []peerAt {
+	var out []peerAt
+	walkRegions(m, func(it any, parent string, body reflect.Value, i int) bool {
+		p, ok := it.(*model.FailoverPeer)
+		if ok {
+			out = append(out, peerAt{p, parent, body, i})
+		}
+		return !ok
+	})
+	return out
+}
+
+// findPeer returns the one peer of m named name: 404 when there is none, 409
+// when the name is declared more than once.
+func findPeer(m *model.Model, name string) (peerAt, error) {
+	var hit []peerAt
+	for _, pa := range findPeers(m) {
+		if string(pa.p.Name) == name {
+			hit = append(hit, pa)
+		}
+	}
+	switch len(hit) {
+	case 0:
+		return peerAt{}, notFound()
+	case 1:
+		return hit[0], nil
+	}
+	return peerAt{}, ambiguousName("failover peers")
+}
+
+// peerStatement builds the Param of a failover peer from statement text
+// through L2; any other kind is refused with a message naming where it
+// belongs.
+func peerStatement(path, text string) (any, error) {
+	it, err := validate.ParseStatement(validate.FailoverPeer, text)
+	if err != nil {
+		return nil, atPath(err, path)
+	}
+	if p, ok := it.(*model.Param); ok {
+		return p, nil
+	}
+	return nil, validate.Errors{{Path: path, Code: validate.CodeWrongKind, Message: "a failover peer takes its own statements only"}}
+}
+
+// peerView is the failover peer resource of pa, read from the masked model
+// mm whose option definitions are defs.
+func peerView(mm *model.Model, defs []model.GlobalItem, pa peerAt) (map[string]any, error) {
+	p := pa.p
+	parts, err := bodyView(p.Body, func(it model.FailoverPeerItem) (string, error) {
+		return renderIn(mm, defs, &model.FailoverPeer{Name: classL2, Body: []model.FailoverPeerItem{bareItem(it).(model.FailoverPeerItem)}})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"name": string(p.Name), "parent": model.ParentLabel(model.ParentOf(mm, p)), "statements": parts.stmts,
+		"comments": comments(p.Comments), "other": parts.other}, nil
+}
+
+// peerResource is the view of the peer of m named name, or the name alone
+// when there is none (after a delete).
+func peerResource(name string) func(*model.Model) (map[string]any, error) {
+	return func(m *model.Model) (map[string]any, error) {
+		mm, defs, err := maskedClasses(m)
+		if err != nil {
+			return nil, err
+		}
+		pa, err := findPeer(mm, name)
+		if err != nil {
+			return map[string]any{"name": name}, nil
+		}
+		return peerView(mm, defs, pa)
+	}
+}
+
+func peerView0(pv []string, _ plannedOp) func(*model.Model) (map[string]any, error) {
+	return peerResource(pv[0])
+}
+
+// peerRequest is the body of POST and PATCH /v1/failover-peers. Name is the
+// identity: required on POST, read-only on PATCH.
+type peerRequest struct {
+	Name       *string            `json:"name"`
+	Statements *[]globalStatement `json:"statements"`
+	Comments   json.RawMessage    `json:"comments"`
+	Parent     json.RawMessage    `json:"parent"`
+	Other      json.RawMessage    `json:"other"`
+}
+
+// peerFields is a parsed peer request body.
+type peerFields struct {
+	name     string
+	stmts    []any
+	stmtsSet bool
+}
+
+// parsePeer runs L1 and L2 on a peer body; post requires name.
+func parsePeer(body []byte, post bool) (peerFields, error) {
+	var req peerRequest
+	if err := decodeStrict(body, &req); err != nil {
+		return peerFields{}, err
+	}
+	var p peerFields
+	var errs validate.Errors
+	for _, ro := range []struct {
+		name string
+		set  bool
+	}{{"parent", req.Parent != nil}, {"other", req.Other != nil}, {"name", !post && req.Name != nil}} {
+		if ro.set {
+			errs = append(errs, readOnly(ro.name))
+		}
+	}
+	if req.Comments != nil {
+		errs = append(errs, commentsReadOnly())
+	}
+	if post {
+		switch {
+		case req.Name == nil:
+			errs = append(errs, required("name"))
+		case *req.Name == "" || len(*req.Name) > 255 || strings.ContainsFunc(*req.Name, func(r rune) bool { return r < ' ' || r == 0x7f }):
+			errs = append(errs, invalidValue("name", "name must be a failover peer name: 1 to 255 characters, no control character"))
+		default:
+			src := "failover peer " + model.Text(*req.Name).Canonical() + " {\n}\n"
+			if m, _, err := model.FromFileNoSemantic(src); err != nil || len(m.Global.Body) != 1 {
+				errs = append(errs, invalidValue("name", "name is not a failover peer name"))
+			} else if fp, ok := m.Global.Body[0].(*model.FailoverPeer); !ok || string(fp.Name) != *req.Name {
+				errs = append(errs, invalidValue("name", "name is not a failover peer name"))
+			} else {
+				p.name = *req.Name
+			}
+		}
+	}
+	if req.Statements != nil {
+		p.stmtsSet = true
+		for i, st := range *req.Statements {
+			it, err := peerStatement("statements["+strconv.Itoa(i)+"]", st.Text)
+			var e validate.Errors
+			if errors.As(err, &e) {
+				errs = append(errs, e...)
+				continue
+			}
+			p.stmts = append(p.stmts, it)
+		}
+	}
+	if len(errs) > 0 {
+		return p, errs
+	}
+	if d := repeated(p.stmts, "statements"); len(d) > 0 {
+		return p, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: d}
+	}
+	return p, nil
+}
+
+// apply replaces the peer's statements in place, when the request has them.
+func (p peerFields) apply(fp *model.FailoverPeer) {
+	if p.stmtsSet {
+		fp.Body = replaceItems(fp.Body, isStatement[model.FailoverPeerItem], convertItems[model.FailoverPeerItem](p.stmts), firstOrAfter(isStatement[model.FailoverPeerItem]))
+	}
+}
+
+// placePeer inserts fp at the top level after the last top-level peer, else
+// after the last top-level key, else after the global settings, else first:
+// before any pool that may name it (a pool's peer must be declared before it).
+func placePeer(g *model.Global, fp *model.FailoverPeer) {
+	g.Body = insertAfter(g.Body, model.GlobalItem(fp), func(it model.GlobalItem) bool { _, ok := it.(*model.FailoverPeer); return ok },
+		func(it model.GlobalItem) bool { _, ok := it.(*model.Key); return ok || isSetting(it) }, false)
+}
+
+// peerPost is the edit of POST /v1/failover-peers, with the new peer's name.
+func peerPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, error) {
+	p, err := parsePeer(body, true)
+	if err != nil {
+		return nil, draft.ChangeDesc{}, "", err
+	}
+	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/failover-peers", Summary: "add failover peer " + p.name}
+	return func(m *model.Model) error {
+		if _, err := findPeer(m, p.name); err == nil || !isNotFound(err) {
+			return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "name", Code: "exists", Message: "a failover peer with this name is already declared"}}}
+		}
+		fp := &model.FailoverPeer{Name: model.Text(p.name)}
+		p.apply(fp)
+		placePeer(m.Global, fp)
+		return nil
+	}, desc, p.name, nil
+}
+
+// editPeerPatch is the edit of PATCH /v1/failover-peers/{name}: whole-list
+// replacement of the statements, in place.
+func editPeerPatch(name string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
+	p, err := parsePeer(body, false)
+	if err != nil {
+		return nil, draft.ChangeDesc{}, err
+	}
+	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: peerPath(name), Summary: "edit failover peer " + name}
+	return func(m *model.Model) error {
+		pa, err := findPeer(m, name)
+		if err != nil {
+			return err
+		}
+		p.apply(pa.p)
+		return nil
+	}, desc, nil
+}
+
+// editPeerDelete is the edit of DELETE /v1/failover-peers/{name}. A peer
+// that a pool's or shared network's "failover peer" names is refused by L3
+// (422 S-ref-peer, naming the pool) on the final state, so a batch that
+// removes the reference and the peer together succeeds.
+func editPeerDelete(name string) (func(*model.Model) error, draft.ChangeDesc) {
+	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: peerPath(name), Summary: "delete failover peer " + name}
+	return func(m *model.Model) error {
+		pa, err := findPeer(m, name)
+		if err != nil {
+			return err
+		}
+		removeAt(pa.body, pa.index)
+		return nil
+	}, desc
+}
+
+func (s *Server) handlePeerList(w http.ResponseWriter, r *http.Request) {
+	m, tag, ok := s.readModel(w, r)
+	if !ok {
+		return
+	}
+	mm, defs, err := maskedClasses(m)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	list := []map[string]any{}
+	for _, pa := range findPeers(mm) {
+		v, err := peerView(mm, defs, pa)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		list = append(list, v)
+	}
+	w.Header().Set("ETag", tag)
+	writeJSON(w, http.StatusOK, map[string]any{"failover_peers": list})
+}
+
+func (s *Server) handlePeerGet(w http.ResponseWriter, r *http.Request) {
+	m, tag, ok := s.readModel(w, r)
+	if !ok {
+		return
+	}
+	mm, defs, err := maskedClasses(m)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	pa, err := findPeer(mm, r.PathValue("name"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	v, err := peerView(mm, defs, pa)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.Header().Set("ETag", tag)
+	writeJSON(w, http.StatusOK, v)
+}

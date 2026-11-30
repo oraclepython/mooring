@@ -232,6 +232,11 @@ func TestSecretSweep(t *testing.T) {
 	write("PUT", "/v1/classes/sweep/subclasses/%22k%22/options/routers", `{"value":"10.0.0.1"}`, 200)
 	write("POST", "/v1/classes/sweep/statements", `{"statement":"match if 1 + \"a\""}`, 422)
 	write("DELETE", "/v1/classes/nope", "", 404)
+	// Failover peer routes too.
+	f.srv.RegisterFailoverPeers()
+	write("POST", "/v1/failover-peers", `{"name":"sweep","statements":[{"text":"address 10.0.0.2"}]}`, 201)
+	write("PATCH", "/v1/failover-peers/sweep", `{"statements":[{"text":"port abc"}]}`, 422)
+	write("DELETE", "/v1/failover-peers/nope", "", 404)
 	// Comment routes: anchors in a key name a statement by keyword only.
 	f.srv.RegisterComments()
 	f.srv.RegisterDeployments(nil)
@@ -241,7 +246,7 @@ func TestSecretSweep(t *testing.T) {
 	exported := len(bodies)
 	for _, p := range []string{
 		"/v1/export", "/v1/export?view=deployed", "/v1/revisions", "/v1/revisions/" + rid, "/v1/revisions/" + head,
-		"/v1/draft", "/v1/draft/diff", "/v1/shared-networks", "/v1/groups", "/v1/groups/sweep", "/v1/classes", "/v1/classes/sweep", "/v1/classes/sweep/subclasses", "/v1/classes/sweep/subclasses/%22k%22", "/v1/keys", "/v1/keys/rndc-key", "/v1/zones", "/v1/zones/wifi.example.net.",
+		"/v1/draft", "/v1/draft/diff", "/v1/shared-networks", "/v1/groups", "/v1/groups/sweep", "/v1/classes", "/v1/classes/sweep", "/v1/classes/sweep/subclasses", "/v1/classes/sweep/subclasses/%22k%22", "/v1/failover-peers", "/v1/failover-peers/sweep", "/v1/keys", "/v1/keys/rndc-key", "/v1/zones", "/v1/zones/wifi.example.net.",
 		"/v1/comments", "/v1/comments?anchor=key:rndc-key", "/v1/live", "/v1/drift", "/v1/deployments",
 	} {
 		add(f.do("GET", p, auth, ""), 200)

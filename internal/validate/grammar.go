@@ -39,6 +39,8 @@ const (
 	Class
 	// Subclass is the body of a subclass declaration.
 	Subclass
+	// FailoverPeer is the body of a failover peer declaration.
+	FailoverPeer
 )
 
 // l2Host is the synthetic host that wraps host-scope statement text.
@@ -128,6 +130,8 @@ func parseStatement(scope Kind, prelude, text string) (any, error) {
 		src = "class \"" + l2Host + "\" {\n" + text + ";\n}\n"
 	case Subclass:
 		src = "subclass \"" + l2Host + "\" \"x\" {\n" + text + ";\n}\n"
+	case FailoverPeer:
+		src = "failover peer \"" + l2Host + "\" {\n" + text + ";\n}\n"
 	default:
 		return nil, l2err(CodeInvalidStatement, "unknown statement scope")
 	}
@@ -190,6 +194,17 @@ func parseStatement(scope Kind, prelude, text string) (any, error) {
 		for _, it := range p.Body {
 			items = append(items, it)
 		}
+	case FailoverPeer:
+		if len(m.Global.Body) != 1 {
+			return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
+		}
+		fp, ok := m.Global.Body[0].(*model.FailoverPeer)
+		if !ok {
+			return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
+		}
+		for _, it := range fp.Body {
+			items = append(items, it)
+		}
 	case Class, Subclass:
 		if len(m.Global.Body) != 1 {
 			return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
@@ -225,7 +240,7 @@ func refusal(words []string, scope Kind) Errors {
 	if !ok || e.Unsupported != "" {
 		return l2err(CodeInvalidStatement, "statement is not one valid dhcpd.conf statement")
 	}
-	sc := map[Kind]catalogue.Scope{Global: catalogue.Global, Host: catalogue.Host, Subnet: catalogue.Subnet, Pool: catalogue.Pool, Class: catalogue.Class, Subclass: catalogue.Subclass}[scope]
+	sc := map[Kind]catalogue.Scope{Global: catalogue.Global, Host: catalogue.Host, Subnet: catalogue.Subnet, Pool: catalogue.Pool, Class: catalogue.Class, Subclass: catalogue.Subclass, FailoverPeer: catalogue.FailoverPeer}[scope]
 	if e.Allowed&sc == 0 {
 		where := e.Allowed.String()
 		if where == "" {

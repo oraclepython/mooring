@@ -429,6 +429,28 @@ var writeRoutes = []writeRoute{
 		}
 		return p, err
 	}},
+	{method: http.MethodPost, pattern: "/v1/failover-peers", status: http.StatusCreated,
+		plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
+			var p plannedOp
+			var name string
+			var err error
+			p.edit, p.desc, name, err = peerPost(b)
+			p.target = opTarget{entity: "failover-peer/" + name, fields: one(""), adds: one(""), created: one(""), answer: name}
+			return p, err
+		},
+		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
+			return peerResource(op.target.answer)
+		},
+		location: func(op plannedOp) string { return peerPath(op.target.answer) }},
+	{method: http.MethodPatch, pattern: "/v1/failover-peers/{name}", view: peerView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		p, err := opOf(editPeerPatch(pv[0], b))
+		p.target = entityTarget("failover-peer/"+pv[0], present(b, map[string]string{"statements": "statement"})...)
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/failover-peers/{name}", view: peerView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		edit, desc := editPeerDelete(pv[0])
+		return plannedOp{edit: edit, desc: desc, target: opTarget{entity: "failover-peer/" + pv[0], fields: one(""), removes: one("")}}, nil
+	}},
 	{method: http.MethodPost, pattern: "/v1/option-spaces", status: http.StatusCreated,
 		plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
 			var p plannedOp

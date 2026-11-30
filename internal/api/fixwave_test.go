@@ -83,6 +83,7 @@ func TestWriteRouteParity(t *testing.T) {
 	f.srv.RegisterSharedNetworks()
 	f.srv.RegisterGroups()
 	f.srv.RegisterClasses()
+	f.srv.RegisterFailoverPeers()
 	f.srv.RegisterOptionDefs()
 	f.srv.RegisterKeysZones()
 	f.srv.RegisterComments()

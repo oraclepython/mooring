@@ -155,3 +155,23 @@ func TestParseStatementClassScopes(t *testing.T) {
 		}
 	}
 }
+
+// TestParseStatementFailoverPeerScope: a failover peer takes its own
+// substatements and nothing else.
+func TestParseStatementFailoverPeerScope(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		ok   bool
+	}{
+		{`primary`, true},
+		{`address 10.0.0.2`, true},
+		{`load balance max seconds 3`, true},
+		{`max-response-delay abc`, false},
+		{`range 10.0.0.1 10.0.0.9`, false},
+	} {
+		_, err := ParseStatement(FailoverPeer, tc.text)
+		if (err == nil) != tc.ok {
+			t.Errorf("%q: err %v", tc.text, err)
+		}
+	}
+}
