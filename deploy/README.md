@@ -21,17 +21,23 @@ read-only root filesystem, all capabilities dropped and `no-new-privileges`:
   `helper-run`. It accepts four fixed requests (test a config file, restart
   the target, wait for it to be ready, read the newest 200 of the target's
   DDNS failure log lines of the last 7 days, masked, with their count;
-  this read never waits for another request and scans for at most 10 s)
+  this read never queues ahead of a deployment; a read that started just
+  before one can delay its first step (the test) by at most 10 s)
   and nothing else. Access to `docker.sock` is root-equivalent on the host,
   so the helper is the one container to keep minimal.
 
 On stop the API drains: it waits for a running deployment (up to its stop
 grace). Once the helper's listener has closed, the helper finishes the
 request it runs but refuses one queued behind it ("helper stopping"), such
-as a deployment's wait-ready, which then fails loudly. compose stops both
-containers together, so let the API drain first: stop when
-`GET /v1/deployments` shows none `running`, or stop the API before the
-helper (`docker compose stop mooring-api`, then `docker compose stop`).
+as a deployment's wait-ready, which then fails loudly. `mooring-api`
+`depends_on` `mooring-helper`, so `docker compose stop` and `down` stop the
+API first (its drain finishes a running deployment while the helper still
+answers) and `up` starts the helper first. Warning: this order holds only
+for those commands. Stopping or recreating the helper alone
+(`docker compose stop mooring-helper`, `up -d` after changing only its
+image), a Docker daemon restart or a host reboot does not follow it. A
+deployment running then ends as `helper_unavailable` or `restore_failed`:
+check `GET /v1/deployments` afterwards.
 
 ## 2. Build (laptop)
 
@@ -298,7 +304,7 @@ masked lines) and `deployment` (the row, once there is one).
   restarted.
 - **A deployment `interrupted`** (in `GET /v1/deployments`, and a WARN at the
   API's start): the API stopped in the middle of it (a crash or a kill;
-  `docker compose stop` waits up to 310 s for a running deployment, and the
+  `docker compose stop` waits up to 330 s for a running deployment, and the
   helper finishes a restart it has begun). The live file holds either
   revision, and dhcpd may be stopped. Inspect, then tell Dan:
 
@@ -550,6 +556,10 @@ puts that backup back rather than running 8b on the migrated database.
 3. On ns10, back up the data folder and keep the old files:
 
        cd /dockerdata/mooring
+       # The old 8b compose.yml has no depends_on: first check that
+       # GET /v1/deployments shows no `running` deployment, then stop the
+       # API alone and only then the rest.
+       docker compose stop mooring-api
        docker compose stop
        rm -f data/staged/dhcpd.conf
        cp -a data "data.bak-<old version>"

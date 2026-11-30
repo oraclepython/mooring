@@ -894,3 +894,32 @@ func TestDrainBounds(t *testing.T) {
 		}
 	}
 }
+
+// fakeAudit is an auditRunner that records when its context ends.
+type fakeAudit struct {
+	ctx      context.Context
+	returned atomic.Bool
+}
+
+func (f *fakeAudit) RunAudit(ctx context.Context, _ int) {
+	f.ctx = ctx
+	<-ctx.Done()
+	f.returned.Store(true)
+}
+
+// TestAuditOutlivesSignal: the audit loop does not end with the signal
+// context (startAudit takes none), so the 401s of a drain are still
+// counted and flushed; only the returned stop ends it, and waits for its
+// final flush.
+func TestAuditOutlivesSignal(t *testing.T) {
+	f := &fakeAudit{}
+	stop := startAudit(f, 0)
+	time.Sleep(50 * time.Millisecond)
+	if f.ctx == nil || f.ctx.Err() != nil {
+		t.Fatal("the audit context ended before stop")
+	}
+	stop()
+	if !f.returned.Load() || f.ctx.Err() == nil {
+		t.Error("stop did not end the audit and wait for it")
+	}
+}

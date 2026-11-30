@@ -28,7 +28,7 @@ From the architecture's leg 8 row and the 8b notes §6 (Dan, 2026-11-29):
 | **Reconcile needs an empty draft** (409 `draft_not_empty`: deploy or reset first). No rebase | Draft changes are stored without values, so they cannot be replayed onto a changed base; a 3-way model merge is a separate design | Pending work must be deployed or reset before reconciling |
 | Reconcile imports the live file with the import rules (round trip, no new L3 errors relative to the base; secrets kept), records a revision with cause `reconcile`, parent = the base, makes it the base; no deployment, no restart. No drift → 200 `changed: false` | Architecture §9.4 | — |
 | Reconcile also resolves 8b's `deploy_unrecorded` after a restore | The live file is the restored revision; reconcile records it | — |
-| DDNS feedback: a new helper op `ddns-log` `{since}` returns only lines matching DDNS-failure patterns (masked, at most 200, `since` within 7 days). The API exposes `GET /v1/ddns?since=` (default: the last applied deployment's start) and adds a `ddns_failures` count to `GET /v1/deployments/{id}` for its window; computed on read, no background polling | Failures happen at lease time, not at deploy time; stateless and bounded keeps the helper's boundary narrow | No push alerting (a later leg or the client) |
+| DDNS feedback: a new helper op `ddns-log` `{since}` returns only lines matching DDNS-failure patterns (masked, at most 200, `since` within 7 days). The API exposes `GET /v1/ddns?since=` (default: the last applied deployment's start) and adds a `ddns_failures` count to `GET /v1/deployments/{id}` for its window; computed on read, no background polling; a DDNS read never queues ahead of a deployment; a read that started just before one can delay its first step (the test) by at most 10 s | Failures happen at lease time, not at deploy time; stateless and bounded keeps the helper's boundary narrow | No push alerting (a later leg or the client) |
 | Unauthenticated requests are not audited one row each; they are counted and written as one aggregate row per minute (`unauthenticated`, count, distinct remote count), and logged at most once a minute | A flood of 401s must not grow the DB without bound | Less detail per failed request |
 | Audit retention: rows older than `MOORING_AUDIT_RETENTION_DAYS` (default 365, 0 = keep) are deleted at start and daily; revisions, deployments and backups are never pruned | Bounded growth; history that matters stays | Old audit rows are gone after a year |
 
@@ -49,7 +49,8 @@ From the architecture's leg 8 row and the 8b notes §6 (Dan, 2026-11-29):
   to its start; `since` in the answer is the one used.
 - The helper's `ddns-log` never queues: it try-acquires the one-at-a-time
   lock and is refused at once as busy (API: 409 `helper_busy`), so a read
-  never delays a deployment's test, restart or wait-ready. Its scan has its
+  never queues ahead of a deployment; a read that started just before one
+  can delay its first step (the test) by at most 10 s. Its scan has its
   own hard cap of 10 s; it keeps the newest 200 matching lines in a ring.
 - `GET /v1/deployments/{id}?ddns=1` adds `ddns_failures` for the latest
   applied deployment only: the helper's total of matches since its start
@@ -130,6 +131,13 @@ From the architecture's leg 8 row and the 8b notes §6 (Dan, 2026-11-29):
 - Still open from 8b: no construct found that the API accepts and
   dhcpd -t refuses (the `dhcpd_test_failed` e2e case); ns10's
   `MOORING_TARGET_STOP_S` is Dan's pick.
+- The semantic drift rule now relies on the importer's and equiv's
+  fidelity: a construct the importer normalised away but dhcpd honoured
+  would be overwritten by the next deployment without a warning. Any
+  importer or equiv gap is therefore a drift gap.
+- Deferred (M3): a raw secret straddling the helper's 512-byte line cut
+  could leave part of it uncut-masked; theoretical, because dhcpd does not
+  log secrets.
 - `fix/param-expressions` stays parked.
 
 ## 7. Decision log
@@ -137,9 +145,11 @@ From the architecture's leg 8 row and the 8b notes §6 (Dan, 2026-11-29):
 1. The §2 decisions above, taken 2026-11-30 while Dan was away.
 2. Tasks 1 and 3 ran in parallel (disjoint files), then 2, 4 and 5 in turn;
    reviews by subagents, decisions recorded in the ledger.
-3. DDNS reads never delay a deployment: `ddns-log` try-locks the helper
+3. A DDNS read never queues ahead of a deployment (one that started just
+   before can delay its first step, the test, by at most 10 s): `ddns-log` try-locks the helper
    and is refused at once when busy (409 `helper_busy`); its own 10 s scan
-   cap returns the lines so far with `partial`, not a 502.
+   cap returns the lines so far with `partial`, not a 502, once streaming began;
+   a Docker that fails or hangs before streaming is a 502 `ddns_log_failed`.
 4. The newest 200 matching lines, with `total`; `ddns_failures` only on
    `?ddns=1` and only for the latest applied deployment (others:
    `ddns_failures_unavailable` with the reason, no helper call). No

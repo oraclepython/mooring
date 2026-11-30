@@ -2,6 +2,7 @@ package helperproto
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"strings"
 	"time"
@@ -101,8 +102,8 @@ func (s *Server) handleDDNSLog(start time.Time, req Request) Response {
 // ddnsLog reads the target's log since since and keeps the newest
 // MaxDDNSLines lines that match ddnsFailure (a ring, in time order),
 // masked and cut, and the count of all matches; nothing else of the log
-// leaves the helper. A scan that ctx ends returns what it found so far,
-// Truncated.
+// leaves the helper. A scan that ctx ends after streaming began returns
+// what it found so far, Truncated; one whose request failed first fails.
 func (s *Server) ddnsLog(ctx context.Context, since time.Time) Response {
 	ring := make([]LogLine, 0, MaxDDNSLines)
 	total := 0
@@ -122,7 +123,9 @@ func (s *Server) ddnsLog(ctx context.Context, since time.Time) Response {
 	})
 	cut := false
 	if err != nil {
-		if ctx.Err() == nil {
+		// A request that failed or timed out before streaming began is a
+		// failure; only a cap hit after streaming began is partial.
+		if ctx.Err() == nil || errors.Is(err, ErrLogRequest) {
 			return failed(err)
 		}
 		cut = true

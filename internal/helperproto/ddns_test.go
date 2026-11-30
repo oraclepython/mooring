@@ -3,6 +3,7 @@ package helperproto
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -165,6 +166,32 @@ func TestDDNSLogScanCap(t *testing.T) {
 	}
 	if DDNSScanCap != 10*time.Second {
 		t.Errorf("DDNSScanCap = %v", DDNSScanCap)
+	}
+}
+
+// TestDDNSLogHangBeforeStreamFails: a Docker that does not answer before
+// the cap is a failure, not an empty partial result.
+func TestDDNSLogHangBeforeStreamFails(t *testing.T) {
+	f := newFakeEngine(t)
+	f.logHang = true
+	s := newTestServer(f)
+	s.ddnsCap = 200 * time.Millisecond
+	resp := s.Handle(context.Background(), Request{Op: OpDDNSLog, Since: time.Now().Add(-time.Hour).Format(time.RFC3339Nano)})
+	if resp.OK || resp.Truncated || resp.Total != 0 {
+		t.Fatalf("resp = %+v, want a failure", resp)
+	}
+}
+
+// TestLogLinesRequestError: LogLines wraps a failure before streaming in
+// ErrLogRequest.
+func TestLogLinesRequestError(t *testing.T) {
+	f := newFakeEngine(t)
+	f.logHang = true
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	err := newTestServer(f).Docker.LogLines(ctx, "t", time.Now().Add(-time.Hour), func(string) bool { return true })
+	if !errors.Is(err, ErrLogRequest) {
+		t.Fatalf("err = %v, want ErrLogRequest", err)
 	}
 }
 

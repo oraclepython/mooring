@@ -3,6 +3,8 @@ package draft
 import (
 	"context"
 	"errors"
+	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/live"
 	"os"
 	"strings"
 	"testing"
@@ -64,5 +66,39 @@ func TestVerbatimEditIsDrift(t *testing.T) {
 	var mm *LiveMismatch
 	if !errors.As(err, &mm) || mm.Code != CodeDrift {
 		t.Fatalf("deploy = %v, want drift", err)
+	}
+}
+
+// TestReconcileAgreesWithDriftOnSecret: a live file that differs from the
+// base only in a key's secret is drift, and reconcile records it (not
+// NoChange): both use live.ModelsEqual.
+func TestReconcileAgreesWithDriftOnSecret(t *testing.T) {
+	f := setupDeploy(t)
+	if !strings.Contains(f.old, ns10Secret) {
+		t.Fatal("the fixture does not hold the secret")
+	}
+	// The secret statement is removed: SecretChanges (keys in both only)
+	// misses that, live.KeySecrets does not.
+	edited := strings.Replace(f.old, "secret "+ns10Secret+";", "", 1)
+	if edited == f.old {
+		t.Fatal("the fixture has no secret statement")
+	}
+	if err := os.WriteFile(f.d.LivePath(), []byte(edited), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	d, err := f.p.Reset(context.Background(), f.tag)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _, err := model.FromFile(f.old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if eq, err := live.SemanticallyEqual(m, []byte(edited)); err != nil || eq {
+		t.Fatalf("drift: equal %v, %v; want drift", eq, err)
+	}
+	res, _, err := f.p.Reconcile(context.Background(), ETag(d.HeadID), f.d.ReadLive)
+	if err != nil || res.NoChange {
+		t.Fatalf("reconcile = %+v, %v; want a recorded revision", res, err)
 	}
 }

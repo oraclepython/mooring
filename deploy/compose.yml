@@ -50,10 +50,14 @@ services:
     tmpfs:
       - "/tmp:uid=1000,gid=1000,mode=0700,size=64m"
     restart: unless-stopped
-    # On stop the API finishes a running deployment first: its worst case at
-    # the defaults (deploy.SocketHelper.WorstCase) is 310 s. Raise it with
-    # MOORING_TARGET_STOP_S (2 s per second above 10).
-    stop_grace_period: 310s
+    # Compose stops the API before the helper and starts the helper first, so
+    # the API's drain can finish a deployment while the helper still answers.
+    depends_on: [mooring-helper]
+    # On stop the API finishes a running deployment first: the drain allows
+    # 10 s plus the worst case at the defaults (deploy.SocketHelper.WorstCase,
+    # 310 s), and a deployment may start up to 10 s after the stop. Raise it
+    # with MOORING_TARGET_STOP_S (2 s per second above 10).
+    stop_grace_period: 330s
     environment:
       MOORING_LISTEN: ":8443"
       MOORING_DATA: /data

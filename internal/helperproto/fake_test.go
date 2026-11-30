@@ -42,6 +42,7 @@ type fakeEngine struct {
 	logsSince    []string
 	logsTS       []string      // each /logs request's timestamps parameter
 	logDelay     time.Duration // a pause after each of logFrames
+	logHang      bool          // /logs sends no headers until the request ends
 }
 
 func newFakeEngine(t *testing.T) *fakeEngine {
@@ -119,6 +120,10 @@ func newFakeEngine(t *testing.T) *fakeEngine {
 		f.mu.Unlock()
 		if r.URL.Query().Get("stdout") != "1" || r.URL.Query().Get("stderr") != "1" {
 			http.Error(w, "need stdout and stderr", 400)
+			return
+		}
+		if f.logHang {
+			<-r.Context().Done()
 			return
 		}
 		if frames != nil {

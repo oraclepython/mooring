@@ -325,6 +325,21 @@ func recoverInterrupted(ctx context.Context, cfg api.Config, st store.Store, log
 	return nil
 }
 
+// auditRunner is what startAudit runs (api.Server).
+type auditRunner interface {
+	RunAudit(ctx context.Context, retentionDays int)
+}
+
+// startAudit runs r.RunAudit on a context of its own and returns the stop:
+// it ends the audit, which flushes, and waits for that. The context does
+// not end with the signal, so requests counted during a drain are written.
+func startAudit(r auditRunner, retentionDays int) (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { r.RunAudit(ctx, retentionDays); close(done) }()
+	return func() { cancel(); <-done }
+}
+
 // drainPoll is how often a stop checks for a deployment while it drains.
 var drainPoll = 50 * time.Millisecond
 
@@ -427,10 +442,11 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.RegisterBatch()
 	handler.RegisterDeployments(helper)
 	handler.RegisterOpenAPI()
-	auditCtx, stopAudit := context.WithCancel(ctx)
-	auditDone := make(chan struct{})
-	go func() { handler.RunAudit(auditCtx, cfg.AuditRetentionDays); close(auditDone) }()
-	defer func() { stopAudit(); <-auditDone }() // flushes the 401 aggregate before the store closes
+	// Not tied to the signal context: the audit runs through the drain, so
+	// its final flush (on stop, after drain returns) includes the 401s of
+	// the drain.
+	stopAudit := startAudit(handler, cfg.AuditRetentionDays)
+	defer stopAudit() // flushes the 401 aggregate before the store closes
 	srv := &http.Server{
 		Handler:           handler,
 		TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},

@@ -111,6 +111,9 @@ func composeJSON(t *testing.T, file string, drop ...string) (cfgDoc, error) {
 // cfgDoc is the part of `docker compose config --format json` the tests read.
 type cfgDoc struct {
 	Services map[string]struct {
+		DependsOn map[string]struct {
+			Condition string `json:"condition"`
+		} `json:"depends_on"`
 		User            string            `json:"user"`
 		StopGracePeriod string            `json:"stop_grace_period"`
 		ReadOnly        bool              `json:"read_only"`
@@ -309,7 +312,9 @@ func TestComposeStopGrace(t *testing.T) {
 		t.Fatalf("compose config json: %v", err)
 	}
 	for svc, min := range map[string]time.Duration{
-		"mooring-api":    (&deploy.SocketHelper{}).WorstCase(0),
+		// The drain allows 10 s + the worst case, and a deployment may start
+		// up to 10 s after the stop.
+		"mooring-api":    (&deploy.SocketHelper{}).WorstCase(0) + 20*time.Second,
 		"mooring-helper": deploy.DefaultHelperTimeout + deploy.DefaultSettle + deploy.DefaultStopTimeout,
 	} {
 		raw := cfg.Services[svc].StopGracePeriod
@@ -317,6 +322,24 @@ func TestComposeStopGrace(t *testing.T) {
 		if err != nil || got < min {
 			t.Errorf("%s: stop_grace_period %q (%v), want at least %v", svc, raw, err, min)
 		}
+	}
+}
+
+// TestComposeAPIDependsOnHelper checks that the API depends on the helper
+// (short form, service_started): compose then stops the API first, so its
+// drain finishes a deployment while the helper still answers, and starts
+// the helper first.
+func TestComposeAPIDependsOnHelper(t *testing.T) {
+	cfg, err := composeJSON(t, "compose.yml")
+	if err != nil {
+		t.Fatalf("compose config json: %v", err)
+	}
+	dep, ok := cfg.Services["mooring-api"].DependsOn["mooring-helper"]
+	if !ok || dep.Condition != "service_started" || len(cfg.Services["mooring-api"].DependsOn) != 1 {
+		t.Errorf("mooring-api depends_on = %+v, want only mooring-helper (service_started)", cfg.Services["mooring-api"].DependsOn)
+	}
+	if len(cfg.Services["mooring-helper"].DependsOn) != 0 {
+		t.Errorf("mooring-helper depends_on = %+v, want none", cfg.Services["mooring-helper"].DependsOn)
 	}
 }
 

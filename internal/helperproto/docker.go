@@ -178,6 +178,10 @@ func (d *Docker) Logs(ctx context.Context, container string, since time.Time) (s
 // longer line is dropped.
 const maxLogLine = 64 << 10
 
+// ErrLogRequest marks a LogLines failure before any of the log streamed:
+// the request failed, timed out or was refused.
+var ErrLogRequest = errors.New("docker logs request")
+
 // LogLines streams container's stdout and stderr written after since, with
 // Docker's timestamp before each line, and calls fn with each line (at most
 // maxLogLine bytes, newline removed) until the log ends or fn returns
@@ -187,7 +191,7 @@ func (d *Docker) LogLines(ctx context.Context, container string, since time.Time
 		"since": {fmt.Sprintf("%d.%09d", since.Unix(), since.Nanosecond())}}
 	resp, err := d.do(ctx, http.MethodGet, "/containers/"+url.PathEscape(container)+"/logs?"+q.Encode(), nil, http.StatusOK)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", ErrLogRequest, err)
 	}
 	defer resp.Body.Close()
 	br := bufio.NewReaderSize(&frameReader{r: resp.Body}, maxLogLine)
