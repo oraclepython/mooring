@@ -169,7 +169,7 @@ func freePort(t *testing.T) int {
 	return l.Addr().(*net.TCPAddr).Port
 }
 
-// installRendered runs README §8 steps 3–6 from the host: render, dhcpd -t
+// installRendered runs README §9 steps 3–6 from the host: render, dhcpd -t
 // in a throwaway container from the running dhcpd's image, the first-install
 // layout review when review is set, backup, the owner-preserving install, the
 // SHA-256 compare, the atomic rename, and the restart with a running check.
@@ -184,7 +184,7 @@ func (e *e2eEnv) installRendered(root, step string, review bool) {
 	renderHex := strings.TrimPrefix(rl[1], "sha256:")
 	staged := filepath.Join(e.dataDir, "staged", "dhcpd.conf")
 
-	// README §8.4: dhcpd -t in a throwaway container from the running image.
+	// README §9.4: dhcpd -t in a throwaway container from the running image.
 	img := e.sh(root, `docker inspect -f '{{.Image}}' `+e2eDhcpd)
 	check := exec.Command("docker", "run", "--rm", "--network", "none", "--read-only", "--user", "1000:1000",
 		"-v", e.configDir+":/config:ro", "-v", staged+":/config/dhcpd.conf:ro",
@@ -203,7 +203,7 @@ func (e *e2eEnv) installRendered(root, step string, review bool) {
 		}
 	}
 
-	// README §8.5, its exact commands: backup, install keeping owner, group
+	// README §9.5, its exact commands: backup, install keeping owner, group
 	// and mode, sha256 compare, atomic rename.
 	owner0 := e.sh(e.configDir, `stat -c '%u:%g %a' dhcpd.conf`)
 	// %N: the two installs can fall within one second, so the backup names
@@ -217,7 +217,7 @@ func (e *e2eEnv) installRendered(root, step string, review bool) {
 		t.Fatalf("%s: install changed owner/group/mode %s → %s", step, owner0, owner)
 	}
 
-	// README §8.6: record RestartCount, restart, wait 10 s, then inspect by
+	// README §9.6: record RestartCount, restart, wait 10 s, then inspect by
 	// exact name (running, not restarting, same count) and look for the
 	// listening lines in the log.
 	const inspect = `docker inspect -f '{{.State.Running}} {{.State.Restarting}} {{.RestartCount}}' ` + e2eDhcpd
@@ -234,7 +234,7 @@ func (e *e2eEnv) installRendered(root, step string, review bool) {
 	}
 }
 
-// adopt reads the draft ETag via HEAD (README §8.7) and adopts, requiring
+// adopt reads the draft ETag via HEAD (README §9.7) and adopts, requiring
 // 200 with the wanted "changed" value.
 func (e *e2eEnv) adopt(step string, changed bool) {
 	e.t.Helper()
@@ -394,7 +394,7 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("step 3b: live after adopting the first install: %s", body)
 	}
 
-	// 4. Draft change, then render, dhcpd -t, install, restart (README §8).
+	// 4. Draft change, then render, dhcpd -t, install, restart (README §9).
 	_, h, _ := e.call("GET", "/v1/draft", "", "")
 	if code, _, b := e.call("POST", "/v1/reservations", h.Get("ETag"),
 		`{"name":"e2e-host","mac":"02:00:00:00:e2:01","fixed_addresses":["192.168.30.201"]}`); code != 201 {
@@ -404,7 +404,7 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("step 4: live before the install: %s", body)
 	}
 	e.installRendered(root, "step 4", false)
-	// README §8.7 pre-adopt check: the live file is the rendered head.
+	// README §9.7 pre-adopt check: the live file is the rendered head.
 	if ok, body := e.liveIs(false, true, true); !ok {
 		t.Fatalf("step 4: pre-adopt check: want base false, head and rendered_equal true: %s", body)
 	}

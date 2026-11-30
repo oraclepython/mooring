@@ -41,8 +41,8 @@ retention for the 401 flood.
 | Backups: `dhcpd.conf.mooring-<UTC stamp>-<last 8 hex of the deployment id>` next to the live file, same owner, group and mode (0640 on ns10), plus a copy in `/data/backups/` (0600). Never pruned (§12) | Architecture §9.1 step 4 |
 | Install: temp file in the config folder with the live file's mode, fsync, rename over `dhcpd.conf`, fsync the folder | Architecture §9.1 step 5 (R23) |
 | Restart wait default 30 s (`MOORING_RESTART_WAIT_S`); helper request timeout 60 s; one deployment at a time (409 `deployment_running`) | Claude's call |
-| A deployment row: id (UUIDv7), revision id, status (`applied`, `failed`, `restored`, `restore_failed`), rendered SHA-256, backup name, started/finished times, the first problem lines of dhcpd's output (secret-masked); migration 0004 | Claude's call |
-| Adopt (8a) stays for installs made by hand; README §8 becomes the fallback | Claude's call |
+| A deployment row: id (UUIDv7), revision id, status (`applied`, `failed`, `restored`, `restore_failed`, `interrupted`), rendered SHA-256, backup name, started/finished times, the first problem lines of dhcpd's output (secret-masked); migration 0004 | Claude's call |
+| Adopt (8a) stays for installs made by hand; README §9 (manual install) is the fallback, §8 the deployment path | Claude's call |
 | `restore_failed` (the backup could not be put back or dhcpd did not come up on it) is reported loudly: 500 `restore_failed` with both errors, a WARN log line, and the deployment row keeps the status, shown by `GET /v1/deployments[/{id}]` (`GET /v1/live` shows the live file against the base and head, not the deployment state) | Claude's call (silent-failure rule) |
 
 ## 3. Endpoints
@@ -72,15 +72,20 @@ routes carry `step`, `deployment_status`, `problems` (masked dhcpd lines),
   `GET /v1/deployments/{id}` (404 `not_found`).
 - `POST /v1/draft/validate`: render + `dhcpd -t` via the helper, nothing
   installed, no `If-Match`. 200 `{ok: true, problems: []}`; a dhcpd refusal
-  is 200 `{ok: false, problems}` (masked). 409 `not_imported`, 503
+  is 200 `{ok: false, problems}` (masked). 409 `not_imported`, 409
+  `deployment_running` (it would queue behind the restart), 503
   `helper_unavailable`, 502 `deploy_failed` (`step: test`) for a helper
   failure.
 - `GET /v1/drift`: `{drift, semantic_diff, live_sha256, deployed_sha256}`
   plus `parse_error` when the live file does not parse; 409 `not_imported`.
 - `POST /v1/deployments/{id}/restore` (`If-Match`): `{id}` is an applied
   deployment or the import revision. Refusals: 409 `draft_not_empty`,
-  409 `not_restorable` (the deployment is not `applied`), 404 `not_found`,
-  and Deploy's (409 `drift`: a hand edit is never overwritten). It installs
+  409 `not_restorable` (the deployment is not `applied`), 409
+  `already_current` (the revision is the base, or renders to the base's
+  bytes: nothing installed, no restart), 404 `not_found`, and Deploy's
+  (409 `drift`: a hand edit is never overwritten). Besides Deploy's
+  failures, 500 `deploy_unrecorded` with `step: rollback` (applied, dhcpd
+  serves the restored revision, the rollback revision was not recorded). It installs
   that revision's rendering through the same pipeline and answers the same;
   on success a new revision with cause `rollback` (a copy of the restored
   one) becomes base and head, the `ETag` is that new head, and the row's
@@ -119,6 +124,17 @@ routes carry `step`, `deployment_status`, `problems` (masked dhcpd lines),
   `applied`, the live file is its rendering, a `rollback` revision exists
   and three deployments are `applied`; the logs hold neither token nor
   secret. `TestEndToEnd` (8a's manual flow, now README §9) still passes.
+- **Final review fixes:** a request the helper runs is never cancelled by
+  its caller (`context.WithoutCancel`, bounded by the helper's timeout; a
+  restart gets a fresh one), and the helper finishes running requests on
+  SIGTERM; the helper refuses to start unless `MOORING_TARGET_STOP_S`
+  (10 s when unset) + 10 s < `MOORING_HELPER_TIMEOUT_S`, and compose
+  passes the stop value to the API too; on SIGTERM `serve` lets a running
+  deployment finish within its budget (`stop_grace_period`: API 310 s, the
+  worst case at the defaults; helper 80 s ≥ 60 + 2 + 10); `serve` holds an
+  exclusive flock on `<data>/serve.lock`; validate is 409
+  `deployment_running` during a deployment; a restore to identical bytes is
+  409 `already_current`.
 - **`dhcpd_test_failed` end to end: not driven.** Probing the pinned image
   found constructs dhcpd -t refuses (a range outside its subnet, overlapping
   pools, two hosts of one name, a bad subnet mask, an undeclared failover
