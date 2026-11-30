@@ -328,3 +328,33 @@ func TestDeployEnvIgnored(t *testing.T) {
 		t.Errorf("deploy/.env is not git-ignored: %v", err)
 	}
 }
+
+// TestComposeAuditRetentionOptional checks MOORING_AUDIT_RETENTION_DAYS may
+// be unset (the API's default of 365 days) and reaches the API when set in
+// the env file; the helper never gets it.
+func TestComposeAuditRetentionOptional(t *testing.T) {
+	cfg, err := composeJSON(t, "compose.yml", "MOORING_AUDIT_RETENTION_DAYS")
+	if err != nil {
+		t.Fatalf("compose without MOORING_AUDIT_RETENTION_DAYS: %v", err)
+	}
+	if v, ok := cfg.Services["mooring-api"].Environment["MOORING_AUDIT_RETENTION_DAYS"]; !ok || v != "" {
+		t.Errorf("mooring-api: unset renders %q (present %v), want empty", v, ok)
+	}
+	cmd := exec.Command("docker", "compose", "--env-file", ".env.example", "-f", "compose.yml", "config", "--format", "json")
+	cmd.Dir = ".."
+	cmd.Env = append(os.Environ(), "MOORING_AUDIT_RETENTION_DAYS=30")
+	raw, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var set cfgDoc
+	if err := json.Unmarshal(raw, &set); err != nil {
+		t.Fatal(err)
+	}
+	if v := set.Services["mooring-api"].Environment["MOORING_AUDIT_RETENTION_DAYS"]; v != "30" {
+		t.Errorf("mooring-api: set renders %q, want 30", v)
+	}
+	if _, ok := set.Services["mooring-helper"].Environment["MOORING_AUDIT_RETENTION_DAYS"]; ok {
+		t.Error("mooring-helper gets MOORING_AUDIT_RETENTION_DAYS")
+	}
+}

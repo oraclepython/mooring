@@ -1,7 +1,8 @@
 # Mooring API and helper containers. Install as <project dir>/compose.yml with
 # a .env beside it (see .env.example). Every variable except
-# MOORING_TARGET_STOP_S is required: compose refuses to start with one unset,
-# so the certificate always carries the host address.
+# MOORING_TARGET_STOP_S and MOORING_AUDIT_RETENTION_DAYS is required: compose
+# refuses to start with one unset, so the certificate always carries the host
+# address.
 name: mooring
 
 services:
@@ -59,6 +60,7 @@ services:
       MOORING_CONFIG: /config/dhcpd.conf
       MOORING_HELPER_SOCKET: /run/mooring/helper.sock
       MOORING_TARGET_STOP_S: ${MOORING_TARGET_STOP_S:-}
+      MOORING_AUDIT_RETENTION_DAYS: ${MOORING_AUDIT_RETENTION_DAYS:-}
       MOORING_TLS_HOSTS: ${MOORING_TLS_HOSTS:?set MOORING_TLS_HOSTS to the host address(es) clients use}
     volumes:
       - ${MOORING_CONFIG_DIR:?set MOORING_CONFIG_DIR to the folder holding dhcpd.conf}:/config

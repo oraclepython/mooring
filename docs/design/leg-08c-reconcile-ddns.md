@@ -1,8 +1,8 @@
 # Leg 8c: reconcile, DDNS feedback, audit retention
 
-Status: planned 2026-11-30; Dan asked to finish 8c and 7 while away, so the
-plan is executed without a separate plan review. Every decision is logged in
-§7, as during leg 6b.
+Status: built, awaiting Dan's review (2026-11-30). Planned 2026-11-30; Dan
+asked to finish 8c and 7 while away, so the plan was executed without a
+separate plan review. Every decision is logged in §7, as during leg 6b.
 Branch: `leg/8c-reconcile-ddns`. Plan: `docs/plans/leg-08c-reconcile-ddns.md`.
 
 ## 1. Scope
@@ -62,12 +62,96 @@ From the architecture's leg 8 row and the 8b notes §6 (Dan, 2026-11-29):
 
 ## 5. Results
 
-(Filled in by the last task.)
+- **Semantic drift** (`live.SemanticallyEqual`): `GET /v1/drift`, the
+  deployment and the restore checks use it; `GET /v1/drift` also shows
+  `rendered_equal` (a byte comparison with the base's rendering). A hand
+  edit of a `ddns-txt` (verbatim) line is drift; a re-indent is not.
+- **`POST /v1/reconcile`**: needs an empty draft; records cause
+  `reconcile` with the old base as parent; 201 with the masked semantic
+  diff, 200 `changed: false` without drift; the live file is read under the
+  pipeline lock; 422 `self_check` when the round trip fails.
+- **DDNS feedback**: helper op `ddns-log` (try-lock, never queues: busy is
+  409 `helper_busy`; 10 s scan cap with `partial`; the newest 200 masked
+  lines plus `total`), `GET /v1/ddns`, and `?ddns=1` on
+  `GET /v1/deployments/{id}` for the latest applied deployment only. The
+  real failure line was captured in the e2e with a DHCP client container.
+- **Audit**: 401s aggregated into one row per minute (migration 0005: count
+  and distinct remotes), logged at most once a minute; retention
+  `MOORING_AUDIT_RETENTION_DAYS` (default 365, 0 keeps), pruned in batches
+  at start and daily with a 5 s bound per sweep and on the shutdown flush.
+- **8b carries**: N1 (drain re-checks a deployment begun after the stop),
+  N2 (the helper refuses requests queued after its listener closed), M2,
+  M5 (`draft_unreadable`; `deploy_unrecorded` at step `record`), M7
+  (`helper-run` read-only in the API), the client-disconnect regression
+  test. M10 (hard-link restore) built and reverted (§1, §7).
+- **Task 5**: `TestEndToEndReconcile` (deploy; a host added to the live
+  file by hand on the host; drift true with the host in the masked diff;
+  a deployment refused 409 `drift`; reconcile refused 409
+  `draft_not_empty`, then after a reset 201 `changed: true`, no file or
+  dhcpd change, drift false, a `reconcile` revision, a second reconcile 200
+  `changed: false`; a further deployment keeps the reconciled host; a tab
+  to four-space re-indent is not drift with `rendered_equal: false`; a
+  comment change is drift). Tests for a failing row update after a restore
+  (`deploy_unrecorded`, step `record`) and after a failed deployment (its
+  own 422 or 502 answer plus the row line), checked RED by mutation.
+- **Found in Task 5**: `compose.yml` did not pass
+  `MOORING_AUDIT_RETENTION_DAYS` to the API, so setting it in `.env` did
+  nothing. Now passed (optional, empty = default), in `.env.example`, with
+  `TestComposeAuditRetentionOptional` (RED before the fix).
+- **README** (`deploy/README.md`): §8b drift and reconcile (the semantic
+  rule, what is ignored, reconcile steps and answers, audit and retention),
+  §1 the drain and the helper's stopping refusal, §8's first-deployment
+  prerequisite (a hand-written file that means the same is not drift),
+  §10 upgrading from 8b (the old §10 is §10a).
+- **Postman CLI 1.73** (`testdata/postman/mooring-8c.json`, local
+  `mooring-api serve` and `mooring-helper` binaries beside a local
+  isc-dhcpd container from the pinned image, the hand-written
+  `ns10-anon.conf` plus a subnet as the live file, throwaway token, `-k`,
+  `MOORING_TARGET_STOP_S=2`): folder 1, a host appended to the live file by
+  hand, folder 2: 28 requests, 28 test scripts, 87 assertions, 0 failed.
+  The logs held neither token nor secret nor a WARN or ERROR; processes,
+  container, network and data were removed.
 
 ## 6. Notes for later legs
 
-(Filled in by the last task.)
+- **Leg 7** (stacked on 8c): the new regions' handlers go through the same
+  pipeline, so drift, reconcile and deployments cover them with no change;
+  their e2e can reuse `startE2E`, `deploy` and `drift` in `deploy/e2e`.
+- Reconcile has no rebase: pending draft work must be deployed or reset
+  first. A three-way model merge would be its own design.
+- DDNS feedback is pull only (no alerting); a client or a later leg can
+  poll `GET /v1/ddns`. Counts exist only for the latest applied deployment.
+- `Server.AuditFailures` (audit rows that could not be written) is counted
+  but exposed nowhere yet.
+- A very large audit backlog may prune only partly per sweep (5 s bound);
+  the next daily sweep continues.
+- A reconciled hand layout stays on ns10 (`rendered_equal: false`) until
+  the next deployment rewrites it in Mooring's layout, content kept.
+- Still open from 8b: no construct found that the API accepts and
+  dhcpd -t refuses (the `dhcpd_test_failed` e2e case); ns10's
+  `MOORING_TARGET_STOP_S` is Dan's pick.
+- `fix/param-expressions` stays parked.
 
 ## 7. Decision log
 
 1. The §2 decisions above, taken 2026-11-30 while Dan was away.
+2. Tasks 1 and 3 ran in parallel (disjoint files), then 2, 4 and 5 in turn;
+   reviews by subagents, decisions recorded in the ledger.
+3. DDNS reads never delay a deployment: `ddns-log` try-locks the helper
+   and is refused at once when busy (409 `helper_busy`); its own 10 s scan
+   cap returns the lines so far with `partial`, not a 502.
+4. The newest 200 matching lines, with `total`; `ddns_failures` only on
+   `?ddns=1` and only for the latest applied deployment (others:
+   `ddns_failures_unavailable` with the reason, no helper call). No
+   `until` parameter, to keep the helper's request surface.
+5. M10 (hard-link restore) reverted: the live file and the backup would
+   share an inode, so an in-place hand edit would change the backup.
+   Backups stay immutable copies; a restore on a full disk fails loudly.
+6. Task 5: `MOORING_AUDIT_RETENTION_DAYS` added to `compose.yml` (API only)
+   and `.env.example`; without it the variable could not reach the
+   container.
+7. Task 5: README §10 is now "Upgrading from leg 8b"; the 8a upgrade moved
+   to §10a. §8's first-deployment prerequisite no longer requires the
+   hand first install, since a hand-written file that means the same as the
+   base is not drift; the empty-draft first install stays recommended for
+   reviewing the layout change alone.

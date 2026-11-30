@@ -892,3 +892,59 @@ func TestDeployRowNotUpdated(t *testing.T) {
 		t.Error("the new file is not live")
 	}
 }
+
+// TestRestoreRowNotUpdated: a restore that succeeds but whose row cannot be
+// updated answers deploy_unrecorded at step record (the restore is live),
+// never a bare store error.
+func TestRestoreRowNotUpdated(t *testing.T) {
+	d := newDepFixture(t)
+	id1, tag1 := d.deployChange(t, d.tag, "first.example")
+	first := d.liveNow(t)
+	_, tag2 := d.deployChange(t, tag1, "second.example")
+	d.srv.pipeline.Store = updateFails{d.srv.pipeline.Store}
+	w := d.restore(id1, tag2)
+	m := body(t, w, 500)
+	msg := m["errors"].([]any)[0].(map[string]any)["message"].(string)
+	if problemCode(t, w.Body.String()) != "deploy_unrecorded" || m["step"] != "record" ||
+		m["deployment_status"] != "applied" || !strings.Contains(msg, "dhcpd serves the new file") {
+		t.Fatalf("body %s", w.Body.String())
+	}
+	if d.liveNow(t) != first {
+		t.Error("the restored file is not live")
+	}
+}
+
+// TestFailedDeployRowNotUpdated: a failed deployment whose row cannot be
+// updated keeps its own answer (code, status, step) and adds a problem line
+// saying the row stays running; never a bare 500.
+func TestFailedDeployRowNotUpdated(t *testing.T) {
+	for _, tc := range []struct {
+		name, code, status string
+		http               int
+		set                func(*depFixture)
+	}{
+		{"dhcpd test fails", "dhcpd_test_failed", "failed", 422, func(d *depFixture) {
+			d.h.TestResp = helperproto.Response{RC: 1, Output: "/x.conf line 3: unexpected token\n"}
+		}},
+		{"restored after wait-ready", "deploy_failed", "restored", 502, func(d *depFixture) {
+			d.h.WaitErrs = []error{errors.New("dhcpd exited")}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newDepFixture(t)
+			tc.set(d)
+			d.srv.pipeline.Store = updateFails{d.srv.pipeline.Store}
+			w := d.deploy(d.tag)
+			m := body(t, w, tc.http)
+			if problemCode(t, w.Body.String()) != tc.code || m["deployment_status"] != tc.status {
+				t.Fatalf("body %s", w.Body.String())
+			}
+			if !strings.Contains(w.Body.String(), "the deployment row could not be updated") {
+				t.Errorf("no row problem line: %s", w.Body.String())
+			}
+			if d.liveNow(t) != string(d.old) {
+				t.Error("the old file is not live")
+			}
+		})
+	}
+}
