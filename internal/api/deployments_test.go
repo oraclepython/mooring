@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -778,4 +779,115 @@ func TestValidateRefusedWhileDeploying(t *testing.T) {
 	}
 	close(release)
 	<-done
+}
+
+// TestDeploySurvivesClientDisconnect: the client goes away (its request
+// context is cancelled) while the restart runs; the deployment still
+// completes and its row ends applied.
+func TestDeploySurvivesClientDisconnect(t *testing.T) {
+	d := newDepFixture(t)
+	started, release := make(chan struct{}, 1), make(chan struct{})
+	d.h.RestartStarted, d.h.RestartRelease = started, release
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req := httptest.NewRequestWithContext(ctx, "POST", "/v1/deployments", nil)
+	req.Header.Set("Authorization", d.authHdr())
+	req.Header.Set("If-Match", d.tag)
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		w := httptest.NewRecorder()
+		d.srv.ServeHTTP(w, req)
+		done <- w
+	}()
+	<-started
+	cancel() // the client disconnects mid-restart
+	close(release)
+	if w := <-done; w.Code != 201 {
+		t.Fatalf("deploy: %d %s", w.Code, w.Body.String())
+	}
+	list, err := d.srv.store.DeploymentList(context.Background())
+	if err != nil || len(list) != 1 || list[0].Status != store.DeploymentApplied {
+		t.Fatalf("deployments = %+v, %v; want one applied", list, err)
+	}
+	if !strings.Contains(d.liveNow(t), "adopted.example") {
+		t.Error("the deployed change is not live")
+	}
+}
+
+// draftFailsAfterRollback is a store whose Draft fails once a Rollback
+// has succeeded.
+type draftFailsAfterRollback struct {
+	store.Store
+	rolled *atomic.Bool
+}
+
+func (s draftFailsAfterRollback) Rollback(ctx context.Context, head string, rev store.Revision) (store.Revision, error) {
+	r, err := s.Store.Rollback(ctx, head, rev)
+	if err == nil {
+		s.rolled.Store(true)
+	}
+	return r, err
+}
+
+func (s draftFailsAfterRollback) Draft(ctx context.Context) (store.Draft, error) {
+	if s.rolled.Load() {
+		return store.Draft{}, store.ErrNotFound // the worst answer: it would read as 404
+	}
+	return s.Store.Draft(ctx)
+}
+
+// TestRestoreRecordedDraftUnread: the rollback revision is recorded but
+// the draft cannot be read back. That is neither "not recorded" (M2) nor a
+// bare store error (M5): the problem says the restore was applied and
+// recorded, and where the new ETag is.
+func TestRestoreRecordedDraftUnread(t *testing.T) {
+	d := newDepFixture(t)
+	id1, tag1 := d.deployChange(t, d.tag, "first.example")
+	first := d.liveNow(t)
+	_, tag2 := d.deployChange(t, tag1, "second.example")
+	wrapped := draftFailsAfterRollback{d.srv.pipeline.Store, new(atomic.Bool)}
+	d.srv.pipeline.Store, d.srv.store = wrapped, wrapped
+	w := d.restore(id1, tag2)
+	m := body(t, w, 500)
+	msg := m["errors"].([]any)[0].(map[string]any)["message"].(string)
+	if problemCode(t, w.Body.String()) != "draft_unreadable" || m["deployment_status"] != "applied" ||
+		!strings.Contains(msg, "applied and recorded") || !strings.Contains(msg, "GET /v1/draft") || strings.Contains(msg, "failed; ") {
+		t.Fatalf("body %s", w.Body.String())
+	}
+	list, err := wrapped.Store.DeploymentList(context.Background())
+	if err != nil || list[0].Status != store.DeploymentApplied || len(list[0].Problems) != 0 {
+		t.Fatalf("restore row = %+v, %v; want applied without problems", list[0], err)
+	}
+	if d.liveNow(t) != first {
+		t.Error("the restored file is not live")
+	}
+}
+
+// updateFails is a store whose DeploymentUpdate fails.
+type updateFails struct{ store.Store }
+
+func (updateFails) DeploymentUpdate(context.Context, store.Deployment) error {
+	return errors.New("disk full")
+}
+
+// TestDeployRowNotUpdated: the deployment succeeds but its row cannot be
+// updated (M5): deploy_unrecorded at step record, saying dhcpd serves the
+// new file and the row stays running until the next start marks it
+// interrupted; not a bare store error.
+func TestDeployRowNotUpdated(t *testing.T) {
+	d := newDepFixture(t)
+	d.srv.pipeline.Store = updateFails{d.srv.pipeline.Store}
+	w := d.deploy(d.tag)
+	m := body(t, w, 500)
+	if problemCode(t, w.Body.String()) != "deploy_unrecorded" {
+		t.Fatalf("body %s", w.Body.String())
+	}
+	msg := m["errors"].([]any)[0].(map[string]any)["message"].(string)
+	if m["step"] != "record" || m["deployment_status"] != "applied" ||
+		!strings.Contains(msg, "dhcpd serves the new file") || !strings.Contains(msg, "interrupted") {
+		t.Fatalf("body %s", w.Body.String())
+	}
+	if !strings.Contains(d.liveNow(t), "adopted.example") {
+		t.Error("the new file is not live")
+	}
 }

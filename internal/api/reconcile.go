@@ -16,21 +16,19 @@ import (
 // revision and the masked semantic diff from the replaced base to it; 200 changed false when there is no drift; 409 draft_not_empty,
 // deployment_running or not_imported; 422 live_unparseable or the import
 // refusal (findings, re-import, round trip, masked secret); 404
-// no_live_file and 503 live_unreadable from reading the file. The audit row
-// carries the SHA-256 of the bytes read.
+// no_live_file and 503 live_unreadable from reading the file, which happens
+// under the pipeline's lock after the preconditions. The audit row carries
+// the SHA-256 of the bytes read, when the file was read.
 func (s *Server) handleReconcile(w http.ResponseWriter, r *http.Request) {
 	tag, err := ifMatch(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	b, err := s.readLive()
-	if err != nil {
-		s.fail(w, r, err)
-		return
+	res, b, err := s.pipeline.Reconcile(r.Context(), tag, s.readLive)
+	if b != nil {
+		noteLiveSHA256(r, b)
 	}
-	noteLiveSHA256(r, b)
-	res, err := s.pipeline.Reconcile(r.Context(), tag, b)
 	switch {
 	case errors.Is(err, draft.ErrDraftNotEmpty):
 		writeProblem(w, http.StatusConflict, "reconcile refused", validate.Errors{{Code: "draft_not_empty",

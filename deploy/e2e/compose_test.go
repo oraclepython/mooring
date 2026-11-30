@@ -153,8 +153,8 @@ func mustBeRWConfig(t *testing.T, file string) {
 }
 
 // TestComposeAPIConfigRW checks the API mounts /config read-write (it installs
-// the config), shares helper-run and the socket path with the helper, and has
-// no Docker socket.
+// the config), shares helper-run read-only and the socket path with the
+// helper, and has no Docker socket.
 func TestComposeAPIConfigRW(t *testing.T) {
 	mustBeRWConfig(t, "compose.yml")
 	cfg, err := composeJSON(t, "compose.yml")
@@ -168,8 +168,8 @@ func TestComposeAPIConfigRW(t *testing.T) {
 		}
 	}
 	vols := configVolumes(t, "compose.yml", "mooring-api")
-	if ro, ok := vols["/run/mooring"]; !ok || ro {
-		t.Errorf("API /run/mooring present=%v read-only=%v, want present and RW", ok, ro)
+	if ro, ok := vols["/run/mooring"]; !ok || !ro {
+		t.Errorf("API /run/mooring present=%v read-only=%v, want present and read-only (connecting needs no write)", ok, ro)
 	}
 	if got := api.Environment["MOORING_HELPER_SOCKET"]; got != "/run/mooring/helper.sock" {
 		t.Errorf("MOORING_HELPER_SOCKET = %q", got)

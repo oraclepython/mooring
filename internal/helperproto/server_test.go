@@ -491,3 +491,37 @@ func TestServeDrainsRunningRequest(t *testing.T) {
 		t.Fatalf("Serve returned before the running restart finished (done = %d)", done)
 	}
 }
+
+// TestServeRefusesQueuedAfterClose: a request still queued when the
+// listener closes is refused "helper stopping" once it gets the lock, and
+// never reaches the engine.
+func TestServeRefusesQueuedAfterClose(t *testing.T) {
+	f := newFakeEngine(t)
+	s := newTestServer(f)
+	l, err := net.Listen("unix", filepath.Join(t.TempDir(), "h.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	served := make(chan error, 1)
+	go func() { served <- s.Serve(l) }()
+	release := holdLock(t, s)
+	answer := make(chan Response, 1)
+	go func() {
+		resp, _ := Call(context.Background(), l.Addr().String(), Request{Op: "restart"})
+		answer <- resp
+	}()
+	time.Sleep(100 * time.Millisecond) // queued behind the held lock
+	l.Close()
+	time.Sleep(50 * time.Millisecond)
+	release()
+	if err := <-served; err != nil {
+		t.Fatal(err)
+	}
+	resp := <-answer
+	if resp.OK || resp.RC != RCNotRun || !strings.Contains(resp.Output, "helper stopping") {
+		t.Fatalf("resp = %+v, want refused: helper stopping", resp)
+	}
+	if c := f.callList(); len(c) != 0 {
+		t.Fatalf("queued request reached the engine after close: %v", c)
+	}
+}

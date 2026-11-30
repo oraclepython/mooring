@@ -31,6 +31,11 @@ type Helper struct {
 	// set, is waited for before Test answers.
 	Started chan<- struct{}
 	Release <-chan struct{}
+	// RestartStarted and RestartRelease do the same for Restart; a Restart
+	// whose ctx ends while it waits fails with ctx's error, as a cut
+	// Docker request would.
+	RestartStarted chan<- struct{}
+	RestartRelease <-chan struct{}
 	// DDNSLines are dhcpd's DDNS failure lines (Time in RFC 3339);
 	// DDNSLog returns those after since, at most
 	// helperproto.MaxDDNSLines, as the helper does. DDNSErr, when set,
@@ -99,6 +104,16 @@ func (h *Helper) Test(ctx context.Context, name string) (helperproto.Response, e
 // Restart records the live file and answers from the script.
 func (h *Helper) Restart(ctx context.Context) (time.Time, error) {
 	h.record("restart")
+	if h.RestartStarted != nil {
+		h.RestartStarted <- struct{}{}
+	}
+	if h.RestartRelease != nil {
+		select {
+		case <-h.RestartRelease:
+		case <-ctx.Done():
+			return time.Time{}, ctx.Err()
+		}
+	}
 	b, _ := os.ReadFile(filepath.Join(h.Dir, h.Live))
 	h.mu.Lock()
 	defer h.mu.Unlock()

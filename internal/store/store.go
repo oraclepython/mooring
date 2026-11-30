@@ -207,7 +207,8 @@ type Store interface {
 	// Audit appends an audit log entry.
 	Audit(ctx context.Context, e AuditEntry) error
 	// AuditPrune deletes the audit rows older than before and returns how
-	// many; it touches no other table.
+	// many; it touches no other table. It deletes in batches, and on an
+	// error returns the rows already deleted.
 	AuditPrune(ctx context.Context, before time.Time) (int, error)
 	// TokenCreate creates a bearer token and returns its ID and plaintext;
 	// only the plaintext's SHA-256 is stored.

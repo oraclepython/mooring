@@ -190,7 +190,13 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	}
 	dr, err := s.store.Draft(r.Context())
 	if err != nil {
-		s.failStore(w, r, err)
+		s.log.Error("restore: draft not read back", "deployment", row.ID, "err_type", errType(err))
+		p := newDeployProblem(http.StatusInternalServerError, "draft_unreadable",
+			"the restore was applied and recorded: dhcpd serves the restored revision and the draft's base and head are its rollback revision, "+
+				"but reading the draft back for the new ETag did not work; do not restore again, GET /v1/draft gives the ETag")
+		v := viewOfDeployment(row)
+		p.Deployment, p.DeployStatus = &v, v.Status
+		s.writeDeployProblem(w, r, p)
 		return
 	}
 	w.Header().Set("ETag", etag(dr.HeadID))
@@ -246,6 +252,11 @@ func (s *Server) failDeploy(w http.ResponseWriter, r *http.Request, row store.De
 		p = s.deployErrorProblem(de, err)
 	case errors.As(err, &re):
 		p = newDeployProblem(http.StatusServiceUnavailable, "live_unreadable", "the live file "+re.Path+" "+re.Why)
+	case errors.Is(err, draft.ErrRowNotRecorded) && row.Status == store.DeploymentApplied:
+		p = newDeployProblem(http.StatusInternalServerError, "deploy_unrecorded",
+			"the deployment was applied and dhcpd serves the new file, but recording it failed at step record: "+
+				"its row stays running until the next start marks it interrupted; check the store before the next deployment")
+		p.Step = "record"
 	case errors.Is(err, store.ErrNotFound):
 		p = newDeployProblem(http.StatusConflict, "not_imported", "nothing is imported yet; run POST /v1/import/live")
 	default:
@@ -261,6 +272,9 @@ func (s *Server) failDeploy(w http.ResponseWriter, r *http.Request, row store.De
 		if p.Problems == nil && len(v.Problems) > 0 && de != nil {
 			p.Problems = v.Problems
 		}
+	}
+	if p.Step != "record" && errors.Is(err, draft.ErrRowNotRecorded) {
+		p.Problems = append(p.Problems, "the deployment row could not be updated: it stays running until the next start marks it interrupted")
 	}
 	s.writeDeployProblem(w, r, p)
 }
@@ -382,6 +396,10 @@ type driftView struct {
 	ParseError     string              `json:"parse_error,omitempty"`
 }
 
+// liveFromFile imports the live file for GET /v1/drift; tests count its
+// calls.
+var liveFromFile = model.FromFile
+
 // handleDrift is GET /v1/drift: whether the live file is not semantically
 // the last deployed revision, the draft's base (live.SemanticallyEqual:
 // layout aside, comments and secrets included; a file that does not import
@@ -420,16 +438,23 @@ func (s *Server) handleDrift(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	eq := same
+	var lm *model.Model
+	var perr error
 	if !same {
-		// A file that does not import is drift; the parse error is shown below.
-		eq, _ = live.SemanticallyEqual(base, b)
+		// One import serves the drift rule and the diff. A file that does
+		// not import is drift, with its parse error.
+		if lm, _, perr = liveFromFile(string(b)); perr == nil {
+			eq, _ = live.ModelsEqual(base, lm)
+		}
 	}
 	sum := sha256.Sum256(b)
 	v := driftView{Drift: !eq, RenderedEqual: same, SemanticDiff: []map[string]string{}, LiveSHA256: hex.EncodeToString(sum[:]), DeployedSHA256: rev.RenderedSHA256}
-	if !eq {
-		if lm, _, err := model.FromFile(string(b)); err != nil {
-			v.ParseError = parseErrorText(err)
-		} else if v.SemanticDiff, err = maskedSemanticDiff(base, lm); err != nil {
+	switch {
+	case eq:
+	case perr != nil:
+		v.ParseError = parseErrorText(perr)
+	default:
+		if v.SemanticDiff, err = maskedSemanticDiff(base, lm); err != nil {
 			s.fail(w, r, err)
 			return
 		}

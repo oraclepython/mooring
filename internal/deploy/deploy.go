@@ -6,6 +6,7 @@
 package deploy
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -256,6 +257,7 @@ var (
 	osRename = os.Rename
 	osRemove = os.Remove
 	newFile  = writeNew
+	osLink   = os.Link
 )
 
 // tempPattern is the name of Install's temp file in the config folder.
@@ -469,13 +471,18 @@ func (r *run) backup() (string, error) {
 	return name, nil
 }
 
+// tempPath is a fresh temp file name in the config folder.
+func (r *run) tempPath() string {
+	var raw [8]byte
+	rand.Read(raw[:])
+	return filepath.Join(r.d.ConfigDir, ".mooring-tmp-"+hex.EncodeToString(raw[:]))
+}
+
 // replace is step 5 for b: a temp file in the config folder with the live
 // file's mode, owner and group, fsynced, renamed over the live file, and
 // the folder fsynced. renamed reports whether the rename happened.
 func (r *run) replace(b []byte) (renamed bool, err error) {
-	var raw [8]byte
-	rand.Read(raw[:])
-	tmp := filepath.Join(r.d.ConfigDir, ".mooring-tmp-"+hex.EncodeToString(raw[:]))
+	tmp := r.tempPath()
 	if err := newFile(tmp, b, r.mode, r.uid, r.gid); err != nil {
 		return false, err
 	}
@@ -486,13 +493,36 @@ func (r *run) replace(b []byte) (renamed bool, err error) {
 	return true, syncDir(r.d.ConfigDir)
 }
 
+// putBack is step 8's install: the backup in the config folder (the old
+// file with its mode, owner and group) is hard-linked to a temp name and
+// renamed over the live file, so it needs no new blocks and works on a
+// full disk; the live file and the backup then share one inode until the
+// next deployment replaces the live file. When the backup is not the old
+// file any more, or linking fails (a file system without hard links), it
+// falls back to replace, a copy.
+func (r *run) putBack(backup string) error {
+	bk := filepath.Join(r.d.ConfigDir, backup)
+	if b, err := os.ReadFile(bk); err == nil && bytes.Equal(b, r.old) {
+		tmp := r.tempPath()
+		if err := osLink(bk, tmp); err == nil {
+			if err := osRename(tmp, r.d.LivePath()); err != nil {
+				osRemove(tmp)
+				return err
+			}
+			return syncDir(r.d.ConfigDir)
+		}
+	}
+	_, err := r.replace(r.old)
+	return err
+}
+
 // restore is step 8: the failure at step is reported, the old file put
-// back, dhcpd restarted and waited for.
+// back (putBack), dhcpd restarted and waited for.
 func (r *run) restore(ctx context.Context, step string, kind, cause error, backup string) (Result, error) {
 	res := Result{Status: store.DeploymentRestored, Backup: backup, Problems: r.problems("", cause)}
 	e := &Error{Step: step, Status: res.Status, Err: r.masked(kind, cause)}
 	var rerr error
-	if _, err := r.replace(r.old); err != nil {
+	if err := r.putBack(backup); err != nil {
 		e.RestoreStep, rerr = StepInstall, r.masked(ErrFiles, err)
 	} else if since, err := r.d.Helper.Restart(ctx); err != nil {
 		e.RestoreStep, rerr = StepRestart, r.masked(helperKind(err), err)

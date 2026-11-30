@@ -23,6 +23,9 @@ const (
 	auditFlushEvery = time.Minute
 	// auditPruneEvery is the interval of the retention sweep.
 	auditPruneEvery = 24 * time.Hour
+	// auditOpTimeout bounds each flush and prune: they outlive a stop
+	// (context.WithoutCancel) but a stuck database cannot hold it.
+	auditOpTimeout = 5 * time.Second
 	// maxRemotes caps the distinct remote addresses kept in memory per
 	// window; further new remotes are counted one each (an upper bound).
 	maxRemotes = 4096
@@ -61,9 +64,16 @@ func (s *Server) noteUnauthenticated(r *http.Request) {
 	}
 }
 
+// boundedAudit is the context of one flush or prune: not cancelled with
+// ctx, ended after auditOpTimeout.
+func boundedAudit(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), auditOpTimeout)
+}
+
 // FlushAudit writes the aggregate row of the unauthenticated requests
-// counted since the last flush, if any, and logs it once. A write failure is
-// counted and logged like any audit failure, and the window is dropped.
+// counted since the last flush, if any, and logs it once, within
+// auditOpTimeout even when ctx has ended. A write failure is counted and
+// logged like any audit failure, and the window is dropped.
 func (s *Server) FlushAudit(ctx context.Context) {
 	a := &s.unauth
 	a.mu.Lock()
@@ -75,7 +85,9 @@ func (s *Server) FlushAudit(ctx context.Context) {
 	}
 	e := store.AuditEntry{Time: first.UTC(), Method: AuditAggregateMethod, Path: AuditAggregatePath,
 		Status: http.StatusUnauthorized, Count: count, Remotes: remotes}
-	if err := s.store.Audit(context.WithoutCancel(ctx), e); err != nil {
+	ctx, cancel := boundedAudit(ctx)
+	defer cancel()
+	if err := s.store.Audit(ctx, e); err != nil {
 		s.auditFailures.Add(1)
 		s.log.Error("audit failed", "path", AuditAggregatePath, "err_type", errType(err))
 		return
@@ -86,14 +98,17 @@ func (s *Server) FlushAudit(ctx context.Context) {
 // RunAudit runs the audit housekeeping until ctx ends: it flushes the
 // unauthenticated aggregate every minute and once more on return, and, when
 // retentionDays > 0, deletes audit rows older than that many days at start
-// and then daily. Nothing but audit rows is ever deleted.
+// and then daily (within auditOpTimeout, a failure logged; the store
+// deletes in batches). Nothing but audit rows is ever deleted.
 func (s *Server) RunAudit(ctx context.Context, retentionDays int) {
 	prune := func() {
 		if retentionDays <= 0 {
 			return
 		}
 		cut := time.Now().AddDate(0, 0, -retentionDays)
-		n, err := s.store.AuditPrune(context.WithoutCancel(ctx), cut)
+		pctx, cancel := boundedAudit(ctx)
+		defer cancel()
+		n, err := s.store.AuditPrune(pctx, cut)
 		if err != nil {
 			s.log.Error("audit retention failed", "err_type", errType(err))
 			return

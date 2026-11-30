@@ -13,8 +13,9 @@ read-only root filesystem, all capabilities dropped and `no-new-privileges`:
 
 - `mooring-api` mounts the config folder read-write at `/config` (the live
   `dhcpd.conf`; the API installs into it), the data folder at `/data`
-  (database, certificate, staged file) and the shared volume `helper-run` at
-  `/run/mooring`. It has no Docker socket. It listens on 8443 inside; the
+  (database, certificate, staged file) and the shared volume `helper-run`
+  read-only at `/run/mooring` (it only connects to the helper's socket). It
+  has no Docker socket. It listens on 8443 inside; the
   host port and address come from `.env`.
 - `mooring-helper` has no network and mounts only `/var/run/docker.sock` and
   `helper-run`. It accepts four fixed requests (test a config file, restart
@@ -267,6 +268,14 @@ masked lines) and `deployment` (the row, once there is one).
   `GET /v1/drift` shows a difference. `POST /v1/live/adopt` cannot fix it.
   Do not deploy; check the store, then reconcile deliberately (leg 8c) or
   restore again. Tell Dan.
+- **500 `deploy_unrecorded`** (`step: record`): the deployment or restore
+  succeeded and dhcpd serves the new file, but its deployment row could not
+  be updated; it shows `running` until the next start marks it
+  `interrupted`. Check the store (disk space, permissions) before the next
+  deployment. Tell Dan.
+- **500 `draft_unreadable`** (after a restore): the restore was applied and
+  recorded, but the draft could not be read back for the new ETag. Do not
+  restore again; `GET /v1/draft` gives the ETag.
 - **503 `helper_unavailable`**: the API cannot reach mooring-helper (or no
   helper socket is configured). Nothing was changed. Check `docker compose ps` and `docker compose logs
   mooring-helper`; use §9 only if the helper cannot be fixed.

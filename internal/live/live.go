@@ -90,6 +90,12 @@ func SemanticallyEqual(base *model.Model, liveBytes []byte) (equal bool, parseEr
 	if err != nil {
 		return false, err
 	}
+	return ModelsEqual(base, m)
+}
+
+// ModelsEqual is SemanticallyEqual for a live file already imported as m,
+// for a caller that needs m too and must not import the file twice.
+func ModelsEqual(base, m *model.Model) (bool, error) {
 	cs, err := equiv.Diff(base, m)
 	if err != nil {
 		return false, fmt.Errorf("live: diff: %w", err)

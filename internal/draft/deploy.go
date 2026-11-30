@@ -67,7 +67,8 @@ const CodeDrift = "drift"
 //
 // The row is updated at the end of every path after it was created, with
 // the status, backup and secret-masked problems, and returned with
-// Install's *deploy.Error, if any. A panic in Install is recorded as
+// Install's *deploy.Error, if any; when that update fails, the error also
+// wraps ErrRowNotRecorded. A panic in Install is recorded as
 // DeploymentFailed with the panic in the problems, then re-raised. Once
 // the row exists, ctx's cancellation no longer stops the deployment.
 func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deployer) (store.Deployment, error) {
@@ -123,17 +124,14 @@ func (p *Pipeline) Restore(ctx context.Context, ifMatch, id string, d *deploy.De
 		defer p.mu.Unlock()
 		rb := store.Revision{Model: pr.rev.Model, ModelVersion: pr.rev.ModelVersion, RenderedSHA256: pr.rev.RenderedSHA256,
 			Summary: "restore of " + pr.what}
-		_, err := p.Store.Rollback(ctx, pr.expectHead, rb)
-		if err == nil {
-			var nd store.Draft
-			if nd, err = p.Store.Draft(ctx); err == nil {
-				p.retain(nd)
-			}
-		}
+		nr, err := p.Store.Rollback(ctx, pr.expectHead, rb)
 		if err != nil {
 			row.Problems = append(row.Problems, "the rollback revision could not be recorded")
 			return fmt.Errorf("%w: deployment %s: %w", ErrRollbackNotRecorded, row.ID, err)
 		}
+		// Rollback made nr both base and head: no read of the draft
+		// that could fail after the restore was recorded.
+		p.retain(store.Draft{BaseID: nr.ID, HeadID: nr.ID})
 		return nil
 	})
 }
@@ -161,7 +159,7 @@ func (p *Pipeline) install(ctx context.Context, d *deploy.Deployer, pr prepared,
 		}
 		row.Finished = time.Now().UTC()
 		if err := p.Store.DeploymentUpdate(ctx, row); err != nil {
-			derr = errors.Join(derr, fmt.Errorf("draft: record deployment %s as %s: %w", row.ID, row.Status, err))
+			derr = errors.Join(derr, fmt.Errorf("%w: deployment %s as %s: %w", ErrRowNotRecorded, row.ID, row.Status, err))
 		}
 		out = row
 		if v != nil {
@@ -182,6 +180,12 @@ func (p *Pipeline) install(ctx context.Context, d *deploy.Deployer, pr prepared,
 // Deploying reports whether a Deploy or Restore is running: Apply, Reset, Adopt and Reconcile
 // refuse with ErrDeploymentRunning meanwhile.
 func (p *Pipeline) Deploying() bool { return p.deploying.Load() }
+
+// ErrRowNotRecorded means the deployment's row could not be updated at the
+// end: the store keeps it running until the next start marks it
+// interrupted, whatever the deployment did. It is joined to the
+// deployment's own error, if any.
+var ErrRowNotRecorded = errors.New("draft: the deployment's row could not be updated")
 
 // ErrNotAdopted means a deployment was applied (dhcpd serves the new
 // file) but Store.Adopt failed, so the draft still shows it as pending.

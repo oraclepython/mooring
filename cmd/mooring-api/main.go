@@ -32,7 +32,8 @@
 // prints the build version, "dev" unless set with -ldflags "-X main.version=".
 //
 // On SIGTERM serve stops accepting requests; a running deployment or
-// restore may finish within its worst-case budget (logged as a WARN), other
+// restore, also one a request already accepted starts within the first
+// 10 s, may finish within its worst-case budget (logged as a WARN), other
 // requests get 10 s.
 package main
 
@@ -324,6 +325,46 @@ func recoverInterrupted(ctx context.Context, cfg api.Config, st store.Store, log
 	return nil
 }
 
+// drainPoll is how often a stop checks for a deployment while it drains.
+var drainPoll = 50 * time.Millisecond
+
+// drain is the stop: shutdown stops accepting at once and waits for the
+// requests in flight, for grace. While it waits, drain polls deploying:
+// once a deployment runs (also one that started after the stop, from a
+// request still before its prepare step), the wait extends to grace plus
+// budget from the stop, so the deployment ends recorded instead of
+// interrupted. It returns shutdown's error, or one wrapping
+// context.DeadlineExceeded when the wait ran out.
+func drain(shutdown func(context.Context) error, deploying func() bool, grace, budget time.Duration, log *slog.Logger) error {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- shutdown(ctx) }()
+	stop := time.Now()
+	deadline, extended := stop.Add(grace), false
+	tick := time.NewTicker(drainPoll)
+	defer tick.Stop()
+	for {
+		if !extended && deploying() {
+			extended, deadline = true, stop.Add(grace+budget)
+			log.Warn("stopping: a deployment is running; waiting for it to finish before exiting",
+				"budget_s", int(budget/time.Second))
+		}
+		if !time.Now().Before(deadline) {
+			cancel()
+			if err := <-done; err == nil {
+				return nil
+			}
+			return fmt.Errorf("stop: requests still running after %s: %w", deadline.Sub(stop), context.DeadlineExceeded)
+		}
+		select {
+		case err := <-done:
+			return err
+		case <-tick.C:
+		}
+	}
+}
+
 func serve(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error {
 	cfg, err := api.LoadConfig(args, getenv)
 	if err != nil {
@@ -412,18 +453,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		return err
 	case <-ctx.Done():
 	}
-	// Shutdown stops accepting at once and waits for the requests in
-	// flight; a running deployment gets its whole budget, so it ends
-	// recorded instead of interrupted.
-	grace := shutdownGrace
-	if pipe.Deploying() {
-		grace += cfg.DeployBudget()
-		log.Warn("stopping: a deployment is running; waiting for it to finish before exiting",
-			"budget_s", int(cfg.DeployBudget()/time.Second))
-	}
-	shutCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), grace)
-	defer cancel()
-	if err := srv.Shutdown(shutCtx); err != nil {
+	if err := drain(srv.Shutdown, pipe.Deploying, shutdownGrace, cfg.DeployBudget(), log); err != nil {
 		return err
 	}
 	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {

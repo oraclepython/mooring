@@ -310,9 +310,34 @@ func (s *SQLite) Audit(ctx context.Context, e AuditEntry) error {
 		SetCount(e.Count).SetRemotes(e.Remotes).Exec(ctx)
 }
 
-// AuditPrune deletes the audit rows older than before.
+// pruneBatch is the most audit rows one AuditPrune statement deletes;
+// pruneBatchHook, when set (tests), sees each statement's count.
+var (
+	pruneBatch     = 10000
+	pruneBatchHook func(int)
+)
+
+// AuditPrune deletes the audit rows older than before, in statements of at
+// most pruneBatch rows (oldest IDs first) until none is left, so a large
+// backlog never holds the database in one long statement. It returns the
+// rows deleted so far with any error.
 func (s *SQLite) AuditPrune(ctx context.Context, before time.Time) (int, error) {
-	return s.client.AuditLog.Delete().Where(auditlog.TimeLT(before.UTC())).Exec(ctx)
+	cut, total := before.UTC(), 0
+	for {
+		ids, err := s.client.AuditLog.Query().Where(auditlog.TimeLT(cut)).
+			Order(ent.Asc(auditlog.FieldID)).Limit(pruneBatch).IDs(ctx)
+		if err != nil || len(ids) == 0 {
+			return total, err
+		}
+		n, err := s.client.AuditLog.Delete().Where(auditlog.TimeLT(cut), auditlog.IDLTE(ids[len(ids)-1])).Exec(ctx)
+		total += n
+		if pruneBatchHook != nil {
+			pruneBatchHook(n)
+		}
+		if err != nil || len(ids) < pruneBatch {
+			return total, err
+		}
+	}
 }
 
 // TokenCreate creates a token from 256 random bits; only the SHA-256 of the

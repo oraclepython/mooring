@@ -115,3 +115,35 @@ func TestMigrate0005KeepsAuditRows(t *testing.T) {
 		t.Fatalf("row %q", got)
 	}
 }
+
+// TestAuditPruneBatches: the prune deletes in statements of at most
+// pruneBatch rows until none is left, so a large backlog never holds the
+// database in one long statement; newer rows stay.
+func TestAuditPruneBatches(t *testing.T) {
+	ctx := context.Background()
+	s, _ := imported(t)
+	defer func(b int, h func(int)) { pruneBatch, pruneBatchHook = b, h }(pruneBatch, pruneBatchHook)
+	pruneBatch = 10
+	var batches []int
+	pruneBatchHook = func(n int) { batches = append(batches, n) }
+	now := time.Now()
+	for i := range 28 {
+		age := 400
+		if i == 9 || i == 19 || i == 27 {
+			age = 1 // three new rows interleaved
+		}
+		if err := s.Audit(ctx, AuditEntry{Time: now.AddDate(0, 0, -age), Method: "GET", Path: "/v1/x", Status: 200}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n, err := s.AuditPrune(ctx, now.AddDate(0, 0, -365))
+	if err != nil || n != 25 {
+		t.Fatalf("pruned %d, %v; want 25", n, err)
+	}
+	if got := auditCount(t, s); got != 3 {
+		t.Fatalf("%d rows left, want 3", got)
+	}
+	if len(batches) != 3 || batches[0] != 10 || batches[1] != 10 || batches[2] != 5 {
+		t.Fatalf("batches %v, want [10 10 5]", batches)
+	}
+}

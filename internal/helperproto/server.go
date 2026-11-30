@@ -12,6 +12,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -52,6 +53,9 @@ type Server struct {
 	lock  chan struct{}  // one request at a time; a channel so waiting can be abandoned
 	conns chan struct{}  // open connections, at most maxConns
 	open  sync.WaitGroup // connections being served; Serve waits for them
+	// stopping is set when Serve's listener closes: requests still queued
+	// are refused once they get the lock, so none starts after a stop.
+	stopping atomic.Bool
 
 	// restartCount is the target's RestartCount read right after the last
 	// restart, the baseline for the next wait-ready. It lives in memory
@@ -98,13 +102,15 @@ func peerAllowed(uid, gid, selfUID, sockGID uint32) bool {
 
 // Serve answers connections on l, one request each, until l is closed.
 // It then waits for the requests it accepted, each bounded by Timeout plus
-// Settle and the I/O timeouts, so a restart in flight is never cut.
+// Settle and the I/O timeouts, so a restart in flight is never cut; those
+// still queued are refused "helper stopping" instead of run.
 func (s *Server) Serve(l net.Listener) error {
 	defer s.open.Wait()
 	for {
 		c, err := l.Accept()
 		if err != nil {
 			if errors.Is(err, net.ErrClosed) {
+				s.stopping.Store(true)
 				return nil
 			}
 			return err
@@ -172,7 +178,8 @@ const StartAllowance = 10 * time.Second
 
 // Handle validates req and runs it, one request at a time, under a context
 // of Timeout plus Settle that starts before it queues. A refused request,
-// or one whose context ends before it gets its turn, never reaches Docker.
+// one whose context ends before it gets its turn, or one that gets its turn
+// after Serve's listener closed ("helper stopping"), never reaches Docker.
 // Once a request holds the lock, ctx's cancellation no longer reaches its
 // Docker calls: a restart cut between stop and start would leave the
 // target stopped. Test, wait-ready and ddns-log keep the queueing deadline; a restart
@@ -196,6 +203,9 @@ func (s *Server) Handle(ctx context.Context, req Request) Response {
 		return s.logged(op, start, refuse(msg))
 	}
 	defer s.release()
+	if s.stopping.Load() {
+		return s.logged(op, start, refuse("helper stopping"))
+	}
 	dl, _ := ctx.Deadline()
 	if req.Op == OpRestart {
 		dl = time.Now().Add(s.Timeout)

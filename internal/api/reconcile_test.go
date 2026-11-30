@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/store"
 )
@@ -288,5 +289,22 @@ func TestReconcileSecretSweep(t *testing.T) {
 	rev, err := d.srv.store.Revision(context.Background(), m["head"].(string))
 	if err != nil || !strings.Contains(string(rev.Model), fakeSecretA) {
 		t.Errorf("the stored revision lost the live file's secret: %v", err)
+	}
+}
+
+// TestDriftParsesLiveOnce: GET /v1/drift of a drifted file imports it
+// once, for both the drift rule and the diff.
+func TestDriftParsesLiveOnce(t *testing.T) {
+	d := newDepFixture(t)
+	d.setLive(t, d.liveNow(t)+reconHost)
+	defer func(f func(string) (*model.Model, *model.ImportReport, error)) { liveFromFile = f }(liveFromFile)
+	parses := 0
+	orig := liveFromFile
+	liveFromFile = func(s string) (*model.Model, *model.ImportReport, error) { parses++; return orig(s) }
+	if m := d.drift(t); m["drift"] != true {
+		t.Fatalf("drift: %v", m)
+	}
+	if parses != 1 {
+		t.Fatalf("the live file was imported %d times, want once", parses)
 	}
 }

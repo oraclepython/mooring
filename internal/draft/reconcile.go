@@ -17,12 +17,15 @@ import (
 )
 
 // Reconcile records a hand-edited live file as the new base (architecture
-// §9.4, leg-8c design §2); nothing is deployed or restarted. live is the
-// live file's bytes, read by the caller. Under the pipeline's lock, and
+// §9.4, leg-8c design §2); nothing is deployed or restarted. Under the
+// pipeline's lock, and
 // refused with ErrDeploymentRunning while a Deploy or Restore runs: ifMatch
 // must be the head's ETag (ErrNoPrecondition, ErrPrecondition) and the
 // draft empty (ErrDraftNotEmpty: its changes are stored without values and
-// cannot be replayed onto another base). The file goes through the import
+// cannot be replayed onto another base). Only then is the live file read
+// with read, still under the lock; its error is returned as is, and the
+// bytes read are returned on every later path (for the audit SHA-256).
+// The file goes through the import
 // rules: a file the importer refuses wraps ErrLiveUnparseable; one
 // semantically equal to the base (layout aside, comments and secrets
 // included) records nothing and sets NoChange. Otherwise a *Refusal (422)
@@ -31,25 +34,36 @@ import (
 // round trip); then a revision with cause store.CauseReconcile, parent the
 // base and the file's secrets kept, becomes base and head. A refusal leaves
 // everything unchanged.
-func (p *Pipeline) Reconcile(ctx context.Context, ifMatch string, live []byte) (Result, error) {
+func (p *Pipeline) Reconcile(ctx context.Context, ifMatch string, read func() ([]byte, error)) (Result, []byte, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.deploying.Load() {
-		return Result{}, ErrDeploymentRunning
+		return Result{}, nil, ErrDeploymentRunning
 	}
 	if ifMatch == "" {
-		return Result{}, ErrNoPrecondition
+		return Result{}, nil, ErrNoPrecondition
 	}
 	d, err := p.Store.Draft(ctx)
 	if err != nil {
-		return Result{}, err
+		return Result{}, nil, err
 	}
 	if ifMatch != ETag(d.HeadID) {
-		return Result{}, ErrPrecondition
+		return Result{}, nil, ErrPrecondition
 	}
 	if d.HeadID != d.BaseID {
-		return Result{}, ErrDraftNotEmpty
+		return Result{}, nil, ErrDraftNotEmpty
 	}
+	live, err := read()
+	if err != nil {
+		return Result{}, nil, err
+	}
+	r, err := p.reconcile(ctx, d, live)
+	return r, live, err
+}
+
+// reconcile is Reconcile after the preconditions and the read, under the
+// pipeline's lock; d is the (empty) draft.
+func (p *Pipeline) reconcile(ctx context.Context, d store.Draft, live []byte) (Result, error) {
 	m, _, err := model.FromFile(string(live))
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: %w", ErrLiveUnparseable, err)

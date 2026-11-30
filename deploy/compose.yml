@@ -63,7 +63,8 @@ services:
     volumes:
       - ${MOORING_CONFIG_DIR:?set MOORING_CONFIG_DIR to the folder holding dhcpd.conf}:/config
       - ${MOORING_DATA_DIR:?set MOORING_DATA_DIR to the data folder (1000:1000, mode 700)}:/data
-      - helper-run:/run/mooring
+      # Read-only: connecting to helper.sock needs no write on the volume.
+      - helper-run:/run/mooring:ro
     ports:
       - "${MOORING_BIND:?set MOORING_BIND to the host address to publish on}:${MOORING_PORT:?set MOORING_PORT to the host port}:8443"
     logging:
