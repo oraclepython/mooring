@@ -4614,6 +4614,8 @@ sem:S-key-algorithm:in-group accept
 sem:S-key-algorithm:long-form accept
 sem:S-key-algorithm:ok accept
 sem:S-key-algorithm:unknown accept
+sem:S-peer-unused:unused reject
+sem:S-peer-unused:used accept
 sem:S-pool-no-range:empty reject
 sem:S-pool-no-range:ok accept
 sem:S-pool-overlap:ok accept

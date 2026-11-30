@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"net/url"
 	"slices"
 	"strings"
@@ -9,7 +10,21 @@ import (
 
 const peerSrc = "failover peer \"dhcp-failover\" {\n\tprimary;\n\taddress 10.0.0.2;\n\tport 647;\n\tpeer address 10.0.0.3;\n\tpeer port 647;\n\tmax-response-delay 60;\n\tmax-unacked-updates 10;\n\tmclt 3600;\n\tsplit 128;\n\tload balance max seconds 3;\n}\n" +
 	"failover peer \"spare\" {\n\tprimary;\n\taddress 10.0.0.2;\n\tpeer address 10.0.0.3;\n\tmax-response-delay 60;\n\tmax-unacked-updates 10;\n\tmclt 3600;\n\tsplit 128;\n\tload balance max seconds 3;\n}\n" +
-	"subnet 10.0.0.0 netmask 255.255.255.0 {\n\tpool {\n\t\tfailover peer \"dhcp-failover\";\n\t\trange 10.0.0.10 10.0.0.20;\n\t}\n}\n"
+	"subnet 10.0.0.0 netmask 255.255.255.0 {\n\tpool {\n\t\tfailover peer \"dhcp-failover\";\n\t\trange 10.0.0.10 10.0.0.20;\n\t}\n" +
+	"\tpool {\n\t\tfailover peer \"spare\";\n\t\trange 10.0.0.30 10.0.0.40;\n\t}\n}\n"
+
+// peerBody is a POST body for a peer named name (JSON-escaped by the caller).
+func peerBody(name string) string {
+	return `{"name":"` + name + `","statements":[{"text":"secondary"},{"text":"address 10.0.0.9"},{"text":"peer address 10.0.0.8"},{"text":"max-response-delay 30"},{"text":"max-unacked-updates 10"}]}`
+}
+
+// peerWithPool is a batch creating peer name (JSON-escaped) and a pool
+// naming it in 10.0.0.0/24 at low-high: dhcpd -t refuses a peer no pool
+// names (S-peer-unused).
+func peerWithPool(name, low, high string) string {
+	return `[{"method":"POST","path":"/v1/failover-peers","body":` + peerBody(name) + `},` +
+		`{"method":"POST","path":"/v1/subnets/10.0.0.0_24/pools","body":{"ranges":[{"low":"` + low + `","high":"` + high + `"}],"failover_peer":"` + name + `"}}]`
+}
 
 func peerFixture(t *testing.T) (*fixture, string) {
 	t.Helper()
@@ -37,10 +52,18 @@ func TestPeerListAndGet(t *testing.T) {
 
 func TestPeerPostPatch(t *testing.T) {
 	f, tag := peerFixture(t)
-	body := `{"name":"new peer","statements":[{"text":"secondary"},{"text":"address 10.0.0.9"},{"text":"peer address 10.0.0.8"},{"text":"max-response-delay 30"},{"text":"max-unacked-updates 10"}]}`
+	body := peerBody("new peer")
+	// A peer alone is named by no pool: dhcpd -t refuses it.
 	w := f.do("POST", "/v1/failover-peers", f.authHdr(), body, "If-Match", tag)
-	if w.Code != 201 || w.Header().Get("Location") != "/v1/failover-peers/"+url.PathEscape("new peer") {
-		t.Fatalf("post: %d %v %s", w.Code, w.Header(), w.Body.String())
+	if _, checks := problemOf(t, w.Body.Bytes()); w.Code != 422 || !slices.Equal(checks, []string{"S-peer-unused"}) {
+		t.Fatalf("alone: %d %s", w.Code, w.Body.String())
+	}
+	f.unchanged(t, tag)
+	if code, _, b := f.batch(t, tag, peerWithPool("new peer", "10.0.0.50", "10.0.0.60")); code != 200 {
+		t.Fatalf("post: %d %s", code, b)
+	}
+	if w := f.do("GET", "/v1/failover-peers/"+url.PathEscape("new peer"), f.authHdr(), ""); w.Code != 200 {
+		t.Fatalf("get: %d %s", w.Code, w.Body.String())
 	}
 	out := rendered(t, f)
 	if !strings.Contains(out, "failover peer \"new peer\"") || !strings.Contains(out, "address 10.0.0.9;") {
@@ -54,10 +77,22 @@ func TestPeerPostPatch(t *testing.T) {
 	if w := f.do("POST", "/v1/failover-peers", f.authHdr(), body, "If-Match", tag); w.Code != 409 {
 		t.Errorf("duplicate: %d", w.Code)
 	}
-	for _, bad := range []string{`{}`, `{"name":"x","statements":[{"text":"nonsense 1"}]}`, `{"name":"x","statements":[{"text":"option routers 10.0.0.1"}]}`,
-		`{"name":"x","statements":[{"text":"port 647"},{"text":"port 648"}]}`, `{"name":"x","parent":"global"}`, `{"name":"x","statements":[{"text":"port abc"}]}`} {
-		if w := f.do("POST", "/v1/failover-peers", f.authHdr(), bad, "If-Match", tag); w.Code != 400 && w.Code != 422 {
-			t.Errorf("%s: %d %s", bad, w.Code, w.Body.String())
+	// The exact status per case: 400 for an L1 or shape error, 422 for a
+	// grammar one; none reaches L3 (no S-peer-unused).
+	for _, bad := range []struct {
+		body string
+		want int
+	}{
+		{`{}`, 400},
+		{`{"name":"x","parent":"global"}`, 400},
+		{`{"name":"x","statements":[{"text":"nonsense 1"}]}`, 422},
+		{`{"name":"x","statements":[{"text":"option routers 10.0.0.1"}]}`, 422},
+		{`{"name":"x","statements":[{"text":"port 647"},{"text":"port 648"}]}`, 422},
+		{`{"name":"x","statements":[{"text":"port abc"}]}`, 422},
+	} {
+		w := f.do("POST", "/v1/failover-peers", f.authHdr(), bad.body, "If-Match", tag)
+		if _, checks := problemOf(t, w.Body.Bytes()); w.Code != bad.want || slices.Contains(checks, "S-peer-unused") {
+			t.Errorf("%s: %d, want %d: %s", bad.body, w.Code, bad.want, w.Body.String())
 		}
 	}
 	// PATCH replaces the statements; the name is read-only.
@@ -83,9 +118,16 @@ func TestPeerDelete(t *testing.T) {
 	if code != 200 || strings.Contains(rendered(t, f), "dhcp-failover") {
 		t.Fatalf("batch: %d %s\n%s", code, body, rendered(t, f))
 	}
+	// Deleting a peer's only pool leaves the peer named by no pool.
 	tag = f.etagNow(t)
-	if w := f.do("DELETE", "/v1/failover-peers/spare", f.authHdr(), "", "If-Match", tag); w.Code != 200 {
-		t.Errorf("unused: %d %s", w.Code, w.Body.String())
+	const sparePool = "/v1/subnets/10.0.0.0_24/pools/10.0.0.30-10.0.0.40"
+	w = f.do("DELETE", sparePool, f.authHdr(), "", "If-Match", tag)
+	if _, checks := problemOf(t, w.Body.Bytes()); w.Code != 422 || !slices.Equal(checks, []string{"S-peer-unused"}) {
+		t.Fatalf("last pool: %d %s", w.Code, w.Body.String())
+	}
+	f.unchanged(t, tag)
+	if code, _, body := f.batch(t, tag, `[{"method":"DELETE","path":"/v1/failover-peers/spare"},{"method":"DELETE","path":"`+sparePool+`"}]`); code != 200 {
+		t.Fatalf("batch spare: %d %s", code, body)
 	}
 	if w := f.do("DELETE", "/v1/failover-peers/spare", f.authHdr(), "", "If-Match", f.etagNow(t)); w.Code != 404 {
 		t.Errorf("gone: %d", w.Code)
@@ -101,5 +143,56 @@ func TestPeerBatchCreate(t *testing.T) {
 	out := rendered(t, f)
 	if code != 200 || !strings.Contains(out, `failover peer "n";`) {
 		t.Fatalf("batch: %d %s\n%s", code, body, out)
+	}
+}
+
+// TestPeerNameEscapes takes peer names holding "/" and a double quote
+// through the HTTP routes (escaped in the path) and the batch paths.
+func TestPeerNameEscapes(t *testing.T) {
+	f, tag := peerFixture(t)
+	code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/failover-peers","body":`+peerBody(`a/b`)+`},`+
+		`{"method":"POST","path":"/v1/failover-peers","body":`+peerBody(`q\"x`)+`},`+
+		`{"method":"POST","path":"/v1/subnets/10.0.0.0_24/pools","body":{"ranges":[{"low":"10.0.0.50","high":"10.0.0.60"}],"failover_peer":"a/b"}},`+
+		`{"method":"POST","path":"/v1/subnets/10.0.0.0_24/pools","body":{"ranges":[{"low":"10.0.0.70","high":"10.0.0.80"}],"failover_peer":"q\"x"}}]`)
+	if code != 200 {
+		t.Fatalf("batch create: %d %s", code, body)
+	}
+	if out := rendered(t, f); !strings.Contains(out, "failover peer \"a/b\"\n{") || !strings.Contains(out, "failover peer \"q\\\"x\"\n{") ||
+		!strings.Contains(out, `failover peer "a/b";`) || !strings.Contains(out, `failover peer "q\"x";`) {
+		t.Fatalf("render:\n%s", out)
+	}
+	for _, name := range []string{`a/b`, `q"x`} {
+		p := peerPath(name)
+		w := f.do("GET", p, f.authHdr(), "")
+		if v := decodeObject(t, w); w.Code != 200 || v["name"] != name {
+			t.Fatalf("GET %s: %d %s", p, w.Code, w.Body.String())
+		}
+		w = f.do("PATCH", p, f.authHdr(), `{"statements":[{"text":"secondary"},{"text":"address 10.0.0.7"},{"text":"peer address 10.0.0.8"},{"text":"max-response-delay 30"},{"text":"max-unacked-updates 10"}]}`, "If-Match", f.etagNow(t))
+		if w.Code != 200 || !hasStatement(decodeObject(t, w), "address 10.0.0.7") {
+			t.Fatalf("PATCH %s: %d %s", p, w.Code, w.Body.String())
+		}
+		// Referenced: HTTP DELETE is refused, naming the pool.
+		tag = f.etagNow(t)
+		w = f.do("DELETE", p, f.authHdr(), "", "If-Match", tag)
+		if _, checks := problemOf(t, w.Body.Bytes()); w.Code != 422 || !slices.Contains(checks, "S-ref-peer") {
+			t.Fatalf("DELETE %s: %d %s", p, w.Code, w.Body.String())
+		}
+		f.unchanged(t, tag)
+		// Batch: PATCH by its escaped path.
+		jp, _ := json.Marshal(p)
+		code, _, body = f.batch(t, tag, `[{"method":"PATCH","path":`+string(jp)+`,"body":{"statements":[{"text":"secondary"},{"text":"address 10.0.0.6"},{"text":"peer address 10.0.0.8"},{"text":"max-response-delay 30"},{"text":"max-unacked-updates 10"}]}}]`)
+		if code != 200 || strings.Count(rendered(t, f), "address 10.0.0.6;") != 1 {
+			t.Fatalf("batch PATCH %s: %d %s", p, code, body)
+		}
+		code, _, body = f.batch(t, f.etagNow(t), `[{"method":"PATCH","path":`+string(jp)+`,"body":{"statements":[{"text":"secondary"},{"text":"address 10.0.0.5"},{"text":"peer address 10.0.0.8"},{"text":"max-response-delay 30"},{"text":"max-unacked-updates 10"}]}}]`)
+		if code != 200 {
+			t.Fatalf("batch PATCH %s: %d %s", p, code, body)
+		}
+	}
+	// Batch DELETE by escaped path, each with its pool.
+	code, _, body = f.batch(t, f.etagNow(t), `[{"method":"DELETE","path":"/v1/subnets/10.0.0.0_24/pools/10.0.0.50-10.0.0.60"},{"method":"DELETE","path":"/v1/failover-peers/a%2Fb"},`+
+		`{"method":"DELETE","path":"/v1/subnets/10.0.0.0_24/pools/10.0.0.70-10.0.0.80"},{"method":"DELETE","path":"/v1/failover-peers/q%22x"}]`)
+	if out := rendered(t, f); code != 200 || strings.Contains(out, "a/b") || strings.Contains(out, `q\"x`) {
+		t.Fatalf("batch delete: %d %s\n%s", code, body, out)
 	}
 }

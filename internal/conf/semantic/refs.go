@@ -22,6 +22,11 @@ const (
 	// group", server/confpars.c:2031-2034; probe: twice refused, once or
 	// three times accepted).
 	CheckRefGroupDup CheckID = "S-ref-group-dup"
+	// CheckPeerUnused: a failover peer that no pool names with its own
+	// "failover peer" statement; dhcpd -t refuses the file ("has no
+	// referring pools", server/failover.c:74). A shared network naming the
+	// peer does not count (corpus sem:S-ref-peer:shared-network-declared).
+	CheckPeerUnused CheckID = "S-peer-unused"
 )
 
 // visit is one item of the model met by walk: its key path (as
@@ -172,15 +177,22 @@ var (
 	ruleGroupDup = refRule{CheckRefGroupDup, "dhcpd refuses the file (\"unknown group\"): this group name was declared twice before this host",
 		"server/confpars.c:2031-2034 (parse_host_declaration: \"unknown group\"); common/memory.c:74-118 (supersede_group: the second " +
 			"declaration deletes the first and is not registered); dhcpd -t refuses the file (probe 2026-11-20)"}
+	rulePeerUnused = refRule{CheckPeerUnused, "failover peer is named by no pool",
+		"server/failover.c:74 (dhcp_failover_startup: \"has no referring pools\"; dhcpd refuses the file)"}
 )
 
 // References checks that every key, failover peer, class and group a
 // declaration names is declared earlier in the file. A declaration counts
 // from the end of its block, which is when dhcpd registers it (for a group,
-// server/confpars.c:3050). Findings come in declaration order.
+// server/confpars.c:3050). It also checks that some pool names each
+// failover peer (S-peer-unused): a pool naming the peer anywhere in the
+// file counts, a forward reference being S-ref-peer's finding. Findings
+// come in declaration order, the unused peers last.
 func References(m *model.Model) []Finding {
-	declared := map[string]bool{} // namespace + "\x00" + name
-	groups := map[string]int{}    // declarations of each group name so far
+	declared := map[string]bool{}  // namespace + "\x00" + name
+	groups := map[string]int{}     // declarations of each group name so far
+	poolPeers := map[string]bool{} // the peer names pools name
+	var peers []*visit
 	var out []Finding
 	ref := func(r refRule, ns string, v *visit, args []model.Value) {
 		if len(args) == 1 && !declared[ns+"\x00"+nameKey(ns, refName(args[0]))] {
@@ -198,6 +210,9 @@ func References(m *model.Model) []Finding {
 				ref(ruleKey, "key", v, it.Args)
 			case it.Name == "failover peer" && isA[*model.Pool](v.up):
 				ref(rulePeer, "peer", v, it.Args)
+				if len(it.Args) == 1 {
+					poolPeers[refName(it.Args[0])] = true
+				}
 			case it.Name == "failover peer" && isA[*model.SharedNetwork](v.up):
 				ref(rulePeerShared, "peer", v, it.Args)
 			case it.Name == "group" && isA[*model.Host](v.up):
@@ -225,6 +240,7 @@ func References(m *model.Model) []Finding {
 			declared["key\x00"+nameKey("key", it.Name)] = true
 		case *model.FailoverPeer:
 			declared["peer\x00"+string(it.Name)] = true
+			peers = append(peers, v)
 		case *model.Class:
 			declared["class\x00"+string(it.Name)] = true
 		case *model.Group:
@@ -235,6 +251,13 @@ func References(m *model.Model) []Finding {
 		}
 	}
 	walk(m, pre, post)
+	for _, v := range peers {
+		if !poolPeers[string(v.it.(*model.FailoverPeer).Name)] {
+			r := rulePeerUnused
+			out = append(out, Finding{ID: string(r.check) + ":" + v.id, Check: r.check, Severity: Error,
+				Path: v.path, Msg: r.msg, Source: r.source})
+		}
+	}
 	return out
 }
 

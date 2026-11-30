@@ -105,8 +105,19 @@ func containsStr(l []string, s string) bool {
 // stays, and returns the new key with a Location when it changes.
 func TestPoolPatch(t *testing.T) {
 	f, tag := subnetFixture(t, poolSrc)
-	w := f.do("PATCH", pool1, f.authHdr(), `{"permits":["deny unknown-clients"],"failover_peer":null,"statements":[{"text":"default-lease-time 90"}]}`, "If-Match", tag)
-	m := decodeObject(t, w)
+	// Dropping fp's only pool reference leaves a peer no pool names.
+	w := f.do("PATCH", pool1, f.authHdr(), `{"failover_peer":null}`, "If-Match", tag)
+	if _, checks := problemOf(t, w.Body.Bytes()); w.Code != 422 || len(checks) != 1 || checks[0] != "S-peer-unused" {
+		t.Fatalf("last reference: %d %s", w.Code, w.Body.String())
+	}
+	f.unchanged(t, tag)
+	code, m := f.write(t, "PATCH", "/v1/subnets/10.0.0.0_24/pools/10.0.0.200-10.0.0.210", tag, `{"failover_peer":"fp"}`)
+	if code != 200 || m["failover_peer"] != "fp" {
+		t.Fatalf("second reference: %d %v", code, m)
+	}
+	tag = m["etag"].(string)
+	w = f.do("PATCH", pool1, f.authHdr(), `{"permits":["deny unknown-clients"],"failover_peer":null,"statements":[{"text":"default-lease-time 90"}]}`, "If-Match", tag)
+	m = decodeObject(t, w)
 	if p, _ := m["permits"].([]any); w.Code != 200 || len(p) != 1 || p[0] != "deny unknown-clients" || m["failover_peer"] != "" ||
 		hasStatement(m, "max-lease-time 600") || w.Header().Get("Location") != "" {
 		t.Fatalf("patch lists: %d %s", w.Code, w.Body.String())

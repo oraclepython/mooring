@@ -16,7 +16,7 @@ func init() {
 // containment, uniqueness, key algorithms, DDNS zones, policy — each group in its own
 // declaration order.
 var checkOrder = []CheckID{
-	CheckRefKey, CheckRefPeer, CheckRefClass, CheckRefGroup, CheckRefGroupDup,
+	CheckRefKey, CheckRefPeer, CheckRefClass, CheckRefGroup, CheckRefGroupDup, CheckPeerUnused,
 	CheckSubnetMask, CheckRangeOutside, CheckHostOutside, CheckHostUnresolved, CheckSubnetOverlap, CheckPoolOverlap,
 	CheckShareEmpty, CheckPoolNoRange,
 	CheckDupHostName, CheckDupHostNameCase, CheckDupFixedAddress, CheckDupClientID, CheckDupMAC, CheckIDShadow, CheckHostNoIdentity,
@@ -32,7 +32,8 @@ var checkOrder = []CheckID{
 // mask, a range outside its subnet or shared network, an exact duplicate
 // host name, overlapping ranges ("lease is declared twice"), a host naming
 // a group declared twice before it ("unknown group"), a shared network
-// without a subnet and a pool without a range. Import
+// without a subnet, a pool without a range and a failover peer no pool
+// names ("has no referring pools"). Import
 // refuses on these. Every other check is a condition dhcpd accepts and
 // that fails silently (Dan's principle, leg-5b notes): reported, and
 // blocking is left to leg 6 (R24).
@@ -40,7 +41,7 @@ var dhcpdRefused = map[CheckID]bool{
 	CheckRefKey: true, CheckRefPeer: true, CheckRefClass: true, CheckRefGroup: true,
 	CheckSubnetMask: true, CheckRangeOutside: true, CheckPoolOverlap: true,
 	CheckDupHostName: true, CheckRefGroupDup: true,
-	CheckShareEmpty: true, CheckPoolNoRange: true,
+	CheckShareEmpty: true, CheckPoolNoRange: true, CheckPeerUnused: true,
 }
 
 // DhcpdRefuses reports whether dhcpd -t refuses a file that has a finding

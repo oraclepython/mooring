@@ -83,6 +83,31 @@ func TestReferences(t *testing.T) {
 	}
 }
 
+// A failover peer that no pool names: dhcpd -t refuses the file
+// (server/failover.c:74). A shared network naming it does not count
+// (corpus sem:S-ref-peer:shared-network-declared); names compare by exact
+// bytes.
+func TestPeerUnused(t *testing.T) {
+	const peer = `failover peer "p" { primary; address 127.0.0.1; port 647; peer address 127.0.0.2; peer port 647; max-response-delay 60; max-unacked-updates 10; mclt 3600; split 128; load balance max seconds 3; }
+`
+	const unused = "S-peer-unused error S-peer-unused:Global/FailoverPeer(p)#0"
+	cases := []struct {
+		name, src string
+		want      []string
+	}{
+		{"alone", peer, []string{unused}},
+		{"pool names it", peer + `subnet 10.0.0.0 netmask 255.255.255.0 { pool { failover peer "p"; range 10.0.0.10 10.0.0.20; } }`, nil},
+		{"shared network only", peer + `shared-network s { failover peer "p"; subnet 10.0.0.0 netmask 255.255.255.0 { pool { range 10.0.0.10 10.0.0.20; } } }`,
+			[]string{unused}},
+		{"pool in shared network", peer + `shared-network s { subnet 10.0.0.0 netmask 255.255.255.0 { } pool { failover peer "p"; range 10.0.0.10 10.0.0.20; } }`, nil},
+		{"another peer named", peer + strings.ReplaceAll(peer, `"p"`, `"q"`) +
+			`subnet 10.0.0.0 netmask 255.255.255.0 { pool { failover peer "q"; range 10.0.0.10 10.0.0.20; } }`, []string{unused}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { eq(t, ids(References(load(t, c.src))), c.want) })
+	}
+}
+
 // Import already refuses an add of an unknown class (L4-unknown-class), so
 // this model is built by removing the class after import, as an API edit
 // could.

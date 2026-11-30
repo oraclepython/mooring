@@ -36,9 +36,9 @@ func semHostAt(name string, n int, addr string) string { return fmt.Sprintf(semH
 // each condition dhcpd refuses at parse time (undeclared or forward
 // references, a subnet number outside its mask, a range outside its subnet,
 // an exact duplicate host name, overlapping ranges, a shared network without
-// a subnet, a pool without a range) a fixture dhcpd rejects and a
-// corrected twin it accepts; the name-case rules of the reference
-// lookups (keys case-insensitive, classes, groups and peers exact); and a
+// a subnet, a pool without a range; and, checked after parsing, a failover
+// peer no pool names) a fixture dhcpd rejects and a corrected twin it
+// accepts; the name-case rules of the reference lookups (keys case-insensitive, classes, groups and peers exact); and a
 // few conditions dhcpd accepts that Mooring refuses on purpose because they
 // fail silently (host outside every subnet, names differing in case,
 // duplicate fixed address, no identity, overlapping subnets, a missing DDNS
@@ -60,6 +60,9 @@ func semCorpus() []corpusItem {
 		f("S-ref-peer:shared-network", sf(semPeerShared, "p", "")),
 		f("S-ref-peer:shared-network-declared", sf(semPeer, "p")+sf(semPeerShared, "p", sf(semPeerSharedPool, "p"))),
 		f("S-ref-peer:case", sf(semPeer, "P")+sf(semPeerPool, "p")),
+		// A peer no pool names: dhcpd -t refuses (server/failover.c:74).
+		f("S-peer-unused:unused", sf(semPeer, "p")),
+		f("S-peer-unused:used", sf(semPeer, "p")+sf(semPeerPool, "p")),
 		f("S-ref-class:permit", sf(semPermit, "c")),
 		f("S-ref-class:subclass", sf(semSubclass, "c")),
 		f("S-ref-class:add", sf(semAdd, "c")),

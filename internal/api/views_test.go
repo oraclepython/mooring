@@ -234,7 +234,9 @@ func TestSecretSweep(t *testing.T) {
 	write("DELETE", "/v1/classes/nope", "", 404)
 	// Failover peer routes too.
 	f.srv.RegisterFailoverPeers()
-	write("POST", "/v1/failover-peers", `{"name":"sweep","statements":[{"text":"address 10.0.0.2"}]}`, 201)
+	write("POST", "/v1/failover-peers", `{"name":"sweep","statements":[{"text":"address 10.0.0.2"}]}`, 422) // S-peer-unused
+	write("POST", "/v1/draft/batch", `{"operations":[{"method":"POST","path":"/v1/failover-peers","body":{"name":"sweep","statements":[{"text":"address 10.0.0.2"}]}},`+
+		`{"method":"POST","path":"/v1/subnets/192.168.35.0_24/pools","body":{"ranges":[{"low":"192.168.35.30","high":"192.168.35.40"}],"failover_peer":"sweep"}}]}`, 200)
 	write("PATCH", "/v1/failover-peers/sweep", `{"statements":[{"text":"port abc"}]}`, 422)
 	write("DELETE", "/v1/failover-peers/nope", "", 404)
 	// Comment routes: anchors in a key name a statement by keyword only.

@@ -108,7 +108,8 @@ func TestReferencesCase(t *testing.T) {
 		{"group", "group \"G\" { }\nhost h { group \"g\"; hardware ethernet 00:11:22:33:44:55; }",
 			[]string{"S-ref-group error S-ref-group:Host(h)/Param(group)#0"}},
 		{"peer", peer + "subnet 10.0.0.0 netmask 255.255.255.0 { pool { failover peer \"p\"; deny dynamic bootp clients; range 10.0.0.10 10.0.0.20; } }",
-			[]string{"S-ref-peer error S-ref-peer:Global/Subnet(10.0.0.0 255.255.255.0)#0/Param(failover peer)#0"}},
+			[]string{"S-ref-peer error S-ref-peer:Global/Subnet(10.0.0.0 255.255.255.0)#0/Param(failover peer)#0",
+				"S-peer-unused error S-peer-unused:Global/FailoverPeer(P)#0"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

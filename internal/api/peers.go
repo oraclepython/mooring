@@ -205,6 +205,8 @@ func placePeer(g *model.Global, fp *model.FailoverPeer) {
 }
 
 // peerPost is the edit of POST /v1/failover-peers, with the new peer's name.
+// L3 refuses a peer that no pool names (422 S-peer-unused), so a new peer
+// goes in one batch with a pool naming it.
 func peerPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, error) {
 	p, err := parsePeer(body, true)
 	if err != nil {
