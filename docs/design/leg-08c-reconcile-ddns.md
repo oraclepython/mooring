@@ -1,0 +1,54 @@
+# Leg 8c: reconcile, DDNS feedback, audit retention
+
+Status: planned 2026-11-30; Dan asked to finish 8c and 7 while away, so the
+plan is executed without a separate plan review. Every decision is logged in
+§7, as during leg 6b.
+Branch: `leg/8c-reconcile-ddns`. Plan: `docs/plans/leg-08c-reconcile-ddns.md`.
+
+## 1. Scope
+
+From the architecture's leg 8 row and the 8b notes §6 (Dan, 2026-11-29):
+
+- `POST /v1/reconcile`: take a hand edit on ns10 into Mooring as a new base
+  revision, so drift is resolved through the API (architecture §9.4);
+- drift redefined as a semantic difference (§2);
+- DDNS run-time feedback: dhcpd's DDNS update failures read from its log via
+  the helper and reported by the API (Dan, 2026-11-20);
+- audit: no row per unauthenticated request (the 401 flood), and retention;
+- the deferred 8b items: N1, N2, M2, M5, M7, M10 and the disconnect
+  regression test (8b notes, final review).
+
+## 2. Decisions (Claude's calls, Dan away; also in §7)
+
+| Decision | Why | Cost if wrong |
+| --- | --- | --- |
+| **Drift = the live file is not semantically equal to the base** (`equiv.Diff` empty, comments included, and no secret change); a file that differs only in layout is not drift. Replaces 8b's byte comparison in `GET /v1/drift`, the deploy and restore checks | A hand-formatted but identical file (ns10's first import, or after reconcile) would otherwise be drift forever; nothing a person wrote is lost when Mooring re-renders an equivalent file | A layout-only hand change is overwritten by the next deployment (content kept) |
+| **Reconcile needs an empty draft** (409 `draft_not_empty`: deploy or reset first). No rebase | Draft changes are stored without values, so they cannot be replayed onto a changed base; a 3-way model merge is a separate design | Pending work must be deployed or reset before reconciling |
+| Reconcile imports the live file with the import rules (round trip, no new L3 errors relative to the base; secrets kept), records a revision with cause `reconcile`, parent = the base, makes it the base; no deployment, no restart. No drift → 200 `changed: false` | Architecture §9.4 | — |
+| Reconcile also resolves 8b's `deploy_unrecorded` after a restore | The live file is the restored revision; reconcile records it | — |
+| DDNS feedback: a new helper op `ddns-log` `{since}` returns only lines matching DDNS-failure patterns (masked, at most 200, `since` within 7 days). The API exposes `GET /v1/ddns?since=` (default: the last applied deployment's start) and adds a `ddns_failures` count to `GET /v1/deployments/{id}` for its window; computed on read, no background polling | Failures happen at lease time, not at deploy time; stateless and bounded keeps the helper's boundary narrow | No push alerting (a later leg or the client) |
+| Unauthenticated requests are not audited one row each; they are counted and written as one aggregate row per minute (`unauthenticated`, count, distinct remote count), and logged at most once a minute | A flood of 401s must not grow the DB without bound | Less detail per failed request |
+| Audit retention: rows older than `MOORING_AUDIT_RETENTION_DAYS` (default 365, 0 = keep) are deleted at start and daily; revisions, deployments and backups are never pruned | Bounded growth; history that matters stays | Old audit rows are gone after a year |
+
+## 3. Endpoints
+
+- `POST /v1/reconcile` (`If-Match`: the draft head): 201 with the new
+  revision; 200 `changed: false` when there is no drift; 409
+  `draft_not_empty`, `deployment_running`; 422 `live_unparseable` or the
+  import refusal; 404 `no_live_file`, 503 `live_unreadable`.
+- `GET /v1/ddns?since=<RFC 3339>`: `{since, failures: [{time, line}]}`
+  (masked); 503 `helper_unavailable`.
+- `GET /v1/deployments/{id}` gains `ddns_failures` (count since its start,
+  up to the next deployment).
+
+## 5. Results
+
+(Filled in by the last task.)
+
+## 6. Notes for later legs
+
+(Filled in by the last task.)
+
+## 7. Decision log
+
+1. The §2 decisions above, taken 2026-11-30 while Dan was away.
