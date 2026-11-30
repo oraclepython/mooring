@@ -228,6 +228,56 @@ var writeRoutes = []writeRoute{
 		}
 		return p, err
 	}},
+	{method: http.MethodPost, pattern: "/v1/shared-networks", status: http.StatusCreated,
+		plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
+			var p plannedOp
+			var name string
+			var err error
+			p.edit, p.desc, name, err = sharedNetPost(b)
+			p.target = opTarget{entity: "sharednet/" + sharedNetID(name), fields: one(""), adds: one(""), created: one(""), answer: name}
+			return p, err
+		},
+		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
+			return sharedNetResource(op.target.answer)
+		},
+		location: func(op plannedOp) string { return sharedNetPath(op.target.answer) }},
+	{method: http.MethodPatch, pattern: "/v1/shared-networks/{name}", view: sharedNetView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		p, err := opOf(editSharedNetPatch(pv[0], b))
+		p.target = entityTarget("sharednet/"+sharedNetID(pv[0]), present(b, map[string]string{"options": "option", "statements": "statement"})...)
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/shared-networks/{name}", view: sharedNetView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		edit, desc := editSharedNetDelete(pv[0])
+		return plannedOp{edit: edit, desc: desc, target: opTarget{entity: "sharednet/" + sharedNetID(pv[0]), fields: one(""), removes: one("")}}, nil
+	}},
+	{method: http.MethodPut, pattern: "/v1/shared-networks/{name}/options/{opt}", view: sharedNetView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		p, err := opOf(sharedNetScope(pv[0]).optionPut(pv[1], b, ""))
+		p.target = opTarget{entity: "sharednet/" + sharedNetID(pv[0]), fields: one(optionKey(pv[1])), adds: one(optionKey(pv[1]))}
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/shared-networks/{name}/options/{opt}", view: sharedNetView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		p, err := opOf(sharedNetScope(pv[0]).optionDelete(pv[1]))
+		p.target = opTarget{entity: "sharednet/" + sharedNetID(pv[0]), fields: one(optionKey(pv[1])), removes: one(optionKey(pv[1]))}
+		return p, err
+	}},
+	{method: http.MethodPost, pattern: "/v1/shared-networks/{name}/statements", view: sharedNetView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		sc := sharedNetScope(pv[0])
+		p, err := opOf(sc.statementPost(b))
+		if err == nil {
+			p.target = statementTarget(b, sc.statementAny, false)
+			p.target.entity = "sharednet/" + sharedNetID(pv[0])
+		}
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/shared-networks/{name}/statements", view: sharedNetView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		sc := sharedNetScope(pv[0])
+		p, err := opOf(sc.statementDelete(b))
+		if err == nil {
+			p.target = statementTarget(b, sc.statementAny, true)
+			p.target.entity = "sharednet/" + sharedNetID(pv[0])
+		}
+		return p, err
+	}},
 	{method: http.MethodPost, pattern: "/v1/option-spaces", status: http.StatusCreated,
 		plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
 			var p plannedOp

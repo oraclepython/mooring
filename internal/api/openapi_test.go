@@ -16,6 +16,7 @@ func TestOpenAPIMatchesRoutes(t *testing.T) {
 	s.RegisterGlobal()
 	s.RegisterReservations()
 	s.RegisterSubnets()
+	s.RegisterSharedNetworks()
 	s.RegisterOptionDefs()
 	s.RegisterKeysZones()
 	s.RegisterComments()
@@ -58,6 +59,7 @@ func TestOpenAPIMatchesRoutes(t *testing.T) {
 func TestOpenAPIListSchemasMatchResponses(t *testing.T) {
 	f, _ := hostFixture(t, regionSrc)
 	f.srv.RegisterSubnets()
+	f.srv.RegisterSharedNetworks()
 	f.srv.RegisterOptionDefs()
 	f.srv.RegisterKeysZones()
 	f.srv.RegisterComments()
