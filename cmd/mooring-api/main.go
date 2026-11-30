@@ -54,6 +54,7 @@ import (
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
 	_ "github.com/oraclepython/mooring/internal/conf/semantic" // registers the import analyzer
+	"github.com/oraclepython/mooring/internal/deploy"
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/store"
 )
@@ -292,6 +293,28 @@ func healthcheck(ctx context.Context, args []string, getenv func(string) string)
 	return nil
 }
 
+// recoverInterrupted runs at startup, in this order: remove the test and
+// temp files an interrupted deployment left in the live file's folder, then
+// mark the deployments left running as interrupted. Both log their counts.
+// A folder that cannot be cleaned is a warning (a read-only mount is
+// legitimate before the 8b upgrade); a store failure stops the start.
+func recoverInterrupted(ctx context.Context, cfg api.Config, st store.Store, log *slog.Logger) error {
+	if cfg.LiveFile != "" {
+		dir := filepath.Dir(cfg.LiveFile)
+		n, err := deploy.CleanLeftovers(dir, log)
+		if err != nil {
+			log.Warn("leftover files of an interrupted deployment could not be cleaned", "dir", dir, "error", err.Error())
+		}
+		log.Info("startup: leftover deployment files removed", "dir", dir, "count", n)
+	}
+	n, err := deploy.MarkInterrupted(ctx, st, log)
+	if err != nil {
+		return fmt.Errorf("mark interrupted deployments: %w", err)
+	}
+	log.Info("startup: interrupted deployments marked", "count", n)
+	return nil
+}
+
 func serve(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error {
 	cfg, err := api.LoadConfig(args, getenv)
 	if err != nil {
@@ -325,6 +348,14 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	for _, w := range api.CheckCert(cfg.DataDir, cert, cfg.TLSHosts, time.Now()) {
 		log.Warn("tls: " + w)
 	}
+	if err := recoverInterrupted(ctx, cfg, st, log); err != nil {
+		return err
+	}
+	var helper deploy.Helper // nil without a socket: deployments answer 503
+	if cfg.HelperSocket != "" {
+		helper = &deploy.SocketHelper{Socket: cfg.HelperSocket, HelperTimeout: cfg.HelperTimeout,
+			Settle: cfg.ReadySettle, StopTimeout: cfg.TargetStop}
+	}
 	handler := api.NewServer(cfg, st, &draft.Pipeline{Store: st}, log)
 	handler.RegisterRead()
 	handler.RegisterGlobal()
@@ -334,6 +365,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.RegisterKeysZones()
 	handler.RegisterComments()
 	handler.RegisterBatch()
+	handler.RegisterDeployments(helper)
 	handler.RegisterOpenAPI()
 	srv := &http.Server{
 		Handler:           handler,

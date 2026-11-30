@@ -423,6 +423,54 @@ func TestDeployInstallPanics(t *testing.T) {
 	}
 }
 
+// TestDeployPanicAfterRenameIsInterrupted: a panic once the new file is
+// live (here in the restore after a failed restart) leaves the row
+// interrupted, not failed, with a WARN that points to GET /v1/live.
+func TestDeployPanicAfterRenameIsInterrupted(t *testing.T) {
+	f := setupDeploy(t)
+	f.h.RestartErrs = []error{panicErr{}}
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("no panic")
+			}
+		}()
+		_, _ = f.p.Deploy(context.Background(), f.tag, f.d)
+	}()
+	rows := f.rows(t)
+	if len(rows) != 1 || rows[0].Status != store.DeploymentInterrupted || rows[0].Finished.IsZero() {
+		t.Fatalf("rows %+v", rows)
+	}
+	if !strings.Contains(strings.Join(rows[0].Problems, "\n"), "panic") {
+		t.Errorf("no panic in the problems: %v", rows[0].Problems)
+	}
+	if l := f.logs.String(); !strings.Contains(l, "GET /v1/live") || !strings.Contains(l, `"WARN"`) {
+		t.Errorf("no WARN pointing to GET /v1/live: %s", l)
+	}
+}
+
+// TestDeployPanicAfterBackupIsInterrupted: a panic after the backup exists
+// cannot be placed before or after the rename, so it is interrupted too.
+func TestDeployPanicAfterBackupIsInterrupted(t *testing.T) {
+	f := setupDeploy(t)
+	f.h.Release = nil
+	f.d.Helper = panicAfterTest{f.h}
+	func() {
+		defer func() { _ = recover() }()
+		_, _ = f.p.Deploy(context.Background(), f.tag, f.d)
+	}()
+	rows := f.rows(t)
+	if len(rows) != 1 || rows[0].Status != store.DeploymentInterrupted {
+		t.Fatalf("rows %+v", rows)
+	}
+}
+
+// panicAfterTest panics at Restart, which Install reaches after the
+// install.
+type panicAfterTest struct{ *deploytest.Helper }
+
+func (panicAfterTest) Restart(context.Context) (time.Time, error) { panic("restart exploded") }
+
 // panicErr panics when Install formats it.
 type panicErr struct{}
 

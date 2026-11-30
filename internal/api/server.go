@@ -14,11 +14,13 @@ import (
 	"log"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
+	"github.com/oraclepython/mooring/internal/deploy"
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/store"
 )
@@ -43,6 +45,18 @@ type Config struct {
 	// LiveFile is the path of the live dhcpd.conf, read only. Empty means
 	// the live endpoints answer 404 no_live_file.
 	LiveFile string
+	// HelperSocket is the helper's Unix socket (MOORING_HELPER_SOCKET).
+	// Empty means no helper: deployments and validate answer 503
+	// helper_unavailable.
+	HelperSocket string
+	// RestartWait is how long a deployment waits for dhcpd's start marker
+	// (MOORING_RESTART_WAIT_S); 0 means deploy.DefaultRestartWait.
+	RestartWait time.Duration
+	// HelperTimeout, ReadySettle and TargetStop mirror the helper's
+	// MOORING_HELPER_TIMEOUT_S, MOORING_READY_SETTLE_S and
+	// MOORING_TARGET_STOP_S; 0 means the helper's default. They size the
+	// API's contexts and the write deadline of POST /v1/deployments.
+	HelperTimeout, ReadySettle, TargetStop time.Duration
 }
 
 // LoadConfig reads the settings from args (flags -listen, -data,
@@ -58,6 +72,22 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 		c.DataDir = v
 	}
 	c.LiveFile = getenv("MOORING_CONFIG")
+	c.HelperSocket = getenv("MOORING_HELPER_SOCKET")
+	for _, e := range []struct {
+		name string
+		dst  *time.Duration
+	}{
+		{"MOORING_RESTART_WAIT_S", &c.RestartWait}, {"MOORING_HELPER_TIMEOUT_S", &c.HelperTimeout},
+		{"MOORING_READY_SETTLE_S", &c.ReadySettle}, {"MOORING_TARGET_STOP_S", &c.TargetStop},
+	} {
+		if v := getenv(e.name); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 0 {
+				return Config{}, fmt.Errorf("%s must be a whole number of seconds, got %q", e.name, v)
+			}
+			*e.dst = time.Duration(n) * time.Second
+		}
+	}
 	c.TLSHosts = splitHosts(getenv("MOORING_TLS_HOSTS"))
 	fs := flag.NewFlagSet("mooring-api", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -73,6 +103,19 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 	}
 	if fs.NArg() > 0 {
 		return Config{}, errors.New("unexpected argument " + fs.Arg(0))
+	}
+	// Every wait-ready would be refused by the helper otherwise.
+	if wait, limit := c.RestartWait, c.HelperTimeout; wait > 0 || limit > 0 {
+		if wait == 0 {
+			wait = deploy.DefaultRestartWait
+		}
+		if limit == 0 {
+			limit = deploy.DefaultHelperTimeout
+		}
+		if wait > limit {
+			return Config{}, fmt.Errorf("MOORING_RESTART_WAIT_S (%d) exceeds the helper timeout MOORING_HELPER_TIMEOUT_S (%d): every wait-ready would be refused",
+				int(wait/time.Second), int(limit/time.Second))
+		}
 	}
 	return c, nil
 }
@@ -95,6 +138,7 @@ type Server struct {
 	cfg      Config
 	store    store.Store
 	pipeline *draft.Pipeline
+	helper   deploy.Helper // nil: no helper configured
 	log      *slog.Logger
 	mux      *http.ServeMux
 	routes   []string

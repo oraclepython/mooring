@@ -13,6 +13,7 @@ import (
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/pos"
 	"github.com/oraclepython/mooring/internal/conf/render"
+	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/store"
 	"github.com/oraclepython/mooring/internal/validate"
 )
@@ -79,6 +80,10 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 // importText imports the dhcpd.conf text src into an empty store and writes
 // the answer of POST /v1/import; both import routes share it.
 func (s *Server) importText(w http.ResponseWriter, r *http.Request, src string) {
+	if s.pipeline.Deploying() {
+		s.fail(w, r, draft.ErrDeploymentRunning)
+		return
+	}
 	if hasMaskedSecret(src) {
 		writeProblem(w, http.StatusBadRequest, "", validate.Errors{{Code: "masked_secret",
 			Message: "a key secret is " + model.Redacted + "; send the real secret"}}, nil)

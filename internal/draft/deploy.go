@@ -70,6 +70,14 @@ func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deploye
 		v := recover()
 		if v != nil && (row.Status == store.DeploymentRunning || row.Status == "") {
 			row.Status = store.DeploymentFailed
+			if !d.Untouched(row.ID, pr.liveSHA) {
+				// The new file may be live: say so, never "failed".
+				row.Status = store.DeploymentInterrupted
+				if d.Log != nil {
+					d.Log.Warn("deployment interrupted by a panic: the live file may hold either revision, check GET /v1/live",
+						"deployment", row.ID, "revision", row.RevisionID)
+				}
+			}
 			row.Problems = append(row.Problems, deploy.Mask(fmt.Sprintf("panic during the deployment: %v", v), pr.secrets))
 		}
 		row.Finished = time.Now().UTC()
@@ -100,6 +108,10 @@ func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deploye
 	p.retain(nd)
 	return row, nil
 }
+
+// Deploying reports whether a Deploy is running: Apply, Reset and Adopt
+// refuse with ErrDeploymentRunning meanwhile.
+func (p *Pipeline) Deploying() bool { return p.deploying.Load() }
 
 // ErrNotAdopted means a deployment was applied (dhcpd serves the new
 // file) but Store.Adopt failed, so the draft still shows it as pending.

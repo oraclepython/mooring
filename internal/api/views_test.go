@@ -218,6 +218,7 @@ func TestSecretSweep(t *testing.T) {
 	}
 	// Comment routes: anchors in a key name a statement by keyword only.
 	f.srv.RegisterComments()
+	f.srv.RegisterDeployments(nil)
 	write("POST", "/v1/comments", `{"anchor":"statement:key:rndc-key/secret","position":"inline","text":"# rotated"}`, 201)
 	write("POST", "/v1/comments", `{"anchor":"key:rndc-key","position":"section","text":"# x"}`, 422)
 	write("POST", "/v1/comments", `{"anchor":"key:rndc-key","position":"before","text":"no hash"}`, 400)
@@ -225,7 +226,7 @@ func TestSecretSweep(t *testing.T) {
 	for _, p := range []string{
 		"/v1/export", "/v1/export?view=deployed", "/v1/revisions", "/v1/revisions/" + rid, "/v1/revisions/" + head,
 		"/v1/draft", "/v1/draft/diff", "/v1/keys", "/v1/keys/rndc-key", "/v1/zones", "/v1/zones/wifi.example.net.",
-		"/v1/comments", "/v1/comments?anchor=key:rndc-key", "/v1/live",
+		"/v1/comments", "/v1/comments?anchor=key:rndc-key", "/v1/live", "/v1/drift", "/v1/deployments",
 	} {
 		add(f.do("GET", p, auth, ""), 200)
 	}

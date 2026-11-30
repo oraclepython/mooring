@@ -1,0 +1,354 @@
+package api
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"path/filepath"
+	"time"
+
+	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/conf/render"
+	"github.com/oraclepython/mooring/internal/deploy"
+	"github.com/oraclepython/mooring/internal/draft"
+	"github.com/oraclepython/mooring/internal/helperproto"
+	"github.com/oraclepython/mooring/internal/live"
+	"github.com/oraclepython/mooring/internal/store"
+	"github.com/oraclepython/mooring/internal/validate"
+)
+
+// RegisterDeployments registers the deployment, validate and drift routes
+// (none is batchable). h runs dhcpd -t, the restart and the wait; nil (no
+// helper socket configured) makes every route that needs it answer 503
+// helper_unavailable. The deployments write the live file's folder, so
+// Config.LiveFile must name the file; the helper's timeouts in Config size
+// the write deadline of POST /v1/deployments.
+func (s *Server) RegisterDeployments(h deploy.Helper) {
+	s.helper = h
+	s.HandleFunc("POST /v1/deployments", s.handleDeploy)
+	s.HandleFunc("GET /v1/deployments", s.handleDeployments)
+	s.HandleFunc("GET /v1/deployments/{id}", s.handleDeployment)
+	s.HandleFunc("POST /v1/draft/validate", s.handleValidate)
+	s.HandleFunc("GET /v1/drift", s.handleDrift)
+}
+
+// deployer is the Deployer for the configured live file and helper, or the
+// refusal to answer with.
+func (s *Server) deployer() (*deploy.Deployer, error) {
+	if s.cfg.LiveFile == "" {
+		_, err := ReadLiveFile(s.cfg) // the 404 no_live_file refusal
+		return nil, err
+	}
+	if s.helper == nil {
+		return nil, errNoHelper
+	}
+	return &deploy.Deployer{ConfigDir: filepath.Dir(s.cfg.LiveFile), LiveName: filepath.Base(s.cfg.LiveFile),
+		DataDir: s.cfg.DataDir, Helper: s.helper, RestartWait: s.cfg.RestartWait, Log: s.log}, nil
+}
+
+// errNoHelper is a Server without a helper.
+var errNoHelper = errors.New("api: no helper socket configured")
+
+// deployBudget is the longest a deployment can take under the configured
+// timeouts; the write deadline of POST /v1/deployments is set from it.
+func (s *Server) deployBudget() time.Duration {
+	h := deploy.SocketHelper{HelperTimeout: s.cfg.HelperTimeout, Settle: s.cfg.ReadySettle, StopTimeout: s.cfg.TargetStop}
+	return h.WorstCase(s.cfg.RestartWait)
+}
+
+// deploymentView is a deployment as shown.
+type deploymentView struct {
+	ID             string     `json:"id"`
+	RevisionID     string     `json:"revision_id"`
+	Status         string     `json:"status"`
+	RenderedSHA256 string     `json:"rendered_sha256"`
+	Backup         string     `json:"backup,omitempty"`
+	Problems       []string   `json:"problems"`
+	Started        time.Time  `json:"started"`
+	Finished       *time.Time `json:"finished,omitempty"`
+}
+
+func viewOfDeployment(d store.Deployment) deploymentView {
+	v := deploymentView{ID: d.ID, RevisionID: d.RevisionID, Status: string(d.Status), RenderedSHA256: d.RenderedSHA256,
+		Backup: d.Backup, Problems: maskLines(d.Problems), Started: d.Started}
+	if !d.Finished.IsZero() {
+		v.Finished = &d.Finished
+	}
+	return v
+}
+
+// maskLines masks dhcpd output lines again before they leave the API.
+func maskLines(in []string) []string {
+	out := make([]string, 0, len(in))
+	for _, l := range in {
+		out = append(out, helperproto.Mask(l))
+	}
+	return out
+}
+
+// deployProblem is a refused or failed deployment: the problem, the step
+// and status, the masked problem lines, the masked semantic diff of a
+// drift and the deployment's row once there is one.
+type deployProblem struct {
+	problem
+	Step         string              `json:"step,omitempty"`
+	DeployStatus string              `json:"deployment_status,omitempty"`
+	Problems     []string            `json:"problems,omitempty"`
+	SemanticDiff []map[string]string `json:"semantic_diff,omitempty"`
+	Deployment   *deploymentView     `json:"deployment,omitempty"`
+}
+
+func newDeployProblem(status int, code, msg string) deployProblem {
+	return deployProblem{problem: problem{Type: "about:blank", Title: code, Status: status,
+		Errors: validate.Errors{{Code: code, Message: msg}}}}
+}
+
+func (s *Server) writeDeployProblem(w http.ResponseWriter, r *http.Request, p deployProblem) {
+	if p.Status >= 500 {
+		s.log.Error("request refused", "method", r.Method, "path", capPath(r.URL.Path), "status", p.Status, "code", p.Errors[0].Code)
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(p.Status)
+	_ = json.NewEncoder(w).Encode(p)
+}
+
+// failDeployer answers a refusal of deployer().
+func (s *Server) failDeployer(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, errNoHelper) {
+		s.writeDeployProblem(w, r, newDeployProblem(http.StatusServiceUnavailable, "helper_unavailable",
+			"no helper is configured (MOORING_HELPER_SOCKET)"))
+		return
+	}
+	s.fail(w, r, err)
+}
+
+// handleDeploy is POST /v1/deployments (If-Match: the draft head).
+func (s *Server) handleDeploy(w http.ResponseWriter, r *http.Request) {
+	// A deployment outlives the server's WriteTimeout: give this response
+	// the worst case of its own steps.
+	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(s.deployBudget())); err != nil {
+		s.log.Debug("write deadline not extended", "err_type", errType(err))
+	}
+	tag, err := ifMatch(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	d, err := s.deployer()
+	if err != nil {
+		s.failDeployer(w, r, err)
+		return
+	}
+	row, err := s.pipeline.Deploy(r.Context(), tag, d)
+	if err != nil {
+		s.failDeploy(w, r, row, err)
+		return
+	}
+	w.Header().Set("ETag", etag(row.RevisionID))
+	w.Header().Set("Location", "/v1/deployments/"+row.ID)
+	writeJSON(w, http.StatusCreated, viewOfDeployment(row))
+}
+
+// failDeploy answers the error of Pipeline.Deploy; row is the deployment's
+// row when one was recorded.
+func (s *Server) failDeploy(w http.ResponseWriter, r *http.Request, row store.Deployment, err error) {
+	var mm *draft.LiveMismatch
+	var de *deploy.Error
+	var re *live.ReadError
+	var p deployProblem
+	switch {
+	case errors.Is(err, draft.ErrEmptyDraft):
+		p = newDeployProblem(http.StatusConflict, "empty_draft", "the draft has no changes to deploy")
+	case errors.As(err, &mm) && mm.Code == draft.CodeDrift:
+		p = newDeployProblem(http.StatusConflict, draft.CodeDrift,
+			"the live file "+s.cfg.LiveFile+" is not the last deployed revision rendered; nothing was changed. Deployments stop until it is resolved")
+		if mm.Live == nil {
+			p.Errors[0].Message += " (the live file does not parse)"
+		} else if p.SemanticDiff, err = maskedSemanticDiff(mm.Base, mm.Live); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	case errors.Is(err, draft.ErrNotAdopted):
+		p = newDeployProblem(http.StatusInternalServerError, "deploy_unrecorded",
+			"the deployment was applied and dhcpd serves the new file, but recording it failed at step adopt (the draft was not emptied); POST /v1/live/adopt fixes it")
+		p.Step = "adopt"
+	case errors.Is(err, deploy.ErrDrift):
+		p = newDeployProblem(http.StatusConflict, draft.CodeDrift,
+			"the live file changed while the deployment started; nothing was changed")
+		p.Step = deploy.StepRead
+	case errors.As(err, &de):
+		p = s.deployErrorProblem(de, err)
+	case errors.As(err, &re):
+		p = newDeployProblem(http.StatusServiceUnavailable, "live_unreadable", "the live file "+re.Path+" "+re.Why)
+	case errors.Is(err, store.ErrNotFound):
+		p = newDeployProblem(http.StatusConflict, "not_imported", "nothing is imported yet; run POST /v1/import/live")
+	default:
+		s.failStore(w, r, err)
+		return
+	}
+	if row.ID != "" {
+		v := viewOfDeployment(row)
+		p.Deployment = &v
+		if p.DeployStatus == "" {
+			p.DeployStatus = v.Status
+		}
+		if p.Problems == nil && len(v.Problems) > 0 && de != nil {
+			p.Problems = v.Problems
+		}
+	}
+	s.writeDeployProblem(w, r, p)
+}
+
+// deployErrorProblem maps a failed Install to its problem.
+func (s *Server) deployErrorProblem(de *deploy.Error, err error) deployProblem {
+	var p deployProblem
+	step := de.Step
+	switch {
+	case de.Status == store.DeploymentRestoreFailed:
+		p = newDeployProblem(http.StatusInternalServerError, "restore_failed",
+			"the deployment failed at step "+step+" and restoring the previous file failed at step "+de.RestoreStep+
+				": dhcpd may be down or on an untested file; check GET /v1/live and the host now")
+	case de.Status == store.DeploymentRestored:
+		p = newDeployProblem(http.StatusBadGateway, "deploy_failed",
+			"the deployment failed at step "+step+"; the previous file was restored and dhcpd came up on it")
+	case errors.Is(err, deploy.ErrTestFailed):
+		p = newDeployProblem(http.StatusUnprocessableEntity, "dhcpd_test_failed",
+			"dhcpd -t refused the rendered file; nothing was changed")
+	case errors.Is(err, deploy.ErrHelperUnavailable):
+		p = newDeployProblem(http.StatusServiceUnavailable, "helper_unavailable",
+			"the helper could not be reached at step "+step+"; nothing was changed")
+	case errors.Is(err, deploy.ErrHelper):
+		p = newDeployProblem(http.StatusBadGateway, "deploy_failed",
+			"the deployment failed at step "+step+"; nothing was changed")
+	default:
+		p = newDeployProblem(http.StatusInternalServerError, "deploy_failed",
+			"the deployment failed at step "+step+"; nothing was changed")
+	}
+	p.Step, p.DeployStatus = step, string(de.Status)
+	return p
+}
+
+// handleDeployments is GET /v1/deployments, newest first.
+func (s *Server) handleDeployments(w http.ResponseWriter, r *http.Request) {
+	list, err := s.store.DeploymentList(r.Context())
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	out := make([]deploymentView, 0, len(list))
+	for _, d := range list {
+		out = append(out, viewOfDeployment(d))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deployments": out})
+}
+
+// handleDeployment is GET /v1/deployments/{id}.
+func (s *Server) handleDeployment(w http.ResponseWriter, r *http.Request) {
+	d, err := s.store.DeploymentGet(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, viewOfDeployment(d))
+}
+
+// handleValidate is POST /v1/draft/validate: render the draft head and run
+// dhcpd -t on it through the helper; nothing is installed.
+func (s *Server) handleValidate(w http.ResponseWriter, r *http.Request) {
+	d, err := s.deployer()
+	if err != nil {
+		s.failDeployer(w, r, err)
+		return
+	}
+	dr, err := s.store.Draft(r.Context())
+	if errors.Is(err, store.ErrNotFound) {
+		s.failDeploy(w, r, store.Deployment{}, err)
+		return
+	}
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	head, _, err := s.pipeline.Revision(r.Context(), dr.HeadID)
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	out, err := render.SelfCheck(head)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res, err := d.Validate(r.Context(), out)
+	var de *deploy.Error
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "problems": []string{}})
+	case errors.As(err, &de) && errors.Is(err, deploy.ErrTestFailed):
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "problems": maskLines(res.Problems)})
+	case errors.As(err, &de):
+		p := s.deployErrorProblem(de, err)
+		p.Problems = maskLines(res.Problems)
+		s.writeDeployProblem(w, r, p)
+	default:
+		s.fail(w, r, err)
+	}
+}
+
+// driftView is the body of GET /v1/drift.
+type driftView struct {
+	Drift          bool                `json:"drift"`
+	SemanticDiff   []map[string]string `json:"semantic_diff"`
+	LiveSHA256     string              `json:"live_sha256"`
+	DeployedSHA256 string              `json:"deployed_sha256"`
+	ParseError     string              `json:"parse_error,omitempty"`
+}
+
+// handleDrift is GET /v1/drift: whether the live file differs from the
+// rendering of the last deployed revision (the draft's base), the masked
+// semantic diff from that revision to the live file, and both SHA-256s.
+func (s *Server) handleDrift(w http.ResponseWriter, r *http.Request) {
+	b, err := s.readLive()
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	dr, err := s.store.Draft(r.Context())
+	if errors.Is(err, store.ErrNotFound) {
+		writeProblem(w, http.StatusConflict, "", validate.Errors{{Code: "not_imported",
+			Message: "nothing is imported yet; run POST /v1/import/live"}}, nil)
+		return
+	}
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	base, _, err := s.pipeline.Revision(r.Context(), dr.BaseID)
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	rev, err := s.store.Revision(r.Context(), dr.BaseID)
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	eq, err := live.RenderedEqual(base, b)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	sum := sha256.Sum256(b)
+	v := driftView{Drift: !eq, SemanticDiff: []map[string]string{}, LiveSHA256: hex.EncodeToString(sum[:]), DeployedSHA256: rev.RenderedSHA256}
+	if !eq {
+		if lm, _, err := model.FromFile(string(b)); err != nil {
+			v.ParseError = parseErrorText(err)
+		} else if v.SemanticDiff, err = maskedSemanticDiff(base, lm); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, v)
+}

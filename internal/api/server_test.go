@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/draft"
@@ -357,5 +358,39 @@ func TestLoadConfig(t *testing.T) {
 	}
 	if _, err := LoadConfig([]string{"-bogus"}, getenv); err == nil {
 		t.Error("unknown flag accepted")
+	}
+}
+
+// TestLoadConfigHelperSettings: the helper's environment names are read,
+// and a restart wait longer than the helper's timeout is refused.
+func TestLoadConfigHelperSettings(t *testing.T) {
+	env := map[string]string{}
+	getenv := func(k string) string { return env[k] }
+	c, err := LoadConfig(nil, getenv)
+	if err != nil || c.HelperSocket != "" || c.RestartWait != 0 || c.HelperTimeout != 0 {
+		t.Fatalf("defaults %+v %v", c, err)
+	}
+	env["MOORING_HELPER_SOCKET"] = "/run/mooring/helper.sock"
+	env["MOORING_RESTART_WAIT_S"] = "45"
+	env["MOORING_HELPER_TIMEOUT_S"] = "90"
+	env["MOORING_READY_SETTLE_S"] = "3"
+	env["MOORING_TARGET_STOP_S"] = "20"
+	c, err = LoadConfig(nil, getenv)
+	if err != nil || c.HelperSocket != "/run/mooring/helper.sock" || c.RestartWait != 45*time.Second ||
+		c.HelperTimeout != 90*time.Second || c.ReadySettle != 3*time.Second || c.TargetStop != 20*time.Second {
+		t.Fatalf("set %+v %v", c, err)
+	}
+	env["MOORING_RESTART_WAIT_S"] = "91"
+	if _, err := LoadConfig(nil, getenv); err == nil || !strings.Contains(err.Error(), "MOORING_RESTART_WAIT_S") {
+		t.Errorf("wait over the helper timeout accepted: %v", err)
+	}
+	delete(env, "MOORING_HELPER_TIMEOUT_S") // the helper's default is 60 s
+	env["MOORING_RESTART_WAIT_S"] = "61"
+	if _, err := LoadConfig(nil, getenv); err == nil {
+		t.Error("wait over the default helper timeout accepted")
+	}
+	env["MOORING_RESTART_WAIT_S"] = "soon"
+	if _, err := LoadConfig(nil, getenv); err == nil {
+		t.Error("a non-number accepted")
 	}
 }

@@ -183,6 +183,47 @@ func (d *Deployer) LivePath() string { return filepath.Join(d.ConfigDir, d.LiveN
 // is missing, unreadable, too large or empty).
 func (d *Deployer) ReadLive() ([]byte, error) { return live.Read(d.LivePath(), 0) }
 
+// Untouched reports whether an Install of deployment id that started on a
+// live file with the hex SHA-256 liveSHA256 has surely changed nothing: the
+// live file still has that SHA-256 and no backup of id exists yet (the
+// backup precedes the rename, and a restore leaves one too). It is false
+// when either cannot be told, so a caller that must not guess treats it as
+// "the live file may have changed".
+func (d *Deployer) Untouched(id, liveSHA256 string) bool {
+	if len(id) < 8 {
+		return false
+	}
+	b, err := d.ReadLive()
+	if err != nil {
+		return false
+	}
+	if sum := sha256.Sum256(b); hex.EncodeToString(sum[:]) != liveSHA256 {
+		return false
+	}
+	m, err := filepath.Glob(filepath.Join(d.ConfigDir, globEscape(d.LiveName)+".mooring-*-"+id[:8]))
+	return err == nil && len(m) == 0
+}
+
+// globEscape quotes the glob metacharacters of s.
+func globEscape(s string) string {
+	return strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`).Replace(s)
+}
+
+// Validate is the test step alone (step 3) for the rendering rendered:
+// write a test file, run Helper.Test on it, delete it whatever the result.
+// Nothing else in the config folder changes. A failed test is an *Error
+// with Status DeploymentFailed (ErrTestFailed, ErrHelperUnavailable,
+// ErrHelper or ErrFiles) and the masked problems in the Result; nil error
+// means dhcpd -t accepted the file.
+func (d *Deployer) Validate(ctx context.Context, rendered []byte) (Result, error) {
+	r := &run{d: d, secrets: Secrets(rendered), uid: -1, gid: -1}
+	res, err := r.test(ctx, rendered)
+	if err != nil {
+		return res, err
+	}
+	return Result{Status: store.DeploymentApplied}, nil
+}
+
 // Request is one Install.
 type Request struct {
 	// ID is the deployment's ID (a UUID); its first 8 characters name the
@@ -648,11 +689,28 @@ func (h *SocketHelper) waitTimeout(timeout time.Duration) time.Duration {
 	return timeout + orDefault(h.Settle, DefaultSettle) + callMargin
 }
 
+// testTimeout bounds a test call.
+func (h *SocketHelper) testTimeout() time.Duration {
+	return orDefault(h.HelperTimeout, DefaultHelperTimeout) + orDefault(h.Settle, DefaultSettle) + callMargin
+}
+
+// WorstCase is the longest an Install can take with restartWait: one test,
+// then a restart and a wait for the new file and again for its restore,
+// each bounded as the calls are, plus the margin of the file work. An HTTP
+// write deadline for a deployment is sized from it.
+func (h *SocketHelper) WorstCase(restartWait time.Duration) time.Duration {
+	if restartWait <= 0 {
+		restartWait = DefaultRestartWait
+	}
+	secs := time.Duration(max(1, int((restartWait+time.Second-1)/time.Second))) * time.Second
+	return h.testTimeout() + 2*(h.restartTimeout()+h.waitTimeout(secs)) + 3*callMargin
+}
+
 // Test sends a test request and returns the answer as is: OK, or dhcpd's
 // exit code (RC not helperproto.RCNotRun) when dhcpd refused the file, or
 // RCNotRun when nothing ran.
 func (h *SocketHelper) Test(ctx context.Context, name string) (helperproto.Response, error) {
-	ctx, cancel := context.WithTimeout(ctx, orDefault(h.HelperTimeout, DefaultHelperTimeout)+orDefault(h.Settle, DefaultSettle)+callMargin)
+	ctx, cancel := context.WithTimeout(ctx, h.testTimeout())
 	defer cancel()
 	return helperproto.Call(ctx, h.Socket, helperproto.Request{Op: helperproto.OpTest, Name: name})
 }

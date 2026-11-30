@@ -20,6 +20,7 @@ func TestOpenAPIMatchesRoutes(t *testing.T) {
 	s.RegisterKeysZones()
 	s.RegisterComments()
 	s.RegisterBatch()
+	s.RegisterDeployments(nil)
 	s.RegisterOpenAPI()
 
 	var doc struct {
@@ -60,6 +61,7 @@ func TestOpenAPIListSchemasMatchResponses(t *testing.T) {
 	f.srv.RegisterOptionDefs()
 	f.srv.RegisterKeysZones()
 	f.srv.RegisterComments()
+	f.srv.RegisterDeployments(nil)
 	var doc struct {
 		Paths map[string]map[string]struct {
 			Responses map[string]struct {

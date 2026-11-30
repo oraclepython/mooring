@@ -513,3 +513,93 @@ func TestRenderNoSecretInOutput(t *testing.T) {
 		t.Fatalf("stdout has %d lines, want 2", n)
 	}
 }
+
+// TestServeRecoversInterruptedDeployments: at startup the leftovers of an
+// interrupted deployment are removed first, then the rows left running are
+// marked interrupted, and both counts are logged.
+func TestServeRecoversInterruptedDeployments(t *testing.T) {
+	ctx := context.Background()
+	data, cfg := t.TempDir(), t.TempDir()
+	st, err := store.Open(ctx, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := st.DeploymentCreate(ctx, store.Deployment{RevisionID: "r1", Status: store.DeploymentRunning, RenderedSHA256: "aa", Started: time.Now().UTC()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	live := filepath.Join(cfg, "dhcpd.conf")
+	leftover := filepath.Join(cfg, ".mooring-test-0123456789abcdef.conf")
+	tmp := filepath.Join(cfg, ".mooring-tmp-0123456789abcdef")
+	keep := filepath.Join(cfg, ".mooring-test-notmine.conf")
+	for p, c := range map[string]string{live: "# live\n", leftover: "key k { secret x; }", tmp: "x", keep: "keep"} {
+		if err := os.WriteFile(p, []byte(c), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	out := &syncBuffer{}
+	done := make(chan error, 1)
+	env := func(k string) string {
+		if k == "MOORING_DATA" {
+			return data
+		}
+		return ""
+	}
+	go func() {
+		done <- run(runCtx, []string{"serve", "-listen", "127.0.0.1:0", "-config", live}, env, out, io.Discard)
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for !strings.Contains(out.String(), `"listening"`) {
+		if time.Now().After(deadline) {
+			cancel()
+			t.Fatalf("no listen line: %s", out.String())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Errorf("serve: %v", err)
+	}
+	logs := out.String()
+	for _, p := range []string{leftover, tmp} {
+		if _, err := os.Stat(p); err == nil {
+			t.Errorf("%s was not removed", p)
+		}
+	}
+	if _, err := os.Stat(keep); err != nil {
+		t.Errorf("a file that is not a leftover was removed: %v", err)
+	}
+	files := strings.Index(logs, `"startup: leftover deployment files removed"`)
+	rows := strings.Index(logs, `"startup: interrupted deployments marked"`)
+	if files < 0 || rows < files || !strings.Contains(logs[files:], `"count":2`) || !strings.Contains(logs[rows:], `"count":1`) {
+		t.Errorf("startup log: %s", logs)
+	}
+	st, err = store.Open(ctx, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if got, err := st.DeploymentGet(ctx, row.ID); err != nil || got.Status != store.DeploymentInterrupted {
+		t.Errorf("row %+v, %v", got, err)
+	}
+}
+
+// TestServeRefusesRestartWaitOverHelperTimeout: the API does not start when
+// every wait-ready would be refused.
+func TestServeRefusesRestartWaitOverHelperTimeout(t *testing.T) {
+	env := func(k string) string {
+		switch k {
+		case "MOORING_DATA":
+			return t.TempDir()
+		case "MOORING_RESTART_WAIT_S":
+			return "120"
+		}
+		return ""
+	}
+	err := run(context.Background(), []string{"serve", "-listen", "127.0.0.1:0"}, env, io.Discard, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "MOORING_RESTART_WAIT_S") {
+		t.Fatalf("serve: %v", err)
+	}
+}
