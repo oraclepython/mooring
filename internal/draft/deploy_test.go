@@ -17,6 +17,7 @@ import (
 	"github.com/oraclepython/mooring/internal/deploy"
 	"github.com/oraclepython/mooring/internal/deploy/deploytest"
 	"github.com/oraclepython/mooring/internal/helperproto"
+	"github.com/oraclepython/mooring/internal/live"
 	"github.com/oraclepython/mooring/internal/store"
 )
 
@@ -343,4 +344,103 @@ func TestDeployNoSecretAnywhere(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestDeployReadsGoOnWritesRefused: while Install runs (the helper blocks
+// in test), reads answer promptly and every write is refused with
+// ErrDeploymentRunning; after the deployment, writes work again.
+func TestDeployReadsGoOnWritesRefused(t *testing.T) {
+	f := setupDeploy(t)
+	ctx := context.Background()
+	started, release := make(chan struct{}, 1), make(chan struct{})
+	f.h.Started, f.h.Release = started, release
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.p.Deploy(ctx, f.tag, f.d)
+		done <- err
+	}()
+	select {
+	case <-started:
+	case <-time.After(10 * time.Second):
+		t.Fatal("deploy never reached the test step")
+	}
+	d := head(t, f.st)
+	read := make(chan error, 1)
+	go func() {
+		m, _, err := f.p.Revision(ctx, d.HeadID)
+		if err == nil {
+			_, err = live.RenderedEqual(m, []byte(f.old))
+		}
+		read <- err
+	}()
+	select {
+	case err := <-read:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		close(release)
+		t.Fatal("a read waited for the deployment")
+	}
+	if _, err := f.p.Apply(ctx, f.tag, desc(), setLease(900)); !errors.Is(err, ErrDeploymentRunning) {
+		t.Errorf("Apply during deploy: %v", err)
+	}
+	if _, err := f.p.Reset(ctx, f.tag); !errors.Is(err, ErrDeploymentRunning) {
+		t.Errorf("Reset during deploy: %v", err)
+	}
+	if _, err := f.p.Adopt(ctx, f.tag, f.d.ReadLive); !errors.Is(err, ErrDeploymentRunning) {
+		t.Errorf("Adopt during deploy: %v", err)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	d = head(t, f.st)
+	if _, err := f.p.Apply(ctx, ETag(d.HeadID), desc(), setLease(900)); err != nil {
+		t.Fatalf("Apply after deploy: %v", err)
+	}
+}
+
+// TestDeployInstallPanics: a panic inside Install is recorded as failed
+// with the panic in the problems, then re-raised; the lock is free after.
+func TestDeployInstallPanics(t *testing.T) {
+	f := setupDeploy(t)
+	f.h.TestErr = panicErr{}
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("no panic")
+			}
+		}()
+		_, _ = f.p.Deploy(context.Background(), f.tag, f.d)
+	}()
+	rows := f.rows(t)
+	if len(rows) != 1 || rows[0].Status != store.DeploymentFailed || !strings.Contains(strings.Join(rows[0].Problems, "\n"), "panic") {
+		t.Fatalf("rows %+v", rows)
+	}
+	if _, err := f.p.Apply(context.Background(), f.tag, desc(), setLease(900)); err != nil {
+		t.Fatalf("Apply after panic: %v", err)
+	}
+}
+
+// panicErr panics when Install formats it.
+type panicErr struct{}
+
+func (panicErr) Error() string { panic("helper exploded") }
+
+// TestDeployNotAdopted: Store.Adopt failing after a good install is
+// ErrNotAdopted, the row applied with a problem line.
+func TestDeployNotAdopted(t *testing.T) {
+	f := setupDeploy(t)
+	f.p.Store = failAdopt{f.st}
+	dep, err := f.p.Deploy(context.Background(), f.tag, f.d)
+	if !errors.Is(err, ErrNotAdopted) || dep.Status != store.DeploymentApplied || len(dep.Problems) == 0 {
+		t.Fatalf("err %v, deployment %+v", err, dep)
+	}
+}
+
+type failAdopt struct{ store.Store }
+
+func (failAdopt) Adopt(context.Context, string) (store.Draft, error) {
+	return store.Draft{}, errors.New("disk full")
 }

@@ -8,6 +8,7 @@ package deploy
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -101,6 +102,9 @@ var (
 	ErrHelperUnavailable = errors.New("deploy: helper unavailable")
 	// ErrHelper is a helper operation that failed or did not run.
 	ErrHelper = errors.New("deploy: helper operation failed")
+	// ErrDrift is a live file that changed since the caller's drift check
+	// (Request.LiveSHA256): nothing changed.
+	ErrDrift = errors.New("deploy: the live file changed since the drift check")
 	// ErrFiles is a file operation in the config or data folder failing.
 	ErrFiles = errors.New("deploy: file operation failed")
 )
@@ -179,6 +183,57 @@ func (d *Deployer) LivePath() string { return filepath.Join(d.ConfigDir, d.LiveN
 // is missing, unreadable, too large or empty).
 func (d *Deployer) ReadLive() ([]byte, error) { return live.Read(d.LivePath(), 0) }
 
+// Request is one Install.
+type Request struct {
+	// ID is the deployment's ID (a UUID); its first 8 characters name the
+	// backup.
+	ID string
+	// LiveSHA256 is the hex SHA-256 of the live file the caller's drift
+	// check accepted.
+	LiveSHA256 string
+	// Rendered is the file to install.
+	Rendered []byte
+}
+
+// File operations, replaced by tests to inject failures.
+var (
+	osRename = os.Rename
+	osRemove = os.Remove
+	newFile  = writeNew
+)
+
+// tempPattern is the name of Install's temp file in the config folder.
+var tempPattern = regexp.MustCompile(`^\.mooring-tmp-[0-9a-f]{16}$`)
+
+// CleanLeftovers removes the test and temp files a crashed Install left in
+// configDir: only regular files whose names match helperproto's
+// TestNamePattern or the temp-file pattern exactly, never anything else.
+// It logs one WARN per file removed (its name only) and returns how many
+// it removed. A test file may hold the TSIG secret, so call it at startup.
+func CleanLeftovers(configDir string, log *slog.Logger) (int, error) {
+	es, err := os.ReadDir(configDir)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	var errs []error
+	for _, e := range es {
+		name := e.Name()
+		if !e.Type().IsRegular() || (!helperproto.TestNamePattern.MatchString(name) && !tempPattern.MatchString(name)) {
+			continue
+		}
+		if err := osRemove(filepath.Join(configDir, name)); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		n++
+		if log != nil {
+			log.Warn("removed a leftover of an interrupted deployment", "file", name)
+		}
+	}
+	return n, errors.Join(errs...)
+}
+
 // run is one Install: the deployment's ID, the old live file and the
 // secrets to mask.
 type run struct {
@@ -190,9 +245,10 @@ type run struct {
 	uid, gid int
 }
 
-// Install puts rendered in place of the live file, for the deployment id
-// (a UUID; its first 8 characters name the backup), in the order of
-// architecture §9.1:
+// Install puts req.Rendered in place of the live file, for the deployment
+// req.ID (a UUID; its first 8 characters name the backup). It first
+// requires the live file's SHA-256 to be req.LiveSHA256 (ErrDrift, nothing
+// changed, otherwise), then follows architecture §9.1:
 //
 //  3. write .mooring-test-<16 hex>.conf (0600) in the config folder, run
 //     Helper.Test on it and delete it whatever the result;
@@ -209,8 +265,9 @@ type run struct {
 // with helperproto.Mask and with every secret value of rendered and of the
 // old live file, as literal text. Install ignores ctx's cancellation: once
 // started it runs to an end, bounded by the helper's timeouts.
-func (d *Deployer) Install(ctx context.Context, id string, rendered []byte) (Result, error) {
+func (d *Deployer) Install(ctx context.Context, req Request) (Result, error) {
 	ctx = context.WithoutCancel(ctx)
+	id, rendered := req.ID, req.Rendered
 	r := &run{d: d, id: id, secrets: Secrets(rendered), uid: -1, gid: -1}
 	if len(id) < 8 {
 		return r.fail(StepRead, ErrFiles, errors.New("deployment id too short"), "")
@@ -223,6 +280,9 @@ func (d *Deployer) Install(ctx context.Context, id string, rendered []byte) (Res
 		return r.fail(StepRead, ErrFiles, err, "")
 	}
 	r.secrets = append(r.secrets, Secrets(r.old)...)
+	if sum := sha256.Sum256(r.old); hex.EncodeToString(sum[:]) != req.LiveSHA256 {
+		return r.fail(StepRead, ErrDrift, errors.New("the live file is not the one the drift check accepted"), "")
+	}
 	r.mode = fi.Mode().Perm()
 	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
 		r.uid, r.gid = int(st.Uid), int(st.Gid)
@@ -298,23 +358,32 @@ func (r *run) test(ctx context.Context, rendered []byte) (Result, error) {
 	rand.Read(raw[:])
 	name := ".mooring-test-" + hex.EncodeToString(raw[:]) + ".conf"
 	p := filepath.Join(r.d.ConfigDir, name)
-	defer os.Remove(p)
-	if err := writeNew(p, rendered, 0o600, -1, -1); err != nil {
+	defer osRemove(p)
+	if err := newFile(p, rendered, 0o600, -1, -1); err != nil {
 		return r.fail(StepTest, ErrFiles, err, "")
 	}
 	resp, err := r.d.Helper.Test(ctx, name)
-	rmErr := os.Remove(p)
+	var rm error
+	if e := osRemove(p); e != nil {
+		rm = fmt.Errorf("remove the test file %s: %w", name, e)
+	}
+	var res Result
 	switch {
 	case err != nil:
-		return r.fail(StepTest, helperKind(err), err, "")
+		res, err = r.fail(StepTest, helperKind(err), errors.Join(err, rm), "")
 	case !resp.OK && resp.RC != helperproto.RCNotRun:
-		return r.failWith(StepTest, ErrTestFailed, fmt.Errorf("dhcpd -t refused the file (exit %d)", resp.RC), resp.Output, "")
+		res, err = r.failWith(StepTest, ErrTestFailed, errors.Join(fmt.Errorf("dhcpd -t refused the file (exit %d)", resp.RC), rm), resp.Output, "")
 	case !resp.OK:
-		return r.failWith(StepTest, ErrHelper, errors.New("dhcpd -t did not run"), resp.Output, "")
-	case rmErr != nil:
-		return r.fail(StepTest, ErrFiles, fmt.Errorf("remove the test file: %w", rmErr), "")
+		res, err = r.failWith(StepTest, ErrHelper, errors.Join(errors.New("dhcpd -t did not run"), rm), resp.Output, "")
+	case rm != nil:
+		res, err = r.fail(StepTest, ErrFiles, rm, "")
+	default:
+		return Result{}, nil
 	}
-	return Result{}, nil
+	if rm != nil && len(res.Problems) > 0 && !strings.Contains(strings.Join(res.Problems, "\n"), "remove the test file") {
+		res.Problems = append(res.Problems, r.mask(rm.Error()))
+	}
+	return res, err
 }
 
 // backup is step 4; it returns the backup's name. A failure removes the
@@ -322,23 +391,23 @@ func (r *run) test(ctx context.Context, rendered []byte) (Result, error) {
 func (r *run) backup() (string, error) {
 	name := r.d.LiveName + ".mooring-" + time.Now().UTC().Format("20060102T150405Z") + "-" + r.id[:8]
 	p := filepath.Join(r.d.ConfigDir, name)
-	if err := writeNew(p, r.old, r.mode, r.uid, r.gid); err != nil {
+	if err := newFile(p, r.old, r.mode, r.uid, r.gid); err != nil {
 		return "", err
 	}
 	if err := syncDir(r.d.ConfigDir); err != nil {
-		os.Remove(p)
+		osRemove(p)
 		return "", err
 	}
 	dir := filepath.Join(r.d.DataDir, "backups")
 	err := os.MkdirAll(dir, 0o700)
 	if err == nil {
-		err = writeNew(filepath.Join(dir, name), r.old, 0o600, -1, -1)
+		err = newFile(filepath.Join(dir, name), r.old, 0o600, -1, -1)
 	}
 	if err == nil {
 		err = syncDir(dir)
 	}
 	if err != nil {
-		os.Remove(p)
+		osRemove(p)
 		return "", err
 	}
 	return name, nil
@@ -351,11 +420,11 @@ func (r *run) replace(b []byte) (renamed bool, err error) {
 	var raw [8]byte
 	rand.Read(raw[:])
 	tmp := filepath.Join(r.d.ConfigDir, ".mooring-tmp-"+hex.EncodeToString(raw[:]))
-	if err := writeNew(tmp, b, r.mode, r.uid, r.gid); err != nil {
+	if err := newFile(tmp, b, r.mode, r.uid, r.gid); err != nil {
 		return false, err
 	}
-	if err := os.Rename(tmp, r.d.LivePath()); err != nil {
-		os.Remove(tmp)
+	if err := osRename(tmp, r.d.LivePath()); err != nil {
+		osRemove(tmp)
 		return false, err
 	}
 	return true, syncDir(r.d.ConfigDir)

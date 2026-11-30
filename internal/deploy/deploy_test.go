@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -88,7 +90,7 @@ func TestInstallApplied(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := d.Install(context.Background(), testID, []byte(newConf))
+	res, err := install(d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +180,7 @@ func TestInstallFailuresLeaveFolder(t *testing.T) {
 			d, h, logs := setup(t)
 			c.script(d, h)
 			before := listing(t, d.ConfigDir)
-			res, err := d.Install(context.Background(), testID, []byte(newConf))
+			res, err := install(d)
 			var de *Error
 			if !errors.As(err, &de) || de.Status != c.status || res.Status != c.status || !errors.Is(err, c.is) {
 				t.Fatalf("got %+v, %v (%T); want %s, %v", res, err, err, c.status, c.is)
@@ -239,14 +241,14 @@ func TestInstallMasksSecrets(t *testing.T) {
 	t.Run("test", func(t *testing.T) {
 		d, h, logs := setup(t)
 		h.TestResp = helperproto.Response{RC: 1, Output: out}
-		res, err := d.Install(context.Background(), testID, []byte(newConf))
+		res, err := install(d)
 		check(t, res, err, logs.String())
 	})
 	t.Run("wait", func(t *testing.T) {
 		d, h, logs := setup(t)
 		h.WaitErrs = []error{&HelperError{Op: helperproto.OpWaitReady, RC: helperproto.RCNotRun, Output: out},
 			&HelperError{Op: helperproto.OpWaitReady, RC: helperproto.RCNotRun, Output: oldSecret}}
-		res, err := d.Install(context.Background(), testID, []byte(newConf))
+		res, err := install(d)
 		check(t, res, err, logs.String())
 	})
 }
@@ -379,5 +381,148 @@ func TestSocketHelperTimeouts(t *testing.T) {
 	}
 	if got := (&SocketHelper{}).waitTimeout(30 * time.Second); got <= 32*time.Second {
 		t.Fatalf("default wait timeout %v", got)
+	}
+}
+
+// install runs d.Install of newConf over the drift-checked oldConf.
+func install(d *Deployer) (Result, error) {
+	sum := sha256.Sum256([]byte(oldConf))
+	return d.Install(context.Background(), Request{ID: testID, LiveSHA256: hex.EncodeToString(sum[:]), Rendered: []byte(newConf)})
+}
+
+// hookFail makes the n-th call (from 1) of the hooked function whose path
+// contains sub fail, restoring the hooks after the test.
+func hookFail(t *testing.T, sub string, n int) {
+	t.Helper()
+	oldRename, oldRemove, oldNew := osRename, osRemove, newFile
+	t.Cleanup(func() { osRename, osRemove, newFile = oldRename, oldRemove, oldNew })
+	calls := 0
+	hit := func(p string) bool {
+		if !strings.Contains(p, sub) {
+			return false
+		}
+		calls++
+		return calls == n
+	}
+	osRename = func(a, b string) error {
+		if hit("rename:" + a) {
+			return errors.New("injected rename failure")
+		}
+		return oldRename(a, b)
+	}
+	osRemove = func(p string) error {
+		if hit("remove:" + p) {
+			return errors.New("injected remove failure")
+		}
+		return oldRemove(p)
+	}
+	newFile = func(p string, b []byte, m os.FileMode, u, g int) error {
+		if hit("write:" + p) {
+			return errors.New("injected write failure")
+		}
+		return oldNew(p, b, m, u, g)
+	}
+}
+
+// TestInstallFileFailures: a failed temp write or rename at install
+// changes nothing; a failed rename at restore is restore_failed; a failed
+// test-file delete after a refused test is reported.
+func TestInstallFileFailures(t *testing.T) {
+	for _, c := range []struct {
+		name, sub string
+		n         int
+		wait      []error
+		status    store.DeploymentStatus
+		live      string
+		contains  []string
+	}{
+		{"temp write", "write:", 2 + 0, nil, store.DeploymentFailed, oldConf, []string{"install", "injected write failure"}},
+		{"install rename", "rename:", 1, nil, store.DeploymentFailed, oldConf, []string{"install", "injected rename failure"}},
+		{"restore rename", "rename:", 2, []error{errors.New("down")}, store.DeploymentRestoreFailed, newConf,
+			[]string{"wait-ready: down", "restore failed at install", "injected rename failure"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d, h, _ := setup(t)
+			h.WaitErrs = c.wait
+			sub := c.sub
+			if c.name == "temp write" {
+				sub = "write:" + filepath.Join(d.ConfigDir, ".mooring-tmp-")
+				c.n = 1
+			}
+			hookFail(t, sub, c.n)
+			res, err := install(d)
+			var de *Error
+			if !errors.As(err, &de) || res.Status != c.status {
+				t.Fatalf("got %+v, %v", res, err)
+			}
+			for _, s := range c.contains {
+				if !strings.Contains(err.Error(), s) {
+					t.Errorf("error %q lacks %q", err, s)
+				}
+			}
+			if got := readFile(t, filepath.Join(d.ConfigDir, "dhcpd.conf")); got != c.live {
+				t.Fatalf("live %q", got)
+			}
+			for _, l := range listing(t, d.ConfigDir) {
+				if strings.HasPrefix(l, ".mooring-") {
+					t.Fatalf("leftover %s", l)
+				}
+			}
+		})
+	}
+	t.Run("test file delete", func(t *testing.T) {
+		d, h, _ := setup(t)
+		h.TestResp = helperproto.Response{RC: 1, Output: "bad\n"}
+		hookFail(t, "remove:"+filepath.Join(d.ConfigDir, ".mooring-test-"), 1)
+		res, err := install(d)
+		if !errors.Is(err, ErrTestFailed) || !strings.Contains(err.Error(), "remove the test file") ||
+			!strings.Contains(strings.Join(res.Problems, "\n"), "remove the test file") {
+			t.Fatalf("got %+v, %v", res, err)
+		}
+	})
+}
+
+// TestInstallDriftSinceCheck: a live file edited after the caller's drift
+// check is refused before anything is written.
+func TestInstallDriftSinceCheck(t *testing.T) {
+	d, h, _ := setup(t)
+	if err := os.WriteFile(filepath.Join(d.ConfigDir, "dhcpd.conf"), []byte(oldConf+"# hand\n"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	before := listing(t, d.ConfigDir)
+	res, err := install(d)
+	if !errors.Is(err, ErrDrift) || res.Status != store.DeploymentFailed {
+		t.Fatalf("got %+v, %v", res, err)
+	}
+	if len(h.CallList()) != 0 || !slices.Equal(listing(t, d.ConfigDir), before) {
+		t.Fatal("drift since the check still ran steps")
+	}
+}
+
+func TestCleanLeftovers(t *testing.T) {
+	d, _, _ := setup(t)
+	keep := []string{"dhcpd.conf", "dhcpd.conf.mooring-20261129T120000Z-0192f0a1", "notes.txt",
+		".mooring-test-0123456789abcdef.conf.bak", ".mooring-test-0123.conf", ".mooring-tmp-xyz"}
+	gone := []string{".mooring-test-0123456789abcdef.conf", ".mooring-tmp-fedcba9876543210"}
+	for _, n := range append(slices.Clone(keep[1:]), gone...) {
+		if err := os.WriteFile(filepath.Join(d.ConfigDir, n), []byte(oldConf), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var logs bytes.Buffer
+	n, err := CleanLeftovers(d.ConfigDir, slog.New(slog.NewJSONHandler(&logs, nil)))
+	if err != nil || n != 2 {
+		t.Fatalf("CleanLeftovers = %d, %v", n, err)
+	}
+	var names []string
+	for _, l := range listing(t, d.ConfigDir) {
+		names = append(names, strings.Fields(l)[0])
+	}
+	slices.Sort(keep)
+	if !slices.Equal(names, keep) {
+		t.Fatalf("left %v, want %v", names, keep)
+	}
+	if strings.Count(logs.String(), `"level":"WARN"`) != 2 || strings.Contains(logs.String(), oldSecret) {
+		t.Fatalf("logs %s", logs.String())
 	}
 }
