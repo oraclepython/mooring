@@ -623,8 +623,8 @@ func Secrets(conf []byte) []string {
 // MarkInterrupted marks every deployment left DeploymentRunning (the API
 // stopped in the middle of it) as DeploymentInterrupted, finished now, and
 // logs one WARN line each. It returns how many it marked. The live file
-// may then hold either the deployment's revision or the one before it;
-// GET /v1/live compares it with both.
+// may then hold either the deployment's revision or the one before it
+// (GET /v1/live compares it with both), and the target may be stopped.
 func MarkInterrupted(ctx context.Context, st store.Store, log *slog.Logger) (int, error) {
 	list, err := st.DeploymentList(ctx)
 	if err != nil {
@@ -641,7 +641,7 @@ func MarkInterrupted(ctx context.Context, st store.Store, log *slog.Logger) (int
 		}
 		n++
 		if log != nil {
-			log.Warn("deployment interrupted: the API stopped during it; the live file may hold either revision, check GET /v1/live",
+			log.Warn("deployment interrupted: the API stopped during it; the live file may hold either revision and dhcpd may be stopped: check that the target container runs (docker inspect) and GET /v1/live",
 				"deployment", d.ID, "revision", d.RevisionID, "started", d.Started)
 		}
 	}

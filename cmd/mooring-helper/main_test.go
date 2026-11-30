@@ -94,3 +94,27 @@ func TestConfigFromEnv(t *testing.T) {
 		t.Errorf("bad target: %v", err)
 	}
 }
+
+func TestStopMustLeaveStartTime(t *testing.T) {
+	for _, tc := range []struct {
+		env map[string]string
+		ok  bool
+	}{
+		{map[string]string{"MOORING_TARGET_STOP_S": "49"}, true},
+		{map[string]string{"MOORING_TARGET_STOP_S": "50"}, false},
+		{map[string]string{"MOORING_TARGET_STOP_S": "120"}, false},
+		{map[string]string{"MOORING_TARGET_STOP_S": "5", "MOORING_HELPER_TIMEOUT_S": "15"}, false},
+		{map[string]string{"MOORING_TARGET_STOP_S": "4", "MOORING_HELPER_TIMEOUT_S": "15"}, true},
+		{map[string]string{"MOORING_HELPER_TIMEOUT_S": "20"}, false}, // unset = Docker's 10 s
+		{map[string]string{"MOORING_HELPER_TIMEOUT_S": "21"}, true},
+	} {
+		tc.env["MOORING_TARGET"] = "isc-dhcpd"
+		_, err := loadConfig(func(k string) string { return tc.env[k] })
+		if tc.ok && err != nil {
+			t.Errorf("%v refused: %v", tc.env, err)
+		}
+		if !tc.ok && (err == nil || !strings.Contains(err.Error(), "MOORING_TARGET_STOP_S") || !strings.Contains(err.Error(), "MOORING_HELPER_TIMEOUT_S")) {
+			t.Errorf("%v: err = %v, want a refusal naming both variables", tc.env, err)
+		}
+	}
+}

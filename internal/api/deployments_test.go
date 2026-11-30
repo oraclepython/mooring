@@ -724,3 +724,46 @@ func TestValidateFailureWording(t *testing.T) {
 		t.Fatalf("body %s", msg)
 	}
 }
+
+// TestRestoreSameBytesAlreadyCurrent: restoring a revision whose rendering
+// is the base's, byte for byte, is already_current too: no needless
+// restart.
+func TestRestoreSameBytesAlreadyCurrent(t *testing.T) {
+	d := newDepFixture(t)
+	id1, tag1 := d.deployChange(t, d.tag, "first.example")
+	_, tag2 := d.deployChange(t, tag1, "second.example")
+	_, tag3 := d.deployChange(t, tag2, "first.example")
+	calls, nRev, before := len(d.h.CallList()), len(d.revisions(t)), d.folder(t)
+	w := d.restore(id1, tag3)
+	body(t, w, 409)
+	if problemCode(t, w.Body.String()) != "already_current" {
+		t.Fatalf("body %s", w.Body.String())
+	}
+	if len(d.h.CallList()) != calls || len(d.revisions(t)) != nRev || !slices.Equal(d.folder(t), before) {
+		t.Error("the refusal changed something")
+	}
+}
+
+// TestValidateRefusedWhileDeploying: validate would queue behind the
+// deployment's restart on the one-at-a-time helper, so it is 409
+// deployment_running.
+func TestValidateRefusedWhileDeploying(t *testing.T) {
+	d := newDepFixture(t)
+	started, release := make(chan struct{}, 1), make(chan struct{})
+	d.h.Started, d.h.Release = started, release
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- d.deploy(d.tag) }()
+	<-started
+	got := make(chan *httptest.ResponseRecorder, 1)
+	go func() { got <- d.do("POST", "/v1/draft/validate", d.authHdr(), "") }()
+	select {
+	case w := <-got:
+		if w.Code != 409 || problemCode(t, w.Body.String()) != "deployment_running" {
+			t.Errorf("validate: %d %s", w.Code, w.Body.String())
+		}
+	case <-time.After(2 * time.Second):
+		t.Error("validate queued behind the deployment instead of being refused")
+	}
+	close(release)
+	<-done
+}

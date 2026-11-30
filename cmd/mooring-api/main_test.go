@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -10,6 +11,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -608,7 +610,17 @@ func TestServeRefusesRestartWaitOverHelperTimeout(t *testing.T) {
 // until it listens, then stops it and returns its log.
 func serveLog(t *testing.T, args []string, env map[string]string) string {
 	t.Helper()
-	dir := t.TempDir()
+	return serveLogIn(t, t.TempDir(), args, env)
+}
+
+// serveLogDir is serveLog on the data directory dir.
+func serveLogDir(t *testing.T, dir string) string {
+	t.Helper()
+	return serveLogIn(t, dir, nil, nil)
+}
+
+func serveLogIn(t *testing.T, dir string, args []string, env map[string]string) string {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	out := &syncBuffer{}
 	done := make(chan error, 1)
@@ -660,5 +672,167 @@ func TestServeWarnsNoHelper(t *testing.T) {
 	}
 	if log := serveLog(t, nil, nil); warned(log) {
 		t.Errorf("warning without a live file: %s", log)
+	}
+}
+
+// fakeHelper answers helper requests on a Unix socket: test and wait-ready
+// at once, restart only after release is closed (restarting is closed when
+// the first restart arrives).
+func fakeHelper(t *testing.T, restarting, release chan struct{}) string {
+	t.Helper()
+	sock := filepath.Join(t.TempDir(), "h.sock")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	var once sync.Once
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				var req struct{ Op string }
+				line, _ := bufio.NewReader(c).ReadBytes('\n')
+				json.Unmarshal(line, &req)
+				resp := map[string]any{"ok": true, "rc": 0, "output": ""}
+				if req.Op == "restart" {
+					once.Do(func() { close(restarting) })
+					<-release
+					resp["time"] = time.Now().UTC().Format(time.RFC3339Nano)
+				}
+				b, _ := json.Marshal(resp)
+				c.Write(append(b, '\n'))
+			}()
+		}
+	}()
+	return sock
+}
+
+// TestServeDrainsDeploymentOnStop: a stop signal during a deployment lets
+// it finish and record applied, then serve returns.
+func TestServeDrainsDeploymentOnStop(t *testing.T) {
+	defer func(g time.Duration) { shutdownGrace = g }(shutdownGrace)
+	shutdownGrace = 200 * time.Millisecond
+	dir, h, tok := renderSetup(t, false)
+	live := filepath.Join(t.TempDir(), "dhcpd.conf")
+	if err := os.WriteFile(live, headBytes(t, dir), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	w := renderDo(h, tok, "PATCH", "/v1/global", `{"options":[{"name":"domain-name","op":"option","value":"drain.example"}]}`,
+		"If-Match", renderDo(h, tok, "GET", "/v1/global", "").Header().Get("ETag"), "Content-Type", "application/json")
+	if w.Code != 200 {
+		t.Fatalf("patch: %d %s", w.Code, w.Body.String())
+	}
+	head := w.Header().Get("ETag")
+	restarting, release := make(chan struct{}), make(chan struct{})
+	sock := fakeHelper(t, restarting, release)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	out := &syncBuffer{}
+	done := make(chan error, 1)
+	env := map[string]string{"MOORING_DATA": dir, "MOORING_HELPER_SOCKET": sock}
+	go func() {
+		done <- run(ctx, []string{"serve", "-listen", "127.0.0.1:0", "-config", live}, func(k string) string { return env[k] }, out, io.Discard)
+	}()
+	var line struct{ Addr string }
+	for deadline := time.Now().Add(10 * time.Second); line.Addr == ""; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("no listen line: %s", out.String())
+		}
+		for l := range strings.SplitSeq(out.String(), "\n") {
+			if strings.Contains(l, `"listening"`) {
+				json.Unmarshal([]byte(l), &line)
+			}
+		}
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	status := make(chan int, 1)
+	go func() {
+		req, _ := http.NewRequest("POST", "https://"+line.Addr+"/v1/deployments", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		req.Header.Set("If-Match", head)
+		resp, err := client.Do(req)
+		if err != nil {
+			status <- 0
+			return
+		}
+		resp.Body.Close()
+		status <- resp.StatusCode
+	}()
+	select {
+	case <-restarting:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("no restart: %s", out.String())
+	}
+	cancel() // the stop signal, mid-restart
+	time.Sleep(3 * shutdownGrace)
+	select {
+	case err := <-done:
+		t.Fatalf("serve returned during the deployment: %v", err)
+	default:
+	}
+	close(release)
+	if code := <-status; code != http.StatusCreated {
+		t.Fatalf("deployment answered %d: %s", code, out.String())
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	if !strings.Contains(out.String(), "a deployment is running") {
+		t.Errorf("no WARN while waiting: %s", out.String())
+	}
+	st, err := store.Open(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	list, err := st.DeploymentList(context.Background())
+	if err != nil || len(list) != 1 || list[0].Status != store.DeploymentApplied {
+		t.Fatalf("deployments = %+v, %v; want one applied", list, err)
+	}
+}
+
+// TestServeRefusesSecondOnSameData: a second serve on a data directory
+// in use exits with an error naming the lock file; render and token do
+// not take the lock.
+func TestServeRefusesSecondOnSameData(t *testing.T) {
+	dir := t.TempDir()
+	env := func(k string) string {
+		if k == "MOORING_DATA" {
+			return dir
+		}
+		return ""
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	out := &syncBuffer{}
+	done := make(chan error, 1)
+	go func() { done <- run(ctx, []string{"serve", "-listen", "127.0.0.1:0"}, env, out, io.Discard) }()
+	for deadline := time.Now().Add(10 * time.Second); !strings.Contains(out.String(), `"listening"`); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			cancel()
+			t.Fatalf("no listen line: %s", out.String())
+		}
+	}
+	second, stop := context.WithTimeout(context.Background(), 3*time.Second)
+	defer stop()
+	err := run(second, []string{"serve", "-listen", "127.0.0.1:0"}, env, io.Discard, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), filepath.Join(dir, "serve.lock")) {
+		t.Errorf("second serve: %v, want a refusal naming serve.lock", err)
+	}
+	if err := run(context.Background(), []string{"token", "create"}, env, io.Discard, io.Discard); err != nil {
+		t.Errorf("token create while serving: %v", err)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	// Released on exit: serve starts again.
+	if log := serveLogDir(t, dir); !strings.Contains(log, `"listening"`) {
+		t.Errorf("serve after the first stopped: %s", log)
 	}
 }

@@ -17,7 +17,12 @@
 //	MOORING_START_MARKER      log line that shows dhcpd serves (default "Server starting service.")
 //	MOORING_HELPER_TIMEOUT_S  per-request timeout and longest wait-ready (default 60)
 //	MOORING_READY_SETTLE_S    wait after the start marker before re-checking the target (default 2)
-//	MOORING_TARGET_STOP_S     restart stop timeout, 1 to 300 (default: unset, Docker's own)
+//	MOORING_TARGET_STOP_S     restart stop timeout, 1 to 300 and below MOORING_HELPER_TIMEOUT_S − 10 (default: unset, Docker's 10 s)
+//
+// The helper refuses to start when the stop timeout (10 s when unset) plus
+// 10 s for the start is not below MOORING_HELPER_TIMEOUT_S. On SIGTERM it
+// stops accepting and waits for the requests it runs, so a restart in
+// flight completes.
 //
 // The Docker Engine API is reached at /var/run/docker.sock. The listen
 // socket is created mode 0660 with the process's GID, so only that group
@@ -126,6 +131,15 @@ func loadConfig(getenv func(string) string) (config, error) {
 			return config{}, fmt.Errorf("MOORING_TARGET_STOP_S=%q: want 1 to 300 seconds", v)
 		}
 		c.stopS = n
+	}
+	// A restart runs under a fresh Timeout: the stop and the start must fit.
+	stop := 10 // Docker's own stop timeout when unset
+	if c.stopS > 0 {
+		stop = c.stopS
+	}
+	if time.Duration(stop)*time.Second+helperproto.StartAllowance >= c.timeout {
+		return config{}, fmt.Errorf("MOORING_TARGET_STOP_S (%d s, unset = Docker's 10 s) plus %d s to start must stay below MOORING_HELPER_TIMEOUT_S (%d s): a restart could be cut between stop and start",
+			stop, int(helperproto.StartAllowance/time.Second), int(c.timeout/time.Second))
 	}
 	switch {
 	case !containerName.MatchString(c.target):

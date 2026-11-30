@@ -42,7 +42,7 @@ type Config struct {
 	TLSHosts []string
 	// MaxBody is the request body limit in bytes; 0 means DefaultMaxBody.
 	MaxBody int64
-	// LiveFile is the path of the live dhcpd.conf, read only. Empty means
+	// LiveFile is the path of the live dhcpd.conf. Empty means
 	// the live endpoints answer 404 no_live_file.
 	LiveFile string
 	// HelperSocket is the helper's Unix socket (MOORING_HELPER_SOCKET).
@@ -93,7 +93,7 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&c.Listen, "listen", c.Listen, "listen address (MOORING_LISTEN)")
 	fs.StringVar(&c.DataDir, "data", c.DataDir, "data directory (MOORING_DATA)")
-	fs.StringVar(&c.LiveFile, "config", c.LiveFile, "live dhcpd.conf, read only (MOORING_CONFIG)")
+	fs.StringVar(&c.LiveFile, "config", c.LiveFile, "live dhcpd.conf (MOORING_CONFIG)")
 	fs.Func("tls-hosts", "comma-separated certificate host names (MOORING_TLS_HOSTS)", func(v string) error {
 		c.TLSHosts = splitHosts(v)
 		return nil

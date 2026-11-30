@@ -296,6 +296,9 @@ func TestDeployInterruptedOnStart(t *testing.T) {
 	if err := json.Unmarshal(logs.Bytes(), &line); err != nil || line["level"] != "WARN" || line["deployment"] != run.ID || line["revision"] != "r2" {
 		t.Fatalf("log %s (%v)", logs.String(), err)
 	}
+	if msg, _ := line["msg"].(string); !strings.Contains(msg, "check that the target container runs (docker inspect) and GET /v1/live") {
+		t.Fatalf("WARN does not say what to check: %q", msg)
+	}
 	if n, err := MarkInterrupted(ctx, st, slog.New(slog.NewJSONHandler(&logs, nil))); n != 0 || err != nil {
 		t.Fatalf("second MarkInterrupted = %d, %v", n, err)
 	}

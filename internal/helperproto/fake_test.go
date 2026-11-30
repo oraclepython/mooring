@@ -25,16 +25,20 @@ type fakeState struct {
 type fakeEngine struct {
 	socket string
 
-	mu        sync.Mutex
-	calls     []string // "METHOD path"
-	execCmd   []string
-	execOut   []byte // written as one stderr frame
-	execStd   []byte // written as one stdout frame; nil means "stdout line\n"
-	restartQ  []string
-	exitCode  int
-	states    []fakeState // consumed in order, the last repeats
-	logs      string      // stderr returned by /logs
-	logsSince []string
+	mu       sync.Mutex
+	calls    []string // "METHOD path"
+	execCmd  []string
+	execOut  []byte // written as one stderr frame
+	execStd  []byte // written as one stdout frame; nil means "stdout line\n"
+	restartQ []string
+	// restartDelay makes a restart take that long; a request cancelled
+	// meanwhile is abandoned like a cut stop/start, never counted done.
+	restartDelay time.Duration
+	restartDone  int
+	exitCode     int
+	states       []fakeState // consumed in order, the last repeats
+	logs         string      // stderr returned by /logs
+	logsSince    []string
 }
 
 func newFakeEngine(t *testing.T) *fakeEngine {
@@ -80,6 +84,15 @@ func newFakeEngine(t *testing.T) *fakeEngine {
 	mux.HandleFunc("POST /v1.43/containers/{id}/restart", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.restartQ = append(f.restartQ, r.URL.RawQuery)
+		delay := f.restartDelay
+		f.mu.Unlock()
+		select {
+		case <-time.After(delay):
+		case <-r.Context().Done():
+			return
+		}
+		f.mu.Lock()
+		f.restartDone++
 		f.mu.Unlock()
 		w.WriteHeader(204)
 	})

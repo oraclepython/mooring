@@ -24,11 +24,16 @@
 // log goes to stderr. token list prints one line per token, its ID and
 // creation time (RFC 3339), never a hash. Rotate by creating a new token and
 // deleting the old one. serve warns at startup when no token exists, refuses
-// to start when the data directory is not writable, and warns when its mode is
-// wider than 700. healthcheck requests GET /v1/health on 127.0.0.1 at the port
+// to start when the data directory is not writable or another serve holds
+// its exclusive lock <data>/serve.lock (token and render do not take it),
+// and warns when its mode is wider than 700. healthcheck requests GET /v1/health on 127.0.0.1 at the port
 // of the listen setting (certificate not verified, 2 s timeout) and exits 0 on
 // 200, else 1 with one line on stderr; a container HEALTHCHECK runs it. version
 // prints the build version, "dev" unless set with -ldflags "-X main.version=".
+//
+// On SIGTERM serve stops accepting requests; a running deployment or
+// restore may finish within its worst-case budget (logged as a WARN), other
+// requests get 10 s.
 package main
 
 import (
@@ -60,6 +65,10 @@ import (
 )
 
 const usage = "usage: mooring-api serve [flags] | mooring-api token create|list [flags] | mooring-api token delete [flags] ID | mooring-api render [-data dir] [-out path] | mooring-api healthcheck [-listen addr] | mooring-api version"
+
+// shutdownGrace is how long a stop waits for requests other than a
+// running deployment.
+var shutdownGrace = 10 * time.Second
 
 // version is the build version, set with -ldflags "-X main.version=...".
 var version = "dev"
@@ -328,6 +337,11 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	for _, w := range warns {
 		log.Warn(w)
 	}
+	lock, err := lockDataDir(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
 	if cfg.LiveFile != "" {
 		if _, err := api.ReadLiveFile(cfg); err != nil {
 			log.Warn("live file unreadable: " + err.Error())
@@ -360,7 +374,8 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		helper = &deploy.SocketHelper{Socket: cfg.HelperSocket, HelperTimeout: cfg.HelperTimeout,
 			Settle: cfg.ReadySettle, StopTimeout: cfg.TargetStop}
 	}
-	handler := api.NewServer(cfg, st, &draft.Pipeline{Store: st}, log)
+	pipe := &draft.Pipeline{Store: st}
+	handler := api.NewServer(cfg, st, pipe, log)
 	handler.RegisterRead()
 	handler.RegisterGlobal()
 	handler.RegisterReservations()
@@ -393,7 +408,16 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		return err
 	case <-ctx.Done():
 	}
-	shutCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	// Shutdown stops accepting at once and waits for the requests in
+	// flight; a running deployment gets its whole budget, so it ends
+	// recorded instead of interrupted.
+	grace := shutdownGrace
+	if pipe.Deploying() {
+		grace += cfg.DeployBudget()
+		log.Warn("stopping: a deployment is running; waiting for it to finish before exiting",
+			"budget_s", int(cfg.DeployBudget()/time.Second))
+	}
+	shutCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), grace)
 	defer cancel()
 	if err := srv.Shutdown(shutCtx); err != nil {
 		return err

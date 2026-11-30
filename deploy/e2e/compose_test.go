@@ -7,6 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/oraclepython/mooring/internal/deploy"
 )
 
 // composeConfig runs `docker compose --env-file .env.example config` from the
@@ -108,15 +111,16 @@ func composeJSON(t *testing.T, file string, drop ...string) (cfgDoc, error) {
 // cfgDoc is the part of `docker compose config --format json` the tests read.
 type cfgDoc struct {
 	Services map[string]struct {
-		User        string            `json:"user"`
-		ReadOnly    bool              `json:"read_only"`
-		CapDrop     []string          `json:"cap_drop"`
-		GroupAdd    []string          `json:"group_add"`
-		NetworkMode string            `json:"network_mode"`
-		Networks    map[string]any    `json:"networks"`
-		SecurityOpt []string          `json:"security_opt"`
-		Environment map[string]string `json:"environment"`
-		Volumes     []struct {
+		User            string            `json:"user"`
+		StopGracePeriod string            `json:"stop_grace_period"`
+		ReadOnly        bool              `json:"read_only"`
+		CapDrop         []string          `json:"cap_drop"`
+		GroupAdd        []string          `json:"group_add"`
+		NetworkMode     string            `json:"network_mode"`
+		Networks        map[string]any    `json:"networks"`
+		SecurityOpt     []string          `json:"security_opt"`
+		Environment     map[string]string `json:"environment"`
+		Volumes         []struct {
 			Type     string `json:"type"`
 			Source   string `json:"source"`
 			Target   string `json:"target"`
@@ -271,8 +275,10 @@ func TestComposeStopSecondsOptional(t *testing.T) {
 	if err != nil {
 		t.Fatalf("compose without MOORING_TARGET_STOP_S: %v", err)
 	}
-	if v := cfg.Services["mooring-helper"].Environment["MOORING_TARGET_STOP_S"]; v != "" {
-		t.Errorf("unset renders %q, want empty", v)
+	for _, svc := range []string{"mooring-helper", "mooring-api"} {
+		if v, ok := cfg.Services[svc].Environment["MOORING_TARGET_STOP_S"]; !ok || v != "" {
+			t.Errorf("%s: unset renders %q (present %v), want empty", svc, v, ok)
+		}
 	}
 	needDocker(t)
 	cmd := exec.Command("docker", "compose", "--env-file", ".env.example", "-f", "compose.yml", "config", "--format", "json")
@@ -286,8 +292,31 @@ func TestComposeStopSecondsOptional(t *testing.T) {
 	if err := json.Unmarshal(raw, &set); err != nil {
 		t.Fatal(err)
 	}
-	if v := set.Services["mooring-helper"].Environment["MOORING_TARGET_STOP_S"]; v != "20" {
-		t.Errorf("set renders %q, want 20", v)
+	// The API sizes its deployment budget from the same value.
+	for _, svc := range []string{"mooring-helper", "mooring-api"} {
+		if v := set.Services[svc].Environment["MOORING_TARGET_STOP_S"]; v != "20" {
+			t.Errorf("%s: set renders %q, want 20", svc, v)
+		}
+	}
+}
+
+// TestComposeStopGrace checks that docker compose stop waits long enough:
+// for the API, the worst-case deployment at the defaults; for the helper,
+// its timeout plus settle plus Docker's stop timeout.
+func TestComposeStopGrace(t *testing.T) {
+	cfg, err := composeJSON(t, "compose.yml")
+	if err != nil {
+		t.Fatalf("compose config json: %v", err)
+	}
+	for svc, min := range map[string]time.Duration{
+		"mooring-api":    (&deploy.SocketHelper{}).WorstCase(0),
+		"mooring-helper": deploy.DefaultHelperTimeout + deploy.DefaultSettle + deploy.DefaultStopTimeout,
+	} {
+		raw := cfg.Services[svc].StopGracePeriod
+		got, err := time.ParseDuration(raw)
+		if err != nil || got < min {
+			t.Errorf("%s: stop_grace_period %q (%v), want at least %v", svc, raw, err, min)
+		}
 	}
 }
 

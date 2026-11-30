@@ -54,9 +54,14 @@ var errNoHelper = errors.New("api: no helper socket configured")
 
 // deployBudget is the longest a deployment can take under the configured
 // timeouts; the write deadline of POST /v1/deployments is set from it.
-func (s *Server) deployBudget() time.Duration {
-	h := deploy.SocketHelper{HelperTimeout: s.cfg.HelperTimeout, Settle: s.cfg.ReadySettle, StopTimeout: s.cfg.TargetStop}
-	return h.WorstCase(s.cfg.RestartWait)
+func (s *Server) deployBudget() time.Duration { return s.cfg.DeployBudget() }
+
+// DeployBudget is the longest a deployment or restore can take under c's
+// timeouts (deploy.SocketHelper.WorstCase): the write deadline of a
+// deployment and the longest a stop waits for one.
+func (c Config) DeployBudget() time.Duration {
+	h := deploy.SocketHelper{HelperTimeout: c.HelperTimeout, Settle: c.ReadySettle, StopTimeout: c.TargetStop}
+	return h.WorstCase(c.RestartWait)
 }
 
 // deploymentView is a deployment as shown.
@@ -307,11 +312,17 @@ func (s *Server) handleDeployment(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleValidate is POST /v1/draft/validate: render the draft head and run
-// dhcpd -t on it through the helper; nothing is installed.
+// dhcpd -t on it through the helper; nothing is installed. While a
+// deployment runs it is 409 deployment_running: the one-at-a-time helper
+// would queue it behind the restart.
 func (s *Server) handleValidate(w http.ResponseWriter, r *http.Request) {
 	d, err := s.deployer()
 	if err != nil {
 		s.failDeployer(w, r, err)
+		return
+	}
+	if s.pipeline.Deploying() {
+		s.fail(w, r, draft.ErrDeploymentRunning)
 		return
 	}
 	dr, err := s.store.Draft(r.Context())

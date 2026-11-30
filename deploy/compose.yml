@@ -19,6 +19,9 @@ services:
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
+    # On stop the helper finishes the request it runs: at most its timeout
+    # (60) + settle (2) + the target's stop (10) = 72 s, plus slack.
+    stop_grace_period: 80s
     environment:
       MOORING_HELPER_SOCKET: /run/mooring/helper.sock
       MOORING_TARGET: ${MOORING_TARGET:?set MOORING_TARGET to the dhcpd container name}
@@ -46,11 +49,16 @@ services:
     tmpfs:
       - "/tmp:uid=1000,gid=1000,mode=0700,size=64m"
     restart: unless-stopped
+    # On stop the API finishes a running deployment first: its worst case at
+    # the defaults (deploy.SocketHelper.WorstCase) is 310 s. Raise it with
+    # MOORING_TARGET_STOP_S (2 s per second above 10).
+    stop_grace_period: 310s
     environment:
       MOORING_LISTEN: ":8443"
       MOORING_DATA: /data
       MOORING_CONFIG: /config/dhcpd.conf
       MOORING_HELPER_SOCKET: /run/mooring/helper.sock
+      MOORING_TARGET_STOP_S: ${MOORING_TARGET_STOP_S:-}
       MOORING_TLS_HOSTS: ${MOORING_TLS_HOSTS:?set MOORING_TLS_HOSTS to the host address(es) clients use}
     volumes:
       - ${MOORING_CONFIG_DIR:?set MOORING_CONFIG_DIR to the folder holding dhcpd.conf}:/config

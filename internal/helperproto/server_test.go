@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -416,5 +417,77 @@ func TestRestartStopTimeout(t *testing.T) {
 	s.Handle(context.Background(), Request{Op: "restart"})
 	if !slices.Equal(f.restartQ, []string{"", "t=15"}) {
 		t.Fatalf("restart queries = %q, want [\"\" \"t=15\"]", f.restartQ)
+	}
+}
+
+// syncBuf is a goroutine-safe log sink.
+type syncBuf struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuf) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuf) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+func TestRestartSurvivesPeerGone(t *testing.T) {
+	f := newFakeEngine(t)
+	f.restartDelay = 300 * time.Millisecond
+	s := newTestServer(f)
+	var logs syncBuf
+	s.Log = slog.New(slog.NewJSONHandler(&logs, nil))
+	c, err := net.Dial("unix", serveTest(t, s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Write([]byte("{\"op\":\"restart\"}\n"))
+	time.Sleep(100 * time.Millisecond) // the restart is running
+	c.(*net.UnixConn).CloseWrite()
+	time.Sleep(50 * time.Millisecond)
+	c.Close()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) && !strings.Contains(logs.String(), "answer not delivered") {
+		time.Sleep(20 * time.Millisecond)
+	}
+	f.mu.Lock()
+	done := f.restartDone
+	f.mu.Unlock()
+	if done != 1 {
+		t.Fatalf("restart completed %d times, want 1: a running restart was cancelled", done)
+	}
+	if !strings.Contains(logs.String(), "answer not delivered") {
+		t.Fatalf("write failure not logged: %s", logs.String())
+	}
+}
+
+func TestServeDrainsRunningRequest(t *testing.T) {
+	f := newFakeEngine(t)
+	f.restartDelay = 300 * time.Millisecond
+	s := newTestServer(f)
+	l, err := net.Listen("unix", filepath.Join(t.TempDir(), "h.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	served := make(chan error, 1)
+	go func() { served <- s.Serve(l) }()
+	go Call(context.Background(), l.Addr().String(), Request{Op: "restart"})
+	time.Sleep(100 * time.Millisecond) // the restart is running
+	l.Close()
+	if err := <-served; err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	done := f.restartDone
+	f.mu.Unlock()
+	if done != 1 {
+		t.Fatalf("Serve returned before the running restart finished (done = %d)", done)
 	}
 }

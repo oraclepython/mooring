@@ -31,7 +31,8 @@ var (
 	// (it failed, was restored or interrupted; HTTP 409 not_restorable).
 	ErrNotRestorable = errors.New("draft: the deployment did not install its revision")
 	// ErrAlreadyCurrent means the revision to restore is already the
-	// deployed one (the draft's base; HTTP 409 already_current).
+	// deployed one: the draft's base, or a revision whose rendering is the
+	// base's byte for byte (HTTP 409 already_current).
 	ErrAlreadyCurrent = errors.New("draft: that revision is already the deployed one")
 	// ErrUnknownDeployment means no deployment, and not the import
 	// revision, has the id (HTTP 404).
@@ -270,6 +271,18 @@ func (p *Pipeline) prepareRestore(ctx context.Context, ifMatch, id string, d *de
 		return prepared{}, err
 	}
 	if revID == dr.BaseID {
+		return prepared{}, ErrAlreadyCurrent
+	}
+	// Identical bytes are already live too: a restore would only restart.
+	baseRev, err := p.Store.Revision(ctx, dr.BaseID)
+	if err != nil {
+		return prepared{}, err
+	}
+	targetRev, err := p.Store.Revision(ctx, revID)
+	if err != nil {
+		return prepared{}, err
+	}
+	if targetRev.RenderedSHA256 != "" && targetRev.RenderedSHA256 == baseRev.RenderedSHA256 {
 		return prepared{}, ErrAlreadyCurrent
 	}
 	base, err := p.snapshot(ctx, dr.BaseID)

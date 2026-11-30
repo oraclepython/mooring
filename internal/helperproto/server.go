@@ -49,8 +49,9 @@ type Server struct {
 	StopS int
 
 	once  sync.Once
-	lock  chan struct{} // one request at a time; a channel so waiting can be abandoned
-	conns chan struct{} // open connections, at most maxConns
+	lock  chan struct{}  // one request at a time; a channel so waiting can be abandoned
+	conns chan struct{}  // open connections, at most maxConns
+	open  sync.WaitGroup // connections being served; Serve waits for them
 
 	// restartCount is the target's RestartCount read right after the last
 	// restart, the baseline for the next wait-ready. It lives in memory
@@ -96,7 +97,10 @@ func peerAllowed(uid, gid, selfUID, sockGID uint32) bool {
 }
 
 // Serve answers connections on l, one request each, until l is closed.
+// It then waits for the requests it accepted, each bounded by Timeout plus
+// Settle and the I/O timeouts, so a restart in flight is never cut.
 func (s *Server) Serve(l net.Listener) error {
+	defer s.open.Wait()
 	for {
 		c, err := l.Accept()
 		if err != nil {
@@ -112,7 +116,9 @@ func (s *Server) Serve(l net.Listener) error {
 		}
 		select {
 		case s.conns <- struct{}{}:
+			s.open.Add(1)
 			go func() {
+				defer s.open.Done()
 				defer func() { <-s.conns }()
 				s.serveConn(c)
 			}()
@@ -122,17 +128,21 @@ func (s *Server) Serve(l net.Listener) error {
 	}
 }
 
-// answer writes resp as one line and closes c.
+// answer writes resp as one line and closes c. A peer that is gone only
+// costs a log line: the request has run either way.
 func (s *Server) answer(c net.Conn, resp Response) {
 	defer c.Close()
 	b, _ := json.Marshal(resp)
 	c.SetWriteDeadline(time.Now().Add(ioTimeout))
-	c.Write(append(b, '\n'))
+	if _, err := c.Write(append(b, '\n')); err != nil && s.Log != nil {
+		s.Log.Warn("answer not delivered", "ok", resp.OK, "rc", resp.RC, "error", err.Error())
+	}
 }
 
 // serveConn reads one request line, runs it and answers. The request's
 // context is cancelled when the peer closes its side (or sends more than a
-// request's worth of extra bytes), so an abandoned request never runs.
+// request's worth of extra bytes), so an abandoned request that is still
+// queued never runs; one that already runs is not cut (see Handle).
 func (s *Server) serveConn(c net.Conn) {
 	c.SetReadDeadline(time.Now().Add(ioTimeout))
 	br := bufio.NewReaderSize(c, maxRequest)
@@ -156,9 +166,17 @@ func (s *Server) serveConn(c net.Conn) {
 	s.answer(c, s.Handle(ctx, req))
 }
 
+// StartAllowance is the time a restart allows for the target's start after
+// its stop timeout; the helper's Timeout must exceed the two together.
+const StartAllowance = 10 * time.Second
+
 // Handle validates req and runs it, one request at a time, under a context
 // of Timeout plus Settle that starts before it queues. A refused request,
 // or one whose context ends before it gets its turn, never reaches Docker.
+// Once a request holds the lock, ctx's cancellation no longer reaches its
+// Docker calls: a restart cut between stop and start would leave the
+// target stopped. Test and wait-ready keep the queueing deadline; a restart
+// gets a fresh Timeout, which exceeds stop plus StartAllowance.
 func (s *Server) Handle(ctx context.Context, req Request) Response {
 	start := time.Now()
 	op := req.Op
@@ -178,6 +196,12 @@ func (s *Server) Handle(ctx context.Context, req Request) Response {
 		return s.logged(op, start, refuse(msg))
 	}
 	defer s.release()
+	dl, _ := ctx.Deadline()
+	if req.Op == OpRestart {
+		dl = time.Now().Add(s.Timeout)
+	}
+	ctx, cancelRun := context.WithDeadline(context.WithoutCancel(ctx), dl)
+	defer cancelRun()
 	var resp Response
 	switch req.Op {
 	case OpTest:
