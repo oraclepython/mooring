@@ -15,8 +15,10 @@ From the architecture's leg 8 row and the 8b notes §6 (Dan, 2026-11-29):
 - DDNS run-time feedback: dhcpd's DDNS update failures read from its log via
   the helper and reported by the API (Dan, 2026-11-20);
 - audit: no row per unauthenticated request (the 401 flood), and retention;
-- the deferred 8b items: N1, N2, M2, M5, M7, M10 and the disconnect
-  regression test (8b notes, final review).
+- the deferred 8b items: N1, N2, M2, M5, M7 and the disconnect
+  regression test (8b notes, final review). M10 (hard-link restore) was
+  built and reverted: a linked live file shares the backup's inode, so an
+  in-place edit would change the backup; backups stay immutable copies.
 
 ## 2. Decisions (Claude's calls, Dan away; also in §7)
 

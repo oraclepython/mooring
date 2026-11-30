@@ -576,30 +576,18 @@ func TestSocketHelperDDNSLog(t *testing.T) {
 	}
 }
 
-// TestRestoreByHardLink: on a full disk (every write after the install
-// fails) the restore still puts the old file back: it links the backup
-// in the config folder and renames the link over the live file, so the
-// live file is the backup's inode and no new file was written.
-func TestRestoreByHardLink(t *testing.T) {
+// TestRestoreIsACopy: a restore puts the old file back as a copy: the
+// live file and the backup are different inodes, and an in-place edit of
+// the live file leaves the backup unchanged.
+func TestRestoreIsACopy(t *testing.T) {
 	d, h, _ := setup(t)
 	h.WaitErrs = []error{errors.New("down")}
-	oldNew := newFile
-	t.Cleanup(func() { newFile = oldNew })
-	writes := 0
-	newFile = func(p string, b []byte, m os.FileMode, u, g int) error {
-		if strings.Contains(p, ".mooring-tmp-") {
-			writes++
-			if writes > 1 {
-				return syscall.ENOSPC
-			}
-		}
-		return oldNew(p, b, m, u, g)
-	}
 	res, err := install(d)
 	if res.Status != store.DeploymentRestored || err == nil {
 		t.Fatalf("got %+v, %v; want restored", res, err)
 	}
 	live := filepath.Join(d.ConfigDir, "dhcpd.conf")
+	bk := filepath.Join(d.ConfigDir, res.Backup)
 	if got := readFile(t, live); got != oldConf {
 		t.Fatalf("live %q", got)
 	}
@@ -607,44 +595,23 @@ func TestRestoreByHardLink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bi, err := os.Stat(filepath.Join(d.ConfigDir, res.Backup))
+	bi, err := os.Stat(bk)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !os.SameFile(li, bi) || li.Mode().Perm() != 0o640 {
-		t.Fatalf("live is not the backup's inode (mode %v)", li.Mode())
-	}
-	if writes != 1 {
-		t.Fatalf("temp writes = %d, want only the install's", writes)
-	}
-	for _, l := range listing(t, d.ConfigDir) {
-		if strings.HasPrefix(l, ".mooring-") {
-			t.Fatalf("leftover %s", l)
-		}
-	}
-}
-
-// TestRestoreCopyWhenLinkFails: a folder where hard links fail falls back
-// to the copy.
-func TestRestoreCopyWhenLinkFails(t *testing.T) {
-	d, h, _ := setup(t)
-	h.WaitErrs = []error{errors.New("down")}
-	oldLink := osLink
-	t.Cleanup(func() { osLink = oldLink })
-	links := 0
-	osLink = func(a, b string) error { links++; return syscall.EPERM }
-	res, err := install(d)
-	if res.Status != store.DeploymentRestored || err == nil || links != 1 {
-		t.Fatalf("got %+v, %v, links %d; want restored after one link try", res, err, links)
-	}
-	live := filepath.Join(d.ConfigDir, "dhcpd.conf")
-	if got := readFile(t, live); got != oldConf {
-		t.Fatalf("live %q", got)
-	}
-	li, _ := os.Stat(live)
-	bi, _ := os.Stat(filepath.Join(d.ConfigDir, res.Backup))
 	if os.SameFile(li, bi) {
-		t.Fatal("live is the backup's inode, want a copy")
+		t.Fatal("live and backup share an inode")
+	}
+	f, err := os.OpenFile(live, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("# hand edit\n"); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if readFile(t, bk) != oldConf {
+		t.Fatal("an in-place edit of the live file changed the backup")
 	}
 	for _, l := range listing(t, d.ConfigDir) {
 		if strings.HasPrefix(l, ".mooring-") {
