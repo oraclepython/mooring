@@ -182,7 +182,7 @@ func sharedNetView(mm *model.Model, defs []model.GlobalItem, sa sharedNetAt) (ma
 			other = append(other, otherItem{Kind: kindName(n), Text: line})
 		}
 	}
-	return map[string]any{"name": sn.Name, "parent": sa.parent, "options": opts, "statements": stmts,
+	return map[string]any{"name": sn.Name, "parent": model.ParentLabel(model.ParentOf(mm, sn)), "options": opts, "statements": stmts,
 		"subnets": subnets, "comments": comments(sn.Comments), "other": other}, nil
 }
 
@@ -266,7 +266,7 @@ func parseSharedNet(body []byte, post bool) (sharedNetFields, error) {
 	}
 	if !post {
 		var e validate.Errors
-		p.parent, e = parseParent(req.Parent, false)
+		p.parent, e = parseParent(req.Parent)
 		errs = append(errs, e...)
 	}
 	if post {

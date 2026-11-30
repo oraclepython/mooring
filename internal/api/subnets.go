@@ -61,12 +61,7 @@ func prefixLen(mask netip.Addr) (int, bool) {
 
 // subnetKey is the URL key of a subnet: "<network>_<prefix>", or
 // "<network>_<netmask>" for a mask CIDR cannot express.
-func subnetKey(sn *model.Subnet) string {
-	if n, ok := prefixLen(sn.Netmask); ok {
-		return sn.Network.String() + "_" + strconv.Itoa(n)
-	}
-	return sn.Network.String() + "_" + sn.Netmask.String()
-}
+func subnetKey(sn *model.Subnet) string { return model.SubnetKey(sn) }
 
 // parseSubnetKey splits a URL key into network and netmask; ok is false
 // when it is not a subnet key.
@@ -221,7 +216,7 @@ func subnetView(mm *model.Model, defs []model.GlobalItem, sa subnetAt) (map[stri
 		}
 		return strings.TrimSuffix(strings.TrimSpace(strings.Join(item, "\n")), ";"), nil
 	}
-	v := map[string]any{"network": sn.Network.String(), "parent": sa.parent}
+	v := map[string]any{"network": sn.Network.String(), "parent": model.ParentLabel(model.ParentOf(mm, sn))}
 	if n, ok := prefixLen(sn.Netmask); ok {
 		v["network"] = sn.Network.String() + "/" + strconv.Itoa(n)
 	} else {
@@ -370,7 +365,7 @@ func parseSubnet(body []byte, post bool) (subnetFields, error) {
 		errs = append(errs, commentsReadOnly())
 	}
 	var perr validate.Errors
-	p.parent, perr = parseParent(req.Parent, true)
+	p.parent, perr = parseParent(req.Parent)
 	errs = append(errs, perr...)
 	if post {
 		pf, err := netip.ParsePrefix(deref(req.Network))
@@ -487,7 +482,7 @@ func subnetPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string
 			return err
 		}
 		p.apply(&c)
-		r, err := parentRegion(m, p.parent)
+		r, err := parentRegion(m, p.parent, &c)
 		if err != nil {
 			return err
 		}

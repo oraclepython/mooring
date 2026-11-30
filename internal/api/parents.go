@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
@@ -12,9 +13,12 @@ import (
 )
 
 // Parent moves (leg 7a). A POST or PATCH of a reservation, subnet, shared
-// network or group may send "parent": the region it is declared in, as
-// "global", "shared-network:NAME" (subnets and groups only) or
-// "group:ID-OR-NAME". A move keeps the item's identity (a host stays at
+// network or group may send "parent": the region it is declared in, in the
+// form the views show (model.ParentLabel): "global",
+// "shared-network:NAME", "subnet:NETWORK_PREFIX" or "group:ID-OR-NAME".
+// Each kind takes the regions allowedParents lists; a parent equal to the
+// current one is a no-op whatever the kind, so a GET body's parent can be
+// sent back. A move keeps the item's identity (a host stays at
 // /v1/reservations/{host}); its place in the new region is after the last
 // item of its own kind there, else at the end (at the top level, the
 // item's usual placement). Moving an item into itself or a region inside it
@@ -23,8 +27,8 @@ import (
 // codeInvalidParent is the error code of a parent the item cannot have.
 const codeInvalidParent = "invalid_parent"
 
-// parentRef is a parsed parent field: kind is "global", "shared-network"
-// or "group"; key is the name or group ID.
+// parentRef is a parsed parent field: kind is "global", "shared-network",
+// "subnet" or "group"; key is the name, canonical subnet key or group ID.
 type parentRef struct {
 	kind, key string
 }
@@ -37,17 +41,14 @@ func (p parentRef) String() string {
 	return p.kind + ":" + p.key
 }
 
-// parseParent runs L1 on a parent field (nil when not sent). sharedNet
-// allows a shared-network parent.
-func parseParent(raw json.RawMessage, sharedNet bool) (*parentRef, validate.Errors) {
+// parseParent runs L1 on a parent field (nil when not sent): its form, not
+// whether the item may have that parent (allowedParents, at edit time).
+func parseParent(raw json.RawMessage) (*parentRef, validate.Errors) {
 	if raw == nil {
 		return nil, nil
 	}
-	forms := `"global" or "group:ID-OR-NAME"`
-	if sharedNet {
-		forms = `"global", "shared-network:NAME" or "group:ID-OR-NAME"`
-	}
-	bad := validate.Errors{{Path: "parent", Code: "invalid_value", Message: "parent must be " + forms}}
+	bad := validate.Errors{{Path: "parent", Code: "invalid_value",
+		Message: `parent must be "global", "shared-network:NAME", "subnet:NETWORK_PREFIX" or "group:ID-OR-NAME"`}}
 	var s string
 	if json.Unmarshal(raw, &s) != nil {
 		return nil, bad
@@ -56,10 +57,37 @@ func parseParent(raw json.RawMessage, sharedNet bool) (*parentRef, validate.Erro
 		return &parentRef{kind: "global"}, nil
 	}
 	kind, key, ok := strings.Cut(s, ":")
-	if !ok || key == "" || kind != "group" && (kind != "shared-network" || !sharedNet) {
+	if !ok || key == "" {
+		return nil, bad
+	}
+	switch kind {
+	case "shared-network", "group":
+	case "subnet":
+		if _, _, ok := parseSubnetKey(key); !ok {
+			return nil, bad
+		}
+		key = canonKey(key)
+	default:
 		return nil, bad
 	}
 	return &parentRef{kind: kind, key: key}, nil
+}
+
+// allowedParents are the parent kinds each item kind may be moved or
+// created into (besides its current parent, always accepted).
+var allowedParents = map[reflect.Type][]string{
+	reflect.TypeFor[*model.Host]():          {"global", "subnet", "group"},
+	reflect.TypeFor[*model.Subnet]():        {"global", "shared-network", "group"},
+	reflect.TypeFor[*model.SharedNetwork](): {"global", "group"},
+	reflect.TypeFor[*model.Group]():         {"global", "shared-network", "subnet", "group"},
+}
+
+// allowed refuses parent p for item it with a 422.
+func allowed(it any, p parentRef) error {
+	if slices.Contains(allowedParents[reflect.TypeOf(it)], p.kind) {
+		return nil
+	}
+	return invalidParent("a " + strings.ToLower(kindName(it)) + " cannot be placed in a " + strings.ReplaceAll(p.kind, "-", " ") + " through the API")
 }
 
 // unknownParent is the 422 for a parent that names no region of the model.
@@ -89,14 +117,24 @@ func (p parentRef) region(m *model.Model) (any, error) {
 			return nil, unknownParent(p)
 		}
 		return ga.group, err
+	case "subnet":
+		sa, err := findSubnet(m, p.key)
+		if isNotFound(err) {
+			return nil, unknownParent(p)
+		}
+		return sa.subnet, err
 	}
 	return m.Global, nil
 }
 
-// parentRegion is the region p names in m, the top level when p is nil.
-func parentRegion(m *model.Model, p *parentRef) (any, error) {
+// parentRegion is the region p names in m for the new item it, the top
+// level when p is nil; a parent the kind may not have is a 422.
+func parentRegion(m *model.Model, p *parentRef, it any) (any, error) {
 	if p == nil {
 		return m.Global, nil
+	}
+	if err := allowed(it, *p); err != nil {
+		return nil, err
 	}
 	return p.region(m)
 }
@@ -176,11 +214,14 @@ func moveTo(m *model.Model, it any, body reflect.Value, i int, p parentRef) erro
 	if err != nil {
 		return err
 	}
-	if inside(it, r) {
-		return invalidParent("an item cannot be moved into itself or into a region inside it")
-	}
 	if holds(r, it) {
 		return nil
+	}
+	if err := allowed(it, p); err != nil {
+		return err
+	}
+	if inside(it, r) {
+		return invalidParent("an item cannot be moved into itself or into a region inside it")
 	}
 	if !reflect.TypeOf(it).Implements(bodyOf(r).Type().Elem()) {
 		return invalidParent("a " + strings.ToLower(kindName(it)) + " cannot be declared in a " + strings.ToLower(kindName(r)))

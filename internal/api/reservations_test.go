@@ -71,7 +71,7 @@ func TestReservationPostPlacement(t *testing.T) {
 	if code != 201 {
 		t.Fatal(code, m)
 	}
-	if m["name"] != "new032" || m["mac"] != "02:00:00:00:00:aa" || m["parent"] != "Global" {
+	if m["name"] != "new032" || m["mac"] != "02:00:00:00:00:aa" || m["parent"] != "global" {
 		t.Errorf("view: %v", m)
 	}
 	out, err := render.Render(headModel(t, f))
@@ -144,7 +144,7 @@ func TestReservationRefusals(t *testing.T) {
 func TestReservationGet(t *testing.T) {
 	f, tag := hostFixture(t, "")
 	m := decodeObject(t, f.do("GET", "/v1/reservations/host004", f.authHdr(), ""))
-	if m["client_id"] != `"client-003"` || m["mac"] != "" || m["parent"] != "Global" {
+	if m["client_id"] != `"client-003"` || m["mac"] != "" || m["parent"] != "global" {
 		t.Errorf("host004: %v", m)
 	}
 	if fa := m["fixed_addresses"].([]any); len(fa) != 1 || fa[0] != "192.168.30.24" {
@@ -235,7 +235,7 @@ func TestReservationNestedInGroup(t *testing.T) {
 	if code != 200 {
 		t.Fatal(code, m)
 	}
-	if m["parent"] != "Global/Group#0/Group#0" {
+	if !strings.HasPrefix(m["parent"].(string), "group:g-") {
 		t.Errorf("parent %v", m["parent"])
 	}
 	out, _ := render.Render(headModel(t, f))
@@ -244,7 +244,7 @@ func TestReservationNestedInGroup(t *testing.T) {
 		t.Errorf("not edited in place:\n%s", s)
 	}
 	for _, h := range decodeObject(t, f.do("GET", "/v1/reservations", f.authHdr(), ""))["reservations"].([]any) {
-		if h.(map[string]any)["name"] == "inner" && h.(map[string]any)["parent"] != "Global/Group#0/Group#0" {
+		if h.(map[string]any)["name"] == "inner" && !strings.HasPrefix(h.(map[string]any)["parent"].(string), "group:g-") {
 			t.Errorf("list parent: %v", h)
 		}
 	}

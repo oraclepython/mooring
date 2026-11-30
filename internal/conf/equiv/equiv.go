@@ -148,7 +148,14 @@ var structural = map[string]bool{"Comments": true, "Body": true, "Elsifs": true,
 
 // mooringOnly fields are Mooring's own, never in dhcpd.conf: a group's ID
 // (model/groupid.go). The diff ignores them.
-var mooringOnly = map[string]bool{"ID": true}
+var mooringOnly = map[reflect.Type]string{reflect.TypeFor[model.Group](): "ID"}
+
+// mooringField reports whether field name of struct type t is Mooring's
+// own (mooringOnly).
+func mooringField(t reflect.Type, name string) bool {
+	f, ok := mooringOnly[t]
+	return ok && f == name
+}
 
 // node compares two matched items or regions (pointers to the same struct
 // type) at path: their own fields, comments, body, elsif and else branches.
@@ -615,7 +622,7 @@ func sameFields(a, b reflect.Value) bool {
 	}
 	for i := range a.NumField() {
 		f := a.Type().Field(i)
-		if !f.IsExported() || structural[f.Name] || mooringOnly[f.Name] {
+		if !f.IsExported() || structural[f.Name] || mooringField(a.Type(), f.Name) {
 			continue
 		}
 		if !sameValue(a.Field(i), b.Field(i)) {
@@ -678,7 +685,7 @@ func canon(it reflect.Value) string {
 	parts := []string{strings.ToLower(s.Type().Name())}
 	for i := range s.NumField() {
 		f := s.Type().Field(i)
-		if f.IsExported() && !structural[f.Name] && !mooringOnly[f.Name] {
+		if f.IsExported() && !structural[f.Name] && !mooringField(s.Type(), f.Name) {
 			parts = append(parts, fieldText(f.Name, s.Field(i)))
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"strconv"
@@ -20,8 +21,8 @@ import (
 //   - the render self-check only compares the re-imported model (the
 //     stored model is the one rendered), so its IDs never reach storage;
 //   - a reconcile stores the live file's fresh import, so it calls
-//     CarryGroupIDs with the base first: a group at the same anchor path
-//     keeps the base's ID.
+//     CarryGroupIDs with the base first: a group keeps the base's ID by
+//     name, else by content, else by anchor path.
 //
 // A model JSON from before group IDs decodes with IDs derived from each
 // group's anchor path (UnmarshalJSON): the same on every decode, and kept
@@ -117,25 +118,52 @@ func (m *Model) AssignGroupIDs() {
 	}
 }
 
-// CarryGroupIDs gives each group of m the ID of base's group at the same
-// anchor path (same chain of enclosing regions, and the same name and
-// ordinal among its siblings of that name), so a re-import of an unchanged
-// group keeps its ID. A group with no counterpart keeps its own ID, or
-// gets a new random one when it has none or it collides with a carried one.
+// CarryGroupIDs gives the groups of m (a fresh import, e.g. of the live
+// file at reconcile) the IDs of base's groups, so a re-import of an
+// unchanged group keeps its ID. Each base ID goes to at most one group, in
+// passes, each pairing in model order (the k-th unmatched group of m with
+// the k-th unclaimed base group of the same key):
+//
+//  1. a named group matches by name;
+//  2. any other match is by content: the group's model JSON with every
+//     group ID inside it blanked and comments dropped (contentKey), so a
+//     group inserted before an anonymous sibling shifts nothing;
+//  3. what is left matches by anchor path (same enclosing regions, same
+//     ordinal), so a group whose body changed in place keeps its ID;
+//  4. anything still unmatched keeps its own ID, or gets a new random one
+//     when it has none or it collides with a carried one.
+//
+// Limit: a group whose body changes while another group is inserted ahead
+// of it, in one reconcile, fails passes 2 and 3 and gets a new ID.
 func (m *Model) CarryGroupIDs(base *Model) {
-	from := map[string]string{}
-	for _, g := range Groups(base) {
-		from[g.Path] = g.Group.ID
-	}
-	gs := Groups(m)
-	taken := map[string]bool{}
+	bs, gs := Groups(base), Groups(m)
+	claimed := make([]bool, len(bs))
 	carried := make([]bool, len(gs))
-	for i, g := range gs {
-		if id := from[g.Path]; id != "" && !taken[id] {
-			g.Group.ID, carried[i] = id, true
-			taken[id] = true
+	taken := map[string]bool{}
+	pass := func(key func(GroupAt) (string, bool)) {
+		free := map[string][]int{}
+		for j, b := range bs {
+			if k, ok := key(b); ok && !claimed[j] && b.Group.ID != "" {
+				free[k] = append(free[k], j)
+			}
+		}
+		for i, g := range gs {
+			k, ok := key(g)
+			if carried[i] || !ok || len(free[k]) == 0 {
+				continue
+			}
+			j := free[k][0]
+			free[k] = free[k][1:]
+			if taken[bs[j].Group.ID] {
+				continue
+			}
+			g.Group.ID, carried[i], claimed[j] = bs[j].Group.ID, true, true
+			taken[g.Group.ID] = true
 		}
 	}
+	pass(func(g GroupAt) (string, bool) { return g.Group.Name, g.Group.Name != "" })
+	pass(func(g GroupAt) (string, bool) { k, err := contentKey(g.Group); return k, err == nil })
+	pass(func(g GroupAt) (string, bool) { return g.Path, true })
 	for i, g := range gs {
 		if carried[i] {
 			continue
@@ -145,6 +173,40 @@ func (m *Model) CarryGroupIDs(base *Model) {
 		}
 		taken[g.Group.ID] = true
 	}
+}
+
+// contentKey is a group's content fingerprint for CarryGroupIDs: its model
+// JSON (secrets included: it is compared, never shown) without comments and
+// with every group ID blanked, its own and its nested groups'.
+func contentKey(g *Group) (string, error) {
+	b, err := MarshalItem(g)
+	if err != nil {
+		return "", err
+	}
+	var x any
+	if err := json.Unmarshal(b, &x); err != nil {
+		return "", err
+	}
+	var strip func(any)
+	strip = func(x any) {
+		switch v := x.(type) {
+		case map[string]any:
+			delete(v, "comments")
+			if v["kind"] == "group" {
+				delete(v, "id")
+			}
+			for _, y := range v {
+				strip(y)
+			}
+		case []any:
+			for _, y := range v {
+				strip(y)
+			}
+		}
+	}
+	strip(x)
+	out, err := json.Marshal(x) // map keys sorted: a canonical form
+	return string(out), err
 }
 
 // fillGroupIDs gives each group of m without an ID one derived from its

@@ -12806,7 +12806,7 @@
      },
      "parent": {
       "type": "string",
-      "description": "On read: the key path of the enclosing scope. On write: move to \"global\" or \"group:ID-OR-NAME\" (POST and PATCH); the item keeps its identity, and the effects report the move (kind moved, key parent)."
+      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\". On write: move to \"global\", \"subnet:NETWORK_PREFIX\" or \"group:ID-OR-NAME\" (POST and PATCH) (a parent equal to the current one is a no-op, so a GET body's parent can be sent back; another kind is 422 invalid_parent). The item keeps its identity, and the effects report the move (kind moved, key parent)."
      },
      "other": {
       "$ref": "#/components/schemas/Other"
@@ -13019,7 +13019,7 @@
      },
      "parent": {
       "type": "string",
-      "description": "On read: the key path of the enclosing scope. On write: move to \"global\", \"shared-network:NAME\" or \"group:ID-OR-NAME\" (POST and PATCH); the item keeps its identity, and the effects report the move (kind moved, key parent)."
+      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\". On write: move to \"global\", \"shared-network:NAME\" or \"group:ID-OR-NAME\" (POST and PATCH) (a parent equal to the current one is a no-op, so a GET body's parent can be sent back; another kind is 422 invalid_parent). The item keeps its identity, and the effects report the move (kind moved, key parent)."
      },
      "other": {
       "$ref": "#/components/schemas/Other"
@@ -13078,7 +13078,7 @@
      },
      "parent": {
       "type": "string",
-      "description": "On read: the key path of the enclosing scope. On write: move to \"global\" or \"group:ID-OR-NAME\" (PATCH only; 400 read_only on POST); the item keeps its identity, and the effects report the move (kind moved, key parent)."
+      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\". On write: move to \"global\" or \"group:ID-OR-NAME\" (PATCH only; 400 read_only on POST) (a parent equal to the current one is a no-op, so a GET body's parent can be sent back; another kind is 422 invalid_parent). The item keeps its identity, and the effects report the move (kind moved, key parent)."
      },
      "other": {
       "$ref": "#/components/schemas/Other"
@@ -13105,9 +13105,8 @@
     "properties": {
      "id": {
       "type": "string",
-      "readOnly": true,
       "pattern": "^g-[0-9a-f]{8}$",
-      "description": "Stable Mooring ID (g- and 8 lower-case hex), assigned at import or create and kept across revisions; never rendered into dhcpd.conf. Read-only (write -> 400 read_only)."
+      "description": "Stable Mooring ID (g- and 8 lower-case hex), kept across revisions and never rendered into dhcpd.conf. Optional on POST (400 if malformed, 409 if taken; drawn at random when omitted), so a batch can create a group and name it; read-only on PATCH (400 read_only)."
      },
      "name": {
       "type": "string",
@@ -13115,7 +13114,7 @@
      },
      "parent": {
       "type": "string",
-      "description": "On read: the key path of the enclosing scope. On write: move to \"global\", \"shared-network:NAME\" or \"group:ID-OR-NAME\" (POST and PATCH); default global; the item keeps its identity, and the effects report the move (kind moved, key parent)."
+      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\". On write: move to \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID-OR-NAME\" (POST and PATCH); default global (a parent equal to the current one is a no-op, so a GET body's parent can be sent back; another kind is 422 invalid_parent). The item keeps its identity, and the effects report the move (kind moved, key parent)."
      },
      "options": {
       "type": "array",

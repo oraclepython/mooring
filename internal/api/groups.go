@@ -183,7 +183,7 @@ func groupView(mm *model.Model, defs []model.GlobalItem, ga groupAt) (map[string
 			other = append(other, otherItem{Kind: kindName(n), Text: line})
 		}
 	}
-	return map[string]any{"id": g.ID, "name": g.Name, "parent": ga.parent, "options": opts, "statements": stmts,
+	return map[string]any{"id": g.ID, "name": g.Name, "parent": model.ParentLabel(model.ParentOf(mm, g)), "options": opts, "statements": stmts,
 		"hosts": hosts, "subnets": subnets, "shared_networks": nets, "groups": groups,
 		"comments": comments(g.Comments), "other": other}, nil
 }
@@ -219,8 +219,9 @@ func groupView0(pv []string, _ plannedOp) func(*model.Model) (map[string]any, er
 	return groupResource(pv[0])
 }
 
-// groupRequest is the body of POST and PATCH /v1/groups. ID is read-only;
-// name is read-only on PATCH; members move through their own parent field.
+// groupRequest is the body of POST and PATCH /v1/groups. ID and name may
+// be sent on POST only (an ID the client chose, so a batch can name the new
+// group); members move through their own parent field.
 type groupRequest struct {
 	ID             json.RawMessage    `json:"id"`
 	Name           *string            `json:"name"`
@@ -237,7 +238,7 @@ type groupRequest struct {
 
 // groupFields is a parsed groupRequest.
 type groupFields struct {
-	name              string
+	id, name          string
 	parent            *parentRef
 	opts, stmts       []model.GroupItem
 	optsSet, stmtsSet bool
@@ -261,7 +262,7 @@ func parseGroup(body []byte, post bool) (groupFields, error) {
 	for _, ro := range []struct {
 		name string
 		set  bool
-	}{{"id", req.ID != nil}, {"other", req.Other != nil}, {"hosts", req.Hosts != nil}, {"subnets", req.Subnets != nil},
+	}{{"id", !post && req.ID != nil}, {"other", req.Other != nil}, {"hosts", req.Hosts != nil}, {"subnets", req.Subnets != nil},
 		{"shared_networks", req.SharedNetworks != nil}, {"groups", req.Groups != nil}, {"name", !post && req.Name != nil}} {
 		if ro.set {
 			errs = append(errs, readOnly(ro.name))
@@ -271,8 +272,13 @@ func parseGroup(body []byte, post bool) (groupFields, error) {
 		errs = append(errs, commentsReadOnly())
 	}
 	var e validate.Errors
-	p.parent, e = parseParent(req.Parent, true)
+	p.parent, e = parseParent(req.Parent)
 	errs = append(errs, e...)
+	if post && req.ID != nil {
+		if json.Unmarshal(req.ID, &p.id) != nil || !model.ValidGroupID(p.id) {
+			errs = append(errs, invalidValue("id", "id must be g- and 8 lower-case hex digits"))
+		}
+	}
 	if post && req.Name != nil {
 		switch {
 		case keyNameErr("name", *req.Name) != nil:
@@ -334,16 +340,19 @@ func (p groupFields) apply(g *model.Group) {
 	}
 }
 
-// groupPost is the edit of POST /v1/groups, with the new group's ID. The ID
-// is drawn when the request is planned, so the answer and Location can
-// name it; the group goes into its parent (default: the top level) after
+// groupPost is the edit of POST /v1/groups, with the new group's ID: the
+// one sent (409 when a group has it), else one drawn when the request is
+// planned, so the answer and Location can name it; the group goes into its parent (default: the top level) after
 // the last group there, else at the end. A repeated name is a 409.
 func groupPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, error) {
 	p, err := parseGroup(body, true)
 	if err != nil {
 		return nil, draft.ChangeDesc{}, "", err
 	}
-	id := model.NewGroupID(nil)
+	id := p.id
+	if id == "" {
+		id = model.NewGroupID(nil)
+	}
 	what := id
 	if p.name != "" {
 		what = p.name + " (" + id + ")"
@@ -360,6 +369,9 @@ func groupPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string,
 				return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "name", Code: "exists", Message: "a group with this name is already declared"}}}
 			}
 		}
+		if taken[id] && p.id != "" {
+			return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "id", Code: "exists", Message: "a group with this id is already declared"}}}
+		}
 		if taken[id] {
 			return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Code: "id_collision", Message: "the drawn group id is in use; send the request again"}}}
 		}
@@ -368,7 +380,7 @@ func groupPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string,
 		}
 		g := &model.Group{ID: id, Name: p.name}
 		p.apply(g)
-		r, err := parentRegion(m, p.parent)
+		r, err := parentRegion(m, p.parent, g)
 		if err != nil {
 			return err
 		}

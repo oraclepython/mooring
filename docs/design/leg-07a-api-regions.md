@@ -40,7 +40,13 @@ leg 7b. ns10 uses none of these regions.
 
 ## 6. Notes for later legs
 
-(Filled in by the last task.)
+(Completed by the last task.)
+
+- `parent` in the reservation, subnet, shared-network and group views changed form in 7a: before it was the key path with ordinals (`Global/Group#0`); now it is the natural-key request form (`global`, `shared-network:NAME`, `subnet:NETWORK_PREFIX`, `group:ID`), which a PATCH accepts back (equal to the current parent: a no-op). Key, zone and class views still show the key path.
+- Every group gets an ID, named ones too; named groups are also addressable by name. POST /v1/groups takes an optional client `id`, so a batch can create a group and move members into it.
+- Reconcile carries group IDs by name, then by content (model JSON without IDs and comments), then by anchor path. Limit: a group whose body is edited while another group is inserted ahead of it, in one reconcile, gets a new ID.
+- Shared-network POST `parent` stays read-only: POST, then PATCH `parent`.
+- Upgrade: models stored before 7a decode with group IDs derived from the anchor path. A draft pending across the upgrade may show spurious `moved` effects from them (ns10 has no groups).
 
 ## 7. Decision log
 

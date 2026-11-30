@@ -45,22 +45,7 @@ type Effect struct {
 type target struct {
 	ptr    any
 	subnet string // "network/prefix", empty when none
-	parent string // the enclosing region, as parentLabel names it
-}
-
-// parentLabel names a region a host can be declared in, in the form of the
-// API's parent field: "global", "shared-network:NAME", "subnet:NET/PREFIX"
-// or "group:ID" (the group's stable ID, so a reorder is not a move).
-func parentLabel(r any) string {
-	switch v := r.(type) {
-	case *model.SharedNetwork:
-		return "shared-network:" + v.Name
-	case *model.Subnet:
-		return "subnet:" + subnetText(v)
-	case *model.Group:
-		return "group:" + v.ID
-	}
-	return "global"
+	parent string // the enclosing region, as model.ParentLabel names it
 }
 
 // collect returns the hosts and pools of m keyed by subject. A repeated
@@ -106,16 +91,16 @@ func collect(m *model.Model) map[string]target {
 				add(subj, t)
 				walk(items2(v.Body), parent)
 			case *model.Subnet:
-				walk(items2(v.Body), parentLabel(v))
+				walk(items2(v.Body), model.ParentLabel(v))
 			case *model.SharedNetwork:
-				walk(items2(v.Body), parentLabel(v))
+				walk(items2(v.Body), model.ParentLabel(v))
 			case *model.Group:
-				walk(items2(v.Body), parentLabel(v))
+				walk(items2(v.Body), model.ParentLabel(v))
 			}
 		}
 	}
 	if m != nil && m.Global != nil {
-		walk(items2(m.Global.Body), parentLabel(m.Global))
+		walk(items2(m.Global.Body), model.ParentLabel(m.Global))
 	}
 	return out
 }

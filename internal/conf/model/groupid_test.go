@@ -1,6 +1,8 @@
 package model_test
 
 import (
+	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 
@@ -149,5 +151,53 @@ func TestCarryGroupIDs(t *testing.T) {
 	live.CarryGroupIDs(base)
 	if err := live.Validate(); err != nil {
 		t.Errorf("collision kept: %v %v", groupIDs(live), err)
+	}
+}
+
+// TestCarryGroupIDsFollowContent: a group inserted before an existing
+// anonymous group does not shift the IDs: each body keeps its ID, nested
+// groups included; the inserted group gets a new one.
+func TestCarryGroupIDsFollowContent(t *testing.T) {
+	src := "group {\n\tdefault-lease-time 600;\n\tgroup {\n\t\tmax-lease-time 1;\n\t}\n}\n" +
+		"group {\n\tdefault-lease-time 700;\n}\ngroup \"n\" {\n\tgroup {\n\t\tmax-lease-time 2;\n\t}\n}\n"
+	base := importGroups(t, src)
+	live := importGroups(t, "group {\n\tmax-lease-time 60;\n}\n"+src)
+	live.CarryGroupIDs(base)
+	b, l := groupIDs(base), groupIDs(live)
+	if len(l) != 6 || strings.Join(l[1:], ",") != strings.Join(b, ",") || slices.Contains(b, l[0]) {
+		t.Fatalf("carried %v from %v", l, b)
+	}
+	if err := live.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestParentLabel: the request-form name of each region kind, and the
+// region holding an item.
+func TestParentLabel(t *testing.T) {
+	m := importGroups(t, "shared-network sn {\n\tsubnet 10.0.0.0 netmask 255.255.255.0 {\n\t\thost h {\n\t\t\thardware ethernet 00:00:00:00:00:01;\n\t\t}\n\t}\n}\n"+
+		"subnet 10.1.0.0 netmask 255.255.0.0 {\n}\ngroup {\n\tgroup {\n\t}\n}\n")
+	sn := m.Global.Body[0].(*model.SharedNetwork)
+	sub := sn.Body[0].(*model.Subnet)
+	g := m.Global.Body[2].(*model.Group)
+	for _, tc := range []struct {
+		it   any
+		want string
+	}{
+		{sn, "global"},
+		{sub, "shared-network:sn"},
+		{sub.Body[0], "subnet:10.0.0.0_24"},
+		{g.Body[0], "group:" + g.ID},
+	} {
+		if got := model.ParentLabel(model.ParentOf(m, tc.it)); got != tc.want {
+			t.Errorf("%T: %q, want %q", tc.it, got, tc.want)
+		}
+	}
+	if got := model.SubnetKey(m.Global.Body[1].(*model.Subnet)); got != "10.1.0.0_16" {
+		t.Errorf("key %q", got)
+	}
+	odd := &model.Subnet{Network: netip.MustParseAddr("10.1.0.0"), Netmask: netip.MustParseAddr("255.0.255.0")}
+	if got := model.SubnetKey(odd); got != "10.1.0.0_255.0.255.0" {
+		t.Errorf("non-contiguous key %q", got)
 	}
 }

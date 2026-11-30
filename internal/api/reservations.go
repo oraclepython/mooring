@@ -140,7 +140,7 @@ func hostView(mm *model.Model, defs []model.GlobalItem, h hostAt) (map[string]an
 		}
 		return strings.TrimSuffix(strings.TrimSpace(strings.Join(item, "\n")), ";"), nil
 	}
-	v := map[string]any{"name": h.host.Name, "mac": "", "hardware": nil, "client_id": "", "parent": h.parent}
+	v := map[string]any{"name": h.host.Name, "mac": "", "hardware": nil, "client_id": "", "parent": model.ParentLabel(model.ParentOf(mm, h.host))}
 	fixed := []string{}
 	opts := []globalOption{}
 	stmts := []globalStatement{}
@@ -315,7 +315,7 @@ func parseHost(body []byte) (hostFields, error) {
 		}
 	}
 	var perr validate.Errors
-	p.parent, perr = parseParent(req.Parent, false)
+	p.parent, perr = parseParent(req.Parent)
 	errs = append(errs, perr...)
 	if req.Other != nil {
 		errs = append(errs, readOnly("other"))
@@ -630,7 +630,7 @@ func hostPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, 
 		if err := oneHardware(h); err != nil {
 			return err
 		}
-		r, err := parentRegion(m, p.parent)
+		r, err := parentRegion(m, p.parent, h)
 		if err != nil {
 			return err
 		}

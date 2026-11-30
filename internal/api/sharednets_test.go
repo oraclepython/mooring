@@ -31,7 +31,7 @@ func TestSharedNetListAndGet(t *testing.T) {
 	}
 	w = f.do("GET", "/v1/shared-networks/sn", f.authHdr(), "")
 	v := decodeObject(t, w)
-	if w.Code != 200 || v["name"] != "sn" || v["parent"] != "Global" || len(v["subnets"].([]any)) != 2 || v["subnets"].([]any)[0] != "10.1.0.0_24" {
+	if w.Code != 200 || v["name"] != "sn" || v["parent"] != "global" || len(v["subnets"].([]any)) != 2 || v["subnets"].([]any)[0] != "10.1.0.0_24" {
 		t.Fatalf("get: %d %s", w.Code, w.Body.String())
 	}
 	opts := v["options"].([]any)
