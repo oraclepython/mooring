@@ -131,3 +131,27 @@ func TestPoolScope(t *testing.T) {
 		t.Error("fixed-address accepted in a pool")
 	}
 }
+
+// TestParseStatementClassScopes: a class takes match expressions and
+// parameters; a subclass takes neither match expression nor a type error.
+func TestParseStatementClassScopes(t *testing.T) {
+	for _, tc := range []struct {
+		kind Kind
+		text string
+		ok   bool
+	}{
+		{Class, `match if option vendor-class-identifier = "x"`, true},
+		{Class, `match pick-first-value (option dhcp-client-identifier, hardware)`, true},
+		{Class, `spawn with option agent.circuit-id`, true},
+		{Class, `lease limit 4`, true},
+		{Class, `match if 1 + "a"`, false},
+		{Class, `match if (option host-name`, false},
+		{Subclass, `option routers 10.0.0.1`, true},
+		{Subclass, `match if true`, false},
+	} {
+		_, err := ParseStatement(tc.kind, tc.text)
+		if (err == nil) != tc.ok {
+			t.Errorf("%d %q: err %v", tc.kind, tc.text, err)
+		}
+	}
+}

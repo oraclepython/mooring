@@ -328,6 +328,107 @@ var writeRoutes = []writeRoute{
 		}
 		return p, err
 	}},
+	{method: http.MethodPost, pattern: "/v1/classes", status: http.StatusCreated,
+		plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
+			var p plannedOp
+			var name string
+			var err error
+			p.edit, p.desc, name, err = classPost(b)
+			p.target = opTarget{entity: "class/" + name, fields: one(""), adds: one(""), created: one(""), answer: name}
+			return p, err
+		},
+		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
+			return classResource(op.target.answer)
+		},
+		location: func(op plannedOp) string { return classPath(op.target.answer) }},
+	{method: http.MethodPatch, pattern: "/v1/classes/{name}", view: classView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		p, err := opOf(editClassPatch(pv[0], b))
+		p.target = entityTarget("class/"+pv[0], present(b, map[string]string{"options": "option", "statements": "statement"})...)
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/classes/{name}", view: classView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		edit, desc := editClassDelete(pv[0])
+		return plannedOp{edit: edit, desc: desc, target: opTarget{entity: "class/" + pv[0], fields: one(""), removes: one("")}}, nil
+	}},
+	{method: http.MethodPut, pattern: "/v1/classes/{name}/options/{opt}", view: classView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		p, err := opOf(classScope(pv[0]).optionPut(pv[1], b, ""))
+		p.target = opTarget{entity: "class/" + pv[0], fields: one(optionKey(pv[1])), adds: one(optionKey(pv[1]))}
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/classes/{name}/options/{opt}", view: classView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		p, err := opOf(classScope(pv[0]).optionDelete(pv[1]))
+		p.target = opTarget{entity: "class/" + pv[0], fields: one(optionKey(pv[1])), removes: one(optionKey(pv[1]))}
+		return p, err
+	}},
+	{method: http.MethodPost, pattern: "/v1/classes/{name}/statements", view: classView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		sc := classScope(pv[0])
+		p, err := opOf(sc.statementPost(b))
+		if err == nil {
+			p.target = statementTarget(b, sc.statementAny, false)
+			p.target.entity = "class/" + pv[0]
+		}
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/classes/{name}/statements", view: classView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		sc := classScope(pv[0])
+		p, err := opOf(sc.statementDelete(b))
+		if err == nil {
+			p.target = statementTarget(b, sc.statementAny, true)
+			p.target.entity = "class/" + pv[0]
+		}
+		return p, err
+	}},
+	{method: http.MethodPost, pattern: "/v1/classes/{name}/subclasses", status: http.StatusCreated,
+		plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+			var p plannedOp
+			var key string
+			var err error
+			p.edit, p.desc, key, err = subclassPost(pv[0], b)
+			p.target = opTarget{entity: subclassEntityKey(pv[0], key), fields: one(""), adds: one(""), created: one(""), answer: key}
+			p.target.location = classPath(pv[0]) + "/subclasses/" + url.PathEscape(key)
+			return p, err
+		},
+		view: func(pv []string, op plannedOp) func(*model.Model) (map[string]any, error) {
+			return subclassView0([]string{pv[0], op.target.answer}, op)
+		},
+		location: func(op plannedOp) string { return op.target.location }},
+	{method: http.MethodPatch, pattern: "/v1/classes/{name}/subclasses/{data}", view: subclassView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		p, err := opOf(editSubclassPatch(pv[0], pv[1], b))
+		p.target = entityTarget(subclassEntityKey(pv[0], pv[1]), present(b, map[string]string{"options": "option", "statements": "statement"})...)
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/classes/{name}/subclasses/{data}", view: subclassView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		edit, desc := editSubclassDelete(pv[0], pv[1])
+		return plannedOp{edit: edit, desc: desc, target: opTarget{entity: subclassEntityKey(pv[0], pv[1]), fields: one(""), removes: one("")}}, nil
+	}},
+	{method: http.MethodPut, pattern: "/v1/classes/{name}/subclasses/{data}/options/{opt}", view: subclassView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		p, err := opOf(subclassScopeKey(pv[0], pv[1]).optionPut(pv[2], b, ""))
+		p.target = opTarget{entity: subclassEntityKey(pv[0], pv[1]), fields: one(optionKey(pv[2])), adds: one(optionKey(pv[2]))}
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/classes/{name}/subclasses/{data}/options/{opt}", view: subclassView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		p, err := opOf(subclassScopeKey(pv[0], pv[1]).optionDelete(pv[2]))
+		p.target = opTarget{entity: subclassEntityKey(pv[0], pv[1]), fields: one(optionKey(pv[2])), removes: one(optionKey(pv[2]))}
+		return p, err
+	}},
+	{method: http.MethodPost, pattern: "/v1/classes/{name}/subclasses/{data}/statements", view: subclassView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		sc := subclassScopeKey(pv[0], pv[1])
+		p, err := opOf(sc.statementPost(b))
+		if err == nil {
+			p.target = statementTarget(b, sc.statementAny, false)
+			p.target.entity = subclassEntityKey(pv[0], pv[1])
+		}
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/classes/{name}/subclasses/{data}/statements", view: subclassView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		sc := subclassScopeKey(pv[0], pv[1])
+		p, err := opOf(sc.statementDelete(b))
+		if err == nil {
+			p.target = statementTarget(b, sc.statementAny, true)
+			p.target.entity = subclassEntityKey(pv[0], pv[1])
+		}
+		return p, err
+	}},
 	{method: http.MethodPost, pattern: "/v1/option-spaces", status: http.StatusCreated,
 		plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
 			var p plannedOp

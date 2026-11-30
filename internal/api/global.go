@@ -512,6 +512,8 @@ func itemKey(it any) string {
 			k += " " + a.Canonical()
 		}
 		return k
+	case *model.ClassExpr:
+		return "m:" + n.Keyword
 	}
 	return ""
 }
@@ -526,6 +528,9 @@ func sameStatement(a, b any) bool {
 	case *model.Permit:
 		y, ok := b.(*model.Permit)
 		return ok && x.Keyword == y.Keyword && sameArgs(x.Args, y.Args)
+	case *model.ClassExpr:
+		y, ok := b.(*model.ClassExpr)
+		return ok && x.Keyword == y.Keyword && classExprText(x) != "" && classExprText(x) == classExprText(y)
 	}
 	return false
 }
@@ -577,7 +582,7 @@ func isDefinition(x model.GlobalItem) bool {
 func isOption[T any](x T) bool { _, ok := any(x).(*model.Option); return ok }
 func isStatement[T any](x T) bool {
 	switch any(x).(type) {
-	case *model.Param, *model.Permit:
+	case *model.Param, *model.Permit, *model.ClassExpr:
 		return true
 	}
 	return false
@@ -827,6 +832,9 @@ func postStatement[T any](body []T, st, old any, ins func([]T, T) []T) ([]T, err
 			if p, ok := any(x).(*model.Param); ok && isParam && p.Name == sp.Name {
 				return body, &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "statement", Code: "exists", Message: "this parameter is already set; use replace to change it"}}}
 			}
+			if c, ok := any(x).(*model.ClassExpr); ok && isClassExpr(st) && c.Keyword == st.(*model.ClassExpr).Keyword {
+				return body, &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "statement", Code: "exists", Message: "this expression is already set; use replace to change it"}}}
+			}
 		}
 		return ins(body, st.(T)), nil
 	}
@@ -865,6 +873,8 @@ func commentsOf(it any) []model.Comment {
 		return n.Comments
 	case *model.Permit:
 		return n.Comments
+	case *model.ClassExpr:
+		return n.Comments
 	}
 	return nil
 }
@@ -877,6 +887,8 @@ func setComments(it any, c []model.Comment) {
 	case *model.Param:
 		n.Comments = c
 	case *model.Permit:
+		n.Comments = c
+	case *model.ClassExpr:
 		n.Comments = c
 	}
 }
