@@ -284,7 +284,16 @@ masked lines) and `deployment` (the row, once there is one).
       curl -k -s -H @$HOME/.mooring-auth https://<addr>:18443/v1/live
 
   - `true` and the live file equals the head (`head.equal: true`): the new
-    file is installed and served; adopt it with Dan's go (§9 step 7).
+    file is installed, but dhcpd may still run the old config from memory
+    (the API can die after the rename and before the restart). Compare
+    dhcpd's start time with the deployment's `started`:
+
+        docker inspect -f '{{.State.StartedAt}}' isc-dhcpd
+
+    If dhcpd started after `started`, it serves the new file: adopt it with
+    Dan's go (§9 step 7). If it started earlier, it never loaded the new
+    file: with Dan's go, restart it and check it as in §9 step 6, then
+    adopt only if the checks pass.
   - `true` and the live file equals the base (`base.equal: true`): nothing
     was installed; deploy again (step 5) with Dan's go.
   - `false` (dhcpd stopped): with Dan's go, check the current live file
