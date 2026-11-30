@@ -20,6 +20,8 @@ import (
 	"time"
 
 	"github.com/oraclepython/mooring/internal/conf/dhcpdtest"
+	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/conf/render"
 )
 
 // Fixed values of the end-to-end project. The dhcpd container name stands in
@@ -247,13 +249,24 @@ func (e *e2eEnv) adopt(step string, changed bool) {
 	}
 }
 
-// TestEndToEnd runs compose.yml's mooring-api beside a local isc-dhcpd
-// container on a bridge network and walks the README's first import and
-// supervised workflow with the README's own commands, first with an empty
-// draft (the layout-only first install), then with a change: render, dhcpd -t in a
-// throwaway container, backup and install, the SHA-256 compare, the atomic
-// rename, the restart, and adopt. It never touches ns10.
-func TestEndToEnd(t *testing.T) {
+// e2eFixture returns ns10-anon.conf with the e2e subnet (the bridge network
+// dhcpd listens on) appended.
+func e2eFixture(t *testing.T) []byte {
+	t.Helper()
+	fixture, err := os.ReadFile("../../testdata/conf/ns10-anon.conf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return append(fixture, []byte("\n"+e2eSubnet)...)
+}
+
+// startE2E writes liveBytes as the live file with mode, brings up the e2e
+// project (compose.yml plus the isc-dhcpd overlay, extraEnv appended to the
+// env file), waits for mooring-api to be healthy, dhcpd to run and the
+// helper to listen, and creates a token. It returns the environment, its
+// root folder and the API and helper container IDs; teardown is registered.
+func startE2E(t *testing.T, liveBytes []byte, mode os.FileMode, extraEnv ...string) (*e2eEnv, string, string, string) {
+	t.Helper()
 	tag, _ := image(t)
 	root := t.TempDir()
 	e := &e2eEnv{t: t, configDir: filepath.Join(root, "config"), dataDir: filepath.Join(root, "data"),
@@ -265,21 +278,17 @@ func TestEndToEnd(t *testing.T) {
 	if err := os.Mkdir(e.dataDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	fixture, err := os.ReadFile("../../testdata/conf/ns10-anon.conf")
-	if err != nil {
-		t.Fatal(err)
-	}
 	live := filepath.Join(e.configDir, "dhcpd.conf")
-	if err := os.WriteFile(live, append(fixture, []byte("\n"+e2eSubnet)...), e2eLiveMode); err != nil {
+	if err := os.WriteFile(live, liveBytes, mode); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(live, e2eLiveMode); err != nil {
+	if err := os.Chmod(live, mode); err != nil {
 		t.Fatal(err)
 	}
 	port := freePort(t)
 	e.base = "https://127.0.0.1:" + strconv.Itoa(port)
 	e.envFile = filepath.Join(root, "env")
-	env := strings.Join([]string{
+	env := strings.Join(append([]string{
 		"MOORING_VERSION=" + strings.TrimPrefix(tag, "mooring-api:"),
 		"MOORING_CONFIG_DIR=" + e.configDir,
 		"MOORING_DATA_DIR=" + e.dataDir,
@@ -290,7 +299,7 @@ func TestEndToEnd(t *testing.T) {
 		"MOORING_TARGET=" + e2eDhcpd,
 		"MOORING_E2E_DHCPD_IMAGE=" + dhcpdtest.Image,
 		"MOORING_E2E_DHCPD_NAME=" + e2eDhcpd,
-	}, "\n") + "\n"
+	}, extraEnv...), "\n") + "\n"
 	if err := os.WriteFile(e.envFile, []byte(env), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -341,6 +350,17 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("step 2: token create printed %d lines, want one token line", len(lines))
 	}
 	e.token = strings.TrimSpace(lines[0])
+	return e, root, apiID, helperID
+}
+
+// TestEndToEnd runs compose.yml's mooring-api beside a local isc-dhcpd
+// container on a bridge network and walks the README's first import and
+// supervised workflow with the README's own commands, first with an empty
+// draft (the layout-only first install), then with a change: render, dhcpd -t in a
+// throwaway container, backup and install, the SHA-256 compare, the atomic
+// rename, the restart, and adopt. It never touches ns10.
+func TestEndToEnd(t *testing.T) {
+	e, root, apiID, _ := startE2E(t, e2eFixture(t), e2eLiveMode)
 
 	// 3. First import, then GET /v1/live: base and head equal, rendered_equal
 	// false (README §7): the hand-written file is not in Mooring's layout.
@@ -457,4 +477,290 @@ func dockerGID(t *testing.T) string {
 		t.Fatal("no stat_t for docker.sock")
 	}
 	return strconv.Itoa(int(st.Gid))
+}
+
+// e2eDeployMode is the live file's mode in TestEndToEndDeploy: ns10's 0640,
+// so the backup's mode is seen to follow the live file's, not a default.
+const e2eDeployMode = 0o640
+
+// configListing returns the config folder's entries, name → mode.
+func (e *e2eEnv) configListing() map[string]os.FileMode {
+	e.t.Helper()
+	ents, err := os.ReadDir(e.configDir)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	out := map[string]os.FileMode{}
+	for _, de := range ents {
+		fi, err := de.Info()
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		out[de.Name()] = fi.Mode().Perm()
+	}
+	return out
+}
+
+// noLeftovers fails when a test or temp file of a deployment is in the
+// config folder.
+func (e *e2eEnv) noLeftovers(step string) {
+	e.t.Helper()
+	for name := range e.configListing() {
+		if strings.HasPrefix(name, ".mooring-test-") || strings.HasPrefix(name, ".mooring-tmp-") {
+			e.t.Errorf("%s: leftover %s in the config folder", step, name)
+		}
+	}
+}
+
+// etag returns the draft head's ETag via HEAD (README §8 step 4).
+func (e *e2eEnv) etag(step string) string {
+	e.t.Helper()
+	_, h, _ := e.call("HEAD", "/v1/draft", "", "")
+	tag := h.Get("ETag")
+	if tag == "" {
+		e.t.Fatalf("%s: HEAD /v1/draft has no ETag", step)
+	}
+	return tag
+}
+
+// e2eDeployment is the body of a 201 from a deployment or a restore.
+type e2eDeployment struct {
+	ID             string `json:"id"`
+	RevisionID     string `json:"revision_id"`
+	Status         string `json:"status"`
+	RenderedSHA256 string `json:"rendered_sha256"`
+	Backup         string `json:"backup"`
+}
+
+// deploy posts path with the draft head's ETag, requires 201 applied and
+// checks what README §8 promises of a deployment: the live file is the
+// rendering, it kept its mode, dhcpd was restarted after the request and
+// runs, the backup holds the previous bytes beside the live file with the
+// live file's mode and in the data folder's backups (0600), no test or temp
+// file is left, the draft is empty and GET /v1/drift is false.
+func (e *e2eEnv) deploy(step, path string) e2eDeployment {
+	t := e.t
+	t.Helper()
+	prev, err := os.ReadFile(filepath.Join(e.configDir, "dhcpd.conf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, mode0 := e.liveState()
+	began := time.Now()
+	code, h, b := e.call("POST", path, e.etag(step), "")
+	var d e2eDeployment
+	if code != 201 || json.Unmarshal(b, &d) != nil || d.Status != "applied" || d.Backup == "" {
+		logs, _ := docker(t, "logs", "--tail", "30", e2eDhcpd)
+		t.Fatalf("%s: POST %s = %d %s, want 201 applied with a backup\n%s", step, path, code, e.scrub(string(b)), e.scrub(logs))
+	}
+	if h.Get("ETag") == "" || h.Get("Location") != "/v1/deployments/"+d.ID {
+		t.Errorf("%s: ETag %q, Location %q", step, h.Get("ETag"), h.Get("Location"))
+	}
+	sum, mode := e.liveState()
+	if sum != d.RenderedSHA256 || mode != mode0 {
+		t.Errorf("%s: live sha %s mode %o, want the deployment's %s and mode %o", step, sum, mode, d.RenderedSHA256, mode0)
+	}
+	// dhcpd was restarted by the deployment and is up on the new file.
+	st, _ := docker(t, "inspect", "-f", "{{.State.Running}} {{.State.Restarting}} {{.State.StartedAt}}", e2eDhcpd)
+	f := strings.Fields(st)
+	var started time.Time
+	perr := fmt.Errorf("no StartedAt in %q", st)
+	if len(f) == 3 {
+		started, perr = time.Parse(time.RFC3339Nano, f[2])
+	}
+	if perr != nil || f[0] != "true" || f[1] != "false" || started.Before(began.Add(-time.Second)) {
+		t.Errorf("%s: isc-dhcpd state %q, want running, not restarting, started after %s", step, st, began.UTC().Format(time.RFC3339))
+	}
+	if out, err := docker(t, "exec", e2eDhcpd, "sha256sum", "/config/dhcpd.conf"); err != nil || !strings.HasPrefix(out, d.RenderedSHA256) {
+		t.Errorf("%s: dhcpd's /config/dhcpd.conf is not the deployed file: %v %q", step, err, out)
+	}
+	// The backup, beside the live file and in the data folder.
+	ls := e.configListing()
+	if bm, ok := ls[d.Backup]; !ok || !strings.HasPrefix(d.Backup, "dhcpd.conf.mooring-") || bm != mode0 {
+		t.Errorf("%s: backup %q: present %v, mode %o, want dhcpd.conf.mooring-* with mode %o", step, d.Backup, ok, bm, mode0)
+	}
+	if got, err := os.ReadFile(filepath.Join(e.configDir, d.Backup)); err != nil || !bytes.Equal(got, prev) {
+		t.Errorf("%s: backup beside the live file does not hold the previous file (%v)", step, err)
+	}
+	cp := filepath.Join(e.dataDir, "backups", d.Backup)
+	if got, err := os.ReadFile(cp); err != nil || !bytes.Equal(got, prev) {
+		t.Errorf("%s: no copy of the backup in the data folder's backups (%v)", step, err)
+	} else if fi, _ := os.Stat(cp); fi.Mode().Perm() != 0o600 {
+		t.Errorf("%s: data backup mode %o, want 600", step, fi.Mode().Perm())
+	}
+	e.noLeftovers(step)
+	if _, _, b := e.call("GET", "/v1/draft", "", ""); !bytes.Contains(b, []byte(`"changes":[]`)) {
+		t.Errorf("%s: draft not empty after the deployment: %s", step, e.scrub(string(b)))
+	}
+	e.noDrift(step, d.RenderedSHA256)
+	return d
+}
+
+// noDrift requires GET /v1/drift to answer drift false with both SHA-256s
+// equal to want.
+func (e *e2eEnv) noDrift(step, want string) {
+	e.t.Helper()
+	code, _, b := e.call("GET", "/v1/drift", "", "")
+	var v struct {
+		Drift          *bool  `json:"drift"`
+		LiveSHA256     string `json:"live_sha256"`
+		DeployedSHA256 string `json:"deployed_sha256"`
+	}
+	if code != 200 || json.Unmarshal(b, &v) != nil || v.Drift == nil || *v.Drift ||
+		v.LiveSHA256 != want || v.DeployedSHA256 != want {
+		e.t.Errorf("%s: GET /v1/drift = %d %s, want drift false with both sha256 %s", step, code, e.scrub(string(b)), want)
+	}
+}
+
+// addReservation adds a reservation to the draft.
+func (e *e2eEnv) addReservation(step, name, mac, addr string) {
+	e.t.Helper()
+	body := fmt.Sprintf(`{"name":%q,"mac":%q,"fixed_addresses":[%q]}`, name, mac, addr)
+	if code, _, b := e.call("POST", "/v1/reservations", e.etag(step), body); code != 201 {
+		e.t.Fatalf("%s: add reservation = %d %s", step, code, e.scrub(string(b)))
+	}
+}
+
+// TestEndToEndDeploy runs compose.yml's mooring-api and mooring-helper
+// beside a local isc-dhcpd and walks README §8 and §8a through the API:
+// validate, deploy (twice), the drift refusal, and the restore of the first
+// deployment, checking the live folder, the backups, dhcpd's state and the
+// logs at each step. The live file starts as Mooring's rendering of the
+// fixture (as after README §7's first install). MOORING_TARGET_STOP_S=2
+// keeps the restarts short. It never touches ns10.
+//
+// The dhcpd_test_failed case is not driven here: probing the pinned image
+// found no construct that the API's checks (L1–L3, the semantic layer)
+// accept and dhcpd -t refuses, so it stays covered by the internal/deploy,
+// internal/draft and internal/api tests with a fake helper.
+func TestEndToEndDeploy(t *testing.T) {
+	m, _, err := model.FromFile(string(e2eFixture(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rendered, err := render.SelfCheck(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, _, _, helperID := startE2E(t, rendered, e2eDeployMode, "MOORING_TARGET_STOP_S=2")
+
+	// 1. The helper's mounts are exactly the Docker socket and helper-run.
+	mounts, _ := docker(t, "inspect", "-f", "{{json .Mounts}}", helperID)
+	var ms []struct {
+		Type, Name, Source, Destination string
+	}
+	if err := json.Unmarshal([]byte(mounts), &ms); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, mt := range ms {
+		src := mt.Source
+		if mt.Type == "volume" {
+			src = mt.Name
+		}
+		got[mt.Destination] = mt.Type + ":" + src
+	}
+	if len(got) != 2 || got["/var/run/docker.sock"] != "bind:/var/run/docker.sock" ||
+		got["/run/mooring"] != "volume:"+e2eProject+"_helper-run" {
+		t.Errorf("step 1: helper mounts %v, want exactly docker.sock and helper-run", got)
+	}
+
+	// 2. Import; the live file is the rendering, so nothing drifts.
+	if code, _, b := e.call("POST", "/v1/import/live", "", ""); code != 201 {
+		t.Fatalf("step 2: POST /v1/import/live = %d %s", code, e.scrub(string(b)))
+	}
+	if ok, body := e.liveIs(true, true, true); !ok {
+		t.Fatalf("step 2: want all equal after importing the rendered file: %s", body)
+	}
+	sum0, _ := e.liveState()
+	e.noDrift("step 2", sum0)
+
+	// 3. An empty draft validates (README §10 step 7) and is not deployed.
+	if code, _, b := e.call("POST", "/v1/draft/validate", "", ""); code != 200 || !bytes.Contains(b, []byte(`"ok":true`)) {
+		t.Fatalf("step 3: validate the empty draft = %d %s, want 200 ok true", code, e.scrub(string(b)))
+	}
+	ls0 := e.configListing()
+	if code, _, b := e.call("POST", "/v1/deployments", e.etag("step 3"), ""); code != 409 || !bytes.Contains(b, []byte(`"empty_draft"`)) {
+		t.Errorf("step 3: deploy an empty draft = %d %s, want 409 empty_draft", code, e.scrub(string(b)))
+	}
+
+	// 4. Add a reservation, validate (nothing installed), deploy.
+	e.addReservation("step 4", "e2e-host", "02:00:00:00:e2:01", "192.168.30.201")
+	if code, _, b := e.call("POST", "/v1/draft/validate", "", ""); code != 200 || !bytes.Contains(b, []byte(`"ok":true`)) {
+		t.Fatalf("step 4: validate = %d %s, want 200 ok true", code, e.scrub(string(b)))
+	}
+	if ls := e.configListing(); fmt.Sprint(ls) != fmt.Sprint(ls0) {
+		t.Errorf("step 4: validate changed the config folder: %v → %v", ls0, ls)
+	}
+	if s, _ := e.liveState(); s != sum0 {
+		t.Error("step 4: validate changed the live file")
+	}
+	d1 := e.deploy("step 4", "/v1/deployments")
+
+	// 5. A second change, deployed.
+	e.addReservation("step 5", "e2e-host2", "02:00:00:00:e2:02", "192.168.30.202")
+	d2 := e.deploy("step 5", "/v1/deployments")
+	if d2.RenderedSHA256 == d1.RenderedSHA256 {
+		t.Fatal("step 5: the second deployment rendered the same file")
+	}
+
+	// 6. A hand edit is drift: GET /v1/drift says so, a restore is refused
+	// with 409 drift and leaves the folder alone. Then the edit is undone.
+	live := filepath.Join(e.configDir, "dhcpd.conf")
+	good, err := os.ReadFile(live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(live, append(append([]byte{}, good...), "# hand edit\n"...), e2eDeployMode); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, b := e.call("GET", "/v1/drift", "", ""); code != 200 || !bytes.Contains(b, []byte(`"drift":true`)) {
+		t.Errorf("step 6: GET /v1/drift after a hand edit = %d %s, want drift true", code, e.scrub(string(b)))
+	}
+	ls6 := e.configListing()
+	sum6, _ := e.liveState()
+	if code, _, b := e.call("POST", "/v1/deployments/"+d1.ID+"/restore", e.etag("step 6"), ""); code != 409 || !bytes.Contains(b, []byte(`"drift"`)) {
+		t.Errorf("step 6: restore while drifted = %d %s, want 409 drift", code, e.scrub(string(b)))
+	}
+	if s, _ := e.liveState(); s != sum6 || fmt.Sprint(e.configListing()) != fmt.Sprint(ls6) {
+		t.Error("step 6: the refused restore changed the config folder")
+	}
+	if err := os.WriteFile(live, good, e2eDeployMode); err != nil {
+		t.Fatal(err)
+	}
+	e.noDrift("step 6", d2.RenderedSHA256)
+
+	// 7. Restore the first deployment: the live file is its rendering again,
+	// and a new revision with cause rollback is the base.
+	r := e.deploy("step 7", "/v1/deployments/"+d1.ID+"/restore")
+	if r.RenderedSHA256 != d1.RenderedSHA256 || r.RevisionID != d1.RevisionID {
+		t.Errorf("step 7: restore rendered %s of %s, want the first deployment's %s of %s",
+			r.RenderedSHA256, r.RevisionID, d1.RenderedSHA256, d1.RevisionID)
+	}
+	_, _, b := e.call("GET", "/v1/revisions", "", "")
+	var revs struct {
+		Revisions []struct {
+			Cause string `json:"cause"`
+		} `json:"revisions"`
+	}
+	if err := json.Unmarshal(b, &revs); err != nil || !strings.Contains(fmt.Sprint(revs.Revisions), "rollback") {
+		t.Errorf("step 7: no rollback revision in GET /v1/revisions: %s", e.scrub(string(b)))
+	}
+	if code, _, b := e.call("GET", "/v1/deployments", "", ""); code != 200 || bytes.Count(b, []byte(`"status":"applied"`)) != 3 {
+		t.Errorf("step 7: GET /v1/deployments = %d %s, want three applied", code, e.scrub(string(b)))
+	}
+
+	// 8. The logs hold neither the token nor the fixture's TSIG secret.
+	so, se, err := e.compose("logs", "--no-color")
+	if err != nil {
+		t.Fatalf("step 8: compose logs: %v", err)
+	}
+	logs := so + se
+	if strings.Contains(logs, e.token) || strings.Contains(logs, e2eSecret) {
+		t.Errorf("step 8: logs contain the token (%v) or the TSIG secret (%v)",
+			strings.Contains(logs, e.token), strings.Contains(logs, e2eSecret))
+	}
+	if !strings.Contains(logs, "mooring-helper") {
+		t.Error("step 8: logs do not cover the helper")
+	}
 }

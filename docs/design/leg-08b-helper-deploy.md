@@ -1,6 +1,6 @@
 # Leg 8b: restart helper and deployments
 
-Status: plan approved by Dan 2026-11-29 (§4 answers); in progress.
+Status: built, awaiting Dan's review (plan approved by Dan 2026-11-29, §4 answers).
 Branch: `leg/8b-helper-deploy`. Plan: `docs/plans/leg-08b-helper-deploy.md`.
 
 ## 1. Scope
@@ -43,23 +43,48 @@ retention for the 401 flood.
 | Restart wait default 30 s (`MOORING_RESTART_WAIT_S`); helper request timeout 60 s; one deployment at a time (409 `deployment_running`) | Claude's call |
 | A deployment row: id (UUIDv7), revision id, status (`applied`, `failed`, `restored`, `restore_failed`), rendered SHA-256, backup name, started/finished times, the first problem lines of dhcpd's output (secret-masked); migration 0004 | Claude's call |
 | Adopt (8a) stays for installs made by hand; README §8 becomes the fallback | Claude's call |
-| `restore_failed` (the backup could not be put back or dhcpd did not come up on it) is reported loudly: 500 `restore_failed` with both errors, a WARN log line, and `GET /v1/live` shows the state | Claude's call (silent-failure rule) |
+| `restore_failed` (the backup could not be put back or dhcpd did not come up on it) is reported loudly: 500 `restore_failed` with both errors, a WARN log line, and the deployment row keeps the status, shown by `GET /v1/deployments[/{id}]` (`GET /v1/live` shows the live file against the base and head, not the deployment state) | Claude's call (silent-failure rule) |
 
 ## 3. Endpoints
 
+Every write route (draft edits, reset, import, adopt, deploy, restore)
+answers 409 `deployment_running` while a deployment or restore runs. A
+missing `If-Match` is 428, a stale one 412. Problems of the deployment
+routes carry `step`, `deployment_status`, `problems` (masked dhcpd lines),
+`semantic_diff` (drift) and `deployment` (the row, once there is one).
+
 - `POST /v1/deployments` (`If-Match`: draft head): runs §9.1. Success → 201
-  with the deployment; the draft's head becomes the base (8a's
-  `Store.Adopt`), the draft is emptied. Refusals: 409 `drift`,
-  `deployment_running`, `empty_draft`; 422 `dhcpd_test_failed` with masked
-  problem lines (nothing changed); failure after install → 502 `deploy_failed`
-  with status `restored` (or 500 `restore_failed`).
-- `GET /v1/deployments`, `GET /v1/deployments/{id}`.
+  with the deployment, `ETag` the deployed revision, `Location`; the draft's
+  head becomes the base (8a's `Store.Adopt`), the draft is emptied.
+  Refusals, nothing changed: 409 `not_imported`, `empty_draft`, `drift`
+  (the live file is not the rendered base, with the masked semantic diff, or
+  none when the live file does not parse) and `drift` with `step: read` (the
+  live file changed between the check and the backup); 503 `live_unreadable`,
+  `helper_unavailable` (no helper configured or the socket unreachable); 422
+  `dhcpd_test_failed` with masked problem lines. Failures: 502
+  `deploy_failed` with status `restored` (failed after the rename, the old
+  file is back and dhcpd up on it); 502 `deploy_failed` with status `failed`
+  for a helper failure before any change; 500 `deploy_failed` for any other
+  step failure before any change; 500 `restore_failed` (both errors named);
+  500 `deploy_unrecorded` with `step: adopt` (applied, dhcpd serves the new
+  file, recording failed; `POST /v1/live/adopt` fixes it).
+- `GET /v1/deployments` (`{"deployments": [...]}`, newest first),
+  `GET /v1/deployments/{id}` (404 `not_found`).
 - `POST /v1/draft/validate`: render + `dhcpd -t` via the helper, nothing
-  installed. 200 `{ok, problems}`.
-- `GET /v1/drift`: `{drift: bool, semantic_diff, live_sha256, deployed_sha256}`.
-- `POST /v1/deployments/{id}/restore` (`If-Match`): empty draft required
-  (409 otherwise); re-renders that deployment's revision and runs the same
-  pipeline; records a new revision with cause `rollback`.
+  installed, no `If-Match`. 200 `{ok: true, problems: []}`; a dhcpd refusal
+  is 200 `{ok: false, problems}` (masked). 409 `not_imported`, 503
+  `helper_unavailable`, 502 `deploy_failed` (`step: test`) for a helper
+  failure.
+- `GET /v1/drift`: `{drift, semantic_diff, live_sha256, deployed_sha256}`
+  plus `parse_error` when the live file does not parse; 409 `not_imported`.
+- `POST /v1/deployments/{id}/restore` (`If-Match`): `{id}` is an applied
+  deployment or the import revision. Refusals: 409 `draft_not_empty`,
+  409 `not_restorable` (the deployment is not `applied`), 404 `not_found`,
+  and Deploy's (409 `drift`: a hand edit is never overwritten). It installs
+  that revision's rendering through the same pipeline and answers the same;
+  on success a new revision with cause `rollback` (a copy of the restored
+  one) becomes base and head, the `ETag` is that new head, and the row's
+  `revision_id` is the restored revision.
 
 ## 4. Dan's answers (2026-11-29)
 
@@ -71,8 +96,62 @@ retention for the 401 flood.
 
 ## 5. Results
 
-(Filled in by the last task.)
+- **Built:** `mooring-helper` (`cmd/mooring-helper`, `internal/helperproto`:
+  `test`, `restart`, `wait-ready`; SO_PEERCRED; Engine API over
+  `net/http`), its image and compose service (`deploy/build.sh` prints four
+  lines), the pipeline (`internal/deploy`, `internal/draft`: Deploy and
+  Restore; statuses `applied`, `failed`, `restored`, `restore_failed`,
+  `interrupted`; startup cleanup of leftovers and `interrupted` marking),
+  and the routes of §3 (`internal/api/deployments.go`, OpenAPI).
+- **End to end** (`MOORING_E2E=1 DOCKER_CONTEXT=default go test
+  ./deploy/...`, local isc-dhcpd from the pinned image, compose.yml's two
+  services, `MOORING_TARGET_STOP_S=2`): `TestEndToEndDeploy` passes in
+  about 40 s. The helper's mounts are exactly `docker.sock` and `helper-run`;
+  an import of the rendered fixture shows no drift; an empty draft validates
+  and is refused with 409 `empty_draft`; validate leaves the folder alone;
+  two deployments answer 201 `applied`, each leaving the live file as the
+  rendering with its mode (0640), dhcpd restarted after the request and
+  running on that file, the backup beside it with the live file's mode and
+  the previous bytes plus a 0600 copy in `/data/backups`, no `.mooring-test-*`
+  or `.mooring-tmp-*` file, an empty draft and `GET /v1/drift` false; a hand
+  edit shows `drift: true` and the restore is refused with 409 `drift`,
+  folder unchanged; the restore of the first deployment answers 201
+  `applied`, the live file is its rendering, a `rollback` revision exists
+  and three deployments are `applied`; the logs hold neither token nor
+  secret. `TestEndToEnd` (8a's manual flow, now README §9) still passes.
+- **`dhcpd_test_failed` end to end: not driven.** Probing the pinned image
+  found constructs dhcpd -t refuses (a range outside its subnet, overlapping
+  pools, two hosts of one name, a bad subnet mask, an undeclared failover
+  peer, `failover peer` or `ddns-update-style` in a host, an unknown key),
+  but the API refuses every one of them first (semantic checks, `exists`,
+  `not_allowed`, `invalid_statement`). The case stays covered by the Task 3
+  and Task 4 tests with a fake helper.
+- **Postman CLI 1.73** (`testdata/postman/mooring-8b.json`, local `serve`
+  and `mooring-helper` binaries beside a local isc-dhcpd container, rendered
+  `ns10-anon.conf` as the live file, throwaway token, `-k`): 25 requests,
+  76 assertions, 0 failed: import, drift, validate, 428, 412, 409
+  `empty_draft`, two deployments, 404s, 409 `draft_not_empty`, restore,
+  the rollback revision. The logs held neither token nor secret; the
+  instance, container and network were removed.
+- **README:** §8 deploy (validate → diff → deploy, every answer), §8a
+  restore, §9 manual fallback, §10 upgrade from 8a, §11/§12.
+- **Task 4 review minors** (separate commit): validate's non-test error
+  answer no longer carries a `deployment_status`; a startup WARN when the
+  live file is set but no helper socket is; the deploy write deadline is
+  extended after the cheap refusals.
 
 ## 6. Notes for later legs
 
-(Filled in by the last task.)
+- **8c (Dan, 2026-11-29):** `POST /v1/reconcile` (§9.4, draft rebase, so a
+  drift can be resolved through the API instead of by hand), DDNS run-time
+  feedback from dhcpd's log, audit-log retention for the 401 flood.
+- A `deploy_unrecorded` after a **restore** cannot be fixed by
+  `POST /v1/live/adopt` (the live file is the restored revision, not the
+  draft head): it needs reconcile (8c) or a hand fix. README §8 says so.
+- dhcpd ignores SIGTERM, so each restart costs Docker's stop timeout
+  (about 10 s) unless `MOORING_TARGET_STOP_S` is set; Dan picks the value
+  for ns10.
+- The first deployment on ns10 needs the live file in Mooring's layout
+  (README §7's first install, adopted); a hand-written file is drift.
+- No construct was found that the API accepts and dhcpd -t refuses; if one
+  turns up, add it to the e2e as the `dhcpd_test_failed` case.
