@@ -461,6 +461,7 @@ func TestDeploySecretSweep(t *testing.T) {
 	rows, _ := d.srv.store.DeploymentList(context.Background())
 	for _, r := range rows {
 		get("GET", "/v1/deployments/"+r.ID)
+		get("GET", "/v1/deployments/"+r.ID+"?ddns=1")
 		j, _ := json.Marshal(r)
 		bodies = append(bodies, string(j))
 	}

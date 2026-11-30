@@ -38,11 +38,12 @@ type Helper interface {
 	Restart(ctx context.Context) (time.Time, error)
 	// WaitReady waits up to timeout for dhcpd's start marker after since.
 	WaitReady(ctx context.Context, since time.Time, timeout time.Duration) error
-	// DDNSLog returns dhcpd's DDNS failure log lines after since (within
-	// helperproto.DDNSWindow, not in the future), masked, oldest first, at
-	// most helperproto.MaxDDNSLines; truncated is true when there were
-	// more.
-	DDNSLog(ctx context.Context, since time.Time) (lines []helperproto.LogLine, truncated bool, err error)
+	// DDNSLog returns the helper's OK answer to a ddns-log after since
+	// (within helperproto.DDNSWindow, not in the future): the newest
+	// helperproto.MaxDDNSLines DDNS failure lines in time order, masked,
+	// their Total, and Truncated when the scan hit its cap. A helper that
+	// is busy refuses at once (IsBusy).
+	DDNSLog(ctx context.Context, since time.Time) (helperproto.Response, error)
 }
 
 // Deployer installs renderings into ConfigDir/LiveName.
@@ -773,18 +774,25 @@ func (h *SocketHelper) WaitReady(ctx context.Context, since time.Time, timeout t
 	return nil
 }
 
-// DDNSLog sends a ddns-log request; an answer that is not OK is a
-// *HelperError.
-func (h *SocketHelper) DDNSLog(ctx context.Context, since time.Time) ([]helperproto.LogLine, bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, h.testTimeout())
+// DDNSLog sends a ddns-log request, bounded by the helper's scan cap; an
+// answer that is not OK is a *HelperError.
+func (h *SocketHelper) DDNSLog(ctx context.Context, since time.Time) (helperproto.Response, error) {
+	ctx, cancel := context.WithTimeout(ctx, helperproto.DDNSScanCap+callMargin)
 	defer cancel()
 	resp, err := helperproto.Call(ctx, h.Socket, helperproto.Request{Op: helperproto.OpDDNSLog,
 		Since: since.UTC().Format(time.RFC3339Nano)})
 	if err != nil {
-		return nil, false, err
+		return helperproto.Response{}, err
 	}
 	if !resp.OK {
-		return nil, false, &HelperError{Op: helperproto.OpDDNSLog, RC: resp.RC, Output: resp.Output}
+		return helperproto.Response{}, &HelperError{Op: helperproto.OpDDNSLog, RC: resp.RC, Output: resp.Output}
 	}
-	return resp.Lines, resp.Truncated, nil
+	return resp, nil
+}
+
+// IsBusy reports whether err is the helper refusing a request because
+// another runs (or it has too many connections).
+func IsBusy(err error) bool {
+	var he *HelperError
+	return errors.As(err, &he) && strings.HasPrefix(he.Output, "refused: helper busy")
 }

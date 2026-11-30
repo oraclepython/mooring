@@ -7577,7 +7577,7 @@
   },
   "/v1/deployments/{id}": {
    "get": {
-    "summary": "One deployment",
+    "summary": "One deployment; with ddns=1, the DDNS failure count of the latest applied deployment",
     "parameters": [
      {
       "name": "id",
@@ -7586,6 +7586,18 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "name": "ddns",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "1"
+       ]
+      },
+      "description": "1: count dhcpd's DDNS failures since this deployment's start through the helper (latest applied deployment only; others get ddns_failures_unavailable). Without it the helper is not called and no ddns field is shown"
      }
     ],
     "responses": {
@@ -7608,6 +7620,16 @@
        "application/problem+json": {
         "schema": {
          "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "helper_busy (ddns=1 only): the helper runs another request; DDNS reads never wait",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
         }
        }
       }
@@ -8039,7 +8061,7 @@
   },
   "/v1/ddns": {
    "get": {
-    "summary": "dhcpd's DDNS failure log lines since a time, read on each request through the helper: only lines matching dhcpd 4.4.3-P1's DDNS failure messages, secret-masked, oldest first, at most 200 (truncated says there were more; page by passing the last line's time as since)",
+    "summary": "dhcpd's DDNS failure log lines since a time, read on each request through the helper: only lines matching dhcpd 4.4.3-P1's DDNS failure messages, secret-masked, the newest 200 in time order, with the total of all matches. The read never waits for the helper: when it runs another request the answer is 409 helper_busy",
     "parameters": [
      {
       "name": "since",
@@ -8077,11 +8099,11 @@
       "description": "Missing or wrong bearer token (no details)"
      },
      "409": {
-      "description": "deployment_running: a deployment or restore runs (the helper is busy with it)",
+      "description": "deployment_running: a deployment or restore runs; helper_busy: the helper runs another request (DDNS reads never wait)",
       "content": {
        "application/problem+json": {
         "schema": {
-         "$ref": "#/components/schemas/Problem"
+         "$ref": "#/components/schemas/DeployProblem"
         }
        }
       }
@@ -9094,15 +9116,15 @@
      },
      "ddns_failures": {
       "type": "integer",
-      "description": "GET /v1/deployments/{id} only: DDNS failure lines dhcpd logged from this deployment's start up to the next deployment's start (or now); absent when not counted"
+      "description": "ddns=1 only, latest applied deployment only: the total of DDNS failure lines dhcpd logged since this deployment's start"
      },
      "ddns_failures_truncated": {
       "type": "boolean",
-      "description": "The count reached the helper's cap of 200: there were at least that many"
+      "description": "The helper's 10 s scan cap was hit: ddns_failures is a lower bound"
      },
      "ddns_failures_unavailable": {
       "type": "string",
-      "description": "Why ddns_failures is absent: no helper, a deployment runs, the deployment started more than 7 days ago, or the helper failed"
+      "description": "ddns=1 only: why ddns_failures is absent: not applied, superseded by a later applied deployment, no helper, a deployment runs, started more than 7 days ago, or the helper failed"
      }
     }
    },
@@ -9213,7 +9235,9 @@
     "required": [
      "since",
      "failures",
-     "truncated"
+     "total",
+     "truncated",
+     "partial"
     ],
     "properties": {
      "since": {
@@ -9239,11 +9263,20 @@
          "description": "The log line, secret-masked, cut at 512 bytes"
         }
        }
-      }
+      },
+      "description": "The newest 200 matching lines, oldest first"
      },
      "truncated": {
       "type": "boolean",
-      "description": "More than 200 lines matched; failures holds the first 200"
+      "description": "total exceeds the lines shown (only the newest 200 are), or partial"
+     },
+     "total": {
+      "type": "integer",
+      "description": "Matching lines since since, failures included"
+     },
+     "partial": {
+      "type": "boolean",
+      "description": "The helper's 10 s scan cap was hit: failures and total cover only the part of the log scanned, so total is a lower bound"
      }
     }
    }

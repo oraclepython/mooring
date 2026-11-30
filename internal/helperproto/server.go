@@ -56,6 +56,8 @@ type Server struct {
 	// stopping is set when Serve's listener closes: requests still queued
 	// are refused once they get the lock, so none starts after a stop.
 	stopping atomic.Bool
+	// ddnsCap bounds an OpDDNSLog's scan; 0 means DDNSScanCap.
+	ddnsCap time.Duration
 
 	// restartCount is the target's RestartCount read right after the last
 	// restart, the baseline for the next wait-ready. It lives in memory
@@ -89,6 +91,17 @@ func (s *Server) acquire(ctx context.Context) error {
 		return err
 	}
 	return nil
+}
+
+// tryAcquire takes the request lock if it is free at once.
+func (s *Server) tryAcquire() bool {
+	s.init()
+	select {
+	case s.lock <- struct{}{}:
+		return true
+	default:
+		return false
+	}
 }
 
 // release frees the request lock.
@@ -182,8 +195,9 @@ const StartAllowance = 10 * time.Second
 // after Serve's listener closed ("helper stopping"), never reaches Docker.
 // Once a request holds the lock, ctx's cancellation no longer reaches its
 // Docker calls: a restart cut between stop and start would leave the
-// target stopped. Test, wait-ready and ddns-log keep the queueing deadline; a restart
-// gets a fresh Timeout, which exceeds stop plus StartAllowance.
+// target stopped. Test and wait-ready keep the queueing deadline; a restart
+// gets a fresh Timeout, which exceeds stop plus StartAllowance. A ddns-log
+// never queues (handleDDNSLog).
 func (s *Server) Handle(ctx context.Context, req Request) Response {
 	start := time.Now()
 	op := req.Op
@@ -192,6 +206,9 @@ func (s *Server) Handle(ctx context.Context, req Request) Response {
 	}
 	if msg := s.validate(req); msg != "" {
 		return s.logged(op, start, refuse(msg))
+	}
+	if req.Op == OpDDNSLog {
+		return s.handleDDNSLog(start, req)
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.Timeout+s.Settle)
 	defer cancel()
@@ -221,9 +238,6 @@ func (s *Server) Handle(ctx context.Context, req Request) Response {
 	case OpWaitReady:
 		since, _ := time.Parse(time.RFC3339Nano, req.Since)
 		resp = s.waitReady(ctx, since, time.Duration(req.TimeoutS)*time.Second)
-	case OpDDNSLog:
-		since, _ := time.Parse(time.RFC3339Nano, req.Since)
-		resp = s.ddnsLog(ctx, since)
 	}
 	resp.Output = Mask(resp.Output)
 	resp.Lines = maskLines(resp.Lines)

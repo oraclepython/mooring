@@ -40,7 +40,7 @@ func TestDDNSLogFiltersAndMasks(t *testing.T) {
 
 	resp := s.Handle(context.Background(), Request{Op: OpDDNSLog, Since: since})
 
-	if !resp.OK || resp.RC != 0 || resp.Truncated {
+	if !resp.OK || resp.RC != 0 || resp.Truncated || resp.Total != 4 {
 		t.Fatalf("resp = %+v, want ok", resp)
 	}
 	want := []LogLine{
@@ -108,14 +108,63 @@ func TestDDNSLogCap200(t *testing.T) {
 	}
 	f.logs = b.String()
 	resp := newTestServer(f).Handle(context.Background(), Request{Op: OpDDNSLog, Since: base.Format(time.RFC3339Nano)})
-	if !resp.OK || !resp.Truncated || len(resp.Lines) != MaxDDNSLines {
-		t.Fatalf("ok=%v truncated=%v lines=%d, want ok, truncated, %d", resp.OK, resp.Truncated, len(resp.Lines), MaxDDNSLines)
+	// The newest 200 in time order, all 250 counted; the scan completed.
+	if !resp.OK || resp.Truncated || resp.Total != 250 || len(resp.Lines) != MaxDDNSLines {
+		t.Fatalf("ok=%v truncated=%v total=%d lines=%d, want ok, complete, 250, %d", resp.OK, resp.Truncated, resp.Total, len(resp.Lines), MaxDDNSLines)
 	}
 	if MaxDDNSLines != 200 {
 		t.Fatalf("MaxDDNSLines = %d", MaxDDNSLines)
 	}
-	if first, last := resp.Lines[0].Line, resp.Lines[199].Line; !strings.Contains(first, "h0.") || !strings.Contains(last, "h199.") {
-		t.Fatalf("kept %q .. %q, want the first 200 in order", first, last)
+	for i, l := range resp.Lines {
+		if want := fmt.Sprintf("h%d.", i+50); !strings.Contains(l.Line, want) || l.Time != ts(base, i+50) {
+			t.Fatalf("line %d = %+v, want %s", i, l, want)
+		}
+	}
+}
+
+// TestDDNSLogNeverQueues: a ddns-log while another request holds the lock
+// is refused at once as busy and never reaches Docker.
+func TestDDNSLogNeverQueues(t *testing.T) {
+	f := newFakeEngine(t)
+	s := newTestServer(f)
+	release := holdLock(t, s)
+	defer release()
+	start := time.Now()
+	resp := s.Handle(context.Background(), Request{Op: OpDDNSLog, Since: time.Now().Add(-time.Hour).Format(time.RFC3339Nano)})
+	if resp.OK || resp.RC != RCNotRun || !strings.HasPrefix(resp.Output, "refused: helper busy") {
+		t.Fatalf("resp = %+v, want refused busy", resp)
+	}
+	if d := time.Since(start); d > 500*time.Millisecond {
+		t.Errorf("refusal took %v, want at once", d)
+	}
+	if c := f.callList(); len(c) != 0 {
+		t.Errorf("engine called: %v", c)
+	}
+}
+
+// TestDDNSLogScanCap: a scan still running at the cap returns what it found
+// so far, truncated, not a failure.
+func TestDDNSLogScanCap(t *testing.T) {
+	f := newFakeEngine(t)
+	base := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	f.logFrames = []string{
+		ts(base, 1) + " Unable to add forward map from a. to 10.0.0.1: timed out\n",
+		ts(base, 2) + " Unable to add forward map from b. to 10.0.0.2: timed out\n",
+		ts(base, 3) + " Unable to add forward map from c. to 10.0.0.3: timed out\n",
+	}
+	f.logDelay = 400 * time.Millisecond // after each frame
+	s := newTestServer(f)
+	s.ddnsCap = 200 * time.Millisecond
+	start := time.Now()
+	resp := s.Handle(context.Background(), Request{Op: OpDDNSLog, Since: base.Format(time.RFC3339Nano)})
+	if !resp.OK || !resp.Truncated || resp.Total != 1 || len(resp.Lines) != 1 || !strings.Contains(resp.Lines[0].Line, "from a.") {
+		t.Fatalf("resp = %+v, want ok, truncated, the first line only", resp)
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("took %v, want about the cap", d)
+	}
+	if DDNSScanCap != 10*time.Second {
+		t.Errorf("DDNSScanCap = %v", DDNSScanCap)
 	}
 }
 

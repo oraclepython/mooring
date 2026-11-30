@@ -22,6 +22,8 @@ type ddnsView struct {
 	Since     time.Time             `json:"since"`
 	Failures  []helperproto.LogLine `json:"failures"`
 	Truncated bool                  `json:"truncated"`
+	Total     int                   `json:"total"`
+	Partial   bool                  `json:"partial"`
 }
 
 func (d *depFixture) ddns(t *testing.T, query string, want int) (ddnsView, string) {
@@ -67,7 +69,7 @@ func TestDDNSEndpoint(t *testing.T) {
 		t.Fatalf("default since = %v (helper got %v), want the last applied deployment's start %v", v.Since, calls, start)
 	}
 	if len(v.Failures) != 2 || v.Failures[0].Line != "Unable to add forward map from a.example. to 10.0.0.2: REFUSED" ||
-		v.Failures[0].Time != at(start, time.Millisecond) || v.Truncated {
+		v.Failures[0].Time != at(start, time.Millisecond) || v.Truncated || v.Total != 2 {
 		t.Fatalf("failures %+v", v)
 	}
 	if strings.Contains(raw, fixtureSecret) || !strings.Contains(v.Failures[1].Line, "[REDACTED]") {
@@ -102,7 +104,21 @@ func TestDDNSEndpoint(t *testing.T) {
 	if _, b := d.ddns(t, "", 502); problemCode(t, b) != "ddns_log_failed" || strings.Contains(b, fakeSecretA) || !strings.Contains(b, "boom") {
 		t.Errorf("helper failure: %s", b)
 	}
+	d.h.DDNSErr = &deploy.HelperError{Op: helperproto.OpDDNSLog, RC: helperproto.RCNotRun, Output: "refused: helper busy: another request runs"}
+	if _, b := d.ddns(t, "", 409); problemCode(t, b) != "helper_busy" {
+		t.Errorf("busy: %s", b)
+	}
 	d.h.DDNSErr = nil
+	// More than 200 matches: the newest 200 in time order, the total, truncated.
+	for i := range helperproto.MaxDDNSLines + 10 {
+		d.h.DDNSLines = append(d.h.DDNSLines, helperproto.LogLine{Time: at(start, time.Second+time.Duration(i)), Line: fmt.Sprintf("Unable to add forward map from n%d. to 10.0.0.9: timed out", i)})
+	}
+	v, _ = d.ddns(t, "", 200)
+	if len(v.Failures) != 200 || v.Total != 212 || !v.Truncated || v.Partial ||
+		!strings.Contains(v.Failures[0].Line, "n10.") || !strings.Contains(v.Failures[199].Line, "n209.") {
+		t.Errorf("newest 200: %d lines, total %d, truncated %v, first %q", len(v.Failures), v.Total, v.Truncated, v.Failures[0].Line)
+	}
+	d.h.DDNSLines = d.h.DDNSLines[:3]
 	// Without a helper.
 	d.srv.helper = nil
 	if _, b := d.ddns(t, "", 503); problemCode(t, b) != "helper_unavailable" {
@@ -143,7 +159,12 @@ func TestDDNSDefaultSinceClamped(t *testing.T) {
 // deploymentDDNS is the ddns part of GET /v1/deployments/{id}.
 func (d *depFixture) deploymentDDNS(t *testing.T, id string) map[string]any {
 	t.Helper()
-	m := body(t, d.do("GET", "/v1/deployments/"+id, d.authHdr(), ""), 200)
+	return d.deploymentDDNSQ(t, id, "?ddns=1")
+}
+
+func (d *depFixture) deploymentDDNSQ(t *testing.T, id, query string) map[string]any {
+	t.Helper()
+	m := body(t, d.do("GET", "/v1/deployments/"+id+query, d.authHdr(), ""), 200)
 	out := map[string]any{}
 	for k, v := range m {
 		if strings.HasPrefix(k, "ddns") {
@@ -156,43 +177,66 @@ func (d *depFixture) deploymentDDNS(t *testing.T, id string) map[string]any {
 func TestDeploymentDDNSCount(t *testing.T) {
 	d := newDepFixture(t)
 	id1, tag := d.deployChange(t, d.tag, "first.example")
-	id2, _ := d.deployChange(t, tag, "second.example")
-	r1, _ := d.srv.store.DeploymentGet(context.Background(), id1)
+	id2, tag := d.deployChange(t, tag, "second.example")
 	r2, _ := d.srv.store.DeploymentGet(context.Background(), id2)
-	if !r1.Started.Before(r2.Started) {
-		t.Fatalf("starts %v, %v", r1.Started, r2.Started)
+	// A failed deployment after the latest applied one.
+	tag = patchDomainTo(t, d, tag, "third.example")
+	d.h.TestResp = helperproto.Response{RC: 1, Output: "bad"}
+	if w := d.deploy(tag); w.Code != 422 {
+		t.Fatalf("failed deploy: %d %s", w.Code, w.Body.String())
+	}
+	d.h.TestResp = helperproto.Response{}
+	rows, _ := d.srv.store.DeploymentList(context.Background())
+	id3 := rows[0].ID
+	if rows[0].Status != store.DeploymentFailed {
+		t.Fatalf("newest row %+v", rows[0])
 	}
 	line := "Unable to add forward map from a.example. to 10.0.0.2: timed out"
 	d.h.DDNSLines = []helperproto.LogLine{
-		{Time: at(r1.Started, -time.Nanosecond), Line: line},
-		{Time: at(r1.Started, 0), Line: line},
 		{Time: at(r2.Started, -time.Nanosecond), Line: line},
 		{Time: at(r2.Started, 0), Line: line},
 	}
-	if got := fmt.Sprint(d.deploymentDDNS(t, id1)); got != "map[ddns_failures:2]" {
-		t.Errorf("deployment 1: %s", got)
-	}
-	if got := fmt.Sprint(d.deploymentDDNS(t, id2)); got != "map[ddns_failures:1]" {
-		t.Errorf("deployment 2: %s", got)
-	}
-	// The list does not call the helper.
+	// Without ?ddns=1: no helper call and no ddns fields.
 	n := len(d.h.DDNSCalls())
+	for _, id := range []string{id1, id2, id3} {
+		if got := d.deploymentDDNSQ(t, id, ""); len(got) != 0 {
+			t.Errorf("%s without ?ddns=1: %v", id, got)
+		}
+	}
 	list := body(t, d.do("GET", "/v1/deployments", d.authHdr(), ""), 200)
 	if len(d.h.DDNSCalls()) != n || strings.Contains(fmt.Sprint(list), "ddns") {
-		t.Errorf("list: %v", list)
+		t.Errorf("helper called without ?ddns=1 (%d calls) or list shows ddns: %v", len(d.h.DDNSCalls())-n, list)
 	}
-	// More than the helper's cap after the last deployment: at least 200.
+	// Only the latest applied deployment is counted: its total since its start.
+	if got := fmt.Sprint(d.deploymentDDNS(t, id2)); got != "map[ddns_failures:1]" {
+		t.Errorf("latest applied: %s", got)
+	}
+	if c := d.h.DDNSCalls(); !c[len(c)-1].Equal(r2.Started) {
+		t.Errorf("since %v, want %v", c[len(c)-1], r2.Started)
+	}
+	n = len(d.h.DDNSCalls())
+	if got := d.deploymentDDNS(t, id1); got["ddns_failures"] != nil || !strings.Contains(fmt.Sprint(got["ddns_failures_unavailable"]), "superseded") {
+		t.Errorf("superseded: %v", got)
+	}
+	if got := d.deploymentDDNS(t, id3); got["ddns_failures"] != nil || !strings.Contains(fmt.Sprint(got["ddns_failures_unavailable"]), "not applied") {
+		t.Errorf("failed: %v", got)
+	}
+	if len(d.h.DDNSCalls()) != n {
+		t.Error("the helper was called for a deployment that is not the latest applied")
+	}
+	// The total counts every match, beyond the 200 lines the helper keeps.
 	for i := range helperproto.MaxDDNSLines + 5 {
 		d.h.DDNSLines = append(d.h.DDNSLines, helperproto.LogLine{Time: at(r2.Started, time.Duration(i+1)), Line: line})
 	}
-	if got := fmt.Sprint(d.deploymentDDNS(t, id2)); got != "map[ddns_failures:200 ddns_failures_truncated:true]" {
-		t.Errorf("capped: %s", got)
+	if got := fmt.Sprint(d.deploymentDDNS(t, id2)); got != "map[ddns_failures:206]" {
+		t.Errorf("beyond 200: %s", got)
 	}
-	// The first deployment's window ends before the cap matters.
-	if got := fmt.Sprint(d.deploymentDDNS(t, id1)); got != "map[ddns_failures:2]" {
-		t.Errorf("deployment 1 with many later lines: %s", got)
+	// Busy helper: 409 helper_busy.
+	d.h.DDNSErr = &deploy.HelperError{Op: helperproto.OpDDNSLog, RC: helperproto.RCNotRun, Output: "refused: helper busy: another request runs"}
+	if w := d.do("GET", "/v1/deployments/"+id2+"?ddns=1", d.authHdr(), ""); w.Code != 409 || problemCode(t, w.Body.String()) != "helper_busy" {
+		t.Errorf("busy: %d %s", w.Code, w.Body.String())
 	}
-	// Not counted: a helper failure, no helper, a window past the 7 days;
+	// Not counted: a helper failure, no helper, a start past the 7 days;
 	// each says why, and the deployment is still shown.
 	d.h.DDNSErr = errors.New("helper: no answer: EOF")
 	if got := d.deploymentDDNS(t, id2); got["ddns_failures"] != nil || !strings.Contains(fmt.Sprint(got["ddns_failures_unavailable"]), "no answer") {
@@ -201,12 +245,12 @@ func TestDeploymentDDNSCount(t *testing.T) {
 	d.h.DDNSErr = nil
 	st := d.srv.store
 	d.srv.store = oldStarts{Store: st, age: 8 * 24 * time.Hour}
-	if got := d.deploymentDDNS(t, id1); got["ddns_failures"] != nil || !strings.Contains(fmt.Sprint(got["ddns_failures_unavailable"]), "7 days") {
-		t.Errorf("old window: %v", got)
+	if got := d.deploymentDDNS(t, id2); got["ddns_failures"] != nil || !strings.Contains(fmt.Sprint(got["ddns_failures_unavailable"]), "7 days") {
+		t.Errorf("old start: %v", got)
 	}
 	d.srv.store = st
 	d.srv.helper = nil
-	if got := d.deploymentDDNS(t, id1); got["ddns_failures"] != nil || !strings.Contains(fmt.Sprint(got["ddns_failures_unavailable"]), "helper") {
+	if got := d.deploymentDDNS(t, id2); got["ddns_failures"] != nil || !strings.Contains(fmt.Sprint(got["ddns_failures_unavailable"]), "helper") {
 		t.Errorf("no helper: %v", got)
 	}
 }

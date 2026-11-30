@@ -77,7 +77,8 @@ type deploymentView struct {
 	Started        time.Time  `json:"started"`
 	Finished       *time.Time `json:"finished,omitempty"`
 	// DDNSFailures, DDNSTruncated and DDNSUnavailable are set by GET
-	// /v1/deployments/{id} only (deploymentDDNS).
+	// /v1/deployments/{id}?ddns=1 only (deploymentDDNS); DDNSTruncated
+	// means the helper's scan hit its cap, so the count is a lower bound.
 	DDNSFailures    *int   `json:"ddns_failures,omitempty"`
 	DDNSTruncated   bool   `json:"ddns_failures_truncated,omitempty"`
 	DDNSUnavailable string `json:"ddns_failures_unavailable,omitempty"`
@@ -322,8 +323,9 @@ func (s *Server) handleDeployments(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"deployments": out})
 }
 
-// handleDeployment is GET /v1/deployments/{id}, with the count of DDNS
-// failures dhcpd logged from its start up to the next deployment's.
+// handleDeployment is GET /v1/deployments/{id}. With ?ddns=1 it adds the
+// DDNS failure count of the latest applied deployment (deploymentDDNS);
+// without it the helper is not called and no ddns field is shown.
 func (s *Server) handleDeployment(w http.ResponseWriter, r *http.Request) {
 	d, err := s.store.DeploymentGet(r.Context(), r.PathValue("id"))
 	if err != nil {
@@ -331,7 +333,12 @@ func (s *Server) handleDeployment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := viewOfDeployment(d)
-	s.deploymentDDNS(r.Context(), &v, d)
+	if r.URL.Query().Get("ddns") == "1" {
+		if err := s.deploymentDDNS(r.Context(), &v, d); err != nil {
+			s.failDDNS(w, r, err)
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, v)
 }
 

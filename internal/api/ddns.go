@@ -28,14 +28,18 @@ func ddnsWindowStart(now time.Time) time.Time {
 type ddnsBody struct {
 	Since     time.Time             `json:"since"`
 	Failures  []helperproto.LogLine `json:"failures"`
+	Total     int                   `json:"total"`
 	Truncated bool                  `json:"truncated"`
+	Partial   bool                  `json:"partial"`
 }
 
-// handleDDNS is GET /v1/ddns?since=: dhcpd's DDNS failure log lines since
-// since (default: the last applied deployment's start, or the start of the
-// helper's 7-day window when that is older or there is none), masked, at
-// most helperproto.MaxDDNSLines; truncated says there were more. Computed
-// on each read; nothing is stored.
+// handleDDNS is GET /v1/ddns?since=: the newest helperproto.MaxDDNSLines
+// of dhcpd's DDNS failure log lines since since (default: the last applied
+// deployment's start, or the start of the helper's 7-day window when that
+// is older or there is none), masked, in time order; total counts every
+// match, truncated says total exceeds the lines shown, partial that the
+// helper's scan hit its cap (total is then a lower bound). A busy helper
+// is 409 helper_busy. Computed on each read; nothing is stored.
 func (s *Server) handleDDNS(w http.ResponseWriter, r *http.Request) {
 	if s.helper == nil {
 		s.failDeployer(w, r, errNoHelper)
@@ -79,23 +83,31 @@ func (s *Server) handleDDNS(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, draft.ErrDeploymentRunning)
 		return
 	}
-	lines, truncated, err := s.helper.DDNSLog(r.Context(), since)
+	resp, err := s.helper.DDNSLog(r.Context(), since)
 	if err != nil {
 		s.failDDNS(w, r, err)
 		return
 	}
 	secrets := s.knownSecrets(r.Context())
-	out := make([]helperproto.LogLine, 0, len(lines))
-	for _, l := range lines {
+	out := make([]helperproto.LogLine, 0, len(resp.Lines))
+	for _, l := range resp.Lines {
 		out = append(out, helperproto.LogLine{Time: l.Time, Line: deploy.Mask(l.Line, secrets)})
 	}
-	writeJSON(w, http.StatusOK, ddnsBody{Since: since.UTC(), Failures: out, Truncated: truncated})
+	total := max(resp.Total, len(out))
+	writeJSON(w, http.StatusOK, ddnsBody{Since: since.UTC(), Failures: out, Total: total,
+		Truncated: total > len(out) || resp.Truncated, Partial: resp.Truncated})
 }
 
-// failDDNS answers a failed DDNSLog: 503 helper_unavailable when the
-// helper could not be reached, else 502 ddns_log_failed with the masked
-// reason.
+// failDDNS answers a failed DDNSLog: 409 helper_busy when the helper runs
+// another request (a DDNS read never waits for one), 503
+// helper_unavailable when it could not be reached, else 502
+// ddns_log_failed with the masked reason.
 func (s *Server) failDDNS(w http.ResponseWriter, r *http.Request, err error) {
+	if deploy.IsBusy(err) {
+		s.writeDeployProblem(w, r, newDeployProblem(http.StatusConflict, "helper_busy",
+			"the helper is running another request (a deployment step or another DDNS read); DDNS reads never wait, try again"))
+		return
+	}
 	if isDial(err) {
 		s.writeDeployProblem(w, r, newDeployProblem(http.StatusServiceUnavailable, "helper_unavailable",
 			"the helper could not be reached"))
@@ -134,51 +146,53 @@ func (s *Server) knownSecrets(ctx context.Context) []string {
 	return out
 }
 
-// deploymentDDNS fills v's DDNS failure count: the matching lines from the
-// deployment's start up to the next deployment's start (or now). When it
-// cannot be counted, DDNSUnavailable says why.
-func (s *Server) deploymentDDNS(ctx context.Context, v *deploymentView, d store.Deployment) {
+// deploymentDDNS fills v's DDNS failure count for GET
+// /v1/deployments/{id}?ddns=1: only the latest applied deployment is
+// counted, with the helper's total of matches since its start; any other
+// gets DDNSUnavailable ("not applied" or "superseded") without a helper
+// call, as does one that cannot be counted, with the reason. A busy
+// helper is returned as an error (409 helper_busy).
+func (s *Server) deploymentDDNS(ctx context.Context, v *deploymentView, d store.Deployment) error {
 	unavailable := func(why string) { v.DDNSUnavailable = "not counted: " + why }
-	if s.helper == nil {
-		unavailable("no helper is configured (MOORING_HELPER_SOCKET)")
-		return
+	if d.Status != store.DeploymentApplied {
+		unavailable("not applied")
+		return nil
 	}
 	list, err := s.store.DeploymentList(ctx)
 	if err != nil {
 		unavailable("the deployment list could not be read")
-		return
+		return nil
 	}
-	var until time.Time
 	for _, o := range list {
-		if o.ID != d.ID && o.Started.After(d.Started) && (until.IsZero() || o.Started.Before(until)) {
-			until = o.Started
+		if o.ID != d.ID && o.Status == store.DeploymentApplied && o.Started.After(d.Started) {
+			unavailable("superseded by a later applied deployment")
+			return nil
 		}
+	}
+	if s.helper == nil {
+		unavailable("no helper is configured (MOORING_HELPER_SOCKET)")
+		return nil
 	}
 	if d.Started.Before(ddnsWindowStart(time.Now())) {
 		unavailable("the deployment started more than 7 days ago; the helper reads 7 days of log")
-		return
+		return nil
 	}
 	if s.pipeline.Deploying() {
 		unavailable("a deployment is running")
-		return
+		return nil
 	}
-	lines, truncated, err := s.helper.DDNSLog(ctx, d.Started)
-	if err != nil {
-		if isDial(err) {
-			unavailable("the helper could not be reached")
-		} else {
-			unavailable(deploy.Mask(err.Error(), s.knownSecrets(ctx)))
-		}
-		return
+	resp, err := s.helper.DDNSLog(ctx, d.Started)
+	switch {
+	case deploy.IsBusy(err):
+		return err
+	case isDial(err):
+		unavailable("the helper could not be reached")
+		return nil
+	case err != nil:
+		unavailable(deploy.Mask(err.Error(), s.knownSecrets(ctx)))
+		return nil
 	}
-	n := 0
-	for _, l := range lines {
-		t, err := time.Parse(time.RFC3339Nano, l.Time)
-		if err == nil && !until.IsZero() && !t.Before(until) {
-			truncated = false // the window ended before the helper's cap
-			break
-		}
-		n++
-	}
-	v.DDNSFailures, v.DDNSTruncated = &n, truncated
+	n := max(resp.Total, len(resp.Lines))
+	v.DDNSFailures, v.DDNSTruncated = &n, resp.Truncated
+	return nil
 }

@@ -19,8 +19,9 @@ read-only root filesystem, all capabilities dropped and `no-new-privileges`:
   host port and address come from `.env`.
 - `mooring-helper` has no network and mounts only `/var/run/docker.sock` and
   `helper-run`. It accepts four fixed requests (test a config file, restart
-  the target, wait for it to be ready, read the target's DDNS failure log
-  lines of the last 7 days, at most 200, masked) and nothing else. Access to
+  the target, wait for it to be ready, read the newest 200 of the target's
+  DDNS failure log lines of the last 7 days, masked, with their count;
+  this read never waits for another request and scans for at most 10 s) and nothing else. Access to
   `docker.sock` is root-equivalent on the host, so the helper is the one
   container to keep minimal.
 
@@ -329,6 +330,19 @@ deployment: `GET /v1/deployments/<id>`). `GET /v1/drift` answers `drift`,
 `semantic_diff`, `live_sha256`, `deployed_sha256` (and `parse_error` if the
 live file does not parse). The newest deployment must be `applied`, and
 `drift` must be `false` with the two SHA-256 values equal.
+
+DDNS failures happen at lease time, not at deploy time. To see them:
+
+    curl -k -s -H @$HOME/.mooring-auth https://<addr>:18443/v1/ddns
+    curl -k -s -H @$HOME/.mooring-auth "https://<addr>:18443/v1/deployments/<id>?ddns=1"
+
+`GET /v1/ddns` (optional `?since=<RFC 3339>`, within 7 days; default the
+last applied deployment's start) answers the newest 200 of dhcpd's DDNS
+failure lines, masked, with `total` (all matches) and `truncated`.
+`?ddns=1` adds `ddns_failures` (that total) for the latest applied
+deployment only; any other deployment gets `ddns_failures_unavailable`.
+Neither waits for the helper: a 409 `helper_busy` means it was running
+another request; try again.
 
 ### Backups
 

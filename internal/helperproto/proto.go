@@ -37,8 +37,9 @@ const (
 	// OpWaitReady waits up to TimeoutS seconds for the start marker in the
 	// target's log after Since.
 	OpWaitReady = "wait-ready"
-	// OpDDNSLog returns the target's log lines since Since that match a
-	// DDNS-failure pattern, masked, at most MaxDDNSLines.
+	// OpDDNSLog returns the newest MaxDDNSLines of the target's log
+	// lines since Since that match a DDNS-failure pattern, masked, with
+	// their count. It never waits for the lock: busy is refused at once.
 	OpDDNSLog = "ddns-log"
 )
 
@@ -79,12 +80,15 @@ type Response struct {
 	// Time is the helper's UTC time in RFC 3339 with nanoseconds, taken
 	// just before an OpRestart.
 	Time string `json:"time,omitempty"`
-	// Lines are the matching log lines of an OpDDNSLog, oldest first,
-	// each passed through Mask.
+	// Lines are the newest MaxDDNSLines matching log lines of an
+	// OpDDNSLog, in time order, each passed through Mask.
 	Lines []LogLine `json:"lines,omitempty"`
-	// Truncated is true when an OpDDNSLog found more than MaxDDNSLines
-	// matching lines; Lines holds the first MaxDDNSLines.
+	// Truncated is true when an OpDDNSLog's scan hit DDNSScanCap before
+	// the log's end: Lines and Total cover the part scanned.
 	Truncated bool `json:"truncated,omitempty"`
+	// Total is the number of matching lines an OpDDNSLog found, Lines
+	// included.
+	Total int `json:"total,omitempty"`
 }
 
 // LogLine is one log line of the target with Docker's timestamp.

@@ -90,12 +90,13 @@ func TestEndToEndDDNS(t *testing.T) {
 	}
 	var v struct {
 		Since    time.Time `json:"since"`
+		Total    int       `json:"total"`
 		Failures []struct{ Time, Line string }
 	}
 	if err := json.Unmarshal(body, &v); err != nil {
 		t.Fatal(err)
 	}
-	if len(v.Failures) == 0 || !strings.HasPrefix(v.Failures[0].Line, want) {
+	if len(v.Failures) == 0 || v.Total < len(v.Failures) || !strings.HasPrefix(v.Failures[0].Line, want) {
 		logs, _ := docker(t, "logs", "--tail", "20", e2eDhcpd)
 		t.Fatalf("step 4: no DDNS failure in 90s: %s\ndhcpd log:\n%s", e.scrub(string(body)), e.scrub(logs))
 	}

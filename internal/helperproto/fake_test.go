@@ -40,7 +40,8 @@ type fakeEngine struct {
 	logs         string      // stderr returned by /logs
 	logFrames    []string    // when set, returned by /logs instead, one stderr frame each
 	logsSince    []string
-	logsTS       []string // each /logs request's timestamps parameter
+	logsTS       []string      // each /logs request's timestamps parameter
+	logDelay     time.Duration // a pause after each of logFrames
 }
 
 func newFakeEngine(t *testing.T) *fakeEngine {
@@ -121,8 +122,17 @@ func newFakeEngine(t *testing.T) *fakeEngine {
 			return
 		}
 		if frames != nil {
+			f.mu.Lock()
+			delay := f.logDelay
+			f.mu.Unlock()
 			for _, fr := range frames {
 				writeFrame(w, 2, []byte(fr))
+				w.(http.Flusher).Flush()
+				select {
+				case <-time.After(delay):
+				case <-r.Context().Done():
+					return
+				}
 			}
 			return
 		}

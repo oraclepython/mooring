@@ -4,7 +4,8 @@
 // dhcpd -t in the target container, restart the target, wait for the
 // target's start marker, and return the target's DDNS failure log lines
 // since a time within the last 7 days (only lines matching dhcpd's DDNS
-// failure messages, masked, at most 200).
+// failure messages, masked, the newest 200 with their count; refused at
+// once when another request runs, and scanning for at most 10 s).
 //
 // Usage:
 //

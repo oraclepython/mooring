@@ -36,9 +36,9 @@ type Helper struct {
 	// Docker request would.
 	RestartStarted chan<- struct{}
 	RestartRelease <-chan struct{}
-	// DDNSLines are dhcpd's DDNS failure lines (Time in RFC 3339);
-	// DDNSLog returns those after since, at most
-	// helperproto.MaxDDNSLines, as the helper does. DDNSErr, when set,
+	// DDNSLines are dhcpd's DDNS failure lines (Time in RFC 3339), in
+	// time order; DDNSLog returns the newest helperproto.MaxDDNSLines
+	// after since and their total, as the helper does. DDNSErr, when set,
 	// answers DDNSLog instead.
 	DDNSLines []helperproto.LogLine
 	DDNSErr   error
@@ -148,21 +148,21 @@ func (h *Helper) CallList() []string {
 }
 
 // DDNSLog records since, refuses it as the helper would (more than
-// helperproto.DDNSWindow ago or in the future) and returns the scripted
-// lines after it.
-func (h *Helper) DDNSLog(ctx context.Context, since time.Time) ([]helperproto.LogLine, bool, error) {
+// helperproto.DDNSWindow ago or in the future) and answers with the newest
+// helperproto.MaxDDNSLines scripted lines after it and their total.
+func (h *Helper) DDNSLog(ctx context.Context, since time.Time) (helperproto.Response, error) {
 	h.mu.Lock()
 	h.DDNSSince = append(h.DDNSSince, since)
 	h.mu.Unlock()
 	if h.DDNSErr != nil {
-		return nil, false, h.DDNSErr
+		return helperproto.Response{}, h.DDNSErr
 	}
 	now := time.Now()
 	if h.Now != nil {
 		now = h.Now()
 	}
 	if since.After(now) || since.Before(now.Add(-helperproto.DDNSWindow)) {
-		return nil, false, fmt.Errorf("deploytest: ddns-log since %s refused", since.Format(time.RFC3339Nano))
+		return helperproto.Response{}, fmt.Errorf("deploytest: ddns-log since %s refused", since.Format(time.RFC3339Nano))
 	}
 	var out []helperproto.LogLine
 	for _, l := range h.DDNSLines {
@@ -170,12 +170,13 @@ func (h *Helper) DDNSLog(ctx context.Context, since time.Time) ([]helperproto.Lo
 		if err != nil || t.Before(since) {
 			continue
 		}
-		if len(out) == helperproto.MaxDDNSLines {
-			return out, true, nil
-		}
 		out = append(out, helperproto.LogLine{Time: l.Time, Line: helperproto.Mask(l.Line)})
 	}
-	return out, false, nil
+	total := len(out)
+	if total > helperproto.MaxDDNSLines {
+		out = out[total-helperproto.MaxDDNSLines:]
+	}
+	return helperproto.Response{OK: true, Lines: out, Total: total}, nil
 }
 
 // DDNSCalls returns a copy of DDNSSince.

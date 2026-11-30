@@ -39,16 +39,26 @@ From the architecture's leg 8 row and the 8b notes §6 (Dan, 2026-11-29):
   `draft_not_empty`, `deployment_running`; 422 `live_unparseable` or the
   import refusal; 404 `no_live_file`, 503 `live_unreadable`.
 - `GET /v1/ddns?since=<RFC 3339>`: `{since, failures: [{time, line}],
-  truncated}` (masked; `truncated` when more than 200 matched, the first
-  200 shown); 400 `bad_since` (malformed, future, older than 7 days less a
-  minute), 409 `deployment_running`, 502 `ddns_log_failed`, 503
+  total, truncated, partial}` (masked; the newest 200 matches in time
+  order; `total` counts all matches since `since`; `truncated` when total
+  exceeds the lines shown or `partial`; `partial` when the helper's 10 s
+  scan cap was hit, so total is a lower bound); 400 `bad_since`
+  (malformed, future, older than 7 days less a minute), 409
+  `deployment_running` or `helper_busy`, 502 `ddns_log_failed`, 503
   `helper_unavailable`. The default since older than the window is clamped
   to its start; `since` in the answer is the one used.
-- `GET /v1/deployments/{id}` gains `ddns_failures` (count since its start,
-  up to the next deployment), `ddns_failures_truncated` (the cap of 200
-  was reached) and, when it is not counted, `ddns_failures_unavailable`
-  with the reason (no helper, a deployment runs, started more than 7 days
-  ago, helper failure). The list does not call the helper.
+- The helper's `ddns-log` never queues: it try-acquires the one-at-a-time
+  lock and is refused at once as busy (API: 409 `helper_busy`), so a read
+  never delays a deployment's test, restart or wait-ready. Its scan has its
+  own hard cap of 10 s; it keeps the newest 200 matching lines in a ring.
+- `GET /v1/deployments/{id}?ddns=1` adds `ddns_failures` for the latest
+  applied deployment only: the helper's total of matches since its start
+  (`ddns_failures_truncated` when the scan cap was hit). Any other
+  deployment, or one that cannot be counted, gets
+  `ddns_failures_unavailable` with the reason (not applied, superseded, no
+  helper, a deployment runs, started more than 7 days ago, helper failure)
+  and no helper call. Without `?ddns=1` (and in the list) the helper is
+  never called and no ddns field is shown.
 
 ## 5. Results
 

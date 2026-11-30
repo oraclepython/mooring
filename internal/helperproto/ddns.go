@@ -10,6 +10,9 @@ import (
 // MaxDDNSLines caps the lines one OpDDNSLog returns.
 const MaxDDNSLines = 200
 
+// DDNSScanCap is the longest one OpDDNSLog scans the log.
+const DDNSScanCap = 10 * time.Second
+
 // DDNSWindow is how far back an OpDDNSLog's since may reach.
 const DDNSWindow = 7 * 24 * time.Hour
 
@@ -70,28 +73,66 @@ func validDDNSSince(since string, now time.Time) string {
 	return ""
 }
 
-// ddnsLog reads the target's log since since and keeps the first
-// MaxDDNSLines lines that match ddnsFailure, masked and cut; nothing else
-// of the log leaves the helper.
+// handleDDNSLog runs a validated OpDDNSLog. It never queues: when another
+// request holds the lock it is refused at once as busy, so a read never
+// delays a deployment's test, restart or wait. Its scan is bounded by
+// ddnsCap (DDNSScanCap), whatever the caller's deadline.
+func (s *Server) handleDDNSLog(start time.Time, req Request) Response {
+	if !s.tryAcquire() {
+		return s.logged(OpDDNSLog, start, refuse("helper busy: another request runs; ddns-log does not wait"))
+	}
+	defer s.release()
+	if s.stopping.Load() {
+		return s.logged(OpDDNSLog, start, refuse("helper stopping"))
+	}
+	limit := s.ddnsCap
+	if limit <= 0 {
+		limit = DDNSScanCap
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	since, _ := time.Parse(time.RFC3339Nano, req.Since)
+	resp := s.ddnsLog(ctx, since)
+	resp.Output = Mask(resp.Output)
+	resp.Lines = maskLines(resp.Lines)
+	return s.logged(OpDDNSLog, start, resp)
+}
+
+// ddnsLog reads the target's log since since and keeps the newest
+// MaxDDNSLines lines that match ddnsFailure (a ring, in time order),
+// masked and cut, and the count of all matches; nothing else of the log
+// leaves the helper. A scan that ctx ends returns what it found so far,
+// Truncated.
 func (s *Server) ddnsLog(ctx context.Context, since time.Time) Response {
-	var lines []LogLine
-	truncated := false
+	ring := make([]LogLine, 0, MaxDDNSLines)
+	total := 0
 	err := s.Docker.LogLines(ctx, s.Target, since, func(l string) bool {
 		stamp, text := splitStamp(l)
 		if !ddnsFailure.MatchString(text) {
 			return true
 		}
-		if len(lines) == MaxDDNSLines {
-			truncated = true
-			return false
+		ll := LogLine{Time: stamp, Line: cutLine(Mask(text))}
+		if len(ring) < MaxDDNSLines {
+			ring = append(ring, ll)
+		} else {
+			ring[total%MaxDDNSLines] = ll
 		}
-		lines = append(lines, LogLine{Time: stamp, Line: cutLine(Mask(text))})
+		total++
 		return true
 	})
+	cut := false
 	if err != nil {
-		return failed(err)
+		if ctx.Err() == nil {
+			return failed(err)
+		}
+		cut = true
 	}
-	return Response{OK: true, Lines: lines, Truncated: truncated}
+	lines := ring
+	if total > MaxDDNSLines { // oldest kept line is at total%MaxDDNSLines
+		k := total % MaxDDNSLines
+		lines = append(append(make([]LogLine, 0, MaxDDNSLines), ring[k:]...), ring[:k]...)
+	}
+	return Response{OK: true, Lines: lines, Total: total, Truncated: cut}
 }
 
 // splitStamp splits Docker's timestamp (timestamps=1) off a log line.
