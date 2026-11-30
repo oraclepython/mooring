@@ -78,7 +78,7 @@ var writeRoutes = []writeRoute{
 		plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
 			p, err := opOf(editHostPatch(pv[0], b))
 			p.target.fields = present(b, map[string]string{"mac": "mac", "client_id": "client_id", "fixed_addresses": "fixed_addresses",
-				"options": "option", "statements": "statement", "comments": "comments"})
+				"options": "option", "statements": "statement", "comments": "comments", "parent": "parent"})
 			return p, err
 		},
 		view: func(pv []string, op plannedOp) func(*model.Model) (map[string]any, error) {
@@ -131,7 +131,7 @@ var writeRoutes = []writeRoute{
 		location: subnetLocation},
 	{method: http.MethodPatch, pattern: "/v1/subnets/{net}", view: subnetView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
 		p, err := opOf(editSubnetPatch(canonKey(pv[0]), b))
-		p.target.fields = present(b, map[string]string{"options": "option", "statements": "statement"})
+		p.target.fields = present(b, map[string]string{"options": "option", "statements": "statement", "parent": "parent"})
 		return p, err
 	}},
 	{method: http.MethodDelete, pattern: "/v1/subnets/{net}", view: subnetView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
@@ -243,7 +243,7 @@ var writeRoutes = []writeRoute{
 		location: func(op plannedOp) string { return sharedNetPath(op.target.answer) }},
 	{method: http.MethodPatch, pattern: "/v1/shared-networks/{name}", view: sharedNetView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
 		p, err := opOf(editSharedNetPatch(pv[0], b))
-		p.target = entityTarget("sharednet/"+sharedNetID(pv[0]), present(b, map[string]string{"options": "option", "statements": "statement"})...)
+		p.target = entityTarget("sharednet/"+sharedNetID(pv[0]), present(b, map[string]string{"options": "option", "statements": "statement", "parent": "parent"})...)
 		return p, err
 	}},
 	{method: http.MethodDelete, pattern: "/v1/shared-networks/{name}", view: sharedNetView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
@@ -275,6 +275,56 @@ var writeRoutes = []writeRoute{
 		if err == nil {
 			p.target = statementTarget(b, sc.statementAny, true)
 			p.target.entity = "sharednet/" + sharedNetID(pv[0])
+		}
+		return p, err
+	}},
+	{method: http.MethodPost, pattern: "/v1/groups", status: http.StatusCreated,
+		plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
+			var p plannedOp
+			var id string
+			var err error
+			p.edit, p.desc, id, err = groupPost(b)
+			p.target = opTarget{entity: "group/" + id, fields: one(""), adds: one(""), created: one(""), answer: id}
+			return p, err
+		},
+		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
+			return groupResource(op.target.answer)
+		},
+		location: func(op plannedOp) string { return groupPath(op.target.answer) }},
+	{method: http.MethodPatch, pattern: "/v1/groups/{group}", view: groupView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		p, err := opOf(editGroupPatch(pv[0], b))
+		p.target = entityTarget("group/"+pv[0], present(b, map[string]string{"options": "option", "statements": "statement", "parent": "parent"})...)
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/groups/{group}", view: groupView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		edit, desc := editGroupDelete(pv[0])
+		return plannedOp{edit: edit, desc: desc, target: opTarget{entity: "group/" + pv[0], fields: one(""), removes: one("")}}, nil
+	}},
+	{method: http.MethodPut, pattern: "/v1/groups/{group}/options/{opt}", view: groupView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		p, err := opOf(groupScope(pv[0]).optionPut(pv[1], b, ""))
+		p.target = opTarget{entity: "group/" + pv[0], fields: one(optionKey(pv[1])), adds: one(optionKey(pv[1]))}
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/groups/{group}/options/{opt}", view: groupView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		p, err := opOf(groupScope(pv[0]).optionDelete(pv[1]))
+		p.target = opTarget{entity: "group/" + pv[0], fields: one(optionKey(pv[1])), removes: one(optionKey(pv[1]))}
+		return p, err
+	}},
+	{method: http.MethodPost, pattern: "/v1/groups/{group}/statements", view: groupView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		sc := groupScope(pv[0])
+		p, err := opOf(sc.statementPost(b))
+		if err == nil {
+			p.target = statementTarget(b, sc.statementAny, false)
+			p.target.entity = "group/" + pv[0]
+		}
+		return p, err
+	}},
+	{method: http.MethodDelete, pattern: "/v1/groups/{group}/statements", view: groupView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		sc := groupScope(pv[0])
+		p, err := opOf(sc.statementDelete(b))
+		if err == nil {
+			p.target = statementTarget(b, sc.statementAny, true)
+			p.target.entity = "group/" + pv[0]
 		}
 		return p, err
 	}},

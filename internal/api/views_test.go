@@ -220,6 +220,11 @@ func TestSecretSweep(t *testing.T) {
 	f.srv.RegisterSharedNetworks()
 	write("POST", "/v1/shared-networks", `{"name":"sweep"}`, 422)
 	write("PUT", "/v1/shared-networks/nope/options/routers", `{"value":"10.0.0.1"}`, 404)
+	// Group routes too.
+	f.srv.RegisterGroups()
+	write("POST", "/v1/groups", `{"name":"sweep","statements":[{"text":"default-lease-time 60"}]}`, 201)
+	write("PUT", "/v1/groups/sweep/options/routers", `{"value":"10.0.0.1"}`, 200)
+	write("DELETE", "/v1/groups/nope", "", 404)
 	// Comment routes: anchors in a key name a statement by keyword only.
 	f.srv.RegisterComments()
 	f.srv.RegisterDeployments(nil)
@@ -229,7 +234,7 @@ func TestSecretSweep(t *testing.T) {
 	exported := len(bodies)
 	for _, p := range []string{
 		"/v1/export", "/v1/export?view=deployed", "/v1/revisions", "/v1/revisions/" + rid, "/v1/revisions/" + head,
-		"/v1/draft", "/v1/draft/diff", "/v1/shared-networks", "/v1/keys", "/v1/keys/rndc-key", "/v1/zones", "/v1/zones/wifi.example.net.",
+		"/v1/draft", "/v1/draft/diff", "/v1/shared-networks", "/v1/groups", "/v1/groups/sweep", "/v1/keys", "/v1/keys/rndc-key", "/v1/zones", "/v1/zones/wifi.example.net.",
 		"/v1/comments", "/v1/comments?anchor=key:rndc-key", "/v1/live", "/v1/drift", "/v1/deployments",
 	} {
 		add(f.do("GET", p, auth, ""), 200)

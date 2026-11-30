@@ -52,7 +52,8 @@ var (
 // store: the version is ModelVersion, the global region is present, every
 // item, value and expression operand is present (no nil or typed-nil
 // element), each type's required fields are set, every Addr value is valid and
-// every expression is within expr.MaxDepth. It says nothing about what
+// every expression is within expr.MaxDepth, and every group ID is well
+// formed and unique (an empty one is allowed). It says nothing about what
 // dhcpd accepts: SelfCheck does. UnmarshalJSON, Render and equiv.Diff call it.
 func (m *Model) Validate() error {
 	if m == nil {
@@ -64,7 +65,10 @@ func (m *Model) Validate() error {
 	if m.Global == nil {
 		return fmt.Errorf("model: no global region")
 	}
-	return check(reflect.ValueOf(m.Global), "global")
+	if err := check(reflect.ValueOf(m.Global), "global"); err != nil {
+		return err
+	}
+	return checkGroupIDs(m)
 }
 
 // ValidateItem is Validate for one registered item, region or Value (what

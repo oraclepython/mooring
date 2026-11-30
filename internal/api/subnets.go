@@ -341,6 +341,7 @@ type subnetFields struct {
 	opts, stmts       []model.SubnetItem
 	optsSet, stmtsSet bool
 	late              lateOptions // options parsed when the edit runs
+	parent            *parentRef  // the region to declare the subnet in
 }
 
 // parseSubnet runs L1 and L2 on a subnet body; post allows network.
@@ -360,7 +361,7 @@ func parseSubnet(body []byte, post bool) (subnetFields, error) {
 	for _, ro := range []struct {
 		name string
 		set  bool
-	}{{"parent", req.Parent != nil}, {"other", req.Other != nil}, {"pools", req.Pools != nil}, {"network", !post && req.Network != nil}} {
+	}{{"other", req.Other != nil}, {"pools", req.Pools != nil}, {"network", !post && req.Network != nil}} {
 		if ro.set {
 			errs = append(errs, readOnly(ro.name))
 		}
@@ -368,6 +369,9 @@ func parseSubnet(body []byte, post bool) (subnetFields, error) {
 	if req.Comments != nil {
 		errs = append(errs, commentsReadOnly())
 	}
+	var perr validate.Errors
+	p.parent, perr = parseParent(req.Parent, true)
+	errs = append(errs, perr...)
 	if post {
 		pf, err := netip.ParsePrefix(deref(req.Network))
 		switch {
@@ -483,8 +487,11 @@ func subnetPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string
 			return err
 		}
 		p.apply(&c)
-		placeSubnet(m.Global, &c)
-		return nil
+		r, err := parentRegion(m, p.parent)
+		if err != nil {
+			return err
+		}
+		return placeIn(r, &c)
 	}, desc, key, nil
 }
 
@@ -502,6 +509,9 @@ func editSubnetPatch(key string, body []byte) (func(*model.Model) error, draft.C
 		return nil, draft.ChangeDesc{}, err
 	}
 	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: subnetPath(key), Summary: "edit subnet " + key}
+	if p.parent != nil {
+		desc.Summary += "; move to " + p.parent.String()
+	}
 	return func(m *model.Model) error {
 		sa, err := findSubnet(m, key)
 		if err != nil {
@@ -511,6 +521,9 @@ func editSubnetPatch(key string, body []byte) (func(*model.Model) error, draft.C
 			return err
 		}
 		p.apply(sa.subnet)
+		if p.parent != nil {
+			return moveTo(m, sa.subnet, sa.body, sa.index, *p.parent)
+		}
 		return nil
 	}, desc, nil
 }

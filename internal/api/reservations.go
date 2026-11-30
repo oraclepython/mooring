@@ -276,8 +276,9 @@ type hostRequest struct {
 	Options        *[]globalOption    `json:"options"`
 	Statements     *[]globalStatement `json:"statements"`
 	Comments       *[]string          `json:"comments"`
-	Parent         json.RawMessage    `json:"parent"`
-	Other          json.RawMessage    `json:"other"`
+	// Parent moves the host: "global" or "group:ID-OR-NAME" (parents.go).
+	Parent json.RawMessage `json:"parent"`
+	Other  json.RawMessage `json:"other"`
 }
 
 // hostFields is a parsed hostRequest. A nil item with its set flag clears
@@ -296,6 +297,7 @@ type hostFields struct {
 	late              lateOptions // options parsed when the edit runs
 	comments          []model.Comment
 	commentsSet       bool
+	parent            *parentRef // the region to declare the host in
 }
 
 // parseHost runs L1 and L2 on a reservation body.
@@ -312,9 +314,9 @@ func parseHost(body []byte) (hostFields, error) {
 			errs = append(errs, e...)
 		}
 	}
-	if req.Parent != nil {
-		errs = append(errs, readOnly("parent"))
-	}
+	var perr validate.Errors
+	p.parent, perr = parseParent(req.Parent, false)
+	errs = append(errs, perr...)
 	if req.Other != nil {
 		errs = append(errs, readOnly("other"))
 	}
@@ -603,7 +605,8 @@ func hostExists() error {
 func hostPath(name string) string { return "/v1/reservations/" + name }
 
 // hostPost is the edit of POST /v1/reservations, with the new host's name:
-// a new host placed by placeHost; a duplicate exact name is a 409.
+// a new host placed by placeHost, or in its parent when one is sent; a
+// duplicate exact name is a 409.
 func hostPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, error) {
 	p, err := parseHost(body)
 	if err != nil {
@@ -627,8 +630,11 @@ func hostPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, 
 		if err := oneHardware(h); err != nil {
 			return err
 		}
-		placeHost(m.Global, h)
-		return nil
+		r, err := parentRegion(m, p.parent)
+		if err != nil {
+			return err
+		}
+		return placeIn(r, h)
 	}, desc, p.name, nil
 }
 
@@ -648,7 +654,7 @@ func oneHardware(h *model.Host) error {
 
 // editHostPatch is the edit of PATCH /v1/reservations/{host}: the fields
 // sent are changed in place wherever the host is declared; a name change is
-// a rename passed to L3.
+// a rename passed to L3; a parent moves the host, keeping its identity.
 func editHostPatch(name string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
 	p, err := parseHost(body)
 	if err != nil {
@@ -659,6 +665,9 @@ func editHostPatch(name string, body []byte) (func(*model.Model) error, draft.Ch
 	if rename {
 		desc.Renames = map[string]string{name: p.name}
 		desc.Summary = "rename reservation " + name + " to " + p.name
+	}
+	if p.parent != nil {
+		desc.Summary += "; move to " + p.parent.String()
 	}
 	return func(m *model.Model) error {
 		h, ok := findHost(m, name)
@@ -677,7 +686,13 @@ func editHostPatch(name string, body []byte) (func(*model.Model) error, draft.Ch
 		if err := p.apply(h.host); err != nil {
 			return err
 		}
-		return oneHardware(h.host)
+		if err := oneHardware(h.host); err != nil {
+			return err
+		}
+		if p.parent != nil {
+			return moveTo(m, h.host, h.body, h.index, *p.parent)
+		}
+		return nil
 	}, desc, nil
 }
 

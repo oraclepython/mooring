@@ -81,6 +81,7 @@ func TestWriteRouteParity(t *testing.T) {
 	f, _ := batchFixture(t)
 	f.srv.RegisterSubnets()
 	f.srv.RegisterSharedNetworks()
+	f.srv.RegisterGroups()
 	f.srv.RegisterOptionDefs()
 	f.srv.RegisterKeysZones()
 	f.srv.RegisterComments()

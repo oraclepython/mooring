@@ -437,6 +437,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.RegisterReservations()
 	handler.RegisterSubnets()
 	handler.RegisterSharedNetworks()
+	handler.RegisterGroups()
 	handler.RegisterOptionDefs()
 	handler.RegisterKeysZones()
 	handler.RegisterComments()

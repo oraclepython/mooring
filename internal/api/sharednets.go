@@ -236,6 +236,7 @@ type sharedNetFields struct {
 	opts, stmts       []model.SharedNetworkItem
 	optsSet, stmtsSet bool
 	late              lateOptions
+	parent            *parentRef // PATCH only: move (parents.go)
 }
 
 // parseSharedNet runs L1 and L2 on a shared-network body; post allows name.
@@ -255,13 +256,18 @@ func parseSharedNet(body []byte, post bool) (sharedNetFields, error) {
 	for _, ro := range []struct {
 		name string
 		set  bool
-	}{{"parent", req.Parent != nil}, {"other", req.Other != nil}, {"subnets", req.Subnets != nil}, {"name", !post && req.Name != nil}} {
+	}{{"parent", post && req.Parent != nil}, {"other", req.Other != nil}, {"subnets", req.Subnets != nil}, {"name", !post && req.Name != nil}} {
 		if ro.set {
 			errs = append(errs, readOnly(ro.name))
 		}
 	}
 	if req.Comments != nil {
 		errs = append(errs, commentsReadOnly())
+	}
+	if !post {
+		var e validate.Errors
+		p.parent, e = parseParent(req.Parent, false)
+		errs = append(errs, e...)
 	}
 	if post {
 		if req.Name == nil {
@@ -368,6 +374,9 @@ func editSharedNetPatch(name string, body []byte) (func(*model.Model) error, dra
 			return err
 		}
 		p.apply(sa.sn)
+		if p.parent != nil {
+			return moveTo(m, sa.sn, sa.body, sa.index, *p.parent)
+		}
 		return nil
 	}, desc, nil
 }

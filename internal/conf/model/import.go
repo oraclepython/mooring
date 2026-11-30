@@ -138,7 +138,9 @@ func FromFileNoSemantic(src string) (*Model, *ImportReport, error) {
 		return nil, nil, refuse(left[0], msgRefused+string(catalogue.CheckUnknown))
 	}
 	rep.Verbatim = im.verbatim
-	return &Model{Version: ModelVersion, Global: g}, rep, nil
+	m := &Model{Version: ModelVersion, Global: g}
+	m.AssignGroupIDs() // random, stable from here on (groupid.go)
+	return m, rep, nil
 }
 
 func refuse(p pos.Pos, msg string) error { return &pos.Error{Pos: p, Msg: msg} }
