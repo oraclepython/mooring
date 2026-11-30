@@ -262,6 +262,18 @@ func (s *SQLite) Adopt(ctx context.Context, expectHead string) (Draft, error) {
 // Rollback stores rev as a CauseRollback revision whose parent is the base
 // and makes it the base and the head, in one transaction.
 func (s *SQLite) Rollback(ctx context.Context, expectHead string, rev Revision) (Revision, error) {
+	return s.rebase(ctx, expectHead, rev, CauseRollback)
+}
+
+// Reconcile stores rev as a CauseReconcile revision whose parent is the
+// base and makes it the base and the head, in one transaction.
+func (s *SQLite) Reconcile(ctx context.Context, expectHead string, rev Revision) (Revision, error) {
+	return s.rebase(ctx, expectHead, rev, CauseReconcile)
+}
+
+// rebase stores rev with cause on top of the base and makes it the base and
+// the head of an empty draft (Rollback, Reconcile).
+func (s *SQLite) rebase(ctx context.Context, expectHead string, rev Revision, cause Cause) (Revision, error) {
 	var out Revision
 	err := s.tx(ctx, func(tx *ent.Tx) error {
 		d, err := currentDraft(ctx, tx.Client(), expectHead)
@@ -271,7 +283,7 @@ func (s *SQLite) Rollback(ctx context.Context, expectHead string, rev Revision) 
 		if d.BaseRevisionID != d.HeadRevisionID {
 			return ErrDraftNotEmpty
 		}
-		r, err := createRevision(ctx, tx, rev, d.BaseRevisionID, CauseRollback)
+		r, err := createRevision(ctx, tx, rev, d.BaseRevisionID, cause)
 		if err != nil {
 			return err
 		}

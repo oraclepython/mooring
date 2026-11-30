@@ -295,7 +295,7 @@ var ErrLiveUnparseable = errors.New("draft: the live file does not import")
 
 // LiveMismatch is an adopt refused because the live file is not the
 // rendered head (Code CodeLiveReformatted or CodeLiveDrift), or a
-// deployment refused because it is not the rendered base (Code CodeDrift;
+// deployment refused because it is not semantically the base (Code CodeDrift;
 // Live is nil when the file does not parse). Base, Head and Live are the
 // models compared, unmasked; callers mask them before showing any of them.
 type LiveMismatch struct {

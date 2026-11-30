@@ -37,6 +37,9 @@ const (
 	// deployment: a copy of that state whose parent is the revision that
 	// was deployed. History is never rewound.
 	CauseRollback Cause = "rollback"
+	// CauseReconcile marks a revision created by recording a hand-edited
+	// live file (POST /v1/reconcile): its parent is the base it replaced.
+	CauseReconcile Cause = "reconcile"
 )
 
 // Revision is one immutable snapshot of the model. The store assigns ID,
@@ -191,6 +194,9 @@ type Store interface {
 	// one transaction. It returns ErrStale if the head is not expectHead
 	// and ErrDraftNotEmpty if the draft has changes.
 	Rollback(ctx context.Context, expectHead string, rev Revision) (Revision, error)
+	// Reconcile is Rollback with cause CauseReconcile: rev, the live file
+	// recorded, becomes base and head with the current base as its parent.
+	Reconcile(ctx context.Context, expectHead string, rev Revision) (Revision, error)
 	// Audit appends an audit log entry.
 	Audit(ctx context.Context, e AuditEntry) error
 	// TokenCreate creates a bearer token and returns its ID and plaintext;

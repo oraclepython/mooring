@@ -7844,7 +7844,7 @@
   },
   "/v1/drift": {
    "get": {
-    "summary": "Whether the live file differs from the rendering of the last deployed revision (the draft's base)",
+    "summary": "Whether the live file has drifted from the last deployed revision (the draft's base): drift is semantic (layout aside; comments and key secrets count; a file that does not import is drift). rendered_equal is the byte comparison with that revision's rendering",
     "responses": {
      "200": {
       "description": "Success",
@@ -7871,6 +7871,136 @@
      },
      "409": {
       "description": "not_imported: nothing is imported yet",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "live_unreadable: the live file cannot be read, or is empty",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/v1/reconcile": {
+   "post": {
+    "summary": "Record the hand-edited live file as the new base (no body): it is read under the pipeline lock and imported with the import rules (round trip, no new L3 errors relative to the base, secrets kept), then stored as a revision with cause reconcile whose parent is the base, and made base and head. Nothing is deployed and dhcpd is not restarted. Needs an empty draft. The audit row carries the SHA-256 of the bytes read",
+    "parameters": [
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "description": "Strong ETag of the current head, exact match only (no *, no weak tags, one tag).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "No drift: the live file is semantically the base; nothing recorded. The draft view plus changed false",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Draft"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "201": {
+      "description": "Recorded: the draft view plus changed true, revision (the new base, cause reconcile) and semantic_diff (secret-masked, from the replaced base)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Draft"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "no_live_file: no live file is configured",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "draft_not_empty: the draft has pending changes; deploy or reset it first. deployment_running: a deployment is running. not_imported: nothing is imported yet",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match stale (not the current head)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "live_unparseable: the live file does not import (code and position only); or the import refusal: new L3 error findings, reimport, self_check (the file does not round-trip), invalid_model, a masked secret",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "If-Match missing",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -8910,6 +9040,7 @@
     "type": "object",
     "required": [
      "drift",
+     "rendered_equal",
      "semantic_diff",
      "live_sha256",
      "deployed_sha256"
@@ -8917,6 +9048,10 @@
     "properties": {
      "drift": {
       "type": "boolean"
+     },
+     "rendered_equal": {
+      "type": "boolean",
+      "description": "The live file is the deployed revision's rendering byte for byte"
      },
      "semantic_diff": {
       "type": "array",

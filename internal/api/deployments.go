@@ -19,7 +19,7 @@ import (
 	"github.com/oraclepython/mooring/internal/validate"
 )
 
-// RegisterDeployments registers the deployment, restore, validate and drift routes
+// RegisterDeployments registers the deployment, restore, validate, drift and reconcile routes
 // (none is batchable). h runs dhcpd -t, the restart and the wait; nil (no
 // helper socket configured) makes every route that needs it answer 503
 // helper_unavailable. The deployments write the live file's folder, so
@@ -33,6 +33,7 @@ func (s *Server) RegisterDeployments(h deploy.Helper) {
 	s.HandleFunc("POST /v1/deployments/{id}/restore", s.handleRestore)
 	s.HandleFunc("POST /v1/draft/validate", s.handleValidate)
 	s.HandleFunc("GET /v1/drift", s.handleDrift)
+	s.HandleFunc("POST /v1/reconcile", s.handleReconcile)
 }
 
 // deployer is the Deployer for the configured live file and helper, or the
@@ -365,15 +366,19 @@ func (s *Server) handleValidate(w http.ResponseWriter, r *http.Request) {
 // driftView is the body of GET /v1/drift.
 type driftView struct {
 	Drift          bool                `json:"drift"`
+	RenderedEqual  bool                `json:"rendered_equal"`
 	SemanticDiff   []map[string]string `json:"semantic_diff"`
 	LiveSHA256     string              `json:"live_sha256"`
 	DeployedSHA256 string              `json:"deployed_sha256"`
 	ParseError     string              `json:"parse_error,omitempty"`
 }
 
-// handleDrift is GET /v1/drift: whether the live file differs from the
-// rendering of the last deployed revision (the draft's base), the masked
-// semantic diff from that revision to the live file, and both SHA-256s.
+// handleDrift is GET /v1/drift: whether the live file is not semantically
+// the last deployed revision, the draft's base (live.SemanticallyEqual:
+// layout aside, comments and secrets included; a file that does not import
+// is drift), whether it is that revision's rendering byte for byte
+// (rendered_equal), the masked semantic diff from that revision to the
+// live file, and both SHA-256s.
 func (s *Server) handleDrift(w http.ResponseWriter, r *http.Request) {
 	b, err := s.readLive()
 	if err != nil {
@@ -400,13 +405,18 @@ func (s *Server) handleDrift(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, r, err)
 		return
 	}
-	eq, err := live.RenderedEqual(base, b)
+	same, err := live.RenderedEqual(base, b)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	eq := same
+	if !same {
+		// A file that does not import is drift; the parse error is shown below.
+		eq, _ = live.SemanticallyEqual(base, b)
+	}
 	sum := sha256.Sum256(b)
-	v := driftView{Drift: !eq, SemanticDiff: []map[string]string{}, LiveSHA256: hex.EncodeToString(sum[:]), DeployedSHA256: rev.RenderedSHA256}
+	v := driftView{Drift: !eq, RenderedEqual: same, SemanticDiff: []map[string]string{}, LiveSHA256: hex.EncodeToString(sum[:]), DeployedSHA256: rev.RenderedSHA256}
 	if !eq {
 		if lm, _, err := model.FromFile(string(b)); err != nil {
 			v.ParseError = parseErrorText(err)

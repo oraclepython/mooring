@@ -27,7 +27,7 @@ func (Revision) Fields() []ent.Field {
 		field.Int("model_version").Immutable(),
 		field.String("rendered_sha256").Immutable(),
 		field.Time("created_at").Immutable(),
-		field.Enum("cause").Values("import", "draft", "rollback").Immutable(),
+		field.Enum("cause").Values("import", "draft", "rollback", "reconcile").Immutable(),
 		field.String("summary").Default("").Immutable(),
 	}
 }
