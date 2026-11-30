@@ -64,6 +64,9 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeProblem(w, http.StatusPreconditionRequired, "", nil, nil)
 	case errors.Is(err, draft.ErrPrecondition):
 		writeProblem(w, http.StatusPreconditionFailed, "", nil, nil)
+	case errors.Is(err, draft.ErrDeploymentRunning):
+		writeProblem(w, http.StatusConflict, "", validate.Errors{{Code: "deployment_running",
+			Message: "a deployment is running; writes resume when it ends"}}, nil)
 	case errors.As(err, &refusal) && refusal.Status >= 400 && refusal.Status <= 599:
 		if refusal.Status >= 500 {
 			codes := make([]string, len(refusal.Errors))

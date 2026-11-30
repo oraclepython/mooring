@@ -117,7 +117,7 @@
       }
      },
      "409": {
-      "description": "Store not empty",
+      "description": "Store not empty; deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -203,7 +203,7 @@
       }
      },
      "409": {
-      "description": "The store is not empty",
+      "description": "The store is not empty; deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -475,8 +475,8 @@
      "401": {
       "description": "Missing or wrong bearer token (no details)"
      },
-     "500": {
-      "description": "Internal error",
+     "409": {
+      "description": "deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -497,6 +497,16 @@
      },
      "428": {
       "description": "If-Match missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -661,7 +671,7 @@
       }
      },
      "409": {
-      "description": "Duplicate or ambiguous",
+      "description": "Duplicate or ambiguous; deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -848,7 +858,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -981,7 +991,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -1091,7 +1101,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -1233,7 +1243,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -1364,7 +1374,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -1546,7 +1556,7 @@
       }
      },
      "409": {
-      "description": "Name or address already used",
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -1752,7 +1762,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -1862,7 +1872,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -2004,7 +2014,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -2123,7 +2133,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -2274,7 +2284,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -2414,7 +2424,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -2605,7 +2615,7 @@
       }
      },
      "409": {
-      "description": "Name or address already used",
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -2811,7 +2821,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -2921,7 +2931,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -3063,7 +3073,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -3182,7 +3192,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -3333,7 +3343,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -3473,7 +3483,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -3683,7 +3693,7 @@
       }
      },
      "409": {
-      "description": "Name or address already used",
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -3914,7 +3924,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4033,7 +4043,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4184,7 +4194,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4312,7 +4322,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4472,7 +4482,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4621,7 +4631,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item)",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4822,7 +4832,7 @@
       }
      },
      "409": {
-      "description": "Already declared",
+      "description": "Already declared; deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4954,11 +4964,8 @@
        }
       }
      },
-     "401": {
-      "description": "Missing or wrong bearer token (no details)"
-     },
-     "500": {
-      "description": "Internal error",
+     "400": {
+      "description": "Field error (L1) or malformed body",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4967,8 +4974,31 @@
        }
       }
      },
-     "400": {
-      "description": "Field error (L1) or malformed body",
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "Unknown option space",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "deployment_running: a deployment is running; writes resume when it ends",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match stale (not the current head)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4997,16 +5027,6 @@
        }
       }
      },
-     "412": {
-      "description": "If-Match stale (not the current head)",
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      }
-     },
      "428": {
       "description": "If-Match missing",
       "content": {
@@ -5017,8 +5037,8 @@
        }
       }
      },
-     "404": {
-      "description": "Unknown option space",
+     "500": {
+      "description": "Internal error",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5128,7 +5148,7 @@
       }
      },
      "409": {
-      "description": "Option space still has definitions",
+      "description": "Option space still has definitions; deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5320,7 +5340,7 @@
       }
      },
      "409": {
-      "description": "Already declared",
+      "description": "Already declared; deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5452,11 +5472,8 @@
        }
       }
      },
-     "401": {
-      "description": "Missing or wrong bearer token (no details)"
-     },
-     "500": {
-      "description": "Internal error",
+     "400": {
+      "description": "Field error (L1) or malformed body",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5465,8 +5482,31 @@
        }
       }
      },
-     "400": {
-      "description": "Field error (L1) or malformed body",
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "Unknown option definition",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "deployment_running: a deployment is running; writes resume when it ends",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match stale (not the current head)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5495,16 +5535,6 @@
        }
       }
      },
-     "412": {
-      "description": "If-Match stale (not the current head)",
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      }
-     },
      "428": {
       "description": "If-Match missing",
       "content": {
@@ -5515,8 +5545,8 @@
        }
       }
      },
-     "404": {
-      "description": "Unknown option definition",
+     "500": {
+      "description": "Internal error",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5626,7 +5656,7 @@
       }
      },
      "409": {
-      "description": "An option still uses the definition (names the regions)",
+      "description": "An option still uses the definition (names the regions); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5818,7 +5848,7 @@
       }
      },
      "409": {
-      "description": "A key with this name is already declared (names compare case-insensitively)",
+      "description": "A key with this name is already declared (names compare case-insensitively); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6024,7 +6054,7 @@
       }
      },
      "409": {
-      "description": "The name is declared more than once",
+      "description": "The name is declared more than once; deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6134,7 +6164,7 @@
       }
      },
      "409": {
-      "description": "Zones or omapi-key statements still use the key (in_use, naming them), or the name is declared more than once",
+      "description": "Zones or omapi-key statements still use the key (in_use, naming them), or the name is declared more than once; deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6326,7 +6356,7 @@
       }
      },
      "409": {
-      "description": "A zone with this name is already declared (case and a trailing dot do not matter)",
+      "description": "A zone with this name is already declared (case and a trailing dot do not matter); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6532,7 +6562,7 @@
       }
      },
      "409": {
-      "description": "The name is declared more than once",
+      "description": "The name is declared more than once; deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6642,7 +6672,7 @@
       }
      },
      "409": {
-      "description": "The name is declared more than once",
+      "description": "The name is declared more than once; deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6843,7 +6873,7 @@
       }
      },
      "409": {
-      "description": "Several items have the anchor (ambiguous)",
+      "description": "Several items have the anchor (ambiguous); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -7039,7 +7069,7 @@
       }
      },
      "409": {
-      "description": "Several items have the anchor (ambiguous)",
+      "description": "Several items have the anchor (ambiguous); deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -7118,8 +7148,18 @@
      "401": {
       "description": "Missing or wrong bearer token (no details)"
      },
-     "500": {
-      "description": "Internal error",
+     "404": {
+      "description": "Unknown comment id",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -7138,6 +7178,16 @@
        }
       }
      },
+     "422": {
+      "description": "read_only_anchor; anchor_moved",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
      "428": {
       "description": "If-Match missing",
       "content": {
@@ -7148,18 +7198,8 @@
        }
       }
      },
-     "404": {
-      "description": "Unknown comment id",
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      }
-     },
-     "422": {
-      "description": "read_only_anchor; anchor_moved",
+     "500": {
+      "description": "Internal error",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -7307,7 +7347,7 @@
       }
      },
      "409": {
-      "description": "live_reformatted: the live file is the head reformatted (semantically equal, different bytes); live_drift: it equals neither base nor head, with base_diff and head_diff (secret-masked semantic diffs to the live file); not_imported: nothing is imported yet",
+      "description": "live_reformatted: the live file is the head reformatted (semantically equal, different bytes); live_drift: it equals neither base nor head, with base_diff and head_diff (secret-masked semantic diffs to the live file); not_imported: nothing is imported yet; deployment_running: a deployment is running; writes resume when it ends",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -7338,6 +7378,499 @@
      },
      "428": {
       "description": "If-Match missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "live_unreadable: the live file cannot be read, or is empty",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/v1/deployments": {
+   "post": {
+    "summary": "Deploy the draft head: dhcpd -t through the helper, backup, atomic install, restart, wait for the start marker, restore on failure. One deployment runs at a time; every write answers 409 deployment_running meanwhile. The response outlives the server's usual write timeout. 201: applied, the head becomes the base and the draft is empty",
+    "parameters": [
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "description": "Strong ETag of the current head, exact match only (no *, no weak tags, one tag).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "description": "The deployment, applied",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deployment"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "Location": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "no_live_file: no live file is configured",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "drift: the live file is not the last deployed revision rendered (semantic_diff is the secret-masked diff; nothing changed); deployment_running; empty_draft; not_imported",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match stale (not the current head)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "dhcpd_test_failed: dhcpd -t refused the rendering (problems are its secret-masked lines; nothing changed)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "If-Match missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "restore_failed: the deployment failed and putting the previous file back failed too (step and the restore's step named; dhcpd may be down); deploy_unrecorded: applied, but recording failed at step adopt (POST /v1/live/adopt fixes it); deploy_failed before the install (file operation)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "deploy_failed: failed after the install or at a helper step; deployment_status restored means the previous file is back and dhcpd came up on it",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "helper_unavailable: no helper is configured, or its socket is missing; live_unreadable: the live file cannot be read",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   },
+   "get": {
+    "summary": "List deployments, newest first",
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeploymentList"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/v1/deployments/{id}": {
+   "get": {
+    "summary": "One deployment",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deployment"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "Unknown deployment",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/v1/deployments/{id}/restore": {
+   "post": {
+    "summary": "Return to the state deployment {id} installed (or to the import revision, addressed by its revision id): the same pipeline as a deployment (drift check, dhcpd -t, backup, atomic install, restart, wait, restore on failure) on that revision's rendering. Needs an empty draft. On success a new revision with cause rollback (parent: the deployed revision) becomes the base and head; history is never rewound. The ETag is the new head. One deployment runs at a time; the response outlives the server's usual write timeout",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "A deployment id, or the id of the import revision.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "description": "Strong ETag of the current head, exact match only (no *, no weak tags, one tag).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "description": "The new deployment (applied); revision_id is the revision restored",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deployment"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "Location": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "not_found: no deployment and not the import revision; no_live_file: no live file is configured",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "draft_not_empty: the draft has changes (nothing ran); drift: the live file is not the last deployed revision rendered (semantic_diff is the secret-masked diff; nothing changed, never overwritten); not_restorable: that deployment did not install its revision; already_current: that revision is already the deployed one, or renders to the same bytes (nothing installed or recorded); deployment_running; not_imported",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match stale (not the current head)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "dhcpd_test_failed: dhcpd -t refused the rendering (problems are its secret-masked lines; nothing changed)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "If-Match missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "restore_failed: the deployment failed and putting the previous file back failed too (step and the restore's step named; dhcpd may be down); deploy_unrecorded: applied, but recording failed at step adopt (POST /v1/live/adopt fixes it); deploy_unrecorded at step rollback (a restore: applied, but the rollback revision was not recorded; adopt cannot fix it); deploy_failed before the install (file operation)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "deploy_failed: failed after the install or at a helper step; deployment_status restored means the previous file is back and dhcpd came up on it",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "helper_unavailable: no helper is configured, or its socket is missing; live_unreadable: the live file cannot be read",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/v1/draft/validate": {
+   "post": {
+    "summary": "Render the draft head and run dhcpd -t on it through the helper; nothing is installed and the live folder is left as it was. A file dhcpd refuses is still 200 with ok false",
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Validation"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "no_live_file: no live file is configured",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "not_imported: nothing is imported yet; deployment_running: a deployment or restore runs",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "The helper failed (problems hold its secret-masked lines)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "helper_unavailable: no helper is configured, or its socket is missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/v1/drift": {
+   "get": {
+    "summary": "Whether the live file differs from the rendering of the last deployed revision (the draft's base)",
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Drift"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "no_live_file: no live file is configured",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "not_imported: nothing is imported yet",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -8292,6 +8825,154 @@
      "equal",
      "semantic_diff"
     ]
+   },
+   "Deployment": {
+    "type": "object",
+    "required": [
+     "id",
+     "revision_id",
+     "status",
+     "rendered_sha256",
+     "problems",
+     "started"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "revision_id": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "running",
+       "applied",
+       "failed",
+       "restored",
+       "restore_failed",
+       "interrupted"
+      ]
+     },
+     "rendered_sha256": {
+      "type": "string"
+     },
+     "backup": {
+      "type": "string"
+     },
+     "problems": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "First problem lines of the failed step, secret-masked"
+     },
+     "started": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "finished": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "DeploymentList": {
+    "type": "object",
+    "properties": {
+     "deployments": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Deployment"
+      }
+     }
+    }
+   },
+   "Validation": {
+    "type": "object",
+    "required": [
+     "ok",
+     "problems"
+    ],
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "problems": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   "Drift": {
+    "type": "object",
+    "required": [
+     "drift",
+     "semantic_diff",
+     "live_sha256",
+     "deployed_sha256"
+    ],
+    "properties": {
+     "drift": {
+      "type": "boolean"
+     },
+     "semantic_diff": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       }
+      },
+      "description": "Secret-masked semantic diff from the deployed revision to the live file"
+     },
+     "live_sha256": {
+      "type": "string"
+     },
+     "deployed_sha256": {
+      "type": "string"
+     },
+     "parse_error": {
+      "type": "string",
+      "description": "Set when the live file differs and does not parse"
+     }
+    }
+   },
+   "DeployProblem": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/Problem"
+     }
+    ],
+    "description": "A Problem with the deployment's step, status, secret-masked problem lines, secret-masked semantic diff (drift) and the deployment row once there is one",
+    "properties": {
+     "step": {
+      "type": "string"
+     },
+     "deployment_status": {
+      "type": "string"
+     },
+     "problems": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "semantic_diff": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       }
+      }
+     },
+     "deployment": {
+      "$ref": "#/components/schemas/Deployment"
+     }
+    }
    }
   }
  }

@@ -1,19 +1,17 @@
 package api
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
-	"os"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/pos"
 	"github.com/oraclepython/mooring/internal/conf/render"
 	"github.com/oraclepython/mooring/internal/draft"
+	"github.com/oraclepython/mooring/internal/live"
 	"github.com/oraclepython/mooring/internal/store"
 	"github.com/oraclepython/mooring/internal/validate"
 )
@@ -31,32 +29,13 @@ func ReadLiveFile(cfg Config) ([]byte, error) {
 	if max <= 0 {
 		max = DefaultMaxBody
 	}
-	unreadable := func(why string) error {
-		return &draft.Refusal{Status: http.StatusServiceUnavailable, Errors: validate.Errors{{Code: "live_unreadable",
-			Message: "the live file " + cfg.LiveFile + " " + why}}}
+	b, err := live.Read(cfg.LiveFile, max)
+	var re *live.ReadError
+	if errors.As(err, &re) {
+		return nil, &draft.Refusal{Status: http.StatusServiceUnavailable, Errors: validate.Errors{{Code: "live_unreadable",
+			Message: "the live file " + re.Path + " " + re.Why}}}
 	}
-	f, err := os.Open(cfg.LiveFile)
-	if err != nil {
-		switch {
-		case errors.Is(err, os.ErrNotExist):
-			return nil, unreadable("does not exist")
-		case errors.Is(err, os.ErrPermission):
-			return nil, unreadable("is not readable (permission denied)")
-		}
-		return nil, unreadable("cannot be opened")
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, max+1))
-	if err != nil {
-		return nil, unreadable("cannot be read")
-	}
-	if int64(len(b)) > max {
-		return nil, unreadable("is larger than the request body limit")
-	}
-	if len(bytes.TrimSpace(b)) == 0 {
-		return nil, unreadable("is empty")
-	}
-	return b, nil
+	return b, err
 }
 
 // readLive reads the configured live file; see ReadLiveFile.
@@ -123,7 +102,7 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request) {
 	v := liveView{Size: len(b)}
 	sum := sha256.Sum256(b)
 	v.SHA256 = hex.EncodeToString(sum[:])
-	live, _, err := model.FromFile(string(b))
+	lm, _, err := model.FromFile(string(b))
 	if err != nil {
 		v.ParseError = parseErrorText(err)
 		writeJSON(w, http.StatusOK, v)
@@ -151,7 +130,7 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cmp := func(m *model.Model) (*liveCompare, error) {
-		sem, err := maskedSemanticDiff(m, live)
+		sem, err := maskedSemanticDiff(m, lm)
 		return &liveCompare{Equal: len(sem) == 0, SemanticDiff: sem}, err
 	}
 	if v.Base, err = cmp(base); err != nil {
@@ -162,12 +141,11 @@ func (s *Server) handleLive(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	out, err := renderBytes(head)
+	eq, err := live.RenderedEqual(head, b)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	eq := string(out) == string(b)
 	v.RenderedEqual = &eq
 	writeJSON(w, http.StatusOK, v)
 }

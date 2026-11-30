@@ -1,0 +1,1088 @@
+{
+ "info": {
+  "name": "mooring-8b deployments smoke",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "item": [
+  {
+   "name": "health",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/health",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "health"
+     ]
+    },
+    "auth": {
+     "type": "noauth"
+    }
+   }
+  },
+  {
+   "name": "import live file",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 201\", function () { pm.response.to.have.status(201); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/import/live",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "import",
+      "live"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "drift: none after import",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"no drift, both sha256 equal\", function () { const j = pm.response.json(); pm.expect(j.drift).to.eql(false); pm.expect(j.live_sha256).to.eql(j.deployed_sha256); pm.expect(j.semantic_diff).to.eql([]); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/drift",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "drift"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "deployments: none yet",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"empty list\", function () { pm.expect(pm.response.json().deployments).to.eql([]); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/deployments",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "deployments"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "validate the empty draft",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"ok true\", function () { pm.expect(pm.response.json().ok).to.eql(true); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/draft/validate",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "draft",
+      "validate"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "draft etag via HEAD",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"ETag header\", function () { pm.expect(pm.response.headers.get(\"ETag\")).to.be.a(\"string\"); pm.collectionVariables.set(\"etag\", pm.response.headers.get(\"ETag\")); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "HEAD",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/draft",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "draft"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "deploy without If-Match",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 428\", function () { pm.response.to.have.status(428); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/deployments",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "deployments"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "deploy an empty draft",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 409\", function () { pm.response.to.have.status(409); });",
+       "pm.test(\"code empty_draft\", function () { pm.expect(pm.response.json().errors[0].code).to.eql(\"empty_draft\"); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/deployments",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "deployments"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "add reservation",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 201\", function () { pm.response.to.have.status(201); });",
+       "pm.test(\"ETag header\", function () { pm.expect(pm.response.headers.get(\"ETag\")).to.be.a(\"string\"); pm.collectionVariables.set(\"etag\", pm.response.headers.get(\"ETag\")); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     },
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/reservations",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "reservations"
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"name\": \"pm-host\", \"mac\": \"02:00:00:00:9e:01\", \"fixed_addresses\": [\"192.168.30.211\"]}"
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "validate the draft",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"ok true, no problems\", function () { const j = pm.response.json(); pm.expect(j.ok).to.eql(true); pm.expect(j.problems).to.eql([]); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/draft/validate",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "draft",
+      "validate"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "deploy with a stale ETag",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 412\", function () { pm.response.to.have.status(412); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "If-Match",
+      "value": "\"stale\""
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/deployments",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "deployments"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "deploy",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 201\", function () { pm.response.to.have.status(201); });",
+       "pm.test(\"applied with a backup\", function () { const j = pm.response.json(); pm.expect(j.status).to.eql(\"applied\"); pm.expect(j.backup).to.match(/^dhcpd\\.conf\\.mooring-\\d{8}T\\d{6}Z-[0-9a-f]{8}$/); pm.expect(j.rendered_sha256).to.match(/^[0-9a-f]{64}$/); pm.collectionVariables.set(\"dep\", j.id); pm.collectionVariables.set(\"depsha\", j.rendered_sha256); });",
+       "pm.test(\"Location\", function () { pm.expect(pm.response.headers.get(\"Location\")).to.eql(\"/v1/deployments/\" + pm.response.json().id); });",
+       "pm.test(\"ETag header\", function () { pm.expect(pm.response.headers.get(\"ETag\")).to.be.a(\"string\"); pm.collectionVariables.set(\"etag\", pm.response.headers.get(\"ETag\")); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/deployments",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "deployments"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "get the deployment",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"applied\", function () { pm.expect(pm.response.json().status).to.eql(\"applied\"); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/deployments/{{dep}}",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "deployments",
+      "{{dep}}"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "deployments: one",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"one applied\", function () { const d = pm.response.json().deployments; pm.expect(d.length).to.eql(1); pm.expect(d[0].status).to.eql(\"applied\"); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/deployments",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "deployments"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "drift: none after the deployment",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"no drift, both sha256 equal\", function () { const j = pm.response.json(); pm.expect(j.drift).to.eql(false); pm.expect(j.live_sha256).to.eql(j.deployed_sha256); pm.expect(j.semantic_diff).to.eql([]); });",
+       "pm.test(\"live is the deployed file\", function () { pm.expect(pm.response.json().live_sha256).to.eql(pm.collectionVariables.get(\"depsha\")); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/drift",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "drift"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "unknown deployment",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 404\", function () { pm.response.to.have.status(404); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/deployments/00000000-0000-7000-8000-000000000000",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "deployments",
+      "00000000-0000-7000-8000-000000000000"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "draft etag via HEAD (after deploy)",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"ETag header\", function () { pm.expect(pm.response.headers.get(\"ETag\")).to.be.a(\"string\"); pm.collectionVariables.set(\"etag\", pm.response.headers.get(\"ETag\")); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "HEAD",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/draft",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "draft"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "add a second reservation",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 201\", function () { pm.response.to.have.status(201); });",
+       "pm.test(\"ETag header\", function () { pm.expect(pm.response.headers.get(\"ETag\")).to.be.a(\"string\"); pm.collectionVariables.set(\"etag\", pm.response.headers.get(\"ETag\")); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     },
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/reservations",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "reservations"
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"name\": \"pm-host2\", \"mac\": \"02:00:00:00:9e:02\", \"fixed_addresses\": [\"192.168.30.212\"]}"
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "restore refused with a pending draft",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 409\", function () { pm.response.to.have.status(409); });",
+       "pm.test(\"code draft_not_empty\", function () { pm.expect(pm.response.json().errors[0].code).to.eql(\"draft_not_empty\"); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/deployments/{{dep}}/restore",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "deployments",
+      "{{dep}}",
+      "restore"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "deploy the second change",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 201\", function () { pm.response.to.have.status(201); });",
+       "pm.test(\"applied, new file\", function () { const j = pm.response.json(); pm.expect(j.status).to.eql(\"applied\"); pm.expect(j.rendered_sha256).to.not.eql(pm.collectionVariables.get(\"depsha\")); });",
+       "pm.test(\"ETag header\", function () { pm.expect(pm.response.headers.get(\"ETag\")).to.be.a(\"string\"); pm.collectionVariables.set(\"etag\", pm.response.headers.get(\"ETag\")); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/deployments",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "deployments"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "restore an unknown deployment",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 404\", function () { pm.response.to.have.status(404); });",
+       "pm.test(\"code not_found\", function () { pm.expect(pm.response.json().errors[0].code).to.eql(\"not_found\"); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/deployments/00000000-0000-7000-8000-000000000000/restore",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "deployments",
+      "00000000-0000-7000-8000-000000000000",
+      "restore"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "restore the first deployment",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 201\", function () { pm.response.to.have.status(201); });",
+       "pm.test(\"applied, the first file\", function () { const j = pm.response.json(); pm.expect(j.status).to.eql(\"applied\"); pm.expect(j.rendered_sha256).to.eql(pm.collectionVariables.get(\"depsha\")); });",
+       "pm.test(\"ETag header\", function () { pm.expect(pm.response.headers.get(\"ETag\")).to.be.a(\"string\"); pm.collectionVariables.set(\"etag\", pm.response.headers.get(\"ETag\")); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/deployments/{{dep}}/restore",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "deployments",
+      "{{dep}}",
+      "restore"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "revisions: newest is the rollback",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"rollback revision\", function () { pm.expect(pm.response.json().revisions.map(r => r.cause)).to.include(\"rollback\"); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/revisions",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "revisions"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "drift: none after the restore",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"no drift, both sha256 equal\", function () { const j = pm.response.json(); pm.expect(j.drift).to.eql(false); pm.expect(j.live_sha256).to.eql(j.deployed_sha256); pm.expect(j.semantic_diff).to.eql([]); });",
+       "pm.test(\"live is the first file\", function () { pm.expect(pm.response.json().live_sha256).to.eql(pm.collectionVariables.get(\"depsha\")); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/drift",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "drift"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "deployments: three applied",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"three applied, newest first\", function () { const d = pm.response.json().deployments; pm.expect(d.length).to.eql(3); d.forEach(x => pm.expect(x.status).to.eql(\"applied\")); pm.expect(d[0].rendered_sha256).to.eql(pm.collectionVariables.get(\"depsha\")); });",
+       "pm.test(\"no TSIG secret in body\", function () { pm.expect(pm.response.text()).to.not.include(\"TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs\"); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/deployments",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "deployments"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "variable": [
+  {
+   "key": "etag",
+   "value": ""
+  },
+  {
+   "key": "dep",
+   "value": ""
+  },
+  {
+   "key": "depsha",
+   "value": ""
+  }
+ ]
+}

@@ -1,0 +1,210 @@
+package helperproto
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// apiPrefix pins the Docker Engine API version (Docker 24 and later).
+const apiPrefix = "/v1.43"
+
+// maxOutput caps the command or log output the helper keeps.
+const maxOutput = 64 << 10
+
+// Docker is a minimal Docker Engine API client over a Unix socket: exec,
+// restart, inspect and logs, nothing else.
+type Docker struct {
+	hc *http.Client
+}
+
+// NewDocker returns a client for the Engine API on the Unix socket at path.
+func NewDocker(path string) *Docker {
+	tr := &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "unix", path)
+		},
+		DisableKeepAlives: true,
+	}
+	return &Docker{hc: &http.Client{Transport: tr}}
+}
+
+// State is the part of a container's inspect output the helper reads.
+type State struct {
+	Running, Restarting bool
+	RestartCount        int
+}
+
+// do sends one request; body, when not nil, is sent as JSON. The response
+// must have status want; otherwise the daemon's message is in the error.
+func (d *Docker) do(ctx context.Context, method, path string, body any, want int) (*http.Response, error) {
+	var rd io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		rd = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, "http://docker"+apiPrefix+path, rd)
+	if err != nil {
+		return nil, err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := d.hc.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("docker %s %s: %w", method, req.URL.Path, err)
+	}
+	if resp.StatusCode != want {
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<10))
+		var m struct{ Message string }
+		msg := strings.TrimSpace(string(b))
+		if json.Unmarshal(b, &m) == nil && m.Message != "" {
+			msg = m.Message
+		}
+		return nil, fmt.Errorf("docker %s %s: status %d: %s", method, req.URL.Path, resp.StatusCode, msg)
+	}
+	return resp, nil
+}
+
+// doJSON is do with the response body decoded into out (when not nil).
+func (d *Docker) doJSON(ctx context.Context, method, path string, body any, want int, out any) error {
+	resp, err := d.do(ctx, method, path, body, want)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if out == nil {
+		_, err = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+		return err
+	}
+	return json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(out)
+}
+
+// Exec runs cmd in container and returns its exit code and its stdout and
+// stderr, interleaved as written and capped.
+func (d *Docker) Exec(ctx context.Context, container string, cmd []string) (int, string, error) {
+	var created struct{ Id string }
+	err := d.doJSON(ctx, http.MethodPost, "/containers/"+url.PathEscape(container)+"/exec",
+		map[string]any{"Cmd": cmd, "AttachStdout": true, "AttachStderr": true}, http.StatusCreated, &created)
+	if err != nil {
+		return 0, "", err
+	}
+	if created.Id == "" {
+		return 0, "", errors.New("docker exec: no id")
+	}
+	id := url.PathEscape(created.Id)
+	resp, err := d.do(ctx, http.MethodPost, "/exec/"+id+"/start", map[string]any{"Detach": false, "Tty": false}, http.StatusOK)
+	if err != nil {
+		return 0, "", err
+	}
+	out, err := demux(resp.Body, maxOutput)
+	resp.Body.Close()
+	if err != nil {
+		return 0, "", fmt.Errorf("docker exec output: %w", err)
+	}
+	for {
+		var st struct {
+			Running  bool
+			ExitCode int
+		}
+		if err := d.doJSON(ctx, http.MethodGet, "/exec/"+id+"/json", nil, http.StatusOK, &st); err != nil {
+			return 0, "", err
+		}
+		if !st.Running {
+			return st.ExitCode, out, nil
+		}
+		select {
+		case <-ctx.Done():
+			return 0, "", ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// Restart restarts container. stopS above 0 is the stop timeout in
+// seconds (?t=); 0 leaves Docker's default.
+func (d *Docker) Restart(ctx context.Context, container string, stopS int) error {
+	p := "/containers/" + url.PathEscape(container) + "/restart"
+	if stopS > 0 {
+		p += "?t=" + strconv.Itoa(stopS)
+	}
+	return d.doJSON(ctx, http.MethodPost, p, nil, http.StatusNoContent, nil)
+}
+
+// Inspect returns container's run state and restart count.
+func (d *Docker) Inspect(ctx context.Context, container string) (State, error) {
+	var v struct {
+		RestartCount int
+		State        struct{ Running, Restarting bool }
+	}
+	if err := d.doJSON(ctx, http.MethodGet, "/containers/"+url.PathEscape(container)+"/json", nil, http.StatusOK, &v); err != nil {
+		return State{}, err
+	}
+	return State{Running: v.State.Running, Restarting: v.State.Restarting, RestartCount: v.RestartCount}, nil
+}
+
+// Logs returns container's stdout and stderr written after since, capped.
+func (d *Docker) Logs(ctx context.Context, container string, since time.Time) (string, error) {
+	q := url.Values{"stdout": {"1"}, "stderr": {"1"}, "since": {fmt.Sprintf("%d.%09d", since.Unix(), since.Nanosecond())}}
+	resp, err := d.do(ctx, http.MethodGet, "/containers/"+url.PathEscape(container)+"/logs?"+q.Encode(), nil, http.StatusOK)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	out, err := demux(resp.Body, maxOutput)
+	if err != nil {
+		return "", fmt.Errorf("docker logs: %w", err)
+	}
+	return out, nil
+}
+
+// demux reads a multiplexed stream (8-byte header per frame: stream type,
+// three zero bytes, big-endian size) to EOF and returns stdout and stderr
+// interleaved. Beyond limit bytes the payload is dropped, the stream still
+// drained, and a truncation note appended. A short frame is an error.
+func demux(r io.Reader, limit int) (string, error) {
+	var out bytes.Buffer
+	truncated := false
+	var h [8]byte
+	for {
+		if _, err := io.ReadFull(r, h[:]); err != nil {
+			if err == io.EOF {
+				break
+			}
+			return "", fmt.Errorf("frame header: %w", err)
+		}
+		if h[0] > 2 || h[1] != 0 || h[2] != 0 || h[3] != 0 {
+			return "", errors.New("not a multiplexed stream")
+		}
+		n := int64(binary.BigEndian.Uint32(h[4:]))
+		keep := min(n, int64(limit-out.Len()))
+		if _, err := io.CopyN(&out, r, keep); err != nil {
+			return "", fmt.Errorf("frame payload: %w", err)
+		}
+		if keep < n {
+			truncated = true
+			if _, err := io.CopyN(io.Discard, r, n-keep); err != nil {
+				return "", fmt.Errorf("frame payload: %w", err)
+			}
+		}
+	}
+	if truncated {
+		out.WriteString("\n[output truncated]\n")
+	}
+	return out.String(), nil
+}

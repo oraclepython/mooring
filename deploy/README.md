@@ -8,29 +8,34 @@ Run the ns10 steps as root (or with sudo).
 
 ## 1. What runs and what it can touch
 
-One container, `mooring-api` (compose project `mooring`), runs as
-`1000:1000`, read-only root filesystem, all capabilities dropped,
-`no-new-privileges`. It touches two mounts only:
+Two containers (compose project `mooring`), both `1000:1000` with a
+read-only root filesystem, all capabilities dropped and `no-new-privileges`:
 
-- the config folder, read-only at `/config` (the live `dhcpd.conf`; the API
-  never writes it in this leg);
-- the data folder at `/data` (database, certificate, staged file).
-
-It listens on 8443 inside; the host port and address come from `.env`.
+- `mooring-api` mounts the config folder read-write at `/config` (the live
+  `dhcpd.conf`; the API installs into it), the data folder at `/data`
+  (database, certificate, staged file) and the shared volume `helper-run` at
+  `/run/mooring`. It has no Docker socket. It listens on 8443 inside; the
+  host port and address come from `.env`.
+- `mooring-helper` has no network and mounts only `/var/run/docker.sock` and
+  `helper-run`. It accepts three fixed requests (test a config file, restart
+  the target, wait for it to be ready) and nothing else. Access to
+  `docker.sock` is root-equivalent on the host, so the helper is the one
+  container to keep minimal.
 
 ## 2. Build (laptop)
 
     deploy/build.sh
 
-The last two lines are the tag (`mooring-api:<version>`) and the image ID.
-Record both. A dirty tree is refused.
+The last four lines are, in order: the `mooring-api:<version>` tag, the
+`mooring-helper:<version>` tag, the mooring-api image ID and the
+mooring-helper image ID. Record all four. A dirty tree is refused.
 
 ## 3. Deliver (needs Dan's go)
 
-    docker save mooring-api:<version> | ssh <host> docker load
-    docker image inspect -f '{{.Id}}' mooring-api:<version>   # on the host
+    docker save mooring-api:<version> mooring-helper:<version> | ssh <host> docker load
+    docker image inspect -f '{{.Id}}' mooring-api:<version> mooring-helper:<version>   # on the host
 
-The ID on the host must equal the ID recorded at build time. There is no
+Both IDs on the host must equal build.sh's lines 3 and 4 (api, then helper). There is no
 registry.
 
 ## 4. Install (needs Dan's go)
@@ -45,7 +50,13 @@ On ns10:
    `MOORING_CONFIG_DIR=/dockerdata/data/isc-dhcp/config`,
    `MOORING_DATA_DIR=/dockerdata/mooring/data`, `MOORING_BIND` (ns10's LAN
    address), `MOORING_PORT=18443`, `MOORING_TLS_HOSTS` (the same address plus
-   any name clients use). Compose refuses to start if any is unset. `.env`
+   any name clients use), `MOORING_DOCKER_GID` (the docker group's GID:
+   `getent group docker | cut -d: -f3`) and `MOORING_TARGET` (the dhcpd
+   container name, `isc-dhcpd`). `MOORING_TARGET_STOP_S` is optional (restart
+   stop timeout in seconds, 1 to 49: it must stay below the helper timeout
+   60 minus 10 s for the start, or mooring-helper refuses to start; empty
+   means Docker's default of 10 s). Compose
+   refuses to start if a required one is unset. `.env`
    holds host addresses; never commit it.
 4. Confirm the container name with `docker ps` (this guide says
    `isc-dhcpd`), then check that it mounts the config FOLDER, not the file:
@@ -54,20 +65,25 @@ On ns10:
 
    The `/config` source must be the folder `/dockerdata/data/isc-dhcp/config`.
    If isc-dhcpd mounts the single file instead, stop and ask: an atomic
-   rename (§8) would not reach it.
+   rename (§9) would not reach it.
 5. Check who owns the live file. isc-dhcpd re-owns `/config` to its
    `PUID:PGID` at every start (`chown -R` in its entrypoint):
 
        docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' isc-dhcpd | grep -E '^P[UG]ID='
        stat -c '%u:%g %a' /dockerdata/data/isc-dhcp/config/dhcpd.conf
 
-   mooring-api reads the file as UID 1000. The expected case is `PUID:PGID`
-   = `1000:1000`, which matches mooring-api. If PGID differs, add that GID to
+   mooring-api reads and writes the folder as UID 1000. Precondition: the
+   live `dhcpd.conf` must be owned by UID 1000 and the folder writable by
+   UID 1000. Every deployment writes its backup and temp file with the live
+   file's owner, and mooring-api runs with `cap_drop: [ALL]`, so it can give
+   a file no other owner: with another owner every deployment fails at step
+   `backup`. If PUID is not 1000, stop and ask. The expected case is
+   `PUID:PGID` = `1000:1000`, which matches mooring-api. A different group
+   is fine: if PGID differs, add that GID to
    mooring-api with `group_add: ["<PGID>"]` under `services: mooring-api:` in
    `/dockerdata/mooring/compose.override.yml` (Compose loads it automatically
    beside `compose.yml`, so every later command picks it up) and keep the
-   file 0640. If PUID differs and the file is 0600, stop and ask;
-   do not widen the mode. The file holds the TSIG secret and is never made
+   file 0640. Do not widen the mode. The file holds the TSIG secret and is never made
    other-readable. Backups (`cp -p`) keep the live file's mode, so it must
    already be tight. Otherwise mooring-api answers 503 `live_unreadable`
    after an isc-dhcpd restart.
@@ -127,7 +143,7 @@ is missing or unreadable the live endpoints answer 404 `no_live_file` or 503
 `GET /v1/live` shows `base.equal` and `head.equal` true but
 `rendered_equal: false`: the file is hand-written, not in Mooring's layout,
 so the first rendered file differs in bytes though not in meaning. Make the
-first install (§8) with an **empty** draft, so layout is the only
+first install (§9) with an **empty** draft, so layout is the only
 difference:
 
 - `GET /v1/draft` shows `"changes": []` and `GET /v1/draft/diff` an empty
@@ -146,7 +162,202 @@ After that install `rendered_equal` is true, and it stays true after every
 later install. Adopting it answers 200 `changed: false`: the head already is
 the base, so there is nothing new to record.
 
-## 8. Supervised workflow (each install on ns10 needs Dan's go)
+## 8. Deploying a change (normal path; each deployment needs Dan's go)
+
+The API validates, backs up, installs and restarts dhcpd through the helper
+in one call. Every step below that changes ns10 needs Dan's go; the reads and
+the validation do not touch dhcpd.
+
+Before the first deployment the live file must already be in Mooring's
+layout: the first import (§7) is done and the first install (§7, made by
+hand through §9) is adopted, so `GET /v1/live` shows `rendered_equal: true`
+and `GET /v1/drift` shows `"drift": false`. A hand-written live file is
+drift, and every deployment answers 409 `drift` until then.
+
+1. Edit the draft through the API.
+2. Review it: `GET /v1/draft/diff`.
+
+       curl -k -s -H @$HOME/.mooring-auth https://<addr>:18443/v1/draft/diff
+
+3. Validate (render plus `dhcpd -t` through the helper; nothing is installed):
+
+       curl -k -s -X POST -H @$HOME/.mooring-auth https://<addr>:18443/v1/draft/validate
+
+   It must answer 200 with `"ok": true`. If dhcpd rejects the file it still
+   answers 200, with `"ok": false` and `problems` listing dhcpd's lines
+   (secrets masked): fix the draft and validate again. A 503
+   `helper_unavailable` means the helper cannot be reached (see below); a
+   502 `deploy_failed` (`step: test`) means the helper failed to run the
+   test; a 409 `deployment_running` means a deployment or restore runs (the
+   helper takes one request at a time): wait and retry. Validate needs no
+   ETag.
+4. Get the draft head's ETag:
+
+       curl -k -sI -H @$HOME/.mooring-auth https://<addr>:18443/v1/draft | grep -i '^etag'
+
+5. Deploy (needs Dan's go; this restarts isc-dhcpd, about 10 s without DHCP
+   unless `MOORING_TARGET_STOP_S` is set, see §10):
+
+       curl -k -s -X POST -H @$HOME/.mooring-auth -H 'If-Match: <etag>' \
+         https://<addr>:18443/v1/deployments
+
+   (`-I` sends HEAD; if the server does not answer it, use
+   `curl -k -s -D - -o /dev/null`.)
+
+The answers:
+
+- **201**: applied. The body is the deployment (`id`, `revision_id`,
+  `status: applied`, `rendered_sha256`, `backup`, `problems`, `started`,
+  `finished`); the `ETag` header is the new revision. The file is installed,
+  dhcpd restarted on it and became ready, and the draft head is now the base
+  (the draft is empty).
+
+Refusals and failures are `application/problem+json`; besides the code they
+carry `step` (where it stopped), `deployment_status`, `problems` (dhcpd's
+masked lines) and `deployment` (the row, once there is one).
+
+- **428 / 412**: the `If-Match` header is missing, or is not the draft
+  head's current ETag (re-read it, step 4).
+- **409 `drift`**: the live file is not the last deployed revision rendered
+  (someone edited it by hand). Nothing was changed; deployments and restores
+  stop until it is resolved, reads keep working. The answer carries the
+  masked `semantic_diff` (none when the live file does not parse);
+  `GET /v1/drift` shows the same. A 409 `drift` with `step: read` means the
+  live file changed between the check and the backup; nothing was changed
+  either. Decide with Dan how to resolve it before retrying.
+- **409 `deployment_running`**: another deployment is in progress. Every
+  write route answers it meanwhile. Wait for it (`GET /v1/deployments`) and
+  retry.
+- **409 `empty_draft`**: the draft has no changes; there is nothing to
+  deploy. (409 `not_imported`: run the first import, §7.)
+- **503 `live_unreadable`**: the live file cannot be read (as in §7).
+- **422 `dhcpd_test_failed`**: `dhcpd -t` rejected the rendered file. Nothing
+  was changed. The masked problem lines are in the answer; fix the draft.
+- **502 `deploy_failed`, status `restored`**: the install or the restart
+  failed after the live file was replaced. The old file is back, dhcpd was
+  restarted on it, and the draft is kept. Read `step` and `problems` (also
+  `GET /v1/deployments/<id>`), fix the cause, and try again. A 502
+  `deploy_failed` with status `failed` means a helper step failed before
+  anything was changed; a 500 `deploy_failed` is an internal step failure,
+  also with nothing changed.
+- **500 `restore_failed`**: STOP. The old file could not be put back, or
+  dhcpd did not come up on it. dhcpd may be down. Tell Dan. Check the state:
+
+      curl -k -s -H @$HOME/.mooring-auth https://<addr>:18443/v1/live
+      docker inspect -f '{{.State.Running}} {{.State.Restarting}} {{.RestartCount}}' isc-dhcpd
+
+  Manual recovery on ns10 (needs Dan's go): take the newest backup and
+  install it as in §9 step 5 and restart:
+
+      cd /dockerdata/data/isc-dhcp/config
+      B="$(ls -t dhcpd.conf.mooring-* | head -1)"
+      install -o "$(stat -c %u dhcpd.conf)" -g "$(stat -c %g dhcpd.conf)" -m "$(stat -c %a dhcpd.conf)" "$B" dhcpd.conf.new
+      mv dhcpd.conf.new dhcpd.conf
+      docker restart isc-dhcpd
+
+  Check the restart as in §9 step 6, then look at `GET /v1/drift`.
+- **500 `deploy_unrecorded`** (`step: adopt`): the install and restart
+  succeeded and dhcpd serves the new file, but recording it failed, so the
+  draft was not emptied. Fix it with `POST /v1/live/adopt` and the draft
+  head's ETag (§9 step 7), which answers 200 `"changed": true`.
+- **500 `deploy_unrecorded`** (`step: rollback`, after a restore, §8a):
+  dhcpd serves the restored revision but recording the rollback revision
+  failed, so the draft still points at the previous one and
+  `GET /v1/drift` shows a difference. `POST /v1/live/adopt` cannot fix it.
+  Do not deploy; check the store, then reconcile deliberately (leg 8c) or
+  restore again. Tell Dan.
+- **503 `helper_unavailable`**: the API cannot reach mooring-helper (or no
+  helper socket is configured). Nothing was changed. Check `docker compose ps` and `docker compose logs
+  mooring-helper`; use §9 only if the helper cannot be fixed.
+- **After a dockerd restart** (a Docker upgrade, a host reboot), restart the
+  helper from `/dockerdata/mooring`: `docker compose restart mooring-helper`.
+  Its bind-mounted `docker.sock` can point at a stale socket inode; every
+  deployment and validate then fails loudly at step `test` until it is
+  restarted.
+- **A deployment `interrupted`** (in `GET /v1/deployments`, and a WARN at the
+  API's start): the API stopped in the middle of it (a crash or a kill;
+  `docker compose stop` waits up to 310 s for a running deployment, and the
+  helper finishes a restart it has begun). The live file holds either
+  revision, and dhcpd may be stopped. Inspect, then tell Dan:
+
+      docker inspect -f '{{.State.Running}}' isc-dhcpd
+      curl -k -s -H @$HOME/.mooring-auth https://<addr>:18443/v1/live
+
+  - `true` and the live file equals the head (`head.equal: true`): the new
+    file is installed, but dhcpd may still run the old config from memory
+    (the API can die after the rename and before the restart). Compare
+    dhcpd's start time with the deployment's `started`:
+
+        docker inspect -f '{{.State.StartedAt}}' isc-dhcpd
+
+    If dhcpd started after `started`, it serves the new file: adopt it with
+    Dan's go (§9 step 7). If it started earlier, it never loaded the new
+    file: with Dan's go, restart it and check it as in §9 step 6, then
+    adopt only if the checks pass.
+  - `true` and the live file equals the base (`base.equal: true`): nothing
+    was installed; deploy again (step 5) with Dan's go.
+  - `false` (dhcpd stopped): with Dan's go, check the current live file
+    with `dhcpd -t` as in §9 step 4, leaving out the staged-file `-v` line
+    (the folder mount already holds the live `dhcpd.conf`):
+
+        IMG="$(docker inspect -f '{{.Image}}' isc-dhcpd)"
+        docker run --rm --network none --read-only --user 1000:1000 \
+          -v /dockerdata/data/isc-dhcp/config:/config:ro \
+          --entrypoint dhcpd "$IMG" -t -4 -cf /config/dhcpd.conf \
+          && echo "dhcpd -t OK" || { echo "dhcpd -t FAILED: stop here"; false; }
+
+    Only on `dhcpd -t OK` start it, `docker start isc-dhcpd`, and check it
+    as in §9 step 6. On `FAILED` stop and tell Dan. Then decide as above.
+
+After a deployment:
+
+    curl -k -s -H @$HOME/.mooring-auth https://<addr>:18443/v1/deployments
+    curl -k -s -H @$HOME/.mooring-auth https://<addr>:18443/v1/drift
+
+`GET /v1/deployments` answers `{"deployments": [...]}`, newest first (one
+deployment: `GET /v1/deployments/<id>`). `GET /v1/drift` answers `drift`,
+`semantic_diff`, `live_sha256`, `deployed_sha256` (and `parse_error` if the
+live file does not parse). The newest deployment must be `applied`, and
+`drift` must be `false` with the two SHA-256 values equal.
+
+### Backups
+
+Each deployment keeps the replaced file as
+`dhcpd.conf.mooring-<UTC stamp>-<last 8 hex digits of the deployment id>`
+next to the live file, with the live
+file's owner, group and mode, plus a copy in `/data/backups` (0600). They are
+never pruned. They hold the TSIG secret: do not copy them out of the host
+and delete old ones by hand only with Dan's go.
+
+## 8a. Restoring an earlier deployment (needs Dan's go)
+
+    curl -k -s -X POST -H @$HOME/.mooring-auth -H 'If-Match: <etag>' \
+      https://<addr>:18443/v1/deployments/<id>/restore
+
+`<id>` is an `applied` deployment from `GET /v1/deployments`, or the import
+revision's id (`GET /v1/revisions`, cause `import`) to go back to the file as
+first imported. The ETag is the draft head's (§8 step 4). It installs that
+revision's rendering through the same pipeline as §8 (validate by
+`dhcpd -t`, backup, install, restart, wait), so it restarts isc-dhcpd and
+gives the same answers, plus:
+
+- **409 `draft_not_empty`**: the draft has pending changes; deploy or reset
+  them first (`DELETE /v1/draft`), so no work is lost.
+- **409 `not_restorable`**: that deployment never installed its revision
+  (status `failed`, `restored`, `restore_failed` or `interrupted`).
+- **409 `already_current`**: that revision is already the deployed one, or
+  renders to the same bytes as it; nothing was installed or recorded (and
+  dhcpd was not restarted).
+- **404 `not_found`**: no such deployment or import revision.
+- **409 `drift`**: the live file is not the last deployment's rendering; a
+  restore never overwrites a hand edit.
+
+On 201 the body is the new deployment (its `revision_id` is the restored
+revision) and the `ETag` header is the draft's new head: a new revision with
+cause `rollback`, a copy of the restored one, is now the base. History is
+never rewritten. `GET /v1/drift` must then show `"drift": false`.
+
+## 9. Manual install, when the helper is unavailable (each install on ns10 needs Dan's go)
 
 1. Edit the draft through the API.
 2. `GET /v1/draft/diff` and review.
@@ -220,7 +431,71 @@ The staged file holds the TSIG secret (mode 0600 in the 0700 data folder).
 Delete it after the copy (`rm /dockerdata/mooring/data/staged/dhcpd.conf`)
 unless you want it for comparison.
 
-## 9. Upgrade (needs Dan's go)
+## 10. Upgrading from leg 8a (needs Dan's go at each step)
+
+1. On the laptop: `deploy/build.sh`; record the four last lines (§2).
+2. Deliver both images in one go and check both IDs (§3):
+
+       docker save mooring-api:<version> mooring-helper:<version> | ssh <host> docker load
+       docker image inspect -f '{{.Id}}' mooring-api:<version> mooring-helper:<version>   # on the host
+
+3. On ns10, back up the data folder (it holds the secret; keep it in the
+   0700 project directory) and keep the old `compose.yml` and `.env`:
+
+       cd /dockerdata/mooring
+       docker compose stop
+       rm -f data/staged/dhcpd.conf
+       cp -a data "data.bak-<old version>"
+       cp -p compose.yml compose.yml.8a; cp -p .env .env.8a
+
+4. Edit `.env`: set the new `MOORING_VERSION`, and add
+   `MOORING_DOCKER_GID` (`getent group docker | cut -d: -f3`) and
+   `MOORING_TARGET` (`isc-dhcpd`). `MOORING_TARGET_STOP_S` is optional: dhcpd
+   ignores SIGTERM, so each restart waits for Docker's stop timeout and costs
+   about 10 s of DHCP outage; a smaller value shortens it. Range: 1 to 49
+   (it must stay below `MOORING_HELPER_TIMEOUT_S` − 10 = 50, or
+   mooring-helper refuses to start, naming both); unset (empty) means
+   Docker's 10 s. compose passes it to both containers, so the API's
+   deployment budget matches. Dan picks the value.
+5. From the laptop:
+
+       scp deploy/compose.yml <host>:/dockerdata/mooring/compose.yml
+
+   The `/config` mount is now read-write, and the helper is new. The config
+   folder must be writable by UID 1000 and the live `dhcpd.conf` owned by
+   UID 1000 (check as in §4 step 5); with another owner every deployment
+   fails at step `backup`. A different group is fine through `group_add`.
+6. `docker compose up -d`, then `docker compose ps`: both `mooring-api` and
+   `mooring-helper` must be healthy or running.
+7. Check the chain with a validation on an empty draft (`GET /v1/draft`
+   shows `"changes": []`; a 409 `not_imported` means §7's import is not done
+   yet):
+
+       curl -k -s -X POST -H @$HOME/.mooring-auth https://<addr>:18443/v1/draft/validate
+
+   `"ok": true` shows the API reaches the helper and the helper reaches
+   Docker and the `dhcpd -t` exec. 503 `helper_unavailable` means a link is
+   broken (`docker compose logs mooring-helper`). Nothing is restarted.
+
+Rollback, from `/dockerdata/mooring`:
+
+    docker compose down
+    mv /dockerdata/mooring/data "/dockerdata/mooring/data.new-$(date +%Y%m%dT%H%M%S)"
+    cp -a "/dockerdata/mooring/data.bak-<old version>" /dockerdata/mooring/data
+    cp -p compose.yml.8a compose.yml; cp -p .env.8a .env
+    docker compose up -d
+
+The moved-aside `data.new-<stamp>` holds the secret (the database): keep it
+in the 0700 project directory and delete it only with Dan's go. The 8a image
+stays on the host until the upgrade is accepted.
+
+Rolling back the data drops deployments recorded under the new version, so
+the live file may be newer than the 8a data: `GET /v1/live` may then show
+`base.equal: false`. Check `GET /v1/live` and decide with Dan: restore a
+backup (the `dhcpd.conf.mooring-*` files next to the live file stay; install
+one as in §8's `restore_failed` recovery) or adopt the live file (§9 step 7).
+
+## 11. Upgrade (other versions; needs Dan's go)
 
 Build, deliver and check the ID as above, then:
 
@@ -234,7 +509,7 @@ Build, deliver and check the ID as above, then:
 Rollback:
 
     docker compose stop
-    rm -rf /dockerdata/mooring/data
+    mv /dockerdata/mooring/data "/dockerdata/mooring/data.new-$(date +%Y%m%dT%H%M%S)"   # holds the secret; delete only with Dan's go
     cp -a "/dockerdata/mooring/data.bak-<old version>" /dockerdata/mooring/data
     # set the old MOORING_VERSION in .env
     docker compose up -d
@@ -245,8 +520,9 @@ hold the secret (the database): keep them in the 0700 project directory.
 
 Keep the old image until the upgrade is accepted.
 
-## 10. Uninstall (needs Dan's go)
+## 12. Uninstall (needs Dan's go)
 
 `docker compose down`. The data folder (`/dockerdata/mooring/data`) is kept;
-remove it by hand only if the data is no longer wanted. Remove the image with
-`docker image rm mooring-api:<version>` if it is no longer wanted.
+remove it by hand only if the data is no longer wanted. Remove the images with
+`docker image rm mooring-api:<version> mooring-helper:<version>` if they are
+no longer wanted.

@@ -72,8 +72,9 @@ type Cause string
 
 // Cause values.
 const (
-	CauseImport Cause = "import"
-	CauseDraft  Cause = "draft"
+	CauseImport   Cause = "import"
+	CauseDraft    Cause = "draft"
+	CauseRollback Cause = "rollback"
 )
 
 func (c Cause) String() string {
@@ -83,7 +84,7 @@ func (c Cause) String() string {
 // CauseValidator is a validator for the "cause" field enum values. It is called by the builders before save.
 func CauseValidator(c Cause) error {
 	switch c {
-	case CauseImport, CauseDraft:
+	case CauseImport, CauseDraft, CauseRollback:
 		return nil
 	default:
 		return fmt.Errorf("revision: invalid enum value for cause field: %q", c)

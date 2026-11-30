@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/store/ent"
+	"github.com/oraclepython/mooring/internal/store/ent/deployment"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
 	_ "github.com/oraclepython/mooring/internal/store/ent/runtime" // schema hooks
@@ -258,6 +259,31 @@ func (s *SQLite) Adopt(ctx context.Context, expectHead string) (Draft, error) {
 	return out, err
 }
 
+// Rollback stores rev as a CauseRollback revision whose parent is the base
+// and makes it the base and the head, in one transaction.
+func (s *SQLite) Rollback(ctx context.Context, expectHead string, rev Revision) (Revision, error) {
+	var out Revision
+	err := s.tx(ctx, func(tx *ent.Tx) error {
+		d, err := currentDraft(ctx, tx.Client(), expectHead)
+		if err != nil {
+			return err
+		}
+		if d.BaseRevisionID != d.HeadRevisionID {
+			return ErrDraftNotEmpty
+		}
+		r, err := createRevision(ctx, tx, rev, d.BaseRevisionID, CauseRollback)
+		if err != nil {
+			return err
+		}
+		if err := tx.Draft.UpdateOneID(draftID).SetBaseRevisionID(r.ID).SetHeadRevisionID(r.ID).Exec(ctx); err != nil {
+			return err
+		}
+		out = fromEnt(r)
+		return nil
+	})
+	return out, err
+}
+
 // Audit appends an audit log entry; a zero Time means now.
 func (s *SQLite) Audit(ctx context.Context, e AuditEntry) error {
 	if e.Time.IsZero() {
@@ -410,4 +436,81 @@ func readDraft(ctx context.Context, c *ent.Client) (Draft, error) {
 func fromEnt(r *ent.Revision) Revision {
 	return Revision{ID: r.ID, ParentID: r.ParentID, Model: []byte(r.Model), ModelVersion: r.ModelVersion,
 		RenderedSHA256: r.RenderedSha256, CreatedAt: r.CreatedAt, Cause: Cause(r.Cause), Summary: r.Summary}
+}
+
+// DeploymentCreate stores d with a new UUIDv7.
+func (s *SQLite) DeploymentCreate(ctx context.Context, d Deployment) (Deployment, error) {
+	id, err := newID()
+	if err != nil {
+		return Deployment{}, err
+	}
+	d.ID = id
+	c := s.client.Deployment.Create().SetID(id).SetRevisionID(d.RevisionID).SetStatus(deployment.Status(d.Status)).
+		SetRenderedSha256(d.RenderedSHA256).SetBackup(d.Backup).SetStarted(d.Started.UTC())
+	if d.Problems != nil {
+		c.SetProblems(d.Problems)
+	}
+	if !d.Finished.IsZero() {
+		c.SetFinished(d.Finished.UTC())
+	}
+	r, err := c.Save(ctx)
+	if err != nil {
+		return Deployment{}, err
+	}
+	return deploymentFromEnt(r), nil
+}
+
+// DeploymentUpdate stores d's Status, Backup, Problems and Finished.
+func (s *SQLite) DeploymentUpdate(ctx context.Context, d Deployment) error {
+	u := s.client.Deployment.UpdateOneID(d.ID).SetStatus(deployment.Status(d.Status)).SetBackup(d.Backup)
+	if d.Problems != nil {
+		u.SetProblems(d.Problems)
+	} else {
+		u.ClearProblems()
+	}
+	if d.Finished.IsZero() {
+		u.ClearFinished()
+	} else {
+		u.SetFinished(d.Finished.UTC())
+	}
+	err := u.Exec(ctx)
+	if ent.IsNotFound(err) {
+		return ErrNotFound
+	}
+	return err
+}
+
+// DeploymentGet returns one deployment.
+func (s *SQLite) DeploymentGet(ctx context.Context, id string) (Deployment, error) {
+	r, err := s.client.Deployment.Get(ctx, id)
+	if ent.IsNotFound(err) {
+		return Deployment{}, ErrNotFound
+	}
+	if err != nil {
+		return Deployment{}, err
+	}
+	return deploymentFromEnt(r), nil
+}
+
+// DeploymentList lists the deployments newest first.
+func (s *SQLite) DeploymentList(ctx context.Context) ([]Deployment, error) {
+	rs, err := s.client.Deployment.Query().Order(ent.Desc(deployment.FieldStarted), ent.Desc(deployment.FieldID)).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Deployment, len(rs))
+	for i, r := range rs {
+		out[i] = deploymentFromEnt(r)
+	}
+	return out, nil
+}
+
+// deploymentFromEnt converts an ent deployment to the store type.
+func deploymentFromEnt(r *ent.Deployment) Deployment {
+	d := Deployment{ID: r.ID, RevisionID: r.RevisionID, Status: DeploymentStatus(r.Status), RenderedSHA256: r.RenderedSha256,
+		Backup: r.Backup, Problems: r.Problems, Started: r.Started}
+	if r.Finished != nil {
+		d.Finished = *r.Finished
+	}
+	return d
 }

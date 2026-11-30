@@ -24,11 +24,16 @@
 // log goes to stderr. token list prints one line per token, its ID and
 // creation time (RFC 3339), never a hash. Rotate by creating a new token and
 // deleting the old one. serve warns at startup when no token exists, refuses
-// to start when the data directory is not writable, and warns when its mode is
-// wider than 700. healthcheck requests GET /v1/health on 127.0.0.1 at the port
+// to start when the data directory is not writable or another serve holds
+// its exclusive lock <data>/serve.lock (token and render do not take it),
+// and warns when its mode is wider than 700. healthcheck requests GET /v1/health on 127.0.0.1 at the port
 // of the listen setting (certificate not verified, 2 s timeout) and exits 0 on
 // 200, else 1 with one line on stderr; a container HEALTHCHECK runs it. version
 // prints the build version, "dev" unless set with -ldflags "-X main.version=".
+//
+// On SIGTERM serve stops accepting requests; a running deployment or
+// restore may finish within its worst-case budget (logged as a WARN), other
+// requests get 10 s.
 package main
 
 import (
@@ -54,11 +59,16 @@ import (
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
 	_ "github.com/oraclepython/mooring/internal/conf/semantic" // registers the import analyzer
+	"github.com/oraclepython/mooring/internal/deploy"
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/store"
 )
 
 const usage = "usage: mooring-api serve [flags] | mooring-api token create|list [flags] | mooring-api token delete [flags] ID | mooring-api render [-data dir] [-out path] | mooring-api healthcheck [-listen addr] | mooring-api version"
+
+// shutdownGrace is how long a stop waits for requests other than a
+// running deployment.
+var shutdownGrace = 10 * time.Second
 
 // version is the build version, set with -ldflags "-X main.version=...".
 var version = "dev"
@@ -292,6 +302,28 @@ func healthcheck(ctx context.Context, args []string, getenv func(string) string)
 	return nil
 }
 
+// recoverInterrupted runs at startup, in this order: remove the test and
+// temp files an interrupted deployment left in the live file's folder, then
+// mark the deployments left running as interrupted. Both log their counts.
+// A folder that cannot be cleaned is a warning (a read-only mount is
+// legitimate before the 8b upgrade); a store failure stops the start.
+func recoverInterrupted(ctx context.Context, cfg api.Config, st store.Store, log *slog.Logger) error {
+	if cfg.LiveFile != "" {
+		dir := filepath.Dir(cfg.LiveFile)
+		n, err := deploy.CleanLeftovers(dir, log)
+		if err != nil {
+			log.Warn("leftover files of an interrupted deployment could not be cleaned", "dir", dir, "error", err.Error())
+		}
+		log.Info("startup: leftover deployment files removed", "dir", dir, "count", n)
+	}
+	n, err := deploy.MarkInterrupted(ctx, st, log)
+	if err != nil {
+		return fmt.Errorf("mark interrupted deployments: %w", err)
+	}
+	log.Info("startup: interrupted deployments marked", "count", n)
+	return nil
+}
+
 func serve(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error {
 	cfg, err := api.LoadConfig(args, getenv)
 	if err != nil {
@@ -305,6 +337,11 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	for _, w := range warns {
 		log.Warn(w)
 	}
+	lock, err := lockDataDir(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
 	if cfg.LiveFile != "" {
 		if _, err := api.ReadLiveFile(cfg); err != nil {
 			log.Warn("live file unreadable: " + err.Error())
@@ -325,7 +362,20 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	for _, w := range api.CheckCert(cfg.DataDir, cert, cfg.TLSHosts, time.Now()) {
 		log.Warn("tls: " + w)
 	}
-	handler := api.NewServer(cfg, st, &draft.Pipeline{Store: st}, log)
+	if err := recoverInterrupted(ctx, cfg, st, log); err != nil {
+		return err
+	}
+	var helper deploy.Helper // nil without a socket: deployments answer 503
+	if cfg.LiveFile != "" && cfg.HelperSocket == "" {
+		log.Warn("no helper socket configured (MOORING_HELPER_SOCKET): deployments, restores and validate answer 503 helper_unavailable",
+			"config", cfg.LiveFile)
+	}
+	if cfg.HelperSocket != "" {
+		helper = &deploy.SocketHelper{Socket: cfg.HelperSocket, HelperTimeout: cfg.HelperTimeout,
+			Settle: cfg.ReadySettle, StopTimeout: cfg.TargetStop}
+	}
+	pipe := &draft.Pipeline{Store: st}
+	handler := api.NewServer(cfg, st, pipe, log)
 	handler.RegisterRead()
 	handler.RegisterGlobal()
 	handler.RegisterReservations()
@@ -334,6 +384,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.RegisterKeysZones()
 	handler.RegisterComments()
 	handler.RegisterBatch()
+	handler.RegisterDeployments(helper)
 	handler.RegisterOpenAPI()
 	srv := &http.Server{
 		Handler:           handler,
@@ -357,7 +408,16 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		return err
 	case <-ctx.Done():
 	}
-	shutCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	// Shutdown stops accepting at once and waits for the requests in
+	// flight; a running deployment gets its whole budget, so it ends
+	// recorded instead of interrupted.
+	grace := shutdownGrace
+	if pipe.Deploying() {
+		grace += cfg.DeployBudget()
+		log.Warn("stopping: a deployment is running; waiting for it to finish before exiting",
+			"budget_s", int(cfg.DeployBudget()/time.Second))
+	}
+	shutCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), grace)
 	defer cancel()
 	if err := srv.Shutdown(shutCtx); err != nil {
 		return err

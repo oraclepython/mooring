@@ -84,12 +84,15 @@ func (p *Pipeline) Retain(d store.Draft) {
 	p.retain(d)
 }
 
-// Reset sets the draft head back to the base under the pipeline's lock
+// Reset (ErrDeploymentRunning while a Deploy runs) sets the draft head back to the base under the pipeline's lock
 // (ErrNoPrecondition for an empty ifMatch, ErrPrecondition when it is not
 // the head's ETag) and keeps only the base and head cached.
 func (p *Pipeline) Reset(ctx context.Context, ifMatch string) (store.Draft, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.deploying.Load() {
+		return store.Draft{}, ErrDeploymentRunning
+	}
 	if ifMatch == "" {
 		return store.Draft{}, ErrNoPrecondition
 	}

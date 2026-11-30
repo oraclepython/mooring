@@ -4,6 +4,7 @@ package runtime
 
 import (
 	"github.com/oraclepython/mooring/internal/store/ent/auditlog"
+	"github.com/oraclepython/mooring/internal/store/ent/deployment"
 	"github.com/oraclepython/mooring/internal/store/ent/draft"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
@@ -25,6 +26,20 @@ func init() {
 	auditlogDescLiveSha256 := auditlogFields[5].Descriptor()
 	// auditlog.DefaultLiveSha256 holds the default value on creation for the live_sha256 field.
 	auditlog.DefaultLiveSha256 = auditlogDescLiveSha256.Default.(string)
+	deploymentFields := schema.Deployment{}.Fields()
+	_ = deploymentFields
+	// deploymentDescRevisionID is the schema descriptor for revision_id field.
+	deploymentDescRevisionID := deploymentFields[1].Descriptor()
+	// deployment.RevisionIDValidator is a validator for the "revision_id" field. It is called by the builders before save.
+	deployment.RevisionIDValidator = deploymentDescRevisionID.Validators[0].(func(string) error)
+	// deploymentDescBackup is the schema descriptor for backup field.
+	deploymentDescBackup := deploymentFields[4].Descriptor()
+	// deployment.DefaultBackup holds the default value on creation for the backup field.
+	deployment.DefaultBackup = deploymentDescBackup.Default.(string)
+	// deploymentDescID is the schema descriptor for id field.
+	deploymentDescID := deploymentFields[0].Descriptor()
+	// deployment.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	deployment.IDValidator = deploymentDescID.Validators[0].(func(string) error)
 	draftFields := schema.Draft{}.Fields()
 	_ = draftFields
 	// draftDescID is the schema descriptor for id field.

@@ -14,6 +14,8 @@ type Tx struct {
 	config
 	// AuditLog is the client for interacting with the AuditLog builders.
 	AuditLog *AuditLogClient
+	// Deployment is the client for interacting with the Deployment builders.
+	Deployment *DeploymentClient
 	// Draft is the client for interacting with the Draft builders.
 	Draft *DraftClient
 	// DraftChange is the client for interacting with the DraftChange builders.
@@ -154,6 +156,7 @@ func (tx *Tx) Client() *Client {
 
 func (tx *Tx) init() {
 	tx.AuditLog = NewAuditLogClient(tx.config)
+	tx.Deployment = NewDeploymentClient(tx.config)
 	tx.Draft = NewDraftClient(tx.config)
 	tx.DraftChange = NewDraftChangeClient(tx.config)
 	tx.Revision = NewRevisionClient(tx.config)

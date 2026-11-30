@@ -458,3 +458,46 @@ func TestMigrate0003KeepsAuditRows(t *testing.T) {
 		t.Fatalf("rows %v, want %v", got, want)
 	}
 }
+
+func TestRollbackCreatesRevisionOnBase(t *testing.T) {
+	ctx := context.Background()
+	s, r := imported(t)
+	d, err := s.Commit(ctx, r.ID, rev("c"), change("/v1/x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Rollback(ctx, d.HeadID, rev("back")); !errors.Is(err, ErrDraftNotEmpty) {
+		t.Fatalf("with changes: %v", err)
+	}
+	d, err = s.Adopt(ctx, d.HeadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Rollback(ctx, r.ID, rev("back")); !errors.Is(err, ErrStale) {
+		t.Fatalf("stale: %v", err)
+	}
+	n := len(mustRevisions(t, s))
+	rb, err := s.Rollback(ctx, d.HeadID, rev("back"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rb.Cause != CauseRollback || rb.ParentID != d.BaseID || rb.ID == d.BaseID {
+		t.Fatalf("rollback revision %+v, base was %s", rb, d.BaseID)
+	}
+	got, err := s.Draft(ctx)
+	if err != nil || got.BaseID != rb.ID || got.HeadID != rb.ID || len(got.Changes) != 0 {
+		t.Fatalf("draft %+v, %v", got, err)
+	}
+	if len(mustRevisions(t, s)) != n+1 {
+		t.Fatal("history was rewritten")
+	}
+}
+
+func mustRevisions(t *testing.T, s *SQLite) []Revision {
+	t.Helper()
+	rs, err := s.Revisions(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rs
+}

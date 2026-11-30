@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/oraclepython/mooring/internal/conf/equiv"
 	"github.com/oraclepython/mooring/internal/conf/model"
@@ -102,13 +103,14 @@ type Pipeline struct {
 	// model path and kind).
 	CommentPlaces func(*model.Model) []CommentPlace
 	mu            sync.Mutex
+	deploying     atomic.Bool          // a Deploy is running
 	snaps         map[string]*snapshot // decoded revisions by ID
 }
 
 // ETag is the entity tag of revision id: the ID in double quotes.
 func ETag(id string) string { return `"` + id + `"` }
 
-// Apply runs one write. Under the pipeline's lock it checks ifMatch against
+// Apply runs one write; while a Deploy runs it returns ErrDeploymentRunning. Under the pipeline's lock it checks ifMatch against
 // the draft head (ErrNoPrecondition when empty, ErrPrecondition when stale),
 // decodes a deep copy of the head, runs edit on it, then Model.Validate, the
 // L3 check relative to the head's findings (with desc.Renames applied), the render self-check (render.Reimport, then the comment check: a comment re-read at another anchor or position is a 422 anchor_moved, a lost one a 500 self_check, then render.Compare; a re-import refusal is a 422, any other failure a 500) and a Store.Commit of the
@@ -121,6 +123,9 @@ func ETag(id string) string { return `"` + id + `"` }
 func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, edit func(*model.Model) error) (Result, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.deploying.Load() {
+		return Result{}, ErrDeploymentRunning
+	}
 	if ifMatch == "" {
 		return Result{}, ErrNoPrecondition
 	}
@@ -289,18 +294,25 @@ const (
 var ErrLiveUnparseable = errors.New("draft: the live file does not import")
 
 // LiveMismatch is an adopt refused because the live file is not the
-// rendered head: Code is CodeLiveReformatted or CodeLiveDrift. Base, Head
-// and Live are the models compared, unmasked; callers mask them before
-// showing any of them.
+// rendered head (Code CodeLiveReformatted or CodeLiveDrift), or a
+// deployment refused because it is not the rendered base (Code CodeDrift;
+// Live is nil when the file does not parse). Base, Head and Live are the
+// models compared, unmasked; callers mask them before showing any of them.
 type LiveMismatch struct {
 	Code             string
 	Base, Head, Live *model.Model
 }
 
 // Error names the code only.
-func (e *LiveMismatch) Error() string { return "draft: adopt refused: " + e.Code }
+func (e *LiveMismatch) Error() string {
+	if e.Code == CodeDrift {
+		return "draft: deployment refused: " + e.Code
+	}
+	return "draft: adopt refused: " + e.Code
+}
 
-// Adopt records a supervised install. Under the pipeline's lock it checks
+// Adopt records a supervised install; while a Deploy runs it returns
+// ErrDeploymentRunning. Under the pipeline's lock it checks
 // ifMatch against the draft head (ErrNoPrecondition when empty,
 // ErrPrecondition when stale), then calls read for the live file's bytes,
 // so the bytes it judges are the bytes it records. Live bytes equal to the
@@ -314,6 +326,9 @@ func (e *LiveMismatch) Error() string { return "draft: adopt refused: " + e.Code
 func (p *Pipeline) Adopt(ctx context.Context, ifMatch string, read func() ([]byte, error)) (Result, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.deploying.Load() {
+		return Result{}, ErrDeploymentRunning
+	}
 	if ifMatch == "" {
 		return Result{}, ErrNoPrecondition
 	}
