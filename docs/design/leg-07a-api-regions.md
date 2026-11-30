@@ -1,7 +1,7 @@
 # Leg 7a: shared networks, groups, classes, failover peers
 
-Status: planned 2026-11-30; Dan asked to finish 8c and 7 (7a, 7b) while
-mostly away. Decisions below are Claude's calls unless marked Dan, logged in
+Status: built, awaiting Dan's review (2026-11-30); planned 2026-11-30, when
+Dan asked to finish 8c and 7 (7a, 7b) while mostly away. Decisions below are Claude's calls unless marked Dan, logged in
 §7. Branch: `leg/7a-api-regions`, stacked on `leg/8c-reconcile-ddns`.
 Plan: `docs/plans/leg-07a-api-regions.md`.
 
@@ -36,19 +36,98 @@ leg 7b. ns10 uses none of these regions.
 
 ## 5. Results
 
-(Filled in by the last task.)
+- **Routes:** shared networks (with options, statements and their subnet
+  list), groups (by ID or name; optional client `id` on POST), classes and
+  subclasses, failover peers; every write in the route table, so all are
+  batchable. Hosts, subnets, shared networks and groups move through their
+  own `parent` field.
+- **Batches across the new regions** (`TestBatchNestedRegions`, nested
+  config): one batch creates a shared network with its first subnet (a lone
+  shared network is 422 S-sharednet-empty), a group with a client id inside
+  it, moves two hosts into the group and adds a class with two subclasses;
+  a second batch deletes all of it. A batch applies in order: contents go
+  before their container; a container first is 409 at that operation and
+  nothing changes. Each container delete alone is 409; the shared network's
+  last subnet alone is 422 S-sharednet-empty.
+- **Class expressions:** dhcpd -t (the pinned build) accepts `match if`
+  with `match` in one class (`match if` gates the submatch) and refuses two
+  `match if`, two `match`, or `match` with `spawn with` (one submatch
+  slot). Mooring now refuses the last (409 `exists` on a statement POST,
+  add or replace; 422 `duplicate` within one body) and accepts the first.
+  A match expression naming a custom option is parsed after the model's
+  option definitions at edit time (as late options are); replace and delete
+  of one are tested.
+- **Parent labels:** a key, zone, class or subclass inside a conditional
+  shows `parent: "path:<model path>"` (read-only; `parseParent` refuses
+  it); the pool view's parent is `subnet:NETWORK_PREFIX`.
+- **Tests added in the close-out:** secret sweep with a successful
+  shared-network batch, an option PUT and GETs of one network and its
+  subnets; `range` refused in a shared network (422 `wrong_kind`, by POST,
+  PATCH and statement POST); inline and trailing comments on every new
+  region anchor.
+- **OpenAPI:** parity test passes; parent descriptions (key, zone, class,
+  subclass, pool) and the class POST and statement POST summaries updated.
+- **Postman CLI 1.73** (`testdata/postman/mooring-7a.json`, local
+  `mooring-api serve` on 127.0.0.1, temp data dir, throwaway token, `-k`):
+  25 requests, 25 test scripts, 50 assertions, 0 failed. It imports
+  `ns10-anon.conf`; checks the lone shared network and lone peer 422s;
+  creates a shared network, its subnet, a group by client id and a host in
+  it in one batch; a class with a subclass, a peer with its pool in one
+  batch; the `range`, `spawn with`, non-empty and S-ref-peer refusals; an
+  inline comment on the shared network; then removes everything in one
+  batch, after which the draft diff is empty. The server log held neither
+  token nor secret nor a WARN or ERROR; the instance was stopped.
+- **Gate:** `gofmt -l .` empty; `go vet`, `go tool staticcheck`,
+  `go test ./...` and `CGO_ENABLED=0 go build ./...` clean;
+  `MOORING_DHCPD=1 DOCKER_CONTEXT=default go test ./internal/conf/...`
+  passes. ns10-anon goldens unchanged.
 
 ## 6. Notes for later legs
 
-(Completed by the last task.)
-
-- `parent` in the reservation, subnet, shared-network and group views changed form in 7a: before it was the key path with ordinals (`Global/Group#0`); now it is the natural-key request form (`global`, `shared-network:NAME`, `subnet:NETWORK_PREFIX`, `group:ID`), which a PATCH accepts back (equal to the current parent: a no-op). Key, zone and class views still show the key path.
+- `parent` in the reservation, subnet, shared-network and group views changed form in 7a: before it was the key path with ordinals (`Global/Group#0`); now it is the natural-key request form (`global`, `shared-network:NAME`, `subnet:NETWORK_PREFIX`, `group:ID`), which a PATCH accepts back (equal to the current parent: a no-op). Key, zone, class, subclass, peer and pool views use the same form, read-only; inside a conditional or its branches the parent is `path:<model path>` (read-only, refused by `parseParent`; 7b replaces it).
 - Every group gets an ID, named ones too; named groups are also addressable by name. POST /v1/groups takes an optional client `id`, so a batch can create a group and move members into it.
 - Reconcile carries group IDs by name, then by content (model JSON without IDs and comments), then by anchor path. Limit: a group whose body is edited while another group is inserted ahead of it, in one reconcile, gets a new ID.
 - Shared-network POST `parent` stays read-only: POST, then PATCH `parent`.
+- Shared-network names are matched case-insensitively (ASCII fold,
+  `sharedNetID`) for lookup and the duplicate check. That is Mooring's
+  choice, by analogy with key names; it was not verified against dhcpd,
+  which may treat case-variant names as distinct. Class and peer names
+  match exactly.
+- Failover peers are created by a batch together with a pool that names
+  them: a lone POST is always 422 (S-peer-unused or S-ref-peer). A pool
+  that names a peer declared later in the file (a forward reference)
+  counts as use.
+- `commentCheck` runs before `render.Compare` in the pipeline, so a render
+  defect that changes structure surfaces as 422 `anchor_moved`, not as a
+  render mismatch. Pre-existing; worth reordering if it misleads.
+- `SecretChanges` pairs key secrets by folded name and ordinal: the API
+  refuses a second key of one name, but an imported file may declare one
+  several times, and then a reorder or delete of those duplicates can
+  report the change on the wrong declaration (paths only, never values).
+- A file with `match` and `spawn with` in one class (refused by dhcpd -t)
+  is still imported; the deploy's dhcpd -t refuses it. An L3 check would
+  close that at import.
+- Only class expressions are parsed after the model's option definitions;
+  other statements (in any scope) are parsed without them, so one whose
+  expression names a custom option is likely refused at the write (not
+  tested). Leg 7b's expression work should parse every statement after the
+  definitions.
+- Batch deletes run in order: a container's contents must come before it.
 - Upgrade: models stored before 7a decode with group IDs derived from the anchor path. A draft pending across the upgrade may show spurious `moved` effects from them (ns10 has no groups).
 
 ## 7. Decision log
 
 1. The §2 decisions, 2026-11-30, Claude's calls while Dan was away except
    the group-ID rule (Dan, 2026-11-29).
+2. Class expressions (Task 6, Claude): the routed ruling assumed dhcpd
+   allows one match per class; dhcpd -t on the pinned image accepts
+   `match if` with `match` and refuses `match` with `spawn with` (both set
+   the submatch), so Mooring refuses only the latter (409 `exists`) and
+   keeps `match if` + `match` writable. Cost if wrong: none, dhcpd -t is
+   the reference.
+3. Custom options in class match expressions are parsed at edit time after
+   the model's definitions (Task 6, Claude), as options already were.
+   Other statement kinds wait for 7b. Cost if wrong: a refused write.
+4. A key, zone, class or subclass in a conditional shows `path:<model
+   path>` as its parent (Task 6, Claude, from the Task 5 review). Cost if
+   wrong: one field form that 7b replaces.
