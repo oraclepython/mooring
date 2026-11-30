@@ -129,6 +129,18 @@ func TestSharedNetOptionsAndStatements(t *testing.T) {
 	if code, _ := f.write(t, "POST", "/v1/shared-networks/sn/statements", tag, `{"statement":"option routers 1.2.3.4"}`); code != 422 {
 		t.Errorf("option as statement: %d", code)
 	}
+	// dhcpd takes range only in a subnet or pool; a shared network refuses
+	// it, by POST, PATCH and batch alike, and nothing changes.
+	for _, wr := range []struct{ method, path, body string }{
+		{"POST", "/v1/shared-networks/sn/statements", `{"statement":"range 10.1.0.10 10.1.0.20"}`},
+		{"PATCH", "/v1/shared-networks/sn", `{"statements":[{"text":"range 10.1.0.10 10.1.0.20"}]}`},
+		{"POST", "/v1/shared-networks", `{"name":"r","statements":[{"text":"range 10.1.0.10 10.1.0.20"}]}`},
+	} {
+		if code, m := f.write(t, wr.method, wr.path, tag, wr.body); code != 422 || errCode(m) != "wrong_kind" {
+			t.Errorf("range %s %s: %d %v", wr.method, wr.path, code, m)
+		}
+		f.unchanged(t, tag)
+	}
 	code, m = f.write(t, "DELETE", "/v1/shared-networks/sn/statements", tag, `{"statement":"max-lease-time 7200"}`)
 	if code != 200 || hasStatement(m, "max-lease-time 7200") {
 		t.Fatalf("delete statement: %d %v", code, m)

@@ -70,7 +70,7 @@ func subclassEntity(class string, data model.Value) string {
 }
 
 // classAt is a class found in a model: the block, the label of its
-// enclosing region (model.ParentLabel) and its place in that region's Body.
+// enclosing region (viewParent) and its place in that region's Body.
 type classAt struct {
 	c      *model.Class
 	parent string
@@ -90,10 +90,10 @@ type subclassAt struct {
 // order.
 func findClasses(m *model.Model) []classAt {
 	var out []classAt
-	walkRegions(m, func(it any, _ string, body reflect.Value, i int) bool {
+	walkRegions(m, func(it any, parent string, body reflect.Value, i int) bool {
 		c, ok := it.(*model.Class)
 		if ok {
-			out = append(out, classAt{c, model.ParentLabel(model.ParentOf(m, c)), body, i})
+			out = append(out, classAt{c, viewParent(m, c, parent), body, i})
 		}
 		return !ok
 	})
@@ -103,10 +103,10 @@ func findClasses(m *model.Model) []classAt {
 // findSubclasses returns every subclass of m, in model order.
 func findSubclasses(m *model.Model) []subclassAt {
 	var out []subclassAt
-	walkRegions(m, func(it any, _ string, body reflect.Value, i int) bool {
+	walkRegions(m, func(it any, parent string, body reflect.Value, i int) bool {
 		sc, ok := it.(*model.Subclass)
 		if ok {
-			out = append(out, subclassAt{sc, model.ParentLabel(model.ParentOf(m, sc)), body, i})
+			out = append(out, subclassAt{sc, viewParent(m, sc, parent), body, i})
 		}
 		return !ok
 	})
@@ -201,6 +201,18 @@ func classExprText(c *model.ClassExpr) string {
 // isClassExpr reports whether it is a match expression.
 func isClassExpr(it any) bool { _, ok := it.(*model.ClassExpr); return ok }
 
+// exprSlot is the dhcpd class field a class expression sets: "match if"
+// sets the class's expression, "match" and "spawn with" both set its
+// submatch (server/confpars.c: "can't override existing submatch/spawn").
+// A class holds at most one expression per slot; "match if" and a
+// submatch may share a class (the match if gates the submatch).
+func exprSlot(keyword string) string {
+	if keyword == "match if" {
+		return keyword
+	}
+	return "submatch"
+}
+
 // classScope is the class named name: options and statements are placed
 // after the last of their kind, else first.
 func classScope(name string) scope[model.ClassItem] {
@@ -218,9 +230,12 @@ func classScope(name string) scope[model.ClassItem] {
 		parseOption: func(path, op, optName, value string, late *lateOptions) (*model.Option, error) {
 			return parseOptionIn(validate.Class, path, op, optName, value, late)
 		},
-		parseStatement: func(path, text string) (any, error) { return parseClassStatement(validate.Class, path, text) },
-		insOption:      firstOrAfter(isOption[model.ClassItem]),
-		insStatement:   firstOrAfter(isStatement[model.ClassItem]),
+		parseStatement: func(path, text string) (any, error) { return parseClassStatement(validate.Class, path, text, nil) },
+		parseStatementLate: func(path, text string, late *lateExprs) (any, error) {
+			return parseClassStatement(validate.Class, path, text, late)
+		},
+		insOption:    firstOrAfter(isOption[model.ClassItem]),
+		insStatement: firstOrAfter(isStatement[model.ClassItem]),
 	}
 }
 
@@ -242,7 +257,7 @@ func subclassScope(class string, data model.Value) scope[model.SubclassItem] {
 		parseOption: func(path, op, optName, value string, late *lateOptions) (*model.Option, error) {
 			return parseOptionIn(validate.Subclass, path, op, optName, value, late)
 		},
-		parseStatement: func(path, text string) (any, error) { return parseClassStatement(validate.Subclass, path, text) },
+		parseStatement: func(path, text string) (any, error) { return parseClassStatement(validate.Subclass, path, text, nil) },
 		insOption:      firstOrAfter(isOption[model.SubclassItem]),
 		insStatement:   firstOrAfter(isStatement[model.SubclassItem]),
 	}
@@ -264,10 +279,24 @@ func subclassScopeKey(class, key string) scope[model.SubclassItem] {
 // parseClassStatement builds a Param, Permit or match expression of a class
 // or subclass from statement text through L2 (the expression catalogue
 // refuses a type error); any other kind is refused with a message naming
-// where it belongs. Match expressions are text in this leg.
-func parseClassStatement(kind validate.Kind, path, text string) (any, error) {
-	it, err := validate.ParseStatement(kind, text)
+// where it belongs. Match expressions are text in this leg. A class
+// expression ("match if", "match", "spawn with") that does not parse alone
+// is deferred to late when late is not nil: it may name a custom option,
+// which parses only after the model's definitions (lateExprs.resolve).
+func parseClassStatement(kind validate.Kind, path, text string, late *lateExprs) (any, error) {
+	return parseClassStatementAfter(kind, "", path, text, late)
+}
+
+// parseClassStatementAfter is parseClassStatement after the option
+// definitions prelude.
+func parseClassStatementAfter(kind validate.Kind, prelude, path, text string, late *lateExprs) (any, error) {
+	it, err := validate.ParseStatementAfter(kind, prelude, text)
 	if err != nil {
+		if kw := exprKeyword(text); late != nil && kw != "" {
+			ce := &model.ClassExpr{Keyword: kw}
+			*late = append(*late, lateExpr{at: ce, kind: kind, path: path, text: text})
+			return ce, nil
+		}
 		return nil, atPath(err, path)
 	}
 	var msg string
@@ -285,6 +314,68 @@ func parseClassStatement(kind validate.Kind, path, text string) (any, error) {
 		msg = "this statement is not managed through …/statements"
 	}
 	return nil, validate.Errors{{Path: path, Code: validate.CodeWrongKind, Message: msg}}
+}
+
+// exprKeyword is the class expression keyword text starts with ("match
+// if", "match" or "spawn with"), or "".
+func exprKeyword(text string) string {
+	w := strings.Fields(strings.ToLower(text))
+	switch {
+	case len(w) > 1 && w[0] == "match" && w[1] == "if":
+		return "match if"
+	case len(w) > 0 && w[0] == "match":
+		return "match"
+	case len(w) > 1 && w[0] == "spawn" && w[1] == "with":
+		return "spawn with"
+	}
+	return ""
+}
+
+// lateExpr is a class expression parsed at edit time, after the option
+// definitions of the model edited (it may name a custom option): at is its
+// placeholder, holding only the keyword until resolve fills it.
+type lateExpr struct {
+	at         *model.ClassExpr
+	kind       validate.Kind
+	path, text string
+}
+
+// lateExprs are the late class expressions of one request.
+type lateExprs []lateExpr
+
+// resolve parses each late expression against the definitions of m into
+// its placeholder; the errors are those the statement would give alone.
+func (l lateExprs) resolve(m *model.Model) error {
+	if len(l) == 0 {
+		return nil
+	}
+	prelude, err := definitionsText(m)
+	if err != nil {
+		return err
+	}
+	var errs validate.Errors
+	for _, le := range l {
+		it, err := parseClassStatementAfter(le.kind, prelude, le.path, le.text, nil)
+		var e validate.Errors
+		switch {
+		case errors.As(err, &e):
+			errs = append(errs, e...)
+		case err != nil:
+			return err
+		default:
+			ce, ok := it.(*model.ClassExpr)
+			if !ok || ce.Keyword != le.at.Keyword {
+				errs = append(errs, validate.FieldError{Path: le.path, Code: validate.CodeInvalidStatement, Message: "statement is not the class expression it starts as"})
+				continue
+			}
+			ce.Comments = le.at.Comments
+			*le.at = *ce
+		}
+	}
+	if len(errs) > 0 {
+		return errs
+	}
+	return nil
 }
 
 // bodyParts is the view of a class or subclass body.
@@ -452,6 +543,7 @@ type classFields struct {
 	opts, stmts       []any
 	optsSet, stmtsSet bool
 	late              lateOptions
+	lateExprs         lateExprs
 }
 
 // parseClassBody runs L1 and L2 on the options and statements of a class or
@@ -477,7 +569,7 @@ func (p *classFields) parseClassBody(kind validate.Kind, opts *[]globalOption, s
 	if stmts != nil {
 		p.stmtsSet = true
 		for i, st := range *stmts {
-			it, err := parseClassStatement(kind, "statements["+strconv.Itoa(i)+"]", st.Text)
+			it, err := parseClassStatement(kind, "statements["+strconv.Itoa(i)+"]", st.Text, &p.lateExprs)
 			if err != nil {
 				collect(err)
 				continue
@@ -487,8 +579,17 @@ func (p *classFields) parseClassBody(kind validate.Kind, opts *[]globalOption, s
 	}
 }
 
+// resolve parses the request's late options and class expressions against
+// the definitions of m.
+func (p *classFields) resolve(m *model.Model) error {
+	if err := p.late.resolve(m); err != nil {
+		return err
+	}
+	return p.lateExprs.resolve(m)
+}
+
 // refuseRepeats is the 422 for options or statements that repeat within a
-// request (a second match expression of one keyword counts).
+// request (a second class expression of one slot, exprSlot, counts).
 func (p *classFields) refuseRepeats() error {
 	for _, d := range []validate.Errors{repeated(p.opts, "options"), repeated(p.stmts, "statements")} {
 		if len(d) > 0 {
@@ -632,7 +733,7 @@ func classPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string,
 		if _, err := findClass(m, p.name); err == nil || !isNotFound(err) {
 			return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "name", Code: "exists", Message: "a class with this name is already declared"}}}
 		}
-		if err := p.late.resolve(m); err != nil {
+		if err := p.resolve(m); err != nil {
 			return err
 		}
 		c := &model.Class{Keyword: p.keyword, Name: model.Text(p.name)}
@@ -655,7 +756,7 @@ func editClassPatch(name string, body []byte) (func(*model.Model) error, draft.C
 		if err != nil {
 			return err
 		}
-		if err := p.late.resolve(m); err != nil {
+		if err := p.resolve(m); err != nil {
 			return err
 		}
 		p.applyClass(ca.c)
@@ -706,7 +807,7 @@ func subclassPost(class string, body []byte) (func(*model.Model) error, draft.Ch
 		if _, err := findSubclass(m, class, p.data); err == nil || !isNotFound(err) {
 			return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "data", Code: "exists", Message: "a subclass with this data is already declared"}}}
 		}
-		if err := p.late.resolve(m); err != nil {
+		if err := p.resolve(m); err != nil {
 			return err
 		}
 		sc := &model.Subclass{Class: model.Text(class), Data: p.data}
@@ -751,7 +852,7 @@ func editSubclassPatch(class, key string, body []byte) (func(*model.Model) error
 		if err != nil {
 			return err
 		}
-		if err := p.late.resolve(m); err != nil {
+		if err := p.resolve(m); err != nil {
 			return err
 		}
 		p.applySubclass(sa.sc)

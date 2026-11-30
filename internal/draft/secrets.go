@@ -26,6 +26,12 @@ func SecretChanges(base, head *model.Model) []string {
 	var out []string
 	for _, k := range live.KeySecretList(head) {
 		id := foldKey(k.Name)
+		// Ordinal pairing: the API refuses a second key of a name, but an
+		// imported file may declare one name several times (in different
+		// scopes or branches). Then the n-th of base pairs with the n-th of
+		// head in model order, so a reorder of those duplicates, or a delete
+		// of an earlier one, can report (or hide) a change on the wrong
+		// declaration. Only the paths are reported, never a value.
 		n := seen[id]
 		seen[id]++
 		if n < len(b[id]) && b[id][n] != k.Secret {

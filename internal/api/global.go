@@ -654,6 +654,9 @@ func repeated[T any](items []T, list string) validate.Errors {
 			continue
 		}
 		k := itemKey(it)
+		if c, ok := any(it).(*model.ClassExpr); ok {
+			k = "m:" + exprSlot(c.Keyword)
+		}
 		if seen[k] {
 			errs = append(errs, validate.FieldError{Path: list + "[" + strconv.Itoa(i) + "]", Code: "duplicate", Message: "repeats an earlier item of the list"})
 		}
@@ -832,20 +835,35 @@ func postStatement[T any](body []T, st, old any, ins func([]T, T) []T) ([]T, err
 			if p, ok := any(x).(*model.Param); ok && isParam && p.Name == sp.Name {
 				return body, &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "statement", Code: "exists", Message: "this parameter is already set; use replace to change it"}}}
 			}
-			if c, ok := any(x).(*model.ClassExpr); ok && isClassExpr(st) && c.Keyword == st.(*model.ClassExpr).Keyword {
-				return body, &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "statement", Code: "exists", Message: "this expression is already set; use replace to change it"}}}
+			if c, ok := any(x).(*model.ClassExpr); ok && isClassExpr(st) && exprSlot(c.Keyword) == exprSlot(st.(*model.ClassExpr).Keyword) {
+				return body, exprExists()
 			}
 		}
 		return ins(body, st.(T)), nil
 	}
 	for i, x := range body {
 		if sameStatement(x, old) {
+			if ce, ok := st.(*model.ClassExpr); ok {
+				for j, y := range body {
+					if c, ok := any(y).(*model.ClassExpr); ok && j != i && exprSlot(c.Keyword) == exprSlot(ce.Keyword) {
+						return body, exprExists()
+					}
+				}
+			}
 			setComments(st, commentsOf(x))
 			body[i] = st.(T)
 			return body, nil
 		}
 	}
 	return body, notFound()
+}
+
+// exprExists is the 409 for a class expression whose slot (exprSlot) the
+// class already fills: dhcpd keeps one "match if" and one "match" or
+// "spawn with" per class.
+func exprExists() error {
+	return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "statement", Code: "exists",
+		Message: "the class already has this kind of expression (one match if, and one match or spawn with); use replace to change it"}}}
 }
 
 // deleteStatement removes the first statement of body equal to st, or is a

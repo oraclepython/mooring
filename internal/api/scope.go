@@ -27,6 +27,11 @@ type scope[T any] struct {
 	// parseOption adds an option it defers to late (parseOptionIn).
 	parseOption    func(path, op, name, value string, late *lateOptions) (*model.Option, error)
 	parseStatement func(path, text string) (any, error)
+	// parseStatementLate, when set, is parseStatement that may defer a
+	// statement to late (a class expression naming a custom option);
+	// statementPost and statementDelete use it and resolve late at edit
+	// time.
+	parseStatementLate func(path, text string, late *lateExprs) (any, error)
 	// insOption and insStatement place a new option or statement.
 	insOption, insStatement func([]T, T) []T
 }
@@ -88,18 +93,22 @@ func (sc scope[T]) statementPost(body []byte) (func(*model.Model) error, draft.C
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
-	st, err := sc.parseStatement("statement", req.Statement)
+	var late lateExprs
+	st, err := sc.parseLate("statement", req.Statement, &late)
 	if err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
 	var old any
 	if req.Replace != "" {
-		if old, err = sc.parseStatement("replace", req.Replace); err != nil {
+		if old, err = sc.parseLate("replace", req.Replace, &late); err != nil {
 			return nil, draft.ChangeDesc{}, err
 		}
 	}
 	desc := draft.ChangeDesc{Method: http.MethodPost, Path: sc.path + "/statements", Summary: sc.sum("set", "statement "+itemKey(st)[2:])}
 	return func(m *model.Model) error {
+		if err := late.resolve(m); err != nil {
+			return err
+		}
 		return sc.on(m, func(b []T) ([]T, error) { return postStatement(b, st, old, sc.insStatement) })
 	}, desc, nil
 }
@@ -112,14 +121,27 @@ func (sc scope[T]) statementDelete(body []byte) (func(*model.Model) error, draft
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
-	st, err := sc.parseStatement("statement", req.Statement)
+	var late lateExprs
+	st, err := sc.parseLate("statement", req.Statement, &late)
 	if err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
 	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: sc.path + "/statements", Summary: sc.sum("delete", "statement "+itemKey(st)[2:])}
 	return func(m *model.Model) error {
+		if err := late.resolve(m); err != nil {
+			return err
+		}
 		return sc.on(m, func(b []T) ([]T, error) { return deleteStatement(b, st) })
 	}, desc, nil
+}
+
+// parseLate is parseStatementLate when the scope has it, else
+// parseStatement.
+func (sc scope[T]) parseLate(path, text string, late *lateExprs) (any, error) {
+	if sc.parseStatementLate != nil {
+		return sc.parseStatementLate(path, text, late)
+	}
+	return sc.parseStatement(path, text)
 }
 
 // statementAny is the parser statementTarget takes.

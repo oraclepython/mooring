@@ -92,6 +92,14 @@ func ParseStatement(scope Kind, text string) (any, error) {
 	return parseStatement(scope, "", text)
 }
 
+// ParseStatementAfter is ParseStatement with the option space and option
+// definition statements prelude (trusted dhcpd.conf text, as rendered from
+// a model) read first, so an expression naming an option they define
+// parses (as ParseOptionAfter).
+func ParseStatementAfter(scope Kind, prelude, text string) (any, error) {
+	return parseStatement(scope, prelude, text)
+}
+
 // parseStatement is ParseStatement after prelude: its items (option spaces
 // and definitions) are dropped from the result.
 func parseStatement(scope Kind, prelude, text string) (any, error) {

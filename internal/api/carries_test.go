@@ -15,16 +15,17 @@ const branchSrc = "if option host-name = \"a\" {\n\tdefault-lease-time 600;\n" +
 	"subnet 10.0.0.0 netmask 255.255.255.0 {\n}\n"
 
 // TestLookupsWalkBranches (6b carry): key and zone lookups and the POST
-// duplicate check walk elsif and else branches; the parent is the branch.
+// duplicate check walk elsif and else branches; the parent is the branch's
+// model path ("path:..."), which parseParent refuses.
 func TestLookupsWalkBranches(t *testing.T) {
 	f, tag := hostFixture(t, branchSrc)
 	f.srv.RegisterKeysZones()
 	k := decodeObject(t, f.do("GET", "/v1/keys/K2", f.authHdr(), ""))
-	if k["name"] != "k2" || k["parent"] != "Else" {
+	if k["name"] != "k2" || k["parent"] != "path:Global/If#0/Else" {
 		t.Fatalf("key in else: %v", k)
 	}
 	z := decodeObject(t, f.do("GET", "/v1/zones/z.example", f.authHdr(), ""))
-	if z["name"] != "z.example." || z["parent"] != "Elsif" {
+	if z["name"] != "z.example." || z["parent"] != "path:Global/If#0/Elsif#0" {
 		t.Fatalf("zone in elsif: %v", z)
 	}
 	if code, m := f.write(t, "POST", "/v1/keys", tag, `{"name":"K2","algorithm":"hmac-sha256","secret":"`+fakeSecretB+`"}`); code != 409 {
@@ -32,6 +33,19 @@ func TestLookupsWalkBranches(t *testing.T) {
 	}
 	if code, m := f.write(t, "POST", "/v1/zones", tag, `{"name":"Z.example.","primary":["10.0.0.2"]}`); code != 409 {
 		t.Errorf("duplicate zone: %d %v", code, m)
+	}
+	if _, errs := parseParent([]byte(`"path:Global/If#0/Else"`)); len(errs) != 1 || errs[0].Code != "invalid_value" {
+		t.Errorf("parseParent(path:...) = %v", errs)
+	}
+}
+
+// TestPoolParentLabel: the pool view's parent is the enclosing subnet's
+// natural-key label, not a key path.
+func TestPoolParentLabel(t *testing.T) {
+	f, _ := subnetFixture(t, poolSrc)
+	m := decodeObject(t, f.do("GET", pool1, f.authHdr(), ""))
+	if m["parent"] != "subnet:10.0.0.0_24" {
+		t.Errorf("pool parent %v", m["parent"])
 	}
 }
 
@@ -89,5 +103,36 @@ func TestCommentAnchorsNewRegions(t *testing.T) {
 	code, m, _ := f.cwrite(t, "DELETE", "/v1/comments/"+rows[0].ID, tag, "")
 	if code != 422 || errCode(m) != "read_only_anchor" || strings.Contains(errMessage(m), "leg") {
 		t.Errorf("branch comment delete: %d %v", code, m)
+	}
+}
+
+// TestCommentInlineTrailingNewRegions: an inline and a trailing comment on
+// each new region anchor are added, listed at their position, rendered and
+// deleted.
+func TestCommentInlineTrailingNewRegions(t *testing.T) {
+	f, tag := commentFixture(t, regionsSrc)
+	f.srv.RegisterGroups()
+	gid := groupList(t, f)[0]["id"].(string)
+	for _, a := range []string{"shared-network:sn", "group:" + gid, "class:byid", `subclass:byid/"abc"`, "failover-peer:fp"} {
+		for _, pos := range []string{"inline", "trailing"} {
+			text := "# " + pos + " on " + a
+			body := `{"anchor":` + jsonString(a) + `,"position":"` + pos + `","text":` + jsonString(text) + `}`
+			code, m, et := f.cwrite(t, "POST", "/v1/comments", tag, body)
+			if code != 201 {
+				t.Fatalf("POST %s at %s: %d %v", pos, a, code, m)
+			}
+			rows := find(f.listComments(t, "?anchor="+url.QueryEscape(a)), text)
+			if len(rows) != 1 || rows[0].Position != pos || rows[0].ReadOnly {
+				t.Fatalf("listed %s at %s: %v", pos, a, rows)
+			}
+			if !strings.Contains(f.export(t), text) {
+				t.Fatalf("%s at %s: not rendered", pos, a)
+			}
+			code, m, et = f.cwrite(t, "DELETE", "/v1/comments/"+rows[0].ID, et, "")
+			if code != 200 {
+				t.Fatalf("DELETE %s at %s: %d %v", pos, a, code, m)
+			}
+			tag = et
+		}
 	}
 }

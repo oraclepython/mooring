@@ -53,7 +53,7 @@ func keyID(name string) string {
 func zoneID(name string) string { return strings.TrimSuffix(keyID(name), ".") }
 
 // declAt is a key or zone found in a model: the item, the label of its
-// enclosing region (model.ParentLabel), and its place in that region's
+// enclosing region (viewParent), and its place in that region's
 // Body.
 type declAt struct {
 	it     any
@@ -70,12 +70,12 @@ func findDecls(m *model.Model, key bool, id string) []declAt {
 		switch n := it.(type) {
 		case *model.Key:
 			if key && (id == "" || keyID(n.Name) == id) {
-				out = append(out, declAt{n, model.ParentLabel(model.ParentOf(m, n)), body, i})
+				out = append(out, declAt{n, viewParent(m, n, parent), body, i})
 			}
 			return false
 		case *model.Zone:
 			if !key && (id == "" || zoneID(n.Name) == id) {
-				out = append(out, declAt{n, model.ParentLabel(model.ParentOf(m, n)), body, i})
+				out = append(out, declAt{n, viewParent(m, n, parent), body, i})
 			}
 			return false
 		}

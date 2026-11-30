@@ -333,3 +333,89 @@ func TestClassBatchCreate(t *testing.T) {
 		t.Fatalf("batch: %d %s\n%s", code, body, out)
 	}
 }
+
+// TestClassMatchForms pins dhcpd's rules (dhcpd -t, the pinned build,
+// 2026-11-30): "match if" and "match" may share a class ("match if" gates
+// the submatch, server/class.c check_collection), but "match" and "spawn
+// with" set the same submatch ("can't override existing submatch/spawn"),
+// so they cannot share a class: 409 on a statement POST (add or replace),
+// 422 duplicate within one request; nothing changes.
+func TestClassMatchForms(t *testing.T) {
+	f, tag := classFixture(t)
+	code, m := f.write(t, "POST", "/v1/classes", tag, `{"name":"x","statements":[{"text":"match if option vendor-class-identifier = \"A\""},{"text":"match option dhcp-client-identifier"}]}`)
+	if code != 201 {
+		t.Fatalf("match if + match: %d %v", code, m)
+	}
+	tag = m["etag"].(string)
+	for _, wr := range []struct {
+		method, path, body string
+		want               int
+	}{
+		{"POST", "/v1/classes", `{"name":"y","statements":[{"text":"match hardware"},{"text":"spawn with option dhcp-client-identifier"}]}`, 422},
+		{"PATCH", "/v1/classes/spare", `{"statements":[{"text":"spawn with hardware"},{"text":"match hardware"}]}`, 422},
+		{"POST", "/v1/classes/byid/statements", `{"statement":"spawn with option dhcp-client-identifier"}`, 409},
+		{"POST", "/v1/classes/x/statements", `{"statement":"spawn with hardware","replace":"match if option vendor-class-identifier = \"A\""}`, 409},
+	} {
+		if code, m := f.write(t, wr.method, wr.path, tag, wr.body); code != wr.want {
+			t.Errorf("%s %s %s: %d %v", wr.method, wr.path, wr.body, code, m)
+		}
+		f.unchanged(t, tag)
+	}
+	code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/classes/spare/statements","body":{"statement":"match hardware"}},
+		{"method":"POST","path":"/v1/classes/spare/statements","body":{"statement":"spawn with hardware"}}]`)
+	if code != 409 {
+		t.Errorf("batch: %d %s", code, body)
+	}
+	f.unchanged(t, tag)
+	// Replacing one submatch form by the other is allowed.
+	code, m = f.write(t, "POST", "/v1/classes/byid/statements", tag, `{"statement":"spawn with option dhcp-client-identifier","replace":"match pick-first-value (option dhcp-client-identifier, hardware)"}`)
+	if out := rendered(t, f); code != 200 || strings.Contains(out, "pick-first-value") || !strings.Contains(out, "spawn with option dhcp-client-identifier;") {
+		t.Errorf("replace across forms: %d %v", code, m)
+	}
+}
+
+// TestClassMatchCustomOption: a match expression naming a custom option is
+// replaced and deleted like any other; once the match is gone, the
+// definition can be deleted.
+func TestClassMatchCustomOption(t *testing.T) {
+	f, tag := classFixture(t)
+	f.srv.RegisterOptionDefs()
+	w := f.do("POST", "/v1/option-definitions", f.authHdr(), `{"name":"site-tag","code":224,"format":"text"}`, "If-Match", tag)
+	if w.Code != 201 {
+		t.Fatalf("definition: %d %s", w.Code, w.Body.String())
+	}
+	tag = w.Header().Get("ETag")
+	code, m := f.write(t, "POST", "/v1/classes/spare/statements", tag, `{"statement":"match if option site-tag = \"a\""}`)
+	if code != 200 {
+		t.Fatalf("add match: %d %v", code, m)
+	}
+	tag = m["etag"].(string)
+	code, m = f.write(t, "POST", "/v1/classes/spare/statements", tag, `{"statement":"match if option site-tag = \"b\"","replace":"match if option site-tag = \"a\""}`)
+	if out := rendered(t, f); code != 200 || !strings.Contains(out, `match if option site-tag = "b";`) || strings.Contains(out, `"a";`) {
+		t.Fatalf("replace: %d %v\n%s", code, m, out)
+	}
+	tag = m["etag"].(string)
+	code, m = f.write(t, "DELETE", "/v1/classes/spare/statements", tag, `{"statement":"match if option site-tag = \"b\""}`)
+	if code != 200 || strings.Contains(rendered(t, f), "site-tag =") {
+		t.Fatalf("delete: %d %v", code, m)
+	}
+	tag = m["etag"].(string)
+	// A class body (POST) takes one too; an undefined option stays a 422.
+	code, m = f.write(t, "POST", "/v1/classes", tag, `{"name":"tagged","statements":[{"text":"match if option site-tag = \"c\""}]}`)
+	if code != 201 || !strings.Contains(rendered(t, f), `match if option site-tag = "c";`) {
+		t.Fatalf("class POST: %d %v", code, m)
+	}
+	tag = m["etag"].(string)
+	if code, m := f.write(t, "POST", "/v1/classes/spare/statements", tag, `{"statement":"match if option no-such-tag = \"a\""}`); code != 422 || errCode(m) != "invalid_statement" {
+		t.Errorf("undefined option: %d %v", code, m)
+	}
+	f.unchanged(t, tag)
+	w = f.do("DELETE", "/v1/classes/tagged", f.authHdr(), "", "If-Match", tag)
+	if w.Code != 200 {
+		t.Fatalf("class delete: %d %s", w.Code, w.Body.String())
+	}
+	tag = w.Header().Get("ETag")
+	if w := f.do("DELETE", "/v1/option-definitions/dhcp.site-tag", f.authHdr(), "", "If-Match", tag); w.Code != 200 {
+		t.Errorf("definition delete after the match went: %d %s", w.Code, w.Body.String())
+	}
+}
