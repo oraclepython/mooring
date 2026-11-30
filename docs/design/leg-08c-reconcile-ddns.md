@@ -136,7 +136,7 @@ From the architecture's leg 8 row and the 8b notes §6 (Dan, 2026-11-29):
   would be overwritten by the next deployment without a warning. Any
   importer or equiv gap is therefore a drift gap.
 - Deferred (M3): a raw secret straddling the helper's 512-byte line cut
-  could leave part of it uncut-masked; theoretical, because dhcpd does not
+  could leave part of it unmasked; theoretical, because dhcpd does not
   log secrets.
 - `fix/param-expressions` stays parked.
 
