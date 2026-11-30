@@ -70,7 +70,7 @@ func TestKeysAndZonesRead(t *testing.T) {
 		t.Fatalf("keys %v", keys)
 	}
 	k := keys[0].(map[string]any)
-	if k["name"] != "rndc-key" || k["algorithm"] != "hmac-sha256" || k["secret"] != model.Redacted || k["parent"] != "Global" {
+	if k["name"] != "rndc-key" || k["algorithm"] != "hmac-sha256" || k["secret"] != model.Redacted || k["parent"] != "global" {
 		t.Fatalf("key %v", k)
 	}
 	// dhcpd looks key names up case-insensitively.
@@ -236,7 +236,7 @@ func TestGroupKeySecretChanged(t *testing.T) {
 	f, tag := hostFixture(t, src)
 	f.srv.RegisterKeysZones()
 	k := decodeObject(t, f.do("GET", "/v1/keys/demo-key", f.authHdr(), ""))
-	if k["parent"] != "Global/Group#0" {
+	if !strings.HasPrefix(k["parent"].(string), "group:g-") {
 		t.Fatalf("key %v", k)
 	}
 	w := f.do("PATCH", "/v1/keys/demo-key", f.authHdr(), `{"secret":"`+fakeSecretB+`"}`, "If-Match", tag)

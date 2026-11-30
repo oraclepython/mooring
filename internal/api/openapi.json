@@ -9076,7 +9076,7 @@
       }
      },
      "422": {
-      "description": "unknown_anchor; invalid_position (the anchor does not take it); read_only_anchor (a region without endpoints yet, leg 7); anchor_moved (the rendered file would re-read a comment at another anchor or position: the message names where it lands, or that it lands nowhere)",
+      "description": "unknown_anchor; invalid_position (the anchor does not take it); read_only_anchor (a region without endpoints yet: a conditional); anchor_moved (the rendered file would re-read a comment at another anchor or position: the message names where it lands, or that it lands nowhere)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -9272,7 +9272,7 @@
       }
      },
      "422": {
-      "description": "unknown_anchor; invalid_position (the anchor does not take it); read_only_anchor (a region without endpoints yet, leg 7); anchor_moved (the rendered file would re-read the comment at another anchor or position, named in the message)",
+      "description": "unknown_anchor; invalid_position (the anchor does not take it); read_only_anchor (a region without endpoints yet: a conditional); anchor_moved (the rendered file would re-read the comment at another anchor or position, named in the message)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -13896,7 +13896,7 @@
      "parent": {
       "type": "string",
       "readOnly": true,
-      "description": "Key path of the enclosing region (\"Global\", \"Global/Group#0\")"
+      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\", else its type (\"Class\", \"Elsif\", \"Else\", ...); read-only."
      },
      "comments": {
       "type": "array",
@@ -13950,7 +13950,7 @@
      "parent": {
       "type": "string",
       "readOnly": true,
-      "description": "Key path of the enclosing region"
+      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\", else its type (\"Class\", \"Elsif\", \"Else\", ...); read-only."
      },
      "comments": {
       "type": "array",
@@ -13982,7 +13982,7 @@
      },
      "anchor": {
       "type": "string",
-      "description": "global; reservation:<host> (optionally /fixed-address or /hardware); subnet:<network>_<prefix>; pool:<first range low-high>; key:<name>; zone:<name>; option_definition:<space.name>; option_space:<name>; option:<owner anchor>/<option name>; statement:<owner anchor>/<statement text without ';'> (in a key or zone the keyword alone); path:<model path> for a region without endpoints yet (read-only). A statement anchor carries the statement's text: editing a statement's arguments changes its comments' anchors and ids"
+      "description": "global; reservation:<host> (optionally /fixed-address or /hardware); subnet:<network>_<prefix>; pool:<first range low-high>; key:<name>; zone:<name>; shared-network:<name>; group:<id>; class:<name>; subclass:<class>/<canonical data>; failover-peer:<name>; option_definition:<space.name>; option_space:<name>; option:<owner anchor>/<option name>; statement:<owner anchor>/<statement text without ';'> (in a key or zone the keyword alone); path:<model path> for a region without endpoints yet, a conditional (read-only). A statement anchor carries the statement's text: editing a statement's arguments changes its comments' anchors and ids"
      },
      "position": {
       "enum": [
@@ -14385,7 +14385,7 @@
      "parent": {
       "type": "string",
       "readOnly": true,
-      "description": "The key path of the enclosing scope; read-only."
+      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\", else its type (\"Class\", \"Elsif\", \"Else\", ...); read-only."
      },
      "other": {
       "$ref": "#/components/schemas/Other"
@@ -14441,7 +14441,8 @@
      },
      "parent": {
       "type": "string",
-      "readOnly": true
+      "readOnly": true,
+      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\", else its type (\"Class\", \"Elsif\", \"Else\", ...); read-only."
      },
      "other": {
       "$ref": "#/components/schemas/Other"
@@ -14484,7 +14485,7 @@
      "parent": {
       "type": "string",
       "readOnly": true,
-      "description": "The key path of the enclosing scope; read-only."
+      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\", else its type (\"Class\", \"Elsif\", \"Else\", ...); read-only."
      },
      "statements": {
       "type": "array",

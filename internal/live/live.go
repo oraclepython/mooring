@@ -104,12 +104,27 @@ func ModelsEqual(base, m *model.Model) (bool, error) {
 }
 
 // KeySecrets maps the path of each key of m, at any depth, to its secret
-// ("Global/Key(NAME)#N", as model.CommentAnchors names the key). The values
-// are secrets: callers compare or mask with them and never show them.
+// (KeySecretList).
 func KeySecrets(m *model.Model) map[string]string {
 	out := map[string]string{}
+	for _, k := range KeySecretList(m) {
+		out[k.Path] = k.Secret
+	}
+	return out
+}
+
+// KeySecret is a key of a model with a secret: its path (as
+// model.CommentAnchors spells it), its name as declared and its secret.
+type KeySecret struct {
+	Path, Name, Secret string
+}
+
+// KeySecretList lists the keys of m that have a secret, at any depth, in
+// model order.
+func KeySecretList(m *model.Model) []KeySecret {
+	var out []KeySecret
 	if m != nil && m.Global != nil {
-		secretsIn(reflect.ValueOf(m.Global), "Global", out)
+		secretsIn(reflect.ValueOf(m.Global), "Global", &out)
 	}
 	return out
 }
@@ -117,7 +132,7 @@ func KeySecrets(m *model.Model) map[string]string {
 // secretsIn adds the keys of the region v (a pointer to a struct), whose
 // path is path, and of the regions below it, as model.CommentAnchors walks
 // them (Body, Elsifs, Else).
-func secretsIn(v reflect.Value, path string, out map[string]string) {
+func secretsIn(v reflect.Value, path string, out *[]KeySecret) {
 	v = reflect.Indirect(v)
 	if !v.IsValid() || v.Kind() != reflect.Struct {
 		return
@@ -126,7 +141,7 @@ func secretsIn(v reflect.Value, path string, out map[string]string) {
 		for _, ki := range k.Body {
 			if p, ok := ki.(*model.Param); ok && p.Name == "secret" && len(p.Args) == 1 {
 				if s, ok := p.Args[0].(model.Secret); ok {
-					out[path] = s.Reveal()
+					*out = append(*out, KeySecret{path, k.Name, s.Reveal()})
 				}
 			}
 		}

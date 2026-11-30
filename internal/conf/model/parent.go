@@ -23,7 +23,8 @@ func SubnetKey(s *Subnet) string {
 // ParentLabel names region r, as a declaration's parent, by natural key in
 // the API's request form: "global", "shared-network:NAME",
 // "subnet:NETWORK_PREFIX" (SubnetKey) or "group:ID" (the stable ID, so a
-// reorder is not a move). Any other region is named by its type.
+// reorder is not a move). Any other region is named by its type ("Class",
+// "Elsif", "Else", ...).
 func ParentLabel(r any) string {
 	switch v := r.(type) {
 	case *SharedNetwork:
@@ -39,25 +40,34 @@ func ParentLabel(r any) string {
 }
 
 // ParentOf returns the region of m whose Body holds it (compared by
-// pointer), or nil when none does.
+// pointer), or nil when none does. A conditional's branches are regions
+// of their own (*Elsif, *Else).
 func ParentOf(m *Model, it any) any {
 	var find func(v reflect.Value) any
 	find = func(v reflect.Value) any {
-		f := v.Elem().FieldByName("Body")
-		if !f.IsValid() || f.Kind() != reflect.Slice {
-			return nil
+		if f := v.Elem().FieldByName("Body"); f.IsValid() && f.Kind() == reflect.Slice {
+			for i := range f.Len() {
+				x := f.Index(i).Elem()
+				if x.Kind() != reflect.Pointer || x.IsNil() || x.Elem().Kind() != reflect.Struct {
+					continue
+				}
+				if x.Interface() == it {
+					return v.Interface()
+				}
+				if r := find(x); r != nil {
+					return r
+				}
+			}
 		}
-		for i := range f.Len() {
-			x := f.Index(i).Elem()
-			if x.Kind() != reflect.Pointer || x.IsNil() || x.Elem().Kind() != reflect.Struct {
-				continue
+		if f := v.Elem().FieldByName("Elsifs"); f.IsValid() && f.Kind() == reflect.Slice {
+			for i := range f.Len() {
+				if r := find(f.Index(i)); r != nil {
+					return r
+				}
 			}
-			if x.Interface() == it {
-				return v.Interface()
-			}
-			if r := find(x); r != nil {
-				return r
-			}
+		}
+		if f := v.Elem().FieldByName("Else"); f.IsValid() && f.Kind() == reflect.Pointer && !f.IsNil() {
+			return find(f)
 		}
 		return nil
 	}

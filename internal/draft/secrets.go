@@ -9,19 +9,43 @@ import (
 )
 
 // SecretChanges returns the paths ("Global/Key(NAME)#N/secret",
-// "Global/Group#0/Key(NAME)#0/secret": model.CommentAnchors' key paths) of
-// the key secrets, at any depth, that differ between the unmasked base and
-// head, for a key present in both. It never returns a value. A key added or
+// "Global/Group#0/Key(NAME)#0/secret": model.CommentAnchors' key paths, as
+// in head) of the key secrets, at any depth, that differ between the
+// unmasked base and head, for a key present in both. Keys pair by name,
+// ASCII case folded as dhcpd compares them (the n-th declaration of a
+// name with the n-th), not by path, so a group added or removed above a
+// key does not hide its rotation. It never returns a value. A key added or
 // removed is already shown by the semantic diff.
 func SecretChanges(base, head *model.Model) []string {
-	b, h := keySecrets(base), keySecrets(head)
+	b := map[string][]string{}
+	for _, k := range live.KeySecretList(base) {
+		id := foldKey(k.Name)
+		b[id] = append(b[id], k.Secret)
+	}
+	seen := map[string]int{}
 	var out []string
-	for _, k := range slices.Sorted(maps.Keys(b)) {
-		if v, ok := h[k]; ok && v != b[k] {
-			out = append(out, k+"/secret")
+	for _, k := range live.KeySecretList(head) {
+		id := foldKey(k.Name)
+		n := seen[id]
+		seen[id]++
+		if n < len(b[id]) && b[id][n] != k.Secret {
+			out = append(out, k.Path+"/secret")
 		}
 	}
+	slices.Sort(out)
 	return out
+}
+
+// foldKey is a key name as dhcpd compares it: ASCII case folded
+// (omapip/auth.c do_case_hash).
+func foldKey(name string) string {
+	b := []byte(name)
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
 }
 
 // EffectSecretChanged: a key's secret differs between base and head; the
@@ -37,10 +61,6 @@ func SecretEffects(base, head *model.Model) []Effect {
 	}
 	return out
 }
-
-// keySecrets maps the path of each key of m, at any depth, to its secret
-// (live.KeySecrets).
-func keySecrets(m *model.Model) map[string]string { return live.KeySecrets(m) }
 
 // CachedIDs returns the IDs of the revisions in the pipeline's snapshot
 // cache, sorted. It is for tests of Retain.

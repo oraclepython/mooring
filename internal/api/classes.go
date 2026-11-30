@@ -69,8 +69,8 @@ func subclassEntity(class string, data model.Value) string {
 	return "subclass/" + class + "/" + hex.EncodeToString(dataBytes(data))
 }
 
-// classAt is a class found in a model: the block, the key path of its
-// enclosing region and its place in that region's Body.
+// classAt is a class found in a model: the block, the label of its
+// enclosing region (model.ParentLabel) and its place in that region's Body.
 type classAt struct {
 	c      *model.Class
 	parent string
@@ -90,10 +90,10 @@ type subclassAt struct {
 // order.
 func findClasses(m *model.Model) []classAt {
 	var out []classAt
-	walkRegions(m, func(it any, parent string, body reflect.Value, i int) bool {
+	walkRegions(m, func(it any, _ string, body reflect.Value, i int) bool {
 		c, ok := it.(*model.Class)
 		if ok {
-			out = append(out, classAt{c, parent, body, i})
+			out = append(out, classAt{c, model.ParentLabel(model.ParentOf(m, c)), body, i})
 		}
 		return !ok
 	})
@@ -103,10 +103,10 @@ func findClasses(m *model.Model) []classAt {
 // findSubclasses returns every subclass of m, in model order.
 func findSubclasses(m *model.Model) []subclassAt {
 	var out []subclassAt
-	walkRegions(m, func(it any, parent string, body reflect.Value, i int) bool {
+	walkRegions(m, func(it any, _ string, body reflect.Value, i int) bool {
 		sc, ok := it.(*model.Subclass)
 		if ok {
-			out = append(out, subclassAt{sc, parent, body, i})
+			out = append(out, subclassAt{sc, model.ParentLabel(model.ParentOf(m, sc)), body, i})
 		}
 		return !ok
 	})

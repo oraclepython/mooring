@@ -40,27 +40,33 @@ type hostAt struct {
 // walkRegions calls visit for each item of m's regions, depth first in
 // model order, with the key path of its enclosing region (as
 // model.CommentAnchors spells it), that region's Body and its index there.
-// It descends into an item that has a Body unless visit returns false.
+// It descends into an item that has a Body, and into a conditional's
+// elsif and else branches, unless visit returns false.
 func walkRegions(m *model.Model, visit func(it any, parent string, body reflect.Value, i int) bool) {
 	var walk func(v reflect.Value, path string)
 	walk = func(v reflect.Value, path string) {
-		f := v.Elem().FieldByName("Body")
-		if !f.IsValid() || f.Kind() != reflect.Slice {
-			return
+		if f := v.Elem().FieldByName("Body"); f.IsValid() && f.Kind() == reflect.Slice {
+			seen := map[string]int{}
+			for i := range f.Len() {
+				it := f.Index(i).Elem()
+				if it.Kind() != reflect.Pointer || it.Elem().Kind() != reflect.Struct {
+					continue
+				}
+				seg := model.Segment(it.Interface())
+				n := seen[seg]
+				seen[seg]++
+				if visit(it.Interface(), path, f, i) {
+					walk(it, fmt.Sprintf("%s/%s#%d", path, seg, n))
+				}
+			}
 		}
-		seen := map[string]int{}
-		for i := range f.Len() {
-			it := f.Index(i).Elem()
-			if it.Kind() != reflect.Pointer || it.Elem().Kind() != reflect.Struct {
-				continue
+		if f := v.Elem().FieldByName("Elsifs"); f.IsValid() && f.Kind() == reflect.Slice {
+			for i := range f.Len() {
+				walk(f.Index(i), fmt.Sprintf("%s/Elsif#%d", path, i))
 			}
-			if !visit(it.Interface(), path, f, i) {
-				continue
-			}
-			seg := model.Segment(it.Interface())
-			n := seen[seg]
-			seen[seg]++
-			walk(it, fmt.Sprintf("%s/%s#%d", path, seg, n))
+		}
+		if f := v.Elem().FieldByName("Else"); f.IsValid() && f.Kind() == reflect.Pointer && !f.IsNil() {
+			walk(f, path+"/Else")
 		}
 	}
 	if m != nil && m.Global != nil {

@@ -32,7 +32,7 @@ func TestClassListAndGet(t *testing.T) {
 	}
 	w = f.do("GET", "/v1/classes/phones", f.authHdr(), "")
 	v := decodeObject(t, w)
-	if w.Code != 200 || v["name"] != "phones" || v["keyword"] != "class" || v["parent"] != "Global" {
+	if w.Code != 200 || v["name"] != "phones" || v["keyword"] != "class" || v["parent"] != "global" {
 		t.Fatalf("get: %d %s", w.Code, w.Body.String())
 	}
 	// The match expression is text, kept with its keyword.
@@ -163,7 +163,7 @@ func TestSubclassKeys(t *testing.T) {
 		}
 	}
 	v := decodeObject(t, f.do("GET", base+url.PathEscape(`"abc"`), f.authHdr(), ""))
-	if v["class"] != "byid" || v["data"] != `"abc"` || v["parent"] != "Global" {
+	if v["class"] != "byid" || v["data"] != `"abc"` || v["parent"] != "global" {
 		t.Errorf("view %v", v)
 	}
 	if o, ok := optionValue(v, "routers"); !ok || o != "10.0.0.1" {
