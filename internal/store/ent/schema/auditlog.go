@@ -29,6 +29,11 @@ func (AuditLog) Fields() []ent.Field {
 		// live_sha256 is the hex SHA-256 of the live file a request read
 		// (adopt), empty for every other request; never the file's content.
 		field.String("live_sha256").Default("").Immutable(),
+		// count is how many requests the row stands for (1, or the size of an
+		// unauthenticated aggregate); remotes is the distinct remote count of
+		// an aggregate, 0 otherwise.
+		field.Int("count").Default(1).Immutable(),
+		field.Int("remotes").Default(0).Immutable(),
 	}
 }
 

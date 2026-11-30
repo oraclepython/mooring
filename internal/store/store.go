@@ -109,6 +109,13 @@ type AuditEntry struct {
 	// LiveSHA256 is the hex SHA-256 of the live file the request read
 	// (POST /v1/live/adopt), empty otherwise; never the file's content.
 	LiveSHA256 string
+	// Count is how many requests the row stands for: 1 (also when zero)
+	// for an ordinary row, more for the aggregate of unauthenticated
+	// requests (method "*", path "unauthenticated").
+	Count int
+	// Remotes is the number of distinct remote addresses behind an
+	// aggregate row, 0 for an ordinary row.
+	Remotes int
 }
 
 // TokenInfo describes a bearer token without its hash.
@@ -199,6 +206,9 @@ type Store interface {
 	Reconcile(ctx context.Context, expectHead string, rev Revision) (Revision, error)
 	// Audit appends an audit log entry.
 	Audit(ctx context.Context, e AuditEntry) error
+	// AuditPrune deletes the audit rows older than before and returns how
+	// many; it touches no other table.
+	AuditPrune(ctx context.Context, before time.Time) (int, error)
 	// TokenCreate creates a bearer token and returns its ID and plaintext;
 	// only the plaintext's SHA-256 is stored.
 	TokenCreate(ctx context.Context) (id, plaintext string, err error)

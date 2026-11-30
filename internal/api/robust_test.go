@@ -39,7 +39,7 @@ func TestLongPathTruncated(t *testing.T) {
 			t.Errorf("audit path %d bytes: %q", len(e.Path), e.Path)
 		}
 	}
-	if len(f.audit.entries) != 2 || f.audit.entries[1].Status != 401 {
+	if len(f.audit.entries) != 1 { // the 401 is aggregated, not a row
 		t.Errorf("audit %+v", f.audit.entries)
 	}
 	if strings.Contains(f.logs.String(), strings.Repeat("a", maxPath)) {

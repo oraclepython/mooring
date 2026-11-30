@@ -28,7 +28,11 @@ type AuditLog struct {
 	// Status holds the value of the "status" field.
 	Status int `json:"status,omitempty"`
 	// LiveSha256 holds the value of the "live_sha256" field.
-	LiveSha256   string `json:"live_sha256,omitempty"`
+	LiveSha256 string `json:"live_sha256,omitempty"`
+	// Count holds the value of the "count" field.
+	Count int `json:"count,omitempty"`
+	// Remotes holds the value of the "remotes" field.
+	Remotes      int `json:"remotes,omitempty"`
 	selectValues sql.SelectValues
 }
 
@@ -37,7 +41,7 @@ func (*AuditLog) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case auditlog.FieldID, auditlog.FieldStatus:
+		case auditlog.FieldID, auditlog.FieldStatus, auditlog.FieldCount, auditlog.FieldRemotes:
 			values[i] = new(sql.NullInt64)
 		case auditlog.FieldTokenID, auditlog.FieldMethod, auditlog.FieldPath, auditlog.FieldLiveSha256:
 			values[i] = new(sql.NullString)
@@ -100,6 +104,18 @@ func (_m *AuditLog) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.LiveSha256 = value.String
 			}
+		case auditlog.FieldCount:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field count", values[i])
+			} else if value.Valid {
+				_m.Count = int(value.Int64)
+			}
+		case auditlog.FieldRemotes:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field remotes", values[i])
+			} else if value.Valid {
+				_m.Remotes = int(value.Int64)
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -153,6 +169,12 @@ func (_m *AuditLog) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("live_sha256=")
 	builder.WriteString(_m.LiveSha256)
+	builder.WriteString(", ")
+	builder.WriteString("count=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Count))
+	builder.WriteString(", ")
+	builder.WriteString("remotes=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Remotes))
 	builder.WriteByte(')')
 	return builder.String()
 }

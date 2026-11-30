@@ -386,6 +386,10 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.RegisterBatch()
 	handler.RegisterDeployments(helper)
 	handler.RegisterOpenAPI()
+	auditCtx, stopAudit := context.WithCancel(ctx)
+	auditDone := make(chan struct{})
+	go func() { handler.RunAudit(auditCtx, cfg.AuditRetentionDays); close(auditDone) }()
+	defer func() { stopAudit(); <-auditDone }() // flushes the 401 aggregate before the store closes
 	srv := &http.Server{
 		Handler:           handler,
 		TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},

@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/store/ent"
+	"github.com/oraclepython/mooring/internal/store/ent/auditlog"
 	"github.com/oraclepython/mooring/internal/store/ent/deployment"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
@@ -301,8 +302,17 @@ func (s *SQLite) Audit(ctx context.Context, e AuditEntry) error {
 	if e.Time.IsZero() {
 		e.Time = time.Now()
 	}
+	if e.Count <= 0 {
+		e.Count = 1
+	}
 	return s.client.AuditLog.Create().SetTime(e.Time.UTC()).SetTokenID(e.TokenID).
-		SetMethod(e.Method).SetPath(e.Path).SetStatus(e.Status).SetLiveSha256(e.LiveSHA256).Exec(ctx)
+		SetMethod(e.Method).SetPath(e.Path).SetStatus(e.Status).SetLiveSha256(e.LiveSHA256).
+		SetCount(e.Count).SetRemotes(e.Remotes).Exec(ctx)
+}
+
+// AuditPrune deletes the audit rows older than before.
+func (s *SQLite) AuditPrune(ctx context.Context, before time.Time) (int, error) {
+	return s.client.AuditLog.Delete().Where(auditlog.TimeLT(before.UTC())).Exec(ctx)
 }
 
 // TokenCreate creates a token from 256 random bits; only the SHA-256 of the

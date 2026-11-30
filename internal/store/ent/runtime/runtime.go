@@ -26,6 +26,14 @@ func init() {
 	auditlogDescLiveSha256 := auditlogFields[5].Descriptor()
 	// auditlog.DefaultLiveSha256 holds the default value on creation for the live_sha256 field.
 	auditlog.DefaultLiveSha256 = auditlogDescLiveSha256.Default.(string)
+	// auditlogDescCount is the schema descriptor for count field.
+	auditlogDescCount := auditlogFields[6].Descriptor()
+	// auditlog.DefaultCount holds the default value on creation for the count field.
+	auditlog.DefaultCount = auditlogDescCount.Default.(int)
+	// auditlogDescRemotes is the schema descriptor for remotes field.
+	auditlogDescRemotes := auditlogFields[7].Descriptor()
+	// auditlog.DefaultRemotes holds the default value on creation for the remotes field.
+	auditlog.DefaultRemotes = auditlogDescRemotes.Default.(int)
 	deploymentFields := schema.Deployment{}.Fields()
 	_ = deploymentFields
 	// deploymentDescRevisionID is the schema descriptor for revision_id field.

@@ -57,6 +57,9 @@ type Config struct {
 	// MOORING_TARGET_STOP_S; 0 means the helper's default. They size the
 	// API's contexts and the write deadline of POST /v1/deployments.
 	HelperTimeout, ReadySettle, TargetStop time.Duration
+	// AuditRetentionDays (MOORING_AUDIT_RETENTION_DAYS, default 365) is how
+	// long audit rows are kept; 0 keeps them all. See Server.RunAudit.
+	AuditRetentionDays int
 }
 
 // LoadConfig reads the settings from args (flags -listen, -data,
@@ -64,7 +67,7 @@ type Config struct {
 // MOORING_CONFIG and MOORING_TLS_HOSTS variables from getenv, then to the
 // defaults ":8443" and "/data". Host lists are comma-separated.
 func LoadConfig(args []string, getenv func(string) string) (Config, error) {
-	c := Config{Listen: ":8443", DataDir: "/data", MaxBody: DefaultMaxBody}
+	c := Config{Listen: ":8443", DataDir: "/data", MaxBody: DefaultMaxBody, AuditRetentionDays: 365}
 	if v := getenv("MOORING_LISTEN"); v != "" {
 		c.Listen = v
 	}
@@ -87,6 +90,13 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 			}
 			*e.dst = time.Duration(n) * time.Second
 		}
+	}
+	if v := getenv("MOORING_AUDIT_RETENTION_DAYS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return Config{}, fmt.Errorf("MOORING_AUDIT_RETENTION_DAYS must be a whole number of days (0 keeps everything), got %q", v)
+		}
+		c.AuditRetentionDays = n
 	}
 	c.TLSHosts = splitHosts(getenv("MOORING_TLS_HOSTS"))
 	fs := flag.NewFlagSet("mooring-api", flag.ContinueOnError)
@@ -147,6 +157,9 @@ type Server struct {
 	// it is exposed nowhere yet (no metrics endpoint), only through
 	// AuditFailures and the error log line each failure writes.
 	auditFailures atomic.Int64
+
+	// unauth aggregates the unauthenticated requests (see FlushAudit).
+	unauth unauthAgg
 }
 
 // The audit row and the log line carry at most maxPath bytes of the request
@@ -254,6 +267,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	public := (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.URL.Path == healthPath
 	path := capPath(r.URL.Path)
 	var tokenID string
+	var unauth bool
 	note := &auditNote{}
 	r = r.WithContext(context.WithValue(r.Context(), auditNoteKey{}, note))
 	defer func() {
@@ -268,6 +282,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if sw.status == 0 {
 			sw.status = http.StatusOK
+		}
+		if unauth {
+			// Counted, not audited or logged per request (see FlushAudit).
+			s.noteUnauthenticated(r)
+			return
 		}
 		if !public {
 			s.audit(r, start, tokenID, path, sw.status, note.liveSHA256)
@@ -284,6 +303,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		s.fail(sw, r, err)
 	case !ok:
+		unauth = true
 		sw.Header().Set("WWW-Authenticate", "Bearer")
 		writeProblem(sw, http.StatusUnauthorized, "", nil, nil)
 	case r.ContentLength > s.cfg.MaxBody:
