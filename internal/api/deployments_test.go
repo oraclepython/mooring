@@ -668,3 +668,59 @@ func TestDeployDeadlineAfterRefusals(t *testing.T) {
 		t.Errorf("deploy: %d, deadline tried: %v", w.Code, strings.Contains(logs.String(), extended))
 	}
 }
+
+// rollbackFails is a store whose Rollback fails.
+type rollbackFails struct{ store.Store }
+
+func (rollbackFails) Rollback(context.Context, string, store.Revision) (store.Revision, error) {
+	return store.Revision{}, errors.New("disk full")
+}
+
+// TestRestoreUnrecorded: a restore whose rollback revision cannot be
+// recorded is deploy_unrecorded at step rollback, and does not send the
+// operator to /v1/live/adopt, which cannot fix it.
+func TestRestoreUnrecorded(t *testing.T) {
+	d := newDepFixture(t)
+	id1, tag1 := d.deployChange(t, d.tag, "first.example")
+	first := d.liveNow(t)
+	_, tag2 := d.deployChange(t, tag1, "second.example")
+	d.srv.pipeline.Store = rollbackFails{d.srv.pipeline.Store}
+	w := d.restore(id1, tag2)
+	m := body(t, w, 500)
+	msg := m["errors"].([]any)[0].(map[string]any)["message"].(string)
+	if problemCode(t, w.Body.String()) != "deploy_unrecorded" || m["step"] != "rollback" ||
+		strings.Contains(msg, "/v1/live/adopt") || !strings.Contains(msg, "recording the rollback revision failed") {
+		t.Fatalf("body %s", w.Body.String())
+	}
+	if d.liveNow(t) != first {
+		t.Error("the restored file is not live")
+	}
+}
+
+// TestRestoreAlreadyCurrent: restoring the revision that is the base
+// installs nothing and records nothing.
+func TestRestoreAlreadyCurrent(t *testing.T) {
+	d := newDepFixture(t)
+	id1, tag1 := d.deployChange(t, d.tag, "first.example")
+	calls, nRev, before := len(d.h.CallList()), len(d.revisions(t)), d.folder(t)
+	w := d.restore(id1, tag1)
+	body(t, w, 409)
+	if problemCode(t, w.Body.String()) != "already_current" {
+		t.Fatalf("body %s", w.Body.String())
+	}
+	if len(d.h.CallList()) != calls || len(d.revisions(t)) != nRev || !slices.Equal(d.folder(t), before) {
+		t.Error("the refusal changed something")
+	}
+}
+
+// TestValidateFailureWording: validate never speaks of a deployment.
+func TestValidateFailureWording(t *testing.T) {
+	d := newDepFixture(t)
+	d.h.TestErr = errors.New("exec failed")
+	w := d.do("POST", "/v1/draft/validate", d.authHdr(), "")
+	body(t, w, 502)
+	msg := w.Body.String()
+	if !strings.Contains(msg, "validate could not run dhcpd -t") || strings.Contains(msg, "deployment failed") {
+		t.Fatalf("body %s", msg)
+	}
+}

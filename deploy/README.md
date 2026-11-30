@@ -250,8 +250,13 @@ masked lines) and `deployment` (the row, once there is one).
 - **500 `deploy_unrecorded`** (`step: adopt`): the install and restart
   succeeded and dhcpd serves the new file, but recording it failed, so the
   draft was not emptied. Fix it with `POST /v1/live/adopt` and the draft
-  head's ETag (§9 step 7), which answers 200 `"changed": true`. (After a
-  restore, §8a, adopt cannot fix it: tell Dan.)
+  head's ETag (§9 step 7), which answers 200 `"changed": true`.
+- **500 `deploy_unrecorded`** (`step: rollback`, after a restore, §8a):
+  dhcpd serves the restored revision but recording the rollback revision
+  failed, so the draft still points at the previous one and
+  `GET /v1/drift` shows a difference. `POST /v1/live/adopt` cannot fix it.
+  Do not deploy; check the store, then reconcile deliberately (leg 8c) or
+  restore again. Tell Dan.
 - **503 `helper_unavailable`**: the API cannot reach mooring-helper (or no
   helper socket is configured). Nothing was changed. Check `docker compose ps` and `docker compose logs
   mooring-helper`; use §9 only if the helper cannot be fixed.
@@ -292,6 +297,8 @@ gives the same answers, plus:
   them first (`DELETE /v1/draft`), so no work is lost.
 - **409 `not_restorable`**: that deployment never installed its revision
   (status `failed`, `restored`, `restore_failed` or `interrupted`).
+- **409 `already_current`**: that revision is already the deployed one;
+  nothing was installed or recorded.
 - **404 `not_found`**: no such deployment or import revision.
 - **409 `drift`**: the live file is not the last deployment's rendering; a
   restore never overwrites a hand edit.

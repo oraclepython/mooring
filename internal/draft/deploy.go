@@ -30,6 +30,9 @@ var (
 	// ErrNotRestorable means the deployment did not install its revision
 	// (it failed, was restored or interrupted; HTTP 409 not_restorable).
 	ErrNotRestorable = errors.New("draft: the deployment did not install its revision")
+	// ErrAlreadyCurrent means the revision to restore is already the
+	// deployed one (the draft's base; HTTP 409 already_current).
+	ErrAlreadyCurrent = errors.New("draft: that revision is already the deployed one")
 	// ErrUnknownDeployment means no deployment, and not the import
 	// revision, has the id (HTTP 404).
 	ErrUnknownDeployment = errors.New("draft: no such deployment")
@@ -93,7 +96,8 @@ func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deploye
 // the import revision (the import counts as a deployment). Under the
 // pipeline's lock: ifMatch must be the head's ETag (ErrNoPrecondition,
 // ErrPrecondition); the draft must be empty (ErrDraftNotEmpty); id must be
-// an applied deployment (ErrNotRestorable) or the import revision, else
+// not already the deployed revision (ErrAlreadyCurrent), an applied
+// deployment (ErrNotRestorable) or the import revision, else
 // ErrUnknownDeployment; the drift check and the row are Deploy's, so a
 // live file that is not the rendered base is a *LiveMismatch with Code
 // CodeDrift and nothing is written. That revision's rendering is then
@@ -125,7 +129,7 @@ func (p *Pipeline) Restore(ctx context.Context, ifMatch, id string, d *deploy.De
 		}
 		if err != nil {
 			row.Problems = append(row.Problems, "the rollback revision could not be recorded")
-			return fmt.Errorf("%w: deployment %s: %w", ErrNotAdopted, row.ID, err)
+			return fmt.Errorf("%w: deployment %s: %w", ErrRollbackNotRecorded, row.ID, err)
 		}
 		return nil
 	})
@@ -179,6 +183,12 @@ func (p *Pipeline) Deploying() bool { return p.deploying.Load() }
 // ErrNotAdopted means a deployment was applied (dhcpd serves the new
 // file) but Store.Adopt failed, so the draft still shows it as pending.
 var ErrNotAdopted = errors.New("draft: deployment applied, but the draft was not adopted")
+
+// ErrRollbackNotRecorded means a restore was applied (dhcpd serves the
+// restored revision) but the rollback revision could not be recorded, so
+// the draft still points at the previous revision. It wraps ErrNotAdopted,
+// but POST /v1/live/adopt cannot fix it.
+var ErrRollbackNotRecorded = fmt.Errorf("%w: the rollback revision was not recorded", ErrNotAdopted)
 
 // prepared is a deployment ready for Install.
 type prepared struct {
@@ -258,6 +268,9 @@ func (p *Pipeline) prepareRestore(ctx context.Context, ifMatch, id string, d *de
 		revID, what = r.ID, "the import revision "+id
 	default:
 		return prepared{}, err
+	}
+	if revID == dr.BaseID {
+		return prepared{}, ErrAlreadyCurrent
 	}
 	base, err := p.snapshot(ctx, dr.BaseID)
 	if err != nil {

@@ -7690,7 +7690,7 @@
       }
      },
      "409": {
-      "description": "draft_not_empty: the draft has changes (nothing ran); drift: the live file is not the last deployed revision rendered (semantic_diff is the secret-masked diff; nothing changed, never overwritten); not_restorable: that deployment did not install its revision; deployment_running; not_imported",
+      "description": "draft_not_empty: the draft has changes (nothing ran); drift: the live file is not the last deployed revision rendered (semantic_diff is the secret-masked diff; nothing changed, never overwritten); not_restorable: that deployment did not install its revision; already_current: that revision is already the deployed one (nothing installed or recorded); deployment_running; not_imported",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -7730,7 +7730,7 @@
       }
      },
      "500": {
-      "description": "restore_failed: the deployment failed and putting the previous file back failed too (step and the restore's step named; dhcpd may be down); deploy_unrecorded: applied, but recording failed at step adopt (POST /v1/live/adopt fixes it); deploy_failed before the install (file operation)",
+      "description": "restore_failed: the deployment failed and putting the previous file back failed too (step and the restore's step named; dhcpd may be down); deploy_unrecorded: applied, but recording failed at step adopt (POST /v1/live/adopt fixes it); deploy_unrecorded at step rollback (a restore: applied, but the rollback revision was not recorded; adopt cannot fix it); deploy_failed before the install (file operation)",
       "content": {
        "application/problem+json": {
         "schema": {

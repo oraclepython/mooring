@@ -213,6 +213,15 @@ func (s *Server) failDeploy(w http.ResponseWriter, r *http.Request, row store.De
 			s.fail(w, r, err)
 			return
 		}
+	case errors.Is(err, draft.ErrAlreadyCurrent):
+		p = newDeployProblem(http.StatusConflict, "already_current",
+			"that revision is already the deployed one; nothing was installed or recorded")
+	case errors.Is(err, draft.ErrRollbackNotRecorded):
+		p = newDeployProblem(http.StatusInternalServerError, "deploy_unrecorded",
+			"the restore was applied and dhcpd serves the restored revision, but recording the rollback revision failed; "+
+				"the draft still points at the previous revision, so GET /v1/drift shows a difference. "+
+				"Do not deploy; check the store, then reconcile deliberately (leg 8c) or restore again")
+		p.Step = "rollback"
 	case errors.Is(err, draft.ErrNotAdopted):
 		p = newDeployProblem(http.StatusInternalServerError, "deploy_unrecorded",
 			"the deployment was applied and dhcpd serves the new file, but recording it failed at step adopt (the draft was not emptied); POST /v1/live/adopt fixes it")
@@ -333,6 +342,7 @@ func (s *Server) handleValidate(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "problems": maskLines(res.Problems)})
 	case errors.As(err, &de):
 		p := s.deployErrorProblem(de, err)
+		p.Errors[0].Message = "validate could not run dhcpd -t: step " + de.Step + " failed; nothing was changed"
 		p.Problems = maskLines(res.Problems)
 		p.DeployStatus = "" // validate records no deployment
 		s.writeDeployProblem(w, r, p)

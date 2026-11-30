@@ -145,9 +145,12 @@ routes carry `step`, `deployment_status`, `problems` (masked dhcpd lines),
 - **8c (Dan, 2026-11-29):** `POST /v1/reconcile` (§9.4, draft rebase, so a
   drift can be resolved through the API instead of by hand), DDNS run-time
   feedback from dhcpd's log, audit-log retention for the 401 flood.
-- A `deploy_unrecorded` after a **restore** cannot be fixed by
-  `POST /v1/live/adopt` (the live file is the restored revision, not the
-  draft head): it needs reconcile (8c) or a hand fix. README §8 says so.
+- A `deploy_unrecorded` after a **restore** is 500 `deploy_unrecorded` with
+  `step: rollback` (`draft.ErrRollbackNotRecorded`): dhcpd serves the
+  restored revision, the draft still points at the previous one, and
+  `POST /v1/live/adopt` cannot fix it. The message says: do not deploy,
+  check the store, then reconcile deliberately (8c) or restore again.
+  Restoring the revision that is already the base is 409 `already_current`.
 - dhcpd ignores SIGTERM, so each restart costs Docker's stop timeout
   (about 10 s) unless `MOORING_TARGET_STOP_S` is set; Dan picks the value
   for ns10.
