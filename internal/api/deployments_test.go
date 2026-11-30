@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -623,5 +624,47 @@ func TestRestoreOnlyAppliedDeployments(t *testing.T) {
 	}
 	if w := d.do("POST", "/v1/deployments/x/restore", d.authHdr(), ""); w.Code != 428 {
 		t.Errorf("no If-Match: %d", w.Code)
+	}
+}
+
+// TestValidateHelperFailureHasNoDeploymentStatus: a helper failure in
+// validate is 502 deploy_failed at step test, and names no deployment
+// status (validate records no deployment).
+func TestValidateHelperFailureHasNoDeploymentStatus(t *testing.T) {
+	d := newDepFixture(t)
+	d.h.TestErr = errors.New("exec failed")
+	w := d.do("POST", "/v1/draft/validate", d.authHdr(), "")
+	m := body(t, w, 502)
+	if problemCode(t, w.Body.String()) != "deploy_failed" || m["step"] != "test" {
+		t.Fatalf("body %s", w.Body.String())
+	}
+	if _, ok := m["deployment_status"]; ok {
+		t.Errorf("validate names a deployment status: %s", w.Body.String())
+	}
+}
+
+// TestDeployDeadlineAfterRefusals: the write deadline is extended only once
+// the cheap refusals (If-Match, no helper) have passed.
+func TestDeployDeadlineAfterRefusals(t *testing.T) {
+	d := newDepFixture(t)
+	var logs strings.Builder
+	d.srv.log = slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	const extended = "write deadline not extended" // a ResponseRecorder cannot take a deadline
+	for _, p := range []string{"/v1/deployments", "/v1/deployments/x/restore"} {
+		logs.Reset()
+		if w := d.do("POST", p, d.authHdr(), ""); w.Code != 428 || strings.Contains(logs.String(), extended) {
+			t.Errorf("%s without If-Match: %d, deadline touched: %v", p, w.Code, strings.Contains(logs.String(), extended))
+		}
+	}
+	h := d.srv.helper
+	d.srv.helper = nil
+	logs.Reset()
+	if w := d.deploy(d.tag); w.Code != 503 || strings.Contains(logs.String(), extended) {
+		t.Errorf("no helper: %d, deadline touched: %v", w.Code, strings.Contains(logs.String(), extended))
+	}
+	d.srv.helper = h
+	logs.Reset()
+	if w := d.deploy(d.tag); w.Code != 201 || !strings.Contains(logs.String(), extended) {
+		t.Errorf("deploy: %d, deadline tried: %v", w.Code, strings.Contains(logs.String(), extended))
 	}
 }

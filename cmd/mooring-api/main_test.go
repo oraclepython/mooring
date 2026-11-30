@@ -603,3 +603,62 @@ func TestServeRefusesRestartWaitOverHelperTimeout(t *testing.T) {
 		t.Fatalf("serve: %v", err)
 	}
 }
+
+// serveLog runs serve with args and env (MOORING_DATA set to a temp dir)
+// until it listens, then stops it and returns its log.
+func serveLog(t *testing.T, args []string, env map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	out := &syncBuffer{}
+	done := make(chan error, 1)
+	get := func(k string) string {
+		if k == "MOORING_DATA" {
+			return dir
+		}
+		return env[k]
+	}
+	go func() {
+		done <- run(ctx, append([]string{"serve", "-listen", "127.0.0.1:0"}, args...), get, out, io.Discard)
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for !strings.Contains(out.String(), `"listening"`) {
+		if time.Now().After(deadline) {
+			cancel()
+			t.Fatalf("no listen line: %s", out.String())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Errorf("serve: %v", err)
+	}
+	return out.String()
+}
+
+// TestServeWarnsNoHelper: a live file without a helper socket is a startup
+// warning (every deployment and validate would answer 503); with a socket,
+// or without a live file, there is none.
+func TestServeWarnsNoHelper(t *testing.T) {
+	live := filepath.Join(t.TempDir(), "dhcpd.conf")
+	if err := os.WriteFile(live, []byte("authoritative;\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	warned := func(log string) bool {
+		for l := range strings.SplitSeq(log, "\n") {
+			if strings.Contains(l, `"WARN"`) && strings.Contains(l, "MOORING_HELPER_SOCKET") {
+				return true
+			}
+		}
+		return false
+	}
+	if log := serveLog(t, []string{"-config", live}, nil); !warned(log) {
+		t.Errorf("no warning without a helper socket: %s", log)
+	}
+	if log := serveLog(t, []string{"-config", live}, map[string]string{"MOORING_HELPER_SOCKET": "/run/mooring/helper.sock"}); warned(log) {
+		t.Errorf("warning with a helper socket: %s", log)
+	}
+	if log := serveLog(t, nil, nil); warned(log) {
+		t.Errorf("warning without a live file: %s", log)
+	}
+}

@@ -125,13 +125,17 @@ func (s *Server) failDeployer(w http.ResponseWriter, r *http.Request, err error)
 	s.fail(w, r, err)
 }
 
-// handleDeploy is POST /v1/deployments (If-Match: the draft head).
-func (s *Server) handleDeploy(w http.ResponseWriter, r *http.Request) {
-	// A deployment outlives the server's WriteTimeout: give this response
-	// the worst case of its own steps.
+// extendDeadline gives a deployment's response the worst case of its own
+// steps: a deployment outlives the server's WriteTimeout. It is called after
+// the cheap refusals, so they keep the server's deadline.
+func (s *Server) extendDeadline(w http.ResponseWriter) {
 	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(s.deployBudget())); err != nil {
 		s.log.Debug("write deadline not extended", "err_type", errType(err))
 	}
+}
+
+// handleDeploy is POST /v1/deployments (If-Match: the draft head).
+func (s *Server) handleDeploy(w http.ResponseWriter, r *http.Request) {
 	tag, err := ifMatch(r)
 	if err != nil {
 		s.fail(w, r, err)
@@ -142,6 +146,7 @@ func (s *Server) handleDeploy(w http.ResponseWriter, r *http.Request) {
 		s.failDeployer(w, r, err)
 		return
 	}
+	s.extendDeadline(w)
 	row, err := s.pipeline.Deploy(r.Context(), tag, d)
 	if err != nil {
 		s.failDeploy(w, r, row, err)
@@ -155,9 +160,6 @@ func (s *Server) handleDeploy(w http.ResponseWriter, r *http.Request) {
 // handleRestore is POST /v1/deployments/{id}/restore (If-Match: the draft
 // head). {id} is a deployment, or the import revision's id.
 func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
-	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(s.deployBudget())); err != nil {
-		s.log.Debug("write deadline not extended", "err_type", errType(err))
-	}
 	tag, err := ifMatch(r)
 	if err != nil {
 		s.fail(w, r, err)
@@ -168,6 +170,7 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		s.failDeployer(w, r, err)
 		return
 	}
+	s.extendDeadline(w)
 	row, err := s.pipeline.Restore(r.Context(), tag, r.PathValue("id"), d)
 	if err != nil {
 		s.failDeploy(w, r, row, err)
@@ -331,6 +334,7 @@ func (s *Server) handleValidate(w http.ResponseWriter, r *http.Request) {
 	case errors.As(err, &de):
 		p := s.deployErrorProblem(de, err)
 		p.Problems = maskLines(res.Problems)
+		p.DeployStatus = "" // validate records no deployment
 		s.writeDeployProblem(w, r, p)
 	default:
 		s.fail(w, r, err)

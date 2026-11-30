@@ -352,6 +352,10 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		return err
 	}
 	var helper deploy.Helper // nil without a socket: deployments answer 503
+	if cfg.LiveFile != "" && cfg.HelperSocket == "" {
+		log.Warn("no helper socket configured (MOORING_HELPER_SOCKET): deployments, restores and validate answer 503 helper_unavailable",
+			"config", cfg.LiveFile)
+	}
 	if cfg.HelperSocket != "" {
 		helper = &deploy.SocketHelper{Socket: cfg.HelperSocket, HelperTimeout: cfg.HelperTimeout,
 			Settle: cfg.ReadySettle, StopTimeout: cfg.TargetStop}
