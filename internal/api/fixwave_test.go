@@ -87,6 +87,7 @@ func TestWriteRouteParity(t *testing.T) {
 	f.srv.RegisterOptionDefs()
 	f.srv.RegisterKeysZones()
 	f.srv.RegisterComments()
+	f.srv.RegisterBlocks()
 	table := map[string]bool{}
 	for _, rt := range writeRoutes {
 		table[rt.method+" "+rt.pattern] = true

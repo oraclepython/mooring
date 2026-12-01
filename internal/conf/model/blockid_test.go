@@ -161,7 +161,8 @@ func TestGroupContentKeyIgnoresBlockIDs(t *testing.T) {
 }
 
 // TestParentLabelInBlocks: an item inside a block is labelled by the
-// block's ID and, inside a branch, the branch.
+// block's ID and, inside a branch, the branch; a switch's case or default
+// label by its own branch.
 func TestParentLabelInBlocks(t *testing.T) {
 	m := importGroups(t, blockSrc)
 	iff := m.Global.Body[0].(*model.If)
@@ -176,9 +177,10 @@ func TestParentLabelInBlocks(t *testing.T) {
 		{iff.Body[0], "block:" + iff.ID},
 		{iff.Elsifs[0].Body[0], "block:" + iff.ID + "/elsif/0"},
 		{sw, "block:" + iff.ID + "/else"},
-		{sw.Body[0], "block:" + sw.ID},
+		{sw.Body[0], "block:" + sw.ID + "/cases/0"},
 		{sw.Body[1], "block:" + sw.ID + "/cases/0"},
 		{sw.Body[2], "block:" + sw.ID + "/cases/0"},
+		{sw.Body[3], "block:" + sw.ID + "/default"},
 		{sw.Body[4], "block:" + sw.ID + "/default"},
 		{on.Body[0], "block:" + on.ID},
 		{def.Body[0], "block:" + def.ID},

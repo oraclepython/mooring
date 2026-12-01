@@ -44,6 +44,10 @@ type Defs struct {
 	Flags expr.Context
 }
 
+// MaxNodes is the most nodes a JSON tree may have. The API's body limit
+// bounds the bytes; this bounds the work Check and Format do on them.
+const MaxNodes = 10000
+
 // The error codes besides the expr.ProblemKind names (type-mismatch,
 // no-meaning, unknown-function, unknown-option, unsupported,
 // arity-mismatch, user-arity).
@@ -359,6 +363,9 @@ func (d *decoder) node(v any, path string, depth int) (expr.Node, error) {
 		if k != kind && !slices.Contains(nodeKeys[kind], k) {
 			return nil, fail(path, CodeShape, "unknown key %q in a %s node", k, kind)
 		}
+	}
+	if len(d.paths) >= MaxNodes {
+		return nil, fail(path, CodeShape, "more than %d nodes", MaxNodes)
 	}
 	p := d.pos(path)
 	switch kind {

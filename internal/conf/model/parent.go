@@ -85,9 +85,9 @@ func ParentOf(m *Model, it any) any {
 // ParentLabelOf names the region of m holding item it as ParentLabel does,
 // and an item inside a branch by its block and branch (0-based, among the
 // block's own branches): "block:ID/elsif/N", "block:ID/else", and inside a
-// switch "block:ID/cases/N" or "block:ID/default" after the N-th case label
-// or the default label. A switch's labels, and statements before its first
-// label, are labelled "block:ID".
+// switch "block:ID/cases/N" or "block:ID/default" for the N-th case label
+// or the default label and the items after it. Statements before a
+// switch's first label are labelled "block:ID".
 func ParentLabelOf(m *Model, it any) string {
 	r := ParentOf(m, it)
 	switch v := r.(type) {
@@ -113,10 +113,8 @@ func ParentLabelOf(m *Model, it any) string {
 			case *Case:
 				label = "/cases/" + strconv.Itoa(cases)
 				cases++
-				continue
 			case *SwitchDefault:
 				label = "/default"
-				continue
 			}
 			if x == it {
 				return "block:" + v.ID + label

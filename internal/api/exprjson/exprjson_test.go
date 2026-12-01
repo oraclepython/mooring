@@ -3,6 +3,7 @@ package exprjson
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -132,9 +133,9 @@ func TestRoundTripCatalogue(t *testing.T) {
 				t.Errorf("%s: text %q -> tree %s -> text %q (%v), want %q", name, s.text, j, t2, err, t1)
 				continue
 			}
-			if !expr.Equal(n1, n2) {
-				t.Errorf("%s: tree %s decodes to a different tree", name, j)
-			}
+			// Trees are compared by their Format text (t2 == t1 above), not
+			// expr.Equal: a non-UTF-8 string comes back as hex data, the
+			// same constant to dhcpd but another node.
 			// tree -> text -> tree.
 			n3, err := Decode(text(t2), s.ctx, allFlags)
 			if err != nil {
@@ -349,3 +350,22 @@ func TestErrorsMessage(t *testing.T) {
 type resolver map[string]map[string]bool
 
 func (r resolver) Option(space, name string) bool { return r[space][name] }
+
+// TestDecodeNodeLimit: a tree of more than MaxNodes nodes is a shape error
+// at the node past the limit; one of exactly MaxNodes nodes decodes.
+func TestDecodeNodeLimit(t *testing.T) {
+	tree := func(n int) json.RawMessage {
+		args := strings.TrimSuffix(strings.Repeat(`{"string":"a"},`, n-1), ",")
+		return json.RawMessage(`{"call":"concat","args":[` + args + `]}`)
+	}
+	e := errOf(t, func() error { _, err := Decode(tree(MaxNodes+1), expr.Data, Defs{}); return err }())
+	if e.Code != CodeShape || e.Path != fmt.Sprintf("args[%d]", MaxNodes-1) || !strings.Contains(e.Message, "10000") {
+		t.Fatalf("got %+v", e)
+	}
+	if _, err := Decode(tree(MaxNodes), expr.Data, Defs{}); err != nil {
+		var es Errors
+		if !errors.As(err, &es) || es[0].Code == CodeShape {
+			t.Fatalf("MaxNodes nodes: %v", err)
+		}
+	}
+}

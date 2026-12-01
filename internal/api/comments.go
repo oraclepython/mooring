@@ -36,10 +36,14 @@ import (
 //     a region above (<owner> is its anchor); a statement's text is its
 //     rendered text without ";", and in a key or zone its keyword alone, so
 //     a secret is never part of an anchor;
+//   - "block:<id>" for an if, switch, on or define (its block ID), and
+//     "block:<id>/elsif/<n>", "block:<id>/else", "block:<id>/cases/<n>"
+//     and "block:<id>/default" for a branch or switch label (a label takes
+//     the position "before" only); "block:<id>[/branch]" is also the owner
+//     of the option and statement anchors of the items in that body;
 //   - "path:<model path>" (model.CommentAnchors' path) for a comment in a
-//     region that has no endpoints yet (conditionals and their branches,
-//     and what they hold other than the declarations above). These are
-//     listed read-only.
+//     region that has no endpoints (a pool without a range, a free comment
+//     inside a region). These are listed read-only.
 //
 // The id is derived from anchor, position, text and the ordinal among
 // identical comments at the anchor, so it stays stable across unrelated
@@ -147,6 +151,8 @@ func holdersOf(m *model.Model) []*holder {
 		region := rv.Interface()
 		if f := rv.Elem().FieldByName("Body"); f.IsValid() && f.Kind() == reflect.Slice {
 			seen := map[string]int{}
+			sw, _ := region.(*model.Switch)
+			cases := 0
 			for i := range f.Len() {
 				iv := f.Index(i).Elem()
 				if iv.Kind() != reflect.Pointer || iv.Elem().Kind() != reflect.Struct {
@@ -156,22 +162,42 @@ func holdersOf(m *model.Model) []*holder {
 				n := seen[seg]
 				seen[seg]++
 				p := fmt.Sprintf("%s/%s#%d", path, seg, n)
+				if sw != nil {
+					// A switch label is its own branch: it owns the items
+					// after it.
+					label := ""
+					switch iv.Interface().(type) {
+					case *model.Case:
+						label = "block:" + sw.ID + "/cases/" + strconv.Itoa(cases)
+						cases++
+					case *model.SwitchDefault:
+						label = "block:" + sw.ID + "/default"
+					}
+					if label != "" {
+						owner = label
+						out = append(out, &holder{it: iv.Interface(), anchor: label, positions: []string{posBefore}, path: p})
+						continue
+					}
+				}
 				h, child := classify(region, owner, iv.Interface(), p, defs)
 				out = append(out, h)
 				walk(iv, child, p)
 			}
 		}
-		if f := rv.Elem().FieldByName("Elsifs"); f.IsValid() {
+		iff, _ := region.(*model.If)
+		if f := rv.Elem().FieldByName("Elsifs"); f.IsValid() && iff != nil {
 			for i := range f.Len() {
 				p := fmt.Sprintf("%s/Elsif#%d", path, i)
-				out = append(out, &holder{it: f.Index(i).Interface(), anchor: "path:" + p, path: p})
-				walk(f.Index(i), "", p)
+				a := "block:" + iff.ID + "/elsif/" + strconv.Itoa(i)
+				out = append(out, &holder{it: f.Index(i).Interface(), anchor: a, positions: blockPositions, path: p})
+				walk(f.Index(i), a, p)
 			}
 		}
-		if f := rv.Elem().FieldByName("Else"); f.IsValid() && !f.IsNil() {
+		if f := rv.Elem().FieldByName("Else"); f.IsValid() && !f.IsNil() && iff != nil {
 			p := path + "/Else"
-			out = append(out, &holder{it: f.Interface(), anchor: "path:" + p, path: p})
-			walk(f, "", p)
+			a := "block:" + iff.ID + "/else"
+			out = append(out, &holder{it: f.Interface(), anchor: a, positions: blockPositions, path: p})
+			walk(f, a, p)
 		}
 	}
 	walk(reflect.ValueOf(m.Global), anchorGlobal, "Global")
@@ -222,6 +248,9 @@ func classify(region any, owner string, it any, p string, defs []model.GlobalIte
 	case *model.FailoverPeer:
 		h.anchor, h.positions = "failover-peer:"+string(n.Name), blockPositions
 		return h, h.anchor
+	case *model.If, *model.Switch, *model.On, *model.Define:
+		h.anchor, h.positions = "block:"+model.BlockID(n), blockPositions
+		return h, h.anchor
 	case *model.OptionDefinition:
 		if top {
 			h.anchor, h.positions = "option_definition:"+defKey(n), linePositions
@@ -271,8 +300,8 @@ func classify(region any, owner string, it any, p string, defs []model.GlobalIte
 }
 
 // lineText is the text of item it of region (the top level, a host, a
-// subnet, a pool, a shared network, a group, a class, a subclass or a
-// failover peer): it rendered alone, without comments, in a region of
+// subnet, a pool, a shared network, a group, a class, a subclass, a
+// failover peer, or a body of a block): it rendered alone, without comments, in a region of
 // the same kind after the option definitions defs, its lines joined by
 // one space, without the final ";".
 func lineText(defs []model.GlobalItem, region, it any) (string, error) {
@@ -332,6 +361,17 @@ func lineText(defs []model.GlobalItem, region, it any) (string, error) {
 				fp.Body = []model.FailoverPeerItem{item.(model.FailoverPeerItem)}
 			}
 			g.Body = append(g.Body, fp)
+		case *model.If, *model.Elsif, *model.Else, *model.Switch, *model.On, *model.Define:
+			// A statement of an executable body: rendered in an if.
+			iff := &model.If{Cond: execCond}
+			if item != nil {
+				x, ok := item.(model.ExecItem)
+				if !ok {
+					return nil
+				}
+				iff.Body = []model.ExecItem{x}
+			}
+			g.Body = append(g.Body, iff)
 		default:
 			return nil
 		}

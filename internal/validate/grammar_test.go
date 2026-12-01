@@ -175,3 +175,39 @@ func TestParseStatementFailoverPeerScope(t *testing.T) {
 		}
 	}
 }
+
+// TestParseExecStatement: a statement of an executable body parses in the
+// body's context (inside an if in the region of scope) and comes back as
+// an ExecItem; a label, a region-only statement and injection are refused.
+func TestParseExecStatement(t *testing.T) {
+	for _, tc := range []struct {
+		scope Kind
+		text  string
+		want  string
+	}{
+		{Global, "default-lease-time 600", "*model.Param"},
+		{Global, "option routers 10.0.0.1", "*model.Option"},
+		{Global, `set x = "a"`, "*model.Set"},
+		{Global, "break", "*model.Break"},
+		{Host, `log (info, "x")`, "*model.Log"},
+		{Subnet, "max-lease-time 60", "*model.Param"},
+		{Class, "unset x", "*model.Unset"},
+	} {
+		it, err := ParseExecStatementAfter(tc.scope, "", tc.text)
+		if err != nil || reflect.TypeOf(it).String() != tc.want {
+			t.Errorf("%d %q: %T %v, want %s", tc.scope, tc.text, it, err, tc.want)
+		}
+	}
+	for _, tc := range []struct {
+		scope Kind
+		text  string
+	}{
+		{Global, "case 1:"}, {Global, "default:"}, {Subnet, "range 192.0.2.10 192.0.2.20"},
+		{Global, "if known { default-lease-time 1"}, {Global, "default-lease-time 1; default-lease-time 2"},
+		{Host, "hardware ethernet 02:00:00:00:00:01"},
+	} {
+		if it, err := ParseExecStatementAfter(tc.scope, "", tc.text); err == nil {
+			t.Errorf("%d %q: accepted as %T", tc.scope, tc.text, it)
+		}
+	}
+}

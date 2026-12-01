@@ -100,9 +100,36 @@ func ParseStatementAfter(scope Kind, prelude, text string) (any, error) {
 	return parseStatement(scope, prelude, text)
 }
 
+// ParseExecStatementAfter parses text as exactly one statement of an
+// executable body (an if branch, a switch arm) in a region of scope, after
+// the option definitions prelude: as ParseStatementAfter, with the text
+// wrapped in an if block inside the synthetic region, so the catalogue
+// checks it in the body's context. A switch label is refused.
+func ParseExecStatementAfter(scope Kind, prelude, text string) (model.ExecItem, error) {
+	it, err := parse(scope, prelude, text, true)
+	if err != nil {
+		return nil, err
+	}
+	x, ok := it.(model.ExecItem)
+	if !ok {
+		return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
+	}
+	return x, nil
+}
+
+// execCond is the condition of the if block that wraps an executable
+// statement.
+const execCond = "if exists host-name {\n"
+
 // parseStatement is ParseStatement after prelude: its items (option spaces
 // and definitions) are dropped from the result.
 func parseStatement(scope Kind, prelude, text string) (any, error) {
+	return parse(scope, prelude, text, false)
+}
+
+// parse is parseStatement; exec wraps the text in an if block and returns
+// the one item of its body.
+func parse(scope Kind, prelude, text string, exec bool) (any, error) {
 	toks, err := lexer.Lex(text)
 	if err != nil {
 		return nil, l2err(CodeInvalidStatement, "statement has an unterminated string")
@@ -124,22 +151,29 @@ func parseStatement(scope Kind, prelude, text string) (any, error) {
 	if words[0] == "include" {
 		return nil, l2err(CodeNotAllowed, "statement \"include\" is not allowed through the API")
 	}
+	stmt := text + ";\n"
+	if exec {
+		if scope == FailoverPeer {
+			return nil, l2err(CodeInvalidStatement, "unknown statement scope")
+		}
+		stmt = execCond + stmt + "}\n"
+	}
 	var src string
 	switch scope {
 	case Global:
-		src = text + ";\n"
+		src = stmt
 	case Host:
-		src = "host " + l2Host + " {\n" + text + ";\n}\n"
+		src = "host " + l2Host + " {\n" + stmt + "}\n"
 	case Subnet:
-		src = l2Subnet + " {\n" + text + ";\n}\n"
+		src = l2Subnet + " {\n" + stmt + "}\n"
 	case Pool:
-		src = l2Subnet + " {\npool {\n" + text + ";\n}\n}\n"
+		src = l2Subnet + " {\npool {\n" + stmt + "}\n}\n"
 	case Class:
-		src = "class \"" + l2Host + "\" {\n" + text + ";\n}\n"
+		src = "class \"" + l2Host + "\" {\n" + stmt + "}\n"
 	case Subclass:
-		src = "subclass \"" + l2Host + "\" \"x\" {\n" + text + ";\n}\n"
+		src = "subclass \"" + l2Host + "\" \"x\" {\n" + stmt + "}\n"
 	case FailoverPeer:
-		src = "failover peer \"" + l2Host + "\" {\n" + text + ";\n}\n"
+		src = "failover peer \"" + l2Host + "\" {\n" + stmt + "}\n"
 	default:
 		return nil, l2err(CodeInvalidStatement, "unknown statement scope")
 	}
@@ -228,6 +262,16 @@ func parseStatement(scope Kind, prelude, text string) (any, error) {
 			}
 		default:
 			return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
+		}
+	}
+	if exec && len(items) == 1 {
+		iff, ok := items[0].(*model.If)
+		if !ok || len(iff.Elsifs) > 0 || iff.Else != nil {
+			return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
+		}
+		items = items[:0]
+		for _, it := range iff.Body {
+			items = append(items, it)
 		}
 	}
 	if len(items) != 1 {

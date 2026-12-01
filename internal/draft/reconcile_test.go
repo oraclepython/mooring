@@ -102,3 +102,43 @@ func TestReconcileAgreesWithDriftOnSecret(t *testing.T) {
 		t.Fatalf("reconcile = %+v, %v; want a recorded revision", res, err)
 	}
 }
+
+// TestReconcileKeepsBlockIDs (leg 7b): reconciling a live file keeps the
+// ID of a block it holds unchanged, through an unrelated change and
+// through a new block inserted before it; the new block gets a fresh ID.
+func TestReconcileKeepsBlockIDs(t *testing.T) {
+	const blk = "if option host-name = \"a\" {\n\tmax-lease-time 60;\n}\n"
+	ctx := context.Background()
+	p, d := setupFrom(t, open(t), "default-lease-time 600;\n"+blk)
+	ids := func(id string) []string {
+		t.Helper()
+		m, _, err := p.Revision(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, b := range model.Blocks(m) {
+			out = append(out, model.BlockID(b.Block))
+		}
+		return out
+	}
+	base := ids(d.BaseID)
+	if len(base) != 1 || !model.ValidBlockID(base[0]) {
+		t.Fatalf("base block ids %v", base)
+	}
+	tag := ETag(d.HeadID)
+	for _, live := range []string{
+		"default-lease-time 900;\n" + blk,
+		"default-lease-time 900;\nif option host-name = \"z\" {\n\tmax-lease-time 30;\n}\n" + blk,
+	} {
+		res, _, err := p.Reconcile(ctx, tag, func() ([]byte, error) { return []byte(live), nil })
+		if err != nil || res.NoChange {
+			t.Fatalf("reconcile = %+v, %v", res, err)
+		}
+		got := ids(res.Draft.BaseID)
+		if got[len(got)-1] != base[0] || len(got) == 2 && got[0] == base[0] {
+			t.Fatalf("block ids %v after reconcile, base %v", got, base)
+		}
+		tag = res.ETag
+	}
+}
