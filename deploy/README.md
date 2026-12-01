@@ -49,11 +49,16 @@ mooring-helper image ID. Record all four. A dirty tree is refused.
 
 ## 3. Deliver (needs Dan's go)
 
-    docker save mooring-api:<version> mooring-helper:<version> | ssh <host> docker load
+    docker --context default save mooring-api:<version> mooring-helper:<version> | ssh <host> docker load
     docker image inspect -f '{{.Id}}' mooring-api:<version> mooring-helper:<version>   # on the host
 
 Both IDs on the host must equal build.sh's lines 3 and 4 (api, then helper). There is no
 registry.
+
+`build.sh` builds in the `default` Docker context; `--context default` makes
+`docker save` read the same image store even when another context (such as
+Docker Desktop's `desktop-linux`) is current. Without it, `docker save` fails
+with `No such image`.
 
 ## 4. Install (needs Dan's go)
 
@@ -596,7 +601,7 @@ images until the upgrade is accepted.
 1. On the laptop: `deploy/build.sh`; record the four last lines (§2).
 2. Deliver both images in one go and check both IDs (§3):
 
-       docker save mooring-api:<version> mooring-helper:<version> | ssh <host> docker load
+       docker --context default save mooring-api:<version> mooring-helper:<version> | ssh <host> docker load
        docker image inspect -f '{{.Id}}' mooring-api:<version> mooring-helper:<version>   # on the host
 
 3. On ns10, back up the data folder (it holds the secret; keep it in the
