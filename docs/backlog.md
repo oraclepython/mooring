@@ -77,8 +77,8 @@ architecture doc (§13, §15). 7b's carries are swept.
 
 | ID | Title | Context | Source | Status |
 | --- | --- | --- | --- | --- |
-| B-046 | Merges pending, in order | Merge 8c, then 7a, then 7b (stacked branches: 7b on 7a on 8c). Each needs Dan's explicit go ("merge PR #N?"). | session 2026-12-01; leg-07a, leg-07b headers | open |
-| B-047 | ns10 upgrade from 8b to 8c | Pending Dan's go. Follow `deploy/README.md` "Upgrading from 8b": stop `mooring-api` first, back up the data, migration 0005. | session 2026-12-01; leg-08c §5 | open |
+| B-046 | Merges pending, in order | Merge 8c, then 7a, then 7b (stacked branches: 7b on 7a on 8c). Each needs Dan's explicit go ("merge PR #N?"). Merged 2026-12-01 (main c1eb1ae). | session 2026-12-01; leg-07a, leg-07b headers | done (2026-12-01) |
+| B-047 | ns10 upgrade from 8b to 8c | Done 2026-12-01 with Dan's go at each step, straight to main c1eb1ae (8c + 7a + 7b), per `deploy/README.md` §10: migration 0005, backup `data.bak-954b703`, validate ok, drift false, `rendered_equal` true; 8b images removed. API token rotated the same day. | session 2026-12-01; leg-08c §5 | done (2026-12-01) |
 | B-048 | `MOORING_TARGET_STOP_S` on ns10 is 2; cleaner fix is `init: true` | dhcpd ignores SIGTERM, so each restart costs Docker's stop timeout (about 10 s) unless the variable is set; Dan set 2 on 2026-11-29. Cleaner: `init: true` on the isc-dhcpd container so dhcpd handles SIGTERM. Needs Dan's go on ns10. | leg-08b §6; session 2026-11-29 | parked |
 | B-049 | Postgres as a second store dialect | Kept possible by the `internal/store` interface (second dialect, second migration directory). | leg-06a §1.1 | parked |
 | B-050 | Clustering / replication | Future direction only, an application-layer protocol over ent mutation hooks; not a planned leg. | arch §6.4; leg-06a §1.1 | parked |
