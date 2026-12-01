@@ -51,7 +51,7 @@ func TestSubnetListAndGet(t *testing.T) {
 	if pools, _ := m["pools"].([]any); len(pools) != 1 || pools[0] != "192.168.30.151-192.168.30.253" {
 		t.Errorf("pools %v", m["pools"])
 	}
-	for _, p := range []string{"/v1/subnets/192.168.31.0_24", "/v1/subnets/nonsense", "/v1/subnets/192.168.30.0_23"} {
+	for _, p := range []string{"/v1/subnets/192.168.31.0_24", "/v1/subnets/192.168.30.0_23"} {
 		if w := f.do("GET", p, f.authHdr(), ""); w.Code != 404 {
 			t.Errorf("%s: %d", p, w.Code)
 		}
@@ -275,4 +275,43 @@ func TestSubnetDeleteLastOfSharedNetwork(t *testing.T) {
 	if got := decodeObject(t, w)["network"]; w.Code != 200 || got != "10.0.9.0/24" {
 		t.Errorf("delete answer network %v (%d)", got, w.Code)
 	}
+}
+
+// TestSubnetKeyMalformed pins B-003: a {net} key that is not <network>_<prefix>
+// or <network>_<netmask> is a 400 invalid_key, not a 404; a well-formed key
+// with no subnet stays 404.
+func TestSubnetKeyMalformed(t *testing.T) {
+	const msg = "subnet key must be <network>_<prefix> or <network>_<netmask>"
+	f, tag := subnetFixture(t, scopeSrc)
+	f.srv.RegisterGroups()
+	f.srv.RegisterComments()
+	f.srv.RegisterBlocks()
+	invalidKey := func(body []byte) bool {
+		var p struct {
+			Errors []struct{ Code, Message string }
+		}
+		_ = json.Unmarshal(body, &p)
+		return len(p.Errors) == 1 && p.Errors[0].Code == "invalid_key" && p.Errors[0].Message == msg
+	}
+	for _, tc := range []struct{ method, path, body string }{
+		{"GET", "/v1/subnets/nonsense", ""},
+		{"GET", "/v1/subnets/192.0.2.0_33", ""},
+		{"PATCH", "/v1/subnets/192.0.2.0", `{"options":[]}`},
+		{"GET", "/v1/subnets/bad/pools/x", ""},
+		{"GET", "/v1/subnets/bad/blocks", ""},
+	} {
+		w := f.do(tc.method, tc.path, f.authHdr(), tc.body, "If-Match", tag)
+		if w.Code != 400 || !invalidKey(w.Body.Bytes()) {
+			t.Errorf("%s %s: %d %s", tc.method, tc.path, w.Code, w.Body.String())
+		}
+	}
+	f.unchanged(t, tag)
+	if w := f.do("GET", "/v1/subnets/198.51.100.0_24", f.authHdr(), ""); w.Code != 404 {
+		t.Errorf("well-formed missing key: %d, want 404", w.Code)
+	}
+	code, _, body := f.batch(t, tag, `[{"method":"PATCH","path":"/v1/subnets/nonsense","body":{"options":[]}}]`)
+	if code != 400 || !strings.Contains(string(body), "invalid_key") {
+		t.Errorf("batch: %d %s", code, body)
+	}
+	f.unchanged(t, tag)
 }

@@ -429,3 +429,76 @@ func TestGlobalCustomOptionAfterDefinition(t *testing.T) {
 		t.Fatalf("option at %d, definition at %d", opt, def)
 	}
 }
+
+// TestCustomOptionOnPool pins B-006: a custom option is settable, listed and
+// deletable on a pool, also inside the batch that defines it.
+func TestCustomOptionOnPool(t *testing.T) {
+	const net = "/v1/subnets/192.0.2.0_24"
+	const rng = "192.0.2.50-192.0.2.60"
+	const pool = net + "/pools/" + rng
+	addPool := `{"method":"POST","path":"` + net + `/pools","body":{"ranges":[{"low":"192.0.2.50","high":"192.0.2.60"}]}}`
+	setOpt := `{"method":"PUT","path":"` + pool + `/options/local.foo","body":{"value":"\"p\""}}`
+	const want = "option local.foo \"p\";"
+	t.Run("separate", func(t *testing.T) {
+		f, tag := customFixture(t)
+		if code, _, body := f.batch(t, tag, "["+customDefs+","+addPool+"]"); code != 200 {
+			t.Fatalf("define: %d %s", code, body)
+		}
+		tag = f.etagNow(t)
+		w := f.do("PUT", pool+"/options/local.foo", f.authHdr(), `{"value":"\"p\""}`, "If-Match", tag)
+		if w.Code != 200 {
+			t.Fatalf("put: %d %s", w.Code, w.Body.String())
+		}
+		tag = w.Header().Get("ETag")
+		out := rendered(t, f)
+		i := strings.Index(out, "range 192.0.2.50 192.0.2.60")
+		if j := strings.Index(out, want); i < 0 || j < i {
+			t.Errorf("option not inside the pool:\n%s", out)
+		}
+		if g := f.do("GET", pool, f.authHdr(), ""); g.Code != 200 || !strings.Contains(g.Body.String(), `"space":"local","name":"foo","op":"option","value":"\"p\""`) {
+			t.Errorf("get: %d %s", g.Code, g.Body.String())
+		}
+		if d := f.do("DELETE", pool+"/options/local.foo", f.authHdr(), "", "If-Match", tag); d.Code != 200 {
+			t.Errorf("delete: %d %s", d.Code, d.Body.String())
+		}
+	})
+	t.Run("one batch", func(t *testing.T) {
+		f, tag := customFixture(t)
+		// A pool added and set in one batch is set_twice; add it first.
+		if code, _, body := f.batch(t, tag, "["+addPool+"]"); code != 200 {
+			t.Fatalf("pool: %d %s", code, body)
+		}
+		if code, _, body := f.batch(t, f.etagNow(t), "["+customDefs+","+setOpt+"]"); code != 200 {
+			t.Fatalf("batch: %d %s", code, body)
+		}
+		if !strings.Contains(rendered(t, f), want) {
+			t.Errorf("missing %q", want)
+		}
+	})
+}
+
+// TestCustomOptionInExpressions pins B-002: statements and blocks that name
+// a custom option are accepted in the batch that defines it. POST
+// /v1/global/statements with "set v = option local.foo" is NOT covered: it
+// answers 422 invalid_statement (B-002 confirmed, left unfixed in this task).
+func TestCustomOptionInExpressions(t *testing.T) {
+	ifBlock := `{"kind":"if","expr":{"op":"=","left":{"option":"local.foo"},"right":{"string":"a"}},"body":[{"text":"default-lease-time 600"}]}`
+	for _, tc := range []struct{ name, op, want string }{
+		{"global if", `{"method":"POST","path":"/v1/global/blocks","body":` + ifBlock + `}`, `if option local.foo = "a"`},
+		{"subnet if", `{"method":"POST","path":"/v1/subnets/192.0.2.0_24/blocks","body":` + ifBlock + `}`, `if option local.foo = "a"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, tag := customFixture(t)
+			f.srv.RegisterGroups()
+			f.srv.RegisterComments()
+			f.srv.RegisterBlocks()
+			code, _, body := f.batch(t, tag, "["+customDefs+","+tc.op+"]")
+			if code != 200 {
+				t.Fatalf("batch: %d %s", code, body)
+			}
+			if out := rendered(t, f); !strings.Contains(out, tc.want) {
+				t.Errorf("missing %q:\n%s", tc.want, out)
+			}
+		})
+	}
+}
