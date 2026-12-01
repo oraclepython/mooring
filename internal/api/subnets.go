@@ -96,9 +96,8 @@ func maskOf(n int) netip.Addr {
 	return netip.AddrFrom4([4]byte(net.CIDRMask(n, 32)))
 }
 
-// findSubnet returns the one subnet of m with key: 400 when key is malformed,
-// 404 when there is none,
-// 409 when several declarations have it.
+// findSubnet returns the one subnet of m with key: 400 when key is
+// malformed, 404 when there is none, 409 when several declarations have it.
 func findSubnet(m *model.Model, key string) (subnetAt, error) {
 	network, mask, ok := parseSubnetKey(key)
 	if !ok {
