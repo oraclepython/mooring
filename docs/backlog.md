@@ -9,9 +9,8 @@ closed). Decisions are indexed in
 
 Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 **done in leg-NN** (or "done", with a date), **dropped**. Last swept
-2026-12-01, against leg notes 01 to 08c and the architecture doc (§13, §15).
-Leg 7b's notes §5 and §6 were still unwritten at that date, so 7b carries are
-not swept.
+2026-12-01, against leg notes 01 to 08c, leg 7b's results and the
+architecture doc (§13, §15). 7b's carries are swept.
 
 ## API
 
@@ -49,6 +48,10 @@ not swept.
 | B-030 | 6b carries to leg 7 | Secret pairing by folded key name, `elsif`/`else` lookups, comment anchors in new regions, reworded `read_only_anchor`, last subnet removable with its shared network in one batch. | leg-06b §6 | done in leg-07a |
 | B-031 | 8a notes for 8b (helper, `rw` config mount, drift reuse of `GET /v1/live`, "not yet installed" vs drift) | Helper and `rw` mount in 8b; drift redefined as semantic in 8c, so a hand-formatted file is no longer drift. | leg-08a §6 | done in leg-08b / leg-08c |
 | B-032 | Reconcile after a restore (`deploy_unrecorded`, step `rollback`) | Resolved by `POST /v1/reconcile`. | leg-08b §6 | done in leg-08c |
+| B-066 | Removing a define parameter the body still reads is accepted | API and importer accept it; dhcpd likely reads the name as an unset variable (empty at run time, silent). Dan to decide; needs a dhcpd probe. | leg-07b §6 | open |
+| B-067 | `semVerdict` never asserts a Warning fires | It counts only Error findings, so a `sem:` accept fixture does not check that its Warning appears. | leg-07b §6 | open |
+| B-068 | Plan-time decode of model-independent expression errors | Optional Task 3 minor, not done. | leg-07b §6 | parked |
+| B-069 | An on/define PATCH re-parses nested statements when events/params did not change | Cost only. | leg-07b §6 | parked |
 
 ## Conf and semantics
 
@@ -103,7 +106,7 @@ not swept.
 | ID | Title | Context | Source | Status |
 | --- | --- | --- | --- | --- |
 | B-060 | Leg 7b Task 6 slimmed: no Postman update for 7b | Dan's decision 2026-12-01. | session 2026-12-01 | dropped (for 7b) |
-| B-061 | Top-level `README.md` is stale | Says "planned" and calls the helper a systemd socket. Refresh approved by Dan, folded into 7b Task 6. | session 2026-12-01 | promoted to leg-07b |
-| B-062 | Leg 7b notes §5 and §6 unwritten | "Filled in by the last task"; 7b's results, notes for later legs and the B-002 check depend on them. Progress and pending rulings are in leg-07b §4 (checkpoint 2026-12-01). | leg-07b §4–§6 | promoted to leg-07b |
+| B-061 | Top-level `README.md` is stale | Says "planned" and calls the helper a systemd socket. Refresh approved by Dan, folded into 7b Task 6. | session 2026-12-01 | done in leg-07b |
+| B-062 | Leg 7b notes §5 and §6 unwritten | "Filled in by the last task"; 7b's results, notes for later legs and the B-002 check depend on them. Progress and pending rulings are in leg-07b §4 (checkpoint 2026-12-01). | leg-07b §4–§6 | done in leg-07b |
 | B-063 | Licence and public/private repo | The repo is private; target-agnostic suggests an open-source licence and a public repo at some point. Dan's decision, before others can use it. | arch §15 | parked |
 | B-064 | The name | "Mooring" is a working name (alternatives Lessor, Leash, Dibs, Quartermaster). | arch §15 | parked |

@@ -1,6 +1,6 @@
 # Leg 7b: conditionals, events, functions, expression trees
 
-Status: planned 2026-12-01; Dan asked to finish 8c and 7 (7a, 7b). Decisions
+Status: built 2026-12-01, awaiting Dan's review. Dan asked to finish 8c and 7 (7a, 7b). Decisions
 are Claude's calls, logged in §7. Branch: `leg/7b-api-blocks`, stacked on
 `leg/7a-api-regions`. Plan: `docs/plans/leg-07b-api-blocks.md`.
 
@@ -29,62 +29,62 @@ replaced by block IDs. ns10 uses none of these.
 
 See §2 Routes. Writes are in the route table (batchable), OpenAPI parity, secret sweep.
 
-## 4. Progress (checkpoint 2026-12-01)
+## 4. Progress
 
-Where the leg stands, so a fresh session can resume without the scratch
-ledger.
-
-| Task | State |
-| --- | --- |
-| 1 Expression JSON codec | done, reviewed and approved (83be639) |
-| 2 Block IDs (generic Mooring-ID mechanism, `block:<id>` labels) | done, reviewed and approved (491e5f4) |
-| 3 Conditional and switch blocks | built (f704296); review **Needs fixes**; fix round 1 **in progress, uncommitted** in the working tree (`internal/api/blocks_test.go`, `internal/api/views_test.go` — tests written first, no code yet) |
-| 4 Event and function blocks | done, reviewed and approved (2adfc84) |
-| 5 Class expressions as trees | **skipped** by Dan (backlog B-001) |
-| 6 Close-out | not started; **slimmed** by Dan (no Postman); includes the README refresh (backlog B-061) |
-| Final review + fix wave | after Task 6 |
-
-**Task 3 fix round 1 — rulings to implement (Claude's calls):**
-
-1. A `{"hex"}` case value in a *data* switch is decoded as a string literal of
-   those bytes (renders quoted; GET → PATCH round-trips). Today it is accepted
-   and refused late as a path-less 422 `reimport`.
-2. Drop the switch `body` field (statements before the first label: dhcpd
-   never runs them) from request, view, doc comment and OpenAPI; if sent,
-   400 `no_meaning` at path `body`.
-3. A PATCH that changes the switch `expr` type re-checks every case of the
-   result, each error at `cases[i].value`.
-4. Minors: fallback error when a body parse error is not `validate.Errors`;
-   refuse a repeated `{"elsif": n}` / `{"case": n}` in one PATCH (400); no
-   spurious `case_type` after an expression decode failure; secret sweep also
-   GETs `/blocks/{id}/blocks`, `/cases/{n}`, `/default`; optional plan-time
-   decode of model-independent expression errors.
-5. Importer gap: `define fn(qa) { return qa; }` imports but dhcpd -t refuses
-   it (a hex-like parameter reads as a number). Add an L3 Error check with
-   `sem:` reject/accept fixtures agreeing with the pinned dhcpd
-   (`MOORING_DHCPD=1`).
-
-Note: Task 4 refactored parts of `internal/api/blocks.go` (`declKind` became
-`enclosing`, field checks merged into `foreignFields`); read the current code
-before fixing.
-
-**Routed to Task 6 (minors from the reviews):**
-
-- Task 2: pin one derived group-ID value in `groupid_test.go`.
-- Task 4: when an `on`'s events or a define's params change, re-check nested
-  blocks (or name them) instead of a path-less final 422; guard region deletes
-  (group, subnet, host) that would remove a called `define` with the same 409
-  `called`; mutual recursion between two defines cannot be deleted one at a
-  time (document); `defineCallers` messages could name the branch; check
-  define-name case handling against the importer.
+The leg is built; see §5 for what each task delivered. The checkpoint table and
+the pending Task 3 rulings that stood here are now in §5 and §7.
 
 ## 5. Results
 
-(Filled in by the last task.)
+- **T1 Expression JSON codec** (c394705..83be639): reviewed and approved.
+- **T2 Block IDs** (83be639..491e5f4): the generic Mooring-ID mechanism,
+  `b-` + 8 hex, `block:<id>` labels. Reviewed and approved.
+- **T3 Conditional and switch blocks** (491e5f4..f704296): fix round 1
+  (1b0a7d4..3fdc5f5). A hex case value in a data switch is the string of
+  those bytes (GET to PATCH round-trips). The switch `body` is dropped (400
+  `no_meaning` at `body`; dhcpd never runs statements before the first
+  label). A PATCH changing the switch `expr` re-checks every case at
+  `cases[i].value`. A repeated `{"elsif":n}` or `{"case":n}` is 400. No
+  spurious `case_type` after a failed expr. The secret sweep covers nested
+  block GETs.
+- **T4 Event and function blocks** (f704296..2adfc84): reviewed and approved.
+- **T5 Class match expressions as trees:** skipped by Dan 2026-12-01
+  (backlog B-001). Class expressions stay text-only (7a).
+- **T6 Close-out**, split for sonnet into three code parts and these docs:
+  - 6b (3fdc5f5..691d47f): new L3 Warning `S-define-hex-param`. A define
+    parameter of hex digits only (e.g. `ab`) reads as the number 0xab in the
+    body; dhcpd -t accepts it. Statements before a switch's first label were
+    already refused at import (L4 no-meaning). Probe: dhcpd function names
+    are case-insensitive (fixture `type:define-name-case`, accept). The
+    derived group ID is pinned (`g-1b1fc186`). Fix round 1: the check was not
+    wired into `Analyze`.
+  - 6a (691d47f..3607dc0): deleting a group, subnet, shared network, host or
+    class that holds a define called outside it is 409 `called`. Changing an
+    `on`'s events or a define's params re-checks nested blocks (422 at
+    `body` naming the nested block). Caller labels name the branch
+    (`block:ID/elsif/N`, `/cases/N`, `/default`). Define names are compared
+    lower-case (regression tests). Mutual recursion is documented.
+  - 6c (7865cf0..53d910b): cross-feature batch tests
+    (`internal/api/batch7b_test.go`); OpenAPI lists `called` on the five
+    region DELETE 409s.
+  - Postman update skipped by Dan.
+- **Tooling** (7865cf0): `scripts/gate.sh` and the workflow skills under
+  `.claude/skills/`.
 
 ## 6. Notes for later legs
 
-(Filled in by the last task.)
+- Class match expressions stay text-only (B-001).
+- Removing a define parameter that the body still reads is accepted (API and
+  importer). dhcpd likely reads it as an unset variable (empty at run time,
+  silent). Needs a dhcpd probe. Dan to decide (B-066).
+- `semVerdict` counts only Error findings, so a `sem:` accept fixture never
+  asserts that its Warning fires (B-067).
+- Plan-time decode of model-independent expression errors (optional T3
+  minor) was not done (B-068).
+- An on/define PATCH re-parses nested statements even when events or params
+  did not change. Cost only (B-069).
+- B-002 (statements naming custom options): the 7b decision covers body
+  statements and functions; still unverified for class match expressions.
 
 ## 7. Decision log
 
@@ -101,3 +101,16 @@ before fixing.
    (`block:ID`, or the parent label of the calling statement). Body
    statements parse under the innermost `on`/`define` header (its events'
    context; `return` only in a define) with the model's functions declared.
+3. Task 3 fix round, 2026-12-01, Claude's calls: a hex case value in a data
+   switch is the string of those bytes; the switch has no `body` (400
+   `no_meaning`); a PATCH changing the switch `expr` re-checks every case;
+   a repeated branch reference (`elsif`, `case`) in one PATCH is 400.
+4. 2026-12-01, Claude's call: **correction of 7b-§4.5.** The importer gap
+   was stale. dhcpd accepts `define fn(qa) { return "s"; }` and refuses only
+   reading `qa` or an all-digit param; the importer already refuses both
+   (L4). No L3 Error was added; three `type:define-param-*` fixtures pin the
+   verdicts.
+5. 2026-12-01, Claude's call: `define fn(ab)` (all-hex param) is a Warning,
+   not an Error. dhcpd accepts the file and live confs must import.
+6. 2026-12-01, Dan: Task 5 skipped; Task 6 slimmed (no Postman); README
+   refresh folded in; all subagents on sonnet.

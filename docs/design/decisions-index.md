@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-01; leg 7b's results notes were still unwritten.
+2026-12-01, including leg 7b's results.
 
 ## Architecture (Dan's decisions only)
 
@@ -164,7 +164,11 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 7b-§4.1 | A hex case value in a data switch is decoded as a string literal of those bytes (round-trips) | Claude's call | [leg-07b §4](leg-07b-api-blocks.md#4-progress-checkpoint-2026-12-01) |
 | 7b-§4.2 | The switch `body` (statements before the first label) is dropped; sent → 400 `no_meaning` | Claude's call | [leg-07b §4](leg-07b-api-blocks.md#4-progress-checkpoint-2026-12-01) |
 | 7b-§4.3 | Changing a switch's expression type re-checks every case of the result | Claude's call | [leg-07b §4](leg-07b-api-blocks.md#4-progress-checkpoint-2026-12-01) |
-| 7b-§4.5 | Import refuses a `define` with a hex-like parameter name (dhcpd -t refuses it): new L3 Error check | Claude's call | [leg-07b §4](leg-07b-api-blocks.md#4-progress-checkpoint-2026-12-01) |
+| 7b-§4.5 | Importer gap was stale: dhcpd refuses only reading a hex-like param or an all-digit param, both already refused at import (L4); no new L3 Error | Claude's call | [leg-07b §7](leg-07b-api-blocks.md#7-decision-log) |
+| 7b-§7.3 | Task 3 fix round: hex case value in a data switch is a string; no switch `body`; re-check cases on `expr` change; repeated branch refs are 400 | Claude's call | [leg-07b §7](leg-07b-api-blocks.md#7-decision-log) |
+| 7b-§7.4 | Correction of 7b-§4.5 (stale importer gap); three `type:define-param-*` fixtures pin the verdicts | Claude's call | [leg-07b §7](leg-07b-api-blocks.md#7-decision-log) |
+| 7b-§7.5 | `define fn(ab)` (all-hex param) is a Warning, not an Error | Claude's call | [leg-07b §7](leg-07b-api-blocks.md#7-decision-log) |
+| 7b-§7.6 | Task 5 skipped; Task 6 slimmed (no Postman); README refresh folded in; all subagents on sonnet | Dan (2026-12-01) | [leg-07b §7](leg-07b-api-blocks.md#7-decision-log) |
 | 7b-S1 | Skip Task 5 (class match expressions as JSON trees); expressions stay text-only for classes (backlog B-001) (session) | Dan (2026-12-01) | [backlog](../backlog.md) |
 | 7b-S2 | Slim Task 6: no Postman update for 7b (session) | Dan (2026-12-01) | [backlog](../backlog.md) |
 | 7b-S3 | Refresh the stale top-level `README.md` inside Task 6 (session) | Dan (2026-12-01) | [backlog](../backlog.md) |

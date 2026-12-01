@@ -10,24 +10,33 @@ CLI that keeps `dhcpd.conf` in SQLite and changes ns10 through plan → apply.
 "Mooring" is a working name. Alternatives still open: Lessor, Leash, Dibs,
 Quartermaster.
 
-## Parts (planned)
+## Parts
 
 | Part | Runs on | Does |
 | --- | --- | --- |
-| `mooring-api` | ns10, own container next to `isc-dhcpd` | source of truth; per-region CRUD with value and grammar validation; drafts, deployments, rollback |
-| `mooring-helper` | ns10 host, systemd socket | the API's only way to test config and restart dhcpd |
-| `moor` | laptop/desktop | single static client binary for the API |
+| `mooring-api` | ns10, own container next to `isc-dhcpd` | source of truth; per-region CRUD with value and grammar validation; drafts, deployments, rollback. Built |
+| `mooring-helper` | ns10, its own container (no network; the only one with the Docker socket) | the API's only way to test config and restart dhcpd. Built |
+| `moor` | laptop/desktop | single static client binary for the API. Not built yet |
 
-All written in Go. Status: legs 1–4 (lexer and CST; statement catalogue and checker; option catalogue; expressions, conditional and event blocks) are built: legs 1–3 are merged into main, leg 4 is on branch leg/4-expressions, awaiting review; later legs not started.
+All written in Go.
+
+Status: legs 1-6b, 8a and 8b are merged into main. Legs 8c and 7a are built
+and awaiting merge. Leg 7b is built on `leg/7b-api-blocks`, awaiting review.
+ns10 runs the 8b build: the live config is imported and in sync, and
+deployments go through the API.
+
+Install, deploy, rollback and drift: [`deploy/README.md`](deploy/README.md).
+Design and history are in `docs/`: the design
+[`docs/design/2026-11-19-mooring-design.md`](docs/design/2026-11-19-mooring-design.md),
+per-leg notes and plans (`docs/design/leg-NN-*.md`, `docs/plans/leg-NN-*.md`),
+[`docs/backlog.md`](docs/backlog.md) and
+[`docs/design/decisions-index.md`](docs/design/decisions-index.md).
 
 ## Development
 
-Gate (all must pass, `gofmt -l .` must print nothing):
-
-    gofmt -l .
-    go vet ./...
-    go tool staticcheck ./...
-    go test ./...
+The gate: `scripts/gate.sh` runs gofmt, vet, staticcheck, the tests and a
+static build, plus the pinned-dhcpd run when `internal/conf` changed. It
+prints `gate: green` when all pass.
 
 Fuzzing:
 
