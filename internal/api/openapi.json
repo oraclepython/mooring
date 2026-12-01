@@ -2706,7 +2706,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
      },
      {
       "name": "view",
@@ -2839,7 +2839,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
      },
      {
       "name": "If-Match",
@@ -2959,7 +2959,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
      },
      {
       "name": "If-Match",
@@ -3091,7 +3091,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
      },
      {
       "name": "name",
@@ -3220,7 +3220,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
      },
      {
       "name": "name",
@@ -3361,7 +3361,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
      },
      {
       "name": "If-Match",
@@ -3501,7 +3501,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
      },
      {
       "name": "If-Match",
@@ -3583,7 +3583,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
      },
      {
       "name": "view",
@@ -3721,7 +3721,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
      }
     ],
     "requestBody": {
@@ -3794,7 +3794,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
      },
      {
       "name": "range",
@@ -3942,7 +3942,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
      },
      {
       "name": "range",
@@ -4071,7 +4071,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
      },
      {
       "name": "range",
@@ -4212,7 +4212,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
      },
      {
       "name": "range",
@@ -4350,7 +4350,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
      },
      {
       "name": "range",
@@ -4500,7 +4500,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
      },
      {
       "name": "range",
@@ -4649,7 +4649,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
      },
      {
       "name": "range",
@@ -13311,7 +13311,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
      },
      {
       "name": "view",
@@ -13449,7 +13449,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
      },
      {
       "name": "If-Match",
@@ -13531,7 +13531,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
      },
      {
       "name": "range",
@@ -13678,7 +13678,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
      },
      {
       "name": "range",
@@ -15906,7 +15906,7 @@
        "string",
        "null"
       ],
-      "description": "Ethernet shortcut for hardware; read as an empty value for other types. Sending mac and hardware together is a 400."
+      "description": "Ethernet shortcut for hardware; read as an empty value for other types. Sending mac and hardware together is a 400 mac_and_hardware, so a GET body sent back as a PATCH must drop one of them. An imported hardware type outside the enum (unknown-<n>) reads back but cannot be written (400)."
      },
      "hardware": {
       "type": [
@@ -16538,7 +16538,7 @@
        "hmac-sha384",
        "hmac-sha512"
       ],
-      "description": "Required on create (catalogue.TSIGAlgorithms)"
+      "description": "Required on create (catalogue.TSIGAlgorithms). A key imported with the long form (hmac-md5.sig-alg.reg.int, accepted by dhcpd) reads back as written; a write must use a name from the enum."
      },
      "secret": {
       "type": "string",
