@@ -19,3 +19,17 @@ unless the Mooring design says otherwise.
   created 2026-11-19), default branch `main`. HTTPS auth via the repo-local
   `gh auth git-credential` helper. A local, unversioned `.git/hooks/pre-push`
   refuses any other push URL; recreate it on a fresh clone.
+
+## Checkpoints and fresh sessions
+
+- **Checkpoint:** at the end of each leg, or when Dan says "checkpoint",
+  update the current leg's notes (`docs/design/leg-NN-*.md`),
+  `docs/backlog.md` and `docs/design/decisions-index.md`, commit and push
+  them, then tell Dan it is safe to `/clear`.
+- **Fresh session:** read this file,
+  `docs/design/2026-11-19-mooring-design.md`,
+  `docs/design/decisions-index.md`, `docs/backlog.md`, and the current leg's
+  notes and plan (`docs/design/leg-NN-*.md`, `docs/plans/leg-NN-*.md`) —
+  nothing else unless the task needs it.
+- `.superpowers/sdd/` is scratch only (gitignored ledgers, briefs, review
+  diffs). Anything worth keeping goes into `docs/`.

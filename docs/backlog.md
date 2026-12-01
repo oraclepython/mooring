@@ -1,0 +1,109 @@
+# Mooring backlog
+
+Parked ideas, deferred items and cross-cutting open questions that do not
+belong to the current leg. One entry per idea. The leg notes in
+`docs/design/` stay the source of truth for what was decided; this file only
+tracks what is still loose (and, for history, what was loose and has since been
+closed). Decisions are indexed in
+[`docs/design/decisions-index.md`](design/decisions-index.md).
+
+Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
+**done in leg-NN** (or "done", with a date), **dropped**. Last swept
+2026-12-01, against leg notes 01 to 08c and the architecture doc (§13, §15).
+Leg 7b's notes §5 and §6 were still unwritten at that date, so 7b carries are
+not swept.
+
+## API
+
+| ID | Title | Context | Source | Status |
+| --- | --- | --- | --- | --- |
+| B-001 | Class match expressions as JSON trees | 7b gave blocks and statements expression trees; class `match`/`spawn with` expressions stay text-only (7a form). Skipped by Dan 2026-12-01 (7b Task 5). | session 2026-12-01; leg-07b §1 | parked |
+| B-002 | Parse every statement after custom option definitions | In 7a only class match expressions are parsed after the model's option definitions; a statement whose expression names a custom option is likely refused at the write (untested). 7b decision 2 covers body statements and functions, not this; check once 7b results are written. | leg-07a §6 | parked (verify against 7b) |
+| B-003 | Malformed subnet keys give 404 | Open minor from 6b. | leg-06b §6 | parked |
+| B-004 | Custom definition that redefines a built-in option name | Still parsed against the built-in format; loud (422 or 500), never silent. | leg-06b §6 | parked |
+| B-005 | `lateOptions.resolve` writes into a shared placeholder pointer | Insert a copy per edit run. | leg-06b §6 | parked |
+| B-006 | No test sets a custom option on a pool | Coverage gap. | leg-06b §6 | parked |
+| B-007 | Whole-list PATCH after an item delete in one batch is `set_twice` | The 6a batch rule; arguably surprising. | leg-06b §6 | parked |
+| B-008 | Long TSIG algorithm form outside the OpenAPI enum | `hmac-md5.sig-alg.reg.int` is accepted by L3 (D9) but not in the enum; key `secret` is write-only yet read back as `"[REDACTED]"` (documented). | leg-06b §6 | parked |
+| B-009 | Reservation `mac`/`hardware` round trip | A GET body PATCHed back is 400 `mac_and_hardware`; non-ethernet hosts give `mac: ""`; an imported `unknown-<n>` type cannot be PATCHed back (visible 400); the `hardware: null` test asserts only 200. | leg-06b §6 | parked |
+| B-010 | `NewServer` mutates the caller's `*draft.Pipeline` | It sets `CommentPlaces`; the comment id is filled before the pipeline check and discarded on refusal. | leg-06b §6 | parked |
+| B-011 | `hasKind` / `onlyHashes` duplicated | Export them from `cst`. | leg-06b §6 | parked |
+| B-012 | Reorder `commentCheck` after `render.Compare` | Today a render defect that changes structure surfaces as 422 `anchor_moved`, which can mislead. | leg-07a §6 | parked |
+| B-013 | `SecretChanges` with duplicate key declarations | An imported file may declare one key name several times; a reorder or delete can report the change on the wrong declaration (paths only, never values). | leg-07a §6 | parked |
+| B-014 | Group ID carry limit on reconcile | A group whose body is edited while another group is inserted ahead of it, in one reconcile, gets a new ID. | leg-07a §6 | parked |
+| B-015 | Shared-network POST `parent` is read-only | Create, then PATCH `parent`. | leg-07a §6 | parked |
+| B-016 | Shared-network names matched case-insensitively | Stricter than dhcpd (which accepts `a` beside `A`, even identical names). An imported file with such a pair imports; the networks are reachable only as `ambiguous` (409) until fixed. Kept and documented in 7a. | leg-07a §6, §7.5 | parked |
+| B-017 | `fixed_addresses` is IPv4-only | Carried from 6a; tied to DHCPv6 (B-039). | leg-06a §7 | parked |
+| B-018 | Named and read-only API tokens | v1 has one bearer token (Dan, 2026-11-20); rotation by `token create` / `token delete`. | leg-06a §1.4; arch §15 | parked |
+| B-019 | mTLS | Open since the architecture; bearer token chosen for v1. | arch §15 | parked |
+| B-020 | One draft vs several named drafts | Open since the architecture; v1 has one draft. | arch §15 | parked |
+| B-021 | Reconcile has no rebase / three-way merge | Reconcile needs an empty draft (409 `draft_not_empty`); a 3-way model merge would be its own design. | leg-08c §2, §6 | parked |
+| B-022 | `Server.AuditFailures` exposed nowhere | Audit rows that could not be written are counted (6a R6) but not surfaced. | leg-08c §6; leg-06a R6 | parked |
+| B-023 | Audit backlog may prune only partly per sweep | 5 s bound; the next daily sweep continues. Minor. | leg-08c §6 | parked |
+| B-024 | Helper log line cut can leave part of a raw secret unmasked (M3) | A secret straddling the 512-byte cut; theoretical, dhcpd does not log secrets. | leg-08c §6 | parked |
+| B-025 | `dhcpd_test_failed` e2e case | No construct found that the API accepts and `dhcpd -t` refuses; add the case if one turns up. | leg-08b §6; leg-08c §6 | parked |
+| B-026 | Semantic drift depends on importer and `equiv` fidelity | A construct the importer normalised away but dhcpd honoured would be overwritten by the next deployment without a warning. Any importer or `equiv` gap is a drift gap. A standing risk to keep in mind on every conf-layer change. | leg-08c §6 | parked |
+| B-027 | Audit 401 flood and audit retention | Carried from 6a notes. | leg-06a §7 | done in leg-08c |
+| B-028 | `Pipeline.Deploy` / `SetBase`, `deployments`, `backups`, base move on deploy | Carried from 6a notes. | leg-06a §7 | done in leg-08b |
+| B-029 | 6a carries to 6b (MAC fields beyond ethernet, comment anchors for the first item of a region, `SecretChanges` on key writes, secret-changed beyond global keys) | MAC/`hardware` done in 6b Task 5; first-of-region comments by R17 and 6b D6. Key-secret pairing by folded name done in 7a. Not re-verified for keys nested in groups. | leg-06a §7 | done in leg-06b / leg-07a |
+| B-030 | 6b carries to leg 7 | Secret pairing by folded key name, `elsif`/`else` lookups, comment anchors in new regions, reworded `read_only_anchor`, last subnet removable with its shared network in one batch. | leg-06b §6 | done in leg-07a |
+| B-031 | 8a notes for 8b (helper, `rw` config mount, drift reuse of `GET /v1/live`, "not yet installed" vs drift) | Helper and `rw` mount in 8b; drift redefined as semantic in 8c, so a hand-formatted file is no longer drift. | leg-08a §6 | done in leg-08b / leg-08c |
+| B-032 | Reconcile after a restore (`deploy_unrecorded`, step `rollback`) | Resolved by `POST /v1/reconcile`. | leg-08b §6 | done in leg-08c |
+
+## Conf and semantics
+
+| ID | Title | Context | Source | Status |
+| --- | --- | --- | --- | --- |
+| B-033 | Branch `fix/param-expressions`: server-parameter `= expression` form | dhcpd accepts it, import refuses it (confirmed with `dhcpd -t`). Task 1 done; Task 2 stopped at RED. Resume from `docs/design/fix-param-expressions.md` §4 on that branch, if the file exists there (it is not on this branch). | leg-06a §7; leg-08c §6; session 2026-11-30 | parked (by Dan) |
+| B-034 | `ddns-txt` DNS test and the import decision | ns10's 34 `ddns-txt = "…";` lines do nothing. Dan: test in local containers (dhcpd plus throwaway DNS, a reserved host with and without the line) before choosing (a) remove by hand, (b) import accepts and drops them, (c) carry through. Scheduled first for leg 6, then moved to leg 8. **No leg note records that the test ran.** Today they stay `Verbatim`, listed as a warning on import; a hand edit of one is drift (8c). Open question for Dan. | leg-02 §7.1; leg-05a §3.2; leg-06a §1.5, §7; leg-08c §5 | parked (open question) |
+| B-035 | `};` after a block | Check with the dhcpd -t container whether dhcpd accepts `};` after a block; Mooring rejects it as an empty statement. | leg-01 §9 | parked |
+| B-036 | Neutral package for `Pos`/`Error` | Parser errors reuse `*lexer.Error`; consider `internal/conf/pos`. Not confirmed done in later legs. | leg-01 §9 | parked |
+| B-037 | Catalogue housekeeping | `BlockScope` keeps its own header-to-scope map apart from the catalogue (two places to edit for a new block type); `SetTestTable` swaps the global registry, so catalogue tests must not use `t.Parallel()`. | leg-02 §8 | parked |
+| B-038 | Corpus coverage gaps | One Sample per entry, so scope-specific argument forms are unit-tested only; 32-bit overflow for `L`/`l` formats not corpus-exercised; a reject fixture proves refusal, not that the intended check fired. | leg-02 §8; leg-03 §5; leg-04 §4 | parked |
+| B-039 | DHCPv6 | Out of scope; DHCPv6 option spaces are Unsupported. "Later" in the architecture. | arch §15; leg-03 §1 | parked |
+| B-040 | `execute` as an explicit feature | Unsupported everywhere (Dan, leg 4); could return as a separate, explicit feature if ever needed. | leg-04 §2.1 | parked |
+| B-041 | Leg 2 to 4 carries into leg 5 (group-only-hosts no-effect, `authoritative` in a group, global-only `lease-id-format`/`db-time-format`, contradictory pairs, conditional reporting, harmful-but-sent options, expression re-parse and printer, Allman comment anchoring) | All handled in 5a/5b (warnings for harmful options, errors or warnings for the rest). | leg-01 §9; leg-02 §8; leg-03 §5; leg-04 §4 | done in leg-05a / leg-05b |
+| B-042 | Anonymous Group/Pool keys; ordinal paths are not identifiers | Group IDs (`g-…`, Dan) in 7a; pool key = first range as written (6b D3). Also the 5a masked-secret input policy (decided in 6a). | leg-05a §5 | done in leg-06a / 06b / 07a |
+| B-043 | `vendor-option-space` / `site-option-space` declared-space check | Dan's ruling 2026-11-29: left as is. | leg-06b §6 | dropped |
+| B-044 | L3 reference check for `omapi-key` | Dan 2026-11-29: kept as is. Delete of a named key is refused (D7); an `omapi-key` naming an undeclared key can still be written or imported, and `dhcpd -t` refuses such a file. | leg-06b §6 | dropped |
+| B-045 | Zone with no servers on import | Dan 2026-11-29: kept as is (D8); the API refuses it at write (422 `zone_no_server`), import accepts it. | leg-06b §6 | dropped |
+
+## Deploy and ops
+
+| ID | Title | Context | Source | Status |
+| --- | --- | --- | --- | --- |
+| B-046 | Merges pending, in order | Merge 8c, then 7a, then 7b (stacked branches: 7b on 7a on 8c). Each needs Dan's explicit go ("merge PR #N?"). | session 2026-12-01; leg-07a, leg-07b headers | open |
+| B-047 | ns10 upgrade from 8b to 8c | Pending Dan's go. Follow `deploy/README.md` "Upgrading from 8b": stop `mooring-api` first, back up the data, migration 0005. | session 2026-12-01; leg-08c §5 | open |
+| B-048 | `MOORING_TARGET_STOP_S` on ns10 is 2; cleaner fix is `init: true` | dhcpd ignores SIGTERM, so each restart costs Docker's stop timeout (about 10 s) unless the variable is set; Dan set 2 on 2026-11-29. Cleaner: `init: true` on the isc-dhcpd container so dhcpd handles SIGTERM. Needs Dan's go on ns10. | leg-08b §6; session 2026-11-29 | parked |
+| B-049 | Postgres as a second store dialect | Kept possible by the `internal/store` interface (second dialect, second migration directory). | leg-06a §1.1 | parked |
+| B-050 | Clustering / replication | Future direction only, an application-layer protocol over ent mutation hooks; not a planned leg. | arch §6.4; leg-06a §1.1 | parked |
+| B-051 | DDNS feedback is pull only | `GET /v1/ddns` and `ddns_failures` on the latest applied deployment; no push alerting. A client or a later leg can poll. | leg-08c §2, §6 | parked |
+| B-065 | Confirm: first hand install no longer required before the first deployment | 8c made drift semantic, so a hand-written live file is not drift; README §8 dropped the "first install by hand" requirement (the empty-draft layout install stays recommended). Logged in leg-08c §7.7 for Dan to confirm. On ns10 moot (its file already renders byte-identical). | leg-08c §7.7 | open (Dan to confirm) |
+| B-052 | Reconciled hand layout stays on ns10 until the next deployment | After a reconcile `rendered_equal` stays false until the next deployment rewrites the file in Mooring's layout, content kept. Informational. | leg-08c §6 | parked |
+
+## ns10
+
+| ID | Title | Context | Source | Status |
+| --- | --- | --- | --- | --- |
+| B-053 | Test host `mooring-test-imaginary` on ns10 | MAC 02:00:00:6d:6f:01, 192.168.40.140, deployed on ns10 as a test (first deployment). Remove it with Dan's go. | session 2026-11-29/30 | open |
+| B-054 | `dhcpd.conf` permissions on ns10 | `dhcpd.conf` and its backups chmodded 640 on 2026-11-29. The leases files stay 644. For history. | session 2026-11-29 | done (2026-11-29) |
+| B-055 | isc-dhcp config location | Stays at `/dockerdata/data/isc-dhcp/config` until Dan moves it under `/dockerdata/<project>/`. | leg-08a §2 | parked |
+| B-056 | Leg 9: ns10 site profile | Profile mechanism and the `ns10` profile (§5.7); acceptance: dhcpres C2/pair/twin behaviour reproduced on the ns10 fixture. Not started. | arch §13 | parked |
+| B-057 | Leg 11: cut-over | Largely done in practice: Mooring runs on ns10, import and the first deployment happened 2026-11-29/30, and dhcpres is no longer used for writes. **No leg note says so**; the architecture's leg 11 and §11 step 4 (dhcpres stops being used for writes, `template/` kept as an archive) are not marked done. Open question: record leg 11 as done (or re-scope it to the remaining ns10 steps B-046 to B-048, B-053) at the next review. | arch §11, §13; session 2026-11-29/30 | parked (open question) |
+
+## Client and UI
+
+| ID | Title | Context | Source | Status |
+| --- | --- | --- | --- | --- |
+| B-058 | Front end (web UI) | Dan wants an actual front end. A browser cannot send the bearer token, so today the API works only through curl/Postman. Idea: web UI and the `moor` CLI on the same API, a login holding the token. To discuss with leg 10. | session 2026-11-30 | parked (for the leg 10 discussion) |
+| B-059 | Leg 10: `moor` client | To be discussed with Dan (scope, relation to a web UI B-058, commands mirror dhcpres per arch §10). | arch §10, §13; session 2026-11-30 | parked |
+
+## Process
+
+| ID | Title | Context | Source | Status |
+| --- | --- | --- | --- | --- |
+| B-060 | Leg 7b Task 6 slimmed: no Postman update for 7b | Dan's decision 2026-12-01. | session 2026-12-01 | dropped (for 7b) |
+| B-061 | Top-level `README.md` is stale | Says "planned" and calls the helper a systemd socket. Refresh approved by Dan, folded into 7b Task 6. | session 2026-12-01 | promoted to leg-07b |
+| B-062 | Leg 7b notes §5 and §6 unwritten | "Filled in by the last task"; 7b's results, notes for later legs and the B-002 check depend on them. | leg-07b §5, §6 | promoted to leg-07b |
+| B-063 | Licence and public/private repo | The repo is private; target-agnostic suggests an open-source licence and a public repo at some point. Dan's decision, before others can use it. | arch §15 | parked |
+| B-064 | The name | "Mooring" is a working name (alternatives Lessor, Leash, Dibs, Quartermaster). | arch §15 | parked |
