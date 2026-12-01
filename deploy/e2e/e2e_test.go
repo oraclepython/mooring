@@ -664,6 +664,25 @@ func TestEndToEndDeploy(t *testing.T) {
 		got["/run/mooring"] != "volume:"+e2eProject+"_helper-run" {
 		t.Errorf("step 1: helper mounts %v, want exactly docker.sock and helper-run", got)
 	}
+	// The API's helper-run is read-only; steps 3 to 7 show it still
+	// connects to the helper's socket.
+	apiMounts, _ := docker(t, "inspect", "-f", "{{json .Mounts}}", e.containerID("mooring-api"))
+	var ams []struct {
+		Destination string
+		RW          bool
+	}
+	if err := json.Unmarshal([]byte(apiMounts), &ams); err != nil {
+		t.Fatal(err)
+	}
+	apiRO := false
+	for _, m := range ams {
+		if m.Destination == "/run/mooring" {
+			apiRO = !m.RW
+		}
+	}
+	if !apiRO {
+		t.Errorf("step 1: API mounts %+v, want /run/mooring read-only", ams)
+	}
 
 	// 2. Import; the live file is the rendering, so nothing drifts.
 	if code, _, b := e.call("POST", "/v1/import/live", "", ""); code != 201 {

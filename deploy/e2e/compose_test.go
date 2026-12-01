@@ -111,6 +111,9 @@ func composeJSON(t *testing.T, file string, drop ...string) (cfgDoc, error) {
 // cfgDoc is the part of `docker compose config --format json` the tests read.
 type cfgDoc struct {
 	Services map[string]struct {
+		DependsOn map[string]struct {
+			Condition string `json:"condition"`
+		} `json:"depends_on"`
 		User            string            `json:"user"`
 		StopGracePeriod string            `json:"stop_grace_period"`
 		ReadOnly        bool              `json:"read_only"`
@@ -153,8 +156,8 @@ func mustBeRWConfig(t *testing.T, file string) {
 }
 
 // TestComposeAPIConfigRW checks the API mounts /config read-write (it installs
-// the config), shares helper-run and the socket path with the helper, and has
-// no Docker socket.
+// the config), shares helper-run read-only and the socket path with the
+// helper, and has no Docker socket.
 func TestComposeAPIConfigRW(t *testing.T) {
 	mustBeRWConfig(t, "compose.yml")
 	cfg, err := composeJSON(t, "compose.yml")
@@ -168,8 +171,8 @@ func TestComposeAPIConfigRW(t *testing.T) {
 		}
 	}
 	vols := configVolumes(t, "compose.yml", "mooring-api")
-	if ro, ok := vols["/run/mooring"]; !ok || ro {
-		t.Errorf("API /run/mooring present=%v read-only=%v, want present and RW", ok, ro)
+	if ro, ok := vols["/run/mooring"]; !ok || !ro {
+		t.Errorf("API /run/mooring present=%v read-only=%v, want present and read-only (connecting needs no write)", ok, ro)
 	}
 	if got := api.Environment["MOORING_HELPER_SOCKET"]; got != "/run/mooring/helper.sock" {
 		t.Errorf("MOORING_HELPER_SOCKET = %q", got)
@@ -309,7 +312,9 @@ func TestComposeStopGrace(t *testing.T) {
 		t.Fatalf("compose config json: %v", err)
 	}
 	for svc, min := range map[string]time.Duration{
-		"mooring-api":    (&deploy.SocketHelper{}).WorstCase(0),
+		// The drain allows 10 s + the worst case, and a deployment may start
+		// up to 10 s after the stop.
+		"mooring-api":    (&deploy.SocketHelper{}).WorstCase(0) + 20*time.Second,
 		"mooring-helper": deploy.DefaultHelperTimeout + deploy.DefaultSettle + deploy.DefaultStopTimeout,
 	} {
 		raw := cfg.Services[svc].StopGracePeriod
@@ -320,11 +325,59 @@ func TestComposeStopGrace(t *testing.T) {
 	}
 }
 
+// TestComposeAPIDependsOnHelper checks that the API depends on the helper
+// (short form, service_started): compose then stops the API first, so its
+// drain finishes a deployment while the helper still answers, and starts
+// the helper first.
+func TestComposeAPIDependsOnHelper(t *testing.T) {
+	cfg, err := composeJSON(t, "compose.yml")
+	if err != nil {
+		t.Fatalf("compose config json: %v", err)
+	}
+	dep, ok := cfg.Services["mooring-api"].DependsOn["mooring-helper"]
+	if !ok || dep.Condition != "service_started" || len(cfg.Services["mooring-api"].DependsOn) != 1 {
+		t.Errorf("mooring-api depends_on = %+v, want only mooring-helper (service_started)", cfg.Services["mooring-api"].DependsOn)
+	}
+	if len(cfg.Services["mooring-helper"].DependsOn) != 0 {
+		t.Errorf("mooring-helper depends_on = %+v, want none", cfg.Services["mooring-helper"].DependsOn)
+	}
+}
+
 // TestDeployEnvIgnored checks that a real deploy/.env can never be committed.
 func TestDeployEnvIgnored(t *testing.T) {
 	cmd := exec.Command("git", "check-ignore", "-q", "deploy/.env")
 	cmd.Dir = "../.."
 	if err := cmd.Run(); err != nil {
 		t.Errorf("deploy/.env is not git-ignored: %v", err)
+	}
+}
+
+// TestComposeAuditRetentionOptional checks MOORING_AUDIT_RETENTION_DAYS may
+// be unset (the API's default of 365 days) and reaches the API when set in
+// the env file; the helper never gets it.
+func TestComposeAuditRetentionOptional(t *testing.T) {
+	cfg, err := composeJSON(t, "compose.yml", "MOORING_AUDIT_RETENTION_DAYS")
+	if err != nil {
+		t.Fatalf("compose without MOORING_AUDIT_RETENTION_DAYS: %v", err)
+	}
+	if v, ok := cfg.Services["mooring-api"].Environment["MOORING_AUDIT_RETENTION_DAYS"]; !ok || v != "" {
+		t.Errorf("mooring-api: unset renders %q (present %v), want empty", v, ok)
+	}
+	cmd := exec.Command("docker", "compose", "--env-file", ".env.example", "-f", "compose.yml", "config", "--format", "json")
+	cmd.Dir = ".."
+	cmd.Env = append(os.Environ(), "MOORING_AUDIT_RETENTION_DAYS=30")
+	raw, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var set cfgDoc
+	if err := json.Unmarshal(raw, &set); err != nil {
+		t.Fatal(err)
+	}
+	if v := set.Services["mooring-api"].Environment["MOORING_AUDIT_RETENTION_DAYS"]; v != "30" {
+		t.Errorf("mooring-api: set renders %q, want 30", v)
+	}
+	if _, ok := set.Services["mooring-helper"].Environment["MOORING_AUDIT_RETENTION_DAYS"]; ok {
+		t.Error("mooring-helper gets MOORING_AUDIT_RETENTION_DAYS")
 	}
 }

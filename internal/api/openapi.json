@@ -7505,7 +7505,7 @@
       }
      },
      "500": {
-      "description": "restore_failed: the deployment failed and putting the previous file back failed too (step and the restore's step named; dhcpd may be down); deploy_unrecorded: applied, but recording failed at step adopt (POST /v1/live/adopt fixes it); deploy_failed before the install (file operation)",
+      "description": "restore_failed: the deployment failed and putting the previous file back failed too (step and the restore's step named; dhcpd may be down); deploy_unrecorded: applied, but recording failed at step adopt (POST /v1/live/adopt fixes it) or at step record (the row stays running until the next start marks it interrupted); deploy_failed before the install (file operation)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -7577,7 +7577,7 @@
   },
   "/v1/deployments/{id}": {
    "get": {
-    "summary": "One deployment",
+    "summary": "One deployment; with ddns=1, the DDNS failure count of the latest applied deployment",
     "parameters": [
      {
       "name": "id",
@@ -7586,6 +7586,18 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "name": "ddns",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "1"
+       ]
+      },
+      "description": "1: count dhcpd's DDNS failures since this deployment's start through the helper (latest applied deployment only; others get ddns_failures_unavailable). Without it the helper is not called and no ddns field is shown"
      }
     ],
     "responses": {
@@ -7608,6 +7620,16 @@
        "application/problem+json": {
         "schema": {
          "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "helper_busy (ddns=1 only): the helper runs another request; DDNS reads never wait",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
         }
        }
       }
@@ -7730,7 +7752,7 @@
       }
      },
      "500": {
-      "description": "restore_failed: the deployment failed and putting the previous file back failed too (step and the restore's step named; dhcpd may be down); deploy_unrecorded: applied, but recording failed at step adopt (POST /v1/live/adopt fixes it); deploy_unrecorded at step rollback (a restore: applied, but the rollback revision was not recorded; adopt cannot fix it); deploy_failed before the install (file operation)",
+      "description": "restore_failed: the deployment failed and putting the previous file back failed too (step and the restore's step named; dhcpd may be down); deploy_unrecorded: applied, but recording failed at step adopt (POST /v1/live/adopt fixes it); deploy_unrecorded at step rollback (a restore: applied, but the rollback revision was not recorded; adopt cannot fix it) or at step record (the row stays running until the next start marks it interrupted); draft_unreadable (a restore applied and recorded, but the draft could not be read back for the ETag: GET /v1/draft); deploy_failed before the install (file operation)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -7844,7 +7866,7 @@
   },
   "/v1/drift": {
    "get": {
-    "summary": "Whether the live file differs from the rendering of the last deployed revision (the draft's base)",
+    "summary": "Whether the live file has drifted from the last deployed revision (the draft's base): drift is semantic (layout aside; comments and key secrets count; a file that does not import is drift). rendered_equal is the byte comparison with that revision's rendering",
     "responses": {
      "200": {
       "description": "Success",
@@ -7895,6 +7917,223 @@
        "application/problem+json": {
         "schema": {
          "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/v1/reconcile": {
+   "post": {
+    "summary": "Record the hand-edited live file as the new base (no body): it is read under the pipeline lock and imported with the import rules (round trip, no new L3 errors relative to the base, secrets kept), then stored as a revision with cause reconcile whose parent is the base, and made base and head. Nothing is deployed and dhcpd is not restarted. Needs an empty draft. The audit row carries the SHA-256 of the bytes read",
+    "parameters": [
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "description": "Strong ETag of the current head, exact match only (no *, no weak tags, one tag).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "No drift: the live file is semantically the base; nothing recorded. The draft view plus changed false",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Draft"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "201": {
+      "description": "Recorded: the draft view plus changed true, revision (the new base, cause reconcile) and semantic_diff (secret-masked, from the replaced base)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Draft"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "no_live_file: no live file is configured",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "draft_not_empty: the draft has pending changes; deploy or reset it first. deployment_running: a deployment is running. not_imported: nothing is imported yet",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match stale (not the current head)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "live_unparseable: the live file does not import (code and position only); or the import refusal: new L3 error findings, reimport, self_check (the file does not round-trip), invalid_model, a masked secret",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "If-Match missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "live_unreadable: the live file cannot be read, or is empty",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/v1/ddns": {
+   "get": {
+    "summary": "dhcpd's DDNS failure log lines since a time, read on each request through the helper: only lines matching dhcpd 4.4.3-P1's DDNS failure messages, secret-masked, the newest 200 in time order, with the total of all matches. The read never waits for the helper: when it runs another request the answer is 409 helper_busy",
+    "parameters": [
+     {
+      "name": "since",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "format": "date-time"
+      },
+      "description": "RFC 3339 with a zone, within the last 7 days (less one minute), not in the future. Default: the last applied deployment's start, or the start of the 7-day window when that is older or there is none"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DDNSFailures"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "bad_since: since is malformed, in the future or older than 7 days",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "409": {
+      "description": "deployment_running: a deployment or restore runs; helper_busy: the helper runs another request (DDNS reads never wait)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "ddns_log_failed: the helper could not read the log (masked reason)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "helper_unavailable: no helper is configured, or its socket is missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
         }
        }
       }
@@ -8874,6 +9113,18 @@
      "finished": {
       "type": "string",
       "format": "date-time"
+     },
+     "ddns_failures": {
+      "type": "integer",
+      "description": "ddns=1 only, latest applied deployment only: the total of DDNS failure lines dhcpd logged since this deployment's start"
+     },
+     "ddns_failures_truncated": {
+      "type": "boolean",
+      "description": "The helper's 10 s scan cap was hit: ddns_failures is a lower bound"
+     },
+     "ddns_failures_unavailable": {
+      "type": "string",
+      "description": "ddns=1 only: why ddns_failures is absent: not applied, superseded by a later applied deployment, no helper, a deployment runs, started more than 7 days ago, or the helper failed"
      }
     }
    },
@@ -8910,6 +9161,7 @@
     "type": "object",
     "required": [
      "drift",
+     "rendered_equal",
      "semantic_diff",
      "live_sha256",
      "deployed_sha256"
@@ -8917,6 +9169,10 @@
     "properties": {
      "drift": {
       "type": "boolean"
+     },
+     "rendered_equal": {
+      "type": "boolean",
+      "description": "The live file is the deployed revision's rendering byte for byte"
      },
      "semantic_diff": {
       "type": "array",
@@ -8971,6 +9227,56 @@
      },
      "deployment": {
       "$ref": "#/components/schemas/Deployment"
+     }
+    }
+   },
+   "DDNSFailures": {
+    "type": "object",
+    "required": [
+     "since",
+     "failures",
+     "total",
+     "truncated",
+     "partial"
+    ],
+    "properties": {
+     "since": {
+      "type": "string",
+      "format": "date-time",
+      "description": "The since used"
+     },
+     "failures": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "time",
+        "line"
+       ],
+       "properties": {
+        "time": {
+         "type": "string",
+         "description": "Docker's RFC 3339 timestamp of the line"
+        },
+        "line": {
+         "type": "string",
+         "description": "The log line, secret-masked, cut at 512 bytes"
+        }
+       }
+      },
+      "description": "The newest 200 matching lines, oldest first"
+     },
+     "truncated": {
+      "type": "boolean",
+      "description": "total exceeds the lines shown (only the newest 200 are), or partial"
+     },
+     "total": {
+      "type": "integer",
+      "description": "Matching lines since since, failures included"
+     },
+     "partial": {
+      "type": "boolean",
+      "description": "The helper's 10 s scan cap was hit: failures and total cover only the part of the log scanned, so total is a lower bound"
      }
     }
    }

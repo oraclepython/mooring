@@ -4,8 +4,8 @@
 //
 // One request per Unix-socket connection: the client writes one JSON line
 // (Request), the helper answers with one JSON line (Response) and closes the
-// connection. The helper accepts exactly three operations (OpTest,
-// OpRestart, OpWaitReady) and refuses anything else, or any field an
+// connection. The helper accepts exactly four operations (OpTest,
+// OpRestart, OpWaitReady, OpDDNSLog) and refuses anything else, or any field an
 // operation does not use, without touching Docker. A client that half-closes
 // its write side after the request (nc -N, socat) gets the request
 // cancelled: the helper treats the end of the client's stream as the client
@@ -37,6 +37,10 @@ const (
 	// OpWaitReady waits up to TimeoutS seconds for the start marker in the
 	// target's log after Since.
 	OpWaitReady = "wait-ready"
+	// OpDDNSLog returns the newest MaxDDNSLines of the target's log
+	// lines since Since that match a DDNS-failure pattern, masked, with
+	// their count. It never waits for the lock: busy is refused at once.
+	OpDDNSLog = "ddns-log"
 )
 
 // RCNotRun is Response.RC when no command ran or an operation failed
@@ -47,14 +51,15 @@ const RCNotRun = -1
 
 // Request is one helper request.
 type Request struct {
-	// Op is OpTest, OpRestart or OpWaitReady.
+	// Op is OpTest, OpRestart, OpWaitReady or OpDDNSLog.
 	Op string `json:"op"`
 	// Name is the test file's base name (OpTest only); it must match
 	// TestNamePattern.
 	Name string `json:"name,omitempty"`
-	// Since is an RFC 3339 time and must be the Time returned by the
-	// restart being waited for: an older one could match an earlier
-	// start's marker (OpWaitReady only).
+	// Since is an RFC 3339 time. For OpWaitReady it must be the Time
+	// returned by the restart being waited for: an older one could match
+	// an earlier start's marker. For OpDDNSLog it is the start of the log
+	// read, within the last DDNSWindow and not in the future.
 	Since string `json:"since,omitempty"`
 	// TimeoutS is the wait in seconds, 1 up to the helper's own timeout
 	// (OpWaitReady only).
@@ -75,6 +80,23 @@ type Response struct {
 	// Time is the helper's UTC time in RFC 3339 with nanoseconds, taken
 	// just before an OpRestart.
 	Time string `json:"time,omitempty"`
+	// Lines are the newest MaxDDNSLines matching log lines of an
+	// OpDDNSLog, in time order, each passed through Mask.
+	Lines []LogLine `json:"lines,omitempty"`
+	// Truncated is true when an OpDDNSLog's scan hit DDNSScanCap before
+	// the log's end: Lines and Total cover the part scanned.
+	Truncated bool `json:"truncated,omitempty"`
+	// Total is the number of matching lines an OpDDNSLog found, Lines
+	// included.
+	Total int `json:"total,omitempty"`
+}
+
+// LogLine is one log line of the target with Docker's timestamp.
+type LogLine struct {
+	// Time is Docker's RFC 3339 timestamp of the line ("" if absent).
+	Time string `json:"time"`
+	// Line is the line's text after the timestamp, masked.
+	Line string `json:"line"`
 }
 
 // TestNamePattern is the only accepted OpTest file name.
@@ -96,6 +118,14 @@ var secretRE = regexp.MustCompile(`(?im)secret[\s:=]*(?:"(?:[^"\\\n]|\\.)*(?:"|$
 // never carries a key.
 func Mask(s string) string {
 	return secretRE.ReplaceAllString(s, "secret [REDACTED]")
+}
+
+// maskLines passes each line's text through Mask, in place.
+func maskLines(ls []LogLine) []LogLine {
+	for i := range ls {
+		ls[i].Line = Mask(ls[i].Line)
+	}
+	return ls
 }
 
 // Call sends req to the helper listening on socket and returns its answer,
@@ -133,6 +163,7 @@ func Call(ctx context.Context, socket string, req Request) (Response, error) {
 		return Response{}, fmt.Errorf("helper: bad answer: %w", err)
 	}
 	resp.Output = Mask(resp.Output)
+	resp.Lines = maskLines(resp.Lines)
 	return resp, nil
 }
 

@@ -84,6 +84,16 @@ func LiveSha256(v string) predicate.AuditLog {
 	return predicate.AuditLog(sql.FieldEQ(FieldLiveSha256, v))
 }
 
+// Count applies equality check predicate on the "count" field. It's identical to CountEQ.
+func Count(v int) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldEQ(FieldCount, v))
+}
+
+// Remotes applies equality check predicate on the "remotes" field. It's identical to RemotesEQ.
+func Remotes(v int) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldEQ(FieldRemotes, v))
+}
+
 // TimeEQ applies the EQ predicate on the "time" field.
 func TimeEQ(v time.Time) predicate.AuditLog {
 	return predicate.AuditLog(sql.FieldEQ(FieldTime, v))
@@ -422,6 +432,86 @@ func LiveSha256EqualFold(v string) predicate.AuditLog {
 // LiveSha256ContainsFold applies the ContainsFold predicate on the "live_sha256" field.
 func LiveSha256ContainsFold(v string) predicate.AuditLog {
 	return predicate.AuditLog(sql.FieldContainsFold(FieldLiveSha256, v))
+}
+
+// CountEQ applies the EQ predicate on the "count" field.
+func CountEQ(v int) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldEQ(FieldCount, v))
+}
+
+// CountNEQ applies the NEQ predicate on the "count" field.
+func CountNEQ(v int) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldNEQ(FieldCount, v))
+}
+
+// CountIn applies the In predicate on the "count" field.
+func CountIn(vs ...int) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldIn(FieldCount, vs...))
+}
+
+// CountNotIn applies the NotIn predicate on the "count" field.
+func CountNotIn(vs ...int) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldNotIn(FieldCount, vs...))
+}
+
+// CountGT applies the GT predicate on the "count" field.
+func CountGT(v int) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldGT(FieldCount, v))
+}
+
+// CountGTE applies the GTE predicate on the "count" field.
+func CountGTE(v int) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldGTE(FieldCount, v))
+}
+
+// CountLT applies the LT predicate on the "count" field.
+func CountLT(v int) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldLT(FieldCount, v))
+}
+
+// CountLTE applies the LTE predicate on the "count" field.
+func CountLTE(v int) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldLTE(FieldCount, v))
+}
+
+// RemotesEQ applies the EQ predicate on the "remotes" field.
+func RemotesEQ(v int) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldEQ(FieldRemotes, v))
+}
+
+// RemotesNEQ applies the NEQ predicate on the "remotes" field.
+func RemotesNEQ(v int) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldNEQ(FieldRemotes, v))
+}
+
+// RemotesIn applies the In predicate on the "remotes" field.
+func RemotesIn(vs ...int) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldIn(FieldRemotes, vs...))
+}
+
+// RemotesNotIn applies the NotIn predicate on the "remotes" field.
+func RemotesNotIn(vs ...int) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldNotIn(FieldRemotes, vs...))
+}
+
+// RemotesGT applies the GT predicate on the "remotes" field.
+func RemotesGT(v int) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldGT(FieldRemotes, v))
+}
+
+// RemotesGTE applies the GTE predicate on the "remotes" field.
+func RemotesGTE(v int) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldGTE(FieldRemotes, v))
+}
+
+// RemotesLT applies the LT predicate on the "remotes" field.
+func RemotesLT(v int) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldLT(FieldRemotes, v))
+}
+
+// RemotesLTE applies the LTE predicate on the "remotes" field.
+func RemotesLTE(v int) predicate.AuditLog {
+	return predicate.AuditLog(sql.FieldLTE(FieldRemotes, v))
 }
 
 // And groups predicates with the AND operator between them.

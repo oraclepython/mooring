@@ -101,7 +101,7 @@ func TestMigrate0004KeepsData(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if v := schemaVersions(t, s); v[len(v)-1] != 4 {
+	if v := schemaVersions(t, s); len(v) < 4 || v[3] != 4 {
 		t.Fatalf("versions %v", v)
 	}
 	var got string

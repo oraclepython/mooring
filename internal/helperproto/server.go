@@ -12,6 +12,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -52,6 +53,11 @@ type Server struct {
 	lock  chan struct{}  // one request at a time; a channel so waiting can be abandoned
 	conns chan struct{}  // open connections, at most maxConns
 	open  sync.WaitGroup // connections being served; Serve waits for them
+	// stopping is set when Serve's listener closes: requests still queued
+	// are refused once they get the lock, so none starts after a stop.
+	stopping atomic.Bool
+	// ddnsCap bounds an OpDDNSLog's scan; 0 means DDNSScanCap.
+	ddnsCap time.Duration
 
 	// restartCount is the target's RestartCount read right after the last
 	// restart, the baseline for the next wait-ready. It lives in memory
@@ -87,6 +93,17 @@ func (s *Server) acquire(ctx context.Context) error {
 	return nil
 }
 
+// tryAcquire takes the request lock if it is free at once.
+func (s *Server) tryAcquire() bool {
+	s.init()
+	select {
+	case s.lock <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
 // release frees the request lock.
 func (s *Server) release() { <-s.lock }
 
@@ -98,13 +115,15 @@ func peerAllowed(uid, gid, selfUID, sockGID uint32) bool {
 
 // Serve answers connections on l, one request each, until l is closed.
 // It then waits for the requests it accepted, each bounded by Timeout plus
-// Settle and the I/O timeouts, so a restart in flight is never cut.
+// Settle and the I/O timeouts, so a restart in flight is never cut; those
+// still queued are refused "helper stopping" instead of run.
 func (s *Server) Serve(l net.Listener) error {
 	defer s.open.Wait()
 	for {
 		c, err := l.Accept()
 		if err != nil {
 			if errors.Is(err, net.ErrClosed) {
+				s.stopping.Store(true)
 				return nil
 			}
 			return err
@@ -172,19 +191,24 @@ const StartAllowance = 10 * time.Second
 
 // Handle validates req and runs it, one request at a time, under a context
 // of Timeout plus Settle that starts before it queues. A refused request,
-// or one whose context ends before it gets its turn, never reaches Docker.
+// one whose context ends before it gets its turn, or one that gets its turn
+// after Serve's listener closed ("helper stopping"), never reaches Docker.
 // Once a request holds the lock, ctx's cancellation no longer reaches its
 // Docker calls: a restart cut between stop and start would leave the
 // target stopped. Test and wait-ready keep the queueing deadline; a restart
-// gets a fresh Timeout, which exceeds stop plus StartAllowance.
+// gets a fresh Timeout, which exceeds stop plus StartAllowance. A ddns-log
+// never queues (handleDDNSLog).
 func (s *Server) Handle(ctx context.Context, req Request) Response {
 	start := time.Now()
 	op := req.Op
-	if op != OpTest && op != OpRestart && op != OpWaitReady {
+	if op != OpTest && op != OpRestart && op != OpWaitReady && op != OpDDNSLog {
 		op = "invalid"
 	}
 	if msg := s.validate(req); msg != "" {
 		return s.logged(op, start, refuse(msg))
+	}
+	if req.Op == OpDDNSLog {
+		return s.handleDDNSLog(start, req)
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.Timeout+s.Settle)
 	defer cancel()
@@ -196,6 +220,9 @@ func (s *Server) Handle(ctx context.Context, req Request) Response {
 		return s.logged(op, start, refuse(msg))
 	}
 	defer s.release()
+	if s.stopping.Load() {
+		return s.logged(op, start, refuse("helper stopping"))
+	}
 	dl, _ := ctx.Deadline()
 	if req.Op == OpRestart {
 		dl = time.Now().Add(s.Timeout)
@@ -213,6 +240,7 @@ func (s *Server) Handle(ctx context.Context, req Request) Response {
 		resp = s.waitReady(ctx, since, time.Duration(req.TimeoutS)*time.Second)
 	}
 	resp.Output = Mask(resp.Output)
+	resp.Lines = maskLines(resp.Lines)
 	return s.logged(op, start, resp)
 }
 
@@ -240,8 +268,15 @@ func (s *Server) validate(req Request) string {
 		if limit := int(s.Timeout / time.Second); req.TimeoutS < 1 || req.TimeoutS > limit {
 			return fmt.Sprintf("wait-ready timeout_s must be 1 to %d", limit)
 		}
+	case OpDDNSLog:
+		if req.Name != "" || req.TimeoutS != 0 {
+			return "ddns-log takes only since"
+		}
+		if msg := validDDNSSince(req.Since, time.Now()); msg != "" {
+			return msg
+		}
 	default:
-		return "unknown op; accepted: test, restart, wait-ready"
+		return "unknown op; accepted: test, restart, wait-ready, ddns-log"
 	}
 	return ""
 }

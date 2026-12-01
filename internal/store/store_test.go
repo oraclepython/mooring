@@ -501,3 +501,42 @@ func mustRevisions(t *testing.T, s *SQLite) []Revision {
 	}
 	return rs
 }
+
+// TestReconcileCreatesRevisionOnBase: a reconcile revision has cause
+// reconcile and the base as parent, becomes base and head, needs an empty
+// draft and the current head, and keeps history.
+func TestReconcileCreatesRevisionOnBase(t *testing.T) {
+	ctx := context.Background()
+	s, r := imported(t)
+	d, err := s.Commit(ctx, r.ID, rev("c"), change("/v1/x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Reconcile(ctx, d.HeadID, rev("live")); !errors.Is(err, ErrDraftNotEmpty) {
+		t.Fatalf("with changes: %v", err)
+	}
+	if d, err = s.Adopt(ctx, d.HeadID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Reconcile(ctx, r.ID, rev("live")); !errors.Is(err, ErrStale) {
+		t.Fatalf("stale: %v", err)
+	}
+	n := len(mustRevisions(t, s))
+	rc, err := s.Reconcile(ctx, d.HeadID, rev("live"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rc.Cause != CauseReconcile || rc.ParentID != d.BaseID || rc.ID == d.BaseID {
+		t.Fatalf("reconcile revision %+v, base was %s", rc, d.BaseID)
+	}
+	if got, err := s.Revision(ctx, rc.ID); err != nil || got.Cause != CauseReconcile {
+		t.Fatalf("stored %+v, %v", got, err)
+	}
+	got, err := s.Draft(ctx)
+	if err != nil || got.BaseID != rc.ID || got.HeadID != rc.ID || len(got.Changes) != 0 {
+		t.Fatalf("draft %+v, %v", got, err)
+	}
+	if len(mustRevisions(t, s)) != n+1 {
+		t.Fatal("history was rewritten")
+	}
+}

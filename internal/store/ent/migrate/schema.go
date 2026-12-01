@@ -18,6 +18,8 @@ var (
 		{Name: "path", Type: field.TypeString},
 		{Name: "status", Type: field.TypeInt},
 		{Name: "live_sha256", Type: field.TypeString, Default: ""},
+		{Name: "count", Type: field.TypeInt, Default: 1},
+		{Name: "remotes", Type: field.TypeInt, Default: 0},
 	}
 	// AuditLogTable holds the schema information for the "audit_log" table.
 	AuditLogTable = &schema.Table{
@@ -115,7 +117,7 @@ var (
 		{Name: "model_version", Type: field.TypeInt},
 		{Name: "rendered_sha256", Type: field.TypeString},
 		{Name: "created_at", Type: field.TypeTime},
-		{Name: "cause", Type: field.TypeEnum, Enums: []string{"import", "draft", "rollback"}},
+		{Name: "cause", Type: field.TypeEnum, Enums: []string{"import", "draft", "rollback", "reconcile"}},
 		{Name: "summary", Type: field.TypeString, Default: ""},
 	}
 	// RevisionsTable holds the schema information for the "revisions" table.

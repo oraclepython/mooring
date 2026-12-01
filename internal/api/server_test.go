@@ -201,6 +201,7 @@ func TestAuditRowHasNoBody(t *testing.T) {
 	f.do("POST", "/v1/echo?q="+marker, "Bearer "+f.token, `{"m":"`+marker+`"}`)
 	f.do("POST", "/v1/echo", "Bearer wrong", `{"m":"`+marker+`"}`)
 	f.do("GET", "/v1/health", "", "")
+	f.srv.FlushAudit(context.Background())
 	if len(f.audit.entries) != 2 {
 		t.Fatalf("audit entries: %d, want 2 (health is not audited)", len(f.audit.entries))
 	}
@@ -228,7 +229,7 @@ func TestLogLinesAreJSONWithoutBodies(t *testing.T) {
 		t.Fatalf("logs carry a body: %s", out)
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if len(lines) != 3 {
+	if len(lines) != 2 { // the 401 is aggregated, not logged per request
 		t.Fatalf("want one line per request, got %d: %s", len(lines), out)
 	}
 	for _, l := range lines {

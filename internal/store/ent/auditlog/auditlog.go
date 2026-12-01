@@ -23,6 +23,10 @@ const (
 	FieldStatus = "status"
 	// FieldLiveSha256 holds the string denoting the live_sha256 field in the database.
 	FieldLiveSha256 = "live_sha256"
+	// FieldCount holds the string denoting the count field in the database.
+	FieldCount = "count"
+	// FieldRemotes holds the string denoting the remotes field in the database.
+	FieldRemotes = "remotes"
 	// Table holds the table name of the auditlog in the database.
 	Table = "audit_log"
 )
@@ -36,6 +40,8 @@ var Columns = []string{
 	FieldPath,
 	FieldStatus,
 	FieldLiveSha256,
+	FieldCount,
+	FieldRemotes,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -53,6 +59,10 @@ var (
 	DefaultTokenID string
 	// DefaultLiveSha256 holds the default value on creation for the "live_sha256" field.
 	DefaultLiveSha256 string
+	// DefaultCount holds the default value on creation for the "count" field.
+	DefaultCount int
+	// DefaultRemotes holds the default value on creation for the "remotes" field.
+	DefaultRemotes int
 )
 
 // OrderOption defines the ordering options for the AuditLog queries.
@@ -91,4 +101,14 @@ func ByStatus(opts ...sql.OrderTermOption) OrderOption {
 // ByLiveSha256 orders the results by the live_sha256 field.
 func ByLiveSha256(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldLiveSha256, opts...).ToFunc()
+}
+
+// ByCount orders the results by the count field.
+func ByCount(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldCount, opts...).ToFunc()
+}
+
+// ByRemotes orders the results by the remotes field.
+func ByRemotes(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRemotes, opts...).ToFunc()
 }

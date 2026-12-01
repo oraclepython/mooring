@@ -13,14 +13,31 @@ read-only root filesystem, all capabilities dropped and `no-new-privileges`:
 
 - `mooring-api` mounts the config folder read-write at `/config` (the live
   `dhcpd.conf`; the API installs into it), the data folder at `/data`
-  (database, certificate, staged file) and the shared volume `helper-run` at
-  `/run/mooring`. It has no Docker socket. It listens on 8443 inside; the
+  (database, certificate, staged file) and the shared volume `helper-run`
+  read-only at `/run/mooring` (it only connects to the helper's socket). It
+  has no Docker socket. It listens on 8443 inside; the
   host port and address come from `.env`.
 - `mooring-helper` has no network and mounts only `/var/run/docker.sock` and
-  `helper-run`. It accepts three fixed requests (test a config file, restart
-  the target, wait for it to be ready) and nothing else. Access to
-  `docker.sock` is root-equivalent on the host, so the helper is the one
-  container to keep minimal.
+  `helper-run`. It accepts four fixed requests (test a config file, restart
+  the target, wait for it to be ready, read the newest 200 of the target's
+  DDNS failure log lines of the last 7 days, masked, with their count;
+  this read never queues ahead of a deployment; a read that started just
+  before one can delay its first step (the test) by at most 10 s)
+  and nothing else. Access to `docker.sock` is root-equivalent on the host,
+  so the helper is the one container to keep minimal.
+
+On stop the API drains: it waits for a running deployment (up to its stop
+grace). Once the helper's listener has closed, the helper finishes the
+request it runs but refuses one queued behind it ("helper stopping"), such
+as a deployment's wait-ready, which then fails loudly. `mooring-api`
+`depends_on` `mooring-helper`, so `docker compose stop` and `down` stop the
+API first (its drain finishes a running deployment while the helper still
+answers) and `up` starts the helper first. Warning: this order holds only
+for those commands. Stopping or recreating the helper alone
+(`docker compose stop mooring-helper`, `up -d` after changing only its
+image), a Docker daemon restart or a host reboot does not follow it. A
+deployment running then ends as `helper_unavailable` or `restore_failed`:
+check `GET /v1/deployments` afterwards.
 
 ## 2. Build (laptop)
 
@@ -159,8 +176,9 @@ difference:
   `secret` statement is on one line.
 
 After that install `rendered_equal` is true, and it stays true after every
-later install. Adopting it answers 200 `changed: false`: the head already is
-the base, so there is nothing new to record.
+later deployment (a reconcile of a hand edit, §8b, can make it false until
+the next deployment). Adopting it answers 200 `changed: false`: the head
+already is the base, so there is nothing new to record.
 
 ## 8. Deploying a change (normal path; each deployment needs Dan's go)
 
@@ -168,11 +186,11 @@ The API validates, backs up, installs and restarts dhcpd through the helper
 in one call. Every step below that changes ns10 needs Dan's go; the reads and
 the validation do not touch dhcpd.
 
-Before the first deployment the live file must already be in Mooring's
-layout: the first import (§7) is done and the first install (§7, made by
-hand through §9) is adopted, so `GET /v1/live` shows `rendered_equal: true`
-and `GET /v1/drift` shows `"drift": false`. A hand-written live file is
-drift, and every deployment answers 409 `drift` until then.
+Before the first deployment the first import (§7) must be done and
+`GET /v1/drift` must show `"drift": false`. Drift is semantic (§8b), so the
+hand-written live file just imported is not drift: the first deployment
+then also changes the file's layout. To review that layout change on its
+own first, make §7's empty-draft first install before it (recommended).
 
 1. Edit the draft through the API.
 2. Review it: `GET /v1/draft/diff`.
@@ -196,7 +214,7 @@ drift, and every deployment answers 409 `drift` until then.
        curl -k -sI -H @$HOME/.mooring-auth https://<addr>:18443/v1/draft | grep -i '^etag'
 
 5. Deploy (needs Dan's go; this restarts isc-dhcpd, about 10 s without DHCP
-   unless `MOORING_TARGET_STOP_S` is set, see §10):
+   unless `MOORING_TARGET_STOP_S` is set, see §10a):
 
        curl -k -s -X POST -H @$HOME/.mooring-auth -H 'If-Match: <etag>' \
          https://<addr>:18443/v1/deployments
@@ -218,13 +236,15 @@ masked lines) and `deployment` (the row, once there is one).
 
 - **428 / 412**: the `If-Match` header is missing, or is not the draft
   head's current ETag (re-read it, step 4).
-- **409 `drift`**: the live file is not the last deployed revision rendered
-  (someone edited it by hand). Nothing was changed; deployments and restores
-  stop until it is resolved, reads keep working. The answer carries the
+- **409 `drift`**: the live file does not mean the same as the base, the
+  last deployed revision (someone edited it by hand; §8b). Nothing was
+  changed; deployments and restores stop until it is resolved, reads keep
+  working. The answer carries the
   masked `semantic_diff` (none when the live file does not parse);
   `GET /v1/drift` shows the same. A 409 `drift` with `step: read` means the
   live file changed between the check and the backup; nothing was changed
-  either. Decide with Dan how to resolve it before retrying.
+  either. Decide with Dan how to resolve it before retrying: reconcile
+  (§8b) to keep the hand edit, or undo the edit by hand.
 - **409 `deployment_running`**: another deployment is in progress. Every
   write route answers it meanwhile. Wait for it (`GET /v1/deployments`) and
   retry.
@@ -264,8 +284,16 @@ masked lines) and `deployment` (the row, once there is one).
   dhcpd serves the restored revision but recording the rollback revision
   failed, so the draft still points at the previous one and
   `GET /v1/drift` shows a difference. `POST /v1/live/adopt` cannot fix it.
-  Do not deploy; check the store, then reconcile deliberately (leg 8c) or
-  restore again. Tell Dan.
+  Do not deploy; check the store, then, with Dan's go, reconcile (§8b),
+  which records the restored file as the base, or restore again. Tell Dan.
+- **500 `deploy_unrecorded`** (`step: record`): the deployment or restore
+  succeeded and dhcpd serves the new file, but its deployment row could not
+  be updated; it shows `running` until the next start marks it
+  `interrupted`. Check the store (disk space, permissions) before the next
+  deployment. Tell Dan.
+- **500 `draft_unreadable`** (after a restore): the restore was applied and
+  recorded, but the draft could not be read back for the new ETag. Do not
+  restore again; `GET /v1/draft` gives the ETag.
 - **503 `helper_unavailable`**: the API cannot reach mooring-helper (or no
   helper socket is configured). Nothing was changed. Check `docker compose ps` and `docker compose logs
   mooring-helper`; use §9 only if the helper cannot be fixed.
@@ -276,7 +304,7 @@ masked lines) and `deployment` (the row, once there is one).
   restarted.
 - **A deployment `interrupted`** (in `GET /v1/deployments`, and a WARN at the
   API's start): the API stopped in the middle of it (a crash or a kill;
-  `docker compose stop` waits up to 310 s for a running deployment, and the
+  `docker compose stop` waits up to 330 s for a running deployment, and the
   helper finishes a restart it has begun). The live file holds either
   revision, and dhcpd may be stopped. Inspect, then tell Dan:
 
@@ -316,9 +344,23 @@ After a deployment:
 
 `GET /v1/deployments` answers `{"deployments": [...]}`, newest first (one
 deployment: `GET /v1/deployments/<id>`). `GET /v1/drift` answers `drift`,
-`semantic_diff`, `live_sha256`, `deployed_sha256` (and `parse_error` if the
-live file does not parse). The newest deployment must be `applied`, and
-`drift` must be `false` with the two SHA-256 values equal.
+`rendered_equal`, `semantic_diff`, `live_sha256`, `deployed_sha256` (and
+`parse_error` if the live file does not parse). After a deployment the
+newest one must be `applied`, and `drift` must be `false` with
+`rendered_equal: true` and the two SHA-256 values equal.
+
+DDNS failures happen at lease time, not at deploy time. To see them:
+
+    curl -k -s -H @$HOME/.mooring-auth https://<addr>:18443/v1/ddns
+    curl -k -s -H @$HOME/.mooring-auth "https://<addr>:18443/v1/deployments/<id>?ddns=1"
+
+`GET /v1/ddns` (optional `?since=<RFC 3339>`, within 7 days; default the
+last applied deployment's start) answers the newest 200 of dhcpd's DDNS
+failure lines, masked, with `total` (all matches) and `truncated`.
+`?ddns=1` adds `ddns_failures` (that total) for the latest applied
+deployment only; any other deployment gets `ddns_failures_unavailable`.
+Neither waits for the helper: a 409 `helper_busy` means it was running
+another request; try again.
 
 ### Backups
 
@@ -349,13 +391,82 @@ gives the same answers, plus:
   renders to the same bytes as it; nothing was installed or recorded (and
   dhcpd was not restarted).
 - **404 `not_found`**: no such deployment or import revision.
-- **409 `drift`**: the live file is not the last deployment's rendering; a
-  restore never overwrites a hand edit.
+- **409 `drift`**: the live file does not mean the same as the base (§8b);
+  a restore never overwrites a hand edit.
 
 On 201 the body is the new deployment (its `revision_id` is the restored
 revision) and the `ETag` header is the draft's new head: a new revision with
 cause `rollback`, a copy of the restored one, is now the base. History is
 never rewritten. `GET /v1/drift` must then show `"drift": false`.
+
+## 8b. Drift and reconcile (each reconcile needs Dan's go)
+
+**What drift means.** The live file is drift when it does not mean the same
+as the base (the last deployed, restored, adopted or reconciled revision):
+any added, removed or changed statement, value, host, key, zone or comment
+is drift, and so is a changed key secret (the diff shows it masked). A file
+that does not parse is drift too. Not drift, because nothing a person wrote
+is lost when Mooring writes the file again:
+
+- the order of hosts, subnets, shared networks, zones and subclasses among
+  themselves (dhcpd does not use it); moving one across a statement whose
+  position matters, or reordering anything else, is drift;
+- where a free-standing comment sits among those blocks (its text still
+  counts);
+- the spelling of a value that means the same to dhcpd (`true` and `on`, a
+  MAC address in upper or lower case), indentation and blank lines.
+
+`GET /v1/drift` shows `drift` (this rule) and `rendered_equal` (the bytes
+equal Mooring's rendering of the base). `drift: false` with
+`rendered_equal: false` is a layout-only difference: deployments go ahead,
+and the next one writes the file in Mooring's layout again, with the same
+content. Deployments and restores refuse a drifted file (409 `drift`,
+§8, §8a).
+
+**Reconcile: keep a hand edit.** When someone edited the live file on ns10
+and Dan wants to keep the edit, record it in Mooring as the new base. It
+installs nothing and does not restart dhcpd.
+
+1. Look at the edit: `GET /v1/drift` (the masked `semantic_diff`). Agree
+   with Dan that it stays.
+2. The draft must be empty: `GET /v1/draft` shows `"changes": []`. Pending
+   work is deployed first, or dropped with `DELETE /v1/draft` (needs the
+   ETag), since draft changes cannot be replayed onto a changed base.
+3. Get the draft head's ETag (§8 step 4).
+4. Reconcile (needs Dan's go):
+
+       curl -k -s -X POST -H @$HOME/.mooring-auth -H 'If-Match: <etag>' \
+         https://<addr>:18443/v1/reconcile
+
+The answers:
+
+- **201**, `"changed": true`: a revision with cause `reconcile` (its parent
+  the old base) is now the base; the body is the draft view with
+  `revision` and the masked `semantic_diff` that was recorded, and the
+  `ETag` header is the new head. `GET /v1/drift` now shows
+  `"drift": false` (and `rendered_equal: false` while the file keeps its
+  hand layout, until the next deployment).
+- **200**, `"changed": false`: there was no drift; nothing was recorded.
+- **409 `draft_not_empty`**: deploy or reset the draft first (step 2).
+- **409 `deployment_running`**: wait and retry. **409 `not_imported`**: §7.
+- **422 `live_unparseable`**, or an import refusal (`masked_secret`,
+  `invalid_model`, new L3 error findings relative to the base, `reimport`,
+  `self_check` for a failed round trip): the live file cannot become the
+  base as it is. Fix it on ns10 with Dan's go, or put a backup back, then
+  reconcile again.
+- **404 `no_live_file`**, **503 `live_unreadable`**: as in §7.
+- **428 / 412**: the `If-Match` header is missing or stale.
+
+Reconcile also resolves a `deploy_unrecorded` at step `rollback` (§8): the
+live file is the restored revision, and the reconcile records it.
+
+**Audit.** Every authenticated request leaves one audit row (with the live
+file's SHA-256 where it was read). Unauthenticated requests (401) are not
+stored one by one: they are counted into one row per minute (count and
+number of distinct remote addresses) and logged at most once a minute.
+Audit rows older than `MOORING_AUDIT_RETENTION_DAYS` (optional, in `.env`;
+default 365, `0` keeps everything) are deleted at the API's start and then
+daily. Revisions, deployments and backups are never pruned.
 
 ## 9. Manual install, when the helper is unavailable (each install on ns10 needs Dan's go)
 
@@ -431,7 +542,56 @@ The staged file holds the TSIG secret (mode 0600 in the 0700 data folder).
 Delete it after the copy (`rm /dockerdata/mooring/data/staged/dhcpd.conf`)
 unless you want it for comparison.
 
-## 10. Upgrading from leg 8a (needs Dan's go at each step)
+## 10. Upgrading from leg 8b (needs Dan's go at each step)
+
+No new variable is required. `MOORING_AUDIT_RETENTION_DAYS` is optional
+(§8b; unset means 365 days). The new `compose.yml` passes it to the API and
+mounts `helper-run` read-only in the API. At its first start the new API
+applies database migration 0005 (audit rows gain a count and a remote
+count, for the 401 aggregate). Back up the data folder first: a rollback
+puts that backup back rather than running 8b on the migrated database.
+
+1. On the laptop: `deploy/build.sh`; record the four last lines (§2).
+2. Deliver both images and check both IDs (§10a step 2).
+3. On ns10, back up the data folder and keep the old files:
+
+       cd /dockerdata/mooring
+       # The old 8b compose.yml has no depends_on: first check that
+       # GET /v1/deployments shows no `running` deployment, then stop the
+       # API alone and only then the rest.
+       docker compose stop mooring-api
+       docker compose stop
+       rm -f data/staged/dhcpd.conf
+       cp -a data "data.bak-<old version>"
+       cp -p compose.yml compose.yml.8b; cp -p .env .env.8b
+
+4. Edit `.env`: set the new `MOORING_VERSION`. Add
+   `MOORING_AUDIT_RETENTION_DAYS=<days>` only if Dan wants other than 365.
+5. From the laptop:
+
+       scp deploy/compose.yml <host>:/dockerdata/mooring/compose.yml
+
+6. `docker compose up -d`, then `docker compose ps`: both containers
+   healthy or running; `docker compose logs mooring-api` shows no ERROR.
+7. Check: an empty-draft validate as in §10a step 7 (`"ok": true`), and
+   `GET /v1/drift` shows `"drift": false` (it can now be false where 8b
+   said true, for a layout-only difference; §8b). Nothing is restarted.
+
+Rollback, from `/dockerdata/mooring`:
+
+    docker compose down
+    mv /dockerdata/mooring/data "/dockerdata/mooring/data.new-$(date +%Y%m%dT%H%M%S)"
+    cp -a "/dockerdata/mooring/data.bak-<old version>" /dockerdata/mooring/data
+    cp -p compose.yml.8b compose.yml; cp -p .env.8b .env
+    docker compose up -d
+
+As in §10a: the moved-aside `data.new-<stamp>` holds the secret (keep it in
+the 0700 project directory, delete only with Dan's go), and deployments or
+reconciles recorded under the new version are dropped, so check
+`GET /v1/live` and decide with Dan (restore a backup or adopt). Keep the 8b
+images until the upgrade is accepted.
+
+## 10a. Upgrading from leg 8a (needs Dan's go at each step)
 
 1. On the laptop: `deploy/build.sh`; record the four last lines (§2).
 2. Deliver both images in one go and check both IDs (§3):

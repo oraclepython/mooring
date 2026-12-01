@@ -37,6 +37,9 @@ const (
 	// deployment: a copy of that state whose parent is the revision that
 	// was deployed. History is never rewound.
 	CauseRollback Cause = "rollback"
+	// CauseReconcile marks a revision created by recording a hand-edited
+	// live file (POST /v1/reconcile): its parent is the base it replaced.
+	CauseReconcile Cause = "reconcile"
 )
 
 // Revision is one immutable snapshot of the model. The store assigns ID,
@@ -106,6 +109,13 @@ type AuditEntry struct {
 	// LiveSHA256 is the hex SHA-256 of the live file the request read
 	// (POST /v1/live/adopt), empty otherwise; never the file's content.
 	LiveSHA256 string
+	// Count is how many requests the row stands for: 1 (also when zero)
+	// for an ordinary row, more for the aggregate of unauthenticated
+	// requests (method "*", path "unauthenticated").
+	Count int
+	// Remotes is the number of distinct remote addresses behind an
+	// aggregate row, 0 for an ordinary row.
+	Remotes int
 }
 
 // TokenInfo describes a bearer token without its hash.
@@ -191,8 +201,15 @@ type Store interface {
 	// one transaction. It returns ErrStale if the head is not expectHead
 	// and ErrDraftNotEmpty if the draft has changes.
 	Rollback(ctx context.Context, expectHead string, rev Revision) (Revision, error)
+	// Reconcile is Rollback with cause CauseReconcile: rev, the live file
+	// recorded, becomes base and head with the current base as its parent.
+	Reconcile(ctx context.Context, expectHead string, rev Revision) (Revision, error)
 	// Audit appends an audit log entry.
 	Audit(ctx context.Context, e AuditEntry) error
+	// AuditPrune deletes the audit rows older than before and returns how
+	// many; it touches no other table. It deletes in batches, and on an
+	// error returns the rows already deleted.
+	AuditPrune(ctx context.Context, before time.Time) (int, error)
 	// TokenCreate creates a bearer token and returns its ID and plaintext;
 	// only the plaintext's SHA-256 is stored.
 	TokenCreate(ctx context.Context) (id, plaintext string, err error)

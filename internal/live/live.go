@@ -1,14 +1,19 @@
 // Package live reads the live dhcpd.conf and compares it with a revision's
-// rendering. It is shared by the API (GET /v1/live, adopt) and the
-// deployment pipeline's drift check, and imports neither.
+// rendering or model. It is shared by the API (GET /v1/live, GET
+// /v1/drift, adopt) and the deployment pipeline's drift check, and imports
+// neither.
 package live
 
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
+	"maps"
 	"os"
+	"reflect"
 
+	"github.com/oraclepython/mooring/internal/conf/equiv"
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
 )
@@ -62,12 +67,90 @@ func Read(path string, max int64) ([]byte, error) {
 }
 
 // RenderedEqual reports whether live is byte for byte the rendering of m:
-// GET /v1/live's rendered_equal, and the deployment drift check when m is
-// the last deployed revision.
+// GET /v1/live's and GET /v1/drift's rendered_equal. Drift itself is
+// SemanticallyEqual.
 func RenderedEqual(m *model.Model, live []byte) (bool, error) {
 	out, err := render.Render(m)
 	if err != nil {
 		return false, err
 	}
 	return bytes.Equal(out, live), nil
+}
+
+// SemanticallyEqual reports whether the live file liveBytes is the model
+// base, whatever its layout: the file imports (model.FromFile), equiv.Diff
+// from base to it is empty, comments included, and every key secret is the
+// same (equiv.Diff alone may compare secrets only through their masked
+// form, so they are compared here too). It is the drift rule of GET
+// /v1/drift and of the deployment and restore checks. parseErr is the
+// importer's refusal of the file (equal is then false), or a failure to
+// compare the models; it never holds the file's text.
+func SemanticallyEqual(base *model.Model, liveBytes []byte) (equal bool, parseErr error) {
+	m, _, err := model.FromFile(string(liveBytes))
+	if err != nil {
+		return false, err
+	}
+	return ModelsEqual(base, m)
+}
+
+// ModelsEqual is SemanticallyEqual for a live file already imported as m,
+// for a caller that needs m too and must not import the file twice.
+func ModelsEqual(base, m *model.Model) (bool, error) {
+	cs, err := equiv.Diff(base, m)
+	if err != nil {
+		return false, fmt.Errorf("live: diff: %w", err)
+	}
+	return len(cs) == 0 && maps.Equal(KeySecrets(base), KeySecrets(m)), nil
+}
+
+// KeySecrets maps the path of each key of m, at any depth, to its secret
+// ("Global/Key(NAME)#N", as model.CommentAnchors names the key). The values
+// are secrets: callers compare or mask with them and never show them.
+func KeySecrets(m *model.Model) map[string]string {
+	out := map[string]string{}
+	if m != nil && m.Global != nil {
+		secretsIn(reflect.ValueOf(m.Global), "Global", out)
+	}
+	return out
+}
+
+// secretsIn adds the keys of the region v (a pointer to a struct), whose
+// path is path, and of the regions below it, as model.CommentAnchors walks
+// them (Body, Elsifs, Else).
+func secretsIn(v reflect.Value, path string, out map[string]string) {
+	v = reflect.Indirect(v)
+	if !v.IsValid() || v.Kind() != reflect.Struct {
+		return
+	}
+	if k, ok := v.Addr().Interface().(*model.Key); ok {
+		for _, ki := range k.Body {
+			if p, ok := ki.(*model.Param); ok && p.Name == "secret" && len(p.Args) == 1 {
+				if s, ok := p.Args[0].(model.Secret); ok {
+					out[path] = s.Reveal()
+				}
+			}
+		}
+		return
+	}
+	if f := v.FieldByName("Body"); f.IsValid() && f.Kind() == reflect.Slice {
+		seen := map[string]int{}
+		for i := range f.Len() {
+			it := f.Index(i).Elem()
+			if it.Kind() != reflect.Pointer || it.IsNil() {
+				continue
+			}
+			seg := model.Segment(it.Interface())
+			n := seen[seg]
+			seen[seg]++
+			secretsIn(it, fmt.Sprintf("%s/%s#%d", path, seg, n), out)
+		}
+	}
+	if f := v.FieldByName("Elsifs"); f.IsValid() && f.Kind() == reflect.Slice {
+		for i := range f.Len() {
+			secretsIn(f.Index(i), fmt.Sprintf("%s/Elsif#%d", path, i), out)
+		}
+	}
+	if f := v.FieldByName("Else"); f.IsValid() && f.Kind() == reflect.Pointer && !f.IsNil() {
+		secretsIn(f, path+"/Else", out)
+	}
 }

@@ -39,9 +39,10 @@ var (
 	ErrUnknownDeployment = errors.New("draft: no such deployment")
 )
 
-// CodeDrift is a deployment refused because the live file is not byte for
-// byte the rendering of the last deployed revision, the draft's base
-// (HTTP 409 drift).
+// CodeDrift is a deployment refused because the live file is not
+// semantically the last deployed revision, the draft's base
+// (live.SemanticallyEqual; HTTP 409 drift). A file that differs from the
+// rendered base in layout only is not drift.
 const CodeDrift = "drift"
 
 // Deploy runs a deployment of the draft head (architecture §9.1). One runs
@@ -51,10 +52,11 @@ const CodeDrift = "drift"
 //
 //  1. under the pipeline's lock: ifMatch must be the head's ETag
 //     (ErrNoPrecondition, ErrPrecondition) and the draft not empty
-//     (ErrEmptyDraft); drift check: the live file (d.ReadLive) must equal
-//     the rendering of the base (live.RenderedEqual, GET /v1/live's
-//     comparison), otherwise a *LiveMismatch with Code CodeDrift (Live nil
-//     when the file does not parse) and nothing is written; the head is
+//     (ErrEmptyDraft); drift check: the live file (d.ReadLive) must be
+//     semantically the base (live.SemanticallyEqual, GET /v1/drift's
+//     rule: layout aside, comments and secrets included), otherwise a
+//     *LiveMismatch with Code CodeDrift (Live nil when the file does not
+//     parse) and nothing is written; the head is
 //     rendered through render.SelfCheck and a deployment row is stored
 //     DeploymentRunning;
 //  2. without the lock: d.Install runs steps 3 to 6 (and 8), refusing with
@@ -65,7 +67,8 @@ const CodeDrift = "drift"
 //
 // The row is updated at the end of every path after it was created, with
 // the status, backup and secret-masked problems, and returned with
-// Install's *deploy.Error, if any. A panic in Install is recorded as
+// Install's *deploy.Error, if any; when that update fails, the error also
+// wraps ErrRowNotRecorded. A panic in Install is recorded as
 // DeploymentFailed with the panic in the problems, then re-raised. Once
 // the row exists, ctx's cancellation no longer stops the deployment.
 func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deployer) (store.Deployment, error) {
@@ -100,7 +103,7 @@ func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deploye
 // not already the deployed revision (ErrAlreadyCurrent), an applied
 // deployment (ErrNotRestorable) or the import revision, else
 // ErrUnknownDeployment; the drift check and the row are Deploy's, so a
-// live file that is not the rendered base is a *LiveMismatch with Code
+// live file that is not semantically the base is a *LiveMismatch with Code
 // CodeDrift and nothing is written. That revision's rendering is then
 // installed by deploy.Install; on success a new revision with cause
 // store.CauseRollback (a copy of that revision, parent the revision that
@@ -121,17 +124,14 @@ func (p *Pipeline) Restore(ctx context.Context, ifMatch, id string, d *deploy.De
 		defer p.mu.Unlock()
 		rb := store.Revision{Model: pr.rev.Model, ModelVersion: pr.rev.ModelVersion, RenderedSHA256: pr.rev.RenderedSHA256,
 			Summary: "restore of " + pr.what}
-		_, err := p.Store.Rollback(ctx, pr.expectHead, rb)
-		if err == nil {
-			var nd store.Draft
-			if nd, err = p.Store.Draft(ctx); err == nil {
-				p.retain(nd)
-			}
-		}
+		nr, err := p.Store.Rollback(ctx, pr.expectHead, rb)
 		if err != nil {
 			row.Problems = append(row.Problems, "the rollback revision could not be recorded")
 			return fmt.Errorf("%w: deployment %s: %w", ErrRollbackNotRecorded, row.ID, err)
 		}
+		// Rollback made nr both base and head: no read of the draft
+		// that could fail after the restore was recorded.
+		p.retain(store.Draft{BaseID: nr.ID, HeadID: nr.ID})
 		return nil
 	})
 }
@@ -159,7 +159,7 @@ func (p *Pipeline) install(ctx context.Context, d *deploy.Deployer, pr prepared,
 		}
 		row.Finished = time.Now().UTC()
 		if err := p.Store.DeploymentUpdate(ctx, row); err != nil {
-			derr = errors.Join(derr, fmt.Errorf("draft: record deployment %s as %s: %w", row.ID, row.Status, err))
+			derr = errors.Join(derr, fmt.Errorf("%w: deployment %s as %s: %w", ErrRowNotRecorded, row.ID, row.Status, err))
 		}
 		out = row
 		if v != nil {
@@ -177,9 +177,15 @@ func (p *Pipeline) install(ctx context.Context, d *deploy.Deployer, pr prepared,
 	return row, finish(ctx, &row)
 }
 
-// Deploying reports whether a Deploy or Restore is running: Apply, Reset and Adopt
+// Deploying reports whether a Deploy or Restore is running: Apply, Reset, Adopt and Reconcile
 // refuse with ErrDeploymentRunning meanwhile.
 func (p *Pipeline) Deploying() bool { return p.deploying.Load() }
+
+// ErrRowNotRecorded means the deployment's row could not be updated at the
+// end: the store keeps it running until the next start marks it
+// interrupted, whatever the deployment did. It is joined to the
+// deployment's own error, if any.
+var ErrRowNotRecorded = errors.New("draft: the deployment's row could not be updated")
 
 // ErrNotAdopted means a deployment was applied (dhcpd serves the new
 // file) but Store.Adopt failed, so the draft still shows it as pending.
@@ -302,16 +308,16 @@ func (p *Pipeline) prepareRestore(ctx context.Context, ifMatch, id string, d *de
 }
 
 // begin is the part of both preparations after the preconditions: the
-// drift check of the live file against the rendered base, the render of
-// target (revision targetID) and its stored hash, and the running row.
+// drift check of the live file against the base (live.SemanticallyEqual),
+// the render of target (revision targetID) and its stored hash, and the
+// running row.
 func (p *Pipeline) begin(ctx context.Context, d *deploy.Deployer, base, target *snapshot, targetID string) (prepared, error) {
 	b, err := d.ReadLive()
 	if err != nil {
 		return prepared{}, err
 	}
-	if eq, err := live.RenderedEqual(base.model, b); err != nil {
-		return prepared{}, fmt.Errorf("draft: render base: %w", err)
-	} else if !eq {
+	if eq, err := live.SemanticallyEqual(base.model, b); err != nil || !eq {
+		// A file that does not import is drift too (Live nil).
 		return prepared{}, p.drift(base, target, b)
 	}
 	rendered, err := render.SelfCheck(target.model)
@@ -346,7 +352,8 @@ type maskedErr struct {
 func (e maskedErr) Error() string { return e.msg }
 func (e maskedErr) Unwrap() error { return e.err }
 
-// drift is the *LiveMismatch of a live file that is not the rendered base.
+// drift is the *LiveMismatch of a live file that is not semantically the
+// base.
 func (p *Pipeline) drift(base, head *snapshot, b []byte) error {
 	mb, err := copyModel(base)
 	if err != nil {

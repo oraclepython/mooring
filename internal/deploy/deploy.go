@@ -29,7 +29,7 @@ import (
 )
 
 // Helper is the target's helper: it tests a file in the config folder,
-// restarts dhcpd and waits for it to come up.
+// restarts dhcpd, waits for it to come up and reads its DDNS failures.
 type Helper interface {
 	// Test runs dhcpd -t on the file name in the config folder.
 	Test(ctx context.Context, name string) (helperproto.Response, error)
@@ -38,6 +38,12 @@ type Helper interface {
 	Restart(ctx context.Context) (time.Time, error)
 	// WaitReady waits up to timeout for dhcpd's start marker after since.
 	WaitReady(ctx context.Context, since time.Time, timeout time.Duration) error
+	// DDNSLog returns the helper's OK answer to a ddns-log after since
+	// (within helperproto.DDNSWindow, not in the future): the newest
+	// helperproto.MaxDDNSLines DDNS failure lines in time order, masked,
+	// their Total, and Truncated when the scan hit its cap. A helper that
+	// is busy refuses at once (IsBusy).
+	DDNSLog(ctx context.Context, since time.Time) (helperproto.Response, error)
 }
 
 // Deployer installs renderings into ConfigDir/LiveName.
@@ -464,13 +470,18 @@ func (r *run) backup() (string, error) {
 	return name, nil
 }
 
+// tempPath is a fresh temp file name in the config folder.
+func (r *run) tempPath() string {
+	var raw [8]byte
+	rand.Read(raw[:])
+	return filepath.Join(r.d.ConfigDir, ".mooring-tmp-"+hex.EncodeToString(raw[:]))
+}
+
 // replace is step 5 for b: a temp file in the config folder with the live
 // file's mode, owner and group, fsynced, renamed over the live file, and
 // the folder fsynced. renamed reports whether the rename happened.
 func (r *run) replace(b []byte) (renamed bool, err error) {
-	var raw [8]byte
-	rand.Read(raw[:])
-	tmp := filepath.Join(r.d.ConfigDir, ".mooring-tmp-"+hex.EncodeToString(raw[:]))
+	tmp := r.tempPath()
 	if err := newFile(tmp, b, r.mode, r.uid, r.gid); err != nil {
 		return false, err
 	}
@@ -482,7 +493,9 @@ func (r *run) replace(b []byte) (renamed bool, err error) {
 }
 
 // restore is step 8: the failure at step is reported, the old file put
-// back, dhcpd restarted and waited for.
+// back by a copy (replace: temp file, fsync, rename; a backup stays an
+// immutable copy, never linked to the live file), dhcpd restarted and
+// waited for.
 func (r *run) restore(ctx context.Context, step string, kind, cause error, backup string) (Result, error) {
 	res := Result{Status: store.DeploymentRestored, Backup: backup, Problems: r.problems("", cause)}
 	e := &Error{Step: step, Status: res.Status, Err: r.masked(kind, cause)}
@@ -759,4 +772,27 @@ func (h *SocketHelper) WaitReady(ctx context.Context, since time.Time, timeout t
 		return &HelperError{Op: helperproto.OpWaitReady, RC: resp.RC, Output: resp.Output}
 	}
 	return nil
+}
+
+// DDNSLog sends a ddns-log request, bounded by the helper's scan cap; an
+// answer that is not OK is a *HelperError.
+func (h *SocketHelper) DDNSLog(ctx context.Context, since time.Time) (helperproto.Response, error) {
+	ctx, cancel := context.WithTimeout(ctx, helperproto.DDNSScanCap+callMargin)
+	defer cancel()
+	resp, err := helperproto.Call(ctx, h.Socket, helperproto.Request{Op: helperproto.OpDDNSLog,
+		Since: since.UTC().Format(time.RFC3339Nano)})
+	if err != nil {
+		return helperproto.Response{}, err
+	}
+	if !resp.OK {
+		return helperproto.Response{}, &HelperError{Op: helperproto.OpDDNSLog, RC: resp.RC, Output: resp.Output}
+	}
+	return resp, nil
+}
+
+// IsBusy reports whether err is the helper refusing a request because
+// another runs (or it has too many connections).
+func IsBusy(err error) bool {
+	var he *HelperError
+	return errors.As(err, &he) && strings.HasPrefix(he.Output, "refused: helper busy")
 }

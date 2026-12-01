@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/store/ent"
+	"github.com/oraclepython/mooring/internal/store/ent/auditlog"
 	"github.com/oraclepython/mooring/internal/store/ent/deployment"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
@@ -262,6 +263,18 @@ func (s *SQLite) Adopt(ctx context.Context, expectHead string) (Draft, error) {
 // Rollback stores rev as a CauseRollback revision whose parent is the base
 // and makes it the base and the head, in one transaction.
 func (s *SQLite) Rollback(ctx context.Context, expectHead string, rev Revision) (Revision, error) {
+	return s.rebase(ctx, expectHead, rev, CauseRollback)
+}
+
+// Reconcile stores rev as a CauseReconcile revision whose parent is the
+// base and makes it the base and the head, in one transaction.
+func (s *SQLite) Reconcile(ctx context.Context, expectHead string, rev Revision) (Revision, error) {
+	return s.rebase(ctx, expectHead, rev, CauseReconcile)
+}
+
+// rebase stores rev with cause on top of the base and makes it the base and
+// the head of an empty draft (Rollback, Reconcile).
+func (s *SQLite) rebase(ctx context.Context, expectHead string, rev Revision, cause Cause) (Revision, error) {
 	var out Revision
 	err := s.tx(ctx, func(tx *ent.Tx) error {
 		d, err := currentDraft(ctx, tx.Client(), expectHead)
@@ -271,7 +284,7 @@ func (s *SQLite) Rollback(ctx context.Context, expectHead string, rev Revision) 
 		if d.BaseRevisionID != d.HeadRevisionID {
 			return ErrDraftNotEmpty
 		}
-		r, err := createRevision(ctx, tx, rev, d.BaseRevisionID, CauseRollback)
+		r, err := createRevision(ctx, tx, rev, d.BaseRevisionID, cause)
 		if err != nil {
 			return err
 		}
@@ -289,8 +302,42 @@ func (s *SQLite) Audit(ctx context.Context, e AuditEntry) error {
 	if e.Time.IsZero() {
 		e.Time = time.Now()
 	}
+	if e.Count <= 0 {
+		e.Count = 1
+	}
 	return s.client.AuditLog.Create().SetTime(e.Time.UTC()).SetTokenID(e.TokenID).
-		SetMethod(e.Method).SetPath(e.Path).SetStatus(e.Status).SetLiveSha256(e.LiveSHA256).Exec(ctx)
+		SetMethod(e.Method).SetPath(e.Path).SetStatus(e.Status).SetLiveSha256(e.LiveSHA256).
+		SetCount(e.Count).SetRemotes(e.Remotes).Exec(ctx)
+}
+
+// pruneBatch is the most audit rows one AuditPrune statement deletes;
+// pruneBatchHook, when set (tests), sees each statement's count.
+var (
+	pruneBatch     = 10000
+	pruneBatchHook func(int)
+)
+
+// AuditPrune deletes the audit rows older than before, in statements of at
+// most pruneBatch rows (oldest IDs first) until none is left, so a large
+// backlog never holds the database in one long statement. It returns the
+// rows deleted so far with any error.
+func (s *SQLite) AuditPrune(ctx context.Context, before time.Time) (int, error) {
+	cut, total := before.UTC(), 0
+	for {
+		ids, err := s.client.AuditLog.Query().Where(auditlog.TimeLT(cut)).
+			Order(ent.Asc(auditlog.FieldID)).Limit(pruneBatch).IDs(ctx)
+		if err != nil || len(ids) == 0 {
+			return total, err
+		}
+		n, err := s.client.AuditLog.Delete().Where(auditlog.TimeLT(cut), auditlog.IDLTE(ids[len(ids)-1])).Exec(ctx)
+		total += n
+		if pruneBatchHook != nil {
+			pruneBatchHook(n)
+		}
+		if err != nil || len(ids) < pruneBatch {
+			return total, err
+		}
+	}
 }
 
 // TokenCreate creates a token from 256 random bits; only the SHA-256 of the

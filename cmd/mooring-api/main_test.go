@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -18,6 +19,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -834,5 +836,90 @@ func TestServeRefusesSecondOnSameData(t *testing.T) {
 	// Released on exit: serve starts again.
 	if log := serveLogDir(t, dir); !strings.Contains(log, `"listening"`) {
 		t.Errorf("serve after the first stopped: %s", log)
+	}
+}
+
+// blockingShutdown is a Shutdown that returns nil once release is closed,
+// or ctx's error when ctx ends first.
+func blockingShutdown(release chan struct{}) func(context.Context) error {
+	return func(ctx context.Context) error {
+		select {
+		case <-release:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// TestDrainWaitsForDeploymentStartedAfterStop: a deployment request still
+// before Pipeline.Deploy at the stop (Deploying false) that starts within
+// the grace gets the whole budget too, not just the grace.
+func TestDrainWaitsForDeploymentStartedAfterStop(t *testing.T) {
+	var deploying atomic.Bool
+	release := make(chan struct{})
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		deploying.Store(true) // the deployment leaves its prepare step
+		time.Sleep(500 * time.Millisecond)
+		close(release)
+	}()
+	out := &syncBuffer{}
+	log := slog.New(slog.NewJSONHandler(out, nil))
+	if err := drain(blockingShutdown(release), deploying.Load, 200*time.Millisecond, 5*time.Second, log); err != nil {
+		t.Fatalf("drain: %v, want the deployment waited for", err)
+	}
+	if !strings.Contains(out.String(), "a deployment is running") {
+		t.Errorf("no WARN while waiting: %s", out.String())
+	}
+}
+
+// TestDrainBounds: without a deployment drain gives up after the grace;
+// with one, after grace plus budget.
+func TestDrainBounds(t *testing.T) {
+	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	for _, tc := range []struct {
+		name      string
+		deploying bool
+		min, max  time.Duration
+	}{
+		{"idle", false, 150 * time.Millisecond, 400 * time.Millisecond},
+		{"deploying", true, 450 * time.Millisecond, 900 * time.Millisecond},
+	} {
+		start := time.Now()
+		err := drain(blockingShutdown(make(chan struct{})), func() bool { return tc.deploying }, 150*time.Millisecond, 300*time.Millisecond, log)
+		el := time.Since(start)
+		if !errors.Is(err, context.DeadlineExceeded) || el < tc.min || el > tc.max {
+			t.Errorf("%s: drain = %v after %s, want deadline in [%s, %s]", tc.name, err, el, tc.min, tc.max)
+		}
+	}
+}
+
+// fakeAudit is an auditRunner that records when its context ends.
+type fakeAudit struct {
+	ctx      context.Context
+	returned atomic.Bool
+}
+
+func (f *fakeAudit) RunAudit(ctx context.Context, _ int) {
+	f.ctx = ctx
+	<-ctx.Done()
+	f.returned.Store(true)
+}
+
+// TestAuditOutlivesSignal: the audit loop does not end with the signal
+// context (startAudit takes none), so the 401s of a drain are still
+// counted and flushed; only the returned stop ends it, and waits for its
+// final flush.
+func TestAuditOutlivesSignal(t *testing.T) {
+	f := &fakeAudit{}
+	stop := startAudit(f, 0)
+	time.Sleep(50 * time.Millisecond)
+	if f.ctx == nil || f.ctx.Err() != nil {
+		t.Fatal("the audit context ended before stop")
+	}
+	stop()
+	if !f.returned.Load() || f.ctx.Err() == nil {
+		t.Error("stop did not end the audit and wait for it")
 	}
 }

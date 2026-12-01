@@ -72,6 +72,34 @@ func (_c *AuditLogCreate) SetNillableLiveSha256(v *string) *AuditLogCreate {
 	return _c
 }
 
+// SetCount sets the "count" field.
+func (_c *AuditLogCreate) SetCount(v int) *AuditLogCreate {
+	_c.mutation.SetCount(v)
+	return _c
+}
+
+// SetNillableCount sets the "count" field if the given value is not nil.
+func (_c *AuditLogCreate) SetNillableCount(v *int) *AuditLogCreate {
+	if v != nil {
+		_c.SetCount(*v)
+	}
+	return _c
+}
+
+// SetRemotes sets the "remotes" field.
+func (_c *AuditLogCreate) SetRemotes(v int) *AuditLogCreate {
+	_c.mutation.SetRemotes(v)
+	return _c
+}
+
+// SetNillableRemotes sets the "remotes" field if the given value is not nil.
+func (_c *AuditLogCreate) SetNillableRemotes(v *int) *AuditLogCreate {
+	if v != nil {
+		_c.SetRemotes(*v)
+	}
+	return _c
+}
+
 // Mutation returns the AuditLogMutation object of the builder.
 func (_c *AuditLogCreate) Mutation() *AuditLogMutation {
 	return _c.mutation
@@ -115,6 +143,14 @@ func (_c *AuditLogCreate) defaults() {
 		v := auditlog.DefaultLiveSha256
 		_c.mutation.SetLiveSha256(v)
 	}
+	if _, ok := _c.mutation.Count(); !ok {
+		v := auditlog.DefaultCount
+		_c.mutation.SetCount(v)
+	}
+	if _, ok := _c.mutation.Remotes(); !ok {
+		v := auditlog.DefaultRemotes
+		_c.mutation.SetRemotes(v)
+	}
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -136,6 +172,12 @@ func (_c *AuditLogCreate) check() error {
 	}
 	if _, ok := _c.mutation.LiveSha256(); !ok {
 		return &ValidationError{Name: "live_sha256", err: errors.New(`ent: missing required field "AuditLog.live_sha256"`)}
+	}
+	if _, ok := _c.mutation.Count(); !ok {
+		return &ValidationError{Name: "count", err: errors.New(`ent: missing required field "AuditLog.count"`)}
+	}
+	if _, ok := _c.mutation.Remotes(); !ok {
+		return &ValidationError{Name: "remotes", err: errors.New(`ent: missing required field "AuditLog.remotes"`)}
 	}
 	return nil
 }
@@ -186,6 +228,14 @@ func (_c *AuditLogCreate) createSpec() (*AuditLog, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.LiveSha256(); ok {
 		_spec.SetField(auditlog.FieldLiveSha256, field.TypeString, value)
 		_node.LiveSha256 = value
+	}
+	if value, ok := _c.mutation.Count(); ok {
+		_spec.SetField(auditlog.FieldCount, field.TypeInt, value)
+		_node.Count = value
+	}
+	if value, ok := _c.mutation.Remotes(); ok {
+		_spec.SetField(auditlog.FieldRemotes, field.TypeInt, value)
+		_node.Remotes = value
 	}
 	return _node, _spec
 }

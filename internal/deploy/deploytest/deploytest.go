@@ -5,9 +5,11 @@ package deploytest
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sync"
 	"time"
 
@@ -29,6 +31,20 @@ type Helper struct {
 	// set, is waited for before Test answers.
 	Started chan<- struct{}
 	Release <-chan struct{}
+	// RestartStarted and RestartRelease do the same for Restart; a Restart
+	// whose ctx ends while it waits fails with ctx's error, as a cut
+	// Docker request would.
+	RestartStarted chan<- struct{}
+	RestartRelease <-chan struct{}
+	// DDNSLines are dhcpd's DDNS failure lines (Time in RFC 3339), in
+	// time order; DDNSLog returns the newest helperproto.MaxDDNSLines
+	// after since and their total, as the helper does. DDNSErr, when set,
+	// answers DDNSLog instead.
+	DDNSLines []helperproto.LogLine
+	DDNSErr   error
+	// Now is the helper's clock for DDNSLog's checks of since; zero means
+	// time.Now.
+	Now func() time.Time
 
 	mu sync.Mutex
 	// Calls lists the calls in order: "test <name>", "restart",
@@ -40,9 +56,11 @@ type Helper struct {
 	TestModes []fs.FileMode
 	// LiveAtRestart is the live file's content at each Restart.
 	LiveAtRestart [][]byte
-	restarts      int
-	waits         int
-	clock         time.Time
+	// DDNSSince is each DDNSLog call's since.
+	DDNSSince []time.Time
+	restarts  int
+	waits     int
+	clock     time.Time
 }
 
 func (h *Helper) record(c string) {
@@ -77,7 +95,7 @@ func (h *Helper) Test(ctx context.Context, name string) (helperproto.Response, e
 	if h.TestErr != nil {
 		return helperproto.Response{}, h.TestErr
 	}
-	if h.TestResp == (helperproto.Response{}) {
+	if reflect.DeepEqual(h.TestResp, helperproto.Response{}) {
 		return helperproto.Response{OK: true}, nil
 	}
 	return h.TestResp, nil
@@ -86,6 +104,16 @@ func (h *Helper) Test(ctx context.Context, name string) (helperproto.Response, e
 // Restart records the live file and answers from the script.
 func (h *Helper) Restart(ctx context.Context) (time.Time, error) {
 	h.record("restart")
+	if h.RestartStarted != nil {
+		h.RestartStarted <- struct{}{}
+	}
+	if h.RestartRelease != nil {
+		select {
+		case <-h.RestartRelease:
+		case <-ctx.Done():
+			return time.Time{}, ctx.Err()
+		}
+	}
 	b, _ := os.ReadFile(filepath.Join(h.Dir, h.Live))
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -117,4 +145,43 @@ func (h *Helper) CallList() []string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return append([]string(nil), h.Calls...)
+}
+
+// DDNSLog records since, refuses it as the helper would (more than
+// helperproto.DDNSWindow ago or in the future) and answers with the newest
+// helperproto.MaxDDNSLines scripted lines after it and their total.
+func (h *Helper) DDNSLog(ctx context.Context, since time.Time) (helperproto.Response, error) {
+	h.mu.Lock()
+	h.DDNSSince = append(h.DDNSSince, since)
+	h.mu.Unlock()
+	if h.DDNSErr != nil {
+		return helperproto.Response{}, h.DDNSErr
+	}
+	now := time.Now()
+	if h.Now != nil {
+		now = h.Now()
+	}
+	if since.After(now) || since.Before(now.Add(-helperproto.DDNSWindow)) {
+		return helperproto.Response{}, fmt.Errorf("deploytest: ddns-log since %s refused", since.Format(time.RFC3339Nano))
+	}
+	var out []helperproto.LogLine
+	for _, l := range h.DDNSLines {
+		t, err := time.Parse(time.RFC3339Nano, l.Time)
+		if err != nil || t.Before(since) {
+			continue
+		}
+		out = append(out, helperproto.LogLine{Time: l.Time, Line: helperproto.Mask(l.Line)})
+	}
+	total := len(out)
+	if total > helperproto.MaxDDNSLines {
+		out = out[total-helperproto.MaxDDNSLines:]
+	}
+	return helperproto.Response{OK: true, Lines: out, Total: total}, nil
+}
+
+// DDNSCalls returns a copy of DDNSSince.
+func (h *Helper) DDNSCalls() []time.Time {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]time.Time(nil), h.DDNSSince...)
 }

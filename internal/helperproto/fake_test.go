@@ -38,7 +38,11 @@ type fakeEngine struct {
 	exitCode     int
 	states       []fakeState // consumed in order, the last repeats
 	logs         string      // stderr returned by /logs
+	logFrames    []string    // when set, returned by /logs instead, one stderr frame each
 	logsSince    []string
+	logsTS       []string      // each /logs request's timestamps parameter
+	logDelay     time.Duration // a pause after each of logFrames
+	logHang      bool          // /logs sends no headers until the request ends
 }
 
 func newFakeEngine(t *testing.T) *fakeEngine {
@@ -111,10 +115,30 @@ func newFakeEngine(t *testing.T) *fakeEngine {
 	mux.HandleFunc("GET /v1.43/containers/{id}/logs", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.logsSince = append(f.logsSince, r.URL.Query().Get("since"))
-		logs := f.logs
+		f.logsTS = append(f.logsTS, r.URL.Query().Get("timestamps"))
+		logs, frames := f.logs, f.logFrames
 		f.mu.Unlock()
 		if r.URL.Query().Get("stdout") != "1" || r.URL.Query().Get("stderr") != "1" {
 			http.Error(w, "need stdout and stderr", 400)
+			return
+		}
+		if f.logHang {
+			<-r.Context().Done()
+			return
+		}
+		if frames != nil {
+			f.mu.Lock()
+			delay := f.logDelay
+			f.mu.Unlock()
+			for _, fr := range frames {
+				writeFrame(w, 2, []byte(fr))
+				w.(http.Flusher).Flush()
+				select {
+				case <-time.After(delay):
+				case <-r.Context().Done():
+					return
+				}
+			}
 			return
 		}
 		writeFrame(w, 2, []byte(logs))

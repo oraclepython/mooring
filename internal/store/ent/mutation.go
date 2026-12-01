@@ -50,6 +50,10 @@ type AuditLogMutation struct {
 	status        *int
 	addstatus     *int
 	live_sha256   *string
+	count         *int
+	addcount      *int
+	remotes       *int
+	addremotes    *int
 	clearedFields map[string]struct{}
 	done          bool
 	oldValue      func(context.Context) (*AuditLog, error)
@@ -390,6 +394,118 @@ func (m *AuditLogMutation) ResetLiveSha256() {
 	m.live_sha256 = nil
 }
 
+// SetCount sets the "count" field.
+func (m *AuditLogMutation) SetCount(i int) {
+	m.count = &i
+	m.addcount = nil
+}
+
+// Count returns the value of the "count" field in the mutation.
+func (m *AuditLogMutation) Count() (r int, exists bool) {
+	v := m.count
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCount returns the old "count" field's value of the AuditLog entity.
+// If the AuditLog object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AuditLogMutation) OldCount(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCount is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCount requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCount: %w", err)
+	}
+	return oldValue.Count, nil
+}
+
+// AddCount adds i to the "count" field.
+func (m *AuditLogMutation) AddCount(i int) {
+	if m.addcount != nil {
+		*m.addcount += i
+	} else {
+		m.addcount = &i
+	}
+}
+
+// AddedCount returns the value that was added to the "count" field in this mutation.
+func (m *AuditLogMutation) AddedCount() (r int, exists bool) {
+	v := m.addcount
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCount resets all changes to the "count" field.
+func (m *AuditLogMutation) ResetCount() {
+	m.count = nil
+	m.addcount = nil
+}
+
+// SetRemotes sets the "remotes" field.
+func (m *AuditLogMutation) SetRemotes(i int) {
+	m.remotes = &i
+	m.addremotes = nil
+}
+
+// Remotes returns the value of the "remotes" field in the mutation.
+func (m *AuditLogMutation) Remotes() (r int, exists bool) {
+	v := m.remotes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRemotes returns the old "remotes" field's value of the AuditLog entity.
+// If the AuditLog object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AuditLogMutation) OldRemotes(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRemotes is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRemotes requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRemotes: %w", err)
+	}
+	return oldValue.Remotes, nil
+}
+
+// AddRemotes adds i to the "remotes" field.
+func (m *AuditLogMutation) AddRemotes(i int) {
+	if m.addremotes != nil {
+		*m.addremotes += i
+	} else {
+		m.addremotes = &i
+	}
+}
+
+// AddedRemotes returns the value that was added to the "remotes" field in this mutation.
+func (m *AuditLogMutation) AddedRemotes() (r int, exists bool) {
+	v := m.addremotes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRemotes resets all changes to the "remotes" field.
+func (m *AuditLogMutation) ResetRemotes() {
+	m.remotes = nil
+	m.addremotes = nil
+}
+
 // Where appends a list predicates to the AuditLogMutation builder.
 func (m *AuditLogMutation) Where(ps ...predicate.AuditLog) {
 	m.predicates = append(m.predicates, ps...)
@@ -424,7 +540,7 @@ func (m *AuditLogMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AuditLogMutation) Fields() []string {
-	fields := make([]string, 0, 6)
+	fields := make([]string, 0, 8)
 	if m.time != nil {
 		fields = append(fields, auditlog.FieldTime)
 	}
@@ -442,6 +558,12 @@ func (m *AuditLogMutation) Fields() []string {
 	}
 	if m.live_sha256 != nil {
 		fields = append(fields, auditlog.FieldLiveSha256)
+	}
+	if m.count != nil {
+		fields = append(fields, auditlog.FieldCount)
+	}
+	if m.remotes != nil {
+		fields = append(fields, auditlog.FieldRemotes)
 	}
 	return fields
 }
@@ -463,6 +585,10 @@ func (m *AuditLogMutation) Field(name string) (ent.Value, bool) {
 		return m.Status()
 	case auditlog.FieldLiveSha256:
 		return m.LiveSha256()
+	case auditlog.FieldCount:
+		return m.Count()
+	case auditlog.FieldRemotes:
+		return m.Remotes()
 	}
 	return nil, false
 }
@@ -484,6 +610,10 @@ func (m *AuditLogMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldStatus(ctx)
 	case auditlog.FieldLiveSha256:
 		return m.OldLiveSha256(ctx)
+	case auditlog.FieldCount:
+		return m.OldCount(ctx)
+	case auditlog.FieldRemotes:
+		return m.OldRemotes(ctx)
 	}
 	return nil, fmt.Errorf("unknown AuditLog field %s", name)
 }
@@ -535,6 +665,20 @@ func (m *AuditLogMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetLiveSha256(v)
 		return nil
+	case auditlog.FieldCount:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCount(v)
+		return nil
+	case auditlog.FieldRemotes:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRemotes(v)
+		return nil
 	}
 	return fmt.Errorf("unknown AuditLog field %s", name)
 }
@@ -546,6 +690,12 @@ func (m *AuditLogMutation) AddedFields() []string {
 	if m.addstatus != nil {
 		fields = append(fields, auditlog.FieldStatus)
 	}
+	if m.addcount != nil {
+		fields = append(fields, auditlog.FieldCount)
+	}
+	if m.addremotes != nil {
+		fields = append(fields, auditlog.FieldRemotes)
+	}
 	return fields
 }
 
@@ -556,6 +706,10 @@ func (m *AuditLogMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
 	case auditlog.FieldStatus:
 		return m.AddedStatus()
+	case auditlog.FieldCount:
+		return m.AddedCount()
+	case auditlog.FieldRemotes:
+		return m.AddedRemotes()
 	}
 	return nil, false
 }
@@ -571,6 +725,20 @@ func (m *AuditLogMutation) AddField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddStatus(v)
+		return nil
+	case auditlog.FieldCount:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCount(v)
+		return nil
+	case auditlog.FieldRemotes:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRemotes(v)
 		return nil
 	}
 	return fmt.Errorf("unknown AuditLog numeric field %s", name)
@@ -616,6 +784,12 @@ func (m *AuditLogMutation) ResetField(name string) error {
 		return nil
 	case auditlog.FieldLiveSha256:
 		m.ResetLiveSha256()
+		return nil
+	case auditlog.FieldCount:
+		m.ResetCount()
+		return nil
+	case auditlog.FieldRemotes:
+		m.ResetRemotes()
 		return nil
 	}
 	return fmt.Errorf("unknown AuditLog field %s", name)

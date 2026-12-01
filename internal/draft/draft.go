@@ -21,6 +21,7 @@ import (
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
 	"github.com/oraclepython/mooring/internal/conf/semantic"
+	"github.com/oraclepython/mooring/internal/live"
 	"github.com/oraclepython/mooring/internal/store"
 	"github.com/oraclepython/mooring/internal/validate"
 )
@@ -295,7 +296,7 @@ var ErrLiveUnparseable = errors.New("draft: the live file does not import")
 
 // LiveMismatch is an adopt refused because the live file is not the
 // rendered head (Code CodeLiveReformatted or CodeLiveDrift), or a
-// deployment refused because it is not the rendered base (Code CodeDrift;
+// deployment refused because it is not semantically the base (Code CodeDrift;
 // Live is nil when the file does not parse). Base, Head and Live are the
 // models compared, unmasked; callers mask them before showing any of them.
 type LiveMismatch struct {
@@ -395,14 +396,14 @@ func (p *Pipeline) Adopt(ctx context.Context, ifMatch string, read func() ([]byt
 	return Result{}, &LiveMismatch{Code: code, Base: mb, Head: mh, Live: live}
 }
 
-// sameModel reports whether a and b have no semantic difference and no
-// secret change.
+// sameModel reports whether a and b are the same for drift: it is
+// live.ModelsEqual, so reconcile and drift can never disagree.
 func sameModel(a, b *model.Model) (bool, error) {
-	cs, err := equiv.Diff(a, b)
+	same, err := live.ModelsEqual(a, b)
 	if err != nil {
-		return false, fmt.Errorf("draft: diff: %w", err)
+		return false, fmt.Errorf("draft: %w", err)
 	}
-	return len(cs) == 0 && len(SecretChanges(a, b)) == 0, nil
+	return same, nil
 }
 
 // copyModel is a deep copy of a cached snapshot's model, decoded from its

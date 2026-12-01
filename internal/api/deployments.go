@@ -19,7 +19,7 @@ import (
 	"github.com/oraclepython/mooring/internal/validate"
 )
 
-// RegisterDeployments registers the deployment, restore, validate and drift routes
+// RegisterDeployments registers the deployment, restore, validate, drift, reconcile and DDNS routes
 // (none is batchable). h runs dhcpd -t, the restart and the wait; nil (no
 // helper socket configured) makes every route that needs it answer 503
 // helper_unavailable. The deployments write the live file's folder, so
@@ -33,6 +33,8 @@ func (s *Server) RegisterDeployments(h deploy.Helper) {
 	s.HandleFunc("POST /v1/deployments/{id}/restore", s.handleRestore)
 	s.HandleFunc("POST /v1/draft/validate", s.handleValidate)
 	s.HandleFunc("GET /v1/drift", s.handleDrift)
+	s.HandleFunc("POST /v1/reconcile", s.handleReconcile)
+	s.HandleFunc("GET /v1/ddns", s.handleDDNS)
 }
 
 // deployer is the Deployer for the configured live file and helper, or the
@@ -74,6 +76,12 @@ type deploymentView struct {
 	Problems       []string   `json:"problems"`
 	Started        time.Time  `json:"started"`
 	Finished       *time.Time `json:"finished,omitempty"`
+	// DDNSFailures, DDNSTruncated and DDNSUnavailable are set by GET
+	// /v1/deployments/{id}?ddns=1 only (deploymentDDNS); DDNSTruncated
+	// means the helper's scan hit its cap, so the count is a lower bound.
+	DDNSFailures    *int   `json:"ddns_failures,omitempty"`
+	DDNSTruncated   bool   `json:"ddns_failures_truncated,omitempty"`
+	DDNSUnavailable string `json:"ddns_failures_unavailable,omitempty"`
 }
 
 func viewOfDeployment(d store.Deployment) deploymentView {
@@ -183,7 +191,13 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	}
 	dr, err := s.store.Draft(r.Context())
 	if err != nil {
-		s.failStore(w, r, err)
+		s.log.Error("restore: draft not read back", "deployment", row.ID, "err_type", errType(err))
+		p := newDeployProblem(http.StatusInternalServerError, "draft_unreadable",
+			"the restore was applied and recorded: dhcpd serves the restored revision and the draft's base and head are its rollback revision, "+
+				"but reading the draft back for the new ETag did not work; do not restore again, GET /v1/draft gives the ETag")
+		v := viewOfDeployment(row)
+		p.Deployment, p.DeployStatus = &v, v.Status
+		s.writeDeployProblem(w, r, p)
 		return
 	}
 	w.Header().Set("ETag", etag(dr.HeadID))
@@ -239,6 +253,11 @@ func (s *Server) failDeploy(w http.ResponseWriter, r *http.Request, row store.De
 		p = s.deployErrorProblem(de, err)
 	case errors.As(err, &re):
 		p = newDeployProblem(http.StatusServiceUnavailable, "live_unreadable", "the live file "+re.Path+" "+re.Why)
+	case errors.Is(err, draft.ErrRowNotRecorded) && row.Status == store.DeploymentApplied:
+		p = newDeployProblem(http.StatusInternalServerError, "deploy_unrecorded",
+			"the deployment was applied and dhcpd serves the new file, but recording it failed at step record: "+
+				"its row stays running until the next start marks it interrupted; check the store before the next deployment")
+		p.Step = "record"
 	case errors.Is(err, store.ErrNotFound):
 		p = newDeployProblem(http.StatusConflict, "not_imported", "nothing is imported yet; run POST /v1/import/live")
 	default:
@@ -254,6 +273,9 @@ func (s *Server) failDeploy(w http.ResponseWriter, r *http.Request, row store.De
 		if p.Problems == nil && len(v.Problems) > 0 && de != nil {
 			p.Problems = v.Problems
 		}
+	}
+	if p.Step != "record" && errors.Is(err, draft.ErrRowNotRecorded) {
+		p.Problems = append(p.Problems, "the deployment row could not be updated: it stays running until the next start marks it interrupted")
 	}
 	s.writeDeployProblem(w, r, p)
 }
@@ -301,14 +323,23 @@ func (s *Server) handleDeployments(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"deployments": out})
 }
 
-// handleDeployment is GET /v1/deployments/{id}.
+// handleDeployment is GET /v1/deployments/{id}. With ?ddns=1 it adds the
+// DDNS failure count of the latest applied deployment (deploymentDDNS);
+// without it the helper is not called and no ddns field is shown.
 func (s *Server) handleDeployment(w http.ResponseWriter, r *http.Request) {
 	d, err := s.store.DeploymentGet(r.Context(), r.PathValue("id"))
 	if err != nil {
 		s.failStore(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, viewOfDeployment(d))
+	v := viewOfDeployment(d)
+	if r.URL.Query().Get("ddns") == "1" {
+		if err := s.deploymentDDNS(r.Context(), &v, d); err != nil {
+			s.failDDNS(w, r, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, v)
 }
 
 // handleValidate is POST /v1/draft/validate: render the draft head and run
@@ -365,15 +396,23 @@ func (s *Server) handleValidate(w http.ResponseWriter, r *http.Request) {
 // driftView is the body of GET /v1/drift.
 type driftView struct {
 	Drift          bool                `json:"drift"`
+	RenderedEqual  bool                `json:"rendered_equal"`
 	SemanticDiff   []map[string]string `json:"semantic_diff"`
 	LiveSHA256     string              `json:"live_sha256"`
 	DeployedSHA256 string              `json:"deployed_sha256"`
 	ParseError     string              `json:"parse_error,omitempty"`
 }
 
-// handleDrift is GET /v1/drift: whether the live file differs from the
-// rendering of the last deployed revision (the draft's base), the masked
-// semantic diff from that revision to the live file, and both SHA-256s.
+// liveFromFile imports the live file for GET /v1/drift; tests count its
+// calls.
+var liveFromFile = model.FromFile
+
+// handleDrift is GET /v1/drift: whether the live file is not semantically
+// the last deployed revision, the draft's base (live.SemanticallyEqual:
+// layout aside, comments and secrets included; a file that does not import
+// is drift), whether it is that revision's rendering byte for byte
+// (rendered_equal), the masked semantic diff from that revision to the
+// live file, and both SHA-256s.
 func (s *Server) handleDrift(w http.ResponseWriter, r *http.Request) {
 	b, err := s.readLive()
 	if err != nil {
@@ -400,17 +439,29 @@ func (s *Server) handleDrift(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, r, err)
 		return
 	}
-	eq, err := live.RenderedEqual(base, b)
+	same, err := live.RenderedEqual(base, b)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	eq := same
+	var lm *model.Model
+	var perr error
+	if !same {
+		// One import serves the drift rule and the diff. A file that does
+		// not import is drift, with its parse error.
+		if lm, _, perr = liveFromFile(string(b)); perr == nil {
+			eq, _ = live.ModelsEqual(base, lm)
+		}
+	}
 	sum := sha256.Sum256(b)
-	v := driftView{Drift: !eq, SemanticDiff: []map[string]string{}, LiveSHA256: hex.EncodeToString(sum[:]), DeployedSHA256: rev.RenderedSHA256}
-	if !eq {
-		if lm, _, err := model.FromFile(string(b)); err != nil {
-			v.ParseError = parseErrorText(err)
-		} else if v.SemanticDiff, err = maskedSemanticDiff(base, lm); err != nil {
+	v := driftView{Drift: !eq, RenderedEqual: same, SemanticDiff: []map[string]string{}, LiveSHA256: hex.EncodeToString(sum[:]), DeployedSHA256: rev.RenderedSHA256}
+	switch {
+	case eq:
+	case perr != nil:
+		v.ParseError = parseErrorText(perr)
+	default:
+		if v.SemanticDiff, err = maskedSemanticDiff(base, lm); err != nil {
 			s.fail(w, r, err)
 			return
 		}
