@@ -661,6 +661,16 @@ single change (change, diff, confirm, deploy). Change files (TOML, dhcpres
    applied; its `template/` is kept as an archive. The two must never both
    write: dhcpres would see drift and refuse, but the rule is stated anyway.
 
+**Done (recorded 2026-12-01, Dan; leg 12).** Steps 1 to 4 happened on ns10
+on 2026-11-29/30 with Dan's go at each step, through legs 8a/8b and
+`deploy/README.md` rather than a leg-11 branch: the live file already
+rendered byte-identical on import, so no layout-only first install was
+needed; the first deployment (a test host) applied on 2026-11-30; dhcpres
+is no longer used for writes and `template/` is the archive. A first hand
+install before the first deployment is not required (8c's semantic drift;
+confirmed by Dan, backlog B-065). Remaining ns10 items are tracked in the
+backlog (B-048, B-053), not as a leg.
+
 ## 12. Security and operations
 
 - Token: random 256-bit value, shown once at creation (`mooring-api token
@@ -700,7 +710,8 @@ The split is Claude's call; Dan may reorder or merge legs at any review. Legs 5 
 | 8b | `leg/8b-helper-deploy` | `mooring-helper` container, L4, deployments, restore, drift, reconcile; DDNS run-time feedback: after each deployment the helper reads dhcpd's log for DDNS update failures (rejected key, server not authoritative, unreachable) and the API reports them (Dan, 2026-11-20) | end to end against a local test container (never ns10) |
 | 9 | `leg/9-profile-ns10` | profile mechanism and the `ns10` profile (§5.7) | dhcpres C2/pair/twin behaviour reproduced on the ns10 fixture |
 | 10 | `leg/10-client` | `moor` | commands against a local API instance |
-| 11 | `leg/11-cutover-ns10` | install on ns10, import, first deployment (§11) | **only with Dan's explicit go at each ns10-touching step** |
+| 11 | `leg/11-cutover-ns10` | install on ns10, import, first deployment (§11) | **only with Dan's explicit go at each ns10-touching step**  Done 2026-11-29/30 through legs 8a/8b (§11). |
+| 12 | `leg/12-api-cleanup` | parked API minors (backlog), recording leg 11 (Dan, 2026-12-01) | gate green; backlog items closed or ruled |
 
 Layout (Claude's call; module `github.com/oraclepython/mooring`):
 

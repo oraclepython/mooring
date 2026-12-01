@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-01, including leg 7b's results.
+2026-12-01, including legs 7b and 12.
 
 ## Architecture (Dan's decisions only)
 
@@ -235,3 +235,15 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 8c-§7.5 | M10 (hard-link restore) built and reverted: backups stay immutable copies | Claude's call | [leg-08c §7](leg-08c-reconcile-ddns.md#7-decision-log) |
 | 8c-§7.6 | `MOORING_AUDIT_RETENTION_DAYS` added to `compose.yml` (API only) and `.env.example` | Claude's call | [leg-08c §7](leg-08c-reconcile-ddns.md#7-decision-log) |
 | 8c-§7.7 | README §10 is "Upgrading from leg 8b" (8a upgrade becomes §10a); the hand first install is no longer required before the first deployment | Claude's call | [leg-08c §7](leg-08c-reconcile-ddns.md#7-decision-log) |
+
+## Leg 12: API cleanup (2026-12-01)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 12-1 | Malformed subnet key → 400 `invalid_key` (well-formed, absent → 404) | Dan | [leg-12 §7](leg-12-api-cleanup.md#7-decision-log) |
+| 12-2 | B-004 (custom definition redefining a built-in) stays parked; B-009 (`mac`/`hardware` round trip) documented only | Dan | [leg-12 §7](leg-12-api-cleanup.md#7-decision-log) |
+| 12-3 | Leg 11 (cut-over) recorded as done (2026-11-29/30 via 8a/8b); no first hand install needed before the first deployment (B-065) | Dan | [leg-12 §7](leg-12-api-cleanup.md#7-decision-log) |
+| 12-4 | Self-check order: structure (`render.CompareStructure`) → comment check → full compare | Claude's call | [leg-12 §7](leg-12-api-cleanup.md#7-decision-log) |
+| 12-5 | B-002 closed without a fix: statement routes manage no expression statements; block bodies parse after definitions | Claude's call | [leg-12 §7](leg-12-api-cleanup.md#7-decision-log) |
+| 12-6 | Long TSIG form documented as read-back only, not in the write enum | Claude's call | [leg-12 §7](leg-12-api-cleanup.md#7-decision-log) |
+| 12-7 | B-005, B-010 dropped (single-run edits; intended `CommentPlaces`) | Claude's call | [leg-12 §7](leg-12-api-cleanup.md#7-decision-log) |
