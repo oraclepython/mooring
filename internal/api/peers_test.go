@@ -106,6 +106,31 @@ func TestPeerPostPatch(t *testing.T) {
 	}
 }
 
+// A failover peer dhcpd -t refuses for its statements (no peer address; a
+// primary without split or hba, or without mclt; a secondary with split)
+// answers 422 S-peer-incomplete, even with a pool naming it.
+func TestPeerIncompleteRefused(t *testing.T) {
+	f, tag := peerFixture(t)
+	for _, stmts := range []string{
+		`[{"text":"secondary"}]`,
+		`[{"text":"primary"},{"text":"peer address 10.0.0.8"},{"text":"mclt 3600"}]`,
+		`[{"text":"primary"},{"text":"peer address 10.0.0.8"},{"text":"split 128"}]`,
+		`[{"text":"secondary"},{"text":"peer address 10.0.0.8"},{"text":"split 128"}]`,
+	} {
+		code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/failover-peers","body":{"name":"n","statements":`+stmts+`}},`+
+			`{"method":"POST","path":"/v1/subnets/10.0.0.0_24/pools","body":{"ranges":[{"low":"10.0.0.50","high":"10.0.0.60"}],"failover_peer":"n"}}]`)
+		if _, checks := problemOf(t, body); code != 422 || !slices.Equal(checks, []string{"S-peer-incomplete"}) {
+			t.Errorf("%s: %d %s", stmts, code, body)
+		}
+	}
+	// A PATCH dropping the peer address of a used peer.
+	w := f.do("PATCH", "/v1/failover-peers/spare", f.authHdr(), `{"statements":[{"text":"primary"},{"text":"mclt 3600"},{"text":"split 128"}]}`, "If-Match", tag)
+	if _, checks := problemOf(t, w.Body.Bytes()); w.Code != 422 || !slices.Equal(checks, []string{"S-peer-incomplete"}) {
+		t.Errorf("patch: %d %s", w.Code, w.Body.String())
+	}
+	f.unchanged(t, tag)
+}
+
 func TestPeerDelete(t *testing.T) {
 	f, tag := peerFixture(t)
 	w := f.do("DELETE", "/v1/failover-peers/dhcp-failover", f.authHdr(), "", "If-Match", tag)

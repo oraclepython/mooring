@@ -10596,7 +10596,7 @@
     ]
    },
    "patch": {
-    "summary": "Replace a class's options and, or, statements (name and keyword are read-only)",
+    "summary": "Replace a class's options and, or, statements (name and keyword are read-only). Dropping the class's match or spawn with while it has subclasses succeeds with an S-subclass-dead warning: a subclass of a class without a submatch never matches",
     "responses": {
      "200": {
       "description": "Success",
@@ -11258,7 +11258,7 @@
     ]
    },
    "delete": {
-    "summary": "Delete a statement",
+    "summary": "Delete a statement. Deleting the match or spawn with of a class with subclasses succeeds with an S-subclass-dead warning: a subclass of a class without a submatch never matches",
     "responses": {
      "200": {
       "description": "Success",
@@ -11473,7 +11473,7 @@
     ]
    },
    "post": {
-    "summary": "Create a subclass of the class; data is dhcpd text, a quoted string or colon-separated hex; placed after the last subclass of the class, else after the class",
+    "summary": "Create a subclass of the class; data is dhcpd text, a quoted string or colon-separated hex; placed after the last subclass of the class, else after the class. A class without match or spawn with never matches its subclasses: the write succeeds with an S-subclass-dead warning",
     "responses": {
      "201": {
       "description": "Success",
@@ -12605,7 +12605,7 @@
     ]
    },
    "post": {
-    "summary": "Create a failover peer, placed after the last top-level peer; its statements are the peer substatements as text. A peer no pool names is refused (422 S-peer-unused, as dhcpd -t refuses it), so create it in one batch with a pool that names it",
+    "summary": "Create a failover peer, placed after the last top-level peer; its statements are the peer substatements as text. A peer no pool names is refused (422 S-peer-unused, as dhcpd -t refuses it), so create it in one batch with a pool that names it. A peer dhcpd -t refuses for its statements (no peer address; a primary, the default role, without split or hba, or without a non-zero mclt; a secondary with split or hba) is refused too (422 S-peer-incomplete)",
     "responses": {
      "201": {
       "description": "Success",
@@ -12806,7 +12806,7 @@
     ]
    },
    "patch": {
-    "summary": "Replace a failover peer's statements (name is read-only)",
+    "summary": "Replace a failover peer's statements (name is read-only); statements dhcpd -t refuses (no peer address; a primary without split or hba, or mclt; a secondary with split or hba) are 422 S-peer-incomplete",
     "responses": {
      "200": {
       "description": "Success",

@@ -149,7 +149,59 @@ func parentRegion(m *model.Model, p *parentRef, it any) (any, error) {
 	if err := allowed(it, *p); err != nil {
 		return nil, err
 	}
-	return p.region(m)
+	r, err := p.region(m)
+	if err != nil {
+		return nil, err
+	}
+	return r, nestedNetwork(m, it, r)
+}
+
+// nestedNetwork refuses (422) placing it in region r when that makes a
+// subnet or shared network whose nearest enclosing region past its groups
+// (and conditionals) is a subnet or shared network: a subnet or shared
+// network placed in a group so enclosed, or a group holding one placed in
+// such a region or group. dhcpd -t accepts these nestings but treats them
+// specially, so the API does not build them.
+func nestedNetwork(m *model.Model, it, r any) error {
+	switch n := it.(type) {
+	case *model.Subnet, *model.SharedNetwork:
+		if _, ok := r.(*model.Group); !ok {
+			return nil
+		}
+	case *model.Group:
+		if !holdsNetwork(n) {
+			return nil
+		}
+	default:
+		return nil
+	}
+	for x := r; x != nil; x = model.ParentOf(m, x) {
+		switch x.(type) {
+		case *model.Global:
+			return nil
+		case *model.Subnet, *model.SharedNetwork:
+			return invalidParent("a " + strings.ToLower(kindName(it)) + " cannot be placed where a subnet or shared network " +
+				"would be enclosed by a " + strings.ToLower(kindName(x)) + " through a group: dhcpd treats that nesting specially")
+		}
+	}
+	return nil
+}
+
+// holdsNetwork reports whether a subnet or shared network is declared at
+// any depth inside region r.
+func holdsNetwork(r any) bool {
+	b := bodyOf(r)
+	for i := range b.Len() {
+		switch n := b.Index(i).Interface().(type) {
+		case *model.Subnet, *model.SharedNetwork:
+			return true
+		case *model.Group:
+			if holdsNetwork(n) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // bodyOf is the Body field of region r.
@@ -221,7 +273,7 @@ func placeIn(r, it any) error {
 
 // moveTo moves it, item i of the region Body body, into the region p
 // names, unless that region already holds it. A target inside it (or it
-// itself) is a 422.
+// itself), or one nestedNetwork refuses, is a 422.
 func moveTo(m *model.Model, it any, body reflect.Value, i int, p parentRef) error {
 	r, err := p.region(m)
 	if err != nil {
@@ -238,6 +290,9 @@ func moveTo(m *model.Model, it any, body reflect.Value, i int, p parentRef) erro
 	}
 	if !reflect.TypeOf(it).Implements(bodyOf(r).Type().Elem()) {
 		return invalidParent("a " + strings.ToLower(kindName(it)) + " cannot be declared in a " + strings.ToLower(kindName(r)))
+	}
+	if err := nestedNetwork(m, it, r); err != nil {
+		return err
 	}
 	removeAt(body, i)
 	return placeIn(r, it)

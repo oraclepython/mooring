@@ -268,6 +268,43 @@ func TestSubnetAndSharedNetMoves(t *testing.T) {
 	f.unchanged(t, tag)
 }
 
+// TestNestedNetworkParentRefused: a subnet or shared network whose nearest
+// enclosing region past its groups is a subnet or shared network is
+// refused (422 invalid_parent), and so is a group holding one moved where
+// it would be. dhcpd -t accepts these nestings but treats them specially;
+// Mooring keeps networks out of them.
+func TestNestedNetworkParentRefused(t *testing.T) {
+	f, tag := groupFixture(t)
+	code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/groups","body":{"name":"in-sub","parent":"subnet:10.0.0.0_24","statements":[{"text":"default-lease-time 1"}]}},`+
+		`{"method":"POST","path":"/v1/groups","body":{"name":"in-sn","parent":"shared-network:sn","statements":[{"text":"default-lease-time 1"}]}},`+
+		`{"method":"POST","path":"/v1/groups","body":{"name":"deep","parent":"group:in-sub","statements":[{"text":"default-lease-time 1"}]}},`+
+		`{"method":"POST","path":"/v1/shared-networks","body":{"name":"sn2"}},`+
+		`{"method":"POST","path":"/v1/subnets","body":{"network":"10.2.0.0/24","parent":"shared-network:sn2"}},`+
+		`{"method":"POST","path":"/v1/groups","body":{"name":"holder","statements":[{"text":"default-lease-time 1"}]}},`+
+		`{"method":"POST","path":"/v1/subnets","body":{"network":"10.4.0.0/24","parent":"group:holder"}}]`)
+	if code != 200 {
+		t.Fatalf("setup: %d %s", code, body)
+	}
+	tag = f.etagNow(t)
+	for _, c := range []struct{ method, path, body string }{
+		{"PATCH", "/v1/subnets/10.0.0.0_24", `{"parent":"group:in-sn"}`},
+		{"PATCH", "/v1/subnets/10.2.0.0_24", `{"parent":"group:in-sub"}`},
+		{"PATCH", "/v1/subnets/10.2.0.0_24", `{"parent":"group:deep"}`},
+		{"POST", "/v1/subnets", `{"network":"10.3.0.0/24","parent":"group:in-sub"}`},
+		{"PATCH", "/v1/shared-networks/sn2", `{"parent":"group:in-sn"}`},
+		{"PATCH", "/v1/shared-networks/sn2", `{"parent":"group:deep"}`},
+		// A group holding a subnet, moved into a subnet or a group in one.
+		{"PATCH", "/v1/groups/holder", `{"parent":"subnet:10.0.0.0_24"}`},
+		{"PATCH", "/v1/groups/holder", `{"parent":"group:deep"}`},
+	} {
+		w := f.do(c.method, c.path, f.authHdr(), c.body, "If-Match", tag)
+		if w.Code != 422 || problemCode(t, w.Body.String()) != "invalid_parent" || !strings.Contains(w.Body.String(), "enclosed") {
+			t.Errorf("%s %s %s: %d %s", c.method, c.path, c.body, w.Code, w.Body.String())
+		}
+	}
+	f.unchanged(t, tag)
+}
+
 // TestBatchSharedNetWithFirstSubnet: a batch creates a shared network and
 // moves in its first subnet (L3 runs on the final state only).
 func TestBatchSharedNetWithFirstSubnet(t *testing.T) {

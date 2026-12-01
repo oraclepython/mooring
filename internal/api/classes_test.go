@@ -419,3 +419,61 @@ func TestClassMatchCustomOption(t *testing.T) {
 		t.Errorf("definition delete after the match went: %d %s", w.Code, w.Body.String())
 	}
 }
+
+// warnChecks returns the check IDs of a write response's warnings.
+func warnChecks(m map[string]any) []string {
+	var out []string
+	ws, _ := m["warnings"].([]any)
+	for _, w := range ws {
+		if v, ok := w.(map[string]any); ok {
+			out = append(out, v["check"].(string))
+		}
+	}
+	return out
+}
+
+// A class with both match and spawn with sets its submatch twice: dhcpd -t
+// refuses it. The API's submatch slot already refuses the pair (422
+// duplicate) before L3 (S-class-submatch, which import applies); the head
+// is unchanged.
+func TestClassSubmatchRefused(t *testing.T) {
+	f, tag := classFixture(t)
+	for _, c := range []struct{ method, path, body string }{
+		{"POST", "/v1/classes", `{"name":"both","statements":[{"text":"match hardware"},{"text":"spawn with hardware"}]}`},
+		{"PATCH", "/v1/classes/spare", `{"statements":[{"text":"match hardware"},{"text":"spawn with hardware"}]}`},
+		{"POST", "/v1/classes/byid/statements", `{"statement":"spawn with hardware"}`},
+	} {
+		if w := f.do(c.method, c.path, f.authHdr(), c.body, "If-Match", tag); w.Code != 422 && w.Code != 409 {
+			t.Errorf("%s %s: %d %s", c.method, c.path, w.Code, w.Body.String())
+		}
+	}
+	f.unchanged(t, tag)
+}
+
+// A subclass of a class without match or spawn with never matches; dhcpd
+// accepts it, so each write that makes one warns S-subclass-dead: a
+// subclass POST to such a class, a DELETE of the class's match, and a
+// statements PATCH dropping it.
+func TestSubclassDeadWarns(t *testing.T) {
+	dead := []string{"S-subclass-dead"}
+	f, tag := classFixture(t)
+	code, m := f.write(t, "POST", "/v1/classes/phones/subclasses", tag, `{"data":"\"x\""}`)
+	if code != 201 || !slices.Equal(warnChecks(m), dead) {
+		t.Errorf("subclass post: %d %v", code, m)
+	}
+	f, tag = classFixture(t)
+	code, m = f.write(t, "DELETE", "/v1/classes/byid/statements", tag, `{"statement":"match pick-first-value (option dhcp-client-identifier, hardware)"}`)
+	if code != 200 || !slices.Equal(warnChecks(m), []string{"S-subclass-dead", "S-subclass-dead"}) {
+		t.Errorf("match delete: %d %v", code, m)
+	}
+	f, tag = classFixture(t)
+	code, m = f.write(t, "PATCH", "/v1/classes/byid", tag, `{"statements":[{"text":"lease limit 2"}]}`)
+	if code != 200 || !slices.Equal(warnChecks(m), []string{"S-subclass-dead", "S-subclass-dead"}) {
+		t.Errorf("statements patch: %d %v", code, m)
+	}
+	// A subclass of a class with a submatch warns nothing.
+	f, tag = classFixture(t)
+	if code, m = f.write(t, "POST", "/v1/classes/byid/subclasses", tag, `{"data":"\"y\""}`); code != 201 || len(warnChecks(m)) != 0 {
+		t.Errorf("live subclass: %d %v", code, m)
+	}
+}

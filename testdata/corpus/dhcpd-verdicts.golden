@@ -4591,6 +4591,8 @@ secret@subclass reject
 secret@subnet reject
 secret@zone reject
 sem:S-authoritative-group:no-subnet accept
+sem:S-class-submatch:match-if-spawn accept
+sem:S-class-submatch:match-spawn reject
 sem:S-contradiction:authoritative accept
 sem:S-ddns-zone:no-zones accept
 sem:S-ddns-zone:static-leases-absent accept
@@ -4614,6 +4616,17 @@ sem:S-key-algorithm:in-group accept
 sem:S-key-algorithm:long-form accept
 sem:S-key-algorithm:ok accept
 sem:S-key-algorithm:unknown accept
+sem:S-peer-dup:case accept
+sem:S-peer-dup:shared-network reject
+sem:S-peer-dup:twice reject
+sem:S-peer-incomplete:no-peer-address reject
+sem:S-peer-incomplete:no-role-no-split reject
+sem:S-peer-incomplete:primary-minimal accept
+sem:S-peer-incomplete:primary-no-mclt reject
+sem:S-peer-incomplete:primary-no-split reject
+sem:S-peer-incomplete:secondary-mclt-balance accept
+sem:S-peer-incomplete:secondary-minimal accept
+sem:S-peer-incomplete:secondary-split reject
 sem:S-peer-unused:unused reject
 sem:S-peer-unused:used accept
 sem:S-pool-no-range:empty reject
@@ -4652,6 +4665,8 @@ sem:S-ref-peer:undeclared reject
 sem:S-sharednet-empty:empty reject
 sem:S-sharednet-empty:group-subnet reject
 sem:S-sharednet-empty:ok accept
+sem:S-subclass-dead:match-if accept
+sem:S-subclass-dead:submatch accept
 sem:S-subnet-group-sharednet:in-group accept
 sem:S-subnet-mask:host-bits reject
 sem:S-subnet-mask:ok accept

@@ -8,6 +8,7 @@ const (
 	semKey      = "key k {\n" + keyBody + "}\n"
 	semZone     = "zone example.net. {\nprimary 192.0.2.53;\nkey %s;\n}\n"
 	semPeer     = "failover peer %q {\n" + peerBody + "}\n"
+	semPeerOf   = "failover peer %q {\n%s}\n"
 	semPeerPool = "subnet 198.51.100.0 netmask 255.255.255.0 {\npool {\nfailover peer %q;\nrange 198.51.100.10 198.51.100.20;\n}\n}\n"
 	semClass    = "class %q {\nmatch hardware;\n}\n"
 	semPermit   = "subnet 192.0.2.0 netmask 255.255.255.0 {\npool {\nallow members of %q;\nrange 192.0.2.10 192.0.2.20;\n}\n}\n"
@@ -36,7 +37,8 @@ func semHostAt(name string, n int, addr string) string { return fmt.Sprintf(semH
 // each condition dhcpd refuses at parse time (undeclared or forward
 // references, a subnet number outside its mask, a range outside its subnet,
 // an exact duplicate host name, overlapping ranges, a shared network without
-// a subnet, a pool without a range; and, checked after parsing, a failover
+// a subnet, a pool without a range, an incomplete or redeclared failover
+// peer, a class with two submatches; and, checked after parsing, a failover
 // peer no pool names) a fixture dhcpd rejects and a corrected twin it
 // accepts; the name-case rules of the reference lookups (keys case-insensitive, classes, groups and peers exact); and a
 // few conditions dhcpd accepts that Mooring refuses on purpose because they
@@ -63,11 +65,38 @@ func semCorpus() []corpusItem {
 		// A peer no pool names: dhcpd -t refuses (server/failover.c:74).
 		f("S-peer-unused:unused", sf(semPeer, "p")),
 		f("S-peer-unused:used", sf(semPeer, "p")+sf(semPeerPool, "p")),
+		// Failover peer declarations dhcpd -t refuses (probe 2026-12-01):
+		// no peer address; a primary (also by default) without split or
+		// hba, or without mclt; a secondary with split or hba. A secondary
+		// with mclt or load balance max seconds, and a peer without address
+		// or max-response-delay, it accepts.
+		f("S-peer-incomplete:no-peer-address", sf(semPeerOf, "p", "primary;\nmclt 3600;\nsplit 128;\n")+sf(semPeerPool, "p")),
+		f("S-peer-incomplete:primary-no-split", sf(semPeerOf, "p", "primary;\npeer address 192.0.2.2;\nmclt 3600;\nload balance max seconds 3;\n")+sf(semPeerPool, "p")),
+		f("S-peer-incomplete:primary-no-mclt", sf(semPeerOf, "p", "primary;\npeer address 192.0.2.2;\nsplit 128;\n")+sf(semPeerPool, "p")),
+		f("S-peer-incomplete:no-role-no-split", sf(semPeerOf, "p", "peer address 192.0.2.2;\n")+sf(semPeerPool, "p")),
+		f("S-peer-incomplete:secondary-split", sf(semPeerOf, "p", "secondary;\npeer address 192.0.2.2;\nsplit 128;\n")+sf(semPeerPool, "p")),
+		f("S-peer-incomplete:primary-minimal", sf(semPeerOf, "p", "primary;\npeer address 192.0.2.2;\nmclt 3600;\nsplit 128;\n")+sf(semPeerPool, "p")),
+		f("S-peer-incomplete:secondary-minimal", sf(semPeerOf, "p", "secondary;\npeer address 192.0.2.2;\n")+sf(semPeerPool, "p")),
+		f("S-peer-incomplete:secondary-mclt-balance", sf(semPeerOf, "p", "secondary;\npeer address 192.0.2.2;\nmclt 3600;\nload balance max seconds 3;\n")+sf(semPeerPool, "p")),
+		// A peer name declared twice, in any scope: dhcpd -t refuses
+		// ("redeclaration of failover peer"); names are exact bytes.
+		f("S-peer-dup:twice", sf(semPeer, "p")+sf(semPeer, "p")+sf(semPeerPool, "p")),
+		f("S-peer-dup:shared-network", sf(semPeer, "p")+"shared-network sn {\n"+sf(semPeer, "p")+sf(semPeerPool, "p")+"}\n"),
+		f("S-peer-dup:case", sf(semPeer, "p")+sf(semPeer, "P")+sf(semPeerPool, "p")+
+			"subnet 203.0.113.0 netmask 255.255.255.0 {\npool {\nfailover peer \"P\";\nrange 203.0.113.10 203.0.113.20;\n}\n}\n"),
 		f("S-ref-class:permit", sf(semPermit, "c")),
 		f("S-ref-class:subclass", sf(semSubclass, "c")),
 		f("S-ref-class:add", sf(semAdd, "c")),
 		f("S-ref-class:forward", sf(semPermit, "c")+sf(semClass, "c")),
 		f("S-ref-class:declared", permitAll),
+		// match and spawn with both set a class's submatch: dhcpd -t refuses
+		// ("can't override existing submatch/spawn"); match if is no submatch.
+		f("S-class-submatch:match-spawn", "class \"c\" {\nmatch hardware;\nspawn with hardware;\n}\n"),
+		f("S-class-submatch:match-if-spawn", "class \"c\" {\nmatch if exists user-class;\nspawn with hardware;\n}\n"),
+		// A subclass of a class without a submatch never matches; dhcpd -t
+		// accepts it and Mooring warns (S-subclass-dead).
+		f("S-subclass-dead:match-if", "class \"c\" {\nmatch if exists user-class;\n}\n"+sf(semSubclass, "c")),
+		f("S-subclass-dead:submatch", sf(semClass, "c")+sf(semSubclass, "c")),
 		f("S-ref-class:case-permit", sf(semClass, "C")+sf(semPermit, "c")),
 		f("S-ref-class:case-subclass", sf(semClass, "C")+sf(semSubclass, "c")),
 		f("S-ref-class:case-add", sf(semClass, "C")+sf(semAdd, "c")),

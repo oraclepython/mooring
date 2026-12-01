@@ -22,7 +22,7 @@ leg 7b. ns10 uses none of these regions.
 | Group ID form: `g-` + 8 lower-case hex, random, unique in the model; shown in views; never rendered into `dhcpd.conf` | Claude | a renumbering if the form changes |
 | Shared networks keyed by name; subnets inside stay addressable by network (`/v1/subnets/{net}`), as today; a shared network's subnets are also listed under it | Claude (architecture §8.2) | — |
 | Classes keyed by name (`class`/`vendor-class`/`user-class` spelling kept); subclasses keyed by `{class}/{data}` with data in its dhcpd text form (quoted string or hex) URL-encoded; match expressions accepted and returned as **text** in 7a (JSON trees are 7b) | Claude | 7b adds the JSON form beside the text |
-| Failover peers keyed by name; deleting a peer a pool references is 409 naming the pools | Claude | — |
+| Failover peers keyed by name; deleting a peer a pool references is refused by L3 (422 `S-ref-peer`, naming the pool), as deleting a class a permit, subclass or add names is (422 `S-ref-class`); a batch deleting the references first succeeds (amended in the final review, §7 item 5) | Claude | — |
 | Deletes never cascade: a non-empty shared network, group or class (with subclasses) is 409 naming what is in it; the same deletes in one batch succeed (L3 on the final state) | 6b rule | — |
 | Placement of a new region: after the last region of the same kind in its parent, else at the end of the parent | Claude | a different default order |
 | 6b carries: key secrets paired by folded key name, not region path (`draft/secrets.go`); key/zone/host/subnet lookups and the POST duplicate check walk `elsif`/`else` branches; comments get anchors in the new regions (`shared-network:`, `group:`, `class:`, `subclass:`, `failover-peer:`) and `read_only_anchor` no longer mentions "leg 7"; a shared network's last subnet can be removed together with the shared network in one batch | 6b notes §6 | — |
@@ -90,11 +90,17 @@ leg 7b. ns10 uses none of these regions.
 - Shared-network POST `parent` stays read-only: POST, then PATCH `parent`.
 - Shared-network names are matched case-insensitively (ASCII fold,
   `sharedNetID`) for lookup and the duplicate check. That is Mooring's
-  choice, by analogy with key names; it was not verified against dhcpd,
-  which may treat case-variant names as distinct. Class and peer names
-  match exactly.
+  choice, stricter than dhcpd: dhcpd -t on the pinned image accepts
+  `shared-network a` beside `shared-network A`, and even two with the same
+  exact name (probe 2026-12-01). The API never creates such a pair; an
+  imported file holding one imports, and those shared networks are then
+  reachable only as `ambiguous` (409) until the file is fixed. Class and
+  peer names match exactly.
 - Failover peers are created by a batch together with a pool that names
-  them: a lone POST is always 422 (S-peer-unused or S-ref-peer). A pool
+  them: a lone POST is always 422 (S-peer-unused or S-ref-peer). A peer
+  whose statements dhcpd -t refuses is 422 S-peer-incomplete (no peer
+  address; a primary, the default role, without split or hba, or without a
+  non-zero mclt; a secondary with split or hba). A pool
   that names a peer declared later in the file (a forward reference)
   counts as use.
 - `commentCheck` runs before `render.Compare` in the pipeline, so a render
@@ -105,8 +111,16 @@ leg 7b. ns10 uses none of these regions.
   several times, and then a reorder or delete of those duplicates can
   report the change on the wrong declaration (paths only, never values).
 - A file with `match` and `spawn with` in one class (refused by dhcpd -t)
-  is still imported; the deploy's dhcpd -t refuses it. An L3 check would
-  close that at import.
+  is refused at import (S-class-submatch); the API's submatch slot refuses
+  the pair before L3. A subclass of a class with no `match` or `spawn with`
+  never matches (dhcpd -t accepts it): S-subclass-dead warns at import and
+  on the writes that make one. A redeclared failover peer is refused at
+  import (S-peer-dup); the API's POST already answers 409.
+- A subnet or shared network may not be moved or created into a group
+  whose nearest enclosing region past groups is a subnet or shared
+  network, nor may a group holding one be moved there (422
+  `invalid_parent`): dhcpd -t accepts those nestings but treats them
+  specially.
 - Only class expressions are parsed after the model's option definitions;
   other statements (in any scope) are parsed without them, so one whose
   expression names a custom option is likely refused at the write (not
@@ -131,3 +145,15 @@ leg 7b. ns10 uses none of these regions.
 4. A key, zone, class or subclass in a conditional shows `path:<model
    path>` as its parent (Task 6, Claude, from the Task 5 review). Cost if
    wrong: one field form that 7b replaces.
+5. Final review fixes (2026-12-01, Claude). §2 amended: deleting a
+   referenced failover peer or class is 422 from L3 (`S-ref-peer`,
+   `S-ref-class`), not 409; the code always did this. New L3 checks, each
+   probed against dhcpd -t on the pinned image: S-peer-incomplete,
+   S-peer-dup and S-class-submatch refuse (dhcpd refuses); S-subclass-dead
+   warns (dhcpd accepts, the subclass never matches). The probes showed
+   that a peer with no role is a primary to dhcpd, and that a secondary
+   with `load balance max seconds` (but no split or hba) is accepted, so
+   neither is refused. Shared-network case folding is kept and documented
+   as stricter than dhcpd (§6). Nested-network parents are refused as
+   `invalid_parent`, the existing parent error code. Cost if wrong: a
+   refused write or import that dhcpd would have accepted.

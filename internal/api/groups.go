@@ -183,7 +183,7 @@ func groupView(mm *model.Model, defs []model.GlobalItem, ga groupAt) (map[string
 			other = append(other, otherItem{Kind: kindName(n), Text: line})
 		}
 	}
-	return map[string]any{"id": g.ID, "name": g.Name, "parent": model.ParentLabel(model.ParentOf(mm, g)), "options": opts, "statements": stmts,
+	return map[string]any{"id": g.ID, "name": g.Name, "parent": viewParent(mm, g, ga.parent), "options": opts, "statements": stmts,
 		"hosts": hosts, "subnets": subnets, "shared_networks": nets, "groups": groups,
 		"comments": comments(g.Comments), "other": other}, nil
 }
