@@ -63,7 +63,7 @@ func Analyze(m *model.Model) ([]Finding, error) {
 		rank[c] = i
 	}
 	var out []Finding
-	for _, check := range []func(*model.Model) []Finding{References, Declarations, Containment, Uniqueness, KeyAlgorithms, DDNSZones, Policy} {
+	for _, check := range []func(*model.Model) []Finding{References, Declarations, Executables, Containment, Uniqueness, KeyAlgorithms, DDNSZones, Policy} {
 		out = append(out, check(m)...)
 	}
 	for _, f := range out {
