@@ -70,6 +70,11 @@ the pending Task 3 rulings that stood here are now in §5 and §7.
   - Postman update skipped by Dan.
 - **Tooling** (7865cf0): `scripts/gate.sh` and the workflow skills under
   `.claude/skills/`.
+- **Final whole-branch review** (sonnet, 074a620..2a709f1): Needs fixes, one
+  fix wave (2a709f1..6b6c9ab): pool and subclass deletes now also refuse to
+  drop a called define (409 `called`, OpenAPI updated); define parameters
+  are compared case-insensitively for repeats (`["px","PX"]` is 400). No
+  other path removes a region. Gate green.
 
 ## 6. Notes for later legs
 
@@ -114,3 +119,10 @@ the pending Task 3 rulings that stood here are now in §5 and §7.
    not an Error. dhcpd accepts the file and live confs must import.
 6. 2026-12-01, Dan: Task 5 skipped; Task 6 slimmed (no Postman); README
    refresh folded in; all subagents on sonnet.
+7. Task 6, 2026-12-01, Claude's call: the plan's two-line Task 6 was split
+   for sonnet into 6b (conf), 6a (API), 6c (tests, OpenAPI), 6d (docs).
+8. Final review, 2026-12-01, Claude's call: deferred, not fixed before
+   merge: the nested re-check covers only statements of nested if/switch
+   blocks (a bad change is still a 422, with a generic message); numbers
+   above 2^31 wrap in dhcpd (pre-existing, with B-038); the expression
+   node cap does not apply to the text form (cost only).

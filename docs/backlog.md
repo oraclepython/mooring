@@ -52,6 +52,8 @@ architecture doc (§13, §15). 7b's carries are swept.
 | B-067 | `semVerdict` never asserts a Warning fires | It counts only Error findings, so a `sem:` accept fixture does not check that its Warning appears. | leg-07b §6 | open |
 | B-068 | Plan-time decode of model-independent expression errors | Optional Task 3 minor, not done. | leg-07b §6 | parked |
 | B-069 | An on/define PATCH re-parses nested statements when events/params did not change | Cost only. | leg-07b §6 | parked |
+| B-070 | Nested re-check on an on/define header change covers only nested if/switch statements | Conditions of nested blocks and the block's own statements are left to the final reimport check (still 422, generic message, no block named). | leg-07b §7.8 | parked |
+| B-071 | Expression node cap skips the text form | `exprjson.Decode` caps JSON trees only; `{"text": …}` is bounded by the body limit. Cost only. | leg-07b §7.8 | parked |
 
 ## Conf and semantics
 
@@ -62,7 +64,7 @@ architecture doc (§13, §15). 7b's carries are swept.
 | B-035 | `};` after a block | Check with the dhcpd -t container whether dhcpd accepts `};` after a block; Mooring rejects it as an empty statement. | leg-01 §9 | parked |
 | B-036 | Neutral package for `Pos`/`Error` | Parser errors reuse `*lexer.Error`; consider `internal/conf/pos`. Not confirmed done in later legs. | leg-01 §9 | parked |
 | B-037 | Catalogue housekeeping | `BlockScope` keeps its own header-to-scope map apart from the catalogue (two places to edit for a new block type); `SetTestTable` swaps the global registry, so catalogue tests must not use `t.Parallel()`. | leg-02 §8 | parked |
-| B-038 | Corpus coverage gaps | One Sample per entry, so scope-specific argument forms are unit-tested only; 32-bit overflow for `L`/`l` formats not corpus-exercised; a reject fixture proves refusal, not that the intended check fired. | leg-02 §8; leg-03 §5; leg-04 §4 | parked |
+| B-038 | Corpus coverage gaps | One Sample per entry, so scope-specific argument forms are unit-tested only; 32-bit overflow for `L`/`l` formats not corpus-exercised (and expression numbers above 2^31 are accepted, then wrap in dhcpd's atoi: leg-07b §7.8); a reject fixture proves refusal, not that the intended check fired. | leg-02 §8; leg-03 §5; leg-04 §4 | parked |
 | B-039 | DHCPv6 | Out of scope; DHCPv6 option spaces are Unsupported. "Later" in the architecture. | arch §15; leg-03 §1 | parked |
 | B-040 | `execute` as an explicit feature | Unsupported everywhere (Dan, leg 4); could return as a separate, explicit feature if ever needed. | leg-04 §2.1 | parked |
 | B-041 | Leg 2 to 4 carries into leg 5 (group-only-hosts no-effect, `authoritative` in a group, global-only `lease-id-format`/`db-time-format`, contradictory pairs, conditional reporting, harmful-but-sent options, expression re-parse and printer, Allman comment anchoring) | All handled in 5a/5b (warnings for harmful options, errors or warnings for the rest). | leg-01 §9; leg-02 §8; leg-03 §5; leg-04 §4 | done in leg-05a / leg-05b |
