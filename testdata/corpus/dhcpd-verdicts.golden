@@ -4600,6 +4600,8 @@ sem:S-ddns-zone:static-leases-off accept
 sem:S-ddns-zone:style-conditional accept
 sem:S-define-hex-param:ab accept
 sem:S-define-hex-param:px accept
+sem:S-define-unbound-read:px accept
+sem:S-define-unbound-read:set accept
 sem:S-dup-fixed-address:dup accept
 sem:S-dup-group-name:dup accept
 sem:S-dup-host-name-case:case accept
@@ -4818,6 +4820,7 @@ type:define-name-case@global accept
 type:define-param-hexlike@global accept
 type:define-param-number@global reject
 type:define-read-hexlike@global reject
+type:define-read-unbound@global accept
 type:defined-arg1@global reject
 type:div-arg1@global reject
 type:div-arg2@global reject

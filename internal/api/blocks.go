@@ -18,6 +18,7 @@ import (
 	"github.com/oraclepython/mooring/internal/conf/lexer"
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/parser"
+	"github.com/oraclepython/mooring/internal/conf/semantic"
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/validate"
 )
@@ -1370,7 +1371,7 @@ func blockPost(body []byte, path, parent string, region func(*model.Model) (any,
 		sum += "/" + branch
 	}
 	desc := draft.ChangeDesc{Method: http.MethodPost, Path: path + "/blocks", Summary: sum}
-	edit := func(m *model.Model) error {
+	place := func(m *model.Model) error {
 		for _, b := range model.Blocks(m) {
 			if model.BlockID(b.Block) == id {
 				if sent {
@@ -1416,6 +1417,17 @@ func blockPost(body []byte, path, parent string, region func(*model.Model) (any,
 			return err
 		}
 		return placeInBranch(pb, branch, b.(model.ExecItem))
+	}
+	edit := func(m *model.Model) error {
+		before := unboundReads(m)
+		if err := place(m); err != nil {
+			return err
+		}
+		b, err := findBlock(m, id)
+		if err != nil {
+			return err
+		}
+		return unboundRefusal(m, b, before, req.Params != nil)
 	}
 	return plannedOp{edit: edit, desc: desc, target: opTarget{entity: "block/" + id, fields: one(""), adds: one(""), created: one(""), answer: id}}, nil
 }
@@ -1486,6 +1498,7 @@ func blockPatch(id string, body []byte) (func(*model.Model) error, draft.ChangeD
 	}
 	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: blockPath(id), Summary: "edit block " + id}
 	return func(m *model.Model) error {
+		before := unboundReads(m)
 		b, err := findBlock(m, id)
 		if err != nil {
 			return err
@@ -1500,8 +1513,49 @@ func blockPatch(id string, body []byte) (func(*model.Model) error, draft.ChangeD
 		if err != nil {
 			return err
 		}
-		return bd.apply(m, b, req, els, def, false)
+		if err := bd.apply(m, b, req, els, def, false); err != nil {
+			return err
+		}
+		return unboundRefusal(m, b, before, req.Params != nil)
 	}, desc, nil
+}
+
+// unboundReads is, per define of m, the names its body reads that nothing
+// binds (semantic.UnboundDefineReads), taken before a write.
+func unboundReads(m *model.Model) map[*model.Define][]string {
+	out := map[*model.Define][]string{}
+	for _, b := range model.Blocks(m) {
+		if d, ok := b.Block.(*model.Define); ok {
+			out[d] = semantic.UnboundDefineReads(m, d)
+		}
+	}
+	return out
+}
+
+// unboundRefusal is the 422 when the write of block b (a define, or a block
+// in one) left its define reading a name nothing binds that it did not read
+// before (before: unboundReads taken ahead of the write), else nil. Names
+// an imported define already reads do not block other edits. Deleting the
+// global set that a define relies on is not guarded here (the importer's
+// S-define-unbound-read warning shows it).
+func unboundRefusal(m *model.Model, b any, before map[*model.Define][]string, params bool) error {
+	_, ex := enclosing(m, b)
+	d, ok := ex.(*model.Define)
+	if !ok {
+		return nil
+	}
+	for _, n := range semantic.UnboundDefineReads(m, d) {
+		if slices.Contains(before[d], n) {
+			continue
+		}
+		path := "body"
+		if params {
+			path = "params"
+		}
+		return &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: path, Code: "unbound_read",
+			Message: "function " + d.Name + " would read " + n + ", which is neither a parameter nor set anywhere"}}}
+	}
+	return nil
 }
 
 // blockDelete is the edit of DELETE /v1/blocks/{id}: the block goes with

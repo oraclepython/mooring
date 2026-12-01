@@ -249,6 +249,7 @@ var typeForms = []struct{ tag, kw, text string }{
 	{"define-param-number", "define", "define fn(12) {\nreturn \"s\";\n}\n"},
 	{"define-param-hexlike", "define", "define fn(qa) {\nreturn \"s\";\n}\n"},
 	{"define-read-hexlike", "define", "define fn(qa) {\nreturn qa;\n}\n"},
+	{"define-read-unbound", "define", "define fn(py) {\nreturn px;\n}\n"},
 	{"define-name-case", "define", "define Fn(px) {\nreturn px;\n}\nset v = fn(\"x\");\n"},
 	{"funcall-unknown", "set", "set v = nosuchfunction(\"x\");\n"},
 	{"concat-one", "option domain-name", "option domain-name = concat(\"a\");\n"},

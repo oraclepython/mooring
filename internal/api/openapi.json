@@ -13158,7 +13158,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unbound_read (the write leaves a define reading a name that is neither a parameter nor set anywhere)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -13369,7 +13369,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unbound_read (the write leaves a define reading a name that is neither a parameter nor set anywhere)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -13598,7 +13598,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unbound_read (the write leaves a define reading a name that is neither a parameter nor set anywhere)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -13827,7 +13827,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unbound_read (the write leaves a define reading a name that is neither a parameter nor set anywhere)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -14047,7 +14047,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unbound_read (the write leaves a define reading a name that is neither a parameter nor set anywhere)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -14267,7 +14267,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unbound_read (the write leaves a define reading a name that is neither a parameter nor set anywhere)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -14487,7 +14487,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unbound_read (the write leaves a define reading a name that is neither a parameter nor set anywhere)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -14716,7 +14716,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unbound_read (the write leaves a define reading a name that is neither a parameter nor set anywhere)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -14946,7 +14946,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unbound_read (the write leaves a define reading a name that is neither a parameter nor set anywhere)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -15274,7 +15274,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unbound_read (the write leaves a define reading a name that is neither a parameter nor set anywhere)",
       "content": {
        "application/problem+json": {
         "schema": {

@@ -101,6 +101,10 @@ func semCorpus() []corpusItem {
 		// dhcpd -t accepts the file and Mooring warns (S-define-hex-param).
 		f("S-define-hex-param:ab", "define fn(ab) {\nreturn ab;\n}\n"),
 		f("S-define-hex-param:px", "define fn(px) {\nreturn px;\n}\n"),
+		// A define body reading a name that is no parameter and no set: dhcpd -t
+		// accepts it (the read is empty at run time); Mooring warns (S-define-unbound-read).
+		f("S-define-unbound-read:px", "define fn(py) {\nreturn px;\n}\n"),
+		f("S-define-unbound-read:set", "set px = \"a\";\ndefine fn(py) {\nreturn px;\n}\n"),
 		f("S-ref-class:case-permit", sf(semClass, "C")+sf(semPermit, "c")),
 		f("S-ref-class:case-subclass", sf(semClass, "C")+sf(semSubclass, "c")),
 		f("S-ref-class:case-add", sf(semClass, "C")+sf(semAdd, "c")),

@@ -402,3 +402,51 @@ func TestDefineParamsCaseFolded(t *testing.T) {
 		t.Errorf("params px,PX: %d %v", code, m)
 	}
 }
+
+// TestDefineUnboundRead (B-066): a write that leaves a define reading a name
+// no parameter and no set binds is a 422 unbound_read, changing nothing.
+func TestDefineUnboundRead(t *testing.T) {
+	f, tag := blockFixture(t)
+	code, m, tag := f.bwrite(t, "POST", "/v1/global/blocks", tag, `{"kind":"define","name":"fn","params":["px"],
+		"body":[{"text":"return px"}]}`)
+	if code != 201 {
+		t.Fatalf("POST define: %d %v", code, m)
+	}
+	def := m["id"].(string)
+	// 1. Removing the parameter the body reads.
+	code, m, _ = f.bwrite(t, "PATCH", "/v1/blocks/"+def, tag, `{"params":["py"]}`)
+	if code != 422 || strings.Join(errPaths(m), ";") != "params unbound_read" || !strings.Contains(errText(m), "function fn would read px") {
+		t.Fatalf("PATCH params: %d %v", code, m)
+	}
+	f.unchanged(t, tag)
+	// 2. A nested if whose statement reads qq.
+	code, m, tag = f.bwrite(t, "POST", "/v1/blocks/"+def+"/blocks", tag, `{"kind":"if","expr":{"call":"known"}}`)
+	if code != 201 {
+		t.Fatalf("POST nested if: %d %v", code, m)
+	}
+	inner := m["id"].(string)
+	stmt := `{"kind":"if","expr":{"call":"known"},"body":[{"text":"set v = qq"}]}`
+	code, m, _ = f.bwrite(t, "POST", "/v1/blocks/"+inner+"/blocks", tag, stmt)
+	if code != 422 || strings.Join(errPaths(m), ";") != "body unbound_read" {
+		t.Fatalf("POST reading qq: %d %v", code, m)
+	}
+	f.unchanged(t, tag)
+	// 3. With set qq at global the same write is accepted.
+	code, m, tag = f.bwrite(t, "POST", "/v1/global/blocks", tag, `{"kind":"if","expr":{"call":"known"},"body":[{"text":"set qq = \"a\""}]}`)
+	if code != 201 {
+		t.Fatalf("POST set qq: %d %v", code, m)
+	}
+	if code, m, _ = f.bwrite(t, "POST", "/v1/blocks/"+inner+"/blocks", tag, stmt); code != 201 {
+		t.Fatalf("POST reading qq with set: %d %v", code, m)
+	}
+}
+
+// TestDefineUnboundReadCase: dhcpd compares names without case.
+func TestDefineUnboundReadCase(t *testing.T) {
+	f, tag := blockFixture(t)
+	code, m, _ := f.bwrite(t, "POST", "/v1/global/blocks", tag, `{"kind":"define","name":"fn","params":["PX"],
+		"body":[{"text":"return px"}]}`)
+	if code != 201 {
+		t.Fatalf("POST define: %d %v", code, m)
+	}
+}
