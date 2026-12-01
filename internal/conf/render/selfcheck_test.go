@@ -165,3 +165,63 @@ func TestSelfCheckedRendersAcceptedByDhcpd(t *testing.T) {
 		}
 	}
 }
+
+const structBase = `# before a
+host a
+{
+	fixed-address 10.0.0.5;
+}
+
+# free note
+
+host b
+{
+	fixed-address 10.0.0.6;
+}
+`
+
+func structModel(t *testing.T, src string) *model.Model {
+	t.Helper()
+	m, _, err := model.FromFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// TestCompareStructure: comment-only differences pass, a configuration
+// difference does not, and Compare still reports the comment difference.
+func TestCompareStructure(t *testing.T) {
+	base := structModel(t, structBase)
+
+	beforeText := structModel(t, strings.Replace(structBase, "# before a", "# other words", 1))
+	if err := render.CompareStructure(base, beforeText); err != nil {
+		t.Errorf("before-comment text: %v", err)
+	}
+	if err := render.Compare(base, beforeText); err == nil {
+		t.Error("Compare accepted a before-comment difference")
+	}
+
+	freeMoved := structModel(t, `# before a
+host a
+{
+	fixed-address 10.0.0.5;
+}
+
+host b
+{
+	fixed-address 10.0.0.6;
+}
+
+# free note changed
+`)
+	if err := render.CompareStructure(base, freeMoved); err != nil {
+		t.Errorf("free comment moved: %v", err)
+	}
+
+	fixed := structModel(t, strings.Replace(structBase, "10.0.0.6", "10.0.0.7", 1))
+	err := render.CompareStructure(base, fixed)
+	if err == nil || !strings.Contains(err.Error(), "structural change") {
+		t.Errorf("fixed-address difference: got %v", err)
+	}
+}
