@@ -206,28 +206,12 @@ func (im *importer) global(f *cst.File) (*Global, error) {
 // where rendering puts it back (D6); the group stays in ps until then.
 func (im *importer) sectionGroups(ps []placed) {
 	for i, p := range ps {
-		if fc, ok := p.it.(*FreeComment); ok && i+1 < len(ps) && onlyHashes(fc.Lines[0]) {
-			if h, ok := ps[i+1].it.(*Host); ok && im.heads[h] == nil && hasKind(h.Comments, Before) {
+		if fc, ok := p.it.(*FreeComment); ok && i+1 < len(ps) && cst.OnlyHashes(fc.Lines[0]) {
+			if h, ok := ps[i+1].it.(*Host); ok && im.heads[h] == nil && HasKind(h.Comments, Before) {
 				im.cands[h] = fc
 			}
 		}
 	}
-}
-
-// onlyHashes reports whether comment text is only "#" characters, as the
-// first line of a section group is (cst.Comments).
-func onlyHashes(text string) bool {
-	return strings.Trim(strings.TrimRight(text, " \t"), "#") == ""
-}
-
-// hasKind reports whether cs holds a comment of kind k.
-func hasKind(cs []Comment, k CommentKind) bool {
-	for _, c := range cs {
-		if c.Kind == k {
-			return true
-		}
-	}
-	return false
 }
 
 // body converts the items of one scope or executable body in ctx. In a

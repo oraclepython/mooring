@@ -72,6 +72,16 @@ type Comment struct {
 	Kind CommentKind
 }
 
+// HasKind reports whether cs holds a comment of kind k.
+func HasKind(cs []Comment, k CommentKind) bool {
+	for _, c := range cs {
+		if c.Kind == k {
+			return true
+		}
+	}
+	return false
+}
+
 // FreeComment is a Global item: one group of free comments (consecutive
 // top-level comment lines closed by a blank line), kept at its position
 // among Global's items. Lines are the comments as written, from "#".

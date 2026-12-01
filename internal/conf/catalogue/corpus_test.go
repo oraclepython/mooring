@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -349,6 +350,33 @@ func semVerdict(fx catalogue.Fixture) (accept bool, check semantic.CheckID) {
 	return accept, check
 }
 
+// semWarnings returns the checks of the Warning-severity findings of the
+// import report of fx, nil when import fails.
+func semWarnings(fx catalogue.Fixture) []semantic.CheckID {
+	_, rep, err := model.FromFile(fx.Text)
+	if err != nil {
+		return nil
+	}
+	var out []semantic.CheckID
+	for _, f := range rep.Semantic {
+		if f.Severity == semantic.Warning {
+			out = append(out, f.Check)
+		}
+	}
+	return out
+}
+
+// semWarn names the accepted sem: fixtures whose own check is a Warning.
+var semWarn = map[string]bool{
+	"sem:S-define-hex-param:ab":        true,
+	"sem:S-define-unbound-read:px":     true,
+	"sem:S-dup-group-name:dup":         true,
+	"sem:S-id-shadow:embedded-warning": true,
+	"sem:S-key-algorithm:in-group":     true,
+	"sem:S-key-algorithm:unknown":      true,
+	"sem:S-subclass-dead:match-if":     true,
+}
+
 // TestSemCorpus checks each sem: fixture's own intent without Docker: a
 // rejected fixture is refused by import for its named check, which dhcpd
 // refuses; an accepted twin imports with no error finding; a silent-failure
@@ -369,6 +397,12 @@ func TestSemCorpus(t *testing.T) {
 				t.Errorf("%s: dhcpd rejects; mooring accept=%v check %q", fx.Name, accept, check)
 			}
 		case accept:
+			warned := slices.Contains(semWarnings(fx), want)
+			if semWarn[fx.Name] && !warned {
+				t.Errorf("%s: expected warning %s", fx.Name, want)
+			} else if !semWarn[fx.Name] && warned {
+				t.Errorf("%s: unexpected warning %s; add it to semWarn if intended", fx.Name, want)
+			}
 		case silentFailure[want] && check == want && !semantic.DhcpdRefuses(want):
 		default:
 			t.Errorf("%s: dhcpd accepts; mooring refuses for %q", fx.Name, check)
