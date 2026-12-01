@@ -39,7 +39,7 @@ func TestSubnetListAndGet(t *testing.T) {
 	}
 	w = f.do("GET", "/v1/subnets/192.168.30.0_24", f.authHdr(), "")
 	m := decodeObject(t, w)
-	if w.Code != 200 || m["network"] != "192.168.30.0/24" || m["parent"] != "Global" || w.Header().Get("ETag") == "" {
+	if w.Code != 200 || m["network"] != "192.168.30.0/24" || m["parent"] != "global" || w.Header().Get("ETag") == "" {
 		t.Fatalf("get: %d %v", w.Code, m)
 	}
 	if _, ok := m["netmask"]; ok {
@@ -174,7 +174,7 @@ func TestSubnetBatchDeleteWithHosts(t *testing.T) {
 func TestSubnetOptionsAndStatements(t *testing.T) {
 	f, tag := subnetFixture(t, subnetBatchSrc)
 	code, m := f.write(t, "PUT", "/v1/subnets/10.1.0.0_24/options/dhcp.routers", tag, `{"value":"10.1.0.2"}`)
-	if v, _ := optionValue(m, "routers"); code != 200 || v != "10.1.0.2" || !strings.Contains(m["parent"].(string), "SharedNetwork") {
+	if v, _ := optionValue(m, "routers"); code != 200 || v != "10.1.0.2" || m["parent"] != "shared-network:sn" {
 		t.Fatalf("put nested: %d %v", code, m)
 	}
 	if out := rendered(t, f); !strings.Contains(out, "shared-network sn") || strings.Count(out, "routers") != 1 ||

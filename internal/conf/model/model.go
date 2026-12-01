@@ -79,8 +79,11 @@ type Pool struct {
 	Body     []PoolItem
 }
 
-// Group is a group block; Name is empty for an anonymous group.
+// Group is a group block; Name is empty for an anonymous group. ID is
+// Mooring's stable identifier of the group (groupid.go): kept in the model
+// JSON, never rendered into dhcpd.conf and ignored by the semantic diff.
 type Group struct {
+	ID       string
 	Name     string
 	Comments []Comment
 	Body     []GroupItem

@@ -74,7 +74,7 @@ func fullModel() *Model {
 					}},
 				}},
 			}},
-			&Group{Body: []GroupItem{
+			&Group{ID: "g-0123abcd", Body: []GroupItem{
 				&Host{Name: "pc1", Comments: c("# lab", Section), Body: []HostItem{
 					&Hardware{MAC: MAC{Type: "ethernet", Addr: []byte{0, 0x1a, 0x2b, 3, 4, 5}}},
 					&FixedAddress{Addrs: []Value{mustAddr("192.0.2.40"), HostName("pc1.example.net")}},

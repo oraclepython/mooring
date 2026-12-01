@@ -23,6 +23,9 @@ const (
 	EffectRemoved EffectKind = "removed"
 	// EffectMovedSubnet: the host now falls in a different subnet.
 	EffectMovedSubnet EffectKind = "moved-subnet"
+	// EffectMovedParent: the host is now declared in a different region
+	// (a parent move, leg 7a), whether or not its values change.
+	EffectMovedParent EffectKind = "moved"
 )
 
 // Effect is one change of the effective configuration of a host or pool.
@@ -42,6 +45,7 @@ type Effect struct {
 type target struct {
 	ptr    any
 	subnet string // "network/prefix", empty when none
+	parent string // the enclosing region, as model.ParentLabel names it
 }
 
 // collect returns the hosts and pools of m keyed by subject. A repeated
@@ -58,12 +62,12 @@ func collect(m *model.Model) map[string]target {
 		}
 		out[key] = t
 	}
-	var walk func(items []model.Item)
-	walk = func(items []model.Item) {
+	var walk func(items []model.Item, parent string)
+	walk = func(items []model.Item, parent string) {
 		for _, it := range items {
 			switch v := it.(type) {
 			case *model.Host:
-				t := target{ptr: v}
+				t := target{ptr: v, parent: parent}
 				if s, ok := semantic.HostSubnet(m, v); ok {
 					t.subnet = subnetText(s)
 				}
@@ -85,18 +89,18 @@ func collect(m *model.Model) map[string]target {
 					}
 				}
 				add(subj, t)
-				walk(items2(v.Body))
+				walk(items2(v.Body), parent)
 			case *model.Subnet:
-				walk(items2(v.Body))
+				walk(items2(v.Body), model.ParentLabel(v))
 			case *model.SharedNetwork:
-				walk(items2(v.Body))
+				walk(items2(v.Body), model.ParentLabel(v))
 			case *model.Group:
-				walk(items2(v.Body))
+				walk(items2(v.Body), model.ParentLabel(v))
 			}
 		}
 	}
 	if m != nil && m.Global != nil {
-		walk(items2(m.Global.Body))
+		walk(items2(m.Global.Body), model.ParentLabel(m.Global))
 	}
 	return out
 }
@@ -189,6 +193,9 @@ func Effects(base, head *model.Model, renames map[string]string) ([]Effect, erro
 		}
 		if p.b.subnet != p.h.subnet && strings.HasPrefix(p.subj, "host ") {
 			out = append(out, Effect{Subject: p.subj, Key: "subnet", Old: p.b.subnet, New: p.h.subnet, Kind: EffectMovedSubnet})
+		}
+		if p.b.parent != p.h.parent && strings.HasPrefix(p.subj, "host ") {
+			out = append(out, Effect{Subject: p.subj, Key: "parent", Old: p.b.parent, New: p.h.parent, Kind: EffectMovedParent})
 		}
 		if hb, ok := p.b.ptr.(*model.Host); ok {
 			out = append(out, diffValues(p.subj, hostIdentity(hb), hostIdentity(p.h.ptr.(*model.Host)))...)

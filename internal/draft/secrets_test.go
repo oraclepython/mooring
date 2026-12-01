@@ -2,6 +2,7 @@ package draft
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
@@ -47,5 +48,41 @@ func TestSecretChangesAnyDepth(t *testing.T) {
 	effs := SecretEffects(a, b)
 	if len(effs) != 2 || effs[0].Kind != EffectSecretChanged || effs[0].Subject != want[0] || effs[0].Key != "secret" || effs[0].Old != "" || effs[0].New != "" {
 		t.Fatalf("effects %+v", effs)
+	}
+}
+
+// TestSecretChangesPairByName (leg-7a Review Focus 4): key secrets pair by
+// folded key name, not by region path, so a group added or removed above
+// a grouped key in the same draft as its rotation still gives exactly one
+// secret-changed, named by the key's path in head; with no rotation, none.
+func TestSecretChangesPairByName(t *testing.T) {
+	src := func(above bool, name, s string) *model.Model {
+		t.Helper()
+		var b strings.Builder
+		if above {
+			b.WriteString("group {\n\tdefault-lease-time 600;\n}\n")
+		}
+		b.WriteString("group {\n\tkey " + name + " { algorithm hmac-sha256; secret " + s + "; }\n}\n")
+		m, _, err := model.FromFile(b.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	for _, tc := range []struct {
+		name       string
+		base, head *model.Model
+		want       []string
+	}{
+		{"group added above", src(false, "k", "QUFBQQ=="), src(true, "K", "QkJCQg=="), []string{"Global/Group#1/Key(K)#0/secret"}},
+		{"group removed above", src(true, "k", "QUFBQQ=="), src(false, "k", "QkJCQg=="), []string{"Global/Group#0/Key(k)#0/secret"}},
+		{"shift without rotation", src(false, "k", "QUFBQQ=="), src(true, "k", "QUFBQQ=="), nil},
+	} {
+		if got := SecretChanges(tc.base, tc.head); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: got %v want %v", tc.name, got, tc.want)
+		}
+		if effs := SecretEffects(tc.base, tc.head); len(effs) != len(tc.want) {
+			t.Errorf("%s: effects %+v", tc.name, effs)
+		}
 	}
 }

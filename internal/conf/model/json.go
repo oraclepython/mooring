@@ -159,7 +159,8 @@ func (m *Model) marshal(mask bool) ([]byte, error) {
 // UnmarshalJSON decodes the model. It refuses a missing or unknown
 // model_version, a missing or null global, and anything Validate refuses
 // (an absent required member, a missing operand, an expression nested too
-// deep).
+// deep, a malformed or repeated group ID). A group without an ID gets one
+// derived from its anchor path.
 func (m *Model) UnmarshalJSON(b []byte) error {
 	var top map[string]json.RawMessage
 	if json.Unmarshal(b, &top) != nil {
@@ -178,6 +179,9 @@ func (m *Model) UnmarshalJSON(b []byte) error {
 		return err
 	}
 	nm := Model{Version: v, Global: g}
+	// A model stored before group IDs: each group gets the ID derived from
+	// its place (groupid.go).
+	nm.fillGroupIDs()
 	if err := nm.Validate(); err != nil {
 		return err
 	}

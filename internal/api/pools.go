@@ -3,7 +3,6 @@ package api
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -189,23 +188,10 @@ type poolRange struct {
 	DynamicBootp bool   `json:"dynamic_bootp"`
 }
 
-// regionPath is the key path of the subnet in its region, as the comment
-// anchors spell it.
-func regionPath(sa subnetAt) string {
-	seg := model.Segment(sa.subnet)
-	n := 0
-	for i := range sa.index {
-		if it := sa.body.Index(i); !it.IsNil() && model.Segment(it.Interface()) == seg {
-			n++
-		}
-	}
-	return fmt.Sprintf("%s/%s#%d", sa.parent, seg, n)
-}
-
 // poolView is the pool resource of pa, read from the masked model mm whose
 // option definitions are defs.
 func poolView(mm *model.Model, defs []model.GlobalItem, pa poolAt) (map[string]any, error) {
-	v := map[string]any{"key": poolKey(pa.pool), "subnet": goneSubnet(subnetKey(pa.sub.subnet))["network"], "parent": regionPath(pa.sub)}
+	v := map[string]any{"key": poolKey(pa.pool), "subnet": goneSubnet(subnetKey(pa.sub.subnet))["network"], "parent": model.ParentLabel(pa.sub.subnet)}
 	ranges := []poolRange{}
 	permits := []string{}
 	opts := []globalOption{}

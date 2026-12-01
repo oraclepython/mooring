@@ -1,0 +1,1181 @@
+{
+ "info": {
+  "name": "mooring-7a smoke",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "item": [
+  {
+   "name": "health",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/health",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "health"
+     ]
+    },
+    "auth": {
+     "type": "noauth"
+    }
+   }
+  },
+  {
+   "name": "import ns10-anon.conf",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 201\", function () { pm.response.to.have.status(201); });",
+       "if (pm.response.headers.get(\"ETag\")) { pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\")); }"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "text/plain"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/import",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "import"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "file",
+     "file": {
+      "src": "testdata/conf/ns10-anon.conf"
+     }
+    }
+   }
+  },
+  {
+   "name": "openapi has the 7a routes",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"7a paths\", function () { pm.expect(['/v1/shared-networks','/v1/groups/{group}','/v1/classes/{name}/subclasses','/v1/failover-peers/{name}'].every(function (p) { return p in pm.response.json().paths; })).to.be.true; });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/openapi.json",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "openapi.json"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "lone shared network refused (S-sharednet-empty)",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 422\", function () { pm.response.to.have.status(422); });",
+       "pm.test(\"check\", function () { pm.expect(pm.response.json().findings.some(function (f) { return f.check === \"S-sharednet-empty\"; })).to.be.true; });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/shared-networks",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "shared-networks"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"name\": \"pm-net\"}"
+    }
+   }
+  },
+  {
+   "name": "batch: shared network, first subnet, group with id, host in group",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"four results\", function () { pm.expect(pm.response.json().results.length === 4).to.be.true; });",
+       "if (pm.response.headers.get(\"ETag\")) { pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\")); }"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/draft/batch",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "draft",
+      "batch"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"operations\": [{\"method\": \"POST\", \"path\": \"/v1/shared-networks\", \"body\": {\"name\": \"pm-net\", \"options\": [{\"name\": \"domain-name\", \"op\": \"option\", \"value\": \"\\\"wired.example.net\\\"\"}], \"statements\": [{\"text\": \"default-lease-time 600\"}]}}, {\"method\": \"POST\", \"path\": \"/v1/subnets\", \"body\": {\"network\": \"10.98.0.0/24\", \"parent\": \"shared-network:pm-net\"}}, {\"method\": \"POST\", \"path\": \"/v1/groups\", \"body\": {\"id\": \"g-0000beef\", \"parent\": \"shared-network:pm-net\"}}, {\"method\": \"POST\", \"path\": \"/v1/reservations\", \"body\": {\"name\": \"pm-h1\", \"mac\": \"02:00:00:00:98:01\", \"parent\": \"group:g-0000beef\"}}]}"
+    }
+   }
+  },
+  {
+   "name": "get shared network",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"subnet listed\", function () { pm.expect(pm.response.json().subnets.indexOf('10.98.0.0_24') >= 0).to.be.true; });",
+       "pm.test(\"parent\", function () { pm.expect(pm.response.json().parent === 'global').to.be.true; });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/shared-networks/pm-net",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "shared-networks",
+      "pm-net"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "list shared network subnets",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"one subnet\", function () { pm.expect(pm.response.json().subnets.length === 1).to.be.true; });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/shared-networks/pm-net/subnets",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "shared-networks",
+      "pm-net",
+      "subnets"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "set shared network option",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"changed\", function () { pm.expect(pm.response.json().changed === true).to.be.true; });",
+       "if (pm.response.headers.get(\"ETag\")) { pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\")); }"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "PUT",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/shared-networks/pm-net/options/routers",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "shared-networks",
+      "pm-net",
+      "options",
+      "routers"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"value\": \"10.98.0.1\"}"
+    }
+   }
+  },
+  {
+   "name": "range refused in a shared network",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 422\", function () { pm.response.to.have.status(422); });",
+       "pm.test(\"wrong_kind\", function () { pm.expect(pm.response.json().errors.some(function (e) { return e.code === \"wrong_kind\"; })).to.be.true; });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/shared-networks/pm-net/statements",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "shared-networks",
+      "pm-net",
+      "statements"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"statement\": \"range 10.98.0.10 10.98.0.20\"}"
+    }
+   }
+  },
+  {
+   "name": "get group by id",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"parent\", function () { pm.expect(pm.response.json().parent === 'shared-network:pm-net').to.be.true; });",
+       "pm.test(\"host member\", function () { pm.expect(pm.response.json().hosts.indexOf('pm-h1') >= 0).to.be.true; });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/groups/g-0000beef",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "groups",
+      "g-0000beef"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "host parent is the group",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"parent\", function () { pm.expect(pm.response.json().parent === 'group:g-0000beef').to.be.true; });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/reservations/pm-h1",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "reservations",
+      "pm-h1"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "group delete refused while it holds a host",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 409\", function () { pm.response.to.have.status(409); });",
+       "pm.test(\"not_empty\", function () { pm.expect(pm.response.json().errors.some(function (e) { return e.code === \"not_empty\"; })).to.be.true; });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "DELETE",
+    "header": [
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/groups/g-0000beef",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "groups",
+      "g-0000beef"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "add class",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 201\", function () { pm.response.to.have.status(201); });",
+       "pm.test(\"name\", function () { pm.expect(pm.response.json().name === 'pm-class').to.be.true; });",
+       "if (pm.response.headers.get(\"ETag\")) { pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\")); }"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/classes",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "classes"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"name\": \"pm-class\", \"statements\": [{\"text\": \"match hardware\"}]}"
+    }
+   }
+  },
+  {
+   "name": "spawn with refused beside match (one submatch)",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 409\", function () { pm.response.to.have.status(409); });",
+       "pm.test(\"exists\", function () { pm.expect(pm.response.json().errors.some(function (e) { return e.code === \"exists\"; })).to.be.true; });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/classes/pm-class/statements",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "classes",
+      "pm-class",
+      "statements"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"statement\": \"spawn with option dhcp-client-identifier\"}"
+    }
+   }
+  },
+  {
+   "name": "add subclass",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 201\", function () { pm.response.to.have.status(201); });",
+       "pm.test(\"data\", function () { pm.expect(pm.response.json().data === '\"a\"').to.be.true; });",
+       "if (pm.response.headers.get(\"ETag\")) { pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\")); }"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/classes/pm-class/subclasses",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "classes",
+      "pm-class",
+      "subclasses"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"data\": \"\\\"a\\\"\"}"
+    }
+   }
+  },
+  {
+   "name": "list subclasses",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"one\", function () { pm.expect(pm.response.json().subclasses.length === 1).to.be.true; });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/classes/pm-class/subclasses",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "classes",
+      "pm-class",
+      "subclasses"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "class delete refused while it has subclasses",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 409\", function () { pm.response.to.have.status(409); });",
+       "pm.test(\"not_empty\", function () { pm.expect(pm.response.json().errors.some(function (e) { return e.code === \"not_empty\"; })).to.be.true; });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "DELETE",
+    "header": [
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/classes/pm-class",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "classes",
+      "pm-class"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "lone failover peer refused (S-peer-unused)",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 422\", function () { pm.response.to.have.status(422); });",
+       "pm.test(\"check\", function () { pm.expect(pm.response.json().findings.some(function (f) { return f.check === \"S-peer-unused\"; })).to.be.true; });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/failover-peers",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "failover-peers"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"name\": \"pm-peer\", \"statements\": [{\"text\": \"secondary\"}, {\"text\": \"address 10.98.0.2\"}, {\"text\": \"peer address 10.98.0.3\"}, {\"text\": \"max-response-delay 30\"}, {\"text\": \"max-unacked-updates 10\"}]}"
+    }
+   }
+  },
+  {
+   "name": "batch: failover peer and the pool naming it",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"two results\", function () { pm.expect(pm.response.json().results.length === 2).to.be.true; });",
+       "if (pm.response.headers.get(\"ETag\")) { pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\")); }"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/draft/batch",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "draft",
+      "batch"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"operations\": [{\"method\": \"POST\", \"path\": \"/v1/failover-peers\", \"body\": {\"name\": \"pm-peer\", \"statements\": [{\"text\": \"secondary\"}, {\"text\": \"address 10.98.0.2\"}, {\"text\": \"peer address 10.98.0.3\"}, {\"text\": \"max-response-delay 30\"}, {\"text\": \"max-unacked-updates 10\"}]}}, {\"method\": \"POST\", \"path\": \"/v1/subnets/10.98.0.0_24/pools\", \"body\": {\"ranges\": [{\"low\": \"10.98.0.100\", \"high\": \"10.98.0.200\"}], \"failover_peer\": \"pm-peer\"}}]}"
+    }
+   }
+  },
+  {
+   "name": "get failover peer",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"parent\", function () { pm.expect(pm.response.json().parent === 'global').to.be.true; });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/failover-peers/pm-peer",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "failover-peers",
+      "pm-peer"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "pool parent is the subnet label",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"parent\", function () { pm.expect(pm.response.json().parent === 'subnet:10.98.0.0_24').to.be.true; });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/subnets/10.98.0.0_24/pools/10.98.0.100-10.98.0.200",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "subnets",
+      "10.98.0.0_24",
+      "pools",
+      "10.98.0.100-10.98.0.200"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "peer delete refused while a pool names it (S-ref-peer)",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 422\", function () { pm.response.to.have.status(422); });",
+       "pm.test(\"check\", function () { pm.expect(pm.response.json().findings.some(function (f) { return f.check === \"S-ref-peer\"; })).to.be.true; });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "DELETE",
+    "header": [
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/failover-peers/pm-peer",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "failover-peers",
+      "pm-peer"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "inline comment on the shared network",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 201\", function () { pm.response.to.have.status(201); });",
+       "pm.test(\"anchor\", function () { pm.expect(pm.response.json().anchor === 'shared-network:pm-net').to.be.true; });",
+       "pm.environment.set(\"comment_id\", pm.response.json().id);",
+       "if (pm.response.headers.get(\"ETag\")) { pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\")); }"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/comments",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "comments"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"anchor\": \"shared-network:pm-net\", \"position\": \"inline\", \"text\": \"# pm\"}"
+    }
+   }
+  },
+  {
+   "name": "batch: remove everything added",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"nine results\", function () { pm.expect(pm.response.json().results.length === 9).to.be.true; });",
+       "if (pm.response.headers.get(\"ETag\")) { pm.environment.set(\"etag\", pm.response.headers.get(\"ETag\")); }"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "POST",
+    "header": [
+     {
+      "key": "Content-Type",
+      "value": "application/json"
+     },
+     {
+      "key": "If-Match",
+      "value": "{{etag}}"
+     }
+    ],
+    "url": {
+     "raw": "{{base}}/v1/draft/batch",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "draft",
+      "batch"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    },
+    "body": {
+     "mode": "raw",
+     "raw": "{\"operations\": [{\"method\": \"DELETE\", \"path\": \"/v1/comments/{{comment_id}}\"}, {\"method\": \"DELETE\", \"path\": \"/v1/subnets/10.98.0.0_24/pools/10.98.0.100-10.98.0.200\"}, {\"method\": \"DELETE\", \"path\": \"/v1/failover-peers/pm-peer\"}, {\"method\": \"DELETE\", \"path\": \"/v1/reservations/pm-h1\"}, {\"method\": \"DELETE\", \"path\": \"/v1/groups/g-0000beef\"}, {\"method\": \"DELETE\", \"path\": \"/v1/subnets/10.98.0.0_24\"}, {\"method\": \"DELETE\", \"path\": \"/v1/shared-networks/pm-net\"}, {\"method\": \"DELETE\", \"path\": \"/v1/classes/pm-class/subclasses/%22a%22\"}, {\"method\": \"DELETE\", \"path\": \"/v1/classes/pm-class\"}]}"
+    }
+   }
+  },
+  {
+   "name": "draft diff empty again",
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"status 200\", function () { pm.response.to.have.status(200); });",
+       "pm.test(\"no semantic change\", function () { pm.expect(pm.response.json().semantic.length === 0 && pm.response.json().text === '').to.be.true; });"
+      ]
+     }
+    }
+   ],
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "{{base}}/v1/draft/diff",
+     "host": [
+      "{{base}}"
+     ],
+     "path": [
+      "v1",
+      "draft",
+      "diff"
+     ]
+    },
+    "auth": {
+     "type": "bearer",
+     "bearer": [
+      {
+       "key": "token",
+       "value": "{{token}}",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

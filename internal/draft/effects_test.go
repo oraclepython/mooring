@@ -420,3 +420,35 @@ func TestEffectsHostIdentity(t *testing.T) {
 		t.Errorf("identity effects %d of %d: %+v", got, len(want), es)
 	}
 }
+
+// TestEffectsReportParentMove: a host moved into a group (same subnet, no
+// value changes) gets a "moved" Effect naming its old and new parent.
+func TestEffectsReportParentMove(t *testing.T) {
+	base, _, err := model.FromFile("subnet 10.0.0.0 netmask 255.255.255.0 {\n}\n" +
+		"host a {\n\tfixed-address 10.0.0.5;\n}\ngroup {\n\tdefault-lease-time 600;\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := base.MarshalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := new(model.Model)
+	if err := head.UnmarshalJSON(b); err != nil {
+		t.Fatal(err)
+	}
+	h, g := head.Global.Body[1].(*model.Host), head.Global.Body[2].(*model.Group)
+	head.Global.Body = []model.GlobalItem{head.Global.Body[0], g}
+	g.Body = append(g.Body, h)
+	es, err := Effects(base, head, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := find(es, "host a", EffectMovedParent)
+	if e == nil || e.Key != "parent" || e.Old != "global" || e.New != "group:"+g.ID {
+		t.Fatalf("effects %+v", es)
+	}
+	if es, _ := Effects(base, base, nil); find(es, "host a", EffectMovedParent) != nil {
+		t.Errorf("unmoved host reported: %+v", es)
+	}
+}

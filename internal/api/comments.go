@@ -25,9 +25,11 @@ import (
 //   - "global" for a top-level free comment group (position "before"; a
 //     new one is a group of its own at the end of the file);
 //   - "reservation:<host>", "subnet:<key>", "pool:<first range>",
-//     "key:<name>", "zone:<name>", "option_definition:<space.name>" and
-//     "option_space:<name>" for those regions and declarations, wherever
-//     they are declared;
+//     "key:<name>", "zone:<name>", "shared-network:<name>", "group:<id>"
+//     (the stable group ID), "class:<name>", "subclass:<class>/<data>"
+//     (the data in its canonical form), "failover-peer:<name>",
+//     "option_definition:<space.name>" and "option_space:<name>" for those
+//     regions and declarations, wherever they are declared;
 //   - "reservation:<host>/fixed-address" and "reservation:<host>/hardware"
 //     for those host properties;
 //   - "option:<owner>/<name>" and "statement:<owner>/<text>" for a line of
@@ -35,8 +37,9 @@ import (
 //     rendered text without ";", and in a key or zone its keyword alone, so
 //     a secret is never part of an anchor;
 //   - "path:<model path>" (model.CommentAnchors' path) for a comment in a
-//     region that has no endpoints yet (groups, shared networks, classes,
-//     conditionals: leg 7). These are listed read-only.
+//     region that has no endpoints yet (conditionals and their branches,
+//     and what they hold other than the declarations above). These are
+//     listed read-only.
 //
 // The id is derived from anchor, position, text and the ordinal among
 // identical comments at the anchor, so it stays stable across unrelated
@@ -204,6 +207,21 @@ func classify(region any, owner string, it any, p string, defs []model.GlobalIte
 	case *model.Zone:
 		h.anchor, h.positions = "zone:"+n.Name, blockPositions
 		return h, h.anchor
+	case *model.SharedNetwork:
+		h.anchor, h.positions = "shared-network:"+n.Name, blockPositions
+		return h, h.anchor
+	case *model.Group:
+		h.anchor, h.positions = "group:"+n.ID, blockPositions
+		return h, h.anchor
+	case *model.Class:
+		h.anchor, h.positions = "class:"+string(n.Name), blockPositions
+		return h, h.anchor
+	case *model.Subclass:
+		h.anchor, h.positions = "subclass:"+string(n.Class)+"/"+n.Data.Canonical(), blockPositions
+		return h, h.anchor
+	case *model.FailoverPeer:
+		h.anchor, h.positions = "failover-peer:"+string(n.Name), blockPositions
+		return h, h.anchor
 	case *model.OptionDefinition:
 		if top {
 			h.anchor, h.positions = "option_definition:"+defKey(n), linePositions
@@ -253,7 +271,8 @@ func classify(region any, owner string, it any, p string, defs []model.GlobalIte
 }
 
 // lineText is the text of item it of region (the top level, a host, a
-// subnet or a pool): it rendered alone, without comments, in a region of
+// subnet, a pool, a shared network, a group, a class, a subclass or a
+// failover peer): it rendered alone, without comments, in a region of
 // the same kind after the option definitions defs, its lines joined by
 // one space, without the final ";".
 func lineText(defs []model.GlobalItem, region, it any) (string, error) {
@@ -283,6 +302,36 @@ func lineText(defs []model.GlobalItem, region, it any) (string, error) {
 			}
 			sn.Body = []model.SubnetItem{pl}
 			g.Body = append(g.Body, &sn)
+		case *model.SharedNetwork:
+			sn := &model.SharedNetwork{Name: "x"}
+			if item != nil {
+				sn.Body = []model.SharedNetworkItem{item.(model.SharedNetworkItem)}
+			}
+			g.Body = append(g.Body, sn)
+		case *model.Group:
+			gr := &model.Group{}
+			if item != nil {
+				gr.Body = []model.GroupItem{item.(model.GroupItem)}
+			}
+			g.Body = append(g.Body, gr)
+		case *model.Class, *model.Subclass:
+			// A subclass's line is rendered in a class: a subclass without a
+			// body renders in the statement form.
+			c := &model.Class{Keyword: "class", Name: "x"}
+			if item != nil {
+				ci, ok := item.(model.ClassItem)
+				if !ok {
+					return nil
+				}
+				c.Body = []model.ClassItem{ci}
+			}
+			g.Body = append(g.Body, c)
+		case *model.FailoverPeer:
+			fp := &model.FailoverPeer{Name: "x"}
+			if item != nil {
+				fp.Body = []model.FailoverPeerItem{item.(model.FailoverPeerItem)}
+			}
+			g.Body = append(g.Body, fp)
 		default:
 			return nil
 		}
@@ -397,7 +446,7 @@ func commentRefusal(status int, path, code, msg string) error {
 
 func readOnlyAnchor() error {
 	return commentRefusal(http.StatusUnprocessableEntity, "anchor", "read_only_anchor",
-		"comments in this region are read-only until the region has endpoints (leg 7)")
+		"comments in this region are read-only: it has no endpoints yet; edit them through import")
 }
 
 // resolveAnchor is the holder a write to anchor goes to: 422 when no

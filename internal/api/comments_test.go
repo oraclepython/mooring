@@ -302,14 +302,17 @@ func TestCommentRequestRefusals(t *testing.T) {
 	}
 }
 
-const groupSrc = `subnet 10.0.0.0 netmask 255.255.255.0
+const readOnlySrc = `subnet 10.0.0.0 netmask 255.255.255.0
 {
 }
 
 group
 {
-	# in a group
-	default-lease-time 600;
+	if option host-name = "a"
+	{
+		# in a branch
+		default-lease-time 600;
+	}
 	host g1
 	{
 		fixed-address 10.0.0.5;
@@ -318,16 +321,17 @@ group
 `
 
 // TestCommentReadOnlyRegions: a comment in a region without routes yet
-// (here a group) is listed under its model path, read-only; writes to it
-// are a 422 read_only_anchor. A host inside the group is a reservation.
+// (here a conditional in a group) is listed under its model path,
+// read-only; writes to it are a 422 read_only_anchor. A host inside the
+// group is a reservation.
 func TestCommentReadOnlyRegions(t *testing.T) {
-	f, tag := commentFixture(t, groupSrc)
-	rows := find(f.listComments(t, ""), "# in a group")
-	if len(rows) != 1 || rows[0].Anchor != "path:Global/Group#0/Param(default-lease-time)#0" || !rows[0].ReadOnly {
+	f, tag := commentFixture(t, readOnlySrc)
+	rows := find(f.listComments(t, ""), "# in a branch")
+	if len(rows) != 1 || rows[0].Anchor != "path:Global/Group#0/If#0/Param(default-lease-time)#0" || !rows[0].ReadOnly {
 		t.Fatalf("listed as %v", rows)
 	}
 	for _, tc := range []struct{ method, path, body string }{
-		{"POST", "/v1/comments", `{"anchor":"path:Global/Group#0/Param(default-lease-time)#0","position":"inline","text":"# x"}`},
+		{"POST", "/v1/comments", `{"anchor":"path:Global/Group#0/If#0/Param(default-lease-time)#0","position":"inline","text":"# x"}`},
 		{"PATCH", "/v1/comments/" + rows[0].ID, `{"text":"# y"}`},
 		{"DELETE", "/v1/comments/" + rows[0].ID, ""},
 	} {

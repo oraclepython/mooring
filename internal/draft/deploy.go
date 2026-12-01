@@ -338,8 +338,8 @@ func (p *Pipeline) begin(ctx context.Context, d *deploy.Deployer, base, target *
 		return prepared{}, fmt.Errorf("draft: record deployment: %w", err)
 	}
 	ls := sha256.Sum256(b)
-	secrets := slices.Collect(maps.Values(keySecrets(base.model)))
-	secrets = append(secrets, slices.Collect(maps.Values(keySecrets(target.model)))...)
+	secrets := slices.Collect(maps.Values(live.KeySecrets(base.model)))
+	secrets = append(secrets, slices.Collect(maps.Values(live.KeySecrets(target.model)))...)
 	return prepared{row: row, rendered: rendered, liveSHA: hex.EncodeToString(ls[:]), secrets: secrets, rev: rev}, nil
 }
 

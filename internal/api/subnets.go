@@ -61,12 +61,7 @@ func prefixLen(mask netip.Addr) (int, bool) {
 
 // subnetKey is the URL key of a subnet: "<network>_<prefix>", or
 // "<network>_<netmask>" for a mask CIDR cannot express.
-func subnetKey(sn *model.Subnet) string {
-	if n, ok := prefixLen(sn.Netmask); ok {
-		return sn.Network.String() + "_" + strconv.Itoa(n)
-	}
-	return sn.Network.String() + "_" + sn.Netmask.String()
-}
+func subnetKey(sn *model.Subnet) string { return model.SubnetKey(sn) }
 
 // parseSubnetKey splits a URL key into network and netmask; ok is false
 // when it is not a subnet key.
@@ -221,7 +216,7 @@ func subnetView(mm *model.Model, defs []model.GlobalItem, sa subnetAt) (map[stri
 		}
 		return strings.TrimSuffix(strings.TrimSpace(strings.Join(item, "\n")), ";"), nil
 	}
-	v := map[string]any{"network": sn.Network.String(), "parent": sa.parent}
+	v := map[string]any{"network": sn.Network.String(), "parent": model.ParentLabel(model.ParentOf(mm, sn))}
 	if n, ok := prefixLen(sn.Netmask); ok {
 		v["network"] = sn.Network.String() + "/" + strconv.Itoa(n)
 	} else {
@@ -341,6 +336,7 @@ type subnetFields struct {
 	opts, stmts       []model.SubnetItem
 	optsSet, stmtsSet bool
 	late              lateOptions // options parsed when the edit runs
+	parent            *parentRef  // the region to declare the subnet in
 }
 
 // parseSubnet runs L1 and L2 on a subnet body; post allows network.
@@ -360,7 +356,7 @@ func parseSubnet(body []byte, post bool) (subnetFields, error) {
 	for _, ro := range []struct {
 		name string
 		set  bool
-	}{{"parent", req.Parent != nil}, {"other", req.Other != nil}, {"pools", req.Pools != nil}, {"network", !post && req.Network != nil}} {
+	}{{"other", req.Other != nil}, {"pools", req.Pools != nil}, {"network", !post && req.Network != nil}} {
 		if ro.set {
 			errs = append(errs, readOnly(ro.name))
 		}
@@ -368,6 +364,9 @@ func parseSubnet(body []byte, post bool) (subnetFields, error) {
 	if req.Comments != nil {
 		errs = append(errs, commentsReadOnly())
 	}
+	var perr validate.Errors
+	p.parent, perr = parseParent(req.Parent)
+	errs = append(errs, perr...)
 	if post {
 		pf, err := netip.ParsePrefix(deref(req.Network))
 		switch {
@@ -483,8 +482,11 @@ func subnetPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string
 			return err
 		}
 		p.apply(&c)
-		placeSubnet(m.Global, &c)
-		return nil
+		r, err := parentRegion(m, p.parent, &c)
+		if err != nil {
+			return err
+		}
+		return placeIn(r, &c)
 	}, desc, key, nil
 }
 
@@ -502,6 +504,9 @@ func editSubnetPatch(key string, body []byte) (func(*model.Model) error, draft.C
 		return nil, draft.ChangeDesc{}, err
 	}
 	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: subnetPath(key), Summary: "edit subnet " + key}
+	if p.parent != nil {
+		desc.Summary += "; move to " + p.parent.String()
+	}
 	return func(m *model.Model) error {
 		sa, err := findSubnet(m, key)
 		if err != nil {
@@ -511,6 +516,9 @@ func editSubnetPatch(key string, body []byte) (func(*model.Model) error, draft.C
 			return err
 		}
 		p.apply(sa.subnet)
+		if p.parent != nil {
+			return moveTo(m, sa.subnet, sa.body, sa.index, *p.parent)
+		}
 		return nil
 	}, desc, nil
 }

@@ -52,8 +52,9 @@ func keyID(name string) string {
 // dhcpd appends to a name lacking one (common/parse.c ZONE).
 func zoneID(name string) string { return strings.TrimSuffix(keyID(name), ".") }
 
-// declAt is a key or zone found in a model: the item, the key path of its
-// enclosing region, and its place in that region's Body.
+// declAt is a key or zone found in a model: the item, the label of its
+// enclosing region (viewParent), and its place in that region's
+// Body.
 type declAt struct {
 	it     any
 	parent string
@@ -69,12 +70,12 @@ func findDecls(m *model.Model, key bool, id string) []declAt {
 		switch n := it.(type) {
 		case *model.Key:
 			if key && (id == "" || keyID(n.Name) == id) {
-				out = append(out, declAt{n, parent, body, i})
+				out = append(out, declAt{n, viewParent(m, n, parent), body, i})
 			}
 			return false
 		case *model.Zone:
 			if !key && (id == "" || zoneID(n.Name) == id) {
-				out = append(out, declAt{n, parent, body, i})
+				out = append(out, declAt{n, viewParent(m, n, parent), body, i})
 			}
 			return false
 		}
