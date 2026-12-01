@@ -97,6 +97,10 @@ func semCorpus() []corpusItem {
 		// accepts it and Mooring warns (S-subclass-dead).
 		f("S-subclass-dead:match-if", "class \"c\" {\nmatch if exists user-class;\n}\n"+sf(semSubclass, "c")),
 		f("S-subclass-dead:submatch", sf(semClass, "c")+sf(semSubclass, "c")),
+		// A define parameter of hex digits only reads as a number in the body;
+		// dhcpd -t accepts the file and Mooring warns (S-define-hex-param).
+		f("S-define-hex-param:ab", "define fn(ab) {\nreturn ab;\n}\n"),
+		f("S-define-hex-param:px", "define fn(px) {\nreturn px;\n}\n"),
 		f("S-ref-class:case-permit", sf(semClass, "C")+sf(semPermit, "c")),
 		f("S-ref-class:case-subclass", sf(semClass, "C")+sf(semSubclass, "c")),
 		f("S-ref-class:case-add", sf(semClass, "C")+sf(semAdd, "c")),

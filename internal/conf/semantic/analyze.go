@@ -17,7 +17,7 @@ func init() {
 // declaration order.
 var checkOrder = []CheckID{
 	CheckRefKey, CheckRefPeer, CheckRefClass, CheckRefGroup, CheckRefGroupDup, CheckPeerUnused,
-	CheckPeerIncomplete, CheckPeerDup, CheckClassSubmatch, CheckSubclassDead,
+	CheckPeerIncomplete, CheckPeerDup, CheckClassSubmatch, CheckSubclassDead, CheckDefineHexParam,
 	CheckSubnetMask, CheckRangeOutside, CheckHostOutside, CheckHostUnresolved, CheckSubnetOverlap, CheckPoolOverlap,
 	CheckShareEmpty, CheckPoolNoRange,
 	CheckDupHostName, CheckDupHostNameCase, CheckDupFixedAddress, CheckDupClientID, CheckDupMAC, CheckIDShadow, CheckHostNoIdentity,
@@ -51,7 +51,7 @@ var dhcpdRefused = map[CheckID]bool{
 // of check c, so import must refuse it too.
 func DhcpdRefuses(c CheckID) bool { return dhcpdRefused[c] }
 
-// Analyze runs every semantic check on m: References, Declarations, Containment,
+// Analyze runs every semantic check on m: References, Declarations, Executables, Containment,
 // Uniqueness, KeyAlgorithms, DDNSZones and Policy. Findings are ordered by check (as
 // checkOrder lists them), then by ID; they carry no source text or secret.
 func Analyze(m *model.Model) ([]Finding, error) {

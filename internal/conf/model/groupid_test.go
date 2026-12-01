@@ -113,6 +113,9 @@ func TestGroupIDsFilledOnDecode(t *testing.T) {
 			t.Errorf("derived id %q", id)
 		}
 	}
+	if ids[0] != "g-1b1fc186" {
+		t.Errorf("derived ID of the first group %q, want the pinned g-1b1fc186", ids[0])
+	}
 }
 
 // TestGroupIDValidate: a malformed or repeated ID is refused.
