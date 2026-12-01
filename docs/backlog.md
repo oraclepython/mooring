@@ -104,6 +104,6 @@ not swept.
 | --- | --- | --- | --- | --- |
 | B-060 | Leg 7b Task 6 slimmed: no Postman update for 7b | Dan's decision 2026-12-01. | session 2026-12-01 | dropped (for 7b) |
 | B-061 | Top-level `README.md` is stale | Says "planned" and calls the helper a systemd socket. Refresh approved by Dan, folded into 7b Task 6. | session 2026-12-01 | promoted to leg-07b |
-| B-062 | Leg 7b notes §5 and §6 unwritten | "Filled in by the last task"; 7b's results, notes for later legs and the B-002 check depend on them. | leg-07b §5, §6 | promoted to leg-07b |
+| B-062 | Leg 7b notes §5 and §6 unwritten | "Filled in by the last task"; 7b's results, notes for later legs and the B-002 check depend on them. Progress and pending rulings are in leg-07b §4 (checkpoint 2026-12-01). | leg-07b §4–§6 | promoted to leg-07b |
 | B-063 | Licence and public/private repo | The repo is private; target-agnostic suggests an open-source licence and a public repo at some point. Dan's decision, before others can use it. | arch §15 | parked |
 | B-064 | The name | "Mooring" is a working name (alternatives Lessor, Leash, Dibs, Quartermaster). | arch §15 | parked |

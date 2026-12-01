@@ -29,6 +29,55 @@ replaced by block IDs. ns10 uses none of these.
 
 See §2 Routes. Writes are in the route table (batchable), OpenAPI parity, secret sweep.
 
+## 4. Progress (checkpoint 2026-12-01)
+
+Where the leg stands, so a fresh session can resume without the scratch
+ledger.
+
+| Task | State |
+| --- | --- |
+| 1 Expression JSON codec | done, reviewed and approved (83be639) |
+| 2 Block IDs (generic Mooring-ID mechanism, `block:<id>` labels) | done, reviewed and approved (491e5f4) |
+| 3 Conditional and switch blocks | built (f704296); review **Needs fixes**; fix round 1 **in progress, uncommitted** in the working tree (`internal/api/blocks_test.go`, `internal/api/views_test.go` — tests written first, no code yet) |
+| 4 Event and function blocks | done, reviewed and approved (2adfc84) |
+| 5 Class expressions as trees | **skipped** by Dan (backlog B-001) |
+| 6 Close-out | not started; **slimmed** by Dan (no Postman); includes the README refresh (backlog B-061) |
+| Final review + fix wave | after Task 6 |
+
+**Task 3 fix round 1 — rulings to implement (Claude's calls):**
+
+1. A `{"hex"}` case value in a *data* switch is decoded as a string literal of
+   those bytes (renders quoted; GET → PATCH round-trips). Today it is accepted
+   and refused late as a path-less 422 `reimport`.
+2. Drop the switch `body` field (statements before the first label: dhcpd
+   never runs them) from request, view, doc comment and OpenAPI; if sent,
+   400 `no_meaning` at path `body`.
+3. A PATCH that changes the switch `expr` type re-checks every case of the
+   result, each error at `cases[i].value`.
+4. Minors: fallback error when a body parse error is not `validate.Errors`;
+   refuse a repeated `{"elsif": n}` / `{"case": n}` in one PATCH (400); no
+   spurious `case_type` after an expression decode failure; secret sweep also
+   GETs `/blocks/{id}/blocks`, `/cases/{n}`, `/default`; optional plan-time
+   decode of model-independent expression errors.
+5. Importer gap: `define fn(qa) { return qa; }` imports but dhcpd -t refuses
+   it (a hex-like parameter reads as a number). Add an L3 Error check with
+   `sem:` reject/accept fixtures agreeing with the pinned dhcpd
+   (`MOORING_DHCPD=1`).
+
+Note: Task 4 refactored parts of `internal/api/blocks.go` (`declKind` became
+`enclosing`, field checks merged into `foreignFields`); read the current code
+before fixing.
+
+**Routed to Task 6 (minors from the reviews):**
+
+- Task 2: pin one derived group-ID value in `groupid_test.go`.
+- Task 4: when an `on`'s events or a define's params change, re-check nested
+  blocks (or name them) instead of a path-less final 422; guard region deletes
+  (group, subnet, host) that would remove a called `define` with the same 409
+  `called`; mutual recursion between two defines cannot be deleted one at a
+  time (document); `defineCallers` messages could name the branch; check
+  define-name case handling against the importer.
+
 ## 5. Results
 
 (Filled in by the last task.)

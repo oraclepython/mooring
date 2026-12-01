@@ -161,6 +161,10 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 7b-6 | A block DELETE removes it whole; a called `define` is not deleted (409) | Claude's call | [leg-07b §2](leg-07b-api-blocks.md#2-decisions-claudes-calls) |
 | 7b-7 | `path:` parent labels from 7a become `block:<id>` (+ branch) | Claude's call | [leg-07b §2](leg-07b-api-blocks.md#2-decisions-claudes-calls) |
 | 7b-§7.2 | Constructs dhcpd -t accepts but fail or shadow silently at run time (repeated event, redefined function, repeated parameters, undefined or wrong-arity call, number-lexed names) are refused at the write | Claude's call | [leg-07b §7](leg-07b-api-blocks.md#7-decision-log) |
+| 7b-§4.1 | A hex case value in a data switch is decoded as a string literal of those bytes (round-trips) | Claude's call | [leg-07b §4](leg-07b-api-blocks.md#4-progress-checkpoint-2026-12-01) |
+| 7b-§4.2 | The switch `body` (statements before the first label) is dropped; sent → 400 `no_meaning` | Claude's call | [leg-07b §4](leg-07b-api-blocks.md#4-progress-checkpoint-2026-12-01) |
+| 7b-§4.3 | Changing a switch's expression type re-checks every case of the result | Claude's call | [leg-07b §4](leg-07b-api-blocks.md#4-progress-checkpoint-2026-12-01) |
+| 7b-§4.5 | Import refuses a `define` with a hex-like parameter name (dhcpd -t refuses it): new L3 Error check | Claude's call | [leg-07b §4](leg-07b-api-blocks.md#4-progress-checkpoint-2026-12-01) |
 | 7b-S1 | Skip Task 5 (class match expressions as JSON trees); expressions stay text-only for classes (backlog B-001) (session) | Dan (2026-12-01) | [backlog](../backlog.md) |
 | 7b-S2 | Slim Task 6: no Postman update for 7b (session) | Dan (2026-12-01) | [backlog](../backlog.md) |
 | 7b-S3 | Refresh the stale top-level `README.md` inside Task 6 (session) | Dan (2026-12-01) | [backlog](../backlog.md) |
