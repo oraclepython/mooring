@@ -15,17 +15,18 @@ const branchSrc = "if option host-name = \"a\" {\n\tdefault-lease-time 600;\n" +
 	"subnet 10.0.0.0 netmask 255.255.255.0 {\n}\n"
 
 // TestLookupsWalkBranches (6b carry): key and zone lookups and the POST
-// duplicate check walk elsif and else branches; the parent is the branch's
-// model path ("path:..."), which parseParent refuses.
+// duplicate check walk elsif and else branches; the parent is the branch
+// by its block's ID ("block:ID/else", leg 7b), which parseParent refuses.
 func TestLookupsWalkBranches(t *testing.T) {
 	f, tag := hostFixture(t, branchSrc)
 	f.srv.RegisterKeysZones()
 	k := decodeObject(t, f.do("GET", "/v1/keys/K2", f.authHdr(), ""))
-	if k["name"] != "k2" || k["parent"] != "path:Global/If#0/Else" {
+	block, ok := strings.CutSuffix(k["parent"].(string), "/else")
+	if k["name"] != "k2" || !ok || !strings.HasPrefix(block, "block:b-") {
 		t.Fatalf("key in else: %v", k)
 	}
 	z := decodeObject(t, f.do("GET", "/v1/zones/z.example", f.authHdr(), ""))
-	if z["name"] != "z.example." || z["parent"] != "path:Global/If#0/Elsif#0" {
+	if z["name"] != "z.example." || z["parent"] != block+"/elsif/0" {
 		t.Fatalf("zone in elsif: %v", z)
 	}
 	if code, m := f.write(t, "POST", "/v1/keys", tag, `{"name":"K2","algorithm":"hmac-sha256","secret":"`+fakeSecretB+`"}`); code != 409 {
@@ -34,8 +35,8 @@ func TestLookupsWalkBranches(t *testing.T) {
 	if code, m := f.write(t, "POST", "/v1/zones", tag, `{"name":"Z.example.","primary":["10.0.0.2"]}`); code != 409 {
 		t.Errorf("duplicate zone: %d %v", code, m)
 	}
-	if _, errs := parseParent([]byte(`"path:Global/If#0/Else"`)); len(errs) != 1 || errs[0].Code != "invalid_value" {
-		t.Errorf("parseParent(path:...) = %v", errs)
+	if _, errs := parseParent([]byte(`"` + block + `/else"`)); len(errs) != 1 || errs[0].Code != "invalid_value" {
+		t.Errorf("parseParent(block:...) = %v", errs)
 	}
 }
 

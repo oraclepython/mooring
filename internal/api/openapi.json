@@ -13896,7 +13896,7 @@
      "parent": {
       "type": "string",
       "readOnly": true,
-      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\"; inside a conditional or one of its branches, \"path:<model path>\" (the comment anchors' form, e.g. \"path:Global/If#0/Else\"; leg 7b replaces it); read-only."
+      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\"; inside a block (if, switch, on, define), \"block:ID\", and inside one of its branches \"block:ID/elsif/N\", \"block:ID/else\", \"block:ID/cases/N\" or \"block:ID/default\" (N 0-based); read-only."
      },
      "comments": {
       "type": "array",
@@ -13950,7 +13950,7 @@
      "parent": {
       "type": "string",
       "readOnly": true,
-      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\"; inside a conditional or one of its branches, \"path:<model path>\" (the comment anchors' form, e.g. \"path:Global/If#0/Else\"; leg 7b replaces it); read-only."
+      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\"; inside a block (if, switch, on, define), \"block:ID\", and inside one of its branches \"block:ID/elsif/N\", \"block:ID/else\", \"block:ID/cases/N\" or \"block:ID/default\" (N 0-based); read-only."
      },
      "comments": {
       "type": "array",
@@ -14385,7 +14385,7 @@
      "parent": {
       "type": "string",
       "readOnly": true,
-      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\"; inside a conditional or one of its branches, \"path:<model path>\" (the comment anchors' form, e.g. \"path:Global/If#0/Else\"; leg 7b replaces it); read-only."
+      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\"; inside a block (if, switch, on, define), \"block:ID\", and inside one of its branches \"block:ID/elsif/N\", \"block:ID/else\", \"block:ID/cases/N\" or \"block:ID/default\" (N 0-based); read-only."
      },
      "other": {
       "$ref": "#/components/schemas/Other"
@@ -14442,7 +14442,7 @@
      "parent": {
       "type": "string",
       "readOnly": true,
-      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\"; inside a conditional or one of its branches, \"path:<model path>\" (the comment anchors' form, e.g. \"path:Global/If#0/Else\"; leg 7b replaces it); read-only."
+      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\"; inside a block (if, switch, on, define), \"block:ID\", and inside one of its branches \"block:ID/elsif/N\", \"block:ID/else\", \"block:ID/cases/N\" or \"block:ID/default\" (N 0-based); read-only."
      },
      "other": {
       "$ref": "#/components/schemas/Other"

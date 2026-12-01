@@ -138,6 +138,7 @@ type FailoverPeer struct {
 
 // If is an if block with its elsif and else branches.
 type If struct {
+	ID       string // the block ID (blockid.go), never rendered
 	Cond     expr.Node
 	Comments []Comment
 	Body     []ExecItem
@@ -162,6 +163,7 @@ type Else struct {
 // order, as dhcpd runs them: from the first matching Case (or the
 // SwitchDefault) to the next Break.
 type Switch struct {
+	ID       string // the block ID (blockid.go), never rendered
 	Expr     expr.Node
 	Comments []Comment
 	Body     []SwitchItem
@@ -181,6 +183,7 @@ type SwitchDefault struct {
 // On is an "on events { ... }" block; Events are commit, release and
 // expiry, in source order.
 type On struct {
+	ID       string // the block ID (blockid.go), never rendered
 	Events   []string
 	Comments []Comment
 	Body     []ExecItem
@@ -188,6 +191,7 @@ type On struct {
 
 // Define is a function definition "define name(params) { ... }".
 type Define struct {
+	ID       string // the block ID (blockid.go), never rendered
 	Name     string
 	Params   []string
 	Comments []Comment

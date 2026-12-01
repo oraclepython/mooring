@@ -73,18 +73,11 @@ func parseParent(raw json.RawMessage) (*parentRef, validate.Errors) {
 	return &parentRef{kind: kind, key: key}, nil
 }
 
-// viewParent is the parent field of a view of it, an item walkRegions
-// found under the region path path: model.ParentLabel of its region, or
-// "path:<model path>" (the comment anchors' form) when that region is a
-// conditional or one of its branches. The path form is read-only and
-// unambiguous; parseParent refuses it. Leg 7b replaces it.
-func viewParent(m *model.Model, it any, path string) string {
-	switch r := model.ParentOf(m, it).(type) {
-	case *model.Global, *model.SharedNetwork, *model.Subnet, *model.Group, nil:
-		return model.ParentLabel(r)
-	}
-	return "path:" + path
-}
+// viewParent is the parent field of a view of it: model.ParentLabelOf,
+// which names a block, or a branch of one, by the block's ID
+// ("block:ID/else", ...). parseParent refuses a block label: an item is
+// not moved into a block by its parent field.
+func viewParent(m *model.Model, it any) string { return model.ParentLabelOf(m, it) }
 
 // allowedParents are the parent kinds each item kind may be moved or
 // created into (besides its current parent, always accepted).

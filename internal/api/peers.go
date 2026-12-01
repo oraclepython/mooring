@@ -91,7 +91,7 @@ func peerView(mm *model.Model, defs []model.GlobalItem, pa peerAt) (map[string]a
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"name": string(p.Name), "parent": viewParent(mm, p, pa.parent), "statements": parts.stmts,
+	return map[string]any{"name": string(p.Name), "parent": viewParent(mm, p), "statements": parts.stmts,
 		"comments": comments(p.Comments), "other": parts.other}, nil
 }
 

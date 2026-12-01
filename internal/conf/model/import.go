@@ -139,7 +139,7 @@ func FromFileNoSemantic(src string) (*Model, *ImportReport, error) {
 	}
 	rep.Verbatim = im.verbatim
 	m := &Model{Version: ModelVersion, Global: g}
-	m.AssignGroupIDs() // random, stable from here on (groupid.go)
+	m.AssignIDs() // random, stable from here on (mooringid.go)
 	return m, rep, nil
 }
 

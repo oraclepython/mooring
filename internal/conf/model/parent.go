@@ -22,10 +22,15 @@ func SubnetKey(s *Subnet) string {
 
 // ParentLabel names region r, as a declaration's parent, by natural key in
 // the API's request form: "global", "shared-network:NAME",
-// "subnet:NETWORK_PREFIX" (SubnetKey) or "group:ID" (the stable ID, so a
-// reorder is not a move). Any other region is named by its type ("Class",
-// "Elsif", "Else", ...).
+// "subnet:NETWORK_PREFIX" (SubnetKey), "group:ID" (the stable ID, so a
+// reorder is not a move) or, for an if, switch, on or define, "block:ID".
+// Any other region is named by its type ("Class", "Elsif", "Else", ...):
+// ParentLabelOf names an elsif or else branch, or a switch case, by its
+// block.
 func ParentLabel(r any) string {
+	if id := BlockID(r); id != "" {
+		return "block:" + id
+	}
 	switch v := r.(type) {
 	case *SharedNetwork:
 		return "shared-network:" + v.Name
@@ -75,4 +80,48 @@ func ParentOf(m *Model, it any) any {
 		return nil
 	}
 	return find(reflect.ValueOf(m.Global))
+}
+
+// ParentLabelOf names the region of m holding item it as ParentLabel does,
+// and an item inside a branch by its block and branch (0-based, among the
+// block's own branches): "block:ID/elsif/N", "block:ID/else", and inside a
+// switch "block:ID/cases/N" or "block:ID/default" after the N-th case label
+// or the default label. A switch's labels, and statements before its first
+// label, are labelled "block:ID".
+func ParentLabelOf(m *Model, it any) string {
+	r := ParentOf(m, it)
+	switch v := r.(type) {
+	case *Elsif, *Else:
+		for _, b := range Blocks(m) {
+			iff, ok := b.Block.(*If)
+			if !ok {
+				continue
+			}
+			if e, ok := v.(*Else); ok && iff.Else == e {
+				return "block:" + iff.ID + "/else"
+			}
+			for n, e := range iff.Elsifs {
+				if e == v {
+					return "block:" + iff.ID + "/elsif/" + strconv.Itoa(n)
+				}
+			}
+		}
+	case *Switch:
+		label, cases := "", 0
+		for _, x := range v.Body {
+			switch x.(type) {
+			case *Case:
+				label = "/cases/" + strconv.Itoa(cases)
+				cases++
+				continue
+			case *SwitchDefault:
+				label = "/default"
+				continue
+			}
+			if x == it {
+				return "block:" + v.ID + label
+			}
+		}
+	}
+	return ParentLabel(r)
 }

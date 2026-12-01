@@ -82,20 +82,20 @@ func fullModel() *Model {
 					&Param{Name: "uid", Args: []Value{HexData{1, 0xaa}}},
 				}},
 			}},
-			&If{Cond: cond, Body: []ExecItem{
+			&If{ID: "b-0000000a", Cond: cond, Body: []ExecItem{
 				&Set{Name: "v", Expr: str("a")},
 				&Log{Priority: "info", Expr: &expr.VarRef{Name: "v"}},
 			}, Elsifs: []*Elsif{{Cond: &expr.Not{X: cond}, Body: []ExecItem{&Unset{Name: "v"}}}},
 				Else: &Else{Body: []ExecItem{&Eval{Expr: &expr.Paren{X: optHost}}}}},
-			&Switch{Expr: optHost, Body: []SwitchItem{
+			&Switch{ID: "b-0000000b", Expr: optHost, Body: []SwitchItem{
 				&Case{Value: str("a")},
 				&Add{Class: Text("phones")},
 				&Break{},
 				&SwitchDefault{},
 				&Break{},
 			}},
-			&On{Events: []string{"commit", "expiry"}, Body: []ExecItem{&Set{Name: "w", Define: true, Expr: str("b")}}},
-			&Define{Name: "f", Params: []string{"a"}, Body: []ExecItem{&Return{Expr: &expr.VarRef{Name: "a"}}}},
+			&On{ID: "b-0000000c", Events: []string{"commit", "expiry"}, Body: []ExecItem{&Set{Name: "w", Define: true, Expr: str("b")}}},
+			&Define{ID: "b-0000000d", Name: "f", Params: []string{"a"}, Body: []ExecItem{&Return{Expr: &expr.VarRef{Name: "a"}}}},
 			&Verbatim{Words: []string{"ddns-txt", "=", `"x"`}},
 		},
 	}}

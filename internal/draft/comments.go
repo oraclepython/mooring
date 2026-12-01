@@ -31,18 +31,19 @@ func modelPlaces(m *model.Model) []CommentPlace {
 // saying explicitly that it lands nowhere. A message names the comment by
 // its id (so the operator can PATCH or DELETE it), never by its text.
 //
-// The renderer never writes a group ID, so the re-import drew fresh ones;
-// again's groups first take the IDs of m's groups at the same paths, so
-// that a "group:<id>" anchor compares (render.Compare then requires the
-// same structure, so a path names the same group in both).
+// The renderer never writes a group or block ID, so the re-import drew
+// fresh ones; again's groups and blocks first take the IDs of m's at the
+// same paths, so that a "group:<id>" or "block:<id>" anchor compares
+// (render.Compare then requires the same structure, so a path names the
+// same item in both).
 func (p *Pipeline) commentCheck(m, again *model.Model) error {
 	ids := map[string]string{}
-	for _, g := range model.Groups(m) {
-		ids[g.Path] = g.Group.ID
+	for _, x := range model.MooringIDs(m) {
+		ids[x.Path] = *x.ID
 	}
-	for _, g := range model.Groups(again) {
-		if id, ok := ids[g.Path]; ok {
-			g.Group.ID = id
+	for _, x := range model.MooringIDs(again) {
+		if id, ok := ids[x.Path]; ok {
+			*x.ID = id
 		}
 	}
 	places := p.CommentPlaces
