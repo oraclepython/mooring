@@ -20,14 +20,27 @@ unless the Mooring design says otherwise.
   `gh auth git-credential` helper. A local, unversioned `.git/hooks/pre-push`
   refuses any other push URL; recreate it on a fresh clone.
 
-## Checkpoints and fresh sessions
+## Subagents (Dan, 2026-12-01)
 
-- **Checkpoint:** at the end of each leg, or when Dan says "checkpoint",
-  update the current leg's notes (`docs/design/leg-NN-*.md`),
-  `docs/backlog.md` and `docs/design/decisions-index.md`, commit and push
-  them, then tell Dan it is safe to `/clear`.
-- **Fresh session:** read this file,
-  `docs/design/2026-11-19-mooring-design.md`,
+- Every subagent runs on **sonnet**, implementers and reviewers alike; pass
+  `model: sonnet` explicitly. Never switch to opus yourself. If sonnet falls
+  short twice on a task, stop and tell Dan.
+- Briefs are written so sonnet can succeed, and the controller verifies
+  every task itself: skill `mooring-brief`.
+
+## Workflow skills and tools
+
+- `scripts/gate.sh`: the gate (gofmt, vet, staticcheck, test, static build,
+  pinned-dhcpd run when `internal/conf` changed). Prints `gate: green`.
+- `mooring-checkpoint`: at the end of each leg, when Dan says "checkpoint",
+  or before a break — leg notes, backlog, decisions index, commit, push,
+  end-of-leg report.
+- `mooring-deploy`: anything on ns10 — the right `deploy/README.md`
+  section, behind Dan's go.
+
+## Fresh sessions
+
+- Read this file, `docs/design/2026-11-19-mooring-design.md`,
   `docs/design/decisions-index.md`, `docs/backlog.md`, and the current leg's
   notes and plan (`docs/design/leg-NN-*.md`, `docs/plans/leg-NN-*.md`) —
   nothing else unless the task needs it.
