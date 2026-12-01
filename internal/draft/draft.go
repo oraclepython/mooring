@@ -114,7 +114,7 @@ func ETag(id string) string { return `"` + id + `"` }
 // Apply runs one write; while a Deploy runs it returns ErrDeploymentRunning. Under the pipeline's lock it checks ifMatch against
 // the draft head (ErrNoPrecondition when empty, ErrPrecondition when stale),
 // decodes a deep copy of the head, runs edit on it, then Model.Validate, the
-// L3 check relative to the head's findings (with desc.Renames applied), the render self-check (render.Reimport, then the comment check: a comment re-read at another anchor or position is a 422 anchor_moved, a lost one a 500 self_check, then render.Compare; a re-import refusal is a 422, any other failure a 500) and a Store.Commit of the
+// L3 check relative to the head's findings (with desc.Renames applied), the render self-check (render.Reimport, then render.CompareStructure, then the comment check: a comment re-read at another anchor or position is a 422 anchor_moved, a lost one a 500 self_check, then render.Compare; a re-import refusal is a 422, any other failure a 500) and a Store.Commit of the
 // result with desc as its change. edit may return a *Refusal, which is passed
 // through, or validate.Errors, which become a 400 refusal (422 for L2 codes);
 // any other error is returned as is. A result with no semantic difference
@@ -165,12 +165,17 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	}
 	out, again, err := render.Reimport(m)
 	if err == nil {
-		// Every write, comment write or not, keeps each comment at its
-		// anchor and position (leg-6b §3, D6); then the rest must match.
-		if err := p.commentCheck(m, again); err != nil {
-			return Result{}, err
+		// Structure first, so a render defect is a self_check and not a
+		// misleading anchor_moved; then every write, comment write or
+		// not, keeps each comment at its anchor and position (leg-6b §3,
+		// D6); then the rest must match.
+		err = render.CompareStructure(m, again)
+		if err == nil {
+			if err := p.commentCheck(m, again); err != nil {
+				return Result{}, err
+			}
+			err = render.Compare(m, again)
 		}
-		err = render.Compare(m, again)
 	}
 	if errors.Is(err, render.ErrReimport) {
 		// The edit made a model the importer refuses (a definition, width

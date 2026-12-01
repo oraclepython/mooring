@@ -3,6 +3,7 @@ package render
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/equiv"
 	"github.com/oraclepython/mooring/internal/conf/model"
@@ -85,4 +86,40 @@ func reimportError(err error) error {
 		reason = pe.Msg
 	}
 	return fmt.Errorf("%w: %s", ErrReimport, reason)
+}
+
+// CompareStructure is Compare without the comment changes: it requires again
+// to equal m in everything but comment text and position, so a structural
+// render defect is named as such before the comment check looks at anchors.
+// The error names at most the first structural path and its kind.
+func CompareStructure(m, again *model.Model) error {
+	ch, err := equiv.Diff(m, again)
+	if err != nil {
+		return fmt.Errorf("render self-check: %w", err)
+	}
+	var n int
+	var first equiv.Change
+	for _, c := range ch {
+		if isCommentPath(c.Path) {
+			continue
+		}
+		if n == 0 {
+			first = c
+		}
+		n++
+	}
+	if n > 0 {
+		return fmt.Errorf("render self-check: %d structural change(s), first at %s (%s)", n, first.Path, first.Kind)
+	}
+	return nil
+}
+
+// isCommentPath reports whether a change path is a comment change: a
+// /comment(<kind>) tail, or a FreeComment item as the last segment.
+func isCommentPath(p string) bool {
+	if strings.HasSuffix(p, ")") && strings.Contains(p[strings.LastIndex(p, "/"):], "/comment(") {
+		return true
+	}
+	last := p[strings.LastIndex(p, "/")+1:]
+	return strings.HasPrefix(last, "FreeComment")
 }

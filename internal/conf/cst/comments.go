@@ -111,10 +111,16 @@ func hasComment(tr Trivia) bool {
 	return false
 }
 
+// OnlyHashes reports whether comment text is only "#" characters, as the
+// first line of a section group is.
+func OnlyHashes(text string) bool {
+	return strings.Trim(strings.TrimRight(text, " \t"), "#") == ""
+}
+
 func firstCommentOnlyHashes(tr Trivia) bool {
 	for _, t := range tr {
 		if t.Kind == lexer.Comment {
-			return strings.Trim(strings.TrimRight(t.Text, " \t"), "#") == ""
+			return OnlyHashes(t.Text)
 		}
 	}
 	return false

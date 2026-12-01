@@ -409,6 +409,8 @@ func parseOptionText(scope validate.Kind, prelude, path, op, name, value string)
 // lateOption is a request option parsed when its edit runs, against the
 // option definitions in the draft at that moment, so one defined earlier in
 // the same batch parses (D4). at is its placeholder in the request's items.
+// The placeholder is shared with the edit's items, so an edit that holds late
+// options must run at most once (Pipeline.Apply and the batch run each edit once).
 type lateOption struct {
 	at                    *model.Option
 	scope                 validate.Kind

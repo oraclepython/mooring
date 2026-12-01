@@ -306,11 +306,6 @@ func (r *renderer) block(ind int, header string, cs []model.Comment, body func(i
 	r.line(ind, "}")
 }
 
-// hasKind reports whether cs holds a comment of kind k.
-func hasKind(cs []model.Comment, k model.CommentKind) bool {
-	return slices.ContainsFunc(cs, func(c model.Comment) bool { return c.Kind == k })
-}
-
 // sectionOf returns the Section comments of cs.
 func sectionOf(cs []model.Comment) []model.Comment {
 	var out []model.Comment
@@ -472,7 +467,7 @@ func (r *renderer) item(ind int, it model.Item) {
 	case *model.Host:
 		sec := append(slices.Clone(r.sections[n]), sectionOf(n.Comments)...)
 		r.lines(ind, sec)
-		if len(sec) > 0 && hasKind(n.Comments, model.Before) {
+		if len(sec) > 0 && model.HasKind(n.Comments, model.Before) {
 			// A blank line closes the section group, so the host's before
 			// group re-reads as the host's (leg-1 §5, leg-6b §3).
 			r.b.WriteByte('\n')

@@ -9,25 +9,25 @@ closed). Decisions are indexed in
 
 Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 **done in leg-NN** (or "done", with a date), **dropped**. Last swept
-2026-12-01, against leg notes 01 to 08c, leg 7b's results and the
-architecture doc (§13, §15). 7b's carries are swept.
+2026-12-01, against leg notes 01 to 08c and 12, leg 7b's results and the
+architecture doc (§11, §13, §15). 7b's and 12's carries are swept.
 
 ## API
 
 | ID | Title | Context | Source | Status |
 | --- | --- | --- | --- | --- |
 | B-001 | Class match expressions as JSON trees | 7b gave blocks and statements expression trees; class `match`/`spawn with` expressions stay text-only (7a form). Skipped by Dan 2026-12-01 (7b Task 5). | session 2026-12-01; leg-07b §1 | parked |
-| B-002 | Parse every statement after custom option definitions | In 7a only class match expressions are parsed after the model's option definitions; a statement whose expression names a custom option is likely refused at the write (untested). 7b decision 2 covers body statements and functions, not this; check once 7b results are written. | leg-07a §6 | parked (verify against 7b) |
-| B-003 | Malformed subnet keys give 404 | Open minor from 6b. | leg-06b §6 | parked |
-| B-004 | Custom definition that redefines a built-in option name | Still parsed against the built-in format; loud (422 or 500), never silent. | leg-06b §6 | parked |
-| B-005 | `lateOptions.resolve` writes into a shared placeholder pointer | Insert a copy per edit run. | leg-06b §6 | parked |
-| B-006 | No test sets a custom option on a pool | Coverage gap. | leg-06b §6 | parked |
-| B-007 | Whole-list PATCH after an item delete in one batch is `set_twice` | The 6a batch rule; arguably surprising. | leg-06b §6 | parked |
-| B-008 | Long TSIG algorithm form outside the OpenAPI enum | `hmac-md5.sig-alg.reg.int` is accepted by L3 (D9) but not in the enum; key `secret` is write-only yet read back as `"[REDACTED]"` (documented). | leg-06b §6 | parked |
-| B-009 | Reservation `mac`/`hardware` round trip | A GET body PATCHed back is 400 `mac_and_hardware`; non-ethernet hosts give `mac: ""`; an imported `unknown-<n>` type cannot be PATCHed back (visible 400); the `hardware: null` test asserts only 200. | leg-06b §6 | parked |
-| B-010 | `NewServer` mutates the caller's `*draft.Pipeline` | It sets `CommentPlaces`; the comment id is filled before the pipeline check and discarded on refusal. | leg-06b §6 | parked |
-| B-011 | `hasKind` / `onlyHashes` duplicated | Export them from `cst`. | leg-06b §6 | parked |
-| B-012 | Reorder `commentCheck` after `render.Compare` | Today a render defect that changes structure surfaces as 422 `anchor_moved`, which can mislead. | leg-07a §6 | parked |
+| B-002 | Parse every statement after custom option definitions | In 7a only class match expressions are parsed after the model's option definitions; a statement whose expression names a custom option is likely refused at the write (untested). 7b decision 2 covers body statements and functions, not this; check once 7b results are written. | leg-07a §6 | done in leg-12 (verified; no fix, leg-12 §7.2) |
+| B-003 | Malformed subnet keys give 404 | Open minor from 6b. | leg-06b §6 | done in leg-12 (400 `invalid_key`) |
+| B-004 | Custom definition that redefines a built-in option name | Still parsed against the built-in format; loud (422 or 500), never silent. | leg-06b §6 | parked (Dan, leg 12: already loud) |
+| B-005 | `lateOptions.resolve` writes into a shared placeholder pointer | Insert a copy per edit run. | leg-06b §6 | dropped (leg 12: edits run once; invariant documented) |
+| B-006 | No test sets a custom option on a pool | Coverage gap. | leg-06b §6 | done in leg-12 (test) |
+| B-007 | Whole-list PATCH after an item delete in one batch is `set_twice` | The 6a batch rule; arguably surprising. | leg-06b §6 | parked (kept; see also B-072) |
+| B-008 | Long TSIG algorithm form outside the OpenAPI enum | `hmac-md5.sig-alg.reg.int` is accepted by L3 (D9) but not in the enum; key `secret` is write-only yet read back as `"[REDACTED]"` (documented). | leg-06b §6 | done in leg-12 (documented as read-back only) |
+| B-009 | Reservation `mac`/`hardware` round trip | A GET body PATCHed back is 400 `mac_and_hardware`; non-ethernet hosts give `mac: ""`; an imported `unknown-<n>` type cannot be PATCHed back (visible 400); the `hardware: null` test asserts only 200. | leg-06b §6 | done in leg-12 (documented only, Dan) |
+| B-010 | `NewServer` mutates the caller's `*draft.Pipeline` | It sets `CommentPlaces`; the comment id is filled before the pipeline check and discarded on refusal. | leg-06b §6 | dropped (leg 12: intended, documented) |
+| B-011 | `hasKind` / `onlyHashes` duplicated | Export them from `cst`. | leg-06b §6 | done in leg-12 |
+| B-012 | Reorder `commentCheck` after `render.Compare` | Today a render defect that changes structure surfaces as 422 `anchor_moved`, which can mislead. | leg-07a §6 | done in leg-12 (structure first) |
 | B-013 | `SecretChanges` with duplicate key declarations | An imported file may declare one key name several times; a reorder or delete can report the change on the wrong declaration (paths only, never values). | leg-07a §6 | parked |
 | B-014 | Group ID carry limit on reconcile | A group whose body is edited while another group is inserted ahead of it, in one reconcile, gets a new ID. | leg-07a §6 | parked |
 | B-015 | Shared-network POST `parent` is read-only | Create, then PATCH `parent`. | leg-07a §6 | parked |
@@ -49,11 +49,12 @@ architecture doc (§13, §15). 7b's carries are swept.
 | B-031 | 8a notes for 8b (helper, `rw` config mount, drift reuse of `GET /v1/live`, "not yet installed" vs drift) | Helper and `rw` mount in 8b; drift redefined as semantic in 8c, so a hand-formatted file is no longer drift. | leg-08a §6 | done in leg-08b / leg-08c |
 | B-032 | Reconcile after a restore (`deploy_unrecorded`, step `rollback`) | Resolved by `POST /v1/reconcile`. | leg-08b §6 | done in leg-08c |
 | B-066 | Removing a define parameter the body still reads is accepted | API and importer accept it; dhcpd likely reads the name as an unset variable (empty at run time, silent). Dan to decide; needs a dhcpd probe. | leg-07b §6 | done in leg-07b (Dan: API refuses, importer warns; aeaba4f) |
-| B-067 | `semVerdict` never asserts a Warning fires | It counts only Error findings, so a `sem:` accept fixture does not check that its Warning appears. | leg-07b §6 | open |
+| B-067 | `semVerdict` never asserts a Warning fires | It counts only Error findings, so a `sem:` accept fixture does not check that its Warning appears. | leg-07b §6 | done in leg-12 (`semWarn` two-way pin) |
 | B-068 | Plan-time decode of model-independent expression errors | Optional Task 3 minor, not done. | leg-07b §6 | parked |
 | B-069 | An on/define PATCH re-parses nested statements when events/params did not change | Cost only. | leg-07b §6 | parked |
 | B-070 | Nested re-check on an on/define header change covers only nested if/switch statements | Conditions of nested blocks and the block's own statements are left to the final reimport check (still 422, generic message, no block named). | leg-07b §7.8 | parked |
 | B-071 | Expression node cap skips the text form | `exprjson.Decode` caps JSON trees only; `{"text": …}` is bounded by the body limit. Cost only. | leg-07b §7.8 | parked |
+| B-072 | Pool create + option PUT on it in one batch is `set_twice` | The 6a batch rule (like B-007): create the pool, then set its options in a second request. Found in leg 12 Task 1. | leg-12 §6 | parked |
 
 ## Conf and semantics
 
@@ -62,7 +63,7 @@ architecture doc (§13, §15). 7b's carries are swept.
 | B-033 | Branch `fix/param-expressions`: server-parameter `= expression` form | dhcpd accepts it, import refuses it (confirmed with `dhcpd -t`). Task 1 done; Task 2 stopped at RED. Resume from `docs/design/fix-param-expressions.md` §4 on that branch, if the file exists there (it is not on this branch). | leg-06a §7; leg-08c §6; session 2026-11-30 | parked (by Dan) |
 | B-034 | `ddns-txt` DNS test and the import decision | ns10's 34 `ddns-txt = "…";` lines do nothing. Dan: test in local containers (dhcpd plus throwaway DNS, a reserved host with and without the line) before choosing (a) remove by hand, (b) import accepts and drops them, (c) carry through. Scheduled first for leg 6, then moved to leg 8. **No leg note records that the test ran.** Today they stay `Verbatim`, listed as a warning on import; a hand edit of one is drift (8c). Open question for Dan. | leg-02 §7.1; leg-05a §3.2; leg-06a §1.5, §7; leg-08c §5 | parked (open question) |
 | B-035 | `};` after a block | Check with the dhcpd -t container whether dhcpd accepts `};` after a block; Mooring rejects it as an empty statement. | leg-01 §9 | parked |
-| B-036 | Neutral package for `Pos`/`Error` | Parser errors reuse `*lexer.Error`; consider `internal/conf/pos`. Not confirmed done in later legs. | leg-01 §9 | parked |
+| B-036 | Neutral package for `Pos`/`Error` | Parser errors reuse `*lexer.Error`; consider `internal/conf/pos`. Not confirmed done in later legs. | leg-01 §9 | done in leg-02 (`internal/conf/pos`) |
 | B-037 | Catalogue housekeeping | `BlockScope` keeps its own header-to-scope map apart from the catalogue (two places to edit for a new block type); `SetTestTable` swaps the global registry, so catalogue tests must not use `t.Parallel()`. | leg-02 §8 | parked |
 | B-038 | Corpus coverage gaps | One Sample per entry, so scope-specific argument forms are unit-tested only; 32-bit overflow for `L`/`l` formats not corpus-exercised (and expression numbers above 2^31 are accepted, then wrap in dhcpd's atoi: leg-07b §7.8); a reject fixture proves refusal, not that the intended check fired. | leg-02 §8; leg-03 §5; leg-04 §4 | parked |
 | B-039 | DHCPv6 | Out of scope; DHCPv6 option spaces are Unsupported. "Later" in the architecture. | arch §15; leg-03 §1 | parked |
@@ -83,7 +84,7 @@ architecture doc (§13, §15). 7b's carries are swept.
 | B-049 | Postgres as a second store dialect | Kept possible by the `internal/store` interface (second dialect, second migration directory). | leg-06a §1.1 | parked |
 | B-050 | Clustering / replication | Future direction only, an application-layer protocol over ent mutation hooks; not a planned leg. | arch §6.4; leg-06a §1.1 | parked |
 | B-051 | DDNS feedback is pull only | `GET /v1/ddns` and `ddns_failures` on the latest applied deployment; no push alerting. A client or a later leg can poll. | leg-08c §2, §6 | parked |
-| B-065 | Confirm: first hand install no longer required before the first deployment | 8c made drift semantic, so a hand-written live file is not drift; README §8 dropped the "first install by hand" requirement (the empty-draft layout install stays recommended). Logged in leg-08c §7.7 for Dan to confirm. On ns10 moot (its file already renders byte-identical). | leg-08c §7.7 | open (Dan to confirm) |
+| B-065 | Confirm: first hand install no longer required before the first deployment | 8c made drift semantic, so a hand-written live file is not drift; README §8 dropped the "first install by hand" requirement (the empty-draft layout install stays recommended). Logged in leg-08c §7.7 for Dan to confirm. On ns10 moot (its file already renders byte-identical). | leg-08c §7.7 | done (confirmed by Dan 2026-12-01) |
 | B-052 | Reconciled hand layout stays on ns10 until the next deployment | After a reconcile `rendered_equal` stays false until the next deployment rewrites the file in Mooring's layout, content kept. Informational. | leg-08c §6 | parked |
 
 ## ns10
@@ -94,7 +95,7 @@ architecture doc (§13, §15). 7b's carries are swept.
 | B-054 | `dhcpd.conf` permissions on ns10 | `dhcpd.conf` and its backups chmodded 640 on 2026-11-29. The leases files stay 644. For history. | session 2026-11-29 | done (2026-11-29) |
 | B-055 | isc-dhcp config location | Stays at `/dockerdata/data/isc-dhcp/config` until Dan moves it under `/dockerdata/<project>/`. | leg-08a §2 | parked |
 | B-056 | Leg 9: ns10 site profile | Profile mechanism and the `ns10` profile (§5.7); acceptance: dhcpres C2/pair/twin behaviour reproduced on the ns10 fixture. Not started. | arch §13 | parked |
-| B-057 | Leg 11: cut-over | Largely done in practice: Mooring runs on ns10, import and the first deployment happened 2026-11-29/30, and dhcpres is no longer used for writes. **No leg note says so**; the architecture's leg 11 and §11 step 4 (dhcpres stops being used for writes, `template/` kept as an archive) are not marked done. Open question: record leg 11 as done (or re-scope it to the remaining ns10 steps B-046 to B-048, B-053) at the next review. | arch §11, §13; session 2026-11-29/30 | parked (open question) |
+| B-057 | Leg 11: cut-over | Largely done in practice: Mooring runs on ns10, import and the first deployment happened 2026-11-29/30, and dhcpres is no longer used for writes. **No leg note says so**; the architecture's leg 11 and §11 step 4 (dhcpres stops being used for writes, `template/` kept as an archive) are not marked done. Open question: record leg 11 as done (or re-scope it to the remaining ns10 steps B-046 to B-048, B-053) at the next review. | arch §11, §13; session 2026-11-29/30 | done (recorded in leg 12, Dan; arch §11) |
 
 ## Client and UI
 
