@@ -4812,6 +4812,9 @@ type:concat-arg1@global reject
 type:concat-arg2@global reject
 type:concat-one@global reject
 type:config-option-arg1@global reject
+type:define-param-hexlike@global accept
+type:define-param-number@global reject
+type:define-read-hexlike@global reject
 type:defined-arg1@global reject
 type:div-arg1@global reject
 type:div-arg2@global reject

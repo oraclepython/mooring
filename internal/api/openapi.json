@@ -17196,6 +17196,7 @@
       "writeOnly": true
      },
      "case": {
+      "description": "Keeps the switch's current case n (each n at most once, else 400); an elsif entry's elsif likewise",
       "type": "integer",
       "writeOnly": true
      },
@@ -17207,6 +17208,7 @@
       "readOnly": true
      },
      "value": {
+      "description": "A case value: a constant of the switch's type (else 422 case_type at cases[i].value, kept cases re-checked when expr changes). In a data switch a hex constant is the string of those bytes (a non-UTF-8 string shows as hex)",
       "$ref": "#/components/schemas/Expression"
      },
      "value_text": {
@@ -17263,6 +17265,7 @@
       "readOnly": true
      },
      "body": {
+      "description": "The body of an if, on or define; a switch has none",
       "type": "array",
       "items": {
        "$ref": "#/components/schemas/BodyItem"
@@ -17376,6 +17379,7 @@
       "readOnly": true
      },
      "body": {
+      "description": "The block's body: an if's, on's or define's statements and nested blocks. A switch has no body (dhcpd never runs statements before its first label): sending one, even [], is 400 no_meaning at body",
       "type": "array",
       "items": {
        "$ref": "#/components/schemas/BodyItem"

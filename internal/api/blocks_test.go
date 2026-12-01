@@ -300,3 +300,54 @@ func TestBlockBatch(t *testing.T) {
 		t.Errorf("edit after delete: %d %v", code, m)
 	}
 }
+
+// TestSwitchFixRound1 (leg 7b fix round 1): a hex case value in a data
+// switch is the string of those bytes (dhcpd cannot parse "case 01:02:"),
+// so a non-UTF-8 case GET shows as hex round-trips through PATCH; a
+// switch body is 400 no_meaning; a PATCH changing the expr type re-checks
+// every kept case at its path; a repeated branch reference is a 400; a
+// failed expr gives no case_type errors.
+func TestSwitchFixRound1(t *testing.T) {
+	f, tag := blockFixture(t)
+	code, m, tag := f.bwrite(t, "POST", "/v1/global/blocks", tag, `{"kind":"switch","expr":{"option":"host-name"},
+		"cases":[{"value":{"hex":"ff:61"},"body":[{"text":"break"}]},{"value":{"string":"b"},"body":[{"text":"break"}]}]}`)
+	if code != 201 {
+		t.Fatalf("hex case: %d %v", code, m)
+	}
+	id := m["id"].(string)
+	if !hasText(f.export(t), `case "\377a":`) {
+		t.Fatalf("export:\n%s", f.export(t))
+	}
+	c0 := m["cases"].([]any)[0].(map[string]any)
+	v, _ := json.Marshal(c0["value"])
+	code, m, tag = f.bwrite(t, "PATCH", "/v1/blocks/"+id, tag, `{"cases":[{"case":0,"value":`+string(v)+`},{"case":1}]}`)
+	if code != 200 || m["changed"] != false {
+		t.Fatalf("GET -> PATCH round trip: %d changed=%v %v", code, m["changed"], errPaths(m))
+	}
+	for _, tc := range []struct {
+		body   string
+		status int
+		want   string
+	}{
+		{`{"body":[{"text":"break"}]}`, 400, "body no_meaning"},
+		{`{"expr":{"text":"extract-int (option host-name, 8)"}}`, 422, "cases[0].value case_type,cases[1].value case_type"},
+		{`{"cases":[{"case":0},{"case":0}]}`, 400, "cases[1].case"},
+		{`{"expr":{"option":"no-such"},"cases":[{"case":0},{"case":1}]}`, 422, "expr unknown-option"},
+	} {
+		code, m, _ := f.bwrite(t, "PATCH", "/v1/blocks/"+id, tag, tc.body)
+		if got := strings.Join(errPaths(m), ","); code != tc.status || !strings.Contains(got, tc.want) || strings.Contains(tc.body, "no-such") && strings.Contains(got, "case_type") {
+			t.Errorf("%s: %d %v, want %d %s", tc.body, code, got, tc.status, tc.want)
+		}
+		f.unchanged(t, tag)
+	}
+	if _, ok := f.getJSON(t, "/v1/blocks/"+id)["body"]; ok {
+		t.Error("switch view shows body")
+	}
+	if code, m, _ := f.bwrite(t, "POST", "/v1/global/blocks", tag, `{"kind":"switch","expr":{"option":"host-name"},"body":[]}`); code != 400 {
+		t.Errorf("POST body: %d %v", code, m)
+	}
+	_, m, tag = f.bwrite(t, "POST", "/v1/global/blocks", tag, `{"kind":"if","expr":{"call":"known"},"elsifs":[{"expr":{"call":"static"}}]}`)
+	if code, m, _ := f.bwrite(t, "PATCH", "/v1/blocks/"+m["id"].(string), tag, `{"elsifs":[{"elsif":0},{"elsif":0}]}`); code != 400 || !strings.Contains(strings.Join(errPaths(m), ","), "elsifs[1].elsif") {
+		t.Errorf("repeated elsif: %d %v", code, errPaths(m))
+	}
+}

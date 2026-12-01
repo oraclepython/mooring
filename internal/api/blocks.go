@@ -32,7 +32,7 @@ import (
 //
 // A block resource:
 //
-//	{"id", "kind": "if"|"switch"|"on"|"define", "parent", "body", "comments",
+//	{"id", "kind": "if"|"switch"|"on"|"define", "parent", "body" (not a switch), "comments",
 //	 "expr", "expr_text",                                                                      (if, switch)
 //	 "elsifs": [{"expr", "expr_text", "body", "comments"}], "else": {"body", "comments"}|null,   (if)
 //	 "cases": [{"value", "value_text", "body", "comments"}], "default": {"body", "comments"}|null,
@@ -44,8 +44,11 @@ import (
 // (package exprjson); a view shows both (expr and expr_text). A body is a
 // list of {"text": statement} (a statement or option parsed in the block's
 // context, as …/statements parses one) and {"block": id} (a block nested
-// there). A switch's body is the statements before its first label;
-// default_at is the number of cases before the default label.
+// there). A switch has no body: dhcpd never runs the statements before
+// its first label, so sending one is 400 no_meaning. default_at is the
+// number of cases before the default label. A case value is a constant
+// of the switch's type, every case re-checked when expr changes; in a
+// data switch a hex constant is the string of those bytes.
 //
 // An on body holds what the catalogue allows for its events (an expiry has
 // no packet; return is a define's); its events are a non-empty set of
@@ -57,7 +60,7 @@ import (
 //
 // PATCH replaces each field it sends. elsifs and cases are whole lists, so
 // they add, remove and reorder branches: an entry {"elsif": n} (a case
-// {"case": n}) keeps the block's current branch n, with its comments,
+// {"case": n}, each n once) keeps the block's current branch n, with its comments,
 // replacing only the fields the entry sends. "else" and "default" null
 // remove the branch. A nested block must stay somewhere in its block:
 // one that a write would drop is a 422 (delete it first). DELETE removes
@@ -526,9 +529,24 @@ func parseBlock(body []byte, post, nested bool) (blockRequest, *branchEntry, *br
 		}
 	}
 	body1("body", req.Body)
+	if post && kind == "switch" && req.Body != nil {
+		errs = append(errs, switchBodyError())
+	}
+	// repeat refuses a second reference to the same kept branch.
+	repeat := func(p string, n *int, seen map[int]bool) {
+		if n == nil {
+			return
+		}
+		if seen[*n] {
+			errs = append(errs, invalidValue(p, "branch "+strconv.Itoa(*n)+" is kept twice"))
+		}
+		seen[*n] = true
+	}
 	if req.Elsifs != nil {
+		seen := map[int]bool{}
 		for i, e := range *req.Elsifs {
 			p := "elsifs[" + strconv.Itoa(i) + "]"
+			repeat(p+".elsif", e.Elsif, seen)
 			if e.ExprText != nil {
 				errs = append(errs, readOnly(p+".expr_text"))
 			}
@@ -539,8 +557,10 @@ func parseBlock(body []byte, post, nested bool) (blockRequest, *branchEntry, *br
 		}
 	}
 	if req.Cases != nil {
+		seen := map[int]bool{}
 		for i, e := range *req.Cases {
 			p := "cases[" + strconv.Itoa(i) + "]"
+			repeat(p+".case", e.Case, seen)
 			if e.ValueText != nil {
 				errs = append(errs, readOnly(p+".value_text"))
 			}
@@ -573,6 +593,13 @@ func parseBlock(body []byte, post, nested bool) (blockRequest, *branchEntry, *br
 		return req, nil, nil, errs
 	}
 	return req, els, def, nil
+}
+
+// switchBodyError refuses a switch body: the statements before a switch's
+// first label never run in dhcpd, so a switch has no body.
+func switchBodyError() validate.FieldError {
+	return validate.FieldError{Path: "body", Code: "no_meaning",
+		Message: "a switch has no body: dhcpd never runs statements before the first case or default"}
 }
 
 // blockFields are the fields of each block kind besides body.
@@ -811,6 +838,8 @@ func (bd *builder) body(path string, es []bodyEntry) []model.ExecItem {
 			var fe validate.Errors
 			if errors.As(atPath(err, p+".text"), &fe) {
 				bd.errs = append(bd.errs, fe...)
+			} else {
+				bd.errs = append(bd.errs, invalidValue(p+".text", "the statement is not valid: "+err.Error()))
 			}
 			continue
 		}
@@ -951,16 +980,24 @@ func (bd *builder) applySwitch(sw *model.Switch, req blockRequest, def *branchEn
 	n := *sw
 	pre, arms := splitSwitch(sw.Body)
 	oldCases, oldDef, oldAt := casesAndDefault(arms)
+	// typed: the switch's type is known; after a failed expr the case
+	// values are decoded in either context and not type-checked.
+	typed, ctx := true, expr.DataOrNumeric
 	if req.Expr != nil {
 		n.Expr = bd.expr("expr", req.Expr, expr.DataOrNumeric)
+		typed = n.Expr != nil
 	}
 	ty := switchType(n.Expr)
-	if req.Body != nil {
-		pre = bd.switchBody("body", *req.Body)
+	if typed {
+		ctx = ty
 	}
 	cases := oldCases
+	paths := make([]string, len(cases))
+	for i := range paths {
+		paths[i] = "cases[" + strconv.Itoa(i) + "].value"
+	}
 	if req.Cases != nil {
-		cases = nil
+		cases, paths = nil, nil
 		for i, e := range *req.Cases {
 			p := "cases[" + strconv.Itoa(i) + "]"
 			a := arm{label: &model.Case{}}
@@ -976,12 +1013,23 @@ func (bd *builder) applySwitch(sw *model.Switch, req blockRequest, def *branchEn
 				continue
 			}
 			if e.Value != nil {
-				a.label.(*model.Case).Value = bd.caseValue(p+".value", e.Value, ty)
+				a.label.(*model.Case).Value = bd.caseValue(p+".value", e.Value, ctx)
 			}
 			if e.Body != nil {
 				a.body = bd.switchBody(p+".body", *e.Body)
 			}
 			cases = append(cases, a)
+			paths = append(paths, p+".value")
+		}
+	}
+	// Every case of the result, kept or new, is a constant of the
+	// switch's type: a PATCH of expr re-checks the kept ones.
+	if typed {
+		for i, a := range cases {
+			if v := a.label.(*model.Case).Value; v != nil && !caseTyped(v, ty) {
+				bd.errs = append(bd.errs, validate.FieldError{Path: paths[i], Code: "case_type",
+					Message: "a case value must be a constant of the switch's type (" + ty.String() + ")"})
+			}
 		}
 	}
 	var dflt *arm
@@ -1022,7 +1070,7 @@ func (bd *builder) applySwitch(sw *model.Switch, req blockRequest, def *branchEn
 		}
 		k := exprText(v, ty)
 		if j, ok := seen[k]; ok {
-			bd.errs = append(bd.errs, validate.FieldError{Path: "cases[" + strconv.Itoa(i) + "].value", Code: "duplicate_case",
+			bd.errs = append(bd.errs, validate.FieldError{Path: paths[i], Code: "duplicate_case",
 				Message: "case " + strconv.Itoa(j) + " has the same value; this case would never match"})
 		}
 		seen[k] = i
@@ -1042,27 +1090,33 @@ func (bd *builder) applySwitch(sw *model.Switch, req blockRequest, def *branchEn
 	return nil
 }
 
-// caseValue decodes a case value: a constant of the switch's type ty.
-func (bd *builder) caseValue(path string, raw json.RawMessage, ty expr.Type) expr.Node {
-	v := bd.expr(path, raw, ty)
-	if v == nil {
-		return nil
-	}
-	x := v
-	for {
-		p, ok := x.(*expr.Paren)
-		if !ok {
-			break
-		}
-		x = p.X
-	}
-	lit, ok := x.(*expr.Literal)
-	if !ok || (lit.Kind == expr.LitNumber) != (ty == expr.Numeric) {
-		bd.errs = append(bd.errs, validate.FieldError{Path: path, Code: "case_type",
-			Message: "a case value must be a constant of the switch's type (" + ty.String() + ")"})
-		return nil
+// caseValue decodes a case value in context ctx. In a data switch a hex
+// constant is the string of those bytes: dhcpd's case grammar takes no
+// colon-separated hex (case ff:61: does not parse), and a non-UTF-8
+// string's view spells it as hex, so GET → PATCH round-trips.
+func (bd *builder) caseValue(path string, raw json.RawMessage, ctx expr.Type) expr.Node {
+	v := bd.expr(path, raw, ctx)
+	if lit, ok := unparen(v).(*expr.Literal); ok && ctx == expr.Data && lit.Kind == expr.LitHex {
+		lit.Kind = expr.LitString
 	}
 	return v
+}
+
+// unparen is n without enclosing parentheses.
+func unparen(n expr.Node) expr.Node {
+	for {
+		p, ok := n.(*expr.Paren)
+		if !ok {
+			return n
+		}
+		n = p.X
+	}
+}
+
+// caseTyped reports whether case value v is a constant of type ty.
+func caseTyped(v expr.Node, ty expr.Type) bool {
+	lit, ok := unparen(v).(*expr.Literal)
+	return ok && (lit.Kind == expr.LitNumber) == (ty == expr.Numeric)
 }
 
 // apply applies req to block b of m at edit time.
@@ -1376,6 +1430,9 @@ func blockPatch(id string, body []byte) (func(*model.Model) error, draft.ChangeD
 		if err != nil {
 			return err
 		}
+		if _, ok := b.(*model.Switch); ok && req.Body != nil {
+			return &draft.Refusal{Status: http.StatusBadRequest, Errors: validate.Errors{switchBodyError()}}
+		}
 		if errs := foreignFields(blockKind(b), req); len(errs) > 0 {
 			return &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: errs}
 		}
@@ -1539,11 +1596,8 @@ func (bv *blockViewer) view(b any) (map[string]any, error) {
 		exprView(v, "expr", n.Expr, expr.DataOrNumeric)
 		v["comments"] = comments(n.Comments)
 		ty := switchType(n.Expr)
-		pre, arms := splitSwitch(n.Body)
+		_, arms := splitSwitch(n.Body) // the items before the first label never run: not shown
 		cs, def, at := casesAndDefault(arms)
-		if v["body"], err = bv.body(n, anyItems(pre)); err != nil {
-			return nil, err
-		}
 		cases := []map[string]any{}
 		for _, a := range cs {
 			c := a.label.(*model.Case)
