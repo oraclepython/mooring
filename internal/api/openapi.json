@@ -13188,7 +13188,7 @@
       }
      },
      "409": {
-      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; exists: another define has the name",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -13399,7 +13399,7 @@
       }
      },
      "409": {
-      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; exists: another define has the name",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -13628,7 +13628,7 @@
       }
      },
      "409": {
-      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; exists: another define has the name",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -13857,7 +13857,7 @@
       }
      },
      "409": {
-      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; exists: another define has the name",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -14077,7 +14077,7 @@
       }
      },
      "409": {
-      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; exists: another define has the name",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -14297,7 +14297,7 @@
       }
      },
      "409": {
-      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; exists: another define has the name",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -14517,7 +14517,7 @@
       }
      },
      "409": {
-      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; exists: another define has the name",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -14746,7 +14746,7 @@
       }
      },
      "409": {
-      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; exists: another define has the name",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -14986,7 +14986,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; exists: another define has the name; called: renaming a called define or changing its number of parameters",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -15051,7 +15051,7 @@
     ]
    },
    "delete": {
-    "summary": "Delete a block with everything in it (branches, statements, nested blocks)",
+    "summary": "Delete a block with everything in it (branches, statements, nested blocks); a define that is called elsewhere is refused (409 naming the callers)",
     "responses": {
      "401": {
       "description": "Missing or wrong bearer token (no details)"
@@ -15097,7 +15097,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; called: the define is called elsewhere (the message names the callers)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -15304,7 +15304,7 @@
       }
      },
      "409": {
-      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; exists: another define has the name",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -17239,7 +17239,9 @@
      "kind": {
       "enum": [
        "if",
-       "switch"
+       "switch",
+       "on",
+       "define"
       ],
       "description": "Required on POST, read-only on PATCH"
      },
@@ -17304,6 +17306,31 @@
        "null"
       ],
       "description": "Number of cases before the default label"
+     },
+     "events": {
+      "type": "array",
+      "items": {
+       "enum": [
+        "commit",
+        "release",
+        "expiry"
+       ]
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "on only (required on POST): the lease events, each once, in order"
+     },
+     "name": {
+      "type": "string",
+      "description": "define only (required on POST): the function name, unique in the model; 409 when another define has it, or when renaming a function that is called"
+     },
+     "params": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "uniqueItems": true,
+      "description": "define only: the parameter names; 409 when changing their number for a function that is called"
      },
      "comments": {
       "type": "array",
@@ -17325,7 +17352,9 @@
      "kind": {
       "enum": [
        "if",
-       "switch"
+       "switch",
+       "on",
+       "define"
       ],
       "description": "Required on POST, read-only on PATCH"
      },
@@ -17390,6 +17419,31 @@
        "null"
       ],
       "description": "Number of cases before the default label"
+     },
+     "events": {
+      "type": "array",
+      "items": {
+       "enum": [
+        "commit",
+        "release",
+        "expiry"
+       ]
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "on only (required on POST): the lease events, each once, in order"
+     },
+     "name": {
+      "type": "string",
+      "description": "define only (required on POST): the function name, unique in the model; 409 when another define has it, or when renaming a function that is called"
+     },
+     "params": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "uniqueItems": true,
+      "description": "define only: the parameter names; 409 when changing their number for a function that is called"
      },
      "comments": {
       "type": "array",

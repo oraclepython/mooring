@@ -40,3 +40,15 @@ See §2 Routes. Writes are in the route table (batchable), OpenAPI parity, secre
 ## 7. Decision log
 
 1. §2, 2026-12-01, Claude's calls while Dan was away.
+2. Task 4, 2026-12-01 (probed on the pinned dhcpd): `dhcpd -t` accepts a
+   repeated event, a redefined function, repeated parameters, a call of an
+   undefined function and a call with the wrong arity; all fail or shadow
+   silently at run time, so the API refuses them at the write (400 for the
+   event and parameter lists, 409 `exists` for a second define of a name,
+   422 at the call). A define's name or parameter that dhcpd lexes as a
+   number (`ab`, `qa`) can never be called or read, so it is a 400. A define
+   called outside itself (or a block holding one) is not deleted, renamed
+   or given another number of parameters: 409 `called` naming the callers
+   (`block:ID`, or the parent label of the calling statement). Body
+   statements parse under the innermost `on`/`define` header (its events'
+   context; `return` only in a define) with the model's functions declared.

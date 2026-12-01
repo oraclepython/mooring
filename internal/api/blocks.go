@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -21,9 +22,9 @@ import (
 	"github.com/oraclepython/mooring/internal/validate"
 )
 
-// Conditional and switch blocks (leg-7b design §2-§3). An if or switch is
-// addressed by its block ID ("b-" and 8 hex digits, model/blockid.go) at
-// /v1/blocks/{id}, wherever it is declared; /v1/{scope}/blocks lists and
+// Conditional, switch, event and function blocks (leg-7b design §2-§3). An
+// if, switch, on or define is addressed by its block ID ("b-" and 8 hex
+// digits, model/blockid.go) at /v1/blocks/{id}, wherever it is declared; /v1/{scope}/blocks lists and
 // creates the blocks of a scope's own body, /v1/blocks/{id}/blocks those
 // nested in a block's branches. A block's branches are part of its
 // structure, addressed by position: …/elsif/{n} and …/else of an if,
@@ -31,11 +32,13 @@ import (
 //
 // A block resource:
 //
-//	{"id", "kind": "if"|"switch", "parent", "expr", "expr_text", "body",
+//	{"id", "kind": "if"|"switch"|"on"|"define", "parent", "body", "comments",
+//	 "expr", "expr_text",                                                                      (if, switch)
 //	 "elsifs": [{"expr", "expr_text", "body", "comments"}], "else": {"body", "comments"}|null,   (if)
 //	 "cases": [{"value", "value_text", "body", "comments"}], "default": {"body", "comments"}|null,
 //	 "default_at": n|null,                                                                     (switch)
-//	 "comments"}
+//	 "events": ["commit"|"release"|"expiry", …],                                               (on)
+//	 "name", "params": [name, …]}                                                              (define)
 //
 // An expression field takes the JSON tree or {"text": "…"}
 // (package exprjson); a view shows both (expr and expr_text). A body is a
@@ -43,6 +46,14 @@ import (
 // context, as …/statements parses one) and {"block": id} (a block nested
 // there). A switch's body is the statements before its first label;
 // default_at is the number of cases before the default label.
+//
+// An on body holds what the catalogue allows for its events (an expiry has
+// no packet; return is a define's); its events are a non-empty set of
+// commit, release and expiry, each once, kept in order. A define's name and
+// parameters are dhcpd variable names, its name unique in the model (dhcpd
+// would let a later define silently replace an earlier one). A define that
+// is called anywhere (outside itself) is not deleted, renamed or given
+// another number of parameters: 409 naming the callers.
 //
 // PATCH replaces each field it sends. elsifs and cases are whole lists, so
 // they add, remove and reorder branches: an entry {"elsif": n} (a case
@@ -73,7 +84,7 @@ type blockScope struct {
 	region  func(m *model.Model, pv []string) (any, error)
 }
 
-// blockScopes are the scopes that allow if and switch.
+// blockScopes are the scopes that allow blocks.
 var blockScopes = []blockScope{
 	{"/v1/global", func(m *model.Model, _ []string) (any, error) { return m.Global, nil }},
 	{"/v1/subnets/{net}", func(m *model.Model, pv []string) (any, error) {
@@ -159,7 +170,8 @@ func blockWriteRoutes() []writeRoute {
 		writeRoute{method: http.MethodPatch, pattern: "/v1/blocks/{id}", view: blockView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
 			p, err := opOf(blockPatch(pv[0], b))
 			p.target = entityTarget("block/"+pv[0], present(b, map[string]string{"expr": "expr", "body": "body", "elsifs": "elsifs",
-				"else": "else", "cases": "cases", "default": "default", "default_at": "default_at"})...)
+				"else": "else", "cases": "cases", "default": "default", "default_at": "default_at",
+				"events": "events", "name": "name", "params": "params"})...)
 			return p, err
 		}},
 		writeRoute{method: http.MethodDelete, pattern: "/v1/blocks/{id}", view: blockView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
@@ -244,11 +256,11 @@ var execCond = func() expr.Node {
 	return model.PositionFree(n)
 }()
 
-// isBlock reports whether it is an if or switch: the blocks these routes
-// edit.
+// isBlock reports whether it is an if, switch, on or define: the blocks
+// these routes edit.
 func isBlock(it any) bool {
 	switch it.(type) {
-	case *model.If, *model.Switch:
+	case *model.If, *model.Switch, *model.On, *model.Define:
 		return true
 	}
 	return false
@@ -269,7 +281,7 @@ func blockKind(b any) string {
 	return ""
 }
 
-// findBlock returns the if or switch of m with ID id (404 when none).
+// findBlock returns the block of m with ID id (404 when none).
 func findBlock(m *model.Model, id string) (any, error) {
 	for _, b := range model.Blocks(m) {
 		if model.BlockID(b.Block) == id && isBlock(b.Block) {
@@ -279,45 +291,48 @@ func findBlock(m *model.Model, id string) (any, error) {
 	return nil, notFound()
 }
 
-// declKind is the validate scope of the declaration region whose body
-// holds target, through any blocks and branches: statements of a block's
-// bodies are parsed in it.
-func declKind(m *model.Model, target any) validate.Kind {
-	var found any
-	var walk func(v reflect.Value, decl any) bool
-	walk = func(v reflect.Value, decl any) bool {
+// enclosing returns the declaration region whose body holds target,
+// through any blocks and branches (statements of a block's bodies are
+// parsed in its scope), and the innermost on or define holding
+// target (target itself when it is one; nil when none): the block whose
+// header sets the context of target's bodies.
+func enclosing(m *model.Model, target any) (decl, exec any) {
+	var walk func(v reflect.Value, decl, exec any) bool
+	walk = func(v reflect.Value, d, ex any) bool {
 		it := v.Interface()
 		switch it.(type) {
-		case *model.If, *model.Elsif, *model.Else, *model.Switch, *model.On, *model.Define:
+		case *model.On, *model.Define:
+			ex = it
+		case *model.If, *model.Elsif, *model.Else, *model.Switch:
 		default:
-			decl = it
+			d = it
 		}
 		if it == target {
-			found = decl
+			decl, exec = d, ex
 			return true
 		}
 		if f := v.Elem().FieldByName("Body"); f.IsValid() && f.Kind() == reflect.Slice {
 			for i := range f.Len() {
 				x := f.Index(i).Elem()
-				if x.Kind() == reflect.Pointer && !x.IsNil() && x.Elem().Kind() == reflect.Struct && walk(x, decl) {
+				if x.Kind() == reflect.Pointer && !x.IsNil() && x.Elem().Kind() == reflect.Struct && walk(x, d, ex) {
 					return true
 				}
 			}
 		}
 		if f := v.Elem().FieldByName("Elsifs"); f.IsValid() {
 			for i := range f.Len() {
-				if walk(f.Index(i), decl) {
+				if walk(f.Index(i), d, ex) {
 					return true
 				}
 			}
 		}
 		if f := v.Elem().FieldByName("Else"); f.IsValid() && !f.IsNil() {
-			return walk(f, decl)
+			return walk(f, d, ex)
 		}
 		return false
 	}
-	walk(reflect.ValueOf(m.Global), m.Global)
-	return regionKind(found)
+	walk(reflect.ValueOf(m.Global), m.Global, nil)
+	return decl, exec
 }
 
 // regionKind is the validate scope of declaration region r; a shared
@@ -407,6 +422,9 @@ type (
 		Cases     *[]caseEntry    `json:"cases"`
 		Default   json.RawMessage `json:"default"`
 		DefaultAt *int            `json:"default_at"`
+		Events    *[]string       `json:"events"`
+		Name      *string         `json:"name"`
+		Params    *[]string       `json:"params"`
 		ExprText  json.RawMessage `json:"expr_text"`
 		Parent    json.RawMessage `json:"parent"`
 		Comments  json.RawMessage `json:"comments"`
@@ -468,11 +486,21 @@ func parseBlock(body []byte, post, nested bool) (blockRequest, *branchEntry, *br
 		kind = *req.Kind
 	}
 	if post {
-		if kind != "if" && kind != "switch" {
-			errs = append(errs, invalidValue("kind", `kind must be "if" or "switch"`))
-		}
-		if req.Expr == nil || isNull(req.Expr) {
-			errs = append(errs, validate.FieldError{Path: "expr", Code: "required", Message: "expr is required"})
+		switch kind {
+		case "if", "switch":
+			if req.Expr == nil || isNull(req.Expr) {
+				errs = append(errs, validate.FieldError{Path: "expr", Code: "required", Message: "expr is required"})
+			}
+		case "on":
+			if req.Events == nil {
+				errs = append(errs, validate.FieldError{Path: "events", Code: "required", Message: "events is required"})
+			}
+		case "define":
+			if req.Name == nil {
+				errs = append(errs, validate.FieldError{Path: "name", Code: "required", Message: "name is required"})
+			}
+		default:
+			errs = append(errs, invalidValue("kind", `kind must be "if", "switch", "on" or "define"`))
 		}
 		if req.ID != nil {
 			var id string
@@ -486,6 +514,7 @@ func parseBlock(body []byte, post, nested bool) (blockRequest, *branchEntry, *br
 	if req.Expr != nil && isNull(req.Expr) && !post {
 		errs = append(errs, invalidValue("expr", "expr cannot be null"))
 	}
+	errs = append(errs, headerErrors(req)...)
 	body1 := func(path string, b *[]bodyEntry) {
 		if b == nil {
 			return
@@ -537,16 +566,8 @@ func parseBlock(body []byte, post, nested bool) (blockRequest, *branchEntry, *br
 		return &e
 	}
 	els, def := branch("else", req.Else), branch("default", req.Default)
-	if post || kind != "" {
-		for _, f := range []struct {
-			name string
-			set  bool
-		}{{"elsifs", kind == "switch" && req.Elsifs != nil}, {"else", kind == "switch" && req.Else != nil},
-			{"cases", kind == "if" && req.Cases != nil}, {"default", kind == "if" && req.Default != nil}, {"default_at", kind == "if" && req.DefaultAt != nil}} {
-			if f.set {
-				errs = append(errs, invalidValue(f.name, "an "+kind+" block has no "+f.name))
-			}
-		}
+	if post {
+		errs = append(errs, foreignFields(kind, req)...)
 	}
 	if len(errs) > 0 {
 		return req, nil, nil, errs
@@ -554,15 +575,102 @@ func parseBlock(body []byte, post, nested bool) (blockRequest, *branchEntry, *br
 	return req, els, def, nil
 }
 
+// blockFields are the fields of each block kind besides body.
+var blockFields = map[string][]string{
+	"if":     {"expr", "elsifs", "else"},
+	"switch": {"expr", "cases", "default", "default_at"},
+	"on":     {"events"},
+	"define": {"name", "params"},
+}
+
+// foreignFields refuses each field req sends that a block of kind has
+// not.
+func foreignFields(kind string, req blockRequest) validate.Errors {
+	sent := map[string]bool{"expr": req.Expr != nil, "elsifs": req.Elsifs != nil, "else": req.Else != nil,
+		"cases": req.Cases != nil, "default": req.Default != nil, "default_at": req.DefaultAt != nil,
+		"events": req.Events != nil, "name": req.Name != nil, "params": req.Params != nil}
+	var errs validate.Errors
+	for _, f := range []string{"expr", "elsifs", "else", "cases", "default", "default_at", "events", "name", "params"} {
+		if sent[f] && !slices.Contains(blockFields[kind], f) {
+			art := "a "
+			if kind == "if" || kind == "on" {
+				art = "an "
+			}
+			errs = append(errs, invalidValue(f, art+kind+" block has no "+f))
+		}
+	}
+	return errs
+}
+
+// lowerAll is ss in lower case.
+func lowerAll(ss []string) []string {
+	out := make([]string, len(ss))
+	for i, x := range ss {
+		out[i] = strings.ToLower(x)
+	}
+	return out
+}
+
+// headerErrors checks the events of an on and the name and parameters of
+// a define: L1, as dhcpd's parser would refuse them (P:3106-3145,
+// P:2316-2387) or let a repeat pass silently.
+func headerErrors(req blockRequest) validate.Errors {
+	var errs validate.Errors
+	if req.Events != nil {
+		evs := lowerAll(*req.Events)
+		if len(evs) == 0 {
+			errs = append(errs, invalidValue("events", "events must name at least one of commit, release and expiry"))
+		}
+		for i, e := range evs {
+			p := "events[" + strconv.Itoa(i) + "]"
+			switch {
+			case e != "commit" && e != "release" && e != "expiry":
+				errs = append(errs, invalidValue(p, "an event is commit, release or expiry"))
+			case slices.Index(evs, e) < i:
+				errs = append(errs, invalidValue(p, "event "+e+" is named twice"))
+			}
+		}
+	}
+	if req.Name != nil && (!expr.IsVariableName(*req.Name) || !readable(map[string]any{"call": *req.Name, "args": []any{map[string]any{"string": "x"}}})) {
+		errs = append(errs, invalidValue("name", "name must be a dhcpd name that is not a keyword and that a call can spell"))
+	}
+	if req.Params != nil {
+		for i, x := range *req.Params {
+			p := "params[" + strconv.Itoa(i) + "]"
+			switch {
+			case !expr.IsVariableName(x) || !readable(map[string]any{"var": x}):
+				errs = append(errs, invalidValue(p, "a parameter must be a dhcpd name that is not a keyword and that an expression can read (dhcpd lexes some names as numbers)"))
+			case slices.Index(*req.Params, x) < i:
+				errs = append(errs, invalidValue(p, "parameter "+x+" is named twice"))
+			}
+		}
+	}
+	return errs
+}
+
+// readable reports whether the expression tree t has a dhcpd text: a
+// name dhcpd lexes as a number ("qa", "ab") cannot be read as a variable or
+// called as a function.
+func readable(t map[string]any) bool {
+	raw, err := json.Marshal(t)
+	if err != nil {
+		return false
+	}
+	_, err = exprjson.Decode(raw, expr.Data, exprjson.Defs{})
+	return err == nil
+}
+
 // builder builds a block's new content from a request at edit time, in
 // the model's context: the block's declaration scope, the option
-// definitions and the expression defs. old are the nested blocks the block
-// holds now and pool its other items, whose comments a statement sent
-// again keeps.
+// definitions, the expression defs and the header of the innermost on or
+// define its bodies run in (exec; "" for none). old are the nested blocks
+// the block holds now and pool its other items, whose comments a statement
+// sent again keeps.
 type builder struct {
 	kind    validate.Kind
 	prelude string
 	defs    exprjson.Defs
+	exec    string
 	old     map[string]any
 	used    map[string]int
 	pool    []any
@@ -571,8 +679,9 @@ type builder struct {
 }
 
 // newBuilder is the builder for block b (nil for a new block) whose
-// statements parse in scope kind.
-func newBuilder(m *model.Model, b any, kind validate.Kind) (*builder, error) {
+// statements sit under where: b itself, or the region or block a new block
+// is created in.
+func newBuilder(m *model.Model, b, where any) (*builder, error) {
 	defs, err := exprDefs(m)
 	if err != nil {
 		return nil, err
@@ -581,7 +690,14 @@ func newBuilder(m *model.Model, b any, kind validate.Kind) (*builder, error) {
 	if err != nil {
 		return nil, err
 	}
-	bd := &builder{kind: kind, prelude: prelude, defs: defs, old: map[string]any{}, used: map[string]int{}}
+	decl, ex := enclosing(m, where)
+	bd := &builder{kind: regionKind(decl), prelude: prelude, defs: defs, old: map[string]any{}, used: map[string]int{}}
+	switch x := ex.(type) {
+	case *model.On:
+		bd.setOn(x.Events)
+	case *model.Define:
+		bd.setDefine(x.Name, x.Params)
+	}
 	if b != nil {
 		for _, it := range branchItems(b) {
 			if id := model.BlockID(it); id != "" {
@@ -595,10 +711,38 @@ func newBuilder(m *model.Model, b any, kind validate.Kind) (*builder, error) {
 	return bd, nil
 }
 
+// setOn sets the context of an on body with events: its header, and the
+// expression flags of its events (catalogue.BodyContext).
+func (bd *builder) setOn(events []string) {
+	bd.exec = "on " + strings.Join(events, " or ")
+	bd.defs.Flags = 0
+	for _, e := range events {
+		if e == "expiry" {
+			bd.defs.Flags |= expr.Lease
+		} else {
+			bd.defs.Flags |= expr.Packet | expr.Lease
+		}
+	}
+}
+
+// setDefine sets the context of the body of a define of name and params.
+func (bd *builder) setDefine(name string, params []string) {
+	bd.exec = "define " + name + "(" + strings.Join(params, ", ") + ")"
+	bd.defs.Flags = expr.Packet | expr.Lease
+}
+
 // branchItems are the items of every body of block b (not deeper).
 func branchItems(b any) []any {
 	var out []any
 	switch n := b.(type) {
+	case *model.On:
+		for _, it := range n.Body {
+			out = append(out, it)
+		}
+	case *model.Define:
+		for _, it := range n.Body {
+			out = append(out, it)
+		}
 	case *model.If:
 		for _, it := range n.Body {
 			out = append(out, it)
@@ -662,7 +806,7 @@ func (bd *builder) body(path string, es []bodyEntry) []model.ExecItem {
 			out = append(out, b.(model.ExecItem))
 			continue
 		}
-		it, err := validate.ParseExecStatementAfter(bd.kind, bd.prelude, *e.Text)
+		it, err := validate.ParseExecStatementIn(bd.kind, bd.prelude, validate.ExecBody{Header: bd.exec, Funcs: bd.defs.Funcs}, *e.Text)
 		if err != nil {
 			var fe validate.Errors
 			if errors.As(atPath(err, p+".text"), &fe) {
@@ -921,15 +1065,167 @@ func (bd *builder) caseValue(path string, raw json.RawMessage, ty expr.Type) exp
 	return v
 }
 
-// apply applies req to block b at edit time.
-func (bd *builder) apply(b any, req blockRequest, els, def *branchEntry, fresh bool) error {
+// apply applies req to block b of m at edit time.
+func (bd *builder) apply(m *model.Model, b any, req blockRequest, els, def *branchEntry, fresh bool) error {
 	switch n := b.(type) {
 	case *model.If:
 		return bd.applyIf(n, req, els, fresh)
 	case *model.Switch:
 		return bd.applySwitch(n, req, def, fresh)
+	case *model.On:
+		return bd.applyOn(n, req)
+	case *model.Define:
+		return bd.applyDefine(m, n, req)
 	}
 	return notFound()
+}
+
+// applyOn applies req to on: its events, then its body in their context.
+func (bd *builder) applyOn(on *model.On, req blockRequest) error {
+	n := *on
+	if req.Events != nil {
+		n.Events = lowerAll(*req.Events)
+		bd.setOn(n.Events)
+	}
+	if req.Body != nil {
+		n.Body = bd.body("body", *req.Body)
+	}
+	bd.checkKept(branchItems(&n))
+	if err := bd.refusal(); err != nil {
+		return err
+	}
+	*on = n
+	return nil
+}
+
+// applyDefine applies req to d, a define of m (new when d.Name is ""):
+// its name and parameters, then its body, where the function itself is
+// callable with its new arity. A name another define has is a 409; so is
+// a new name or arity for a function called outside itself.
+func (bd *builder) applyDefine(m *model.Model, d *model.Define, req blockRequest) error {
+	n := *d
+	if req.Name != nil {
+		n.Name = strings.ToLower(*req.Name)
+	}
+	if req.Params != nil {
+		n.Params = slices.Clone(*req.Params)
+	}
+	for _, b := range model.Blocks(m) {
+		if o, ok := b.Block.(*model.Define); ok && o != d && o.Name == n.Name {
+			return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "name", Code: "exists",
+				Message: "a function of this name is already defined (" + model.BlockID(o) + "); dhcpd would let one silently replace the other"}}}
+		}
+	}
+	if d.Name != "" && (n.Name != d.Name || len(n.Params) != len(d.Params)) {
+		if err := calledRefusal(m, d, d, "renamed or given another number of parameters"); err != nil {
+			return err
+		}
+	}
+	funcs := maps.Clone(bd.defs.Funcs)
+	if funcs == nil {
+		funcs = map[string]int{}
+	}
+	delete(funcs, d.Name)
+	funcs[n.Name] = len(n.Params)
+	bd.defs.Funcs = funcs
+	bd.setDefine(n.Name, n.Params)
+	if req.Body != nil {
+		n.Body = bd.body("body", *req.Body)
+	}
+	bd.checkKept(branchItems(&n))
+	if err := bd.refusal(); err != nil {
+		return err
+	}
+	*d = n
+	return nil
+}
+
+// calledRefusal is the 409 for define d of m called outside block outer
+// (d or a block holding it; nil when it is not), naming where it is
+// called; what says what the write would do to it.
+func calledRefusal(m *model.Model, outer any, d *model.Define, what string) error {
+	callers := defineCallers(m, outer, d.Name)
+	if len(callers) == 0 {
+		return nil
+	}
+	return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Code: "called",
+		Message: "function " + d.Name + " is called in " + listNames(callers) + "; it cannot be " + what + " while called"}}}
+}
+
+// defineCallers are the places of m, outside block outer, holding a call
+// of the defined function name: "block:ID" for the expression of a block
+// or its branch, else the parent label of the statement holding it (as a
+// block's parent is named), sorted, each once.
+func defineCallers(m *model.Model, outer any, name string) []string {
+	seen := map[string]bool{}
+	var walk func(v reflect.Value, owner string)
+	walk = func(v reflect.Value, owner string) {
+		it := v.Interface()
+		if it == outer {
+			return
+		}
+		if id := model.BlockID(it); id != "" {
+			owner = "block:" + id
+		}
+		e := v.Elem()
+		for i := range e.NumField() {
+			f, field := e.Field(i), e.Type().Field(i).Name
+			switch {
+			case field == "Body" && f.Kind() == reflect.Slice:
+				for k := range f.Len() {
+					x := f.Index(k).Elem()
+					if x.Kind() == reflect.Pointer && !x.IsNil() && x.Elem().Kind() == reflect.Struct {
+						walk(x, owner)
+					}
+				}
+			case field == "Elsifs":
+				for k := range f.Len() {
+					walk(f.Index(k), owner)
+				}
+			case field == "Else" && f.Kind() == reflect.Pointer && !f.IsNil():
+				walk(f, owner)
+			case f.CanInterface():
+				if n, ok := f.Interface().(expr.Node); ok && n != nil && callsFunc(n, name) {
+					label := owner
+					switch it.(type) {
+					case *model.Elsif, *model.Case, *model.SwitchDefault:
+					default:
+						if model.BlockID(it) == "" {
+							label = blockParent(m, it)
+						}
+					}
+					seen[label] = true
+				}
+			}
+		}
+	}
+	walk(reflect.ValueOf(m.Global), "global")
+	return slices.Sorted(maps.Keys(seen))
+}
+
+// callsFunc reports whether n calls the defined function name (a call of
+// a name that is no supported built-in, as expr.Check tells them apart).
+func callsFunc(n expr.Node, name string) bool {
+	switch x := n.(type) {
+	case *expr.Call:
+		if l := strings.ToLower(x.Name); l == name {
+			if f, ok := expr.Lookup(l); !ok || f.Unsupported != "" {
+				return true
+			}
+		}
+		for _, a := range x.Args {
+			if callsFunc(a, name) {
+				return true
+			}
+		}
+	case *expr.Binary:
+		return callsFunc(x.L, name) || callsFunc(x.R, name)
+	case *expr.Not:
+		return callsFunc(x.X, name)
+	case *expr.Paren:
+		return callsFunc(x.X, name)
+	}
+	return false
 }
 
 // blockPost is the edit of POST …/blocks: a new if or switch at the end of
@@ -969,20 +1265,27 @@ func blockPost(body []byte, path, parent string, region func(*model.Model) (any,
 				return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Code: "id_collision", Message: "the drawn block id is in use; send the request again"}}}
 			}
 		}
-		var b any = &model.If{ID: id, Body: []model.ExecItem{}}
-		if *req.Kind == "switch" {
+		var b any
+		switch *req.Kind {
+		case "switch":
 			b = &model.Switch{ID: id, Body: []model.SwitchItem{}}
+		case "on":
+			b = &model.On{ID: id, Body: []model.ExecItem{}}
+		case "define":
+			b = &model.Define{ID: id, Params: []string{}, Body: []model.ExecItem{}}
+		default:
+			b = &model.If{ID: id, Body: []model.ExecItem{}}
 		}
 		if region != nil {
 			r, err := region(m)
 			if err != nil {
 				return err
 			}
-			bd, err := newBuilder(m, nil, declKind(m, r))
+			bd, err := newBuilder(m, nil, r)
 			if err != nil {
 				return err
 			}
-			if err := bd.apply(b, req, els, def, true); err != nil {
+			if err := bd.apply(m, b, req, els, def, true); err != nil {
 				return err
 			}
 			return placeIn(r, b)
@@ -991,11 +1294,11 @@ func blockPost(body []byte, path, parent string, region func(*model.Model) (any,
 		if err != nil {
 			return err
 		}
-		bd, err := newBuilder(m, nil, declKind(m, pb))
+		bd, err := newBuilder(m, nil, pb)
 		if err != nil {
 			return err
 		}
-		if err := bd.apply(b, req, els, def, true); err != nil {
+		if err := bd.apply(m, b, req, els, def, true); err != nil {
 			return err
 		}
 		return placeInBranch(pb, branch, b.(model.ExecItem))
@@ -1020,6 +1323,16 @@ func placeInBranch(b any, br string, it model.ExecItem) error {
 		kind, n = k, v
 	}
 	switch x := b.(type) {
+	case *model.On:
+		if kind == "" && n < 0 {
+			x.Body = append(x.Body, it)
+			return nil
+		}
+	case *model.Define:
+		if kind == "" && n < 0 {
+			x.Body = append(x.Body, it)
+			return nil
+		}
 	case *model.If:
 		switch {
 		case kind == "" && n < 0:
@@ -1063,32 +1376,32 @@ func blockPatch(id string, body []byte) (func(*model.Model) error, draft.ChangeD
 		if err != nil {
 			return err
 		}
-		kind := blockKind(b)
-		for _, f := range []struct {
-			name string
-			set  bool
-		}{{"elsifs", kind == "switch" && req.Elsifs != nil}, {"else", kind == "switch" && req.Else != nil},
-			{"cases", kind == "if" && req.Cases != nil}, {"default", kind == "if" && req.Default != nil}, {"default_at", kind == "if" && req.DefaultAt != nil}} {
-			if f.set {
-				return &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{invalidValue(f.name, "an "+kind+" block has no "+f.name)}}
-			}
+		if errs := foreignFields(blockKind(b), req); len(errs) > 0 {
+			return &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: errs}
 		}
-		bd, err := newBuilder(m, b, declKind(m, b))
+		bd, err := newBuilder(m, b, b)
 		if err != nil {
 			return err
 		}
-		return bd.apply(b, req, els, def, false)
+		return bd.apply(m, b, req, els, def, false)
 	}, desc, nil
 }
 
 // blockDelete is the edit of DELETE /v1/blocks/{id}: the block goes with
-// everything in it.
+// everything in it; a define called outside itself stays (409).
 func blockDelete(id string) (func(*model.Model) error, draft.ChangeDesc) {
 	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: blockPath(id), Summary: "delete block " + id}
 	return func(m *model.Model) error {
 		b, err := findBlock(m, id)
 		if err != nil {
 			return err
+		}
+		for _, x := range model.Blocks(m) {
+			if d, ok := x.Block.(*model.Define); ok && (d == b || blockHolds(b, d)) {
+				if err := calledRefusal(m, b, d, "deleted"); err != nil {
+					return err
+				}
+			}
 		}
 		r := model.ParentOf(m, b)
 		body := bodyOf(r)
@@ -1100,6 +1413,16 @@ func blockDelete(id string) (func(*model.Model) error, draft.ChangeDesc) {
 		}
 		return notFound()
 	}, desc
+}
+
+// blockHolds reports whether block b holds block x at any depth.
+func blockHolds(b, x any) bool {
+	for _, it := range branchItems(b) {
+		if it == x || model.BlockID(it) != "" && blockHolds(it, x) {
+			return true
+		}
+	}
+	return false
 }
 
 // Views.
@@ -1201,6 +1524,16 @@ func (bv *blockViewer) view(b any) (map[string]any, error) {
 				return nil, err
 			}
 			v["else"] = ev
+		}
+	case *model.On:
+		v["events"], v["comments"] = slices.Clone(n.Events), comments(n.Comments)
+		if v["body"], err = bv.body(n, anyItems(n.Body)); err != nil {
+			return nil, err
+		}
+	case *model.Define:
+		v["name"], v["params"], v["comments"] = n.Name, append([]string{}, n.Params...), comments(n.Comments)
+		if v["body"], err = bv.body(n, anyItems(n.Body)); err != nil {
+			return nil, err
 		}
 	case *model.Switch:
 		exprView(v, "expr", n.Expr, expr.DataOrNumeric)
