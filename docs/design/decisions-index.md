@@ -171,6 +171,7 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 7b-§7.6 | Task 5 skipped; Task 6 slimmed (no Postman); README refresh folded in; all subagents on sonnet | Dan (2026-12-01) | [leg-07b §7](leg-07b-api-blocks.md#7-decision-log) |
 | 7b-§7.7 | Task 6 split for sonnet into 6b, 6a, 6c, 6d | Claude's call | [leg-07b §7](leg-07b-api-blocks.md#7-decision-log) |
 | 7b-§7.8 | Final review: nested re-check scope, numbers > 2^31, text-form node cap deferred (B-070, B-038, B-071) | Claude's call | [leg-07b §7](leg-07b-api-blocks.md#7-decision-log) |
+| 7b-§7.9 | A define reading a name nothing binds: API 422 `unbound_read`, importer Warning `S-define-unbound-read` (B-066) | Dan | [leg-07b §7](leg-07b-api-blocks.md#7-decision-log) |
 | 7b-S1 | Skip Task 5 (class match expressions as JSON trees); expressions stay text-only for classes (backlog B-001) (session) | Dan (2026-12-01) | [backlog](../backlog.md) |
 | 7b-S2 | Slim Task 6: no Postman update for 7b (session) | Dan (2026-12-01) | [backlog](../backlog.md) |
 | 7b-S3 | Refresh the stale top-level `README.md` inside Task 6 (session) | Dan (2026-12-01) | [backlog](../backlog.md) |

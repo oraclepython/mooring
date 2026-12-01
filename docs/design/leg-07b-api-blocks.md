@@ -75,6 +75,14 @@ the pending Task 3 rulings that stood here are now in §5 and §7.
   drop a called define (409 `called`, OpenAPI updated); define parameters
   are compared case-insensitively for repeats (`["px","PX"]` is 400). No
   other path removes a region. Gate green.
+- **B-066** (5848977..aeaba4f, Dan's call: API refuses, importer warns):
+  the pinned dhcpd accepts a define body reading a name that is neither a
+  parameter nor set anywhere (`define-read-unbound`, accept); the read is
+  empty at run time. New L3 Warning `S-define-unbound-read`; a block write
+  that leaves its define with a new unbound read is 422 `unbound_read` (at
+  `params` when the write changed them, else `body`). Names an imported
+  define already reads do not block other edits. Deleting the `set` a
+  define relies on is not guarded (the warning shows it).
 
 ## 6. Notes for later legs
 
@@ -126,3 +134,6 @@ the pending Task 3 rulings that stood here are now in §5 and §7.
    blocks (a bad change is still a 422, with a generic message); numbers
    above 2^31 wrap in dhcpd (pre-existing, with B-038); the expression
    node cap does not apply to the text form (cost only).
+9. B-066, 2026-12-01, Dan: a define reading an unbound name is refused by
+   the API (422 `unbound_read`) and a Warning at import
+   (`S-define-unbound-read`); dhcpd -t accepts it, the read is empty.

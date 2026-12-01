@@ -48,7 +48,7 @@ architecture doc (§13, §15). 7b's carries are swept.
 | B-030 | 6b carries to leg 7 | Secret pairing by folded key name, `elsif`/`else` lookups, comment anchors in new regions, reworded `read_only_anchor`, last subnet removable with its shared network in one batch. | leg-06b §6 | done in leg-07a |
 | B-031 | 8a notes for 8b (helper, `rw` config mount, drift reuse of `GET /v1/live`, "not yet installed" vs drift) | Helper and `rw` mount in 8b; drift redefined as semantic in 8c, so a hand-formatted file is no longer drift. | leg-08a §6 | done in leg-08b / leg-08c |
 | B-032 | Reconcile after a restore (`deploy_unrecorded`, step `rollback`) | Resolved by `POST /v1/reconcile`. | leg-08b §6 | done in leg-08c |
-| B-066 | Removing a define parameter the body still reads is accepted | API and importer accept it; dhcpd likely reads the name as an unset variable (empty at run time, silent). Dan to decide; needs a dhcpd probe. | leg-07b §6 | open |
+| B-066 | Removing a define parameter the body still reads is accepted | API and importer accept it; dhcpd likely reads the name as an unset variable (empty at run time, silent). Dan to decide; needs a dhcpd probe. | leg-07b §6 | done in leg-07b (Dan: API refuses, importer warns; aeaba4f) |
 | B-067 | `semVerdict` never asserts a Warning fires | It counts only Error findings, so a `sem:` accept fixture does not check that its Warning appears. | leg-07b §6 | open |
 | B-068 | Plan-time decode of model-independent expression errors | Optional Task 3 minor, not done. | leg-07b §6 | parked |
 | B-069 | An on/define PATCH re-parses nested statements when events/params did not change | Cost only. | leg-07b §6 | parked |
