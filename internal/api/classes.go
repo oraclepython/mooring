@@ -875,6 +875,9 @@ func editSubclassDelete(class, key string) (func(*model.Model) error, draft.Chan
 		if err != nil {
 			return err
 		}
+		if err := regionDefinesCalled(m, sa.sc); err != nil {
+			return err
+		}
 		removeAt(sa.body, sa.index)
 		return nil
 	}, desc

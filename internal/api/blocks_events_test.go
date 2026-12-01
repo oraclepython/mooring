@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -357,4 +358,47 @@ func TestDefineNameCase(t *testing.T) {
 		}
 	}
 	f.unchanged(t, tag)
+}
+
+// TestPoolSubclassDeleteHoldingCalledDefine: a pool or subclass holding a
+// define called from outside is not deleted (409 `called`, naming the
+// caller), as for the other regions.
+func TestPoolSubclassDeleteHoldingCalledDefine(t *testing.T) {
+	const src = "subnet 10.0.0.0 netmask 255.255.255.0 {\n\tpool {\n\t\trange 10.0.0.100 10.0.0.150;\n\t}\n}\n" +
+		"class \"byid\" {\n\tmatch pick-first-value (option dhcp-client-identifier, hardware);\n}\n" +
+		"subclass \"byid\" \"abc\" {\n\toption routers 10.0.0.1;\n}\n"
+	for _, r := range []string{
+		"/v1/subnets/10.0.0.0_24/pools/10.0.0.100-10.0.0.150",
+		"/v1/classes/byid/subclasses/" + url.PathEscape(`"abc"`),
+	} {
+		f, tag := subnetFixture(t, src)
+		f.srv.RegisterGroups()
+		f.srv.RegisterComments()
+		f.srv.RegisterClasses()
+		f.srv.RegisterBlocks()
+		code, m, tag := f.bwrite(t, "POST", r+"/blocks", tag, `{"kind":"define","name":"fn","params":["px"],"body":[{"text":"return px"}]}`)
+		if code != 201 {
+			t.Fatalf("%s define: %d %v", r, code, m)
+		}
+		code, m, tag = f.bwrite(t, "POST", "/v1/global/blocks", tag, `{"kind":"on","events":["commit"],"body":[{"text":"set v = fn(\"a\")"}]}`)
+		if code != 201 {
+			t.Fatalf("%s caller: %d %v", r, code, m)
+		}
+		caller := m["id"].(string)
+		code, m, _ = f.bwrite(t, "DELETE", r, tag, "")
+		if codes := strings.Join(errPaths(m), ","); code != 409 || !strings.Contains(codes, "called") || !strings.Contains(errText(m), "block:"+caller) {
+			t.Errorf("DELETE %s: %d %v", r, code, m)
+		}
+		f.unchanged(t, tag)
+	}
+}
+
+// TestDefineParamsCaseFolded: dhcpd compares names case-insensitively, so
+// "px" and "PX" are one parameter named twice.
+func TestDefineParamsCaseFolded(t *testing.T) {
+	f, tag := blockFixture(t)
+	code, m, _ := f.bwrite(t, "POST", "/v1/global/blocks", tag, `{"kind":"define","name":"fn","params":["px","PX"]}`)
+	if p := strings.Join(errPaths(m), ","); code != 400 || !strings.Contains(p, "params[1]") {
+		t.Errorf("params px,PX: %d %v", code, m)
+	}
 }

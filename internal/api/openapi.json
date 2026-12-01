@@ -4043,7 +4043,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; called: the region holds a define that is called from outside it (the message names the callers)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -11905,7 +11905,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; called: the region holds a define that is called from outside it (the message names the callers)",
       "content": {
        "application/problem+json": {
         "schema": {

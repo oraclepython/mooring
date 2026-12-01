@@ -669,7 +669,7 @@ func headerErrors(req blockRequest) validate.Errors {
 			switch {
 			case !expr.IsVariableName(x) || !readable(map[string]any{"var": x}):
 				errs = append(errs, invalidValue(p, "a parameter must be a dhcpd name that is not a keyword and that an expression can read (dhcpd lexes some names as numbers)"))
-			case slices.Index(*req.Params, x) < i:
+			case slices.Index(lowerAll(*req.Params), strings.ToLower(x)) < i:
 				errs = append(errs, invalidValue(p, "parameter "+x+" is named twice"))
 			}
 		}
