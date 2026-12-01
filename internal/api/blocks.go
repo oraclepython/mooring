@@ -64,7 +64,9 @@ import (
 // replacing only the fields the entry sends. "else" and "default" null
 // remove the branch. A nested block must stay somewhere in its block:
 // one that a write would drop is a 422 (delete it first). DELETE removes
-// the block with everything in it.
+// the block with everything in it. Two defines that call each other cannot
+// be deleted one at a time (each is called): delete the block holding both,
+// or edit one so it no longer calls the other first.
 
 // RegisterBlocks registers the block routes: those of /v1/blocks and the
 // …/blocks routes of every scope (blockScopes).
@@ -1127,15 +1129,56 @@ func (bd *builder) apply(m *model.Model, b any, req blockRequest, els, def *bran
 	case *model.Switch:
 		return bd.applySwitch(n, req, def, fresh)
 	case *model.On:
-		return bd.applyOn(n, req)
+		return bd.applyOn(m, n, req)
 	case *model.Define:
 		return bd.applyDefine(m, n, req)
 	}
 	return notFound()
 }
 
+// recheckNested re-parses the statements of the blocks nested in block n
+// (the changed copy of orig, a block of m) under the builder's header, which
+// a write of events or parameters may have changed: each error is a 422 at
+// body naming the nested block.
+func (bd *builder) recheckNested(m *model.Model, orig, n any) {
+	decl, _ := enclosing(m, orig)
+	_, defs, _, err := maskedSubnets(m)
+	if err != nil {
+		bd.errs = append(bd.errs, invalidValue("body", err.Error()))
+		return
+	}
+	var walk func(b any)
+	walk = func(b any) {
+		for _, it := range branchItems(b) {
+			id := model.BlockID(it)
+			if id == "" {
+				continue
+			}
+			switch it.(type) {
+			case *model.If, *model.Switch:
+			default:
+				continue
+			}
+			for _, st := range branchItems(it) {
+				if model.BlockID(st) != "" {
+					continue
+				}
+				text, err := lineText(defs, decl, st)
+				if err == nil {
+					_, err = validate.ParseExecStatementIn(bd.kind, bd.prelude, validate.ExecBody{Header: bd.exec, Funcs: bd.defs.Funcs}, text)
+				}
+				if err != nil {
+					bd.errs = append(bd.errs, invalidValue("body", "in nested block "+id+": "+err.Error()))
+				}
+			}
+			walk(it)
+		}
+	}
+	walk(n)
+}
+
 // applyOn applies req to on: its events, then its body in their context.
-func (bd *builder) applyOn(on *model.On, req blockRequest) error {
+func (bd *builder) applyOn(m *model.Model, on *model.On, req blockRequest) error {
 	n := *on
 	if req.Events != nil {
 		n.Events = lowerAll(*req.Events)
@@ -1145,6 +1188,7 @@ func (bd *builder) applyOn(on *model.On, req blockRequest) error {
 		n.Body = bd.body("body", *req.Body)
 	}
 	bd.checkKept(branchItems(&n))
+	bd.recheckNested(m, on, &n)
 	if err := bd.refusal(); err != nil {
 		return err
 	}
@@ -1187,6 +1231,7 @@ func (bd *builder) applyDefine(m *model.Model, d *model.Define, req blockRequest
 		n.Body = bd.body("body", *req.Body)
 	}
 	bd.checkKept(branchItems(&n))
+	bd.recheckNested(m, d, &n)
 	if err := bd.refusal(); err != nil {
 		return err
 	}
@@ -1241,8 +1286,11 @@ func defineCallers(m *model.Model, outer any, name string) []string {
 			case f.CanInterface():
 				if n, ok := f.Interface().(expr.Node); ok && n != nil && callsFunc(n, name) {
 					label := owner
-					switch it.(type) {
-					case *model.Elsif, *model.Case, *model.SwitchDefault:
+					switch x := it.(type) {
+					case *model.Case, *model.SwitchDefault:
+						label = model.ParentLabelOf(m, it)
+					case *model.Elsif:
+						label = elsifLabel(m, x, owner)
 					default:
 						if model.BlockID(it) == "" {
 							label = blockParent(m, it)
@@ -1255,6 +1303,18 @@ func defineCallers(m *model.Model, outer any, name string) []string {
 	}
 	walk(reflect.ValueOf(m.Global), "global")
 	return slices.Sorted(maps.Keys(seen))
+}
+
+// elsifLabel names elsif e as "block:ID/elsif/N" (owner when none holds it).
+func elsifLabel(m *model.Model, e *model.Elsif, owner string) string {
+	for _, b := range model.Blocks(m) {
+		if iff, ok := b.Block.(*model.If); ok {
+			if n := slices.Index(iff.Elsifs, e); n >= 0 {
+				return "block:" + iff.ID + "/elsif/" + strconv.Itoa(n)
+			}
+		}
+	}
+	return owner
 }
 
 // callsFunc reports whether n calls the defined function name (a call of
@@ -1470,6 +1530,26 @@ func blockDelete(id string) (func(*model.Model) error, draft.ChangeDesc) {
 		}
 		return notFound()
 	}, desc
+}
+
+// regionDefinesCalled is the 409 for deleting region (a group, subnet, host
+// and the like) when it holds a define called outside it, else nil.
+func regionDefinesCalled(m *model.Model, region any) error {
+	for _, b := range model.Blocks(m) {
+		d, ok := b.Block.(*model.Define)
+		if !ok {
+			continue
+		}
+		for p := model.ParentOf(m, d); p != nil; p = model.ParentOf(m, p) {
+			if p == region {
+				if err := calledRefusal(m, region, d, "deleted"); err != nil {
+					return err
+				}
+				break
+			}
+		}
+	}
+	return nil
 }
 
 // blockHolds reports whether block b holds block x at any depth.

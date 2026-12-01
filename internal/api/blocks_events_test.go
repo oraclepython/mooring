@@ -226,3 +226,135 @@ func TestDeleteBlockHoldingCalledDefine(t *testing.T) {
 	}
 	f.unchanged(t, tag)
 }
+
+// TestRegionDeleteHoldingCalledDefine: deleting a region that holds a
+// define called outside it is a 409 `called` naming the caller; one called
+// only inside the region goes with it.
+func TestRegionDeleteHoldingCalledDefine(t *testing.T) {
+	for _, r := range []struct{ scope, del string }{
+		{"/v1/groups/g", "/v1/groups/g"},
+		{"/v1/reservations/h1", "/v1/reservations/h1"},
+	} {
+		f, tag := blockFixture(t)
+		code, m, tag := f.bwrite(t, "POST", r.scope+"/blocks", tag, `{"kind":"define","name":"fn","params":["px"],"body":[{"text":"return px"}]}`)
+		if code != 201 {
+			t.Fatalf("%s define: %d %v", r.scope, code, m)
+		}
+		code, m, tag = f.bwrite(t, "POST", r.scope+"/blocks", tag, `{"kind":"on","events":["commit"],"body":[{"text":"set v = fn(\"a\")"}]}`)
+		if code != 201 {
+			t.Fatalf("%s inner caller: %d %v", r.scope, code, m)
+		}
+		if code, m, _ := f.bwrite(t, "DELETE", r.del, tag, ""); code != 200 {
+			t.Errorf("DELETE %s, called inside only: %d %v", r.del, code, m)
+		}
+	}
+	for _, r := range []struct{ scope, del string }{
+		{"/v1/groups/g", "/v1/groups/g"},
+		{"/v1/reservations/h1", "/v1/reservations/h1"},
+	} {
+		f, tag := blockFixture(t)
+		code, m, tag := f.bwrite(t, "POST", r.scope+"/blocks", tag, `{"kind":"define","name":"fn","params":["px"],"body":[{"text":"return px"}]}`)
+		if code != 201 {
+			t.Fatalf("%s define: %d %v", r.scope, code, m)
+		}
+		code, m, tag = f.bwrite(t, "POST", "/v1/global/blocks", tag, `{"kind":"on","events":["commit"],"body":[{"text":"set v = fn(\"a\")"}]}`)
+		if code != 201 {
+			t.Fatalf("%s outer caller: %d %v", r.scope, code, m)
+		}
+		caller := m["id"].(string)
+		code, m, _ = f.bwrite(t, "DELETE", r.del, tag, "")
+		if codes := strings.Join(errPaths(m), ","); code != 409 || !strings.Contains(codes, "called") || !strings.Contains(errText(m), "block:"+caller) {
+			t.Errorf("DELETE %s: %d %v", r.del, code, m)
+		}
+		f.unchanged(t, tag)
+	}
+}
+
+// TestChangedHeaderRechecksNestedBlocks: a statement nested in an if inside
+// an on or define is re-checked when the header changes (a define's new
+// arity, for a recursive call), at path body, naming
+// the nested block.
+func TestChangedHeaderRechecksNestedBlocks(t *testing.T) {
+	f, tag := blockFixture(t)
+	code, m, tag := f.bwrite(t, "POST", "/v1/global/blocks", tag, `{"kind":"on","events":["commit"]}`)
+	if code != 201 {
+		t.Fatalf("on: %d %v", code, m)
+	}
+	on := m["id"].(string)
+	code, m, tag = f.bwrite(t, "POST", "/v1/blocks/"+on+"/blocks", tag, `{"kind":"if","expr":{"call":"known"},"body":[{"text":"set v = option host-name"}]}`)
+	if code != 201 {
+		t.Fatalf("nested if: %d %v", code, m)
+	}
+	nested := m["id"].(string)
+	code, m, _ = f.bwrite(t, "PATCH", "/v1/blocks/"+on, tag, `{"events":["expiry"]}`)
+	if p := strings.Join(errPaths(m), ","); code != 422 || strings.Contains(p, "reimport") || !strings.Contains(p, "body") || !strings.Contains(errText(m), "nested block "+nested) {
+		t.Errorf("events: %d %v", code, m)
+	}
+	f.unchanged(t, tag)
+
+	code, m, tag = f.bwrite(t, "POST", "/v1/global/blocks", tag, `{"kind":"define","name":"fn","params":["px"]}`)
+	if code != 201 {
+		t.Fatalf("define: %d %v", code, m)
+	}
+	def := m["id"].(string)
+	code, m, tag = f.bwrite(t, "POST", "/v1/blocks/"+def+"/blocks", tag, `{"kind":"if","expr":{"call":"known"},"body":[{"text":"set v = fn(\"a\")"}]}`)
+	if code != 201 {
+		t.Fatalf("nested if in define: %d %v", code, m)
+	}
+	nested = m["id"].(string)
+	code, m, _ = f.bwrite(t, "PATCH", "/v1/blocks/"+def, tag, `{"params":["px","py"]}`)
+	if p := strings.Join(errPaths(m), ","); code != 422 || strings.Contains(p, "reimport") || !strings.Contains(errText(m), "nested block "+nested) {
+		t.Errorf("params: %d %v", code, m)
+	}
+	f.unchanged(t, tag)
+}
+
+// TestDefineCallerNamesBranch: a call in an elsif condition is named with
+// its branch.
+func TestDefineCallerNamesBranch(t *testing.T) {
+	f, tag := blockFixture(t)
+	code, m, tag := f.bwrite(t, "POST", "/v1/global/blocks", tag, `{"kind":"define","name":"fn","params":["px"],"body":[{"text":"return px"}]}`)
+	if code != 201 {
+		t.Fatalf("define: %d %v", code, m)
+	}
+	def := m["id"].(string)
+	code, m, tag = f.bwrite(t, "POST", "/v1/global/blocks", tag, `{"kind":"if","expr":{"call":"known"},
+		"elsifs":[{"expr":{"op":"=","left":{"call":"fn","args":[{"string":"a"}]},"right":{"string":"a"}}}]}`)
+	if code != 201 {
+		t.Fatalf("if: %d %v", code, m)
+	}
+	id := m["id"].(string)
+	code, m, _ = f.bwrite(t, "DELETE", "/v1/blocks/"+def, tag, "")
+	if code != 409 || !strings.Contains(errText(m), "block:"+id+"/elsif/0") {
+		t.Errorf("DELETE define: %d %v", code, m)
+	}
+}
+
+// TestDefineNameCase: dhcpd function names are case-insensitive.
+func TestDefineNameCase(t *testing.T) {
+	f, tag := blockFixture(t)
+	code, m, tag := f.bwrite(t, "POST", "/v1/global/blocks", tag, `{"kind":"define","name":"fn","params":["px"],"body":[{"text":"return px"}]}`)
+	if code != 201 {
+		t.Fatalf("define: %d %v", code, m)
+	}
+	def := m["id"].(string)
+	if code, m, _ := f.bwrite(t, "POST", "/v1/global/blocks", tag, `{"kind":"define","name":"FN","params":["pz"]}`); code != 409 || !strings.Contains(strings.Join(errPaths(m), ","), "exists") {
+		t.Errorf("create FN: %d %v", code, m)
+	}
+	// An upper-case call resolves to fn, its arity checked.
+	if code, m, _ := f.bwrite(t, "POST", "/v1/global/blocks", tag, `{"kind":"on","events":["commit"],"body":[{"text":"set v = FN(\"a\", \"b\")"}]}`); code != 422 {
+		t.Errorf("FN arity: %d %v", code, m)
+	}
+	code, m, tag = f.bwrite(t, "POST", "/v1/global/blocks", tag, `{"kind":"on","events":["commit"],"body":[{"text":"set v = FN(\"a\")"}]}`)
+	if code != 201 {
+		t.Fatalf("FN call: %d %v", code, m)
+	}
+	caller := m["id"].(string)
+	for _, tc := range []struct{ method, body string }{{"DELETE", ""}, {"PATCH", `{"name":"gn"}`}, {"PATCH", `{"name":"GN"}`}} {
+		code, m, _ := f.bwrite(t, tc.method, "/v1/blocks/"+def, tag, tc.body)
+		if code != 409 || !strings.Contains(errText(m), "block:"+caller) {
+			t.Errorf("%s %s: %d %v", tc.method, tc.body, code, m)
+		}
+	}
+	f.unchanged(t, tag)
+}

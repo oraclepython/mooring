@@ -392,6 +392,9 @@ func editSharedNetDelete(name string) (func(*model.Model) error, draft.ChangeDes
 		if err != nil {
 			return err
 		}
+		if err := regionDefinesCalled(m, sa.sn); err != nil {
+			return err
+		}
 		var subnets, rest []string
 		for _, it := range sa.sn.Body {
 			switch n := it.(type) {

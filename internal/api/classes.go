@@ -776,6 +776,9 @@ func editClassDelete(name string) (func(*model.Model) error, draft.ChangeDesc) {
 		if err != nil {
 			return err
 		}
+		if err := regionDefinesCalled(m, ca.c); err != nil {
+			return err
+		}
 		var subs []string
 		for _, sa := range subclassesOf(m, name) {
 			subs = append(subs, sa.sc.Data.Canonical())

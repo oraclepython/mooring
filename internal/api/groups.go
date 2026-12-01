@@ -427,6 +427,9 @@ func editGroupDelete(key string) (func(*model.Model) error, draft.ChangeDesc) {
 		if err != nil {
 			return err
 		}
+		if err := regionDefinesCalled(m, ga.group); err != nil {
+			return err
+		}
 		var held []string
 		for _, it := range ga.group.Body {
 			switch n := it.(type) {
