@@ -710,6 +710,9 @@ func editHostDelete(name string) (func(*model.Model) error, draft.ChangeDesc, er
 		if !ok {
 			return notFound()
 		}
+		if err := regionDefinesCalled(m, h.host); err != nil {
+			return err
+		}
 		h.remove()
 		return nil
 	}, desc, nil

@@ -1,0 +1,237 @@
+# Decisions index
+
+One line per decision across all legs: the cheap entry point for a fresh
+session. **The leg notes stay the source of truth**; follow the link for the
+reasoning, cost and exact wording. Loose ends are in
+[`../backlog.md`](../backlog.md).
+
+IDs use each leg's own IDs where they exist (`6a-R17`, `6b-D4`, `5b-§2.3`).
+Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
+order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
+and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
+"Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
+2026-12-01, including leg 7b's results.
+
+## Architecture (Dan's decisions only)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| arch-1 | The API is the single source of truth for the whole `dhcpd.conf`; the live file is read once, at the first deployment | Dan | [arch §1](2026-11-19-mooring-design.md#1-intent) |
+| arch-2 | Dedicated endpoint per region; a request can only express what its region allows | Dan | [arch §1](2026-11-19-mooring-design.md#1-intent) |
+| arch-3 | Target-agnostic core; site rules are an optional profile | Dan (goal), Claude (split) | [arch §2](2026-11-19-mooring-design.md#2-constraints) |
+| arch-4 | Every Mooring component runs as a Docker container | Dan | [arch §2](2026-11-19-mooring-design.md#2-constraints) |
+| arch-5 | Draft, then explicit deployment, with rollback to any earlier deployment (option B) | Dan | [arch §3](2026-11-19-mooring-design.md#3-approaches-considered) |
+| arch-6 | Go; SQLite JSON document per revision plus relational tables; `modernc.org/sqlite`; bearer token; parser first | Dan | [arch §3](2026-11-19-mooring-design.md#3-approaches-considered) |
+| arch-7 | Restart helper in its own container; no Docker socket in the API container | Dan | [arch §9.2](2026-11-19-mooring-design.md#92-mooring-helper-dans-choice-protocol-is-claudes-call) |
+| arch-8 | Expressions are typed trees (option C, G4) | Dan | [arch §5.5a](2026-11-19-mooring-design.md#55a-expressions-conditionals-and-events-dan-option-c) |
+| arch-9 | Principle: close dhcpd's silent failures (prevent, or detect and report) | Dan, 2026-11-20 | [arch §2](2026-11-19-mooring-design.md#2-constraints) |
+| arch-10 | Self-check on every render | Dan, 2026-11-19 | [arch §5](2026-11-19-mooring-design.md#5-the-dhcpdconf-language-layer) |
+| arch-11 | One bearer token for v1; named and read-only tokens later | Dan, 2026-11-20 | [arch §15](2026-11-19-mooring-design.md#15-open-questions-for-dan) |
+| arch-12 | Clustering is a future direction (application-layer replication), not a planned leg | Dan, 2026-11-20 | [arch §6.4](2026-11-19-mooring-design.md#64-future-direction-clustering-dan-2026-11-20-not-a-planned-leg) |
+| arch-13 | Omitting a secret on PATCH keeps it; `[REDACTED]` in a write is a 400 | Dan, 2026-11-20 | [arch §8](2026-11-19-mooring-design.md#8-the-api) |
+| arch-14 | A batch is all or nothing; L3 runs once on the final state | Dan (dhcpres #36) | [arch §8](2026-11-19-mooring-design.md#8-the-api) |
+| arch-15 | Legs: each on its own branch, ends with Dan's review and approval before the next starts | Dan | [arch §13](2026-11-19-mooring-design.md#13-build-order-legs-and-repository-layout) |
+
+## Leg 1: lexer, CST, printer
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 1-1 | IP addresses and generic zone labels stay as they are in the anonymised fixture | Dan | [leg-01 §8](leg-01-lexer-cst.md#8-settled-with-dan-2026-11-19) |
+| 1-2 | `Interior` comments are kept in the CST; anchoring them is the job of the model and API layers (legs 5 to 7), not the parser; leg 5 must anchor every one rather than refuse it | Dan | [leg-01 §8](leg-01-lexer-cst.md#8-settled-with-dan-2026-11-19) |
+
+## Leg 2: statement catalogue
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 2-1 | ns10's 34 `ddns-txt` lines: test before deciding (dhcpd plus throwaway DNS in local containers), then choose remove / drop on import / carry through (still open, backlog B-034) | Dan | [leg-02 §7](leg-02-catalogue-statements.md#7-open-for-dan) |
+| 2-2 | ns10 runs the pinned `wastrachan/dhcpd@sha256:12f3...` image, the same as the test harness | Dan | [leg-02 §7](leg-02-catalogue-statements.md#7-open-for-dan) |
+
+## Leg 3: option catalogue
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 3-1 | Refuse redefining a built-in option unless the definition is identical | Dan | [leg-03 §3](leg-03-catalogue-options.md#3-settled-with-dan-2026-11-19) |
+| 3-2 | Accept `option server.<parameter>` with the plain form's placement and no-effect rules | Dan | [leg-03 §3](leg-03-catalogue-options.md#3-settled-with-dan-2026-11-19) |
+| 3-3 | `dhcp-lease-time` / `dhcp-message-type` are "no effect" although BOOTP and leasequery replies still carry them | Dan | [leg-03 §6](leg-03-catalogue-options.md#6-confirmed-by-dan-2026-11-19) |
+| 3-4 | `option-overload`, `dhcp-requested-address`, `agent.*`, `associated-ip` accepted in leg 3; refusal rule left to leg 5 (became warnings, 5b-§2.1) | Dan | [leg-03 §6](leg-03-catalogue-options.md#6-confirmed-by-dan-2026-11-19) |
+| 3-5 | Registry-policy refusals (code outside the space's width, code clash, duplicate/malformed space), arrays only last in a record format | Claude's call | [leg-03 §4](leg-03-catalogue-options.md#4-results-built-2026-11-19) |
+
+## Leg 4: expressions, conditional and event blocks
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 4-1 | `execute` is Unsupported (refused everywhere): a written config must never run commands on ns10 | Dan | [leg-04 §2](leg-04-expressions.md#2-settled-with-dan-2026-11-19) |
+| 4-2 | Support `define` (user functions) and `return`; parameters typed "any", calls checked by arity | Dan | [leg-04 §2](leg-04-expressions.md#2-settled-with-dan-2026-11-19) |
+| 4-3 | `log (fatal, ...)` is refused everywhere, not only globally | Claude → Dan (2026-11-20) | [leg-04 §5](leg-04-expressions.md#5-confirmed-by-dan-2026-11-20) |
+
+## Leg 5a: model, import, renderer
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 5a-1 | Split leg 5 into 5a (model and round trip) and 5b (semantics) | Dan | [leg-05a §0](leg-05a-model-render.md#0-splitting-leg-5-dan-2026-11-20) |
+| 5a-2 | ns10's `ddns-txt` lines stay `Verbatim` until the DNS test decides | Dan | [leg-05a §3](leg-05a-model-render.md#3-settled-with-dan-2026-11-20) |
+| 5a-3 | Masked-secret input: a write body holding `[REDACTED]` is refused (provisional in 5a; settled as 6a-3) | Claude → Dan | [leg-05a §5](leg-05a-model-render.md#5-notes-for-later-legs) |
+| 5a-4 | Numbers at dhcpd's atoi sites are decimal only (`ShapeDecimal`) | Claude's call | [leg-05a §5](leg-05a-model-render.md#5-notes-for-later-legs) |
+
+## Leg 5b: semantics
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 5b-§2.1 | Harmful-but-sent options are accepted with a warning (`S-harmful-option`) saying what dhcpd will do | Dan | [leg-05b §2](leg-05b-semantics.md#2-open-for-dan) |
+| 5b-§2.2 | C6: DDNS zone gap is an error, applied relative to the existing file (a new gap is refused; an existing one is reported, blocks nothing) | Dan | [leg-05b §2](leg-05b-semantics.md#2-open-for-dan) |
+| 5b-§2.3 | R10: duplicate MAC / client ID scoped by shared network; S-dup-mac, S-dup-client-id errors | Dan | [leg-05b §2](leg-05b-semantics.md#2-open-for-dan) |
+| 5b-§5.1 | S-id-shadow is a warning; the same fixed address on two hosts with different MACs stays an error | Dan | [leg-05b §5](leg-05b-semantics.md#5-approved-by-dan-2026-11-20) |
+| 5b-ruling10 | S-ref-group-dup (host naming a group declared twice) is refused at import, as dhcpd -t does | Claude → Dan | [leg-05b §3](leg-05b-semantics.md#3-results-built-2026-11-20) |
+| 5b-ruling12 | Host-chain model for hardware and client-ID lookups (cited from mdb.c / dhcp.c) | Claude → Dan | [leg-05b §2](leg-05b-semantics.md#2-open-for-dan) |
+| 5b-3 | Import refuses only what dhcpd itself refuses; everything else is reported in `ImportReport.Semantic` (baseline-relative, R24) | Claude → Dan | [leg-05b §3](leg-05b-semantics.md#3-results-built-2026-11-20) |
+| 5b-4 | Finding IDs are anchored for stability (check plus subject key from the nearest named ancestor) | Claude's call | [leg-05b §4](leg-05b-semantics.md#4-notes-for-later-legs) |
+
+## Leg 6a: store and API core
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 6a-0 | Split leg 6 into 6a (store, API core, global, reservations) and 6b (remaining regions) | Dan | [leg-06a §0](leg-06a-store-api-core.md#0-splitting-leg-6-dan-2026-11-20) |
+| 6a-1 | Storage: ent over SQLite (`modernc.org/sqlite`); replication would be application-layer | Dan | [leg-06a §1](leg-06a-store-api-core.md#1-decisions-2026-11-20) |
+| 6a-2 | Keep clustering open cheaply: writes only via ent, UUIDv7 revision IDs, append-only revisions | Claude's call | [leg-06a §1](leg-06a-store-api-core.md#1-decisions-2026-11-20) |
+| 6a-3 | `[REDACTED]` anywhere in a write body is a 400; PATCH omitting `secret` keeps it | Dan | [leg-06a §1](leg-06a-store-api-core.md#1-decisions-2026-11-20) |
+| 6a-4 | One bearer token, stored as SHA-256, shown once | Dan | [leg-06a §1](leg-06a-store-api-core.md#1-decisions-2026-11-20) |
+| 6a-5 | `ddns-txt` lines stay `Verbatim` (import warning) until the container DNS test | Dan | [leg-06a §1](leg-06a-store-api-core.md#1-decisions-2026-11-20) |
+| 6a-R1 | `Effect` placeholder in T3, filled and moved by T4 | Claude → Dan | [leg-06a §6](leg-06a-store-api-core.md#6-results) |
+| 6a-R2 | Write handlers are decode, `editX`, `Pipeline.Apply`; batch reuses the edit funcs | Claude → Dan | [leg-06a §6](leg-06a-store-api-core.md#6-results) |
+| 6a-R3 | A masked model Render refuses renders with a placeholder secret | Claude → Dan | [leg-06a §6](leg-06a-store-api-core.md#6-results) |
+| 6a-R4 | Postman runs a local collection against the local instance only | Claude → Dan | [leg-06a §6](leg-06a-store-api-core.md#6-results) |
+| 6a-R5 | API writes never contain `include` (refused at L2) | Claude → Dan | [leg-06a §6](leg-06a-store-api-core.md#6-results) |
+| 6a-R6 | An audit-write failure is logged and counted, never failing the request | Claude → Dan | [leg-06a §6](leg-06a-store-api-core.md#6-results) |
+| 6a-R7 | A secret-only change is reported as "secret changed", never the value | Claude → Dan | [leg-06a §6](leg-06a-store-api-core.md#6-results) |
+| 6a-R8 | Import takes text/plain, octet-stream or no type; form-urlencoded is 415 | Claude → Dan | [leg-06a §6](leg-06a-store-api-core.md#6-results) |
+| 6a-R9 | Duplicate param/option in a scope is 409; ambiguous PUT/DELETE is 409; PATCH edits in place | Claude → Dan | [leg-06a §6](leg-06a-store-api-core.md#6-results) |
+| 6a-R10 | Remaining items are listed read-only as `other` (400 `read_only` on write) | Claude → Dan | [leg-06a §6](leg-06a-store-api-core.md#6-results) |
+| 6a-R11 | Change renames are persisted (migration 0002) and composed for Effects | Claude → Dan | [leg-06a §6](leg-06a-store-api-core.md#6-results) |
+| 6a-R12 | `POST /v1/reservations` answers 201 with Location | Claude → Dan | [leg-06a §6](leg-06a-store-api-core.md#6-results) |
+| 6a-R13 | Batch capped at 1000 operations | Claude → Dan | [leg-06a §6](leg-06a-store-api-core.md#6-results) |
+| 6a-R14 | Host identity changes (address, hardware, client ID) are effects | Claude → Dan | [leg-06a §6](leg-06a-store-api-core.md#6-results) |
+| 6a-R15 | `"[REDACTED]"` in any string of a write (single or batch) is 400 `masked_secret` at its JSON path | Claude → Dan | [leg-06a §6](leg-06a-store-api-core.md#6-results) |
+| 6a-R16 | A write identical to the head commits nothing: 200, same ETag, `changed: false` | Claude → Dan | [leg-06a §6](leg-06a-store-api-core.md#6-results) |
+| 6a-R17 | `comments` is read-only on every 6a write (400 `read_only`) until 6b's comment endpoints | Claude → Dan | [leg-06a §6](leg-06a-store-api-core.md#6-results) |
+| 6a-T | Token rotation by `token list` and `token delete`; `serve` warns when no token exists | Claude → Dan | [leg-06a §6](leg-06a-store-api-core.md#6-results) |
+
+## Leg 6b: remaining core regions (D1 to D9 taken while Dan was away, 2026-11-21)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 6b-D1 | Import also accepts JSON `{"config": "..."}`; text/plain stays as a curl convenience | Claude's call | [leg-06b §7](leg-06b-api-core-regions.md#7-decisions-taken-while-dan-was-away-2026-11-21) |
+| 6b-D2 | Empty containers dhcpd refuses get semantic checks (`S-sharednet-empty`, `S-pool-no-range`) rather than API special cases | Claude's call | [leg-06b §7](leg-06b-api-core-regions.md#7-decisions-taken-while-dan-was-away-2026-11-21) |
+| 6b-D3 | Pools: exact duplicate permits refused; the pool key is the first range as written | Claude's call | [leg-06b §7](leg-06b-api-core-regions.md#7-decisions-taken-while-dan-was-away-2026-11-21) |
+| 6b-D4 | Option definitions: format is dhcpd's type text; custom options work end to end; render self-check failure is 422, renderer defect stays 500; a definition still in use cannot be deleted (409) | Claude's call | [leg-06b §7](leg-06b-api-core-regions.md#7-decisions-taken-while-dan-was-away-2026-11-21) |
+| 6b-D5 | Batch conflict rule fixed (a 6a defect): "targets deleted" fires only for the target or its ancestors | Claude's call | [leg-06b §7](leg-06b-api-core-regions.md#7-decisions-taken-while-dan-was-away-2026-11-21) |
+| 6b-D6 | Comments: section group above a host's before comments; one comment check on every write (422 `anchor_moved`). Amendment: a lost comment is a renderer defect, 500 `self_check` | Claude's call; amendment Dan (2026-11-29) | [leg-06b §7](leg-06b-api-core-regions.md#7-decisions-taken-while-dan-was-away-2026-11-21) |
+| 6b-D7 | An `omapi-key` statement is a user of its key: deleting such a key is 409 `in_use` | Claude's call | [leg-06b §7](leg-06b-api-core-regions.md#7-decisions-taken-while-dan-was-away-2026-11-21) |
+| 6b-D8 | A zone needs a server: PATCH/POST leaving neither primary nor secondary is 422 `zone_no_server` | Claude's call | [leg-06b §7](leg-06b-api-core-regions.md#7-decisions-taken-while-dan-was-away-2026-11-21) |
+| 6b-D9 | A key algorithm dhcpd does not know is reported on import (`S-key-algorithm`, warning) | Dan (2026-11-29) | [leg-06b §7](leg-06b-api-core-regions.md#7-decisions-taken-while-dan-was-away-2026-11-21) |
+| 6b-§6.1 | No L3 reference check for `omapi-key`: an `omapi-key` naming an undeclared key stays writable and importable | Dan (2026-11-29) | [leg-06b §6](leg-06b-api-core-regions.md#6-notes-for-later-legs) |
+| 6b-§6.2 | A zone with no servers on import: kept as is (import accepts it; D8 refuses only at write) | Dan (2026-11-29) | [leg-06b §6](leg-06b-api-core-regions.md#6-notes-for-later-legs) |
+| 6b-§6.3 | The `vendor-option-space` / `site-option-space` declared-space check is left as is | Dan | [leg-06b §6](leg-06b-api-core-regions.md#6-notes-for-later-legs) |
+
+## Leg 7a: shared networks, groups, classes, failover peers
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 7a-1 | Stable group IDs: anonymous groups get a Mooring ID kept in the model (not in the file), surviving edits, renders and re-imports; named groups also addressable by name | Dan (2026-11-29) | [leg-07a §2](leg-07a-api-regions.md#2-decisions) |
+| 7a-2 | Group ID form `g-` + 8 lower-case hex, random, never rendered | Claude's call | [leg-07a §2](leg-07a-api-regions.md#2-decisions) |
+| 7a-3 | Shared networks keyed by name; subnets inside stay addressable by network and are also listed under it | Claude's call | [leg-07a §2](leg-07a-api-regions.md#2-decisions) |
+| 7a-4 | Classes keyed by name, subclasses by `{class}/{data}`; match expressions as text in 7a | Claude's call | [leg-07a §2](leg-07a-api-regions.md#2-decisions) |
+| 7a-5 | Failover peers keyed by name; deleting a referenced peer or class is 422 (`S-ref-peer`, `S-ref-class`) | Claude's call | [leg-07a §2](leg-07a-api-regions.md#2-decisions) |
+| 7a-6 | Deletes never cascade: non-empty shared network, group or class is 409; the same deletes in one batch succeed | 6b rule | [leg-07a §2](leg-07a-api-regions.md#2-decisions) |
+| 7a-7 | Placement of a new region: after the last region of the same kind in its parent, else at the end | Claude's call | [leg-07a §2](leg-07a-api-regions.md#2-decisions) |
+| 7a-8 | The 6b carries (secret pairing by folded name, `elsif`/`else` lookups, new comment anchors, last-subnet removal in a batch) | 6b notes | [leg-07a §2](leg-07a-api-regions.md#2-decisions) |
+| 7a-§7.2 | Class expressions: refuse only `match` with `spawn with` (409 `exists`); `match if` with `match` stays writable (dhcpd -t is the reference) | Claude's call | [leg-07a §7](leg-07a-api-regions.md#7-decision-log) |
+| 7a-§7.3 | Custom options in class match expressions parsed after the model's definitions | Claude's call | [leg-07a §7](leg-07a-api-regions.md#7-decision-log) |
+| 7a-§7.4 | A key, zone, class or subclass in a conditional shows `path:<model path>` as parent (replaced in 7b) | Claude's call | [leg-07a §7](leg-07a-api-regions.md#7-decision-log) |
+| 7a-§7.5 | Final-review fixes: L3 checks `S-peer-incomplete`, `S-peer-dup`, `S-class-submatch` refuse, `S-subclass-dead` warns; shared-network case folding kept and documented; nested-network parents refused as `invalid_parent` | Claude's call | [leg-07a §7](leg-07a-api-regions.md#7-decision-log) |
+
+## Leg 7b: conditionals, events, functions, expression trees
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 7b-1 | Block IDs `b-` + 8 hex on the 7a group-ID mechanism; `elsif`/`else`/`case`/`default` addressed inside their block | Claude's call | [leg-07b §2](leg-07b-api-blocks.md#2-decisions-claudes-calls) |
+| 7b-2 | Routes `/v1/{scope}/blocks` and `/v1/blocks/{id}`; nested via `/v1/blocks/{id}/blocks` | Claude's call | [leg-07b §2](leg-07b-api-blocks.md#2-decisions-claudes-calls) |
+| 7b-3 | Expression JSON tree shape (`call`, `op`, `not`, `string`, `number`, `hex`, `option`, `var`); every field takes a tree or `{"text": ...}`; views return both | Claude's call | [leg-07b §2](leg-07b-api-blocks.md#2-decisions-claudes-calls) |
+| 7b-4 | Types checked by the expression catalogue; a type error is 422 naming the node path | Claude's call | [leg-07b §2](leg-07b-api-blocks.md#2-decisions-claudes-calls) |
+| 7b-5 | Block bodies parsed in the block's context; comment anchors `block:<id>` | Claude's call | [leg-07b §2](leg-07b-api-blocks.md#2-decisions-claudes-calls) |
+| 7b-6 | A block DELETE removes it whole; a called `define` is not deleted (409) | Claude's call | [leg-07b §2](leg-07b-api-blocks.md#2-decisions-claudes-calls) |
+| 7b-7 | `path:` parent labels from 7a become `block:<id>` (+ branch) | Claude's call | [leg-07b §2](leg-07b-api-blocks.md#2-decisions-claudes-calls) |
+| 7b-§7.2 | Constructs dhcpd -t accepts but fail or shadow silently at run time (repeated event, redefined function, repeated parameters, undefined or wrong-arity call, number-lexed names) are refused at the write | Claude's call | [leg-07b §7](leg-07b-api-blocks.md#7-decision-log) |
+| 7b-§4.1 | A hex case value in a data switch is decoded as a string literal of those bytes (round-trips) | Claude's call | [leg-07b §4](leg-07b-api-blocks.md#4-progress-checkpoint-2026-12-01) |
+| 7b-§4.2 | The switch `body` (statements before the first label) is dropped; sent → 400 `no_meaning` | Claude's call | [leg-07b §4](leg-07b-api-blocks.md#4-progress-checkpoint-2026-12-01) |
+| 7b-§4.3 | Changing a switch's expression type re-checks every case of the result | Claude's call | [leg-07b §4](leg-07b-api-blocks.md#4-progress-checkpoint-2026-12-01) |
+| 7b-§4.5 | Importer gap was stale: dhcpd refuses only reading a hex-like param or an all-digit param, both already refused at import (L4); no new L3 Error | Claude's call | [leg-07b §7](leg-07b-api-blocks.md#7-decision-log) |
+| 7b-§7.3 | Task 3 fix round: hex case value in a data switch is a string; no switch `body`; re-check cases on `expr` change; repeated branch refs are 400 | Claude's call | [leg-07b §7](leg-07b-api-blocks.md#7-decision-log) |
+| 7b-§7.4 | Correction of 7b-§4.5 (stale importer gap); three `type:define-param-*` fixtures pin the verdicts | Claude's call | [leg-07b §7](leg-07b-api-blocks.md#7-decision-log) |
+| 7b-§7.5 | `define fn(ab)` (all-hex param) is a Warning, not an Error | Claude's call | [leg-07b §7](leg-07b-api-blocks.md#7-decision-log) |
+| 7b-§7.6 | Task 5 skipped; Task 6 slimmed (no Postman); README refresh folded in; all subagents on sonnet | Dan (2026-12-01) | [leg-07b §7](leg-07b-api-blocks.md#7-decision-log) |
+| 7b-§7.7 | Task 6 split for sonnet into 6b, 6a, 6c, 6d | Claude's call | [leg-07b §7](leg-07b-api-blocks.md#7-decision-log) |
+| 7b-§7.8 | Final review: nested re-check scope, numbers > 2^31, text-form node cap deferred (B-070, B-038, B-071) | Claude's call | [leg-07b §7](leg-07b-api-blocks.md#7-decision-log) |
+| 7b-§7.9 | A define reading a name nothing binds: API 422 `unbound_read`, importer Warning `S-define-unbound-read` (B-066) | Dan | [leg-07b §7](leg-07b-api-blocks.md#7-decision-log) |
+| 7b-S1 | Skip Task 5 (class match expressions as JSON trees); expressions stay text-only for classes (backlog B-001) (session) | Dan (2026-12-01) | [backlog](../backlog.md) |
+| 7b-S2 | Slim Task 6: no Postman update for 7b (session) | Dan (2026-12-01) | [backlog](../backlog.md) |
+| 7b-S3 | Refresh the stale top-level `README.md` inside Task 6 (session) | Dan (2026-12-01) | [backlog](../backlog.md) |
+
+## Leg 8a: the API container
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 8a-1 | Config folder mounted read-only in 8a (superseded by 8b-1) | Dan | [leg-08a §2](leg-08a-api-container.md#2-decisions) |
+| 8a-2 | Delivery: build on the laptop, `docker save \| ssh ns10 docker load`, compose references the version tag; no registry | Dan | [leg-08a §2](leg-08a-api-container.md#2-decisions) |
+| 8a-3 | Leg named 8a; the table's leg 8 becomes 8b | Claude's call | [leg-08a §2](leg-08a-api-container.md#2-decisions) |
+| 8a-4 | Distroless static base and `golang:1.27` builder, pinned by digest; `CGO_ENABLED=0` | Claude's call | [leg-08a §2](leg-08a-api-container.md#2-decisions) |
+| 8a-5 | Version from `git describe`; image tag `mooring-api:<version>`; `-dirty` builds refused | Claude's call | [leg-08a §2](leg-08a-api-container.md#2-decisions) |
+| 8a-6 | Image ID (not digest) recorded and checked across `docker save`/`load` | Claude's call | [leg-08a §2](leg-08a-api-container.md#2-decisions) |
+| 8a-7 | `.dockerignore` excludes all but `go.mod`, `go.sum`, `cmd/`, `internal/` (no `template/` in the build) | Claude's call | [leg-08a §2](leg-08a-api-container.md#2-decisions) |
+| 8a-8 | `mooring-api healthcheck` subcommand for Docker's HEALTHCHECK | Claude's call | [leg-08a §2](leg-08a-api-container.md#2-decisions) |
+| 8a-9 | A second compose project (`deploy/compose.yml`), not an edit of ns10's isc-dhcp compose; host values from `.env` | Claude's call | [leg-08a §2](leg-08a-api-container.md#2-decisions) |
+| 8a-10 | Hardening: read-only, `cap_drop: ALL`, no-new-privileges, user 1000:1000, restart `unless-stopped`, log rotation | Claude's call | [leg-08a §2](leg-08a-api-container.md#2-decisions) |
+| 8a-11 | `MOORING_BIND` and `MOORING_TLS_HOSTS` required | Claude's call | [leg-08a §2](leg-08a-api-container.md#2-decisions) |
+| 8a-12 | Data volume is a host bind directory (`MOORING_DATA_DIR`, 1000:1000, mode 700) under the project directory | Claude's call | [leg-08a §2](leg-08a-api-container.md#2-decisions) |
+| 8a-13 | Host layout `/dockerdata/<project>/compose.yml` with data beneath; ns10: `/dockerdata/mooring/` | Dan | [leg-08a §2](leg-08a-api-container.md#2-decisions) |
+| 8a-14 | Host port above 8443 (`MOORING_PORT`, example 18443); the container listens on 8443 | Dan (above 8443), Claude (18443) | [leg-08a §2](leg-08a-api-container.md#2-decisions) |
+| 8a-15 | Adopt (`POST /v1/live/adopt`) is built | Dan | [leg-08a §2](leg-08a-api-container.md#2-decisions) |
+| 8a-16 | Render to the data volume: `mooring-api render` writes `/data/staged/dhcpd.conf` (secret included, mode 600), prints path and SHA-256 only; `GET /v1/export` stays masked | Dan (2026-11-29) | [leg-08a §2](leg-08a-api-container.md#2-decisions) |
+| 8a-17 | `serve` refuses to start when the data dir is not writable; warns when wider than 700 | Claude's call | [leg-08a §2](leg-08a-api-container.md#2-decisions) |
+| 8a-18 | Live file path is configuration; unset gives 404 `no_live_file`, unreadable 503 `live_unreadable` | Claude's call | [leg-08a §2](leg-08a-api-container.md#2-decisions) |
+
+## Leg 8b: restart helper and deployments
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 8b-1 | The API writes the config folder (`/config` becomes rw); the helper only tests, restarts and waits (2026-11-29) | Dan | [leg-08b §2](leg-08b-helper-deploy.md#2-decisions) |
+| 8b-2 | Helper hardening: no network, read-only, `cap_drop: ALL`, only the Docker socket and `/run/mooring`; socket 0660 | Claude's call (arch §9.2) | [leg-08b §2](leg-08b-helper-deploy.md#2-decisions) |
+| 8b-3 | Helper speaks the Docker Engine API over the socket with `net/http` (no CLI, no SDK) | Claude's call | [leg-08b §2](leg-08b-helper-deploy.md#2-decisions) |
+| 8b-4 | Target container, config dir, start marker and timeouts come from the helper's environment, never from requests | Claude's call (arch §9.2) | [leg-08b §2](leg-08b-helper-deploy.md#2-decisions) |
+| 8b-5 | `dhcpd -t` by exec in the running isc-dhcpd; the API writes the test file (0600) and always deletes it | Dan (2026-11-29) | [leg-08b §4](leg-08b-helper-deploy.md#4-dans-answers-2026-11-29) |
+| 8b-6 | `wait-ready` succeeds on the start marker after `since`; fails if not running, restarting, or RestartCount grew | Claude's call | [leg-08b §2](leg-08b-helper-deploy.md#2-decisions) |
+| 8b-7 | Drift = live differs from the last deployed revision; 409 `drift` stops deployments, reads keep working (byte rule replaced by 8c-1) | Claude's call (arch §9.4) | [leg-08b §2](leg-08b-helper-deploy.md#2-decisions) |
+| 8b-8 | Backups next to the live file (same owner/group/mode) plus `/data/backups/`; never pruned | Claude's call (arch §9.1) | [leg-08b §2](leg-08b-helper-deploy.md#2-decisions) |
+| 8b-9 | Install by temp file, fsync, rename over `dhcpd.conf`, fsync the folder | Claude's call (arch §9.1, R23) | [leg-08b §2](leg-08b-helper-deploy.md#2-decisions) |
+| 8b-10 | Restart wait 30 s (`MOORING_RESTART_WAIT_S`); helper timeout 60 s; one deployment at a time (409 `deployment_running`) | Claude's call | [leg-08b §2](leg-08b-helper-deploy.md#2-decisions) |
+| 8b-11 | Deployment row (UUIDv7, statuses `applied`/`failed`/`restored`/`restore_failed`/`interrupted`, rendered SHA-256, backup name); migration 0004 | Claude's call | [leg-08b §2](leg-08b-helper-deploy.md#2-decisions) |
+| 8b-12 | Adopt (8a) stays for hand installs; README §9 is the manual fallback | Claude's call | [leg-08b §2](leg-08b-helper-deploy.md#2-decisions) |
+| 8b-13 | `restore_failed` is loud: 500 `restore_failed`, WARN, status kept on the deployment row | Claude's call (silent-failure rule) | [leg-08b §2](leg-08b-helper-deploy.md#2-decisions) |
+| 8b-14 | Leg 8c takes reconcile, DDNS log feedback and audit retention (the 8c split) | Dan (2026-11-29) | [leg-08b §4](leg-08b-helper-deploy.md#4-dans-answers-2026-11-29) |
+| 8b-S1 | `MOORING_TARGET_STOP_S=2` on ns10 (dhcpd ignores SIGTERM); `init: true` is the cleaner fix, parked (backlog B-048) (session) | Dan (2026-11-29) | [leg-08b §6](leg-08b-helper-deploy.md#6-notes-for-later-legs) |
+
+## Leg 8c: reconcile, DDNS feedback, audit retention (all Claude's calls, Dan away, 2026-11-30)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 8c-1 | Drift = live not semantically equal to the base (`equiv.Diff` empty, comments included, no secret change); a layout-only difference is not drift | Claude's call | [leg-08c §2](leg-08c-reconcile-ddns.md#2-decisions-claudes-calls-dan-away-also-in-7) |
+| 8c-2 | Reconcile needs an empty draft (409 `draft_not_empty`); no rebase | Claude's call | [leg-08c §2](leg-08c-reconcile-ddns.md#2-decisions-claudes-calls-dan-away-also-in-7) |
+| 8c-3 | Reconcile imports the live file with the import rules, records a revision with cause `reconcile`, no deployment or restart; no drift gives 200 `changed: false` | Claude's call (arch §9.4) | [leg-08c §2](leg-08c-reconcile-ddns.md#2-decisions-claudes-calls-dan-away-also-in-7) |
+| 8c-4 | Reconcile also resolves 8b's `deploy_unrecorded` after a restore | Claude's call | [leg-08c §2](leg-08c-reconcile-ddns.md#2-decisions-claudes-calls-dan-away-also-in-7) |
+| 8c-5 | DDNS feedback: helper op `ddns-log`; API `GET /v1/ddns` and `ddns_failures` on read; no background polling; never queues ahead of a deployment | Claude's call | [leg-08c §2](leg-08c-reconcile-ddns.md#2-decisions-claudes-calls-dan-away-also-in-7) |
+| 8c-6 | Unauthenticated requests: one aggregate audit row per minute, not one per request | Claude's call | [leg-08c §2](leg-08c-reconcile-ddns.md#2-decisions-claudes-calls-dan-away-also-in-7) |
+| 8c-7 | Audit retention: `MOORING_AUDIT_RETENTION_DAYS` (default 365, 0 keeps); revisions, deployments, backups never pruned | Claude's call | [leg-08c §2](leg-08c-reconcile-ddns.md#2-decisions-claudes-calls-dan-away-also-in-7) |
+| 8c-§7.3 | `ddns-log` try-locks the helper (409 `helper_busy`); 10 s scan cap returns lines so far with `partial` | Claude's call | [leg-08c §7](leg-08c-reconcile-ddns.md#7-decision-log) |
+| 8c-§7.4 | Newest 200 matching lines with `total`; `ddns_failures` only on `?ddns=1` and only for the latest applied deployment; no `until` | Claude's call | [leg-08c §7](leg-08c-reconcile-ddns.md#7-decision-log) |
+| 8c-§7.5 | M10 (hard-link restore) built and reverted: backups stay immutable copies | Claude's call | [leg-08c §7](leg-08c-reconcile-ddns.md#7-decision-log) |
+| 8c-§7.6 | `MOORING_AUDIT_RETENTION_DAYS` added to `compose.yml` (API only) and `.env.example` | Claude's call | [leg-08c §7](leg-08c-reconcile-ddns.md#7-decision-log) |
+| 8c-§7.7 | README §10 is "Upgrading from leg 8b" (8a upgrade becomes §10a); the hand first install is no longer required before the first deployment | Claude's call | [leg-08c §7](leg-08c-reconcile-ddns.md#7-decision-log) |

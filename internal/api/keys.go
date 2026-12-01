@@ -70,12 +70,12 @@ func findDecls(m *model.Model, key bool, id string) []declAt {
 		switch n := it.(type) {
 		case *model.Key:
 			if key && (id == "" || keyID(n.Name) == id) {
-				out = append(out, declAt{n, viewParent(m, n, parent), body, i})
+				out = append(out, declAt{n, viewParent(m, n), body, i})
 			}
 			return false
 		case *model.Zone:
 			if !key && (id == "" || zoneID(n.Name) == id) {
-				out = append(out, declAt{n, viewParent(m, n, parent), body, i})
+				out = append(out, declAt{n, viewParent(m, n), body, i})
 			}
 			return false
 		}

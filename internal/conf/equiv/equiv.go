@@ -146,16 +146,10 @@ func (d *differ) add(path string, k ChangeKind, old, new string) {
 // structural fields are compared by node, not as values.
 var structural = map[string]bool{"Comments": true, "Body": true, "Elsifs": true, "Else": true}
 
-// mooringOnly fields are Mooring's own, never in dhcpd.conf: a group's ID
-// (model/groupid.go). The diff ignores them.
-var mooringOnly = map[reflect.Type]string{reflect.TypeFor[model.Group](): "ID"}
-
 // mooringField reports whether field name of struct type t is Mooring's
-// own (mooringOnly).
-func mooringField(t reflect.Type, name string) bool {
-	f, ok := mooringOnly[t]
-	return ok && f == name
-}
+// own, never in dhcpd.conf: a group's or block's ID (model.MooringOnly).
+// The diff ignores it.
+func mooringField(t reflect.Type, name string) bool { return model.MooringOnly(t, name) }
 
 // node compares two matched items or regions (pointers to the same struct
 // type) at path: their own fields, comments, body, elsif and else branches.

@@ -1872,7 +1872,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; called: the region holds a define that is called from outside it (the message names the callers)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -2931,7 +2931,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; called: the region holds a define that is called from outside it (the message names the callers)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4043,7 +4043,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; called: the region holds a define that is called from outside it (the message names the callers)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5147,7 +5147,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; called: the region holds a define that is called from outside it (the message names the callers)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6281,7 +6281,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; called: the region holds a define that is called from outside it (the message names the callers)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -10799,7 +10799,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; called: the region holds a define that is called from outside it (the message names the callers)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -11905,7 +11905,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; called: the region holds a define that is called from outside it (the message names the callers)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -13055,6 +13055,2658 @@
      }
     ]
    }
+  },
+  "/v1/global/blocks": {
+   "get": {
+    "summary": "List the if and switch blocks of this scope's own body",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Unknown group",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BlockList"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Create an if or switch block (kind, expr, body, branches) at the end of this scope's body, after its last block of the same kind; the answer and Location carry its id. 422 naming the node path for an expression error; statements parse in the block's context",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Field error (L1) or malformed body",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Body over the limit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unbound_read (the write leaves a define reading a name that is neither a parameter nor set anywhere)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match stale (not the current head)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "If-Match missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; exists: another define has the name",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "201": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Block"
+        }
+       }
+      },
+      "headers": {
+       "Location": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "description": "Strong ETag of the current head, exact match only (no *, no weak tags, one tag).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BlockRequest"
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/v1/subnets/{net}/blocks": {
+   "get": {
+    "summary": "List the if and switch blocks of this scope's own body",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Unknown group",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BlockList"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "net",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Create an if or switch block (kind, expr, body, branches) at the end of this scope's body, after its last block of the same kind; the answer and Location carry its id. 422 naming the node path for an expression error; statements parse in the block's context",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Field error (L1) or malformed body",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Body over the limit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unbound_read (the write leaves a define reading a name that is neither a parameter nor set anywhere)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match stale (not the current head)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "If-Match missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; exists: another define has the name",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "201": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Block"
+        }
+       }
+      },
+      "headers": {
+       "Location": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "net",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+     },
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "description": "Strong ETag of the current head, exact match only (no *, no weak tags, one tag).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BlockRequest"
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/v1/subnets/{net}/pools/{range}/blocks": {
+   "get": {
+    "summary": "List the if and switch blocks of this scope's own body",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Unknown group",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BlockList"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "net",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+     },
+     {
+      "name": "range",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Pool key: its first range, low-high (10.0.0.100-10.0.0.150); a single address is low-low. Changing the first range changes the key: the answer carries the new key and a Location header."
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Create an if or switch block (kind, expr, body, branches) at the end of this scope's body, after its last block of the same kind; the answer and Location carry its id. 422 naming the node path for an expression error; statements parse in the block's context",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Field error (L1) or malformed body",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Body over the limit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unbound_read (the write leaves a define reading a name that is neither a parameter nor set anywhere)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match stale (not the current head)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "If-Match missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; exists: another define has the name",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "201": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Block"
+        }
+       }
+      },
+      "headers": {
+       "Location": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "net",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask"
+     },
+     {
+      "name": "range",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Pool key: its first range, low-high (10.0.0.100-10.0.0.150); a single address is low-low. Changing the first range changes the key: the answer carries the new key and a Location header."
+     },
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "description": "Strong ETag of the current head, exact match only (no *, no weak tags, one tag).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BlockRequest"
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/v1/shared-networks/{name}/blocks": {
+   "get": {
+    "summary": "List the if and switch blocks of this scope's own body",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Unknown group",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BlockList"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Shared-network name (case-insensitive)"
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Create an if or switch block (kind, expr, body, branches) at the end of this scope's body, after its last block of the same kind; the answer and Location carry its id. 422 naming the node path for an expression error; statements parse in the block's context",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Field error (L1) or malformed body",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Body over the limit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unbound_read (the write leaves a define reading a name that is neither a parameter nor set anywhere)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match stale (not the current head)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "If-Match missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; exists: another define has the name",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "201": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Block"
+        }
+       }
+      },
+      "headers": {
+       "Location": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Shared-network name (case-insensitive)"
+     },
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "description": "Strong ETag of the current head, exact match only (no *, no weak tags, one tag).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BlockRequest"
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/v1/groups/{group}/blocks": {
+   "get": {
+    "summary": "List the if and switch blocks of this scope's own body",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Unknown group",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BlockList"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "group",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Group id (g-xxxxxxxx) or name"
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Create an if or switch block (kind, expr, body, branches) at the end of this scope's body, after its last block of the same kind; the answer and Location carry its id. 422 naming the node path for an expression error; statements parse in the block's context",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Field error (L1) or malformed body",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Body over the limit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unbound_read (the write leaves a define reading a name that is neither a parameter nor set anywhere)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match stale (not the current head)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "If-Match missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; exists: another define has the name",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "201": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Block"
+        }
+       }
+      },
+      "headers": {
+       "Location": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "group",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Group id (g-xxxxxxxx) or name"
+     },
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "description": "Strong ETag of the current head, exact match only (no *, no weak tags, one tag).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BlockRequest"
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/v1/reservations/{host}/blocks": {
+   "get": {
+    "summary": "List the if and switch blocks of this scope's own body",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Unknown group",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BlockList"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "host",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Host name"
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Create an if or switch block (kind, expr, body, branches) at the end of this scope's body, after its last block of the same kind; the answer and Location carry its id. 422 naming the node path for an expression error; statements parse in the block's context",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Field error (L1) or malformed body",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Body over the limit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unbound_read (the write leaves a define reading a name that is neither a parameter nor set anywhere)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match stale (not the current head)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "If-Match missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; exists: another define has the name",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "201": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Block"
+        }
+       }
+      },
+      "headers": {
+       "Location": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "host",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Host name"
+     },
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "description": "Strong ETag of the current head, exact match only (no *, no weak tags, one tag).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BlockRequest"
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/v1/classes/{name}/blocks": {
+   "get": {
+    "summary": "List the if and switch blocks of this scope's own body",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Unknown group",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BlockList"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Shared-network name (case-insensitive)"
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Create an if or switch block (kind, expr, body, branches) at the end of this scope's body, after its last block of the same kind; the answer and Location carry its id. 422 naming the node path for an expression error; statements parse in the block's context",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Field error (L1) or malformed body",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Body over the limit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unbound_read (the write leaves a define reading a name that is neither a parameter nor set anywhere)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match stale (not the current head)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "If-Match missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; exists: another define has the name",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "201": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Block"
+        }
+       }
+      },
+      "headers": {
+       "Location": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Shared-network name (case-insensitive)"
+     },
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "description": "Strong ETag of the current head, exact match only (no *, no weak tags, one tag).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BlockRequest"
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/v1/classes/{name}/subclasses/{data}/blocks": {
+   "get": {
+    "summary": "List the if and switch blocks of this scope's own body",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Unknown group",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BlockList"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Shared-network name (case-insensitive)"
+     },
+     {
+      "name": "data",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The subclass data in dhcpd text form, URL-encoded: a quoted string (%22abc%22) or colon-separated hex (1:2:3, ff:00:22). The same bytes in either form find the same subclass."
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Create an if or switch block (kind, expr, body, branches) at the end of this scope's body, after its last block of the same kind; the answer and Location carry its id. 422 naming the node path for an expression error; statements parse in the block's context",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Field error (L1) or malformed body",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Body over the limit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unbound_read (the write leaves a define reading a name that is neither a parameter nor set anywhere)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match stale (not the current head)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "If-Match missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; exists: another define has the name",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "201": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Block"
+        }
+       }
+      },
+      "headers": {
+       "Location": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Shared-network name (case-insensitive)"
+     },
+     {
+      "name": "data",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The subclass data in dhcpd text form, URL-encoded: a quoted string (%22abc%22) or colon-separated hex (1:2:3, ff:00:22). The same bytes in either form find the same subclass."
+     },
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "description": "Strong ETag of the current head, exact match only (no *, no weak tags, one tag).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BlockRequest"
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/v1/blocks/{id}": {
+   "get": {
+    "summary": "Get an if or switch block by id, wherever declared",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Unknown group",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Block"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^b-[0-9a-f]{8}$"
+      },
+      "description": "Block ID (b- and 8 lower-case hex)"
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   },
+   "patch": {
+    "summary": "Edit a block: each field sent is replaced; elsifs and cases are whole lists ({\"elsif\": n} / {\"case\": n} keeps a current branch), else/default null removes the branch; a nested block a write would drop is 422 drops_block",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Field error (L1) or malformed body",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Body over the limit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unbound_read (the write leaves a define reading a name that is neither a parameter nor set anywhere)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match stale (not the current head)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "If-Match missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; exists: another define has the name; called: renaming a called define or changing its number of parameters",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Block"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^b-[0-9a-f]{8}$"
+      },
+      "description": "Block ID (b- and 8 lower-case hex)"
+     },
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "description": "Strong ETag of the current head, exact match only (no *, no weak tags, one tag).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BlockRequest"
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   },
+   "delete": {
+    "summary": "Delete a block with everything in it (branches, statements, nested blocks); a define that is called elsewhere is refused (409 naming the callers)",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match stale (not the current head)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "If-Match missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; called: the define is called elsewhere (the message names the callers)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Draft"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^b-[0-9a-f]{8}$"
+      },
+      "description": "Block ID (b- and 8 lower-case hex)"
+     },
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "description": "Strong ETag of the current head, exact match only (no *, no weak tags, one tag).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/v1/blocks/{id}/blocks": {
+   "get": {
+    "summary": "List the blocks nested in a block's branches",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Unknown group",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BlockList"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^b-[0-9a-f]{8}$"
+      },
+      "description": "Block ID (b- and 8 lower-case hex)"
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Create a block nested in a branch of this block (branch: \"\" an if's body, \"elsif/N\", \"else\", \"cases/N\", \"default\"), at the end of that branch",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Field error (L1) or malformed body",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Body over the limit",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unbound_read (the write leaves a define reading a name that is neither a parameter nor set anywhere)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match stale (not the current head)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "If-Match missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; exists: another define has the name",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "201": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Block"
+        }
+       }
+      },
+      "headers": {
+       "Location": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Not found",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^b-[0-9a-f]{8}$"
+      },
+      "description": "Block ID (b- and 8 lower-case hex)"
+     },
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "description": "Strong ETag of the current head, exact match only (no *, no weak tags, one tag).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BlockRequest"
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/v1/blocks/{id}/elsif/{n}": {
+   "get": {
+    "summary": "Get an elsif of an if (read-only; edit through PATCH of the block)",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Unknown group",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BlockBranch"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^b-[0-9a-f]{8}$"
+      },
+      "description": "Block ID (b- and 8 lower-case hex)"
+     },
+     {
+      "name": "n",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "description": "0-based index among the block's elsifs or cases"
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/v1/blocks/{id}/else": {
+   "get": {
+    "summary": "Get the else of an if (read-only; edit through PATCH of the block)",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Unknown group",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BlockBranch"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^b-[0-9a-f]{8}$"
+      },
+      "description": "Block ID (b- and 8 lower-case hex)"
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/v1/blocks/{id}/cases/{n}": {
+   "get": {
+    "summary": "Get a case of a switch (read-only; edit through PATCH of the block)",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Unknown group",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BlockBranch"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^b-[0-9a-f]{8}$"
+      },
+      "description": "Block ID (b- and 8 lower-case hex)"
+     },
+     {
+      "name": "n",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "description": "0-based index among the block's elsifs or cases"
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
+  },
+  "/v1/blocks/{id}/default": {
+   "get": {
+    "summary": "Get the default of a switch (read-only; edit through PATCH of the block)",
+    "responses": {
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "Unknown group",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BlockBranch"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^b-[0-9a-f]{8}$"
+      },
+      "description": "Block ID (b- and 8 lower-case hex)"
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     }
+    ]
+   }
   }
  },
  "components": {
@@ -13896,7 +16548,7 @@
      "parent": {
       "type": "string",
       "readOnly": true,
-      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\"; inside a conditional or one of its branches, \"path:<model path>\" (the comment anchors' form, e.g. \"path:Global/If#0/Else\"; leg 7b replaces it); read-only."
+      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\"; inside a block (if, switch, on, define), \"block:ID\", and inside one of its branches \"block:ID/elsif/N\", \"block:ID/else\", \"block:ID/cases/N\" or \"block:ID/default\" (N 0-based); read-only."
      },
      "comments": {
       "type": "array",
@@ -13950,7 +16602,7 @@
      "parent": {
       "type": "string",
       "readOnly": true,
-      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\"; inside a conditional or one of its branches, \"path:<model path>\" (the comment anchors' form, e.g. \"path:Global/If#0/Else\"; leg 7b replaces it); read-only."
+      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\"; inside a block (if, switch, on, define), \"block:ID\", and inside one of its branches \"block:ID/elsif/N\", \"block:ID/else\", \"block:ID/cases/N\" or \"block:ID/default\" (N 0-based); read-only."
      },
      "comments": {
       "type": "array",
@@ -13982,7 +16634,7 @@
      },
      "anchor": {
       "type": "string",
-      "description": "global; reservation:<host> (optionally /fixed-address or /hardware); subnet:<network>_<prefix>; pool:<first range low-high>; key:<name>; zone:<name>; shared-network:<name>; group:<id>; class:<name>; subclass:<class>/<canonical data>; failover-peer:<name>; option_definition:<space.name>; option_space:<name>; option:<owner anchor>/<option name>; statement:<owner anchor>/<statement text without ';'> (in a key or zone the keyword alone); path:<model path> for a region without endpoints yet, a conditional (read-only). A statement anchor carries the statement's text: editing a statement's arguments changes its comments' anchors and ids"
+      "description": "global; reservation:<host> (optionally /fixed-address or /hardware); subnet:<network>_<prefix>; pool:<first range low-high>; key:<name>; zone:<name>; shared-network:<name>; group:<id>; class:<name>; subclass:<class>/<canonical data>; failover-peer:<name>; option_definition:<space.name>; option_space:<name>; option:<owner anchor>/<option name>; statement:<owner anchor>/<statement text without ';'> (in a key or zone the keyword alone); block:<id>[/elsif/<n>|/else|/cases/<n>|/default] for an if, switch, on or define, its branches and switch labels (a label takes before only), and as the owner of the option and statement anchors in those bodies; path:<model path> for a region without endpoints (read-only). A statement anchor carries the statement's text: editing a statement's arguments changes its comments' anchors and ids"
      },
      "position": {
       "enum": [
@@ -14385,7 +17037,7 @@
      "parent": {
       "type": "string",
       "readOnly": true,
-      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\"; inside a conditional or one of its branches, \"path:<model path>\" (the comment anchors' form, e.g. \"path:Global/If#0/Else\"; leg 7b replaces it); read-only."
+      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\"; inside a block (if, switch, on, define), \"block:ID\", and inside one of its branches \"block:ID/elsif/N\", \"block:ID/else\", \"block:ID/cases/N\" or \"block:ID/default\" (N 0-based); read-only."
      },
      "other": {
       "$ref": "#/components/schemas/Other"
@@ -14442,7 +17094,7 @@
      "parent": {
       "type": "string",
       "readOnly": true,
-      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\"; inside a conditional or one of its branches, \"path:<model path>\" (the comment anchors' form, e.g. \"path:Global/If#0/Else\"; leg 7b replaces it); read-only."
+      "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\"; inside a block (if, switch, on, define), \"block:ID\", and inside one of its branches \"block:ID/elsif/N\", \"block:ID/else\", \"block:ID/cases/N\" or \"block:ID/default\" (N 0-based); read-only."
      },
      "other": {
       "$ref": "#/components/schemas/Other"
@@ -14504,6 +17156,316 @@
      },
      "other": {
       "$ref": "#/components/schemas/Other"
+     }
+    }
+   },
+   "Expression": {
+    "description": "An expression: the JSON tree ({\"call\": name, \"args\": [...]}, {\"op\": \"and\"|\"or\"|\"=\"|\"!=\"|\"~=\"|\"~~\"|..., \"left\", \"right\"}, {\"not\": ...}, {\"string\"}, {\"number\"}, {\"hex\": \"01:02\"}, {\"option\": \"space.name\"}, {\"var\"}) or {\"text\": \"...\"}; at most 10000 nodes",
+    "type": "object"
+   },
+   "BodyItem": {
+    "type": "object",
+    "description": "A statement or option of a body ({\"text\"}, parsed in the block's context) or a nested block ({\"block\": id}; kind is shown and ignored on write)",
+    "properties": {
+     "text": {
+      "type": "string"
+     },
+     "block": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "readOnly": true
+     }
+    }
+   },
+   "BlockBranch": {
+    "type": "object",
+    "description": "A branch: an elsif (expr), an else, a case (value) or the default. On write inside elsifs/cases, {\"elsif\": n} or {\"case\": n} keeps current branch n",
+    "properties": {
+     "block": {
+      "type": "string",
+      "readOnly": true
+     },
+     "branch": {
+      "type": "string",
+      "readOnly": true
+     },
+     "elsif": {
+      "type": "integer",
+      "writeOnly": true
+     },
+     "case": {
+      "description": "Keeps the switch's current case n (each n at most once, else 400); an elsif entry's elsif likewise",
+      "type": "integer",
+      "writeOnly": true
+     },
+     "expr": {
+      "$ref": "#/components/schemas/Expression"
+     },
+     "expr_text": {
+      "type": "string",
+      "readOnly": true
+     },
+     "value": {
+      "description": "A case value: a constant of the switch's type (else 422 case_type at cases[i].value, kept cases re-checked when expr changes). In a data switch a hex constant is the string of those bytes (a non-UTF-8 string shows as hex)",
+      "$ref": "#/components/schemas/Expression"
+     },
+     "value_text": {
+      "type": "string",
+      "readOnly": true
+     },
+     "body": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/BodyItem"
+      }
+     },
+     "comments": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "readOnly": true
+     }
+    }
+   },
+   "Block": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^b-[0-9a-f]{8}$",
+      "description": "Stable block ID, never rendered; optional on POST (409 if taken), read-only on PATCH"
+     },
+     "kind": {
+      "enum": [
+       "if",
+       "switch",
+       "on",
+       "define"
+      ],
+      "description": "Required on POST, read-only on PATCH"
+     },
+     "parent": {
+      "type": "string",
+      "readOnly": true,
+      "description": "The enclosing region or branch: global, subnet:KEY, ..., block:ID[/elsif/N|/else|/cases/N|/default]"
+     },
+     "branch": {
+      "type": "string",
+      "writeOnly": true,
+      "description": "POST /v1/blocks/{id}/blocks only: the parent's branch"
+     },
+     "expr": {
+      "$ref": "#/components/schemas/Expression"
+     },
+     "expr_text": {
+      "type": "string",
+      "readOnly": true
+     },
+     "body": {
+      "description": "The body of an if, on or define; a switch has none",
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/BodyItem"
+      }
+     },
+     "elsifs": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/BlockBranch"
+      }
+     },
+     "else": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/BlockBranch"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "cases": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/BlockBranch"
+      }
+     },
+     "default": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/BlockBranch"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "default_at": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "Number of cases before the default label"
+     },
+     "events": {
+      "type": "array",
+      "items": {
+       "enum": [
+        "commit",
+        "release",
+        "expiry"
+       ]
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "on only (required on POST): the lease events, each once, in order"
+     },
+     "name": {
+      "type": "string",
+      "description": "define only (required on POST): the function name, unique in the model; 409 when another define has it, or when renaming a function that is called"
+     },
+     "params": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "uniqueItems": true,
+      "description": "define only: the parameter names; 409 when changing their number for a function that is called"
+     },
+     "comments": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "readOnly": true
+     }
+    }
+   },
+   "BlockRequest": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^b-[0-9a-f]{8}$",
+      "description": "Stable block ID, never rendered; optional on POST (409 if taken), read-only on PATCH"
+     },
+     "kind": {
+      "enum": [
+       "if",
+       "switch",
+       "on",
+       "define"
+      ],
+      "description": "Required on POST, read-only on PATCH"
+     },
+     "parent": {
+      "type": "string",
+      "readOnly": true,
+      "description": "The enclosing region or branch: global, subnet:KEY, ..., block:ID[/elsif/N|/else|/cases/N|/default]"
+     },
+     "branch": {
+      "type": "string",
+      "writeOnly": true,
+      "description": "POST /v1/blocks/{id}/blocks only: the parent's branch"
+     },
+     "expr": {
+      "$ref": "#/components/schemas/Expression"
+     },
+     "expr_text": {
+      "type": "string",
+      "readOnly": true
+     },
+     "body": {
+      "description": "The block's body: an if's, on's or define's statements and nested blocks. A switch has no body (dhcpd never runs statements before its first label): sending one, even [], is 400 no_meaning at body",
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/BodyItem"
+      }
+     },
+     "elsifs": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/BlockBranch"
+      }
+     },
+     "else": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/BlockBranch"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "cases": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/BlockBranch"
+      }
+     },
+     "default": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/BlockBranch"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "default_at": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "Number of cases before the default label"
+     },
+     "events": {
+      "type": "array",
+      "items": {
+       "enum": [
+        "commit",
+        "release",
+        "expiry"
+       ]
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "on only (required on POST): the lease events, each once, in order"
+     },
+     "name": {
+      "type": "string",
+      "description": "define only (required on POST): the function name, unique in the model; 409 when another define has it, or when renaming a function that is called"
+     },
+     "params": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "uniqueItems": true,
+      "description": "define only: the parameter names; 409 when changing their number for a function that is called"
+     },
+     "comments": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "readOnly": true
+     }
+    }
+   },
+   "BlockList": {
+    "type": "object",
+    "properties": {
+     "blocks": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Block"
+      }
      }
     }
    }

@@ -113,6 +113,9 @@ func TestGroupIDsFilledOnDecode(t *testing.T) {
 			t.Errorf("derived id %q", id)
 		}
 	}
+	if ids[0] != "g-1b1fc186" {
+		t.Errorf("derived ID of the first group %q, want the pinned g-1b1fc186", ids[0])
+	}
 }
 
 // TestGroupIDValidate: a malformed or repeated ID is refused.
@@ -129,12 +132,12 @@ func TestGroupIDValidate(t *testing.T) {
 	}
 }
 
-// TestCarryGroupIDs: a re-imported model takes the base's ID for each group
+// TestCarryIDs: a re-imported model takes the base's ID for each group
 // at the same anchor path; a new group keeps an ID of its own, unique.
-func TestCarryGroupIDs(t *testing.T) {
+func TestCarryIDs(t *testing.T) {
 	base := importGroups(t, groupSrc)
 	live := importGroups(t, groupSrc+"group {\n\tmax-lease-time 60;\n}\n")
-	live.CarryGroupIDs(base)
+	live.CarryIDs(base)
 	b, l := groupIDs(base), groupIDs(live)
 	if strings.Join(l[:2], ",") != strings.Join(b[:2], ",") {
 		t.Errorf("carried %v from %v", l, b)
@@ -148,21 +151,21 @@ func TestCarryGroupIDs(t *testing.T) {
 	// A new group whose random ID collides with a carried one gets another.
 	live = importGroups(t, groupSrc+"group {\n\tmax-lease-time 60;\n}\n")
 	model.Groups(live)[4].Group.ID = b[0]
-	live.CarryGroupIDs(base)
+	live.CarryIDs(base)
 	if err := live.Validate(); err != nil {
 		t.Errorf("collision kept: %v %v", groupIDs(live), err)
 	}
 }
 
-// TestCarryGroupIDsFollowContent: a group inserted before an existing
+// TestCarryIDsFollowContent: a group inserted before an existing
 // anonymous group does not shift the IDs: each body keeps its ID, nested
 // groups included; the inserted group gets a new one.
-func TestCarryGroupIDsFollowContent(t *testing.T) {
+func TestCarryIDsFollowContent(t *testing.T) {
 	src := "group {\n\tdefault-lease-time 600;\n\tgroup {\n\t\tmax-lease-time 1;\n\t}\n}\n" +
 		"group {\n\tdefault-lease-time 700;\n}\ngroup \"n\" {\n\tgroup {\n\t\tmax-lease-time 2;\n\t}\n}\n"
 	base := importGroups(t, src)
 	live := importGroups(t, "group {\n\tmax-lease-time 60;\n}\n"+src)
-	live.CarryGroupIDs(base)
+	live.CarryIDs(base)
 	b, l := groupIDs(base), groupIDs(live)
 	if len(l) != 6 || strings.Join(l[1:], ",") != strings.Join(b, ",") || slices.Contains(b, l[0]) {
 		t.Fatalf("carried %v from %v", l, b)

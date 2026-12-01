@@ -15,6 +15,7 @@
 /deploy/.env
 
 # Local agent state (Claude Code, Cursor)
-.claude/
+.claude/*
+!.claude/skills/
 .agents/
 skills-lock.json

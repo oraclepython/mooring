@@ -100,6 +100,10 @@ func (o optionResolver) Option(space, name string) bool {
 	return ok
 }
 
+// Resolver returns r as an expr.OptionResolver: option names resolve as
+// the checker resolves them (an empty space is the dhcp space).
+func (r *Registry) Resolver() expr.OptionResolver { return optionResolver{r} }
+
 // onEvents is the header grammar of on: one or more of commit, release and
 // expiry joined by or (P:3106-3145 parse_on_statement).
 func onEvents() Grammar {

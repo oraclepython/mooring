@@ -545,6 +545,9 @@ func editSubnetDelete(key string) (func(*model.Model) error, draft.ChangeDesc, e
 		if err != nil {
 			return err
 		}
+		if err := regionDefinesCalled(m, sa.subnet); err != nil {
+			return err
+		}
 		var pools, hosts []string
 		for _, it := range sa.subnet.Body {
 			if p, ok := it.(*model.Pool); ok {

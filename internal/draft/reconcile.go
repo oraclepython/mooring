@@ -77,10 +77,10 @@ func (p *Pipeline) reconcile(ctx context.Context, d store.Draft, live []byte) (R
 	} else if same {
 		return Result{Draft: d, ETag: ETag(d.HeadID), NoChange: true}, nil
 	}
-	// The new base keeps the group IDs of the old one, matched by name,
-	// then by content, then by anchor path; a group matching none keeps
-	// its own ID or gets a fresh one (model.CarryGroupIDs, leg 7a).
-	m.CarryGroupIDs(base.model)
+	// The new base keeps the group and block IDs of the old one, matched
+	// by name, then by content, then by anchor path; an item matching none
+	// keeps its own ID or gets a fresh one (model.CarryIDs, legs 7a, 7b).
+	m.CarryIDs(base.model)
 	if errs := validate.RefuseMasked("", m); len(errs) > 0 {
 		return Result{}, &Refusal{Status: http.StatusUnprocessableEntity, Errors: errs}
 	}

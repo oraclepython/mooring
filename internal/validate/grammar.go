@@ -1,7 +1,9 @@
 package validate
 
 import (
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/catalogue"
@@ -100,9 +102,69 @@ func ParseStatementAfter(scope Kind, prelude, text string) (any, error) {
 	return parseStatement(scope, prelude, text)
 }
 
+// ParseExecStatementAfter parses text as exactly one statement of an
+// executable body (an if branch, a switch arm) in a region of scope, after
+// the option definitions prelude: as ParseStatementAfter, with the text
+// wrapped in an if block inside the synthetic region, so the catalogue
+// checks it in the body's context. A switch label is refused.
+func ParseExecStatementAfter(scope Kind, prelude, text string) (model.ExecItem, error) {
+	return ParseExecStatementIn(scope, prelude, ExecBody{}, text)
+}
+
+// ExecBody is the executable body a statement is parsed in.
+type ExecBody struct {
+	// Header is the header of the block the body belongs to, without
+	// its brace: "on commit or expiry" or "define fn(px)" (an on body
+	// checks expressions against its events, a define body allows
+	// return); "" is an if, whose body inherits the region's context.
+	Header string
+	// Funcs are the functions the model defines with define, by name,
+	// with their arity: a call of one parses.
+	Funcs map[string]int
+}
+
+// ParseExecStatementIn is ParseExecStatementAfter with the text wrapped in
+// the block of body, and the functions of body declared (after the
+// region, so that they never shadow it).
+func ParseExecStatementIn(scope Kind, prelude string, body ExecBody, text string) (model.ExecItem, error) {
+	it, err := parse(scope, prelude, text, &body)
+	if err != nil {
+		return nil, err
+	}
+	x, ok := it.(model.ExecItem)
+	if !ok {
+		return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
+	}
+	return x, nil
+}
+
+// execCond is the condition of the if block that wraps an executable
+// statement.
+const execCond = "if exists host-name {\n"
+
+// funcStubs is the text declaring each function of funcs with an empty
+// body, in name order.
+func funcStubs(funcs map[string]int) string {
+	var b strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(funcs)) {
+		ps := make([]string, funcs[name])
+		for i := range ps {
+			ps[i] = "arg" + strconv.Itoa(i)
+		}
+		b.WriteString("define " + name + "(" + strings.Join(ps, ", ") + ") {\n}\n")
+	}
+	return b.String()
+}
+
 // parseStatement is ParseStatement after prelude: its items (option spaces
 // and definitions) are dropped from the result.
 func parseStatement(scope Kind, prelude, text string) (any, error) {
+	return parse(scope, prelude, text, nil)
+}
+
+// parse is parseStatement; a non-nil exec wraps the text in its block (an
+// if when it has no header) and returns the one item of its body.
+func parse(scope Kind, prelude, text string, exec *ExecBody) (any, error) {
 	toks, err := lexer.Lex(text)
 	if err != nil {
 		return nil, l2err(CodeInvalidStatement, "statement has an unterminated string")
@@ -124,29 +186,49 @@ func parseStatement(scope Kind, prelude, text string) (any, error) {
 	if words[0] == "include" {
 		return nil, l2err(CodeNotAllowed, "statement \"include\" is not allowed through the API")
 	}
+	stmt := text + ";\n"
+	stubs := 0
+	if exec != nil {
+		if scope == FailoverPeer {
+			return nil, l2err(CodeInvalidStatement, "unknown statement scope")
+		}
+		head := execCond
+		if exec.Header != "" {
+			head = exec.Header + " {\n"
+		}
+		stmt = head + stmt + "}\n"
+		stubs = len(exec.Funcs)
+	}
 	var src string
 	switch scope {
 	case Global:
-		src = text + ";\n"
+		src = stmt
 	case Host:
-		src = "host " + l2Host + " {\n" + text + ";\n}\n"
+		src = "host " + l2Host + " {\n" + stmt + "}\n"
 	case Subnet:
-		src = l2Subnet + " {\n" + text + ";\n}\n"
+		src = l2Subnet + " {\n" + stmt + "}\n"
 	case Pool:
-		src = l2Subnet + " {\npool {\n" + text + ";\n}\n}\n"
+		src = l2Subnet + " {\npool {\n" + stmt + "}\n}\n"
 	case Class:
-		src = "class \"" + l2Host + "\" {\n" + text + ";\n}\n"
+		src = "class \"" + l2Host + "\" {\n" + stmt + "}\n"
 	case Subclass:
-		src = "subclass \"" + l2Host + "\" \"x\" {\n" + text + ";\n}\n"
+		src = "subclass \"" + l2Host + "\" \"x\" {\n" + stmt + "}\n"
 	case FailoverPeer:
-		src = "failover peer \"" + l2Host + "\" {\n" + text + ";\n}\n"
+		src = "failover peer \"" + l2Host + "\" {\n" + stmt + "}\n"
 	default:
 		return nil, l2err(CodeInvalidStatement, "unknown statement scope")
+	}
+	if exec != nil {
+		src += funcStubs(exec.Funcs)
 	}
 	m, _, err := model.FromFileNoSemantic(prelude + src)
 	if err != nil {
 		return nil, refusal(words, scope)
 	}
+	if stubs > len(m.Global.Body) {
+		return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
+	}
+	m.Global.Body = m.Global.Body[:len(m.Global.Body)-stubs]
 	if prelude != "" {
 		m.Global.Body = slices.DeleteFunc(m.Global.Body, func(it model.GlobalItem) bool {
 			switch it.(type) {
@@ -228,6 +310,26 @@ func parseStatement(scope Kind, prelude, text string) (any, error) {
 			}
 		default:
 			return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
+		}
+	}
+	if exec != nil && len(items) == 1 {
+		var body []model.ExecItem
+		switch b := items[0].(type) {
+		case *model.If:
+			if len(b.Elsifs) > 0 || b.Else != nil {
+				return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
+			}
+			body = b.Body
+		case *model.On:
+			body = b.Body
+		case *model.Define:
+			body = b.Body
+		default:
+			return nil, l2err(CodeInvalidStatement, "statement must be exactly one statement")
+		}
+		items = items[:0]
+		for _, it := range body {
+			items = append(items, it)
 		}
 	}
 	if len(items) != 1 {

@@ -562,6 +562,9 @@ func editPoolDelete(netKey, key string) (func(*model.Model) error, draft.ChangeD
 		if err != nil {
 			return err
 		}
+		if err := regionDefinesCalled(m, pa.pool); err != nil {
+			return err
+		}
 		pa.sub.subnet.Body = slices.Delete(pa.sub.subnet.Body, pa.index, pa.index+1)
 		return nil
 	}, desc, nil

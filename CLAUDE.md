@@ -19,3 +19,30 @@ unless the Mooring design says otherwise.
   created 2026-11-19), default branch `main`. HTTPS auth via the repo-local
   `gh auth git-credential` helper. A local, unversioned `.git/hooks/pre-push`
   refuses any other push URL; recreate it on a fresh clone.
+
+## Subagents (Dan, 2026-12-01)
+
+- Every subagent runs on **sonnet**, implementers and reviewers alike; pass
+  `model: sonnet` explicitly. Never switch to opus yourself. If sonnet falls
+  short twice on a task, stop and tell Dan.
+- Briefs are written so sonnet can succeed, and the controller verifies
+  every task itself: skill `mooring-brief`.
+
+## Workflow skills and tools
+
+- `scripts/gate.sh`: the gate (gofmt, vet, staticcheck, test, static build,
+  pinned-dhcpd run when `internal/conf` changed). Prints `gate: green`.
+- `mooring-checkpoint`: at the end of each leg, when Dan says "checkpoint",
+  or before a break — leg notes, backlog, decisions index, commit, push,
+  end-of-leg report.
+- `mooring-deploy`: anything on ns10 — the right `deploy/README.md`
+  section, behind Dan's go.
+
+## Fresh sessions
+
+- Read this file, `docs/design/2026-11-19-mooring-design.md`,
+  `docs/design/decisions-index.md`, `docs/backlog.md`, and the current leg's
+  notes and plan (`docs/design/leg-NN-*.md`, `docs/plans/leg-NN-*.md`) —
+  nothing else unless the task needs it.
+- `.superpowers/sdd/` is scratch only (gitignored ledgers, briefs, review
+  diffs). Anything worth keeping goes into `docs/`.

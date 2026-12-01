@@ -630,10 +630,14 @@ func knownShape(shape string) bool {
 }
 
 // registerWrites registers the write routes whose pattern starts with
-// prefix.
+// prefix; the block routes (blockRoute) only with prefix "/v1/blocks", so
+// RegisterBlocks registers every scope's block writes.
 func (s *Server) registerWrites(prefix string) {
 	for _, rt := range writeRoutes {
-		if rt.pattern == prefix || strings.HasPrefix(rt.pattern, prefix+"/") {
+		if blockRoute(rt.pattern) != (prefix == "/v1/blocks") {
+			continue
+		}
+		if prefix == "/v1/blocks" || rt.pattern == prefix || strings.HasPrefix(rt.pattern, prefix+"/") {
 			s.HandleFunc(rt.method+" "+rt.pattern, s.writeHandler(rt))
 		}
 	}

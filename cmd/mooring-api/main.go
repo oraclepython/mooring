@@ -443,6 +443,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.RegisterOptionDefs()
 	handler.RegisterKeysZones()
 	handler.RegisterComments()
+	handler.RegisterBlocks()
 	handler.RegisterBatch()
 	handler.RegisterDeployments(helper)
 	handler.RegisterOpenAPI()

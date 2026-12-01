@@ -243,6 +243,14 @@ var typeForms = []struct{ tag, kw, text string }{
 	{"eq-mixed", "if", "if option host-name = " + numExpr + " {\n}\n"},
 	{"ne-mixed", "if", "if option host-name != " + numExpr + " {\n}\n"},
 	{"funcall-arity", "set", "define fn(px) {\nreturn px;\n}\nset v = fn(\"x\", \"y\");\n"},
+	// A define's parameter and the reads of it: dhcpd accepts a name that
+	// lexes as a hex-like word (qa) as a parameter but refuses to read it, and
+	// refuses an all-digit parameter (probe 2026-12-01, the pinned 4.4.3-P1).
+	{"define-param-number", "define", "define fn(12) {\nreturn \"s\";\n}\n"},
+	{"define-param-hexlike", "define", "define fn(qa) {\nreturn \"s\";\n}\n"},
+	{"define-read-hexlike", "define", "define fn(qa) {\nreturn qa;\n}\n"},
+	{"define-read-unbound", "define", "define fn(py) {\nreturn px;\n}\n"},
+	{"define-name-case", "define", "define Fn(px) {\nreturn px;\n}\nset v = fn(\"x\");\n"},
 	{"funcall-unknown", "set", "set v = nosuchfunction(\"x\");\n"},
 	{"concat-one", "option domain-name", "option domain-name = concat(\"a\");\n"},
 	{"extract-int-width", "set", "set v = extract-int(option host-name, 12);\n"},

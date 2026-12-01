@@ -182,7 +182,7 @@ func sharedNetView(mm *model.Model, defs []model.GlobalItem, sa sharedNetAt) (ma
 			other = append(other, otherItem{Kind: kindName(n), Text: line})
 		}
 	}
-	return map[string]any{"name": sn.Name, "parent": viewParent(mm, sn, sa.parent), "options": opts, "statements": stmts,
+	return map[string]any{"name": sn.Name, "parent": viewParent(mm, sn), "options": opts, "statements": stmts,
 		"subnets": subnets, "comments": comments(sn.Comments), "other": other}, nil
 }
 
@@ -390,6 +390,9 @@ func editSharedNetDelete(name string) (func(*model.Model) error, draft.ChangeDes
 	return func(m *model.Model) error {
 		sa, err := findSharedNet(m, name)
 		if err != nil {
+			return err
+		}
+		if err := regionDefinesCalled(m, sa.sn); err != nil {
 			return err
 		}
 		var subnets, rest []string

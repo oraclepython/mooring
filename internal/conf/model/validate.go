@@ -68,7 +68,7 @@ func (m *Model) Validate() error {
 	if err := check(reflect.ValueOf(m.Global), "global"); err != nil {
 		return err
 	}
-	return checkGroupIDs(m)
+	return checkIDs(m)
 }
 
 // ValidateItem is Validate for one registered item, region or Value (what

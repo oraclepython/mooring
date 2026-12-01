@@ -320,26 +320,30 @@ group
 }
 `
 
-// TestCommentReadOnlyRegions: a comment in a region without routes yet
-// (here a conditional in a group) is listed under its model path,
-// read-only; writes to it are a 422 read_only_anchor. A host inside the
-// group is a reservation.
-func TestCommentReadOnlyRegions(t *testing.T) {
+// TestCommentBlockAnchors (was TestCommentReadOnlyRegions): a comment in a
+// conditional is anchored by the block's ID (leg 7b), listed writable,
+// and a write may target the block, its branch owner and its statements.
+// A host inside the group is a reservation.
+func TestCommentBlockAnchors(t *testing.T) {
 	f, tag := commentFixture(t, readOnlySrc)
 	rows := find(f.listComments(t, ""), "# in a branch")
-	if len(rows) != 1 || rows[0].Anchor != "path:Global/Group#0/If#0/Param(default-lease-time)#0" || !rows[0].ReadOnly {
+	if len(rows) != 1 || !strings.HasPrefix(rows[0].Anchor, "statement:block:b-") ||
+		!strings.HasSuffix(rows[0].Anchor, "/default-lease-time 600") || rows[0].ReadOnly {
 		t.Fatalf("listed as %v", rows)
 	}
-	for _, tc := range []struct{ method, path, body string }{
-		{"POST", "/v1/comments", `{"anchor":"path:Global/Group#0/If#0/Param(default-lease-time)#0","position":"inline","text":"# x"}`},
-		{"PATCH", "/v1/comments/" + rows[0].ID, `{"text":"# y"}`},
-		{"DELETE", "/v1/comments/" + rows[0].ID, ""},
-	} {
-		if code, m, _ := f.cwrite(t, tc.method, tc.path, tag, tc.body); code != 422 || errCode(m) != "read_only_anchor" {
-			t.Errorf("%s %s: %d %v", tc.method, tc.path, code, m)
-		}
+	block := strings.TrimSuffix(strings.TrimPrefix(rows[0].Anchor, "statement:"), "/default-lease-time 600")
+	code, m, et := f.cwrite(t, "PATCH", "/v1/comments/"+rows[0].ID, tag, `{"text":"# y"}`)
+	if code != 200 {
+		t.Fatalf("PATCH: %d %v", code, m)
 	}
-	if code, m, _ := f.cwrite(t, "POST", "/v1/comments", tag, `{"anchor":"reservation:g1","position":"inline","text":"# grouped host"}`); code != 201 {
+	code, m, et = f.cwrite(t, "POST", "/v1/comments", et, `{"anchor":"`+block+`","position":"before","text":"# on the block"}`)
+	if code != 201 || !strings.Contains(f.export(t), "# on the block") {
+		t.Fatalf("POST on the block: %d %v", code, m)
+	}
+	if code, m, _ := f.cwrite(t, "POST", "/v1/comments", et, `{"anchor":"path:Global/Group#0/If#0/Param(default-lease-time)#0","position":"inline","text":"# x"}`); code != 422 || errCode(m) != "unknown_anchor" {
+		t.Errorf("old path anchor: %d %v", code, m)
+	}
+	if code, m, _ := f.cwrite(t, "POST", "/v1/comments", et, `{"anchor":"reservation:g1","position":"inline","text":"# grouped host"}`); code != 201 {
 		t.Errorf("comment on a grouped host: %d %v", code, m)
 	}
 }

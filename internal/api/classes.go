@@ -93,7 +93,7 @@ func findClasses(m *model.Model) []classAt {
 	walkRegions(m, func(it any, parent string, body reflect.Value, i int) bool {
 		c, ok := it.(*model.Class)
 		if ok {
-			out = append(out, classAt{c, viewParent(m, c, parent), body, i})
+			out = append(out, classAt{c, viewParent(m, c), body, i})
 		}
 		return !ok
 	})
@@ -106,7 +106,7 @@ func findSubclasses(m *model.Model) []subclassAt {
 	walkRegions(m, func(it any, parent string, body reflect.Value, i int) bool {
 		sc, ok := it.(*model.Subclass)
 		if ok {
-			out = append(out, subclassAt{sc, viewParent(m, sc, parent), body, i})
+			out = append(out, subclassAt{sc, viewParent(m, sc), body, i})
 		}
 		return !ok
 	})
@@ -776,6 +776,9 @@ func editClassDelete(name string) (func(*model.Model) error, draft.ChangeDesc) {
 		if err != nil {
 			return err
 		}
+		if err := regionDefinesCalled(m, ca.c); err != nil {
+			return err
+		}
 		var subs []string
 		for _, sa := range subclassesOf(m, name) {
 			subs = append(subs, sa.sc.Data.Canonical())
@@ -870,6 +873,9 @@ func editSubclassDelete(class, key string) (func(*model.Model) error, draft.Chan
 		}
 		sa, err := findSubclass(m, class, data)
 		if err != nil {
+			return err
+		}
+		if err := regionDefinesCalled(m, sa.sc); err != nil {
 			return err
 		}
 		removeAt(sa.body, sa.index)
