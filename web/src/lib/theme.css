@@ -91,3 +91,6 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 .dialog { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 20px 24px; min-width: 300px; }
 .login { display: grid; place-items: center; min-height: 100vh; }
 .login .dialog { display: grid; gap: 10px; }
+
+/* SvelteKit's route announcer carries an inline style that the CSP blocks; hide it here. */
+#svelte-announcer { position: absolute; left: 0; top: 0; clip-path: inset(50%); overflow: hidden; white-space: nowrap; width: 1px; height: 1px; }

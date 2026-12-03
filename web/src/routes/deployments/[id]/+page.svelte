@@ -16,6 +16,7 @@
 	let busy = $state(false);
 	let result = $state<Deployment | null>(null);
 	let failure = $state<Problem | null>(null);
+	let lost = $state(false);
 
 	$effect(() => {
 		const i = id;
@@ -34,6 +35,8 @@
 			const etag = await draftEtag();
 			if (!etag) {
 				failure = { status: 0, title: 'The draft ETag could not be read' };
+				busy = false;
+				pending = false;
 				return;
 			}
 			const { data, response, error } = await api.POST('/v1/deployments/{id}/restore', {
@@ -41,10 +44,12 @@
 			});
 			if (data && response.status === 201) result = data;
 			else failure = problemOf(response, error);
-		} finally {
-			busy = false;
-			pending = false;
+		} catch {
+			lost = true; // answer lost: the restore may have run; stay locked
+			return;
 		}
+		busy = false;
+		pending = false;
 	}
 </script>
 
@@ -60,9 +65,9 @@
 		<dt>Rendered SHA-256</dt><dd><code>{dep.rendered_sha256}</code></dd>
 	</dl>
 	{#if dep.problems.length}<div class="problems"><pre>{dep.problems.join('\n')}</pre></div>{/if}
-	<button disabled={busy} onclick={() => (confirming = true)}>Restore</button>
+	<button disabled={busy || lost} onclick={() => (confirming = true)}>Restore</button>
 {/if}
 {#if confirming}
 	<Confirm message={`Restore the state deployment ${id} installed? This deploys it again.`} onconfirm={restore} oncancel={() => (confirming = false)} />
 {/if}
-<DeployResult deployment={result} problem={failure} />
+<DeployResult deployment={result} problem={failure} {lost} />

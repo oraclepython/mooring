@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 import Page from './+page.svelte';
@@ -61,4 +61,54 @@ it('a failed-at-test problem shows the step and message, never Applied', async (
 	expect(screen.getByText(/dhcpd -t refused the file/)).toBeInTheDocument();
 	expect(screen.getByText(/line 3: bad/)).toBeInTheDocument();
 	expect(screen.queryByText('Applied')).toBeNull();
+});
+
+function stubValidate(validate: () => Promise<Response>, deploy?: () => Promise<Response>) {
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url, 'http://x');
+		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', semantic: [] });
+		if (u.pathname === '/v1/draft/validate') return validate();
+		if (u.pathname === '/v1/draft')
+			return Response.json({ head: 'h', base: 'b', changes: [{}], effects: [], warnings: [], pre_existing: [] }, { headers: { ETag: '"h1"' } });
+		if (u.pathname === '/v1/deployments' && req.method === 'POST' && deploy) return deploy();
+		return new Response(null, { status: 500 });
+	});
+}
+
+it('Deploy now is disabled and says Testing... while validate is pending, enabled when ok', async () => {
+	let release: () => void = () => {};
+	const gate = new Promise<void>((r) => (release = r));
+	stubValidate(async () => {
+		await gate;
+		return Response.json({ ok: true, problems: [] });
+	});
+	render(Page);
+	const btn = await screen.findByRole('button', { name: 'Testing…' });
+	expect(btn).toBeDisabled();
+	release();
+	expect(await screen.findByRole('button', { name: 'Deploy now' })).toBeEnabled();
+});
+
+it('Deploy now stays disabled when validate says ok false', async () => {
+	stubValidate(async () => Response.json({ ok: false, problems: ['line 3: bad'] }));
+	render(Page);
+	expect(await screen.findByText('dhcpd -t failed')).toBeInTheDocument();
+	expect(screen.getByRole('button', { name: 'Deploy now' })).toBeDisabled();
+});
+
+it('a lost answer is reported and the button stays locked', async () => {
+	stubValidate(
+		async () => Response.json({ ok: true, problems: [] }),
+		async () => {
+			throw new TypeError('network');
+		}
+	);
+	render(Page);
+	const btn = await screen.findByRole('button', { name: 'Deploy now' });
+	await waitFor(() => expect(btn).toBeEnabled());
+	await fireEvent.click(btn);
+	expect(await screen.findByText(/No answer from the API/)).toBeInTheDocument();
+	expect(screen.getByText(/may or may not have run/)).toBeInTheDocument();
+	expect(screen.getByRole('link', { name: 'Deployments' })).toHaveAttribute('href', '/deployments');
+	expect(screen.queryByRole('button', { name: 'Deploy now' })).toBeNull();
 });

@@ -17,6 +17,7 @@
 	let deploying = $state(false);
 	let deployment = $state<Deployment | null>(null);
 	let failure = $state<Problem | null>(null);
+	let lost = $state(false);
 
 	$effect(() => {
 		void (async () => {
@@ -26,9 +27,13 @@
 			const dr = await api.GET('/v1/draft');
 			warnings = dr.data?.warnings ?? [];
 			changes = dr.data?.changes.length ?? 0;
-			const v = await api.POST('/v1/draft/validate');
-			if (v.data) validation = v.data;
-			else loadProblem = problemOf(v.response, v.error);
+			try {
+				const v = await api.POST('/v1/draft/validate');
+				if (v.data) validation = v.data;
+				else loadProblem = problemOf(v.response, v.error);
+			} catch {
+				loadProblem = { status: 0, title: 'No answer from the API while testing the draft' };
+			}
 		})();
 	});
 
@@ -40,22 +45,27 @@
 			const etag = await draftEtag();
 			if (!etag) {
 				failure = { status: 0, title: 'The draft ETag could not be read' };
+				deploying = false;
+				pending = false;
 				return;
 			}
 			const { data, response, error } = await api.POST('/v1/deployments', { params: { header: { 'If-Match': etag } } });
 			if (data && response.status === 201) deployment = data;
 			else failure = problemOf(response, error);
-		} finally {
-			deploying = false;
-			pending = false;
+		} catch {
+			// The answer was lost: the deployment may have run. Stay locked.
+			lost = true;
+			return;
 		}
+		deploying = false;
+		pending = false;
 	}
 </script>
 
 <h1>Deploy the draft</h1>
-{#if deployment || failure}
-	<DeployResult {deployment} problem={failure} />
-	<p><a href="/deployments">Deployments</a></p>
+{#if deployment || failure || lost}
+	<DeployResult {deployment} problem={failure} {lost} />
+	{#if !lost}<p><a href="/deployments">Deployments</a></p>{/if}
 {:else}
 	<ol>
 		<li>Review the diff vs deployed ({changes} {changes === 1 ? 'change' : 'changes'}, secrets masked).</li>
@@ -74,7 +84,8 @@
 		<h3>Warnings</h3>
 		<ul>{#each warnings as w}<li>{w.check} · <code>{w.subject}</code>: {w.message}</li>{/each}</ul>
 	{/if}
-	<button class="deploy" disabled={deploying} onclick={deploy}>{deploying ? 'Deploying…' : 'Deploy now'}</button>
+	{@const testing = !validation && !loadProblem}
+	<button class="deploy" disabled={deploying || !validation?.ok} onclick={deploy}>{testing ? 'Testing…' : deploying ? 'Deploying…' : 'Deploy now'}</button>
 {/if}
 
 <style>

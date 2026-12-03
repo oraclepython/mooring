@@ -5,10 +5,14 @@
 
 	type Deployment = components['schemas']['Deployment'];
 	type DeployProblem = Problem & { step?: string; deployment_status?: string; problems?: string[]; deployment?: Deployment };
-	let { deployment = null, problem = null }: { deployment?: Deployment | null; problem?: DeployProblem | null } = $props();
+	let { deployment = null, problem = null, lost = false }: { deployment?: Deployment | null; problem?: DeployProblem | null; lost?: boolean } = $props();
 </script>
 
-{#if problem}
+{#if lost}
+	<div class="problems" role="alert">
+		<strong>No answer from the API.</strong> The deployment may or may not have run — open <a href="/deployments">Deployments</a> and check before deploying again.
+	</div>
+{:else if problem}
 	<div class="problems" role="alert">
 		{#if problem.step}<strong>Deployment failed at step {problem.step}</strong>{:else}<strong>{problem.title ?? `Error ${problem.status}`}</strong>{/if}
 		{#if problem.deployment_status}<div>Deployment status: {problem.deployment_status}</div>{/if}

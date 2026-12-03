@@ -12,6 +12,14 @@ test('log in, edit a global option, test, deploy, log out', async ({ page }) => 
 		if (route.request().method() !== 'POST') return route.continue();
 		await route.fulfill({ response: await route.fetch({ timeout: 0 }) });
 	});
+	// No CSP violation may reach the console. SvelteKit's own route announcer
+	// carries an inline style (hash S8qMpv...) that cannot be avoided; it is
+	// hidden by theme.css instead, so that one message is tolerated.
+	const csp: string[] = [];
+	page.on('console', (m) => {
+		const t = m.text();
+		if (t.includes('Content Security Policy') && !t.includes('sha256-S8qMpvo')) csp.push(t.slice(0, 200));
+	});
 	await page.goto('/');
 	await expect(page).toHaveURL(/\/login/);
 	await page.getByLabel('API token').fill(token);
@@ -36,8 +44,8 @@ test('log in, edit a global option, test, deploy, log out', async ({ page }) => 
 
 	await page.getByRole('button', { name: 'Deploy', exact: true }).click();
 	await expect(page).toHaveURL(/\/deploy/);
-	// The page validates on load; deploying while that runs is refused (409).
-	await expect(page.getByText('dhcpd -t passed')).toBeVisible();
+	// Deploy now stays disabled until the page's own test has passed.
+	await expect(page.getByRole('button', { name: 'Deploy now' })).toBeEnabled();
 	await page.getByRole('button', { name: 'Deploy now' }).click();
 	await expect(page.getByText('Applied', { exact: true })).toBeVisible({ timeout: 60_000 });
 
@@ -58,4 +66,5 @@ test('log in, edit a global option, test, deploy, log out', async ({ page }) => 
 	await expect(page).toHaveURL(/\/login/);
 	await page.reload();
 	await expect(page).toHaveURL(/\/login/);
+	expect(csp).toEqual([]);
 });
