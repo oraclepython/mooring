@@ -4,4 +4,4 @@
 	let added = $state(false);
 </script>
 
-<button aria-label={label} onclick={() => { queue(op()); added = true; }}>{added ? `Added (${$batch.length} in batch)` : 'Add to batch'}</button>
+<button type="button" aria-label={label} onclick={() => { queue(op()); added = true; }}>{added ? `Added (${$batch.length} in batch)` : 'Add to batch'}</button>

@@ -6,7 +6,7 @@
 	const items: Item[] = [
 		{ label: 'Global', href: '/global', ready: true },
 		{ label: 'Subnets', href: '/subnets', ready: false },
-		{ label: 'Reservations', href: '/reservations', ready: false },
+		{ label: 'Reservations', href: '/reservations', ready: true },
 		{ label: 'Shared networks', href: '/shared-networks', ready: false },
 		{ label: 'Groups', href: '/groups', ready: false },
 		{ label: 'Classes', href: '/classes', ready: false },
