@@ -1,13 +1,12 @@
 # Leg 9a: site profile mechanism and the ns10 checks
 
-Status: design, awaiting Dan's review (2026-12-03). Branch
+Status: built 2026-12-03, awaiting Dan's review (design and plan approved by Dan 2026-12-03). Branch
 `leg/9a-profile-checks` from main f711d2d. Plan:
-`docs/plans/leg-09a-profile-checks.md` (written after this design is
-approved). Leg 9 was split by Dan on 2026-12-03: **9a** = the profile
+`docs/plans/leg-09a-profile-checks.md`. Leg 9 was split by Dan on 2026-12-03: **9a** = the profile
 mechanism, the ns10 ranges and the ns10 checks; **9b** = the helpers
 (`POST /v1/profile/reservation-pairs`, the free-address grid).
 
-## 1. Intent
+## 1. Scope
 
 dhcpres is no longer used for writes (leg 11, recorded in leg 12), so the
 ns10 house rules it enforced (C2, the ns10 part of C3, the pair convention,
@@ -48,7 +47,7 @@ target-agnostic.
 - Existing problems on ns10 blocking unrelated writes (R24 holds for the
   profile's errors as for the core's).
 
-## 2. Approaches considered
+### Approaches considered
 
 | Approach | Trade-off | Chosen |
 | --- | --- | --- |
@@ -59,9 +58,26 @@ target-agnostic.
 Scope split (Dan, 2026-12-03): checks first (9a, deployable alone), helpers
 after (9b).
 
-## 3. Design
+## 2. Decisions
 
-### 3.1 The profile mechanism (core side, target-agnostic)
+### Decision table (Claude's calls in the approved design; Dan may overrule)
+
+| Decision | Cost if wrong |
+| --- | --- |
+| Profile data in the revision document, model_version 2 (A above) | Binary rollback needs the data backup (§2.7) |
+| Pairs by name only, no stored links, no link-twin | A future pair not named `X`/`Xads` is not recognised as a pair |
+| Profile errors baseline-relative; warnings shown every write | Pre-existing warnings repeat (§3.4) |
+| Ranges deleted with their subnet by the caller, enforced by `ns10-orphan` | A subnet delete needs a batch with the range delete |
+| Record-only deployment (and restore) when the target renders like the base | — |
+| Profile errors never refuse reconcile or restore; reported and carried as pre-existing | A misplaced host from a hand edit is only reported, not blocked |
+| Upgrade on read, rows never rewritten | — |
+| Profile ops in the same batch and model as core ops | Larger core change than routes alone |
+| AdGuard/Technitium addresses, VLANs 30/40 and the `ads` suffix are constants in the ns10 profile's Go code | Changing them needs a release (they are house rules, as in dhcpres) |
+| Gateway check (part of C2) applies in every subnet, ranges set or not (dhcpres did the same) | — |
+
+### Design (as built)
+
+#### 2.1 The profile mechanism (core side, target-agnostic)
 
 - A small interface in a new package `internal/profile` (name: builder's
   call), roughly: `Name() string`; `Check(m *model.Model, data
@@ -101,7 +117,7 @@ after (9b).
 - **Batch:** the profile also registers batch operations (an interface hook
   next to `Routes`). Profile data lives in the same `*model.Model` (field
   `Profiles`), so one batch can mix core and profile operations in a single
-  `Apply` (needed for a subnet delete plus its ranges, §3.4 `ns10-orphan`);
+  `Apply` (needed for a subnet delete plus its ranges, §2.4 `ns10-orphan`);
   the change description and effects cover profile operations like core ones.
 - **Everywhere core findings go, profile findings go too:** write responses,
   the draft view, the snapshot cache, import and reconcile reports.
@@ -110,7 +126,7 @@ after (9b).
   (`NewFindings`' `renames`) keeps a renamed host's pre-existing finding
   pre-existing.
 
-### 3.2 The ns10 profile document
+#### 2.2 The ns10 profile document
 
 ```json
 "profiles": {
@@ -129,7 +145,7 @@ Keys are the API's subnet keys. Ranges are `first-last`, IPv4, either may be
 absent. Values for ns10 today (from dhcpres's database, 2026-12-03): VLAN 30
 and 40 static .2–.19, reservation .20–.150; VLAN 10 none.
 
-### 3.3 Pairs are derived from names
+#### 2.3 Pairs are derived from names
 
 A host `X` and a host `Xads` (in any scope) form a pair; `X` is the base,
 `Xads` the `ads` side. All 25 pairs in dhcpres follow this; none was linked
@@ -138,7 +154,7 @@ by hand. No link is stored, so no link can go stale. dhcpres's role fallback
 stored. The two sides need not share a subnet or scope; if they don't, the
 `n`/`n+1` rule simply reports them.
 
-### 3.4 Checks
+#### 2.4 Checks
 
 Errors (block a write that introduces them, R24):
 
@@ -166,7 +182,7 @@ pre-existing ones on ns10 (`xboxsdads`, a pair with reversed DNS) will show
 each time. Cost: some noise; making warnings baseline-relative is a
 separate, core-wide decision.
 
-### 3.5 Routes (only with `MOORING_PROFILE=ns10`)
+#### 2.5 Routes (only with `MOORING_PROFILE=ns10`)
 
 - `GET /v1/profile` → `{ "name": "ns10" }` (and 404 `no_profile` without a
   profile).
@@ -181,7 +197,7 @@ separate, core-wide decision.
   <old> → <new>` (and static).
 - OpenAPI documents the routes, marked as present only with the profile.
 
-### 3.6 Deploying a change that does not change the file
+#### 2.6 Deploying a change that does not change the file
 
 A draft whose only changes are profile data renders the same bytes as the
 live file. Today a deployment would still install the file and restart
@@ -196,59 +212,81 @@ base (today that case is 409 `already_current`; it becomes a record-only
 restore when the `profiles` differ, and stays 409 when they are equal too). Cost if wrong: none for
 dhcpd; a deployment row without file steps.
 
-### 3.7 Version and rollback
+#### 2.7 Version and rollback
 
 Once a version-2 revision is stored, an older binary (c1eb1ae) refuses the
 database. Rolling the binary back after that means restoring the data
 backup taken by the upgrade (`deploy/README.md` §10 already takes one).
 The README's upgrade section says so.
 
-## 4. Decisions (Claude's calls; Dan may overrule)
+## 3. Endpoints
 
-| Decision | Cost if wrong |
-| --- | --- |
-| Profile data in the revision document, model_version 2 (A above) | Binary rollback needs the data backup (§3.7) |
-| Pairs by name only, no stored links, no link-twin | A future pair not named `X`/`Xads` is not recognised as a pair |
-| Profile errors baseline-relative; warnings shown every write | Pre-existing warnings repeat (§3.4) |
-| Ranges deleted with their subnet by the caller, enforced by `ns10-orphan` | A subnet delete needs a batch with the range delete |
-| Record-only deployment (and restore) when the target renders like the base | — |
-| Profile errors never refuse reconcile or restore; reported and carried as pre-existing | A misplaced host from a hand edit is only reported, not blocked |
-| Upgrade on read, rows never rewritten | — |
-| Profile ops in the same batch and model as core ops | Larger core change than routes alone |
-| AdGuard/Technitium addresses, VLANs 30/40 and the `ads` suffix are constants in the ns10 profile's Go code | Changing them needs a release (they are house rules, as in dhcpres) |
-| Gateway check (part of C2) applies in every subnet, ranges set or not (dhcpres did the same) | — |
+Only with `MOORING_PROFILE=ns10` (else `/v1/profile` is 404 `no_profile`, and
+`/v1/profile/...` batch ops are 422 `not_allowed_in_batch`):
 
-## 5. What is left to the builder
+- `GET /v1/profile` → `{"name": "ns10"}`.
+- `GET /v1/profile/subnets`, `GET /v1/profile/subnets/{net}` (404 problem `not_found`, 400 `invalid_key`).
+- `PUT /v1/profile/subnets/{net}` (`If-Match`; body `static_range`, `reservation_range`, null/absent = unset;
+  400 `invalid_key` / `invalid_range` / `invalid_body`; 404 `not_found`; 409 `ambiguous`; 422 findings),
+  `DELETE /v1/profile/subnets/{net}` (404 when no ranges). Both also as `POST /v1/draft/batch` operations.
+- Effects: `subnet <net>/<prefix>`, key `static_range` / `reservation_range`, kind added/changed/removed.
+- Every write and the draft view report the ns10 findings: errors `ns10-C2`, `ns10-C3`, `ns10-range`,
+  `ns10-orphan` (block when new, R24); warnings `ns10-pair`, `ns10-twin-alone`, `ns10-dns`. One fixed
+  message per kind (e.g. "fixed address lies in a pool range, outside the reservation range").
+- Core, always: deployments gain `record_only` (`GET /v1/deployments[/{id}]`); a record-only deployment
+  neither starts nor ends a DDNS window and its own DDNS count is "not counted: record-only".
 
-Package and type names; whether `Check` gets the decoded document or raw
-JSON; exact finding ID strings (following the core's `ID` scheme); the
-OpenAPI layout; where the upgrade function lives (next to `model_version`).
+## 4. Dan's answers (2026-12-03)
 
-## 6. Acceptance
+- Leg 9 split: 9a = profile mechanism + ns10 ranges and checks; 9b = `reservation-pairs` and the free grid.
+- Design approved as written (including every call in §2's decision table); plan approved.
+- Coding by sonnet subagents, reviewed by the controller.
+- Final-review fix wave: first attempt stopped by Dan, partial edit discarded, restarted (option 1).
 
-- `scripts/gate.sh` green.
-- **Fixture:** the anonymised fixture renames every host to `hostNNN`, which
-  loses the `ads` suffix pairs are found by. A **separate variant file**
-  (`ns10-anon.conf` and its goldens stay untouched) keeps the suffix
-  (`hostNNN` / `hostNNNads`) for the 25 pairs and the lone `ads` host, plus
-  the ranges above as profile data. Expected findings are **pinned counts
-  per check**, which the controller derives from dhcpres's own logic over
-  its archived database (counts only, nothing else leaves `template/`) and
-  writes into the plan. Test: import the variant with the ns10 profile; the
-  counts match.
-- Refusal tests reproducing dhcpres's documented examples: a host at .160 in
-  the pool range → 422 `ns10-C2` (pool); a range shrink that leaves hosts
-  outside → 422 listing them; a host on the gateway; deleting a pair's base
-  → warning `ns10-twin-alone`; a pair whose `ads` side loses its DNS
-  override → warning `ns10-pair`.
-- Without `MOORING_PROFILE` every existing test passes unchanged and
-  `/v1/profile/…` is 404.
-- A record-only deployment against the local isc-dhcpd test container (never
-  ns10): the file's mtime and dhcpd's PID are unchanged.
-- A local-only check (not in CI) runs the profile over the real live copy in
-  `template/live/` and prints counts only, never values.
+## 5. Results (built 2026-12-03)
 
-## 7. After 9a
+| Task | Commits | Review |
+| --- | --- | --- |
+| T1 Model/store: `Profiles`, model_version 2, upgrade on read, R16 and reconcile carry | 0194de1 | controller, clean |
+| T2 Profile mechanism: `internal/profile`, `Pipeline.analyze`/`ProfileEffects`, server write table, `RegisterProfile`, `MOORING_PROFILE` | 698e030 | sonnet: approved, minors only |
+| T3 ns10 checks (pure) and `semantic.Places` | e74f724 | controller, clean |
+| T4 ns10 registration, routes, effects, OpenAPI; problem documents for profile reads | 0eafc6f, fix 96d994d | sonnet: approved; 1 fix round (controller finding: one message per kind) |
+| T5 Record-only deployment and restore, migration 0006 `record_only`, DDNS window | 44a4865 | sonnet: approved, minors only |
+| T6 Acceptance fixture `ns10-anon-pairs.conf` + profile JSON, acceptance test, `local` live check, README §10 note | 08a16c7 | controller, clean |
+| Final review (sonnet, whole branch): one Critical — restoring a version-1 revision installed the file, then could not record the rollback revision (copied model_version 1) | fix dbb2e9d | fixed: restore re-encodes the target as version 2 before installing; 6 tests on a version-1 history |
 
-With Dan's go at each step: deploy to ns10 (README §10), then one draft that
-sets the VLAN 30/40 ranges and a record-only deployment of it. Then 9b.
+**Acceptance.** `TestNS10Acceptance` on the anonymised fixture with the `ads` suffixes restored (26
+renamed host lines; dhcpres's archive holds exactly the fixture's 70 addresses) matches dhcpres's own rules
+row for row: C2/C3/range/orphan 0; pair `mac` 10, `base-dns` 1, `ads-dns` 1, `ip` 0, `cid` 0; twin-alone 1;
+DNS `vlan` 12, `nonstandard` 0; 25 pairs. The `local` check over the real live copy (counts only) gives the
+same 25 warnings and no error. Gate green at dbb2e9d.
+
+Not done as designed: the record-only e2e against a real dhcpd container (Ruling 5: the helper call log
+and the file's ModTime give the same evidence; the gate has no deploy e2e harness).
+
+## 6. Notes for later legs
+
+- **Deploy 9a to ns10** (each step Dan's go, README §10): first start migrates to 0006; existing
+  revisions stay version 1 and are read as 2; the first new revision makes a binary rollback need the
+  data backup. Then optionally set `MOORING_PROFILE=ns10`, then one draft setting the VLAN 30/40 ranges
+  (static .2–.19, reservation .20–.150) and a record-only deployment of it.
+- **Warning noise:** Mooring shows every warning on every write (dhcpres showed only new ones). With the
+  profile on, ns10's 25 pre-existing warnings (10 pair bases without MAC, 12 VLAN 30/40 hosts not on
+  AdGuard only, …) repeat in every response. Backlog B-073 (Dan to decide: fix the data, accept, or
+  make warnings baseline-relative core-wide).
+- **9b** builds on: `ns10.Decode`, `Range.Contains`, `semantic.Places`, pairs by name, profile writes
+  (a `reservation-pairs` POST can be a profile write whose edit adds two hosts).
+- Deferred minors: B-074, B-075.
+
+## 7. Decision log
+
+1. Design §2, 2026-12-03, Claude → Dan (approved): profile data in the revision document, model_version 2 with upgrade on read; pairs by name only; profile errors baseline-relative, warnings on every write; `ns10-orphan` makes a subnet delete carry its range delete; record-only deployment and restore; ns10 constants in Go; gateway rule in every subnet; profile errors never refuse reconcile or restore; profile ops in the same batch and model as core ops.
+2. Leg split, 2026-12-03, Dan: 9a checks, 9b helpers.
+3. Plan pre-flight, 2026-12-03, Claude (Ruling 1): subnet key parsing moved to `model.ParseSubnetKey`/`CanonSubnetKey` so ns10 shares the key grammar.
+4. T3, 2026-12-03, Claude (Ruling 2): exported `semantic.Places` so profile findings use the core's IDs and paths (the rename mapping keeps working).
+5. T2 review, 2026-12-03, Claude (Ruling 3): a profile read answering non-200 is a problem document (404 `not_found`, 400 `invalid_key`).
+6. T4, 2026-12-03, Claude (Ruling 4): ns10 may import `internal/draft` (for `*draft.Refusal`) and `internal/validate`, never `internal/api`.
+7. T5, 2026-12-03, Claude (Ruling 5): record-only acceptance by helper call log and file ModTime, not a dhcpd-container e2e.
+8. T5, 2026-12-03, Claude (Ruling 6): record-only deployments neither start nor end a DDNS window.
+9. T4 fix round, 2026-12-03, Claude: one fixed message per finding kind, since the API finding view shows no ID or kind (dhcpres named the kind).
+10. Final review, 2026-12-03, Claude: a restore stores the target re-encoded as the current model version (a version-1 row cannot be written); encoded before anything is installed.

@@ -9,8 +9,8 @@ closed). Decisions are indexed in
 
 Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 **done in leg-NN** (or "done", with a date), **dropped**. Last swept
-2026-12-01, against leg notes 01 to 08c and 12, leg 7b's results and the
-architecture doc (§11, §13, §15). 7b's and 12's carries are swept.
+2026-12-03, against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
+architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
 ## API
 
@@ -55,6 +55,9 @@ architecture doc (§11, §13, §15). 7b's and 12's carries are swept.
 | B-070 | Nested re-check on an on/define header change covers only nested if/switch statements | Conditions of nested blocks and the block's own statements are left to the final reimport check (still 422, generic message, no block named). | leg-07b §7.8 | parked |
 | B-071 | Expression node cap skips the text form | `exprjson.Decode` caps JSON trees only; `{"text": …}` is bounded by the body limit. Cost only. | leg-07b §7.8 | parked |
 | B-072 | Pool create + option PUT on it in one batch is `set_twice` | The 6a batch rule (like B-007): create the pool, then set its options in a second request. Found in leg 12 Task 1. | leg-12 §6 | parked |
+| B-073 | Warnings repeat on every write | Mooring returns every Warning on every write (dhcpres showed only new ones). With `MOORING_PROFILE=ns10`, ns10's 25 pre-existing warnings (10 pair bases without MAC, 12 VLAN 30/40 hosts not on AdGuard only, 1 base sets DNS, 1 ads without Technitium, 1 lone ads host) appear in every response. Options: fix the data, accept, or make warnings baseline-relative core-wide. Dan to decide. | leg-09a §6 | open |
+| B-074 | Leg 9a profile API polish | NewServer→writeTable wiring has no direct test; profile `Pattern` prefix unchecked; ns10 Views discard the (already validated) `canonKey` error; ns10 duplicates the strict `invalid_body` decoder (cannot import api); `GET /v1/profile/subnets` builds then deletes `subnet`; profile read non-200 maps only 400/404. | leg-09a §6 | parked |
+| B-075 | Record-only polish | `deploymentDDNS` doc comment wrap; `TestRestoreRecordOnly` lacks a backup-file assertion; no record-only-restore-with-drift test; `begin` re-reads the base revision. | leg-09a §6 | parked |
 
 ## Conf and semantics
 
@@ -92,9 +95,10 @@ architecture doc (§11, §13, §15). 7b's and 12's carries are swept.
 | ID | Title | Context | Source | Status |
 | --- | --- | --- | --- | --- |
 | B-053 | Test host `mooring-test-imaginary` on ns10 | MAC 02:00:00:6d:6f:01, 192.168.40.140, deployed on ns10 as a test (first deployment). Remove it with Dan's go. | session 2026-11-29/30 | open |
+| B-076 | Deploy leg 9a to ns10 and set the ranges | README §10 upgrade (migration 0006; binary rollback after the first v2 revision needs the data backup); optionally `MOORING_PROFILE=ns10`; then a draft setting VLAN 30/40 ranges (static .2–.19, reservation .20–.150) and its record-only deployment. Each step Dan's go. | leg-09a §6 | open |
 | B-054 | `dhcpd.conf` permissions on ns10 | `dhcpd.conf` and its backups chmodded 640 on 2026-11-29. The leases files stay 644. For history. | session 2026-11-29 | done (2026-11-29) |
 | B-055 | isc-dhcp config location | Stays at `/dockerdata/data/isc-dhcp/config` until Dan moves it under `/dockerdata/<project>/`. | leg-08a §2 | parked |
-| B-056 | Leg 9: ns10 site profile | Profile mechanism and the `ns10` profile (§5.7); acceptance: dhcpres C2/pair/twin behaviour reproduced on the ns10 fixture. Not started. | arch §13 | parked |
+| B-056 | Leg 9: ns10 site profile | Profile mechanism and the `ns10` profile (§5.7); acceptance: dhcpres C2/pair/twin behaviour reproduced on the ns10 fixture. Split by Dan 2026-12-03: 9a (mechanism, ranges, checks) built; 9b (`reservation-pairs`, free grid) next. | arch §13; leg-09a | 9a done in leg-09a; 9b open |
 | B-057 | Leg 11: cut-over | Largely done in practice: Mooring runs on ns10, import and the first deployment happened 2026-11-29/30, and dhcpres is no longer used for writes. **No leg note says so**; the architecture's leg 11 and §11 step 4 (dhcpres stops being used for writes, `template/` kept as an archive) are not marked done. Open question: record leg 11 as done (or re-scope it to the remaining ns10 steps B-046 to B-048, B-053) at the next review. | arch §11, §13; session 2026-11-29/30 | done (recorded in leg 12, Dan; arch §11) |
 
 ## Client and UI

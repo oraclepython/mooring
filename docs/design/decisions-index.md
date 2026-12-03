@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-01, including legs 7b and 12.
+2026-12-03, including legs 7b, 12 and 9a.
 
 ## Architecture (Dan's decisions only)
 
@@ -247,3 +247,24 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 12-5 | B-002 closed without a fix: statement routes manage no expression statements; block bodies parse after definitions | Claude's call | [leg-12 §7](leg-12-api-cleanup.md#7-decision-log) |
 | 12-6 | Long TSIG form documented as read-back only, not in the write enum | Claude's call | [leg-12 §7](leg-12-api-cleanup.md#7-decision-log) |
 | 12-7 | B-005, B-010 dropped (single-run edits; intended `CommentPlaces`) | Claude's call | [leg-12 §7](leg-12-api-cleanup.md#7-decision-log) |
+
+## Leg 9a: site profile mechanism and ns10 checks (2026-12-03)
+
+| ID | Decision | Who | Where |
+| --- | --- | --- | --- |
+| 9a-1 | Profile data in the revision document (`profiles`), model_version 2, upgrade on read, rows never rewritten | Claude → Dan | [leg-09a §7](leg-09a-profile-checks.md#7-decision-log) |
+| 9a-1 | Pairs derived from names `X`/`Xads`; no stored links, no link-twin | Claude → Dan | [leg-09a §7](leg-09a-profile-checks.md#7-decision-log) |
+| 9a-1 | Profile errors block baseline-relatively (R24); profile warnings shown on every write | Claude → Dan | [leg-09a §7](leg-09a-profile-checks.md#7-decision-log) |
+| 9a-1 | Profile errors never refuse reconcile or restore; reported and carried as pre-existing | Claude → Dan | [leg-09a §7](leg-09a-profile-checks.md#7-decision-log) |
+| 9a-1 | `ns10-orphan`: a subnet delete must carry its range delete (one batch) | Claude → Dan | [leg-09a §7](leg-09a-profile-checks.md#7-decision-log) |
+| 9a-1 | Record-only deployment/restore when the target renders like the base: no write, no dhcpd -t, no restart, no backup | Claude → Dan | [leg-09a §7](leg-09a-profile-checks.md#7-decision-log) |
+| 9a-1 | AdGuard/Technitium addresses, VLANs 30/40 and the `ads` suffix are ns10 profile constants | Claude → Dan | [leg-09a §7](leg-09a-profile-checks.md#7-decision-log) |
+| 9a-2 | Leg 9 split: 9a checks, 9b reservation-pairs and free grid | Dan | [leg-09a §7](leg-09a-profile-checks.md#7-decision-log) |
+| 9a-3 | Subnet key grammar shared via `model.ParseSubnetKey`/`CanonSubnetKey` | Claude's call | [leg-09a §7](leg-09a-profile-checks.md#7-decision-log) |
+| 9a-4 | `semantic.Places` exported so profile findings use core IDs and paths | Claude's call | [leg-09a §7](leg-09a-profile-checks.md#7-decision-log) |
+| 9a-5 | Profile reads answering non-200 are problem documents | Claude's call | [leg-09a §7](leg-09a-profile-checks.md#7-decision-log) |
+| 9a-6 | ns10 may import `internal/draft` and `internal/validate`, never `internal/api` | Claude's call | [leg-09a §7](leg-09a-profile-checks.md#7-decision-log) |
+| 9a-7 | Record-only acceptance by helper call log and file ModTime, no dhcpd-container e2e | Claude's call | [leg-09a §7](leg-09a-profile-checks.md#7-decision-log) |
+| 9a-8 | Record-only deployments neither start nor end a DDNS window | Claude's call | [leg-09a §7](leg-09a-profile-checks.md#7-decision-log) |
+| 9a-9 | One fixed message per ns10 finding kind (the API view shows no ID or kind) | Claude's call | [leg-09a §7](leg-09a-profile-checks.md#7-decision-log) |
+| 9a-10 | A restore stores the target re-encoded as the current model version, encoded before install | Claude's call | [leg-09a §7](leg-09a-profile-checks.md#7-decision-log) |
