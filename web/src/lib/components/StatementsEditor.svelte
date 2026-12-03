@@ -8,10 +8,12 @@
 	let {
 		statements,
 		onadd,
-		ondelete
+		ondelete,
+		onreload
 	}: {
 		statements: Statement[];
 		onadd: (text: string) => Promise<Problem | null>;
+		onreload: () => void;
 		ondelete: (text: string) => Promise<Problem | null>;
 	} = $props();
 
@@ -49,7 +51,7 @@
 			<li>
 				<code class="mono">{s.text}</code>
 				<button aria-label={`Delete statement ${s.text}`} onclick={() => (confirmDelete = s.text)}>✕</button>
-				{#if target === s.text}<FieldError {problem} path="statement" />{/if}
+				{#if target === s.text}<FieldError {problem} path="statement" {onreload} />{/if}
 			</li>
 		{/each}
 	</ul>
@@ -58,7 +60,7 @@
 			<input class="mono" aria-label="New statement" bind:value={text} />
 			<button class="primary" onclick={applyNew}>Apply to draft</button>
 			<button onclick={() => (adding = false)}>Cancel</button>
-			{#if target === '+new'}<FieldError {problem} path="statement" />{/if}
+			{#if target === '+new'}<FieldError {problem} path="statement" {onreload} />{/if}
 		</div>
 	{:else}
 		<button onclick={() => { adding = true; problem = null; }}>+ statement</button>

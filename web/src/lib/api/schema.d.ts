@@ -893,7 +893,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Global"];
+                        "application/json": components["schemas"]["Global"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -1014,7 +1014,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Global"];
+                        "application/json": components["schemas"]["Global"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -1122,7 +1122,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Global"];
+                        "application/json": components["schemas"]["Global"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -1226,7 +1226,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Global"];
+                        "application/json": components["schemas"]["Global"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -1334,7 +1334,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Global"];
+                        "application/json": components["schemas"]["Global"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -1497,7 +1497,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Reservation"];
+                        "application/json": components["schemas"]["Reservation"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -1663,7 +1663,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"];
+                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -1758,7 +1758,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Reservation"];
+                        "application/json": components["schemas"]["Reservation"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -1881,7 +1881,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Reservation"];
+                        "application/json": components["schemas"]["Reservation"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -1991,7 +1991,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Reservation"];
+                        "application/json": components["schemas"]["Reservation"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -2098,7 +2098,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Reservation"];
+                        "application/json": components["schemas"]["Reservation"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -2209,7 +2209,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Reservation"];
+                        "application/json": components["schemas"]["Reservation"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -2372,7 +2372,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Subnet"];
+                        "application/json": components["schemas"]["Subnet"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -2538,7 +2538,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"];
+                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -2633,7 +2633,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Subnet"];
+                        "application/json": components["schemas"]["Subnet"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -2756,7 +2756,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Subnet"];
+                        "application/json": components["schemas"]["Subnet"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -2866,7 +2866,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Subnet"];
+                        "application/json": components["schemas"]["Subnet"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -2973,7 +2973,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Subnet"];
+                        "application/json": components["schemas"]["Subnet"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -3084,7 +3084,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Subnet"];
+                        "application/json": components["schemas"]["Subnet"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -3259,7 +3259,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Pool"];
+                        "application/json": components["schemas"]["Pool"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -3438,7 +3438,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"];
+                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -3537,7 +3537,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Pool"];
+                        "application/json": components["schemas"]["Pool"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -3662,7 +3662,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Pool"];
+                        "application/json": components["schemas"]["Pool"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -3774,7 +3774,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Pool"];
+                        "application/json": components["schemas"]["Pool"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -3883,7 +3883,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Pool"];
+                        "application/json": components["schemas"]["Pool"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -3996,7 +3996,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Pool"];
+                        "application/json": components["schemas"]["Pool"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -4159,7 +4159,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SharedNetwork"];
+                        "application/json": components["schemas"]["SharedNetwork"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -4325,7 +4325,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"];
+                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -4420,7 +4420,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SharedNetwork"];
+                        "application/json": components["schemas"]["SharedNetwork"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -4543,7 +4543,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SharedNetwork"];
+                        "application/json": components["schemas"]["SharedNetwork"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -4653,7 +4653,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SharedNetwork"];
+                        "application/json": components["schemas"]["SharedNetwork"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -4760,7 +4760,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SharedNetwork"];
+                        "application/json": components["schemas"]["SharedNetwork"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -4871,7 +4871,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SharedNetwork"];
+                        "application/json": components["schemas"]["SharedNetwork"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -5102,7 +5102,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Group"];
+                        "application/json": components["schemas"]["Group"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -5268,7 +5268,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"];
+                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -5363,7 +5363,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Group"];
+                        "application/json": components["schemas"]["Group"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -5486,7 +5486,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Group"];
+                        "application/json": components["schemas"]["Group"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -5596,7 +5596,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Group"];
+                        "application/json": components["schemas"]["Group"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -5703,7 +5703,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Group"];
+                        "application/json": components["schemas"]["Group"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -5814,7 +5814,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Group"];
+                        "application/json": components["schemas"]["Group"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -5978,7 +5978,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["OptionSpace"];
+                        "application/json": components["schemas"]["OptionSpace"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -6144,7 +6144,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"];
+                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -6239,7 +6239,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["OptionSpace"];
+                        "application/json": components["schemas"]["OptionSpace"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -6400,7 +6400,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["OptionDefinition"];
+                        "application/json": components["schemas"]["OptionDefinition"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -6566,7 +6566,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"];
+                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -6661,7 +6661,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["OptionDefinition"];
+                        "application/json": components["schemas"]["OptionDefinition"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -6822,7 +6822,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Key"];
+                        "application/json": components["schemas"]["Key"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -6988,7 +6988,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"];
+                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -7083,7 +7083,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Key"];
+                        "application/json": components["schemas"]["Key"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -7244,7 +7244,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Zone"];
+                        "application/json": components["schemas"]["Zone"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -7410,7 +7410,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"];
+                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -7505,7 +7505,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Zone"];
+                        "application/json": components["schemas"]["Zone"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -7668,7 +7668,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Comment"];
+                        "application/json": components["schemas"]["Comment"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body: text not one line starting with "#" or with control characters, an unknown position, a read-only field (id, read_only) */
@@ -7834,7 +7834,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Comment"];
+                        "application/json": components["schemas"]["Comment"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -7929,7 +7929,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Comment"];
+                        "application/json": components["schemas"]["Comment"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body: text not one line starting with "#" or with control characters, an unknown position, a read-only field (id, read_only) */
@@ -9010,7 +9010,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Class"];
+                        "application/json": components["schemas"]["Class"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -9176,7 +9176,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"];
+                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -9271,7 +9271,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Class"];
+                        "application/json": components["schemas"]["Class"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -9394,7 +9394,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Class"];
+                        "application/json": components["schemas"]["Class"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -9504,7 +9504,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Class"];
+                        "application/json": components["schemas"]["Class"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -9611,7 +9611,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Class"];
+                        "application/json": components["schemas"]["Class"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -9722,7 +9722,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Class"];
+                        "application/json": components["schemas"]["Class"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -9897,7 +9897,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Subclass"];
+                        "application/json": components["schemas"]["Subclass"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -10076,7 +10076,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"];
+                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -10173,7 +10173,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Subclass"];
+                        "application/json": components["schemas"]["Subclass"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -10298,7 +10298,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Subclass"];
+                        "application/json": components["schemas"]["Subclass"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -10410,7 +10410,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Subclass"];
+                        "application/json": components["schemas"]["Subclass"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -10519,7 +10519,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Subclass"];
+                        "application/json": components["schemas"]["Subclass"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -10632,7 +10632,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Subclass"];
+                        "application/json": components["schemas"]["Subclass"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -10795,7 +10795,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["FailoverPeer"];
+                        "application/json": components["schemas"]["FailoverPeer"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -10961,7 +10961,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"];
+                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -11056,7 +11056,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["FailoverPeer"];
+                        "application/json": components["schemas"]["FailoverPeer"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -11225,7 +11225,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Block"];
+                        "application/json": components["schemas"]["Block"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -11404,7 +11404,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Block"];
+                        "application/json": components["schemas"]["Block"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -11587,7 +11587,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Block"];
+                        "application/json": components["schemas"]["Block"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -11766,7 +11766,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Block"];
+                        "application/json": components["schemas"]["Block"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -11945,7 +11945,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Block"];
+                        "application/json": components["schemas"]["Block"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -12124,7 +12124,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Block"];
+                        "application/json": components["schemas"]["Block"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -12303,7 +12303,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Block"];
+                        "application/json": components["schemas"]["Block"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -12486,7 +12486,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Block"];
+                        "application/json": components["schemas"]["Block"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -12661,7 +12661,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"];
+                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -12756,7 +12756,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Block"];
+                        "application/json": components["schemas"]["Block"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -12931,7 +12931,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Block"];
+                        "application/json": components["schemas"]["Block"] & components["schemas"]["WriteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -13807,8 +13807,6 @@ export interface components {
             options?: components["schemas"]["Option"][];
             statements?: components["schemas"]["Statement"][];
             other?: components["schemas"]["Other"];
-            /** @description On write answers: false when the write equalled the head (Ruling R16): nothing was stored and the ETag is unchanged. */
-            changed?: boolean;
         };
         Reservation: {
             name?: string;
@@ -13864,26 +13862,9 @@ export interface components {
                 revision_id?: string;
             }[];
             base: string;
-            effects: {
-                subject?: string;
-                key?: string;
-                old?: string;
-                new?: string;
-                conditional?: boolean;
-                kind?: string;
-            }[];
-            warnings: {
-                check: string;
-                subject: string;
-                severity: string;
-                message: string;
-            }[];
-            pre_existing: {
-                check: string;
-                subject: string;
-                severity: string;
-                message: string;
-            }[];
+            effects: components["schemas"]["Effect"][];
+            warnings: components["schemas"]["Finding"][];
+            pre_existing: components["schemas"]["Finding"][];
         };
         Diff: {
             text: string;
@@ -14370,6 +14351,30 @@ export interface components {
             changed: boolean;
             revision?: components["schemas"]["Revision"];
             semantic_diff?: components["schemas"]["SemanticChange"][];
+        };
+        Effect: {
+            subject?: string;
+            key?: string;
+            old?: string;
+            new?: string;
+            conditional?: boolean;
+            kind?: string;
+        };
+        Finding: {
+            check: string;
+            subject: string;
+            severity: string;
+            message: string;
+        };
+        /** @description Fields added to every accepted write answer. */
+        WriteResult: {
+            /** @description The new strong ETag of the head (also the ETag header). */
+            etag: string;
+            /** @description On write answers: false when the write equalled the head (Ruling R16): nothing was stored and the ETag is unchanged. */
+            changed: boolean;
+            effects: components["schemas"]["Effect"][];
+            warnings: components["schemas"]["Finding"][];
+            pre_existing: components["schemas"]["Finding"][];
         };
     };
     responses: never;

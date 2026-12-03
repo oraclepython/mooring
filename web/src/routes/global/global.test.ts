@@ -9,7 +9,12 @@ const fixture = {
 		{ name: 'routers', op: 'set', value: '10.0.0.1' }
 	],
 	statements: [{ keyword: 'default-lease-time', text: 'default-lease-time 86400;' }],
-	other: [{ kind: 'include', text: 'include "/etc/dhcp/x.conf";' }]
+	other: [{ kind: 'include', text: 'include "/etc/dhcp/x.conf";' }],
+	etag: '"e1"',
+	changed: true,
+	effects: [],
+	warnings: [],
+	pre_existing: []
 };
 
 type Call = { method: string; path: string; ifMatch: string | null; body: unknown };
@@ -107,4 +112,46 @@ it('adds an option and a statement, deleting both needs a confirmation', async (
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 	await vi.waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true));
 	expect(calls.find((c) => c.method === 'DELETE')!.path).toBe('/v1/global/options/routers');
+});
+
+it('shows the write answer warnings and effects', async () => {
+	mock((c) =>
+		c.method === 'PUT'
+			? Response.json(
+					{
+						...fixture,
+						etag: '"e2"',
+						changed: true,
+						effects: [{ subject: 'global', key: 'routers', old: '10.0.0.1', new: '10.0.0.9', kind: 'changed' }],
+						warnings: [{ check: 'L3-dns', subject: 'global', severity: 'warning', message: 'no DNS server set' }],
+						pre_existing: []
+					},
+					{ headers: { ETag: '"e2"' } }
+				)
+			: undefined
+	);
+	render(Page);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Edit routers' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
+	expect(await screen.findByText(/no DNS server set/)).toBeInTheDocument();
+	expect(screen.getByText(/routers: 10\.0\.0\.1 → 10\.0\.0\.9/)).toBeInTheDocument();
+});
+
+it('412 offers Reload, which refetches and resets the page', async () => {
+	let gets = 0;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url, 'http://x');
+		if (req.method === 'GET' && u.pathname === '/v1/global') {
+			gets++;
+			return Response.json(gets === 1 ? fixture : { ...fixture, options: [{ name: 'routers', op: 'set', value: '10.7.7.7' }] }, { headers: { ETag: `"g${gets}"` } });
+		}
+		return Response.json({ type: 't', title: 'Precondition failed', status: 412 }, { status: 412 });
+	});
+	render(Page);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Edit routers' }));
+	await fireEvent.input(screen.getByLabelText('Value of routers'), { target: { value: '10.9.9.9' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
+	await fireEvent.click(await screen.findByRole('button', { name: 'Reload' }));
+	expect(await screen.findByText('10.7.7.7')).toBeInTheDocument();
+	expect(gets).toBe(2);
 });

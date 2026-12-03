@@ -863,7 +863,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Global"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Global"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -999,7 +1006,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Global"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Global"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -1142,7 +1156,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Global"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Global"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -1257,7 +1278,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Global"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Global"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -1391,7 +1419,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Global"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Global"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -1584,7 +1619,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Reservation"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Reservation"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -1791,7 +1833,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Reservation"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Reservation"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -1934,7 +1983,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Draft"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Draft"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -2049,7 +2105,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Reservation"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Reservation"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -2201,7 +2264,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Reservation"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Reservation"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -2325,7 +2395,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Reservation"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Reservation"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -2468,7 +2545,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Reservation"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Reservation"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -2670,7 +2754,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Subnet"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Subnet"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -2877,7 +2968,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Subnet"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Subnet"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -3020,7 +3118,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Draft"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Draft"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -3135,7 +3240,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Subnet"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Subnet"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -3287,7 +3399,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Subnet"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Subnet"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -3411,7 +3530,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Subnet"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Subnet"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -3554,7 +3680,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Subnet"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Subnet"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -3775,7 +3908,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Pool"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Pool"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -4001,7 +4141,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Pool"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Pool"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -4159,7 +4306,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Draft"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Draft"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -4283,7 +4437,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Pool"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Pool"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -4444,7 +4605,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Pool"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Pool"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -4577,7 +4745,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Pool"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Pool"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -4729,7 +4904,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Pool"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Pool"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -4940,7 +5122,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/SharedNetwork"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/SharedNetwork"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -5147,7 +5336,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/SharedNetwork"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/SharedNetwork"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -5290,7 +5486,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Draft"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Draft"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -5405,7 +5608,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/SharedNetwork"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/SharedNetwork"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -5557,7 +5767,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/SharedNetwork"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/SharedNetwork"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -5681,7 +5898,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/SharedNetwork"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/SharedNetwork"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -5824,7 +6048,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/SharedNetwork"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/SharedNetwork"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -6104,7 +6335,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Group"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Group"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -6311,7 +6549,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Group"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Group"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -6454,7 +6699,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Draft"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Draft"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -6569,7 +6821,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Group"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Group"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -6721,7 +6980,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Group"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Group"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -6845,7 +7111,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Group"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Group"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -6988,7 +7261,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Group"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Group"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -7190,7 +7470,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/OptionSpace"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/OptionSpace"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -7398,7 +7685,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/OptionSpace"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/OptionSpace"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -7541,7 +7835,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Draft"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Draft"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -7713,7 +8014,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/OptionDefinition"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/OptionDefinition"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -7921,7 +8229,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/OptionDefinition"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/OptionDefinition"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -8064,7 +8379,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Draft"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Draft"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -8236,7 +8558,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Key"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Key"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -8444,7 +8773,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Key"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Key"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -8587,7 +8923,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Draft"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Draft"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -8759,7 +9102,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Zone"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Zone"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -8967,7 +9317,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Zone"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Zone"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -9110,7 +9467,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Draft"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Draft"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -9301,7 +9665,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Comment"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Comment"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -9509,7 +9880,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Comment"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Comment"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -9642,7 +10020,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Comment"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Comment"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -10754,7 +11139,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Class"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Class"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -10961,7 +11353,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Class"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Class"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -11104,7 +11503,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Draft"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Draft"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -11219,7 +11625,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Class"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Class"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -11371,7 +11784,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Class"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Class"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -11495,7 +11915,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Class"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Class"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -11638,7 +12065,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Class"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Class"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -11859,7 +12293,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Subclass"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Subclass"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -12085,7 +12526,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Subclass"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Subclass"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -12237,7 +12685,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Draft"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Draft"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -12361,7 +12816,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Subclass"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Subclass"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -12522,7 +12984,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Subclass"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Subclass"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -12655,7 +13124,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Subclass"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Subclass"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -12807,7 +13283,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Subclass"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Subclass"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -13018,7 +13501,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/FailoverPeer"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/FailoverPeer"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -13225,7 +13715,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/FailoverPeer"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/FailoverPeer"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -13368,7 +13865,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Draft"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Draft"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -13623,7 +14127,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Block"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Block"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -13840,7 +14351,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Block"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Block"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -14075,7 +14593,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Block"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Block"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -14310,7 +14835,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Block"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Block"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -14536,7 +15068,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Block"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Block"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -14762,7 +15301,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Block"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Block"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -14988,7 +15534,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Block"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Block"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -15223,7 +15776,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Block"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Block"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -15469,7 +16029,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Block"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Block"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -15593,7 +16160,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Draft"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Draft"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -15796,7 +16370,14 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Block"
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Block"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
         }
        }
       },
@@ -16896,10 +17477,6 @@
      },
      "other": {
       "$ref": "#/components/schemas/Other"
-     },
-     "changed": {
-      "type": "boolean",
-      "description": "On write answers: false when the write equalled the head (Ruling R16): nothing was stored and the ETag is unchanged."
      }
     }
    },
@@ -17076,79 +17653,19 @@
      "effects": {
       "type": "array",
       "items": {
-       "type": "object",
-       "properties": {
-        "subject": {
-         "type": "string"
-        },
-        "key": {
-         "type": "string"
-        },
-        "old": {
-         "type": "string"
-        },
-        "new": {
-         "type": "string"
-        },
-        "conditional": {
-         "type": "boolean"
-        },
-        "kind": {
-         "type": "string"
-        }
-       }
+       "$ref": "#/components/schemas/Effect"
       }
      },
      "warnings": {
       "type": "array",
       "items": {
-       "type": "object",
-       "required": [
-        "check",
-        "subject",
-        "severity",
-        "message"
-       ],
-       "properties": {
-        "check": {
-         "type": "string"
-        },
-        "subject": {
-         "type": "string"
-        },
-        "severity": {
-         "type": "string"
-        },
-        "message": {
-         "type": "string"
-        }
-       }
+       "$ref": "#/components/schemas/Finding"
       }
      },
      "pre_existing": {
       "type": "array",
       "items": {
-       "type": "object",
-       "required": [
-        "check",
-        "subject",
-        "severity",
-        "message"
-       ],
-       "properties": {
-        "check": {
-         "type": "string"
-        },
-        "subject": {
-         "type": "string"
-        },
-        "severity": {
-         "type": "string"
-        },
-        "message": {
-         "type": "string"
-        }
-       }
+       "$ref": "#/components/schemas/Finding"
       }
      }
     },
@@ -18720,6 +19237,91 @@
       }
      }
     ]
+   },
+   "Effect": {
+    "type": "object",
+    "properties": {
+     "subject": {
+      "type": "string"
+     },
+     "key": {
+      "type": "string"
+     },
+     "old": {
+      "type": "string"
+     },
+     "new": {
+      "type": "string"
+     },
+     "conditional": {
+      "type": "boolean"
+     },
+     "kind": {
+      "type": "string"
+     }
+    }
+   },
+   "Finding": {
+    "type": "object",
+    "required": [
+     "check",
+     "subject",
+     "severity",
+     "message"
+    ],
+    "properties": {
+     "check": {
+      "type": "string"
+     },
+     "subject": {
+      "type": "string"
+     },
+     "severity": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    }
+   },
+   "WriteResult": {
+    "type": "object",
+    "description": "Fields added to every accepted write answer.",
+    "required": [
+     "etag",
+     "changed",
+     "effects",
+     "warnings",
+     "pre_existing"
+    ],
+    "properties": {
+     "etag": {
+      "type": "string",
+      "description": "The new strong ETag of the head (also the ETag header)."
+     },
+     "changed": {
+      "type": "boolean",
+      "description": "On write answers: false when the write equalled the head (Ruling R16): nothing was stored and the ETag is unchanged."
+     },
+     "effects": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Effect"
+      }
+     },
+     "warnings": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Finding"
+      }
+     },
+     "pre_existing": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Finding"
+      }
+     }
+    }
    }
   }
  }

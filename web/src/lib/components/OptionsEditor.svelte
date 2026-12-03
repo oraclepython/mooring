@@ -8,10 +8,12 @@
 	let {
 		options,
 		onset,
-		ondelete
+		ondelete,
+		onreload
 	}: {
 		options: Option[];
 		onset: (name: string, value: string) => Promise<Problem | null>;
+		onreload: () => void;
 		ondelete: (name: string) => Promise<Problem | null>;
 	} = $props();
 
@@ -70,7 +72,7 @@
 					<button aria-label={`Edit ${full(o)}`} onclick={() => edit(o)}>✎</button>
 					<button aria-label={`Delete ${full(o)}`} onclick={() => (confirmDelete = full(o))}>✕</button>
 				{/if}
-				{#if target === full(o)}<FieldError {problem} path="value" />{/if}
+				{#if target === full(o)}<FieldError {problem} path="value" {onreload} />{/if}
 			</li>
 		{/each}
 	</ul>
@@ -80,7 +82,7 @@
 			<input class="mono" aria-label="New option value" bind:value={newValue} />
 			<button class="primary" onclick={applyNew}>Apply to draft</button>
 			<button onclick={() => (adding = false)}>Cancel</button>
-			{#if target === '+new'}<FieldError {problem} path="value" />{/if}
+			{#if target === '+new'}<FieldError {problem} path="value" {onreload} />{/if}
 		</div>
 	{:else}
 		<button onclick={() => { adding = true; problem = null; }}>+ option</button>

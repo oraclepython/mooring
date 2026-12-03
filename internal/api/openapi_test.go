@@ -301,3 +301,68 @@ func TestOpenAPIReconcileSchemaMatchesResponse(t *testing.T) {
 		}
 	}
 }
+
+// TestOpenAPIWriteResultFields checks that the success answer of every write
+// route documents the fields writeResult adds to every accepted write: etag,
+// changed, effects, warnings and pre_existing (through $ref and allOf).
+func TestOpenAPIWriteResultFields(t *testing.T) {
+	var doc struct {
+		Paths map[string]map[string]struct {
+			Responses map[string]struct {
+				Content map[string]struct {
+					Schema json.RawMessage `json:"schema"`
+				} `json:"content"`
+			} `json:"responses"`
+		} `json:"paths"`
+		Components struct {
+			Schemas map[string]json.RawMessage `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(openAPISpec, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var props func(raw json.RawMessage, into map[string]bool)
+	props = func(raw json.RawMessage, into map[string]bool) {
+		var s struct {
+			Ref        string                     `json:"$ref"`
+			AllOf      []json.RawMessage          `json:"allOf"`
+			Properties map[string]json.RawMessage `json:"properties"`
+		}
+		if json.Unmarshal(raw, &s) != nil {
+			return
+		}
+		if s.Ref != "" {
+			props(doc.Components.Schemas[strings.TrimPrefix(s.Ref, "#/components/schemas/")], into)
+		}
+		for _, a := range s.AllOf {
+			props(a, into)
+		}
+		for k := range s.Properties {
+			into[k] = true
+		}
+	}
+	for _, r := range writeRoutes {
+		op, ok := doc.Paths[r.pattern][strings.ToLower(r.method)]
+		if !ok {
+			continue // TestOpenAPIWriteResponses reports it
+		}
+		found := false
+		for _, code := range []string{"200", "201"} {
+			resp, ok := op.Responses[code]
+			if !ok {
+				continue
+			}
+			found = true
+			got := map[string]bool{}
+			props(resp.Content["application/json"].Schema, got)
+			for _, f := range []string{"etag", "changed", "effects", "warnings", "pre_existing"} {
+				if !got[f] {
+					t.Errorf("%s %s %s: schema lacks %q", r.method, r.pattern, code, f)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s %s documents no 200 or 201", r.method, r.pattern)
+		}
+	}
+}
