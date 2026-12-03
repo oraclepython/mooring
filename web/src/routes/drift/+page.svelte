@@ -27,7 +27,7 @@
 		}
 		const { data, response, error } = await api.POST('/v1/reconcile', { params: { header: { 'If-Match': etag } } });
 		problem = problemOf(response, error);
-		if (data) answer = (data as { changed?: boolean }).changed ? 'Recorded: the live file is the new base.' : 'No drift: nothing recorded.';
+		if (data) answer = data.changed ? 'Recorded: the live file is the new base.' : 'No drift: nothing recorded.';
 	}
 </script>
 

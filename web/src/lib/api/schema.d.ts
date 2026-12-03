@@ -8754,7 +8754,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"];
+                        "application/json": components["schemas"]["ReconcileResult"];
                     };
                 };
                 /** @description Recorded: the draft view plus changed true, revision (the new base, cause reconcile) and semantic_diff (secret-masked, from the replaced base) */
@@ -8764,7 +8764,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"];
+                        "application/json": components["schemas"]["ReconcileResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -13886,15 +13886,8 @@ export interface components {
             }[];
         };
         Diff: {
-            text?: string;
-            effects?: {
-                subject?: string;
-                key?: string;
-                old?: string;
-                new?: string;
-                conditional?: boolean;
-                kind?: string;
-            }[];
+            text: string;
+            semantic: components["schemas"]["SemanticChange"][];
         };
         BatchRequest: {
             operations: {
@@ -14342,10 +14335,7 @@ export interface components {
             warnings?: Record<string, never>[];
             pre_existing?: Record<string, never>[];
             /** @description Masked diff from the draft base to the would-be head: text and semantic. */
-            diff?: {
-                text?: string;
-                semantic?: Record<string, never>[];
-            };
+            diff?: components["schemas"]["Diff"];
             test?: components["schemas"]["BatchDryRunTest"];
         };
         /** @description dhcpd -t on the would-be head. ran=false carries a reason; no outcome of the test is an error response. */
@@ -14367,6 +14357,19 @@ export interface components {
             status: number;
             /** @description The route's own change summary for this step. */
             summary: string;
+        };
+        SemanticChange: {
+            path: string;
+            /** @description Change kind; secret-changed for a changed secret (values never shown) */
+            kind: string;
+            old: string;
+            new: string;
+        };
+        /** @description The draft view plus changed (false: no drift, nothing recorded), and, when recorded, revision (the new base, cause reconcile) and semantic_diff (secret-masked, from the replaced base) */
+        ReconcileResult: components["schemas"]["Draft"] & {
+            changed: boolean;
+            revision?: components["schemas"]["Revision"];
+            semantic_diff?: components["schemas"]["SemanticChange"][];
         };
     };
     responses: never;

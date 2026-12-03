@@ -226,3 +226,78 @@ func TestOpenAPIDraftSchemaMatchesResponse(t *testing.T) {
 		}
 	}
 }
+
+// TestOpenAPIDiffSchemaMatchesResponse: the keys GET /v1/draft/diff answers
+// are exactly the Diff schema's properties, and all are required.
+func TestOpenAPIDiffSchemaMatchesResponse(t *testing.T) {
+	f, _ := hostFixture(t, regionSrc)
+	var doc struct {
+		Components struct {
+			Schemas map[string]struct {
+				Required   []string                   `json:"required"`
+				Properties map[string]json.RawMessage `json:"properties"`
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(openAPISpec, &doc); err != nil {
+		t.Fatal(err)
+	}
+	sch := doc.Components.Schemas["Diff"]
+	w := f.do("GET", "/v1/draft/diff", f.authHdr(), "")
+	var got map[string]json.RawMessage
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil {
+		t.Fatalf("diff: %d %s", w.Code, w.Body.String())
+	}
+	for k := range got {
+		if _, ok := sch.Properties[k]; !ok {
+			t.Errorf("Diff schema lacks property %q", k)
+		}
+		if !slices.Contains(sch.Required, k) {
+			t.Errorf("Diff schema does not require %q", k)
+		}
+	}
+	for k := range sch.Properties {
+		if _, ok := got[k]; !ok {
+			t.Errorf("Diff schema documents %q, the API does not answer it", k)
+		}
+	}
+}
+
+// TestOpenAPIReconcileSchemaMatchesResponse: every key POST /v1/reconcile
+// answers (a recorded 201) is a property of Draft or of the ReconcileResult extension.
+func TestOpenAPIReconcileSchemaMatchesResponse(t *testing.T) {
+	d := newDepFixture(t)
+	tag := d.emptyDraft(t)
+	d.setLive(t, d.liveNow(t)+reconHost)
+	var doc struct {
+		Components struct {
+			Schemas map[string]struct {
+				Properties map[string]json.RawMessage `json:"properties"`
+				AllOf      []struct {
+					Properties map[string]json.RawMessage `json:"properties"`
+				} `json:"allOf"`
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(openAPISpec, &doc); err != nil {
+		t.Fatal(err)
+	}
+	sch := doc.Components.Schemas["ReconcileResult"]
+	w := d.reconcile(tag)
+	var got map[string]json.RawMessage
+	if w.Code != 201 || json.Unmarshal(w.Body.Bytes(), &got) != nil {
+		t.Fatalf("reconcile: %d %s", w.Code, w.Body.String())
+	}
+	for k := range got {
+		_, inDraft := doc.Components.Schemas["Draft"].Properties[k]
+		inExt := false
+		for _, a := range sch.AllOf {
+			if _, ok := a.Properties[k]; ok {
+				inExt = true
+			}
+		}
+		if !inDraft && !inExt {
+			t.Errorf("ReconcileResult/Draft lack property %q", k)
+		}
+	}
+}

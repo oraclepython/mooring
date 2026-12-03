@@ -9,7 +9,7 @@ function stub(deployAnswer: () => Response) {
 	const gate = new Promise<void>((r) => (release = r));
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const u = new URL(req.url, 'http://x');
-		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', effects: [] });
+		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', semantic: [] });
 		if (u.pathname === '/v1/draft/validate') return Response.json({ ok: true, problems: [] });
 		if (u.pathname === '/v1/draft')
 			return Response.json(

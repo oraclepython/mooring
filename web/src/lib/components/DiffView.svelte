@@ -1,5 +1,5 @@
 <script lang="ts">
-	let { text = '', effects = [] }: { text?: string; effects?: { subject?: string; key?: string; old?: string; new?: string; conditional?: boolean; kind?: string }[] } = $props();
+	let { text = '', semantic = [] }: { text?: string; semantic?: { path: string; kind: string; old: string; new: string }[] } = $props();
 	const lines = $derived(text ? text.split('\n') : []);
 	function cls(l: string): string {
 		if (l.startsWith('+') && !l.startsWith('+++')) return 'add';
@@ -14,11 +14,11 @@
 {:else}
 	<p class="muted">No textual difference.</p>
 {/if}
-{#if effects.length}
-	<h3>Effects</h3>
-	<ul class="effects">
-		{#each effects as e}
-			<li><code>{e.subject}</code> {e.key}: {e.old ?? ''} → {e.new ?? ''}{#if e.conditional} (conditional){/if}</li>
+{#if semantic.length}
+	<h3>Changes</h3>
+	<ul class="semantic">
+		{#each semantic as e}
+			<li><code>{e.path}</code> {e.kind}{#if e.old || e.new}: {e.old} → {e.new}{/if}</li>
 		{/each}
 	</ul>
 {/if}

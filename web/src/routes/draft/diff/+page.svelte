@@ -7,7 +7,7 @@
 	import ProblemList from '../../../lib/components/ProblemList.svelte';
 
 	let text = $state('');
-	let effects = $state<NonNullable<Awaited<ReturnType<typeof load>>>['effects']>([]);
+	let semantic = $state<NonNullable<Awaited<ReturnType<typeof load>>>['semantic']>([]);
 	let problem = $state<Problem | null>(null);
 	let confirming = $state(false);
 	let count = $state(0);
@@ -21,7 +21,7 @@
 	$effect(() => {
 		void load().then((d) => {
 			text = d?.text ?? '';
-			effects = d?.effects ?? [];
+			semantic = d?.semantic ?? [];
 		});
 		void api.GET('/v1/draft').then(({ data }) => (count = data?.changes.length ?? 0));
 	});
@@ -34,7 +34,7 @@
 		problem = problemOf(response, error);
 		if (!problem) {
 			text = '';
-			effects = [];
+			semantic = [];
 			count = 0;
 		}
 	}
@@ -42,7 +42,7 @@
 
 <h1>Draft diff</h1>
 <ProblemList {problem} />
-<DiffView {text} {effects} />
+<DiffView {text} {semantic} />
 <button disabled={count === 0 && $draft.changes === 0} onclick={() => (confirming = true)}>Discard</button>
 {#if confirming}
 	<Confirm message={`Discard all ${count || $draft.changes} draft changes?`} confirmLabel="Confirm" onconfirm={discard} oncancel={() => (confirming = false)} />

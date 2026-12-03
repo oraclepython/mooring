@@ -10485,7 +10485,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Draft"
+         "$ref": "#/components/schemas/ReconcileResult"
         }
        }
       },
@@ -10502,7 +10502,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Draft"
+         "$ref": "#/components/schemas/ReconcileResult"
         }
        }
       },
@@ -17163,34 +17163,18 @@
    },
    "Diff": {
     "type": "object",
+    "required": [
+     "text",
+     "semantic"
+    ],
     "properties": {
      "text": {
       "type": "string"
      },
-     "effects": {
+     "semantic": {
       "type": "array",
       "items": {
-       "type": "object",
-       "properties": {
-        "subject": {
-         "type": "string"
-        },
-        "key": {
-         "type": "string"
-        },
-        "old": {
-         "type": "string"
-        },
-        "new": {
-         "type": "string"
-        },
-        "conditional": {
-         "type": "boolean"
-        },
-        "kind": {
-         "type": "string"
-        }
-       }
+       "$ref": "#/components/schemas/SemanticChange"
       }
      }
     }
@@ -18619,19 +18603,12 @@
       }
      },
      "diff": {
-      "type": "object",
-      "description": "Masked diff from the draft base to the would-be head: text and semantic.",
-      "properties": {
-       "text": {
-        "type": "string"
-       },
-       "semantic": {
-        "type": "array",
-        "items": {
-         "type": "object"
-        }
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Diff"
        }
-      }
+      ],
+      "description": "Masked diff from the draft base to the would-be head: text and semantic."
      },
      "test": {
       "$ref": "#/components/schemas/BatchDryRunTest"
@@ -18691,6 +18668,58 @@
      }
     },
     "description": "One batch step's outcome."
+   },
+   "SemanticChange": {
+    "type": "object",
+    "required": [
+     "path",
+     "kind",
+     "old",
+     "new"
+    ],
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "description": "Change kind; secret-changed for a changed secret (values never shown)"
+     },
+     "old": {
+      "type": "string"
+     },
+     "new": {
+      "type": "string"
+     }
+    }
+   },
+   "ReconcileResult": {
+    "description": "The draft view plus changed (false: no drift, nothing recorded), and, when recorded, revision (the new base, cause reconcile) and semantic_diff (secret-masked, from the replaced base)",
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/Draft"
+     },
+     {
+      "type": "object",
+      "required": [
+       "changed"
+      ],
+      "properties": {
+       "changed": {
+        "type": "boolean"
+       },
+       "revision": {
+        "$ref": "#/components/schemas/Revision"
+       },
+       "semantic_diff": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/SemanticChange"
+        }
+       }
+      }
+     }
+    ]
    }
   }
  }

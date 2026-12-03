@@ -9,7 +9,7 @@ it('renders + and - lines with add/remove classes; Discard needs the confirmatio
 		const u = new URL(req.url, 'http://x');
 		calls.push({ method: req.method, path: u.pathname, ifMatch: req.headers.get('If-Match') });
 		if (u.pathname === '/v1/draft/diff')
-			return Response.json({ text: '@@ -1 +1 @@\n-old line\n+new line\n same', effects: [] });
+			return Response.json({ text: '@@ -1 +1 @@\n-old line\n+new line\n same', semantic: [{ path: 'subnet/10.0.0.0/24', kind: 'changed', old: 'a', new: 'b' }] });
 		if (u.pathname === '/v1/draft' && req.method === 'GET')
 			return Response.json(
 				{ head: 'h', base: 'b', changes: [{ seq: 1 }, { seq: 2 }], effects: [], warnings: [], pre_existing: [] },
@@ -19,6 +19,7 @@ it('renders + and - lines with add/remove classes; Discard needs the confirmatio
 	});
 	render(Page);
 	const add = await screen.findByText('+new line');
+	expect(screen.getByText(/subnet\/10\.0\.0\.0\/24/)).toBeInTheDocument();
 	expect(add).toHaveClass('add');
 	expect(screen.getByText('-old line')).toHaveClass('remove');
 

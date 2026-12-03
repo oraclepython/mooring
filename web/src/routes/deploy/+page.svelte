@@ -8,7 +8,7 @@
 
 	type Deployment = components['schemas']['Deployment'];
 	let text = $state('');
-	let effects = $state<components['schemas']['Diff']['effects']>([]);
+	let semantic = $state<components['schemas']['Diff']['semantic']>([]);
 	let warnings = $state<components['schemas']['Draft']['warnings']>([]);
 	let changes = $state(0);
 	let validation = $state<{ ok: boolean; problems: string[] } | null>(null);
@@ -22,7 +22,7 @@
 		void (async () => {
 			const d = await api.GET('/v1/draft/diff');
 			text = d.data?.text ?? '';
-			effects = d.data?.effects ?? [];
+			semantic = d.data?.semantic ?? [];
 			const dr = await api.GET('/v1/draft');
 			warnings = dr.data?.warnings ?? [];
 			changes = dr.data?.changes.length ?? 0;
@@ -63,7 +63,7 @@
 		<li>Deploy.</li>
 	</ol>
 	<p>Deploying tests again, backs up the live file, installs, restarts dhcpd and verifies. Rollback is possible from Deployments.</p>
-	<DiffView {text} {effects} />
+	<DiffView {text} {semantic} />
 	<ProblemList problem={loadProblem} />
 	{#if validation?.ok}
 		<p class="ok-line">dhcpd -t passed</p>
