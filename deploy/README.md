@@ -472,6 +472,8 @@ number of distinct remote addresses) and logged at most once a minute.
 Audit rows older than `MOORING_AUDIT_RETENTION_DAYS` (optional, in `.env`;
 default 365, `0` keeps everything) are deleted at the API's start and then
 daily. Revisions, deployments and backups are never pruned.
+`MOORING_PROFILE` (optional, in `.env`; `ns10` enables the ns10 checks) is
+passed to the API by `compose.yml`.
 
 ## 9. Manual install, when the helper is unavailable (each install on ns10 needs Dan's go)
 
@@ -561,6 +563,8 @@ upgraded API has written one, rolling the binary back to an earlier version
 needs the data backup taken in this section's backup step (the older binary
 refuses version-2 revisions). To enable the site profile, set
 `MOORING_PROFILE=ns10` in `.env` (optional; without it no ns10 checks run).
+This needs the `compose.yml` from this version, which passes the variable to
+the API (copy `deploy/compose.yml` to the host as in step 5 below).
 
 1. On the laptop: `deploy/build.sh`; record the four last lines (§2).
 2. Deliver both images and check both IDs (§10a step 2).
@@ -673,6 +677,9 @@ Build, deliver and check the ID as above, then:
     docker compose stop
     rm -f /dockerdata/mooring/data/staged/dhcpd.conf   # the secret stays out of the copy
     cp -a /dockerdata/mooring/data "/dockerdata/mooring/data.bak-<old version>"
+    # if deploy/compose.yml changed since the running version, keep the old one
+    # and copy the new one from the laptop as in §10 step 5:
+    cp -p compose.yml compose.yml.<old version>
     # set the new MOORING_VERSION in .env
     docker compose up -d
     docker compose ps                    # healthy
@@ -682,6 +689,8 @@ Rollback:
     docker compose stop
     mv /dockerdata/mooring/data "/dockerdata/mooring/data.new-$(date +%Y%m%dT%H%M%S)"   # holds the secret; delete only with Dan's go
     cp -a "/dockerdata/mooring/data.bak-<old version>" /dockerdata/mooring/data
+    # if compose.yml was replaced, put the old one back
+    cp -p compose.yml.<old version> compose.yml
     # set the old MOORING_VERSION in .env
     docker compose up -d
 
