@@ -75,6 +75,9 @@ func TestNoProfile(t *testing.T) {
 	if w.Code != 404 || problemCode(t, w.Body.String()) != "no_profile" {
 		t.Fatalf("GET /v1/profile: %d %s", w.Code, w.Body)
 	}
+	if w := f.do("GET", "/v1/profile/subnets", f.authHdr(), ""); w.Code != 404 {
+		t.Fatalf("GET /v1/profile/subnets without profile: %d", w.Code)
+	}
 	code, _, body := f.batch(t, tag, `[{"method":"PUT","path":"/v1/profile/fake/x"}]`)
 	if code != 422 || problemCode(t, string(body)) != codeBatchPath {
 		t.Fatalf("batch: %d %s; want 422 %s", code, body, codeBatchPath)

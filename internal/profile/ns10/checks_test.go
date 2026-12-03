@@ -41,6 +41,26 @@ func run(t *testing.T, hosts, doc string) []model.SemanticFinding {
 	return fs
 }
 
+// wantMsg is the expected fixed message per check and kind.
+var wantMsg = map[string]string{
+	"ns10-C2 network":            "fixed address is the subnet's network address",
+	"ns10-C2 broadcast":          "fixed address is the subnet's broadcast address",
+	"ns10-C2 gateway":            "fixed address is the subnet's gateway (routers)",
+	"ns10-C2 static":             "fixed address lies in the static range, outside the reservation range",
+	"ns10-C2 pool":               "fixed address lies in a pool range, outside the reservation range",
+	"ns10-C2 outside-range":      "fixed address lies outside the reservation range",
+	"ns10-pair ip":               "pair addresses are not an odd address and the next one",
+	"ns10-pair mac":              "the pair's base host has no hardware address",
+	"ns10-pair cid":              "the pair's ads host has no dhcp-client-identifier",
+	"ns10-pair base-dns":         "the pair's base host sets domain-name-servers (it should inherit)",
+	"ns10-pair ads-dns":          "the pair's ads host does not set domain-name-servers 192.168.10.10",
+	"ns10-dns nonstandard":       "host is offered a DNS server other than AdGuard or Technitium",
+	"ns10-dns vlan":              "client-VLAN host is not offered exactly AdGuard",
+	"ns10-C3 static":             "pool or subnet range overlaps the static range",
+	"ns10-C3 reservation":        "pool or subnet range overlaps the reservation range",
+	"ns10-C3 static-reservation": "static and reservation ranges overlap",
+}
+
 func TestNS10Checks(t *testing.T) {
 	const ads = `option dhcp-client-identifier "\000pads"; option domain-name-servers 192.168.10.10;`
 	cases := []struct {
@@ -106,6 +126,17 @@ func TestNS10Checks(t *testing.T) {
 					t.Errorf("%s severity %v", f.ID, f.Severity)
 				}
 			}
+			for _, f := range run(t, c.hosts, c.doc) {
+				kind := f.ID[strings.LastIndex(f.ID, " ")+1:]
+				if f.Check == "ns10-range" && (f.Msg == "range is reversed (first after last)" || f.Msg == "range is not strictly inside its subnet") {
+					continue
+				}
+				if want, ok := wantMsg[string(f.Check)+" "+kind]; ok && f.Msg != want {
+					t.Errorf("%s: msg %q, want %q", f.ID, f.Msg, want)
+				} else if !ok && f.Check != "ns10-orphan" && f.Check != "ns10-twin-alone" {
+					t.Errorf("%s: no expected message for kind %q (msg %q)", f.ID, kind, f.Msg)
+				}
+			}
 			slices.Sort(got)
 			if !slices.Equal(got, c.want) {
 				t.Fatalf("got %q\nwant %q", got, c.want)
@@ -167,5 +198,22 @@ func TestDecodeEncode(t *testing.T) {
 	m.Profiles = map[string]json.RawMessage{Name: json.RawMessage(`{bad`)}
 	if _, err := Decode(m); err == nil {
 		t.Error("bad JSON must fail")
+	}
+}
+
+func TestRangeMessages(t *testing.T) {
+	for doc, want := range map[string]string{
+		`{"subnets":{"192.168.30.0_24":{"reservation_range":"192.168.30.150-192.168.30.20"}}}`: "range is reversed (first after last)",
+		`{"subnets":{"192.168.30.0_24":{"reservation_range":"192.168.30.20-192.168.31.1"}}}`:   "range is not strictly inside its subnet",
+	} {
+		var got []string
+		for _, f := range run(t, "", doc) {
+			if f.Check == "ns10-range" {
+				got = append(got, f.Msg)
+			}
+		}
+		if len(got) != 1 || got[0] != want {
+			t.Errorf("%s: %q, want %q", doc, got, want)
+		}
 	}
 }

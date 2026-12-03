@@ -119,6 +119,25 @@ const (
 	CheckDNS      model.CheckID = "ns10-dns"
 )
 
+// msgC2 and msgPair are the fixed message of each finding kind: no values.
+var (
+	msgC2 = map[string]string{
+		"network":       "fixed address is the subnet's network address",
+		"broadcast":     "fixed address is the subnet's broadcast address",
+		"gateway":       "fixed address is the subnet's gateway (routers)",
+		"static":        "fixed address lies in the static range, outside the reservation range",
+		"pool":          "fixed address lies in a pool range, outside the reservation range",
+		"outside-range": "fixed address lies outside the reservation range",
+	}
+	msgPair = map[string]string{
+		"ip":       "pair addresses are not an odd address and the next one",
+		"mac":      "the pair's base host has no hardware address",
+		"cid":      "the pair's ads host has no dhcp-client-identifier",
+		"base-dns": "the pair's base host sets domain-name-servers (it should inherit)",
+		"ads-dns":  "the pair's ads host does not set domain-name-servers 192.168.10.10",
+	}
+)
+
 const (
 	srcC2    = "dhcpres C2 (ns10 profile)"
 	srcC3    = "dhcpres C3 (ns10 profile)"
@@ -261,14 +280,18 @@ func Check(m *model.Model) ([]model.SemanticFinding, error) {
 			if p.r == nil {
 				continue
 			}
-			if !p.r.valid() || !inSubnet(p.r.First, s.Subnet) || !inSubnet(p.r.Last, s.Subnet) ||
+			if !p.r.valid() {
+				f.add(CheckRange, model.SeverityError, "Global", key+" "+p.kind, "range is reversed (first after last)", srcRange)
+				continue
+			}
+			if !inSubnet(p.r.First, s.Subnet) || !inSubnet(p.r.Last, s.Subnet) ||
 				p.r.First == s.Subnet.Network || p.r.Last == broadcast(s.Subnet) {
-				f.add(CheckRange, model.SeverityError, "Global", key+" "+p.kind, "range is reversed or not strictly inside its subnet", srcRange)
+				f.add(CheckRange, model.SeverityError, "Global", key+" "+p.kind, "range is not strictly inside its subnet", srcRange)
 				continue
 			}
 			for _, rp := range ranges {
 				if inSubnet(rp.Low, s.Subnet) && p.r.overlaps(Range{rp.Low, rp.High}) {
-					f.add(CheckC3, model.SeverityError, rp.Path, rp.ID+" "+p.kind, "pool or subnet range overlaps a profile range", srcC3)
+					f.add(CheckC3, model.SeverityError, rp.Path, rp.ID+" "+p.kind, "pool or subnet range overlaps the "+p.kind+" range", srcC3)
 				}
 			}
 		}
@@ -331,7 +354,7 @@ func Check(m *model.Model) ([]model.SemanticFinding, error) {
 				kind = "gateway"
 			}
 			if kind != "" {
-				f.add(CheckC2, model.SeverityError, hp.Path, fmt.Sprintf("%s[%d] %s", hp.ID, i, kind), "fixed address is misplaced for the ns10 layout", srcC2)
+				f.add(CheckC2, model.SeverityError, hp.Path, fmt.Sprintf("%s[%d] %s", hp.ID, i, kind), msgC2[kind], srcC2)
 			}
 		}
 	}
@@ -350,7 +373,7 @@ func Check(m *model.Model) ([]model.SemanticFinding, error) {
 		}
 		pairID := bp.ID + "|" + ap.ID
 		kinds := func(k string) {
-			f.add(CheckPair, model.SeverityWarning, ap.Path, pairID+" "+k, "host pair breaks the base/ads convention", srcPair)
+			f.add(CheckPair, model.SeverityWarning, ap.Path, pairID+" "+k, msgPair[k], srcPair)
 		}
 		ba, bok := firstAddr(bp.Host)
 		aa, aok := firstAddr(ap.Host)
@@ -385,7 +408,7 @@ func Check(m *model.Model) ([]model.SemanticFinding, error) {
 		}
 		for _, s := range servers {
 			if a, err := netip.ParseAddr(s); err != nil || (a != AdGuard && a != Technitium) {
-				f.add(CheckDNS, model.SeverityWarning, hp.Path, hp.ID+" nonstandard", "host is offered a DNS server outside the site's two", srcDNS)
+				f.add(CheckDNS, model.SeverityWarning, hp.Path, hp.ID+" nonstandard", "host is offered a DNS server other than AdGuard or Technitium", srcDNS)
 				break
 			}
 		}

@@ -146,6 +146,7 @@ func (nsProfile) Writes() []profile.Write {
 					if err != nil {
 						return err
 					}
+					d.Subnets = maps.Clone(d.Subnets)
 					if d.Subnets == nil {
 						d.Subnets = map[string]Ranges{}
 					}
