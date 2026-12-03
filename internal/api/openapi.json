@@ -619,11 +619,18 @@
     "summary": "Apply up to 1000 operations atomically as one change",
     "responses": {
      "200": {
-      "description": "Success",
+      "description": "Success. With dry_run=true the body is BatchDryRun and the ETag is the unchanged draft's.",
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Batch"
+         "oneOf": [
+          {
+           "$ref": "#/components/schemas/Batch"
+          },
+          {
+           "$ref": "#/components/schemas/BatchDryRun"
+          }
+         ]
         }
        }
       },
@@ -727,6 +734,19 @@
       "description": "Strong ETag of the current head, exact match only (no *, no weak tags, one tag).",
       "schema": {
        "type": "string"
+      }
+     },
+     {
+      "name": "dry_run",
+      "in": "query",
+      "required": false,
+      "description": "true runs every check of the batch, including dhcpd -t through the helper, and stores nothing (the 200 body is BatchDryRun); false or absent applies the batch. Any other value is 400 invalid_value.",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "true",
+        "false"
+       ]
       }
      }
     ],
@@ -17837,6 +17857,100 @@
       }
      }
     }
+   },
+   "BatchDryRun": {
+    "type": "object",
+    "description": "A batch dry run: nothing was stored.",
+    "properties": {
+     "dry_run": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     },
+     "etag": {
+      "type": "string",
+      "description": "The unchanged draft ETag."
+     },
+     "changed": {
+      "type": "boolean",
+      "description": "False when the batch would equal the head."
+     },
+     "results": {
+      "type": "array",
+      "items": {
+       "type": "object"
+      }
+     },
+     "effects": {
+      "type": "array",
+      "items": {
+       "type": "object"
+      }
+     },
+     "warnings": {
+      "type": "array",
+      "items": {
+       "type": "object"
+      }
+     },
+     "pre_existing": {
+      "type": "array",
+      "items": {
+       "type": "object"
+      }
+     },
+     "diff": {
+      "type": "object",
+      "description": "Masked diff from the draft base to the would-be head: text and semantic.",
+      "properties": {
+       "text": {
+        "type": "string"
+       },
+       "semantic": {
+        "type": "array",
+        "items": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "test": {
+      "$ref": "#/components/schemas/BatchDryRunTest"
+     }
+    }
+   },
+   "BatchDryRunTest": {
+    "type": "object",
+    "description": "dhcpd -t on the would-be head. ran=false carries a reason; no outcome of the test is an error response.",
+    "properties": {
+     "ran": {
+      "type": "boolean"
+     },
+     "ok": {
+      "type": "boolean",
+      "description": "Only when ran is true."
+     },
+     "problems": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Masked dhcpd -t output lines; only when ran is true."
+     },
+     "reason": {
+      "type": "string",
+      "enum": [
+       "no_helper",
+       "deployment_running",
+       "helper_failed"
+      ],
+      "description": "Only when ran is false."
+     }
+    },
+    "required": [
+     "ran"
+    ]
    }
   }
  }

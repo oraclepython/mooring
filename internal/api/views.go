@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -253,28 +254,35 @@ func (s *Server) handleDraftDiff(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.logFindings(pre, warn)
-	mb, err := base.Masked()
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	mh, err := head.Masked()
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	text, err := draft.TextDiff(mb, mh)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	sem, err := maskedSemanticDiff(base, head)
+	view, err := s.diffView(r.Context(), base, head)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	w.Header().Set("ETag", etag(d.HeadID))
-	writeJSON(w, http.StatusOK, map[string]any{"text": text, "semantic": sem})
+	writeJSON(w, http.StatusOK, view)
+}
+
+// diffView is the masked base-to-head diff both diff answers share: the text
+// diff and the semantic diff, secrets masked.
+func (s *Server) diffView(_ context.Context, base, head *model.Model) (map[string]any, error) {
+	mb, err := base.Masked()
+	if err != nil {
+		return nil, err
+	}
+	mh, err := head.Masked()
+	if err != nil {
+		return nil, err
+	}
+	text, err := draft.TextDiff(mb, mh)
+	if err != nil {
+		return nil, err
+	}
+	sem, err := maskedSemanticDiff(base, head)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"text": text, "semantic": sem}, nil
 }
 
 // maskedSemanticDiff is the semantic diff of two models with secrets masked,
