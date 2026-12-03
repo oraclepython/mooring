@@ -1,0 +1,93 @@
+<h2>A · Console, light variant — where does editing happen?</h2>
+<p class="subtitle">Editing reservation <b>nas-01</b>. The MAC has a backend error shown next to the field (D1: the UI only displays what the API answered). Each form offers <b>Apply to draft</b> and <b>Add to batch</b>. Which placement do you want?</p>
+
+<div class="cards">
+
+  <!-- 1: side panel -->
+  <div class="card" data-choice="panel" onclick="toggleSelect(this)">
+    <div class="card-image" style="background:#ffffff;padding:0;font-family:system-ui,sans-serif;font-size:10.5px;color:#1f2328;">
+      <div style="display:flex;align-items:center;gap:8px;padding:5px 9px;background:#f6f8fa;border-bottom:1px solid #d0d7de;">
+        <b style="color:#0969da;">⚓ Mooring</b><span style="color:#656d76;">ns10</span>
+        <span style="margin-left:auto;background:#fff8c5;color:#7d4e00;padding:1px 6px;border-radius:3px;">Draft: 3 · 2⚠</span>
+        <span style="border:1px solid #d0d7de;padding:1px 5px;border-radius:3px;">Diff</span><span style="border:1px solid #d0d7de;padding:1px 5px;border-radius:3px;">Test</span>
+        <span style="background:#1f883d;color:#fff;padding:1px 6px;border-radius:3px;">Deploy</span>
+      </div>
+      <div style="display:flex;">
+        <div style="width:70px;background:#f6f8fa;border-right:1px solid #d0d7de;padding:5px;line-height:1.9;color:#656d76;">Global<br>Subnets<br><span style="color:#0969da;font-weight:600;">Reserv.</span><br>Groups<br>Classes<br>Batch (2)</div>
+        <div style="flex:1;padding:6px;font-family:ui-monospace,monospace;font-size:9.5px;">
+          <table style="width:100%;border-collapse:collapse;">
+            <tr style="color:#656d76;text-align:left;"><th>host</th><th>address</th></tr>
+            <tr style="border-top:1px solid #eaeef2;"><td>printer-office</td><td>192.0.2.20</td></tr>
+            <tr style="border-top:1px solid #eaeef2;background:#ddf4ff;"><td><b>nas-01</b></td><td>192.0.2.21</td></tr>
+            <tr style="border-top:1px solid #eaeef2;"><td>camera-door</td><td>192.0.2.22</td></tr>
+          </table>
+        </div>
+        <div style="width:150px;border-left:1px solid #d0d7de;padding:7px;background:#fff;box-shadow:-2px 0 4px #0000000d;">
+          <b>nas-01</b> <span style="color:#656d76;">reservation</span>
+          <div style="margin-top:5px;color:#656d76;">mac</div>
+          <div style="border:1px solid #cf222e;border-radius:3px;padding:2px 4px;font-family:ui-monospace,monospace;">aa:bb:cc:00:00:01</div>
+          <div style="color:#cf222e;font-size:9px;">C4: MAC already used by printer-office</div>
+          <div style="margin-top:4px;color:#656d76;">fixed-address</div>
+          <div style="border:1px solid #d0d7de;border-radius:3px;padding:2px 4px;font-family:ui-monospace,monospace;">192.0.2.21</div>
+          <div style="margin-top:4px;color:#656d76;">options · statements · comments ▸</div>
+          <div style="display:flex;gap:4px;margin-top:7px;">
+            <span style="background:#0969da;color:#fff;padding:2px 5px;border-radius:3px;">Apply to draft</span>
+            <span style="border:1px solid #d0d7de;padding:2px 5px;border-radius:3px;">Add to batch</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>1 · Side panel</h3>
+      <p>The list stays visible; the form slides in on the right. Quick for many small edits, tight for big scopes (classes, blocks).</p>
+    </div>
+  </div>
+
+  <!-- 2: full page -->
+  <div class="card" data-choice="page" onclick="toggleSelect(this)">
+    <div class="card-image" style="background:#ffffff;padding:0;font-family:system-ui,sans-serif;font-size:10.5px;color:#1f2328;">
+      <div style="display:flex;align-items:center;gap:8px;padding:5px 9px;background:#f6f8fa;border-bottom:1px solid #d0d7de;">
+        <b style="color:#0969da;">⚓ Mooring</b><span style="color:#656d76;">ns10</span>
+        <span style="margin-left:auto;background:#fff8c5;color:#7d4e00;padding:1px 6px;border-radius:3px;">Draft: 3 · 2⚠</span>
+        <span style="background:#1f883d;color:#fff;padding:1px 6px;border-radius:3px;">Deploy</span>
+      </div>
+      <div style="display:flex;">
+        <div style="width:70px;background:#f6f8fa;border-right:1px solid #d0d7de;padding:5px;line-height:1.9;color:#656d76;">Global<br>Subnets<br><span style="color:#0969da;font-weight:600;">Reserv.</span><br>Groups<br>Classes<br>Batch (2)</div>
+        <div style="flex:1;padding:8px;">
+          <div style="color:#656d76;">Reservations › <b style="color:#1f2328;">nas-01</b></div>
+          <div style="display:grid;grid-template-columns:90px 1fr;gap:4px 8px;margin-top:6px;align-items:start;">
+            <span style="color:#656d76;">mac</span>
+            <span><span style="display:block;border:1px solid #cf222e;border-radius:3px;padding:2px 4px;font-family:ui-monospace,monospace;">aa:bb:cc:00:00:01</span><span style="color:#cf222e;font-size:9px;">C4: MAC already used by printer-office</span></span>
+            <span style="color:#656d76;">fixed-address</span><span style="border:1px solid #d0d7de;border-radius:3px;padding:2px 4px;font-family:ui-monospace,monospace;">192.0.2.21</span>
+            <span style="color:#656d76;">options</span><span style="font-family:ui-monospace,monospace;color:#656d76;">domain-name-servers 192.0.2.53 &nbsp;✎ ✕ &nbsp;<span style="color:#0969da;">+ option</span></span>
+            <span style="color:#656d76;">statements</span><span style="color:#0969da;">+ statement</span>
+            <span style="color:#656d76;">comments</span><span style="color:#656d76;"># NAS in the office</span>
+          </div>
+          <div style="display:flex;gap:5px;margin-top:8px;">
+            <span style="background:#0969da;color:#fff;padding:2px 6px;border-radius:3px;">Apply to draft</span>
+            <span style="border:1px solid #d0d7de;padding:2px 6px;border-radius:3px;">Add to batch</span>
+            <span style="margin-left:auto;color:#cf222e;">Delete…</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>2 · Full page</h3>
+      <p>Each entity opens on its own page with a breadcrumb. Room for everything (options, statements, nested blocks), one more click back to the list.</p>
+    </div>
+  </div>
+
+</div>
+
+<div class="section" style="margin-top:14px;">
+  <p class="label">Dark variant of the same palette (for reference)</p>
+  <div style="display:flex;gap:6px;font-family:system-ui,sans-serif;font-size:11px;">
+    <span style="background:#0f1419;color:#c9d1d9;padding:4px 8px;border-radius:3px;">background</span>
+    <span style="background:#161b22;color:#c9d1d9;padding:4px 8px;border-radius:3px;border:1px solid #30363d;">chrome</span>
+    <span style="background:#1f6feb;color:#fff;padding:4px 8px;border-radius:3px;">primary</span>
+    <span style="background:#238636;color:#fff;padding:4px 8px;border-radius:3px;">deploy</span>
+    <span style="background:#3d2e00;color:#e3b341;padding:4px 8px;border-radius:3px;">draft / warning</span>
+    <span style="background:#490202;color:#ff7b72;padding:4px 8px;border-radius:3px;">error</span>
+  </div>
+  <p class="subtitle">The theme follows the OS setting, with a toggle in the header (my call).</p>
+</div>

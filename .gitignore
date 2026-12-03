@@ -21,3 +21,6 @@
 skills-lock.json
 /internal/webui/dist/*
 !/internal/webui/dist/index.html
+
+# Agent scratch: SDD ledgers, brainstorm mockups
+/.superpowers/

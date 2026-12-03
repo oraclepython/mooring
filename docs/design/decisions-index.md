@@ -283,6 +283,10 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | fe-1 | Svelte 5 + SvelteKit static SPA, TS, client typed from `openapi.json` | Claude → Dan | [frontend design](2026-12-03-frontend-design.md) |
 | fe-2 | Legs 10a (backend) – 10d, before leg 9b; `moor` moves later | Claude → Dan | [frontend design](2026-12-03-frontend-design.md) |
 | fe-3 | Sessions: idle 30 min, absolute 12 h, Origin check on cookie writes | Claude → Dan | [frontend design](2026-12-03-frontend-design.md) |
+| fe-4 | Look: A · Console (dense, monospace values, sidebar, draft bar), light and dark; theme follows OS with a toggle | Dan (theme toggle Claude's call) | [frontend design §5.2](2026-12-03-frontend-design.md#52-look-and-layout-look-settled-with-dan-2026-12-03) |
+| fe-5 | Editing on full pages with a breadcrumb (not side panels) | Dan | [frontend design §5.2](2026-12-03-frontend-design.md#52-look-and-layout-look-settled-with-dan-2026-12-03) |
+| fe-6 | Batch page and deploy confirmation page as mocked; no invented deploy progress | Dan | [frontend design §5.2](2026-12-03-frontend-design.md#52-look-and-layout-look-settled-with-dan-2026-12-03) |
+| fe-7 | Batch results and stored batch changes carry the backend's per-step summaries; no user note | Dan | [frontend design §4.5](2026-12-03-frontend-design.md#45-batch-step-summaries-dan-2026-12-03-built-first-in-10b) |
 
 ## Leg 10a: backend for the web front end (2026-12-03)
 
