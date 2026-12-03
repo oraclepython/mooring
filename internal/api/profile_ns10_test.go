@@ -273,3 +273,19 @@ func TestNS10OpenAPI(t *testing.T) {
 		}
 	}
 }
+
+// A reservation without a fixed address is valid; the profile must not
+// turn it into a 500 (#15).
+func TestNS10UnplacedReservation(t *testing.T) {
+	f, tag := ns10Fixture(t)
+	code, _, body := f.jsonOf(t, "POST", "/v1/reservations", `{"name":"examplehost","mac":"02:00:00:00:00:01"}`, tag)
+	if code != 201 {
+		t.Fatalf("POST: %d %s", code, body)
+	}
+	f, tag = ns10Fixture(t)
+	w := f.do("POST", "/v1/draft/batch?dry_run=true", f.authHdr(),
+		`{"operations":[{"method":"POST","path":"/v1/reservations","body":{"name":"examplehost","mac":"02:00:00:00:00:01"}}]}`, "If-Match", tag)
+	if w.Code != 200 {
+		t.Fatalf("batch: %d %s", w.Code, w.Body)
+	}
+}
