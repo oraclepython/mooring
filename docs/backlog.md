@@ -109,7 +109,12 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 | B-059 | Leg 10: `moor` client | To be discussed with Dan (scope, relation to a web UI B-058, commands mirror dhcpres per arch §10). Moved after the web front end (Dan, 2026-12-03). | arch §10, §13; session 2026-11-30 | parked |
 | B-077 | Expired sessions are never pruned | A session that expires and is never presented again stays as a row (tiny; token delete cascades). Prune with the audit retention job. | leg-10a review M3 | open |
 | B-078 | Dry-run polish | (a) `Deploying()` is checked after `Preview` released the lock (harmless: random test file name); (b) concurrent dry runs are unbounded `dhcpd -t` runs (authenticated only; a small semaphore later); (c) migration 0007's `audit_log` rebuild resets the AUTOINCREMENT sequence (ids unreferenced). | leg-10a review M2a/M2c/M4 | parked |
-| B-079 | Deploy leg 10a to ns10 | Needs migration 0007 and the data backup first (README §10/§11). Each step Dan's go. Dan, 2026-12-03: deploy once the front end is ready to be used (not 10a alone). | leg-10a §6 | parked (until the front end is usable) |
+| B-079 | Deploy leg 10a to ns10 | Needs migration 0007 and the data backup first (README §10/§11). Each step Dan's go. Dan, 2026-12-03: deploy once the front end is ready to be used; then: after leg 10c (not 10b). Covers 10a+10b+10c together. | leg-10a §6; leg-10b §7 | parked (until 10c) |
+| B-080 | SvelteKit route announcer trips the CSP | `div#svelte-announcer` has a static `style` attribute in Kit's root component; one CSP console message per load (hidden by theme.css). Option: `style-src 'self' 'unsafe-hashes' 'sha256-…'` for that fixed value. | leg-10b §6 | open |
+| B-081 | Deploy result wording | Headings fall back to raw problem codes (`live_mismatch`); the 409 drift refusal's `semantic_diff` is not shown. | leg-10b review M3 | open |
+| B-082 | Static asset serving polish | Missing asset paths get index.html (200) instead of 404; `_app/immutable/*` without long-lived cache headers. | leg-10b review M6 | open |
+| B-083 | General "answer ⊆ schema" OpenAPI test | Four spec/answer gaps found in 10b; per-endpoint tests exist; a generic check over every route would catch the rest. | leg-10b §6 | open |
+| B-084 | Gate schema check compares to the index | `git diff` (worktree vs index): a regenerated, unstaged `schema.d.ts` fails; compare to HEAD instead. | leg-10b ledger | open |
 
 ## Process
 

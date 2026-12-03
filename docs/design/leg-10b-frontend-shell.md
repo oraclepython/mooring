@@ -1,6 +1,6 @@
 # Leg 10b: front-end shell, draft and deploy flow, global settings
 
-Status: planned 2026-12-03. Branch `leg/10b-frontend-shell` (from main
+Status: **built 2026-12-03**, awaiting Dan's review and merge go. Branch `leg/10b-frontend-shell` (from main
 f31c7bb). One leg for all of it (Dan, 2026-12-03: no 10b-1/10b-2 split).
 Spec: [`2026-12-03-frontend-design.md`](2026-12-03-frontend-design.md) §4.5,
 §5 (look settled with Dan, §5.2), §6.
@@ -44,19 +44,42 @@ Plan: [`../plans/leg-10b-frontend-shell.md`](../plans/leg-10b-frontend-shell.md)
 - `deploy/build.sh` builds both images with the real UI embedded.
 - `MOORING_E2E=1 go test ./deploy/e2e -run WebUI` passes.
 
-## 4. Progress (checkpoint 2026-12-03, usage limit)
+## 4. Progress
 
-| Task | State |
-| --- | --- |
-| 1 batch step summaries | done c42722f..8a65471 (1 fix round: Batch results documented) |
-| 2 web scaffold, build, embed, CSP | done ..8a466b7 (Kit 3.4.1, no svelte.config.js, TS 6 + override; node 24.23.0; CSP hash verified on a real build) |
-| 3 shell, theme, draft bar, login | done ..1f8a81a (1 fix round: Draft schema documented; app.html inline style removed) |
-| 4 diff/test/deploy/deployments/drift | dispatched (sonnet), base 1f8a81a — check `git log` for its commit; verify (gate --web, diff) before Task 5 |
-| 5 global page | brief ready: `.superpowers/sdd/leg-10b-frontend-shell/task-5-brief.md` (global parameters are statements; see its controller context) |
-| 6 e2e + docs | not started; e2e option to set: `domain-name` (absent from the fixture's global scope) |
+Done; see §5. Ledger (scratch): `.superpowers/sdd/leg-10b-frontend-shell/`.
 
-Then: whole-branch sonnet review, checkpoint. Ledger: `.superpowers/sdd/leg-10b-frontend-shell/progress.md`.
+## 5. Results (built 2026-12-03)
 
-## 5. Results
+| Task | Commits | Built |
+| --- | --- | --- |
+| 1 | c42722f..8a65471 | batch `results[i].summary`, stored change = summaries joined `"; "`; fix round: `BatchResult` documented |
+| 2 | ..8a466b7 | `web/` SvelteKit 3.4.1 (config in `vite.config.ts`; TS 6 + override), typed client, gate `--web` step, Dockerfile `web` stage (node 24.23.0, digest pinned), `internal/webui/placeholder.html` + gitignored `dist/`, CSP hashes inline scripts |
+| 3 | ..1f8a81a | theme tokens light/dark + toggle, header, draft bar, sidebar, login page, 401 overlay; fix round: `Draft` schema documented |
+| 4 | ..5eb0441 | diff, test, deploy (confirm + result), deployments + restore, drift + reconcile; fix round: `Diff` = text + semantic, `ReconcileResult` |
+| 5 | ..f350827 | global page (options, statements, read-only other); fix round: `WriteResult` on all 83 write responses, `Effect`/`Finding` components, warnings/effects shown, Reload on 412 |
+| 6 | ..5f4619d | Playwright `shell.spec.ts` run by `TestEndToEndWebUI` (local isc-dhcpd), README §13; fix round: lost deploy answer reported, Deploy waits for its test, no inline styles + guards |
+| fix wave | 5f4619d..04edd26 | review: open redirect in `?next=`, draft bar refresh after discard/reconcile/deploy/restore, link colours, login network error, deploy/restore Back after a failure, CSP `base-uri`/`form-action`, ASCII-safe script scan, Dockerfile tidy |
 
-(Filled in at the checkpoint.)
+Acceptance met: gate green with the web step; `deploy/build.sh` builds with the UI; `MOORING_E2E=1 go test ./deploy/e2e -run WebUI` passes. Whole-branch review (sonnet): ready with fixes, C0 I3 M8; I1–I3 and six minors fixed, M3/M6 to the backlog.
+
+## 6. Notes for later legs
+
+- **10c** must give the batch answer the write fields (`allOf [Batch, WriteResult]`); the batch page needs them.
+- The OpenAPI spec disagreed with real answers four times this leg (Batch results, Draft, Diff, writes). Each now has a response-matching test; a general "every answer ⊆ its schema" test is backlog B-083. Implementers report spec gaps instead of working around them.
+- Kit 3: no `svelte.config.js`, no `$lib` alias (relative imports), TypeScript 6.
+- The UI never adds inline styles (guard test); SvelteKit's route announcer still logs one CSP message (B-080).
+- e2e: Chromium on the Docker bridge aborts the deploy POST during dhcpd's restart (`ERR_NETWORK_CHANGED`); the spec sends that POST from Node via `page.route`. Real browsers that lose the answer get the "may or may not have run" message.
+- Deploying to ns10 waits for 10c (Dan, B-079).
+
+## 7. Decision log
+
+1. Plan, 2026-12-03, Claude's call: rulings 10b-1 to 10b-9 (§2).
+2. Build, Claude's call: SvelteKit config in `vite.config.ts` (Kit 3 refuses `svelte.config.js`); TypeScript 6 with an npm override for openapi-typescript's peer range.
+3. Build, Claude's call: spec gaps are fixed in `openapi.json` with a response-matching test, never worked around in the UI.
+4. Build, Claude's call: global "parameters" are statements (no separate object); the page has options, statements and read-only other items.
+5. Build, Claude's call: the batch schema's write fields move to 10c.
+6. Build, Claude's call: Deploy now is disabled until the page's own validate answers ok; a lost answer locks the button and points to Deployments.
+7. Build, Claude's call: the e2e `page.route` workaround for `ERR_NETWORK_CHANGED` (test rig only).
+8. Review, Claude's call: fix wave scope (I1–I3, M1, M2, M4, M5, M7, M8); M3, M6 to the backlog (B-081, B-082).
+9. 2026-12-03, Dan: deploy to ns10 after 10c, not after 10b.
+

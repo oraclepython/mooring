@@ -305,3 +305,15 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 10a-12 | Non-Bearer `Authorization` falls through to the cookie | Claude's call | [leg-10a §7](leg-10a-frontend-backend.md#7-decision-log) |
 | 10a-13 | Logout ends only the authenticating session; `files_failed` reason | Claude's call | [leg-10a §7](leg-10a-frontend-backend.md#7-decision-log) |
 | 10a-D | No idempotency key on batches (`If-Match` gives at-most-once) | Dan | [leg-10a §7](leg-10a-frontend-backend.md#7-decision-log) |
+
+## Leg 10b: front-end shell (2026-12-03)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 10b-1 | Placeholder outside `dist/`; `dist/` gitignored; image build fixed | Claude's call | [leg-10b §7](leg-10b-frontend-shell.md#7-decision-log) |
+| 10b-2 | CSP allows SvelteKit's inline bootstrap by SHA-256; no inline styles | Claude's call | [leg-10b §7](leg-10b-frontend-shell.md#7-decision-log) |
+| 10b-3 | Batch stored summary = step summaries joined `"; "` | Claude's call | [leg-10b §7](leg-10b-frontend-shell.md#7-decision-log) |
+| 10b-4 | Spec gaps fixed in `openapi.json` with response-matching tests, never worked around in the UI | Claude's call | [leg-10b §7](leg-10b-frontend-shell.md#7-decision-log) |
+| 10b-5 | Deploy now disabled until validate ok; lost answer reported, button locked | Claude's call | [leg-10b §7](leg-10b-frontend-shell.md#7-decision-log) |
+| 10b-6 | Forms offer Apply to draft only until the batch page (10c) | Claude's call | [leg-10b §7](leg-10b-frontend-shell.md#7-decision-log) |
+| 10b-D | Deploy to ns10 after 10c | Dan | [leg-10b §7](leg-10b-frontend-shell.md#7-decision-log) |
