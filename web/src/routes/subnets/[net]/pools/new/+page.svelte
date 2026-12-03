@@ -13,9 +13,7 @@
 	async function create(body: Record<string, unknown>): Promise<Problem | null> {
 		const etag = await draftEtag();
 		if (!etag) return { status: 0, title: 'The draft ETag could not be read; reload the page' };
-		// CONCERN: openapi.json lists no If-Match header parameter on this POST (it documents 412/428); the cast keeps the typed client from dropping it.
-		const params = { path: { net }, header: { 'If-Match': etag } } as unknown as { path: { net: string } };
-		const { data, response, error } = await api.POST('/v1/subnets/{net}/pools', { params, body: body as Pool });
+		const { data, response, error } = await api.POST('/v1/subnets/{net}/pools', { params: { path: { net }, header: { 'If-Match': etag } }, body: body as Pool });
 		if (!data) return problemOf(response, error);
 		await goto(`/subnets/${encodeURIComponent(net)}/pools/${encodeURIComponent(data.key ?? '')}`);
 		return null;

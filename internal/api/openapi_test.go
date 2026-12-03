@@ -448,3 +448,50 @@ func TestOpenAPIBatchSchemaMatchesResponse(t *testing.T) {
 	}
 	check("batch", w.Body.String(), oneOf.OneOf[0])
 }
+
+// Every write route declares the If-Match header parameter (on the operation
+// or its path item, directly or by $ref).
+func TestOpenAPIWritesDeclareIfMatch(t *testing.T) {
+	type param struct {
+		Name string `json:"name"`
+		In   string `json:"in"`
+		Ref  string `json:"$ref"`
+	}
+	var doc struct {
+		Paths map[string]map[string]json.RawMessage `json:"paths"`
+		Comps struct {
+			Parameters map[string]param `json:"parameters"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(openAPISpec, &doc); err != nil {
+		t.Fatal(err)
+	}
+	has := func(raw json.RawMessage) bool {
+		var ps []param
+		if json.Unmarshal(raw, &ps) != nil {
+			return false
+		}
+		for _, p := range ps {
+			if p.Ref != "" {
+				p = doc.Comps.Parameters[strings.TrimPrefix(p.Ref, "#/components/parameters/")]
+			}
+			if p.In == "header" && p.Name == "If-Match" {
+				return true
+			}
+		}
+		return false
+	}
+	for _, r := range writeRoutes {
+		item := doc.Paths[r.pattern]
+		var op struct {
+			Parameters json.RawMessage `json:"parameters"`
+		}
+		if err := json.Unmarshal(item[strings.ToLower(r.method)], &op); err != nil {
+			t.Errorf("%s %s: %v", r.method, r.pattern, err)
+			continue
+		}
+		if !has(op.Parameters) && !has(item["parameters"]) {
+			t.Errorf("%s %s does not declare the If-Match header", r.method, r.pattern)
+		}
+	}
+}

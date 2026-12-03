@@ -37,7 +37,7 @@
 		busy = false;
 	}
 	const paths = ['ranges', 'permits', 'failover_peer'];
-	const hit = (e: { path?: string }, p: string) => e.path === p || e.path?.startsWith(p + '.') || e.path?.startsWith(p + '[');
+	const hit = (e: { path?: string }, p: string) => e.path === p || e.path?.startsWith(p + '[');
 	let loose = $derived(problem && !(problem.errors ?? []).some((e) => paths.some((p) => hit(e, p))) ? problem : null);
 	const mine = (p: string) => {
 		if (!problem || problem.status === 412) return null;
