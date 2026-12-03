@@ -161,92 +161,18 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	if p.deploying.Load() {
 		return Result{}, ErrDeploymentRunning
 	}
-	if ifMatch == "" {
-		return Result{}, ErrNoPrecondition
-	}
-	d, err := p.Store.Draft(ctx)
+	pr, err := p.check(ctx, ifMatch, desc, edit)
 	if err != nil {
 		return Result{}, err
 	}
-	if ifMatch != ETag(d.HeadID) {
-		return Result{}, ErrPrecondition
-	}
-	head, err := p.snapshot(ctx, d.HeadID)
-	if err != nil {
-		return Result{}, err
-	}
-	m := new(model.Model)
-	if err := m.UnmarshalJSON(head.json); err != nil {
-		return Result{}, fmt.Errorf("draft: decode head: %w", err)
-	}
-	if err := edit(m); err != nil {
-		return Result{}, editRefusal(err)
-	}
-	if err := m.Validate(); err != nil {
-		return Result{}, &Refusal{Status: http.StatusUnprocessableEntity,
-			Errors: validate.Errors{{Code: CodeInvalidModel, Message: err.Error()}}}
-	}
-	// Blocking is relative to the head: every accepted head holds only the
-	// base's errors (renamed where hosts were renamed), so comparing with the
-	// head is R24, and a rename's mapping carries forward to later writes.
-	baseF := head.findings
-	_, next, err := p.analyze(m)
-	if err != nil {
-		return Result{}, err
-	}
-	if nf := NewFindings(baseF, next, desc.Renames); len(nf) > 0 {
-		return Result{}, &Refusal{Status: http.StatusUnprocessableEntity, Findings: nf}
-	}
-	out, again, err := render.Reimport(m)
-	if err == nil {
-		// Structure first, so a render defect is a self_check and not a
-		// misleading anchor_moved; then every write, comment write or
-		// not, keeps each comment at its anchor and position (leg-6b §3,
-		// D6); then the rest must match.
-		err = render.CompareStructure(m, again)
-		if err == nil {
-			if err := p.commentCheck(m, again); err != nil {
-				return Result{}, err
-			}
-			err = render.Compare(m, again)
-		}
-	}
-	if errors.Is(err, render.ErrReimport) {
-		// The edit made a model the importer refuses (a definition, width
-		// or order the checker refuses); the message names the check only.
-		return Result{}, &Refusal{Status: http.StatusUnprocessableEntity,
-			Errors: validate.Errors{{Code: CodeReimport, Message: "the result is refused on re-import: " + strings.TrimPrefix(err.Error(), render.ErrReimport.Error()+": ")}}}
-	}
-	if err != nil {
-		// SelfCheck's message names the first differing path only, never
-		// values or secrets.
-		return Result{}, &Refusal{Status: http.StatusInternalServerError,
-			Errors: validate.Errors{{Code: CodeSelfCheck, Message: err.Error()}}}
-	}
-	b, err := m.MarshalJSON()
-	if err != nil {
-		return Result{}, fmt.Errorf("draft: encode: %w", err)
-	}
-	baseSnap, err := p.snapshot(ctx, d.BaseID)
-	if err != nil {
-		return Result{}, err
-	}
-	effects, err := Effects(baseSnap.model, m, ComposeRenames(append(slices.Clone(d.Changes), store.Change{Renames: desc.Renames})))
-	if err != nil {
-		return Result{}, err
-	}
-	// A secret change is an effect too (base-relative, as the draft view
-	// shows it), never with its values.
-	effects = append(effects, SecretEffects(baseSnap.model, m)...)
-	effects = append(effects, p.ProfileEffects(baseSnap.model, m)...)
-	warn, pre := split(baseF, next, desc.Renames)
+	d, m, out, b, next, effects, warn, pre := pr.d, pr.m, pr.out, pr.b, pr.next, pr.effects, pr.warn, pr.pre
 	// Ruling R16: a result semantically identical to the head, secrets and
 	// profile data included, commits nothing.
-	same, err := equiv.Diff(head.model, m)
+	same, err := pr.noChange()
 	if err != nil {
-		return Result{}, fmt.Errorf("draft: diff: %w", err)
+		return Result{}, err
 	}
-	if len(same) == 0 && len(SecretChanges(head.model, m)) == 0 && head.model.ProfilesEqual(m) {
+	if same {
 		return Result{Draft: d, ETag: ETag(d.HeadID), Effects: effects, Warnings: warn, PreExisting: pre, NoChange: true}, nil
 	}
 	sum := sha256.Sum256(out)
@@ -262,6 +188,143 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	p.snaps[nd.HeadID] = &snapshot{json: b, model: m, findings: next}
 	p.retain(nd)
 	return Result{Draft: nd, ETag: ETag(nd.HeadID), Effects: effects, Warnings: warn, PreExisting: pre}, nil
+}
+
+// checked is what Apply and Preview share: the draft, the edited model with
+// its rendering and encoding, and the checks' results.
+type checked struct {
+	d       store.Draft
+	m       *model.Model
+	head    *snapshot
+	out, b  []byte
+	next    []model.SemanticFinding
+	effects []Effect
+	warn    []model.SemanticFinding
+	pre     []model.SemanticFinding
+}
+
+// noChange reports a result identical to the head (Ruling R16), secrets
+// and profile data included.
+func (pr *checked) noChange() (bool, error) {
+	same, err := equiv.Diff(pr.head.model, pr.m)
+	if err != nil {
+		return false, fmt.Errorf("draft: diff: %w", err)
+	}
+	return len(same) == 0 && len(SecretChanges(pr.head.model, pr.m)) == 0 && pr.head.model.ProfilesEqual(pr.m), nil
+}
+
+// check runs everything of a write up to the R16 no-change decision and the
+// commit; the caller holds p.mu.
+func (p *Pipeline) check(ctx context.Context, ifMatch string, desc ChangeDesc, edit func(*model.Model) error) (*checked, error) {
+	if ifMatch == "" {
+		return nil, ErrNoPrecondition
+	}
+	d, err := p.Store.Draft(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if ifMatch != ETag(d.HeadID) {
+		return nil, ErrPrecondition
+	}
+	head, err := p.snapshot(ctx, d.HeadID)
+	if err != nil {
+		return nil, err
+	}
+	m := new(model.Model)
+	if err := m.UnmarshalJSON(head.json); err != nil {
+		return nil, fmt.Errorf("draft: decode head: %w", err)
+	}
+	if err := edit(m); err != nil {
+		return nil, editRefusal(err)
+	}
+	if err := m.Validate(); err != nil {
+		return nil, &Refusal{Status: http.StatusUnprocessableEntity,
+			Errors: validate.Errors{{Code: CodeInvalidModel, Message: err.Error()}}}
+	}
+	// Blocking is relative to the head: every accepted head holds only the
+	// base's errors (renamed where hosts were renamed), so comparing with the
+	// head is R24, and a rename's mapping carries forward to later writes.
+	baseF := head.findings
+	_, next, err := p.analyze(m)
+	if err != nil {
+		return nil, err
+	}
+	if nf := NewFindings(baseF, next, desc.Renames); len(nf) > 0 {
+		return nil, &Refusal{Status: http.StatusUnprocessableEntity, Findings: nf}
+	}
+	out, again, err := render.Reimport(m)
+	if err == nil {
+		// Structure first, so a render defect is a self_check and not a
+		// misleading anchor_moved; then every write, comment write or
+		// not, keeps each comment at its anchor and position (leg-6b §3,
+		// D6); then the rest must match.
+		err = render.CompareStructure(m, again)
+		if err == nil {
+			if err := p.commentCheck(m, again); err != nil {
+				return nil, err
+			}
+			err = render.Compare(m, again)
+		}
+	}
+	if errors.Is(err, render.ErrReimport) {
+		// The edit made a model the importer refuses (a definition, width
+		// or order the checker refuses); the message names the check only.
+		return nil, &Refusal{Status: http.StatusUnprocessableEntity,
+			Errors: validate.Errors{{Code: CodeReimport, Message: "the result is refused on re-import: " + strings.TrimPrefix(err.Error(), render.ErrReimport.Error()+": ")}}}
+	}
+	if err != nil {
+		// SelfCheck's message names the first differing path only, never
+		// values or secrets.
+		return nil, &Refusal{Status: http.StatusInternalServerError,
+			Errors: validate.Errors{{Code: CodeSelfCheck, Message: err.Error()}}}
+	}
+	b, err := m.MarshalJSON()
+	if err != nil {
+		return nil, fmt.Errorf("draft: encode: %w", err)
+	}
+	baseSnap, err := p.snapshot(ctx, d.BaseID)
+	if err != nil {
+		return nil, err
+	}
+	effects, err := Effects(baseSnap.model, m, ComposeRenames(append(slices.Clone(d.Changes), store.Change{Renames: desc.Renames})))
+	if err != nil {
+		return nil, err
+	}
+	// A secret change is an effect too (base-relative, as the draft view
+	// shows it), never with its values.
+	effects = append(effects, SecretEffects(baseSnap.model, m)...)
+	effects = append(effects, p.ProfileEffects(baseSnap.model, m)...)
+	warn, pre := split(baseF, next, desc.Renames)
+	return &checked{d: d, m: m, head: head, out: out, b: b, next: next, effects: effects, warn: warn, pre: pre}, nil
+}
+
+// Preview runs Apply's checks on a write and stores nothing: the batch dry
+// run. Result is what Apply would return (Draft and ETag are the unchanged
+// draft's, NoChange set when the result equals the head); Head is the
+// would-be head model, unmasked. It refuses as Apply does, but never with
+// ErrDeploymentRunning, and never commits or caches a snapshot.
+func (p *Pipeline) Preview(ctx context.Context, ifMatch string, desc ChangeDesc, edit func(*model.Model) error) (PreviewResult, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	pr, err := p.check(ctx, ifMatch, desc, edit)
+	if err != nil {
+		return PreviewResult{}, err
+	}
+	same, err := pr.noChange()
+	if err != nil {
+		return PreviewResult{}, err
+	}
+	return PreviewResult{
+		Result: Result{Draft: pr.d, ETag: ETag(pr.d.HeadID), Effects: pr.effects, Warnings: pr.warn, PreExisting: pr.pre, NoChange: same},
+		Head:   pr.m,
+	}, nil
+}
+
+// PreviewResult is a Preview: the Result Apply would give and the would-be
+// head model.
+type PreviewResult struct {
+	Result
+	Head *model.Model
 }
 
 // ComposeRenames is the base-to-head host rename map of a draft's changes,
