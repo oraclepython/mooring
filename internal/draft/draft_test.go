@@ -3,12 +3,14 @@ package draft
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"net/http"
+	"path/filepath"
 	"sync"
 	"testing"
 
@@ -74,12 +76,38 @@ func setupFrom(t *testing.T, st store.Store, src string) (*Pipeline, store.Draft
 
 func open(t *testing.T) store.Store {
 	t.Helper()
-	s, err := store.Open(context.Background(), t.TempDir())
+	s, _ := openDir(t)
+	return s
+}
+
+// openDir is open that also returns the store's folder.
+func openDir(t *testing.T) (store.Store, string) {
+	t.Helper()
+	dir := t.TempDir()
+	s, err := store.Open(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
-	return s
+	return s, dir
+}
+
+// v1ify turns every stored revision into what a pre-leg-9a database holds:
+// model_version 1 in the row and in the model JSON.
+func v1ify(t *testing.T, dir string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "mooring.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	res, err := db.Exec(`UPDATE revisions SET model_version = 1, model = replace(model, '"model_version":2', '"model_version":1')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		t.Fatal("no revisions to turn into version 1")
+	}
 }
 
 func desc() ChangeDesc { return ChangeDesc{Method: "PUT", Path: "/v1/test", Summary: desc0} }

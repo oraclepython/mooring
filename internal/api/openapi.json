@@ -17175,7 +17175,7 @@
      },
      "record_only": {
       "type": "boolean",
-      "description": "The revision was recorded without writing the file or restarting dhcpd: its rendering equalled the deployed one"
+      "description": "The revision was recorded without writing the file or restarting dhcpd: its rendering equalled the base's (the deployed revision's)"
      },
      "problems": {
       "type": "array",

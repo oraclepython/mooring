@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -1035,5 +1036,72 @@ func TestDDNSWindowSkipsRecordOnly(t *testing.T) {
 	}
 	if len(d.h.DDNSCalls()) != n {
 		t.Error("helper called for a record-only deployment")
+	}
+}
+
+// v1 turns the whole history into what a pre-leg-9a database holds (row and
+// model JSON at version 1) and gives the server a fresh pipeline, as after
+// a restart.
+func (d *depFixture) v1(t *testing.T) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(d.fixture.dir, "mooring.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`UPDATE revisions SET model_version = 1, model = replace(model, '"model_version":2', '"model_version":1')`); err != nil {
+		t.Fatal(err)
+	}
+	d.srv.pipeline = &draft.Pipeline{Store: d.srv.store}
+}
+
+// TestDeployOnV1Base: a normal change deployed on a version-1 base is applied.
+func TestDeployOnV1Base(t *testing.T) {
+	d := newDepFixture(t)
+	d.v1(t)
+	body(t, d.deploy(d.tag), 201)
+}
+
+// TestRevisionsListV1: the revision list shows version-1 rows.
+func TestRevisionsListV1(t *testing.T) {
+	d := newDepFixture(t)
+	d.v1(t)
+	w := d.do("GET", "/v1/revisions", d.authHdr(), "")
+	if w.Code != 200 {
+		t.Fatalf("list: %d %s", w.Code, w.Body.String())
+	}
+	var out struct {
+		Revisions []struct {
+			ModelVersion int `json:"model_version"`
+		} `json:"revisions"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || len(out.Revisions) == 0 {
+		t.Fatalf("body %s: %v", w.Body.String(), err)
+	}
+	for _, r := range out.Revisions {
+		if r.ModelVersion != 1 {
+			t.Fatalf("revision %+v, want model_version 1", r)
+		}
+	}
+}
+
+// TestRestoreV1Import: restoring a version-1 import revision over HTTP
+// installs it and records the rollback.
+func TestRestoreV1Import(t *testing.T) {
+	d := newDepFixture(t)
+	d.v1(t)
+	_, tag1 := d.deployChange(t, d.tag, "first.example")
+	revs := d.revisions(t)
+	imp := revs[len(revs)-1]
+	if imp.Cause != store.CauseImport || imp.ModelVersion != 1 {
+		t.Fatalf("oldest revision %+v", imp)
+	}
+	m := body(t, d.restore(imp.ID, tag1), 201)
+	if m["status"] != "applied" || d.liveNow(t) != string(d.old) {
+		t.Fatalf("body %v", m)
+	}
+	rb := d.revisions(t)[0]
+	if rb.Cause != store.CauseRollback || rb.ModelVersion != model.ModelVersion || rb.RenderedSHA256 != imp.RenderedSHA256 {
+		t.Fatalf("rollback revision %+v", rb)
 	}
 }

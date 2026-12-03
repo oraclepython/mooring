@@ -110,7 +110,8 @@ func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deploye
 // live file that is not semantically the base is a *LiveMismatch with Code
 // CodeDrift and nothing is written. That revision's rendering is then
 // installed by deploy.Install; on success a new revision with cause
-// store.CauseRollback (a copy of that revision, parent the revision that
+// store.CauseRollback (a copy of that revision re-encoded as a
+// current-version model, parent the revision that
 // was deployed) becomes the draft's base and head. History is not rewound.
 // A revision that renders like the base but has other profiles is restored
 // record-only, as in Deploy.
@@ -128,7 +129,7 @@ func (p *Pipeline) Restore(ctx context.Context, ifMatch, id string, d *deploy.De
 	return p.install(ctx, d, pr, func(ctx context.Context, row *store.Deployment) error {
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		rb := store.Revision{Model: pr.rev.Model, ModelVersion: pr.rev.ModelVersion, RenderedSHA256: pr.rev.RenderedSHA256,
+		rb := store.Revision{Model: pr.model, ModelVersion: model.ModelVersion, RenderedSHA256: pr.rev.RenderedSHA256,
 			Summary: "restore of " + pr.what}
 		nr, err := p.Store.Rollback(ctx, pr.expectHead, rb)
 		if err != nil {
@@ -216,7 +217,8 @@ type prepared struct {
 	// Restore only: the revision restored, the head the draft must still
 	// have, and what the rollback revision's summary names.
 	rev        store.Revision
-	recordOnly bool // the target renders like the base: nothing is installed
+	model      []byte // the restored model as a current-version document
+	recordOnly bool   // the target renders like the base: nothing is installed
 	expectHead string
 	what       string
 }
@@ -311,10 +313,18 @@ func (p *Pipeline) prepareRestore(ctx context.Context, ifMatch, id string, d *de
 	if targetRev.RenderedSHA256 != "" && targetRev.RenderedSHA256 == baseRev.RenderedSHA256 && target.model.ProfilesEqual(base.model) {
 		return prepared{}, ErrAlreadyCurrent
 	}
+	// The rollback revision is a current-version copy: the target may be a
+	// version-1 row, which the store refuses to write. Encoded here so a
+	// failure refuses the restore before anything is installed.
+	mj, err := target.model.MarshalJSON()
+	if err != nil {
+		return prepared{}, fmt.Errorf("draft: encode revision %s: %w", revID, err)
+	}
 	pr, err := p.begin(ctx, d, base, target, dr.BaseID, revID)
 	if err != nil {
 		return prepared{}, err
 	}
+	pr.model = mj
 	pr.expectHead, pr.what = dr.HeadID, what
 	return pr, nil
 }

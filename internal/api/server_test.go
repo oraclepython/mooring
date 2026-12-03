@@ -46,12 +46,14 @@ type fixture struct {
 	logs  *bytes.Buffer
 	token string
 	tokID string
+	dir   string // the store's folder
 }
 
 func newFixture(t *testing.T, maxBody int64) *fixture {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, t.TempDir())
+	dir := t.TempDir()
+	st, err := store.Open(ctx, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +90,7 @@ func newFixture(t *testing.T, maxBody int64) *fixture {
 	s.HandleFunc("GET /v1/panic", func(http.ResponseWriter, *http.Request) {
 		panic("PANIC-VALUE " + marker)
 	})
-	return &fixture{srv: s, audit: rec, logs: logs, token: tok, tokID: id}
+	return &fixture{srv: s, audit: rec, logs: logs, token: tok, tokID: id, dir: dir}
 }
 
 func (f *fixture) do(method, path, auth, body string, hdr ...string) *httptest.ResponseRecorder {
