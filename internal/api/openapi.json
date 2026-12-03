@@ -17069,8 +17069,97 @@
         }
        }
       }
+     },
+     "base": {
+      "type": "string"
+     },
+     "effects": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "subject": {
+         "type": "string"
+        },
+        "key": {
+         "type": "string"
+        },
+        "old": {
+         "type": "string"
+        },
+        "new": {
+         "type": "string"
+        },
+        "conditional": {
+         "type": "boolean"
+        },
+        "kind": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "warnings": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "check",
+        "subject",
+        "severity",
+        "message"
+       ],
+       "properties": {
+        "check": {
+         "type": "string"
+        },
+        "subject": {
+         "type": "string"
+        },
+        "severity": {
+         "type": "string"
+        },
+        "message": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "pre_existing": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "check",
+        "subject",
+        "severity",
+        "message"
+       ],
+       "properties": {
+        "check": {
+         "type": "string"
+        },
+        "subject": {
+         "type": "string"
+        },
+        "severity": {
+         "type": "string"
+        },
+        "message": {
+         "type": "string"
+        }
+       }
+      }
      }
-    }
+    },
+    "required": [
+     "base",
+     "head",
+     "changes",
+     "effects",
+     "warnings",
+     "pre_existing"
+    ]
    },
    "Diff": {
     "type": "object",

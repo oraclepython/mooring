@@ -13854,14 +13854,35 @@ export interface components {
         };
         /** @description Draft head and its changes */
         Draft: {
-            head?: string;
-            changes?: {
+            head: string;
+            changes: {
                 seq?: number;
                 method?: string;
                 path?: string;
                 summary?: string;
                 result?: string;
                 revision_id?: string;
+            }[];
+            base: string;
+            effects: {
+                subject?: string;
+                key?: string;
+                old?: string;
+                new?: string;
+                conditional?: boolean;
+                kind?: string;
+            }[];
+            warnings: {
+                check: string;
+                subject: string;
+                severity: string;
+                message: string;
+            }[];
+            pre_existing: {
+                check: string;
+                subject: string;
+                severity: string;
+                message: string;
             }[];
         };
         Diff: {

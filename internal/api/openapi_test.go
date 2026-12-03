@@ -195,3 +195,34 @@ func TestOpenAPIBatchResults(t *testing.T) {
 		t.Errorf("BatchResult required %v", r)
 	}
 }
+
+// TestOpenAPIDraftSchemaMatchesResponse: every top-level key GET /v1/draft
+// answers is a property of the Draft schema, and all are required.
+func TestOpenAPIDraftSchemaMatchesResponse(t *testing.T) {
+	f, _ := hostFixture(t, regionSrc)
+	var doc struct {
+		Components struct {
+			Schemas map[string]struct {
+				Required   []string                   `json:"required"`
+				Properties map[string]json.RawMessage `json:"properties"`
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(openAPISpec, &doc); err != nil {
+		t.Fatal(err)
+	}
+	sch := doc.Components.Schemas["Draft"]
+	w := f.do("GET", "/v1/draft", f.authHdr(), "")
+	var got map[string]json.RawMessage
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil {
+		t.Fatalf("draft: %d %s", w.Code, w.Body.String())
+	}
+	for k := range got {
+		if _, ok := sch.Properties[k]; !ok {
+			t.Errorf("Draft schema lacks property %q", k)
+		}
+		if !slices.Contains(sch.Required, k) {
+			t.Errorf("Draft schema does not require %q", k)
+		}
+	}
+}
