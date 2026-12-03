@@ -106,13 +106,15 @@ it('a successful Stage clears the queue, refreshes the draft bar and shows the s
 	let staged = false;
 	const calls = mock((c) => {
 		staged = true;
-		return Response.json({ changed: true, etag: '"d2"', results: dry.results, effects: [], warnings: [], pre_existing: [] }, { headers: { ETag: '"d2"' } });
+		return Response.json({ changed: true, etag: '"d2"', results: dry.results, effects: dry.effects, warnings: dry.warnings, pre_existing: [] }, { headers: { ETag: '"d2"' } });
 	});
 	draft.set({ changes: 0, warnings: 0 });
 	render(Page);
 	await fireEvent.click(screen.getByRole('button', { name: 'Stage batch' }));
 	expect(await screen.findByText('host b added')).toBeInTheDocument();
 	expect(staged).toBe(true);
+	expect(screen.getByText(/no reverse zone/)).toBeInTheDocument();
+	expect(screen.getByText(/10\.0\.0\.5/)).toBeInTheDocument();
 	expect(get(batch)).toEqual([]);
 	await waitFor(() => expect(get(draft).changes).toBe(2));
 	const post = calls.find((c) => c.method === 'POST')!;

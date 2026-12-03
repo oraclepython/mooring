@@ -10,6 +10,8 @@
 	import ProblemList from '../../lib/components/ProblemList.svelte';
 
 	type DryRun = components['schemas']['BatchDryRun'];
+	type Effect = components['schemas']['Effect'];
+	type Finding = components['schemas']['Finding'];
 	type Result = components['schemas']['BatchResult'];
 	type Row = { summary?: string; status?: number; error?: string[] };
 
@@ -18,6 +20,7 @@
 	let results = $state<Result[]>([]);
 	let dry = $state<DryRun | null>(null);
 	let staged = $state(false);
+	let stagedAnswer = $state<{ warnings?: Finding[]; effects?: Effect[] } | null>(null);
 	let problem = $state<Problem | null>(null);
 	let stale = $state(false);
 	let stepErrors = $state<Record<number, string[]>>({});
@@ -29,6 +32,7 @@
 		results = [];
 		dry = null;
 		staged = false;
+		stagedAnswer = null;
 		stale = false;
 		stepErrors = {};
 		general = null;
@@ -56,6 +60,7 @@
 			if (data && 'dry_run' in data) dry = data;
 			else {
 				staged = true;
+				stagedAnswer = { warnings: data?.warnings, effects: data?.effects };
 				clear();
 				await refreshDraft();
 			}
@@ -98,10 +103,22 @@
 <ProblemList problem={general} />
 <BatchSteps ops={$batch} {rows} />
 
+{#snippet report(warnings: Finding[] | undefined, effects: Effect[] | undefined)}
+	{#if (warnings ?? []).length}
+		<h3>Warnings ({(warnings ?? []).length})</h3>
+		<ul class="warn">{#each warnings ?? [] as w}<li>{w.check} · <code>{w.subject}</code>: {w.message}</li>{/each}</ul>
+	{/if}
+	{#if (effects ?? []).length}
+		<h3>Effects</h3>
+		<ul>{#each effects ?? [] as e}<li><code>{e.subject}</code> {e.key ?? ''}: {e.old ?? ''} → {e.new ?? ''}</li>{/each}</ul>
+	{/if}
+{/snippet}
+
 {#if staged}
 	<section role="status">
 		<h2>Staged</h2>
 		<ul>{#each results as r}<li>{r.summary}</li>{/each}</ul>
+		{@render report(stagedAnswer?.warnings, stagedAnswer?.effects)}
 	</section>
 {/if}
 {#if dry}
@@ -117,14 +134,7 @@
 				<span class="muted">dhcpd -t not run: {dry.test.reason}</span>
 			{/if}
 		{/if}
-		{#if (dry.warnings ?? []).length}
-			<h3>Warnings ({(dry.warnings ?? []).length})</h3>
-			<ul class="warn">{#each (dry.warnings ?? []) as w}<li>{w.check} · <code>{w.subject}</code>: {w.message}</li>{/each}</ul>
-		{/if}
-		{#if (dry.effects ?? []).length}
-			<h3>Effects</h3>
-			<ul>{#each (dry.effects ?? []) as e}<li><code>{e.subject}</code> {e.key ?? ''}: {e.old ?? ''} → {e.new ?? ''}</li>{/each}</ul>
-		{/if}
+		{@render report(dry.warnings, dry.effects)}
 		{#if dry.diff}
 			<h3>Diff vs deployed</h3>
 			<DiffView text={dry.diff.text} semantic={dry.diff.semantic} />
