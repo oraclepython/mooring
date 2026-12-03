@@ -44,9 +44,18 @@ Plan: [`../plans/leg-10b-frontend-shell.md`](../plans/leg-10b-frontend-shell.md)
 - `deploy/build.sh` builds both images with the real UI embedded.
 - `MOORING_E2E=1 go test ./deploy/e2e -run WebUI` passes.
 
-## 4. Progress
+## 4. Progress (checkpoint 2026-12-03, usage limit)
 
-(Filled in during the leg.)
+| Task | State |
+| --- | --- |
+| 1 batch step summaries | done c42722f..8a65471 (1 fix round: Batch results documented) |
+| 2 web scaffold, build, embed, CSP | done ..8a466b7 (Kit 3.4.1, no svelte.config.js, TS 6 + override; node 24.23.0; CSP hash verified on a real build) |
+| 3 shell, theme, draft bar, login | done ..1f8a81a (1 fix round: Draft schema documented; app.html inline style removed) |
+| 4 diff/test/deploy/deployments/drift | dispatched (sonnet), base 1f8a81a — check `git log` for its commit; verify (gate --web, diff) before Task 5 |
+| 5 global page | brief ready: `.superpowers/sdd/leg-10b-frontend-shell/task-5-brief.md` (global parameters are statements; see its controller context) |
+| 6 e2e + docs | not started; e2e option to set: `domain-name` (absent from the fixture's global scope) |
+
+Then: whole-branch sonnet review, checkpoint. Ledger: `.superpowers/sdd/leg-10b-frontend-shell/progress.md`.
 
 ## 5. Results
 
