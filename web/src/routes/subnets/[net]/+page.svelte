@@ -14,6 +14,7 @@
 	import type { BatchOp } from '../../../lib/stores/batch';
 	import { entityStep, rowStep, stepState } from '../../../lib/stepedit';
 	import StepBanner from '../../../lib/components/StepBanner.svelte';
+	import BatchOnly from '../../../lib/components/BatchOnly.svelte';
 
 	type Subnet = components['schemas']['Subnet'];
 	type Effect = components['schemas']['Effect'];
@@ -113,7 +114,8 @@
 <nav class="crumb"><a href="/subnets">Subnets</a> › <span>{sub?.network ?? net}</span></nav>
 <h1>{sub?.network ?? net}</h1>
 <StepBanner {st} />
-<ProblemList problem={loadProblem} />
+<ProblemList problem={st.kind === 'edit' && loadProblem?.status === 404 ? null : loadProblem} />
+{#if st.kind === 'edit' && loadProblem?.status === 404}<BatchOnly />{/if}
 {#if sub}
 	{#if sub.netmask}<p class="muted">Netmask <code>{sub.netmask}</code></p>{/if}
 	{#key reloads}

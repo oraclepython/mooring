@@ -8,6 +8,7 @@ vi.mock('$app/state', () => st);
 import ResNew from '../routes/reservations/new/+page.svelte';
 import ResEntity from '../routes/reservations/[host]/+page.svelte';
 import PoolNew from '../routes/subnets/[net]/pools/new/+page.svelte';
+import SubnetEntity from '../routes/subnets/[net]/+page.svelte';
 import Global from '../routes/global/+page.svelte';
 import { batch, clear, queue } from './stores/batch';
 
@@ -156,4 +157,14 @@ it('statement step on the Global page holds the queued statement', async () => {
 	await fireEvent.input(screen.getByLabelText('New statement'), { target: { value: 'ddns-updates off' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
 	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/global/statements', body: { statement: 'ddns-updates off' }, form }]);
+});
+
+it('a PATCH step on a page that cannot fill from the body, whose GET is 404, explains itself with a link to /batch', async () => {
+	mock({ 'GET /v1/subnets/10.9.0.0_24': () => Response.json({ title: 'not found', status: 404 }, { status: 404, headers: { 'Content-Type': 'application/problem+json' } }) });
+	queue({ method: 'PATCH', path: '/v1/subnets/10.9.0.0_24', body: { parent: 'group:g1' }, form: '/subnets/10.9.0.0_24' });
+	at('/subnets/10.9.0.0_24?step=0', { net: '10.9.0.0_24' });
+	render(SubnetEntity);
+	expect((await screen.findByRole('alert')).textContent).toBe('This step edits something that exists only in the batch; remove it on the Batch page and queue it again');
+	expect(screen.getByRole('link', { name: 'Batch page' })).toHaveAttribute('href', '/batch');
+	expect(screen.queryByText('not found')).not.toBeInTheDocument();
 });

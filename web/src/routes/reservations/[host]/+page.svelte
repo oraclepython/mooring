@@ -13,6 +13,7 @@
 	import type { BatchOp } from '../../../lib/stores/batch';
 	import { bodyOf, entityStep, rowStep, stepState } from '../../../lib/stepedit';
 	import StepBanner from '../../../lib/components/StepBanner.svelte';
+	import BatchOnly from '../../../lib/components/BatchOnly.svelte';
 
 	type Reservation = components['schemas']['Reservation'];
 	type Effect = components['schemas']['Effect'];
@@ -115,7 +116,8 @@
 <h1>{host}</h1>
 <StepBanner {st} />
 <!-- A PATCH step on a host that exists only in the batch: the GET is a 404, the form is filled from the queued body and the name from the path. -->
-<ProblemList problem={own && loadProblem?.status === 404 ? null : loadProblem} />
+<ProblemList problem={st.kind === 'edit' && loadProblem?.status === 404 ? null : loadProblem} />
+{#if row && loadProblem?.status === 404}<BatchOnly />{/if}
 {#if !res && own && loadProblem?.status === 404}
 	<ReservationForm initial={null} step={{ ...own, op: { ...own.op, body: { name: host, ...bodyOf(own) } } }} onapply={apply} onqueue={patchOp} />
 {/if}

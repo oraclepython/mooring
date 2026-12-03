@@ -12,6 +12,7 @@
 	import type { BatchOp } from '../../../lib/stores/batch';
 	import { entityStep, stepState } from '../../../lib/stepedit';
 	import StepBanner from '../../../lib/components/StepBanner.svelte';
+	import BatchOnly from '../../../lib/components/BatchOnly.svelte';
 
 	type Def = components['schemas']['OptionDefinition'];
 	type Written = Def & components['schemas']['WriteResult'];
@@ -72,7 +73,8 @@
 <nav class="crumb"><a href="/option-defs">Option defs</a> › <span>{key}</span></nav>
 <h1>{key}</h1>
 <StepBanner {st} />
-<ProblemList problem={loadProblem} />
+<ProblemList problem={st.kind === 'edit' && loadProblem?.status === 404 ? null : loadProblem} />
+{#if st.kind === 'edit' && loadProblem?.status === 404}<BatchOnly />{/if}
 {#if item}
 	{#key reloads}
 		<DefForm step={own} initial={item} spaces={item.space ? [item.space] : []} onapply={apply} onqueue={patchOp} onreload={reload}>

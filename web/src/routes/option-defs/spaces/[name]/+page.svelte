@@ -12,6 +12,7 @@
 	import type { BatchOp } from '../../../../lib/stores/batch';
 	import { entityStep, stepState } from '../../../../lib/stepedit';
 	import StepBanner from '../../../../lib/components/StepBanner.svelte';
+	import BatchOnly from '../../../../lib/components/BatchOnly.svelte';
 
 	type Space = components['schemas']['OptionSpace'];
 	type Written = Space & components['schemas']['WriteResult'];
@@ -72,7 +73,8 @@
 <nav class="crumb"><a href="/option-defs">Option defs</a> › <span>{name}</span></nav>
 <h1>{name}</h1>
 <StepBanner {st} />
-<ProblemList problem={loadProblem} />
+<ProblemList problem={st.kind === 'edit' && loadProblem?.status === 404 ? null : loadProblem} />
+{#if st.kind === 'edit' && loadProblem?.status === 404}<BatchOnly />{/if}
 {#if item}
 	{#key reloads}
 		<SpaceForm step={own} initial={item} onapply={apply} onqueue={patchOp} onreload={reload}>

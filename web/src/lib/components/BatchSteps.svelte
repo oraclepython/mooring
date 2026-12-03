@@ -21,10 +21,10 @@
 					{#each r?.error ?? [] as e}<div class="error" role="alert">{e}</div>{/each}
 				</td>
 				<td>
-					<button aria-label={`Move step ${i} up`} disabled={i === 0} onclick={() => move(i, i - 1)}>↑</button>
-					<button aria-label={`Move step ${i} down`} disabled={i === ops.length - 1} onclick={() => move(i, i + 1)}>↓</button>
-					{#if op.form}<a href={editHref(op.form, i)} aria-label={`Edit step ${i}`}>Edit</a>{/if}
-					<button aria-label={`Remove step ${i}`} onclick={() => remove(i)}>✕</button>
+					<button aria-label={`Move step ${i + 1} up`} disabled={i === 0} onclick={() => move(i, i - 1)}>↑</button>
+					<button aria-label={`Move step ${i + 1} down`} disabled={i === ops.length - 1} onclick={() => move(i, i + 1)}>↓</button>
+					{#if op.form}<a href={editHref(op.form, i)} aria-label={`Edit step ${i + 1}`}>Edit</a>{/if}
+					<button aria-label={`Remove step ${i + 1}`} onclick={() => remove(i)}>✕</button>
 				</td>
 			</tr>
 		{/each}

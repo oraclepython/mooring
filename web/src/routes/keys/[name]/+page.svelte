@@ -11,6 +11,7 @@
 	import type { BatchOp } from '../../../lib/stores/batch';
 	import { entityStep, stepState } from '../../../lib/stepedit';
 	import StepBanner from '../../../lib/components/StepBanner.svelte';
+	import BatchOnly from '../../../lib/components/BatchOnly.svelte';
 
 	type Key = components['schemas']['Key'];
 	type Effect = components['schemas']['Effect'];
@@ -74,7 +75,8 @@
 <nav class="crumb"><a href="/keys">Keys · Zones</a> › <span>{name}</span></nav>
 <h1>{name}</h1>
 <StepBanner {st} />
-<ProblemList problem={loadProblem} />
+<ProblemList problem={st.kind === 'edit' && loadProblem?.status === 404 ? null : loadProblem} />
+{#if st.kind === 'edit' && loadProblem?.status === 404}<BatchOnly />{/if}
 {#if item}
 	{#key reloads}
 		<KeyForm step={own} initial={item} onapply={apply} onqueue={patchOp} onreload={reload}>
