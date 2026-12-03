@@ -1,0 +1,70 @@
+import { test, expect } from '@playwright/test';
+import { token, watchCsp, loginClean } from './helpers';
+
+// The fixture has DDNS on with static-lease updates, and S-ddns-zone is an error:
+// a host inside a new subnet with no reverse zone is refused. The queued hosts
+// therefore take free addresses in 192.168.30.0/24, whose zones are declared.
+// Fixture: host007 owns MAC 02:00:00:00:00:03.
+test('batch: test, stage, refuse a duplicate MAC, clear', async ({ page }) => {
+	test.skip(token === '', 'MOORING_E2E_TOKEN not set');
+	const csp = watchCsp(page);
+	await loginClean(page);
+
+	// Queue 1: a subnet and a host in it.
+	await page.getByRole('link', { name: 'Subnets' }).click();
+	await page.getByRole('link', { name: '+ Subnet' }).click();
+	await page.getByLabel('Network (CIDR)').fill('198.51.100.0/24');
+	await page.getByRole('button', { name: 'Add to batch' }).click();
+	await page.getByRole('link', { name: 'Reservations' }).click();
+	await page.getByRole('link', { name: '+ Host' }).click();
+	await page.getByLabel('Name').fill('e2e-batch');
+	await page.getByLabel('MAC', { exact: true }).fill('02:00:00:00:e2:01');
+	await page.getByLabel('Fixed addresses').fill('192.168.30.101');
+	await page.getByRole('button', { name: 'Add to batch' }).click();
+
+	await page.getByRole('link', { name: /^Batch/ }).click();
+	await expect(page).toHaveURL(/\/batch/);
+	await expect(page.locator('table.steps tbody tr')).toHaveCount(2);
+	await page.getByRole('button', { name: 'Test batch' }).click();
+	await expect(page.getByText('dhcpd -t passed')).toBeVisible({ timeout: 60_000 });
+	await expect(page.locator('table.steps tbody tr td:nth-child(3)').first()).not.toBeEmpty();
+	await expect(page.locator('table.steps tbody tr td:nth-child(3)').nth(1)).not.toBeEmpty();
+	await page.getByRole('button', { name: 'Stage batch' }).click();
+	await expect(page.getByRole('heading', { name: 'Staged' })).toBeVisible();
+	await expect(page.locator('table.steps tbody tr')).toHaveCount(0);
+	// One staged batch is one draft change (the brief guessed 2; the bar counts writes).
+	await expect(page.getByText('Draft: 1 change')).toBeVisible();
+
+	// A pool in the new subnet, applied straight to the draft.
+	await page.getByRole('link', { name: 'Subnets' }).click();
+	await page.getByRole('link', { name: '198.51.100.0/24' }).click();
+	await expect(page).toHaveURL(/\/subnets\/198\.51\.100\.0_24/);
+	await page.getByRole('link', { name: '+ Pool' }).click();
+	await page.getByLabel('Low').fill('198.51.100.10');
+	await page.getByLabel('High').fill('198.51.100.20');
+	await page.getByRole('button', { name: 'Create in draft' }).click();
+	await expect(page).toHaveURL(/\/pools\/(?!new)/);
+	await expect(page.getByText('Draft: 2 changes')).toBeVisible();
+	await page.getByRole('link', { name: /^Subnets/ }).first().click();
+	await page.getByRole('link', { name: '198.51.100.0/24' }).click();
+	await expect(page.getByRole('link', { name: /198\.51\.100\.10/ })).toBeVisible();
+
+	// Refusal: a MAC already in use.
+	await page.getByRole('link', { name: 'Reservations' }).click();
+	await page.getByRole('link', { name: '+ Host' }).click();
+	await page.getByLabel('Name').fill('e2e-dup');
+	await page.getByLabel('MAC', { exact: true }).fill('02:00:00:00:00:03');
+	await page.getByLabel('Fixed addresses').fill('192.168.30.102');
+	await page.getByRole('button', { name: 'Add to batch' }).click();
+	await page.getByRole('link', { name: /^Batch/ }).click();
+	await expect(page.locator('table.steps tbody tr')).toHaveCount(1);
+	await page.getByRole('button', { name: 'Stage batch' }).click();
+	// The refusal is a finding (S-dup-mac) without a step index, so the page shows it
+	// in the batch's problem list above the steps, not in the step's row.
+	await expect(page.getByRole('alert').filter({ hasText: 'S-dup-mac' })).toBeVisible();
+	await expect(page.locator('table.steps tbody tr')).toHaveCount(1);
+	await page.getByRole('button', { name: 'Clear', exact: true }).click();
+	await page.getByRole('button', { name: 'Clear batch' }).click();
+	await expect(page.locator('table.steps tbody tr')).toHaveCount(0);
+	expect(csp).toEqual([]);
+});
