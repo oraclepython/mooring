@@ -17141,6 +17141,12 @@
      "changed": {
       "type": "boolean",
       "description": "On write answers: false when the write equalled the head (Ruling R16): nothing was stored and the ETag is unchanged."
+     },
+     "results": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/BatchResult"
+      }
      }
     }
    },
@@ -18502,24 +18508,7 @@
      "results": {
       "type": "array",
       "items": {
-       "type": "object",
-       "required": [
-        "index",
-        "status",
-        "summary"
-       ],
-       "properties": {
-        "index": {
-         "type": "integer"
-        },
-        "status": {
-         "type": "integer"
-        },
-        "summary": {
-         "type": "string",
-         "description": "The route's own change summary for this step."
-        }
-       }
+       "$ref": "#/components/schemas/BatchResult"
       }
      },
      "effects": {
@@ -18592,6 +18581,27 @@
     "required": [
      "ran"
     ]
+   },
+   "BatchResult": {
+    "type": "object",
+    "required": [
+     "index",
+     "status",
+     "summary"
+    ],
+    "properties": {
+     "index": {
+      "type": "integer"
+     },
+     "status": {
+      "type": "integer"
+     },
+     "summary": {
+      "type": "string",
+      "description": "The route's own change summary for this step."
+     }
+    },
+    "description": "One batch step's outcome."
    }
   }
  }

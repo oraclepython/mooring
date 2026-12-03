@@ -168,3 +168,30 @@ func TestOpenAPIWriteResponses(t *testing.T) {
 		}
 	}
 }
+
+// Both batch answers document results through the one BatchResult schema.
+func TestOpenAPIBatchResults(t *testing.T) {
+	var doc struct {
+		Components struct {
+			Schemas map[string]struct {
+				Properties map[string]struct {
+					Items struct {
+						Ref string `json:"$ref"`
+					} `json:"items"`
+				} `json:"properties"`
+				Required []string `json:"required"`
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(openAPISpec, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"Batch", "BatchDryRun"} {
+		if got := doc.Components.Schemas[n].Properties["results"].Items.Ref; got != "#/components/schemas/BatchResult" {
+			t.Errorf("%s results items ref %q", n, got)
+		}
+	}
+	if r := doc.Components.Schemas["BatchResult"].Required; len(r) != 3 {
+		t.Errorf("BatchResult required %v", r)
+	}
+}
