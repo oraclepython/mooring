@@ -132,24 +132,50 @@ func validLabel(l string) bool {
 // returns model.Text, or colon-separated hex octets such as 01:aa:bb, which
 // returns model.HexData. These are the forms import produces for
 // dhcp-client-identifier, so the identifier compares equal by raw bytes.
-// Quoted text is taken literally (no escapes) and must be non-empty.
+// Quoted text takes dhcpd's escapes (\000, \xHH, \", \\, \t ...), so the
+// form Text.Canonical shows writes back unchanged, and must decode to
+// something non-empty.
 func ParseClientID(path, s string) (model.Value, Errors) {
 	bad := func() (model.Value, Errors) {
 		return nil, fieldErr(path, CodeInvalidClientID,
 			`must be non-empty "quoted text" or hex octets such as 01:aa:bb:cc`)
 	}
 	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
-		inner := s[1 : len(s)-1]
-		if inner == "" || strings.ContainsAny(inner, `"\`) || strings.ContainsFunc(inner, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		if !quotedWellFormed(s[1 : len(s)-1]) {
 			return bad()
 		}
-		return model.Text(inner), nil
+		b, ok := lexer.DecodeString(s)
+		if !ok || len(b) == 0 {
+			return bad()
+		}
+		return model.Text(b), nil
 	}
 	var h model.HexData
 	if s == "" || h.UnmarshalText([]byte(s)) != nil || len(h) == 0 {
 		return bad()
 	}
 	return h, nil
+}
+
+// quotedWellFormed reports whether inner, the text between the quotes, is
+// one dhcpd string: no raw control character, and no unescaped quote (the
+// lexer would end the string there). A backslash escapes the next byte.
+func quotedWellFormed(inner string) bool {
+	for i := 0; i < len(inner); i++ {
+		c := inner[i]
+		switch {
+		case c < 0x20 || c == 0x7f:
+			return false
+		case c == '"':
+			return false
+		case c == '\\':
+			i++
+			if i < len(inner) && (inner[i] < 0x20 || inner[i] == 0x7f) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // ParseUint parses a plain decimal number (digits only) and checks

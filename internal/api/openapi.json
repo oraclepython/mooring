@@ -17535,7 +17535,8 @@
       "type": [
        "string",
        "null"
-      ]
+      ],
+      "description": "Quoted text (dhcpd escapes such as \\000, \\xHH, \\\" and \\\\ are decoded; the form shown writes back unchanged) or colon-separated hex octets"
      },
      "fixed_addresses": {
       "type": "array",

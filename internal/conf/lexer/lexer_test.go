@@ -154,3 +154,27 @@ func TestLexUnterminatedString(t *testing.T) {
 		t.Errorf("Error() = %q", e.Error())
 	}
 }
+
+func TestDecodeString(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want string
+		ok   bool
+	}{
+		{`"a\"b"`, `a"b`, true},
+		{`"\\"`, `\`, true},
+		{`"\000x"`, "\x00x", true},
+		{`"\x41"`, "A", true},
+		{`"\t"`, "\t", true},
+		{`"\4"`, "4", true}, // first digit above 3: the character itself, as dhcpd
+		{`"\01"`, "", false},
+		{`"\018"`, "", false},
+		{`"\x4"`, "", false},
+		{`"\"`, "", false},
+	} {
+		got, ok := DecodeString(tc.in)
+		if ok != tc.ok || ok && string(got) != tc.want {
+			t.Errorf("DecodeString(%s) = %q, %v; want %q, %v", tc.in, got, ok, tc.want, tc.ok)
+		}
+	}
+}

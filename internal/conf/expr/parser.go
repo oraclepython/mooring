@@ -474,7 +474,7 @@ func (p *parser) nonBinary(ctx Type) (Node, error) {
 	switch a.kind {
 	case aString: // P:4057
 		p.skip(a)
-		b, ok := decodeString(a.text)
+		b, ok := lexer.DecodeString(a.text)
 		if !ok {
 			return nil, p.errAt(a.pos, "invalid string escape")
 		}
@@ -612,7 +612,7 @@ func (p *parser) keyword(l string, a atom) (Node, error) {
 		if err != nil {
 			return nil, err
 		}
-		b, ok := decodeString(s.text)
+		b, ok := lexer.DecodeString(s.text)
 		if !ok {
 			return nil, p.errAt(s.pos, "invalid string escape")
 		}
@@ -678,7 +678,7 @@ func (p *parser) keyword(l string, a atom) (Node, error) {
 		if err != nil {
 			return nil, err
 		}
-		b, ok := decodeString(s.text)
+		b, ok := lexer.DecodeString(s.text)
 		if !ok {
 			return nil, p.errAt(s.pos, "invalid string escape")
 		}
@@ -821,59 +821,4 @@ func (p *parser) parseOptionName(kw pos.Pos) (Node, error) {
 	}
 	p.skip(atom{kind: aName, n: n})
 	return &OptionRef{P: kw, Space: space, Name: name}, nil
-}
-
-// decodeString decodes a quoted String token the way dhcpd's read_string
-// does (C:520-640): \t \r \n \b, \NNN octal with a first digit 0-3, \xHH,
-// and any other escaped character is itself.
-func decodeString(tok string) ([]byte, bool) {
-	s := tok[1 : len(tok)-1]
-	out := make([]byte, 0, len(s))
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if c != '\\' {
-			out = append(out, c)
-			continue
-		}
-		i++
-		if i >= len(s) {
-			return nil, false
-		}
-		switch c = s[i]; c {
-		case 't':
-			out = append(out, '\t')
-		case 'r':
-			out = append(out, '\r')
-		case 'n':
-			out = append(out, '\n')
-		case 'b':
-			out = append(out, '\b')
-		case '0', '1', '2', '3':
-			if i+2 >= len(s) {
-				return nil, false
-			}
-			v := int(c - '0')
-			for _, d := range []byte{s[i+1], s[i+2]} {
-				if d < '0' || d > '7' {
-					return nil, false
-				}
-				v = v*8 + int(d-'0')
-			}
-			i += 2
-			out = append(out, byte(v))
-		case 'x':
-			if i+2 >= len(s) {
-				return nil, false
-			}
-			v, err := strconv.ParseUint(s[i+1:i+3], 16, 8)
-			if err != nil || !isXDigit(s[i+1]) || !isXDigit(s[i+2]) {
-				return nil, false
-			}
-			i += 2
-			out = append(out, byte(v))
-		default:
-			out = append(out, c)
-		}
-	}
-	return out, true
 }

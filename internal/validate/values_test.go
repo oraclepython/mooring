@@ -69,6 +69,31 @@ func TestParseClientID(t *testing.T) {
 	}
 }
 
+func TestParseClientIDEscapes(t *testing.T) {
+	for in, want := range map[string]string{
+		`"\000examplehost"`: "\x00examplehost",
+		`"a\\b"`:            `a\b`,
+		`"\x41"`:            "A",
+	} {
+		v, errs := ParseClientID("c", in)
+		if errs != nil || v != model.Value(model.Text(want)) {
+			t.Errorf("ParseClientID(%s) = %#v %v; want %q", in, v, errs, want)
+		}
+	}
+	for _, s := range []string{"\x00", "\"", `\`, "\t", "\n", "\x7f", "\x80", "a\x00\"\\b", "\x00\x01\xff"} {
+		tx := model.Text(s)
+		v, errs := ParseClientID("c", tx.Canonical())
+		if errs != nil || v != model.Value(tx) {
+			t.Errorf("round trip %q via %s: %#v %v", s, tx.Canonical(), v, errs)
+		}
+	}
+	for _, in := range []string{`""`, `"\"`, `"\01"`, `"a"b"`, "\"a\tb\"", "abc"} {
+		if _, errs := ParseClientID("c", in); len(errs) != 1 {
+			t.Errorf("ParseClientID(%q) accepted", in)
+		}
+	}
+}
+
 func TestParseUint(t *testing.T) {
 	if n, errs := ParseUint("n", "42", 1, 100); errs != nil || n != 42 {
 		t.Errorf("got %d %v", n, errs)
