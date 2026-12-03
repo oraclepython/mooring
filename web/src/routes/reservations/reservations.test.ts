@@ -15,7 +15,7 @@ const nas = {
 	hardware: { type: 'ethernet', address: 'aa:bb:cc:00:00:01' },
 	client_id: null,
 	fixed_addresses: ['192.0.2.21'],
-	options: [{ name: 'routers', op: 'set', value: '192.0.2.1' }],
+	options: [{ name: 'routers', op: 'option', value: '192.0.2.1' }],
 	statements: [],
 	comments: ['NAS'],
 	parent: 'global',
@@ -73,7 +73,7 @@ it('PATCH sends only the changed fields, with the draft ETag, and never mac with
 it('changing the MAC sends mac only; emptied client id sends null', async () => {
 	const calls = mock((c) => (c.method === 'PATCH' ? Response.json({ ...nas, ...written }) : undefined));
 	render(Entity);
-	await fireEvent.input(await screen.findByLabelText('MAC'), { target: { value: 'aa:bb:cc:00:00:09' } });
+	await fireEvent.input(await screen.findByLabelText('MAC address'), { target: { value: 'aa:bb:cc:00:00:09' } });
 	await fireEvent.input(screen.getByLabelText('Client ID'), { target: { value: 'x' } });
 	await fireEvent.input(screen.getByLabelText('Client ID'), { target: { value: '' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
@@ -84,10 +84,10 @@ it('changing the MAC sends mac only; emptied client id sends null', async () => 
 it('a 422 on mac shows under MAC', async () => {
 	mock((c) => (c.method === 'PATCH' ? Response.json({ title: 'invalid', errors: [{ path: 'mac', code: 'duplicate', message: 'C4: MAC already used by printer-office' }] }, { status: 422 }) : undefined));
 	render(Entity);
-	await fireEvent.input(await screen.findByLabelText('MAC'), { target: { value: 'aa:bb:cc:00:00:02' } });
+	await fireEvent.input(await screen.findByLabelText('MAC address'), { target: { value: 'aa:bb:cc:00:00:02' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
 	const msg = await screen.findByText('C4: MAC already used by printer-office');
-	expect(msg.closest('.field')).toContainElement(screen.getByLabelText('MAC'));
+	expect(msg.closest('.field')).toContainElement(screen.getByLabelText('MAC address'));
 });
 
 it('a rename navigates to the new name; warnings and effects show', async () => {
@@ -160,7 +160,7 @@ it('create POSTs the filled fields and navigates to the answer name', async () =
 	const calls = mock((c) => (c.method === 'POST' ? Response.json({ ...nas, name: 'cam-1', ...written }, { status: 201 }) : undefined));
 	render(New);
 	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'cam-1' } });
-	await fireEvent.input(screen.getByLabelText('MAC'), { target: { value: 'aa:bb:cc:00:00:05' } });
+	await fireEvent.input(screen.getByLabelText('MAC address'), { target: { value: 'aa:bb:cc:00:00:05' } });
 	await fireEvent.input(screen.getByLabelText('Fixed addresses'), { target: { value: '192.0.2.5, 192.0.2.6' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Create in draft' }));
 	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/reservations/cam-1'));

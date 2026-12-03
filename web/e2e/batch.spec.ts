@@ -18,7 +18,7 @@ test('batch: test, stage, refuse a duplicate MAC, clear', async ({ page }) => {
 	await page.getByRole('link', { name: 'Reservations' }).click();
 	await page.getByRole('link', { name: '+ Host' }).click();
 	await page.getByLabel('Name').fill('e2e-batch');
-	await page.getByLabel('MAC', { exact: true }).fill('02:00:00:00:e2:01');
+	await page.getByLabel('MAC address').fill('02:00:00:00:e2:01');
 	await page.getByLabel('Fixed addresses').fill('192.168.30.101');
 	await page.getByRole('button', { name: 'Add to batch' }).click();
 
@@ -53,7 +53,7 @@ test('batch: test, stage, refuse a duplicate MAC, clear', async ({ page }) => {
 	await page.getByRole('link', { name: 'Reservations' }).click();
 	await page.getByRole('link', { name: '+ Host' }).click();
 	await page.getByLabel('Name').fill('e2e-dup');
-	await page.getByLabel('MAC', { exact: true }).fill('02:00:00:00:00:03');
+	await page.getByLabel('MAC address').fill('02:00:00:00:00:03');
 	await page.getByLabel('Fixed addresses').fill('192.168.30.102');
 	await page.getByRole('button', { name: 'Add to batch' }).click();
 	await page.getByRole('link', { name: /^Batch/ }).click();

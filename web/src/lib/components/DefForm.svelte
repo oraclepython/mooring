@@ -52,7 +52,8 @@
 <form class="grid" onsubmit={(e) => { e.preventDefault(); void apply(); }}>
 	<div class="field">
 		<label for="d-space">Space</label>
-		<select id="d-space" bind:value={f.space} disabled={!!initial}>{#each choices as s}<option value={s}>{s}</option>{/each}</select>
+		<input id="d-space" list="d-spaces" bind:value={f.space} readonly={!!initial} autocomplete="off" />
+		<datalist id="d-spaces">{#each choices as s}<option value={s}></option>{/each}</datalist>
 		<FieldError problem={mine('space')} path="space" />
 	</div>
 	<div class="field">
@@ -74,7 +75,7 @@
 	{#if loose || problem?.status === 412}<FieldError problem={loose ?? problem} path="" onreload={onreload} />{/if}
 	<div class="buttons">
 		<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>
-		<AddToBatch op={() => onqueue(body)} />
+		<AddToBatch op={() => onqueue(body)} disabled={empty} />
 		{@render children?.()}
 	</div>
 </form>

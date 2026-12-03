@@ -33,13 +33,13 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it('shows the fields and a key select from GET /v1/keys', async () => {
+it('shows the fields and a key list from GET /v1/keys', async () => {
 	mock(() => undefined);
 	render(Entity);
 	expect(((await screen.findByLabelText('Primary')) as HTMLInputElement).value).toBe('192.0.2.53');
 	expect((screen.getByLabelText('Secondary') as HTMLInputElement).value).toBe('192.0.2.54');
-	const sel = screen.getByLabelText('Key') as HTMLSelectElement;
-	await vi.waitFor(() => expect([...sel.options].map((o) => o.text)).toEqual(['(none)', 'ddns-key', 'other-key']));
+	const sel = screen.getByLabelText('Key') as HTMLInputElement;
+	await vi.waitFor(() => expect([...document.querySelectorAll('#z-keys option')].map((o) => (o as HTMLOptionElement).value)).toEqual(['ddns-key', 'other-key']));
 	expect(sel.value).toBe('ddns-key');
 	expect(document.body.innerHTML).not.toContain('REDACTED');
 });
@@ -48,9 +48,9 @@ it('PATCH sends only changed fields; key none sends null', async () => {
 	const calls = mock((c) => (c.method === 'PATCH' ? Response.json({ ...zone, ...written }) : undefined));
 	render(Entity);
 	await screen.findByLabelText('Primary');
-	await vi.waitFor(() => expect((screen.getByLabelText('Key') as HTMLSelectElement).options.length).toBe(3));
+	await vi.waitFor(() => expect(document.querySelectorAll('#z-keys option').length).toBe(2));
 	await fireEvent.input(screen.getByLabelText('Primary'), { target: { value: '192.0.2.53, 192.0.2.55' } });
-	await fireEvent.change(screen.getByLabelText('Key'), { target: { value: '' } });
+	await fireEvent.input(screen.getByLabelText('Key'), { target: { value: '' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
 	await vi.waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
 	const p = calls.find((c) => c.method === 'PATCH')!;
@@ -76,8 +76,8 @@ it('create POSTs the filled fields and goes to the zone', async () => {
 	render(New);
 	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'example.test.' } });
 	await fireEvent.input(screen.getByLabelText('Primary'), { target: { value: '192.0.2.53' } });
-	await vi.waitFor(() => expect((screen.getByLabelText('Key') as HTMLSelectElement).options.length).toBe(3));
-	await fireEvent.change(screen.getByLabelText('Key'), { target: { value: 'ddns-key' } });
+	await vi.waitFor(() => expect(document.querySelectorAll('#z-keys option').length).toBe(2));
+	await fireEvent.input(screen.getByLabelText('Key'), { target: { value: 'ddns-key' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Create in draft' }));
 	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/zones/example.test.'));
 	const p = calls.find((c) => c.method === 'POST')!;

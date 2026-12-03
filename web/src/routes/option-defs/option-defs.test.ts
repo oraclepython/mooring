@@ -105,10 +105,10 @@ it('space delete asks to confirm, then DELETEs with If-Match', async () => {
 it('new definition defaults space to dhcp, offers declared spaces, requires code as a number', async () => {
 	const calls = mock((c) => (c.method === 'POST' ? Response.json({ ...def, ...written }) : undefined));
 	render(DefNew);
-	const sel = (await screen.findByLabelText('Space')) as HTMLSelectElement;
+	const sel = (await screen.findByLabelText('Space')) as HTMLInputElement;
 	expect(sel.value).toBe('dhcp');
-	await vi.waitFor(() => expect([...sel.options].map((o) => o.value)).toEqual(['dhcp', 'fw']));
-	await fireEvent.change(sel, { target: { value: 'fw' } });
+	await vi.waitFor(() => expect([...document.querySelectorAll('#d-spaces option')].map((o) => (o as HTMLOptionElement).value)).toEqual(['dhcp', 'fw']));
+	await fireEvent.input(sel, { target: { value: 'fw' } });
 	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'vendor-id' } });
 	await fireEvent.input(screen.getByLabelText('Code'), { target: { value: '7' } });
 	await fireEvent.input(screen.getByLabelText('Format'), { target: { value: 'unsigned integer 8' } });
@@ -132,8 +132,8 @@ it('definition edit: key/space/name read-only, PATCH sends changed code and form
 	st.page.params = { key: 'fw.vendor-id' };
 	const calls = mock((c) => (c.method === 'PATCH' ? Response.json({ ...def, code: 8, ...written }) : undefined));
 	render(DefEntity);
-	const space = (await screen.findByLabelText('Space')) as HTMLSelectElement;
-	expect(space.disabled).toBe(true);
+	const space = (await screen.findByLabelText('Space')) as HTMLInputElement;
+	expect(space.readOnly).toBe(true);
 	expect((screen.getByLabelText('Name') as HTMLInputElement).readOnly).toBe(true);
 	await fireEvent.input(screen.getByLabelText('Code'), { target: { value: '8' } });
 	await fireEvent.input(screen.getByLabelText('Format'), { target: { value: 'text' } });

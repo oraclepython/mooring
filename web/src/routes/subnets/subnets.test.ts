@@ -12,7 +12,7 @@ import Pool from './[net]/pools/[range]/+page.svelte';
 import { batch, clear } from '../../lib/stores/batch';
 import { get } from 'svelte/store';
 
-const sn = { network: '10.5.0.0/24', options: [{ name: 'routers', op: 'set', value: '10.5.0.1' }], statements: [], pools: ['192.168.35.10-192.168.35.20'], comments: [], parent: 'global', other: [{ kind: 'include', text: 'include "x";' }] };
+const sn = { network: '10.5.0.0/24', options: [{ name: 'routers', op: 'option', value: '10.5.0.1' }], statements: [], pools: ['192.168.35.10-192.168.35.20'], comments: [], parent: 'global', other: [{ kind: 'include', text: 'include "x";' }] };
 const pool = {
 	key: '192.168.35.10-192.168.35.20',
 	subnet: '10.5.0.0_24',

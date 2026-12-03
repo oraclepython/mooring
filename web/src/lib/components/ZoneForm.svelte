@@ -67,16 +67,14 @@
 	<div class="field"><label for="z-secondary">Secondary</label><input id="z-secondary" class="mono" bind:value={f.secondary} /><FieldError problem={mine('secondary')} path="secondary" /></div>
 	<div class="field">
 		<label for="z-key">Key</label>
-		<select id="z-key" bind:value={f.key}>
-			<option value="">(none)</option>
-			{#each options as n}<option value={n}>{n}</option>{/each}
-		</select>
+		<input id="z-key" class="mono" list="z-keys" bind:value={f.key} placeholder="(none)" autocomplete="off" />
+		<datalist id="z-keys">{#each options as n}<option value={n}></option>{/each}</datalist>
 		<FieldError problem={mine('key')} path="key" />
 	</div>
 	{#if loose || problem?.status === 412}<FieldError problem={loose ?? problem} path="" onreload={onreload} />{/if}
 	<div class="buttons">
 		<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>
-		<AddToBatch op={() => onqueue(body)} />
+		<AddToBatch op={() => onqueue(body)} disabled={empty} />
 		{@render children?.()}
 	</div>
 </form>

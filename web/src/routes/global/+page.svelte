@@ -43,9 +43,9 @@
 	}
 	const noEtag: Problem = { status: 0, title: 'The page ETag could not be read; reload the page' };
 
-	async function setOption(name: string, value: string) {
+	async function setOption(name: string, value: string, op?: string) {
 		if (!etag) return noEtag;
-		const r = await api.PUT('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } }, body: { value } });
+		const r = await api.PUT('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } }, body: { value, ...(op ? { op } : {}) } });
 		return take(r.data, r.response, r.error);
 	}
 	async function deleteOption(name: string) {
@@ -65,9 +65,9 @@
 	}
 
 	// The queued ops are exactly what Apply would send alone (ruling 10c-1).
-	function optionOp(kind: 'set' | 'delete', name: string, value?: string): BatchOp {
+	function optionOp(kind: 'set' | 'delete', name: string, value?: string, op?: string): BatchOp {
 		const path = `/v1/global/options/${encodeURIComponent(name)}`;
-		return kind === 'set' ? { method: 'PUT', path, body: { value } } : { method: 'DELETE', path };
+		return kind === 'set' ? { method: 'PUT', path, body: { value, ...(op ? { op } : {}) } } : { method: 'DELETE', path };
 	}
 	function statementOp(kind: 'add' | 'delete', statement: string): BatchOp {
 		return { method: kind === 'add' ? 'POST' : 'DELETE', path: '/v1/global/statements', body: { statement } };

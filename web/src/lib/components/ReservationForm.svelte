@@ -24,11 +24,11 @@
 		children?: Snippet;
 	} = $props();
 
-	const mac = macMode(initial);
+	let mac = $state(macMode(initial)); // which hardware field the form shows; a UI choice only
 	let f = $state(formOf(initial));
 	let problem = $state<Problem | null>(null);
 	let busy = $state(false);
-	let body = $derived(initial ? patchBody(initial, f) : createBody(f, mac));
+	let body = $derived(initial ? patchBody(initial, f, mac) : createBody(f, mac));
 	let empty = $derived(!!initial && Object.keys(body).length === 0);
 
 	async function apply() {
@@ -46,8 +46,12 @@
 
 <form class="grid" onsubmit={(e) => { e.preventDefault(); void apply(); }}>
 	<div class="field"><label for="r-name">Name</label><input id="r-name" bind:value={f.name} /><FieldError problem={mine('name')} path="name" /></div>
+	<div class="field" role="radiogroup" aria-label="Hardware kind">
+		<label><input type="radio" name="r-kind" checked={mac} onchange={() => (mac = true)} /> MAC</label>
+		<label><input type="radio" name="r-kind" checked={!mac} onchange={() => (mac = false)} /> Other hardware</label>
+	</div>
 	{#if mac}
-		<div class="field"><label for="r-mac">MAC</label><input id="r-mac" class="mono" bind:value={f.mac} /><FieldError problem={mine('mac')} path="mac" /></div>
+		<div class="field"><label for="r-mac">MAC address</label><input id="r-mac" class="mono" bind:value={f.mac} /><FieldError problem={mine('mac')} path="mac" /></div>
 	{:else}
 		<div class="field">
 			<label for="r-hwt">Hardware type</label>
@@ -66,7 +70,7 @@
 	{#if loose || problem?.status === 412}<FieldError problem={loose ?? problem} path="" onreload={onreload} />{/if}
 	<div class="buttons">
 		<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>
-		<AddToBatch op={() => onqueue(body)} />
+		<AddToBatch op={() => onqueue(body)} disabled={empty} />
 		{@render children?.()}
 	</div>
 </form>

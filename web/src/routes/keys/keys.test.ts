@@ -50,7 +50,7 @@ it('the secret input is never filled from the GET answer', async () => {
 	render(Entity);
 	const secret = (await screen.findByLabelText('Secret')) as HTMLInputElement;
 	expect(secret.type).toBe('password');
-	expect(secret.autocomplete).toBe('off');
+	expect(secret.autocomplete).toBe('new-password');
 	expect(secret.value).toBe('');
 	expect(secret.placeholder).toBe('unchanged — type to replace');
 	expect(document.body.innerHTML).not.toContain('REDACTED');

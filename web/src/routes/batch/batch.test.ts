@@ -129,3 +129,39 @@ it('Clear asks first', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Clear batch' }));
 	expect(get(batch)).toEqual([]);
 });
+
+it('a corrupt stored queue does not crash the page', async () => {
+	mock(() => new Response(null, { status: 500 }));
+	window.dispatchEvent(new StorageEvent('storage', { key: 'mooring-batch', newValue: JSON.stringify([null, 1, {}, { method: 'GET', path: '/v1/x' }, { method: 'POST', path: '/v1/ok', body: {} }]) }));
+	render(Page);
+	expect(screen.getAllByText('/v1/ok')).toHaveLength(1);
+});
+
+it('moving a step after Test clears results and the test panel', async () => {
+	mock(() => Response.json(dry, { headers: { ETag: '"d1"' } }));
+	render(Page);
+	await fireEvent.click(screen.getByRole('button', { name: 'Test batch' }));
+	expect(await screen.findByText('dhcpd -t passed')).toBeInTheDocument();
+	await fireEvent.click(screen.getByRole('button', { name: 'Move step 1 up' }));
+	expect(screen.queryByText('host a added')).toBeNull();
+	expect(screen.queryByText('dhcpd -t passed')).toBeNull();
+});
+
+it('Stage removes only the ops that were sent, keeping one added in flight', async () => {
+	let release: () => void = () => {};
+	const gate = new Promise<void>((r) => (release = r));
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url, 'http://x');
+		if (req.method === 'GET') return Response.json({ head: 'h', base: 'b', changes: [], effects: [], warnings: [], pre_existing: [] }, { headers: { ETag: '"d1"' } });
+		expect(u.pathname).toBe('/v1/draft/batch');
+		await gate;
+		return Response.json({ changed: true, etag: '"d2"', results: dry.results, effects: [], warnings: [], pre_existing: [] }, { headers: { ETag: '"d2"' } });
+	});
+	render(Page);
+	await fireEvent.click(screen.getByRole('button', { name: 'Stage batch' }));
+	await waitFor(() => expect(screen.getByRole('button', { name: 'Stage batch' })).toBeDisabled());
+	queue({ method: 'POST', path: '/v1/reservations', body: { name: 'late' } });
+	release();
+	await screen.findByText('host b added');
+	await waitFor(() => expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/reservations', body: { name: 'late' } }]));
+});

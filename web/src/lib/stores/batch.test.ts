@@ -43,3 +43,20 @@ it('remove, move and clear', async () => {
 	expect(get(m.batch)).toEqual([]);
 	expect(JSON.parse(localStorage.getItem('mooring-batch')!)).toEqual([]);
 });
+
+it('load keeps only well-shaped ops', async () => {
+	localStorage.setItem('mooring-batch', JSON.stringify([null, 1, {}, { method: 'GET', path: '/v1/x' }, { method: 'POST', path: '/x' }, { method: 'PUT', path: '/v1/ok', body: 1 }]));
+	const m = await import('./batch');
+	expect(get(m.batch)).toEqual([{ method: 'PUT', path: '/v1/ok', body: 1 }]);
+	expect(JSON.parse(localStorage.getItem('mooring-batch')!)).toEqual([{ method: 'PUT', path: '/v1/ok', body: 1 }]);
+});
+
+it('a storage event for mooring-batch reloads the store', async () => {
+	const m = await import('./batch');
+	m.queue({ ...A });
+	localStorage.setItem('mooring-batch', JSON.stringify([B, null]));
+	window.dispatchEvent(new StorageEvent('storage', { key: 'mooring-batch', newValue: localStorage.getItem('mooring-batch') }));
+	expect(get(m.batch)).toEqual([B]);
+	window.dispatchEvent(new StorageEvent('storage', { key: 'other', newValue: '[]' }));
+	expect(get(m.batch)).toEqual([B]);
+});

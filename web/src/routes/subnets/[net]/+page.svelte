@@ -69,10 +69,10 @@
 		deleteProblem = problemOf(r.response, r.error);
 		if (!deleteProblem) await goto('/subnets');
 	}
-	async function setOption(name: string, value: string) {
+	async function setOption(name: string, value: string, op?: string) {
 		const etag = await draftEtag();
 		if (!etag) return noEtag;
-		const r = await api.PUT('/v1/subnets/{net}/options/{name}', { params: { path: { net, name }, header: { 'If-Match': etag } }, body: { value } });
+		const r = await api.PUT('/v1/subnets/{net}/options/{name}', { params: { path: { net, name }, header: { 'If-Match': etag } }, body: { value, ...(op ? { op } : {}) } });
 		return take(r.data, r.response, r.error);
 	}
 	async function deleteOption(name: string) {
@@ -95,9 +95,9 @@
 	}
 
 	const patchOp = (body: Record<string, unknown>): BatchOp => ({ method: 'PATCH', path: base, body });
-	function optionOp(kind: 'set' | 'delete', name: string, value?: string): BatchOp {
+	function optionOp(kind: 'set' | 'delete', name: string, value?: string, op?: string): BatchOp {
 		const path = `${base}/options/${encodeURIComponent(name)}`;
-		return kind === 'set' ? { method: 'PUT', path, body: { value } } : { method: 'DELETE', path };
+		return kind === 'set' ? { method: 'PUT', path, body: { value, ...(op ? { op } : {}) } } : { method: 'DELETE', path };
 	}
 	function statementOp(kind: 'add' | 'delete', statement: string): BatchOp {
 		return { method: kind === 'add' ? 'POST' : 'DELETE', path: `${base}/statements`, body: { statement } };

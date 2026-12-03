@@ -4,14 +4,24 @@ export type BatchOp = { method: 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: strin
 
 const KEY = 'mooring-batch';
 
-function load(): BatchOp[] {
+const METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
+
+/** wellShaped is a shape check only: a method, a /v1/ path, an optional body. */
+function wellShaped(o: unknown): o is BatchOp {
+	if (typeof o !== 'object' || o === null) return false;
+	const { method, path } = o as { method?: unknown; path?: unknown };
+	return typeof method === 'string' && METHODS.includes(method) && typeof path === 'string' && path.startsWith('/v1/');
+}
+
+function parse(raw: string | null | undefined): BatchOp[] {
 	try {
-		const v = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? '[]');
-		return Array.isArray(v) ? v : [];
+		const v = JSON.parse(raw ?? '[]');
+		return Array.isArray(v) ? v.filter(wellShaped) : [];
 	} catch {
 		return [];
 	}
 }
+const load = (): BatchOp[] => parse(globalThis.localStorage?.getItem(KEY));
 
 /** batch is the queue of operations, kept in this browser (ruling 10c-2). */
 export const batch = writable<BatchOp[]>(load());
@@ -23,6 +33,13 @@ batch.subscribe((ops) => {
 		/* storage full or blocked: the queue still works for this session */
 	}
 });
+
+// Another tab wrote the queue: follow it, so no tab resurrects a staged batch.
+if (typeof window !== 'undefined') {
+	window.addEventListener('storage', (e) => {
+		if (e.key === KEY) batch.set(parse(e.newValue));
+	});
+}
 
 export function queue(op: BatchOp): void {
 	batch.update((ops) => [...ops, op]);

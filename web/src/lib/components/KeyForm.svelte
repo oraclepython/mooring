@@ -62,7 +62,7 @@
 	</div>
 	<div class="field">
 		<label for="k-secret">Secret</label>
-		<input id="k-secret" class="mono" type="password" autocomplete="off" placeholder="unchanged — type to replace" bind:value={f.secret} />
+		<input id="k-secret" class="mono" type="password" autocomplete="new-password" placeholder="unchanged — type to replace" bind:value={f.secret} />
 		<small class="hint">Base64. Write-only: the stored secret is never shown.</small>
 		<FieldError problem={mine('secret')} path="secret" />
 	</div>
@@ -72,7 +72,7 @@
 		{#if f.secret}
 			<small class="hint">Apply to draft only — secrets are not stored in the batch queue</small>
 		{:else}
-			<AddToBatch op={() => onqueue(body)} />
+			<AddToBatch op={() => onqueue(body)} disabled={empty} />
 		{/if}
 		{@render children?.()}
 	</div>

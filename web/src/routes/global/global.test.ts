@@ -5,8 +5,8 @@ import Page from './+page.svelte';
 
 const fixture = {
 	options: [
-		{ name: 'domain-name', op: 'set', value: '"lan.example"' },
-		{ name: 'routers', op: 'set', value: '10.0.0.1' }
+		{ name: 'domain-name', op: 'option', value: '"lan.example"' },
+		{ name: 'routers', op: 'option', value: '10.0.0.1' }
 	],
 	statements: [{ keyword: 'default-lease-time', text: 'default-lease-time 86400;' }],
 	other: [{ kind: 'include', text: 'include "/etc/dhcp/x.conf";' }],
@@ -45,7 +45,7 @@ it('renders options, statements and read-only other items', async () => {
 it('editing an option PUTs it with the page ETag and takes the new ETag', async () => {
 	const calls = mock((c) =>
 		c.method === 'PUT'
-			? Response.json({ ...fixture, options: [fixture.options[0], { name: 'routers', op: 'set', value: '10.0.0.254' }] }, { headers: { ETag: '"e2"' } })
+			? Response.json({ ...fixture, options: [fixture.options[0], { name: 'routers', op: 'option', value: '10.0.0.254' }] }, { headers: { ETag: '"e2"' } })
 			: undefined
 	);
 	render(Page);
@@ -143,7 +143,7 @@ it('412 offers Reload, which refetches and resets the page', async () => {
 		const u = new URL(req.url, 'http://x');
 		if (req.method === 'GET' && u.pathname === '/v1/global') {
 			gets++;
-			return Response.json(gets === 1 ? fixture : { ...fixture, options: [{ name: 'routers', op: 'set', value: '10.7.7.7' }] }, { headers: { ETag: `"g${gets}"` } });
+			return Response.json(gets === 1 ? fixture : { ...fixture, options: [{ name: 'routers', op: 'option', value: '10.7.7.7' }] }, { headers: { ETag: `"g${gets}"` } });
 		}
 		return Response.json({ type: 't', title: 'Precondition failed', status: 412 }, { status: 412 });
 	});

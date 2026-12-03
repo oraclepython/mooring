@@ -66,7 +66,7 @@
 	{#if loose || problem?.status === 412}<FieldError problem={loose ?? problem} path="" onreload={onreload} />{/if}
 	<div class="buttons">
 		<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>
-		<AddToBatch op={() => onqueue(body)} />
+		<AddToBatch op={() => onqueue(body)} disabled={empty} />
 		{@render children?.()}
 	</div>
 </form>

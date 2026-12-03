@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { api, problemOf, type Problem } from '../../lib/api/client';
 	import { draftEtag } from '../../lib/api/etag';
-	import { batch, clear } from '../../lib/stores/batch';
+	import { batch, clear, remove } from '../../lib/stores/batch';
+	import { get } from 'svelte/store';
+	import type { BatchOp } from '../../lib/stores/batch';
 	import { refreshDraft } from '../../lib/stores/draft';
 	import type { components } from '../../lib/api/schema';
 	import BatchSteps from '../../lib/components/BatchSteps.svelte';
@@ -16,6 +18,7 @@
 	type Row = { summary?: string; status?: number; error?: string[] };
 
 	let busy = $state(false);
+	let sending = false;
 	let confirmClear = $state(false);
 	let results = $state<Result[]>([]);
 	let dry = $state<DryRun | null>(null);
@@ -27,6 +30,15 @@
 	let general = $state<Problem | null>(null);
 
 	const rows = $derived<Row[]>($batch.map((_, i) => ({ ...(results.find((r) => r.index === i) ?? {}), error: stepErrors[i] })));
+
+	// Any queue change (move, remove, add, clear) makes the shown answers stale; the Stage's own clear is not one.
+	let seen = JSON.stringify($batch);
+	$effect(() => {
+		const now = JSON.stringify($batch);
+		if (now === seen) return;
+		seen = now;
+		if (!sending && !staged) reset();
+	});
 
 	function reset() {
 		results = [];
@@ -43,6 +55,8 @@
 		if (busy || !$batch.length) return;
 		busy = true;
 		reset();
+		const sent = [...$batch];
+		sending = true;
 		try {
 			const etag = await draftEtag();
 			if (!etag) {
@@ -51,7 +65,7 @@
 			}
 			const r = await api.POST('/v1/draft/batch', {
 				params: { query: dryRun ? { dry_run: 'true' as const } : {}, header: { 'If-Match': etag } },
-				body: { operations: $batch.map((o) => ({ method: o.method, path: o.path, body: o.body })) }
+				body: { operations: sent.map((o) => ({ method: o.method, path: o.path, body: o.body })) }
 			});
 			const p = problemOf(r.response, r.error);
 			if (p) return fail(p);
@@ -61,14 +75,22 @@
 			else {
 				staged = true;
 				stagedAnswer = { warnings: data?.warnings, effects: data?.effects };
-				clear();
+				dropSent(sent);
 				await refreshDraft();
 			}
 		} catch {
 			general = { status: 0, title: 'The answer was lost; reload and check the draft' };
 		} finally {
 			busy = false;
+			sending = false;
 		}
+	}
+	// Remove the first N ops that were sent (compared as JSON), keeping any added meanwhile.
+	function dropSent(sent: BatchOp[]) {
+		const cur = get(batch);
+		const same = sent.every((o, i) => JSON.stringify(o) === JSON.stringify(cur[i]));
+		if (same) for (let i = 0; i < sent.length; i++) remove(0);
+		else clear();
 	}
 	function fail(p: Problem) {
 		if (p.status === 412) {
