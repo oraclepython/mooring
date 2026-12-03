@@ -20,6 +20,7 @@ var (
 		{Name: "live_sha256", Type: field.TypeString, Default: ""},
 		{Name: "count", Type: field.TypeInt, Default: 1},
 		{Name: "remotes", Type: field.TypeInt, Default: 0},
+		{Name: "via", Type: field.TypeString, Default: ""},
 	}
 	// AuditLogTable holds the schema information for the "audit_log" table.
 	AuditLogTable = &schema.Table{
@@ -134,6 +135,27 @@ var (
 			},
 		},
 	}
+	// SessionsColumns holds the columns for the "sessions" table.
+	SessionsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "hash", Type: field.TypeBytes, Unique: true},
+		{Name: "token_id", Type: field.TypeString},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "last_seen", Type: field.TypeTime},
+	}
+	// SessionsTable holds the schema information for the "sessions" table.
+	SessionsTable = &schema.Table{
+		Name:       "sessions",
+		Columns:    SessionsColumns,
+		PrimaryKey: []*schema.Column{SessionsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "session_token_id",
+				Unique:  false,
+				Columns: []*schema.Column{SessionsColumns[2]},
+			},
+		},
+	}
 	// TokensColumns holds the columns for the "tokens" table.
 	TokensColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeString},
@@ -153,6 +175,7 @@ var (
 		DraftsTable,
 		DraftChangesTable,
 		RevisionsTable,
+		SessionsTable,
 		TokensTable,
 	}
 )

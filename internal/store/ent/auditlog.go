@@ -32,7 +32,9 @@ type AuditLog struct {
 	// Count holds the value of the "count" field.
 	Count int `json:"count,omitempty"`
 	// Remotes holds the value of the "remotes" field.
-	Remotes      int `json:"remotes,omitempty"`
+	Remotes int `json:"remotes,omitempty"`
+	// Via holds the value of the "via" field.
+	Via          string `json:"via,omitempty"`
 	selectValues sql.SelectValues
 }
 
@@ -43,7 +45,7 @@ func (*AuditLog) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case auditlog.FieldID, auditlog.FieldStatus, auditlog.FieldCount, auditlog.FieldRemotes:
 			values[i] = new(sql.NullInt64)
-		case auditlog.FieldTokenID, auditlog.FieldMethod, auditlog.FieldPath, auditlog.FieldLiveSha256:
+		case auditlog.FieldTokenID, auditlog.FieldMethod, auditlog.FieldPath, auditlog.FieldLiveSha256, auditlog.FieldVia:
 			values[i] = new(sql.NullString)
 		case auditlog.FieldTime:
 			values[i] = new(sql.NullTime)
@@ -116,6 +118,12 @@ func (_m *AuditLog) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.Remotes = int(value.Int64)
 			}
+		case auditlog.FieldVia:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field via", values[i])
+			} else if value.Valid {
+				_m.Via = value.String
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -175,6 +183,9 @@ func (_m *AuditLog) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("remotes=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Remotes))
+	builder.WriteString(", ")
+	builder.WriteString("via=")
+	builder.WriteString(_m.Via)
 	builder.WriteByte(')')
 	return builder.String()
 }

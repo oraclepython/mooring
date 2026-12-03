@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-03, including legs 7b, 12 and 9a.
+2026-12-03, including legs 7b, 12, 9a, the front-end design and 10a.
 
 ## Architecture (Dan's decisions only)
 
@@ -283,3 +283,21 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | fe-1 | Svelte 5 + SvelteKit static SPA, TS, client typed from `openapi.json` | Claude → Dan | [frontend design](2026-12-03-frontend-design.md) |
 | fe-2 | Legs 10a (backend) – 10d, before leg 9b; `moor` moves later | Claude → Dan | [frontend design](2026-12-03-frontend-design.md) |
 | fe-3 | Sessions: idle 30 min, absolute 12 h, Origin check on cookie writes | Claude → Dan | [frontend design](2026-12-03-frontend-design.md) |
+
+## Leg 10a: backend for the web front end (2026-12-03)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 10a-1 | `Pipeline.Preview` shares `Apply`'s checks (one function); dry run cannot drift | Claude's call | [leg-10a §7](leg-10a-frontend-backend.md#7-decision-log) |
+| 10a-2 | Dry run not refused while deploying; `test.reason: deployment_running` | Claude's call | [leg-10a §7](leg-10a-frontend-backend.md#7-decision-log) |
+| 10a-3 | No-change dry run answers 200 `changed: false` and still runs dhcpd -t | Claude's call | [leg-10a §7](leg-10a-frontend-backend.md#7-decision-log) |
+| 10a-4 | Session cookie 32 random bytes, SHA-256 stored; idle 30 min, absolute 12 h | Claude's call | [leg-10a §7](leg-10a-frontend-backend.md#7-decision-log) |
+| 10a-5 | `TokenDelete` deletes the token's sessions in one transaction | Claude's call | [leg-10a §7](leg-10a-frontend-backend.md#7-decision-log) |
+| 10a-6 | Audit rows carry `via` (bearer/session); migration 0007 | Claude's call | [leg-10a §7](leg-10a-frontend-backend.md#7-decision-log) |
+| 10a-7 | Origin check on cookie writes and on login; origin from `r.TLS`/`r.Host` | Claude's call | [leg-10a §7](leg-10a-frontend-backend.md#7-decision-log) |
+| 10a-8 | Every login refusal counted in the unauthenticated aggregate | Claude's call | [leg-10a §7](leg-10a-frontend-backend.md#7-decision-log) |
+| 10a-9 | Static UI requests public, not audited; non-GET outside `/v1` is 405 | Claude's call | [leg-10a §7](leg-10a-frontend-backend.md#7-decision-log) |
+| 10a-10 | `internal/webui/dist/` gitignored except the placeholder | Claude's call | [leg-10a §7](leg-10a-frontend-backend.md#7-decision-log) |
+| 10a-12 | Non-Bearer `Authorization` falls through to the cookie | Claude's call | [leg-10a §7](leg-10a-frontend-backend.md#7-decision-log) |
+| 10a-13 | Logout ends only the authenticating session; `files_failed` reason | Claude's call | [leg-10a §7](leg-10a-frontend-backend.md#7-decision-log) |
+| 10a-D | No idempotency key on batches (`If-Match` gives at-most-once) | Dan | [leg-10a §7](leg-10a-frontend-backend.md#7-decision-log) |

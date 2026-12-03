@@ -448,6 +448,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.RegisterBatch()
 	handler.RegisterProfile()
 	handler.RegisterDeployments(helper)
+	handler.RegisterSession()
 	handler.RegisterOpenAPI()
 	// Not tied to the signal context: the audit runs through the drain, so
 	// its final flush (on stop, after drain returns) includes the 401s of

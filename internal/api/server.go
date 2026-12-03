@@ -24,6 +24,7 @@ import (
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/profile"
 	"github.com/oraclepython/mooring/internal/store"
+	"github.com/oraclepython/mooring/internal/webui"
 )
 
 // DefaultMaxBody is the request body limit when Config.MaxBody is not set.
@@ -158,6 +159,7 @@ func splitHosts(v string) []string {
 // routes cannot be probed. Every request is logged as one JSON line; every
 // request except the health check is written to the audit log.
 type Server struct {
+	ui       http.Handler // the embedded web UI, served outside /v1
 	cfg      Config
 	store    store.Store
 	pipeline *draft.Pipeline
@@ -223,7 +225,7 @@ func NewServer(cfg Config, st store.Store, p *draft.Pipeline, log *slog.Logger) 
 	if p != nil && p.CommentPlaces == nil {
 		p.CommentPlaces = commentPlaces // refusals name comments by API anchor
 	}
-	s := &Server{cfg: cfg, store: st, pipeline: p, log: log, mux: http.NewServeMux(), writes: writeTable(cfg.Profile)}
+	s := &Server{cfg: cfg, store: st, pipeline: p, log: log, mux: http.NewServeMux(), writes: writeTable(cfg.Profile), ui: webui.Handler()}
 	s.routes = append(s.routes, "GET "+healthPath)
 	s.mux.HandleFunc("GET "+healthPath, func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -276,11 +278,23 @@ func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 // audits and logs the request. Neither the audit row nor the log line holds
 // a body, a query string or a header value.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/v1" && !strings.HasPrefix(r.URL.Path, "/v1/") {
+		// The embedded web UI: public, not audited, not logged.
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			writeProblem(w, http.StatusMethodNotAllowed, "", nil, nil)
+			return
+		}
+		s.ui.ServeHTTP(w, r)
+		return
+	}
 	start := time.Now()
 	sw := &statusWriter{ResponseWriter: w}
-	public := (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.URL.Path == healthPath
+	health := (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.URL.Path == healthPath
+	login := r.Method == http.MethodPost && r.URL.Path == sessionPath
+	public := health || login
 	path := capPath(r.URL.Path)
-	var tokenID string
+	var tokenID, via string
 	var unauth bool
 	note := &auditNote{}
 	r = r.WithContext(context.WithValue(r.Context(), auditNoteKey{}, note))
@@ -297,22 +311,33 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if sw.status == 0 {
 			sw.status = http.StatusOK
 		}
+		if login {
+			// The one public write: audited when it succeeded, else counted.
+			tokenID, via, unauth = note.tokenID, note.via, note.unauth
+		}
 		if unauth {
 			// Counted, not audited or logged per request (see FlushAudit).
 			s.noteUnauthenticated(r)
 			return
 		}
-		if !public {
-			s.audit(r, start, tokenID, path, sw.status, note.liveSHA256)
+		if !health {
+			s.audit(r, start, tokenID, via, path, sw.status, note.liveSHA256)
 		}
 		s.log.Info("request", "method", r.Method, "path", path, "status", sw.status,
 			"token_id", tokenID, "duration_ms", time.Since(start).Milliseconds())
 	}()
 	if public {
+		if login {
+			r.Body = http.MaxBytesReader(sw, r.Body, s.cfg.MaxBody)
+		}
 		s.route(sw, r)
 		return
 	}
-	id, ok, err := s.authenticate(r)
+	touch := !(r.Method == http.MethodGet && r.URL.Path == sessionPath)
+	id, how, expires, ok, err := s.authenticate(r, touch)
+	// CSRF: a cookie is sent by the browser on any cross-site request, so a
+	// cookie-authenticated write must carry this server's own Origin.
+	csrf := ok && err == nil && how == viaSession && r.Method != http.MethodGet && r.Method != http.MethodHead && !originOK(r)
 	switch {
 	case err != nil:
 		s.fail(sw, r, err)
@@ -320,11 +345,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		unauth = true
 		sw.Header().Set("WWW-Authenticate", "Bearer")
 		writeProblem(sw, http.StatusUnauthorized, "", nil, nil)
+	case csrf:
+		tokenID, via = id, how
+		writeCSRF(sw)
 	case r.ContentLength > s.cfg.MaxBody:
-		tokenID = id
+		tokenID, via = id, how
 		writeProblem(sw, http.StatusRequestEntityTooLarge, "", nil, nil)
 	default:
-		tokenID = id
+		tokenID, via = id, how
+		r = r.WithContext(context.WithValue(r.Context(), authInfoKey{}, &authInfo{via: how, expires: expires}))
 		r.Body = http.MaxBytesReader(sw, r.Body, s.cfg.MaxBody)
 		s.route(sw, r)
 	}

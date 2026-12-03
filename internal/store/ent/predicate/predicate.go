@@ -21,5 +21,8 @@ type DraftChange func(*sql.Selector)
 // Revision is the predicate function for revision builders.
 type Revision func(*sql.Selector)
 
+// Session is the predicate function for session builders.
+type Session func(*sql.Selector)
+
 // Token is the predicate function for token builders.
 type Token func(*sql.Selector)

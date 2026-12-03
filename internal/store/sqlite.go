@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -23,6 +24,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
 	_ "github.com/oraclepython/mooring/internal/store/ent/runtime" // schema hooks
+	"github.com/oraclepython/mooring/internal/store/ent/session"
 	"github.com/oraclepython/mooring/internal/store/ent/token"
 	_ "modernc.org/sqlite" // registers "sqlite"
 )
@@ -307,7 +309,7 @@ func (s *SQLite) Audit(ctx context.Context, e AuditEntry) error {
 	}
 	return s.client.AuditLog.Create().SetTime(e.Time.UTC()).SetTokenID(e.TokenID).
 		SetMethod(e.Method).SetPath(e.Path).SetStatus(e.Status).SetLiveSha256(e.LiveSHA256).
-		SetCount(e.Count).SetRemotes(e.Remotes).Exec(ctx)
+		SetCount(e.Count).SetRemotes(e.Remotes).SetVia(e.Via).Exec(ctx)
 }
 
 // pruneBatch is the most audit rows one AuditPrune statement deletes;
@@ -387,12 +389,83 @@ func (s *SQLite) TokenList(ctx context.Context) ([]TokenInfo, error) {
 	return out, nil
 }
 
-// TokenDelete deletes a token.
+// TokenDelete deletes a token and its sessions in one transaction.
 func (s *SQLite) TokenDelete(ctx context.Context, id string) error {
-	err := s.client.Token.DeleteOneID(id).Exec(ctx)
-	if ent.IsNotFound(err) {
-		return ErrNotFound
+	return s.tx(ctx, func(tx *ent.Tx) error {
+		if _, err := tx.Session.Delete().Where(session.TokenID(id)).Exec(ctx); err != nil {
+			return err
+		}
+		err := tx.Token.DeleteOneID(id).Exec(ctx)
+		if ent.IsNotFound(err) {
+			return ErrNotFound
+		}
+		return err
+	})
+}
+
+// SessionCreate opens a session for tokenID; only the SHA-256 of the
+// returned cookie value is stored.
+func (s *SQLite) SessionCreate(ctx context.Context, tokenID string, now time.Time) (string, error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
 	}
+	plain := base64.RawURLEncoding.EncodeToString(raw)
+	idRaw := make([]byte, 16)
+	if _, err := rand.Read(idRaw); err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(plain))
+	err := s.client.Session.Create().SetID(hex.EncodeToString(idRaw)).SetHash(sum[:]).
+		SetTokenID(tokenID).SetCreatedAt(now.UTC()).SetLastSeen(now.UTC()).Exec(ctx)
+	if err != nil {
+		return "", err
+	}
+	return plain, nil
+}
+
+// SessionCheck looks the session up by the SHA-256 of its cookie value (a
+// hash of 256 random bits, so a lookup leaks nothing).
+func (s *SQLite) SessionCheck(ctx context.Context, plaintext string, now time.Time, touch bool) (string, time.Time, bool, error) {
+	sum := sha256.Sum256([]byte(plaintext))
+	row, err := s.client.Session.Query().Where(session.Hash(sum[:])).Only(ctx)
+	if ent.IsNotFound(err) {
+		return "", time.Time{}, false, nil
+	}
+	if err != nil {
+		return "", time.Time{}, false, err
+	}
+	idle, abs := row.LastSeen.Add(SessionIdle), row.CreatedAt.Add(SessionMax)
+	if !now.Before(idle) || !now.Before(abs) {
+		if err := s.client.Session.DeleteOneID(row.ID).Exec(ctx); err != nil && !ent.IsNotFound(err) {
+			return "", time.Time{}, false, err
+		}
+		return "", time.Time{}, false, nil
+	}
+	if has, err := s.client.Token.Query().Where(token.ID(row.TokenID)).Exist(ctx); err != nil || !has {
+		return "", time.Time{}, false, err
+	}
+	if touch {
+		if err := s.client.Session.UpdateOneID(row.ID).SetLastSeen(now.UTC()).Exec(ctx); err != nil {
+			return "", time.Time{}, false, err
+		}
+		idle = now.Add(SessionIdle)
+	}
+	return row.TokenID, earlier(idle, abs), true, nil
+}
+
+// earlier returns the earlier of a and b.
+func earlier(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+	return a
+}
+
+// SessionDelete deletes a session; none is not an error.
+func (s *SQLite) SessionDelete(ctx context.Context, plaintext string) error {
+	sum := sha256.Sum256([]byte(plaintext))
+	_, err := s.client.Session.Delete().Where(session.Hash(sum[:])).Exec(ctx)
 	return err
 }
 

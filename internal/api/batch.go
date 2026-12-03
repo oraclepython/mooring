@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -11,6 +12,8 @@ import (
 	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/conf/render"
+	"github.com/oraclepython/mooring/internal/deploy"
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/validate"
 )
@@ -77,6 +80,15 @@ type plannedOp struct {
 }
 
 func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
+	dry := false
+	switch r.URL.Query().Get("dry_run") {
+	case "", "false":
+	case "true":
+		dry = true
+	default:
+		s.fail(w, r, validate.Errors{{Path: "dry_run", Code: "invalid_value", Message: "dry_run is true or false"}})
+		return
+	}
 	tag, err := ifMatch(r)
 	if err != nil {
 		s.fail(w, r, err)
@@ -96,14 +108,18 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 	} else {
 		edit, desc = composeBatch(plan)
 	}
+	results := make([]map[string]any, len(plan))
+	for i, p := range plan {
+		results[i] = map[string]any{"index": i, "status": p.status}
+	}
+	if dry {
+		s.dryRunBatch(w, r, tag, desc, edit, results)
+		return
+	}
 	res, err := s.pipeline.Apply(r.Context(), tag, desc, edit)
 	if err != nil {
 		s.failStore(w, r, err)
 		return
-	}
-	results := make([]map[string]any, len(plan))
-	for i, p := range plan {
-		results[i] = map[string]any{"index": i, "status": p.status}
 	}
 	s.writeResult(w, r, res, func(*model.Model) (map[string]any, error) {
 		return map[string]any{"results": results}, nil
@@ -565,4 +581,79 @@ func overlaps(a, b []string) bool {
 		}
 	}
 	return false
+}
+
+// dryRunBatch answers POST /v1/draft/batch?dry_run=true: the batch's checks,
+// the effects and findings it would give, the masked diff from the draft's
+// base to the would-be head, and a dhcpd -t run on that head's rendering
+// when a helper is there. Nothing is stored and no deployment is recorded.
+func (s *Server) dryRunBatch(w http.ResponseWriter, r *http.Request, tag string, desc draft.ChangeDesc, edit func(*model.Model) error, results []map[string]any) {
+	res, err := s.pipeline.Preview(r.Context(), tag, desc, edit)
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	base, _, err := s.pipeline.Revision(r.Context(), res.Draft.BaseID)
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	diff, err := s.diffView(r.Context(), base, res.Head)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	test, err := s.dryRunTest(r.Context(), res.Head)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	ev := []effectView{}
+	for _, e := range res.Effects {
+		ev = append(ev, effectView{e.Subject, e.Key, e.Old, e.New, e.Conditional, string(e.Kind)})
+	}
+	s.logFindings(res.PreExisting, res.Warnings)
+	w.Header().Set("ETag", res.ETag)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"dry_run":      true,
+		"etag":         res.ETag,
+		"changed":      !res.NoChange,
+		"results":      results,
+		"effects":      ev,
+		"warnings":     findingViews(res.Warnings),
+		"pre_existing": findingViews(res.PreExisting),
+		"diff":         diff,
+		"test":         test,
+	})
+}
+
+// dryRunTest is the "test" object of a dry run: dhcpd -t on head's rendering
+// through the helper, or why it did not run. Only a render failure is an
+// error; no outcome of the helper is a problem document.
+func (s *Server) dryRunTest(ctx context.Context, head *model.Model) (map[string]any, error) {
+	d, err := s.deployer()
+	if err != nil {
+		return map[string]any{"ran": false, "reason": "no_helper"}, nil
+	}
+	if s.pipeline.Deploying() {
+		return map[string]any{"ran": false, "reason": "deployment_running"}, nil
+	}
+	out, err := render.SelfCheck(head)
+	if err != nil {
+		return nil, err
+	}
+	res, err := d.Validate(ctx, out)
+	var de *deploy.Error
+	switch {
+	case err == nil:
+		return map[string]any{"ran": true, "ok": true, "problems": []string{}}, nil
+	case errors.As(err, &de) && errors.Is(err, deploy.ErrTestFailed):
+		return map[string]any{"ran": true, "ok": false, "problems": maskLines(res.Problems)}, nil
+	case errors.As(err, &de) && errors.Is(err, deploy.ErrFiles):
+		return map[string]any{"ran": false, "reason": "files_failed"}, nil
+	case errors.As(err, &de):
+		return map[string]any{"ran": false, "reason": "helper_failed"}, nil
+	default:
+		return nil, err
+	}
 }

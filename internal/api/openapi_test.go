@@ -30,6 +30,7 @@ func TestOpenAPIMatchesRoutes(t *testing.T) {
 	s.RegisterBatch()
 	s.RegisterProfile()
 	s.RegisterDeployments(nil)
+	s.RegisterSession()
 	s.RegisterOpenAPI()
 
 	var doc struct {

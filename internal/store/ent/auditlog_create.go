@@ -100,6 +100,20 @@ func (_c *AuditLogCreate) SetNillableRemotes(v *int) *AuditLogCreate {
 	return _c
 }
 
+// SetVia sets the "via" field.
+func (_c *AuditLogCreate) SetVia(v string) *AuditLogCreate {
+	_c.mutation.SetVia(v)
+	return _c
+}
+
+// SetNillableVia sets the "via" field if the given value is not nil.
+func (_c *AuditLogCreate) SetNillableVia(v *string) *AuditLogCreate {
+	if v != nil {
+		_c.SetVia(*v)
+	}
+	return _c
+}
+
 // Mutation returns the AuditLogMutation object of the builder.
 func (_c *AuditLogCreate) Mutation() *AuditLogMutation {
 	return _c.mutation
@@ -151,6 +165,10 @@ func (_c *AuditLogCreate) defaults() {
 		v := auditlog.DefaultRemotes
 		_c.mutation.SetRemotes(v)
 	}
+	if _, ok := _c.mutation.Via(); !ok {
+		v := auditlog.DefaultVia
+		_c.mutation.SetVia(v)
+	}
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -178,6 +196,9 @@ func (_c *AuditLogCreate) check() error {
 	}
 	if _, ok := _c.mutation.Remotes(); !ok {
 		return &ValidationError{Name: "remotes", err: errors.New(`ent: missing required field "AuditLog.remotes"`)}
+	}
+	if _, ok := _c.mutation.Via(); !ok {
+		return &ValidationError{Name: "via", err: errors.New(`ent: missing required field "AuditLog.via"`)}
 	}
 	return nil
 }
@@ -236,6 +257,10 @@ func (_c *AuditLogCreate) createSpec() (*AuditLog, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Remotes(); ok {
 		_spec.SetField(auditlog.FieldRemotes, field.TypeInt, value)
 		_node.Remotes = value
+	}
+	if value, ok := _c.mutation.Via(); ok {
+		_spec.SetField(auditlog.FieldVia, field.TypeString, value)
+		_node.Via = value
 	}
 	return _node, _spec
 }

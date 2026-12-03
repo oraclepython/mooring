@@ -94,6 +94,12 @@ type Change struct {
 	Renames map[string]string
 }
 
+// Session lifetimes: idle without a request, and absolute since login.
+const (
+	SessionIdle = 30 * time.Minute
+	SessionMax  = 12 * time.Hour
+)
+
 // AuditEntry is one audited request: never a body or a value.
 type AuditEntry struct {
 	// Time is when the request was handled.
@@ -116,6 +122,9 @@ type AuditEntry struct {
 	// Remotes is the number of distinct remote addresses behind an
 	// aggregate row, 0 for an ordinary row.
 	Remotes int
+	// Via is how the request authenticated: "bearer", "session", or empty
+	// for an unauthenticated aggregate row.
+	Via string
 }
 
 // TokenInfo describes a bearer token without its hash.
@@ -222,6 +231,17 @@ type Store interface {
 	TokenList(ctx context.Context) ([]TokenInfo, error)
 	// TokenDelete deletes a token; ErrNotFound if it does not exist.
 	TokenDelete(ctx context.Context, id string) error
+	// SessionCreate opens a web session for the token and returns its
+	// cookie value (32 random bytes, base64url); only its SHA-256 is stored.
+	SessionCreate(ctx context.Context, tokenID string, now time.Time) (plaintext string, err error)
+	// SessionCheck reports whether plaintext is a live session: it exists,
+	// its token still exists, now is before last seen + SessionIdle and
+	// before creation + SessionMax. An expired session is deleted. With
+	// touch, last seen becomes now. expires is the earlier of the two
+	// limits.
+	SessionCheck(ctx context.Context, plaintext string, now time.Time, touch bool) (tokenID string, expires time.Time, ok bool, err error)
+	// SessionDelete ends a session; no error if it does not exist.
+	SessionDelete(ctx context.Context, plaintext string) error
 	// DeploymentCreate stores d with a new ID and returns it.
 	DeploymentCreate(ctx context.Context, d Deployment) (Deployment, error)
 	// DeploymentUpdate stores d's Status, Backup, Problems and Finished;

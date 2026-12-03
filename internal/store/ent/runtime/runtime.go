@@ -9,6 +9,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
 	"github.com/oraclepython/mooring/internal/store/ent/schema"
+	"github.com/oraclepython/mooring/internal/store/ent/session"
 	"github.com/oraclepython/mooring/internal/store/ent/token"
 )
 
@@ -34,6 +35,10 @@ func init() {
 	auditlogDescRemotes := auditlogFields[7].Descriptor()
 	// auditlog.DefaultRemotes holds the default value on creation for the remotes field.
 	auditlog.DefaultRemotes = auditlogDescRemotes.Default.(int)
+	// auditlogDescVia is the schema descriptor for via field.
+	auditlogDescVia := auditlogFields[8].Descriptor()
+	// auditlog.DefaultVia holds the default value on creation for the via field.
+	auditlog.DefaultVia = auditlogDescVia.Default.(string)
 	deploymentFields := schema.Deployment{}.Fields()
 	_ = deploymentFields
 	// deploymentDescRevisionID is the schema descriptor for revision_id field.
@@ -84,6 +89,20 @@ func init() {
 	revisionDescID := revisionFields[0].Descriptor()
 	// revision.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	revision.IDValidator = revisionDescID.Validators[0].(func(string) error)
+	sessionFields := schema.Session{}.Fields()
+	_ = sessionFields
+	// sessionDescHash is the schema descriptor for hash field.
+	sessionDescHash := sessionFields[1].Descriptor()
+	// session.HashValidator is a validator for the "hash" field. It is called by the builders before save.
+	session.HashValidator = sessionDescHash.Validators[0].(func([]byte) error)
+	// sessionDescTokenID is the schema descriptor for token_id field.
+	sessionDescTokenID := sessionFields[2].Descriptor()
+	// session.TokenIDValidator is a validator for the "token_id" field. It is called by the builders before save.
+	session.TokenIDValidator = sessionDescTokenID.Validators[0].(func(string) error)
+	// sessionDescID is the schema descriptor for id field.
+	sessionDescID := sessionFields[0].Descriptor()
+	// session.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	session.IDValidator = sessionDescID.Validators[0].(func(string) error)
 	tokenFields := schema.Token{}.Fields()
 	_ = tokenFields
 	// tokenDescHash is the schema descriptor for hash field.

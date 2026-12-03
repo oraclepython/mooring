@@ -34,6 +34,9 @@ func (AuditLog) Fields() []ent.Field {
 		// an aggregate, 0 otherwise.
 		field.Int("count").Default(1).Immutable(),
 		field.Int("remotes").Default(0).Immutable(),
+		// via is how the request authenticated: "bearer", "session", or
+		// empty for an unauthenticated aggregate row.
+		field.String("via").Default("").Immutable(),
 	}
 }
 

@@ -1,0 +1,152 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/oraclepython/mooring/internal/validate"
+)
+
+// sessionCookie is the name of the session cookie.
+const sessionCookie = "mooring_session"
+
+// sessionPath is the session resource; POST on it is the one public write.
+const sessionPath = "/v1/session"
+
+// clearCookie expires the session cookie in the browser.
+const clearCookie = sessionCookie + "=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict"
+
+// authInfoKey is the context key of a request's *authInfo.
+type authInfoKey struct{}
+
+// authInfo is how a request authenticated: "bearer" or "session", and for a
+// session when it expires (idle or absolute, whichever is first).
+type authInfo struct {
+	via     string
+	expires time.Time
+}
+
+func requestAuth(ctx context.Context) *authInfo {
+	a, _ := ctx.Value(authInfoKey{}).(*authInfo)
+	return a
+}
+
+// expectedOrigin is the Origin a same-origin browser request carries.
+func expectedOrigin(r *http.Request) string {
+	if r.TLS == nil {
+		return "http://" + r.Host
+	}
+	return "https://" + r.Host
+}
+
+// originOK reports whether r carries exactly the expected Origin. A missing
+// Origin is not OK.
+func originOK(r *http.Request) bool {
+	o := r.Header.Get("Origin")
+	return o != "" && o == expectedOrigin(r)
+}
+
+// writeCSRF is the 403 for a cookie-authenticated write (or a login) from
+// another origin or with no Origin header.
+func writeCSRF(w http.ResponseWriter) {
+	writeProblem(w, http.StatusForbidden, "", validate.Errors{{Code: "csrf",
+		Message: "cross-origin or missing Origin on a cookie-authenticated write"}}, nil)
+}
+
+// RegisterSession registers POST, GET and DELETE /v1/session. POST is public
+// (ServeHTTP lets it through without authentication); it never logs, audits
+// or returns the token it is given.
+func (s *Server) RegisterSession() {
+	s.HandleFunc("POST "+sessionPath, s.sessionLogin)
+	s.HandleFunc("GET "+sessionPath, s.sessionGet)
+	s.HandleFunc("DELETE "+sessionPath, s.sessionLogout)
+}
+
+func (s *Server) sessionLogin(w http.ResponseWriter, r *http.Request) {
+	note, _ := r.Context().Value(auditNoteKey{}).(*auditNote)
+	// Any refusal is counted with the unauthenticated requests, not audited
+	// per request: the route is open to anyone who can reach it.
+	refuse := func() {
+		if note != nil {
+			note.unauth = true
+		}
+	}
+	if !originOK(r) {
+		refuse()
+		writeCSRF(w)
+		return
+	}
+	b, err := readBody(r)
+	if err != nil {
+		refuse()
+		s.fail(w, r, err)
+		return
+	}
+	var body struct {
+		Token string `json:"token"`
+	}
+	if err := decodeStrict(b, &body); err != nil {
+		refuse()
+		s.fail(w, r, err)
+		return
+	}
+	if body.Token == "" {
+		refuse()
+		writeProblem(w, http.StatusBadRequest, "", validate.Errors{{Path: "token", Code: "required", Message: "token is required"}}, nil)
+		return
+	}
+	id, ok, err := s.store.TokenCheck(r.Context(), body.Token)
+	if err != nil {
+		refuse()
+		s.fail(w, r, err)
+		return
+	}
+	if !ok {
+		refuse()
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		writeProblem(w, http.StatusUnauthorized, "", nil, nil)
+		return
+	}
+	plain, err := s.store.SessionCreate(r.Context(), id, time.Now())
+	if err != nil {
+		refuse()
+		s.fail(w, r, err)
+		return
+	}
+	if note != nil {
+		note.tokenID, note.via = id, viaSession
+	}
+	// No MaxAge: a browser-session cookie; the server enforces the lifetime.
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: plain, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) sessionGet(w http.ResponseWriter, r *http.Request) {
+	a := requestAuth(r.Context())
+	if a == nil { // not reachable: ServeHTTP authenticates first
+		writeProblem(w, http.StatusUnauthorized, "", nil, nil)
+		return
+	}
+	out := map[string]any{"authenticated": true, "via": a.via, "expires_at": nil}
+	if a.via == viaSession {
+		out["expires_at"] = a.expires.UTC().Format(time.RFC3339)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) sessionLogout(w http.ResponseWriter, r *http.Request) {
+	// Only the session that authenticated this request is ended; a bearer
+	// caller does not touch whatever cookie came along.
+	if a := requestAuth(r.Context()); a != nil && a.via == viaSession {
+		c, err := r.Cookie(sessionCookie)
+		if err == nil && c.Value != "" {
+			if err := s.store.SessionDelete(r.Context(), c.Value); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+		}
+	}
+	w.Header().Add("Set-Cookie", clearCookie)
+	w.WriteHeader(http.StatusNoContent)
+}
