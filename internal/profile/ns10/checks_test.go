@@ -217,3 +217,20 @@ func TestRangeMessages(t *testing.T) {
 		}
 	}
 }
+
+// A host with no fixed address is valid dhcpd.conf: Check judges what it
+// can and never fails the model (#15).
+func TestCheckUnplacedHost(t *testing.T) {
+	for name, h := range map[string]string{
+		"mac only": "host examplehost { hardware ethernet 02:00:00:00:00:01; }\n",
+		"cid only": "host examplehost { option dhcp-client-identifier \"\\000examplehost\"; }\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, f := range run(t, h, docOK) {
+				if strings.Contains(f.Path, "examplehost") {
+					t.Fatalf("finding for the unplaced host: %+v", f)
+				}
+			}
+		})
+	}
+}

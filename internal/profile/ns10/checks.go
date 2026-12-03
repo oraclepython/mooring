@@ -310,6 +310,9 @@ func Check(m *model.Model) ([]model.SemanticFinding, error) {
 	// C2: placement of each fixed address.
 	for _, hp := range hosts {
 		fas := fixedAddrs(hp.Host)
+		if len(fas) == 0 {
+			continue // unplaced: no gateway to compute, nothing to place (#15)
+		}
 		var gw netip.Addr
 		if l, err := effList(m, hp.Host, "dhcp.routers"); err != nil {
 			return nil, err
