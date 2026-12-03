@@ -13822,6 +13822,7 @@ export interface components {
                 /** @description 1 to 16 colon-separated hex octets */
                 address?: string;
             } | null;
+            /** @description Quoted text (dhcpd escapes such as \000, \xHH, \" and \\ are decoded; the form shown writes back unchanged) or colon-separated hex octets */
             client_id?: string | null;
             /** @description IPv4 only (6b) */
             fixed_addresses?: string[];

@@ -492,3 +492,26 @@ func TestReservationHardwarePatchAndEffect(t *testing.T) {
 		t.Errorf("clear: %d %s", w.Code, w.Body.String())
 	}
 }
+
+func TestReservationClientIDEscapedRoundTrip(t *testing.T) {
+	f, tag := hostFixture(t, "")
+	code, m := f.write(t, "POST", "/v1/reservations", tag, `{"name":"esc1","mac":"02:00:00:00:00:a1","client_id":"\"\\000examplehost\"","fixed_addresses":["192.168.30.40"]}`)
+	if code != 201 {
+		t.Fatal(code, m)
+	}
+	const shown = `"\000examplehost"`
+	if m["client_id"] != shown {
+		t.Errorf("POST view client_id %v", m["client_id"])
+	}
+	if got := decodeObject(t, f.do("GET", "/v1/reservations/esc1", f.authHdr(), ""))["client_id"]; got != shown {
+		t.Errorf("GET client_id %v", got)
+	}
+	w := f.do("GET", "/v1/draft/diff", f.authHdr(), "")
+	if !strings.Contains(w.Body.String(), `option dhcp-client-identifier \"\\000examplehost\";`) {
+		t.Errorf("rendered line missing: %s", w.Body.String())
+	}
+	code, m = f.write(t, "PATCH", "/v1/reservations/esc1", f.etagNow(t), `{"fixed_addresses":["192.168.30.41"]}`)
+	if code != 200 || m["client_id"] != shown {
+		t.Errorf("PATCH unrelated: %d %v", code, m["client_id"])
+	}
+}

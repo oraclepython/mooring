@@ -60,7 +60,7 @@
 			<FieldError problem={mine('hardware')} path="hardware" />
 		</div>
 	{/if}
-	<div class="field"><label for="r-cid">Client ID</label><input id="r-cid" class="mono" bind:value={f.clientId} /><FieldError problem={mine('client_id')} path="client_id" /></div>
+	<div class="field"><label for="r-cid">Client ID</label><input id="r-cid" class="mono" bind:value={f.clientId} placeholder={'"\\000hostname"'} /><small class="hint">"quoted text" (escapes such as \000 allowed) or hex octets such as 00:61:62</small><FieldError problem={mine('client_id')} path="client_id" /></div>
 	<div class="field"><label for="r-fixed">Fixed addresses</label><input id="r-fixed" class="mono" bind:value={f.fixed} placeholder="192.0.2.10, 192.0.2.11" /><FieldError problem={mine('fixed_addresses')} path="fixed_addresses" /></div>
 	<div class="field">
 		<label for="r-parent">Parent</label><input id="r-parent" class="mono" bind:value={f.parent} />

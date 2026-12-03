@@ -170,6 +170,13 @@ it('create POSTs the filled fields and navigates to the answer name', async () =
 	expect(p.body).toEqual({ name: 'cam-1', mac: 'aa:bb:cc:00:00:05', fixed_addresses: ['192.0.2.5', '192.0.2.6'] });
 });
 
+it('create shows the client id hint', async () => {
+	mock(() => undefined);
+	render(New);
+	expect(screen.getByText(/escapes such as \\000 allowed/)).toBeInTheDocument();
+	expect(screen.getByLabelText('Client ID')).toHaveAttribute('placeholder', '"\\000hostname"');
+});
+
 it('create: Add to batch queues the POST', async () => {
 	mock(() => undefined);
 	render(New);
