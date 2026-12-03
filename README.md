@@ -25,6 +25,8 @@ and awaiting merge. Leg 7b is built on `leg/7b-api-blocks`, awaiting review.
 ns10 runs the 8b build: the live config is imported and in sync, and
 deployments go through the API.
 
+Web UI: `https://<host>:<port>/`, log in with an API token ([`deploy/README.md`](deploy/README.md) §13).
+
 Install, deploy, rollback and drift: [`deploy/README.md`](deploy/README.md).
 Design and history are in `docs/`: the design
 [`docs/design/2026-11-19-mooring-design.md`](docs/design/2026-11-19-mooring-design.md),
