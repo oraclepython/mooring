@@ -87,7 +87,7 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	plan, perr := planBatch(b)
+	plan, perr := s.planBatch(b)
 	var edit func(*model.Model) error
 	var desc draft.ChangeDesc
 	if perr != nil {
@@ -113,7 +113,7 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 // planBatch is phase one: it decodes the batch and runs L1 and L2 on every
 // operation, collecting all errors with their operation index, then applies
 // the refusal rules (checkTargets). Nothing touches the model.
-func planBatch(body []byte) ([]plannedOp, error) {
+func (s *Server) planBatch(body []byte) ([]plannedOp, error) {
 	var req struct {
 		Operations []batchOp `json:"operations"`
 	}
@@ -130,7 +130,7 @@ func planBatch(body []byte) ([]plannedOp, error) {
 	status := 0
 	var errs validate.Errors
 	for i, op := range req.Operations {
-		p, err := planOp(op)
+		p, err := s.planOp(op)
 		if err != nil {
 			st, e := indexed(i, err)
 			status = max(status, st)
@@ -271,7 +271,7 @@ func indexed(i int, err error) (int, validate.Errors) {
 // planOp routes one operation to its endpoint's entry in writeRoutes. Only
 // /v1/global…, /v1/reservations… and /v1/subnets… are allowed, with the
 // methods their endpoints accept; anything else is a 422.
-func planOp(op batchOp) (plannedOp, error) {
+func (s *Server) planOp(op batchOp) (plannedOp, error) {
 	body := []byte(op.Body)
 	if len(body) == 0 {
 		body = []byte("{}")
@@ -282,21 +282,22 @@ func planOp(op batchOp) (plannedOp, error) {
 	seg, ok := opSegments(op.Path)
 	if !ok {
 		return plannedOp{}, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "path", Code: codeBatchPath,
-			Message: "a batch takes /v1/global, /v1/reservations, /v1/subnets, /v1/shared-networks, /v1/groups, /v1/classes, /v1/failover-peers, /v1/option-spaces, /v1/option-definitions, /v1/keys, /v1/zones, /v1/comments and /v1/blocks paths only"}}}
+			Message: "a batch takes /v1/global, /v1/reservations, /v1/subnets, /v1/shared-networks, /v1/groups, /v1/classes, /v1/failover-peers, /v1/option-spaces, /v1/option-definitions, /v1/keys, /v1/zones, /v1/comments, /v1/blocks and /v1/profile paths only"}}}
 	}
-	shape := strings.Join(routeShape(seg), " ")
-	rt, ok := lookupWrite(op.Method, shape)
+	sh := s.shapeOf(seg)
+	shape := strings.Join(sh, " ")
+	rt, ok := s.lookupWrite(op.Method, shape)
 	if !ok {
-		if knownShape(shape) {
+		if s.knownShape(shape) {
 			return plannedOp{}, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "method", Code: codeBatchMethod,
 				Message: "the endpoint does not take this method"}}}
 		}
 		return plannedOp{}, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "path", Code: codeBatchPath,
-			Message: "a batch takes /v1/global, /v1/reservations, /v1/subnets, /v1/shared-networks, /v1/groups, /v1/classes, /v1/failover-peers, /v1/option-spaces, /v1/option-definitions, /v1/keys, /v1/zones, /v1/comments and /v1/blocks write paths only"}}}
+			Message: "a batch takes /v1/global, /v1/reservations, /v1/subnets, /v1/shared-networks, /v1/groups, /v1/classes, /v1/failover-peers, /v1/option-spaces, /v1/option-definitions, /v1/keys, /v1/zones, /v1/comments, /v1/blocks and /v1/profile write paths only"}}}
 	}
 	var pv []string
-	for i, s := range routeShape(seg) {
-		if s == "*" {
+	for i, x := range sh {
+		if x == "*" {
 			pv = append(pv, seg[i])
 		}
 	}
@@ -336,7 +337,7 @@ func opSegments(p string) ([]string, bool) {
 	}
 	parts := strings.Split(raw, "/")
 	if parts[0] != "global" && parts[0] != "reservations" && parts[0] != "subnets" && parts[0] != "shared-networks" && parts[0] != "groups" && parts[0] != "classes" && parts[0] != "failover-peers" && parts[0] != "option-spaces" && parts[0] != "option-definitions" &&
-		parts[0] != "keys" && parts[0] != "zones" && parts[0] != "comments" && parts[0] != "blocks" {
+		parts[0] != "keys" && parts[0] != "zones" && parts[0] != "comments" && parts[0] != "blocks" && parts[0] != "profile" {
 		return nil, false
 	}
 	for i, s := range parts {
@@ -347,6 +348,31 @@ func opSegments(p string) ([]string, bool) {
 		parts[i] = v
 	}
 	return parts, true
+}
+
+// shapeOf is the batch path shape of seg. A profile path takes the shape of
+// the profile write whose pattern it matches (the variable segments are the
+// pattern's); any other path's is routeShape's.
+func (s *Server) shapeOf(seg []string) []string {
+	if seg[0] != "profile" {
+		return routeShape(seg)
+	}
+	for _, rt := range s.writes {
+		ps := strings.Split(strings.TrimPrefix(rt.pattern, "/v1/"), "/")
+		if ps[0] != "profile" || len(ps) != len(seg) {
+			continue
+		}
+		match := true
+		for i, p := range ps {
+			if !strings.HasPrefix(p, "{") && p != seg[i] {
+				match = false
+			}
+		}
+		if match {
+			return strings.Split(rt.shape(), " ")
+		}
+	}
+	return seg
 }
 
 // routeShape replaces the variable segments (host and option names) by "*".

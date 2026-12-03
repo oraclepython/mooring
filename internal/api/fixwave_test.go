@@ -110,7 +110,7 @@ func TestWriteRouteParity(t *testing.T) {
 		}
 		method, path, _ := strings.Cut(k, " ")
 		path = strings.NewReplacer("{host}", "a", "{name}", "routers", "{net}", "192.0.2.0_24").Replace(path)
-		if _, err := planOp(batchOp{Method: method, Path: path}); err != nil {
+		if _, err := (&Server{writes: writeRoutes}).planOp(batchOp{Method: method, Path: path}); err != nil {
 			var ref *draft.Refusal
 			if errors.As(err, &ref) && len(ref.Errors) > 0 && (ref.Errors[0].Code == codeBatchPath || ref.Errors[0].Code == codeBatchMethod) {
 				t.Errorf("batch does not route %s: %v", k, err)

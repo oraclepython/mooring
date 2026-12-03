@@ -395,3 +395,20 @@ func TestLoadConfigHelperSettings(t *testing.T) {
 		t.Error("a non-number accepted")
 	}
 }
+
+func TestLoadConfigProfile(t *testing.T) {
+	env := func(v string) func(string) string {
+		return func(k string) string {
+			if k == "MOORING_PROFILE" {
+				return v
+			}
+			return ""
+		}
+	}
+	if _, err := LoadConfig(nil, env("nope")); err == nil || !strings.Contains(err.Error(), "MOORING_PROFILE") {
+		t.Errorf("unknown profile: err = %v", err)
+	}
+	if c, err := LoadConfig(nil, env("")); err != nil || c.Profile != nil {
+		t.Errorf("empty: %+v, %v", c.Profile, err)
+	}
+}

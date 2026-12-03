@@ -25,6 +25,7 @@ func TestOpenAPIMatchesRoutes(t *testing.T) {
 	s.RegisterComments()
 	s.RegisterBlocks()
 	s.RegisterBatch()
+	s.RegisterProfile()
 	s.RegisterDeployments(nil)
 	s.RegisterOpenAPI()
 

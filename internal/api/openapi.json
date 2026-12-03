@@ -24,6 +24,44 @@
     }
    }
   },
+  "/v1/profile": {
+   "get": {
+    "summary": "The enabled site profile",
+    "responses": {
+     "200": {
+      "description": "The profile's name",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "name": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "name"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "no_profile: no site profile is enabled",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/v1/openapi.json": {
    "get": {
     "summary": "This description",

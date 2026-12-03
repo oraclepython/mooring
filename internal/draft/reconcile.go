@@ -12,7 +12,6 @@ import (
 
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
-	"github.com/oraclepython/mooring/internal/conf/semantic"
 	"github.com/oraclepython/mooring/internal/store"
 	"github.com/oraclepython/mooring/internal/validate"
 )
@@ -92,11 +91,13 @@ func (p *Pipeline) reconcile(ctx context.Context, d store.Draft, live []byte) (R
 		return Result{}, &Refusal{Status: http.StatusUnprocessableEntity,
 			Errors: validate.Errors{{Code: CodeInvalidModel, Message: err.Error()}}}
 	}
-	next, err := semantic.Analyze(m)
+	core, next, err := p.analyze(m)
 	if err != nil {
-		return Result{}, fmt.Errorf("draft: analyze: %w", err)
+		return Result{}, err
 	}
-	if nf := NewFindings(base.findings, next, nil); len(nf) > 0 {
+	// Profile findings never refuse a reconcile: the live file is what it
+	// is, and its profile errors are adopted as pre-existing.
+	if nf := NewFindings(base.findings, core, nil); len(nf) > 0 {
 		return Result{}, &Refusal{Status: http.StatusUnprocessableEntity, Findings: nf}
 	}
 	out, err := render.SelfCheck(m)
@@ -128,6 +129,13 @@ func (p *Pipeline) reconcile(ctx context.Context, d store.Draft, live []byte) (R
 	nd := store.Draft{BaseID: rev.ID, HeadID: rev.ID}
 	p.snaps[rev.ID] = &snapshot{json: js, model: m, findings: next}
 	p.retain(nd)
-	warn, pre := split(base.findings, next, nil)
+	var warn, pre []model.SemanticFinding
+	for _, f := range next {
+		if f.Severity == model.SeverityWarning {
+			warn = append(warn, f)
+		} else {
+			pre = append(pre, f)
+		}
+	}
 	return Result{Draft: nd, ETag: ETag(rev.ID), Warnings: warn, PreExisting: pre}, nil
 }

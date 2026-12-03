@@ -430,7 +430,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		helper = &deploy.SocketHelper{Socket: cfg.HelperSocket, HelperTimeout: cfg.HelperTimeout,
 			Settle: cfg.ReadySettle, StopTimeout: cfg.TargetStop}
 	}
-	pipe := &draft.Pipeline{Store: st}
+	pipe := &draft.Pipeline{Store: st, Profile: cfg.Profile}
 	handler := api.NewServer(cfg, st, pipe, log)
 	handler.RegisterRead()
 	handler.RegisterGlobal()
@@ -445,6 +445,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.RegisterComments()
 	handler.RegisterBlocks()
 	handler.RegisterBatch()
+	handler.RegisterProfile()
 	handler.RegisterDeployments(helper)
 	handler.RegisterOpenAPI()
 	// Not tied to the signal context: the audit runs through the drain, so
