@@ -20,4 +20,12 @@
 .agents/
 skills-lock.json
 /internal/webui/dist/*
-!/internal/webui/dist/index.html
+!/internal/webui/dist/.gitkeep
+/web/node_modules/
+/web/build/
+/web/.svelte-kit/
+/web/test-results/
+/web/playwright-report/
+
+# Agent scratch: SDD ledgers, brainstorm mockups
+/.superpowers/

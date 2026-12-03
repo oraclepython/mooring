@@ -159,6 +159,15 @@ All Claude's calls unless marked.
 gap there is a UI bug. 10a adds a test that every registered route appears
 in the spec (method + path), and fixes the gaps it finds.
 
+### 4.5 Batch step summaries (Dan, 2026-12-03; built first in 10b)
+
+Every write route already builds a one-line human summary
+(`draft.ChangeDesc.Summary`, e.g. "add option space X"). The batch keeps
+them: `results[i].summary` in the real batch's and the dry run's answer, and
+the stored draft change of a batch carries the step summaries (not "batch
+of N operations"), so the draft view and deployment history say what a
+batch did. No user-written note (Dan: the backend's summaries are enough).
+
 ## 5. Front end
 
 ### 5.1 Stack (Claude's calls)
@@ -187,7 +196,44 @@ in the spec (method + path), and fixes the gaps it finds.
   the Go stage; the image stays static Go on the same base. `deploy/build.sh`
   unchanged in use.
 
-### 5.2 Layout (Claude's call; look to be settled in 10b)
+### 5.2 Look and layout (look settled with Dan, 2026-12-03)
+
+**Look (Dan):** direction **A · Console** — dense, GitHub-like palette,
+values (MACs, addresses, paths, diffs) in monospace, a left sidebar, the
+draft bar on top — in a **light and a dark variant**. The theme follows the
+OS setting, with a toggle in the header (Claude's call). Mockups kept for
+reference in `mockups/10b-0*.html` (fragments for the brainstorm frame;
+example data only):
+
+| Token | Light | Dark |
+| --- | --- | --- |
+| background | `#ffffff` | `#0f1419` |
+| chrome (header, sidebar) | `#f6f8fa`, border `#d0d7de` | `#161b22`, border `#30363d` |
+| text / muted | `#1f2328` / `#656d76` | `#c9d1d9` / `#8b949e` |
+| primary | `#0969da` | `#1f6feb` |
+| deploy / ok | `#1f883d` (ok text `#1a7f37` on `#dafbe1`) | `#238636` |
+| draft / warning | `#7d4e00` on `#fff8c5` | `#e3b341` on `#3d2e00` |
+| error | `#cf222e` | `#ff7b72` on `#490202` |
+
+**Editing (Dan): full pages.** Every entity opens on its own page with a
+breadcrumb (`Reservations › nas-01`): fields, options, statements, blocks,
+comments; **Apply to draft**, **Add to batch**, **Delete…** at the bottom;
+backend errors under the field their `path` names.
+
+**Batch page (Dan: as mocked):** the sidebar's `Batch (N)` opens it: the
+queued steps (reorderable, editable, removable), each with the backend's
+step summary (§4.5) and, after a test or a refusal, its result; **Test
+batch** shows `dhcpd -t`, warnings, effects and the diff vs deployed;
+**Stage batch**; **Clear**.
+
+**Deploy page (Dan: as mocked):** the draft bar's Deploy opens a
+confirmation page: masked diff vs deployed, a fresh `POST
+/v1/draft/validate` result, warnings, then **Deploy now** → "deploying…"
+until the single API answer → result page (applied + backup name, or the
+failed step and what the API says it left). No invented step-by-step
+progress: the API answers once (D1).
+
+Original layout sketch (Claude's call, still valid):
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -269,7 +315,7 @@ grid screen follows 9b.
 | Leg | Builds | Accepted when |
 | --- | --- | --- |
 | 10a | §4: batch dry run, sessions + CSRF, UI serving with placeholder, OpenAPI completeness test | API tests: dry run == real batch on the same input, stores nothing, L4 ran/not-ran cases, masked secrets; session login/logout/expiry/token-deletion; CSRF refusals; bearer unchanged; gate green |
-| 10b | `web/` scaffold, build in gate and Dockerfile, look settled with Dan, login/logout, layout, draft bar (diff, test, discard, deploy), deployments + restore, drift + reconcile, global parameters and options | Playwright: log in, change a global option, see the diff, test, deploy against a local API + local isc-dhcpd container |
+| 10b | batch step summaries (§4.5); `web/` scaffold, build in gate and Dockerfile, look settled with Dan, login/logout, layout, draft bar (diff, test, discard, deploy), deployments + restore, drift + reconcile, global parameters and options | Playwright: log in, change a global option, see the diff, test, deploy against a local API + local isc-dhcpd container |
 | 10c | Reservations, subnets, pools, keys (write-only secret), zones, option spaces and definitions, comments; the operation builder with Test/Stage batch | Playwright: a two-step batch (subnet + pool) tested then staged; a refused batch shows the error on the right step |
 | 10d | Shared networks, groups, classes/subclasses, failover peers, conditional/event blocks (text expressions), site profile (ranges), revisions, export | Playwright: one create/edit/delete per region; D2 parity checklist against `openapi.json` complete |
 

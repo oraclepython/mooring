@@ -283,6 +283,10 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | fe-1 | Svelte 5 + SvelteKit static SPA, TS, client typed from `openapi.json` | Claude → Dan | [frontend design](2026-12-03-frontend-design.md) |
 | fe-2 | Legs 10a (backend) – 10d, before leg 9b; `moor` moves later | Claude → Dan | [frontend design](2026-12-03-frontend-design.md) |
 | fe-3 | Sessions: idle 30 min, absolute 12 h, Origin check on cookie writes | Claude → Dan | [frontend design](2026-12-03-frontend-design.md) |
+| fe-4 | Look: A · Console (dense, monospace values, sidebar, draft bar), light and dark; theme follows OS with a toggle | Dan (theme toggle Claude's call) | [frontend design §5.2](2026-12-03-frontend-design.md#52-look-and-layout-look-settled-with-dan-2026-12-03) |
+| fe-5 | Editing on full pages with a breadcrumb (not side panels) | Dan | [frontend design §5.2](2026-12-03-frontend-design.md#52-look-and-layout-look-settled-with-dan-2026-12-03) |
+| fe-6 | Batch page and deploy confirmation page as mocked; no invented deploy progress | Dan | [frontend design §5.2](2026-12-03-frontend-design.md#52-look-and-layout-look-settled-with-dan-2026-12-03) |
+| fe-7 | Batch results and stored batch changes carry the backend's per-step summaries; no user note | Dan | [frontend design §4.5](2026-12-03-frontend-design.md#45-batch-step-summaries-dan-2026-12-03-built-first-in-10b) |
 
 ## Leg 10a: backend for the web front end (2026-12-03)
 
@@ -301,3 +305,15 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 10a-12 | Non-Bearer `Authorization` falls through to the cookie | Claude's call | [leg-10a §7](leg-10a-frontend-backend.md#7-decision-log) |
 | 10a-13 | Logout ends only the authenticating session; `files_failed` reason | Claude's call | [leg-10a §7](leg-10a-frontend-backend.md#7-decision-log) |
 | 10a-D | No idempotency key on batches (`If-Match` gives at-most-once) | Dan | [leg-10a §7](leg-10a-frontend-backend.md#7-decision-log) |
+
+## Leg 10b: front-end shell (2026-12-03)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 10b-1 | Placeholder outside `dist/`; `dist/` gitignored; image build fixed | Claude's call | [leg-10b §7](leg-10b-frontend-shell.md#7-decision-log) |
+| 10b-2 | CSP allows SvelteKit's inline bootstrap by SHA-256; no inline styles | Claude's call | [leg-10b §7](leg-10b-frontend-shell.md#7-decision-log) |
+| 10b-3 | Batch stored summary = step summaries joined `"; "` | Claude's call | [leg-10b §7](leg-10b-frontend-shell.md#7-decision-log) |
+| 10b-4 | Spec gaps fixed in `openapi.json` with response-matching tests, never worked around in the UI | Claude's call | [leg-10b §7](leg-10b-frontend-shell.md#7-decision-log) |
+| 10b-5 | Deploy now disabled until validate ok; lost answer reported, button locked | Claude's call | [leg-10b §7](leg-10b-frontend-shell.md#7-decision-log) |
+| 10b-6 | Forms offer Apply to draft only until the batch page (10c) | Claude's call | [leg-10b §7](leg-10b-frontend-shell.md#7-decision-log) |
+| 10b-D | Deploy to ns10 after 10c | Dan | [leg-10b §7](leg-10b-frontend-shell.md#7-decision-log) |

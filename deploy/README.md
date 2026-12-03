@@ -45,7 +45,9 @@ check `GET /v1/deployments` afterwards.
 
 The last four lines are, in order: the `mooring-api:<version>` tag, the
 `mooring-helper:<version>` tag, the mooring-api image ID and the
-mooring-helper image ID. Record all four. A dirty tree is refused.
+mooring-helper image ID. Record all four. A dirty tree is refused. The web
+stage of the image build runs `npm ci`, so the build host needs npm registry
+access (the lockfile and the node image digest pin what it fetches).
 
 ## 3. Deliver (needs Dan's go)
 
@@ -706,3 +708,31 @@ Keep the old image until the upgrade is accepted.
 remove it by hand only if the data is no longer wanted. Remove the images with
 `docker image rm mooring-api:<version> mooring-helper:<version>` if they are
 no longer wanted.
+
+## 13. Web UI
+
+The API serves the web UI on the same address and port: `https://<host>:<port>/`
+(for example `https://ns10:18443/`). It opens on the login page.
+
+**Trust the self-signed certificate.** First check that the certificate is the
+one Mooring created: the fingerprint from step 4.7 must match what the browser
+shows for the page (or the `openssl s_client` command in step 4.7). Then import
+`tls.crt` from the data volume (`/dockerdata/mooring/data/tls.crt`; copy it to
+the laptop) into the operating system's trust store:
+
+- macOS: Keychain Access, import into System, open the certificate, Trust,
+  Always Trust.
+- Linux: copy it to `/usr/local/share/ca-certificates/mooring.crt` and run
+  `sudo update-ca-certificates`. Firefox has its own store: Settings,
+  Privacy & Security, Certificates, View Certificates, Authorities, Import.
+- Windows: `certmgr.msc`, Trusted Root Certification Authorities, import.
+
+Until it is trusted the browser warns; do not click through unless the
+fingerprint matched.
+
+**Log in** with an API token (§5). The token is not stored in the browser; the
+server sets a session cookie, valid for 30 minutes idle and 12 hours in all.
+When it expires a login overlay appears over the page and the page is kept.
+
+**Log out** with the button in the header; the session ends and the browser
+returns to the login page.

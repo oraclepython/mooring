@@ -1,0 +1,83 @@
+<h2>Batch page and the deploy flow (A light, full pages)</h2>
+<p class="subtitle">Not a choice this time: these are the two flows as I'd build them. Tell me what's wrong or missing.</p>
+
+<div class="mockup">
+  <div class="mockup-header">1 · Batch page — after "Test batch" (the dry run)</div>
+  <div class="mockup-body" style="padding:0;background:#fff;font-family:system-ui,sans-serif;font-size:11px;color:#1f2328;">
+    <div style="display:flex;align-items:center;gap:8px;padding:5px 10px;background:#f6f8fa;border-bottom:1px solid #d0d7de;">
+      <b style="color:#0969da;">⚓ Mooring</b><span style="color:#656d76;">ns10</span>
+      <span style="margin-left:auto;background:#fff8c5;color:#7d4e00;padding:1px 6px;border-radius:3px;">Draft: 3 changes · 2⚠</span>
+      <span style="border:1px solid #d0d7de;padding:1px 5px;border-radius:3px;">Diff</span><span style="border:1px solid #d0d7de;padding:1px 5px;border-radius:3px;">Test</span>
+      <span style="background:#1f883d;color:#fff;padding:1px 6px;border-radius:3px;">Deploy</span><span style="color:#656d76;">☾</span>
+    </div>
+    <div style="display:flex;">
+      <div style="width:90px;background:#f6f8fa;border-right:1px solid #d0d7de;padding:6px;line-height:1.9;color:#656d76;">Global<br>Subnets<br>Reservations<br>Groups<br>Classes<br><hr style="border:0;border-top:1px solid #d0d7de;margin:2px 0;"><span style="color:#0969da;font-weight:600;">Batch (3)</span><br>Deployments<br>Drift</div>
+      <div style="flex:1;padding:10px;">
+        <div style="display:flex;align-items:center;gap:6px;"><b style="font-size:13px;">Batch</b><span style="color:#656d76;">3 steps, not staged · kept in this browser</span>
+          <span style="margin-left:auto;border:1px solid #d0d7de;padding:2px 7px;border-radius:3px;">Test batch</span>
+          <span style="background:#0969da;color:#fff;padding:2px 7px;border-radius:3px;">Stage batch</span>
+          <span style="color:#cf222e;">Clear</span></div>
+        <table style="width:100%;border-collapse:collapse;margin-top:8px;font-family:ui-monospace,monospace;font-size:10px;">
+          <tr style="color:#656d76;text-align:left;font-family:system-ui;"><th style="width:24px;">#</th><th>step</th><th style="width:70px;">result</th><th style="width:50px;"></th></tr>
+          <tr style="border-top:1px solid #eaeef2;"><td>⋮⋮ 0</td><td>POST /v1/subnets &nbsp;<span style="color:#656d76;">192.0.2.0/24</span></td><td style="color:#1a7f37;">201 ok</td><td style="color:#656d76;">✎ ✕</td></tr>
+          <tr style="border-top:1px solid #eaeef2;"><td>⋮⋮ 1</td><td>POST …/192.0.2.0_24/pools &nbsp;<span style="color:#656d76;">range .100–.199</span></td><td style="color:#1a7f37;">201 ok</td><td style="color:#656d76;">✎ ✕</td></tr>
+          <tr style="border-top:1px solid #eaeef2;"><td>⋮⋮ 2</td><td>POST /v1/reservations &nbsp;<span style="color:#656d76;">nas-02 aa:bb:cc:00:00:09 192.0.2.30</span></td><td style="color:#1a7f37;">201 ok</td><td style="color:#656d76;">✎ ✕</td></tr>
+        </table>
+        <div style="display:flex;gap:8px;margin-top:10px;">
+          <div style="flex:1;border:1px solid #d0d7de;border-radius:4px;padding:6px;">
+            <div class="label" style="margin:0 0 4px;">dhcpd -t</div>
+            <span style="background:#dafbe1;color:#1a7f37;padding:1px 6px;border-radius:3px;">passed</span>
+            <div style="margin-top:6px;" class="label">warnings (1)</div>
+            <div style="color:#7d4e00;">⚠ nas-02: no reverse DNS zone for 192.0.2.30</div>
+            <div style="margin-top:6px;" class="label">effects</div>
+            <div style="color:#656d76;">subnet 192.0.2.0/24 added; pool .100–.199 added; host nas-02 added</div>
+          </div>
+          <div style="flex:1.3;border:1px solid #d0d7de;border-radius:4px;padding:6px;font-family:ui-monospace,monospace;font-size:9.5px;">
+            <div class="label" style="margin:0 0 4px;font-family:system-ui;">diff vs deployed</div>
+            <div style="color:#1a7f37;">+ subnet 192.0.2.0 netmask 255.255.255.0 {</div>
+            <div style="color:#1a7f37;">+   pool { range 192.0.2.100 192.0.2.199; }</div>
+            <div style="color:#1a7f37;">+ }</div>
+            <div style="color:#1a7f37;">+ host nas-02 {</div>
+            <div style="color:#1a7f37;">+   hardware ethernet aa:bb:cc:00:00:09;</div>
+            <div style="color:#1a7f37;">+   fixed-address 192.0.2.30;</div>
+            <div style="color:#1a7f37;">+ }</div>
+          </div>
+        </div>
+        <p style="color:#656d76;margin:6px 0 0;">A refused batch shows the error on its step row (red, with the API's message) and nothing else changes.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="mockup" style="margin-top:14px;">
+  <div class="mockup-header">2 · Deploy — the draft bar's "Deploy" opens a confirmation page</div>
+  <div class="mockup-body" style="padding:10px;background:#fff;font-family:system-ui,sans-serif;font-size:11px;color:#1f2328;">
+    <div style="display:flex;gap:14px;align-items:flex-start;">
+      <div style="flex:1;">
+        <b style="font-size:13px;">Deploy the draft to ns10</b>
+        <ol style="margin:6px 0 0 16px;padding:0;line-height:1.8;">
+          <li>Review the diff (right) — <span style="color:#656d76;">3 changes, secrets masked</span></li>
+          <li>Test: <span style="background:#dafbe1;color:#1a7f37;padding:1px 6px;border-radius:3px;">dhcpd -t passed</span> <span style="color:#656d76;">(run just now)</span></li>
+          <li>Warnings: 2 <span style="color:#0969da;">show</span></li>
+        </ol>
+        <div style="margin-top:8px;border:1px solid #d0d7de;border-radius:4px;padding:6px;background:#f6f8fa;">
+          Deploying tests again, backs up the live file, installs, restarts dhcpd and verifies. Rollback is possible from <b>Deployments</b>.
+        </div>
+        <div style="display:flex;gap:6px;margin-top:8px;">
+          <span style="background:#1f883d;color:#fff;padding:3px 10px;border-radius:3px;">Deploy now</span>
+          <span style="border:1px solid #d0d7de;padding:3px 10px;border-radius:3px;">Cancel</span>
+        </div>
+        <div style="margin-top:10px;color:#656d76;">Then a "deploying…" state until the API answers (one request, about 5 s on ns10), and the result page: "applied" with the backup name, or the step that failed and what the API says it left in place.</div>
+      </div>
+      <div style="flex:1;border:1px solid #d0d7de;border-radius:4px;padding:6px;font-family:ui-monospace,monospace;font-size:9.5px;">
+        <div class="label" style="margin:0 0 4px;font-family:system-ui;">diff vs deployed</div>
+        <div>  host nas-01 {</div>
+        <div style="color:#cf222e;">-   hardware ethernet aa:bb:cc:00:00:02;</div>
+        <div style="color:#1a7f37;">+   hardware ethernet aa:bb:cc:00:00:12;</div>
+        <div>  }</div>
+        <div style="color:#1a7f37;">+ host nas-02 { … }</div>
+        <div style="color:#656d76;">  key ddns-key { secret [REDACTED]; }</div>
+      </div>
+    </div>
+  </div>
+</div>

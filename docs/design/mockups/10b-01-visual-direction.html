@@ -1,0 +1,98 @@
+<h2>Mooring UI — which visual direction?</h2>
+<p class="subtitle">Same screen three ways: the Reservations list with the draft bar on top. Example data only. Pick the one that feels right for daily DHCP admin work; mixing is fine ("B's layout with A's colours").</p>
+
+<div class="cards">
+
+  <!-- A: Console (dark, dense) -->
+  <div class="card" data-choice="a-console" onclick="toggleSelect(this)">
+    <div class="card-image" style="background:#0f1419;padding:0;font-family:system-ui,sans-serif;font-size:11px;color:#c9d1d9;">
+      <div style="display:flex;align-items:center;gap:10px;padding:6px 10px;background:#161b22;border-bottom:1px solid #30363d;">
+        <b style="color:#58a6ff;">⚓ Mooring</b><span style="color:#8b949e;">ns10</span>
+        <span style="margin-left:auto;background:#3d2e00;color:#e3b341;padding:2px 6px;border-radius:3px;">Draft: 3 changes · 2 warnings</span>
+        <span style="border:1px solid #30363d;padding:2px 6px;border-radius:3px;">Diff</span>
+        <span style="border:1px solid #30363d;padding:2px 6px;border-radius:3px;">Test</span>
+        <span style="background:#238636;color:#fff;padding:2px 6px;border-radius:3px;">Deploy</span>
+      </div>
+      <div style="display:flex;">
+        <div style="width:92px;background:#161b22;border-right:1px solid #30363d;padding:6px;line-height:1.9;color:#8b949e;">
+          Global<br>Subnets<br><span style="color:#fff;background:#1f6feb33;padding:1px 4px;border-radius:2px;">Reservations</span><br>Shared nets<br>Groups<br>Classes<br>Keys · Zones<br><hr style="border-color:#30363d;margin:3px 0;">Batch (2)<br>Deployments<br>Drift
+        </div>
+        <div style="flex:1;padding:8px;">
+          <div style="display:flex;gap:6px;margin-bottom:6px;"><input style="flex:1;background:#0d1117;border:1px solid #30363d;color:#c9d1d9;font-size:10px;padding:2px 4px;" placeholder="filter hosts…"><span style="background:#1f6feb;color:#fff;padding:2px 6px;border-radius:3px;">+ Host</span></div>
+          <table style="width:100%;border-collapse:collapse;font-family:ui-monospace,monospace;font-size:10px;">
+            <tr style="color:#8b949e;text-align:left;"><th>host</th><th>mac</th><th>address</th></tr>
+            <tr style="border-top:1px solid #21262d;"><td>printer-office</td><td>aa:bb:cc:00:00:01</td><td>192.0.2.20</td></tr>
+            <tr style="border-top:1px solid #21262d;background:#3d2e0033;"><td>nas-01 <span style="color:#e3b341;">●</span></td><td>aa:bb:cc:00:00:02</td><td>192.0.2.21</td></tr>
+            <tr style="border-top:1px solid #21262d;"><td>camera-door</td><td>aa:bb:cc:00:00:03</td><td>192.0.2.22</td></tr>
+            <tr style="border-top:1px solid #21262d;"><td>tv-living</td><td>aa:bb:cc:00:00:04</td><td>192.0.2.23</td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>A · Console</h3>
+      <p>Dark, dense, monospace values. Like a network-ops tool or GitHub dark. Most rows on screen.</p>
+    </div>
+  </div>
+
+  <!-- B: Clean light -->
+  <div class="card" data-choice="b-clean" onclick="toggleSelect(this)">
+    <div class="card-image" style="background:#ffffff;padding:0;font-family:system-ui,sans-serif;font-size:11px;color:#1f2937;">
+      <div style="display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid #e5e7eb;">
+        <b>⚓ Mooring</b><span style="color:#6b7280;">ns10</span>
+        <span style="margin-left:auto;background:#fef3c7;color:#92400e;padding:3px 8px;border-radius:12px;">3 changes · 2 warnings</span>
+        <span style="color:#2563eb;">Diff</span><span style="color:#2563eb;">Test</span>
+        <span style="background:#2563eb;color:#fff;padding:3px 10px;border-radius:6px;">Deploy</span>
+      </div>
+      <div style="display:flex;">
+        <div style="width:96px;background:#f9fafb;border-right:1px solid #e5e7eb;padding:8px;line-height:2;color:#4b5563;">
+          Global<br>Subnets<br><b style="color:#2563eb;">Reservations</b><br>Shared nets<br>Groups<br>Classes<br>Keys · Zones<br><span style="color:#9ca3af;">———</span><br>Batch (2)<br>Deployments
+        </div>
+        <div style="flex:1;padding:10px;">
+          <div style="display:flex;gap:6px;margin-bottom:8px;align-items:center;"><b style="font-size:13px;">Reservations</b><input style="margin-left:auto;border:1px solid #d1d5db;border-radius:6px;font-size:10px;padding:3px 6px;" placeholder="Search"><span style="border:1px solid #2563eb;color:#2563eb;padding:2px 8px;border-radius:6px;">+ Host</span></div>
+          <div style="border:1px solid #e5e7eb;border-radius:8px;">
+            <div style="display:flex;padding:6px 8px;border-bottom:1px solid #f3f4f6;"><span style="flex:1;">printer-office</span><span style="flex:1;color:#6b7280;">aa:bb:cc:00:00:01</span><span>192.0.2.20</span></div>
+            <div style="display:flex;padding:6px 8px;border-bottom:1px solid #f3f4f6;background:#fffbeb;"><span style="flex:1;">nas-01 <span style="color:#d97706;font-size:9px;">changed</span></span><span style="flex:1;color:#6b7280;">aa:bb:cc:00:00:02</span><span>192.0.2.21</span></div>
+            <div style="display:flex;padding:6px 8px;"><span style="flex:1;">camera-door</span><span style="flex:1;color:#6b7280;">aa:bb:cc:00:00:03</span><span>192.0.2.22</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>B · Clean light</h3>
+      <p>Light, airy, rounded cards. Like a modern SaaS admin. Easier on new users, fewer rows on screen.</p>
+    </div>
+  </div>
+
+  <!-- C: Utilitarian -->
+  <div class="card" data-choice="c-utility" onclick="toggleSelect(this)">
+    <div class="card-image" style="background:#f4f4f0;padding:0;font-family:ui-monospace,Menlo,monospace;font-size:10.5px;color:#222;">
+      <div style="display:flex;align-items:center;gap:10px;padding:6px 10px;background:#1d3557;color:#f1faee;">
+        <b>MOORING</b><span style="opacity:.7;">ns10</span>
+        <span style="margin-left:auto;background:#f1faee;color:#1d3557;padding:1px 6px;">DRAFT 3Δ 2⚠</span>
+        <span style="text-decoration:underline;">diff</span><span style="text-decoration:underline;">test</span>
+        <span style="background:#e63946;color:#fff;padding:1px 6px;">DEPLOY</span>
+      </div>
+      <div style="display:flex;gap:4px;padding:4px 10px;background:#e8e8e2;border-bottom:1px solid #ccc;">
+        <span>global</span>|<span>subnets</span>|<b style="text-decoration:underline;">reservations</b>|<span>shared</span>|<span>groups</span>|<span>classes</span>|<span>keys</span>|<span>zones</span>|<span>batch(2)</span>|<span>deploys</span>
+      </div>
+      <div style="padding:8px 10px;">
+        <div style="margin-bottom:6px;">filter: <span style="border-bottom:1px solid #222;padding:0 30px;"> </span> &nbsp;[+ host]</div>
+        <table style="width:100%;border-collapse:collapse;">
+          <tr style="text-align:left;border-bottom:2px solid #222;"><th>HOST</th><th>MAC</th><th>ADDR</th></tr>
+          <tr><td>printer-office</td><td>aa:bb:cc:00:00:01</td><td>192.0.2.20</td></tr>
+          <tr style="background:#ffe8a3;"><td>nas-01 Δ</td><td>aa:bb:cc:00:00:02</td><td>192.0.2.21</td></tr>
+          <tr><td>camera-door</td><td>aa:bb:cc:00:00:03</td><td>192.0.2.22</td></tr>
+          <tr><td>tv-living</td><td>aa:bb:cc:00:00:04</td><td>192.0.2.23</td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>C · Utilitarian</h3>
+      <p>All monospace, top tab bar instead of a sidebar, plain and printable. Like a well-made internal tool.</p>
+    </div>
+  </div>
+
+</div>
+
+<p class="subtitle" style="margin-top:16px;">Whichever you pick gets a light <em>and</em> dark variant (design §5.1). The next screens: the edit form, the batch builder, and the diff/test/deploy flow.</p>
