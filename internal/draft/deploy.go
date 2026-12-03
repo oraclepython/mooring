@@ -32,7 +32,8 @@ var (
 	ErrNotRestorable = errors.New("draft: the deployment did not install its revision")
 	// ErrAlreadyCurrent means the revision to restore is already the
 	// deployed one: the draft's base, or a revision whose rendering is the
-	// base's byte for byte (HTTP 409 already_current).
+	// base's byte for byte with the same site profiles (HTTP 409
+	// already_current).
 	ErrAlreadyCurrent = errors.New("draft: that revision is already the deployed one")
 	// ErrUnknownDeployment means no deployment, and not the import
 	// revision, has the id (HTTP 404).
@@ -62,7 +63,10 @@ const CodeDrift = "drift"
 //  2. without the lock: d.Install runs steps 3 to 6 (and 8), refusing with
 //     deploy.ErrDrift if the live file changed since the drift check;
 //  3. under the lock again, on success: the head becomes the base
-//     (Store.Adopt) and the draft is emptied; a failure there is
+//     (Store.Adopt) and the draft is emptied; when the head renders exactly
+//     like the base (only site-profile data changed) the deployment is
+//     record-only: no file written, no dhcpd -t, no restart, the row is
+//     applied with RecordOnly; a failure there is
 //     ErrNotAdopted with the row applied. On failure the draft is kept.
 //
 // The row is updated at the end of every path after it was created, with
@@ -106,8 +110,11 @@ func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deploye
 // live file that is not semantically the base is a *LiveMismatch with Code
 // CodeDrift and nothing is written. That revision's rendering is then
 // installed by deploy.Install; on success a new revision with cause
-// store.CauseRollback (a copy of that revision, parent the revision that
+// store.CauseRollback (a copy of that revision re-encoded as a
+// current-version model, parent the revision that
 // was deployed) becomes the draft's base and head. History is not rewound.
+// A revision that renders like the base but has other profiles is restored
+// record-only, as in Deploy.
 // The row's RevisionID is the restored revision. Deploy's row lifecycle,
 // panic handling and errors apply.
 func (p *Pipeline) Restore(ctx context.Context, ifMatch, id string, d *deploy.Deployer) (store.Deployment, error) {
@@ -122,7 +129,7 @@ func (p *Pipeline) Restore(ctx context.Context, ifMatch, id string, d *deploy.De
 	return p.install(ctx, d, pr, func(ctx context.Context, row *store.Deployment) error {
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		rb := store.Revision{Model: pr.rev.Model, ModelVersion: pr.rev.ModelVersion, RenderedSHA256: pr.rev.RenderedSHA256,
+		rb := store.Revision{Model: pr.model, ModelVersion: model.ModelVersion, RenderedSHA256: pr.rev.RenderedSHA256,
 			Summary: "restore of " + pr.what}
 		nr, err := p.Store.Rollback(ctx, pr.expectHead, rb)
 		if err != nil {
@@ -166,6 +173,10 @@ func (p *Pipeline) install(ctx context.Context, d *deploy.Deployer, pr prepared,
 			panic(v)
 		}
 	}()
+	if pr.recordOnly {
+		row.Status = store.DeploymentApplied
+		return row, finish(ctx, &row)
+	}
 	res, ierr := d.Install(ctx, deploy.Request{ID: row.ID, LiveSHA256: pr.liveSHA, Rendered: pr.rendered})
 	row.Status, row.Backup = res.Status, res.Backup
 	for _, l := range res.Problems {
@@ -206,6 +217,8 @@ type prepared struct {
 	// Restore only: the revision restored, the head the draft must still
 	// have, and what the rollback revision's summary names.
 	rev        store.Revision
+	model      []byte // the restored model as a current-version document
+	recordOnly bool   // the target renders like the base: nothing is installed
 	expectHead string
 	what       string
 }
@@ -235,7 +248,7 @@ func (p *Pipeline) prepareDeploy(ctx context.Context, ifMatch string, d *deploy.
 	if err != nil {
 		return prepared{}, err
 	}
-	return p.begin(ctx, d, base, head, dr.HeadID)
+	return p.begin(ctx, d, base, head, dr.BaseID, dr.HeadID)
 }
 
 // prepareRestore is Restore's first step, under the pipeline's lock.
@@ -279,7 +292,8 @@ func (p *Pipeline) prepareRestore(ctx context.Context, ifMatch, id string, d *de
 	if revID == dr.BaseID {
 		return prepared{}, ErrAlreadyCurrent
 	}
-	// Identical bytes are already live too: a restore would only restart.
+	// Identical bytes and profiles are already live too: a restore would
+	// only restart. Identical bytes with other profiles are record-only.
 	baseRev, err := p.Store.Revision(ctx, dr.BaseID)
 	if err != nil {
 		return prepared{}, err
@@ -287,9 +301,6 @@ func (p *Pipeline) prepareRestore(ctx context.Context, ifMatch, id string, d *de
 	targetRev, err := p.Store.Revision(ctx, revID)
 	if err != nil {
 		return prepared{}, err
-	}
-	if targetRev.RenderedSHA256 != "" && targetRev.RenderedSHA256 == baseRev.RenderedSHA256 {
-		return prepared{}, ErrAlreadyCurrent
 	}
 	base, err := p.snapshot(ctx, dr.BaseID)
 	if err != nil {
@@ -299,10 +310,21 @@ func (p *Pipeline) prepareRestore(ctx context.Context, ifMatch, id string, d *de
 	if err != nil {
 		return prepared{}, err
 	}
-	pr, err := p.begin(ctx, d, base, target, revID)
+	if targetRev.RenderedSHA256 != "" && targetRev.RenderedSHA256 == baseRev.RenderedSHA256 && target.model.ProfilesEqual(base.model) {
+		return prepared{}, ErrAlreadyCurrent
+	}
+	// The rollback revision is a current-version copy: the target may be a
+	// version-1 row, which the store refuses to write. Encoded here so a
+	// failure refuses the restore before anything is installed.
+	mj, err := target.model.MarshalJSON()
+	if err != nil {
+		return prepared{}, fmt.Errorf("draft: encode revision %s: %w", revID, err)
+	}
+	pr, err := p.begin(ctx, d, base, target, dr.BaseID, revID)
 	if err != nil {
 		return prepared{}, err
 	}
+	pr.model = mj
 	pr.expectHead, pr.what = dr.HeadID, what
 	return pr, nil
 }
@@ -310,8 +332,9 @@ func (p *Pipeline) prepareRestore(ctx context.Context, ifMatch, id string, d *de
 // begin is the part of both preparations after the preconditions: the
 // drift check of the live file against the base (live.SemanticallyEqual),
 // the render of target (revision targetID) and its stored hash, and the
-// running row.
-func (p *Pipeline) begin(ctx context.Context, d *deploy.Deployer, base, target *snapshot, targetID string) (prepared, error) {
+// running row; when target's stored hash equals the base revision's (baseID)
+// the row is RecordOnly and the result's recordOnly is set.
+func (p *Pipeline) begin(ctx context.Context, d *deploy.Deployer, base, target *snapshot, baseID, targetID string) (prepared, error) {
 	b, err := d.ReadLive()
 	if err != nil {
 		return prepared{}, err
@@ -332,15 +355,20 @@ func (p *Pipeline) begin(ctx context.Context, d *deploy.Deployer, base, target *
 	if hex.EncodeToString(sum[:]) != rev.RenderedSHA256 {
 		return prepared{}, fmt.Errorf("draft: the rendering of revision %s differs from its stored rendered_sha256", targetID)
 	}
+	baseRev, err := p.Store.Revision(ctx, baseID)
+	if err != nil {
+		return prepared{}, err
+	}
+	recordOnly := rev.RenderedSHA256 != "" && rev.RenderedSHA256 == baseRev.RenderedSHA256
 	row, err := p.Store.DeploymentCreate(ctx, store.Deployment{RevisionID: targetID, Status: store.DeploymentRunning,
-		RenderedSHA256: rev.RenderedSHA256, Started: time.Now().UTC()})
+		RenderedSHA256: rev.RenderedSHA256, RecordOnly: recordOnly, Started: time.Now().UTC()})
 	if err != nil {
 		return prepared{}, fmt.Errorf("draft: record deployment: %w", err)
 	}
 	ls := sha256.Sum256(b)
 	secrets := slices.Collect(maps.Values(live.KeySecrets(base.model)))
 	secrets = append(secrets, slices.Collect(maps.Values(live.KeySecrets(target.model)))...)
-	return prepared{row: row, rendered: rendered, liveSHA: hex.EncodeToString(ls[:]), secrets: secrets, rev: rev}, nil
+	return prepared{row: row, rendered: rendered, liveSHA: hex.EncodeToString(ls[:]), secrets: secrets, rev: rev, recordOnly: recordOnly}, nil
 }
 
 // maskedErr keeps err's chain (errors.Is, errors.As) with a masked text.

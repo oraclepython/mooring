@@ -73,6 +73,7 @@ type deploymentView struct {
 	Status         string     `json:"status"`
 	RenderedSHA256 string     `json:"rendered_sha256"`
 	Backup         string     `json:"backup,omitempty"`
+	RecordOnly     bool       `json:"record_only,omitempty"`
 	Problems       []string   `json:"problems"`
 	Started        time.Time  `json:"started"`
 	Finished       *time.Time `json:"finished,omitempty"`
@@ -86,7 +87,7 @@ type deploymentView struct {
 
 func viewOfDeployment(d store.Deployment) deploymentView {
 	v := deploymentView{ID: d.ID, RevisionID: d.RevisionID, Status: string(d.Status), RenderedSHA256: d.RenderedSHA256,
-		Backup: d.Backup, Problems: maskLines(d.Problems), Started: d.Started}
+		Backup: d.Backup, RecordOnly: d.RecordOnly, Problems: maskLines(d.Problems), Started: d.Started}
 	if !d.Finished.IsZero() {
 		v.Finished = &d.Finished
 	}

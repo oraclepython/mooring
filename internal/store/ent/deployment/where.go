@@ -79,6 +79,11 @@ func Backup(v string) predicate.Deployment {
 	return predicate.Deployment(sql.FieldEQ(FieldBackup, v))
 }
 
+// RecordOnly applies equality check predicate on the "record_only" field. It's identical to RecordOnlyEQ.
+func RecordOnly(v bool) predicate.Deployment {
+	return predicate.Deployment(sql.FieldEQ(FieldRecordOnly, v))
+}
+
 // Started applies equality check predicate on the "started" field. It's identical to StartedEQ.
 func Started(v time.Time) predicate.Deployment {
 	return predicate.Deployment(sql.FieldEQ(FieldStarted, v))
@@ -302,6 +307,16 @@ func BackupEqualFold(v string) predicate.Deployment {
 // BackupContainsFold applies the ContainsFold predicate on the "backup" field.
 func BackupContainsFold(v string) predicate.Deployment {
 	return predicate.Deployment(sql.FieldContainsFold(FieldBackup, v))
+}
+
+// RecordOnlyEQ applies the EQ predicate on the "record_only" field.
+func RecordOnlyEQ(v bool) predicate.Deployment {
+	return predicate.Deployment(sql.FieldEQ(FieldRecordOnly, v))
+}
+
+// RecordOnlyNEQ applies the NEQ predicate on the "record_only" field.
+func RecordOnlyNEQ(v bool) predicate.Deployment {
+	return predicate.Deployment(sql.FieldNEQ(FieldRecordOnly, v))
 }
 
 // ProblemsIsNil applies the IsNil predicate on the "problems" field.

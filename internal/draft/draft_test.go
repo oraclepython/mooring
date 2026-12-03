@@ -3,16 +3,20 @@ package draft
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"net/http"
+	"path/filepath"
 	"sync"
 	"testing"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
+	"github.com/oraclepython/mooring/internal/live"
 	"github.com/oraclepython/mooring/internal/store"
 	"github.com/oraclepython/mooring/internal/validate"
 )
@@ -72,12 +76,38 @@ func setupFrom(t *testing.T, st store.Store, src string) (*Pipeline, store.Draft
 
 func open(t *testing.T) store.Store {
 	t.Helper()
-	s, err := store.Open(context.Background(), t.TempDir())
+	s, _ := openDir(t)
+	return s
+}
+
+// openDir is open that also returns the store's folder.
+func openDir(t *testing.T) (store.Store, string) {
+	t.Helper()
+	dir := t.TempDir()
+	s, err := store.Open(context.Background(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
-	return s
+	return s, dir
+}
+
+// v1ify turns every stored revision into what a pre-leg-9a database holds:
+// model_version 1 in the row and in the model JSON.
+func v1ify(t *testing.T, dir string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "mooring.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	res, err := db.Exec(`UPDATE revisions SET model_version = 1, model = replace(model, '"model_version":2', '"model_version":1')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		t.Fatal("no revisions to turn into version 1")
+	}
 }
 
 func desc() ChangeDesc { return ChangeDesc{Method: "PUT", Path: "/v1/test", Summary: desc0} }
@@ -391,5 +421,44 @@ func TestGroupKeySecretChange(t *testing.T) {
 	}
 	if n != 1 {
 		t.Fatalf("effects %+v", r2.Effects)
+	}
+}
+
+func setProfiles(v string) func(*model.Model) error {
+	return func(m *model.Model) error {
+		m.Profiles = map[string]json.RawMessage{"x": json.RawMessage(v)}
+		return nil
+	}
+}
+
+// TestApplyProfileOnlyChange (leg 9a): a change to profile data alone is a
+// change; the same edit again is not.
+func TestApplyProfileOnlyChange(t *testing.T) {
+	ctx := context.Background()
+	st := open(t)
+	p, d := setup(t, st)
+	r, err := p.Apply(ctx, ETag(d.HeadID), desc(), setProfiles(`{"k":1}`))
+	if err != nil || r.NoChange || r.ETag == ETag(d.HeadID) {
+		t.Fatalf("profile-only edit: %+v, %v; want a commit", r, err)
+	}
+	r2, err := p.Apply(ctx, r.ETag, desc(), setProfiles(`{"k": 1}`))
+	if err != nil || !r2.NoChange || r2.ETag != r.ETag {
+		t.Fatalf("identical profile edit: %+v, %v; want NoChange", r2, err)
+	}
+}
+
+// TestDriftIgnoresProfiles (leg 9a): drift compares the global region only.
+func TestDriftIgnoresProfiles(t *testing.T) {
+	m, _, err := model.FromFile(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Profiles = map[string]json.RawMessage{"x": json.RawMessage(`{"k":1}`)}
+	out, err := render.SelfCheck(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if eq, err := live.SemanticallyEqual(m, out); err != nil || !eq {
+		t.Fatalf("drift with profiles: equal %v, %v", eq, err)
 	}
 }

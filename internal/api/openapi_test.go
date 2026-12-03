@@ -6,12 +6,15 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/oraclepython/mooring/internal/profile"
 )
 
 // TestOpenAPIMatchesRoutes fails when a registered route is missing from the
 // OpenAPI description or the description names a route that is not registered.
 func TestOpenAPIMatchesRoutes(t *testing.T) {
-	s := NewServer(Config{}, nil, nil, slog.New(slog.DiscardHandler))
+	ns10, _ := profile.Lookup("ns10")
+	s := NewServer(Config{Profile: ns10}, nil, nil, slog.New(slog.DiscardHandler))
 	s.RegisterRead()
 	s.RegisterGlobal()
 	s.RegisterReservations()
@@ -25,6 +28,7 @@ func TestOpenAPIMatchesRoutes(t *testing.T) {
 	s.RegisterComments()
 	s.RegisterBlocks()
 	s.RegisterBatch()
+	s.RegisterProfile()
 	s.RegisterDeployments(nil)
 	s.RegisterOpenAPI()
 

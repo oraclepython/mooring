@@ -52,6 +52,20 @@ func (_c *DeploymentCreate) SetNillableBackup(v *string) *DeploymentCreate {
 	return _c
 }
 
+// SetRecordOnly sets the "record_only" field.
+func (_c *DeploymentCreate) SetRecordOnly(v bool) *DeploymentCreate {
+	_c.mutation.SetRecordOnly(v)
+	return _c
+}
+
+// SetNillableRecordOnly sets the "record_only" field if the given value is not nil.
+func (_c *DeploymentCreate) SetNillableRecordOnly(v *bool) *DeploymentCreate {
+	if v != nil {
+		_c.SetRecordOnly(*v)
+	}
+	return _c
+}
+
 // SetProblems sets the "problems" field.
 func (_c *DeploymentCreate) SetProblems(v []string) *DeploymentCreate {
 	_c.mutation.SetProblems(v)
@@ -123,6 +137,10 @@ func (_c *DeploymentCreate) defaults() {
 		v := deployment.DefaultBackup
 		_c.mutation.SetBackup(v)
 	}
+	if _, ok := _c.mutation.RecordOnly(); !ok {
+		v := deployment.DefaultRecordOnly
+		_c.mutation.SetRecordOnly(v)
+	}
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -148,6 +166,9 @@ func (_c *DeploymentCreate) check() error {
 	}
 	if _, ok := _c.mutation.Backup(); !ok {
 		return &ValidationError{Name: "backup", err: errors.New(`ent: missing required field "Deployment.backup"`)}
+	}
+	if _, ok := _c.mutation.RecordOnly(); !ok {
+		return &ValidationError{Name: "record_only", err: errors.New(`ent: missing required field "Deployment.record_only"`)}
 	}
 	if _, ok := _c.mutation.Started(); !ok {
 		return &ValidationError{Name: "started", err: errors.New(`ent: missing required field "Deployment.started"`)}
@@ -207,6 +228,10 @@ func (_c *DeploymentCreate) createSpec() (*Deployment, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Backup(); ok {
 		_spec.SetField(deployment.FieldBackup, field.TypeString, value)
 		_node.Backup = value
+	}
+	if value, ok := _c.mutation.RecordOnly(); ok {
+		_spec.SetField(deployment.FieldRecordOnly, field.TypeBool, value)
+		_node.RecordOnly = value
 	}
 	if value, ok := _c.mutation.Problems(); ok {
 		_spec.SetField(deployment.FieldProblems, field.TypeJSON, value)

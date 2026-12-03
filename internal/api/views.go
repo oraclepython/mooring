@@ -177,7 +177,8 @@ func (s *Server) draftView(r *http.Request, d store.Draft) (map[string]any, erro
 		return nil, err
 	}
 	ev := []effectView{}
-	for _, e := range append(effs, draft.SecretEffects(base, head)...) {
+	effs = append(effs, draft.SecretEffects(base, head)...)
+	for _, e := range append(effs, s.pipeline.ProfileEffects(base, head)...) {
 		ev = append(ev, effectView{e.Subject, e.Key, e.Old, e.New, e.Conditional, string(e.Kind)})
 	}
 	chs := []changeView{}

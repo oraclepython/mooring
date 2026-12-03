@@ -63,38 +63,11 @@ func prefixLen(mask netip.Addr) (int, bool) {
 // "<network>_<netmask>" for a mask CIDR cannot express.
 func subnetKey(sn *model.Subnet) string { return model.SubnetKey(sn) }
 
-// parseSubnetKey splits a URL key into network and netmask; ok is false
-// when it is not a subnet key.
-func parseSubnetKey(key string) (network, mask netip.Addr, ok bool) {
-	a, b, found := strings.Cut(key, "_")
-	network, err := netip.ParseAddr(a)
-	if !found || err != nil || !network.Is4() {
-		return netip.Addr{}, netip.Addr{}, false
-	}
-	if n, err := strconv.Atoi(b); err == nil && n >= 0 && n <= 32 && strconv.Itoa(n) == b {
-		return network, maskOf(n), true
-	}
-	mask, err = netip.ParseAddr(b)
-	if err != nil || !mask.Is4() {
-		return netip.Addr{}, netip.Addr{}, false
-	}
-	return network, mask, true
-}
-
-// canonKey is the canonical spelling of a URL key, or key itself when it
-// is not one.
-func canonKey(key string) string {
-	n, m, ok := parseSubnetKey(key)
-	if !ok {
-		return key
-	}
-	return subnetKey(&model.Subnet{Network: n, Netmask: m})
-}
-
-// maskOf is the IPv4 netmask of prefix length n.
-func maskOf(n int) netip.Addr {
-	return netip.AddrFrom4([4]byte(net.CIDRMask(n, 32)))
-}
+// parseSubnetKey, canonKey and maskOf are model's (ParseSubnetKey,
+// CanonSubnetKey, MaskOf).
+func parseSubnetKey(key string) (network, mask netip.Addr, ok bool) { return model.ParseSubnetKey(key) }
+func canonKey(key string) string                                    { return model.CanonSubnetKey(key) }
+func maskOf(n int) netip.Addr                                       { return model.MaskOf(n) }
 
 // findSubnet returns the one subnet of m with key: 400 when key is
 // malformed, 404 when there is none, 409 when several declarations have it.

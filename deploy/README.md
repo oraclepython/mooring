@@ -556,6 +556,12 @@ applies database migration 0005 (audit rows gain a count and a remote
 count, for the 401 aggregate). Back up the data folder first: a rollback
 puts that backup back rather than running 8b on the migrated database.
 
+From leg 9a on, revisions are stored with model_version 2. Once the
+upgraded API has written one, rolling the binary back to an earlier version
+needs the data backup taken in this section's backup step (the older binary
+refuses version-2 revisions). To enable the site profile, set
+`MOORING_PROFILE=ns10` in `.env` (optional; without it no ns10 checks run).
+
 1. On the laptop: `deploy/build.sh`; record the four last lines (§2).
 2. Deliver both images and check both IDs (§10a step 2).
 3. On ns10, back up the data folder and keep the old files:

@@ -853,6 +853,7 @@ type DeploymentMutation struct {
 	status          *deployment.Status
 	rendered_sha256 *string
 	backup          *string
+	record_only     *bool
 	problems        *[]string
 	appendproblems  []string
 	started         *time.Time
@@ -1111,6 +1112,42 @@ func (m *DeploymentMutation) ResetBackup() {
 	m.backup = nil
 }
 
+// SetRecordOnly sets the "record_only" field.
+func (m *DeploymentMutation) SetRecordOnly(b bool) {
+	m.record_only = &b
+}
+
+// RecordOnly returns the value of the "record_only" field in the mutation.
+func (m *DeploymentMutation) RecordOnly() (r bool, exists bool) {
+	v := m.record_only
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRecordOnly returns the old "record_only" field's value of the Deployment entity.
+// If the Deployment object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeploymentMutation) OldRecordOnly(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRecordOnly is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRecordOnly requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRecordOnly: %w", err)
+	}
+	return oldValue.RecordOnly, nil
+}
+
+// ResetRecordOnly resets all changes to the "record_only" field.
+func (m *DeploymentMutation) ResetRecordOnly() {
+	m.record_only = nil
+}
+
 // SetProblems sets the "problems" field.
 func (m *DeploymentMutation) SetProblems(s []string) {
 	m.problems = &s
@@ -1295,7 +1332,7 @@ func (m *DeploymentMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DeploymentMutation) Fields() []string {
-	fields := make([]string, 0, 7)
+	fields := make([]string, 0, 8)
 	if m.revision_id != nil {
 		fields = append(fields, deployment.FieldRevisionID)
 	}
@@ -1307,6 +1344,9 @@ func (m *DeploymentMutation) Fields() []string {
 	}
 	if m.backup != nil {
 		fields = append(fields, deployment.FieldBackup)
+	}
+	if m.record_only != nil {
+		fields = append(fields, deployment.FieldRecordOnly)
 	}
 	if m.problems != nil {
 		fields = append(fields, deployment.FieldProblems)
@@ -1333,6 +1373,8 @@ func (m *DeploymentMutation) Field(name string) (ent.Value, bool) {
 		return m.RenderedSha256()
 	case deployment.FieldBackup:
 		return m.Backup()
+	case deployment.FieldRecordOnly:
+		return m.RecordOnly()
 	case deployment.FieldProblems:
 		return m.Problems()
 	case deployment.FieldStarted:
@@ -1356,6 +1398,8 @@ func (m *DeploymentMutation) OldField(ctx context.Context, name string) (ent.Val
 		return m.OldRenderedSha256(ctx)
 	case deployment.FieldBackup:
 		return m.OldBackup(ctx)
+	case deployment.FieldRecordOnly:
+		return m.OldRecordOnly(ctx)
 	case deployment.FieldProblems:
 		return m.OldProblems(ctx)
 	case deployment.FieldStarted:
@@ -1398,6 +1442,13 @@ func (m *DeploymentMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetBackup(v)
+		return nil
+	case deployment.FieldRecordOnly:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRecordOnly(v)
 		return nil
 	case deployment.FieldProblems:
 		v, ok := value.([]string)
@@ -1495,6 +1546,9 @@ func (m *DeploymentMutation) ResetField(name string) error {
 		return nil
 	case deployment.FieldBackup:
 		m.ResetBackup()
+		return nil
+	case deployment.FieldRecordOnly:
+		m.ResetRecordOnly()
 		return nil
 	case deployment.FieldProblems:
 		m.ResetProblems()

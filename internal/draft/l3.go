@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
-	"github.com/oraclepython/mooring/internal/conf/semantic"
 	"github.com/oraclepython/mooring/internal/store"
 )
 
@@ -133,9 +132,9 @@ func (p *Pipeline) snapshot(ctx context.Context, id string) (*snapshot, error) {
 	if err := m.UnmarshalJSON(rev.Model); err != nil {
 		return nil, fmt.Errorf("draft: decode revision: %w", err)
 	}
-	f, err := semantic.Analyze(m)
+	_, f, err := p.analyze(m)
 	if err != nil {
-		return nil, fmt.Errorf("draft: analyze revision: %w", err)
+		return nil, err
 	}
 	if p.snaps == nil {
 		p.snaps = map[string]*snapshot{}

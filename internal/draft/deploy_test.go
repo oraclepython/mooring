@@ -3,16 +3,19 @@ package draft
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
 	"github.com/oraclepython/mooring/internal/deploy"
 	"github.com/oraclepython/mooring/internal/deploy/deploytest"
@@ -29,6 +32,7 @@ const ns10Secret = "TW9vcmluZ1Rlc3RTZWNyZXROb3RSZWFs"
 // Deployer on a scripted helper.
 type deployFixture struct {
 	st   store.Store
+	dir  string // the store's folder
 	p    *Pipeline
 	d    *deploy.Deployer
 	h    *deploytest.Helper
@@ -43,7 +47,7 @@ func setupDeploy(t *testing.T) *deployFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st := open(t)
+	st, dir := openDir(t)
 	p, d := setupFrom(t, st, string(src))
 	base, _, err := p.Revision(context.Background(), d.BaseID)
 	if err != nil {
@@ -72,7 +76,7 @@ func setupDeploy(t *testing.T) *deployFixture {
 	var logs bytes.Buffer
 	dep := &deploy.Deployer{ConfigDir: cfg, LiveName: "dhcpd.conf", DataDir: filepath.Join(t.TempDir(), "data"), Helper: h,
 		Log: slog.New(slog.NewJSONHandler(&logs, nil))}
-	return &deployFixture{st: st, p: p, d: dep, h: h, logs: &logs, tag: r.ETag, old: string(out)}
+	return &deployFixture{st: st, dir: dir, p: p, d: dep, h: h, logs: &logs, tag: r.ETag, old: string(out)}
 }
 
 func (f *deployFixture) live(t *testing.T) string {
@@ -135,7 +139,7 @@ func TestDeployApplied(t *testing.T) {
 		t.Fatal(err)
 	}
 	if dep.Status != store.DeploymentApplied || dep.RevisionID != rev.ID || dep.RenderedSHA256 != rev.RenderedSHA256 ||
-		dep.Backup == "" || dep.Finished.IsZero() || dep.Started.IsZero() {
+		dep.Backup == "" || dep.Finished.IsZero() || dep.Started.IsZero() || dep.RecordOnly {
 		t.Fatalf("deployment %+v", dep)
 	}
 	if got := f.live(t); got != want {
@@ -491,4 +495,162 @@ type failAdopt struct{ store.Store }
 
 func (failAdopt) Adopt(context.Context, string) (store.Draft, error) {
 	return store.Draft{}, errors.New("disk full")
+}
+
+// profileOnly resets the fixture's draft and applies an edit that only sets
+// profile data: the rendering stays the base's.
+func (f *deployFixture) profileOnly(t *testing.T) string {
+	t.Helper()
+	ctx := context.Background()
+	d, err := f.p.Reset(ctx, f.tag)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := f.p.Apply(ctx, ETag(d.HeadID), desc(), func(m *model.Model) error {
+		if m.Profiles == nil {
+			m.Profiles = map[string]json.RawMessage{}
+		}
+		m.Profiles["x"] = json.RawMessage(`{"k":1}`)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r.ETag
+}
+
+func TestDeployRecordOnly(t *testing.T) {
+	f := setupDeploy(t)
+	tag := f.profileOnly(t)
+	before, _ := os.Stat(f.d.LivePath())
+	calls := len(f.h.CallList())
+	dep, err := f.p.Deploy(context.Background(), tag, f.d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dep.Status != store.DeploymentApplied || !dep.RecordOnly || dep.Backup != "" || dep.Finished.IsZero() {
+		t.Fatalf("deployment %+v", dep)
+	}
+	if len(f.h.CallList()) != calls {
+		t.Fatalf("helper called: %v", f.h.CallList())
+	}
+	after, _ := os.Stat(f.d.LivePath())
+	if f.live(t) != f.old || !after.ModTime().Equal(before.ModTime()) {
+		t.Fatal("the live file was written")
+	}
+	if want := []string{"dhcpd.conf -rw-r-----"}; !slices.Equal(f.listing(t), want) {
+		t.Fatalf("folder %v", f.listing(t))
+	}
+	if d := head(t, f.st); d.BaseID != dep.RevisionID || d.HeadID != dep.RevisionID {
+		t.Fatalf("draft %+v", d)
+	}
+	if rows := f.rows(t); len(rows) != 1 || !rows[0].RecordOnly {
+		t.Fatalf("rows %+v", rows)
+	}
+}
+
+func TestDeployRecordOnlyDriftFirst(t *testing.T) {
+	f := setupDeploy(t)
+	tag := f.profileOnly(t)
+	hand := regexp.MustCompile(`default-lease-time \d+;`).ReplaceAllString(f.old, "default-lease-time 1234;")
+	if hand == f.old {
+		t.Fatal("no default-lease-time in the rendering")
+	}
+	if err := os.WriteFile(f.d.LivePath(), []byte(hand), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.p.Deploy(context.Background(), tag, f.d)
+	var mm *LiveMismatch
+	if !errors.As(err, &mm) || mm.Code != CodeDrift {
+		t.Fatalf("err %v", err)
+	}
+	if len(f.rows(t)) != 0 || len(f.h.CallList()) != 0 {
+		t.Fatal("drift made a row or a call")
+	}
+}
+
+// v1 makes the whole history version 1 and reads it through a fresh
+// pipeline (the old one caches decoded revisions).
+func (f *deployFixture) v1(t *testing.T) {
+	t.Helper()
+	v1ify(t, f.dir)
+	f.p = &Pipeline{Store: f.st}
+}
+
+// TestDeployOnV1Base: a normal deployment whose base is a version-1
+// revision is applied.
+func TestDeployOnV1Base(t *testing.T) {
+	f := setupDeploy(t)
+	f.v1(t)
+	dep, err := f.p.Deploy(context.Background(), f.tag, f.d)
+	if err != nil || dep.Status != store.DeploymentApplied {
+		t.Fatalf("deploy: %+v %v", dep, err)
+	}
+}
+
+// TestRestoreV1Revision: restoring the version-1 import revision installs
+// it and records a version-2 rollback revision with the same rendering.
+func TestRestoreV1Revision(t *testing.T) {
+	ctx := context.Background()
+	f := setupDeploy(t)
+	f.v1(t)
+	importID := head(t, f.st).BaseID
+	dep, err := f.p.Deploy(ctx, f.tag, f.d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.live(t) == f.old {
+		t.Fatal("deployment did not change the live file")
+	}
+	d := head(t, f.st)
+	if d.BaseID != dep.RevisionID {
+		t.Fatalf("draft %+v", d)
+	}
+	imp, err := f.st.Revision(ctx, importID)
+	if err != nil || imp.ModelVersion != 1 {
+		t.Fatalf("import revision: %+v %v", imp, err)
+	}
+	row, err := f.p.Restore(ctx, ETag(d.HeadID), importID, f.d)
+	if err != nil || row.Status != store.DeploymentApplied {
+		t.Fatalf("restore: %+v %v", row, err)
+	}
+	if f.live(t) != f.old {
+		t.Fatal("the import rendering is not live")
+	}
+	nd := head(t, f.st)
+	if nd.BaseID != nd.HeadID || nd.BaseID == d.BaseID {
+		t.Fatalf("draft did not move: %+v", nd)
+	}
+	rb, err := f.st.Revision(ctx, nd.BaseID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rb.Cause != store.CauseRollback || rb.ModelVersion != model.ModelVersion || rb.RenderedSHA256 != imp.RenderedSHA256 ||
+		!strings.Contains(string(rb.Model), `"model_version":2`) {
+		t.Fatalf("rollback revision %+v", rb)
+	}
+}
+
+// TestApplyOnV1Base: a write on top of a version-1 head commits a version-2
+// revision; a write that changes nothing is still R16.
+func TestApplyOnV1Base(t *testing.T) {
+	ctx := context.Background()
+	f := setupDeploy(t)
+	if _, err := f.p.Deploy(ctx, f.tag, f.d); err != nil {
+		t.Fatal(err)
+	}
+	f.v1(t)
+	d := head(t, f.st)
+	same, err := f.p.Apply(ctx, ETag(d.HeadID), desc(), setLease(7200))
+	if err != nil || !same.NoChange {
+		t.Fatalf("no-change apply: %+v %v", same, err)
+	}
+	r, err := f.p.Apply(ctx, ETag(d.HeadID), desc(), setLease(3600))
+	if err != nil || r.NoChange {
+		t.Fatalf("apply: %+v %v", r, err)
+	}
+	rev, err := f.st.Revision(ctx, head(t, f.st).HeadID)
+	if err != nil || rev.ModelVersion != model.ModelVersion {
+		t.Fatalf("new revision: %+v %v", rev, err)
+	}
 }

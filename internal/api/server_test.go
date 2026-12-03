@@ -46,12 +46,14 @@ type fixture struct {
 	logs  *bytes.Buffer
 	token string
 	tokID string
+	dir   string // the store's folder
 }
 
 func newFixture(t *testing.T, maxBody int64) *fixture {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, t.TempDir())
+	dir := t.TempDir()
+	st, err := store.Open(ctx, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +90,7 @@ func newFixture(t *testing.T, maxBody int64) *fixture {
 	s.HandleFunc("GET /v1/panic", func(http.ResponseWriter, *http.Request) {
 		panic("PANIC-VALUE " + marker)
 	})
-	return &fixture{srv: s, audit: rec, logs: logs, token: tok, tokID: id}
+	return &fixture{srv: s, audit: rec, logs: logs, token: tok, tokID: id, dir: dir}
 }
 
 func (f *fixture) do(method, path, auth, body string, hdr ...string) *httptest.ResponseRecorder {
@@ -393,5 +395,22 @@ func TestLoadConfigHelperSettings(t *testing.T) {
 	env["MOORING_RESTART_WAIT_S"] = "soon"
 	if _, err := LoadConfig(nil, getenv); err == nil {
 		t.Error("a non-number accepted")
+	}
+}
+
+func TestLoadConfigProfile(t *testing.T) {
+	env := func(v string) func(string) string {
+		return func(k string) string {
+			if k == "MOORING_PROFILE" {
+				return v
+			}
+			return ""
+		}
+	}
+	if _, err := LoadConfig(nil, env("nope")); err == nil || !strings.Contains(err.Error(), "MOORING_PROFILE") {
+		t.Errorf("unknown profile: err = %v", err)
+	}
+	if c, err := LoadConfig(nil, env("")); err != nil || c.Profile != nil {
+		t.Errorf("empty: %+v, %v", c.Profile, err)
 	}
 }

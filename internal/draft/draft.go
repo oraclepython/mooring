@@ -22,6 +22,7 @@ import (
 	"github.com/oraclepython/mooring/internal/conf/render"
 	"github.com/oraclepython/mooring/internal/conf/semantic"
 	"github.com/oraclepython/mooring/internal/live"
+	"github.com/oraclepython/mooring/internal/profile"
 	"github.com/oraclepython/mooring/internal/store"
 	"github.com/oraclepython/mooring/internal/validate"
 )
@@ -103,9 +104,42 @@ type Pipeline struct {
 	// position its API names it by; nil uses model.CommentAnchors (the
 	// model path and kind).
 	CommentPlaces func(*model.Model) []CommentPlace
-	mu            sync.Mutex
-	deploying     atomic.Bool          // a Deploy is running
-	snaps         map[string]*snapshot // decoded revisions by ID
+	// Profile is the site profile whose checks and effects join the core's;
+	// nil: no site profile.
+	Profile   profile.Profile
+	mu        sync.Mutex
+	deploying atomic.Bool          // a Deploy is running
+	snaps     map[string]*snapshot // decoded revisions by ID
+}
+
+// analyze runs the core semantic checks and the site profile's: core is
+// the core's findings, all adds the profile's.
+func (p *Pipeline) analyze(m *model.Model) (core, all []model.SemanticFinding, err error) {
+	core, err = semantic.Analyze(m)
+	if err != nil {
+		return nil, nil, fmt.Errorf("draft: analyze: %w", err)
+	}
+	if p.Profile == nil {
+		return core, core, nil
+	}
+	pf, err := p.Profile.Check(m)
+	if err != nil {
+		return nil, nil, fmt.Errorf("draft: profile check: %w", err)
+	}
+	return core, append(slices.Clone(core), pf...), nil
+}
+
+// ProfileEffects is the site profile's effects of the change from base to
+// head; nil without a profile.
+func (p *Pipeline) ProfileEffects(base, head *model.Model) []Effect {
+	if p.Profile == nil {
+		return nil
+	}
+	var out []Effect
+	for _, e := range p.Profile.Effects(base, head) {
+		out = append(out, Effect{Subject: e.Subject, Key: e.Key, Old: e.Old, New: e.New, Kind: EffectKind(e.Kind)})
+	}
+	return out
 }
 
 // ETag is the entity tag of revision id: the ID in double quotes.
@@ -156,9 +190,9 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	// base's errors (renamed where hosts were renamed), so comparing with the
 	// head is R24, and a rename's mapping carries forward to later writes.
 	baseF := head.findings
-	next, err := semantic.Analyze(m)
+	_, next, err := p.analyze(m)
 	if err != nil {
-		return Result{}, fmt.Errorf("draft: analyze: %w", err)
+		return Result{}, err
 	}
 	if nf := NewFindings(baseF, next, desc.Renames); len(nf) > 0 {
 		return Result{}, &Refusal{Status: http.StatusUnprocessableEntity, Findings: nf}
@@ -204,14 +238,15 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	// A secret change is an effect too (base-relative, as the draft view
 	// shows it), never with its values.
 	effects = append(effects, SecretEffects(baseSnap.model, m)...)
+	effects = append(effects, p.ProfileEffects(baseSnap.model, m)...)
 	warn, pre := split(baseF, next, desc.Renames)
-	// Ruling R16: a result semantically identical to the head, secrets
-	// included, commits nothing.
+	// Ruling R16: a result semantically identical to the head, secrets and
+	// profile data included, commits nothing.
 	same, err := equiv.Diff(head.model, m)
 	if err != nil {
 		return Result{}, fmt.Errorf("draft: diff: %w", err)
 	}
-	if len(same) == 0 && len(SecretChanges(head.model, m)) == 0 {
+	if len(same) == 0 && len(SecretChanges(head.model, m)) == 0 && head.model.ProfilesEqual(m) {
 		return Result{Draft: d, ETag: ETag(d.HeadID), Effects: effects, Warnings: warn, PreExisting: pre, NoChange: true}, nil
 	}
 	sum := sha256.Sum256(out)

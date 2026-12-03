@@ -21,6 +21,8 @@ const (
 	FieldRenderedSha256 = "rendered_sha256"
 	// FieldBackup holds the string denoting the backup field in the database.
 	FieldBackup = "backup"
+	// FieldRecordOnly holds the string denoting the record_only field in the database.
+	FieldRecordOnly = "record_only"
 	// FieldProblems holds the string denoting the problems field in the database.
 	FieldProblems = "problems"
 	// FieldStarted holds the string denoting the started field in the database.
@@ -38,6 +40,7 @@ var Columns = []string{
 	FieldStatus,
 	FieldRenderedSha256,
 	FieldBackup,
+	FieldRecordOnly,
 	FieldProblems,
 	FieldStarted,
 	FieldFinished,
@@ -58,6 +61,8 @@ var (
 	RevisionIDValidator func(string) error
 	// DefaultBackup holds the default value on creation for the "backup" field.
 	DefaultBackup string
+	// DefaultRecordOnly holds the default value on creation for the "record_only" field.
+	DefaultRecordOnly bool
 	// IDValidator is a validator for the "id" field. It is called by the builders before save.
 	IDValidator func(string) error
 )
@@ -115,6 +120,11 @@ func ByRenderedSha256(opts ...sql.OrderTermOption) OrderOption {
 // ByBackup orders the results by the backup field.
 func ByBackup(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldBackup, opts...).ToFunc()
+}
+
+// ByRecordOnly orders the results by the record_only field.
+func ByRecordOnly(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRecordOnly, opts...).ToFunc()
 }
 
 // ByStarted orders the results by the started field.

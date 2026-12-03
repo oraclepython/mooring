@@ -22,6 +22,7 @@ import (
 
 	"github.com/oraclepython/mooring/internal/deploy"
 	"github.com/oraclepython/mooring/internal/draft"
+	"github.com/oraclepython/mooring/internal/profile"
 	"github.com/oraclepython/mooring/internal/store"
 )
 
@@ -60,6 +61,9 @@ type Config struct {
 	// AuditRetentionDays (MOORING_AUDIT_RETENTION_DAYS, default 365) is how
 	// long audit rows are kept; 0 keeps them all. See Server.RunAudit.
 	AuditRetentionDays int
+	// Profile is the enabled site profile (MOORING_PROFILE, -profile); nil:
+	// none.
+	Profile profile.Profile
 }
 
 // LoadConfig reads the settings from args (flags -listen, -data,
@@ -104,6 +108,8 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 	fs.StringVar(&c.Listen, "listen", c.Listen, "listen address (MOORING_LISTEN)")
 	fs.StringVar(&c.DataDir, "data", c.DataDir, "data directory (MOORING_DATA)")
 	fs.StringVar(&c.LiveFile, "config", c.LiveFile, "live dhcpd.conf (MOORING_CONFIG)")
+	name := getenv("MOORING_PROFILE")
+	fs.StringVar(&name, "profile", name, "site profile (MOORING_PROFILE)")
 	fs.Func("tls-hosts", "comma-separated certificate host names (MOORING_TLS_HOSTS)", func(v string) error {
 		c.TLSHosts = splitHosts(v)
 		return nil
@@ -113,6 +119,13 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 	}
 	if fs.NArg() > 0 {
 		return Config{}, errors.New("unexpected argument " + fs.Arg(0))
+	}
+	if name != "" {
+		p, ok := profile.Lookup(name)
+		if !ok {
+			return Config{}, fmt.Errorf("unknown MOORING_PROFILE %q", name)
+		}
+		c.Profile = p
 	}
 	// Every wait-ready would be refused by the helper otherwise.
 	if wait, limit := c.RestartWait, c.HelperTimeout; wait > 0 || limit > 0 {
@@ -152,6 +165,7 @@ type Server struct {
 	log      *slog.Logger
 	mux      *http.ServeMux
 	routes   []string
+	writes   []writeRoute // the core write routes and the profile's
 
 	// auditFailures counts audit rows that could not be written. Known gap:
 	// it is exposed nowhere yet (no metrics endpoint), only through
@@ -209,7 +223,7 @@ func NewServer(cfg Config, st store.Store, p *draft.Pipeline, log *slog.Logger) 
 	if p != nil && p.CommentPlaces == nil {
 		p.CommentPlaces = commentPlaces // refusals name comments by API anchor
 	}
-	s := &Server{cfg: cfg, store: st, pipeline: p, log: log, mux: http.NewServeMux()}
+	s := &Server{cfg: cfg, store: st, pipeline: p, log: log, mux: http.NewServeMux(), writes: writeTable(cfg.Profile)}
 	s.routes = append(s.routes, "GET "+healthPath)
 	s.mux.HandleFunc("GET "+healthPath, func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})

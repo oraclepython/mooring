@@ -164,6 +164,8 @@ type Deployment struct {
 	RenderedSHA256 string
 	// Backup is the backup file's name, empty when none was made.
 	Backup string
+	// RecordOnly: the revision was recorded without installing (its rendering equalled the base's).
+	RecordOnly bool
 	// Problems are the first problem lines of the failed step,
 	// secret-masked; nil when there are none.
 	Problems []string

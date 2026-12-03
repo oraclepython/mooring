@@ -62,6 +62,7 @@ import (
 	_ "github.com/oraclepython/mooring/internal/conf/semantic" // registers the import analyzer
 	"github.com/oraclepython/mooring/internal/deploy"
 	"github.com/oraclepython/mooring/internal/draft"
+	_ "github.com/oraclepython/mooring/internal/profile/ns10" // registers the ns10 site profile
 	"github.com/oraclepython/mooring/internal/store"
 )
 
@@ -430,7 +431,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		helper = &deploy.SocketHelper{Socket: cfg.HelperSocket, HelperTimeout: cfg.HelperTimeout,
 			Settle: cfg.ReadySettle, StopTimeout: cfg.TargetStop}
 	}
-	pipe := &draft.Pipeline{Store: st}
+	pipe := &draft.Pipeline{Store: st, Profile: cfg.Profile}
 	handler := api.NewServer(cfg, st, pipe, log)
 	handler.RegisterRead()
 	handler.RegisterGlobal()
@@ -445,6 +446,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.RegisterComments()
 	handler.RegisterBlocks()
 	handler.RegisterBatch()
+	handler.RegisterProfile()
 	handler.RegisterDeployments(helper)
 	handler.RegisterOpenAPI()
 	// Not tied to the signal context: the audit runs through the drain, so

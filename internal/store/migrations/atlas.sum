@@ -1,6 +1,7 @@
-h1:jlFuaoeIN1SC1SY1c0FGI4BUxGjvv0tDZnkAQjY3zY0=
+h1:exu70wZe02SYc7VO8sShz1xEGEMPUOYjDG8Xdgftymc=
 0001_schema.sql h1:y2/KY3jxidn8EhT9IrtiUPrzwttd7paPvYWVkBSxtCs=
 0002_renames.sql h1:Ai8jClHeScS9JdPyP51IHdXDl0zYu8yNdCR+GkUnJ/Q=
 0003_live_sha256.sql h1:KPhG9UZjUMH/2FTZgRo/YWuQj25mcmhNHmIAi2KUtSQ=
 0004_deployments.sql h1:4OwQ6R3w5+0xDrPD/Emfu3W9pypZglXYva69ADjaxjU=
 0005_audit_aggregate.sql h1:6hJmDcs56QioYWOYFBTbCaO0shDjYG3p9Jlh70Fbi2E=
+0006_record_only.sql h1:tvkB5W1KgbWWK1LCWCUG3bxocUlLrYaQjrI4lpDtmJg=

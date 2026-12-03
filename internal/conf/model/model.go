@@ -35,6 +35,8 @@
 package model
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/netip"
 	"slices"
 
@@ -43,13 +45,41 @@ import (
 )
 
 // ModelVersion is the version of the model JSON (architecture §6.3).
-// Decoding refuses any other version.
-const ModelVersion = 1
+// Decoding also reads version 1, which has no profiles; only ModelVersion is
+// written.
+const ModelVersion = 2
 
 // Model is one dhcpd.conf: its version and its top-level region.
 type Model struct {
 	Version int
 	Global  *Global
+	// Profiles holds each site profile's own data by profile name
+	// (architecture §5.7). The core stores and copies it and never
+	// interprets it; it is not rendered.
+	Profiles map[string]json.RawMessage
+}
+
+// ProfilesEqual reports whether m and o hold the same profile names with
+// byte-equal compacted JSON values. A nil and an empty map are equal.
+func (m *Model) ProfilesEqual(o *Model) bool {
+	if len(m.Profiles) != len(o.Profiles) {
+		return false
+	}
+	for k, a := range m.Profiles {
+		b, ok := o.Profiles[k]
+		if !ok || compactJSON(a) != compactJSON(b) {
+			return false
+		}
+	}
+	return true
+}
+
+func compactJSON(r json.RawMessage) string {
+	var buf bytes.Buffer
+	if json.Compact(&buf, r) != nil {
+		return string(r)
+	}
+	return buf.String()
 }
 
 // Global is the top level of the file.

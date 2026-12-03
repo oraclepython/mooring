@@ -157,7 +157,7 @@ func (s *SQLite) Revision(ctx context.Context, id string) (Revision, error) {
 	if err != nil {
 		return Revision{}, err
 	}
-	if r.ModelVersion != model.ModelVersion {
+	if r.ModelVersion < 1 || r.ModelVersion > model.ModelVersion {
 		return Revision{}, fmt.Errorf("%w: revision %s has %d", ErrModelVersion, id, r.ModelVersion)
 	}
 	return fromEnt(r), nil
@@ -493,7 +493,7 @@ func (s *SQLite) DeploymentCreate(ctx context.Context, d Deployment) (Deployment
 	}
 	d.ID = id
 	c := s.client.Deployment.Create().SetID(id).SetRevisionID(d.RevisionID).SetStatus(deployment.Status(d.Status)).
-		SetRenderedSha256(d.RenderedSHA256).SetBackup(d.Backup).SetStarted(d.Started.UTC())
+		SetRenderedSha256(d.RenderedSHA256).SetBackup(d.Backup).SetRecordOnly(d.RecordOnly).SetStarted(d.Started.UTC())
 	if d.Problems != nil {
 		c.SetProblems(d.Problems)
 	}
@@ -555,7 +555,7 @@ func (s *SQLite) DeploymentList(ctx context.Context) ([]Deployment, error) {
 // deploymentFromEnt converts an ent deployment to the store type.
 func deploymentFromEnt(r *ent.Deployment) Deployment {
 	d := Deployment{ID: r.ID, RevisionID: r.RevisionID, Status: DeploymentStatus(r.Status), RenderedSHA256: r.RenderedSha256,
-		Backup: r.Backup, Problems: r.Problems, Started: r.Started}
+		Backup: r.Backup, RecordOnly: r.RecordOnly, Problems: r.Problems, Started: r.Started}
 	if r.Finished != nil {
 		d.Finished = *r.Finished
 	}

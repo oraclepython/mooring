@@ -26,6 +26,8 @@ type Deployment struct {
 	RenderedSha256 string `json:"rendered_sha256,omitempty"`
 	// Backup holds the value of the "backup" field.
 	Backup string `json:"backup,omitempty"`
+	// RecordOnly holds the value of the "record_only" field.
+	RecordOnly bool `json:"record_only,omitempty"`
 	// Problems holds the value of the "problems" field.
 	Problems []string `json:"problems,omitempty"`
 	// Started holds the value of the "started" field.
@@ -42,6 +44,8 @@ func (*Deployment) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case deployment.FieldProblems:
 			values[i] = new([]byte)
+		case deployment.FieldRecordOnly:
+			values[i] = new(sql.NullBool)
 		case deployment.FieldID, deployment.FieldRevisionID, deployment.FieldStatus, deployment.FieldRenderedSha256, deployment.FieldBackup:
 			values[i] = new(sql.NullString)
 		case deployment.FieldStarted, deployment.FieldFinished:
@@ -90,6 +94,12 @@ func (_m *Deployment) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field backup", values[i])
 			} else if value.Valid {
 				_m.Backup = value.String
+			}
+		case deployment.FieldRecordOnly:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field record_only", values[i])
+			} else if value.Valid {
+				_m.RecordOnly = value.Bool
 			}
 		case deployment.FieldProblems:
 			if value, ok := values[i].(*[]byte); !ok {
@@ -159,6 +169,9 @@ func (_m *Deployment) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("backup=")
 	builder.WriteString(_m.Backup)
+	builder.WriteString(", ")
+	builder.WriteString("record_only=")
+	builder.WriteString(fmt.Sprintf("%v", _m.RecordOnly))
 	builder.WriteString(", ")
 	builder.WriteString("problems=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Problems))

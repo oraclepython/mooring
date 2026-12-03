@@ -2,9 +2,14 @@ package draft
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/conf/render"
 	"github.com/oraclepython/mooring/internal/live"
+	"github.com/oraclepython/mooring/internal/store"
 	"os"
 	"strings"
 	"testing"
@@ -140,5 +145,47 @@ func TestReconcileKeepsBlockIDs(t *testing.T) {
 			t.Fatalf("block ids %v after reconcile, base %v", got, base)
 		}
 		tag = res.ETag
+	}
+}
+
+// TestReconcileKeepsProfiles (leg 9a): the live file cannot hold profile
+// data, so a reconciled revision carries the base's profiles.
+func TestReconcileKeepsProfiles(t *testing.T) {
+	ctx := context.Background()
+	st := open(t)
+	m, _, err := model.FromFile(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Profiles = map[string]json.RawMessage{"x": json.RawMessage(`{"k":1}`)}
+	out, err := render.SelfCheck(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := m.MarshalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(out)
+	if _, err := st.Import(ctx, store.Revision{Model: b, ModelVersion: model.ModelVersion, RenderedSHA256: hex.EncodeToString(sum[:]), Summary: "import"}); err != nil {
+		t.Fatal(err)
+	}
+	d := head(t, st)
+	p := &Pipeline{Store: st}
+	read := func(s string) func() ([]byte, error) { return func() ([]byte, error) { return []byte(s), nil } }
+	res, _, err := p.Reconcile(ctx, ETag(d.HeadID), read(string(out)))
+	if err != nil || !res.NoChange {
+		t.Fatalf("unchanged live: %+v, %v; want NoChange", res, err)
+	}
+	res, _, err = p.Reconcile(ctx, ETag(d.HeadID), read(string(out)+"host h1 { hardware ethernet 00:11:22:33:44:55; fixed-address 192.168.1.50; }\n"))
+	if err != nil || res.NoChange {
+		t.Fatalf("added host: %+v, %v; want a revision", res, err)
+	}
+	got, _, err := p.Revision(ctx, res.Draft.BaseID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.ProfilesEqual(m) || len(got.Profiles) != 1 {
+		t.Fatalf("reconciled profiles %v, want the base's", got.Profiles)
 	}
 }

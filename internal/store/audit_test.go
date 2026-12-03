@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 )
@@ -104,7 +105,7 @@ func TestMigrate0005KeepsAuditRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if v := schemaVersions(t, s); v[len(v)-1] != 5 {
+	if v := schemaVersions(t, s); !slices.Contains(v, 5) {
 		t.Fatalf("versions %v", v)
 	}
 	var got string

@@ -23,6 +23,9 @@ func (Deployment) Fields() []ent.Field {
 		// backup is the backup file's name in the config folder (and in
 		// <data>/backups), empty when none was made.
 		field.String("backup").Default(""),
+		// record_only: the revision was recorded without installing (its
+		// rendering equalled the base's); no file, backup or restart.
+		field.Bool("record_only").Default(false),
 		// problems are the first problem lines of dhcpd's output or of
 		// the failed step, secret-masked; NULL when there are none.
 		field.Strings("problems").Optional(),

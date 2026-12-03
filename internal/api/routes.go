@@ -8,6 +8,7 @@ import (
 
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/draft"
+	"github.com/oraclepython/mooring/internal/profile"
 )
 
 // writeRoute is one write endpoint (global, reservations, subnets, ...). The same entry
@@ -614,9 +615,36 @@ func (rt writeRoute) vars() []string {
 	return out
 }
 
+// writeTable is the server's write table: the core routes and, with a
+// site profile, one route per profile write.
+func writeTable(p profile.Profile) []writeRoute {
+	table := slices.Clone(writeRoutes)
+	if p == nil {
+		return table
+	}
+	for _, w := range p.Writes() {
+		table = append(table, profileWriteRoute(w))
+	}
+	return table
+}
+
+// profileWriteRoute is the writeRoute of a profile write.
+func profileWriteRoute(w profile.Write) writeRoute {
+	return writeRoute{method: w.Method, pattern: w.Pattern, status: w.Status,
+		plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+			edit, summary, t, err := w.Plan(pv, b)
+			return plannedOp{edit: edit, desc: draft.ChangeDesc{Summary: summary},
+				target: opTarget{entity: t.Entity, adds: t.Adds, removes: t.Removes}}, err
+		},
+		view: func(pv []string, _ plannedOp) func(*model.Model) (map[string]any, error) {
+			return func(m *model.Model) (map[string]any, error) { return w.View(pv, m) }
+		},
+	}
+}
+
 // lookupWrite returns the write route of method and shape.
-func lookupWrite(method, shape string) (writeRoute, bool) {
-	for _, rt := range writeRoutes {
+func (s *Server) lookupWrite(method, shape string) (writeRoute, bool) {
+	for _, rt := range s.writes {
 		if rt.method == method && rt.shape() == shape {
 			return rt, true
 		}
@@ -625,8 +653,8 @@ func lookupWrite(method, shape string) (writeRoute, bool) {
 }
 
 // knownShape reports whether shape is the shape of some write route.
-func knownShape(shape string) bool {
-	return slices.ContainsFunc(writeRoutes, func(rt writeRoute) bool { return rt.shape() == shape })
+func (s *Server) knownShape(shape string) bool {
+	return slices.ContainsFunc(s.writes, func(rt writeRoute) bool { return rt.shape() == shape })
 }
 
 // registerWrites registers the write routes whose pattern starts with
