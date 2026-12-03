@@ -170,3 +170,16 @@ it('a page without an ETag shows a problem and sends no write', async () => {
 	expect(await screen.findByText(/ETag could not be read/)).toBeInTheDocument();
 	expect(puts).toEqual([]);
 });
+
+it('Add to batch on an option queues the PUT Apply would send, without calling the API', async () => {
+	const { batch, clear } = await import('../../lib/stores/batch');
+	const { get } = await import('svelte/store');
+	clear();
+	const calls = mock(() => undefined);
+	render(Page, { });
+	await fireEvent.click(await screen.findByRole('button', { name: 'Edit routers' }));
+	await fireEvent.input(screen.getByLabelText('Value of routers'), { target: { value: '10.0.0.254' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	expect(get(batch)).toEqual([{ method: 'PUT', path: '/v1/global/options/routers', body: { value: '10.0.0.254' } }]);
+	expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(0);
+});

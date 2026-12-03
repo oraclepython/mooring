@@ -3,18 +3,22 @@
 	import type { Problem } from '../api/client';
 	import Confirm from './Confirm.svelte';
 	import FieldError from './FieldError.svelte';
+	import AddToBatch from './AddToBatch.svelte';
+	import type { BatchOp } from '../stores/batch';
 
 	type Option = components['schemas']['Option'];
 	let {
 		options,
 		onset,
 		ondelete,
-		onreload
+		onreload,
+		onqueue
 	}: {
 		options: Option[];
 		onset: (name: string, value: string) => Promise<Problem | null>;
 		onreload: () => void;
 		ondelete: (name: string) => Promise<Problem | null>;
+		onqueue?: (kind: 'set' | 'delete', name: string, value?: string) => BatchOp;
 	} = $props();
 
 	const full = (o: Option) => (o.space ? `${o.space}.${o.name}` : o.name);
@@ -66,11 +70,13 @@
 				{#if editing === full(o)}
 					<input class="mono" aria-label={`Value of ${full(o)}`} bind:value />
 					<button class="primary" onclick={() => applyEdit(full(o))}>Apply to draft</button>
+					{#if onqueue}<AddToBatch op={() => onqueue('set', full(o), value)} />{/if}
 					<button onclick={() => (editing = null)}>Cancel</button>
 				{:else}
 					<code class="mono">{o.value}</code>
 					<button aria-label={`Edit ${full(o)}`} onclick={() => edit(o)}>✎</button>
 					<button aria-label={`Delete ${full(o)}`} onclick={() => (confirmDelete = full(o))}>✕</button>
+					{#if onqueue}<AddToBatch label={`Add delete of ${full(o)} to batch`} op={() => onqueue('delete', full(o))} />{/if}
 				{/if}
 				{#if target === full(o)}<FieldError {problem} path="value" {onreload} />{/if}
 			</li>
@@ -81,6 +87,7 @@
 			<input aria-label="New option name" bind:value={newName} />
 			<input class="mono" aria-label="New option value" bind:value={newValue} />
 			<button class="primary" onclick={applyNew}>Apply to draft</button>
+			{#if onqueue}<AddToBatch op={() => onqueue('set', newName, newValue)} />{/if}
 			<button onclick={() => (adding = false)}>Cancel</button>
 			{#if target === '+new'}<FieldError {problem} path="value" {onreload} />{/if}
 		</div>
