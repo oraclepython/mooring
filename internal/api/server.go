@@ -278,9 +278,11 @@ func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	sw := &statusWriter{ResponseWriter: w}
-	public := (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.URL.Path == healthPath
+	health := (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.URL.Path == healthPath
+	login := r.Method == http.MethodPost && r.URL.Path == sessionPath
+	public := health || login
 	path := capPath(r.URL.Path)
-	var tokenID string
+	var tokenID, via string
 	var unauth bool
 	note := &auditNote{}
 	r = r.WithContext(context.WithValue(r.Context(), auditNoteKey{}, note))
@@ -297,22 +299,33 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if sw.status == 0 {
 			sw.status = http.StatusOK
 		}
+		if login {
+			// The one public write: audited when it succeeded, else counted.
+			tokenID, via, unauth = note.tokenID, note.via, note.unauth
+		}
 		if unauth {
 			// Counted, not audited or logged per request (see FlushAudit).
 			s.noteUnauthenticated(r)
 			return
 		}
-		if !public {
-			s.audit(r, start, tokenID, path, sw.status, note.liveSHA256)
+		if !health {
+			s.audit(r, start, tokenID, via, path, sw.status, note.liveSHA256)
 		}
 		s.log.Info("request", "method", r.Method, "path", path, "status", sw.status,
 			"token_id", tokenID, "duration_ms", time.Since(start).Milliseconds())
 	}()
 	if public {
+		if login {
+			r.Body = http.MaxBytesReader(sw, r.Body, s.cfg.MaxBody)
+		}
 		s.route(sw, r)
 		return
 	}
-	id, ok, err := s.authenticate(r)
+	touch := !(r.Method == http.MethodGet && r.URL.Path == sessionPath)
+	id, how, expires, ok, err := s.authenticate(r, touch)
+	// CSRF: a cookie is sent by the browser on any cross-site request, so a
+	// cookie-authenticated write must carry this server's own Origin.
+	csrf := ok && err == nil && how == viaSession && r.Method != http.MethodGet && r.Method != http.MethodHead && !originOK(r)
 	switch {
 	case err != nil:
 		s.fail(sw, r, err)
@@ -320,11 +333,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		unauth = true
 		sw.Header().Set("WWW-Authenticate", "Bearer")
 		writeProblem(sw, http.StatusUnauthorized, "", nil, nil)
+	case csrf:
+		tokenID, via = id, how
+		writeCSRF(sw)
 	case r.ContentLength > s.cfg.MaxBody:
-		tokenID = id
+		tokenID, via = id, how
 		writeProblem(sw, http.StatusRequestEntityTooLarge, "", nil, nil)
 	default:
-		tokenID = id
+		tokenID, via = id, how
+		r = r.WithContext(context.WithValue(r.Context(), authInfoKey{}, &authInfo{via: how, expires: expires}))
 		r.Body = http.MaxBytesReader(sw, r.Body, s.cfg.MaxBody)
 		s.route(sw, r)
 	}

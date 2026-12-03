@@ -3,7 +3,7 @@
  "info": {
   "title": "Mooring API",
   "version": "6a",
-  "description": "Manages dhcpd.conf. All routes except GET /v1/health need a bearer token. Writes need If-Match with the strong ETag of the current head: missing 428, stale 412 (exact match only). 400 is a field error (L1), 422 a grammar/semantic refusal; 409 duplicates, ambiguity or non-empty store; 413 body too large."
+  "description": "Manages dhcpd.conf. All routes except GET /v1/health and POST /v1/session need a bearer token or the session cookie that POST /v1/session sets (a Bearer header, if sent, decides alone). Writes need If-Match with the strong ETag of the current head: missing 428, stale 412 (exact match only). 400 is a field error (L1), 422 a grammar/semantic refusal; 409 duplicates, ambiguity or non-empty store; 413 body too large."
  },
  "paths": {
   "/v1/health": {
@@ -93,6 +93,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -199,6 +202,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -284,6 +290,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -340,6 +349,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -382,6 +394,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -445,6 +460,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -487,6 +505,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -568,6 +589,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -610,6 +634,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -763,6 +790,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -819,6 +849,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -950,6 +983,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -1092,6 +1128,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -1202,6 +1241,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -1335,6 +1377,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -1466,6 +1511,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -1522,6 +1570,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -1648,6 +1699,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -1723,6 +1777,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -1863,6 +1920,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -1973,6 +2033,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -2124,6 +2187,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -2243,6 +2309,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -2385,6 +2454,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -2525,6 +2597,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -2581,6 +2656,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -2707,6 +2785,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -2782,6 +2863,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -2922,6 +3006,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -3032,6 +3119,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -3183,6 +3273,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -3302,6 +3395,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -3444,6 +3540,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -3584,6 +3683,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -3659,6 +3761,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -3795,6 +3900,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -3879,6 +3987,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -4034,6 +4145,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -4153,6 +4267,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -4313,6 +4430,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -4441,6 +4561,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -4592,6 +4715,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -4741,6 +4867,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -4797,6 +4926,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -4923,6 +5055,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -4998,6 +5133,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -5138,6 +5276,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -5248,6 +5389,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -5399,6 +5543,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -5518,6 +5665,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -5660,6 +5810,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -5800,6 +5953,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -5875,6 +6031,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -5931,6 +6090,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -6057,6 +6219,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -6132,6 +6297,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -6272,6 +6440,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -6382,6 +6553,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -6533,6 +6707,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -6652,6 +6829,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -6794,6 +6974,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -6934,6 +7117,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -6990,6 +7176,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -7117,6 +7306,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -7192,6 +7384,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -7332,6 +7527,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -7442,6 +7640,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -7498,6 +7699,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -7625,6 +7829,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -7700,6 +7907,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -7840,6 +8050,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -7950,6 +8163,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -8006,6 +8222,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -8133,6 +8352,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -8208,6 +8430,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -8348,6 +8573,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -8458,6 +8686,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -8514,6 +8745,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -8641,6 +8875,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -8716,6 +8953,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -8856,6 +9096,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -8966,6 +9209,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -9031,6 +9277,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -9158,6 +9407,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -9233,6 +9485,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -9373,6 +9628,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -9483,6 +9741,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -9548,6 +9809,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -9661,6 +9925,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -9789,6 +10056,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -9822,6 +10092,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -9899,6 +10172,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -10036,6 +10312,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -10111,6 +10390,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -10176,6 +10458,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -10306,6 +10591,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -10393,6 +10681,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -10449,6 +10740,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -10575,6 +10869,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -10650,6 +10947,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -10790,6 +11090,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -10900,6 +11203,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -11051,6 +11357,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -11170,6 +11479,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -11312,6 +11624,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -11452,6 +11767,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -11527,6 +11845,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -11663,6 +11984,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -11747,6 +12071,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -11896,6 +12223,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -12015,6 +12345,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -12175,6 +12508,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -12303,6 +12639,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -12454,6 +12793,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -12603,6 +12945,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -12659,6 +13004,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -12785,6 +13133,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -12860,6 +13211,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -13000,6 +13354,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -13110,6 +13467,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -13176,6 +13536,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -13312,6 +13675,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -13387,6 +13753,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -13532,6 +13901,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -13616,6 +13988,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -13770,6 +14145,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -13845,6 +14223,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -13990,6 +14371,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -14065,6 +14449,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -14210,6 +14597,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -14285,6 +14675,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -14430,6 +14823,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -14505,6 +14901,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -14650,6 +15049,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -14734,6 +15136,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -14888,6 +15293,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -14964,6 +15372,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -15105,6 +15516,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -15216,6 +15630,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -15292,6 +15709,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    },
@@ -15438,6 +15858,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -15524,6 +15947,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -15600,6 +16026,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -15686,6 +16115,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -15762,6 +16194,9 @@
     "security": [
      {
       "bearer": []
+     },
+     {
+      "cookieAuth": []
      }
     ]
    }
@@ -16092,6 +16527,188 @@
      }
     }
    }
+  },
+  "/v1/session": {
+   "post": {
+    "summary": "Log in: exchange the API token for a session cookie",
+    "security": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "token"
+        ],
+        "additionalProperties": false,
+        "properties": {
+         "token": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Logged in; Set-Cookie carries the session (Path=/, Secure, HttpOnly, SameSite=Strict, no Max-Age)",
+      "headers": {
+       "Set-Cookie": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "token missing or empty (code required), or a malformed body",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "the token is not valid; counted in the unauthenticated aggregate, not audited per request",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Origin missing or not this server's own (code csrf)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "body too large",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "summary": "Who am I: how this request authenticated",
+    "description": "Does not extend the session's idle timeout.",
+    "responses": {
+     "200": {
+      "description": "authenticated",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "authenticated",
+          "via",
+          "expires_at"
+         ],
+         "properties": {
+          "authenticated": {
+           "type": "boolean",
+           "const": true
+          },
+          "via": {
+           "type": "string",
+           "enum": [
+            "session",
+            "bearer"
+           ]
+          },
+          "expires_at": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "format": "date-time",
+           "description": "When the session ends (idle or absolute, the earlier); null for a bearer token"
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "not authenticated",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   },
+   "delete": {
+    "summary": "Log out: delete this request's session",
+    "description": "Authenticated by either means; with a bearer and no cookie it only clears the cookie. By cookie it is a write: Origin must match.",
+    "responses": {
+     "204": {
+      "description": "Session deleted",
+      "headers": {
+       "Set-Cookie": {
+        "description": "Clears the session cookie (Max-Age=0)",
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "not authenticated",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "cookie-authenticated with a missing or foreign Origin (code csrf)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
   }
  },
  "components": {
@@ -16099,6 +16716,12 @@
    "bearer": {
     "type": "http",
     "scheme": "bearer"
+   },
+   "cookieAuth": {
+    "type": "apiKey",
+    "in": "cookie",
+    "name": "mooring_session",
+    "description": "Session cookie set by POST /v1/session (Secure, HttpOnly, SameSite=Strict, idle 30 min, 12 h absolute). A cookie-authenticated request that is not GET or HEAD must carry an Origin equal to the server's own origin, else 403 with error code csrf."
    }
   },
   "schemas": {
