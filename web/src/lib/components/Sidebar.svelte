@@ -5,7 +5,7 @@
 	type Item = { label: string; href: string; ready: boolean } | 'sep';
 	const items: Item[] = [
 		{ label: 'Global', href: '/global', ready: true },
-		{ label: 'Subnets', href: '/subnets', ready: false },
+		{ label: 'Subnets', href: '/subnets', ready: true },
 		{ label: 'Reservations', href: '/reservations', ready: true },
 		{ label: 'Shared networks', href: '/shared-networks', ready: false },
 		{ label: 'Groups', href: '/groups', ready: false },
