@@ -10,7 +10,7 @@
 		{ label: 'Shared networks', href: '/shared-networks', ready: false },
 		{ label: 'Groups', href: '/groups', ready: false },
 		{ label: 'Classes', href: '/classes', ready: false },
-		{ label: 'Keys · Zones', href: '/keys', ready: false },
+		{ label: 'Keys · Zones', href: '/keys', ready: true },
 		{ label: 'Option defs', href: '/option-defs', ready: false },
 		{ label: 'Peers', href: '/peers', ready: false },
 		{ label: 'Profile', href: '/profile', ready: false },
