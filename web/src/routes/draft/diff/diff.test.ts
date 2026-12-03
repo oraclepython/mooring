@@ -1,0 +1,33 @@
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import { expect, it, vi } from 'vitest';
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+import Page from './+page.svelte';
+
+it('renders + and - lines with add/remove classes; Discard needs the confirmation', async () => {
+	const calls: { method: string; path: string; ifMatch: string | null }[] = [];
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url, 'http://x');
+		calls.push({ method: req.method, path: u.pathname, ifMatch: req.headers.get('If-Match') });
+		if (u.pathname === '/v1/draft/diff')
+			return Response.json({ text: '@@ -1 +1 @@\n-old line\n+new line\n same', effects: [] });
+		if (u.pathname === '/v1/draft' && req.method === 'GET')
+			return Response.json(
+				{ head: 'h', base: 'b', changes: [{ seq: 1 }, { seq: 2 }], effects: [], warnings: [], pre_existing: [] },
+				{ headers: { ETag: '"h1"' } }
+			);
+		return new Response(null, { status: 204 });
+	});
+	render(Page);
+	const add = await screen.findByText('+new line');
+	expect(add).toHaveClass('add');
+	expect(screen.getByText('-old line')).toHaveClass('remove');
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+	expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+	expect(await screen.findByText('Discard all 2 draft changes?')).toBeInTheDocument();
+	await fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+	await vi.waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true));
+	const del = calls.find((c) => c.method === 'DELETE')!;
+	expect(del.path).toBe('/v1/draft');
+	expect(del.ifMatch).toBe('"h1"');
+});

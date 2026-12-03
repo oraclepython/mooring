@@ -15,8 +15,8 @@
 		{ label: 'Profile', href: '/profile', ready: false },
 		'sep',
 		{ label: 'Batch', href: '/batch', ready: false },
-		{ label: 'Deployments', href: '/deployments', ready: false },
-		{ label: 'Drift', href: '/drift', ready: false }
+		{ label: 'Deployments', href: '/deployments', ready: true },
+		{ label: 'Drift', href: '/drift', ready: true }
 	];
 </script>
 

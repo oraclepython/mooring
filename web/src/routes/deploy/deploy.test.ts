@@ -1,0 +1,64 @@
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import { expect, it, vi } from 'vitest';
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+import Page from './+page.svelte';
+
+function stub(deployAnswer: () => Response) {
+	const deploys: (string | null)[] = [];
+	let release: () => void = () => {};
+	const gate = new Promise<void>((r) => (release = r));
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url, 'http://x');
+		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', effects: [] });
+		if (u.pathname === '/v1/draft/validate') return Response.json({ ok: true, problems: [] });
+		if (u.pathname === '/v1/draft')
+			return Response.json(
+				{ head: 'h', base: 'b', changes: [{}], effects: [], warnings: [{ check: 'W1', subject: 's', severity: 'warning', message: 'careful' }], pre_existing: [] },
+				{ headers: { ETag: '"h1"' } }
+			);
+		if (u.pathname === '/v1/deployments' && req.method === 'POST') {
+			deploys.push(req.headers.get('If-Match'));
+			await gate;
+			return deployAnswer();
+		}
+		return new Response(null, { status: 500 });
+	});
+	return { deploys, release };
+}
+
+it('two clicks send one request, the button is disabled while pending, applied shows the backup', async () => {
+	const s = stub(() =>
+		Response.json(
+			{ id: 'd1', revision_id: 'r1', status: 'applied', rendered_sha256: 'x', backup: 'dhcpd.conf.bak-1', problems: [], started: '2026-12-03T10:00:00Z' },
+			{ status: 201 }
+		)
+	);
+	render(Page);
+	expect(await screen.findByText('dhcpd -t passed')).toBeInTheDocument();
+	expect(screen.getByText(/careful/)).toBeInTheDocument();
+	const btn = screen.getByRole('button', { name: 'Deploy now' });
+	await fireEvent.click(btn);
+	await fireEvent.click(btn);
+	expect(btn).toBeDisabled();
+	s.release();
+	expect(await screen.findByText('Applied')).toBeInTheDocument();
+	expect(screen.getByText(/dhcpd\.conf\.bak-1/)).toBeInTheDocument();
+	expect(s.deploys).toEqual(['"h1"']);
+});
+
+it('a failed-at-test problem shows the step and message, never Applied', async () => {
+	const s = stub(() =>
+		Response.json(
+			{ status: 422, title: 'deployment failed', step: 'test', deployment_status: 'failed', errors: [{ code: 'test_failed', message: 'dhcpd -t refused the file' }], problems: ['line 3: bad'] },
+			{ status: 422, headers: { 'Content-Type': 'application/problem+json' } }
+		)
+	);
+	render(Page);
+	await screen.findByText('dhcpd -t passed');
+	await fireEvent.click(screen.getByRole('button', { name: 'Deploy now' }));
+	s.release();
+	expect(await screen.findByText(/Deployment failed at step test/)).toBeInTheDocument();
+	expect(screen.getByText(/dhcpd -t refused the file/)).toBeInTheDocument();
+	expect(screen.getByText(/line 3: bad/)).toBeInTheDocument();
+	expect(screen.queryByText('Applied')).toBeNull();
+});

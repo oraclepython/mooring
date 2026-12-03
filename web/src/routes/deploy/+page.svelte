@@ -1,0 +1,83 @@
+<script lang="ts">
+	import { api, problemOf, type Problem } from '../../lib/api/client';
+	import { draftEtag } from '../../lib/api/etag';
+	import type { components } from '../../lib/api/schema';
+	import DiffView from '../../lib/components/DiffView.svelte';
+	import DeployResult from '../../lib/components/DeployResult.svelte';
+	import ProblemList from '../../lib/components/ProblemList.svelte';
+
+	type Deployment = components['schemas']['Deployment'];
+	let text = $state('');
+	let effects = $state<components['schemas']['Diff']['effects']>([]);
+	let warnings = $state<components['schemas']['Draft']['warnings']>([]);
+	let changes = $state(0);
+	let validation = $state<{ ok: boolean; problems: string[] } | null>(null);
+	let loadProblem = $state<Problem | null>(null);
+	let pending = false;
+	let deploying = $state(false);
+	let deployment = $state<Deployment | null>(null);
+	let failure = $state<Problem | null>(null);
+
+	$effect(() => {
+		void (async () => {
+			const d = await api.GET('/v1/draft/diff');
+			text = d.data?.text ?? '';
+			effects = d.data?.effects ?? [];
+			const dr = await api.GET('/v1/draft');
+			warnings = dr.data?.warnings ?? [];
+			changes = dr.data?.changes.length ?? 0;
+			const v = await api.POST('/v1/draft/validate');
+			if (v.data) validation = v.data;
+			else loadProblem = problemOf(v.response, v.error);
+		})();
+	});
+
+	async function deploy() {
+		if (pending) return; // one request per click burst
+		pending = true;
+		deploying = true;
+		try {
+			const etag = await draftEtag();
+			if (!etag) {
+				failure = { status: 0, title: 'The draft ETag could not be read' };
+				return;
+			}
+			const { data, response, error } = await api.POST('/v1/deployments', { params: { header: { 'If-Match': etag } } });
+			if (data && response.status === 201) deployment = data;
+			else failure = problemOf(response, error);
+		} finally {
+			deploying = false;
+			pending = false;
+		}
+	}
+</script>
+
+<h1>Deploy the draft</h1>
+{#if deployment || failure}
+	<DeployResult {deployment} problem={failure} />
+	<p><a href="/deployments">Deployments</a></p>
+{:else}
+	<ol>
+		<li>Review the diff vs deployed ({changes} {changes === 1 ? 'change' : 'changes'}, secrets masked).</li>
+		<li>Check the test result.</li>
+		<li>Deploy.</li>
+	</ol>
+	<p>Deploying tests again, backs up the live file, installs, restarts dhcpd and verifies. Rollback is possible from Deployments.</p>
+	<DiffView {text} {effects} />
+	<ProblemList problem={loadProblem} />
+	{#if validation?.ok}
+		<p class="ok-line">dhcpd -t passed</p>
+	{:else if validation}
+		<div class="problems" role="alert"><strong>dhcpd -t failed</strong><pre>{validation.problems.join('\n')}</pre></div>
+	{/if}
+	{#if warnings.length}
+		<h3>Warnings</h3>
+		<ul>{#each warnings as w}<li>{w.check} · <code>{w.subject}</code>: {w.message}</li>{/each}</ul>
+	{/if}
+	<button class="deploy" disabled={deploying} onclick={deploy}>{deploying ? 'Deploying…' : 'Deploy now'}</button>
+{/if}
+
+<style>
+	.ok-line { color: var(--ok-text); }
+	pre { font-family: ui-monospace, monospace; margin: 4px 0 0; white-space: pre-wrap; }
+</style>
