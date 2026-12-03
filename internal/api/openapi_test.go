@@ -191,6 +191,11 @@ func TestOpenAPIBatchResults(t *testing.T) {
 			t.Errorf("%s results items ref %q", n, got)
 		}
 	}
+	for k, want := range map[string]string{"effects": "Effect", "warnings": "Finding", "pre_existing": "Finding"} {
+		if got := doc.Components.Schemas["BatchDryRun"].Properties[k].Items.Ref; got != "#/components/schemas/"+want {
+			t.Errorf("BatchDryRun %s items ref %q, want %s", k, got, want)
+		}
+	}
 	if r := doc.Components.Schemas["BatchResult"].Required; len(r) != 3 {
 		t.Errorf("BatchResult required %v", r)
 	}

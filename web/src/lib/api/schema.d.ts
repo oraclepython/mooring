@@ -14312,9 +14312,9 @@ export interface components {
             /** @description False when the batch would equal the head. */
             changed?: boolean;
             results?: components["schemas"]["BatchResult"][];
-            effects?: Record<string, never>[];
-            warnings?: Record<string, never>[];
-            pre_existing?: Record<string, never>[];
+            effects?: components["schemas"]["Effect"][];
+            warnings?: components["schemas"]["Finding"][];
+            pre_existing?: components["schemas"]["Finding"][];
             /** @description Masked diff from the draft base to the would-be head: text and semantic. */
             diff?: components["schemas"]["Diff"];
             test?: components["schemas"]["BatchDryRunTest"];

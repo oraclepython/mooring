@@ -12,7 +12,6 @@
 	type DryRun = components['schemas']['BatchDryRun'];
 	type Result = components['schemas']['BatchResult'];
 	type Row = { summary?: string; status?: number; error?: string[] };
-	type Line = { check?: string; subject?: string; message?: string; key?: string; old?: string; new?: string };
 
 	let busy = $state(false);
 	let confirmClear = $state(false);
@@ -25,7 +24,6 @@
 	let general = $state<Problem | null>(null);
 
 	const rows = $derived<Row[]>($batch.map((_, i) => ({ ...(results.find((r) => r.index === i) ?? {}), error: stepErrors[i] })));
-	const lines = (v: unknown): Line[] => (Array.isArray(v) ? (v as Line[]) : []);
 
 	function reset() {
 		results = [];
@@ -53,11 +51,10 @@
 			});
 			const p = problemOf(r.response, r.error);
 			if (p) return fail(p);
-			const data = r.data as (DryRun & { results?: Result[] }) | undefined;
+			const data = r.data;
 			results = data?.results ?? [];
-			if (dryRun) dry = data as DryRun;
+			if (data && 'dry_run' in data) dry = data;
 			else {
-				dry = data as DryRun;
 				staged = true;
 				clear();
 				await refreshDraft();
@@ -120,13 +117,13 @@
 				<span class="muted">dhcpd -t not run: {dry.test.reason}</span>
 			{/if}
 		{/if}
-		{#if lines(dry.warnings).length}
-			<h3>Warnings ({lines(dry.warnings).length})</h3>
-			<ul class="warn">{#each lines(dry.warnings) as w}<li>{w.check} · <code>{w.subject}</code>: {w.message}</li>{/each}</ul>
+		{#if (dry.warnings ?? []).length}
+			<h3>Warnings ({(dry.warnings ?? []).length})</h3>
+			<ul class="warn">{#each (dry.warnings ?? []) as w}<li>{w.check} · <code>{w.subject}</code>: {w.message}</li>{/each}</ul>
 		{/if}
-		{#if lines(dry.effects).length}
+		{#if (dry.effects ?? []).length}
 			<h3>Effects</h3>
-			<ul>{#each lines(dry.effects) as e}<li><code>{e.subject}</code> {e.key ?? ''}: {e.old ?? ''} → {e.new ?? ''}</li>{/each}</ul>
+			<ul>{#each (dry.effects ?? []) as e}<li><code>{e.subject}</code> {e.key ?? ''}: {e.old ?? ''} → {e.new ?? ''}</li>{/each}</ul>
 		{/if}
 		{#if dry.diff}
 			<h3>Diff vs deployed</h3>

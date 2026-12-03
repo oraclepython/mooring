@@ -19111,19 +19111,19 @@
      "effects": {
       "type": "array",
       "items": {
-       "type": "object"
+       "$ref": "#/components/schemas/Effect"
       }
      },
      "warnings": {
       "type": "array",
       "items": {
-       "type": "object"
+       "$ref": "#/components/schemas/Finding"
       }
      },
      "pre_existing": {
       "type": "array",
       "items": {
-       "type": "object"
+       "$ref": "#/components/schemas/Finding"
       }
      },
      "diff": {
