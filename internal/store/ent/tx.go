@@ -22,6 +22,8 @@ type Tx struct {
 	DraftChange *DraftChangeClient
 	// Revision is the client for interacting with the Revision builders.
 	Revision *RevisionClient
+	// Session is the client for interacting with the Session builders.
+	Session *SessionClient
 	// Token is the client for interacting with the Token builders.
 	Token *TokenClient
 
@@ -160,6 +162,7 @@ func (tx *Tx) init() {
 	tx.Draft = NewDraftClient(tx.config)
 	tx.DraftChange = NewDraftChangeClient(tx.config)
 	tx.Revision = NewRevisionClient(tx.config)
+	tx.Session = NewSessionClient(tx.config)
 	tx.Token = NewTokenClient(tx.config)
 }
 

@@ -17,6 +17,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/draft"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
+	"github.com/oraclepython/mooring/internal/store/ent/session"
 	"github.com/oraclepython/mooring/internal/store/ent/token"
 )
 
@@ -83,6 +84,7 @@ func checkColumn(t, c string) error {
 			draft.Table:       draft.ValidColumn,
 			draftchange.Table: draftchange.ValidColumn,
 			revision.Table:    revision.ValidColumn,
+			session.Table:     session.ValidColumn,
 			token.Table:       token.ValidColumn,
 		})
 	})

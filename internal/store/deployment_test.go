@@ -165,7 +165,7 @@ func TestMigrate0006KeepsDeploymentRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if v := schemaVersions(t, s); v[len(v)-1] != 6 {
+	if v := schemaVersions(t, s); !slices.Contains(v, 6) {
 		t.Fatalf("versions %v", v)
 	}
 	got, err := s.DeploymentGet(ctx, "d1")

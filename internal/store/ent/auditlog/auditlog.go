@@ -27,6 +27,8 @@ const (
 	FieldCount = "count"
 	// FieldRemotes holds the string denoting the remotes field in the database.
 	FieldRemotes = "remotes"
+	// FieldVia holds the string denoting the via field in the database.
+	FieldVia = "via"
 	// Table holds the table name of the auditlog in the database.
 	Table = "audit_log"
 )
@@ -42,6 +44,7 @@ var Columns = []string{
 	FieldLiveSha256,
 	FieldCount,
 	FieldRemotes,
+	FieldVia,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -63,6 +66,8 @@ var (
 	DefaultCount int
 	// DefaultRemotes holds the default value on creation for the "remotes" field.
 	DefaultRemotes int
+	// DefaultVia holds the default value on creation for the "via" field.
+	DefaultVia string
 )
 
 // OrderOption defines the ordering options for the AuditLog queries.
@@ -111,4 +116,9 @@ func ByCount(opts ...sql.OrderTermOption) OrderOption {
 // ByRemotes orders the results by the remotes field.
 func ByRemotes(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldRemotes, opts...).ToFunc()
+}
+
+// ByVia orders the results by the via field.
+func ByVia(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldVia, opts...).ToFunc()
 }
