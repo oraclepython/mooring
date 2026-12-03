@@ -7,6 +7,8 @@
 	import type { components } from '../../../../../lib/api/schema';
 	import PoolForm from '../../../../../lib/components/PoolForm.svelte';
 	import type { BatchOp } from '../../../../../lib/stores/batch';
+	import { entityStep, stepState } from '../../../../../lib/stepedit';
+	import StepBanner from '../../../../../lib/components/StepBanner.svelte';
 
 	type Pool = components['schemas']['Pool'];
 	const net = $derived(page.params.net ?? '');
@@ -18,12 +20,15 @@
 		await goto(`/subnets/${encodeURIComponent(net)}/pools/${encodeURIComponent(data.key ?? '')}`);
 		return null;
 	}
-	const op = (body: Record<string, unknown>): BatchOp => ({ method: 'POST', path: `${subnetPath(net)}/pools`, body });
+	const st = stepState();
+	const form = $derived(`/subnets/${encodeURIComponent(net)}/pools/new`);
+	const op = (body: Record<string, unknown>): BatchOp => ({ form, method: 'POST', path: `${subnetPath(net)}/pools`, body });
 </script>
 
 <nav class="crumb"><a href="/subnets">Subnets</a> › <a href={`/subnets/${encodeURIComponent(net)}`}>{net}</a> › <span>New pool</span></nav>
 <h1>New pool</h1>
-<PoolForm initial={null} applyLabel="Create in draft" onapply={create} onqueue={op} />
+<StepBanner {st} />
+<PoolForm initial={null} step={entityStep(st)} applyLabel="Create in draft" onapply={create} onqueue={op} />
 
 <style>
 	.crumb { color: var(--muted); }

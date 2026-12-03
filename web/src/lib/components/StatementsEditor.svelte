@@ -5,6 +5,8 @@
 	import FieldError from './FieldError.svelte';
 	import AddToBatch from './AddToBatch.svelte';
 	import type { BatchOp } from '../stores/batch';
+	import StepActions from './StepActions.svelte';
+	import { bodyOf, rowOf, type Step } from '../stepedit';
 
 	type Statement = components['schemas']['Statement'];
 	let {
@@ -12,17 +14,21 @@
 		onadd,
 		ondelete,
 		onreload,
-		onqueue
+		onqueue,
+		step = null
 	}: {
 		statements: Statement[];
 		onadd: (text: string) => Promise<Problem | null>;
 		onreload: () => void;
 		ondelete: (text: string) => Promise<Problem | null>;
 		onqueue?: (kind: 'add' | 'delete', text: string) => BatchOp;
+		/** the queued statement step being edited (?step=N): only the add row is shown, holding the queued statement */
+		step?: Step | null;
 	} = $props();
 
 	let adding = $state(false);
-	let text = $state('');
+	const row = step ? rowOf(step) : null;
+	let text = $state(row?.kind === 'statement' && typeof bodyOf(step!).statement === 'string' ? String(bodyOf(step!).statement) : '');
 	let confirmDelete = $state<string | null>(null);
 	let target = $state<string | null>(null);
 	let problem = $state<Problem | null>(null);
@@ -48,6 +54,17 @@
 	}
 </script>
 
+{#if step}
+	{#if row?.kind === 'statement' && onqueue}
+		<section>
+			<h2>Statements</h2>
+			<div class="add">
+				<input class="mono" aria-label="New statement" bind:value={text} />
+				<StepActions {step} op={() => onqueue('add', text)} />
+			</div>
+		</section>
+	{/if}
+{:else}
 <section>
 	<h2>Statements</h2>
 	<ul class="rows">
@@ -72,6 +89,7 @@
 		<button onclick={() => { adding = true; problem = null; }}>+ statement</button>
 	{/if}
 </section>
+{/if}
 {#if confirmDelete}
 	<Confirm message={`Remove this statement from the draft? ${confirmDelete}`} confirmLabel="Delete" onconfirm={() => del(confirmDelete!)} oncancel={() => (confirmDelete = null)} />
 {/if}

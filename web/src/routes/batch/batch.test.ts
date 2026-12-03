@@ -165,3 +165,29 @@ it('Stage removes only the ops that were sent, keeping one added in flight', asy
 	await screen.findByText('host b added');
 	await waitFor(() => expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/reservations', body: { name: 'late' } }]));
 });
+
+it('Test sends only method, path and body, never form', async () => {
+	clear();
+	queue({ method: 'POST', path: '/v1/reservations', body: { name: 'a' }, form: '/reservations/new' });
+	const calls = mock(() => Response.json(dry, { headers: { ETag: '"d1"' } }));
+	render(Page);
+	await fireEvent.click(screen.getByRole('button', { name: 'Test batch' }));
+	await screen.findByText('dhcpd -t passed');
+	const post = calls.find((c) => c.method === 'POST')!;
+	expect(post.body.operations).toEqual([{ method: 'POST', path: '/v1/reservations', body: { name: 'a' } }]);
+	expect(JSON.stringify(post.body)).not.toContain('form');
+});
+
+it('Edit is shown only for steps with a form, linking to it with step=<i>', async () => {
+	clear();
+	queue({ method: 'POST', path: '/v1/a', body: {} });
+	queue({ method: 'POST', path: '/v1/reservations', body: { name: 'a' }, form: '/reservations/new' });
+	queue({ method: 'PUT', path: '/v1/global/options/routers', body: { value: '1' }, form: '/global?edit=option:routers' });
+	mock(() => new Response(null, { status: 500 }));
+	render(Page);
+	const edits = screen.getAllByRole('link', { name: /^Edit step/ });
+	expect(edits).toHaveLength(2);
+	expect(screen.getByRole('link', { name: 'Edit step 1' })).toHaveAttribute('href', '/reservations/new?step=1');
+	expect(screen.getByRole('link', { name: 'Edit step 2' })).toHaveAttribute('href', '/global?edit=option:routers&step=2');
+	expect(screen.queryByRole('link', { name: 'Edit step 0' })).not.toBeInTheDocument();
+});

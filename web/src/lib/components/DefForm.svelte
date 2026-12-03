@@ -2,8 +2,10 @@
 	import type { Snippet } from 'svelte';
 	import type { components } from '../api/schema';
 	import type { Problem } from '../api/client';
-	import { defCreateBody, defFormOf, defPatchBody } from '../optiondefs';
+	import { defCreateBody, defFormOf, defFormOfBody, defPatchBody } from '../optiondefs';
 	import AddToBatch from './AddToBatch.svelte';
+	import StepActions from './StepActions.svelte';
+	import { bodyOf, type Step } from '../stepedit';
 	import FieldError from './FieldError.svelte';
 	import type { BatchOp } from '../stores/batch';
 
@@ -15,6 +17,7 @@
 		onapply,
 		onqueue,
 		onreload,
+		step = null,
 		children
 	}: {
 		initial: Def | null;
@@ -23,10 +26,12 @@
 		onapply: (body: Record<string, unknown>) => Promise<Problem | null>;
 		onqueue: (body: Record<string, unknown>) => BatchOp;
 		onreload?: () => void;
+		/** the queued step being edited (?step=N): fills the form and swaps Apply/Add for Update step/Cancel */
+		step?: Step | null;
 		children?: Snippet;
 	} = $props();
 
-	let f = $state(defFormOf(initial));
+	let f = $state(step ? defFormOfBody(bodyOf(step), defFormOf(initial)) : defFormOf(initial));
 	let problem = $state<Problem | null>(null);
 	let busy = $state(false);
 	let body = $derived(initial ? defPatchBody(initial, f) : defCreateBody(f));
@@ -34,7 +39,7 @@
 	let choices = $derived(['dhcp', ...spaces.filter((s) => s !== 'dhcp'), ...(f.space !== 'dhcp' && !spaces.includes(f.space) ? [f.space] : [])]);
 
 	async function apply() {
-		if (busy) return;
+		if (busy || step) return;
 		busy = true;
 		problem = await onapply(body);
 		busy = false;
@@ -74,9 +79,13 @@
 	</div>
 	{#if loose || problem?.status === 412}<FieldError problem={loose ?? problem} path="" onreload={onreload} />{/if}
 	<div class="buttons">
-		<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>
-		<AddToBatch op={() => onqueue(body)} disabled={empty} />
-		{@render children?.()}
+		{#if step}
+			<StepActions {step} op={() => onqueue(body)} disabled={empty} />
+		{:else}
+			<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>
+			<AddToBatch op={() => onqueue(body)} disabled={empty} />
+			{@render children?.()}
+		{/if}
 	</div>
 </form>
 

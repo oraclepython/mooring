@@ -81,7 +81,7 @@ it('create 422 on network shows under the field; Add to batch queues POST', asyn
 	const msg = await screen.findByText('S-subnet-overlap: overlaps');
 	expect(msg.closest('.field')).toContainElement(screen.getByLabelText('Network (CIDR)'));
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
-	expect(get(batch)[0]).toEqual({ method: 'POST', path: '/v1/subnets', body: { network: '10.5.0.0/24' } });
+	expect(get(batch)[0]).toEqual({ method: 'POST', path: '/v1/subnets', body: { network: '10.5.0.0/24' }, form: '/subnets/new' });
 });
 
 it('subnet page: network read-only, pools link, + Pool, other', async () => {
@@ -114,7 +114,7 @@ it('subnet: queued patch, queued delete, confirmed delete', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
 	await fireEvent.click(screen.getByRole('button', { name: 'Add delete to batch' }));
 	expect(get(batch)).toEqual([
-		{ method: 'PATCH', path: SP, body: { parent: 'group:g1' } },
+		{ method: 'PATCH', path: SP, body: { parent: 'group:g1' }, form: '/subnets/10.5.0.0_24' },
 		{ method: 'DELETE', path: SP }
 	]);
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete…' }));
@@ -180,7 +180,7 @@ it('pool: queued ops and delete use the pool path; options use pool path', async
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
 	await fireEvent.click(screen.getByRole('button', { name: 'Add delete to batch' }));
 	expect(get(batch)).toEqual([
-		{ method: 'PATCH', path: PP, body: { failover_peer: 'peer2' } },
+		{ method: 'PATCH', path: PP, body: { failover_peer: 'peer2' }, form: '/subnets/10.5.0.0_24/pools/192.168.35.10-192.168.35.20' },
 		{ method: 'DELETE', path: PP }
 	]);
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete…' }));
@@ -196,7 +196,7 @@ it('new pool posts under the encoded subnet; queued create uses the same path', 
 	await fireEvent.input(screen.getByLabelText('Low'), { target: { value: '192.168.35.10' } });
 	await fireEvent.input(screen.getByLabelText('High'), { target: { value: '192.168.35.20' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
-	expect(get(batch)[0]).toEqual({ method: 'POST', path: `${SP}/pools`, body: { ranges: [{ low: '192.168.35.10', high: '192.168.35.20' }] } });
+	expect(get(batch)[0]).toEqual({ method: 'POST', path: `${SP}/pools`, body: { ranges: [{ low: '192.168.35.10', high: '192.168.35.20' }] }, form: '/subnets/10.5.0.0_24/pools/new' });
 	await fireEvent.click(screen.getByRole('button', { name: 'Create in draft' }));
 	const p = await sent(calls, 'POST');
 	expect(p.path).toBe(`${SP}/pools`);

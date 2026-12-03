@@ -8,6 +8,9 @@
 	import ProblemList from '../../lib/components/ProblemList.svelte';
 	import WriteAnswer from '../../lib/components/WriteAnswer.svelte';
 	import type { BatchOp } from '../../lib/stores/batch';
+	import StepActions from '../../lib/components/StepActions.svelte';
+	import StepBanner from '../../lib/components/StepBanner.svelte';
+	import { bodyOf, entityStep, stepState } from '../../lib/stepedit';
 
 	type Comment = components['schemas']['Comment'];
 	type Req = components['schemas']['CommentRequest'];
@@ -20,10 +23,32 @@
 	let result = $state<components['schemas']['WriteResult'] | null>(null);
 	let shown = $derived(comments.filter((c) => `${c.anchor ?? ''} ${c.text ?? ''}`.toLowerCase().includes(filter.trim().toLowerCase())));
 
+	// ?step=N: the queued comment step this page is editing (a POST fills the add form, a PATCH the edit row).
+	const st = stepState();
+	const own = entityStep(st);
+	const stepId = own?.op.method === 'PATCH' ? decodeURIComponent(own.op.path.split('/').pop() ?? '') : null;
+	let stepMissing = $state(false); // the PATCH names a comment that is not in the draft (it exists only in the batch)
+	let stepDone = false;
+	function fillStep() {
+		if (!own || stepDone) return;
+		stepDone = true;
+		const b = bodyOf(own);
+		if (own.op.method === 'POST') {
+			adding = true;
+			nf = { anchor: String(b.anchor ?? ''), position: String(b.position ?? 'before'), text: String(b.text ?? '') };
+		} else if (own.op.method === 'PATCH') {
+			const c = comments.find((x) => x.id === stepId);
+			stepMissing = !c;
+			editId = c ? (c.id ?? null) : null;
+			editText = typeof b.text === 'string' ? b.text : (c?.text ?? '');
+			editPos = typeof b.position === 'string' ? b.position : (c?.position ?? '');
+		}
+	}
 	async function load() {
 		const { data, response, error } = await api.GET('/v1/comments');
 		loadProblem = problemOf(response, error);
 		if (data) comments = data.comments ?? [];
+		if (data) fillStep();
 	}
 	$effect(() => {
 		void load();
@@ -116,17 +141,27 @@
 		return errors.length ? { ...p, errors } : null;
 	};
 	const loose = (p: Problem | null, paths: string[]) => (p && !(p.errors ?? []).some((e) => paths.includes(e.path ?? '')) ? p : null);
-	const queueEdit = (c: Comment): BatchOp => ({ method: 'PATCH', path: commentPath(c), body: editOf(c) });
+	const queueEdit = (c: Comment): BatchOp => ({ method: 'PATCH', path: commentPath(c), body: editOf(c), form: '/comments' });
 </script>
 
 <nav class="crumb"><span>Comments</span></nav>
 <h1>Comments</h1>
+<StepBanner {st} />
 <ProblemList problem={loadProblem} />
 <div class="bar">
 	<label for="c-filter">Filter</label>
 	<input id="c-filter" bind:value={filter} />
 	<button type="button" onclick={() => (adding = !adding)}>+ Comment</button>
 </div>
+
+{#if own && stepMissing}
+	<section class="grid">
+		<p class="muted">That comment is not in the draft (it may exist only in the batch); the form is filled from the queued change alone.</p>
+		<div class="field"><label for="s-text">Text</label><input id="s-text" class="mono" bind:value={editText} /></div>
+		<div class="field"><label for="s-pos">Position</label><select id="s-pos" bind:value={editPos}><option value=""></option>{#each POSITIONS as p}<option value={p}>{p}</option>{/each}</select></div>
+		<div class="buttons"><StepActions step={own} op={() => ({ method: 'PATCH', path: own.op.path, body: { ...(editText ? { text: editText } : {}), ...(editPos ? { position: editPos } : {}) }, form: '/comments' })} /></div>
+	</section>
+{/if}
 
 {#if adding}
 	<form class="grid" onsubmit={(e) => { e.preventDefault(); void create(); }}>
@@ -151,8 +186,12 @@
 			<FieldError problem={newProblem} path="" onreload={() => { newProblem = null; void load(); }} />
 		{/if}
 		<div class="buttons">
+			{#if own}
+				<StepActions step={own} op={() => ({ method: 'POST', path: '/v1/comments', body: newBody(), form: '/comments' })} />
+			{:else}
 			<button class="primary" type="submit" disabled={busy}>Create in draft</button>
-			<AddToBatch op={() => ({ method: 'POST', path: '/v1/comments', body: newBody() })} />
+			<AddToBatch op={() => ({ method: 'POST', path: '/v1/comments', body: newBody(), form: '/comments' })} />
+			{/if}
 		</div>
 	</form>
 {/if}
@@ -185,9 +224,13 @@
 							<FieldError problem={editProblem} path="" onreload={() => { editId = null; void load(); }} />
 						{/if}
 						<div class="buttons">
+							{#if own}
+								<StepActions step={own} op={() => queueEdit(c)} disabled={Object.keys(editOf(c)).length === 0} />
+							{:else}
 							<button class="primary" type="button" disabled={busy || Object.keys(editOf(c)).length === 0} onclick={() => applyEdit(c)}>Apply to draft</button>
 							<AddToBatch op={() => queueEdit(c)} />
 							<button type="button" onclick={() => (editId = null)}>Cancel</button>
+							{/if}
 						</div>
 					</td>
 				{:else}
@@ -210,7 +253,7 @@
 {/if}
 
 <style>
-	.crumb { color: var(--muted); }
+	.crumb, .muted { color: var(--muted); }
 	.mono { font-family: ui-monospace, monospace; }
 	th { text-align: left; }
 	.bar { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.6rem; }

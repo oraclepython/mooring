@@ -60,3 +60,31 @@ it('a storage event for mooring-batch reloads the store', async () => {
 	window.dispatchEvent(new StorageEvent('storage', { key: 'other', newValue: '[]' }));
 	expect(get(m.batch)).toEqual([B]);
 });
+
+it('form is persisted and restored; a non-string or /v1 form is dropped, the op kept', async () => {
+	let m = await import('./batch');
+	m.queue({ ...A, form: '/reservations/new' });
+	expect(JSON.parse(localStorage.getItem('mooring-batch')!)).toEqual([{ ...A, form: '/reservations/new' }]);
+	vi.resetModules();
+	m = await import('./batch');
+	expect(get(m.batch)).toEqual([{ ...A, form: '/reservations/new' }]);
+	localStorage.setItem(
+		'mooring-batch',
+		JSON.stringify([{ ...A, form: 7 }, { ...A, form: '/v1/reservations' }, { ...A, form: 'reservations/new' }, { ...A, form: '/global?edit=statement' }])
+	);
+	vi.resetModules();
+	m = await import('./batch');
+	expect(get(m.batch)).toEqual([A, A, A, { ...A, form: '/global?edit=statement' }]);
+	expect(Object.keys(get(m.batch)[0])).not.toContain('form');
+});
+
+it('replace puts the op at its index, keeping position and length', async () => {
+	const m = await import('./batch');
+	m.queue({ ...A });
+	m.queue({ ...B });
+	m.queue({ ...C });
+	m.replace(1, { method: 'POST', path: '/v1/z', body: 2, form: '/x' });
+	expect(get(m.batch)).toEqual([A, { method: 'POST', path: '/v1/z', body: 2, form: '/x' }, C]);
+	m.replace(9, { ...A });
+	expect(get(m.batch)).toHaveLength(3);
+});

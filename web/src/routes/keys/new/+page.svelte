@@ -5,6 +5,8 @@
 	import type { components } from '../../../lib/api/schema';
 	import KeyForm from '../../../lib/components/KeyForm.svelte';
 	import type { BatchOp } from '../../../lib/stores/batch';
+	import { entityStep, stepState } from '../../../lib/stepedit';
+	import StepBanner from '../../../lib/components/StepBanner.svelte';
 
 	type Key = components['schemas']['Key'];
 	async function create(body: Record<string, unknown>): Promise<Problem | null> {
@@ -15,12 +17,15 @@
 		await goto(`/keys/${encodeURIComponent(data.name ?? String(body.name))}`);
 		return null;
 	}
-	const op = (body: Record<string, unknown>): BatchOp => ({ method: 'POST', path: '/v1/keys', body });
+	const st = stepState();
+	const form = '/keys/new';
+	const op = (body: Record<string, unknown>): BatchOp => ({ form, method: 'POST', path: '/v1/keys', body });
 </script>
 
 <nav class="crumb"><a href="/keys">Keys · Zones</a> › <span>New key</span></nav>
 <h1>New key</h1>
-<KeyForm initial={null} applyLabel="Create in draft" onapply={create} onqueue={op} />
+<StepBanner {st} />
+<KeyForm initial={null} step={entityStep(st)} applyLabel="Create in draft" onapply={create} onqueue={op} />
 
 <style>
 	.crumb { color: var(--muted); }

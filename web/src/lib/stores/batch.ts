@@ -1,6 +1,7 @@
 import { writable } from 'svelte/store';
 
-export type BatchOp = { method: 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string; body?: unknown };
+/** form is the app route (path + query) of the page that queued the step; it is never sent to the API. */
+export type BatchOp = { method: 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string; body?: unknown; form?: string };
 
 const KEY = 'mooring-batch';
 
@@ -13,10 +14,20 @@ function wellShaped(o: unknown): o is BatchOp {
 	return typeof method === 'string' && METHODS.includes(method) && typeof path === 'string' && path.startsWith('/v1/');
 }
 
+/** validForm: an app route, starting with / and never the API's /v1/. */
+const validForm = (f: unknown): f is string => typeof f === 'string' && f.startsWith('/') && !f.startsWith('//') && !/^\/v1(\/|\?|$)/.test(f);
+
+/** clean drops a form that is not an app route, keeping the op. */
+function clean(o: BatchOp): BatchOp {
+	if (!('form' in o) || validForm(o.form)) return o;
+	const { form: _form, ...rest } = o;
+	return rest;
+}
+
 function parse(raw: string | null | undefined): BatchOp[] {
 	try {
 		const v = JSON.parse(raw ?? '[]');
-		return Array.isArray(v) ? v.filter(wellShaped) : [];
+		return Array.isArray(v) ? v.filter(wellShaped).map(clean) : [];
 	} catch {
 		return [];
 	}
@@ -43,6 +54,10 @@ if (typeof window !== 'undefined') {
 
 export function queue(op: BatchOp): void {
 	batch.update((ops) => [...ops, op]);
+}
+/** replace puts op at index i, keeping the step's position. */
+export function replace(i: number, op: BatchOp): void {
+	batch.update((ops) => (i < 0 || i >= ops.length ? ops : ops.map((o, k) => (k === i ? op : o))));
 }
 export function remove(i: number): void {
 	batch.update((ops) => ops.filter((_, k) => k !== i));

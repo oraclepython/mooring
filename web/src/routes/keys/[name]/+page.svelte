@@ -9,6 +9,8 @@
 	import KeyForm from '../../../lib/components/KeyForm.svelte';
 	import ProblemList from '../../../lib/components/ProblemList.svelte';
 	import type { BatchOp } from '../../../lib/stores/batch';
+	import { entityStep, stepState } from '../../../lib/stepedit';
+	import StepBanner from '../../../lib/components/StepBanner.svelte';
 
 	type Key = components['schemas']['Key'];
 	type Effect = components['schemas']['Effect'];
@@ -63,15 +65,19 @@
 		if (!deleteProblem) await goto('/keys');
 	}
 	// A body holding a secret is never queued (the batch queue is persisted); the form withholds the button.
-	const patchOp = (body: Record<string, unknown>): BatchOp => ({ method: 'PATCH', path: base, body });
+	const st = stepState();
+	const own = entityStep(st);
+	const form = $derived(`/keys/${encodeURIComponent(name)}`);
+	const patchOp = (body: Record<string, unknown>): BatchOp => ({ method: 'PATCH', path: base, body, form });
 </script>
 
 <nav class="crumb"><a href="/keys">Keys · Zones</a> › <span>{name}</span></nav>
 <h1>{name}</h1>
+<StepBanner {st} />
 <ProblemList problem={loadProblem} />
 {#if item}
 	{#key reloads}
-		<KeyForm initial={item} onapply={apply} onqueue={patchOp} onreload={reload}>
+		<KeyForm step={own} initial={item} onapply={apply} onqueue={patchOp} onreload={reload}>
 			<AddToBatch label="Add delete to batch" op={() => ({ method: 'DELETE', path: base })} />
 			<button type="button" class="danger" onclick={() => (confirming = true)}>Delete…</button>
 		</KeyForm>

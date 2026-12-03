@@ -56,3 +56,30 @@ export function patchBody(orig: Reservation, f: ResForm, mac: boolean = macMode(
 	if (f.parent.trim() && f.parent.trim() !== was.parent) b.parent = f.parent.trim();
 	return b;
 }
+
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+
+/** formOfBody is the inverse of createBody/patchBody: the form a queued body was made from, laid over base
+ * (the loaded reservation's form for a PATCH step; a null value clears the field). */
+export function formOfBody(b: Body, base: ResForm = formOf(null)): ResForm {
+	const f = { ...base };
+	if ('name' in b) f.name = str(b.name);
+	if ('mac' in b) f.mac = str(b.mac);
+	const hw = b.hardware as { type?: unknown; address?: unknown } | null | undefined;
+	if ('hardware' in b) {
+		f.hwType = str(hw?.type) || f.hwType;
+		f.hwAddress = str(hw?.address);
+	}
+	if ('client_id' in b) f.clientId = str(b.client_id);
+	if ('fixed_addresses' in b) f.fixed = strs(b.fixed_addresses).join(', ');
+	if ('parent' in b) f.parent = str(b.parent);
+	return f;
+}
+
+/** macOfBody says whether the form shows MAC or other hardware for a queued body; wasMac is the loaded one's mode. */
+export function macOfBody(b: Body, wasMac = true): boolean {
+	if (b.hardware && typeof b.hardware === 'object') return false;
+	if ('mac' in b) return true;
+	return wasMac;
+}

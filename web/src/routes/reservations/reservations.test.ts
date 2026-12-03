@@ -120,7 +120,7 @@ it('Add to batch queues the same PATCH request', async () => {
 	render(Entity);
 	await fireEvent.input(await screen.findByLabelText('Fixed addresses'), { target: { value: '192.0.2.5 192.0.2.6' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
-	expect(get(batch)).toEqual([{ method: 'PATCH', path: '/v1/reservations/nas-01', body: { fixed_addresses: ['192.0.2.5', '192.0.2.6'] } }]);
+	expect(get(batch)).toEqual([{ method: 'PATCH', path: '/v1/reservations/nas-01', body: { fixed_addresses: ['192.0.2.5', '192.0.2.6'] }, form: '/reservations/nas-01' }]);
 	expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
 });
 
@@ -182,7 +182,7 @@ it('create: Add to batch queues the POST', async () => {
 	render(New);
 	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'cam-1' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
-	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1' } }]);
+	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1' }, form: '/reservations/new' }]);
 });
 
 it('changing parent sends only parent', async () => {

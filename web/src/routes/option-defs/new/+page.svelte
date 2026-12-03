@@ -5,6 +5,8 @@
 	import type { components } from '../../../lib/api/schema';
 	import DefForm from '../../../lib/components/DefForm.svelte';
 	import type { BatchOp } from '../../../lib/stores/batch';
+	import { entityStep, stepState } from '../../../lib/stepedit';
+	import StepBanner from '../../../lib/components/StepBanner.svelte';
 
 	type Def = components['schemas']['OptionDefinition'];
 	let spaces = $state<string[]>([]);
@@ -22,12 +24,15 @@
 		await goto(`/option-defs/${encodeURIComponent(data.key ?? `${body.space}.${body.name}`)}`);
 		return null;
 	}
-	const op = (body: Record<string, unknown>): BatchOp => ({ method: 'POST', path: '/v1/option-definitions', body });
+	const st = stepState();
+	const form = '/option-defs/new';
+	const op = (body: Record<string, unknown>): BatchOp => ({ form, method: 'POST', path: '/v1/option-definitions', body });
 </script>
 
 <nav class="crumb"><a href="/option-defs">Option defs</a> › <span>New definition</span></nav>
 <h1>New option definition</h1>
-<DefForm initial={null} {spaces} applyLabel="Create in draft" onapply={create} onqueue={op} />
+<StepBanner {st} />
+<DefForm initial={null} step={entityStep(st)} {spaces} applyLabel="Create in draft" onapply={create} onqueue={op} />
 
 <style>
 	.crumb { color: var(--muted); }

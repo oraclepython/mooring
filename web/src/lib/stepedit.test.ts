@@ -1,0 +1,159 @@
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import { get } from 'svelte/store';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+const goto = vi.fn();
+vi.mock('$app/navigation', () => ({ goto: (...a: unknown[]) => goto(...a) }));
+const st = vi.hoisted(() => ({ page: { params: {} as Record<string, string>, url: new URL('http://x/') } }));
+vi.mock('$app/state', () => st);
+import ResNew from '../routes/reservations/new/+page.svelte';
+import ResEntity from '../routes/reservations/[host]/+page.svelte';
+import PoolNew from '../routes/subnets/[net]/pools/new/+page.svelte';
+import Global from '../routes/global/+page.svelte';
+import { batch, clear, queue } from './stores/batch';
+
+const nas = {
+	name: 'nas-01',
+	mac: 'aa:bb:cc:00:00:01',
+	hardware: { type: 'ethernet', address: 'aa:bb:cc:00:00:01' },
+	fixed_addresses: ['192.0.2.21'],
+	options: [],
+	statements: [],
+	parent: 'global',
+	other: []
+};
+function mock(answers: Record<string, () => Response> = {}) {
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url, 'http://x');
+		const key = `${req.method} ${u.pathname}`;
+		if (answers[key]) return answers[key]();
+		if (key === 'GET /v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
+		return new Response(null, { status: 500 });
+	});
+}
+const at = (path: string, params: Record<string, string> = {}) => {
+	st.page.url = new URL(`http://x${path}`);
+	st.page.params = params;
+};
+const other = { method: 'POST', path: '/v1/keys', body: { name: 'k' }, form: '/keys/new' } as const;
+beforeEach(() => {
+	clear();
+	goto.mockReset();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+it('reservation create step: Update step replaces it in place, form unchanged, back to /batch', async () => {
+	mock();
+	queue({ ...other });
+	queue({ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1', mac: 'aa:bb:cc:00:00:09', client_id: '"old"' }, form: '/reservations/new' });
+	queue({ ...other });
+	at('/reservations/new?step=1');
+	render(ResNew);
+	expect(screen.getByText('Editing batch step 2')).toBeInTheDocument();
+	expect(screen.getByLabelText('Name')).toHaveValue('cam-1');
+	expect(screen.getByLabelText('MAC address')).toHaveValue('aa:bb:cc:00:00:09');
+	expect(screen.getByLabelText('Client ID')).toHaveValue('"old"');
+	expect(screen.queryByRole('button', { name: 'Add to batch' })).not.toBeInTheDocument();
+	expect(screen.queryByRole('button', { name: 'Create in draft' })).not.toBeInTheDocument();
+	await fireEvent.input(screen.getByLabelText('Client ID'), { target: { value: '"new"' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
+	const q = get(batch);
+	expect(q).toHaveLength(3);
+	expect(q[1]).toEqual({ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1', mac: 'aa:bb:cc:00:00:09', client_id: '"new"' }, form: '/reservations/new' });
+	expect(goto).toHaveBeenCalledWith('/batch');
+});
+
+it('Cancel leaves the queue unchanged and returns to /batch', async () => {
+	mock();
+	const op = { method: 'POST', path: '/v1/reservations', body: { name: 'cam-1' }, form: '/reservations/new' } as const;
+	queue({ ...op });
+	at('/reservations/new?step=0');
+	render(ResNew);
+	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'changed' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+	expect(get(batch)).toEqual([op]);
+	expect(goto).toHaveBeenCalledWith('/batch');
+});
+
+it('a mismatched or invalid step shows the note and the normal form', async () => {
+	mock();
+	queue({ ...other });
+	for (const q of ['?step=0', '?step=7', '?step=x']) {
+		at(`/reservations/new${q}`);
+		const { unmount } = render(ResNew);
+		expect(screen.getByText('That batch step no longer matches this page')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Create in draft' })).toBeInTheDocument();
+		expect(screen.queryByText(/Editing batch step/)).not.toBeInTheDocument();
+		unmount();
+	}
+});
+
+it('reservation PATCH step on an existing host: loaded values with the queued change on top; Update sends the diff', async () => {
+	mock({ 'GET /v1/reservations/nas-01': () => Response.json(nas, { headers: { ETag: '"d1"' } }) });
+	queue({ method: 'PATCH', path: '/v1/reservations/nas-01', body: { fixed_addresses: ['192.0.2.99'] }, form: '/reservations/nas-01' });
+	at('/reservations/nas-01?step=0', { host: 'nas-01' });
+	render(ResEntity);
+	expect(await screen.findByLabelText('Fixed addresses')).toHaveValue('192.0.2.99');
+	expect(screen.getByLabelText('MAC address')).toHaveValue('aa:bb:cc:00:00:01');
+	expect(screen.queryByRole('button', { name: 'Delete…' })).not.toBeInTheDocument();
+	await fireEvent.input(screen.getByLabelText('Fixed addresses'), { target: { value: '192.0.2.77' } });
+	await fireEvent.input(screen.getByLabelText('Client ID'), { target: { value: '"c"' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
+	expect(get(batch)).toEqual([{ method: 'PATCH', path: '/v1/reservations/nas-01', body: { fixed_addresses: ['192.0.2.77'], client_id: '"c"' }, form: '/reservations/nas-01' }]);
+	expect(goto).toHaveBeenCalledWith('/batch');
+});
+
+it('reservation PATCH step whose GET is 404: filled from the queued body, name from the path', async () => {
+	mock({ 'GET /v1/reservations/new-host': () => Response.json({ title: 'not found', status: 404 }, { status: 404, headers: { 'Content-Type': 'application/problem+json' } }) });
+	queue({ method: 'PATCH', path: '/v1/reservations/new-host', body: { fixed_addresses: ['192.0.2.5'] }, form: '/reservations/new-host' });
+	at('/reservations/new-host?step=0', { host: 'new-host' });
+	render(ResEntity);
+	expect(await screen.findByLabelText('Fixed addresses')).toHaveValue('192.0.2.5');
+	expect(screen.getByLabelText('Name')).toHaveValue('new-host');
+	await fireEvent.input(screen.getByLabelText('Fixed addresses'), { target: { value: '192.0.2.6' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
+	expect(get(batch)).toEqual([{ method: 'PATCH', path: '/v1/reservations/new-host', body: { name: 'new-host', fixed_addresses: ['192.0.2.6'] }, form: '/reservations/new-host' }]);
+});
+
+it('subnet pool create step', async () => {
+	mock();
+	const form = '/subnets/10.5.0.0_24/pools/new';
+	queue({ method: 'POST', path: '/v1/subnets/10.5.0.0_24/pools', body: { ranges: [{ low: '10.5.0.10', high: '10.5.0.20' }], permits: ['allow unknown-clients'] }, form });
+	at(`${form}?step=0`, { net: '10.5.0.0_24' });
+	render(PoolNew);
+	expect(screen.getByLabelText('High')).toHaveValue('10.5.0.20');
+	expect(screen.getByLabelText('Permits')).toHaveValue('allow unknown-clients');
+	await fireEvent.input(screen.getByLabelText('High'), { target: { value: '10.5.0.30' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
+	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/subnets/10.5.0.0_24/pools', body: { ranges: [{ low: '10.5.0.10', high: '10.5.0.30' }], permits: ['allow unknown-clients'] }, form }]);
+	expect(goto).toHaveBeenCalledWith('/batch');
+});
+
+const global = { options: [{ name: 'routers', op: 'option', value: '1' }], statements: [], other: [] };
+it('option step on the Global page: the set row holds the queued value and op; Update replaces the op', async () => {
+	mock({ 'GET /v1/global': () => Response.json(global, { headers: { ETag: '"g1"' } }) });
+	queue({ ...other });
+	const form = '/global?edit=option:domain-name-servers';
+	queue({ method: 'PUT', path: '/v1/global/options/domain-name-servers', body: { value: '192.0.2.1', op: 'supersede' }, form });
+	at('/global?edit=option:domain-name-servers&step=1');
+	// step is not in the form's own query: the page URL carries both
+	render(Global);
+	expect(await screen.findByLabelText('New option name')).toHaveValue('domain-name-servers');
+	expect(screen.getByLabelText('New option value')).toHaveValue('192.0.2.1');
+	expect(screen.getByLabelText('Op of new option')).toHaveValue('supersede');
+	await fireEvent.input(screen.getByLabelText('New option value'), { target: { value: '192.0.2.2' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
+	expect(get(batch)[1]).toEqual({ method: 'PUT', path: '/v1/global/options/domain-name-servers', body: { value: '192.0.2.2', op: 'supersede' }, form });
+	expect(goto).toHaveBeenCalledWith('/batch');
+});
+
+it('statement step on the Global page holds the queued statement', async () => {
+	mock({ 'GET /v1/global': () => Response.json(global, { headers: { ETag: '"g1"' } }) });
+	const form = '/global?edit=statement';
+	queue({ method: 'POST', path: '/v1/global/statements', body: { statement: 'ddns-updates on' }, form });
+	at('/global?step=0');
+	render(Global);
+	expect(await screen.findByLabelText('New statement')).toHaveValue('ddns-updates on');
+	await fireEvent.input(screen.getByLabelText('New statement'), { target: { value: 'ddns-updates off' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
+	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/global/statements', body: { statement: 'ddns-updates off' }, form }]);
+});

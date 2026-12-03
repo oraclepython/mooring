@@ -11,6 +11,8 @@
 	import StatementsEditor from '../../../lib/components/StatementsEditor.svelte';
 	import AddToBatch from '../../../lib/components/AddToBatch.svelte';
 	import type { BatchOp } from '../../../lib/stores/batch';
+	import { bodyOf, entityStep, rowStep, stepState } from '../../../lib/stepedit';
+	import StepBanner from '../../../lib/components/StepBanner.svelte';
 
 	type Reservation = components['schemas']['Reservation'];
 	type Effect = components['schemas']['Effect'];
@@ -95,28 +97,39 @@
 	}
 
 	// The queued ops are exactly what Apply would send alone (ruling 10c-1).
-	const patchOp = (body: Record<string, unknown>): BatchOp => ({ method: 'PATCH', path: base, body });
+	const st = stepState();
+	const own = entityStep(st);
+	const row = rowStep(st);
+	const form = $derived(`/reservations/${encodeURIComponent(host)}`);
+	const patchOp = (body: Record<string, unknown>): BatchOp => ({ method: 'PATCH', path: base, body, form });
 	function optionOp(kind: 'set' | 'delete', name: string, value?: string, op?: string): BatchOp {
 		const path = `${base}/options/${encodeURIComponent(name)}`;
-		return kind === 'set' ? { method: 'PUT', path, body: { value, ...(op ? { op } : {}) } } : { method: 'DELETE', path };
+		return kind === 'set' ? { method: 'PUT', path, body: { value, ...(op ? { op } : {}) }, form: `${form}?edit=option:${encodeURIComponent(name)}` } : { method: 'DELETE', path };
 	}
 	function statementOp(kind: 'add' | 'delete', statement: string): BatchOp {
-		return { method: kind === 'add' ? 'POST' : 'DELETE', path: `${base}/statements`, body: { statement } };
+		return { method: kind === 'add' ? 'POST' : 'DELETE', path: `${base}/statements`, body: { statement }, ...(kind === 'add' ? { form: `${form}?edit=statement` } : {}) };
 	}
 </script>
 
 <nav class="crumb"><a href="/reservations">Reservations</a> › <span>{host}</span></nav>
 <h1>{host}</h1>
-<ProblemList problem={loadProblem} />
+<StepBanner {st} />
+<!-- A PATCH step on a host that exists only in the batch: the GET is a 404, the form is filled from the queued body and the name from the path. -->
+<ProblemList problem={own && loadProblem?.status === 404 ? null : loadProblem} />
+{#if !res && own && loadProblem?.status === 404}
+	<ReservationForm initial={null} step={{ ...own, op: { ...own.op, body: { name: host, ...bodyOf(own) } } }} onapply={apply} onqueue={patchOp} />
+{/if}
 {#if res}
 	{#key reloads}
-		<ReservationForm initial={res} onapply={apply} onqueue={patchOp} onreload={reload}>
+		{#if !row}
+		<ReservationForm step={own} initial={res} onapply={apply} onqueue={patchOp} onreload={reload}>
 			<AddToBatch label="Add delete to batch" op={() => ({ method: 'DELETE', path: base })} />
 			<button type="button" class="danger" onclick={() => (confirming = true)}>Delete…</button>
 		</ReservationForm>
 		{#if deleteProblem}<ProblemList problem={deleteProblem} />{/if}
-		<OptionsEditor options={res.options ?? []} onset={setOption} ondelete={deleteOption} onreload={reload} onqueue={optionOp} />
-		<StatementsEditor statements={res.statements ?? []} onadd={addStatement} ondelete={deleteStatement} onreload={reload} onqueue={statementOp} />
+		{/if}
+		<OptionsEditor options={res.options ?? []} onset={setOption} ondelete={deleteOption} onreload={reload} onqueue={optionOp} step={row} />
+		<StatementsEditor statements={res.statements ?? []} onadd={addStatement} ondelete={deleteStatement} onreload={reload} onqueue={statementOp} step={row} />
 	{/key}
 	{#if result && (result.warnings.length || result.effects.length)}
 		<section class="answer" role="status">

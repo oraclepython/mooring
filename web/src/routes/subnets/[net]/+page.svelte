@@ -12,6 +12,8 @@
 	import StatementsEditor from '../../../lib/components/StatementsEditor.svelte';
 	import AddToBatch from '../../../lib/components/AddToBatch.svelte';
 	import type { BatchOp } from '../../../lib/stores/batch';
+	import { entityStep, rowStep, stepState } from '../../../lib/stepedit';
+	import StepBanner from '../../../lib/components/StepBanner.svelte';
 
 	type Subnet = components['schemas']['Subnet'];
 	type Effect = components['schemas']['Effect'];
@@ -94,29 +96,36 @@
 		return take(r.data, r.response, r.error);
 	}
 
-	const patchOp = (body: Record<string, unknown>): BatchOp => ({ method: 'PATCH', path: base, body });
+	const st = stepState();
+	const own = entityStep(st);
+	const row = rowStep(st);
+	const form = $derived(`/subnets/${enc}`);
+	const patchOp = (body: Record<string, unknown>): BatchOp => ({ method: 'PATCH', path: base, body, form });
 	function optionOp(kind: 'set' | 'delete', name: string, value?: string, op?: string): BatchOp {
 		const path = `${base}/options/${encodeURIComponent(name)}`;
-		return kind === 'set' ? { method: 'PUT', path, body: { value, ...(op ? { op } : {}) } } : { method: 'DELETE', path };
+		return kind === 'set' ? { method: 'PUT', path, body: { value, ...(op ? { op } : {}) }, form: `${form}?edit=option:${encodeURIComponent(name)}` } : { method: 'DELETE', path };
 	}
 	function statementOp(kind: 'add' | 'delete', statement: string): BatchOp {
-		return { method: kind === 'add' ? 'POST' : 'DELETE', path: `${base}/statements`, body: { statement } };
+		return { method: kind === 'add' ? 'POST' : 'DELETE', path: `${base}/statements`, body: { statement }, ...(kind === 'add' ? { form: `${form}?edit=statement` } : {}) };
 	}
 </script>
 
 <nav class="crumb"><a href="/subnets">Subnets</a> › <span>{sub?.network ?? net}</span></nav>
 <h1>{sub?.network ?? net}</h1>
+<StepBanner {st} />
 <ProblemList problem={loadProblem} />
 {#if sub}
 	{#if sub.netmask}<p class="muted">Netmask <code>{sub.netmask}</code></p>{/if}
 	{#key reloads}
-		<SubnetForm initial={sub} onapply={apply} onqueue={patchOp} onreload={reload}>
+		{#if !row}
+		<SubnetForm step={own} initial={sub} onapply={apply} onqueue={patchOp} onreload={reload}>
 			<AddToBatch label="Add delete to batch" op={() => ({ method: 'DELETE', path: base })} />
 			<button type="button" class="danger" onclick={() => (confirming = true)}>Delete…</button>
 		</SubnetForm>
 		{#if deleteProblem}<ProblemList problem={deleteProblem} />{/if}
-		<OptionsEditor options={sub.options ?? []} onset={setOption} ondelete={deleteOption} onreload={reload} onqueue={optionOp} />
-		<StatementsEditor statements={sub.statements ?? []} onadd={addStatement} ondelete={deleteStatement} onreload={reload} onqueue={statementOp} />
+		{/if}
+		<OptionsEditor options={sub.options ?? []} onset={setOption} ondelete={deleteOption} onreload={reload} onqueue={optionOp} step={row} />
+		<StatementsEditor statements={sub.statements ?? []} onadd={addStatement} ondelete={deleteStatement} onreload={reload} onqueue={statementOp} step={row} />
 	{/key}
 	{#if result && (result.warnings.length || result.effects.length)}
 		<section class="answer" role="status">

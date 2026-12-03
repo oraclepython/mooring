@@ -3,6 +3,8 @@
 	import { move, remove } from '../stores/batch';
 	type Row = { summary?: string; status?: number; error?: string[] };
 	let { ops, rows = [] }: { ops: BatchOp[]; rows?: Row[] } = $props();
+	// The step's own page, in step-edit mode: step=<i> joins the form's query.
+	const editHref = (form: string, i: number) => `${form}${form.includes('?') ? '&' : '?'}step=${i}`;
 </script>
 
 <table class="steps">
@@ -21,6 +23,7 @@
 				<td>
 					<button aria-label={`Move step ${i} up`} disabled={i === 0} onclick={() => move(i, i - 1)}>↑</button>
 					<button aria-label={`Move step ${i} down`} disabled={i === ops.length - 1} onclick={() => move(i, i + 1)}>↓</button>
+					{#if op.form}<a href={editHref(op.form, i)} aria-label={`Edit step ${i}`}>Edit</a>{/if}
 					<button aria-label={`Remove step ${i}`} onclick={() => remove(i)}>✕</button>
 				</td>
 			</tr>

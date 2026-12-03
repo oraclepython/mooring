@@ -46,3 +46,23 @@ export function zonePatchBody(orig: Zone, f: ZoneForm): Body {
 	if (f.key !== (orig.key ?? '')) b.key = f.key || null;
 	return b;
 }
+
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+
+/** keyFormOfBody is the inverse of keyCreateBody/keyPatchBody, laid over base. A queued body never holds a secret. */
+export function keyFormOfBody(b: Body, base: KeyForm = keyFormOf(null)): KeyForm {
+	const f = { ...base, secret: '' };
+	if ('name' in b) f.name = str(b.name);
+	if ('algorithm' in b) f.algorithm = str(b.algorithm) || f.algorithm;
+	return f;
+}
+/** zoneFormOfBody is the inverse of zoneCreateBody/zonePatchBody, laid over base. */
+export function zoneFormOfBody(b: Body, base: ZoneForm = zoneFormOf(null)): ZoneForm {
+	const f = { ...base };
+	if ('name' in b) f.name = str(b.name);
+	if ('primary' in b) f.primary = strs(b.primary).join(', ');
+	if ('secondary' in b) f.secondary = strs(b.secondary).join(', ');
+	if ('key' in b) f.key = str(b.key);
+	return f;
+}

@@ -5,6 +5,8 @@
 	import FieldError from './FieldError.svelte';
 	import AddToBatch from './AddToBatch.svelte';
 	import type { BatchOp } from '../stores/batch';
+	import StepActions from './StepActions.svelte';
+	import { bodyOf, rowOf, type Step } from '../stepedit';
 
 	type Option = components['schemas']['Option'];
 	let {
@@ -12,13 +14,16 @@
 		onset,
 		ondelete,
 		onreload,
-		onqueue
+		onqueue,
+		step = null
 	}: {
 		options: Option[];
 		onset: (name: string, value: string, op?: string) => Promise<Problem | null>;
 		onreload: () => void;
 		ondelete: (name: string) => Promise<Problem | null>;
 		onqueue?: (kind: 'set' | 'delete', name: string, value?: string, op?: string) => BatchOp;
+		/** the queued option step being edited (?step=N): only that row is shown, filled from the step */
+		step?: Step | null;
 	} = $props();
 
 	// The option keywords the API accepts (internal/api/global.go); 'option' is the default and is not sent.
@@ -29,10 +34,12 @@
 	let editing = $state<string | null>(null);
 	let value = $state('');
 	let editOp = $state('option');
-	let newOp = $state('option');
+	const row = step ? rowOf(step) : null;
+	const queued = step ? bodyOf(step) : {};
+	let newOp = $state(typeof queued.op === 'string' ? queued.op : 'option');
 	let adding = $state(false);
-	let newName = $state('');
-	let newValue = $state('');
+	let newName = $state(row?.kind === 'option' ? row.name : '');
+	let newValue = $state(typeof queued.value === 'string' ? queued.value : '');
 	let confirmDelete = $state<string | null>(null);
 	let target = $state<string | null>(null); // which field the problem belongs to
 	let problem = $state<Problem | null>(null);
@@ -70,6 +77,19 @@
 	}
 </script>
 
+{#if step}
+	{#if row?.kind === 'option' && onqueue}
+		<section>
+			<h2>Options</h2>
+			<div class="add">
+				<input aria-label="New option name" bind:value={newName} />
+				<select aria-label="Op of new option" bind:value={newOp}>{#each OPS as x}<option>{x}</option>{/each}</select>
+				<input class="mono" aria-label="New option value" bind:value={newValue} />
+				<StepActions {step} disabled={nameless} op={() => onqueue('set', newName.trim(), newValue, sendOp(newOp))} />
+			</div>
+		</section>
+	{/if}
+{:else}
 <section>
 	<h2>Options</h2>
 	<ul class="rows">
@@ -107,6 +127,7 @@
 		<button onclick={() => { adding = true; problem = null; }}>+ option</button>
 	{/if}
 </section>
+{/if}
 {#if confirmDelete}
 	<Confirm message={`Remove option ${confirmDelete} from the draft?`} confirmLabel="Delete" onconfirm={() => del(confirmDelete!)} oncancel={() => (confirmDelete = null)} />
 {/if}

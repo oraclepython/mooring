@@ -66,7 +66,7 @@ it('Add to batch and Add delete to batch queue the same ops', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
 	await fireEvent.click(screen.getByRole('button', { name: 'Add delete to batch' }));
 	expect(get(batch)).toEqual([
-		{ method: 'PATCH', path: '/v1/zones/example.test.', body: { secondary: [] } },
+		{ method: 'PATCH', path: '/v1/zones/example.test.', body: { secondary: [] }, form: '/zones/example.test.' },
 		{ method: 'DELETE', path: '/v1/zones/example.test.' }
 	]);
 });

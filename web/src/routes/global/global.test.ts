@@ -180,6 +180,6 @@ it('Add to batch on an option queues the PUT Apply would send, without calling t
 	await fireEvent.click(await screen.findByRole('button', { name: 'Edit routers' }));
 	await fireEvent.input(screen.getByLabelText('Value of routers'), { target: { value: '10.0.0.254' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
-	expect(get(batch)).toEqual([{ method: 'PUT', path: '/v1/global/options/routers', body: { value: '10.0.0.254' } }]);
+	expect(get(batch)).toEqual([{ method: 'PUT', path: '/v1/global/options/routers', body: { value: '10.0.0.254' }, form: '/global?edit=option:routers' }]);
 	expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(0);
 });

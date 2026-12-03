@@ -10,6 +10,8 @@
 	import ProblemList from '../../../lib/components/ProblemList.svelte';
 	import WriteAnswer from '../../../lib/components/WriteAnswer.svelte';
 	import type { BatchOp } from '../../../lib/stores/batch';
+	import { entityStep, stepState } from '../../../lib/stepedit';
+	import StepBanner from '../../../lib/components/StepBanner.svelte';
 
 	type Def = components['schemas']['OptionDefinition'];
 	type Written = Def & components['schemas']['WriteResult'];
@@ -61,15 +63,19 @@
 		deleteProblem = problemOf(r.response, r.error);
 		if (!deleteProblem) await goto('/option-defs');
 	}
-	const patchOp = (body: Record<string, unknown>): BatchOp => ({ method: 'PATCH', path: base, body });
+	const st = stepState();
+	const own = entityStep(st);
+	const form = $derived(`/option-defs/${encodeURIComponent(key)}`);
+	const patchOp = (body: Record<string, unknown>): BatchOp => ({ method: 'PATCH', path: base, body, form });
 </script>
 
 <nav class="crumb"><a href="/option-defs">Option defs</a> › <span>{key}</span></nav>
 <h1>{key}</h1>
+<StepBanner {st} />
 <ProblemList problem={loadProblem} />
 {#if item}
 	{#key reloads}
-		<DefForm initial={item} spaces={item.space ? [item.space] : []} onapply={apply} onqueue={patchOp} onreload={reload}>
+		<DefForm step={own} initial={item} spaces={item.space ? [item.space] : []} onapply={apply} onqueue={patchOp} onreload={reload}>
 			<AddToBatch label="Add delete to batch" op={() => ({ method: 'DELETE', path: base })} />
 			<button type="button" class="danger" onclick={() => (confirming = true)}>Delete…</button>
 		</DefForm>
