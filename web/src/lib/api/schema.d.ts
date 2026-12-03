@@ -726,7 +726,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Batch"] | components["schemas"]["BatchDryRun"];
+                        "application/json": (components["schemas"]["Batch"] & components["schemas"]["WriteResult"]) | components["schemas"]["BatchDryRun"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */

@@ -652,7 +652,14 @@
         "schema": {
          "oneOf": [
           {
-           "$ref": "#/components/schemas/Batch"
+           "allOf": [
+            {
+             "$ref": "#/components/schemas/Batch"
+            },
+            {
+             "$ref": "#/components/schemas/WriteResult"
+            }
+           ]
           },
           {
            "$ref": "#/components/schemas/BatchDryRun"
