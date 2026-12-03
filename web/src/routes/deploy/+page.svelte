@@ -19,8 +19,8 @@
 	let failure = $state<Problem | null>(null);
 	let lost = $state(false);
 
-	$effect(() => {
-		void (async () => {
+	async function loadAll() {
+		{
 			const d = await api.GET('/v1/draft/diff');
 			text = d.data?.text ?? '';
 			semantic = d.data?.semantic ?? [];
@@ -34,21 +34,35 @@
 			} catch {
 				loadProblem = { status: 0, title: 'No answer from the API while testing the draft' };
 			}
-		})();
+		}
+	}
+	$effect(() => {
+		void loadAll();
 	});
+
+	// back returns to the confirmation after a failure that was not a lost answer, testing the draft again.
+	function back() {
+		failure = null;
+		deployment = null;
+		validation = null;
+		loadProblem = null;
+		deploying = false;
+		pending = false;
+		void loadAll();
+	}
 
 	async function deploy() {
 		if (pending) return; // one request per click burst
 		pending = true;
 		deploying = true;
+		const etag = await draftEtag(); // a failed read is a normal problem, not a lost answer
+		if (!etag) {
+			failure = { status: 0, title: 'The draft ETag could not be read' };
+			deploying = false;
+			pending = false;
+			return;
+		}
 		try {
-			const etag = await draftEtag();
-			if (!etag) {
-				failure = { status: 0, title: 'The draft ETag could not be read' };
-				deploying = false;
-				pending = false;
-				return;
-			}
 			const { data, response, error } = await api.POST('/v1/deployments', { params: { header: { 'If-Match': etag } } });
 			if (data && response.status === 201) deployment = data;
 			else failure = problemOf(response, error);
@@ -66,6 +80,7 @@
 {#if deployment || failure || lost}
 	<DeployResult {deployment} problem={failure} {lost} />
 	{#if !lost}<p><a href="/deployments">Deployments</a></p>{/if}
+	{#if failure && !lost}<button onclick={back}>Back</button>{/if}
 {:else}
 	<ol>
 		<li>Review the diff vs deployed ({changes} {changes === 1 ? 'change' : 'changes'}, secrets masked).</li>

@@ -15,3 +15,10 @@ it('no .svelte file holds a hex colour literal; colours live in theme.css', () =
 		.filter((f) => /#[0-9a-fA-F]{3,8}\b/.test(readFileSync(f, 'utf8')));
 	expect(bad).toEqual([]);
 });
+
+it('theme.css gives links a token colour', () => {
+	const css = readFileSync('src/lib/theme.css', 'utf8');
+	expect(css).toMatch(/^a\s*\{[^}]*var\(--link\)/m);
+	expect(css).toMatch(/a:visited/);
+	expect(css).toMatch(/\.problems a/);
+});

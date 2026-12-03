@@ -32,3 +32,40 @@ it('renders + and - lines with add/remove classes; Discard needs the confirmatio
 	expect(del.path).toBe('/v1/draft');
 	expect(del.ifMatch).toBe('"h1"');
 });
+
+function stubDiff(etag: string | null, del: () => Response) {
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url, 'http://x');
+		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', semantic: [] });
+		if (u.pathname === '/v1/draft' && req.method === 'GET')
+			return Response.json({ head: 'h', base: 'b', changes: [{}], effects: [], warnings: [], pre_existing: [] }, { headers: etag ? { ETag: etag } : {} });
+		if (u.pathname === '/v1/draft' && req.method === 'DELETE') return del();
+		return new Response(null, { status: 500 });
+	});
+}
+async function confirmDiscard() {
+	await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Discard' })).toBeEnabled());
+	await fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+	await fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
+}
+
+it('Discard with no readable ETag shows a problem and sends no DELETE', async () => {
+	let deletes = 0;
+	stubDiff(null, () => {
+		deletes++;
+		return new Response(null, { status: 204 });
+	});
+	render(Page);
+	await confirmDiscard();
+	expect(await screen.findByText(/ETag could not be read/)).toBeInTheDocument();
+	expect(deletes).toBe(0);
+});
+
+it('Discard with a thrown fetch shows a problem', async () => {
+	stubDiff('"h1"', () => {
+		throw new TypeError('network');
+	});
+	render(Page);
+	await confirmDiscard();
+	expect(await screen.findByText(/No answer from the API/)).toBeInTheDocument();
+});

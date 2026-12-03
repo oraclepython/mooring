@@ -1,0 +1,15 @@
+import { render, screen } from '@testing-library/svelte';
+import { expect, it, vi } from 'vitest';
+const state = vi.hoisted(() => ({ page: { url: new URL('http://x/deployments-x') } }));
+vi.mock('$app/state', () => state);
+import Sidebar from './Sidebar.svelte';
+
+it('active matches the path or its children, not a longer sibling name', () => {
+	state.page.url = new URL('http://x/deployments-x');
+	const r = render(Sidebar);
+	expect(screen.getByRole('link', { name: 'Deployments' })).not.toHaveClass('active');
+	r.unmount();
+	state.page.url = new URL('http://x/deployments/d1');
+	render(Sidebar);
+	expect(screen.getByRole('link', { name: 'Deployments' })).toHaveClass('active');
+});

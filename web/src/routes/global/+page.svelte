@@ -40,22 +40,26 @@
 		reloads++;
 		void load();
 	}
-	const ifMatch = () => ({ 'If-Match': etag ?? '' });
+	const noEtag: Problem = { status: 0, title: 'The page ETag could not be read; reload the page' };
 
 	async function setOption(name: string, value: string) {
-		const r = await api.PUT('/v1/global/options/{name}', { params: { path: { name }, header: ifMatch() }, body: { value } });
+		if (!etag) return noEtag;
+		const r = await api.PUT('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } }, body: { value } });
 		return take(r.data, r.response, r.error);
 	}
 	async function deleteOption(name: string) {
-		const r = await api.DELETE('/v1/global/options/{name}', { params: { path: { name }, header: ifMatch() } });
+		if (!etag) return noEtag;
+		const r = await api.DELETE('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } } });
 		return take(r.data, r.response, r.error);
 	}
 	async function addStatement(statement: string) {
-		const r = await api.POST('/v1/global/statements', { params: { header: ifMatch() }, body: { statement } });
+		if (!etag) return noEtag;
+		const r = await api.POST('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body: { statement } });
 		return take(r.data, r.response, r.error);
 	}
 	async function deleteStatement(statement: string) {
-		const r = await api.DELETE('/v1/global/statements', { params: { header: ifMatch() }, body: { statement } });
+		if (!etag) return noEtag;
+		const r = await api.DELETE('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body: { statement } });
 		return take(r.data, r.response, r.error);
 	}
 </script>

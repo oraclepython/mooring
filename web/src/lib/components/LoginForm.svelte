@@ -11,7 +11,14 @@
 		e.preventDefault();
 		error = '';
 		const body = { token };
-		const { response } = await api.POST('/v1/session', { body });
+		let response: Response;
+		try {
+			({ response } = await api.POST('/v1/session', { body }));
+		} catch {
+			token = '';
+			error = 'No answer from the API';
+			return;
+		}
 		token = ''; // D7: the token is never kept
 		if (response.status === 204) {
 			if (onsuccess) onsuccess();

@@ -16,15 +16,21 @@ export function installAuthGuard(): void {
 			const path = new URL(request.url, 'http://x').pathname;
 			if (path === '/v1/session') return undefined;
 			if (response.status === 401) sessionExpired.set(true);
-			else if (request.method !== 'GET' && response.ok && path !== '/v1/draft') void refreshDraft();
+			else if (request.method !== 'GET' && response.ok) void refreshDraft();
 			return undefined;
 		}
 	});
 }
 
-/** safeNext accepts only same-origin paths: starts with "/" and not "//" (or "/\"). */
+/** safeNext accepts only a target that resolves to this origin (the URL parser drops tabs and newlines, so no pattern matching). */
 export function safeNext(next: string | null | undefined): string {
-	if (next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\')) return next;
+	if (!next) return '/';
+	try {
+		const u = new URL(next, location.origin);
+		if (u.origin === location.origin) return u.pathname + u.search + u.hash;
+	} catch {
+		// unparsable: fall through
+	}
 	return '/';
 }
 

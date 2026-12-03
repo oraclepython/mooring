@@ -155,3 +155,18 @@ it('412 offers Reload, which refetches and resets the page', async () => {
 	expect(await screen.findByText('10.7.7.7')).toBeInTheDocument();
 	expect(gets).toBe(2);
 });
+
+it('a page without an ETag shows a problem and sends no write', async () => {
+	const puts: (string | null)[] = [];
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url, 'http://x');
+		if (req.method === 'GET' && u.pathname === '/v1/global') return Response.json(fixture);
+		if (req.method === 'PUT') puts.push(req.headers.get('If-Match'));
+		return new Response(null, { status: 500 });
+	});
+	render(Page);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Edit routers' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
+	expect(await screen.findByText(/ETag could not be read/)).toBeInTheDocument();
+	expect(puts).toEqual([]);
+});

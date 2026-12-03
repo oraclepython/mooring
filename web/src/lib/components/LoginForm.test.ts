@@ -38,3 +38,14 @@ it('401 shows Token not accepted', async () => {
 	expect(await screen.findByText('Token not accepted')).toBeInTheDocument();
 	expect(goto).not.toHaveBeenCalled();
 });
+it('a network failure shows No answer from the API and clears the token', async () => {
+	vi.stubGlobal('fetch', async () => {
+		throw new TypeError('network');
+	});
+	render(LoginForm, {});
+	await fireEvent.input(screen.getByLabelText('API token'), { target: { value: 'sekret' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Log in' }));
+	expect(await screen.findByText('No answer from the API')).toBeInTheDocument();
+	expect((screen.getByLabelText('API token') as HTMLInputElement).value).toBe('');
+	expect(goto).not.toHaveBeenCalled();
+});

@@ -31,14 +31,14 @@
 		if (pending) return;
 		pending = true;
 		busy = true;
+		const etag = await draftEtag(); // a failed read is a normal problem, not a lost answer
+		if (!etag) {
+			failure = { status: 0, title: 'The draft ETag could not be read' };
+			busy = false;
+			pending = false;
+			return;
+		}
 		try {
-			const etag = await draftEtag();
-			if (!etag) {
-				failure = { status: 0, title: 'The draft ETag could not be read' };
-				busy = false;
-				pending = false;
-				return;
-			}
 			const { data, response, error } = await api.POST('/v1/deployments/{id}/restore', {
 				params: { path: { id }, header: { 'If-Match': etag } }
 			});
@@ -48,6 +48,12 @@
 			lost = true; // answer lost: the restore may have run; stay locked
 			return;
 		}
+		busy = false;
+		pending = false;
+	}
+	// back clears a failure that was not a lost answer and re-enables Restore (the next restore reads a fresh ETag).
+	function back() {
+		failure = null;
 		busy = false;
 		pending = false;
 	}
@@ -71,3 +77,4 @@
 	<Confirm message={`Restore the state deployment ${id} installed? This deploys it again.`} onconfirm={restore} oncancel={() => (confirming = false)} />
 {/if}
 <DeployResult deployment={result} problem={failure} {lost} />
+{#if failure && !lost}<button onclick={back}>Back</button>{/if}

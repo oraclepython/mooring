@@ -19,7 +19,7 @@ func get(h http.Handler, path string) *httptest.ResponseRecorder {
 func checkHeaders(t *testing.T, w *httptest.ResponseRecorder) {
 	t.Helper()
 	want := map[string]string{
-		"Content-Security-Policy": "default-src 'self'; script-src 'self'; frame-ancestors 'none'",
+		"Content-Security-Policy": "default-src 'self'; script-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
 		"X-Content-Type-Options":  "nosniff",
 		"Referrer-Policy":         "no-referrer",
 	}
@@ -118,5 +118,17 @@ func TestWebUIInlineScriptHash(t *testing.T) {
 	w = get(handler(fsys), "/")
 	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self';") {
 		t.Errorf("csp %q", csp)
+	}
+}
+
+func TestWebUIInlineScriptHashNonASCII(t *testing.T) {
+	// strings.ToLower changes the length of "İ", so an index taken from a lowered copy is wrong.
+	body := "İİİİ()"
+	sum := sha256.Sum256([]byte(body))
+	want := "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+	fsys := fstest.MapFS{"dist/index.html": {Data: []byte("<script>" + body + "</SCRIPT><p>after</p>")}}
+	w := get(handler(fsys), "/")
+	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, want) {
+		t.Errorf("csp %q lacks %q", csp, want)
 	}
 }

@@ -45,7 +45,9 @@ check `GET /v1/deployments` afterwards.
 
 The last four lines are, in order: the `mooring-api:<version>` tag, the
 `mooring-helper:<version>` tag, the mooring-api image ID and the
-mooring-helper image ID. Record all four. A dirty tree is refused.
+mooring-helper image ID. Record all four. A dirty tree is refused. The web
+stage of the image build runs `npm ci`, so the build host needs npm registry
+access (the lockfile and the node image digest pin what it fetches).
 
 ## 3. Deliver (needs Dan's go)
 

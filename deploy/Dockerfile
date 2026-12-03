@@ -5,8 +5,8 @@
 #   docker buildx imagetools inspect gcr.io/distroless/static-debian12
 # and, for the web stage, on 2026-12-03 with
 #   docker buildx imagetools inspect node:24.23.0-alpine
-# (same index digest as node:24-alpine that day).
-# (the index digest of each tag on that day). The plan's "golang:1.27" is
+# (same index digest as node:24-alpine that day); these are the index digest
+# of each tag on that day. The plan's "golang:1.27" is
 # pinned as golang:1.27.2 at that digest, not at the moving 1.27 tag's digest.
 # Re-resolve and edit here to bump. The context is a tar of tracked files made
 # by deploy/context.sh (build with deploy/build.sh); the ctxcheck stage then
@@ -27,7 +27,6 @@ RUN set -eu; \
       ! -path /ctx/internal/api/openapi.json \
       ! -path /ctx/internal/webui/placeholder.html \
       ! -path /ctx/internal/webui/dist/.gitkeep \
-      ! -path '/ctx/web/*' \
       ! -path '/ctx/internal/store/migrations/*' \
       ! -path '/ctx/internal/conf/expr/testdata/fuzz/*')"; \
     echo "context: $(ls -A /ctx | sort | tr '\n' ' ')"; \

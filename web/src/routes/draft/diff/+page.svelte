@@ -29,9 +29,17 @@
 	async function discard() {
 		confirming = false;
 		const etag = await draftEtag();
-		if (!etag) return;
-		const { response, error } = await api.DELETE('/v1/draft', { params: { header: { 'If-Match': etag } } });
-		problem = problemOf(response, error);
+		if (!etag) {
+			problem = { status: 0, title: 'The draft ETag could not be read' };
+			return;
+		}
+		try {
+			const { response, error } = await api.DELETE('/v1/draft', { params: { header: { 'If-Match': etag } } });
+			problem = problemOf(response, error);
+		} catch {
+			problem = { status: 0, title: 'No answer from the API; the discard may not have happened' };
+			return;
+		}
 		if (!problem) {
 			text = '';
 			semantic = [];

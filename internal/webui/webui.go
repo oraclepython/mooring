@@ -39,7 +39,7 @@ func handler(root fs.FS) http.Handler {
 		index, _ = fs.ReadFile(root, "placeholder.html")
 		fsys = fakeEmpty{}
 	}
-	csp := "default-src 'self'; script-src 'self'" + inlineScriptHashes(index) + "; frame-ancestors 'none'"
+	csp := "default-src 'self'; script-src 'self'" + inlineScriptHashes(index) + "; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 	files := http.FileServerFS(fsys)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -76,6 +76,7 @@ func (fakeEmpty) Open(name string) (fs.File, error) {
 var (
 	scriptOpen = regexp.MustCompile(`(?i)<script(\s[^>]*)?>`)
 	srcAttr    = regexp.MustCompile(`(?i)\ssrc\s*=`)
+	scriptEnd  = regexp.MustCompile(`(?i)</script>`)
 )
 
 // inlineScriptHashes returns " 'sha256-…'" for each <script> element of the
@@ -93,15 +94,16 @@ func inlineScriptHashes(index []byte) string {
 		}
 		tag := s[loc[0]:loc[1]]
 		rest := s[loc[1]:]
-		end := strings.Index(strings.ToLower(rest), "</script>")
-		if end < 0 {
+		endLoc := scriptEnd.FindStringIndex(rest) // on the original text: no lowered copy, no shifted offsets
+		if endLoc == nil {
 			break
 		}
+		end := endLoc[0]
 		if !srcAttr.MatchString(tag) {
 			sum := sha256.Sum256([]byte(rest[:end]))
 			out.WriteString(" 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'")
 		}
-		s = rest[end+len("</script>"):]
+		s = rest[endLoc[1]:]
 	}
 	return out.String()
 }

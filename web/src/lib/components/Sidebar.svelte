@@ -25,7 +25,7 @@
 		{#if it === 'sep'}
 			<hr />
 		{:else if it.ready}
-			<a href={it.href} class:active={page.url.pathname.startsWith(it.href)}>{it.label}</a>
+			<a href={it.href} class:active={page.url.pathname === it.href || page.url.pathname.startsWith(it.href + '/')}>{it.label}</a>
 		{:else}
 			<span class="disabled" aria-disabled="true" title="coming in a later leg">{it.label}</span>
 		{/if}

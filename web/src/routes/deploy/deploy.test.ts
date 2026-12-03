@@ -112,3 +112,48 @@ it('a lost answer is reported and the button stays locked', async () => {
 	expect(screen.getByRole('link', { name: 'Deployments' })).toHaveAttribute('href', '/deployments');
 	expect(screen.queryByRole('button', { name: 'Deploy now' })).toBeNull();
 });
+
+it('a failed ETag read is a normal problem, not a lost answer', async () => {
+	let draftGets = 0;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url, 'http://x');
+		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', semantic: [] });
+		if (u.pathname === '/v1/draft/validate') return Response.json({ ok: true, problems: [] });
+		if (u.pathname === '/v1/draft') {
+			draftGets++;
+			if (draftGets > 1) throw new TypeError('network');
+			return Response.json({ head: 'h', base: 'b', changes: [{}], effects: [], warnings: [], pre_existing: [] }, { headers: { ETag: '"h1"' } });
+		}
+		return new Response(null, { status: 500 });
+	});
+	render(Page);
+	const btn = await screen.findByRole('button', { name: 'Deploy now' });
+	await waitFor(() => expect(btn).toBeEnabled());
+	await fireEvent.click(btn);
+	expect(await screen.findByText(/ETag could not be read/)).toBeInTheDocument();
+	expect(screen.queryByText(/may or may not have run/)).toBeNull();
+});
+
+it('after a 412 a Back button returns to the confirmation with a fresh test', async () => {
+	let validates = 0;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url, 'http://x');
+		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', semantic: [] });
+		if (u.pathname === '/v1/draft/validate') {
+			validates++;
+			return Response.json({ ok: true, problems: [] });
+		}
+		if (u.pathname === '/v1/draft')
+			return Response.json({ head: 'h', base: 'b', changes: [{}], effects: [], warnings: [], pre_existing: [] }, { headers: { ETag: '"h1"' } });
+		if (u.pathname === '/v1/deployments' && req.method === 'POST')
+			return Response.json({ status: 412, title: 'precondition failed' }, { status: 412, headers: { 'Content-Type': 'application/problem+json' } });
+		return new Response(null, { status: 500 });
+	});
+	render(Page);
+	const btn = await screen.findByRole('button', { name: 'Deploy now' });
+	await waitFor(() => expect(btn).toBeEnabled());
+	await fireEvent.click(btn);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Back' }));
+	expect(await screen.findByRole('button', { name: 'Deploy now' })).toBeInTheDocument();
+	await waitFor(() => expect(validates).toBe(2));
+});
