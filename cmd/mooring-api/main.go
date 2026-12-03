@@ -62,6 +62,7 @@ import (
 	_ "github.com/oraclepython/mooring/internal/conf/semantic" // registers the import analyzer
 	"github.com/oraclepython/mooring/internal/deploy"
 	"github.com/oraclepython/mooring/internal/draft"
+	_ "github.com/oraclepython/mooring/internal/profile/ns10" // registers the ns10 site profile
 	"github.com/oraclepython/mooring/internal/store"
 )
 

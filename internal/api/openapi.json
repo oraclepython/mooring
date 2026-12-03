@@ -15745,6 +15745,333 @@
      }
     ]
    }
+  },
+  "/v1/profile/subnets": {
+   "get": {
+    "summary": "List per-subnet ranges",
+    "description": "The static and reservation ranges set per subnet. Available only with MOORING_PROFILE=ns10.",
+    "responses": {
+     "200": {
+      "description": "Ranges by subnet key",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "subnets": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "object",
+            "properties": {
+             "static_range": {
+              "type": "string",
+              "description": "a.b.c.d-e.f.g.h"
+             },
+             "reservation_range": {
+              "type": "string",
+              "description": "a.b.c.d-e.f.g.h"
+             }
+            }
+           }
+          }
+         },
+         "required": [
+          "subnets"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     }
+    }
+   }
+  },
+  "/v1/profile/subnets/{net}": {
+   "get": {
+    "summary": "Ranges of one subnet",
+    "description": "Ranges of one subnet, from the draft head. Available only with MOORING_PROFILE=ns10.",
+    "parameters": [
+     {
+      "name": "net",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Subnet key <network>_<prefix> or <network>_<netmask>"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The ranges",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "subnet": {
+           "type": "string"
+          },
+          "static_range": {
+           "type": "string",
+           "description": "a.b.c.d-e.f.g.h"
+          },
+          "reservation_range": {
+           "type": "string",
+           "description": "a.b.c.d-e.f.g.h"
+          }
+         },
+         "required": [
+          "subnet"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_key",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "not_found: no ranges for this subnet",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "summary": "Set the ranges of a subnet",
+    "description": "Sets (or, with both null or absent, removes) the subnet's ranges. The ns10 checks run on the result; also a batch operation. Available only with MOORING_PROFILE=ns10.",
+    "parameters": [
+     {
+      "name": "net",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Subnet key <network>_<prefix> or <network>_<netmask>"
+     },
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "static_range": {
+          "type": [
+           "string",
+           "null"
+          ],
+          "description": "a.b.c.d-e.f.g.h"
+         },
+         "reservation_range": {
+          "type": [
+           "string",
+           "null"
+          ],
+          "description": "a.b.c.d-e.f.g.h"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The ranges, effects and warnings",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "subnet": {
+           "type": "string"
+          },
+          "static_range": {
+           "type": "string",
+           "description": "a.b.c.d-e.f.g.h"
+          },
+          "reservation_range": {
+           "type": "string",
+           "description": "a.b.c.d-e.f.g.h"
+          }
+         },
+         "required": [
+          "subnet"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_key, invalid_range or invalid_body",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "not_found: no subnet with this key",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "ambiguous",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match does not match",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "An ns10 check refuses the result",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Delete the ranges of a subnet",
+    "description": "Removes the subnet's ranges; the subnet itself need not exist. Also a batch operation. Available only with MOORING_PROFILE=ns10.",
+    "parameters": [
+     {
+      "name": "net",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Subnet key <network>_<prefix> or <network>_<netmask>"
+     },
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The subnet key",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "subnet": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "subnet"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_key",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "not_found: no ranges for this subnet",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match does not match",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "An ns10 check refuses the result",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {

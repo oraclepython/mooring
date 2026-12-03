@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
+	"slices"
 	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
@@ -240,7 +242,7 @@ func Check(m *model.Model) ([]model.SemanticFinding, error) {
 	for _, s := range subnets {
 		keys[model.SubnetKey(s.Subnet)] = true
 	}
-	for key := range d.Subnets {
+	for _, key := range slices.Sorted(maps.Keys(d.Subnets)) {
 		if !keys[key] {
 			f.add(CheckOrphan, model.SeverityError, "Global", key, "profile data names a subnet that does not exist", srcRange)
 		}

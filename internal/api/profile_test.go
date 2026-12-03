@@ -50,7 +50,7 @@ func (fakeProfile) Reads() []profile.Read {
 			if k := fakeK(m); k != "" {
 				return map[string]any{"k": k}, http.StatusOK, nil
 			}
-			return map[string]any{"detail": "no fake data"}, http.StatusNotFound, nil
+			return map[string]any{"message": "no fake data"}, http.StatusNotFound, nil
 		},
 	}}
 }
@@ -87,8 +87,8 @@ func TestProfileRoutes(t *testing.T) {
 	if w.Code != 200 || w.Body.String() != "{\"name\":\"fake\"}\n" {
 		t.Fatalf("GET /v1/profile: %d %q", w.Code, w.Body)
 	}
-	if w := f.do("GET", "/v1/profile/fake", f.authHdr(), ""); w.Code != 404 {
-		t.Fatalf("GET before data: %d", w.Code)
+	if w := f.do("GET", "/v1/profile/fake", f.authHdr(), ""); w.Code != 404 || problemCode(t, w.Body.String()) != "not_found" {
+		t.Fatalf("GET before data: %d %s", w.Code, w.Body)
 	}
 	w = f.do("PUT", "/v1/profile/fake/a", f.authHdr(), "", "If-Match", tag)
 	var m map[string]any

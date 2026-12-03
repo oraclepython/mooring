@@ -47,6 +47,18 @@ func (s *Server) RegisterProfile() {
 				s.fail(w, r, err)
 				return
 			}
+			if status != http.StatusOK {
+				code := "not_found"
+				if status == http.StatusBadRequest {
+					code = "invalid_key"
+				}
+				msg, ok := body["message"].(string)
+				if !ok {
+					msg = "not found"
+				}
+				writeProblem(w, status, "", validate.Errors{{Code: code, Message: msg}}, nil)
+				return
+			}
 			writeJSON(w, status, body)
 		})
 	}
