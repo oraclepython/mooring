@@ -9,6 +9,8 @@
 	import ZoneForm from '../../../lib/components/ZoneForm.svelte';
 	import ProblemList from '../../../lib/components/ProblemList.svelte';
 	import type { BatchOp } from '../../../lib/stores/batch';
+	import { bodyOf, entityStep, stepState } from '../../../lib/stepedit';
+	import StepBanner from '../../../lib/components/StepBanner.svelte';
 
 	type Zone = components['schemas']['Zone'];
 	type Effect = components['schemas']['Effect'];
@@ -63,15 +65,22 @@
 		if (!deleteProblem) await goto('/keys');
 	}
 	// A body holding a secret is never queued (the batch queue is persisted); the form withholds the button.
-	const patchOp = (body: Record<string, unknown>): BatchOp => ({ method: 'PATCH', path: base, body });
+	const st = stepState();
+	const own = entityStep(st);
+	const form = $derived(`/zones/${encodeURIComponent(name)}`);
+	const patchOp = (body: Record<string, unknown>): BatchOp => ({ method: 'PATCH', path: base, body, form });
 </script>
 
 <nav class="crumb"><a href="/keys">Keys · Zones</a> › <span>{name}</span></nav>
 <h1>{name}</h1>
-<ProblemList problem={loadProblem} />
+<StepBanner {st} />
+<ProblemList problem={own && loadProblem?.status === 404 ? null : loadProblem} />
+{#if !item && own && loadProblem?.status === 404}
+	<ZoneForm initial={null} step={{ ...own, op: { ...own.op, body: { name, ...bodyOf(own) } } }} onapply={apply} onqueue={patchOp} />
+{/if}
 {#if item}
 	{#key reloads}
-		<ZoneForm initial={item} onapply={apply} onqueue={patchOp} onreload={reload}>
+		<ZoneForm step={own} initial={item} onapply={apply} onqueue={patchOp} onreload={reload}>
 			<AddToBatch label="Add delete to batch" op={() => ({ method: 'DELETE', path: base })} />
 			<button type="button" class="danger" onclick={() => (confirming = true)}>Delete…</button>
 		</ZoneForm>

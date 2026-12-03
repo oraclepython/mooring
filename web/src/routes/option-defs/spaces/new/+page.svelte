@@ -5,6 +5,8 @@
 	import type { components } from '../../../../lib/api/schema';
 	import SpaceForm from '../../../../lib/components/SpaceForm.svelte';
 	import type { BatchOp } from '../../../../lib/stores/batch';
+	import { entityStep, stepState } from '../../../../lib/stepedit';
+	import StepBanner from '../../../../lib/components/StepBanner.svelte';
 
 	type Space = components['schemas']['OptionSpace'];
 	async function create(body: Record<string, unknown>): Promise<Problem | null> {
@@ -15,12 +17,15 @@
 		await goto(`/option-defs/spaces/${encodeURIComponent(data.name ?? String(body.name))}`);
 		return null;
 	}
-	const op = (body: Record<string, unknown>): BatchOp => ({ method: 'POST', path: '/v1/option-spaces', body });
+	const st = stepState();
+	const form = '/option-defs/spaces/new';
+	const op = (body: Record<string, unknown>): BatchOp => ({ form, method: 'POST', path: '/v1/option-spaces', body });
 </script>
 
 <nav class="crumb"><a href="/option-defs">Option defs</a> › <span>New space</span></nav>
 <h1>New option space</h1>
-<SpaceForm initial={null} applyLabel="Create in draft" onapply={create} onqueue={op} />
+<StepBanner {st} />
+<SpaceForm initial={null} step={entityStep(st)} applyLabel="Create in draft" onapply={create} onqueue={op} />
 
 <style>
 	.crumb { color: var(--muted); }

@@ -41,3 +41,14 @@ export function poolPatchBody(orig: Pool, f: PoolForm): Body {
 	if (f.peer.trim() !== was.peer.trim()) b.failover_peer = f.peer.trim() || null;
 	return b;
 }
+
+const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+
+/** poolFormOfBody is the inverse of poolCreateBody/poolPatchBody, laid over base (the loaded pool's form for a PATCH step). */
+export function poolFormOfBody(b: Body, base: PoolForm = poolFormOf(null)): PoolForm {
+	const f: PoolForm = { ...base };
+	if (Array.isArray(b.ranges)) f.ranges = (b.ranges as { low?: unknown; high?: unknown }[]).map((r) => ({ low: String(r?.low ?? ''), high: String(r?.high ?? '') }));
+	if ('permits' in b) f.permits = strs(b.permits).join('\n');
+	if ('failover_peer' in b) f.peer = typeof b.failover_peer === 'string' ? b.failover_peer : '';
+	return f;
+}

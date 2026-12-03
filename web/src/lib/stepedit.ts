@@ -1,0 +1,50 @@
+import { goto } from '$app/navigation';
+import { page } from '$app/state';
+import { get } from 'svelte/store';
+import { batch, replace, type BatchOp } from './stores/batch';
+
+/** Step is a queued step that this page queued and is now being edited (?step=N). */
+export type Step = { n: number; op: BatchOp; form: string };
+export type StepState = { kind: 'none' } | { kind: 'edit'; step: Step } | { kind: 'stale' };
+
+const pathOf = (form: string): string => {
+	const p = new URL(form, 'http://x').pathname;
+	try {
+		return decodeURIComponent(p);
+	} catch {
+		return p;
+	}
+};
+
+/** stepState reads ?step=N once: a valid index whose op's form path is this page is step-edit mode; any other step is stale. */
+export function stepState(): StepState {
+	const raw = page.url.searchParams.get('step');
+	if (raw === null) return { kind: 'none' };
+	const n = /^\d+$/.test(raw) ? Number(raw) : -1;
+	const op = get(batch)[n];
+	if (op?.form && pathOf(op.form) === pathOf(page.url.pathname)) return { kind: 'edit', step: { n, op, form: op.form } };
+	return { kind: 'stale' };
+}
+
+/** The queued body, as a plain object (empty when there is none). */
+export const bodyOf = (s: Step): Record<string, unknown> => (s.op.body && typeof s.op.body === 'object' ? (s.op.body as Record<string, unknown>) : {});
+
+export type Row = { kind: 'option'; name: string } | { kind: 'statement' };
+/** rowOf reads the ?edit= marker of the form: which option or statement row of the entity page the step is. */
+export function rowOf(s: Step): Row | null {
+	const e = new URL(s.form, 'http://x').searchParams.get('edit');
+	if (e === 'statement') return { kind: 'statement' };
+	if (e?.startsWith('option:')) return { kind: 'option', name: e.slice('option:'.length) };
+	return null;
+}
+/** entityStep is the step when it is the entity's own form (not an option or statement row). */
+export const entityStep = (st: StepState): Step | null => (st.kind === 'edit' && !rowOf(st.step) ? st.step : null);
+/** rowStep is the step when it is an option or statement row of this page. */
+export const rowStep = (st: StepState): Step | null => (st.kind === 'edit' && rowOf(st.step) ? st.step : null);
+
+/** finishStep replaces the step in place (same position), then returns to the Batch page. */
+export async function finishStep(step: Step, op: BatchOp): Promise<void> {
+	replace(step.n, { ...op, form: op.form ?? step.form });
+	await goto('/batch');
+}
+export const cancelStep = (): Promise<void> => goto('/batch');

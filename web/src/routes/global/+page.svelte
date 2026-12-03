@@ -5,6 +5,8 @@
 	import StatementsEditor from '../../lib/components/StatementsEditor.svelte';
 	import type { BatchOp } from '../../lib/stores/batch';
 	import ProblemList from '../../lib/components/ProblemList.svelte';
+	import StepBanner from '../../lib/components/StepBanner.svelte';
+	import { rowStep, stepState } from '../../lib/stepedit';
 
 	type Global = components['schemas']['Global'];
 	type Effect = components['schemas']['Effect'];
@@ -64,23 +66,26 @@
 		return take(r.data, r.response, r.error);
 	}
 
+	const st = stepState();
+	const row = rowStep(st);
 	// The queued ops are exactly what Apply would send alone (ruling 10c-1).
 	function optionOp(kind: 'set' | 'delete', name: string, value?: string, op?: string): BatchOp {
 		const path = `/v1/global/options/${encodeURIComponent(name)}`;
-		return kind === 'set' ? { method: 'PUT', path, body: { value, ...(op ? { op } : {}) } } : { method: 'DELETE', path };
+		return kind === 'set' ? { method: 'PUT', path, body: { value, ...(op ? { op } : {}) }, form: `/global?edit=option:${encodeURIComponent(name)}` } : { method: 'DELETE', path };
 	}
 	function statementOp(kind: 'add' | 'delete', statement: string): BatchOp {
-		return { method: kind === 'add' ? 'POST' : 'DELETE', path: '/v1/global/statements', body: { statement } };
+		return { method: kind === 'add' ? 'POST' : 'DELETE', path: '/v1/global/statements', body: { statement }, ...(kind === 'add' ? { form: '/global?edit=statement' } : {}) };
 	}
 </script>
 
 <nav class="crumb"><span>Global</span></nav>
 <h1>Global</h1>
+<StepBanner {st} />
 <ProblemList problem={loadProblem} />
 {#if global}
 	{#key reloads}
-		<OptionsEditor options={global.options ?? []} onset={setOption} ondelete={deleteOption} onreload={reload} onqueue={optionOp} />
-		<StatementsEditor statements={global.statements ?? []} onadd={addStatement} ondelete={deleteStatement} onreload={reload} onqueue={statementOp} />
+		<OptionsEditor options={global.options ?? []} onset={setOption} ondelete={deleteOption} onreload={reload} onqueue={optionOp} step={row} />
+		<StatementsEditor statements={global.statements ?? []} onadd={addStatement} ondelete={deleteStatement} onreload={reload} onqueue={statementOp} step={row} />
 	{/key}
 	{#if result && (result.warnings.length || result.effects.length)}
 		<section class="answer" role="status">

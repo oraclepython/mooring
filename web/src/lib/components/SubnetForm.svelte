@@ -3,6 +3,8 @@
 	import type { components } from '../api/schema';
 	import type { Problem } from '../api/client';
 	import AddToBatch from './AddToBatch.svelte';
+	import StepActions from './StepActions.svelte';
+	import { bodyOf, type Step } from '../stepedit';
 	import FieldError from './FieldError.svelte';
 	import type { BatchOp } from '../stores/batch';
 
@@ -13,6 +15,7 @@
 		onapply,
 		onqueue,
 		onreload,
+		step = null,
 		children
 	}: {
 		initial: Subnet | null;
@@ -20,12 +23,15 @@
 		onapply: (body: Record<string, unknown>) => Promise<Problem | null>;
 		onqueue: (body: Record<string, unknown>) => BatchOp;
 		onreload?: () => void;
+		/** the queued step being edited (?step=N): fills the form and swaps Apply/Add for Update step/Cancel */
+		step?: Step | null;
 		children?: Snippet;
 	} = $props();
 
 	// network is writable on create only; PATCH takes parent alone.
-	let network = $state('');
-	let parent = $state(initial?.parent ?? '');
+	const queued = step ? bodyOf(step) : {};
+	let network = $state(initial ? '' : String(queued.network ?? ''));
+	let parent = $state(typeof queued.parent === 'string' ? queued.parent : (initial?.parent ?? ''));
 	let problem = $state<Problem | null>(null);
 	let busy = $state(false);
 	let body = $derived.by(() => {
@@ -39,7 +45,7 @@
 	let empty = $derived(!!initial && Object.keys(body).length === 0);
 
 	async function apply() {
-		if (busy) return;
+		if (busy || step) return;
 		busy = true;
 		problem = await onapply(body);
 		busy = false;
@@ -65,9 +71,13 @@
 	</div>
 	{#if loose || problem?.status === 412}<FieldError problem={loose ?? problem} path="" onreload={onreload} />{/if}
 	<div class="buttons">
-		<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>
-		<AddToBatch op={() => onqueue(body)} disabled={empty} />
-		{@render children?.()}
+		{#if step}
+			<StepActions {step} op={() => onqueue(body)} disabled={empty} />
+		{:else}
+			<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>
+			<AddToBatch op={() => onqueue(body)} disabled={empty} />
+			{@render children?.()}
+		{/if}
 	</div>
 </form>
 

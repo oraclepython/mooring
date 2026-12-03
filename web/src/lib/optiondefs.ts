@@ -38,3 +38,23 @@ export function defPatchBody(orig: Def, f: DefForm): Body {
 	if (f.format !== (orig.format ?? '')) b.format = f.format;
 	return b;
 }
+
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+const numOf = (v: unknown): number | null => (typeof v === 'number' ? v : null);
+
+/** spaceFormOfBody is the inverse of spaceCreateBody/spacePatchBody, laid over base. */
+export function spaceFormOfBody(b: Body, base: SpaceForm = spaceFormOf(null)): SpaceForm {
+	const f = { ...base };
+	if ('name' in b) f.name = str(b.name);
+	for (const k of ['code_width', 'length_width', 'hash_size'] as const) if (k in b) f[k] = numOf(b[k]);
+	return f;
+}
+/** defFormOfBody is the inverse of defCreateBody/defPatchBody, laid over base. */
+export function defFormOfBody(b: Body, base: DefForm = defFormOf(null)): DefForm {
+	const f = { ...base };
+	if ('space' in b) f.space = str(b.space) || f.space;
+	if ('name' in b) f.name = str(b.name);
+	if ('code' in b) f.code = numOf(b.code);
+	if ('format' in b) f.format = str(b.format);
+	return f;
+}

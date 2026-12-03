@@ -10,6 +10,9 @@
 	import SpaceForm from '../../../../lib/components/SpaceForm.svelte';
 	import WriteAnswer from '../../../../lib/components/WriteAnswer.svelte';
 	import type { BatchOp } from '../../../../lib/stores/batch';
+	import { entityStep, stepState } from '../../../../lib/stepedit';
+	import StepBanner from '../../../../lib/components/StepBanner.svelte';
+	import BatchOnly from '../../../../lib/components/BatchOnly.svelte';
 
 	type Space = components['schemas']['OptionSpace'];
 	type Written = Space & components['schemas']['WriteResult'];
@@ -61,15 +64,20 @@
 		deleteProblem = problemOf(r.response, r.error);
 		if (!deleteProblem) await goto('/option-defs');
 	}
-	const patchOp = (body: Record<string, unknown>): BatchOp => ({ method: 'PATCH', path: base, body });
+	const st = stepState();
+	const own = entityStep(st);
+	const form = $derived(`/option-defs/spaces/${encodeURIComponent(name)}`);
+	const patchOp = (body: Record<string, unknown>): BatchOp => ({ method: 'PATCH', path: base, body, form });
 </script>
 
 <nav class="crumb"><a href="/option-defs">Option defs</a> › <span>{name}</span></nav>
 <h1>{name}</h1>
-<ProblemList problem={loadProblem} />
+<StepBanner {st} />
+<ProblemList problem={st.kind === 'edit' && loadProblem?.status === 404 ? null : loadProblem} />
+{#if st.kind === 'edit' && loadProblem?.status === 404}<BatchOnly />{/if}
 {#if item}
 	{#key reloads}
-		<SpaceForm initial={item} onapply={apply} onqueue={patchOp} onreload={reload}>
+		<SpaceForm step={own} initial={item} onapply={apply} onqueue={patchOp} onreload={reload}>
 			<AddToBatch label="Add delete to batch" op={() => ({ method: 'DELETE', path: base })} />
 			<button type="button" class="danger" onclick={() => (confirming = true)}>Delete…</button>
 		</SpaceForm>

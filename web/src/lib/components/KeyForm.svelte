@@ -2,8 +2,10 @@
 	import type { Snippet } from 'svelte';
 	import type { components } from '../api/schema';
 	import type { Problem } from '../api/client';
-	import { ALGORITHMS, keyCreateBody, keyFormOf, keyPatchBody } from '../keyzone';
+	import { ALGORITHMS, keyCreateBody, keyFormOf, keyFormOfBody, keyPatchBody } from '../keyzone';
 	import AddToBatch from './AddToBatch.svelte';
+	import StepActions from './StepActions.svelte';
+	import { bodyOf, type Step } from '../stepedit';
 	import FieldError from './FieldError.svelte';
 	import type { BatchOp } from '../stores/batch';
 
@@ -14,6 +16,7 @@
 		onapply,
 		onqueue,
 		onreload,
+		step = null,
 		children
 	}: {
 		initial: Key | null;
@@ -21,10 +24,12 @@
 		onapply: (body: Record<string, unknown>) => Promise<Problem | null>;
 		onqueue: (body: Record<string, unknown>) => BatchOp;
 		onreload?: () => void;
+		/** the queued step being edited (?step=N): fills the form and swaps Apply/Add for Update step/Cancel */
+		step?: Step | null;
 		children?: Snippet;
 	} = $props();
 
-	let f = $state(keyFormOf(initial));
+	let f = $state(step ? keyFormOfBody(bodyOf(step), keyFormOf(initial)) : keyFormOf(initial));
 	let problem = $state<Problem | null>(null);
 	let busy = $state(false);
 	let body = $derived(initial ? keyPatchBody(initial, f) : keyCreateBody(f));
@@ -33,7 +38,7 @@
 	let algs = $derived<string[]>(f.algorithm && !(ALGORITHMS as string[]).includes(f.algorithm) ? [f.algorithm, ...ALGORITHMS] : ALGORITHMS);
 
 	async function apply() {
-		if (busy) return;
+		if (busy || step) return;
 		busy = true;
 		problem = await onapply(body);
 		busy = false;
@@ -68,13 +73,18 @@
 	</div>
 	{#if loose || problem?.status === 412}<FieldError problem={loose ?? problem} path="" onreload={onreload} />{/if}
 	<div class="buttons">
-		<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>
-		{#if f.secret}
-			<small class="hint">Apply to draft only — secrets are not stored in the batch queue</small>
+		{#if step}
+			<StepActions {step} op={() => onqueue(body)} disabled={empty || !!f.secret} />
+			{#if f.secret}<small class="hint">A secret is never stored in the batch queue</small>{/if}
 		{:else}
-			<AddToBatch op={() => onqueue(body)} disabled={empty} />
+			<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>
+			{#if f.secret}
+				<small class="hint">Apply to draft only — secrets are not stored in the batch queue</small>
+			{:else}
+				<AddToBatch op={() => onqueue(body)} disabled={empty} />
+			{/if}
+			{@render children?.()}
 		{/if}
-		{@render children?.()}
 	</div>
 </form>
 
