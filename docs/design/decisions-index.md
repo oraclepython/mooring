@@ -268,3 +268,18 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 9a-8 | Record-only deployments neither start nor end a DDNS window | Claude's call | [leg-09a §7](leg-09a-profile-checks.md#7-decision-log) |
 | 9a-9 | One fixed message per ns10 finding kind (the API view shows no ID or kind) | Claude's call | [leg-09a §7](leg-09a-profile-checks.md#7-decision-log) |
 | 9a-10 | A restore stores the target re-encoded as the current model version, encoded before install | Claude's call | [leg-09a §7](leg-09a-profile-checks.md#7-decision-log) |
+
+## Leg 10: web front end (design 2026-12-03)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| fe-D1 | Business logic lives in the backend, never in the front end | Dan | [frontend design](2026-12-03-frontend-design.md) |
+| fe-D2 | The UI covers every API operation (import and token CLI aside) | Dan | [frontend design](2026-12-03-frontend-design.md) |
+| fe-D3 | Multi-step operations run as one batch; the UI composes, the backend decides | Dan | [frontend design](2026-12-03-frontend-design.md) |
+| fe-D4 | Batch dry run (L1–L4, stores nothing), built before any front-end code | Dan | [frontend design](2026-12-03-frontend-design.md) |
+| fe-D5 | Log in with the existing API token; server-side session cookie | Dan | [frontend design](2026-12-03-frontend-design.md) |
+| fe-D6 | One container, one origin: `mooring-api` serves the embedded UI | Claude's call | [frontend design](2026-12-03-frontend-design.md) |
+| fe-D7 | No secret reaches the browser beyond what the API returns; token never stored in JS | Claude's call | [frontend design](2026-12-03-frontend-design.md) |
+| fe-1 | Svelte 5 + SvelteKit static SPA, TS, client typed from `openapi.json` | Claude → Dan | [frontend design](2026-12-03-frontend-design.md) |
+| fe-2 | Legs 10a (backend) – 10d, before leg 9b; `moor` moves later | Claude → Dan | [frontend design](2026-12-03-frontend-design.md) |
+| fe-3 | Sessions: idle 30 min, absolute 12 h, Origin check on cookie writes | Claude → Dan | [frontend design](2026-12-03-frontend-design.md) |

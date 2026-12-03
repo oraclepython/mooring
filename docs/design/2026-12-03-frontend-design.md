@@ -1,6 +1,6 @@
 # Mooring: web front end (architecture directives)
 
-Status: **draft for Dan's approval, 2026-12-03.** Branch `design/frontend`.
+Status: **approved by Dan, 2026-12-03.** Branch `design/frontend`.
 This document is binding for every front-end leg once approved; a fresh
 session reads it together with the architecture
 (`2026-11-19-mooring-design.md`), which it amends (§9 below).

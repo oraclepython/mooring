@@ -105,8 +105,8 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
 | ID | Title | Context | Source | Status |
 | --- | --- | --- | --- | --- |
-| B-058 | Front end (web UI) | Dan wants an actual front end. A browser cannot send the bearer token, so today the API works only through curl/Postman. Idea: web UI and the `moor` CLI on the same API, a login holding the token. To discuss with leg 10. | session 2026-11-30 | parked (for the leg 10 discussion) |
-| B-059 | Leg 10: `moor` client | To be discussed with Dan (scope, relation to a web UI B-058, commands mirror dhcpres per arch §10). | arch §10, §13; session 2026-11-30 | parked |
+| B-058 | Front end (web UI) | Dan wants an actual front end. A browser cannot send the bearer token, so today the API works only through curl/Postman. Idea: web UI and the `moor` CLI on the same API, a login holding the token. Designed 2026-12-03 (`design/2026-12-03-frontend-design.md`). | session 2026-11-30 | promoted to leg-10a–10d |
+| B-059 | Leg 10: `moor` client | To be discussed with Dan (scope, relation to a web UI B-058, commands mirror dhcpres per arch §10). Moved after the web front end (Dan, 2026-12-03). | arch §10, §13; session 2026-11-30 | parked |
 
 ## Process
 

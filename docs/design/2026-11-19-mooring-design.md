@@ -85,7 +85,8 @@ profile on top of a generic core (§5.7).
 - dhcpd not running in Docker (installed as a host service). v1 manages
   dhcpd in a Docker container only; a host-service target is a later
   feature (follows from G9, Claude's call).
-- A web UI.
+- ~~A web UI.~~ In scope since 2026-12-03 (Dan): see
+  `2026-12-03-frontend-design.md`, which amends §4, §8.1, §10 and §13.
 - Multi-user accounts and roles. One bearer token for now (Dan).
 - Moving to Kea (considered and rejected by Dan, §3).
 
@@ -449,7 +450,8 @@ every accepted change and by `GET /draft`; they never block.
 
 - Base path `/v1`. JSON in and out. HTTPS only, self-signed certificate,
   listening on ns10's management address. `Authorization: Bearer <token>`
-  on every request except `GET /v1/health`.
+  on every request except `GET /v1/health`; since 2026-12-03 a session
+  cookie is accepted instead (front-end design §4.2).
 - Errors as `application/problem+json` (RFC 9457) with an `errors` array of
   `{path, code, message}` and, for L3, `{check, subject, message}`.
 - Every response that returns model data carries the revision as `ETag`;
@@ -633,6 +635,9 @@ deliberate overwrite of a hand edit is a later feature, not v1 (dhcpres's
 
 ## 10. The laptop client `moor` (Claude's call throughout)
 
+*2026-12-03 (Dan): the web front end is leg 10 (10a–10d, front-end design
+§6); `moor` moves to a later leg on the same API.*
+
 One static Go binary per OS (Linux, macOS, Windows), built from the same
 repo and sharing the API's request/response types. Config in
 `~/.config/mooring/config.toml` (API URL, CA/fingerprint of the self-signed
@@ -709,7 +714,8 @@ The split is Claude's call; Dan may reorder or merge legs at any review. Legs 5 
 | 8a | `leg/8a-api-container` | `mooring-api` image and compose file beside isc-dhcpd (config folder read-only), first import from the live file, live status, adopt of a supervised install, render to the data volume, install guide (Dan, 2026-11-21; notes `docs/design/leg-08a-api-container.md`) | end to end against a local isc-dhcpd container (never ns10) |
 | 8b | `leg/8b-helper-deploy` | `mooring-helper` container, L4, deployments, restore, drift, reconcile; DDNS run-time feedback: after each deployment the helper reads dhcpd's log for DDNS update failures (rejected key, server not authoritative, unreachable) and the API reports them (Dan, 2026-11-20) | end to end against a local test container (never ns10) |
 | 9 | `leg/9-profile-ns10` | profile mechanism and the `ns10` profile (§5.7) | dhcpres C2/pair/twin behaviour reproduced on the ns10 fixture |
-| 10 | `leg/10-client` | `moor` | commands against a local API instance |
+| 10a–10d | `leg/10a-…` | web front end (front-end design §6; Dan, 2026-12-03) | as front-end design §6 |
+| later | `leg/moor-client` | `moor` | commands against a local API instance |
 | 11 | `leg/11-cutover-ns10` | install on ns10, import, first deployment (§11) | **only with Dan's explicit go at each ns10-touching step**  Done 2026-11-29/30 through legs 8a/8b (§11). |
 | 12 | `leg/12-api-cleanup` | parked API minors (backlog), recording leg 11 (Dan, 2026-12-01) | gate green; backlog items closed or ruled |
 
