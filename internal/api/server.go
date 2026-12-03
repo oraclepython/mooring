@@ -24,6 +24,7 @@ import (
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/profile"
 	"github.com/oraclepython/mooring/internal/store"
+	"github.com/oraclepython/mooring/internal/webui"
 )
 
 // DefaultMaxBody is the request body limit when Config.MaxBody is not set.
@@ -158,6 +159,7 @@ func splitHosts(v string) []string {
 // routes cannot be probed. Every request is logged as one JSON line; every
 // request except the health check is written to the audit log.
 type Server struct {
+	ui       http.Handler // the embedded web UI, served outside /v1
 	cfg      Config
 	store    store.Store
 	pipeline *draft.Pipeline
@@ -223,7 +225,7 @@ func NewServer(cfg Config, st store.Store, p *draft.Pipeline, log *slog.Logger) 
 	if p != nil && p.CommentPlaces == nil {
 		p.CommentPlaces = commentPlaces // refusals name comments by API anchor
 	}
-	s := &Server{cfg: cfg, store: st, pipeline: p, log: log, mux: http.NewServeMux(), writes: writeTable(cfg.Profile)}
+	s := &Server{cfg: cfg, store: st, pipeline: p, log: log, mux: http.NewServeMux(), writes: writeTable(cfg.Profile), ui: webui.Handler()}
 	s.routes = append(s.routes, "GET "+healthPath)
 	s.mux.HandleFunc("GET "+healthPath, func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -276,6 +278,16 @@ func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 // audits and logs the request. Neither the audit row nor the log line holds
 // a body, a query string or a header value.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/v1" && !strings.HasPrefix(r.URL.Path, "/v1/") {
+		// The embedded web UI: public, not audited, not logged.
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			writeProblem(w, http.StatusMethodNotAllowed, "", nil, nil)
+			return
+		}
+		s.ui.ServeHTTP(w, r)
+		return
+	}
 	start := time.Now()
 	sw := &statusWriter{ResponseWriter: w}
 	health := (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.URL.Path == healthPath

@@ -19,3 +19,5 @@
 !.claude/skills/
 .agents/
 skills-lock.json
+/internal/webui/dist/*
+!/internal/webui/dist/index.html
