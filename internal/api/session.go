@@ -136,10 +136,15 @@ func (s *Server) sessionGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) sessionLogout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
-		if err := s.store.SessionDelete(r.Context(), c.Value); err != nil {
-			s.fail(w, r, err)
-			return
+	// Only the session that authenticated this request is ended; a bearer
+	// caller does not touch whatever cookie came along.
+	if a := requestAuth(r.Context()); a != nil && a.via == viaSession {
+		c, err := r.Cookie(sessionCookie)
+		if err == nil && c.Value != "" {
+			if err := s.store.SessionDelete(r.Context(), c.Value); err != nil {
+				s.fail(w, r, err)
+				return
+			}
 		}
 	}
 	w.Header().Add("Set-Cookie", clearCookie)

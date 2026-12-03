@@ -649,6 +649,8 @@ func (s *Server) dryRunTest(ctx context.Context, head *model.Model) (map[string]
 		return map[string]any{"ran": true, "ok": true, "problems": []string{}}, nil
 	case errors.As(err, &de) && errors.Is(err, deploy.ErrTestFailed):
 		return map[string]any{"ran": true, "ok": false, "problems": maskLines(res.Problems)}, nil
+	case errors.As(err, &de) && errors.Is(err, deploy.ErrFiles):
+		return map[string]any{"ran": false, "reason": "files_failed"}, nil
 	case errors.As(err, &de):
 		return map[string]any{"ran": false, "reason": "helper_failed"}, nil
 	default:

@@ -211,6 +211,18 @@ func TestSessionLogout(t *testing.T) {
 	}
 }
 
+func TestSessionLogoutBearerKeepsCookieSession(t *testing.T) {
+	f, _ := sessionFixture(t)
+	cookie, _ := login(t, f)
+	w := f.do("DELETE", "/v1/session", f.authHdr(), "", "Cookie", cookie, "Origin", testOrigin)
+	if w.Code != 204 || !strings.Contains(w.Header().Get("Set-Cookie"), "Max-Age=0") {
+		t.Fatalf("bearer logout: %d %q", w.Code, w.Header().Get("Set-Cookie"))
+	}
+	if w := f.do("GET", "/v1/global", "", "", "Cookie", cookie); w.Code != 200 {
+		t.Errorf("cookie session after bearer logout: %d", w.Code)
+	}
+}
+
 func TestSessionBearerWins(t *testing.T) {
 	f, _ := sessionFixture(t)
 	cookie, _ := login(t, f)

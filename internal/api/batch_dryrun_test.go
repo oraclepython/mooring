@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -90,6 +91,17 @@ func TestDryRunTest(t *testing.T) {
 		t.Errorf("helper failed: %v", tt)
 	}
 	d.h.TestErr = nil
+	if os.Getuid() != 0 {
+		// A read-only config folder: the test file cannot be written.
+		if err := os.Chmod(d.dir, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		tt := testOf()
+		os.Chmod(d.dir, 0o700)
+		if tt["ran"] != false || tt["reason"] != "files_failed" {
+			t.Errorf("files failed: %v", tt)
+		}
+	}
 	h := d.srv.helper
 	d.srv.helper = nil
 	if tt := testOf(); tt["ran"] != false || tt["reason"] != "no_helper" {

@@ -18566,9 +18566,10 @@
       "enum": [
        "no_helper",
        "deployment_running",
-       "helper_failed"
+       "helper_failed",
+       "files_failed"
       ],
-      "description": "Only when ran is false."
+      "description": "Only when ran is false. files_failed: the test file could not be written in the config folder."
      }
     },
     "required": [
