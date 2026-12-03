@@ -149,11 +149,11 @@ it('options editor PUTs on the host', async () => {
 	expect(put.body).toEqual({ value: '192.0.2.2' });
 });
 
-it('shows other and parent read-only', async () => {
+it('shows other read-only and parent in the form', async () => {
 	mock(() => undefined);
 	render(Entity);
 	expect(await screen.findByText('include "x";')).toBeInTheDocument();
-	expect(screen.getByText('global')).toBeInTheDocument();
+	expect(screen.getByLabelText('Parent')).toHaveValue('global');
 });
 
 it('create POSTs the filled fields and navigates to the answer name', async () => {
@@ -176,4 +176,33 @@ it('create: Add to batch queues the POST', async () => {
 	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'cam-1' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
 	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1' } }]);
+});
+
+it('changing parent sends only parent', async () => {
+	const calls = mock((c) => (c.method === 'PATCH' ? Response.json({ ...nas, parent: 'subnet:10.5.0.0_24', ...written }) : undefined));
+	render(Entity);
+	await fireEvent.input(await screen.findByLabelText('Parent'), { target: { value: 'subnet:10.5.0.0_24' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
+	await vi.waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
+	expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ parent: 'subnet:10.5.0.0_24' });
+});
+
+it('a 422 on parent shows under Parent', async () => {
+	mock((c) => (c.method === 'PATCH' ? Response.json({ title: 'invalid', errors: [{ path: 'parent', code: 'invalid_parent', message: 'no such subnet' }] }, { status: 422 }) : undefined));
+	render(Entity);
+	await fireEvent.input(await screen.findByLabelText('Parent'), { target: { value: 'subnet:9.9.9.0_24' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
+	const msg = await screen.findByText('no such subnet');
+	expect(msg.closest('.field')).toContainElement(screen.getByLabelText('Parent'));
+});
+
+it('create with parent set sends it; empty omits it', async () => {
+	mock(() => undefined);
+	render(New);
+	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'a' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	expect(get(batch)[0].body).toEqual({ name: 'a' });
+	await fireEvent.input(screen.getByLabelText('Parent'), { target: { value: 'group:g1' } });
+	await fireEvent.click(screen.getByRole('button', { name: /Added|Add to batch/ }));
+	expect(get(batch)[1].body).toEqual({ name: 'a', parent: 'group:g1' });
 });

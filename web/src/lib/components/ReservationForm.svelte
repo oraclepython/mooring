@@ -38,7 +38,7 @@
 		busy = false;
 	}
 	// A 422 whose paths name none of the fields is shown once, at the top.
-	const paths = ['name', 'mac', 'hardware', 'client_id', 'fixed_addresses'];
+	const paths = ['name', 'mac', 'hardware', 'client_id', 'fixed_addresses', 'parent'];
 	let loose = $derived(problem && !(problem.errors ?? []).some((e) => paths.some((p) => e.path === p || e.path?.startsWith(p + '.') || e.path?.startsWith(p + '['))) ? problem : null);
 	const own = (p: string) => (problem && problem.status !== 412 ? { ...problem, errors: (problem.errors ?? []).filter((e) => e.path === p || e.path?.startsWith(p + '.') || e.path?.startsWith(p + '[')) } : null);
 	const mine = (p: string) => { const x = own(p); return x && x.errors.length ? x : null; };
@@ -58,6 +58,11 @@
 	{/if}
 	<div class="field"><label for="r-cid">Client ID</label><input id="r-cid" class="mono" bind:value={f.clientId} /><FieldError problem={mine('client_id')} path="client_id" /></div>
 	<div class="field"><label for="r-fixed">Fixed addresses</label><input id="r-fixed" class="mono" bind:value={f.fixed} placeholder="192.0.2.10, 192.0.2.11" /><FieldError problem={mine('fixed_addresses')} path="fixed_addresses" /></div>
+	<div class="field">
+		<label for="r-parent">Parent</label><input id="r-parent" class="mono" bind:value={f.parent} />
+		<small class="hint">global, subnet:NETWORK_PREFIX (e.g. subnet:10.5.0.0_24), group:ID-OR-NAME or shared-network:NAME; another value moves the host</small>
+		<FieldError problem={mine('parent')} path="parent" />
+	</div>
 	{#if loose || problem?.status === 412}<FieldError problem={loose ?? problem} path="" onreload={onreload} />{/if}
 	<div class="buttons">
 		<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>

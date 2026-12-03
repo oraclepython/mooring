@@ -3,7 +3,7 @@ import type { components } from './api/schema';
 type Reservation = components['schemas']['Reservation'];
 
 /** ResForm is what the reservation form edits: plain strings, as typed. */
-export type ResForm = { name: string; mac: string; hwType: string; hwAddress: string; clientId: string; fixed: string };
+export type ResForm = { name: string; mac: string; hwType: string; hwAddress: string; clientId: string; fixed: string; parent: string };
 
 /** The form shows MAC for ethernet or no hardware; another type shows type + address. */
 export const macMode = (r: Reservation | null): boolean => !r?.hardware || r.hardware.type === 'ethernet';
@@ -15,7 +15,8 @@ export function formOf(r: Reservation | null): ResForm {
 		hwType: r?.hardware?.type ?? 'ethernet',
 		hwAddress: r?.hardware?.address ?? '',
 		clientId: r?.client_id ?? '',
-		fixed: (r?.fixed_addresses ?? []).join(', ')
+		fixed: (r?.fixed_addresses ?? []).join(', '),
+		parent: r?.parent ?? ''
 	};
 }
 
@@ -33,6 +34,7 @@ export function createBody(f: ResForm, mac: boolean): Body {
 	if (f.clientId.trim()) b.client_id = f.clientId.trim();
 	const fx = splitAddresses(f.fixed);
 	if (fx.length) b.fixed_addresses = fx;
+	if (f.parent.trim()) b.parent = f.parent.trim();
 	return b;
 }
 
@@ -49,5 +51,6 @@ export function patchBody(orig: Reservation, f: ResForm): Body {
 	if (f.clientId.trim() !== was.clientId) b.client_id = f.clientId.trim() || null;
 	const fx = splitAddresses(f.fixed);
 	if (fx.join(',') !== (orig.fixed_addresses ?? []).join(',')) b.fixed_addresses = fx;
+	if (f.parent.trim() && f.parent.trim() !== was.parent) b.parent = f.parent.trim();
 	return b;
 }
