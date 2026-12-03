@@ -110,7 +110,7 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 	}
 	results := make([]map[string]any, len(plan))
 	for i, p := range plan {
-		results[i] = map[string]any{"index": i, "status": p.status}
+		results[i] = map[string]any{"index": i, "status": p.status, "summary": p.desc.Summary}
 	}
 	if dry {
 		s.dryRunBatch(w, r, tag, desc, edit, results)
@@ -164,6 +164,15 @@ func (s *Server) planBatch(body []byte) ([]plannedOp, error) {
 	return plan, nil
 }
 
+// batchSummary joins the steps' own summaries with "; " (ruling 10b-4).
+func batchSummary(plan []plannedOp) string {
+	parts := make([]string, len(plan))
+	for i, p := range plan {
+		parts[i] = p.desc.Summary
+	}
+	return strings.Join(parts, "; ")
+}
+
 // composeBatch is phase two: one edit that runs every operation's edit in
 // order on the same copy, and one change description with the operation
 // count and the operations' renames chained in order (a→b then b→c gives
@@ -172,10 +181,7 @@ func (s *Server) planBatch(body []byte) ([]plannedOp, error) {
 // and the self-check once, on the final state.
 func composeBatch(plan []plannedOp) (func(*model.Model) error, draft.ChangeDesc) {
 	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/draft/batch",
-		Summary: "batch of " + strconv.Itoa(len(plan)) + " operations"}
-	if len(plan) == 1 {
-		desc.Summary = "batch of 1 operation"
-	}
+		Summary: batchSummary(plan)}
 	renames := map[string]string{}
 	born := map[string]bool{} // current names of hosts the batch added
 	for _, p := range plan {

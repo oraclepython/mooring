@@ -18502,7 +18502,24 @@
      "results": {
       "type": "array",
       "items": {
-       "type": "object"
+       "type": "object",
+       "required": [
+        "index",
+        "status",
+        "summary"
+       ],
+       "properties": {
+        "index": {
+         "type": "integer"
+        },
+        "status": {
+         "type": "integer"
+        },
+        "summary": {
+         "type": "string",
+         "description": "The route's own change summary for this step."
+        }
+       }
       }
      },
      "effects": {

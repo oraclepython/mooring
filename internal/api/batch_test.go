@@ -68,7 +68,7 @@ func TestBatchSwapsFixedAddresses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(d.Changes) != 1 || !strings.Contains(d.Changes[0].Summary, "4 operations") {
+	if len(d.Changes) != 1 || d.Changes[0].Summary != "edit reservation a; edit reservation b; set option domain-name of reservation a; set option domain-name of reservation b" {
 		t.Errorf("changes %+v", d.Changes)
 	}
 }
