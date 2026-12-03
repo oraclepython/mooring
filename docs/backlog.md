@@ -9,7 +9,7 @@ closed). Decisions are indexed in
 
 Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 **done in leg-NN** (or "done", with a date), **dropped**. Last swept
-2026-12-03, against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
+2026-12-03 (also leg 10a), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
 architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
 ## API
@@ -95,7 +95,7 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 | ID | Title | Context | Source | Status |
 | --- | --- | --- | --- | --- |
 | B-053 | Test host `mooring-test-imaginary` on ns10 | MAC 02:00:00:6d:6f:01, 192.168.40.140, deployed on ns10 as a test (first deployment). Remove it with Dan's go. | session 2026-11-29/30 | open |
-| B-076 | Deploy leg 9a to ns10 and set the ranges | README §10 upgrade (migration 0006; binary rollback after the first v2 revision needs the data backup); optionally `MOORING_PROFILE=ns10`; then a draft setting VLAN 30/40 ranges (static .2–.19, reservation .20–.150) and its record-only deployment. Each step Dan's go. | leg-09a §6 | open |
+| B-076 | Deploy leg 9a to ns10 and set the ranges | README §10 upgrade (migration 0006; binary rollback after the first v2 revision needs the data backup); optionally `MOORING_PROFILE=ns10`; then a draft setting VLAN 30/40 ranges (static .2–.19, reservation .20–.150) and its record-only deployment. Each step Dan's go. | leg-09a §6 | done (2026-12-03: ns10 on c066f02, MOORING_PROFILE=ns10, ranges deployed record-only) |
 | B-054 | `dhcpd.conf` permissions on ns10 | `dhcpd.conf` and its backups chmodded 640 on 2026-11-29. The leases files stay 644. For history. | session 2026-11-29 | done (2026-11-29) |
 | B-055 | isc-dhcp config location | Stays at `/dockerdata/data/isc-dhcp/config` until Dan moves it under `/dockerdata/<project>/`. | leg-08a §2 | parked |
 | B-056 | Leg 9: ns10 site profile | Profile mechanism and the `ns10` profile (§5.7); acceptance: dhcpres C2/pair/twin behaviour reproduced on the ns10 fixture. Split by Dan 2026-12-03: 9a (mechanism, ranges, checks) built; 9b (`reservation-pairs`, free grid) next. | arch §13; leg-09a | 9a done in leg-09a; 9b open |
@@ -107,6 +107,9 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 | --- | --- | --- | --- | --- |
 | B-058 | Front end (web UI) | Dan wants an actual front end. A browser cannot send the bearer token, so today the API works only through curl/Postman. Idea: web UI and the `moor` CLI on the same API, a login holding the token. Designed 2026-12-03 (`design/2026-12-03-frontend-design.md`). | session 2026-11-30 | promoted to leg-10a–10d |
 | B-059 | Leg 10: `moor` client | To be discussed with Dan (scope, relation to a web UI B-058, commands mirror dhcpres per arch §10). Moved after the web front end (Dan, 2026-12-03). | arch §10, §13; session 2026-11-30 | parked |
+| B-077 | Expired sessions are never pruned | A session that expires and is never presented again stays as a row (tiny; token delete cascades). Prune with the audit retention job. | leg-10a review M3 | open |
+| B-078 | Dry-run polish | (a) `Deploying()` is checked after `Preview` released the lock (harmless: random test file name); (b) concurrent dry runs are unbounded `dhcpd -t` runs (authenticated only; a small semaphore later); (c) migration 0007's `audit_log` rebuild resets the AUTOINCREMENT sequence (ids unreferenced). | leg-10a review M2a/M2c/M4 | parked |
+| B-079 | Deploy leg 10a to ns10 | Needs migration 0007 and the data backup first (README §10/§11). Each step Dan's go. | leg-10a §6 | open |
 
 ## Process
 
