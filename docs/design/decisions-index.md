@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-03, including legs 7b, 12, 9a, the front-end design and 10a.
+2026-12-03, including legs 7b, 12, 9a, the front-end design, 10a, 10b and 10c.
 
 ## Architecture (Dan's decisions only)
 
@@ -317,3 +317,15 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 10b-5 | Deploy now disabled until validate ok; lost answer reported, button locked | Claude's call | [leg-10b §7](leg-10b-frontend-shell.md#7-decision-log) |
 | 10b-6 | Forms offer Apply to draft only until the batch page (10c) | Claude's call | [leg-10b §7](leg-10b-frontend-shell.md#7-decision-log) |
 | 10b-D | Deploy to ns10 after 10c | Dan | [leg-10b §7](leg-10b-frontend-shell.md#7-decision-log) |
+
+## Leg 10c: core regions and the batch page (2026-12-03)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 10c-1 | Queue holds `{method, path, body}` as sent alone; step text from the backend's summary | Claude's call | [leg-10c §7](leg-10c-frontend-regions.md#7-decision-log) |
+| 10c-2 | Queue in `localStorage['mooring-batch']`, shape-filtered, synced across tabs; kept on a failed Stage | Claude's call | [leg-10c §7](leg-10c-frontend-regions.md#7-decision-log) |
+| 10c-4 | Create forms are full pages (`/…/new`) | Claude's call | [leg-10c §7](leg-10c-frontend-regions.md#7-decision-log) |
+| 10c-5 | Key secret write-only: empty = keep, never pre-filled | Claude's call | [leg-10c §7](leg-10c-frontend-regions.md#7-decision-log) |
+| 10c-8 | Subnet key mirrors `model.SubnetKey`; pool keys from the answer | Claude's call | [leg-10c §7](leg-10c-frontend-regions.md#7-decision-log) |
+| 10c-9 | No Add to batch for a body holding a secret | Claude's call | [leg-10c §7](leg-10c-frontend-regions.md#7-decision-log) |
+| 10c-D | Continue 10c stacked on 10b; deploy after 10c | Dan | [leg-10c §7](leg-10c-frontend-regions.md#7-decision-log) |
