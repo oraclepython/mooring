@@ -1,0 +1,39 @@
+{
+  "name": "mooring-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "prepare": "svelte-kit sync || true",
+    "dev": "vite dev",
+    "build": "vite build",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run",
+    "gen:api": "openapi-typescript ../internal/api/openapi.json -o src/lib/api/schema.d.ts",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@sveltejs/adapter-static": "4.0.1",
+    "@sveltejs/kit": "3.4.1",
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/svelte": "5.4.2",
+    "@types/node": "24.19.4",
+    "jsdom": "31.0.1",
+    "openapi-typescript": "7.13.0",
+    "svelte": "5.60.0",
+    "svelte-check": "4.7.9",
+    "typescript": "6.0.3",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  },
+  "overrides": {
+    "openapi-typescript": {
+      "typescript": "$typescript"
+    }
+  }
+}

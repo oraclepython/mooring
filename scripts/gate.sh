@@ -6,6 +6,11 @@
 #                            or testdata/corpus differ from main or the tree
 #   scripts/gate.sh --dhcpd  always run the pinned-dhcpd conf run
 #   scripts/gate.sh --no-dhcpd  never run it
+#   scripts/gate.sh --web    always run the web step (npm ci, gen:api drift,
+#                            check, test, build); auto when web/ or
+#                            internal/api/openapi.json differ from main
+#   scripts/gate.sh --no-web never run it
+# Flags combine, in any order.
 #
 # Exits non-zero at the first failing step and prints that step's output.
 # Never reads template/ and never contacts ns10.
@@ -13,12 +18,16 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 dhcpd=auto
-case "${1:-}" in
---dhcpd) dhcpd=yes ;;
---no-dhcpd) dhcpd=no ;;
-"") ;;
-*) echo "usage: scripts/gate.sh [--dhcpd|--no-dhcpd]" >&2; exit 2 ;;
-esac
+web=auto
+for arg in "$@"; do
+	case "$arg" in
+	--dhcpd) dhcpd=yes ;;
+	--no-dhcpd) dhcpd=no ;;
+	--web) web=yes ;;
+	--no-web) web=no ;;
+	*) echo "usage: scripts/gate.sh [--dhcpd|--no-dhcpd] [--web|--no-web]" >&2; exit 2 ;;
+	esac
+done
 
 out=$(mktemp); trap 'rm -f "$out"' EXIT
 step() {
@@ -37,9 +46,30 @@ step staticcheck go tool staticcheck ./...
 step test go test ./...
 step build env CGO_ENABLED=0 go build ./...
 
+base=$(git merge-base HEAD main 2>/dev/null || echo HEAD)
+changed=$(git diff --name-only "$base"; git ls-files --others --exclude-standard)
+
+webstep() {
+	(
+		cd web
+		npm ci --no-audit --no-fund &&
+			npm run gen:api &&
+			git diff --exit-code -- src/lib/api/schema.d.ts &&
+			npm run check &&
+			npm run test &&
+			npm run build
+	)
+}
+if [ "$web" = auto ]; then
+	if grep -qE '^(web/|internal/api/openapi\.json$)' <<<"$changed"; then web=yes; else web=no; fi
+fi
+if [ "$web" = yes ]; then
+	step web webstep
+else
+	echo "skip  web (no web change)"
+fi
+
 if [ "$dhcpd" = auto ]; then
-	base=$(git merge-base HEAD main 2>/dev/null || echo HEAD)
-	changed=$(git diff --name-only "$base"; git ls-files --others --exclude-standard)
 	if grep -qE '^(internal/conf/|testdata/corpus/)' <<<"$changed"; then
 		dhcpd=yes
 	else

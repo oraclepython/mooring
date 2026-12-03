@@ -1,0 +1,22 @@
+import { describe, expect, it } from 'vitest';
+import { problemOf } from './client';
+
+describe('problemOf', () => {
+	it('returns null for 2xx', () => {
+		expect(problemOf(new Response('{}', { status: 200 }), {})).toBeNull();
+	});
+	it('parses a 422 problem with errors[0].path', () => {
+		const body = {
+			title: 'Validation failed',
+			errors: [{ path: 'hosts[0].mac', code: 'invalid', message: 'bad mac' }]
+		};
+		const p = problemOf(new Response(JSON.stringify(body), { status: 422 }), body);
+		expect(p?.status).toBe(422);
+		expect(p?.errors?.[0].path).toBe('hosts[0].mac');
+	});
+	it('gives status 412', () => {
+		const p = problemOf(new Response('{}', { status: 412 }), { title: 'Precondition failed' });
+		expect(p?.status).toBe(412);
+		expect(p?.title).toBe('Precondition failed');
+	});
+});

@@ -3,11 +3,19 @@
 # Digests were resolved on 2026-11-29 with
 #   docker buildx imagetools inspect golang:1.27.2
 #   docker buildx imagetools inspect gcr.io/distroless/static-debian12
+# and, for the web stage, on 2026-12-03 with
+#   docker buildx imagetools inspect node:24.23.0-alpine
+# (same index digest as node:24-alpine that day).
 # (the index digest of each tag on that day). The plan's "golang:1.27" is
 # pinned as golang:1.27.2 at that digest, not at the moving 1.27 tag's digest.
 # Re-resolve and edit here to bump. The context is a tar of tracked files made
 # by deploy/context.sh (build with deploy/build.sh); the ctxcheck stage then
 # enforces a per-file allow-list on what the build copies.
+
+FROM node:24.23.0-alpine@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c AS web
+WORKDIR /web
+COPY web/ ./
+RUN npm ci --no-audit --no-fund && npm run build
 
 FROM golang:1.27.2@sha256:820153096fda4de6ac1b7194d12e416b7dd8f4e9a33d17e0345b111b945162d8 AS ctxcheck
 COPY go.mod go.sum /ctx/
@@ -17,6 +25,9 @@ COPY internal /ctx/internal
 RUN set -eu; \
     bad="$(find /ctx -type f ! -name '*.go' ! -path /ctx/go.mod ! -path /ctx/go.sum \
       ! -path /ctx/internal/api/openapi.json \
+      ! -path /ctx/internal/webui/placeholder.html \
+      ! -path /ctx/internal/webui/dist/.gitkeep \
+      ! -path '/ctx/web/*' \
       ! -path '/ctx/internal/store/migrations/*' \
       ! -path '/ctx/internal/conf/expr/testdata/fuzz/*')"; \
     echo "context: $(ls -A /ctx | sort | tr '\n' ' ')"; \
@@ -26,6 +37,7 @@ FROM golang:1.27.2@sha256:820153096fda4de6ac1b7194d12e416b7dd8f4e9a33d17e0345b11
 ARG VERSION=dev
 WORKDIR /src
 COPY --from=ctxcheck /ctx/ ./
+COPY --from=web /web/build/ ./internal/webui/dist/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/mooring-api ./cmd/mooring-api
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/mooring-helper ./cmd/mooring-helper
 # /run/mooring owned by 1000:1000: a new named volume copies this ownership,
