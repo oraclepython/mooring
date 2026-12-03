@@ -27,6 +27,8 @@ unless the Mooring design says otherwise.
   short twice on a task, stop and tell Dan.
 - Briefs are written so sonnet can succeed, and the controller verifies
   every task itself: skill `mooring-brief`.
+- At the end of each leg, report dispatches by model and review-fix rounds
+  per task (skill `mooring-checkpoint` §6).
 
 ## Workflow skills and tools
 
