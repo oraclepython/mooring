@@ -44,6 +44,10 @@ func init() {
 	deploymentDescBackup := deploymentFields[4].Descriptor()
 	// deployment.DefaultBackup holds the default value on creation for the backup field.
 	deployment.DefaultBackup = deploymentDescBackup.Default.(string)
+	// deploymentDescRecordOnly is the schema descriptor for record_only field.
+	deploymentDescRecordOnly := deploymentFields[5].Descriptor()
+	// deployment.DefaultRecordOnly holds the default value on creation for the record_only field.
+	deployment.DefaultRecordOnly = deploymentDescRecordOnly.Default.(bool)
 	// deploymentDescID is the schema descriptor for id field.
 	deploymentDescID := deploymentFields[0].Descriptor()
 	// deployment.IDValidator is a validator for the "id" field. It is called by the builders before save.

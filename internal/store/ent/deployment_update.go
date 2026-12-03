@@ -57,6 +57,20 @@ func (_u *DeploymentUpdate) SetNillableBackup(v *string) *DeploymentUpdate {
 	return _u
 }
 
+// SetRecordOnly sets the "record_only" field.
+func (_u *DeploymentUpdate) SetRecordOnly(v bool) *DeploymentUpdate {
+	_u.mutation.SetRecordOnly(v)
+	return _u
+}
+
+// SetNillableRecordOnly sets the "record_only" field if the given value is not nil.
+func (_u *DeploymentUpdate) SetNillableRecordOnly(v *bool) *DeploymentUpdate {
+	if v != nil {
+		_u.SetRecordOnly(*v)
+	}
+	return _u
+}
+
 // SetProblems sets the "problems" field.
 func (_u *DeploymentUpdate) SetProblems(v []string) *DeploymentUpdate {
 	_u.mutation.SetProblems(v)
@@ -155,6 +169,9 @@ func (_u *DeploymentUpdate) sqlSave(ctx context.Context) (_node int, err error) 
 	if value, ok := _u.mutation.Backup(); ok {
 		_spec.SetField(deployment.FieldBackup, field.TypeString, value)
 	}
+	if value, ok := _u.mutation.RecordOnly(); ok {
+		_spec.SetField(deployment.FieldRecordOnly, field.TypeBool, value)
+	}
 	if value, ok := _u.mutation.Problems(); ok {
 		_spec.SetField(deployment.FieldProblems, field.TypeJSON, value)
 	}
@@ -216,6 +233,20 @@ func (_u *DeploymentUpdateOne) SetBackup(v string) *DeploymentUpdateOne {
 func (_u *DeploymentUpdateOne) SetNillableBackup(v *string) *DeploymentUpdateOne {
 	if v != nil {
 		_u.SetBackup(*v)
+	}
+	return _u
+}
+
+// SetRecordOnly sets the "record_only" field.
+func (_u *DeploymentUpdateOne) SetRecordOnly(v bool) *DeploymentUpdateOne {
+	_u.mutation.SetRecordOnly(v)
+	return _u
+}
+
+// SetNillableRecordOnly sets the "record_only" field if the given value is not nil.
+func (_u *DeploymentUpdateOne) SetNillableRecordOnly(v *bool) *DeploymentUpdateOne {
+	if v != nil {
+		_u.SetRecordOnly(*v)
 	}
 	return _u
 }
@@ -347,6 +378,9 @@ func (_u *DeploymentUpdateOne) sqlSave(ctx context.Context) (_node *Deployment, 
 	}
 	if value, ok := _u.mutation.Backup(); ok {
 		_spec.SetField(deployment.FieldBackup, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.RecordOnly(); ok {
+		_spec.SetField(deployment.FieldRecordOnly, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.Problems(); ok {
 		_spec.SetField(deployment.FieldProblems, field.TypeJSON, value)

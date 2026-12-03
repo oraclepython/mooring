@@ -70,7 +70,7 @@ func (s *Server) handleDDNS(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, d := range list { // newest first
-			if d.Status == store.DeploymentApplied {
+			if d.Status == store.DeploymentApplied && !d.RecordOnly {
 				since = d.Started
 				break
 			}
@@ -149,7 +149,7 @@ func (s *Server) knownSecrets(ctx context.Context) []string {
 // deploymentDDNS fills v's DDNS failure count for GET
 // /v1/deployments/{id}?ddns=1: only the latest applied deployment is
 // counted, with the helper's total of matches since its start; any other
-// gets DDNSUnavailable ("not applied" or "superseded") without a helper
+// gets DDNSUnavailable ("not applied", "record-only" or "superseded") without a helper
 // call, as does one that cannot be counted, with the reason. A busy
 // helper is returned as an error (409 helper_busy).
 func (s *Server) deploymentDDNS(ctx context.Context, v *deploymentView, d store.Deployment) error {
@@ -158,13 +158,17 @@ func (s *Server) deploymentDDNS(ctx context.Context, v *deploymentView, d store.
 		unavailable("not applied")
 		return nil
 	}
+	if d.RecordOnly {
+		unavailable("record-only (dhcpd was not restarted)")
+		return nil
+	}
 	list, err := s.store.DeploymentList(ctx)
 	if err != nil {
 		unavailable("the deployment list could not be read")
 		return nil
 	}
 	for _, o := range list {
-		if o.ID != d.ID && o.Status == store.DeploymentApplied && o.Started.After(d.Started) {
+		if o.ID != d.ID && o.Status == store.DeploymentApplied && !o.RecordOnly && o.Started.After(d.Started) {
 			unavailable("superseded by a later applied deployment")
 			return nil
 		}

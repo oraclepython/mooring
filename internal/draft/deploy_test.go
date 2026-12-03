@@ -3,16 +3,19 @@ package draft
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
 	"github.com/oraclepython/mooring/internal/deploy"
 	"github.com/oraclepython/mooring/internal/deploy/deploytest"
@@ -135,7 +138,7 @@ func TestDeployApplied(t *testing.T) {
 		t.Fatal(err)
 	}
 	if dep.Status != store.DeploymentApplied || dep.RevisionID != rev.ID || dep.RenderedSHA256 != rev.RenderedSHA256 ||
-		dep.Backup == "" || dep.Finished.IsZero() || dep.Started.IsZero() {
+		dep.Backup == "" || dep.Finished.IsZero() || dep.Started.IsZero() || dep.RecordOnly {
 		t.Fatalf("deployment %+v", dep)
 	}
 	if got := f.live(t); got != want {
@@ -491,4 +494,76 @@ type failAdopt struct{ store.Store }
 
 func (failAdopt) Adopt(context.Context, string) (store.Draft, error) {
 	return store.Draft{}, errors.New("disk full")
+}
+
+// profileOnly resets the fixture's draft and applies an edit that only sets
+// profile data: the rendering stays the base's.
+func (f *deployFixture) profileOnly(t *testing.T) string {
+	t.Helper()
+	ctx := context.Background()
+	d, err := f.p.Reset(ctx, f.tag)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := f.p.Apply(ctx, ETag(d.HeadID), desc(), func(m *model.Model) error {
+		if m.Profiles == nil {
+			m.Profiles = map[string]json.RawMessage{}
+		}
+		m.Profiles["x"] = json.RawMessage(`{"k":1}`)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r.ETag
+}
+
+func TestDeployRecordOnly(t *testing.T) {
+	f := setupDeploy(t)
+	tag := f.profileOnly(t)
+	before, _ := os.Stat(f.d.LivePath())
+	calls := len(f.h.CallList())
+	dep, err := f.p.Deploy(context.Background(), tag, f.d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dep.Status != store.DeploymentApplied || !dep.RecordOnly || dep.Backup != "" || dep.Finished.IsZero() {
+		t.Fatalf("deployment %+v", dep)
+	}
+	if len(f.h.CallList()) != calls {
+		t.Fatalf("helper called: %v", f.h.CallList())
+	}
+	after, _ := os.Stat(f.d.LivePath())
+	if f.live(t) != f.old || !after.ModTime().Equal(before.ModTime()) {
+		t.Fatal("the live file was written")
+	}
+	if want := []string{"dhcpd.conf -rw-r-----"}; !slices.Equal(f.listing(t), want) {
+		t.Fatalf("folder %v", f.listing(t))
+	}
+	if d := head(t, f.st); d.BaseID != dep.RevisionID || d.HeadID != dep.RevisionID {
+		t.Fatalf("draft %+v", d)
+	}
+	if rows := f.rows(t); len(rows) != 1 || !rows[0].RecordOnly {
+		t.Fatalf("rows %+v", rows)
+	}
+}
+
+func TestDeployRecordOnlyDriftFirst(t *testing.T) {
+	f := setupDeploy(t)
+	tag := f.profileOnly(t)
+	hand := regexp.MustCompile(`default-lease-time \d+;`).ReplaceAllString(f.old, "default-lease-time 1234;")
+	if hand == f.old {
+		t.Fatal("no default-lease-time in the rendering")
+	}
+	if err := os.WriteFile(f.d.LivePath(), []byte(hand), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.p.Deploy(context.Background(), tag, f.d)
+	var mm *LiveMismatch
+	if !errors.As(err, &mm) || mm.Code != CodeDrift {
+		t.Fatalf("err %v", err)
+	}
+	if len(f.rows(t)) != 0 || len(f.h.CallList()) != 0 {
+		t.Fatal("drift made a row or a call")
+	}
 }

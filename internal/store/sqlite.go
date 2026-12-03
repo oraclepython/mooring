@@ -493,7 +493,7 @@ func (s *SQLite) DeploymentCreate(ctx context.Context, d Deployment) (Deployment
 	}
 	d.ID = id
 	c := s.client.Deployment.Create().SetID(id).SetRevisionID(d.RevisionID).SetStatus(deployment.Status(d.Status)).
-		SetRenderedSha256(d.RenderedSHA256).SetBackup(d.Backup).SetStarted(d.Started.UTC())
+		SetRenderedSha256(d.RenderedSHA256).SetBackup(d.Backup).SetRecordOnly(d.RecordOnly).SetStarted(d.Started.UTC())
 	if d.Problems != nil {
 		c.SetProblems(d.Problems)
 	}
@@ -555,7 +555,7 @@ func (s *SQLite) DeploymentList(ctx context.Context) ([]Deployment, error) {
 // deploymentFromEnt converts an ent deployment to the store type.
 func deploymentFromEnt(r *ent.Deployment) Deployment {
 	d := Deployment{ID: r.ID, RevisionID: r.RevisionID, Status: DeploymentStatus(r.Status), RenderedSHA256: r.RenderedSha256,
-		Backup: r.Backup, Problems: r.Problems, Started: r.Started}
+		Backup: r.Backup, RecordOnly: r.RecordOnly, Problems: r.Problems, Started: r.Started}
 	if r.Finished != nil {
 		d.Finished = *r.Finished
 	}

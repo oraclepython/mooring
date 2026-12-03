@@ -17173,6 +17173,10 @@
      "backup": {
       "type": "string"
      },
+     "record_only": {
+      "type": "boolean",
+      "description": "The revision was recorded without writing the file or restarting dhcpd: its rendering equalled the deployed one"
+     },
      "problems": {
       "type": "array",
       "items": {
@@ -17198,7 +17202,7 @@
      },
      "ddns_failures_unavailable": {
       "type": "string",
-      "description": "ddns=1 only: why ddns_failures is absent: not applied, superseded by a later applied deployment, no helper, a deployment runs, started more than 7 days ago, or the helper failed"
+      "description": "ddns=1 only: why ddns_failures is absent: not applied, record-only, superseded by a later applied deployment, no helper, a deployment runs, started more than 7 days ago, or the helper failed"
      }
     }
    },

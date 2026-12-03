@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/deploy"
 	"github.com/oraclepython/mooring/internal/deploy/deploytest"
 	"github.com/oraclepython/mooring/internal/draft"
@@ -946,5 +947,93 @@ func TestFailedDeployRowNotUpdated(t *testing.T) {
 				t.Error("the old file is not live")
 			}
 		})
+	}
+}
+
+// profileOnlyDeploy applies a profile-only edit through the pipeline (the
+// API has no profile route in these tests) and deploys it: a record-only
+// deployment. It returns the deployment's body and the new ETag.
+func (d *depFixture) profileOnlyDeploy(t *testing.T, tag, key string) (map[string]any, string) {
+	t.Helper()
+	r, err := d.srv.pipeline.Apply(context.Background(), tag,
+		draft.ChangeDesc{Method: "PUT", Path: "/v1/test", Summary: "profile " + key},
+		func(m *model.Model) error {
+			if m.Profiles == nil {
+				m.Profiles = map[string]json.RawMessage{}
+			}
+			m.Profiles[key] = json.RawMessage(`{"k":1}`)
+			return nil
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := d.deploy(r.ETag)
+	return body(t, w, 201), w.Header().Get("ETag")
+}
+
+func TestRestoreRecordOnly(t *testing.T) {
+	d := newDepFixture(t)
+	id1, tag1 := d.deployChange(t, d.tag, "first.example")
+	b, tag2 := d.profileOnlyDeploy(t, tag1, "x")
+	if b["record_only"] != true {
+		t.Fatalf("profile-only deploy: %v", b)
+	}
+	calls, live := len(d.h.CallList()), d.liveNow(t)
+	w := d.restore(id1, tag2)
+	m := body(t, w, 201)
+	if m["record_only"] != true || m["status"] != "applied" {
+		t.Fatalf("restore: %v", m)
+	}
+	if len(d.h.CallList()) != calls || d.liveNow(t) != live {
+		t.Error("a record-only restore touched dhcpd or the file")
+	}
+	got := body(t, d.do("GET", "/v1/deployments/"+m["id"].(string), d.authHdr(), ""), 200)
+	if got["record_only"] != true {
+		t.Fatalf("GET: %v", got)
+	}
+	dr, err := d.srv.store.Draft(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mod, _, err := d.srv.pipeline.Revision(context.Background(), dr.BaseID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mod.Profiles) != 0 {
+		t.Fatalf("new base has profiles %v", mod.Profiles)
+	}
+}
+
+// TestRestoreAlreadyCurrentSameProfiles: same rendering and same profiles
+// stays already_current (TestRestoreSameBytesAlreadyCurrent).
+func TestRestoreAlreadyCurrentSameProfiles(t *testing.T) {
+	d := newDepFixture(t)
+	id1, tag1 := d.deployChange(t, d.tag, "first.example")
+	_, tag2 := d.deployChange(t, tag1, "second.example")
+	_, tag3 := d.deployChange(t, tag2, "first.example")
+	if w := d.restore(id1, tag3); w.Code != 409 || problemCode(t, w.Body.String()) != "already_current" {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestDDNSWindowSkipsRecordOnly(t *testing.T) {
+	d := newDepFixture(t)
+	id1, tag1 := d.deployChange(t, d.tag, "first.example")
+	r1, _ := d.srv.store.DeploymentGet(context.Background(), id1)
+	b, _ := d.profileOnlyDeploy(t, tag1, "x")
+	v, _ := d.ddns(t, "", 200)
+	if !v.Since.Equal(r1.Started) {
+		t.Errorf("since %v, want the normal deployment's start %v", v.Since, r1.Started)
+	}
+	if got := d.deploymentDDNS(t, id1); got["ddns_failures"] == nil {
+		t.Errorf("the normal deployment was superseded by a record-only one: %v", got)
+	}
+	n := len(d.h.DDNSCalls())
+	got := d.deploymentDDNS(t, b["id"].(string))
+	if got["ddns_failures"] != nil || got["ddns_failures_unavailable"] != "not counted: record-only (dhcpd was not restarted)" {
+		t.Errorf("record-only: %v", got)
+	}
+	if len(d.h.DDNSCalls()) != n {
+		t.Error("helper called for a record-only deployment")
 	}
 }

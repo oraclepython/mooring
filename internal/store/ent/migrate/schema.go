@@ -41,6 +41,7 @@ var (
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"running", "applied", "failed", "restored", "restore_failed", "interrupted"}},
 		{Name: "rendered_sha256", Type: field.TypeString},
 		{Name: "backup", Type: field.TypeString, Default: ""},
+		{Name: "record_only", Type: field.TypeBool, Default: false},
 		{Name: "problems", Type: field.TypeJSON, Nullable: true},
 		{Name: "started", Type: field.TypeTime},
 		{Name: "finished", Type: field.TypeTime, Nullable: true},
@@ -54,7 +55,7 @@ var (
 			{
 				Name:    "deployment_started",
 				Unique:  false,
-				Columns: []*schema.Column{DeploymentsColumns[6]},
+				Columns: []*schema.Column{DeploymentsColumns[7]},
 			},
 		},
 	}

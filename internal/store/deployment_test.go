@@ -121,3 +121,55 @@ func TestMigrate0004KeepsData(t *testing.T) {
 		t.Fatalf("create after migrate: %+v, %v", d, err)
 	}
 }
+
+func TestDeploymentRecordOnlyField(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	t0 := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	a, err := s.DeploymentCreate(ctx, Deployment{RevisionID: "r1", Status: DeploymentRunning, RenderedSHA256: "aa", Started: t0, RecordOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.DeploymentGet(ctx, a.ID)
+	if err != nil || !got.RecordOnly {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	a.Status = DeploymentApplied
+	if err := s.DeploymentUpdate(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = s.DeploymentGet(ctx, a.ID); !got.RecordOnly {
+		t.Fatal("update lost record_only")
+	}
+	// A row written before the column existed (no value) reads false.
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO deployments (id, revision_id, status, rendered_sha256, started, backup) VALUES ('old', 'r0', 'applied', 'bb', ?, '')`, t0); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = s.DeploymentGet(ctx, "old"); err != nil || got.RecordOnly {
+		t.Fatalf("old row %+v, %v", got, err)
+	}
+}
+
+// TestMigrate0006KeepsDeploymentRows: a database at schema 5 keeps its
+// deployments through 0006, which gives them record_only false.
+func TestMigrate0006KeepsDeploymentRows(t *testing.T) {
+	ctx := context.Background()
+	dir := schemaDir(t, 5)
+	db := openRaw(t, dir)
+	if _, err := db.ExecContext(ctx, `INSERT INTO deployments (id, revision_id, status, rendered_sha256, started, backup) VALUES ('d1', 'r1', 'applied', 'aa', '2026-11-29T10:00:00Z', 'b1')`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	s, err := Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if v := schemaVersions(t, s); v[len(v)-1] != 6 {
+		t.Fatalf("versions %v", v)
+	}
+	got, err := s.DeploymentGet(ctx, "d1")
+	if err != nil || got.RecordOnly || got.Backup != "b1" || got.Status != DeploymentApplied {
+		t.Fatalf("row %+v, %v", got, err)
+	}
+}
