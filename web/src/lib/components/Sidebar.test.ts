@@ -13,3 +13,12 @@ it('active matches the path or its children, not a longer sibling name', () => {
 	render(Sidebar);
 	expect(screen.getByRole('link', { name: 'Deployments' })).toHaveClass('active');
 });
+
+it('Batch shows the queue length', async () => {
+	const { clear, queue } = await import('../stores/batch');
+	clear();
+	queue({ method: 'DELETE', path: '/v1/x' });
+	render(Sidebar);
+	expect(screen.getByRole('link', { name: 'Batch (1)' })).toBeInTheDocument();
+	clear();
+});

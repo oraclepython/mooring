@@ -9,7 +9,7 @@ closed). Decisions are indexed in
 
 Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 **done in leg-NN** (or "done", with a date), **dropped**. Last swept
-2026-12-03 (also leg 10a), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
+2026-12-03 (also legs 10a, 10b, 10c), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
 architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
 ## API
@@ -115,6 +115,9 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 | B-082 | Static asset serving polish | Missing asset paths get index.html (200) instead of 404; `_app/immutable/*` without long-lived cache headers. | leg-10b review M6 | open |
 | B-083 | General "answer ⊆ schema" OpenAPI test | Four spec/answer gaps found in 10b; per-endpoint tests exist; a generic check over every route would catch the rest. | leg-10b §6 | open |
 | B-084 | Gate schema check compares to the index | `git diff` (worktree vs index): a regenerated, unstaged `schema.d.ts` fails; compare to HEAD instead. | leg-10b ledger | open |
+| B-085 | Subnet answer carries its key; e2e on a reused stack | The UI rebuilds the subnet key (`paths.ts`, mirrors `model.SubnetKey`); the Pool answer has `key`, Subnet does not. `reservations.spec` fails on a reused stack (its edit is already applied). | leg-10c review M6 | open |
+| B-086 | Key + zone in one batch | Bodies holding a key secret are never queued (localStorage, D7), so a new key and a zone using it need two steps. Option: hold secret-bearing ops in memory only. | leg-10c §6 | open |
+| B-087 | Attribute L3 findings to batch steps | Whole-config findings (e.g. S-dup-mac) have no operation index; the batch page shows them above the steps. | leg-10c §6 | open |
 
 ## Process
 

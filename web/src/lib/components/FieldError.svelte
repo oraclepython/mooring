@@ -8,8 +8,10 @@
 		const errs = problem.errors ?? [];
 		const hit = errs.filter((e) => e.path === path);
 		if (hit.length) return hit.map((e) => e.message);
-		if (errs.length) return errs.map((e) => (e.path ? `${e.path}: ${e.message}` : e.message));
-		return [problem.title ?? `Error ${problem.status}`];
+		const out = errs.map((e) => (e.path ? `${e.path}: ${e.message}` : e.message));
+		for (const f of problem.findings ?? []) out.push(`${f.check} · ${f.subject}: ${f.message}`);
+		if (problem.detail) out.push(problem.detail);
+		return out.length ? out : [problem.title ?? `Error ${problem.status}`];
 	});
 </script>
 

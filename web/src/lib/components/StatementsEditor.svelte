@@ -3,18 +3,22 @@
 	import type { Problem } from '../api/client';
 	import Confirm from './Confirm.svelte';
 	import FieldError from './FieldError.svelte';
+	import AddToBatch from './AddToBatch.svelte';
+	import type { BatchOp } from '../stores/batch';
 
 	type Statement = components['schemas']['Statement'];
 	let {
 		statements,
 		onadd,
 		ondelete,
-		onreload
+		onreload,
+		onqueue
 	}: {
 		statements: Statement[];
 		onadd: (text: string) => Promise<Problem | null>;
 		onreload: () => void;
 		ondelete: (text: string) => Promise<Problem | null>;
+		onqueue?: (kind: 'add' | 'delete', text: string) => BatchOp;
 	} = $props();
 
 	let adding = $state(false);
@@ -51,6 +55,7 @@
 			<li>
 				<code class="mono">{s.text}</code>
 				<button aria-label={`Delete statement ${s.text}`} onclick={() => (confirmDelete = s.text)}>✕</button>
+				{#if onqueue}<AddToBatch label={`Add delete of statement ${s.text} to batch`} op={() => onqueue('delete', s.text)} />{/if}
 				{#if target === s.text}<FieldError {problem} path="statement" {onreload} />{/if}
 			</li>
 		{/each}
@@ -59,6 +64,7 @@
 		<div class="add">
 			<input class="mono" aria-label="New statement" bind:value={text} />
 			<button class="primary" onclick={applyNew}>Apply to draft</button>
+			{#if onqueue}<AddToBatch op={() => onqueue('add', text)} />{/if}
 			<button onclick={() => (adding = false)}>Cancel</button>
 			{#if target === '+new'}<FieldError {problem} path="statement" {onreload} />{/if}
 		</div>

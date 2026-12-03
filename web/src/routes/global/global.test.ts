@@ -5,8 +5,8 @@ import Page from './+page.svelte';
 
 const fixture = {
 	options: [
-		{ name: 'domain-name', op: 'set', value: '"lan.example"' },
-		{ name: 'routers', op: 'set', value: '10.0.0.1' }
+		{ name: 'domain-name', op: 'option', value: '"lan.example"' },
+		{ name: 'routers', op: 'option', value: '10.0.0.1' }
 	],
 	statements: [{ keyword: 'default-lease-time', text: 'default-lease-time 86400;' }],
 	other: [{ kind: 'include', text: 'include "/etc/dhcp/x.conf";' }],
@@ -45,7 +45,7 @@ it('renders options, statements and read-only other items', async () => {
 it('editing an option PUTs it with the page ETag and takes the new ETag', async () => {
 	const calls = mock((c) =>
 		c.method === 'PUT'
-			? Response.json({ ...fixture, options: [fixture.options[0], { name: 'routers', op: 'set', value: '10.0.0.254' }] }, { headers: { ETag: '"e2"' } })
+			? Response.json({ ...fixture, options: [fixture.options[0], { name: 'routers', op: 'option', value: '10.0.0.254' }] }, { headers: { ETag: '"e2"' } })
 			: undefined
 	);
 	render(Page);
@@ -143,7 +143,7 @@ it('412 offers Reload, which refetches and resets the page', async () => {
 		const u = new URL(req.url, 'http://x');
 		if (req.method === 'GET' && u.pathname === '/v1/global') {
 			gets++;
-			return Response.json(gets === 1 ? fixture : { ...fixture, options: [{ name: 'routers', op: 'set', value: '10.7.7.7' }] }, { headers: { ETag: `"g${gets}"` } });
+			return Response.json(gets === 1 ? fixture : { ...fixture, options: [{ name: 'routers', op: 'option', value: '10.7.7.7' }] }, { headers: { ETag: `"g${gets}"` } });
 		}
 		return Response.json({ type: 't', title: 'Precondition failed', status: 412 }, { status: 412 });
 	});
@@ -169,4 +169,17 @@ it('a page without an ETag shows a problem and sends no write', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
 	expect(await screen.findByText(/ETag could not be read/)).toBeInTheDocument();
 	expect(puts).toEqual([]);
+});
+
+it('Add to batch on an option queues the PUT Apply would send, without calling the API', async () => {
+	const { batch, clear } = await import('../../lib/stores/batch');
+	const { get } = await import('svelte/store');
+	clear();
+	const calls = mock(() => undefined);
+	render(Page, { });
+	await fireEvent.click(await screen.findByRole('button', { name: 'Edit routers' }));
+	await fireEvent.input(screen.getByLabelText('Value of routers'), { target: { value: '10.0.0.254' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	expect(get(batch)).toEqual([{ method: 'PUT', path: '/v1/global/options/routers', body: { value: '10.0.0.254' } }]);
+	expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(0);
 });

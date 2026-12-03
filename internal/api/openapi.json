@@ -652,7 +652,14 @@
         "schema": {
          "oneOf": [
           {
-           "$ref": "#/components/schemas/Batch"
+           "allOf": [
+            {
+             "$ref": "#/components/schemas/Batch"
+            },
+            {
+             "$ref": "#/components/schemas/WriteResult"
+            }
+           ]
           },
           {
            "$ref": "#/components/schemas/BatchDryRun"
@@ -4025,6 +4032,15 @@
        "type": "string"
       },
       "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
+     },
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "description": "Strong ETag of the current head, exact match only (no *, no weak tags, one tag).",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "requestBody": {
@@ -19104,19 +19120,19 @@
      "effects": {
       "type": "array",
       "items": {
-       "type": "object"
+       "$ref": "#/components/schemas/Effect"
       }
      },
      "warnings": {
       "type": "array",
       "items": {
-       "type": "object"
+       "$ref": "#/components/schemas/Finding"
       }
      },
      "pre_existing": {
       "type": "array",
       "items": {
-       "type": "object"
+       "$ref": "#/components/schemas/Finding"
       }
      },
      "diff": {

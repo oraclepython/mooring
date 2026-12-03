@@ -3,6 +3,7 @@
 	import type { components } from '../../lib/api/schema';
 	import OptionsEditor from '../../lib/components/OptionsEditor.svelte';
 	import StatementsEditor from '../../lib/components/StatementsEditor.svelte';
+	import type { BatchOp } from '../../lib/stores/batch';
 	import ProblemList from '../../lib/components/ProblemList.svelte';
 
 	type Global = components['schemas']['Global'];
@@ -42,9 +43,9 @@
 	}
 	const noEtag: Problem = { status: 0, title: 'The page ETag could not be read; reload the page' };
 
-	async function setOption(name: string, value: string) {
+	async function setOption(name: string, value: string, op?: string) {
 		if (!etag) return noEtag;
-		const r = await api.PUT('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } }, body: { value } });
+		const r = await api.PUT('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } }, body: { value, ...(op ? { op } : {}) } });
 		return take(r.data, r.response, r.error);
 	}
 	async function deleteOption(name: string) {
@@ -62,6 +63,15 @@
 		const r = await api.DELETE('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body: { statement } });
 		return take(r.data, r.response, r.error);
 	}
+
+	// The queued ops are exactly what Apply would send alone (ruling 10c-1).
+	function optionOp(kind: 'set' | 'delete', name: string, value?: string, op?: string): BatchOp {
+		const path = `/v1/global/options/${encodeURIComponent(name)}`;
+		return kind === 'set' ? { method: 'PUT', path, body: { value, ...(op ? { op } : {}) } } : { method: 'DELETE', path };
+	}
+	function statementOp(kind: 'add' | 'delete', statement: string): BatchOp {
+		return { method: kind === 'add' ? 'POST' : 'DELETE', path: '/v1/global/statements', body: { statement } };
+	}
 </script>
 
 <nav class="crumb"><span>Global</span></nav>
@@ -69,8 +79,8 @@
 <ProblemList problem={loadProblem} />
 {#if global}
 	{#key reloads}
-		<OptionsEditor options={global.options ?? []} onset={setOption} ondelete={deleteOption} onreload={reload} />
-		<StatementsEditor statements={global.statements ?? []} onadd={addStatement} ondelete={deleteStatement} onreload={reload} />
+		<OptionsEditor options={global.options ?? []} onset={setOption} ondelete={deleteOption} onreload={reload} onqueue={optionOp} />
+		<StatementsEditor statements={global.statements ?? []} onadd={addStatement} ondelete={deleteStatement} onreload={reload} onqueue={statementOp} />
 	{/key}
 	{#if result && (result.warnings.length || result.effects.length)}
 		<section class="answer" role="status">

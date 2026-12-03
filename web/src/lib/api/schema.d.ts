@@ -726,7 +726,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Batch"] | components["schemas"]["BatchDryRun"];
+                        "application/json": (components["schemas"]["Batch"] & components["schemas"]["WriteResult"]) | components["schemas"]["BatchDryRun"];
                     };
                 };
                 /** @description Field error (L1) or malformed body */
@@ -3238,7 +3238,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    /** @description Strong ETag of the current head, exact match only (no *, no weak tags, one tag). */
+                    "If-Match": string;
+                };
                 path: {
                     /** @description Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404. */
                     net: string;
@@ -14312,9 +14315,9 @@ export interface components {
             /** @description False when the batch would equal the head. */
             changed?: boolean;
             results?: components["schemas"]["BatchResult"][];
-            effects?: Record<string, never>[];
-            warnings?: Record<string, never>[];
-            pre_existing?: Record<string, never>[];
+            effects?: components["schemas"]["Effect"][];
+            warnings?: components["schemas"]["Finding"][];
+            pre_existing?: components["schemas"]["Finding"][];
             /** @description Masked diff from the draft base to the would-be head: text and semantic. */
             diff?: components["schemas"]["Diff"];
             test?: components["schemas"]["BatchDryRunTest"];

@@ -1,0 +1,87 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { api, problemOf, type Problem } from '../../../lib/api/client';
+	import { draftEtag } from '../../../lib/api/etag';
+	import type { components } from '../../../lib/api/schema';
+	import AddToBatch from '../../../lib/components/AddToBatch.svelte';
+	import Confirm from '../../../lib/components/Confirm.svelte';
+	import DefForm from '../../../lib/components/DefForm.svelte';
+	import ProblemList from '../../../lib/components/ProblemList.svelte';
+	import WriteAnswer from '../../../lib/components/WriteAnswer.svelte';
+	import type { BatchOp } from '../../../lib/stores/batch';
+
+	type Def = components['schemas']['OptionDefinition'];
+	type Written = Def & components['schemas']['WriteResult'];
+
+	const key = $derived(page.params.key ?? '');
+	const base = $derived(`/v1/option-definitions/${encodeURIComponent(key)}`);
+	let item = $state<Def | null>(null);
+	let loadProblem = $state<Problem | null>(null);
+	let result = $state<components['schemas']['WriteResult'] | null>(null);
+	let reloads = $state(0);
+	let confirming = $state(false);
+	let deleteProblem = $state<Problem | null>(null);
+
+	async function load() {
+		const { data, response, error } = await api.GET('/v1/option-definitions/{key}', { params: { path: { key } } });
+		loadProblem = problemOf(response, error);
+		if (data) item = data;
+	}
+	$effect(() => {
+		void key;
+		void load();
+	});
+	function reload() {
+		result = null;
+		reloads++;
+		void load();
+	}
+	const noEtag: Problem = { status: 0, title: 'The draft ETag could not be read; reload the page' };
+
+	async function apply(body: Record<string, unknown>): Promise<Problem | null> {
+		const etag = await draftEtag();
+		if (!etag) return noEtag;
+		const r = await api.PATCH('/v1/option-definitions/{key}', { params: { path: { key }, header: { 'If-Match': etag } }, body: body as Def });
+		const data = r.data as Written | undefined;
+		if (!data) return problemOf(r.response, r.error);
+		item = data;
+		result = data;
+		reloads++;
+		return null;
+	}
+	async function remove() {
+		confirming = false;
+		const etag = await draftEtag();
+		if (!etag) {
+			deleteProblem = noEtag;
+			return;
+		}
+		const r = await api.DELETE('/v1/option-definitions/{key}', { params: { path: { key }, header: { 'If-Match': etag } } });
+		deleteProblem = problemOf(r.response, r.error);
+		if (!deleteProblem) await goto('/option-defs');
+	}
+	const patchOp = (body: Record<string, unknown>): BatchOp => ({ method: 'PATCH', path: base, body });
+</script>
+
+<nav class="crumb"><a href="/option-defs">Option defs</a> › <span>{key}</span></nav>
+<h1>{key}</h1>
+<ProblemList problem={loadProblem} />
+{#if item}
+	{#key reloads}
+		<DefForm initial={item} spaces={item.space ? [item.space] : []} onapply={apply} onqueue={patchOp} onreload={reload}>
+			<AddToBatch label="Add delete to batch" op={() => ({ method: 'DELETE', path: base })} />
+			<button type="button" class="danger" onclick={() => (confirming = true)}>Delete…</button>
+		</DefForm>
+	{/key}
+	{#if deleteProblem}<ProblemList problem={deleteProblem} />{/if}
+	<WriteAnswer {result} />
+{/if}
+{#if confirming}
+	<Confirm message={`Delete option definition ${key}?`} confirmLabel="Delete" onconfirm={remove} oncancel={() => (confirming = false)} />
+{/if}
+
+<style>
+	.crumb { color: var(--muted); }
+	.danger { color: var(--error); }
+</style>

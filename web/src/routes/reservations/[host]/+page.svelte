@@ -1,0 +1,159 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { api, problemOf, type Problem } from '../../../lib/api/client';
+	import { draftEtag } from '../../../lib/api/etag';
+	import type { components } from '../../../lib/api/schema';
+	import Confirm from '../../../lib/components/Confirm.svelte';
+	import OptionsEditor from '../../../lib/components/OptionsEditor.svelte';
+	import ProblemList from '../../../lib/components/ProblemList.svelte';
+	import ReservationForm from '../../../lib/components/ReservationForm.svelte';
+	import StatementsEditor from '../../../lib/components/StatementsEditor.svelte';
+	import AddToBatch from '../../../lib/components/AddToBatch.svelte';
+	import type { BatchOp } from '../../../lib/stores/batch';
+
+	type Reservation = components['schemas']['Reservation'];
+	type Effect = components['schemas']['Effect'];
+	type Finding = components['schemas']['Finding'];
+	type Written = Reservation & components['schemas']['WriteResult'];
+
+	const host = $derived(page.params.host ?? '');
+	const base = $derived(`/v1/reservations/${encodeURIComponent(host)}`);
+	let res = $state<Reservation | null>(null);
+	let loadProblem = $state<Problem | null>(null);
+	let result = $state<{ effects: Effect[]; warnings: Finding[] } | null>(null);
+	let reloads = $state(0);
+	let confirming = $state(false);
+	let deleteProblem = $state<Problem | null>(null);
+
+	async function load() {
+		const { data, response, error } = await api.GET('/v1/reservations/{host}', { params: { path: { host } } });
+		loadProblem = problemOf(response, error);
+		if (data) res = data;
+	}
+	$effect(() => {
+		void host;
+		void load();
+	});
+	function reload() {
+		result = null;
+		reloads++;
+		void load();
+	}
+	const noEtag: Problem = { status: 0, title: 'The draft ETag could not be read; reload the page' };
+
+	// take applies a write's answer: the page shows the API's new state, warnings and effects.
+	function take(data: Written | undefined, response: Response, error: unknown): Problem | null {
+		if (!data) return problemOf(response, error);
+		res = data;
+		result = { effects: data.effects, warnings: data.warnings };
+		return null;
+	}
+	async function apply(body: Record<string, unknown>) {
+		const etag = await draftEtag();
+		if (!etag) return noEtag;
+		const r = await api.PATCH('/v1/reservations/{host}', { params: { path: { host }, header: { 'If-Match': etag } }, body: body as Reservation });
+		const p = take(r.data, r.response, r.error);
+		if (!p && r.data && r.data.name && r.data.name !== host) await goto(`/reservations/${encodeURIComponent(r.data.name)}`);
+		else if (!p) reloads++; // the form shows the stored values again
+		return p;
+	}
+	async function remove() {
+		confirming = false;
+		const etag = await draftEtag();
+		if (!etag) {
+			deleteProblem = noEtag;
+			return;
+		}
+		const r = await api.DELETE('/v1/reservations/{host}', { params: { path: { host }, header: { 'If-Match': etag } } });
+		deleteProblem = problemOf(r.response, r.error);
+		if (!deleteProblem) await goto('/reservations');
+	}
+	async function setOption(name: string, value: string, op?: string) {
+		const etag = await draftEtag();
+		if (!etag) return noEtag;
+		const r = await api.PUT('/v1/reservations/{host}/options/{name}', { params: { path: { host, name }, header: { 'If-Match': etag } }, body: { value, ...(op ? { op } : {}) } });
+		return take(r.data, r.response, r.error);
+	}
+	async function deleteOption(name: string) {
+		const etag = await draftEtag();
+		if (!etag) return noEtag;
+		const r = await api.DELETE('/v1/reservations/{host}/options/{name}', { params: { path: { host, name }, header: { 'If-Match': etag } } });
+		return take(r.data, r.response, r.error);
+	}
+	async function addStatement(statement: string) {
+		const etag = await draftEtag();
+		if (!etag) return noEtag;
+		const r = await api.POST('/v1/reservations/{host}/statements', { params: { path: { host }, header: { 'If-Match': etag } }, body: { statement } });
+		return take(r.data, r.response, r.error);
+	}
+	async function deleteStatement(statement: string) {
+		const etag = await draftEtag();
+		if (!etag) return noEtag;
+		const r = await api.DELETE('/v1/reservations/{host}/statements', { params: { path: { host }, header: { 'If-Match': etag } }, body: { statement } });
+		return take(r.data, r.response, r.error);
+	}
+
+	// The queued ops are exactly what Apply would send alone (ruling 10c-1).
+	const patchOp = (body: Record<string, unknown>): BatchOp => ({ method: 'PATCH', path: base, body });
+	function optionOp(kind: 'set' | 'delete', name: string, value?: string, op?: string): BatchOp {
+		const path = `${base}/options/${encodeURIComponent(name)}`;
+		return kind === 'set' ? { method: 'PUT', path, body: { value, ...(op ? { op } : {}) } } : { method: 'DELETE', path };
+	}
+	function statementOp(kind: 'add' | 'delete', statement: string): BatchOp {
+		return { method: kind === 'add' ? 'POST' : 'DELETE', path: `${base}/statements`, body: { statement } };
+	}
+</script>
+
+<nav class="crumb"><a href="/reservations">Reservations</a> › <span>{host}</span></nav>
+<h1>{host}</h1>
+<ProblemList problem={loadProblem} />
+{#if res}
+	{#key reloads}
+		<ReservationForm initial={res} onapply={apply} onqueue={patchOp} onreload={reload}>
+			<AddToBatch label="Add delete to batch" op={() => ({ method: 'DELETE', path: base })} />
+			<button type="button" class="danger" onclick={() => (confirming = true)}>Delete…</button>
+		</ReservationForm>
+		{#if deleteProblem}<ProblemList problem={deleteProblem} />{/if}
+		<OptionsEditor options={res.options ?? []} onset={setOption} ondelete={deleteOption} onreload={reload} onqueue={optionOp} />
+		<StatementsEditor statements={res.statements ?? []} onadd={addStatement} ondelete={deleteStatement} onreload={reload} onqueue={statementOp} />
+	{/key}
+	{#if result && (result.warnings.length || result.effects.length)}
+		<section class="answer" role="status">
+			{#if result.warnings.length}
+				<ul class="warn">
+					{#each result.warnings as w}<li>{w.check} · <code>{w.subject}</code>: {w.message}</li>{/each}
+				</ul>
+			{/if}
+			{#if result.effects.length}
+				<ul class="effects">
+					{#each result.effects as e}<li><code>{e.subject}</code> {e.key ?? ''}: {e.old ?? ''} → {e.new ?? ''}</li>{/each}
+				</ul>
+			{/if}
+		</section>
+	{/if}
+	<section>
+		<h2>Parent</h2>
+		<p><code>{res.parent ?? ''}</code></p>
+	</section>
+	<section class="other">
+		<h2>Other</h2>
+		<p class="muted">Not edited by Mooring</p>
+		<ul class="rows muted">
+			{#each res.other ?? [] as o}
+				<li><code>{o.kind}</code> <code class="mono">{o.text}</code></li>
+			{/each}
+		</ul>
+	</section>
+{/if}
+{#if confirming}
+	<Confirm message={`Delete reservation ${host}?`} confirmLabel="Delete" onconfirm={remove} oncancel={() => (confirming = false)} />
+{/if}
+
+<style>
+	.warn { color: var(--warn-text); background: var(--warn-bg); }
+	.crumb, .muted { color: var(--muted); }
+	.rows { list-style: none; padding: 0; }
+	.mono { font-family: ui-monospace, monospace; }
+	.danger { color: var(--error); }
+</style>

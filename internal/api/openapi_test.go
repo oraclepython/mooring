@@ -191,6 +191,11 @@ func TestOpenAPIBatchResults(t *testing.T) {
 			t.Errorf("%s results items ref %q", n, got)
 		}
 	}
+	for k, want := range map[string]string{"effects": "Effect", "warnings": "Finding", "pre_existing": "Finding"} {
+		if got := doc.Components.Schemas["BatchDryRun"].Properties[k].Items.Ref; got != "#/components/schemas/"+want {
+			t.Errorf("BatchDryRun %s items ref %q, want %s", k, got, want)
+		}
+	}
 	if r := doc.Components.Schemas["BatchResult"].Required; len(r) != 3 {
 		t.Errorf("BatchResult required %v", r)
 	}
@@ -363,6 +368,130 @@ func TestOpenAPIWriteResultFields(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("%s %s documents no 200 or 201", r.method, r.pattern)
+		}
+	}
+}
+
+// TestOpenAPIBatchSchemaMatchesResponse: the top-level keys of a real batch
+// answer and of a dry-run answer are exactly the properties their documented
+// schemas carry (allOf and $ref resolved).
+func TestOpenAPIBatchSchemaMatchesResponse(t *testing.T) {
+	var doc struct {
+		Components struct {
+			Schemas map[string]json.RawMessage `json:"schemas"`
+		} `json:"components"`
+		Paths map[string]map[string]struct {
+			Responses map[string]struct {
+				Content map[string]struct {
+					Schema json.RawMessage `json:"schema"`
+				} `json:"content"`
+			} `json:"responses"`
+		} `json:"paths"`
+	}
+	if err := json.Unmarshal(openAPISpec, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var props func(raw json.RawMessage, into map[string]bool)
+	props = func(raw json.RawMessage, into map[string]bool) {
+		var s struct {
+			Ref        string                     `json:"$ref"`
+			AllOf      []json.RawMessage          `json:"allOf"`
+			Properties map[string]json.RawMessage `json:"properties"`
+		}
+		if json.Unmarshal(raw, &s) != nil {
+			return
+		}
+		if s.Ref != "" {
+			props(doc.Components.Schemas[strings.TrimPrefix(s.Ref, "#/components/schemas/")], into)
+		}
+		for _, a := range s.AllOf {
+			props(a, into)
+		}
+		for k := range s.Properties {
+			into[k] = true
+		}
+	}
+	var oneOf struct {
+		OneOf []json.RawMessage `json:"oneOf"`
+	}
+	raw := doc.Paths["/v1/draft/batch"]["post"].Responses["200"].Content["application/json"].Schema
+	if err := json.Unmarshal(raw, &oneOf); err != nil || len(oneOf.OneOf) != 2 {
+		t.Fatalf("batch 200 schema is not a two-way oneOf: %s", raw)
+	}
+	d := newDepFixture(t)
+	check := func(name, body string, schema json.RawMessage) {
+		var got map[string]json.RawMessage
+		if json.Unmarshal([]byte(body), &got) != nil {
+			t.Fatalf("%s: not JSON: %s", name, body)
+		}
+		want := map[string]bool{}
+		props(schema, want)
+		for k := range got {
+			if !want[k] {
+				t.Errorf("%s: schema lacks property %q", name, k)
+			}
+		}
+		for k := range want {
+			if _, ok := got[k]; !ok {
+				t.Errorf("%s: schema documents %q, the API does not answer it", name, k)
+			}
+		}
+	}
+	code, _, raw2, _ := d.dry(dryOps, d.tag)
+	if code != 200 {
+		t.Fatalf("dry run: %d %s", code, raw2)
+	}
+	check("dry run", raw2, oneOf.OneOf[1])
+	w := d.do("POST", "/v1/draft/batch", d.authHdr(), dryOps, "If-Match", d.tag)
+	if w.Code != 200 {
+		t.Fatalf("batch: %d %s", w.Code, w.Body.String())
+	}
+	check("batch", w.Body.String(), oneOf.OneOf[0])
+}
+
+// Every write route declares the If-Match header parameter (on the operation
+// or its path item, directly or by $ref).
+func TestOpenAPIWritesDeclareIfMatch(t *testing.T) {
+	type param struct {
+		Name string `json:"name"`
+		In   string `json:"in"`
+		Ref  string `json:"$ref"`
+	}
+	var doc struct {
+		Paths map[string]map[string]json.RawMessage `json:"paths"`
+		Comps struct {
+			Parameters map[string]param `json:"parameters"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(openAPISpec, &doc); err != nil {
+		t.Fatal(err)
+	}
+	has := func(raw json.RawMessage) bool {
+		var ps []param
+		if json.Unmarshal(raw, &ps) != nil {
+			return false
+		}
+		for _, p := range ps {
+			if p.Ref != "" {
+				p = doc.Comps.Parameters[strings.TrimPrefix(p.Ref, "#/components/parameters/")]
+			}
+			if p.In == "header" && p.Name == "If-Match" {
+				return true
+			}
+		}
+		return false
+	}
+	for _, r := range writeRoutes {
+		item := doc.Paths[r.pattern]
+		var op struct {
+			Parameters json.RawMessage `json:"parameters"`
+		}
+		if err := json.Unmarshal(item[strings.ToLower(r.method)], &op); err != nil {
+			t.Errorf("%s %s: %v", r.method, r.pattern, err)
+			continue
+		}
+		if !has(op.Parameters) && !has(item["parameters"]) {
+			t.Errorf("%s %s does not declare the If-Match header", r.method, r.pattern)
 		}
 	}
 }
