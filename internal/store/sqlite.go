@@ -157,7 +157,7 @@ func (s *SQLite) Revision(ctx context.Context, id string) (Revision, error) {
 	if err != nil {
 		return Revision{}, err
 	}
-	if r.ModelVersion != model.ModelVersion {
+	if r.ModelVersion < 1 || r.ModelVersion > model.ModelVersion {
 		return Revision{}, fmt.Errorf("%w: revision %s has %d", ErrModelVersion, id, r.ModelVersion)
 	}
 	return fromEnt(r), nil

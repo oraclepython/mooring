@@ -205,13 +205,13 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	// shows it), never with its values.
 	effects = append(effects, SecretEffects(baseSnap.model, m)...)
 	warn, pre := split(baseF, next, desc.Renames)
-	// Ruling R16: a result semantically identical to the head, secrets
-	// included, commits nothing.
+	// Ruling R16: a result semantically identical to the head, secrets and
+	// profile data included, commits nothing.
 	same, err := equiv.Diff(head.model, m)
 	if err != nil {
 		return Result{}, fmt.Errorf("draft: diff: %w", err)
 	}
-	if len(same) == 0 && len(SecretChanges(head.model, m)) == 0 {
+	if len(same) == 0 && len(SecretChanges(head.model, m)) == 0 && head.model.ProfilesEqual(m) {
 		return Result{Draft: d, ETag: ETag(d.HeadID), Effects: effects, Warnings: warn, PreExisting: pre, NoChange: true}, nil
 	}
 	sum := sha256.Sum256(out)

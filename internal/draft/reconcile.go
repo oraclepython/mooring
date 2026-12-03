@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 
@@ -72,6 +73,9 @@ func (p *Pipeline) reconcile(ctx context.Context, d store.Draft, live []byte) (R
 	if err != nil {
 		return Result{}, err
 	}
+	// The live file cannot hold profile data: the new base keeps the old
+	// base's (leg 9a).
+	m.Profiles = maps.Clone(base.model.Profiles)
 	if same, err := sameModel(base.model, m); err != nil {
 		return Result{}, err
 	} else if same {

@@ -190,7 +190,7 @@ func TestMaskedHidesSecret(t *testing.T) {
 
 func TestUnknownVersionRefused(t *testing.T) {
 	for _, in := range []string{
-		`{"model_version":2,"global":{}}`,
+		`{"model_version":99,"global":{}}`,
 		`{"model_version":0,"global":{}}`,
 		`{"global":{}}`,
 	} {
@@ -386,5 +386,80 @@ func TestMaskedNestedSecret(t *testing.T) {
 	}
 	if !strings.Contains(string(sj), testSecret) {
 		t.Error("storage form lost the secret")
+	}
+}
+
+func TestModelV1Upgrade(t *testing.T) {
+	var m Model
+	if err := json.Unmarshal([]byte(`{"model_version":1,"global":{}}`), &m); err != nil {
+		t.Fatal(err)
+	}
+	if m.Version != ModelVersion || ModelVersion != 2 || m.Profiles != nil {
+		t.Fatalf("version %d profiles %v", m.Version, m.Profiles)
+	}
+}
+
+func TestModelProfilesRoundTrip(t *testing.T) {
+	m := &Model{Version: ModelVersion, Global: &Global{}, Profiles: map[string]json.RawMessage{"x": json.RawMessage(`{"a": 1}`)}}
+	b, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"profiles":{"x":{"a":1}}`) {
+		t.Fatalf("no compact profiles: %s", b)
+	}
+	var got Model
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !got.ProfilesEqual(m) {
+		t.Fatal("profiles differ after round trip")
+	}
+	b, err = json.Marshal(&Model{Version: ModelVersion, Global: &Global{}})
+	if err != nil || strings.Contains(string(b), "profiles") {
+		t.Fatalf("profiles written when none: %s %v", b, err)
+	}
+	mm, err := m.Masked()
+	if err != nil || !mm.ProfilesEqual(m) {
+		t.Fatalf("masked profiles: %v", err)
+	}
+}
+
+func TestModelTopLevelRefusals(t *testing.T) {
+	for _, in := range []string{
+		`{"model_version":3,"global":{}}`,
+		`{"model_version":2,"global":{},"profiles":{"x":1}}`,
+		`{"model_version":2,"global":{},"foo":{}}`,
+	} {
+		var m Model
+		if err := json.Unmarshal([]byte(in), &m); err == nil {
+			t.Errorf("%s: accepted", in)
+		}
+	}
+}
+
+func TestProfilesEqual(t *testing.T) {
+	mk := func(p map[string]string) *Model {
+		m := &Model{}
+		if p != nil {
+			m.Profiles = map[string]json.RawMessage{}
+			for k, v := range p {
+				m.Profiles[k] = json.RawMessage(v)
+			}
+		}
+		return m
+	}
+	for _, c := range []struct {
+		a, b map[string]string
+		want bool
+	}{
+		{nil, map[string]string{}, true},
+		{map[string]string{"a": `{"a":1}`}, map[string]string{"a": `{ "a" : 1 }`}, true},
+		{map[string]string{"a": `{"a":1}`}, map[string]string{"a": `{"a":2}`}, false},
+		{map[string]string{"a": `{"a":1}`}, map[string]string{"b": `{"a":1}`}, false},
+	} {
+		if got := mk(c.a).ProfilesEqual(mk(c.b)); got != c.want {
+			t.Errorf("%v vs %v: %v", c.a, c.b, got)
+		}
 	}
 }

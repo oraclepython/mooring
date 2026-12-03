@@ -15,10 +15,10 @@ import (
 	"github.com/google/uuid"
 )
 
-var testModel = []byte(`{"model_version":1,"global":{"comments":[],"body":[]}}`)
+var testModel = []byte(`{"model_version":2,"global":{"comments":[],"body":[]}}`)
 
 func rev(summary string) Revision {
-	return Revision{Model: testModel, ModelVersion: 1, RenderedSHA256: "ab", Summary: summary}
+	return Revision{Model: testModel, ModelVersion: 2, RenderedSHA256: "ab", Summary: summary}
 }
 
 func change(path string) Change {
@@ -538,5 +538,22 @@ func TestReconcileCreatesRevisionOnBase(t *testing.T) {
 	}
 	if len(mustRevisions(t, s)) != n+1 {
 		t.Fatal("history was rewritten")
+	}
+}
+
+func TestStoreReadsV1(t *testing.T) {
+	ctx := context.Background()
+	s, r := imported(t)
+	if _, err := s.db.ExecContext(ctx, "UPDATE revisions SET model_version = 1 WHERE id = ?", r.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Revision(ctx, r.ID)
+	if err != nil || got.ModelVersion != 1 {
+		t.Fatalf("Revision of a v1 row: %+v %v", got, err)
+	}
+	old := rev("old")
+	old.ModelVersion = 1
+	if _, err := s.Commit(ctx, r.ID, old, change("/v1/a")); !errors.Is(err, ErrModelVersion) {
+		t.Fatalf("Commit with version 1: %v", err)
 	}
 }

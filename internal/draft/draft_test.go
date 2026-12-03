@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
+	"github.com/oraclepython/mooring/internal/live"
 	"github.com/oraclepython/mooring/internal/store"
 	"github.com/oraclepython/mooring/internal/validate"
 )
@@ -391,5 +393,44 @@ func TestGroupKeySecretChange(t *testing.T) {
 	}
 	if n != 1 {
 		t.Fatalf("effects %+v", r2.Effects)
+	}
+}
+
+func setProfiles(v string) func(*model.Model) error {
+	return func(m *model.Model) error {
+		m.Profiles = map[string]json.RawMessage{"x": json.RawMessage(v)}
+		return nil
+	}
+}
+
+// TestApplyProfileOnlyChange (leg 9a): a change to profile data alone is a
+// change; the same edit again is not.
+func TestApplyProfileOnlyChange(t *testing.T) {
+	ctx := context.Background()
+	st := open(t)
+	p, d := setup(t, st)
+	r, err := p.Apply(ctx, ETag(d.HeadID), desc(), setProfiles(`{"k":1}`))
+	if err != nil || r.NoChange || r.ETag == ETag(d.HeadID) {
+		t.Fatalf("profile-only edit: %+v, %v; want a commit", r, err)
+	}
+	r2, err := p.Apply(ctx, r.ETag, desc(), setProfiles(`{"k": 1}`))
+	if err != nil || !r2.NoChange || r2.ETag != r.ETag {
+		t.Fatalf("identical profile edit: %+v, %v; want NoChange", r2, err)
+	}
+}
+
+// TestDriftIgnoresProfiles (leg 9a): drift compares the global region only.
+func TestDriftIgnoresProfiles(t *testing.T) {
+	m, _, err := model.FromFile(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Profiles = map[string]json.RawMessage{"x": json.RawMessage(`{"k":1}`)}
+	out, err := render.SelfCheck(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if eq, err := live.SemanticallyEqual(m, out); err != nil || !eq {
+		t.Fatalf("drift with profiles: equal %v, %v", eq, err)
 	}
 }

@@ -153,7 +153,15 @@ func (m *Model) marshal(mask bool) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(map[string]any{"model_version": m.Version, "global": g})
+	out := map[string]any{"model_version": m.Version, "global": g}
+	if len(m.Profiles) > 0 {
+		pr := make(map[string]json.RawMessage, len(m.Profiles))
+		for k, v := range m.Profiles {
+			pr[k] = json.RawMessage(compactJSON(v))
+		}
+		out["profiles"] = pr
+	}
+	return json.Marshal(out)
 }
 
 // UnmarshalJSON decodes the model. It refuses a missing or unknown
@@ -167,18 +175,39 @@ func (m *Model) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("model: not a JSON object")
 	}
 	var v int
-	if raw, ok := top["model_version"]; !ok || json.Unmarshal(raw, &v) != nil || v != ModelVersion {
-		return fmt.Errorf("model: model_version missing or not %d", ModelVersion)
+	if raw, ok := top["model_version"]; !ok || json.Unmarshal(raw, &v) != nil || (v != 1 && v != 2) {
+		return fmt.Errorf("model: model_version missing or not 1 or 2")
+	}
+	for k := range top {
+		if k != "model_version" && k != "global" && k != "profiles" {
+			return fmt.Errorf("model: unexpected top-level key")
+		}
 	}
 	raw, ok := top["global"]
-	if !ok || len(top) != 2 {
+	if !ok {
 		return fmt.Errorf("model: expected exactly model_version and global")
+	}
+	var profiles map[string]json.RawMessage
+	if pr, ok := top["profiles"]; ok {
+		var objs map[string]json.RawMessage
+		if json.Unmarshal(pr, &objs) != nil {
+			return fmt.Errorf("model: profiles is not an object")
+		}
+		for name, val := range objs {
+			var o map[string]json.RawMessage
+			if json.Unmarshal(val, &o) != nil || o == nil {
+				return fmt.Errorf("model: profiles: %s is not an object", name)
+			}
+		}
+		if len(objs) > 0 {
+			profiles = objs
+		}
 	}
 	var g *Global
 	if err := decode(raw, reflect.ValueOf(&g).Elem(), "global"); err != nil {
 		return err
 	}
-	nm := Model{Version: v, Global: g}
+	nm := Model{Version: ModelVersion, Global: g, Profiles: profiles}
 	// A model stored before group or block IDs: each gets the ID derived from
 	// its place (mooringid.go).
 	nm.fillIDs()
