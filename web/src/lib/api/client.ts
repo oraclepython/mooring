@@ -1,7 +1,11 @@
 import createClient from 'openapi-fetch';
 import type { paths } from './schema';
 
-export const api = createClient<paths>({ baseUrl: '', credentials: 'same-origin' });
+export const api = createClient<paths>({
+	baseUrl: globalThis.location?.origin ?? '', // absolute so Request() also works under jsdom
+	credentials: 'same-origin',
+	fetch: (req) => globalThis.fetch(req) // looked up per call so tests can mock it
+});
 
 export type Problem = {
 	status: number;
