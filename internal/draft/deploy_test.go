@@ -626,7 +626,7 @@ func TestRestoreV1Revision(t *testing.T) {
 		t.Fatal(err)
 	}
 	if rb.Cause != store.CauseRollback || rb.ModelVersion != model.ModelVersion || rb.RenderedSHA256 != imp.RenderedSHA256 ||
-		!strings.Contains(string(rb.Model), `"model_version":2`) {
+		!strings.Contains(string(rb.Model), `"model_version":3`) {
 		t.Fatalf("rollback revision %+v", rb)
 	}
 }

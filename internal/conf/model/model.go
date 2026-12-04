@@ -45,9 +45,10 @@ import (
 )
 
 // ModelVersion is the version of the model JSON (architecture §6.3).
-// Decoding also reads version 1, which has no profiles; only ModelVersion is
-// written.
-const ModelVersion = 2
+// Decoding also reads versions 1 and 2, whose entities have no ids (or the
+// old g-/b- ones): they decode with derived ids (mooringid.go); only
+// ModelVersion is written.
+const ModelVersion = 3
 
 // Model is one dhcpd.conf: its version and its top-level region.
 type Model struct {

@@ -101,7 +101,7 @@ func v1ify(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	res, err := db.Exec(`UPDATE revisions SET model_version = 1, model = replace(model, '"model_version":2', '"model_version":1')`)
+	res, err := db.Exec(`UPDATE revisions SET model_version = 1, model = replace(model, '"model_version":3', '"model_version":1')`)
 	if err != nil {
 		t.Fatal(err)
 	}

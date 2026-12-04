@@ -113,8 +113,8 @@ func TestGroupIDsFilledOnDecode(t *testing.T) {
 			t.Errorf("derived id %q", id)
 		}
 	}
-	if ids[0] != "group=3b175b86-1164-8b82-b2dc-603cfed7ab59" {
-		t.Errorf("derived ID of the first group %q, want the pinned group=3b175b86-1164-8b82-b2dc-603cfed7ab59", ids[0])
+	if ids[0] != "group=d4f95b5c-7d51-8ed6-af91-a44d8e1a2bf9" {
+		t.Errorf("derived ID of the first group %q, want the pinned group=d4f95b5c-7d51-8ed6-af91-a44d8e1a2bf9", ids[0])
 	}
 }
 

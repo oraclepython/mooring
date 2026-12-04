@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"regexp"
 	"strconv"
+	"strings"
 )
 
 // Mooring IDs (leg-7a design §2, leg-7b design §2, leg-13a: every entity).
@@ -334,25 +336,97 @@ func contentKey(it any) (string, error) {
 	return string(out), err
 }
 
-// fillIDs gives each entity of m without an ID one derived from its anchor
-// path: the same on every call for the same model.
+// legacyID is the form of a group or block id before entity ids: "g-" or
+// "b-" and 8 lower-case hex digits.
+var legacyID = regexp.MustCompile(`^[gb]-[0-9a-f]{8}$`)
+
+// convertLegacyIDs replaces each old-form group, if, switch and on id (a
+// model of version 1 or 2) by the id derived from it, so it is the same on
+// every decode.
+func (m *Model) convertLegacyIDs() {
+	walkItems(m, func(it any, _ string) {
+		switch it.(type) {
+		case *Group, *If, *Switch, *On:
+		default:
+			return
+		}
+		k, _ := KindOf(it)
+		id, _ := entityID(it)
+		if legacyID.MatchString(*id) {
+			*id = DerivedID(k, "legacy\x00"+*id)
+		}
+	})
+}
+
+// naturalKey is the key that identifies entity it among its siblings
+// ("" for none): what its derived id is seeded from.
+func naturalKey(it any, name string) string {
+	switch v := it.(type) {
+	case *Subnet:
+		return v.Network.String() + "/" + v.Netmask.String()
+	case *Pool:
+		var rs []string
+		for _, b := range v.Body {
+			if r, ok := b.(*Range); ok {
+				s := r.Low.String()
+				if r.High.IsValid() {
+					s += "-" + r.High.String()
+				}
+				rs = append(rs, s)
+			}
+		}
+		return strings.Join(rs, ",")
+	case *Subclass:
+		if v.Data == nil {
+			return ""
+		}
+		return string(v.Class) + "\x00" + v.Data.Canonical()
+	}
+	return name
+}
+
+// fillIDs gives each entity of m without an ID a derived one, the same on
+// every call for the same model: seeded by its parent entity's id and its
+// natural key (name, network, ranges), else by its anchor path. Entities
+// are filled in model order, so a parent has its id before its children.
 func (m *Model) fillIDs() {
 	taken := takenIDs(m)
-	for _, f := range families {
-		for _, x := range f.of(m) {
-			if *x.id != "" {
-				continue
-			}
-			for n := 0; ; n++ {
-				id := DerivedID(f.kind, "path\x00"+x.path+"\x00"+strconv.Itoa(n))
-				if !taken[uuidPart(id)] {
-					*x.id = id
-					taken[uuidPart(id)] = true
+	ids := map[string]*string{} // anchor path -> id of the entity there
+	walkItems(m, func(it any, path string) {
+		if _, ok := KindOf(it); !ok {
+			return
+		}
+		id, name := entityID(it)
+		ids[path] = id
+		if *id != "" {
+			return
+		}
+		k, _ := KindOf(it)
+		var seed string
+		if key := naturalKey(it, name); key != "" {
+			parent := ""
+			for p := path; ; {
+				i := strings.LastIndex(p, "/")
+				if i < 0 {
+					break
+				}
+				p = p[:i]
+				if pid, ok := ids[p]; ok {
+					parent = *pid
 					break
 				}
 			}
+			seed = parent + "\x00key\x00" + key
+		} else {
+			seed = "path\x00" + path
 		}
-	}
+		cand := DerivedID(k, seed)
+		for n := 1; taken[uuidPart(cand)]; n++ {
+			cand = DerivedID(k, seed+"\x00"+strconv.Itoa(n))
+		}
+		*id = cand
+		taken[uuidPart(cand)] = true
+	})
 }
 
 // checkIDs refuses a malformed ID, or a uuid part repeated in m (across
