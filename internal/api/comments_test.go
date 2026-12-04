@@ -327,7 +327,7 @@ group
 func TestCommentBlockAnchors(t *testing.T) {
 	f, tag := commentFixture(t, readOnlySrc)
 	rows := find(f.listComments(t, ""), "# in a branch")
-	if len(rows) != 1 || !strings.HasPrefix(rows[0].Anchor, "statement:block:b-") ||
+	if len(rows) != 1 || !strings.HasPrefix(rows[0].Anchor, "statement:block:if=") ||
 		!strings.HasSuffix(rows[0].Anchor, "/default-lease-time 600") || rows[0].ReadOnly {
 		t.Fatalf("listed as %v", rows)
 	}

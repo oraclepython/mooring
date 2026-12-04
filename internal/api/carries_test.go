@@ -22,7 +22,7 @@ func TestLookupsWalkBranches(t *testing.T) {
 	f.srv.RegisterKeysZones()
 	k := decodeObject(t, f.do("GET", "/v1/keys/K2", f.authHdr(), ""))
 	block, ok := strings.CutSuffix(k["parent"].(string), "/else")
-	if k["name"] != "k2" || !ok || !strings.HasPrefix(block, "block:b-") {
+	if k["name"] != "k2" || !ok || !strings.HasPrefix(block, "block:if=") {
 		t.Fatalf("key in else: %v", k)
 	}
 	z := decodeObject(t, f.do("GET", "/v1/zones/z.example", f.authHdr(), ""))
@@ -100,7 +100,7 @@ func TestCommentAnchorsNewRegions(t *testing.T) {
 	// Leg 7b: a comment in a block's branch is anchored by the block's ID
 	// and writable.
 	rows := find(f.listComments(t, ""), "# in a branch")
-	if len(rows) != 1 || rows[0].ReadOnly || !strings.HasPrefix(rows[0].Anchor, "statement:block:b-") {
+	if len(rows) != 1 || rows[0].ReadOnly || !strings.HasPrefix(rows[0].Anchor, "statement:block:if=") {
 		t.Fatalf("branch comment %v", rows)
 	}
 	code, m, _ := f.cwrite(t, "DELETE", "/v1/comments/"+rows[0].ID, tag, "")

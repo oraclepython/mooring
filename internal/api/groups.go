@@ -17,7 +17,7 @@ import (
 )
 
 // RegisterGroups registers the group routes. A group is addressed by its
-// stable Mooring ID ("g-" and 8 hex digits, model/groupid.go) or, when it
+// stable Mooring ID ("group=" and a uuid, model/ids.go) or, when it
 // has one, by its name. Its members (hosts, subnets, shared networks,
 // groups) join and leave through their own "parent" field.
 func (s *Server) RegisterGroups() {
@@ -276,7 +276,7 @@ func parseGroup(body []byte, post bool) (groupFields, error) {
 	errs = append(errs, e...)
 	if post && req.ID != nil {
 		if json.Unmarshal(req.ID, &p.id) != nil || !model.ValidGroupID(p.id) {
-			errs = append(errs, invalidValue("id", "id must be g- and 8 lower-case hex digits"))
+			errs = append(errs, invalidValue("id", "id must be group=<lower-case uuid>"))
 		}
 	}
 	if post && req.Name != nil {

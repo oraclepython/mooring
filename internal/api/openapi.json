@@ -15928,9 +15928,9 @@
       "required": true,
       "schema": {
        "type": "string",
-       "pattern": "^b-[0-9a-f]{8}$"
+       "pattern": "^(if|switch|on|define)=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       },
-      "description": "Block ID (b- and 8 lower-case hex)"
+      "description": "Block ID (<kind>=<uuid>, kind if, switch, on or define, lower-case uuid)"
      },
      {
       "name": "view",
@@ -16072,9 +16072,9 @@
       "required": true,
       "schema": {
        "type": "string",
-       "pattern": "^b-[0-9a-f]{8}$"
+       "pattern": "^(if|switch|on|define)=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       },
-      "description": "Block ID (b- and 8 lower-case hex)"
+      "description": "Block ID (<kind>=<uuid>, kind if, switch, on or define, lower-case uuid)"
      },
      {
       "name": "If-Match",
@@ -16203,9 +16203,9 @@
       "required": true,
       "schema": {
        "type": "string",
-       "pattern": "^b-[0-9a-f]{8}$"
+       "pattern": "^(if|switch|on|define)=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       },
-      "description": "Block ID (b- and 8 lower-case hex)"
+      "description": "Block ID (<kind>=<uuid>, kind if, switch, on or define, lower-case uuid)"
      },
      {
       "name": "If-Match",
@@ -16279,9 +16279,9 @@
       "required": true,
       "schema": {
        "type": "string",
-       "pattern": "^b-[0-9a-f]{8}$"
+       "pattern": "^(if|switch|on|define)=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       },
-      "description": "Block ID (b- and 8 lower-case hex)"
+      "description": "Block ID (<kind>=<uuid>, kind if, switch, on or define, lower-case uuid)"
      },
      {
       "name": "view",
@@ -16428,9 +16428,9 @@
       "required": true,
       "schema": {
        "type": "string",
-       "pattern": "^b-[0-9a-f]{8}$"
+       "pattern": "^(if|switch|on|define)=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       },
-      "description": "Block ID (b- and 8 lower-case hex)"
+      "description": "Block ID (<kind>=<uuid>, kind if, switch, on or define, lower-case uuid)"
      },
      {
       "name": "If-Match",
@@ -16514,9 +16514,9 @@
       "required": true,
       "schema": {
        "type": "string",
-       "pattern": "^b-[0-9a-f]{8}$"
+       "pattern": "^(if|switch|on|define)=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       },
-      "description": "Block ID (b- and 8 lower-case hex)"
+      "description": "Block ID (<kind>=<uuid>, kind if, switch, on or define, lower-case uuid)"
      },
      {
       "name": "n",
@@ -16603,9 +16603,9 @@
       "required": true,
       "schema": {
        "type": "string",
-       "pattern": "^b-[0-9a-f]{8}$"
+       "pattern": "^(if|switch|on|define)=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       },
-      "description": "Block ID (b- and 8 lower-case hex)"
+      "description": "Block ID (<kind>=<uuid>, kind if, switch, on or define, lower-case uuid)"
      },
      {
       "name": "view",
@@ -16682,9 +16682,9 @@
       "required": true,
       "schema": {
        "type": "string",
-       "pattern": "^b-[0-9a-f]{8}$"
+       "pattern": "^(if|switch|on|define)=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       },
-      "description": "Block ID (b- and 8 lower-case hex)"
+      "description": "Block ID (<kind>=<uuid>, kind if, switch, on or define, lower-case uuid)"
      },
      {
       "name": "n",
@@ -16771,9 +16771,9 @@
       "required": true,
       "schema": {
        "type": "string",
-       "pattern": "^b-[0-9a-f]{8}$"
+       "pattern": "^(if|switch|on|define)=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       },
-      "description": "Block ID (b- and 8 lower-case hex)"
+      "description": "Block ID (<kind>=<uuid>, kind if, switch, on or define, lower-case uuid)"
      },
      {
       "name": "view",
@@ -17893,8 +17893,8 @@
     "properties": {
      "id": {
       "type": "string",
-      "pattern": "^g-[0-9a-f]{8}$",
-      "description": "Stable Mooring ID (g- and 8 lower-case hex), kept across revisions and never rendered into dhcpd.conf. Optional on POST (400 if malformed, 409 if taken; drawn at random when omitted), so a batch can create a group and name it; read-only on PATCH (400 read_only)."
+      "pattern": "^group=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "Stable Mooring ID (group=<uuid>, lower-case uuid), kept across revisions and never rendered into dhcpd.conf. Optional on POST (400 if malformed, 409 if taken; drawn at random when omitted), so a batch can create a group and name it; read-only on PATCH (400 read_only)."
      },
      "name": {
       "type": "string",
@@ -18868,7 +18868,7 @@
     "properties": {
      "id": {
       "type": "string",
-      "pattern": "^b-[0-9a-f]{8}$",
+      "pattern": "^(if|switch|on|define)=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
       "description": "Stable block ID, never rendered; optional on POST (409 if taken), read-only on PATCH"
      },
      "kind": {
@@ -18982,7 +18982,7 @@
     "properties": {
      "id": {
       "type": "string",
-      "pattern": "^b-[0-9a-f]{8}$",
+      "pattern": "^(if|switch|on|define)=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
       "description": "Stable block ID, never rendered; optional on POST (409 if taken), read-only on PATCH"
      },
      "kind": {

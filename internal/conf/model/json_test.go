@@ -23,7 +23,7 @@ func fullModel() *Model {
 	str := func(s string) *expr.Literal { return &expr.Literal{Kind: expr.LitString, Bytes: []byte(s)} }
 	cond := &expr.Binary{Op: "=", L: optHost, R: str("x")}
 	c := func(text string, k CommentKind) []Comment { return []Comment{{Text: text, Kind: k}} }
-	return &Model{Version: ModelVersion, Global: &Global{
+	m := &Model{Version: ModelVersion, Global: &Global{
 		Comments: c("# interior", Interior),
 		Body: []GlobalItem{
 			&FreeComment{Lines: []string{"# ns10", "# managed by Mooring"}},
@@ -74,7 +74,7 @@ func fullModel() *Model {
 					}},
 				}},
 			}},
-			&Group{ID: "g-0123abcd", Body: []GroupItem{
+			&Group{ID: "group=01a24152-7c3e-7a10-9f2b-5d8e1c0a0001", Body: []GroupItem{
 				&Host{Name: "pc1", Comments: c("# lab", Section), Body: []HostItem{
 					&Hardware{MAC: MAC{Type: "ethernet", Addr: []byte{0, 0x1a, 0x2b, 3, 4, 5}}},
 					&FixedAddress{Addrs: []Value{mustAddr("192.0.2.40"), HostName("pc1.example.net")}},
@@ -82,23 +82,25 @@ func fullModel() *Model {
 					&Param{Name: "uid", Args: []Value{HexData{1, 0xaa}}},
 				}},
 			}},
-			&If{ID: "b-0000000a", Cond: cond, Body: []ExecItem{
+			&If{ID: "if=01a24152-7c3e-7a10-9f2b-5d8e1c0a000a", Cond: cond, Body: []ExecItem{
 				&Set{Name: "v", Expr: str("a")},
 				&Log{Priority: "info", Expr: &expr.VarRef{Name: "v"}},
 			}, Elsifs: []*Elsif{{Cond: &expr.Not{X: cond}, Body: []ExecItem{&Unset{Name: "v"}}}},
 				Else: &Else{Body: []ExecItem{&Eval{Expr: &expr.Paren{X: optHost}}}}},
-			&Switch{ID: "b-0000000b", Expr: optHost, Body: []SwitchItem{
+			&Switch{ID: "switch=01a24152-7c3e-7a10-9f2b-5d8e1c0a000b", Expr: optHost, Body: []SwitchItem{
 				&Case{Value: str("a")},
 				&Add{Class: Text("phones")},
 				&Break{},
 				&SwitchDefault{},
 				&Break{},
 			}},
-			&On{ID: "b-0000000c", Events: []string{"commit", "expiry"}, Body: []ExecItem{&Set{Name: "w", Define: true, Expr: str("b")}}},
-			&Define{ID: "b-0000000d", Name: "f", Params: []string{"a"}, Body: []ExecItem{&Return{Expr: &expr.VarRef{Name: "a"}}}},
+			&On{ID: "on=01a24152-7c3e-7a10-9f2b-5d8e1c0a000c", Events: []string{"commit", "expiry"}, Body: []ExecItem{&Set{Name: "w", Define: true, Expr: str("b")}}},
+			&Define{ID: "define=01a24152-7c3e-7a10-9f2b-5d8e1c0a000d", Name: "f", Params: []string{"a"}, Body: []ExecItem{&Return{Expr: &expr.VarRef{Name: "a"}}}},
 			&Verbatim{Words: []string{"ddns-txt", "=", `"x"`}},
 		},
 	}}
+	m.fillIDs() // derived, so the same on every call
+	return m
 }
 
 // collectKinds gathers every "kind" discriminator in decoded JSON.

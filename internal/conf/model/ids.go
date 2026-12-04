@@ -1,0 +1,122 @@
+package model
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/google/uuid"
+)
+
+// Entity ids (leg 13a design §5.1): every entity of the model has a
+// synthetic key of the form "<kind>=<uuid>", a lower-case UUID; the uuid
+// part never repeats in a model, across kinds. The id is Mooring's, never
+// rendered into dhcpd.conf by itself (MooringOnly); the mechanism that
+// assigns and carries it is in mooringid.go.
+
+// Kind is the kind of an entity, the part of its id before "=".
+type Kind string
+
+// The entity kinds.
+const (
+	KindHost          Kind = "host"
+	KindSubnet        Kind = "subnet"
+	KindPool          Kind = "pool"
+	KindSharedNetwork Kind = "shared-network"
+	KindGroup         Kind = "group"
+	KindClass         Kind = "class"
+	KindSubclass      Kind = "subclass"
+	KindKey           Kind = "key"
+	KindZone          Kind = "zone"
+	KindFailoverPeer  Kind = "failover-peer"
+	KindIf            Kind = "if"
+	KindSwitch        Kind = "switch"
+	KindOn            Kind = "on"
+	KindDefine        Kind = "define"
+	KindOptionSpace   Kind = "option-space"
+	KindOptionDef     Kind = "option-def"
+)
+
+// Kinds lists every kind.
+var Kinds = []Kind{
+	KindHost, KindSubnet, KindPool, KindSharedNetwork, KindGroup, KindClass, KindSubclass,
+	KindKey, KindZone, KindFailoverPeer, KindIf, KindSwitch, KindOn, KindDefine,
+	KindOptionSpace, KindOptionDef,
+}
+
+var uuidForm = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// NewID returns a new random id of kind k (a UUIDv7).
+func NewID(k Kind) string { return string(k) + "=" + uuid.Must(uuid.NewV7()).String() }
+
+// ParseID returns the kind of id, and whether id has the form of an id: a
+// known kind, "=", and a lower-case uuid.
+func ParseID(id string) (Kind, bool) {
+	ks, rest, ok := strings.Cut(id, "=")
+	if !ok || !uuidForm.MatchString(rest) {
+		return "", false
+	}
+	for _, k := range Kinds {
+		if string(k) == ks {
+			return k, true
+		}
+	}
+	return "", false
+}
+
+// DerivedID returns an id of kind k derived from seed: the same on every
+// call (a UUID of version 8, RFC 9562).
+func DerivedID(k Kind, seed string) string {
+	sum := sha256.Sum256([]byte("mooring id\x00" + string(k) + "\x00" + seed))
+	b := sum[:16]
+	b[6] = b[6]&0x0f | 0x80
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%s=%x-%x-%x-%x-%x", k, b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+// uuidPart is the part of id after the first "=".
+func uuidPart(id string) string {
+	_, rest, _ := strings.Cut(id, "=")
+	return rest
+}
+
+// KindOf returns the kind of entity it (a pointer to its struct), ok false
+// for anything that is not an entity with an id.
+func KindOf(it any) (Kind, bool) {
+	switch it.(type) {
+	case *Host:
+		return KindHost, true
+	case *Subnet:
+		return KindSubnet, true
+	case *Pool:
+		return KindPool, true
+	case *SharedNetwork:
+		return KindSharedNetwork, true
+	case *Group:
+		return KindGroup, true
+	case *Class:
+		return KindClass, true
+	case *Subclass:
+		return KindSubclass, true
+	case *Key:
+		return KindKey, true
+	case *Zone:
+		return KindZone, true
+	case *FailoverPeer:
+		return KindFailoverPeer, true
+	case *If:
+		return KindIf, true
+	case *Switch:
+		return KindSwitch, true
+	case *On:
+		return KindOn, true
+	case *Define:
+		return KindDefine, true
+	case *OptionSpace:
+		return KindOptionSpace, true
+	case *OptionDefinition:
+		return KindOptionDef, true
+	}
+	return "", false
+}

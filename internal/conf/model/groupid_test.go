@@ -87,8 +87,8 @@ func TestGroupIDsKeptByJSONNotRenderedIgnoredByEquiv(t *testing.T) {
 // with IDs derived from each group's place, the same on every decode.
 func TestGroupIDsFilledOnDecode(t *testing.T) {
 	m := importGroups(t, groupSrc)
-	for _, g := range model.Groups(m) {
-		g.Group.ID = ""
+	for _, x := range model.MooringIDs(m) {
+		*x.ID = ""
 	}
 	b, err := m.MarshalJSON()
 	if err != nil {
@@ -113,8 +113,8 @@ func TestGroupIDsFilledOnDecode(t *testing.T) {
 			t.Errorf("derived id %q", id)
 		}
 	}
-	if ids[0] != "g-1b1fc186" {
-		t.Errorf("derived ID of the first group %q, want the pinned g-1b1fc186", ids[0])
+	if ids[0] != "group=3b175b86-1164-8b82-b2dc-603cfed7ab59" {
+		t.Errorf("derived ID of the first group %q, want the pinned group=3b175b86-1164-8b82-b2dc-603cfed7ab59", ids[0])
 	}
 }
 
@@ -122,7 +122,7 @@ func TestGroupIDsFilledOnDecode(t *testing.T) {
 func TestGroupIDValidate(t *testing.T) {
 	m := importGroups(t, groupSrc)
 	gs := model.Groups(m)
-	gs[0].Group.ID = "G-0000000z"
+	gs[0].Group.ID = "G=0000000z"
 	if err := m.Validate(); err == nil {
 		t.Error("malformed ID accepted")
 	}

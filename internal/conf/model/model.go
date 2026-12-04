@@ -90,6 +90,7 @@ type Global struct {
 
 // SharedNetwork is a shared-network block.
 type SharedNetwork struct {
+	ID       string // the entity id (ids.go), never rendered
 	Name     string
 	Comments []Comment
 	Body     []SharedNetworkItem
@@ -97,6 +98,7 @@ type SharedNetwork struct {
 
 // Subnet is a subnet block, identified by its network and netmask.
 type Subnet struct {
+	ID       string // the entity id (ids.go), never rendered
 	Network  netip.Addr
 	Netmask  netip.Addr
 	Comments []Comment
@@ -105,6 +107,7 @@ type Subnet struct {
 
 // Pool is a pool block. It has no name; its ranges identify it.
 type Pool struct {
+	ID       string // the entity id (ids.go), never rendered
 	Comments []Comment
 	Body     []PoolItem
 }
@@ -121,6 +124,7 @@ type Group struct {
 
 // Host is a host block.
 type Host struct {
+	ID       string // the entity id (ids.go), never rendered
 	Name     string
 	Comments []Comment
 	Body     []HostItem
@@ -129,6 +133,7 @@ type Host struct {
 // Class is a class block. Keyword is "class", "vendor-class" or
 // "user-class" (dhcpd treats them alike; the spelling is kept).
 type Class struct {
+	ID       string // the entity id (ids.go), never rendered
 	Keyword  string
 	Name     Text
 	Comments []Comment
@@ -139,6 +144,7 @@ type Class struct {
 // subclass with an empty Body renders as the statement form
 // ("subclass "c" data;"); dhcpd gives both forms the same meaning.
 type Subclass struct {
+	ID       string // the entity id (ids.go), never rendered
 	Class    Text
 	Data     Value
 	Comments []Comment
@@ -147,6 +153,7 @@ type Subclass struct {
 
 // Key is a TSIG key block; its algorithm and secret are Params of its body.
 type Key struct {
+	ID       string // the entity id (ids.go), never rendered
 	Name     string
 	Comments []Comment
 	Body     []KeyItem
@@ -154,6 +161,7 @@ type Key struct {
 
 // Zone is a DNS zone block (primary, secondary, key).
 type Zone struct {
+	ID       string // the entity id (ids.go), never rendered
 	Name     string
 	Comments []Comment
 	Body     []ZoneItem
@@ -161,6 +169,7 @@ type Zone struct {
 
 // FailoverPeer is a "failover peer" block.
 type FailoverPeer struct {
+	ID       string // the entity id (ids.go), never rendered
 	Name     Text
 	Comments []Comment
 	Body     []FailoverPeerItem

@@ -22,7 +22,7 @@ func TestBatchNestedRegions(t *testing.T) {
 	f.srv.RegisterGroups()
 	f.srv.RegisterClasses()
 	before := rendered(t, f)
-	const gid = "g-00c0ffee"
+	const gid = "group=01a24152-7c3e-7a10-9f2b-5d8e1c0ac0ff"
 	code, m, body := f.batch(t, tag, `[
 		{"method":"POST","path":"/v1/shared-networks","body":{"name":"nest","statements":[{"text":"default-lease-time 600"}]}},
 		{"method":"POST","path":"/v1/subnets","body":{"network":"10.5.0.0/24","parent":"shared-network:nest"}},

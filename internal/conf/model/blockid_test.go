@@ -115,7 +115,7 @@ func TestBlockIDsFilledOnDecode(t *testing.T) {
 func TestBlockIDValidate(t *testing.T) {
 	m := importGroups(t, blockSrc)
 	bs := m.Global.Body
-	for _, bad := range []string{"b-0000000z", "g-00000000", model.BlockID(bs[1])} {
+	for _, bad := range []string{"if=zzzzzzzz-7c3e-7a10-9f2b-5d8e1c0a0000", "group=01a24152-7c3e-7a10-9f2b-5d8e1c0a0000", model.BlockID(bs[1])} {
 		bs[0].(*model.If).ID = bad
 		if err := m.Validate(); err == nil {
 			t.Errorf("ID %q accepted", bad)
