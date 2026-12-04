@@ -351,3 +351,21 @@ func TestSwitchFixRound1(t *testing.T) {
 		t.Errorf("repeated elsif: %d %v", code, errPaths(m))
 	}
 }
+
+// TestBlockPostIDKindMismatch: a client block id of another kind than the
+// block's is refused with 400 on "id", and the draft is unchanged.
+func TestBlockPostIDKindMismatch(t *testing.T) {
+	f, tag := blockFixture(t)
+	code, m, _ := f.bwrite(t, "POST", "/v1/global/blocks", tag,
+		`{"kind":"on","id":"switch=01a24152-7c3e-7a10-9f2b-5d8e1c0a4b77","events":["commit"]}`)
+	if code != 400 {
+		t.Fatalf("code %d %v", code, m)
+	}
+	es, _ := m["errors"].([]any)
+	if len(es) == 0 || es[0].(map[string]any)["path"] != "id" {
+		t.Errorf("errors %v", m["errors"])
+	}
+	if got := f.etagNow(t); got != tag {
+		t.Errorf("draft changed: %s -> %s", tag, got)
+	}
+}

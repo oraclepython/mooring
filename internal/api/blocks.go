@@ -512,6 +512,8 @@ func parseBlock(body []byte, post, nested bool) (blockRequest, *branchEntry, *br
 			var id string
 			if json.Unmarshal(req.ID, &id) != nil || !model.ValidBlockID(id) {
 				errs = append(errs, invalidValue("id", "id must be an if, switch, on or define id: <kind>=<lower-case uuid>"))
+			} else if k, _ := model.ParseID(id); string(k) != kind && (kind == "if" || kind == "switch" || kind == "on" || kind == "define") {
+				errs = append(errs, invalidValue("id", "id must be an "+kind+" id: "+kind+"=<lower-case uuid>"))
 			}
 		}
 	} else if req.Kind != nil {
