@@ -165,7 +165,7 @@ func TestKeyRefusals(t *testing.T) {
 		{"POST", "/v1/keys", `{"name":"k2","algorithm":"hmac-sha256","secret":"[REDACTED]"}`, 400, "secret"},
 		{"PATCH", "/v1/keys/rndc-key", `{"secret":"[REDACTED]"}`, 400, "secret"},
 		{"PATCH", "/v1/keys/rndc-key", `{"secret":"%%%"}`, 400, "secret"},
-		{"PATCH", "/v1/keys/rndc-key", `{"name":"other"}`, 400, "name"},
+		{"PATCH", "/v1/keys/rndc-key", `{"name":"bad\"name"}`, 400, "name"},
 		{"PATCH", "/v1/keys/rndc-key", `{"comments":["# c"]}`, 400, "comments"},
 		{"PATCH", "/v1/keys/nope", `{"algorithm":"hmac-sha1"}`, 404, ""},
 		{"DELETE", "/v1/keys/nope", ``, 404, ""},

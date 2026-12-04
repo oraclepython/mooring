@@ -297,6 +297,7 @@ func (p *Pipeline) check(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	// A secret change is an effect too (base-relative, as the draft view
 	// shows it), never with its values.
 	effects = append(effects, SecretEffects(baseSnap.model, m)...)
+	effects = WithReferences(effects, ReferenceEffects(baseSnap.model, m))
 	effects = append(effects, p.ProfileEffects(baseSnap.model, m)...)
 	warn, pre := split(baseF, next, HostRenames(head.model, m))
 	return &checked{d: d, m: m, head: head, out: out, b: b, next: next, effects: effects, warn: warn, pre: pre}, nil

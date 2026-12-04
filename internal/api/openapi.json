@@ -4042,7 +4042,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unknown_subnet (no subnet has the subnet id sent)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unknown_subnet (no subnet has the subnet id sent); unknown_class (no class has the id in permits[i].members_of); unknown_failover_peer (no failover peer has the id sent)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4267,7 +4267,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unknown_class (no class has the id in permits[i].members_of); unknown_failover_peer (no failover peer has the id sent)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -8964,7 +8964,7 @@
     ]
    },
    "patch": {
-    "summary": "Set a key's algorithm and, or, secret (name is read-only); a secret not given is kept; the answer's effects say secret-changed",
+    "summary": "Set a key's algorithm and, or, secret (a name renames the key and rewrites the references to it); a secret not given is kept; the answer's effects say secret-changed",
     "responses": {
      "200": {
       "description": "Success",
@@ -9064,7 +9064,7 @@
       }
      },
      "409": {
-      "description": "deployment_running: a deployment is running; writes resume when it ends",
+      "description": "deployment_running: a deployment is running; writes resume when it ends; exists (another entity of the kind has the new name)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -11602,7 +11602,7 @@
     ]
    },
    "patch": {
-    "summary": "Replace a class's options and, or, statements (name and keyword are read-only). Dropping the class's match or spawn with while it has subclasses succeeds with an S-subclass-dead warning: a subclass of a class without a submatch never matches",
+    "summary": "Replace a class's options and, or, statements (keyword is read-only; a name renames the class and rewrites the references to it). Dropping the class's match or spawn with while it has subclasses succeeds with an S-subclass-dead warning: a subclass of a class without a submatch never matches",
     "responses": {
      "200": {
       "description": "Success",
@@ -11702,7 +11702,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; exists (another entity of the kind has the new name)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -13979,7 +13979,7 @@
     ]
    },
    "patch": {
-    "summary": "Replace a failover peer's statements (name is read-only); statements dhcpd -t refuses (no peer address; a primary without split or hba, or mclt; a secondary with split or hba) are 422 S-peer-incomplete",
+    "summary": "Replace a failover peer's statements (a name renames the peer and rewrites the references to it); statements dhcpd -t refuses (no peer address; a primary without split or hba, or mclt; a secondary with split or hba) are 422 S-peer-incomplete",
     "responses": {
      "200": {
       "description": "Success",
@@ -14079,7 +14079,7 @@
       }
      },
      "409": {
-      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; exists (another entity of the kind has the new name)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -18438,13 +18438,68 @@
      "permits": {
       "type": "array",
       "items": {
-       "type": "string"
+       "oneOf": [
+        {
+         "type": "object",
+         "title": "ClassPermit",
+         "required": [
+          "permit",
+          "members_of"
+         ],
+         "properties": {
+          "permit": {
+           "type": "string",
+           "enum": [
+            "allow",
+            "deny"
+           ]
+          },
+          "members_of": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "The id of the class (class=<uuid>); null in an answer when no class has the name the permit holds (class_name then has it). On write: not an id 400 invalid_id, another kind's id 400 wrong_kind, an id no class has 422 unknown_class."
+          },
+          "class_name": {
+           "type": "string",
+           "readOnly": true,
+           "description": "The name the permit holds. Read-only: ignored on write when equal to the class's name, else 400 read_only at permits[i].class_name."
+          }
+         }
+        },
+        {
+         "type": "object",
+         "title": "TextPermit",
+         "required": [
+          "permit",
+          "text"
+         ],
+         "properties": {
+          "permit": {
+           "type": "string",
+           "enum": [
+            "allow",
+            "deny",
+            "ignore"
+           ]
+          },
+          "text": {
+           "type": "string",
+           "description": "The rest of the line, e.g. unknown-clients or dynamic bootp clients; a members-of permit is refused here (400 invalid_value at permits[i].text: name the class by id in members_of)."
+          }
+         }
+        }
+       ]
       },
-      "description": "allow, deny and ignore lines without the final ';' (whole list)"
+      "description": "Whole list. A permit is a class permit (permit allow or deny, members_of a class id) or any other (permit allow, deny or ignore, text the rest of the line). permit missing or not one of the three: 400 invalid_value at permits[i].permit; both or neither of members_of and text: 400 invalid_value at permits[i]. An exact repeat is 422 duplicate."
      },
      "failover_peer": {
-      "type": "string",
-      "description": "Name of a declared failover peer (S-ref-peer, 422); \"\" or null on PATCH removes it"
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "The id of a declared failover peer (failover-peer=<uuid>); \"\" or null on PATCH removes it, and \"\" is what a pool with none answers. On write: not an id 400 invalid_id, another kind's id 400 wrong_kind, an id no peer has 422 unknown_failover_peer. On read: null when the pool names a peer no one declares (failover_peer_name then has the name)."
      },
      "options": {
       "type": "array",
@@ -18481,6 +18536,11 @@
       "type": "string",
       "readOnly": true,
       "description": "The readable key of the enclosing subnet (<network>_<prefix>); read-only (write -> 400 read_only)."
+     },
+     "failover_peer_name": {
+      "type": "string",
+      "readOnly": true,
+      "description": "The name of the failover peer the pool holds, \"\" when none. Read-only."
      }
     }
    },
@@ -18608,7 +18668,7 @@
      },
      "name": {
       "type": "string",
-      "description": "Required on create; read-only on PATCH (write -> 400 read_only). No quote, backslash or control character."
+      "description": "Required on create. On PATCH a new name renames the key: another key with the name (case folded) is 409 exists, and every zone key and omapi-key statement naming it follows in the same change (effects of kind reference). No quote, backslash or control character."
      },
      "algorithm": {
       "enum": [
@@ -19097,7 +19157,7 @@
      },
      "name": {
       "type": "string",
-      "description": "Class name (compared as exact bytes); required on create, read-only on PATCH."
+      "description": "Class name (compared as exact bytes); required on create. On PATCH a new name renames the class: another class with the name is 409 exists, and every subclass of it and every allow/deny members of permit naming it follows in the same change (effects of kind reference). Names inside expressions are never rewritten."
      },
      "keyword": {
       "type": "string",
@@ -19261,7 +19321,7 @@
      },
      "name": {
       "type": "string",
-      "description": "Peer name (quoted text in dhcpd.conf); required on create, read-only on PATCH."
+      "description": "Peer name (quoted text in dhcpd.conf); required on create. On PATCH a new name renames the peer: another peer with the name is 409 exists, and every failover peer statement naming it follows in the same change (effects of kind reference)."
      },
      "parent": {
       "type": "string",
@@ -19778,7 +19838,8 @@
       "type": "boolean"
      },
      "kind": {
-      "type": "string"
+      "type": "string",
+      "description": "changed, added, removed, moved-subnet, moved, secret-changed, or reference (a structural reference followed a rename: key says which of key, omapi-key, class, permit or failover peer; old and new are the names)."
      }
     }
    },

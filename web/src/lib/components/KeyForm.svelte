@@ -66,7 +66,7 @@
 <form class="grid" onsubmit={(e) => { e.preventDefault(); void apply(); }}>
 	<div class="field">
 		<label for="k-name">Name</label>
-		<input id="k-name" bind:value={f.name} readonly={!!initial} />
+		<input id="k-name" bind:value={f.name} />
 		<FieldError problem={mine('name')} path="name" />
 	</div>
 	<div class="field">

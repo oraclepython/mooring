@@ -3360,7 +3360,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unknown_subnet (no subnet has the subnet id sent) */
+                /** @description Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unknown_subnet (no subnet has the subnet id sent); unknown_class (no class has the id in permits[i].members_of); unknown_failover_peer (no failover peer has the id sent) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -3650,7 +3650,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message) */
+                /** @description Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unknown_class (no class has the id in permits[i].members_of); unknown_failover_peer (no failover peer has the id sent) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -7242,7 +7242,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Set a key's algorithm and, or, secret (name is read-only); a secret not given is kept; the answer's effects say secret-changed */
+        /** Set a key's algorithm and, or, secret (a name renames the key and rewrites the references to it); a secret not given is kept; the answer's effects say secret-changed */
         patch: {
             parameters: {
                 query?: never;
@@ -7297,7 +7297,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description deployment_running: a deployment is running; writes resume when it ends */
+                /** @description deployment_running: a deployment is running; writes resume when it ends; exists (another entity of the kind has the new name) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -9470,7 +9470,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Replace a class's options and, or, statements (name and keyword are read-only). Dropping the class's match or spawn with while it has subclasses succeeds with an S-subclass-dead warning: a subclass of a class without a submatch never matches */
+        /** Replace a class's options and, or, statements (keyword is read-only; a name renames the class and rewrites the references to it). Dropping the class's match or spawn with while it has subclasses succeeds with an S-subclass-dead warning: a subclass of a class without a submatch never matches */
         patch: {
             parameters: {
                 query?: never;
@@ -9525,7 +9525,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; exists (another entity of the kind has the new name) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -11298,7 +11298,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Replace a failover peer's statements (name is read-only); statements dhcpd -t refuses (no peer address; a primary without split or hba, or mclt; a secondary with split or hba) are 422 S-peer-incomplete */
+        /** Replace a failover peer's statements (a name renames the peer and rewrites the references to it); statements dhcpd -t refuses (no peer address; a primary without split or hba, or mclt; a secondary with split or hba) are 422 S-peer-incomplete */
         patch: {
             parameters: {
                 query?: never;
@@ -11353,7 +11353,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends */
+                /** @description Duplicate (already exists) or ambiguous (more than one same-identity item); deployment_running: a deployment is running; writes resume when it ends; exists (another entity of the kind has the new name) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -14366,10 +14366,22 @@ export interface components {
                 high?: string;
                 dynamic_bootp?: boolean;
             }[];
-            /** @description allow, deny and ignore lines without the final ';' (whole list) */
-            permits?: string[];
-            /** @description Name of a declared failover peer (S-ref-peer, 422); "" or null on PATCH removes it */
-            failover_peer?: string;
+            /** @description Whole list. A permit is a class permit (permit allow or deny, members_of a class id) or any other (permit allow, deny or ignore, text the rest of the line). permit missing or not one of the three: 400 invalid_value at permits[i].permit; both or neither of members_of and text: 400 invalid_value at permits[i]. An exact repeat is 422 duplicate. */
+            permits?: ({
+                /** @enum {string} */
+                permit: "allow" | "deny";
+                /** @description The id of the class (class=<uuid>); null in an answer when no class has the name the permit holds (class_name then has it). On write: not an id 400 invalid_id, another kind's id 400 wrong_kind, an id no class has 422 unknown_class. */
+                members_of: string | null;
+                /** @description The name the permit holds. Read-only: ignored on write when equal to the class's name, else 400 read_only at permits[i].class_name. */
+                readonly class_name?: string;
+            } | {
+                /** @enum {string} */
+                permit: "allow" | "deny" | "ignore";
+                /** @description The rest of the line, e.g. unknown-clients or dynamic bootp clients; a members-of permit is refused here (400 invalid_value at permits[i].text: name the class by id in members_of). */
+                text: string;
+            })[];
+            /** @description The id of a declared failover peer (failover-peer=<uuid>); "" or null on PATCH removes it, and "" is what a pool with none answers. On write: not an id 400 invalid_id, another kind's id 400 wrong_kind, an id no peer has 422 unknown_failover_peer. On read: null when the pool names a peer no one declares (failover_peer_name then has the name). */
+            failover_peer?: string | null;
             options?: components["schemas"]["Option"][];
             statements?: components["schemas"]["Statement"][];
             /** @description Read-only (Ruling R17): edit comments through /v1/comments. */
@@ -14381,6 +14393,8 @@ export interface components {
             changed?: boolean;
             /** @description The readable key of the enclosing subnet (<network>_<prefix>); read-only (write -> 400 read_only). */
             readonly subnet_label?: string;
+            /** @description The name of the failover peer the pool holds, "" when none. Read-only. */
+            readonly failover_peer_name?: string;
         };
         PoolList: {
             pools?: components["schemas"]["Pool"][];
@@ -14426,7 +14440,7 @@ export interface components {
         Key: {
             /** @description Stable Mooring id (key=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the key is addressed by it in every path. Read-only except on POST /v1/keys, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
             id?: string;
-            /** @description Required on create; read-only on PATCH (write -> 400 read_only). No quote, backslash or control character. */
+            /** @description Required on create. On PATCH a new name renames the key: another key with the name (case folded) is 409 exists, and every zone key and omapi-key statement naming it follows in the same change (effects of kind reference). No quote, backslash or control character. */
             name?: string;
             /**
              * @description Required on create (catalogue.TSIGAlgorithms). A key imported with the long form (hmac-md5.sig-alg.reg.int, accepted by dhcpd) reads back as written; a write must use a name from the enum.
@@ -14585,7 +14599,7 @@ export interface components {
         Class: {
             /** @description Stable Mooring id (class=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the class is addressed by it in every path. Read-only except on POST /v1/classes, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
             id?: string;
-            /** @description Class name (compared as exact bytes); required on create, read-only on PATCH. */
+            /** @description Class name (compared as exact bytes); required on create. On PATCH a new name renames the class: another class with the name is 409 exists, and every subclass of it and every allow/deny members of permit naming it follows in the same change (effects of kind reference). Names inside expressions are never rewritten. */
             name?: string;
             /**
              * @description Declaration spelling, kept; optional on create (default class), read-only on PATCH.
@@ -14639,7 +14653,7 @@ export interface components {
         FailoverPeer: {
             /** @description Stable Mooring id (failover-peer=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the failover peer is addressed by it in every path. Read-only except on POST /v1/failover-peers, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
             id?: string;
-            /** @description Peer name (quoted text in dhcpd.conf); required on create, read-only on PATCH. */
+            /** @description Peer name (quoted text in dhcpd.conf); required on create. On PATCH a new name renames the peer: another peer with the name is 409 exists, and every failover peer statement naming it follows in the same change (effects of kind reference). */
             name?: string;
             /** @description The enclosing region: "global", or the id of the subnet ("subnet=<uuid>"), shared network ("shared-network=<uuid>") or group ("group=<uuid>") that holds the item; inside a conditional, the block id ("if=<uuid>", with "/else", "/elsif/N", "/cases/N" or "/default" for a branch). On write: move to "global" or the id of a subnet, shared network or group the item kind may be placed in (POST and PATCH; another kind is 422 invalid_parent, an id no region has is 422 unknown_parent, anything that is not "global" or such an id is 400 invalid_value). A parent equal to the current one is a no-op, so a GET body's parent can be sent back. The item keeps its identity, and the effects report the move (kind moved, key parent). */
             readonly parent?: string;
@@ -14790,6 +14804,7 @@ export interface components {
             old?: string;
             new?: string;
             conditional?: boolean;
+            /** @description changed, added, removed, moved-subnet, moved, secret-changed, or reference (a structural reference followed a rename: key says which of key, omapi-key, class, permit or failover peer; old and new are the names). */
             kind?: string;
         };
         Finding: {

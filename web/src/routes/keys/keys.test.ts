@@ -78,6 +78,24 @@ it('editing the algorithm only sends no secret', async () => {
 	expect('secret' in p.body).toBe(false);
 });
 
+it('renaming a key sends the name and shows the reference effects; the page stays', async () => {
+	const effects = [{ subject: 'Zone(example.test.)', key: 'key', old: 'ddns-key', new: 'renamed', kind: 'reference' }];
+	const calls = mock((c) => (c.method === 'PATCH' ? Response.json({ ...key, name: 'renamed', ...written, effects }) : undefined));
+	render(Entity);
+	const name = (await screen.findByLabelText('Name')) as HTMLInputElement;
+	expect(name.readOnly).toBe(false);
+	await fireEvent.input(name, { target: { value: 'renamed' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
+	await vi.waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
+	const p = calls.find((c) => c.method === 'PATCH')!;
+	expect(p.path).toBe(KP);
+	expect(p.body).toEqual({ name: 'renamed' });
+	expect(await screen.findByText('Zone(example.test.)')).toBeInTheDocument();
+	expect(screen.getByText(/key: ddns-key → renamed/)).toBeInTheDocument();
+	expect(screen.getByRole('heading', { name: 'renamed' })).toBeInTheDocument();
+	expect(goto).not.toHaveBeenCalled();
+});
+
 it('typing a secret sends it, and Add to batch is withheld then', async () => {
 	const calls = mock((c) => (c.method === 'PATCH' ? Response.json({ ...key, ...written }) : undefined));
 	render(Entity);

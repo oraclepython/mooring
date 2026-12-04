@@ -16,9 +16,10 @@ export function keyCreateBody(f: KeyForm): Body {
 	if (f.secret) b.secret = f.secret;
 	return b;
 }
-/** keyPatchBody omits the secret unless one was typed (the API keeps the stored one). */
+/** keyPatchBody omits the secret unless one was typed (the API keeps the stored one); a changed name renames the key. */
 export function keyPatchBody(orig: Key, f: KeyForm): Body {
 	const b: Body = {};
+	if (f.name.trim() !== orig.name) b.name = f.name.trim();
 	if (f.algorithm !== orig.algorithm) b.algorithm = f.algorithm;
 	if (f.secret) b.secret = f.secret;
 	return b;

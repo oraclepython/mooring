@@ -152,7 +152,7 @@ func parsePeer(body []byte, post bool) (peerFields, error) {
 	for _, ro := range []struct {
 		name string
 		set  bool
-	}{{"id", !post && req.ID != nil}, {"parent", req.Parent != nil}, {"other", req.Other != nil}, {"name", !post && req.Name != nil}} {
+	}{{"id", !post && req.ID != nil}, {"parent", req.Parent != nil}, {"other", req.Other != nil}} {
 		if ro.set {
 			errs = append(errs, readOnly(ro.name))
 		}
@@ -160,7 +160,7 @@ func parsePeer(body []byte, post bool) (peerFields, error) {
 	if req.Comments != nil {
 		errs = append(errs, commentsReadOnly())
 	}
-	if post {
+	if post || req.Name != nil {
 		switch {
 		case req.Name == nil:
 			errs = append(errs, required("name"))
@@ -239,17 +239,28 @@ func peerPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, 
 }
 
 // editPeerPatch is the edit of PATCH /v1/failover-peers/{id}: whole-list
-// replacement of the statements, in place.
+// replacement of the statements, in place. A name given renames the peer,
+// and every "failover peer" statement naming it follows.
 func editPeerPatch(id string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
 	p, err := parsePeer(body, false)
 	if err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
 	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: peerPath(id), Summary: "edit failover peer " + id}
+	if p.name != "" {
+		desc.Summary = "rename failover peer " + id + " to " + p.name
+	}
 	return func(m *model.Model) error {
 		pa, err := findPeerByID(m, id)
 		if err != nil {
 			return err
+		}
+		if old := string(pa.p.Name); p.name != "" && p.name != old {
+			if peerNamed(m, p.name) {
+				return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "name", Code: "exists", Message: "a failover peer with this name is already declared"}}}
+			}
+			renamePeerRefs(m, old, p.name)
+			pa.p.Name = model.Text(p.name)
 		}
 		p.apply(pa.p)
 		return nil

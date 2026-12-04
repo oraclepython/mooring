@@ -454,27 +454,52 @@ func keyPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, e
 }
 
 // editKeyPatch is the edit of PATCH /v1/keys/{id}: the algorithm and the
-// secret given are set; a secret not given is kept.
+// secret given are set; a secret not given is kept. A name given renames the
+// key, and every zone key and omapi-key statement naming it follows.
 func editKeyPatch(id string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
 	var req keyRequest
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
-	errs := append(declRequestErrs(req.ID, req.Name, req.Parent, req.Comments, true), keyFieldErrs(req)...)
+	errs := append(declRequestErrs(req.ID, nil, req.Parent, req.Comments, true), keyFieldErrs(req)...)
+	if req.Name != nil {
+		errs = append(errs, keyNameErr("name", *req.Name)...)
+	}
 	if len(errs) > 0 {
 		return nil, draft.ChangeDesc{}, errs
+	}
+	if req.Name != nil {
+		it, err := parseDecl("key \""+*req.Name+"\" {\n\talgorithm hmac-sha256;\n\tsecret AAAA;\n}\n", "key")
+		if err != nil {
+			return nil, draft.ChangeDesc{}, err
+		}
+		if it.(*model.Key).Name != *req.Name {
+			return nil, draft.ChangeDesc{}, validate.Errors{invalidValue("name", "name is not a key name")}
+		}
 	}
 	algP, secP, err := keyParams(deref(req.Algorithm), deref(req.Secret))
 	if err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
 	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: keyPath(id), Summary: "edit key " + id}
+	if req.Name != nil {
+		desc.Summary = "rename key " + id + " to " + *req.Name
+	}
 	return func(m *model.Model) error {
 		d, err := findKeyByID(m, id)
 		if err != nil {
 			return err
 		}
 		k := d.it.(*model.Key)
+		if req.Name != nil && *req.Name != k.Name {
+			for _, o := range findDecls(m, true, keyID(*req.Name)) {
+				if o.it != d.it {
+					return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "name", Code: "exists", Message: "a key with this name is already declared"}}}
+				}
+			}
+			renameKeyRefs(m, keyID(k.Name), *req.Name)
+			k.Name = *req.Name
+		}
 		if req.Algorithm != nil {
 			k.Body = setParam(k.Body, "algorithm", &model.Param{Name: "algorithm", Args: algP.Args})
 		}

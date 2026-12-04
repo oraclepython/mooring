@@ -11,6 +11,10 @@ import { get } from 'svelte/store';
 
 const SN = 'subnet=01a2421f-1f6d-7173-ac8f-e711a9bf8310';
 const PL = 'pool=01a2421f-1f6d-7173-ac8f-e711a9bf8311';
+const CL1 = 'class=01a2421f-1f6d-7173-ac8f-e711a9bf8330';
+const CL2 = 'class=01a2421f-1f6d-7173-ac8f-e711a9bf8331';
+const FP1 = 'failover-peer=01a2421f-1f6d-7173-ac8f-e711a9bf8340';
+const FP2 = 'failover-peer=01a2421f-1f6d-7173-ac8f-e711a9bf8341';
 const NEWPL = 'pool=01a2421f-1f6d-7173-ac8f-e711a9bf8313';
 const pool = {
 	id: PL,
@@ -18,8 +22,9 @@ const pool = {
 	subnet: SN,
 	subnet_label: '10.5.0.0_24',
 	ranges: [{ low: '192.168.35.10', high: '192.168.35.20' }],
-	permits: ['allow members of "x"'],
-	failover_peer: 'peer1',
+	permits: [{ permit: 'allow', members_of: CL1, class_name: 'x' }],
+	failover_peer: FP1,
+	failover_peer_name: 'peer1',
 	options: [],
 	statements: [],
 	comments: [],
@@ -42,6 +47,8 @@ function mock(handler: (c: Call) => Response | undefined) {
 		if (c.method === 'GET' && c.path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
 		if (c.method === 'GET' && c.path === `/v1/subnets/${SN}`) return Response.json(sn);
 		if (c.method === 'GET' && c.path === PP) return Response.json(pool);
+		if (c.method === 'GET' && c.path === '/v1/classes') return Response.json({ classes: [{ id: CL1, name: 'x' }, { id: CL2, name: 'y' }] });
+		if (c.method === 'GET' && c.path === '/v1/failover-peers') return Response.json({ failover_peers: [{ id: FP1, name: 'peer1' }, { id: FP2, name: 'peer2' }] });
 		if (c.method === 'POST' && c.path === '/v1/ids') return Response.json({ id: NEWPL });
 		return handler(c) ?? new Response(null, { status: 500 });
 	});
@@ -63,10 +70,17 @@ it('pool page: ranges, permits, failover peer filled; PATCH sends only changed w
 	const calls = mock((c) => (c.method === 'PATCH' ? Response.json({ ...pool, ...written }) : undefined));
 	render(Pool);
 	expect(await screen.findByDisplayValue('192.168.35.10')).toBeInTheDocument();
-	expect(screen.getByLabelText('Permits')).toHaveValue('allow members of "x"');
-	expect(screen.getByLabelText('Failover peer')).toHaveValue('peer1');
-	await fireEvent.input(screen.getByLabelText('Permits'), { target: { value: 'allow unknown-clients\n\n deny known-clients ' } });
-	await fireEvent.input(screen.getByLabelText('Failover peer'), { target: { value: '' } });
+	expect(screen.getByLabelText('Permit 1 verb')).toHaveValue('allow');
+	expect(screen.getByLabelText('Permit 1 kind')).toHaveValue('class');
+	await vi.waitFor(() => expect(screen.getByLabelText('Permit 1 class')).toHaveValue(CL1));
+	await vi.waitFor(() => expect(screen.getByLabelText('Failover peer')).toHaveValue(FP1));
+	await fireEvent.change(screen.getByLabelText('Permit 1 kind'), { target: { value: 'other' } });
+	await fireEvent.input(screen.getByLabelText('Permit 1 text'), { target: { value: ' unknown-clients ' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Add permit' }));
+	await fireEvent.change(screen.getByLabelText('Permit 2 verb'), { target: { value: 'deny' } });
+	await fireEvent.change(screen.getByLabelText('Permit 2 kind'), { target: { value: 'other' } });
+	await fireEvent.input(screen.getByLabelText('Permit 2 text'), { target: { value: 'known-clients' } });
+	await fireEvent.change(screen.getByLabelText('Failover peer'), { target: { value: '' } });
 	await fireEvent.click(screen.getByRole('button', { name: '+ Range' }));
 	const lows = screen.getAllByLabelText('Low');
 	await fireEvent.input(lows[1], { target: { value: '192.168.35.30' } });
@@ -75,9 +89,40 @@ it('pool page: ranges, permits, failover peer filled; PATCH sends only changed w
 	expect(p.path).toBe(PP);
 	expect(p.body).toEqual({
 		ranges: [{ low: '192.168.35.10', high: '192.168.35.20' }, { low: '192.168.35.30' }],
-		permits: ['allow unknown-clients', 'deny known-clients'],
+		permits: [{ permit: 'allow', text: 'unknown-clients' }, { permit: 'deny', text: 'known-clients' }],
 		failover_peer: null
 	});
+});
+
+it('pool: a class permit sends the class id (members_of), the failover peer select sends the peer id', async () => {
+	const calls = mock((c) => (c.method === 'PATCH' ? Response.json({ ...pool, ...written }) : undefined));
+	render(Pool);
+	await vi.waitFor(() => expect(screen.getByLabelText('Permit 1 class')).toHaveValue(CL1));
+	await fireEvent.change(screen.getByLabelText('Permit 1 class'), { target: { value: CL2 } });
+	await fireEvent.change(screen.getByLabelText('Permit 1 verb'), { target: { value: 'deny' } });
+	await vi.waitFor(() => expect(screen.getByRole('option', { name: 'peer2' })).toBeInTheDocument());
+	await fireEvent.change(screen.getByLabelText('Failover peer'), { target: { value: FP2 } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
+	const p = await sent(calls, 'PATCH');
+	expect(p.body).toEqual({ permits: [{ permit: 'deny', members_of: CL2 }], failover_peer: FP2 });
+	expect(JSON.stringify(p.body)).not.toContain('class_name');
+});
+
+it('pool: a permit or peer whose name has no declaration shows its name with a not declared note', async () => {
+	mock(() => undefined);
+	const ghost = { ...pool, permits: [{ permit: 'allow', members_of: null, class_name: 'ghost' }, { permit: 'deny', text: 'unknown-clients' }], failover_peer: null, failover_peer_name: 'nope' };
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+		if (path === PP) return Response.json(ghost);
+		if (path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
+		if (path === `/v1/subnets/${SN}`) return Response.json(sn);
+		if (path === '/v1/classes') return Response.json({ classes: [{ id: CL1, name: 'x' }] });
+		if (path === '/v1/failover-peers') return Response.json({ failover_peers: [{ id: FP1, name: 'peer1' }] });
+		return new Response(null, { status: 500 });
+	});
+	render(Pool);
+	expect(await screen.findByText('ghost: not declared')).toBeInTheDocument();
+	expect(screen.getByText('nope: not declared')).toBeInTheDocument();
 });
 
 it('pool: remove a range row; 422 on ranges shows under Ranges', async () => {
@@ -92,11 +137,12 @@ it('pool: remove a range row; 422 on ranges shows under Ranges', async () => {
 it('pool: queued ops and delete use the pool id path; Delete returns to the pool\'s subnet', async () => {
 	const calls = mock((c) => (c.method === 'DELETE' ? Response.json(written) : undefined));
 	render(Pool);
-	await fireEvent.input(await screen.findByLabelText('Failover peer'), { target: { value: 'peer2' } });
+	await vi.waitFor(() => expect(screen.getByRole('option', { name: 'peer2' })).toBeInTheDocument());
+	await fireEvent.change(await screen.findByLabelText('Failover peer'), { target: { value: FP2 } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
 	await fireEvent.click(screen.getByRole('button', { name: 'Add delete to batch' }));
 	expect(get(batch)).toEqual([
-		{ method: 'PATCH', path: PP, body: { failover_peer: 'peer2' }, form: `/pools/${PL}` },
+		{ method: 'PATCH', path: PP, body: { failover_peer: FP2 }, form: `/pools/${PL}` },
 		{ method: 'DELETE', path: PP }
 	]);
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete…' }));
@@ -151,6 +197,7 @@ it('a queued pool create with this id: the page says it exists only in the batch
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
 		if (path === `/v1/pools/${NEWPL}`) return Response.json({ title: 'not found', status: 404 }, { status: 404, headers: { 'Content-Type': 'application/problem+json' } });
+		if (path === '/v1/failover-peers') return Response.json({ failover_peers: [{ id: FP2, name: 'peer2' }] });
 		return new Response(null, { status: 500 });
 	});
 	queue({ method: 'POST', path: '/v1/subnets', body: { id: SN, network: '10.5.0.0/24' }, form: '/subnets/new' });
@@ -160,7 +207,8 @@ it('a queued pool create with this id: the page says it exists only in the batch
 	expect(screen.getByRole('heading', { name: '192.168.35.10-192.168.35.20' })).toBeInTheDocument();
 	expect(screen.getByRole('link', { name: '10.5.0.0_24' })).toHaveAttribute('href', `/subnets/${SN}`);
 	expect(screen.queryByText('not found')).not.toBeInTheDocument();
-	await fireEvent.input(screen.getByLabelText('Failover peer'), { target: { value: 'peer2' } });
+	await vi.waitFor(() => expect(screen.getByRole('option', { name: 'peer2' })).toBeInTheDocument());
+	await fireEvent.change(screen.getByLabelText('Failover peer'), { target: { value: FP2 } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
-	expect(get(batch)[2]).toEqual({ method: 'PATCH', path: `/v1/pools/${NEWPL}`, body: { failover_peer: 'peer2' }, form: `/pools/${NEWPL}` });
+	expect(get(batch)[2]).toEqual({ method: 'PATCH', path: `/v1/pools/${NEWPL}`, body: { failover_peer: FP2 }, form: `/pools/${NEWPL}` });
 });

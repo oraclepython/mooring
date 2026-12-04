@@ -594,7 +594,7 @@ func parseClass(body []byte, post bool) (classFields, error) {
 		name string
 		set  bool
 	}{{"id", !post && req.ID != nil}, {"parent", req.Parent != nil}, {"other", req.Other != nil}, {"subclasses", req.Subclasses != nil},
-		{"name", !post && req.Name != nil}, {"keyword", !post && req.Keyword != nil}} {
+		{"keyword", !post && req.Keyword != nil}} {
 		if ro.set {
 			errs = append(errs, readOnly(ro.name))
 		}
@@ -602,14 +602,14 @@ func parseClass(body []byte, post bool) (classFields, error) {
 	if req.Comments != nil {
 		errs = append(errs, commentsReadOnly())
 	}
-	if post {
-		if req.Keyword != nil {
-			if !slices.Contains(classKeywords, *req.Keyword) {
-				errs = append(errs, invalidValue("keyword", "keyword must be class, vendor-class or user-class"))
-			} else {
-				p.keyword = *req.Keyword
-			}
+	if post && req.Keyword != nil {
+		if !slices.Contains(classKeywords, *req.Keyword) {
+			errs = append(errs, invalidValue("keyword", "keyword must be class, vendor-class or user-class"))
+		} else {
+			p.keyword = *req.Keyword
 		}
+	}
+	if post || req.Name != nil {
 		switch {
 		case req.Name == nil:
 			errs = append(errs, required("name"))
@@ -750,17 +750,28 @@ func classPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string,
 }
 
 // editClassPatch is the edit of PATCH /v1/classes/{id}: whole-list
-// replacement of the options and, or, the statements, in place.
+// replacement of the options and, or, the statements, in place. A name given
+// renames the class, and its subclasses and "members of" permits follow.
 func editClassPatch(id string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
 	p, err := parseClass(body, false)
 	if err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
 	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: classPath(id), Summary: "edit class " + id}
+	if p.name != "" {
+		desc.Summary = "rename class " + id + " to " + p.name
+	}
 	return func(m *model.Model) error {
 		ca, err := findClassByID(m, id)
 		if err != nil {
 			return err
+		}
+		if old := string(ca.c.Name); p.name != "" && p.name != old {
+			if _, ok := findClassByName(m, p.name); ok {
+				return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "name", Code: "exists", Message: "a class with this name is already declared"}}}
+			}
+			renameClassRefs(m, old, p.name)
+			ca.c.Name = model.Text(p.name)
 		}
 		if err := p.resolve(m); err != nil {
 			return err

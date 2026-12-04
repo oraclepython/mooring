@@ -170,7 +170,7 @@ type poolRange struct {
 func poolView(mm *model.Model, defs []model.GlobalItem, pa poolAt) (map[string]any, error) {
 	v := map[string]any{"id": pa.pool.ID, "key": poolKey(pa.pool), "subnet": pa.sub.subnet.ID, "subnet_label": subnetKey(pa.sub.subnet), "parent": model.ParentLabel(pa.sub.subnet)}
 	ranges := []poolRange{}
-	permits := []string{}
+	permits := []map[string]any{}
 	opts := []globalOption{}
 	stmts := []globalStatement{}
 	other := []otherItem{}
@@ -197,7 +197,7 @@ func poolView(mm *model.Model, defs []model.GlobalItem, pa poolAt) (map[string]a
 			val := strings.TrimSpace(strings.TrimPrefix(line, string(n.Op)+" "+optionName(n.Space, n.Name)))
 			opts = append(opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: val})
 		case *model.Permit:
-			permits = append(permits, line)
+			permits = append(permits, permitView(mm, n, line))
 		case *model.Param:
 			stmts = append(stmts, globalStatement{Keyword: n.Name, Text: line})
 		default:
@@ -208,9 +208,36 @@ func poolView(mm *model.Model, defs []model.GlobalItem, pa poolAt) (map[string]a
 	for _, c := range pa.pool.Comments {
 		comments = append(comments, c.Text)
 	}
-	v["ranges"], v["permits"], v["failover_peer"] = ranges, permits, peer
+	v["ranges"], v["permits"], v["failover_peer"], v["failover_peer_name"] = ranges, permits, nil, peer
+	switch {
+	case peer == "":
+		v["failover_peer"] = ""
+	default:
+		for _, pe := range findPeers(mm) {
+			if string(pe.p.Name) == peer {
+				v["failover_peer"] = pe.p.ID
+				break
+			}
+		}
+	}
 	v["options"], v["statements"], v["comments"], v["other"] = opts, stmts, comments, other
 	return v, nil
+}
+
+// permitView is the permit n, rendered as line, as the pool resource shows
+// it: a members-of permit by its class's id (null when no class has the
+// name) and name, any other by its verb and the rest of the line.
+func permitView(mm *model.Model, n *model.Permit, line string) map[string]any {
+	verb, _, _ := strings.Cut(n.Keyword, " ")
+	if strings.HasSuffix(n.Keyword, " members of") && len(n.Args) == 1 {
+		name := valueText(n.Args[0])
+		v := map[string]any{"permit": verb, "members_of": nil, "class_name": name}
+		if ca, ok := findClassByName(mm, name); ok {
+			v["members_of"] = ca.c.ID
+		}
+		return v
+	}
+	return map[string]any{"permit": verb, "text": strings.TrimPrefix(strings.TrimPrefix(line, verb), " ")}
 }
 
 // cmpAddr is the high end of a range as shown: the low address again for a
@@ -253,7 +280,7 @@ func poolResource(id string) func(*model.Model) (map[string]any, error) {
 type poolRequest struct {
 	ID           json.RawMessage    `json:"id"`
 	Ranges       *[]poolRange       `json:"ranges"`
-	Permits      *[]string          `json:"permits"`
+	Permits      *[]permitBody      `json:"permits"`
 	FailoverPeer json.RawMessage    `json:"failover_peer"`
 	Options      *[]globalOption    `json:"options"`
 	Statements   *[]globalStatement `json:"statements"`
@@ -265,12 +292,31 @@ type poolRequest struct {
 	Other        json.RawMessage    `json:"other"`
 }
 
+// permitBody is a permit of a pool request or answer: a class permit
+// (permit, members_of, class_name) or another one (permit, text).
+type permitBody struct {
+	Permit    *string         `json:"permit"`
+	MembersOf json.RawMessage `json:"members_of"`
+	ClassName json.RawMessage `json:"class_name"`
+	Text      *string         `json:"text"`
+}
+
+// permitSpec is a parsed permit: either item is built (other permits) or
+// class is the id of the class a members-of permit names.
+type permitSpec struct {
+	verb      string
+	item      model.PoolItem
+	class     string
+	className *string
+}
+
 // poolFields is a parsed poolRequest.
 type poolFields struct {
 	id, subnet                              string // POST: the new pool's id and its subnet's
 	ranges                                  []*model.Range
 	permits, opts, stmts                    []model.PoolItem
-	peer                                    string
+	specs                                   []permitSpec // the permits, before the model resolves the class ids
+	peer, peerID                            string       // the failover peer's name (resolved in the edit) and id
 	rangesSet, permitsSet, peerSet, optsSet bool
 	late                                    lateOptions // options parsed when the edit runs
 	stmtsSet                                bool
@@ -345,28 +391,27 @@ func parsePool(body []byte, post bool) (poolFields, error) {
 	}
 	if req.Permits != nil {
 		p.permitsSet = true
-		for i, text := range *req.Permits {
+		for i, pb := range *req.Permits {
 			path := "permits[" + strconv.Itoa(i) + "]"
-			it, err := validate.ParseStatement(validate.Pool, text)
-			if err != nil {
-				collect(atPath(err, path))
-				continue
+			spec, perrs := parsePermit(path, pb)
+			if len(perrs) == 1 && perrs[0].Code == "wrong_kind" && strings.HasSuffix(perrs[0].Path, ".members_of") {
+				return p, &draft.Refusal{Status: http.StatusBadRequest, Errors: perrs}
 			}
-			pm, ok := it.(*model.Permit)
-			if !ok {
-				errs = append(errs, validate.FieldError{Path: path, Code: validate.CodeWrongKind, Message: "a permit is an allow, deny or ignore line"})
-				continue
+			errs = append(errs, perrs...)
+			if len(perrs) == 0 {
+				p.specs = append(p.specs, spec)
 			}
-			p.permits = append(p.permits, pm)
 		}
 	}
 	if req.FailoverPeer != nil {
 		p.peerSet = true
 		if string(req.FailoverPeer) != "null" {
-			if err := json.Unmarshal(req.FailoverPeer, &p.peer); err != nil {
-				errs = append(errs, validate.FieldError{Path: "failover_peer", Code: "invalid_type", Message: "failover_peer is a peer name, \"\" or null to remove it"})
-			} else if p.peer == model.Redacted {
-				errs = append(errs, validate.FieldError{Path: "failover_peer", Code: validate.CodeMaskedSecret, Message: "the value is the masked placeholder"})
+			if err := json.Unmarshal(req.FailoverPeer, &p.peerID); err != nil {
+				errs = append(errs, validate.FieldError{Path: "failover_peer", Code: "invalid_type", Message: "failover_peer is a failover peer id, \"\" or null to remove it"})
+			} else if p.peerID != "" {
+				if err := checkID("failover_peer", p.peerID, model.KindFailoverPeer); err != nil {
+					return p, err
+				}
 			}
 		}
 	}
@@ -398,16 +443,116 @@ func parsePool(body []byte, post bool) (poolFields, error) {
 	for _, l := range []struct {
 		items []model.PoolItem
 		name  string
-	}{{p.permits, "permits"}, {p.opts, "options"}, {p.stmts, "statements"}} {
+	}{{p.opts, "options"}, {p.stmts, "statements"}} {
 		dups := repeated(l.items, l.name)
-		if l.name == "permits" {
-			dups = repeatedPermits(l.items, l.name)
-		}
 		if len(dups) > 0 {
 			return p, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: dups}
 		}
 	}
 	return p, nil
+}
+
+// parsePermit is the L1/L2 part of one permit of a request: its verb, its
+// members_of or text, at path.
+func parsePermit(path string, pb permitBody) (permitSpec, validate.Errors) {
+	var spec permitSpec
+	if pb.Permit == nil || !slices.Contains([]string{"allow", "deny", "ignore"}, *pb.Permit) {
+		return spec, validate.Errors{invalidValue(path+".permit", "permit must be allow, deny or ignore")}
+	}
+	spec.verb = *pb.Permit
+	members := pb.MembersOf != nil && string(pb.MembersOf) != "null"
+	if members == (pb.Text != nil) {
+		return spec, validate.Errors{invalidValue(path, "a permit has members_of or text")}
+	}
+	if members {
+		var id string
+		if json.Unmarshal(pb.MembersOf, &id) != nil {
+			return spec, validate.Errors{{Path: path + ".members_of", Code: "invalid_id", Message: "members_of must be a class id: class=<lower-case uuid>"}}
+		}
+		if err := checkID(path+".members_of", id, model.KindClass); err != nil {
+			var r *draft.Refusal
+			if errors.As(err, &r) {
+				return spec, r.Errors
+			}
+			return spec, validate.Errors{{Path: path + ".members_of", Code: "invalid_id", Message: err.Error()}}
+		}
+		if spec.verb == "ignore" {
+			return spec, validate.Errors{invalidValue(path+".permit", "a members-of permit is allow or deny")}
+		}
+		spec.class = id
+		if pb.ClassName != nil && string(pb.ClassName) != "null" {
+			var cn string
+			if json.Unmarshal(pb.ClassName, &cn) != nil {
+				return spec, validate.Errors{invalidValue(path+".class_name", "class_name must be a string")}
+			}
+			spec.className = &cn
+		}
+		return spec, nil
+	}
+	it, err := validate.ParseStatement(validate.Pool, spec.verb+" "+*pb.Text)
+	if err != nil {
+		var e validate.Errors
+		if errors.As(atPath(err, path+".text"), &e) {
+			return spec, e
+		}
+		return spec, validate.Errors{invalidValue(path+".text", "not a permit")}
+	}
+	pm, ok := it.(*model.Permit)
+	if !ok {
+		return spec, validate.Errors{{Path: path + ".text", Code: validate.CodeWrongKind, Message: "a permit is an allow, deny or ignore line"}}
+	}
+	if strings.HasSuffix(pm.Keyword, " members of") {
+		return spec, validate.Errors{invalidValue(path+".text", "a members-of permit names its class by id in members_of")}
+	}
+	spec.item = pm
+	return spec, nil
+}
+
+// resolveRefs resolves the class ids of the permits and the failover peer id
+// of the request against m, in the edit (a batch may create them first):
+// none with that id is a 422 unknown_class or unknown_failover_peer; a
+// class_name that is not the class's name a 400 read_only.
+func (p *poolFields) resolveRefs(m *model.Model) error {
+	if p.permitsSet {
+		items := make([]model.PoolItem, 0, len(p.specs))
+		for i, sp := range p.specs {
+			if sp.item != nil {
+				items = append(items, sp.item)
+				continue
+			}
+			path := "permits[" + strconv.Itoa(i) + "]"
+			ca, err := findClassByID(m, sp.class)
+			if isNotFound(err) {
+				return &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: path + ".members_of", Code: "unknown_class", Message: "no class has this id"}}}
+			}
+			if err != nil {
+				return err
+			}
+			name := string(ca.c.Name)
+			if sp.className != nil && *sp.className != name {
+				return &draft.Refusal{Status: http.StatusBadRequest, Errors: validate.Errors{readOnly(path + ".class_name")}}
+			}
+			items = append(items, &model.Permit{Keyword: sp.verb + " members of", Args: []model.Value{model.Text(name)}})
+		}
+		if dups := repeatedPermits(items, "permits"); len(dups) > 0 {
+			return &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: dups}
+		}
+		p.permits = items
+	}
+	if p.peerSet {
+		p.peer = ""
+		if p.peerID != "" {
+			pa, err := findPeerByID(m, p.peerID)
+			if isNotFound(err) {
+				return &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "failover_peer", Code: "unknown_failover_peer", Message: "no failover peer has this id"}}}
+			}
+			if err != nil {
+				return err
+			}
+			p.peer = string(pa.p.Name)
+		}
+	}
+	return nil
 }
 
 // firstKey is the key of the first range of the request, "" without one.
@@ -521,6 +666,9 @@ func poolPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, 
 		if err := p.late.resolve(m); err != nil {
 			return err
 		}
+		if err := p.resolveRefs(m); err != nil {
+			return err
+		}
 		p.apply(pl, poolScope(p.id))
 		at := len(sa.subnet.Body)
 		if i := slices.IndexFunc(sa.subnet.Body, func(x model.SubnetItem) bool { _, ok := x.(*model.Host); return ok }); i >= 0 {
@@ -552,6 +700,9 @@ func editPoolPatch(id string, body []byte) (func(*model.Model) error, draft.Chan
 			return err
 		}
 		if err := p.late.resolve(m); err != nil {
+			return err
+		}
+		if err := p.resolveRefs(m); err != nil {
 			return err
 		}
 		p.apply(pa.pool, sc)

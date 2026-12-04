@@ -141,7 +141,7 @@ func TestClassEdits(t *testing.T) {
 		t.Fatalf("patch: %d %v", code, m)
 	}
 	tag = m["etag"].(string)
-	for _, body := range []string{`{"name":"renamed"}`, `{"keyword":"user-class"}`, `{"subclasses":[]}`} {
+	for _, body := range []string{`{"name":""}`, `{"keyword":"user-class"}`, `{"subclasses":[]}`} {
 		if code, _ := f.write(t, "PATCH", "/v1/classes/spare", tag, body); code != 400 {
 			t.Errorf("%s: %d", body, code)
 		}

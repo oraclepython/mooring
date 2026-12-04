@@ -2,7 +2,9 @@
 	import type { Snippet } from 'svelte';
 	import type { components } from '../api/schema';
 	import type { Problem } from '../api/client';
-	import { poolCreateBody, poolFormOf, poolFormOfBody, poolPatchBody } from '../pool';
+	import { onMount } from 'svelte';
+	import { api } from '../api/client';
+	import { poolCreateBody, poolFormOf, poolFormOfBody, poolPatchBody, type PermitRow } from '../pool';
 	import AddToBatch from './AddToBatch.svelte';
 	import StepActions from './StepActions.svelte';
 	import { bodyOf, type Step } from '../stepedit';
@@ -41,6 +43,21 @@
 	let f = $state(step ? poolFormOfBody(bodyOf(step), poolFormOf(initial)) : poolFormOf(initial));
 	let problem = $state<Problem | null>(null);
 	let busy = $state(false);
+	// The classes and failover peers the selects offer (value = id, label = name).
+	let classes = $state<{ id: string; name: string }[]>([]);
+	let peers = $state<{ id: string; name: string }[]>([]);
+	onMount(() => {
+		void (async () => {
+			const c = await api.GET('/v1/classes');
+			classes = (c.data?.classes ?? []).flatMap((x) => (x.id ? [{ id: x.id, name: x.name ?? '' }] : []));
+			const p = await api.GET('/v1/failover-peers');
+			peers = (p.data?.failover_peers ?? []).flatMap((x) => (x.id ? [{ id: x.id, name: x.name ?? '' }] : []));
+		})();
+	});
+	// A class or peer the list does not (yet) hold stays selectable under the name the pool shows for it.
+	const classOpts = (r: PermitRow) => (r.classId && !classes.some((c) => c.id === r.classId) ? [{ id: r.classId, name: r.className }, ...classes] : classes);
+	let peerOpts = $derived(f.peer && !peers.some((p) => p.id === f.peer) ? [{ id: f.peer, name: f.peerName }, ...peers] : peers);
+	const newRow = (): PermitRow => ({ permit: 'allow', kind: 'class', classId: '', className: '', text: '' });
 	let body = $derived(initial ? poolPatchBody(initial, f) : poolCreateBody(f));
 	let empty = $derived(!!initial && Object.keys(body).length === 0);
 
@@ -74,12 +91,39 @@
 		<FieldError problem={mine('ranges')} path="ranges" />
 	</div>
 	<div class="field">
-		<label for="p-permits">Permits</label>
-		<textarea id="p-permits" class="mono" rows="3" bind:value={f.permits}></textarea>
-		<small class="hint">one allow, deny or ignore line per line, without the final ;</small>
+		<span class="lbl">Permits</span>
+		{#each f.permits as r, i}
+			<div class="row">
+				<select aria-label={`Permit ${i + 1} verb`} bind:value={r.permit}>
+					<option value="allow">allow</option><option value="deny">deny</option><option value="ignore">ignore</option>
+				</select>
+				<select aria-label={`Permit ${i + 1} kind`} bind:value={r.kind}>
+					<option value="class">members of class</option><option value="other">other</option>
+				</select>
+				{#if r.kind === 'class'}
+					<select aria-label={`Permit ${i + 1} class`} bind:value={r.classId}>
+						<option value="">(choose a class)</option>
+						{#each classOpts(r) as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
+					</select>
+					{#if !r.classId && r.className}<small class="hint">{r.className}: not declared</small>{/if}
+				{:else}
+					<input aria-label={`Permit ${i + 1} text`} class="mono" bind:value={r.text} placeholder="unknown-clients" />
+				{/if}
+				<button type="button" aria-label={`Remove permit ${i + 1}`} onclick={() => (f.permits = f.permits.filter((_, j) => j !== i))}>✕</button>
+			</div>
+		{/each}
+		<div><button type="button" onclick={() => (f.permits = [...f.permits, newRow()])}>Add permit</button></div>
 		<FieldError problem={mine('permits')} path="permits" />
 	</div>
-	<div class="field"><label for="p-peer">Failover peer</label><input id="p-peer" class="mono" bind:value={f.peer} /><FieldError problem={mine('failover_peer')} path="failover_peer" /></div>
+	<div class="field">
+		<label for="p-peer">Failover peer</label>
+		<select id="p-peer" bind:value={f.peer}>
+			<option value="">(none)</option>
+			{#each peerOpts as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+		</select>
+		{#if !f.peer && f.peerName}<small class="hint">{f.peerName}: not declared</small>{/if}
+		<FieldError problem={mine('failover_peer')} path="failover_peer" />
+	</div>
 	{#if loose || problem?.status === 412}<FieldError problem={loose ?? problem} path="" onreload={onreload} />{/if}
 	<div class="buttons">
 		{#if step}

@@ -35,13 +35,13 @@ func TestPoolListAndGet(t *testing.T) {
 	w = f.do("GET", pool1, f.authHdr(), "")
 	m = decodeObject(t, w)
 	rs, _ := m["ranges"].([]any)
-	if w.Code != 200 || m["key"] != "10.0.0.100-10.0.0.150" || m["failover_peer"] != "fp" || len(rs) != 2 || w.Header().Get("ETag") == "" {
+	if w.Code != 200 || m["key"] != "10.0.0.100-10.0.0.150" || m["failover_peer"] != idOf(t, f, "failover-peer:fp") || m["failover_peer_name"] != "fp" || len(rs) != 2 || w.Header().Get("ETag") == "" {
 		t.Fatalf("get: %d %v", w.Code, m)
 	}
 	if r := rs[1].(map[string]any); r["low"] != "10.0.0.160" || r["high"] != "10.0.0.160" || r["dynamic_bootp"] != true {
 		t.Errorf("single range: %v", r)
 	}
-	if p, _ := m["permits"].([]any); len(p) != 1 || p[0] != "allow unknown-clients" {
+	if p, _ := m["permits"].([]any); len(p) != 1 || toJSON(t, p[0]) != `{"permit":"allow","text":"unknown-clients"}` {
 		t.Errorf("permits %v", m["permits"])
 	}
 	if !hasStatement(m, "max-lease-time 600") {
@@ -78,12 +78,12 @@ func TestPoolPostAndPlacement(t *testing.T) {
 	}{
 		{`{"ranges":[{"low":"10.0.0.140","high":"10.0.0.170"}]}`, 422, "S-pool-overlap"},
 		{`{"ranges":[{"low":"10.0.5.1","high":"10.0.5.9"}]}`, 422, "S-range-outside"},
-		{`{"ranges":[{"low":"10.0.0.70","high":"10.0.0.71"}],"failover_peer":"nope"}`, 422, "S-ref-peer"},
+		{`{"ranges":[{"low":"10.0.0.70","high":"10.0.0.71"}],"failover_peer":"nope"}`, 422, "unknown_failover_peer"},
 		{`{}`, 422, "S-pool-no-range"},
 		{`{"ranges":[]}`, 422, "S-pool-no-range"},
 		{`{"ranges":[{"low":"2001:db8::1","high":"2001:db8::2"}]}`, 400, ""},
 		{`{"ranges":[{"low":"nonsense","high":"10.0.0.2"}]}`, 400, ""},
-		{`{"ranges":[{"low":"10.0.0.70","high":"10.0.0.71"}],"permits":["fixed-address 10.0.0.1"]}`, 422, ""},
+		{`{"ranges":[{"low":"10.0.0.70","high":"10.0.0.71"}],"permits":["fixed-address 10.0.0.1"]}`, 400, ""},
 		{`{"ranges":[{"low":"10.0.0.70","high":"10.0.0.71"}],"statements":[{"text":"failover peer \"fp\""}]}`, 422, ""},
 		{`{"ranges":[{"low":"10.0.0.70","high":"10.0.0.71"}],"comments":["# c"]}`, 400, ""},
 		{`{"ranges":[{"low":"10.0.0.70","high":"10.0.0.71"}],"parent":"x"}`, 400, ""},
@@ -92,7 +92,7 @@ func TestPoolPostAndPlacement(t *testing.T) {
 		tag = f.etagNow(t)
 		w := f.do("POST", "/v1/subnets/10.0.0.0_24/pools", f.authHdr(), tc.body, "If-Match", tag)
 		_, checks := problemOf(t, w.Body.Bytes())
-		if w.Code != tc.code || tc.check != "" && !containsStr(checks, tc.check) {
+		if w.Code != tc.code || tc.check != "" && !containsStr(checks, tc.check) && !slices.Contains(problemCodes(t, w.Body.Bytes()), tc.check) {
 			t.Errorf("%s: %d %s", tc.body, w.Code, w.Body.String())
 		}
 		f.unchanged(t, tag)
@@ -123,13 +123,13 @@ func TestPoolPatch(t *testing.T) {
 	}
 	f.unchanged(t, tag)
 	code, m := f.write(t, "PATCH", "/v1/subnets/10.0.0.0_24/pools/10.0.0.200-10.0.0.210", tag, `{"failover_peer":"fp"}`)
-	if code != 200 || m["failover_peer"] != "fp" {
+	if code != 200 || m["failover_peer"] != idOf(t, f, "failover-peer:fp") {
 		t.Fatalf("second reference: %d %v", code, m)
 	}
 	tag = m["etag"].(string)
 	w = f.do("PATCH", pool1, f.authHdr(), `{"permits":["deny unknown-clients"],"failover_peer":null,"statements":[{"text":"default-lease-time 90"}]}`, "If-Match", tag)
 	m = decodeObject(t, w)
-	if p, _ := m["permits"].([]any); w.Code != 200 || len(p) != 1 || p[0] != "deny unknown-clients" || m["failover_peer"] != "" ||
+	if p, _ := m["permits"].([]any); w.Code != 200 || len(p) != 1 || toJSON(t, p[0]) != `{"permit":"deny","text":"unknown-clients"}` || m["failover_peer"] != "" ||
 		hasStatement(m, "max-lease-time 600") || w.Header().Get("Location") != "" {
 		t.Fatalf("patch lists: %d %s", w.Code, w.Body.String())
 	}
@@ -155,7 +155,7 @@ func TestPoolPatch(t *testing.T) {
 		{`{"ranges":[]}`, "S-pool-no-range"},
 		{`{"ranges":[{"low":"10.0.0.195","high":"10.0.0.205"}]}`, "S-pool-overlap"},
 		{`{"ranges":[{"low":"10.0.7.1","high":"10.0.7.2"}]}`, "S-range-outside"},
-		{`{"failover_peer":"nope"}`, "S-ref-peer"},
+		{`{"failover_peer":"nope"}`, "unknown_failover_peer"},
 		{`{"permits":["range 10.0.0.1 10.0.0.2"]}`, ""},
 		{`{"comments":[]}`, ""},
 		{`{"other":[]}`, ""},
@@ -164,7 +164,7 @@ func TestPoolPatch(t *testing.T) {
 	} {
 		w := f.do("PATCH", "/v1/subnets/10.0.0.0_24/pools/10.0.0.101-10.0.0.150", f.authHdr(), tc.body, "If-Match", tag)
 		_, checks := problemOf(t, w.Body.Bytes())
-		if w.Code < 400 || tc.check != "" && (w.Code != 422 || !containsStr(checks, tc.check)) {
+		if w.Code < 400 || tc.check != "" && (w.Code != 422 || !containsStr(checks, tc.check) && !slices.Contains(problemCodes(t, w.Body.Bytes()), tc.check)) {
 			t.Errorf("%s: %d %s", tc.body, w.Code, w.Body.String())
 		}
 		f.unchanged(t, tag)

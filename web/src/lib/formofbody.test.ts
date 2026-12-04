@@ -27,7 +27,7 @@ it('reservation: a queued patch is laid over the loaded form', () => {
 });
 
 it('pool, key, zone, space and definition: create bodies round trip', () => {
-	const p = { ranges: [{ low: '192.0.2.10', high: '192.0.2.20' }, { low: '192.0.2.30' }], permits: ['allow members of "x"'], failover_peer: 'peer' };
+	const p = { ranges: [{ low: '192.0.2.10', high: '192.0.2.20' }, { low: '192.0.2.30' }], permits: [{ permit: 'allow', members_of: 'class=01a2421f-1f6d-7173-ac8f-e711a9bf8330' }, { permit: 'deny', text: 'unknown-clients' }], failover_peer: 'failover-peer=01a2421f-1f6d-7173-ac8f-e711a9bf8340' };
 	expect(poolCreateBody(poolFormOfBody(p, poolFormOf(null)))).toEqual(p);
 	expect(keyCreateBody(keyFormOfBody({ name: 'k', algorithm: 'hmac-sha512' }, keyFormOf(null)))).toEqual({ name: 'k', algorithm: 'hmac-sha512' });
 	const z = { name: 'example.org', primary: ['192.0.2.1'], secondary: ['192.0.2.2', '192.0.2.3'], key: 'k' };

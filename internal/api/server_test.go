@@ -344,6 +344,60 @@ func newFixture(t *testing.T, maxBody int64) *fixture {
 	return &fixture{srv: s, audit: rec, logs: logs, token: tok, tokID: id, dir: dir}
 }
 
+var (
+	permitsRe = regexp.MustCompile(`"permits":\s*\[([^\]]*)\]`)
+	peerRefRe = regexp.MustCompile(`"failover_peer":\s*("(?:[^"\\]|\\.)*")`)
+)
+
+// poolRefs turns the legacy pool bodies in s into the id shapes: a permits
+// list of strings into permit objects (a members-of permit naming the
+// class's id) and a failover_peer name into the peer's id. A name no entity
+// has stands for an id of the kind that no entity has.
+func (f *fixture) poolRefs(s string) string {
+	if !strings.Contains(s, `"permits"`) && !strings.Contains(s, `"failover_peer"`) {
+		return s
+	}
+	ids, _, classes := f.famIDs()
+	s = permitsRe.ReplaceAllStringFunc(s, func(m string) string {
+		g := permitsRe.FindStringSubmatch(m)
+		var in []string
+		if json.Unmarshal([]byte("["+g[1]+"]"), &in) != nil {
+			return m
+		}
+		out := []map[string]string{}
+		for _, line := range in {
+			verb, rest, _ := strings.Cut(line, " ")
+			if strings.HasPrefix(rest, `members of "`) && strings.HasSuffix(rest, `"`) {
+				name := rest[len(`members of "`) : len(rest)-1]
+				id, ok := classes[name]
+				if !ok {
+					id = model.DerivedID(model.KindClass, "no such "+name)
+				}
+				out = append(out, map[string]string{"permit": verb, "members_of": id})
+				continue
+			}
+			out = append(out, map[string]string{"permit": verb, "text": rest})
+		}
+		b, _ := json.Marshal(out)
+		return `"permits":` + string(b)
+	})
+	return peerRefRe.ReplaceAllStringFunc(s, func(m string) string {
+		g := peerRefRe.FindStringSubmatch(m)
+		var name string
+		if json.Unmarshal([]byte(g[1]), &name) != nil || name == "" {
+			return m
+		}
+		if _, isID := model.ParseID(name); isID {
+			return m
+		}
+		id, ok := ids["failover-peers/"+name]
+		if !ok {
+			id = model.DerivedID(model.KindFailoverPeer, "no such "+name)
+		}
+		return `"failover_peer":"` + id + `"`
+	})
+}
+
 func (f *fixture) do(method, path, auth, body string, hdr ...string) *httptest.ResponseRecorder {
 	var rd io.Reader
 	if g := subKeyPoolsRe.FindStringSubmatch(path); g != nil && !f.byID {
@@ -394,6 +448,9 @@ func (f *fixture) do(method, path, auth, body string, hdr ...string) *httptest.R
 	}
 	if strings.HasPrefix(path, "/v1/zones") && !f.byID {
 		body = f.zoneKeyIDs(body, zoneBodyKeyRe)
+	}
+	if !f.byID {
+		body = f.poolRefs(body)
 	}
 	if body != "" {
 		rd = strings.NewReader(body)

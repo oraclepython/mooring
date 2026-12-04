@@ -200,8 +200,13 @@ func TestPeerCreateWithID(t *testing.T) {
 	sub := idOf(t, f, "subnet:10.0.0.0_24")
 	id := model.NewID(model.KindFailoverPeer)
 	post := func(idField, name, low, high string) string {
+		pid := id
+		if idField == "" {
+			pid = model.NewID(model.KindFailoverPeer)
+			idField = `"id":"` + pid + `",`
+		}
 		return `[{"method":"POST","path":"/v1/failover-peers","body":` + strings.Replace(peerBody(name), `{"name"`, `{`+idField+`"name"`, 1) + `},` +
-			`{"method":"POST","path":"/v1/pools","body":{"subnet":"` + sub + `","ranges":[{"low":"` + low + `","high":"` + high + `"}],"failover_peer":"` + name + `"}}]`
+			`{"method":"POST","path":"/v1/pools","body":{"subnet":"` + sub + `","ranges":[{"low":"` + low + `","high":"` + high + `"}],"failover_peer":"` + pid + `"}}]`
 	}
 	code, _, body := f.batch(t, tag, post(`"id":"`+id+`",`, "np1", "10.0.0.50", "10.0.0.60"))
 	if code != 200 {

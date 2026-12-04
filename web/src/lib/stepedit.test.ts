@@ -124,14 +124,14 @@ it('reservation PATCH step whose GET is 404: filled from the queued body, name f
 it('subnet pool create step', async () => {
 	mock();
 	const form = `/pools/new?subnet=${SN}`;
-	queue({ method: 'POST', path: '/v1/pools', body: { id: PL, subnet: SN, ranges: [{ low: '10.5.0.10', high: '10.5.0.20' }], permits: ['allow unknown-clients'] }, form });
+	queue({ method: 'POST', path: '/v1/pools', body: { id: PL, subnet: SN, ranges: [{ low: '10.5.0.10', high: '10.5.0.20' }], permits: [{ permit: 'allow', text: 'unknown-clients' }] }, form });
 	at(`${form}&step=0`);
 	render(PoolNew);
 	expect(screen.getByLabelText('High')).toHaveValue('10.5.0.20');
-	expect(screen.getByLabelText('Permits')).toHaveValue('allow unknown-clients');
+	expect(screen.getByLabelText('Permit 1 text')).toHaveValue('unknown-clients');
 	await fireEvent.input(screen.getByLabelText('High'), { target: { value: '10.5.0.30' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
-	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/pools', body: { id: PL, subnet: SN, ranges: [{ low: '10.5.0.10', high: '10.5.0.30' }], permits: ['allow unknown-clients'] }, form }]);
+	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/pools', body: { id: PL, subnet: SN, ranges: [{ low: '10.5.0.10', high: '10.5.0.30' }], permits: [{ permit: 'allow', text: 'unknown-clients' }] }, form }]);
 	expect(goto).toHaveBeenCalledWith('/batch');
 });
 

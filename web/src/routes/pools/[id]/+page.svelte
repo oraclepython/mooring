@@ -132,7 +132,7 @@
 {#if st.kind === 'edit' && loadProblem?.status === 404}<BatchOnly />{/if}
 {#if !pool && !own && !row && loadProblem?.status === 404 && created}
 	<p class="muted" role="status">This pool exists only in the batch (step {created.n + 1}); steps queued here apply after it</p>
-	<PoolForm initial={{ ranges: (created.body.ranges as Pool['ranges']) ?? [], permits: (created.body.permits as string[]) ?? [], failover_peer: (created.body.failover_peer as string) ?? '' }} batchOnly onapply={apply} onqueue={patchOp} />
+	<PoolForm initial={{ ranges: (created.body.ranges as Pool['ranges']) ?? [], permits: (created.body.permits as Pool['permits']) ?? [], failover_peer: (created.body.failover_peer as string) ?? '' }} batchOnly onapply={apply} onqueue={patchOp} />
 {/if}
 {#if pool}
 	{#key reloads}
