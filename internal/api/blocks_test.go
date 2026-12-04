@@ -176,7 +176,7 @@ func TestSwitchBlock(t *testing.T) {
 		t.Fatalf("POST: %d %v", code, m)
 	}
 	id := m["id"].(string)
-	if m["parent"] != "subnet:192.0.2.0_24" || m["default_at"] != float64(1) || m["expr_text"] != "option host-name" {
+	if m["parent"] != idOf(t, f, "subnet:192.0.2.0_24") || m["default_at"] != float64(1) || m["expr_text"] != "option host-name" {
 		t.Fatalf("answer %v", m)
 	}
 	out := f.export(t)
@@ -217,11 +217,11 @@ func TestNestedBlocks(t *testing.T) {
 	f, tag := blockFixture(t)
 	_, m, tag := f.bwrite(t, "POST", "/v1/groups/g/blocks", tag, `{"kind":"if","expr":{"call":"known"},"else":{"body":[]}}`)
 	outer := m["id"].(string)
-	if m["parent"] != "group:"+headModel(t, f).Global.Body[len(headModel(t, f).Global.Body)-1].(*model.Group).ID {
+	if m["parent"] != headModel(t, f).Global.Body[len(headModel(t, f).Global.Body)-1].(*model.Group).ID {
 		t.Errorf("parent %v", m["parent"])
 	}
 	code, m, tag := f.bwrite(t, "POST", "/v1/blocks/"+outer+"/blocks", tag, `{"kind":"if","branch":"else","expr":{"call":"static"},"body":[{"text":"max-lease-time 5"}]}`)
-	if code != 201 || m["parent"] != "block:"+outer+"/else" {
+	if code != 201 || m["parent"] != outer+"/else" {
 		t.Fatalf("nested POST: %d %v", code, m)
 	}
 	inner := m["id"].(string)
@@ -240,7 +240,7 @@ func TestNestedBlocks(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("move: %d %v", code, m)
 	}
-	if p := f.getJSON(t, "/v1/blocks/"+inner)["parent"]; p != "block:"+outer {
+	if p := f.getJSON(t, "/v1/blocks/"+inner)["parent"]; p != outer {
 		t.Errorf("moved parent %v", p)
 	}
 	if code, m, _ := f.bwrite(t, "PATCH", "/v1/blocks/"+outer, tag, `{"body":[{"block":"if=01a24152-7c3e-7a10-9f2b-5d8e1c0a0000"}]}`); code != 422 {
@@ -292,7 +292,7 @@ func TestBlockBatch(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("batch: %d %v", code, m)
 	}
-	if g := f.getJSON(t, "/v1/blocks/switch=01a24152-7c3e-7a10-9f2b-5d8e1c0acafe"); g["parent"] != "block:if=01a24152-7c3e-7a10-9f2b-5d8e1c0abeef" || g["default_at"] != float64(0) {
+	if g := f.getJSON(t, "/v1/blocks/switch=01a24152-7c3e-7a10-9f2b-5d8e1c0acafe"); g["parent"] != "if=01a24152-7c3e-7a10-9f2b-5d8e1c0abeef" || g["default_at"] != float64(0) {
 		t.Errorf("nested %v", g)
 	}
 	code, m, _ = f.batch(t, f.etagNow(t), `[{"method":"DELETE","path":"/v1/blocks/if=01a24152-7c3e-7a10-9f2b-5d8e1c0abeef"},{"method":"PATCH","path":"/v1/blocks/`+url.PathEscape("if=01a24152-7c3e-7a10-9f2b-5d8e1c0abeef")+`","body":{"expr":{"call":"static"}}}]`)

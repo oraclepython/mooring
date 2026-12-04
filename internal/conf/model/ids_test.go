@@ -215,3 +215,22 @@ func TestJSONRoundTripIDs(t *testing.T) {
 		t.Errorf("ids changed:\n%s\n--\n%s", ids(m), ids(&m2))
 	}
 }
+
+func TestFindByID(t *testing.T) {
+	m := importGroups(t, "subnet 10.0.0.0 netmask 255.255.255.0 {\n\tpool {\n\t\trange 10.0.0.10 10.0.0.20;\n\t}\n}\nhost h {\n\thardware ethernet 00:00:00:00:00:01;\n}\n")
+	sub := m.Global.Body[0].(*model.Subnet)
+	pool := sub.Body[0].(*model.Pool)
+	host := m.Global.Body[1].(*model.Host)
+	for _, tc := range []struct {
+		id string
+		it any
+	}{{host.ID, host}, {pool.ID, pool}, {sub.ID, sub}} {
+		it, path, ok := model.FindByID(m, tc.id)
+		if !ok || it != tc.it || path == "" {
+			t.Errorf("FindByID(%s) = %v %q %v", tc.id, it, path, ok)
+		}
+	}
+	if _, _, ok := model.FindByID(m, model.NewID(model.KindHost)); ok {
+		t.Error("unknown id found")
+	}
+}

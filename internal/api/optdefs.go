@@ -227,7 +227,7 @@ func comments(cs []model.Comment) []string {
 
 // spaceView is the option space resource; a width or size of 0 was not given.
 func spaceView(sp *model.OptionSpace) map[string]any {
-	return map[string]any{"name": sp.Name, "code_width": sp.CodeWidth, "length_width": sp.LengthWidth,
+	return map[string]any{"id": sp.ID, "name": sp.Name, "code_width": sp.CodeWidth, "length_width": sp.LengthWidth,
 		"hash_size": sp.HashSize, "comments": comments(sp.Comments)}
 }
 
@@ -240,7 +240,7 @@ func defView(m *model.Model, d *model.OptionDefinition) (map[string]any, error) 
 		return nil, err
 	}
 	_, ts, _ := strings.Cut(strings.TrimSpace(string(out)), " = ")
-	return map[string]any{"key": defKey(d), "space": cmpOr(d.Space, "dhcp"), "name": d.Name, "code": d.Code,
+	return map[string]any{"id": d.ID, "key": defKey(d), "space": cmpOr(d.Space, "dhcp"), "name": d.Name, "code": d.Code,
 		"format": strings.TrimSuffix(ts, ";"), "comments": comments(d.Comments)}, nil
 }
 
@@ -267,6 +267,7 @@ func defResource(key string) func(*model.Model) (map[string]any, error) {
 // spaceRequest is the body of POST and PATCH /v1/option-spaces; name is the
 // identity, read-only on PATCH.
 type spaceRequest struct {
+	ID          json.RawMessage `json:"id"`
 	Name        *string         `json:"name"`
 	CodeWidth   *int            `json:"code_width"`
 	LengthWidth *int            `json:"length_width"`
@@ -277,6 +278,7 @@ type spaceRequest struct {
 // defRequest is the body of POST and PATCH /v1/option-definitions; space and
 // name are the identity, read-only on PATCH (space defaults to dhcp on POST).
 type defRequest struct {
+	ID       json.RawMessage `json:"id"`
 	Space    *string         `json:"space"`
 	Name     *string         `json:"name"`
 	Code     *int            `json:"code"`
@@ -377,8 +379,11 @@ func buildDefinition(space, name string, code int, format string) (*model.Option
 }
 
 // collectErrs gathers readOnly, comments and negative-number errors.
-func requestErrs(comments json.RawMessage, ro map[string]bool, nums map[string]*int) validate.Errors {
+func requestErrs(id, comments json.RawMessage, ro map[string]bool, nums map[string]*int) validate.Errors {
 	var errs validate.Errors
+	if id != nil {
+		errs = append(errs, readOnly("id"))
+	}
 	for _, k := range []string{"space", "name", "key"} {
 		if ro[k] {
 			errs = append(errs, readOnly(k))
@@ -399,7 +404,7 @@ func spacePost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string,
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, "", err
 	}
-	errs := requestErrs(req.Comments, nil, map[string]*int{"code_width": req.CodeWidth, "length_width": req.LengthWidth, "hash_size": req.HashSize})
+	errs := requestErrs(req.ID, req.Comments, nil, map[string]*int{"code_width": req.CodeWidth, "length_width": req.LengthWidth, "hash_size": req.HashSize})
 	if req.Name == nil {
 		errs = append(errs, required("name"))
 	}
@@ -428,7 +433,7 @@ func editSpacePatch(name string, body []byte) (func(*model.Model) error, draft.C
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
-	errs := requestErrs(req.Comments, map[string]bool{"name": req.Name != nil}, map[string]*int{"code_width": req.CodeWidth, "length_width": req.LengthWidth, "hash_size": req.HashSize})
+	errs := requestErrs(req.ID, req.Comments, map[string]bool{"name": req.Name != nil}, map[string]*int{"code_width": req.CodeWidth, "length_width": req.LengthWidth, "hash_size": req.HashSize})
 	if len(errs) > 0 {
 		return nil, draft.ChangeDesc{}, errs
 	}
@@ -485,7 +490,7 @@ func defPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, e
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, "", err
 	}
-	errs := requestErrs(req.Comments, map[string]bool{"key": req.Key != nil}, map[string]*int{"code": req.Code})
+	errs := requestErrs(req.ID, req.Comments, map[string]bool{"key": req.Key != nil}, map[string]*int{"code": req.Code})
 	for _, r := range []struct {
 		name string
 		nil  bool
@@ -521,7 +526,7 @@ func editDefPatch(key string, body []byte) (func(*model.Model) error, draft.Chan
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
-	errs := requestErrs(req.Comments, map[string]bool{"space": req.Space != nil, "name": req.Name != nil, "key": req.Key != nil}, map[string]*int{"code": req.Code})
+	errs := requestErrs(req.ID, req.Comments, map[string]bool{"space": req.Space != nil, "name": req.Name != nil, "key": req.Key != nil}, map[string]*int{"code": req.Code})
 	if len(errs) > 0 {
 		return nil, draft.ChangeDesc{}, errs
 	}
@@ -582,6 +587,7 @@ func (s *Server) handleSpaceList(w http.ResponseWriter, r *http.Request) {
 			list = append(list, spaceView(sp))
 		}
 	}
+	list = filterByName(r, list, "name")
 	w.Header().Set("ETag", tag)
 	writeJSON(w, http.StatusOK, map[string]any{"option_spaces": list})
 }
@@ -616,6 +622,7 @@ func (s *Server) handleDefList(w http.ResponseWriter, r *http.Request) {
 			list = append(list, v)
 		}
 	}
+	list = filterByName(r, list, "key")
 	w.Header().Set("ETag", tag)
 	writeJSON(w, http.StatusOK, map[string]any{"option_definitions": list})
 }

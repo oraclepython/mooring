@@ -16,13 +16,13 @@ const branchSrc = "if option host-name = \"a\" {\n\tdefault-lease-time 600;\n" +
 
 // TestLookupsWalkBranches (6b carry): key and zone lookups and the POST
 // duplicate check walk elsif and else branches; the parent is the branch
-// by its block's ID ("block:ID/else", leg 7b), which parseParent refuses.
+// by its block's ID ("if=.../else", leg 7b), which parseParent refuses.
 func TestLookupsWalkBranches(t *testing.T) {
 	f, tag := hostFixture(t, branchSrc)
 	f.srv.RegisterKeysZones()
 	k := decodeObject(t, f.do("GET", "/v1/keys/K2", f.authHdr(), ""))
 	block, ok := strings.CutSuffix(k["parent"].(string), "/else")
-	if k["name"] != "k2" || !ok || !strings.HasPrefix(block, "block:if=") {
+	if k["name"] != "k2" || !ok || !strings.HasPrefix(block, "if=") {
 		t.Fatalf("key in else: %v", k)
 	}
 	z := decodeObject(t, f.do("GET", "/v1/zones/z.example", f.authHdr(), ""))
@@ -41,11 +41,11 @@ func TestLookupsWalkBranches(t *testing.T) {
 }
 
 // TestPoolParentLabel: the pool view's parent is the enclosing subnet's
-// natural-key label, not a key path.
+// id, not a key path.
 func TestPoolParentLabel(t *testing.T) {
 	f, _ := subnetFixture(t, poolSrc)
 	m := decodeObject(t, f.do("GET", pool1, f.authHdr(), ""))
-	if m["parent"] != "subnet:10.0.0.0_24" {
+	if m["parent"] != idOf(t, f, "subnet:10.0.0.0_24") {
 		t.Errorf("pool parent %v", m["parent"])
 	}
 }

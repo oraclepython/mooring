@@ -189,7 +189,7 @@ func subnetView(mm *model.Model, defs []model.GlobalItem, sa subnetAt) (map[stri
 		}
 		return strings.TrimSuffix(strings.TrimSpace(strings.Join(item, "\n")), ";"), nil
 	}
-	v := map[string]any{"network": sn.Network.String(), "parent": model.ParentLabel(model.ParentOf(mm, sn))}
+	v := map[string]any{"id": sn.ID, "network": sn.Network.String(), "parent": model.ParentLabel(model.ParentOf(mm, sn))}
 	if n, ok := prefixLen(sn.Netmask); ok {
 		v["network"] = sn.Network.String() + "/" + strconv.Itoa(n)
 	} else {
@@ -294,6 +294,7 @@ func subnetView0(pv []string, _ plannedOp) func(*model.Model) (map[string]any, e
 // subnet's identity: CIDR on POST, read-only on PATCH. A netmask CIDR cannot
 // express cannot be written.
 type subnetRequest struct {
+	ID         json.RawMessage    `json:"id"`
 	Network    *string            `json:"network"`
 	Options    *[]globalOption    `json:"options"`
 	Statements *[]globalStatement `json:"statements"`
@@ -329,7 +330,7 @@ func parseSubnet(body []byte, post bool) (subnetFields, error) {
 	for _, ro := range []struct {
 		name string
 		set  bool
-	}{{"other", req.Other != nil}, {"pools", req.Pools != nil}, {"network", !post && req.Network != nil}} {
+	}{{"id", req.ID != nil}, {"other", req.Other != nil}, {"pools", req.Pools != nil}, {"network", !post && req.Network != nil}} {
 		if ro.set {
 			errs = append(errs, readOnly(ro.name))
 		}

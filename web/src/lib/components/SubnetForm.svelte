@@ -66,7 +66,7 @@
 	{/if}
 	<div class="field">
 		<label for="s-parent">Parent</label><input id="s-parent" class="mono" bind:value={parent} />
-		<small class="hint">global, shared-network:NAME or group:ID-OR-NAME; another value moves the subnet</small>
+		<small class="hint">global, or the id of a shared network or group (shared-network=..., group=...); another value moves the subnet</small>
 		<FieldError problem={mine('parent')} path="parent" />
 	</div>
 	{#if loose || problem?.status === 412}<FieldError problem={loose ?? problem} path="" onreload={onreload} />{/if}

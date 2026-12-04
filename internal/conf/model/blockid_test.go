@@ -174,16 +174,16 @@ func TestParentLabelInBlocks(t *testing.T) {
 		want string
 	}{
 		{iff, "global"},
-		{iff.Body[0], "block:" + iff.ID},
-		{iff.Elsifs[0].Body[0], "block:" + iff.ID + "/elsif/0"},
-		{sw, "block:" + iff.ID + "/else"},
-		{sw.Body[0], "block:" + sw.ID + "/cases/0"},
-		{sw.Body[1], "block:" + sw.ID + "/cases/0"},
-		{sw.Body[2], "block:" + sw.ID + "/cases/0"},
-		{sw.Body[3], "block:" + sw.ID + "/default"},
-		{sw.Body[4], "block:" + sw.ID + "/default"},
-		{on.Body[0], "block:" + on.ID},
-		{def.Body[0], "block:" + def.ID},
+		{iff.Body[0], iff.ID},
+		{iff.Elsifs[0].Body[0], iff.ID + "/elsif/0"},
+		{sw, iff.ID + "/else"},
+		{sw.Body[0], sw.ID + "/cases/0"},
+		{sw.Body[1], sw.ID + "/cases/0"},
+		{sw.Body[2], sw.ID + "/cases/0"},
+		{sw.Body[3], sw.ID + "/default"},
+		{sw.Body[4], sw.ID + "/default"},
+		{on.Body[0], on.ID},
+		{def.Body[0], def.ID},
 	} {
 		if got := model.ParentLabelOf(m, tc.it); got != tc.want {
 			t.Errorf("%T: %q, want %q", tc.it, got, tc.want)

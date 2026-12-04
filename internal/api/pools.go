@@ -191,7 +191,7 @@ type poolRange struct {
 // poolView is the pool resource of pa, read from the masked model mm whose
 // option definitions are defs.
 func poolView(mm *model.Model, defs []model.GlobalItem, pa poolAt) (map[string]any, error) {
-	v := map[string]any{"key": poolKey(pa.pool), "subnet": goneSubnet(subnetKey(pa.sub.subnet))["network"], "parent": model.ParentLabel(pa.sub.subnet)}
+	v := map[string]any{"id": pa.pool.ID, "key": poolKey(pa.pool), "subnet": goneSubnet(subnetKey(pa.sub.subnet))["network"], "parent": model.ParentLabel(pa.sub.subnet)}
 	ranges := []poolRange{}
 	permits := []string{}
 	opts := []globalOption{}
@@ -273,6 +273,7 @@ func poolResource(netKey, key string) func(*model.Model) (map[string]any, error)
 // failover_peer, options and statements are whole lists on PATCH; the rest
 // is read-only.
 type poolRequest struct {
+	ID           json.RawMessage    `json:"id"`
 	Ranges       *[]poolRange       `json:"ranges"`
 	Permits      *[]string          `json:"permits"`
 	FailoverPeer json.RawMessage    `json:"failover_peer"`
@@ -312,7 +313,7 @@ func parsePool(body []byte) (poolFields, error) {
 	for _, ro := range []struct {
 		name string
 		set  bool
-	}{{"parent", req.Parent != nil}, {"other", req.Other != nil}, {"key", req.Key != nil}, {"subnet", req.Subnet != nil}} {
+	}{{"id", req.ID != nil}, {"parent", req.Parent != nil}, {"other", req.Other != nil}, {"key", req.Key != nil}, {"subnet", req.Subnet != nil}} {
 		if ro.set {
 			errs = append(errs, readOnly(ro.name))
 		}

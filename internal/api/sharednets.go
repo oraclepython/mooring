@@ -182,7 +182,7 @@ func sharedNetView(mm *model.Model, defs []model.GlobalItem, sa sharedNetAt) (ma
 			other = append(other, otherItem{Kind: kindName(n), Text: line})
 		}
 	}
-	return map[string]any{"name": sn.Name, "parent": viewParent(mm, sn), "options": opts, "statements": stmts,
+	return map[string]any{"id": sn.ID, "name": sn.Name, "parent": viewParent(mm, sn), "options": opts, "statements": stmts,
 		"subnets": subnets, "comments": comments(sn.Comments), "other": other}, nil
 }
 
@@ -221,6 +221,7 @@ func sharedNetView0(pv []string, _ plannedOp) func(*model.Model) (map[string]any
 // sharedNetRequest is the body of POST and PATCH /v1/shared-networks. Name
 // is the identity, read-only on PATCH.
 type sharedNetRequest struct {
+	ID         json.RawMessage    `json:"id"`
 	Name       *string            `json:"name"`
 	Options    *[]globalOption    `json:"options"`
 	Statements *[]globalStatement `json:"statements"`
@@ -256,7 +257,7 @@ func parseSharedNet(body []byte, post bool) (sharedNetFields, error) {
 	for _, ro := range []struct {
 		name string
 		set  bool
-	}{{"parent", post && req.Parent != nil}, {"other", req.Other != nil}, {"subnets", req.Subnets != nil}, {"name", !post && req.Name != nil}} {
+	}{{"id", req.ID != nil}, {"parent", post && req.Parent != nil}, {"other", req.Other != nil}, {"subnets", req.Subnets != nil}, {"name", !post && req.Name != nil}} {
 		if ro.set {
 			errs = append(errs, readOnly(ro.name))
 		}
@@ -440,6 +441,7 @@ func (s *Server) handleSharedNetList(w http.ResponseWriter, r *http.Request) {
 		}
 		list = append(list, v)
 	}
+	list = filterByName(r, list, "name")
 	w.Header().Set("ETag", tag)
 	writeJSON(w, http.StatusOK, map[string]any{"shared_networks": list})
 }

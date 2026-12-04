@@ -445,7 +445,7 @@ func classView(mm *model.Model, defs []model.GlobalItem, ca classAt) (map[string
 	for _, sa := range subclassesOf(mm, string(c.Name)) {
 		subs = append(subs, sa.sc.Data.Canonical())
 	}
-	return map[string]any{"name": string(c.Name), "keyword": c.Keyword, "parent": ca.parent, "options": p.opts, "statements": p.stmts,
+	return map[string]any{"id": c.ID, "name": string(c.Name), "keyword": c.Keyword, "parent": ca.parent, "options": p.opts, "statements": p.stmts,
 		"subclasses": subs, "comments": comments(c.Comments), "other": p.other}, nil
 }
 
@@ -458,7 +458,7 @@ func subclassView(mm *model.Model, defs []model.GlobalItem, sa subclassAt) (map[
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"class": string(sc.Class), "data": sc.Data.Canonical(), "parent": sa.parent, "options": p.opts, "statements": p.stmts,
+	return map[string]any{"id": sc.ID, "class": string(sc.Class), "data": sc.Data.Canonical(), "parent": sa.parent, "options": p.opts, "statements": p.stmts,
 		"comments": comments(sc.Comments), "other": p.other}, nil
 }
 
@@ -515,6 +515,7 @@ func subclassView0(pv []string, _ plannedOp) func(*model.Model) (map[string]any,
 // classRequest is the body of POST and PATCH /v1/classes. Name and Keyword
 // are the identity: read-only on PATCH.
 type classRequest struct {
+	ID         json.RawMessage    `json:"id"`
 	Name       *string            `json:"name"`
 	Keyword    *string            `json:"keyword"`
 	Options    *[]globalOption    `json:"options"`
@@ -528,6 +529,7 @@ type classRequest struct {
 // subclassRequest is the body of POST and PATCH
 // /v1/classes/{name}/subclasses. Data is the identity: read-only on PATCH.
 type subclassRequest struct {
+	ID         json.RawMessage    `json:"id"`
 	Data       *string            `json:"data"`
 	Options    *[]globalOption    `json:"options"`
 	Statements *[]globalStatement `json:"statements"`
@@ -610,7 +612,7 @@ func parseClass(body []byte, post bool) (classFields, error) {
 	for _, ro := range []struct {
 		name string
 		set  bool
-	}{{"parent", req.Parent != nil}, {"other", req.Other != nil}, {"subclasses", req.Subclasses != nil},
+	}{{"id", req.ID != nil}, {"parent", req.Parent != nil}, {"other", req.Other != nil}, {"subclasses", req.Subclasses != nil},
 		{"name", !post && req.Name != nil}, {"keyword", !post && req.Keyword != nil}} {
 		if ro.set {
 			errs = append(errs, readOnly(ro.name))
@@ -661,7 +663,7 @@ func parseSubclass(body []byte, post bool) (classFields, error) {
 	for _, ro := range []struct {
 		name string
 		set  bool
-	}{{"parent", req.Parent != nil}, {"other", req.Other != nil}, {"data", !post && req.Data != nil}} {
+	}{{"id", req.ID != nil}, {"parent", req.Parent != nil}, {"other", req.Other != nil}, {"data", !post && req.Data != nil}} {
 		if ro.set {
 			errs = append(errs, readOnly(ro.name))
 		}
@@ -902,6 +904,7 @@ func (s *Server) handleClassList(w http.ResponseWriter, r *http.Request) {
 		}
 		list = append(list, v)
 	}
+	list = filterByName(r, list, "name")
 	w.Header().Set("ETag", tag)
 	writeJSON(w, http.StatusOK, map[string]any{"classes": list})
 }
@@ -955,6 +958,7 @@ func (s *Server) handleSubclassList(w http.ResponseWriter, r *http.Request) {
 		}
 		list = append(list, v)
 	}
+	list = filterByName(r, list, "data")
 	w.Header().Set("ETag", tag)
 	writeJSON(w, http.StatusOK, map[string]any{"subclasses": list})
 }

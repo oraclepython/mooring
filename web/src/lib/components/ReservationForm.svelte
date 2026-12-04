@@ -69,7 +69,7 @@
 	<div class="field"><label for="r-fixed">Fixed addresses</label><input id="r-fixed" class="mono" bind:value={f.fixed} placeholder="192.0.2.10, 192.0.2.11" /><FieldError problem={mine('fixed_addresses')} path="fixed_addresses" /></div>
 	<div class="field">
 		<label for="r-parent">Parent</label><input id="r-parent" class="mono" bind:value={f.parent} />
-		<small class="hint">global, subnet:NETWORK_PREFIX (e.g. subnet:10.5.0.0_24), group:ID-OR-NAME or shared-network:NAME; another value moves the host</small>
+		<small class="hint">global, or the id of a subnet or group (subnet=..., group=...); another value moves the host</small>
 		<FieldError problem={mine('parent')} path="parent" />
 	</div>
 	{#if loose || problem?.status === 412}<FieldError problem={loose ?? problem} path="" onreload={onreload} />{/if}

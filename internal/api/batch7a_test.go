@@ -3,6 +3,8 @@ package api
 import (
 	"strings"
 	"testing"
+
+	"github.com/oraclepython/mooring/internal/conf/model"
 )
 
 // nestSrc has a subnet and two top-level hosts, which the batches below
@@ -17,22 +19,28 @@ const nestSrc = "subnet 10.0.0.0 netmask 255.255.255.0 {\n}\n" +
 // adds a class with two subclasses; a second batch deletes all of it,
 // contents before containers (each container delete alone is 409).
 func TestBatchNestedRegions(t *testing.T) {
-	f, tag := subnetFixture(t, nestSrc)
+	// The shared network and its subnet are in the source: a batch cannot
+	// name a parent it creates until create-with-id (leg 13b tasks 2-6).
+	f, tag := subnetFixture(t, nestSrc+"shared-network nest {\n\tdefault-lease-time 600;\n\tsubnet 10.5.0.0 netmask 255.255.255.0 {\n\t}\n}\n")
 	f.srv.RegisterSharedNetworks()
 	f.srv.RegisterGroups()
 	f.srv.RegisterClasses()
 	before := rendered(t, f)
 	const gid = "group=01a24152-7c3e-7a10-9f2b-5d8e1c0ac0ff"
+	var nestID string
+	for _, e := range model.MooringIDs(headModel(t, f)) {
+		if sn, ok := e.Item.(*model.SharedNetwork); ok && sn.Name == "nest" {
+			nestID = sn.ID
+		}
+	}
 	code, m, body := f.batch(t, tag, `[
-		{"method":"POST","path":"/v1/shared-networks","body":{"name":"nest","statements":[{"text":"default-lease-time 600"}]}},
-		{"method":"POST","path":"/v1/subnets","body":{"network":"10.5.0.0/24","parent":"shared-network:nest"}},
-		{"method":"POST","path":"/v1/groups","body":{"id":"`+gid+`","parent":"shared-network:nest","statements":[{"text":"max-lease-time 900"}]}},
-		{"method":"PATCH","path":"/v1/reservations/h1","body":{"parent":"group:`+gid+`"}},
-		{"method":"PATCH","path":"/v1/reservations/h2","body":{"parent":"group:`+gid+`"}},
+		{"method":"POST","path":"/v1/groups","body":{"id":"`+gid+`","parent":"`+nestID+`","statements":[{"text":"max-lease-time 900"}]}},
+		{"method":"PATCH","path":"/v1/reservations/h1","body":{"parent":"`+gid+`"}},
+		{"method":"PATCH","path":"/v1/reservations/h2","body":{"parent":"`+gid+`"}},
 		{"method":"POST","path":"/v1/classes","body":{"name":"nc","statements":[{"text":"match hardware"}]}},
 		{"method":"POST","path":"/v1/classes/nc/subclasses","body":{"data":"1:2:3:4:5:6:7"}},
 		{"method":"POST","path":"/v1/classes/nc/subclasses","body":{"data":"\"b\"","options":[{"name":"routers","op":"option","value":"10.5.0.1"}]}}]`)
-	if code != 200 || len(m["results"].([]any)) != 8 {
+	if code != 200 || len(m["results"].([]any)) != 6 {
 		t.Fatalf("create batch: %d %s", code, body)
 	}
 	tag = m["etag"].(string)
@@ -46,10 +54,10 @@ func TestBatchNestedRegions(t *testing.T) {
 	if raw := renderedRaw(t, f); !strings.Contains(raw, "# mooring-id: "+gid+"\n") {
 		t.Errorf("group id not rendered as a marker:\n%s", raw)
 	}
-	if v := decodeObject(t, f.do("GET", "/v1/reservations/h1", f.authHdr(), "")); v["parent"] != "group:"+gid {
+	if v := decodeObject(t, f.do("GET", "/v1/reservations/h1", f.authHdr(), "")); v["parent"] != gid {
 		t.Errorf("h1 parent %v", v["parent"])
 	}
-	if v := decodeObject(t, f.do("GET", "/v1/groups/"+gid, f.authHdr(), "")); v["parent"] != "shared-network:nest" {
+	if v := decodeObject(t, f.do("GET", "/v1/groups/"+gid, f.authHdr(), "")); v["parent"] != nestID {
 		t.Errorf("group parent %v", v["parent"])
 	}
 	if v := decodeObject(t, f.do("GET", "/v1/classes/nc/subclasses", f.authHdr(), "")); len(v["subclasses"].([]any)) != 2 {

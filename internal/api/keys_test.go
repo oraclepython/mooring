@@ -236,7 +236,7 @@ func TestGroupKeySecretChanged(t *testing.T) {
 	f, tag := hostFixture(t, src)
 	f.srv.RegisterKeysZones()
 	k := decodeObject(t, f.do("GET", "/v1/keys/demo-key", f.authHdr(), ""))
-	if !strings.HasPrefix(k["parent"].(string), "group:group=") {
+	if !strings.HasPrefix(k["parent"].(string), "group=") {
 		t.Fatalf("key %v", k)
 	}
 	w := f.do("PATCH", "/v1/keys/demo-key", f.authHdr(), `{"secret":"`+fakeSecretB+`"}`, "If-Match", tag)

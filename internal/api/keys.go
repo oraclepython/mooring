@@ -116,7 +116,7 @@ func param[T model.Item](body []T, name string) (int, *model.Param) {
 // keyView is the key resource: the secret is never shown, only masked.
 func keyView(d declAt) map[string]any {
 	k := d.it.(*model.Key)
-	v := map[string]any{"name": k.Name, "algorithm": nil, "secret": nil, "parent": d.parent, "comments": comments(k.Comments)}
+	v := map[string]any{"id": k.ID, "name": k.Name, "algorithm": nil, "secret": nil, "parent": d.parent, "comments": comments(k.Comments)}
 	if _, p := param(k.Body, "algorithm"); p != nil && len(p.Args) == 1 {
 		v["algorithm"] = p.Args[0].Canonical()
 	}
@@ -138,7 +138,7 @@ func zoneView(d declAt) map[string]any {
 		}
 		return out
 	}
-	v := map[string]any{"name": z.Name, "primary": list("primary"), "secondary": list("secondary"), "key": nil,
+	v := map[string]any{"id": z.ID, "name": z.Name, "primary": list("primary"), "secondary": list("secondary"), "key": nil,
 		"parent": d.parent, "comments": comments(z.Comments)}
 	if _, p := param(z.Body, "key"); p != nil && len(p.Args) == 1 {
 		v["key"] = p.Args[0].Canonical()
@@ -177,6 +177,7 @@ func zoneView0(pv []string, _ plannedOp) func(*model.Model) (map[string]any, err
 // keyRequest is the body of POST and PATCH /v1/keys. The secret is
 // write-only base64; name is the identity, read-only on PATCH.
 type keyRequest struct {
+	ID        json.RawMessage `json:"id"`
 	Name      *string         `json:"name"`
 	Algorithm *string         `json:"algorithm"`
 	Secret    *string         `json:"secret"`
@@ -187,6 +188,7 @@ type keyRequest struct {
 // zoneRequest is the body of POST and PATCH /v1/zones. Key names the key
 // the zone uses (null removes it); name is read-only on PATCH.
 type zoneRequest struct {
+	ID        json.RawMessage `json:"id"`
 	Name      *string         `json:"name"`
 	Primary   *[]string       `json:"primary"`
 	Secondary *[]string       `json:"secondary"`
@@ -238,8 +240,11 @@ func keyFieldErrs(req keyRequest) validate.Errors {
 
 // declRequestErrs are the read-only and comments errors of a key or zone
 // request.
-func declRequestErrs(name *string, parent, cs json.RawMessage, patch bool) validate.Errors {
+func declRequestErrs(id json.RawMessage, name *string, parent, cs json.RawMessage, patch bool) validate.Errors {
 	var errs validate.Errors
+	if id != nil {
+		errs = append(errs, readOnly("id"))
+	}
 	if patch && name != nil {
 		errs = append(errs, readOnly("name"))
 	}
@@ -397,7 +402,7 @@ func keyPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, e
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, "", err
 	}
-	errs := declRequestErrs(nil, req.Parent, req.Comments, false)
+	errs := declRequestErrs(req.ID, nil, req.Parent, req.Comments, false)
 	for _, r := range []struct {
 		name string
 		nil  bool
@@ -440,7 +445,7 @@ func editKeyPatch(name string, body []byte) (func(*model.Model) error, draft.Cha
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
-	errs := append(declRequestErrs(req.Name, req.Parent, req.Comments, true), keyFieldErrs(req)...)
+	errs := append(declRequestErrs(req.ID, req.Name, req.Parent, req.Comments, true), keyFieldErrs(req)...)
 	if len(errs) > 0 {
 		return nil, draft.ChangeDesc{}, errs
 	}
@@ -564,7 +569,7 @@ func zonePost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, 
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, "", err
 	}
-	errs := declRequestErrs(nil, req.Parent, req.Comments, false)
+	errs := declRequestErrs(req.ID, nil, req.Parent, req.Comments, false)
 	if req.Name == nil {
 		errs = append(errs, required("name"))
 	} else {
@@ -609,7 +614,7 @@ func editZonePatch(name string, body []byte) (func(*model.Model) error, draft.Ch
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
-	errs := append(declRequestErrs(req.Name, req.Parent, req.Comments, true), zoneFieldErrs(req)...)
+	errs := append(declRequestErrs(req.ID, req.Name, req.Parent, req.Comments, true), zoneFieldErrs(req)...)
 	key, setKey, err := zoneKeyName(req.Key)
 	if err != nil {
 		errs = append(errs, err.(validate.Errors)...)
@@ -688,6 +693,7 @@ func (s *Server) declList(w http.ResponseWriter, r *http.Request, key bool) {
 			list = append(list, zoneView(d))
 		}
 	}
+	list = filterByName(r, list, "name")
 	w.Header().Set("ETag", tag)
 	field := "zones"
 	if key {

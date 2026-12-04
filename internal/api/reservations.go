@@ -147,7 +147,7 @@ func hostView(mm *model.Model, defs []model.GlobalItem, h hostAt) (map[string]an
 		}
 		return strings.TrimSuffix(strings.TrimSpace(strings.Join(item, "\n")), ";"), nil
 	}
-	v := map[string]any{"name": h.host.Name, "mac": "", "hardware": nil, "client_id": "", "parent": model.ParentLabel(model.ParentOf(mm, h.host)), "subnet": nil}
+	v := map[string]any{"id": h.host.ID, "name": h.host.Name, "mac": "", "hardware": nil, "client_id": "", "parent": model.ParentLabel(model.ParentOf(mm, h.host)), "subnet": nil}
 	if sn, ok := semantic.HostSubnet(mm, h.host); ok {
 		v["subnet"] = model.SubnetKey(sn)
 	}
@@ -275,8 +275,9 @@ func (o *optHardware) UnmarshalJSON(b []byte) error {
 
 // hostRequest is the body of POST and PATCH /v1/reservations.
 type hostRequest struct {
-	Name *string   `json:"name"`
-	MAC  optString `json:"mac"`
+	ID   json.RawMessage `json:"id"`
+	Name *string         `json:"name"`
+	MAC  optString       `json:"mac"`
 	// Hardware is the hardware statement of any type; MAC is its ethernet
 	// shortcut and the two cannot be sent together.
 	Hardware optHardware `json:"hardware"`
@@ -329,6 +330,9 @@ func parseHost(body []byte) (hostFields, error) {
 	var perr validate.Errors
 	p.parent, perr = parseParent(req.Parent)
 	errs = append(errs, perr...)
+	if req.ID != nil {
+		errs = append(errs, readOnly("id"))
+	}
 	if req.Other != nil {
 		errs = append(errs, readOnly("other"))
 	}
@@ -808,6 +812,7 @@ func (s *Server) handleHostList(w http.ResponseWriter, r *http.Request) {
 		}
 		list = append(list, v)
 	}
+	list = filterByName(r, list, "name")
 	w.Header().Set("ETag", tag)
 	writeJSON(w, http.StatusOK, map[string]any{"reservations": list})
 }

@@ -23,6 +23,7 @@ func (s *Server) RegisterRead() {
 	s.HandleFunc("GET /v1/draft/diff", s.handleDraftDiff)
 	s.HandleFunc("DELETE /v1/draft", s.handleReset)
 	s.HandleFunc("POST /v1/import/live", s.handleImportLive)
+	s.HandleFunc("POST /v1/ids", s.handleNewID)
 	s.HandleFunc("GET /v1/live", s.handleLive)
 	s.HandleFunc("POST /v1/live/adopt", s.handleAdopt)
 }

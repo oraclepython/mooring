@@ -51,7 +51,7 @@ func TestOnBlock(t *testing.T) {
 	}
 	// A nested if in the on body, listed under the on.
 	code, m, tag = f.bwrite(t, "POST", "/v1/blocks/"+id+"/blocks", tag, `{"kind":"if","expr":{"call":"known"}}`)
-	if code != 201 || m["parent"] != "block:"+id {
+	if code != 201 || m["parent"] != id {
 		t.Fatalf("nested: %d %v", code, m)
 	}
 	if l := f.getJSON(t, "/v1/blocks/"+id+"/blocks")["blocks"].([]any); len(l) != 1 {
@@ -160,7 +160,7 @@ func TestDefineBlock(t *testing.T) {
 		{"DELETE", ""}, {"PATCH", `{"name":"gn"}`}, {"PATCH", `{"params":["px"]}`},
 	} {
 		code, m, _ := f.bwrite(t, tc.method, "/v1/blocks/"+def, tag, tc.body)
-		if msg := errText(m); code != 409 || !strings.Contains(msg, "block:"+c1) || !strings.Contains(msg, "block:"+c2) {
+		if msg := errText(m); code != 409 || !strings.Contains(msg, c1) || !strings.Contains(msg, c2) {
 			t.Errorf("%s %s: %d %v", tc.method, tc.body, code, m)
 		}
 	}
@@ -222,7 +222,7 @@ func TestDeleteBlockHoldingCalledDefine(t *testing.T) {
 		t.Fatalf("caller: %d %v", code, m)
 	}
 	caller := m["id"].(string)
-	if code, m, _ := f.bwrite(t, "DELETE", "/v1/blocks/"+outer, tag, ""); code != 409 || !strings.Contains(errText(m), "block:"+caller) {
+	if code, m, _ := f.bwrite(t, "DELETE", "/v1/blocks/"+outer, tag, ""); code != 409 || !strings.Contains(errText(m), caller) {
 		t.Errorf("DELETE outer: %d %v", code, m)
 	}
 	f.unchanged(t, tag)
@@ -264,7 +264,7 @@ func TestRegionDeleteHoldingCalledDefine(t *testing.T) {
 		}
 		caller := m["id"].(string)
 		code, m, _ = f.bwrite(t, "DELETE", r.del, tag, "")
-		if codes := strings.Join(errPaths(m), ","); code != 409 || !strings.Contains(codes, "called") || !strings.Contains(errText(m), "block:"+caller) {
+		if codes := strings.Join(errPaths(m), ","); code != 409 || !strings.Contains(codes, "called") || !strings.Contains(errText(m), caller) {
 			t.Errorf("DELETE %s: %d %v", r.del, code, m)
 		}
 		f.unchanged(t, tag)
@@ -326,7 +326,7 @@ func TestDefineCallerNamesBranch(t *testing.T) {
 	}
 	id := m["id"].(string)
 	code, m, _ = f.bwrite(t, "DELETE", "/v1/blocks/"+def, tag, "")
-	if code != 409 || !strings.Contains(errText(m), "block:"+id+"/elsif/0") {
+	if code != 409 || !strings.Contains(errText(m), id+"/elsif/0") {
 		t.Errorf("DELETE define: %d %v", code, m)
 	}
 }
@@ -353,7 +353,7 @@ func TestDefineNameCase(t *testing.T) {
 	caller := m["id"].(string)
 	for _, tc := range []struct{ method, body string }{{"DELETE", ""}, {"PATCH", `{"name":"gn"}`}, {"PATCH", `{"name":"GN"}`}} {
 		code, m, _ := f.bwrite(t, tc.method, "/v1/blocks/"+def, tag, tc.body)
-		if code != 409 || !strings.Contains(errText(m), "block:"+caller) {
+		if code != 409 || !strings.Contains(errText(m), caller) {
 			t.Errorf("%s %s: %d %v", tc.method, tc.body, code, m)
 		}
 	}
@@ -386,7 +386,7 @@ func TestPoolSubclassDeleteHoldingCalledDefine(t *testing.T) {
 		}
 		caller := m["id"].(string)
 		code, m, _ = f.bwrite(t, "DELETE", r, tag, "")
-		if codes := strings.Join(errPaths(m), ","); code != 409 || !strings.Contains(codes, "called") || !strings.Contains(errText(m), "block:"+caller) {
+		if codes := strings.Join(errPaths(m), ","); code != 409 || !strings.Contains(codes, "called") || !strings.Contains(errText(m), caller) {
 			t.Errorf("DELETE %s: %d %v", r, code, m)
 		}
 		f.unchanged(t, tag)

@@ -91,7 +91,7 @@ func peerView(mm *model.Model, defs []model.GlobalItem, pa peerAt) (map[string]a
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"name": string(p.Name), "parent": viewParent(mm, p), "statements": parts.stmts,
+	return map[string]any{"id": p.ID, "name": string(p.Name), "parent": viewParent(mm, p), "statements": parts.stmts,
 		"comments": comments(p.Comments), "other": parts.other}, nil
 }
 
@@ -118,6 +118,7 @@ func peerView0(pv []string, _ plannedOp) func(*model.Model) (map[string]any, err
 // peerRequest is the body of POST and PATCH /v1/failover-peers. Name is the
 // identity: required on POST, read-only on PATCH.
 type peerRequest struct {
+	ID         json.RawMessage    `json:"id"`
 	Name       *string            `json:"name"`
 	Statements *[]globalStatement `json:"statements"`
 	Comments   json.RawMessage    `json:"comments"`
@@ -143,7 +144,7 @@ func parsePeer(body []byte, post bool) (peerFields, error) {
 	for _, ro := range []struct {
 		name string
 		set  bool
-	}{{"parent", req.Parent != nil}, {"other", req.Other != nil}, {"name", !post && req.Name != nil}} {
+	}{{"id", req.ID != nil}, {"parent", req.Parent != nil}, {"other", req.Other != nil}, {"name", !post && req.Name != nil}} {
 		if ro.set {
 			errs = append(errs, readOnly(ro.name))
 		}
@@ -277,6 +278,7 @@ func (s *Server) handlePeerList(w http.ResponseWriter, r *http.Request) {
 		}
 		list = append(list, v)
 	}
+	list = filterByName(r, list, "name")
 	w.Header().Set("ETag", tag)
 	writeJSON(w, http.StatusOK, map[string]any{"failover_peers": list})
 }

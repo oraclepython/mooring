@@ -1436,6 +1436,8 @@ export interface paths {
                 query?: {
                     /** @description deployed reads the base instead of the draft. */
                     view?: "draft" | "deployed";
+                    /** @description Only the items whose host name equals this exactly (an unknown name gives an empty list). */
+                    name?: string;
                 };
                 header?: never;
                 path?: never;
@@ -4101,6 +4103,8 @@ export interface paths {
                 query?: {
                     /** @description deployed reads the base instead of the draft. */
                     view?: "draft" | "deployed";
+                    /** @description Only the items whose shared network name equals this exactly (an unknown name gives an empty list). */
+                    name?: string;
                 };
                 header?: never;
                 path?: never;
@@ -5044,6 +5048,8 @@ export interface paths {
                 query?: {
                     /** @description deployed reads the base instead of the draft. */
                     view?: "draft" | "deployed";
+                    /** @description Only the items whose group name equals this exactly (an unknown name gives an empty list). */
+                    name?: string;
                 };
                 header?: never;
                 path?: never;
@@ -5919,6 +5925,8 @@ export interface paths {
                 query?: {
                     /** @description deployed reads the base instead of the draft. */
                     view?: "draft" | "deployed";
+                    /** @description Only the items whose space name equals this exactly (an unknown name gives an empty list). */
+                    name?: string;
                 };
                 header?: never;
                 path?: never;
@@ -6341,6 +6349,8 @@ export interface paths {
                 query?: {
                     /** @description deployed reads the base instead of the draft. */
                     view?: "draft" | "deployed";
+                    /** @description Only the items whose key (space.name, as shown) equals this exactly (an unknown name gives an empty list). */
+                    name?: string;
                 };
                 header?: never;
                 path?: never;
@@ -6763,6 +6773,8 @@ export interface paths {
                 query?: {
                     /** @description deployed reads the base instead of the draft. */
                     view?: "draft" | "deployed";
+                    /** @description Only the items whose key name equals this exactly (an unknown name gives an empty list). */
+                    name?: string;
                 };
                 header?: never;
                 path?: never;
@@ -7185,6 +7197,8 @@ export interface paths {
                 query?: {
                     /** @description deployed reads the base instead of the draft. */
                     view?: "draft" | "deployed";
+                    /** @description Only the items whose zone name equals this exactly (an unknown name gives an empty list). */
+                    name?: string;
                 };
                 header?: never;
                 path?: never;
@@ -8952,6 +8966,8 @@ export interface paths {
                 query?: {
                     /** @description deployed reads the base instead of the draft. */
                     view?: "draft" | "deployed";
+                    /** @description Only the items whose class name equals this exactly (an unknown name gives an empty list). */
+                    name?: string;
                 };
                 header?: never;
                 path?: never;
@@ -9827,6 +9843,8 @@ export interface paths {
                 query?: {
                     /** @description deployed reads the base instead of the draft. */
                     view?: "draft" | "deployed";
+                    /** @description Only the items whose data text (the subclass key as shown) equals this exactly (an unknown name gives an empty list). */
+                    name?: string;
                 };
                 header?: never;
                 path: {
@@ -10737,6 +10755,8 @@ export interface paths {
                 query?: {
                     /** @description deployed reads the base instead of the draft. */
                     view?: "draft" | "deployed";
+                    /** @description Only the items whose peer name equals this exactly (an unknown name gives an empty list). */
+                    name?: string;
                 };
                 header?: never;
                 path?: never;
@@ -13756,6 +13776,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/ids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Draw a new entity id of a kind, so a client can name an entity before it creates it. Nothing is stored: no draft change, no If-Match */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /**
+                         * @description The kind of the id.
+                         * @enum {string}
+                         */
+                        kind: "host" | "subnet" | "pool" | "shared-network" | "group" | "class" | "subclass" | "key" | "zone" | "failover-peer" | "if" | "switch" | "on" | "define" | "option-space" | "option-def";
+                    };
+                };
+            };
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description A new random id (<kind>=<uuid>). */
+                            id: string;
+                        };
+                    };
+                };
+                /** @description invalid_kind: kind is missing or not one of the listed kinds; or a malformed body */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -13812,6 +13906,8 @@ export interface components {
             other?: components["schemas"]["Other"];
         };
         Reservation: {
+            /** @description Stable Mooring id (host=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only). */
+            readonly id?: string;
             name?: string;
             /** @description Ethernet shortcut for hardware; read as an empty value for other types. Sending mac and hardware together is a 400 mac_and_hardware, so a GET body sent back as a PATCH must drop one of them. An imported hardware type outside the enum (unknown-<n>) reads back but cannot be written (400). */
             mac?: string | null;
@@ -13830,7 +13926,7 @@ export interface components {
             statements?: components["schemas"]["Statement"][];
             /** @description Read-only (Ruling R17): a write that sends comments is 400 read_only; edit comments through /v1/comments. Edits keep existing comments. */
             readonly comments?: string[];
-            /** @description The enclosing region by natural key: "global", "shared-network:NAME", "subnet:NETWORK_PREFIX" or "group:ID". On write: move to "global", "subnet:NETWORK_PREFIX" or "group:ID-OR-NAME" (POST and PATCH) (a parent equal to the current one is a no-op, so a GET body's parent can be sent back; another kind is 422 invalid_parent). The item keeps its identity, and the effects report the move (kind moved, key parent). */
+            /** @description The enclosing region: "global", or the id of the subnet ("subnet=<uuid>"), shared network ("shared-network=<uuid>") or group ("group=<uuid>") that holds the item; inside a conditional, the block id ("if=<uuid>", with "/else", "/elsif/N", "/cases/N" or "/default" for a branch). On write: move to "global" or the id of a subnet, shared network or group the item kind may be placed in (POST and PATCH; another kind is 422 invalid_parent, an id no region has is 422 unknown_parent, anything that is not "global" or such an id is 400 invalid_value). A parent equal to the current one is a no-op, so a GET body's parent can be sent back. The item keeps its identity, and the effects report the move (kind moved, key parent). */
             parent?: string;
             /** @description The subnet dhcpd places the host in by its fixed address (<network>_<prefix>), or null when no fixed address lies in a subnet. Read-only (write -> 400 read_only). */
             readonly subnet?: string | null;
@@ -13890,6 +13986,8 @@ export interface components {
             results?: components["schemas"]["BatchResult"][];
         };
         Subnet: {
+            /** @description Stable Mooring id (subnet=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only). */
+            readonly id?: string;
             /** @description IPv4 network in CIDR form (192.168.30.0/24); required on create, read-only on PATCH. Host bits are refused by L3 (S-subnet-mask, 422); an overlap is refused (S-subnet-overlap, 422). For a non-contiguous netmask (import only) the network address alone, with netmask. */
             network?: string;
             /** @description Shown only for a netmask CIDR cannot express; such a subnet cannot be created through the API. */
@@ -13900,7 +13998,7 @@ export interface components {
             readonly pools?: string[];
             /** @description Read-only (Ruling R17): edit comments through /v1/comments. */
             readonly comments?: string[];
-            /** @description The enclosing region by natural key: "global", "shared-network:NAME", "subnet:NETWORK_PREFIX" or "group:ID". On write: move to "global", "shared-network:NAME" or "group:ID-OR-NAME" (POST and PATCH) (a parent equal to the current one is a no-op, so a GET body's parent can be sent back; another kind is 422 invalid_parent). The item keeps its identity, and the effects report the move (kind moved, key parent). */
+            /** @description The enclosing region: "global", or the id of the subnet ("subnet=<uuid>"), shared network ("shared-network=<uuid>") or group ("group=<uuid>") that holds the item; inside a conditional, the block id ("if=<uuid>", with "/else", "/elsif/N", "/cases/N" or "/default" for a branch). On write: move to "global" or the id of a subnet, shared network or group the item kind may be placed in (POST and PATCH; another kind is 422 invalid_parent, an id no region has is 422 unknown_parent, anything that is not "global" or such an id is 400 invalid_value). A parent equal to the current one is a no-op, so a GET body's parent can be sent back. The item keeps its identity, and the effects report the move (kind moved, key parent). */
             parent?: string;
             other?: components["schemas"]["Other"];
             /** @description On write answers: false when the write equalled the head (Ruling R16). */
@@ -13910,6 +14008,8 @@ export interface components {
             subnets?: components["schemas"]["Subnet"][];
         };
         SharedNetwork: {
+            /** @description Stable Mooring id (shared-network=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only). */
+            readonly id?: string;
             /** @description Shared-network name; required on create, read-only on PATCH. */
             name?: string;
             options?: components["schemas"]["Option"][];
@@ -13918,7 +14018,7 @@ export interface components {
             readonly subnets?: string[];
             /** @description Read-only (Ruling R17): edit comments through /v1/comments. */
             readonly comments?: string[];
-            /** @description The enclosing region by natural key: "global", "shared-network:NAME", "subnet:NETWORK_PREFIX" or "group:ID". On write: move to "global" or "group:ID-OR-NAME" (PATCH only; 400 read_only on POST) (a parent equal to the current one is a no-op, so a GET body's parent can be sent back; another kind is 422 invalid_parent). The item keeps its identity, and the effects report the move (kind moved, key parent). */
+            /** @description The enclosing region: "global", or the id of the subnet ("subnet=<uuid>"), shared network ("shared-network=<uuid>") or group ("group=<uuid>") that holds the item; inside a conditional, the block id ("if=<uuid>", with "/else", "/elsif/N", "/cases/N" or "/default" for a branch). On write: move to "global" or the id of a subnet, shared network or group the item kind may be placed in (POST and PATCH; another kind is 422 invalid_parent, an id no region has is 422 unknown_parent, anything that is not "global" or such an id is 400 invalid_value). A parent equal to the current one is a no-op, so a GET body's parent can be sent back. The item keeps its identity, and the effects report the move (kind moved, key parent). */
             parent?: string;
             other?: components["schemas"]["Other"];
             /** @description On write answers: false when the write equalled the head (Ruling R16). */
@@ -13932,7 +14032,7 @@ export interface components {
             id?: string;
             /** @description Optional group name (also addresses the group); set on create only, read-only on PATCH; must not have the form of an id. */
             name?: string;
-            /** @description The enclosing region by natural key: "global", "shared-network:NAME", "subnet:NETWORK_PREFIX" or "group:ID". On write: move to "global", "shared-network:NAME", "subnet:NETWORK_PREFIX" or "group:ID-OR-NAME" (POST and PATCH); default global (a parent equal to the current one is a no-op, so a GET body's parent can be sent back; another kind is 422 invalid_parent). The item keeps its identity, and the effects report the move (kind moved, key parent). */
+            /** @description The enclosing region: "global", or the id of the subnet ("subnet=<uuid>"), shared network ("shared-network=<uuid>") or group ("group=<uuid>") that holds the item; inside a conditional, the block id ("if=<uuid>", with "/else", "/elsif/N", "/cases/N" or "/default" for a branch). On write: move to "global" or the id of a subnet, shared network or group the item kind may be placed in (POST and PATCH; another kind is 422 invalid_parent, an id no region has is 422 unknown_parent, anything that is not "global" or such an id is 400 invalid_value). A parent equal to the current one is a no-op, so a GET body's parent can be sent back. The item keeps its identity, and the effects report the move (kind moved, key parent). */
             parent?: string;
             options?: components["schemas"]["Option"][];
             statements?: components["schemas"]["Statement"][];
@@ -13954,6 +14054,8 @@ export interface components {
             groups?: components["schemas"]["Group"][];
         };
         Pool: {
+            /** @description Stable Mooring id (pool=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only). */
+            readonly id?: string;
             /** @description The first range, low-high (low-low for one address); read-only (write -> 400 read_only) */
             readonly key?: string;
             /** @description The enclosing subnet; read-only (write -> 400 read_only) */
@@ -13973,7 +14075,7 @@ export interface components {
             statements?: components["schemas"]["Statement"][];
             /** @description Read-only (Ruling R17): edit comments through /v1/comments. */
             readonly comments?: string[];
-            /** @description The enclosing subnet by natural key: "subnet:NETWORK_PREFIX"; read-only (write -> 400 read_only) */
+            /** @description The enclosing subnet by its id (subnet=<uuid>); read-only (write -> 400 read_only) */
             readonly parent?: unknown;
             other?: components["schemas"]["Other"];
             /** @description On write answers: false when the write equalled the head (Ruling R16). */
@@ -13983,6 +14085,8 @@ export interface components {
             pools?: components["schemas"]["Pool"][];
         };
         OptionSpace: {
+            /** @description Stable Mooring id (option-space=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only). */
+            readonly id?: string;
             /** @description Required on create; read-only on PATCH (write -> 400 read_only). One word; dhcp and other existing spaces are refused (422). */
             name?: string;
             /** @description 1, 2 or 4; 1 when not given on create (422 otherwise) */
@@ -13998,6 +14102,8 @@ export interface components {
             option_spaces?: components["schemas"]["OptionSpace"][];
         };
         OptionDefinition: {
+            /** @description Stable Mooring id (option-def=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only). */
+            readonly id?: string;
             /** @description space.name, dhcp.name in the default space (write -> 400 read_only) */
             readonly key?: string;
             /** @description Default dhcp on create; read-only on PATCH. A declared space or dhcp (new options in the dhcp space need an unused code). */
@@ -14015,6 +14121,8 @@ export interface components {
             option_definitions?: components["schemas"]["OptionDefinition"][];
         };
         Key: {
+            /** @description Stable Mooring id (key=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only). */
+            readonly id?: string;
             /** @description Required on create; read-only on PATCH (write -> 400 read_only). No quote, backslash or control character. */
             name?: string;
             /**
@@ -14024,7 +14132,7 @@ export interface components {
             algorithm?: "hmac-md5" | "hmac-sha1" | "hmac-sha224" | "hmac-sha256" | "hmac-sha384" | "hmac-sha512";
             /** @description Base64 (else 400); required on create; kept when a PATCH omits it. Always shown as "[REDACTED]"; "[REDACTED]" written is a 400 masked_secret. */
             secret?: string;
-            /** @description The enclosing region by natural key: "global", "shared-network:NAME", "subnet:NETWORK_PREFIX" or "group:ID"; inside a block (if, switch, on, define), "block:ID", and inside one of its branches "block:ID/elsif/N", "block:ID/else", "block:ID/cases/N" or "block:ID/default" (N 0-based); read-only. */
+            /** @description The enclosing region: "global", or the id of the subnet ("subnet=<uuid>"), shared network ("shared-network=<uuid>") or group ("group=<uuid>") that holds the item; inside a conditional, the block id ("if=<uuid>", with "/else", "/elsif/N", "/cases/N" or "/default" for a branch). On write: move to "global" or the id of a subnet, shared network or group the item kind may be placed in (POST and PATCH; another kind is 422 invalid_parent, an id no region has is 422 unknown_parent, anything that is not "global" or such an id is 400 invalid_value). A parent equal to the current one is a no-op, so a GET body's parent can be sent back. The item keeps its identity, and the effects report the move (kind moved, key parent). */
             readonly parent?: string;
             /** @description Read-only (write -> 400 read_only) */
             readonly comments?: string[];
@@ -14033,6 +14141,8 @@ export interface components {
             keys?: components["schemas"]["Key"][];
         };
         Zone: {
+            /** @description Stable Mooring id (zone=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only). */
+            readonly id?: string;
             /** @description Required on create, kept as written (trailing dot included); read-only on PATCH */
             name?: string;
             /** @description Primary DNS servers (IPv4 addresses or host names) */
@@ -14041,7 +14151,7 @@ export interface components {
             secondary?: string[];
             /** @description Name of the key the zone uses; it must be declared before the zone (else 422 S-ref-key); null removes it */
             key?: string | null;
-            /** @description The enclosing region by natural key: "global", "shared-network:NAME", "subnet:NETWORK_PREFIX" or "group:ID"; inside a block (if, switch, on, define), "block:ID", and inside one of its branches "block:ID/elsif/N", "block:ID/else", "block:ID/cases/N" or "block:ID/default" (N 0-based); read-only. */
+            /** @description The enclosing region: "global", or the id of the subnet ("subnet=<uuid>"), shared network ("shared-network=<uuid>") or group ("group=<uuid>") that holds the item; inside a conditional, the block id ("if=<uuid>", with "/else", "/elsif/N", "/cases/N" or "/default" for a branch). On write: move to "global" or the id of a subnet, shared network or group the item kind may be placed in (POST and PATCH; another kind is 422 invalid_parent, an id no region has is 422 unknown_parent, anything that is not "global" or such an id is 400 invalid_value). A parent equal to the current one is a no-op, so a GET body's parent can be sent back. The item keeps its identity, and the effects report the move (kind moved, key parent). */
             readonly parent?: string;
             /** @description Read-only (write -> 400 read_only) */
             readonly comments?: string[];
@@ -14168,6 +14278,8 @@ export interface components {
             partial: boolean;
         };
         Class: {
+            /** @description Stable Mooring id (class=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only). */
+            readonly id?: string;
             /** @description Class name (compared as exact bytes); required on create, read-only on PATCH. */
             name?: string;
             /**
@@ -14182,7 +14294,7 @@ export interface components {
             readonly subclasses?: string[];
             /** @description Read-only (Ruling R17): edit comments through /v1/comments. */
             readonly comments?: string[];
-            /** @description The enclosing region by natural key: "global", "shared-network:NAME", "subnet:NETWORK_PREFIX" or "group:ID"; inside a block (if, switch, on, define), "block:ID", and inside one of its branches "block:ID/elsif/N", "block:ID/else", "block:ID/cases/N" or "block:ID/default" (N 0-based); read-only. */
+            /** @description The enclosing region: "global", or the id of the subnet ("subnet=<uuid>"), shared network ("shared-network=<uuid>") or group ("group=<uuid>") that holds the item; inside a conditional, the block id ("if=<uuid>", with "/else", "/elsif/N", "/cases/N" or "/default" for a branch). On write: move to "global" or the id of a subnet, shared network or group the item kind may be placed in (POST and PATCH; another kind is 422 invalid_parent, an id no region has is 422 unknown_parent, anything that is not "global" or such an id is 400 invalid_value). A parent equal to the current one is a no-op, so a GET body's parent can be sent back. The item keeps its identity, and the effects report the move (kind moved, key parent). */
             readonly parent?: string;
             other?: components["schemas"]["Other"];
             /** @description On write answers: false when the write equalled the head (Ruling R16). */
@@ -14192,6 +14304,8 @@ export interface components {
             classes?: components["schemas"]["Class"][];
         };
         Subclass: {
+            /** @description Stable Mooring id (subclass=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only). */
+            readonly id?: string;
             /** @description The class name (from the URL). */
             readonly class?: string;
             /** @description The match data in dhcpd text form (a quoted string or colon-separated hex); required on create, read-only on PATCH. */
@@ -14200,7 +14314,7 @@ export interface components {
             statements?: components["schemas"]["Statement"][];
             /** @description Read-only (Ruling R17): edit comments through /v1/comments. */
             readonly comments?: string[];
-            /** @description The enclosing region by natural key: "global", "shared-network:NAME", "subnet:NETWORK_PREFIX" or "group:ID"; inside a block (if, switch, on, define), "block:ID", and inside one of its branches "block:ID/elsif/N", "block:ID/else", "block:ID/cases/N" or "block:ID/default" (N 0-based); read-only. */
+            /** @description The enclosing region: "global", or the id of the subnet ("subnet=<uuid>"), shared network ("shared-network=<uuid>") or group ("group=<uuid>") that holds the item; inside a conditional, the block id ("if=<uuid>", with "/else", "/elsif/N", "/cases/N" or "/default" for a branch). On write: move to "global" or the id of a subnet, shared network or group the item kind may be placed in (POST and PATCH; another kind is 422 invalid_parent, an id no region has is 422 unknown_parent, anything that is not "global" or such an id is 400 invalid_value). A parent equal to the current one is a no-op, so a GET body's parent can be sent back. The item keeps its identity, and the effects report the move (kind moved, key parent). */
             readonly parent?: string;
             other?: components["schemas"]["Other"];
             /** @description On write answers: false when the write equalled the head (Ruling R16). */
@@ -14213,9 +14327,11 @@ export interface components {
             failover_peers?: components["schemas"]["FailoverPeer"][];
         };
         FailoverPeer: {
+            /** @description Stable Mooring id (failover-peer=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only). */
+            readonly id?: string;
             /** @description Peer name (quoted text in dhcpd.conf); required on create, read-only on PATCH. */
             name?: string;
-            /** @description The enclosing region by natural key: "global", "shared-network:NAME", "subnet:NETWORK_PREFIX" or "group:ID", else its type ("Class", "Elsif", "Else", ...); read-only. */
+            /** @description The enclosing region: "global", or the id of the subnet ("subnet=<uuid>"), shared network ("shared-network=<uuid>") or group ("group=<uuid>") that holds the item; inside a conditional, the block id ("if=<uuid>", with "/else", "/elsif/N", "/cases/N" or "/default" for a branch). On write: move to "global" or the id of a subnet, shared network or group the item kind may be placed in (POST and PATCH; another kind is 422 invalid_parent, an id no region has is 422 unknown_parent, anything that is not "global" or such an id is 400 invalid_value). A parent equal to the current one is a no-op, so a GET body's parent can be sent back. The item keeps its identity, and the effects report the move (kind moved, key parent). */
             readonly parent?: string;
             /** @description The peer substatements as text (primary, secondary, address, port, peer address, peer port, max-response-delay, max-unacked-updates, mclt, split, load balance max seconds); each parsed through the catalogue's failover-peer statement set. */
             statements?: components["schemas"]["Statement"][];
@@ -14254,7 +14370,7 @@ export interface components {
              * @enum {unknown}
              */
             kind?: "if" | "switch" | "on" | "define";
-            /** @description The enclosing region or branch: global, subnet:KEY, ..., block:ID[/elsif/N|/else|/cases/N|/default] */
+            /** @description The enclosing region or branch: global, or the id of the enclosing subnet, shared network, group or block (if=<uuid>), with /elsif/N, /else, /cases/N or /default for a branch */
             readonly parent?: string;
             /** @description POST /v1/blocks/{id}/blocks only: the parent's branch */
             branch?: string;
@@ -14284,7 +14400,7 @@ export interface components {
              * @enum {unknown}
              */
             kind?: "if" | "switch" | "on" | "define";
-            /** @description The enclosing region or branch: global, subnet:KEY, ..., block:ID[/elsif/N|/else|/cases/N|/default] */
+            /** @description The enclosing region or branch: global, or the id of the enclosing subnet, shared network, group or block (if=<uuid>), with /elsif/N, /else, /cases/N or /default for a branch */
             readonly parent?: string;
             /** @description POST /v1/blocks/{id}/blocks only: the parent's branch */
             branch?: string;

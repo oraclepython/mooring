@@ -473,6 +473,7 @@ func (s *Server) handleGroupList(w http.ResponseWriter, r *http.Request) {
 		}
 		list = append(list, v)
 	}
+	list = filterByName(r, list, "name")
 	w.Header().Set("ETag", tag)
 	writeJSON(w, http.StatusOK, map[string]any{"groups": list})
 }

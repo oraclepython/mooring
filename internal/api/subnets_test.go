@@ -181,7 +181,7 @@ func TestSubnetBatchDeleteWithHosts(t *testing.T) {
 func TestSubnetOptionsAndStatements(t *testing.T) {
 	f, tag := subnetFixture(t, subnetBatchSrc)
 	code, m := f.write(t, "PUT", "/v1/subnets/10.1.0.0_24/options/dhcp.routers", tag, `{"value":"10.1.0.2"}`)
-	if v, _ := optionValue(m, "routers"); code != 200 || v != "10.1.0.2" || m["parent"] != "shared-network:sn" {
+	if v, _ := optionValue(m, "routers"); code != 200 || v != "10.1.0.2" || m["parent"] != idOf(t, f, "shared-network:sn") {
 		t.Fatalf("put nested: %d %v", code, m)
 	}
 	if out := rendered(t, f); !strings.Contains(out, "shared-network sn") || strings.Count(out, "routers") != 1 ||

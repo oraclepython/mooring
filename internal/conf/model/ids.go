@@ -120,3 +120,14 @@ func KindOf(it any) (Kind, bool) {
 	}
 	return "", false
 }
+
+// FindByID returns the entity of m whose ID is exactly id, and its anchor
+// path.
+func FindByID(m *Model, id string) (it any, path string, ok bool) {
+	for _, e := range MooringIDs(m) {
+		if e.ID != nil && *e.ID == id {
+			return e.Item, e.Path, true
+		}
+	}
+	return nil, "", false
+}
