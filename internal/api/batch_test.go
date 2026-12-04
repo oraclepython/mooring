@@ -294,34 +294,50 @@ func TestBatchWrongKindPath(t *testing.T) {
 	}
 }
 
-// TestBatchSubnetThenPool creates a subnet with an id and a pool in it by
-// that subnet id, and sets an option on an existing pool by its id, in one
-// batch. (An option on the pool the batch creates is set_twice by design.)
+// TestBatchSubnetThenPool creates a subnet and a pool in it with ids, then
+// edits both new entities (an option on the pool, a statement on the subnet)
+// in the same batch.
 func TestBatchSubnetThenPool(t *testing.T) {
 	f, tag := subnetFixture(t, poolSrc)
 	f.byID = true
-	_, pools := f.subnetIDs()
-	old := pools["10.0.0.0_24/10.0.0.200-10.0.0.210"]
 	sid, pid := model.NewID(model.KindSubnet), model.NewID(model.KindPool)
 	code, m, body := f.batch(t, tag, `[
 		{"method":"POST","path":"/v1/subnets","body":{"id":"`+sid+`","network":"192.168.35.0/24"}},
 		{"method":"POST","path":"/v1/pools","body":{"id":"`+pid+`","subnet":"`+sid+`","ranges":[{"low":"192.168.35.10","high":"192.168.35.20"}]}},
-		{"method":"PUT","path":"/v1/pools/`+old+`/options/routers","body":{"value":"10.0.0.9"}}]`)
+		{"method":"PUT","path":"/v1/pools/`+pid+`/options/routers","body":{"value":"192.168.35.1"}},
+		{"method":"POST","path":"/v1/subnets/`+sid+`/statements","body":{"statement":"default-lease-time 600"}}]`)
 	if code != 200 {
 		t.Fatalf("batch: %d %s", code, body)
 	}
 	res, _ := m["results"].([]any)
-	if len(res) != 3 || res[1].(map[string]any)["summary"] != "add pool 192.168.35.10-192.168.35.20 to subnet 192.168.35.0_24" ||
-		res[2].(map[string]any)["summary"] != "set option routers of pool 10.0.0.200-10.0.0.210" {
+	if len(res) != 4 || res[1].(map[string]any)["summary"] != "add pool 192.168.35.10-192.168.35.20 to subnet 192.168.35.0_24" {
 		t.Errorf("results %v", m["results"])
 	}
 	v := decodeObject(t, f.do("GET", "/v1/pools/"+pid, f.authHdr(), ""))
 	if v["subnet"] != sid || v["subnet_label"] != "192.168.35.0_24" {
 		t.Errorf("pool %v", v)
 	}
-	if v, ok := optionValue(decodeObject(t, f.do("GET", "/v1/pools/"+old, f.authHdr(), "")), "routers"); !ok || v != "10.0.0.9" {
+	if v, ok := optionValue(v, "routers"); !ok || v != "192.168.35.1" {
 		t.Errorf("routers %q %v", v, ok)
 	}
+	if sv := decodeObject(t, f.do("GET", "/v1/subnets/"+sid, f.authHdr(), "")); !hasStatement(sv, "default-lease-time 600") {
+		t.Errorf("subnet %v", sv)
+	}
+}
+
+// TestBatchCreateThenDeleteUndo: deleting what the batch created is an undo.
+func TestBatchCreateThenDeleteUndo(t *testing.T) {
+	f, tag := subnetFixture(t, poolSrc)
+	f.byID = true
+	sn := f.subnetIDsOnly()["10.0.1.0_24"]
+	pid := model.NewID(model.KindPool)
+	code, _, body := f.batch(t, tag, `[
+		{"method":"POST","path":"/v1/pools","body":{"id":"`+pid+`","subnet":"`+sn+`","ranges":[{"low":"10.0.1.10","high":"10.0.1.20"}]}},
+		{"method":"DELETE","path":"/v1/pools/`+pid+`"}]`)
+	if code != 422 || !strings.Contains(string(body), codeBatchUndo) {
+		t.Errorf("create then delete: %d %s", code, body)
+	}
+	f.unchanged(t, tag)
 }
 
 // TestBatchPoolTwice: two PATCHes of one pool's ranges are set_twice, however

@@ -136,7 +136,7 @@ var writeRoutes = []writeRoute{
 			var id string
 			var err error
 			p.edit, p.desc, id, err = subnetPost(b)
-			p.target = opTarget{entity: "subnet/" + id, fields: one(""), adds: one(""), created: one("")}
+			p.target = opTarget{entity: "subnet/" + id, adds: one(""), created: one("")}
 			return p, err
 		},
 		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
@@ -203,7 +203,7 @@ var writeRoutes = []writeRoute{
 			var id string
 			var err error
 			p.edit, p.desc, id, err = poolPost(b)
-			p.target = opTarget{entity: poolEntity(id), fields: one(""), adds: one(""), created: one("")}
+			p.target = opTarget{entity: poolEntity(id), adds: one(""), created: one("")}
 			return p, err
 		}},
 	{method: http.MethodPatch, pattern: "/v1/pools/{id}", view: poolView0,
