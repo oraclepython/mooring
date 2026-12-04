@@ -255,3 +255,15 @@ it('filter hides groups with no match and counts matching / total', async () => 
 	await fireEvent.input(screen.getByLabelText('Filter'), { target: { value: 'zzz-none' } });
 	expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0);
 });
+
+it('every subnet section table shares the hosts column layout', async () => {
+	mock(() => undefined);
+	const { container } = render(List);
+	await screen.findByText('nas-01');
+	const tables = container.querySelectorAll('table');
+	expect(tables.length).toBeGreaterThan(0);
+	for (const t of tables) {
+		expect(t.classList.contains('hosts')).toBe(true);
+		expect([...t.querySelectorAll('col')].map((c) => c.classList[0])).toEqual(['c-name', 'c-mac', 'c-fixed']);
+	}
+});

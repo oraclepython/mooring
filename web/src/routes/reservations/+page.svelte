@@ -49,7 +49,8 @@
 			{#if g.key}<a href={`/subnets/${encodeURIComponent(g.key)}`}>{g.key.replace('_', '/')}</a>{:else}Not in a subnet{/if}
 			<span class="count">{filter.trim() ? `${g.hosts.length} / ${g.total}` : g.total} {g.total === 1 ? 'host' : 'hosts'}</span>
 		</h2>
-		<table>
+		<table class="hosts">
+			<colgroup><col class="c-name" /><col class="c-mac" /><col class="c-fixed" /></colgroup>
 			<thead><tr><th>Name</th><th>MAC</th><th>Fixed addresses</th></tr></thead>
 			<tbody>
 				{#each g.hosts as r (r.name)}
@@ -69,6 +70,10 @@
 <style>
 	.crumb { color: var(--muted); }
 	.mono { font-family: ui-monospace, monospace; }
-	th { text-align: left; }
+	table.hosts { width: 100%; table-layout: fixed; }
+	.c-name { width: 40%; }
+	.c-mac { width: 22%; }
+	.c-fixed { width: 38%; }
+	td { overflow-wrap: anywhere; }
 	.count { color: var(--muted); font-size: 0.8em; font-weight: normal; margin-left: 0.5em; }
 </style>
