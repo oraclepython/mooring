@@ -170,7 +170,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Success */
+                /** @description Success. The body carries id_findings (IDFinding list). */
                 201: {
                     headers: {
                         ETag?: string;
@@ -266,7 +266,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Success */
+                /** @description Success, as POST /v1/import: the body carries id_findings (IDFinding list). */
                 201: {
                     headers: {
                         ETag?: string;
@@ -14282,6 +14282,8 @@ export interface components {
             /** @description On write answers: false when the write equalled the head (Ruling R16): nothing was stored and the ETag is unchanged. */
             changed?: boolean;
             results?: components["schemas"]["BatchResult"][];
+            /** @description One entry per id a step creates or uses. A batch is refused with created_later (a step uses an id a later step creates, 422) or id_taken (a second create of an id, or an id the draft's base holds, 409) at operations[i]. */
+            entities?: components["schemas"]["BatchEntity"][];
         };
         Subnet: {
             /** @description Stable Mooring id (subnet=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf. Read-only except on POST /v1/subnets, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
@@ -14569,6 +14571,12 @@ export interface components {
             deployed_sha256: string;
             /** @description Set when the live file differs and does not parse */
             parse_error?: string;
+            /** @description Id findings of the live file when it was imported for the check; empty when it is the base's rendering byte for byte. Never changes drift. */
+            id_findings: components["schemas"]["IDFinding"][];
+            /** @description Id findings counted by code, e.g. W-id-missing (expected before the first deployment that writes markers). */
+            id_counts: {
+                [key: string]: number;
+            };
         };
         /** @description A Problem with the deployment's step, status, secret-masked problem lines, secret-masked semantic diff (drift) and the deployment row once there is one */
         DeployProblem: {
@@ -14768,6 +14776,8 @@ export interface components {
             /** @description Masked diff from the draft base to the would-be head: text and semantic. */
             diff?: components["schemas"]["Diff"];
             test?: components["schemas"]["BatchDryRunTest"];
+            /** @description One entry per id a step creates or uses. A batch is refused with created_later (a step uses an id a later step creates, 422) or id_taken (a second create of an id, or an id the draft's base holds, 409) at operations[i]. */
+            entities?: components["schemas"]["BatchEntity"][];
         };
         /** @description dhcpd -t on the would-be head. ran=false carries a reason; no outcome of the test is an error response. */
         BatchDryRunTest: {
@@ -14801,6 +14811,10 @@ export interface components {
             changed: boolean;
             revision?: components["schemas"]["Revision"];
             semantic_diff?: components["schemas"]["SemanticChange"][];
+            /** @description Id findings of the live file. */
+            id_findings?: components["schemas"]["IDFinding"][];
+            /** @description One entry per entity of a recorded reconcile; empty when nothing was recorded. */
+            identities?: components["schemas"]["Identity"][];
         };
         Effect: {
             /** @description The id of the entity the effect is about (host, pool, zone or subclass holding a reference, key, subnet); absent when none holds it */
@@ -14830,6 +14844,36 @@ export interface components {
             effects: components["schemas"]["Effect"][];
             warnings: components["schemas"]["Finding"][];
             pre_existing: components["schemas"]["Finding"][];
+        };
+        /** @description A finding about a mooring-id marker (W-id-malformed, W-id-duplicate, W-id-missing, W-id-misplaced). Never carries comment text. */
+        IDFinding: {
+            code: string;
+            /** @description The entity's id; omitted for a dropped stray marker. */
+            id?: string;
+            /** @description The line of the marker or block; omitted for a W-id-missing that GET /v1/drift derives for a live file without any marker. */
+            line?: number;
+        };
+        /** @description An id some step of a batch creates or uses, in order of first appearance. */
+        BatchEntity: {
+            id: string;
+            kind: string;
+            /** @description From the model after the batch, else before it; omitted when neither has one. */
+            name?: string;
+            /** @description Indices of the steps that touch it. */
+            steps: number[];
+            /** @description The step that creates it. */
+            created_at?: number;
+            /** @description The step that deletes it (a DELETE on its own path). */
+            deleted_at?: number;
+        };
+        /** @description How a reconcile gave one entity its id. */
+        Identity: {
+            id: string;
+            kind: string;
+            /** @enum {string} */
+            outcome: "kept" | "matched" | "new";
+            /** @description The entity's anchor path. */
+            subject: string;
         };
     };
     responses: never;

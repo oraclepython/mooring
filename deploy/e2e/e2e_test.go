@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -721,6 +722,44 @@ func TestEndToEndDeploy(t *testing.T) {
 	d2 := e.deploy("step 5", "/v1/deployments")
 	if d2.RenderedSHA256 == d1.RenderedSHA256 {
 		t.Fatal("step 5: the second deployment rendered the same file")
+	}
+
+	// 5b. The deployments wrote a mooring-id marker inside every host block;
+	// drift reports no id findings. Stripping one host's marker is not drift,
+	// but GET /v1/drift counts it as W-id-missing.
+	livePath := filepath.Join(e.configDir, "dhcpd.conf")
+	withMarkers, err := os.ReadFile(livePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostBlocks := regexp.MustCompile(`(?m)^[ \t]*host\s+\S+\s*\{[ \t]*$`).FindAll(withMarkers, -1)
+	markedHosts := regexp.MustCompile(`(?m)^[ \t]*host\s+\S+\s*\{[ \t]*\n[ \t]*# mooring-id: host=`).FindAll(withMarkers, -1)
+	if len(hostBlocks) == 0 || len(markedHosts) != len(hostBlocks) {
+		t.Errorf("step 5b: %d host blocks, %d with a marker line inside, want all", len(hostBlocks), len(markedHosts))
+	}
+	driftIDs := func(step string, wantMissing int) {
+		t.Helper()
+		code, _, b := e.call("GET", "/v1/drift", "", "")
+		var v struct {
+			Drift      *bool            `json:"drift"`
+			IDFindings []map[string]any `json:"id_findings"`
+			IDCounts   map[string]int   `json:"id_counts"`
+		}
+		if code != 200 || json.Unmarshal(b, &v) != nil || v.Drift == nil || *v.Drift || len(v.IDFindings) != wantMissing || v.IDCounts["W-id-missing"] != wantMissing {
+			t.Errorf("%s: GET /v1/drift = %d %s, want drift false and %d W-id-missing", step, code, e.scrub(string(b)), wantMissing)
+		}
+	}
+	driftIDs("step 5b", 0)
+	stripped := regexp.MustCompile(`(?m)^([ \t]*host\s+e2e-host\s*\{[ \t]*\n)[ \t]*# mooring-id: host=[^\n]*\n`).ReplaceAll(withMarkers, []byte("$1"))
+	if bytes.Equal(stripped, withMarkers) {
+		t.Fatal("step 5b: the e2e-host block has no marker to strip")
+	}
+	if err := os.WriteFile(livePath, stripped, e2eDeployMode); err != nil {
+		t.Fatal(err)
+	}
+	driftIDs("step 5b (one marker stripped)", 1)
+	if err := os.WriteFile(livePath, withMarkers, e2eDeployMode); err != nil {
+		t.Fatal(err)
 	}
 
 	// 6. A hand edit is drift: GET /v1/drift says so, a restore is refused

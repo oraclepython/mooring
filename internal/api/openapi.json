@@ -105,7 +105,7 @@
     "summary": "Import a dhcpd.conf (JSON {config} or text body); only into an empty store",
     "responses": {
      "201": {
-      "description": "Success",
+      "description": "Success. The body carries id_findings (IDFinding list).",
       "headers": {
        "ETag": {
         "schema": {
@@ -214,7 +214,7 @@
     "summary": "First import, read from the live file (MOORING_CONFIG); same rules as POST /v1/import, no body",
     "responses": {
      "201": {
-      "description": "Success",
+      "description": "Success, as POST /v1/import: the body carries id_findings (IDFinding list).",
       "headers": {
        "ETag": {
         "schema": {
@@ -18168,6 +18168,13 @@
       "items": {
        "$ref": "#/components/schemas/BatchResult"
       }
+     },
+     "entities": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/BatchEntity"
+      },
+      "description": "One entry per id a step creates or uses. A batch is refused with created_later (a step uses an id a later step creates, 422) or id_taken (a second create of an id, or an id the draft's base holds, 409) at operations[i]."
      }
     }
    },
@@ -19040,7 +19047,9 @@
      "rendered_equal",
      "semantic_diff",
      "live_sha256",
-     "deployed_sha256"
+     "deployed_sha256",
+     "id_findings",
+     "id_counts"
     ],
     "properties": {
      "drift": {
@@ -19069,6 +19078,20 @@
      "parse_error": {
       "type": "string",
       "description": "Set when the live file differs and does not parse"
+     },
+     "id_findings": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/IDFinding"
+      },
+      "description": "Id findings of the live file when it was imported for the check; empty when it is the base's rendering byte for byte. Never changes drift."
+     },
+     "id_counts": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "description": "Id findings counted by code, e.g. W-id-missing (expected before the first deployment that writes markers)."
      }
     }
    },
@@ -19719,6 +19742,13 @@
      },
      "test": {
       "$ref": "#/components/schemas/BatchDryRunTest"
+     },
+     "entities": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/BatchEntity"
+      },
+      "description": "One entry per id a step creates or uses. A batch is refused with created_later (a step uses an id a later step creates, 422) or id_taken (a second create of an id, or an id the draft's base holds, 409) at operations[i]."
      }
     }
    },
@@ -19823,6 +19853,20 @@
         "items": {
          "$ref": "#/components/schemas/SemanticChange"
         }
+       },
+       "id_findings": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/IDFinding"
+        },
+        "description": "Id findings of the live file."
+       },
+       "identities": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/Identity"
+        },
+        "description": "One entry per entity of a recorded reconcile; empty when nothing was recorded."
        }
       }
      }
@@ -19919,6 +19963,92 @@
       "items": {
        "$ref": "#/components/schemas/Finding"
       }
+     }
+    }
+   },
+   "IDFinding": {
+    "type": "object",
+    "required": [
+     "code"
+    ],
+    "description": "A finding about a mooring-id marker (W-id-malformed, W-id-duplicate, W-id-missing, W-id-misplaced). Never carries comment text.",
+    "properties": {
+     "code": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string",
+      "description": "The entity's id; omitted for a dropped stray marker."
+     },
+     "line": {
+      "type": "integer",
+      "description": "The line of the marker or block; omitted for a W-id-missing that GET /v1/drift derives for a live file without any marker."
+     }
+    }
+   },
+   "BatchEntity": {
+    "type": "object",
+    "required": [
+     "id",
+     "kind",
+     "steps"
+    ],
+    "description": "An id some step of a batch creates or uses, in order of first appearance.",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string",
+      "description": "From the model after the batch, else before it; omitted when neither has one."
+     },
+     "steps": {
+      "type": "array",
+      "items": {
+       "type": "integer"
+      },
+      "description": "Indices of the steps that touch it."
+     },
+     "created_at": {
+      "type": "integer",
+      "description": "The step that creates it."
+     },
+     "deleted_at": {
+      "type": "integer",
+      "description": "The step that deletes it (a DELETE on its own path)."
+     }
+    }
+   },
+   "Identity": {
+    "type": "object",
+    "required": [
+     "id",
+     "kind",
+     "outcome",
+     "subject"
+    ],
+    "description": "How a reconcile gave one entity its id.",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "outcome": {
+      "type": "string",
+      "enum": [
+       "kept",
+       "matched",
+       "new"
+      ]
+     },
+     "subject": {
+      "type": "string",
+      "description": "The entity's anchor path."
      }
     }
    }

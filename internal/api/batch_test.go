@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -354,4 +355,145 @@ func TestBatchPoolTwice(t *testing.T) {
 		t.Errorf("twice: %d %s", code, body)
 	}
 	f.unchanged(t, tag)
+}
+
+// errorAt returns the code and message of the first error of body at path.
+func errorAt(t *testing.T, body []byte, path string) (code, msg string) {
+	t.Helper()
+	var p struct {
+		Errors []struct{ Path, Code, Message string }
+	}
+	_ = json.Unmarshal(body, &p)
+	for _, e := range p.Errors {
+		if e.Path == path {
+			return e.Code, e.Message
+		}
+	}
+	return "", ""
+}
+
+// TestBatchCreatedLater: a step that uses an id a later step creates is
+// refused on its own step, as a path id or as a body id.
+func TestBatchCreatedLater(t *testing.T) {
+	f, tag := subnetFixture(t, batchSrc)
+	f.srv.RegisterGroups()
+	f.byID = true
+	h, g := model.NewID(model.KindHost), model.NewID(model.KindGroup)
+	for _, tc := range []struct{ name, id, step0, step1 string }{
+		{"path", h, `{"method":"PUT","path":"/v1/reservations/` + h + `/options/domain-name","body":{"value":"\"n.example\""}}`,
+			`{"method":"POST","path":"/v1/reservations","body":{"id":"` + h + `","name":"n","mac":"02:00:00:00:00:07"}}`},
+		{"body", g, `{"method":"POST","path":"/v1/reservations","body":{"name":"n","mac":"02:00:00:00:00:07","parent":"` + g + `"}}`,
+			`{"method":"POST","path":"/v1/groups","body":{"id":"` + g + `","name":"g"}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code, _, body := f.batch(t, tag, `[`+tc.step0+`,`+tc.step1+`]`)
+			c, msg := errorAt(t, body, "operations[0]")
+			if code != 422 || c != "created_later" || !strings.Contains(msg, tc.id) || !strings.Contains(msg, "step 1") {
+				t.Errorf("got %d %s %q: %s", code, c, msg, body)
+			}
+			f.unchanged(t, tag)
+		})
+	}
+}
+
+// TestBatchCreateTwice: a second create of one id is id_taken on the second.
+func TestBatchCreateTwice(t *testing.T) {
+	f, tag := subnetFixture(t, batchSrc)
+	f.byID = true
+	h := model.NewID(model.KindHost)
+	code, _, body := f.batch(t, tag, `[
+		{"method":"POST","path":"/v1/reservations","body":{"id":"`+h+`","name":"n","mac":"02:00:00:00:00:07"}},
+		{"method":"POST","path":"/v1/reservations","body":{"id":"`+h+`","name":"m","mac":"02:00:00:00:00:08"}}]`)
+	c, msg := errorAt(t, body, "operations[1]")
+	if code != 409 && code != 422 || c != "id_taken" || msg != "this id is created at step 0" {
+		t.Errorf("got %d %s %q: %s", code, c, msg, body)
+	}
+	f.unchanged(t, tag)
+}
+
+// TestBatchIDTakenInBase: an id the draft's base holds is taken even when
+// the draft deleted its entity, in a single write and in a batch.
+func TestBatchIDTakenInBase(t *testing.T) {
+	f, tag := subnetFixture(t, batchSrc)
+	f.byID = true
+	a := f.hostIDs()["a"]
+	w := f.do("DELETE", "/v1/reservations/"+a, f.authHdr(), "", "If-Match", tag)
+	if w.Code != 200 {
+		t.Fatalf("delete: %d %s", w.Code, w.Body.String())
+	}
+	tag = w.Header().Get("ETag")
+	one := `{"id":"` + a + `","name":"z","mac":"02:00:00:00:00:0a"}`
+	w = f.do("POST", "/v1/reservations", f.authHdr(), one, "If-Match", tag, "Content-Type", "application/json")
+	if c, _ := errorAt(t, w.Body.Bytes(), "id"); w.Code != 409 || c != "id_taken" {
+		t.Errorf("single: %d %s", w.Code, w.Body.String())
+	}
+	code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/reservations","body":`+one+`}]`)
+	if c, _ := errorAt(t, body, "operations[0]"); code != 409 || c != "id_taken" {
+		t.Errorf("batch: %d %s", code, body)
+	}
+	f.unchanged(t, tag)
+}
+
+// TestBatchEntities: the applied and the dry-run answers list every id the
+// steps create or use, with kind, name, steps, creating and deleting step.
+func TestBatchEntities(t *testing.T) {
+	f, tag := subnetFixture(t, batchSrc)
+	f.byID = true
+	sid, pid := model.NewID(model.KindSubnet), model.NewID(model.KindPool)
+	e := f.hostIDs()["a"]
+	ops := `{"operations":[
+		{"method":"POST","path":"/v1/subnets","body":{"id":"` + sid + `","network":"192.168.35.0/24"}},
+		{"method":"POST","path":"/v1/pools","body":{"id":"` + pid + `","subnet":"` + sid + `","ranges":[{"low":"192.168.35.10","high":"192.168.35.20"}]}},
+		{"method":"PUT","path":"/v1/pools/` + pid + `/options/routers","body":{"value":"192.168.35.1"}},
+		{"method":"DELETE","path":"/v1/reservations/` + e + `"}]}`
+	check := func(m map[string]any) {
+		t.Helper()
+		es, _ := m["entities"].([]any)
+		if len(es) != 3 {
+			t.Fatalf("entities %v", m["entities"])
+		}
+		for i, want := range []struct {
+			id, kind, name string
+			steps          []any
+			key            string
+			at             float64
+		}{
+			{sid, "subnet", "192.168.35.0_24", []any{0.0, 1.0}, "created_at", 0},
+			{pid, "pool", "", []any{1.0, 2.0}, "created_at", 1},
+			{e, "host", "a", []any{3.0}, "deleted_at", 3},
+		} {
+			got := es[i].(map[string]any)
+			if got["id"] != want.id || got["kind"] != want.kind || !slices.Equal(got["steps"].([]any), want.steps) || got[want.key] != want.at {
+				t.Errorf("entity %d: %v, want %+v", i, got, want)
+			}
+			if want.name != "" && got["name"] != want.name {
+				t.Errorf("entity %d name %v", i, got["name"])
+			}
+			if want.name == "" && (got["name"] == nil || got["name"] == "") {
+				t.Errorf("entity %d has no name: %v", i, got)
+			}
+		}
+		if es[0].(map[string]any)["deleted_at"] != nil || es[2].(map[string]any)["created_at"] != nil {
+			t.Errorf("created_at/deleted_at must be omitted when absent: %v", es)
+		}
+	}
+	var first any
+	for range 2 {
+		w := f.do("POST", "/v1/draft/batch?dry_run=true", f.authHdr(), ops, "If-Match", tag)
+		if w.Code != 200 {
+			t.Fatalf("dry run: %d %s", w.Code, w.Body.String())
+		}
+		m := decodeObject(t, w)
+		check(m)
+		if first != nil && !reflect.DeepEqual(first, m["entities"]) {
+			t.Errorf("dry run twice differs: %v vs %v", first, m["entities"])
+		}
+		first = m["entities"]
+	}
+	f.unchanged(t, tag)
+	w := f.do("POST", "/v1/draft/batch", f.authHdr(), ops, "If-Match", tag)
+	if w.Code != 200 {
+		t.Fatalf("batch: %d %s", w.Code, w.Body.String())
+	}
+	check(decodeObject(t, w))
 }

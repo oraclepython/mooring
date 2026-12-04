@@ -46,8 +46,7 @@ func TestBatchDeleteSubnetHostsPools(t *testing.T) {
 
 // TestBatchAddKeyAndZone adds a key and the zone that uses it in one batch;
 // the zone alone is refused (unknown_key: no key has the id), and so is the
-// zone before the key (the key's id is known before it is created, but the
-// key must exist when the zone is planned).
+// zone before the key (created_later: the batch order check, leg 13b).
 func TestBatchAddKeyAndZone(t *testing.T) {
 	f, tag := keyFixture(t)
 	k9 := model.NewID(model.KindKey)
@@ -57,7 +56,7 @@ func TestBatchAddKeyAndZone(t *testing.T) {
 		t.Fatalf("zone alone: %d %s", w.Code, w.Body.String())
 	}
 	f.unchanged(t, tag)
-	if code, _, body := f.batch(t, tag, `[`+zone+`,`+key+`]`); code != 422 || !strings.Contains(string(body), "unknown_key") {
+	if code, _, body := f.batch(t, tag, `[`+zone+`,`+key+`]`); code != 422 || !strings.Contains(string(body), "created_later") {
 		t.Fatalf("zone before key in one batch: %d %s", code, body)
 	}
 	f.unchanged(t, tag)
@@ -87,7 +86,7 @@ func TestBatchDeleteThenCode(t *testing.T) {
 		{"pool delete, patch", `[{"method":"DELETE","path":"` + pl + `"},
 			{"method":"PATCH","path":"` + pl + `","body":{"permits":["allow known-clients"]}}]`, "targets_deleted"},
 		{"pool delete, re-add", `[{"method":"DELETE","path":"` + pl + `"},
-			{"method":"POST","path":"/v1/pools","body":{"id":"POOLID","subnet":"SUBID","ranges":[{"low":"192.0.2.100","high":"192.0.2.200"}]}}]`, "undoes_earlier"},
+			{"method":"POST","path":"/v1/pools","body":{"id":"POOLID","subnet":"SUBID","ranges":[{"low":"192.0.2.100","high":"192.0.2.200"}]}}]`, "id_taken"},
 		{"subnet delete, pool add (422: the subnet is gone)", `[{"method":"DELETE","path":"/v1/reservations/a"},{"method":"DELETE","path":"/v1/reservations/b"},
 			{"method":"DELETE","path":"` + pl + `"},{"method":"DELETE","path":"` + sn + `"},
 			{"method":"POST","path":"/v1/pools","body":{"subnet":"SUBID","ranges":[{"low":"192.0.2.10","high":"192.0.2.20"}]}}]`, "unknown_subnet"},
@@ -96,7 +95,7 @@ func TestBatchDeleteThenCode(t *testing.T) {
 		{"key delete, patch", `[{"method":"DELETE","path":"/v1/zones/example.org."},{"method":"DELETE","path":"/v1/keys/k1"},
 			{"method":"PATCH","path":"/v1/keys/k1","body":{"algorithm":"hmac-sha512"}}]`, "targets_deleted"},
 		{"zone delete, re-add", `[{"method":"DELETE","path":"/v1/zones/example.org."},
-			{"method":"POST","path":"/v1/zones","body":{"id":"ZONEID","name":"example.org.","primary":["192.168.10.10"],"key":"K1ID"}}]`, "undoes_earlier"},
+			{"method":"POST","path":"/v1/zones","body":{"id":"ZONEID","name":"example.org.","primary":["192.168.10.10"],"key":"K1ID"}}]`, "id_taken"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, tag := subnetFixture(t, regionSrc)
@@ -106,6 +105,9 @@ func TestBatchDeleteThenCode(t *testing.T) {
 			code, _, body := f.batch(t, tag, ops)
 			_, checks := problemOf(t, body)
 			want := 422
+			if tc.code == "id_taken" {
+				want = 409 // R7-c: the base still holds the deleted entity's id
+			}
 			if code != want || !slices.Contains(strings.Split(string(body), `"`), tc.code) {
 				t.Errorf("got %d %v, want %d %s: %s", code, checks, want, tc.code, body)
 			}

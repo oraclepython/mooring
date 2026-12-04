@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
@@ -402,6 +403,11 @@ type driftView struct {
 	LiveSHA256     string              `json:"live_sha256"`
 	DeployedSHA256 string              `json:"deployed_sha256"`
 	ParseError     string              `json:"parse_error,omitempty"`
+	// IDFindings and IDCounts are the id findings (W-id-*) of the live
+	// file; they never change Drift. Empty when the file is the base's
+	// rendering byte for byte (all markers are there).
+	IDFindings []map[string]any `json:"id_findings"`
+	IDCounts   map[string]int   `json:"id_counts"`
 }
 
 // liveFromFile imports the live file for GET /v1/drift; tests count its
@@ -448,15 +454,25 @@ func (s *Server) handleDrift(w http.ResponseWriter, r *http.Request) {
 	eq := same
 	var lm *model.Model
 	var perr error
+	var idf []model.IDFinding
 	if !same {
 		// One import serves the drift rule and the diff. A file that does
 		// not import is drift, with its parse error.
-		if lm, _, perr = liveFromFile(string(b)); perr == nil {
+		var rep *model.ImportReport
+		if lm, rep, perr = liveFromFile(string(b)); perr == nil {
+			idf = rep.IDs
+			if len(idf) == 0 {
+				idf = missingMarkers(base, b)
+			}
 			eq, _ = live.ModelsEqual(base, lm)
 		}
 	}
 	sum := sha256.Sum256(b)
-	v := driftView{Drift: !eq, RenderedEqual: same, SemanticDiff: []map[string]string{}, LiveSHA256: hex.EncodeToString(sum[:]), DeployedSHA256: rev.RenderedSHA256}
+	v := driftView{Drift: !eq, RenderedEqual: same, SemanticDiff: []map[string]string{}, LiveSHA256: hex.EncodeToString(sum[:]), DeployedSHA256: rev.RenderedSHA256,
+		IDFindings: idFindingViews(idf), IDCounts: map[string]int{}}
+	for _, f := range idf {
+		v.IDCounts[f.Code]++
+	}
 	switch {
 	case eq:
 	case perr != nil:
@@ -468,4 +484,29 @@ func (s *Server) handleDrift(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, v)
+}
+
+// missingMarkers is what a live file without any marker line is missing: the
+// importer reports nothing for it (a first import has no markers), but until
+// the first deployment that writes markers every block lacks one, so drift
+// reports W-id-missing for each marker the base's rendering holds. Such a
+// finding has the id and no line. A file with a marker line gets none here.
+func missingMarkers(base *model.Model, liveBytes []byte) []model.IDFinding {
+	marker := func(line string) (string, bool) { return model.MarkerID(strings.TrimSpace(line)) }
+	for line := range strings.Lines(string(liveBytes)) {
+		if _, ok := marker(line); ok {
+			return nil
+		}
+	}
+	out, err := render.Render(base)
+	if err != nil {
+		return nil
+	}
+	var fs []model.IDFinding
+	for line := range strings.Lines(string(out)) {
+		if id, ok := marker(line); ok {
+			fs = append(fs, model.IDFinding{Code: "W-id-missing", ID: id})
+		}
+	}
+	return fs
 }

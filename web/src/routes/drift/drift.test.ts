@@ -35,3 +35,19 @@ it('drift shows the diff and both hashes; Reconcile needs the confirmation', asy
 	await fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
 	await vi.waitFor(() => expect(posts).toEqual(['"h2"']));
 });
+
+it('shows the id_counts line and a list of the id findings', async () => {
+	vi.stubGlobal('fetch', async () =>
+		Response.json({
+			...base,
+			drift: false,
+			rendered_equal: false,
+			id_counts: { 'W-id-missing': 128 },
+			id_findings: [{ code: 'W-id-missing', id: 'host=01a2435d-53ed-7831-89f0-f4f9cf8e7975', line: 4 }]
+		})
+	);
+	render(Page);
+	expect(await screen.findByText(/W-id-missing: 128 \(expected before the first deployment that writes markers\)/)).toBeInTheDocument();
+	expect(screen.getByText(/Id findings \(1\)/)).toBeInTheDocument();
+	expect(screen.getByText(/line 4/)).toBeInTheDocument();
+});

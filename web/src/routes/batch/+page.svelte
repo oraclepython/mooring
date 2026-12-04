@@ -135,7 +135,7 @@
 		<button onclick={() => legacy.set([])}>Dismiss</button>
 	</section>
 {/if}
-<BatchSteps ops={$batch} {rows} />
+<BatchSteps ops={$batch} {rows} entities={dry?.entities ?? []} />
 
 {#snippet report(warnings: Finding[] | undefined, effects: Effect[] | undefined)}
 	{#if (warnings ?? []).length}

@@ -8,6 +8,7 @@ import (
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/profile"
+	"github.com/oraclepython/mooring/internal/validate"
 )
 
 // writeRoute is one write endpoint (global, reservations, subnets, ...). The same entry
@@ -67,7 +68,7 @@ var writeRoutes = []writeRoute{
 			var id string
 			var err error
 			p.edit, p.desc, id, err = hostPost(b)
-			p.target = opTarget{host: id, adds: one(""), created: one("")}
+			p.target = opTarget{host: id, adds: one(""), created: one(""), createdID: id}
 			return p, err
 		},
 		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
@@ -135,7 +136,7 @@ var writeRoutes = []writeRoute{
 			var id string
 			var err error
 			p.edit, p.desc, id, err = subnetPost(b)
-			p.target = opTarget{entity: "subnet/" + id, adds: one(""), created: one("")}
+			p.target = opTarget{entity: "subnet/" + id, adds: one(""), created: one(""), createdID: id}
 			return p, err
 		},
 		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
@@ -202,7 +203,7 @@ var writeRoutes = []writeRoute{
 			var id string
 			var err error
 			p.edit, p.desc, id, err = poolPost(b)
-			p.target = opTarget{entity: poolEntity(id), adds: one(""), created: one("")}
+			p.target = opTarget{entity: poolEntity(id), adds: one(""), created: one(""), createdID: id}
 			return p, err
 		}},
 	{method: http.MethodPatch, pattern: "/v1/pools/{id}", view: poolView0,
@@ -269,7 +270,7 @@ var writeRoutes = []writeRoute{
 			var id string
 			var err error
 			p.edit, p.desc, id, err = sharedNetPost(b)
-			p.target = opTarget{entity: "shared-network/" + id, adds: one(""), created: one("")}
+			p.target = opTarget{entity: "shared-network/" + id, adds: one(""), created: one(""), createdID: id}
 			return p, err
 		},
 		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
@@ -339,7 +340,7 @@ var writeRoutes = []writeRoute{
 			var id string
 			var err error
 			p.edit, p.desc, id, err = groupPost(b)
-			p.target = opTarget{entity: "group/" + id, adds: one(""), created: one("")}
+			p.target = opTarget{entity: "group/" + id, adds: one(""), created: one(""), createdID: id}
 			return p, err
 		},
 		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
@@ -407,7 +408,7 @@ var writeRoutes = []writeRoute{
 			var id string
 			var err error
 			p.edit, p.desc, id, err = classPost(b)
-			p.target = opTarget{entity: "class/" + id, adds: one(""), created: one("")}
+			p.target = opTarget{entity: "class/" + id, adds: one(""), created: one(""), createdID: id}
 			return p, err
 		},
 		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
@@ -475,7 +476,7 @@ var writeRoutes = []writeRoute{
 			var id string
 			var err error
 			p.edit, p.desc, id, err = subclassPost(b)
-			p.target = opTarget{entity: "subclass/" + id, adds: one(""), created: one("")}
+			p.target = opTarget{entity: "subclass/" + id, adds: one(""), created: one(""), createdID: id}
 			return p, err
 		},
 		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
@@ -543,7 +544,7 @@ var writeRoutes = []writeRoute{
 			var id string
 			var err error
 			p.edit, p.desc, id, err = peerPost(b)
-			p.target = opTarget{entity: "failover-peer/" + id, adds: one(""), created: one("")}
+			p.target = opTarget{entity: "failover-peer/" + id, adds: one(""), created: one(""), createdID: id}
 			return p, err
 		},
 		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
@@ -571,7 +572,7 @@ var writeRoutes = []writeRoute{
 			var id string
 			var err error
 			p.edit, p.desc, id, err = spacePost(b)
-			p.target = opTarget{entity: "option-space/" + id, adds: one(""), created: one("")}
+			p.target = opTarget{entity: "option-space/" + id, adds: one(""), created: one(""), createdID: id}
 			return p, err
 		},
 		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
@@ -599,7 +600,7 @@ var writeRoutes = []writeRoute{
 			var id string
 			var err error
 			p.edit, p.desc, id, err = defPost(b)
-			p.target = opTarget{entity: "option-def/" + id, adds: one(""), created: one("")}
+			p.target = opTarget{entity: "option-def/" + id, adds: one(""), created: one(""), createdID: id}
 			return p, err
 		},
 		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
@@ -627,7 +628,7 @@ var writeRoutes = []writeRoute{
 			var id string
 			var err error
 			p.edit, p.desc, id, err = keyPost(b)
-			p.target = opTarget{entity: "key/" + id, adds: one(""), created: one("")}
+			p.target = opTarget{entity: "key/" + id, adds: one(""), created: one(""), createdID: id}
 			return p, err
 		},
 		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
@@ -655,7 +656,7 @@ var writeRoutes = []writeRoute{
 			var id string
 			var err error
 			p.edit, p.desc, id, err = zonePost(b)
-			p.target = opTarget{entity: "zone/" + id, adds: one(""), created: one("")}
+			p.target = opTarget{entity: "zone/" + id, adds: one(""), created: one(""), createdID: id}
 			return p, err
 		},
 		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
@@ -824,9 +825,14 @@ func (s *Server) writeHandler(rt writeRoute) http.HandlerFunc {
 			prev = s.currentOp(r, pv[len(pv)-1])
 		}
 		var op plannedOp
+		baseHolds := s.baseHolds(r.Context())
 		mk := func(b []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
 			var err error
 			op, err = rt.plan(pv, b, prev)
+			if err == nil && op.target.createdID != "" && baseHolds(op.target.createdID) {
+				err = &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "id", Code: codeIDTaken,
+					Message: "an entity of the base revision already has this id"}}}
+			}
 			return op.edit, op.desc, err
 		}
 		view := globalView

@@ -60,7 +60,9 @@ type opTarget struct {
 	fields  []string
 	adds    []string // restored or set: refused after an earlier removal
 	created []string // new in the batch: removing it later is an undo
-	removes []string
+	// createdID is the id a create route creates (R7-a); "" for any other route.
+	createdID string
+	removes   []string
 	// answer is the id a block POST answers with.
 	answer string
 	// comment is the id a comment route answers with: its edit sets it
@@ -97,7 +99,7 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	plan, perr := s.planBatch(b)
+	plan, steps, perr := s.planBatch(r.Context(), b)
 	var edit func(*model.Model) error
 	var desc draft.ChangeDesc
 	if perr != nil {
@@ -112,7 +114,7 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 	}
 	before := s.headModel(r.Context())
 	if dry {
-		s.dryRunBatch(w, r, tag, desc, edit, results, before)
+		s.dryRunBatch(w, r, tag, desc, edit, results, before, steps)
 		return
 	}
 	res, err := s.pipeline.Apply(r.Context(), tag, desc, edit)
@@ -122,7 +124,7 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 	}
 	s.writeResult(w, r, res, func(after *model.Model) (map[string]any, error) {
 		nameSummaries(results, before, after)
-		return map[string]any{"results": results}, nil
+		return map[string]any{"results": results, "entities": batchEntities(steps, before, after)}, nil
 	}, http.StatusOK, "")
 }
 
@@ -153,18 +155,18 @@ func nameSummaries(results []map[string]any, before, after *model.Model) {
 // planBatch is phase one: it decodes the batch and runs L1 and L2 on every
 // operation, collecting all errors with their operation index, then applies
 // the refusal rules (checkTargets). Nothing touches the model.
-func (s *Server) planBatch(body []byte) ([]plannedOp, error) {
+func (s *Server) planBatch(ctx context.Context, body []byte) ([]plannedOp, []stepIDs, error) {
 	var req struct {
 		Operations []batchOp `json:"operations"`
 	}
 	if err := decodeStrict(body, &req); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(req.Operations) > maxBatchOps {
-		return nil, validate.Errors{{Path: "operations", Code: "too_many", Message: "a batch takes at most 1000 operations"}}
+		return nil, nil, validate.Errors{{Path: "operations", Code: "too_many", Message: "a batch takes at most 1000 operations"}}
 	}
 	if len(req.Operations) == 0 {
-		return nil, validate.Errors{{Path: "operations", Code: "required", Message: "a batch needs at least one operation"}}
+		return nil, nil, validate.Errors{{Path: "operations", Code: "required", Message: "a batch needs at least one operation"}}
 	}
 	plan := make([]plannedOp, len(req.Operations))
 	status := 0
@@ -180,12 +182,19 @@ func (s *Server) planBatch(body []byte) ([]plannedOp, error) {
 		plan[i] = p
 	}
 	if len(errs) > 0 {
-		return nil, &draft.Refusal{Status: status, Errors: errs}
+		return nil, nil, &draft.Refusal{Status: status, Errors: errs}
+	}
+	steps := make([]stepIDs, len(plan))
+	for i, p := range plan {
+		steps[i] = idsOfStep(req.Operations[i], p)
+	}
+	if st, errs := checkStepIDs(steps, s.baseHolds(ctx)); len(errs) > 0 {
+		return nil, nil, &draft.Refusal{Status: st, Errors: errs}
 	}
 	if errs := checkTargets(plan); len(errs) > 0 {
-		return nil, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: errs}
+		return nil, nil, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: errs}
 	}
-	return plan, nil
+	return plan, steps, nil
 }
 
 // batchSummary joins the steps' own summaries with "; " (ruling 10b-4).
@@ -555,7 +564,7 @@ func overlaps(a, b []string) bool {
 // the effects and findings it would give, the masked diff from the draft's
 // base to the would-be head, and a dhcpd -t run on that head's rendering
 // when a helper is there. Nothing is stored and no deployment is recorded.
-func (s *Server) dryRunBatch(w http.ResponseWriter, r *http.Request, tag string, desc draft.ChangeDesc, edit func(*model.Model) error, results []map[string]any, before *model.Model) {
+func (s *Server) dryRunBatch(w http.ResponseWriter, r *http.Request, tag string, desc draft.ChangeDesc, edit func(*model.Model) error, results []map[string]any, before *model.Model, steps []stepIDs) {
 	res, err := s.pipeline.Preview(r.Context(), tag, desc, edit)
 	if err != nil {
 		s.failStore(w, r, err)
@@ -588,6 +597,7 @@ func (s *Server) dryRunBatch(w http.ResponseWriter, r *http.Request, tag string,
 		"etag":         res.ETag,
 		"changed":      !res.NoChange,
 		"results":      results,
+		"entities":     batchEntities(steps, before, res.Head),
 		"effects":      ev,
 		"warnings":     findingViews(res.Warnings),
 		"pre_existing": findingViews(res.PreExisting),

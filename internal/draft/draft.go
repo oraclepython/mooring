@@ -92,8 +92,11 @@ type Result struct {
 	Warnings    []model.SemanticFinding
 	PreExisting []model.SemanticFinding
 	// Identities are the identity outcomes of a reconcile, one per entity
-	// (not in the API answer yet).
+	// (POST /v1/reconcile answers them).
 	Identities []model.Identity
+	// IDFindings are the id findings (W-id-*) of the live file a reconcile
+	// imported, in file order.
+	IDFindings []model.IDFinding
 	// NoChange is set when the result equalled the head (Ruling R16):
 	// nothing was stored and Draft and ETag are the unchanged head's.
 	NoChange bool

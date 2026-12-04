@@ -78,7 +78,7 @@ func (p *Pipeline) reconcile(ctx context.Context, d store.Draft, live []byte) (R
 	if same, err := sameModel(base.model, m); err != nil {
 		return Result{}, err
 	} else if same {
-		return Result{Draft: d, ETag: ETag(d.HeadID), NoChange: true}, nil
+		return Result{Draft: d, ETag: ETag(d.HeadID), NoChange: true, IDFindings: rep.IDs}, nil
 	}
 	// The new base keeps the group and block IDs of the old one, matched
 	// by name, then by content, then by anchor path; an item matching none
@@ -137,5 +137,5 @@ func (p *Pipeline) reconcile(ctx context.Context, d store.Draft, live []byte) (R
 			pre = append(pre, f)
 		}
 	}
-	return Result{Draft: nd, ETag: ETag(rev.ID), Warnings: warn, PreExisting: pre, Identities: ids}, nil
+	return Result{Draft: nd, ETag: ETag(rev.ID), Warnings: warn, PreExisting: pre, Identities: ids, IDFindings: rep.IDs}, nil
 }

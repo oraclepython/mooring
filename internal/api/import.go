@@ -134,7 +134,7 @@ func (s *Server) importText(w http.ResponseWriter, r *http.Request, src string) 
 	w.Header().Set("ETag", etag(rev.ID))
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"revision": metaOf(rev), "verbatim_count": len(verb), "verbatim": verb,
-		"findings": fs, "semantic": findingViews(rep.Semantic), "warnings": warns,
+		"findings": fs, "id_findings": idFindingViews(rep.IDs), "semantic": findingViews(rep.Semantic), "warnings": warns,
 	})
 }
 

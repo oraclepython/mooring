@@ -123,3 +123,20 @@ func filterByName(r *http.Request, list []map[string]any, field string) []map[st
 	}
 	return out
 }
+
+// idFindingViews is the id_findings of an answer: the code, the entity's id
+// when it has one and the line of the marker or block (none for a marker drift finds missing from a file without any); never comment text.
+func idFindingViews(fs []model.IDFinding) []map[string]any {
+	out := []map[string]any{}
+	for _, f := range fs {
+		v := map[string]any{"code": f.Code}
+		if f.Pos.Line > 0 {
+			v["line"] = f.Pos.Line
+		}
+		if f.ID != "" {
+			v["id"] = f.ID
+		}
+		out = append(out, v)
+	}
+	return out
+}

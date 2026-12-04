@@ -89,7 +89,7 @@ it('a refused Stage marks only step 1 and keeps the queue', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Stage batch' }));
 	const msg = await screen.findByText(/not a MAC address/);
 	expect(screen.getAllByText(/not a MAC address/)).toHaveLength(1);
-	expect(msg.closest('tr')).toBe(screen.getAllByRole('row')[2]);
+	expect(msg.closest('tr')).toBe(screen.getAllByRole('row').filter((r) => r.querySelector('td'))[1]);
 	expect(get(batch)).toHaveLength(2);
 });
 
@@ -203,4 +203,17 @@ it('steps of an earlier version are listed for re-entry until dismissed', async 
 	await fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
 	expect(screen.queryByText(/earlier version of Mooring/)).not.toBeInTheDocument();
 	expect(get(legacy)).toEqual([]);
+});
+
+it('groups the steps by entity, named by the create body, with global steps apart', async () => {
+	mock(() => new Response(null, { status: 500 }));
+	clear();
+	const h = 'host=01a2435d-53ed-7831-89f0-f4f9cf8e7975';
+	queue({ method: 'POST', path: '/v1/reservations', body: { id: h, name: 'printer', mac: '02:00:00:00:00:01' } });
+	queue({ method: 'PATCH', path: '/v1/global', body: { options: [] } });
+	queue({ method: 'PUT', path: `/v1/reservations/${h}/options/routers`, body: { value: '10.0.0.1' } });
+	render(Page);
+	const heads = screen.getAllByRole('columnheader').filter((e) => e.getAttribute('colspan') === '5');
+	expect(heads.map((e) => e.textContent?.trim())).toEqual(['host printer', 'Global and comments']);
+	expect(screen.getAllByRole('row').filter((r) => r.querySelector('td'))).toHaveLength(3);
 });

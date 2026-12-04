@@ -173,9 +173,9 @@ func TestPeerBatchCreate(t *testing.T) {
 	id := model.NewID(model.KindFailoverPeer)
 	peer := `{"id":"` + id + `","name":"n","statements":[{"text":"primary"},{"text":"address 10.0.0.2"},{"text":"peer address 10.0.0.3"},{"text":"max-response-delay 60"},{"text":"max-unacked-updates 10"},{"text":"mclt 3600"},{"text":"split 128"},{"text":"load balance max seconds 3"}]}`
 	pool := `{"ranges":[{"low":"10.0.0.50","high":"10.0.0.60"}],"failover_peer":"` + id + `"}`
-	// The pool first names a peer id that is not there yet: unknown_failover_peer.
+	// The pool first names a peer id a later step creates: created_later.
 	code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/subnets/10.0.0.0_24/pools","body":`+pool+`},{"method":"POST","path":"/v1/failover-peers","body":`+peer+`}]`)
-	if code != 422 || !strings.Contains(string(body), "unknown_failover_peer") {
+	if code != 422 || !strings.Contains(string(body), "created_later") {
 		t.Fatalf("pool first: %d %s", code, body)
 	}
 	code, _, body = f.batch(t, tag, `[{"method":"POST","path":"/v1/failover-peers","body":`+peer+`},{"method":"POST","path":"/v1/subnets/10.0.0.0_24/pools","body":`+pool+`}]`)
