@@ -234,3 +234,41 @@ func TestFindByID(t *testing.T) {
 		t.Error("unknown id found")
 	}
 }
+
+func TestIDTaken(t *testing.T) {
+	m := allKindsModel(t)
+	var hostID string
+	for _, x := range model.MooringIDs(m) {
+		if _, ok := x.Item.(*model.Host); ok {
+			hostID = *x.ID
+			break
+		}
+	}
+	if hostID == "" {
+		t.Fatal("fixture has no host")
+	}
+	if !model.IDTaken(m, hostID) {
+		t.Error("a host's id is not taken")
+	}
+	if !model.IDTaken(m, "subnet="+strings.TrimPrefix(hostID, "host=")) {
+		t.Error("the same uuid of another kind is not taken")
+	}
+	if model.IDTaken(m, model.NewID(model.KindHost)) {
+		t.Error("a fresh id is taken")
+	}
+}
+
+func TestNameByID(t *testing.T) {
+	m := allKindsModel(t)
+	for _, x := range model.MooringIDs(m) {
+		if h, ok := x.Item.(*model.Host); ok && h.Name != "" {
+			if n, ok := model.NameByID(m, *x.ID); !ok || n != h.Name {
+				t.Errorf("NameByID(%s) = %q, %v; want %q", *x.ID, n, ok, h.Name)
+			}
+			break
+		}
+	}
+	if n, ok := model.NameByID(m, model.NewID(model.KindHost)); ok {
+		t.Errorf("unknown id has a name %q", n)
+	}
+}

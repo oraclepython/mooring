@@ -112,8 +112,9 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 	for i, p := range plan {
 		results[i] = map[string]any{"index": i, "status": p.status, "summary": p.desc.Summary}
 	}
+	before := s.headModel(r.Context())
 	if dry {
-		s.dryRunBatch(w, r, tag, desc, edit, results)
+		s.dryRunBatch(w, r, tag, desc, edit, results, before)
 		return
 	}
 	res, err := s.pipeline.Apply(r.Context(), tag, desc, edit)
@@ -121,9 +122,34 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, r, err)
 		return
 	}
-	s.writeResult(w, r, res, func(*model.Model) (map[string]any, error) {
+	s.writeResult(w, r, res, func(after *model.Model) (map[string]any, error) {
+		nameSummaries(results, before, after)
 		return map[string]any{"results": results}, nil
 	}, http.StatusOK, "")
+}
+
+// headModel is the draft head's model, nil when it cannot be read (the
+// callers only use it to name entities in summaries).
+func (s *Server) headModel(ctx context.Context) *model.Model {
+	d, err := s.store.Draft(ctx)
+	if err != nil {
+		return nil
+	}
+	m, _, err := s.pipeline.Revision(ctx, d.HeadID)
+	if err != nil {
+		return nil
+	}
+	return m
+}
+
+// nameSummaries replaces the entity ids in the steps' summaries by the
+// entities' names, as the pipeline does for the stored change.
+func nameSummaries(results []map[string]any, before, after *model.Model) {
+	for _, r := range results {
+		if sum, ok := r["summary"].(string); ok {
+			r["summary"] = draft.NameIDs(sum, before, after)
+		}
+	}
 }
 
 // planBatch is phase one: it decodes the batch and runs L1 and L2 on every
@@ -174,53 +200,12 @@ func batchSummary(plan []plannedOp) string {
 }
 
 // composeBatch is phase two: one edit that runs every operation's edit in
-// order on the same copy, and one change description with the operation
-// count and the operations' renames chained in order (a→b then b→c gives
-// a→c; a name renamed back to itself, a host deleted later in the batch
-// and a host the batch added get no pair). The pipeline then runs L3
-// and the self-check once, on the final state.
+// order on the same copy, and one change description. Host renames are not
+// chained here: the pipeline finds them by comparing the models by id. The
+// pipeline then runs L3 and the self-check once, on the final state.
 func composeBatch(plan []plannedOp) (func(*model.Model) error, draft.ChangeDesc) {
 	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/draft/batch",
 		Summary: batchSummary(plan)}
-	renames := map[string]string{}
-	born := map[string]bool{} // current names of hosts the batch added
-	for _, p := range plan {
-		switch {
-		case p.desc.Method == http.MethodPost && p.desc.Path == "/v1/reservations":
-			born[p.target.host] = true
-		case p.desc.Method == http.MethodDelete && p.target.isHost && p.desc.Path == hostPath(p.target.host):
-			// A host renamed and then deleted needs no rename pair.
-			for k, v := range renames {
-				if v == p.target.host {
-					delete(renames, k)
-				}
-			}
-			delete(born, p.target.host)
-		}
-		for old, nw := range p.desc.Renames {
-			if born[old] {
-				// A host the batch added has no base findings to map.
-				delete(born, old)
-				born[nw] = true
-				continue
-			}
-			from := old
-			for k, v := range renames {
-				if v == old {
-					from = k
-					break
-				}
-			}
-			if from == nw {
-				delete(renames, from)
-			} else {
-				renames[from] = nw
-			}
-		}
-	}
-	if len(renames) > 0 {
-		desc.Renames = renames
-	}
 	return func(m *model.Model) error {
 		for i, p := range plan {
 			if err := p.edit(m); err != nil {
@@ -460,41 +445,26 @@ func statementTarget(body []byte, parse func(string) (any, error), del bool) opT
 
 // checkTargets applies the batch refusal rules (§8.4, dhcpres §7.3) to the
 // planned operations, in order. Entities are the global scope's options and
-// statements (by identity) and hosts (by name, followed through the batch's
-// renames); fields are a PATCH's JSON fields and the option or statement
-// identities of PUT, POST and DELETE, a whole-list field covering each item
-// of it. An operation is refused when it
-//   - restores what an earlier one removed, removes what an earlier one
-//     created (a PUT may replace, so a PUT then DELETE is a set twice), or renames a host back to a name it had in the batch (undo);
+// statements (by identity) and hosts (by id: a rename is a plain field
+// change and keeps the id); fields are a PATCH's JSON fields and the option
+// or statement identities of PUT, POST and DELETE, a whole-list field
+// covering each item of it. An operation is refused when it
+//   - restores what an earlier one removed, or removes what an earlier one
+//     created (a PUT may replace, so a PUT then DELETE is a set twice) (undo);
 //   - touches an entity or item an earlier one deleted, or one inside it
 //     (a sibling in the same scope is not touched: D5);
-//   - sets a field (or item) an earlier one set; a rename is not a set, so
-//     names can be swapped through a temporary name.
+//   - sets a field (or item) an earlier one set.
 //
 // Each error names the operation and the earlier one it conflicts with.
 func checkTargets(plan []plannedOp) validate.Errors {
 	type done struct{ fields, adds, created, removes []string }
 	var hist []done
-	alias := map[string]string{} // host name → entity ID
-	used := map[string]bool{}
-	resolve := func(name string) string {
-		if id, ok := alias[name]; ok {
-			return id
-		}
-		id := name
-		for k := 1; used[id]; k++ {
-			id = name + "#" + strconv.Itoa(k)
-		}
-		used[id], alias[name] = true, id
-		return id
-	}
-	leftBy := map[string]map[string]int{} // entity ID → name → op that renamed it away
 	var errs validate.Errors
 	for i, p := range plan {
 		scope := "global"
 		switch {
 		case p.target.isHost:
-			scope = "host/" + resolve(p.target.host)
+			scope = "host/" + p.target.host
 		case p.target.entity != "":
 			scope = p.target.entity
 		}
@@ -527,18 +497,6 @@ func checkTargets(plan []plannedOp) validate.Errors {
 				continue
 			}
 			break
-		}
-		for old, nw := range p.desc.Renames {
-			id := resolve(old)
-			if k, ok := leftBy[id][nw]; ok && code == "" {
-				code, j = codeBatchUndo, k
-			}
-			if leftBy[id] == nil {
-				leftBy[id] = map[string]int{}
-			}
-			leftBy[id][old] = i
-			delete(alias, old)
-			alias[nw] = id
 		}
 		if code != "" {
 			errs = append(errs, batchConflict(i, j, code)...)
@@ -593,7 +551,7 @@ func overlaps(a, b []string) bool {
 // the effects and findings it would give, the masked diff from the draft's
 // base to the would-be head, and a dhcpd -t run on that head's rendering
 // when a helper is there. Nothing is stored and no deployment is recorded.
-func (s *Server) dryRunBatch(w http.ResponseWriter, r *http.Request, tag string, desc draft.ChangeDesc, edit func(*model.Model) error, results []map[string]any) {
+func (s *Server) dryRunBatch(w http.ResponseWriter, r *http.Request, tag string, desc draft.ChangeDesc, edit func(*model.Model) error, results []map[string]any, before *model.Model) {
 	res, err := s.pipeline.Preview(r.Context(), tag, desc, edit)
 	if err != nil {
 		s.failStore(w, r, err)
@@ -604,6 +562,7 @@ func (s *Server) dryRunBatch(w http.ResponseWriter, r *http.Request, tag string,
 		s.failStore(w, r, err)
 		return
 	}
+	nameSummaries(results, before, res.Head)
 	diff, err := s.diffView(r.Context(), base, res.Head)
 	if err != nil {
 		s.fail(w, r, err)

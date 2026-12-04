@@ -1502,7 +1502,7 @@ export interface paths {
                         "application/json": components["schemas"]["Reservation"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id or wrong_kind (the id sent is malformed or of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1518,7 +1518,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; id_taken (the id sent is already used by an entity) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1580,7 +1580,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/reservations/{host}": {
+    "/v1/reservations/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1596,8 +1596,8 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Host name */
-                    host: string;
+                    /** @description the reservation's id, host=<uuid> */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -1611,6 +1611,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["Reservation"];
+                    };
+                };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -1651,8 +1660,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Host name */
-                    host: string;
+                    /** @description the reservation's id, host=<uuid> */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -1666,6 +1675,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
+                    };
+                };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -1742,8 +1760,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Host name */
-                    host: string;
+                    /** @description the reservation's id, host=<uuid> */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -1763,7 +1781,7 @@ export interface paths {
                         "application/json": components["schemas"]["Reservation"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1846,7 +1864,7 @@ export interface paths {
         };
         trace?: never;
     };
-    "/v1/reservations/{host}/options/{name}": {
+    "/v1/reservations/{id}/options/{name}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1863,8 +1881,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Host name */
-                    host: string;
+                    /** @description the reservation's id, host=<uuid> */
+                    id: string;
                     /** @description Option name (optional space prefix, accepts dhcp.) */
                     name: string;
                 };
@@ -1886,7 +1904,7 @@ export interface paths {
                         "application/json": components["schemas"]["Reservation"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1977,8 +1995,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Host name */
-                    host: string;
+                    /** @description the reservation's id, host=<uuid> */
+                    id: string;
                     /** @description Option name (optional space prefix, accepts dhcp.) */
                     name: string;
                 };
@@ -1994,6 +2012,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["Reservation"] & components["schemas"]["WriteResult"];
+                    };
+                };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -2064,7 +2091,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/reservations/{host}/statements": {
+    "/v1/reservations/{id}/statements": {
         parameters: {
             query?: never;
             header?: never;
@@ -2082,8 +2109,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Host name */
-                    host: string;
+                    /** @description the reservation's id, host=<uuid> */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -2103,7 +2130,7 @@ export interface paths {
                         "application/json": components["schemas"]["Reservation"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -2193,8 +2220,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Host name */
-                    host: string;
+                    /** @description the reservation's id, host=<uuid> */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -2214,7 +2241,7 @@ export interface paths {
                         "application/json": components["schemas"]["Reservation"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -12058,7 +12085,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/reservations/{host}/blocks": {
+    "/v1/reservations/{id}/blocks": {
         parameters: {
             query?: never;
             header?: never;
@@ -12074,8 +12101,8 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Host name */
-                    host: string;
+                    /** @description the reservation's id, host=<uuid> */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -12089,6 +12116,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["BlockList"];
+                    };
+                };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -12128,8 +12164,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Host name */
-                    host: string;
+                    /** @description the reservation's id, host=<uuid> */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -12150,7 +12186,7 @@ export interface paths {
                         "application/json": components["schemas"]["Block"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -13906,8 +13942,8 @@ export interface components {
             other?: components["schemas"]["Other"];
         };
         Reservation: {
-            /** @description Stable Mooring id (host=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only). */
-            readonly id?: string;
+            /** @description Stable Mooring id (host=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf. Read-only except on POST /v1/reservations, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
+            id?: string;
             name?: string;
             /** @description Ethernet shortcut for hardware; read as an empty value for other types. Sending mac and hardware together is a 400 mac_and_hardware, so a GET body sent back as a PATCH must drop one of them. An imported hardware type outside the enum (unknown-<n>) reads back but cannot be written (400). */
             mac?: string | null;
@@ -13928,8 +13964,10 @@ export interface components {
             readonly comments?: string[];
             /** @description The enclosing region: "global", or the id of the subnet ("subnet=<uuid>"), shared network ("shared-network=<uuid>") or group ("group=<uuid>") that holds the item; inside a conditional, the block id ("if=<uuid>", with "/else", "/elsif/N", "/cases/N" or "/default" for a branch). On write: move to "global" or the id of a subnet, shared network or group the item kind may be placed in (POST and PATCH; another kind is 422 invalid_parent, an id no region has is 422 unknown_parent, anything that is not "global" or such an id is 400 invalid_value). A parent equal to the current one is a no-op, so a GET body's parent can be sent back. The item keeps its identity, and the effects report the move (kind moved, key parent). */
             parent?: string;
-            /** @description The subnet dhcpd places the host in by its fixed address (<network>_<prefix>), or null when no fixed address lies in a subnet. Read-only (write -> 400 read_only). */
+            /** @description The id of the subnet dhcpd places the host in by its fixed address (subnet=<uuid>), or null when no fixed address lies in a subnet. Read-only (write -> 400 read_only). */
             readonly subnet?: string | null;
+            /** @description The readable key of that subnet (<network>_<prefix>), or null. Read-only (write -> 400 read_only). */
+            readonly subnet_label?: string | null;
             other?: components["schemas"]["Other"];
             /** @description On write answers: false when the write equalled the head (Ruling R16): nothing was stored and the ETag is unchanged. */
             changed?: boolean;

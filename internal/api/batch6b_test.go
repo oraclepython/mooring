@@ -79,8 +79,6 @@ func TestBatchAddKeyAndZone(t *testing.T) {
 func TestBatchDeleteThenCode(t *testing.T) {
 	sn, pl := "/v1/subnets/192.0.2.0_24", "/v1/subnets/192.0.2.0_24/pools/192.0.2.100-192.0.2.200"
 	for _, tc := range []struct{ name, ops, code string }{
-		{"host delete, re-add", `[{"method":"DELETE","path":"/v1/reservations/a"},
-			{"method":"POST","path":"/v1/reservations","body":{"name":"a","mac":"02:00:00:00:00:01","fixed_addresses":["192.0.2.5"]}}]`, "undoes_earlier"},
 		{"host delete, patch", `[{"method":"DELETE","path":"/v1/reservations/a"},
 			{"method":"PATCH","path":"/v1/reservations/a","body":{"client_id":"01:aa"}}]`, "targets_deleted"},
 		{"pool delete, patch", `[{"method":"DELETE","path":"` + pl + `"},

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -47,6 +48,47 @@ type fixture struct {
 	token string
 	tokID string
 	dir   string // the store's folder
+	// byID, when set, keeps do from translating reservation names in
+	// paths into ids (a test of the name paths themselves).
+	byID bool
+}
+
+var resName = regexp.MustCompile(`/v1/reservations/([A-Za-z0-9_.-]+)`)
+
+// hostIDs is the id of each host of the draft head, by name.
+func (f *fixture) hostIDs() map[string]string {
+	ctx := context.Background()
+	d, err := f.srv.store.Draft(ctx)
+	if err != nil {
+		return nil
+	}
+	m, _, err := f.srv.pipeline.Revision(ctx, d.HeadID)
+	if err != nil {
+		return nil
+	}
+	out := map[string]string{}
+	for _, h := range findHosts(m) {
+		out[h.host.Name] = h.host.ID
+	}
+	return out
+}
+
+// ids is s with each /v1/reservations/NAME (in a path or in a batch body)
+// whose NAME is a host of the draft head turned into the host's id: the
+// reservation tests are written by name and the API takes ids. A name that
+// is no host (or already an id) stays as written.
+func (f *fixture) ids(s string) string {
+	if f.byID || !strings.Contains(s, "/v1/reservations/") {
+		return s
+	}
+	ids := f.hostIDs()
+	return resName.ReplaceAllStringFunc(s, func(m string) string {
+		name := m[len("/v1/reservations/"):]
+		if id, ok := ids[name]; ok {
+			return "/v1/reservations/" + id
+		}
+		return m
+	})
 }
 
 func newFixture(t *testing.T, maxBody int64) *fixture {
@@ -95,6 +137,7 @@ func newFixture(t *testing.T, maxBody int64) *fixture {
 
 func (f *fixture) do(method, path, auth, body string, hdr ...string) *httptest.ResponseRecorder {
 	var rd io.Reader
+	path, body = f.ids(path), f.ids(body)
 	if body != "" {
 		rd = strings.NewReader(body)
 	}

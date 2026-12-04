@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -19,13 +20,14 @@ func badRequest(path, code, msg string) error {
 	return &draft.Refusal{Status: http.StatusBadRequest, Errors: validate.Errors{{Path: path, Code: code, Message: msg}}}
 }
 
-// entityByID returns the entity of m with the given id: a 400 invalid_id
-// when id is not an entity id, 400 wrong_kind when its kind is not one of
-// want, 404 when no entity has it.
-func entityByID(m *model.Model, id string, want ...model.Kind) (any, error) {
+// checkID is the pure part of entityByID: a 400 invalid_id when id is not
+// an entity id, 400 wrong_kind when its kind is not one of want. path is
+// the error path: "" for a path id, the field's name for a body field (whose
+// message then says "field").
+func checkID(path, id string, want ...model.Kind) error {
 	k, ok := model.ParseID(id)
 	if !ok {
-		return nil, badRequest("", "invalid_id", "not an entity id: <kind>=<lower-case uuid>")
+		return badRequest(path, "invalid_id", "not an entity id: <kind>=<lower-case uuid>")
 	}
 	if len(want) > 0 {
 		match := false
@@ -35,14 +37,49 @@ func entityByID(m *model.Model, id string, want ...model.Kind) (any, error) {
 			names[i] = string(w)
 		}
 		if !match {
-			return nil, badRequest("", "wrong_kind", "this path takes a "+strings.Join(names, " or ")+" id, not a "+string(k)+" id")
+			what := "path"
+			if path != "" {
+				what = "field"
+			}
+			return badRequest(path, "wrong_kind", "this "+what+" takes a "+strings.Join(names, " or ")+" id, not a "+string(k)+" id")
 		}
+	}
+	return nil
+}
+
+// entityByID returns the entity of m with the given id: a 400 invalid_id
+// when id is not an entity id, 400 wrong_kind when its kind is not one of
+// want, 404 when no entity has it.
+func entityByID(m *model.Model, id string, want ...model.Kind) (any, error) {
+	if err := checkID("", id, want...); err != nil {
+		return nil, err
 	}
 	it, _, found := model.FindByID(m, id)
 	if !found {
 		return nil, notFound()
 	}
 	return it, nil
+}
+
+// createID is the id of a create: a new one of kind k when the body sent
+// none (raw is nil), else the one it sent, checked.
+func createID(raw json.RawMessage, k model.Kind) (string, error) {
+	if raw == nil {
+		return model.NewID(k), nil
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err != nil {
+		return "", badRequest("id", "invalid_id", "id must be a string: <kind>=<lower-case uuid>")
+	}
+	if err := checkID("id", s, k); err != nil {
+		return "", err
+	}
+	return s, nil
+}
+
+// idTaken is the 409 for a create whose id an entity already has.
+func idTaken() error {
+	return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "id", Code: "id_taken", Message: "an entity already has this id"}}}
 }
 
 // handleNewID is POST /v1/ids: a new id of the kind in the body. It changes

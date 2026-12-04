@@ -6,13 +6,16 @@ vi.mock('$app/navigation', () => ({ goto: (...a: unknown[]) => goto(...a) }));
 const st = vi.hoisted(() => ({ page: { params: {} as Record<string, string>, url: new URL('http://x/') } }));
 vi.mock('$app/state', () => st);
 import ResNew from '../routes/reservations/new/+page.svelte';
-import ResEntity from '../routes/reservations/[host]/+page.svelte';
+import ResEntity from '../routes/reservations/[id]/+page.svelte';
 import PoolNew from '../routes/subnets/[net]/pools/new/+page.svelte';
 import SubnetEntity from '../routes/subnets/[net]/+page.svelte';
 import Global from '../routes/global/+page.svelte';
 import { batch, clear, queue } from './stores/batch';
 
+const NAS = 'host=01a2421f-1f6d-7173-ac8f-e711a9bf8295';
+const NEW = 'host=01a2421f-1f6d-7173-ac8f-e711a9bf8297';
 const nas = {
+	id: NAS,
 	name: 'nas-01',
 	mac: 'aa:bb:cc:00:00:01',
 	hardware: { type: 'ethernet', address: 'aa:bb:cc:00:00:01' },
@@ -25,7 +28,7 @@ const nas = {
 function mock(answers: Record<string, () => Response> = {}) {
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const u = new URL(req.url, 'http://x');
-		const key = `${req.method} ${u.pathname}`;
+		const key = `${req.method} ${decodeURIComponent(u.pathname)}`;
 		if (answers[key]) return answers[key]();
 		if (key === 'GET /v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
 		return new Response(null, { status: 500 });
@@ -45,7 +48,7 @@ afterEach(() => vi.unstubAllGlobals());
 it('reservation create step: Update step replaces it in place, form unchanged, back to /batch', async () => {
 	mock();
 	queue({ ...other });
-	queue({ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1', mac: 'aa:bb:cc:00:00:09', client_id: '"old"' }, form: '/reservations/new' });
+	queue({ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1', mac: 'aa:bb:cc:00:00:09', client_id: '"old"', id: NEW }, form: '/reservations/new' });
 	queue({ ...other });
 	at('/reservations/new?step=1');
 	render(ResNew);
@@ -59,7 +62,7 @@ it('reservation create step: Update step replaces it in place, form unchanged, b
 	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
 	const q = get(batch);
 	expect(q).toHaveLength(3);
-	expect(q[1]).toEqual({ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1', mac: 'aa:bb:cc:00:00:09', client_id: '"new"' }, form: '/reservations/new' });
+	expect(q[1]).toEqual({ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1', mac: 'aa:bb:cc:00:00:09', client_id: '"new"', id: NEW }, form: '/reservations/new' });
 	expect(goto).toHaveBeenCalledWith('/batch');
 });
 
@@ -89,9 +92,9 @@ it('a mismatched or invalid step shows the note and the normal form', async () =
 });
 
 it('reservation PATCH step on an existing host: loaded values with the queued change on top; Update sends the diff', async () => {
-	mock({ 'GET /v1/reservations/nas-01': () => Response.json(nas, { headers: { ETag: '"d1"' } }) });
-	queue({ method: 'PATCH', path: '/v1/reservations/nas-01', body: { fixed_addresses: ['192.0.2.99'] }, form: '/reservations/nas-01' });
-	at('/reservations/nas-01?step=0', { host: 'nas-01' });
+	mock({ [`GET /v1/reservations/${NAS}`]: () => Response.json(nas, { headers: { ETag: '"d1"' } }) });
+	queue({ method: 'PATCH', path: `/v1/reservations/${NAS}`, body: { fixed_addresses: ['192.0.2.99'] }, form: `/reservations/${NAS}` });
+	at(`/reservations/${NAS}?step=0`, { id: NAS });
 	render(ResEntity);
 	expect(await screen.findByLabelText('Fixed addresses')).toHaveValue('192.0.2.99');
 	expect(screen.getByLabelText('MAC address')).toHaveValue('aa:bb:cc:00:00:01');
@@ -99,20 +102,21 @@ it('reservation PATCH step on an existing host: loaded values with the queued ch
 	await fireEvent.input(screen.getByLabelText('Fixed addresses'), { target: { value: '192.0.2.77' } });
 	await fireEvent.input(screen.getByLabelText('Client ID'), { target: { value: '"c"' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
-	expect(get(batch)).toEqual([{ method: 'PATCH', path: '/v1/reservations/nas-01', body: { fixed_addresses: ['192.0.2.77'], client_id: '"c"' }, form: '/reservations/nas-01' }]);
+	expect(get(batch)).toEqual([{ method: 'PATCH', path: `/v1/reservations/${NAS}`, body: { fixed_addresses: ['192.0.2.77'], client_id: '"c"' }, form: `/reservations/${NAS}` }]);
 	expect(goto).toHaveBeenCalledWith('/batch');
 });
 
-it('reservation PATCH step whose GET is 404: filled from the queued body, name from the path', async () => {
-	mock({ 'GET /v1/reservations/new-host': () => Response.json({ title: 'not found', status: 404 }, { status: 404, headers: { 'Content-Type': 'application/problem+json' } }) });
-	queue({ method: 'PATCH', path: '/v1/reservations/new-host', body: { fixed_addresses: ['192.0.2.5'] }, form: '/reservations/new-host' });
-	at('/reservations/new-host?step=0', { host: 'new-host' });
+it('reservation PATCH step whose GET is 404: filled from the queued body, name from the queued create', async () => {
+	mock({ [`GET /v1/reservations/${NEW}`]: () => Response.json({ title: 'not found', status: 404 }, { status: 404, headers: { 'Content-Type': 'application/problem+json' } }) });
+	queue({ method: 'POST', path: '/v1/reservations', body: { name: 'new-host', id: NEW }, form: '/reservations/new' });
+	queue({ method: 'PATCH', path: `/v1/reservations/${NEW}`, body: { fixed_addresses: ['192.0.2.5'] }, form: `/reservations/${NEW}` });
+	at(`/reservations/${NEW}?step=1`, { id: NEW });
 	render(ResEntity);
 	expect(await screen.findByLabelText('Fixed addresses')).toHaveValue('192.0.2.5');
 	expect(screen.getByLabelText('Name')).toHaveValue('new-host');
 	await fireEvent.input(screen.getByLabelText('Fixed addresses'), { target: { value: '192.0.2.6' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
-	expect(get(batch)).toEqual([{ method: 'PATCH', path: '/v1/reservations/new-host', body: { name: 'new-host', fixed_addresses: ['192.0.2.6'] }, form: '/reservations/new-host' }]);
+	expect(get(batch)[1]).toEqual({ method: 'PATCH', path: `/v1/reservations/${NEW}`, body: { name: 'new-host', fixed_addresses: ['192.0.2.6'] }, form: `/reservations/${NEW}` });
 });
 
 it('subnet pool create step', async () => {

@@ -115,7 +115,6 @@ func TestProfilePreExisting(t *testing.T) {
 func TestProfilePreExistingRename(t *testing.T) {
 	p, tag := withBadBase(t)
 	d := desc()
-	d.Renames = map[string]string{"bad": "bad2"}
 	rename := func(m *model.Model) error {
 		for _, it := range m.Global.Body {
 			if h, ok := it.(*model.Host); ok && h.Name == "bad" {

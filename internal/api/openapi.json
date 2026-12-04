@@ -1673,7 +1673,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id or wrong_kind (the id sent is malformed or of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -1723,7 +1723,7 @@
       }
      },
      "409": {
-      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; id_taken (the id sent is already used by an entity)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -1764,7 +1764,7 @@
     ]
    }
   },
-  "/v1/reservations/{host}": {
+  "/v1/reservations/{id}": {
    "get": {
     "summary": "One reservation",
     "responses": {
@@ -1807,17 +1807,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "host",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Host name"
+      "description": "the reservation's id, host=<uuid>"
      },
      {
       "name": "view",
@@ -1882,7 +1892,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -1954,13 +1964,13 @@
     },
     "parameters": [
      {
-      "name": "host",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Host name"
+      "description": "the reservation's id, host=<uuid>"
      },
      {
       "name": "If-Match",
@@ -2080,17 +2090,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "host",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Host name"
+      "description": "the reservation's id, host=<uuid>"
      },
      {
       "name": "If-Match",
@@ -2112,7 +2132,7 @@
     ]
    }
   },
-  "/v1/reservations/{host}/options/{name}": {
+  "/v1/reservations/{id}/options/{name}": {
    "put": {
     "summary": "Set an option or parameter (replace)",
     "responses": {
@@ -2154,7 +2174,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -2226,13 +2246,13 @@
     },
     "parameters": [
      {
-      "name": "host",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Host name"
+      "description": "the reservation's id, host=<uuid>"
      },
      {
       "name": "name",
@@ -2361,17 +2381,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "host",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Host name"
+      "description": "the reservation's id, host=<uuid>"
      },
      {
       "name": "name",
@@ -2402,7 +2432,7 @@
     ]
    }
   },
-  "/v1/reservations/{host}/statements": {
+  "/v1/reservations/{id}/statements": {
    "post": {
     "summary": "Add a statement, or replace one with 'replace'",
     "responses": {
@@ -2444,7 +2474,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -2516,13 +2546,13 @@
     },
     "parameters": [
      {
-      "name": "host",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Host name"
+      "description": "the reservation's id, host=<uuid>"
      },
      {
       "name": "If-Match",
@@ -2594,7 +2624,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -2666,13 +2696,13 @@
     },
     "parameters": [
      {
-      "name": "host",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Host name"
+      "description": "the reservation's id, host=<uuid>"
      },
      {
       "name": "If-Match",
@@ -15249,7 +15279,7 @@
     ]
    }
   },
-  "/v1/reservations/{host}/blocks": {
+  "/v1/reservations/{id}/blocks": {
    "get": {
     "summary": "List the if and switch blocks of this scope's own body",
     "responses": {
@@ -15292,17 +15322,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "host",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Host name"
+      "description": "the reservation's id, host=<uuid>"
      },
      {
       "name": "view",
@@ -15343,7 +15383,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -15444,13 +15484,13 @@
     },
     "parameters": [
      {
-      "name": "host",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Host name"
+      "description": "the reservation's id, host=<uuid>"
      },
      {
       "name": "If-Match",
@@ -17688,8 +17728,7 @@
      "id": {
       "type": "string",
       "pattern": "^host=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-      "readOnly": true,
-      "description": "Stable Mooring id (host=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only)."
+      "description": "Stable Mooring id (host=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf. Read-only except on POST /v1/reservations, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only."
      },
      "name": {
       "type": "string"
@@ -17767,7 +17806,15 @@
        "null"
       ],
       "readOnly": true,
-      "description": "The subnet dhcpd places the host in by its fixed address (<network>_<prefix>), or null when no fixed address lies in a subnet. Read-only (write -> 400 read_only)."
+      "description": "The id of the subnet dhcpd places the host in by its fixed address (subnet=<uuid>), or null when no fixed address lies in a subnet. Read-only (write -> 400 read_only)."
+     },
+     "subnet_label": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "readOnly": true,
+      "description": "The readable key of that subnet (<network>_<prefix>), or null. Read-only (write -> 400 read_only)."
      },
      "other": {
       "$ref": "#/components/schemas/Other"

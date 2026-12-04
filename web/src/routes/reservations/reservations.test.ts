@@ -2,14 +2,23 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const goto = vi.fn();
 vi.mock('$app/navigation', () => ({ goto: (...a: unknown[]) => goto(...a) }));
-vi.mock('$app/state', () => ({ page: { params: { host: 'nas-01' }, url: new URL('http://x/reservations/nas-01') } }));
+const NAS = 'host=01a2421f-1f6d-7173-ac8f-e711a9bf8295';
+const PRINTER = 'host=01a2421f-1f6d-7173-ac8f-e711a9bf8296';
+const NEWID = 'host=01a2421f-1f6d-7173-ac8f-e711a9bf8297';
+const st = vi.hoisted(() => ({ page: { params: {} as Record<string, string>, url: new URL('http://x/') } }));
+vi.mock('$app/state', () => st);
+const setPage = (path: string, id?: string) => {
+	st.page.params = id ? { id } : {};
+	st.page.url = new URL('http://x' + path);
+};
 import List from './+page.svelte';
 import New from './new/+page.svelte';
-import Entity from './[host]/+page.svelte';
+import Entity from './[id]/+page.svelte';
 import { batch, clear } from '../../lib/stores/batch';
 import { get } from 'svelte/store';
 
 const nas = {
+	id: NAS,
 	name: 'nas-01',
 	mac: 'aa:bb:cc:00:00:01',
 	hardware: { type: 'ethernet', address: 'aa:bb:cc:00:00:01' },
@@ -21,7 +30,7 @@ const nas = {
 	parent: 'global',
 	other: [{ kind: 'include', text: 'include "x";' }]
 };
-const printer = { ...nas, name: 'printer-office', mac: 'aa:bb:cc:00:00:02', fixed_addresses: ['192.0.2.20', '192.0.2.30'], options: [] };
+const printer = { ...nas, id: PRINTER, name: 'printer-office', mac: 'aa:bb:cc:00:00:02', fixed_addresses: ['192.0.2.20', '192.0.2.30'], options: [] };
 const written = { etag: '"e2"', changed: true, effects: [], warnings: [], pre_existing: [] };
 
 type Call = { method: string; path: string; ifMatch: string | null; body: any };
@@ -30,11 +39,12 @@ function mock(handler: (c: Call) => Response | undefined) {
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const u = new URL(req.url, 'http://x');
 		const text = await req.text();
-		const c = { method: req.method, path: u.pathname, ifMatch: req.headers.get('If-Match'), body: text ? JSON.parse(text) : null };
+		const c = { method: req.method, path: decodeURIComponent(u.pathname), ifMatch: req.headers.get('If-Match'), body: text ? JSON.parse(text) : null };
 		calls.push(c);
 		if (c.method === 'GET' && c.path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
 		if (c.method === 'GET' && c.path === '/v1/reservations') return Response.json({ reservations: [nas, printer] }, { headers: { ETag: '"d1"' } });
-		if (c.method === 'GET' && c.path === '/v1/reservations/nas-01') return Response.json(nas, { headers: { ETag: '"d1"' } });
+		if (c.method === 'GET' && c.path === `/v1/reservations/${NAS}`) return Response.json(nas, { headers: { ETag: '"d1"' } });
+		if (c.method === 'POST' && c.path === '/v1/ids') return Response.json({ id: NEWID });
 		return handler(c) ?? new Response(null, { status: 500 });
 	});
 	return calls;
@@ -42,6 +52,7 @@ function mock(handler: (c: Call) => Response | undefined) {
 beforeEach(() => {
 	clear();
 	goto.mockReset();
+	setPage(`/reservations/${NAS}`, NAS);
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -65,7 +76,7 @@ it('PATCH sends only the changed fields, with the draft ETag, and never mac with
 	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
 	await vi.waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
 	const p = calls.find((c) => c.method === 'PATCH')!;
-	expect(p.path).toBe('/v1/reservations/nas-01');
+	expect(p.path).toBe(`/v1/reservations/${NAS}`);
 	expect(p.ifMatch).toBe('"d1"');
 	expect(p.body).toEqual({ fixed_addresses: ['192.0.2.99'] });
 });
@@ -90,7 +101,7 @@ it('a 422 on mac shows under MAC', async () => {
 	expect(msg.closest('.field')).toContainElement(screen.getByLabelText('MAC address'));
 });
 
-it('a rename navigates to the new name; warnings and effects show', async () => {
+it('a rename stays on the page: the id is stable', async () => {
 	mock((c) =>
 		c.method === 'PATCH'
 			? Response.json({ ...nas, name: 'nas-02', ...written, warnings: [{ check: 'C9', subject: 'nas-02', message: 'careful' }], effects: [{ subject: 'nas-02', kind: 'renamed', key: 'name', old: 'nas-01', new: 'nas-02' }] })
@@ -99,7 +110,8 @@ it('a rename navigates to the new name; warnings and effects show', async () => 
 	render(Entity);
 	await fireEvent.input(await screen.findByLabelText('Name'), { target: { value: 'nas-02' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
-	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/reservations/nas-02'));
+	expect(await screen.findByText(/careful/)).toBeInTheDocument();
+	expect(goto).not.toHaveBeenCalled();
 });
 
 it('warnings and effects after a write are shown', async () => {
@@ -120,7 +132,7 @@ it('Add to batch queues the same PATCH request', async () => {
 	render(Entity);
 	await fireEvent.input(await screen.findByLabelText('Fixed addresses'), { target: { value: '192.0.2.5 192.0.2.6' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
-	expect(get(batch)).toEqual([{ method: 'PATCH', path: '/v1/reservations/nas-01', body: { fixed_addresses: ['192.0.2.5', '192.0.2.6'] }, form: '/reservations/nas-01' }]);
+	expect(get(batch)).toEqual([{ method: 'PATCH', path: `/v1/reservations/${NAS}`, body: { fixed_addresses: ['192.0.2.5', '192.0.2.6'] }, form: `/reservations/${NAS}` }]);
 	expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
 });
 
@@ -132,7 +144,7 @@ it('delete happens only after the confirm', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 	await vi.waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true));
 	const d = calls.find((c) => c.method === 'DELETE')!;
-	expect(d.path).toBe('/v1/reservations/nas-01');
+	expect(d.path).toBe(`/v1/reservations/${NAS}`);
 	expect(d.ifMatch).toBe('"d1"');
 	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/reservations'));
 });
@@ -145,7 +157,7 @@ it('options editor PUTs on the host', async () => {
 	await fireEvent.click(screen.getAllByRole('button', { name: 'Apply to draft' }).at(-1)!);
 	await vi.waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
 	const put = calls.find((c) => c.method === 'PUT')!;
-	expect(put.path).toBe('/v1/reservations/nas-01/options/routers');
+	expect(put.path).toBe(`/v1/reservations/${NAS}/options/routers`);
 	expect(put.body).toEqual({ value: '192.0.2.2' });
 });
 
@@ -156,15 +168,15 @@ it('shows other read-only and parent in the form', async () => {
 	expect(screen.getByLabelText('Parent')).toHaveValue('global');
 });
 
-it('create POSTs the filled fields and navigates to the answer name', async () => {
-	const calls = mock((c) => (c.method === 'POST' ? Response.json({ ...nas, name: 'cam-1', ...written }, { status: 201 }) : undefined));
+it('create POSTs the filled fields without an id and navigates to the answer id', async () => {
+	const calls = mock((c) => (c.method === 'POST' && c.path === '/v1/reservations' ? Response.json({ ...nas, id: NEWID, name: 'cam-1', ...written }, { status: 201 }) : undefined));
 	render(New);
 	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'cam-1' } });
 	await fireEvent.input(screen.getByLabelText('MAC address'), { target: { value: 'aa:bb:cc:00:00:05' } });
 	await fireEvent.input(screen.getByLabelText('Fixed addresses'), { target: { value: '192.0.2.5, 192.0.2.6' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Create in draft' }));
-	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/reservations/cam-1'));
-	const p = calls.find((c) => c.method === 'POST')!;
+	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/reservations/${NEWID}`));
+	const p = calls.find((c) => c.method === 'POST' && c.path === '/v1/reservations')!;
 	expect(p.path).toBe('/v1/reservations');
 	expect(p.ifMatch).toBe('"d1"');
 	expect(p.body).toEqual({ name: 'cam-1', mac: 'aa:bb:cc:00:00:05', fixed_addresses: ['192.0.2.5', '192.0.2.6'] });
@@ -177,12 +189,54 @@ it('create shows the client id hint', async () => {
 	expect(screen.getByLabelText('Client ID')).toHaveAttribute('placeholder', '"\\000hostname"');
 });
 
-it('create: Add to batch queues the POST', async () => {
+it('create: Add to batch queues the POST with the id the page got, then opens the new page', async () => {
 	mock(() => undefined);
 	render(New);
 	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'cam-1' } });
+	await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Add to batch' })).toBeEnabled());
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
-	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1' }, form: '/reservations/new' }]);
+	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1', id: NEWID }, form: '/reservations/new' }]);
+	expect(goto).toHaveBeenCalledWith(`/reservations/${NEWID}`);
+});
+
+it('create: Add to batch stays off, with the problem shown, when no id can be had', async () => {
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url, 'http://x');
+		if (u.pathname === '/v1/ids') return Response.json({ title: 'no ids today', status: 500 }, { status: 500 });
+		return Response.json({}, { headers: { ETag: '"d1"' } });
+	});
+	render(New);
+	expect(await screen.findByText(/no ids today/)).toBeInTheDocument();
+	expect(screen.getByRole('button', { name: 'Add to batch' })).toBeDisabled();
+});
+
+it('editing a queued create keeps its id and asks for none', async () => {
+	const calls = mock(() => undefined);
+	const queued = { method: 'POST' as const, path: '/v1/reservations', body: { name: 'cam-1', id: NEWID }, form: '/reservations/new' };
+	batch.set([queued]);
+	setPage('/reservations/new?step=0');
+	render(New);
+	expect(await screen.findByLabelText('Name')).toHaveValue('cam-1');
+	expect(calls.some((c) => c.path === '/v1/ids')).toBe(false);
+});
+
+it('a reservation that exists only in the batch shows the note and queues a PATCH by id', async () => {
+	const calls = mock((c) => (c.method === 'GET' ? new Response(null, { status: 404 }) : undefined));
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url, 'http://x');
+		calls.push({ method: req.method, path: u.pathname, ifMatch: null, body: null });
+		if (u.pathname === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
+		return Response.json({ title: 'not found', status: 404 }, { status: 404 });
+	});
+	batch.set([{ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1', mac: 'aa:bb:cc:00:00:05', id: NEWID }, form: '/reservations/new' }]);
+	setPage(`/reservations/${NEWID}`, NEWID);
+	render(Entity);
+	expect(await screen.findByText(/exists only in the batch \(step 1\)/)).toBeInTheDocument();
+	expect(await screen.findByLabelText('Name')).toHaveValue('cam-1');
+	await fireEvent.input(screen.getByLabelText('Fixed addresses'), { target: { value: '192.0.2.5' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	expect(get(batch)[1]).toMatchObject({ method: 'PATCH', path: `/v1/reservations/${NEWID}` });
+	expect(screen.queryByRole('button', { name: 'Apply to draft' })).not.toBeInTheDocument();
 });
 
 it('changing parent sends only parent', async () => {
@@ -207,15 +261,17 @@ it('create with parent set sends it; empty omits it', async () => {
 	mock(() => undefined);
 	render(New);
 	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'a' } });
+	await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Add to batch' })).toBeEnabled());
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
-	expect(get(batch)[0].body).toEqual({ name: 'a' });
+	expect(get(batch)[0].body).toEqual({ name: 'a', id: NEWID });
 	await fireEvent.input(screen.getByLabelText('Parent'), { target: { value: 'group:g1' } });
 	await fireEvent.click(screen.getByRole('button', { name: /Added|Add to batch/ }));
-	expect(get(batch)[1].body).toEqual({ name: 'a', parent: 'group:g1' });
+	expect(get(batch)[1].body).toEqual({ name: 'a', parent: 'group:g1', id: NEWID });
 });
 
+const sid = (label: string | null) => (label ? `subnet=00000000-0000-7000-8000-${label.replace(/\D/g, '').padEnd(12, '0').slice(0, 12)}` : null);
 function host(name: string, subnet: string | null, addr: string) {
-	return { ...nas, name, subnet, mac: null, fixed_addresses: [addr], options: [], other: [] };
+	return { ...nas, id: `host=00000000-0000-7000-8000-${name.replace(/\D/g, '').padEnd(12, '0').slice(0, 12)}`, name, subnet: sid(subnet), subnet_label: subnet, mac: null, fixed_addresses: [addr], options: [], other: [] };
 }
 function stubList(rows: unknown[]) {
 	vi.stubGlobal('fetch', async (req: Request) => {
@@ -274,6 +330,6 @@ it('Add to batch on an edited statement queues the in-place swap', async () => {
 	await fireEvent.click(await screen.findByRole('button', { name: 'Edit statement ddns-hostname "nas";' }));
 	await fireEvent.input(screen.getByLabelText('Statement ddns-hostname "nas";'), { target: { value: 'ddns-hostname "nas2";' } });
 	await fireEvent.click(screen.getAllByRole('button', { name: 'Add to batch' }).at(-1)!);
-	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/reservations/nas-01/statements', body: { statement: 'ddns-hostname "nas2";', replace: 'ddns-hostname "nas";' }, form: '/reservations/nas-01?edit=statement' }]);
+	expect(get(batch)).toEqual([{ method: 'POST', path: `/v1/reservations/${NAS}/statements`, body: { statement: 'ddns-hostname "nas2";', replace: 'ddns-hostname "nas";' }, form: `/reservations/${NAS}?edit=statement` }]);
 	expect(calls.some((c) => c.method === 'POST')).toBe(false);
 });

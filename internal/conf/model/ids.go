@@ -131,3 +131,20 @@ func FindByID(m *Model, id string) (it any, path string, ok bool) {
 	}
 	return nil, "", false
 }
+
+// IDTaken reports whether the uuid part of id is the uuid part of the ID of
+// any entity of m, of any kind.
+func IDTaken(m *Model, id string) bool { return takenIDs(m)[uuidPart(id)] }
+
+// NameByID returns the name of the entity of m with the given id; ok is
+// false when there is none or it has no name.
+func NameByID(m *Model, id string) (string, bool) {
+	it, _, found := FindByID(m, id)
+	if !found {
+		return "", false
+	}
+	if _, name := entityID(it); name != "" {
+		return name, true
+	}
+	return "", false
+}

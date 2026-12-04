@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, problemOf, type Problem } from '../../../lib/api/client';
+	import { idPath } from '../../../lib/api/paths';
 	import { draftEtag } from '../../../lib/api/etag';
 	import type { components } from '../../../lib/api/schema';
 	import Confirm from '../../../lib/components/Confirm.svelte';
@@ -10,7 +11,7 @@
 	import ReservationForm from '../../../lib/components/ReservationForm.svelte';
 	import StatementsEditor from '../../../lib/components/StatementsEditor.svelte';
 	import AddToBatch from '../../../lib/components/AddToBatch.svelte';
-	import type { BatchOp } from '../../../lib/stores/batch';
+	import { batch, type BatchOp } from '../../../lib/stores/batch';
 	import { bodyOf, entityStep, rowStep, stepState } from '../../../lib/stepedit';
 	import StepBanner from '../../../lib/components/StepBanner.svelte';
 	import BatchOnly from '../../../lib/components/BatchOnly.svelte';
@@ -20,8 +21,8 @@
 	type Finding = components['schemas']['Finding'];
 	type Written = Reservation & components['schemas']['WriteResult'];
 
-	const host = $derived(page.params.host ?? '');
-	const base = $derived(`/v1/reservations/${encodeURIComponent(host)}`);
+	const id = $derived(page.params.id ?? '');
+	const base = $derived(`/v1/reservations/${idPath(id)}`);
 	let res = $state<Reservation | null>(null);
 	let loadProblem = $state<Problem | null>(null);
 	let result = $state<{ effects: Effect[]; warnings: Finding[] } | null>(null);
@@ -30,12 +31,12 @@
 	let deleteProblem = $state<Problem | null>(null);
 
 	async function load() {
-		const { data, response, error } = await api.GET('/v1/reservations/{host}', { params: { path: { host } } });
+		const { data, response, error } = await api.GET('/v1/reservations/{id}', { params: { path: { id } } });
 		loadProblem = problemOf(response, error);
 		if (data) res = data;
 	}
 	$effect(() => {
-		void host;
+		void id;
 		void load();
 	});
 	function reload() {
@@ -55,10 +56,9 @@
 	async function apply(body: Record<string, unknown>) {
 		const etag = await draftEtag();
 		if (!etag) return noEtag;
-		const r = await api.PATCH('/v1/reservations/{host}', { params: { path: { host }, header: { 'If-Match': etag } }, body: body as Reservation });
+		const r = await api.PATCH('/v1/reservations/{id}', { params: { path: { id }, header: { 'If-Match': etag } }, body: body as Reservation });
 		const p = take(r.data, r.response, r.error);
-		if (!p && r.data && r.data.name && r.data.name !== host) await goto(`/reservations/${encodeURIComponent(r.data.name)}`);
-		else if (!p) reloads++; // the form shows the stored values again
+		if (!p) reloads++; // the form shows the stored values again (the id is stable, a rename stays on this page)
 		return p;
 	}
 	async function remove() {
@@ -68,32 +68,32 @@
 			deleteProblem = noEtag;
 			return;
 		}
-		const r = await api.DELETE('/v1/reservations/{host}', { params: { path: { host }, header: { 'If-Match': etag } } });
+		const r = await api.DELETE('/v1/reservations/{id}', { params: { path: { id }, header: { 'If-Match': etag } } });
 		deleteProblem = problemOf(r.response, r.error);
 		if (!deleteProblem) await goto('/reservations');
 	}
 	async function setOption(name: string, value: string, op?: string) {
 		const etag = await draftEtag();
 		if (!etag) return noEtag;
-		const r = await api.PUT('/v1/reservations/{host}/options/{name}', { params: { path: { host, name }, header: { 'If-Match': etag } }, body: { value, ...(op ? { op } : {}) } });
+		const r = await api.PUT('/v1/reservations/{id}/options/{name}', { params: { path: { id, name }, header: { 'If-Match': etag } }, body: { value, ...(op ? { op } : {}) } });
 		return take(r.data, r.response, r.error);
 	}
 	async function deleteOption(name: string) {
 		const etag = await draftEtag();
 		if (!etag) return noEtag;
-		const r = await api.DELETE('/v1/reservations/{host}/options/{name}', { params: { path: { host, name }, header: { 'If-Match': etag } } });
+		const r = await api.DELETE('/v1/reservations/{id}/options/{name}', { params: { path: { id, name }, header: { 'If-Match': etag } } });
 		return take(r.data, r.response, r.error);
 	}
 	async function addStatement(statement: string, replace?: string) {
 		const etag = await draftEtag();
 		if (!etag) return noEtag;
-		const r = await api.POST('/v1/reservations/{host}/statements', { params: { path: { host }, header: { 'If-Match': etag } }, body: { statement, ...(replace ? { replace } : {}) } });
+		const r = await api.POST('/v1/reservations/{id}/statements', { params: { path: { id }, header: { 'If-Match': etag } }, body: { statement, ...(replace ? { replace } : {}) } });
 		return take(r.data, r.response, r.error);
 	}
 	async function deleteStatement(statement: string) {
 		const etag = await draftEtag();
 		if (!etag) return noEtag;
-		const r = await api.DELETE('/v1/reservations/{host}/statements', { params: { path: { host }, header: { 'If-Match': etag } }, body: { statement } });
+		const r = await api.DELETE('/v1/reservations/{id}/statements', { params: { path: { id }, header: { 'If-Match': etag } }, body: { statement } });
 		return take(r.data, r.response, r.error);
 	}
 
@@ -101,7 +101,12 @@
 	const st = stepState();
 	const own = entityStep(st);
 	const row = rowStep(st);
-	const form = $derived(`/reservations/${encodeURIComponent(host)}`);
+	const form = $derived(`/reservations/${idPath(id)}`);
+	// A reservation created by a queued step (POST with this id) has no GET yet; the page edits it through further steps.
+	const created = $derived.by(() => {
+		const n = $batch.findIndex((o) => o.method === 'POST' && o.path === '/v1/reservations' && (o.body as { id?: unknown } | undefined)?.id === id);
+		return n < 0 ? null : { n, body: $batch[n].body as Record<string, unknown> };
+	});
 	const patchOp = (body: Record<string, unknown>): BatchOp => ({ method: 'PATCH', path: base, body, form });
 	function optionOp(kind: 'set' | 'delete', name: string, value?: string, op?: string): BatchOp {
 		const path = `${base}/options/${encodeURIComponent(name)}`;
@@ -112,14 +117,18 @@
 	}
 </script>
 
-<nav class="crumb"><a href="/reservations">Reservations</a> › <span>{host}</span></nav>
-<h1>{host}</h1>
+<nav class="crumb"><a href="/reservations">Reservations</a> › <span>{res?.name ?? id}</span></nav>
+<h1>{res?.name ?? id}</h1>
 <StepBanner {st} />
-<!-- A PATCH step on a host that exists only in the batch: the GET is a 404, the form is filled from the queued body and the name from the path. -->
+<!-- A PATCH step on a host that exists only in the batch: the GET is a 404, the form is filled from the queued body. -->
 <ProblemList problem={st.kind === 'edit' && loadProblem?.status === 404 ? null : loadProblem} />
 {#if row && loadProblem?.status === 404}<BatchOnly />{/if}
 {#if !res && own && loadProblem?.status === 404}
-	<ReservationForm initial={null} step={{ ...own, op: { ...own.op, body: { name: host, ...bodyOf(own) } } }} onapply={apply} onqueue={patchOp} />
+	<ReservationForm initial={null} step={{ ...own, op: { ...own.op, body: { ...(created?.body.name ? { name: created.body.name } : {}), ...bodyOf(own) } } }} onapply={apply} onqueue={patchOp} />
+{/if}
+{#if !res && !own && !row && loadProblem?.status === 404 && created}
+	<p class="muted" role="status">This reservation exists only in the batch (step {created.n + 1}); steps queued here apply after it</p>
+	<ReservationForm initial={null} seed={created.body} onapply={apply} onqueue={patchOp} />
 {/if}
 {#if res}
 	{#key reloads}
@@ -162,7 +171,7 @@
 	</section>
 {/if}
 {#if confirming}
-	<Confirm message={`Delete reservation ${host}?`} confirmLabel="Delete" onconfirm={remove} oncancel={() => (confirming = false)} />
+	<Confirm message={`Delete reservation ${res?.name ?? id}?`} confirmLabel="Delete" onconfirm={remove} oncancel={() => (confirming = false)} />
 {/if}
 
 <style>

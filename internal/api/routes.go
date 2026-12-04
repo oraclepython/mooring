@@ -65,52 +65,65 @@ var writeRoutes = []writeRoute{
 	{method: http.MethodPost, pattern: "/v1/reservations", status: http.StatusCreated,
 		plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
 			var p plannedOp
-			var name string
+			var id string
 			var err error
-			p.edit, p.desc, name, err = hostPost(b)
-			p.target = opTarget{host: name, fields: one(""), adds: one(""), created: one("")}
+			p.edit, p.desc, id, err = hostPost(b)
+			p.target = opTarget{host: id, adds: one(""), created: one("")}
 			return p, err
 		},
 		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
 			return hostResource(op.target.host)
 		},
-		location: func(op plannedOp) string { return hostPath(url.PathEscape(op.target.host)) }},
-	{method: http.MethodPatch, pattern: "/v1/reservations/{host}",
+		location: func(op plannedOp) string { return hostPath(op.target.host) }},
+	{method: http.MethodPatch, pattern: "/v1/reservations/{id}",
 		plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+			if err := checkID("", pv[0], model.KindHost); err != nil {
+				return plannedOp{}, err
+			}
 			p, err := opOf(editHostPatch(pv[0], b))
 			p.target.fields = present(b, map[string]string{"mac": "mac", "client_id": "client_id", "fixed_addresses": "fixed_addresses",
 				"options": "option", "statements": "statement", "comments": "comments", "parent": "parent"})
 			return p, err
 		},
-		view: func(pv []string, op plannedOp) func(*model.Model) (map[string]any, error) {
-			if n, ok := op.desc.Renames[pv[0]]; ok {
-				return hostResource(n)
-			}
-			return hostResource(pv[0])
-		}},
-	{method: http.MethodDelete, pattern: "/v1/reservations/{host}", view: hostView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		view: hostView0},
+	{method: http.MethodDelete, pattern: "/v1/reservations/{id}", view: hostView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindHost); err != nil {
+			return plannedOp{}, err
+		}
 		p, err := opOf(editHostDelete(pv[0]))
 		p.target = opTarget{fields: one(""), removes: one("")}
 		return p, err
 	}},
-	{method: http.MethodPut, pattern: "/v1/reservations/{host}/options/{name}", view: hostView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+	{method: http.MethodPut, pattern: "/v1/reservations/{id}/options/{name}", view: hostView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindHost); err != nil {
+			return plannedOp{}, err
+		}
 		p, err := opOf(editHostOptionPut(pv[0], pv[1], b))
 		p.target.fields, p.target.adds = one(optionKey(pv[1])), one(optionKey(pv[1]))
 		return p, err
 	}},
-	{method: http.MethodDelete, pattern: "/v1/reservations/{host}/options/{name}", view: hostView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+	{method: http.MethodDelete, pattern: "/v1/reservations/{id}/options/{name}", view: hostView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindHost); err != nil {
+			return plannedOp{}, err
+		}
 		p, err := opOf(editHostOptionDelete(pv[0], pv[1]))
 		p.target.fields, p.target.removes = one(optionKey(pv[1])), one(optionKey(pv[1]))
 		return p, err
 	}},
-	{method: http.MethodPost, pattern: "/v1/reservations/{host}/statements", view: hostView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+	{method: http.MethodPost, pattern: "/v1/reservations/{id}/statements", view: hostView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindHost); err != nil {
+			return plannedOp{}, err
+		}
 		p, err := opOf(editHostStatementPost(pv[0], b))
 		if err == nil {
 			p.target = statementTarget(b, hostStatementAny, false)
 		}
 		return p, err
 	}},
-	{method: http.MethodDelete, pattern: "/v1/reservations/{host}/statements", view: hostView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+	{method: http.MethodDelete, pattern: "/v1/reservations/{id}/statements", view: hostView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindHost); err != nil {
+			return plannedOp{}, err
+		}
 		p, err := opOf(editHostStatementDelete(pv[0], b))
 		if err == nil {
 			p.target = statementTarget(b, hostStatementAny, true)
@@ -587,7 +600,7 @@ func defView0(pv []string, _ plannedOp) func(*model.Model) (map[string]any, erro
 	return defResource(pv[0])
 }
 
-// hostView0 answers with the host named by the first path value.
+// hostView0 answers with the host whose id is the first path value.
 func hostView0(pv []string, _ plannedOp) func(*model.Model) (map[string]any, error) {
 	return hostResource(pv[0])
 }

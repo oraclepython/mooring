@@ -73,13 +73,13 @@ func (r *Refusal) Error() string {
 }
 
 // ChangeDesc describes a write for the change list: the request's method,
-// path and a summary without body values. Renames maps old to new host names
-// the edit renames, so their base findings are not counted as new.
+// path and a summary without body values; the summary may name entities by
+// id, which the pipeline replaces by their names. Host renames are not
+// described: the pipeline finds them by comparing the models by id.
 type ChangeDesc struct {
 	Method  string
 	Path    string
 	Summary string
-	Renames map[string]string
 }
 
 // Result is an accepted write: the new draft, its ETag, the change's effects,
@@ -151,7 +151,7 @@ func ETag(id string) string { return `"` + id + `"` }
 // Apply runs one write; while a Deploy runs it returns ErrDeploymentRunning. Under the pipeline's lock it checks ifMatch against
 // the draft head (ErrNoPrecondition when empty, ErrPrecondition when stale),
 // decodes a deep copy of the head, runs edit on it, then Model.Validate, the
-// L3 check relative to the head's findings (with desc.Renames applied), the render self-check (render.Reimport, then render.CompareStructure, then the comment check: a comment re-read at another anchor or position is a 422 anchor_moved, a lost one a 500 self_check, then render.Compare; a re-import refusal is a 422, any other failure a 500) and a Store.Commit of the
+// L3 check relative to the head's findings (with the host renames found by id applied), the render self-check (render.Reimport, then render.CompareStructure, then the comment check: a comment re-read at another anchor or position is a 422 anchor_moved, a lost one a 500 self_check, then render.Compare; a re-import refusal is a 422, any other failure a 500) and a Store.Commit of the
 // result with desc as its change. edit may return a *Refusal, which is passed
 // through, or validate.Errors, which become a 400 refusal (422 for L2 codes);
 // any other error is returned as is. A result with no semantic difference
@@ -179,8 +179,9 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 		return Result{Draft: d, ETag: ETag(d.HeadID), Effects: effects, Warnings: warn, PreExisting: pre, NoChange: true}, nil
 	}
 	sum := sha256.Sum256(out)
-	rev := store.Revision{Model: b, ModelVersion: model.ModelVersion, RenderedSHA256: hex.EncodeToString(sum[:]), Summary: desc.Summary}
-	ch := store.Change{Method: desc.Method, Path: desc.Path, Summary: desc.Summary, Result: "accepted", Renames: desc.Renames}
+	summary := nameIDs(desc.Summary, pr.head.model, m)
+	rev := store.Revision{Model: b, ModelVersion: model.ModelVersion, RenderedSHA256: hex.EncodeToString(sum[:]), Summary: summary}
+	ch := store.Change{Method: desc.Method, Path: desc.Path, Summary: summary, Result: "accepted", Renames: HostRenames(pr.head.model, m)}
 	nd, err := p.Store.Commit(ctx, d.HeadID, rev, ch)
 	if errors.Is(err, store.ErrStale) {
 		return Result{}, ErrPrecondition
@@ -252,7 +253,7 @@ func (p *Pipeline) check(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	if err != nil {
 		return nil, err
 	}
-	if nf := NewFindings(baseF, next, desc.Renames); len(nf) > 0 {
+	if nf := NewFindings(baseF, next, HostRenames(head.model, m)); len(nf) > 0 {
 		return nil, &Refusal{Status: http.StatusUnprocessableEntity, Findings: nf}
 	}
 	out, again, err := render.Reimport(m)
@@ -289,7 +290,7 @@ func (p *Pipeline) check(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	if err != nil {
 		return nil, err
 	}
-	effects, err := Effects(baseSnap.model, m, ComposeRenames(append(slices.Clone(d.Changes), store.Change{Renames: desc.Renames})))
+	effects, err := Effects(baseSnap.model, m, HostRenames(baseSnap.model, m))
 	if err != nil {
 		return nil, err
 	}
@@ -297,7 +298,7 @@ func (p *Pipeline) check(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	// shows it), never with its values.
 	effects = append(effects, SecretEffects(baseSnap.model, m)...)
 	effects = append(effects, p.ProfileEffects(baseSnap.model, m)...)
-	warn, pre := split(baseF, next, desc.Renames)
+	warn, pre := split(baseF, next, HostRenames(head.model, m))
 	return &checked{d: d, m: m, head: head, out: out, b: b, next: next, effects: effects, warn: warn, pre: pre}, nil
 }
 

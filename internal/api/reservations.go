@@ -21,7 +21,7 @@ import (
 // RegisterReservations registers the reservation (host) routes.
 func (s *Server) RegisterReservations() {
 	s.HandleFunc("GET /v1/reservations", s.handleHostList)
-	s.HandleFunc("GET /v1/reservations/{host}", s.handleHostGet)
+	s.HandleFunc("GET /v1/reservations/{id}", s.handleHostGet)
 	s.registerWrites("/v1/reservations")
 }
 
@@ -88,6 +88,21 @@ func findHosts(m *model.Model) []hostAt {
 	return out
 }
 
+// findHostByID returns the host of m with the given id: entityByID's
+// refusals, then the host's place in m.
+func findHostByID(m *model.Model, id string) (hostAt, error) {
+	it, err := entityByID(m, id, model.KindHost)
+	if err != nil {
+		return hostAt{}, err
+	}
+	for _, h := range findHosts(m) {
+		if h.host == it {
+			return h, nil
+		}
+	}
+	return hostAt{}, notFound()
+}
+
 // findHost returns the host of m named exactly name.
 func findHost(m *model.Model, name string) (hostAt, bool) {
 	for _, h := range findHosts(m) {
@@ -147,9 +162,10 @@ func hostView(mm *model.Model, defs []model.GlobalItem, h hostAt) (map[string]an
 		}
 		return strings.TrimSuffix(strings.TrimSpace(strings.Join(item, "\n")), ";"), nil
 	}
-	v := map[string]any{"id": h.host.ID, "name": h.host.Name, "mac": "", "hardware": nil, "client_id": "", "parent": model.ParentLabel(model.ParentOf(mm, h.host)), "subnet": nil}
+	v := map[string]any{"id": h.host.ID, "name": h.host.Name, "mac": "", "hardware": nil, "client_id": "", "parent": model.ParentLabel(model.ParentOf(mm, h.host)), "subnet": nil, "subnet_label": nil}
 	if sn, ok := semantic.HostSubnet(mm, h.host); ok {
-		v["subnet"] = model.SubnetKey(sn)
+		v["subnet"] = sn.ID
+		v["subnet_label"] = model.SubnetKey(sn)
 	}
 	fixed := []string{}
 	opts := []globalOption{}
@@ -220,20 +236,20 @@ func maskedHosts(m *model.Model) (*model.Model, []model.GlobalItem, []hostAt, er
 	return mm, defs, findHosts(mm), nil
 }
 
-// hostResource is the view of the host of m named name, or {"name": name}
+// hostResource is the view of the host of m with the given id, or {"id": id}
 // when there is none (after a delete).
-func hostResource(name string) func(*model.Model) (map[string]any, error) {
+func hostResource(id string) func(*model.Model) (map[string]any, error) {
 	return func(m *model.Model) (map[string]any, error) {
 		mm, defs, hosts, err := maskedHosts(m)
 		if err != nil {
 			return nil, err
 		}
 		for _, h := range hosts {
-			if h.host.Name == name {
+			if h.host.ID == id {
 				return hostView(mm, defs, h)
 			}
 		}
-		return map[string]any{"name": name}, nil
+		return map[string]any{"id": id}, nil
 	}
 }
 
@@ -291,12 +307,14 @@ type hostRequest struct {
 	Parent json.RawMessage `json:"parent"`
 	Other  json.RawMessage `json:"other"`
 	// Subnet is read-only: dhcpd places the host by its fixed address.
-	Subnet json.RawMessage `json:"subnet"`
+	Subnet      json.RawMessage `json:"subnet"`
+	SubnetLabel json.RawMessage `json:"subnet_label"`
 }
 
 // hostFields is a parsed hostRequest. A nil item with its set flag clears
 // the field.
 type hostFields struct {
+	id                string // POST: the new host's id
 	name              string
 	hasName           bool
 	mac               *model.Hardware
@@ -314,7 +332,8 @@ type hostFields struct {
 }
 
 // parseHost runs L1 and L2 on a reservation body.
-func parseHost(body []byte) (hostFields, error) {
+// A POST's id is parsed by createID, a PATCH's is read-only.
+func parseHost(body []byte, post bool) (hostFields, error) {
 	var req hostRequest
 	if err := decodeStrict(body, &req); err != nil {
 		return hostFields{}, err
@@ -330,7 +349,13 @@ func parseHost(body []byte) (hostFields, error) {
 	var perr validate.Errors
 	p.parent, perr = parseParent(req.Parent)
 	errs = append(errs, perr...)
-	if req.ID != nil {
+	if post {
+		id, err := createID(req.ID, model.KindHost)
+		if err != nil {
+			return hostFields{}, err
+		}
+		p.id = id
+	} else if req.ID != nil {
 		errs = append(errs, readOnly("id"))
 	}
 	if req.Other != nil {
@@ -411,6 +436,9 @@ func parseHost(body []byte) (hostFields, error) {
 	if req.Subnet != nil {
 		errs = append(errs, readOnly("subnet"))
 	}
+	if req.SubnetLabel != nil {
+		errs = append(errs, readOnly("subnet_label"))
+	}
 	if len(errs) > 0 {
 		return p, errs
 	}
@@ -454,13 +482,13 @@ func parseHostStatement(path, text string) (model.HostItem, error) {
 	case *model.Permit:
 		return n, nil
 	case *model.Option:
-		msg = "options are managed through PUT /v1/reservations/{host}/options/{name}"
+		msg = "options are managed through PUT /v1/reservations/{id}/options/{name}"
 	case *model.Hardware:
 		msg = "the hardware address is managed through the mac and hardware fields"
 	case *model.FixedAddress:
 		msg = "fixed addresses are managed through the fixed_addresses field"
 	default:
-		msg = "this statement is not managed through /v1/reservations/{host}/statements"
+		msg = "this statement is not managed through /v1/reservations/{id}/statements"
 	}
 	return nil, validate.Errors{{Path: path, Code: validate.CodeWrongKind, Message: msg}}
 }
@@ -621,13 +649,14 @@ func hostExists() error {
 	return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "name", Code: "exists", Message: "a host with this name is already declared"}}}
 }
 
-func hostPath(name string) string { return "/v1/reservations/" + name }
+func hostPath(id string) string { return "/v1/reservations/" + id }
 
-// hostPost is the edit of POST /v1/reservations, with the new host's name:
-// a new host placed by placeHost, or in its parent when one is sent; a
-// duplicate exact name is a 409.
+// hostPost is the edit of POST /v1/reservations, with the new host's id (the
+// one sent, else a new one): a new host placed by placeHost, or in its
+// parent when one is sent; an id an entity already has is a 409 id_taken, a
+// duplicate exact name a 409 exists.
 func hostPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, error) {
-	p, err := parseHost(body)
+	p, err := parseHost(body, true)
 	if err != nil {
 		return nil, draft.ChangeDesc{}, "", err
 	}
@@ -636,10 +665,13 @@ func hostPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, 
 	}
 	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/reservations", Summary: "add reservation " + p.name}
 	return func(m *model.Model) error {
+		if model.IDTaken(m, p.id) {
+			return idTaken()
+		}
 		if _, ok := findHost(m, p.name); ok {
 			return hostExists()
 		}
-		h := &model.Host{Name: p.name}
+		h := &model.Host{Name: p.name, ID: p.id}
 		if err := p.late.resolve(m); err != nil {
 			return err
 		}
@@ -654,7 +686,7 @@ func hostPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, 
 			return err
 		}
 		return placeIn(r, h)
-	}, desc, p.name, nil
+	}, desc, p.id, nil
 }
 
 // oneHardware refuses a host with more than one hardware statement.
@@ -671,29 +703,28 @@ func oneHardware(h *model.Host) error {
 	return nil
 }
 
-// editHostPatch is the edit of PATCH /v1/reservations/{host}: the fields
+// editHostPatch is the edit of PATCH /v1/reservations/{id}: the fields
 // sent are changed in place wherever the host is declared; a name change is
-// a rename passed to L3; a parent moves the host, keeping its identity.
-func editHostPatch(name string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-	p, err := parseHost(body)
+// a plain field change (the pipeline finds the rename by id); a parent moves
+// the host, keeping its identity. The summary names the host by id.
+func editHostPatch(id string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
+	p, err := parseHost(body, false)
 	if err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
-	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: hostPath(name), Summary: "edit reservation " + name}
-	rename := p.hasName && p.name != name
-	if rename {
-		desc.Renames = map[string]string{name: p.name}
-		desc.Summary = "rename reservation " + name + " to " + p.name
+	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: hostPath(id), Summary: "edit reservation " + id}
+	if p.hasName {
+		desc.Summary = "rename reservation " + id + " to " + p.name
 	}
 	if p.parent != nil {
 		desc.Summary += "; move to " + p.parent.String()
 	}
 	return func(m *model.Model) error {
-		h, ok := findHost(m, name)
-		if !ok {
-			return notFound()
+		h, err := findHostByID(m, id)
+		if err != nil {
+			return err
 		}
-		if rename {
+		if p.hasName && p.name != h.host.Name {
 			if _, ok := findHost(m, p.name); ok {
 				return hostExists()
 			}
@@ -715,13 +746,13 @@ func editHostPatch(name string, body []byte) (func(*model.Model) error, draft.Ch
 	}, desc, nil
 }
 
-// editHostDelete is the edit of DELETE /v1/reservations/{host}.
-func editHostDelete(name string) (func(*model.Model) error, draft.ChangeDesc, error) {
-	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: hostPath(name), Summary: "delete reservation " + name}
+// editHostDelete is the edit of DELETE /v1/reservations/{id}.
+func editHostDelete(id string) (func(*model.Model) error, draft.ChangeDesc, error) {
+	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: hostPath(id), Summary: "delete reservation " + id}
 	return func(m *model.Model) error {
-		h, ok := findHost(m, name)
-		if !ok {
-			return notFound()
+		h, err := findHostByID(m, id)
+		if err != nil {
+			return err
 		}
 		if err := regionDefinesCalled(m, h.host); err != nil {
 			return err
@@ -732,13 +763,13 @@ func editHostDelete(name string) (func(*model.Model) error, draft.ChangeDesc, er
 }
 
 // onHost is the locator of hostScope: it runs f on the body of the host
-// named name (404 when absent) and then refuses several hardware
-// statements.
-func onHost(name string) func(*model.Model, func([]model.HostItem) ([]model.HostItem, error)) error {
+// with the given id (400 or 404 as entityByID) and then refuses several
+// hardware statements.
+func onHost(id string) func(*model.Model, func([]model.HostItem) ([]model.HostItem, error)) error {
 	return func(m *model.Model, f func([]model.HostItem) ([]model.HostItem, error)) (err error) {
-		h, ok := findHost(m, name)
-		if !ok {
-			return notFound()
+		h, err := findHostByID(m, id)
+		if err != nil {
+			return err
 		}
 		if h.host.Body, err = f(h.host.Body); err != nil {
 			return err
@@ -747,7 +778,7 @@ func onHost(name string) func(*model.Model, func([]model.HostItem) ([]model.Host
 	}
 }
 
-// editHostOptionPut is the edit of PUT /v1/reservations/{host}/options/{name}:
+// editHostOptionPut is the edit of PUT /v1/reservations/{id}/options/{name}:
 // replace the option in place, or add it after the host's last option.
 // Several items with the name are refused as ambiguous.
 func editHostOptionPut(host, name string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
@@ -755,7 +786,7 @@ func editHostOptionPut(host, name string, body []byte) (func(*model.Model) error
 }
 
 // editHostOptionDelete is the edit of DELETE
-// /v1/reservations/{host}/options/{name}: 404 when absent, 409 when several
+// /v1/reservations/{id}/options/{name}: 404 when absent, 409 when several
 // items have the name.
 func editHostOptionDelete(host, name string) (func(*model.Model) error, draft.ChangeDesc, error) {
 	if strings.TrimPrefix(name, "dhcp.") == clientIDOption {
@@ -765,14 +796,14 @@ func editHostOptionDelete(host, name string) (func(*model.Model) error, draft.Ch
 }
 
 // editHostStatementPost is the edit of POST
-// /v1/reservations/{host}/statements: add the statement after the host's
+// /v1/reservations/{id}/statements: add the statement after the host's
 // last statement, or replace the named one in place.
 func editHostStatementPost(host string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
 	return hostScope(host).statementPost(body)
 }
 
 // editHostStatementDelete is the edit of DELETE
-// /v1/reservations/{host}/statements.
+// /v1/reservations/{id}/statements.
 func editHostStatementDelete(host string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
 	return hostScope(host).statementDelete(body)
 }
@@ -822,23 +853,21 @@ func (s *Server) handleHostGet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	name := r.PathValue("host")
-	mm, defs, hosts, err := maskedHosts(m)
+	mm, defs, _, err := maskedHosts(m)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	for _, h := range hosts {
-		if h.host.Name == name {
-			v, err := hostView(mm, defs, h)
-			if err != nil {
-				s.fail(w, r, err)
-				return
-			}
-			w.Header().Set("ETag", tag)
-			writeJSON(w, http.StatusOK, v)
-			return
-		}
+	h, err := findHostByID(mm, r.PathValue("id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
 	}
-	s.fail(w, r, notFound())
+	v, err := hostView(mm, defs, h)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.Header().Set("ETag", tag)
+	writeJSON(w, http.StatusOK, v)
 }

@@ -3,7 +3,8 @@ import { writable } from 'svelte/store';
 /** form is the app route (path + query) of the page that queued the step; it is never sent to the API. */
 export type BatchOp = { method: 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string; body?: unknown; form?: string };
 
-const KEY = 'mooring-batch';
+const KEY = 'mooring-batch-v2';
+const OLD_KEY = 'mooring-batch';
 
 const METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
 
@@ -33,6 +34,18 @@ function parse(raw: string | null | undefined): BatchOp[] {
 	}
 }
 const load = (): BatchOp[] => parse(globalThis.localStorage?.getItem(KEY));
+
+/** legacy holds the steps an earlier version queued under the old key: they name entities by name, cannot be used, and are shown once for re-entry. */
+export const legacy = writable<BatchOp[]>([]);
+try {
+	const old = globalThis.localStorage?.getItem(OLD_KEY);
+	if (old != null) {
+		legacy.set(parse(old));
+		globalThis.localStorage?.removeItem(OLD_KEY);
+	}
+} catch {
+	/* storage blocked: nothing to migrate */
+}
 
 /** batch is the queue of operations, kept in this browser (ruling 10c-2). */
 export const batch = writable<BatchOp[]>(load());

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { api, problemOf, type Problem } from '../../lib/api/client';
 	import { draftEtag } from '../../lib/api/etag';
-	import { batch, clear, remove } from '../../lib/stores/batch';
+	import { batch, clear, legacy, remove } from '../../lib/stores/batch';
 	import { get } from 'svelte/store';
 	import type { BatchOp } from '../../lib/stores/batch';
 	import { refreshDraft } from '../../lib/stores/draft';
@@ -123,6 +123,17 @@
 	<div class="problems" role="alert">The draft changed elsewhere — reload. Your queue is kept. <button onclick={() => { reset(); void refreshDraft(); }}>Reload</button></div>
 {/if}
 <ProblemList problem={general} />
+{#if $legacy.length > 0}
+	<section class="legacy" role="status">
+		<p>Steps queued by an earlier version of Mooring cannot be used; re-enter them:</p>
+		<ol>
+			{#each $legacy as o}
+				<li><code>{o.method} {o.path}</code>{#if o.body !== undefined}<pre>{JSON.stringify(o.body, null, 2)}</pre>{/if}</li>
+			{/each}
+		</ol>
+		<button onclick={() => legacy.set([])}>Dismiss</button>
+	</section>
+{/if}
 <BatchSteps ops={$batch} {rows} />
 
 {#snippet report(warnings: Finding[] | undefined, effects: Effect[] | undefined)}

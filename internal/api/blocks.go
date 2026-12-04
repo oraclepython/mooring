@@ -121,10 +121,10 @@ var blockScopes = []blockScope{
 		}
 		return ga.group, nil
 	}},
-	{"/v1/reservations/{host}", func(m *model.Model, pv []string) (any, error) {
-		h, ok := findHost(m, pv[0])
-		if !ok {
-			return nil, notFound()
+	{"/v1/reservations/{id}", func(m *model.Model, pv []string) (any, error) {
+		h, err := findHostByID(m, pv[0])
+		if err != nil {
+			return nil, err
 		}
 		return h.host, nil
 	}},

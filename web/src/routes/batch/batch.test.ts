@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-import { batch, clear, queue } from '../../lib/stores/batch';
+import { batch, clear, legacy, queue } from '../../lib/stores/batch';
 import { draft } from '../../lib/stores/draft';
 import Page from './+page.svelte';
 
@@ -132,7 +132,7 @@ it('Clear asks first', async () => {
 
 it('a corrupt stored queue does not crash the page', async () => {
 	mock(() => new Response(null, { status: 500 }));
-	window.dispatchEvent(new StorageEvent('storage', { key: 'mooring-batch', newValue: JSON.stringify([null, 1, {}, { method: 'GET', path: '/v1/x' }, { method: 'POST', path: '/v1/ok', body: {} }]) }));
+	window.dispatchEvent(new StorageEvent('storage', { key: 'mooring-batch-v2', newValue: JSON.stringify([null, 1, {}, { method: 'GET', path: '/v1/x' }, { method: 'POST', path: '/v1/ok', body: {} }]) }));
 	render(Page);
 	expect(screen.getAllByText('/v1/ok')).toHaveLength(1);
 });
@@ -190,4 +190,17 @@ it('Edit is shown only for steps with a form, linking to it with step=<i>', asyn
 	expect(screen.getByRole('link', { name: 'Edit step 2' })).toHaveAttribute('href', '/reservations/new?step=1');
 	expect(screen.getByRole('link', { name: 'Edit step 3' })).toHaveAttribute('href', '/global?edit=option:routers&step=2');
 	expect(screen.queryByRole('link', { name: 'Edit step 1' })).not.toBeInTheDocument();
+});
+
+it('steps of an earlier version are listed for re-entry until dismissed', async () => {
+	clear();
+	legacy.set([{ method: 'PATCH', path: '/v1/reservations/dcasus', body: { mac: 'aa:bb:cc:00:00:01' } }]);
+	mock(() => new Response(null, { status: 500 }));
+	render(Page);
+	const box = screen.getByText(/Steps queued by an earlier version of Mooring cannot be used; re-enter them:/).closest('[role="status"]')!;
+	expect(box).toHaveTextContent('PATCH /v1/reservations/dcasus');
+	expect(box).toHaveTextContent('"mac": "aa:bb:cc:00:00:01"');
+	await fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+	expect(screen.queryByText(/earlier version of Mooring/)).not.toBeInTheDocument();
+	expect(get(legacy)).toEqual([]);
 });

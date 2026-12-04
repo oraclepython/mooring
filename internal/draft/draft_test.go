@@ -11,6 +11,7 @@ import (
 	"maps"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -194,7 +195,7 @@ func TestBaselineRelative(t *testing.T) {
 		t.Error("stored hash is not of SelfCheck output")
 	}
 	// Renaming a to b keeps the pre-existing dup-mac finding (now on b)
-	// from counting as new; without the rename map it would be refused.
+	// from counting as new: the pipeline finds the rename by the host's id.
 	rename := func(m *model.Model) error {
 		for _, it := range m.Global.Body {
 			if h, ok := it.(*model.Host); ok && h.Name == "a" {
@@ -203,12 +204,7 @@ func TestBaselineRelative(t *testing.T) {
 		}
 		return nil
 	}
-	if _, err := p.Apply(ctx, r.ETag, desc(), rename); !errors.As(err, &ref) {
-		t.Fatalf("rename without map: got %v", err)
-	}
-	dd := desc()
-	dd.Renames = map[string]string{"a": "b"}
-	r, err = p.Apply(ctx, r.ETag, dd, rename)
+	r, err = p.Apply(ctx, r.ETag, desc(), rename)
 	if err != nil {
 		t.Fatalf("rename: %v", err)
 	}
@@ -488,5 +484,95 @@ func TestWriteRefusedWhenMarkerLost(t *testing.T) {
 	}
 	if got := head(t, st); got.HeadID != d.HeadID || len(got.Changes) != 0 {
 		t.Fatal("refused write changed the draft")
+	}
+}
+
+func hostNamed(t *testing.T, m *model.Model, name string) *model.Host {
+	t.Helper()
+	for _, it := range m.Global.Body {
+		if h, ok := it.(*model.Host); ok && h.Name == name {
+			return h
+		}
+	}
+	t.Fatalf("no host %s", name)
+	return nil
+}
+
+func TestHostRenames(t *testing.T) {
+	st := open(t)
+	_, d := setup(t, st)
+	rev, err := st.Revision(context.Background(), d.HeadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec := func() *model.Model {
+		m := new(model.Model)
+		if err := m.UnmarshalJSON(rev.Model); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	from := dec()
+	to := dec()
+	if got := HostRenames(from, to); got != nil {
+		t.Errorf("same models: %v", got)
+	}
+	hostNamed(t, to, "a").Name = "b"
+	if got, want := HostRenames(from, to), map[string]string{"a": "b"}; !maps.Equal(got, want) {
+		t.Errorf("rename = %v, want %v", got, want)
+	}
+	// A host removed and another added with the old name is no rename.
+	to = dec()
+	old := hostNamed(t, to, "a")
+	for i, it := range to.Global.Body {
+		if it == model.GlobalItem(old) {
+			to.Global.Body[i] = &model.Host{Name: "a", ID: model.NewID(model.KindHost)}
+		}
+	}
+	if got := HostRenames(from, to); got != nil {
+		t.Errorf("replaced host: %v", got)
+	}
+}
+
+func TestSummaryNamesIDs(t *testing.T) {
+	st := open(t)
+	p, d := setup(t, st)
+	ctx := context.Background()
+	rev, err := st.Revision(ctx, d.HeadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := new(model.Model)
+	if err := m.UnmarshalJSON(rev.Model); err != nil {
+		t.Fatal(err)
+	}
+	id := hostNamed(t, m, "a").ID
+	dd := desc()
+	dd.Summary = "edit reservation " + id
+	r, err := p.Apply(ctx, ETag(d.HeadID), dd, setLease(7200))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Draft.Changes[len(r.Draft.Changes)-1].Summary; got != "edit reservation a" {
+		t.Errorf("summary = %q", got)
+	}
+	dd.Summary = "rename reservation " + id + " to b"
+	r, err = p.Apply(ctx, r.ETag, dd, func(m *model.Model) error { hostNamed(t, m, "a").Name = "b"; return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Draft.Changes[len(r.Draft.Changes)-1].Summary; got != "rename reservation a to b" {
+		t.Errorf("rename summary = %q", got)
+	}
+	dd.Summary = "delete reservation " + id
+	r, err = p.Apply(ctx, r.ETag, dd, func(m *model.Model) error {
+		m.Global.Body = slices.DeleteFunc(m.Global.Body, func(it model.GlobalItem) bool { h, ok := it.(*model.Host); return ok && h.ID == id })
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Draft.Changes[len(r.Draft.Changes)-1].Summary; got != "delete reservation b" {
+		t.Errorf("delete summary = %q", got)
 	}
 }

@@ -3,10 +3,13 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/oraclepython/mooring/internal/conf/model"
 )
 
 // batchSrc is a small configuration with two hosts and a global option.
@@ -73,12 +76,13 @@ func TestBatchSwapsFixedAddresses(t *testing.T) {
 	}
 }
 
-func TestBatchRenameChainSwapsNames(t *testing.T) {
+func TestBatchRenameSwapsNames(t *testing.T) {
 	f, tag := batchFixture(t)
+	ids := f.hostIDs()
 	code, _, body := f.batch(t, tag, `[
-		{"method":"PATCH","path":"/v1/reservations/a","body":{"name":"t"}},
-		{"method":"PATCH","path":"/v1/reservations/b","body":{"name":"a"}},
-		{"method":"PATCH","path":"/v1/reservations/t","body":{"name":"b"}}]`)
+		{"method":"PATCH","path":"/v1/reservations/`+ids["a"]+`","body":{"name":"t"}},
+		{"method":"PATCH","path":"/v1/reservations/`+ids["b"]+`","body":{"name":"a"}},
+		{"method":"PATCH","path":"/v1/reservations/`+ids["a"]+`","body":{"name":"b"}}]`)
 	if code != 200 {
 		t.Fatalf("batch: %d %s", code, body)
 	}
@@ -95,23 +99,19 @@ func TestBatchRefusals(t *testing.T) {
 		paths     []string
 	}{
 		{"last fails", `[{"method":"PATCH","path":"/v1/reservations/a","body":{"mac":"02:00:00:00:00:09"}},
-			{"method":"DELETE","path":"/v1/reservations/nosuch"}]`, 404, []string{"operations[1]"}},
+			{"method":"DELETE","path":"/v1/reservations/host=01a2421f-0000-7000-8000-000000000000"}]`, 404, []string{"operations[1]"}},
 		{"deleted", `[{"method":"DELETE","path":"/v1/reservations/a"},
 			{"method":"PATCH","path":"/v1/reservations/a","body":{"mac":"02:00:00:00:00:09"}}]`, 422, []string{"operations[1]", "operations[0]"}},
 		{"set twice", `[{"method":"PATCH","path":"/v1/reservations/a","body":{"mac":"02:00:00:00:00:08"}},
 			{"method":"PATCH","path":"/v1/reservations/a","body":{"mac":"02:00:00:00:00:09"}}]`, 422, []string{"operations[1]", "operations[0]"}},
 		{"set twice after rename", `[{"method":"PATCH","path":"/v1/reservations/a","body":{"name":"z","mac":"02:00:00:00:00:08"}},
-			{"method":"PATCH","path":"/v1/reservations/z","body":{"mac":"02:00:00:00:00:09"}}]`, 422, []string{"operations[1]", "operations[0]"}},
+			{"method":"PATCH","path":"/v1/reservations/a","body":{"mac":"02:00:00:00:00:09"}}]`, 422, []string{"operations[1]", "operations[0]"}},
 		{"undo", `[{"method":"DELETE","path":"/v1/global/options/domain-name"},
 			{"method":"PUT","path":"/v1/global/options/domain-name","body":{"value":"\"example.net\""}}]`, 422, []string{"operations[1]", "operations[0]"}},
-		{"rename back", `[{"method":"PATCH","path":"/v1/reservations/a","body":{"name":"z"}},
-			{"method":"PATCH","path":"/v1/reservations/z","body":{"name":"a"}}]`, 422, []string{"operations[1]", "operations[0]"}},
 		{"statement undo", `[{"method":"POST","path":"/v1/global/statements","body":{"statement":"default-lease-time 600"}},
 			{"method":"DELETE","path":"/v1/global/statements","body":{"statement":"default-lease-time 600"}}]`, 422, []string{"operations[1]", "operations[0]"}},
 		{"list covers item", `[{"method":"PATCH","path":"/v1/global","body":{"options":[]}},
 			{"method":"PUT","path":"/v1/global/options/domain-name","body":{"value":"\"example.net\""}}]`, 422, []string{"operations[1]", "operations[0]"}},
-		{"re-add deleted host", `[{"method":"DELETE","path":"/v1/reservations/a"},
-			{"method":"POST","path":"/v1/reservations","body":{"name":"a","mac":"02:00:00:00:00:07"}}]`, 422, []string{"operations[1]", "operations[0]"}},
 		{"path not allowed", `[{"method":"DELETE","path":"/v1/draft"}]`, 422, []string{"operations[0].path"}},
 		{"method not allowed", `[{"method":"GET","path":"/v1/global"}]`, 422, []string{"operations[0].method"}},
 		{"L1 with index", `[{"method":"PATCH","path":"/v1/global","body":{}},
@@ -190,11 +190,12 @@ func TestBatchLimitAndCodes(t *testing.T) {
 
 func TestBatchRenamesDropped(t *testing.T) {
 	f, tag := batchFixture(t)
+	a, n := f.hostIDs()["a"], model.NewID(model.KindHost)
 	code, _, body := f.batch(t, tag, `[
-		{"method":"PATCH","path":"/v1/reservations/a","body":{"name":"z"}},
-		{"method":"DELETE","path":"/v1/reservations/z"},
-		{"method":"POST","path":"/v1/reservations","body":{"name":"n","mac":"02:00:00:00:00:07"}},
-		{"method":"PATCH","path":"/v1/reservations/n","body":{"name":"m"}}]`)
+		{"method":"PATCH","path":"/v1/reservations/`+a+`","body":{"name":"z"}},
+		{"method":"DELETE","path":"/v1/reservations/`+a+`"},
+		{"method":"POST","path":"/v1/reservations","body":{"id":"`+n+`","name":"n","mac":"02:00:00:00:00:07"}},
+		{"method":"PATCH","path":"/v1/reservations/`+n+`","body":{"name":"m"}}]`)
 	if code != 200 {
 		t.Fatalf("batch: %d %s", code, body)
 	}
@@ -245,5 +246,50 @@ func TestBatchDeletedTargetsOnlyAncestors(t *testing.T) {
 				t.Errorf("got %d %v, want %d %v: %s", code, paths, tc.code, tc.paths, body)
 			}
 		})
+	}
+}
+
+func TestBatchCreateThenEditByID(t *testing.T) {
+	f, tag := batchFixture(t)
+	id := model.NewID(model.KindHost)
+	code, _, body := f.batch(t, tag, `[
+		{"method":"POST","path":"/v1/reservations","body":{"id":"`+id+`","name":"n","mac":"02:00:00:00:00:07"}},
+		{"method":"PUT","path":"/v1/reservations/`+id+`/options/domain-name","body":{"value":"\"n.example\""}}]`)
+	if code != 200 {
+		t.Fatalf("batch: %d %s", code, body)
+	}
+}
+
+func TestBatchHostByIDConflicts(t *testing.T) {
+	for _, tc := range []struct {
+		name, ops string
+		code      int
+		want      string
+	}{
+		{"set twice", `[{"method":"PATCH","path":"/v1/reservations/%[1]s","body":{"mac":"02:00:00:00:00:08"}},
+			{"method":"PATCH","path":"/v1/reservations/%[1]s","body":{"mac":"02:00:00:00:00:09"}}]`, 422, "set_twice"},
+		{"delete then patch", `[{"method":"DELETE","path":"/v1/reservations/%[1]s"},
+			{"method":"PATCH","path":"/v1/reservations/%[1]s","body":{"mac":"02:00:00:00:00:09"}}]`, 422, "targets_deleted"},
+		{"rename and back", `[{"method":"PATCH","path":"/v1/reservations/%[1]s","body":{"name":"z"}},
+			{"method":"PATCH","path":"/v1/reservations/%[1]s","body":{"name":"a"}}]`, 200, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, tag := batchFixture(t)
+			code, _, body := f.batch(t, tag, fmt.Sprintf(tc.ops, f.hostIDs()["a"]))
+			if code != tc.code || (tc.want != "" && !slices.Contains(problemCodes(t, body), tc.want)) {
+				t.Errorf("got %d, want %d %s: %s", code, tc.code, tc.want, body)
+			}
+		})
+	}
+}
+
+func TestBatchWrongKindPath(t *testing.T) {
+	f, tag := batchFixture(t)
+	f.srv.RegisterSubnets()
+	sub := firstSubnetID(t, f)
+	code, _, body := f.batch(t, tag, `[{"method":"PATCH","path":"/v1/reservations/`+sub+`","body":{"mac":"02:00:00:00:00:09"}}]`)
+	paths, _ := problemOf(t, body)
+	if code != 400 || !slices.Equal(paths, []string{"operations[0]"}) || !slices.Contains(problemCodes(t, body), "wrong_kind") {
+		t.Errorf("got %d %v: %s", code, paths, body)
 	}
 }
