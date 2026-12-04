@@ -1,6 +1,6 @@
 # Entity ids: every entity has a synthetic primary key
 
-Status: **draft 2026-12-04**, for Dan's review. Branch `design/entity-ids`.
+Status: **approved by Dan 2026-12-04** ("continue" after D-8). Branch `design/entity-ids`.
 Decisions marked **(Dan)** were made by Dan in the 2026-12-04 session;
 everything marked **(Claude's call)** is a proposal open to correction.
 
@@ -57,6 +57,7 @@ Anti-goals (failure even if it "works")
 | D-5 | Ids are unique across all entities, and carry their kind, so the server resolves id → kind (and kind → ids) to check the order of a batch's changes. |
 | D-6 | Id form `<kind>=<unique part>`, the unique part with dashes: `host=01a24152-7c3e-7a10-9f2b-5d8e1c0a4b77`. |
 | D-7 | The `mooring-id` comment is always the first comment inside the block's braces, and nowhere else. |
+| D-8 | The global scope has no id: it stays `/v1/global`, and `parent: "global"` stays a fixed word. Its options and statements are addressed by name, as in every entity. |
 
 ## 4. Approaches considered
 
