@@ -55,9 +55,9 @@
 		const r = await api.DELETE('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } } });
 		return take(r.data, r.response, r.error);
 	}
-	async function addStatement(statement: string) {
+	async function addStatement(statement: string, replace?: string) {
 		if (!etag) return noEtag;
-		const r = await api.POST('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body: { statement } });
+		const r = await api.POST('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body: { statement, ...(replace ? { replace } : {}) } });
 		return take(r.data, r.response, r.error);
 	}
 	async function deleteStatement(statement: string) {
@@ -73,8 +73,8 @@
 		const path = `/v1/global/options/${encodeURIComponent(name)}`;
 		return kind === 'set' ? { method: 'PUT', path, body: { value, ...(op ? { op } : {}) }, form: `/global?edit=option:${encodeURIComponent(name)}` } : { method: 'DELETE', path };
 	}
-	function statementOp(kind: 'add' | 'delete', statement: string): BatchOp {
-		return { method: kind === 'add' ? 'POST' : 'DELETE', path: '/v1/global/statements', body: { statement }, ...(kind === 'add' ? { form: '/global?edit=statement' } : {}) };
+	function statementOp(kind: 'add' | 'delete', statement: string, replace?: string): BatchOp {
+		return { method: kind === 'add' ? 'POST' : 'DELETE', path: '/v1/global/statements', body: kind === 'add' ? { statement, ...(replace ? { replace } : {}) } : { statement }, ...(kind === 'add' ? { form: '/global?edit=statement' } : {}) };
 	}
 </script>
 

@@ -159,6 +159,20 @@ it('statement step on the Global page holds the queued statement', async () => {
 	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/global/statements', body: { statement: 'ddns-updates off' }, form }]);
 });
 
+it('a statement edit step shows what it replaces and keeps replace on update', async () => {
+	mock({ 'GET /v1/global': () => Response.json(global, { headers: { ETag: '"g1"' } }) });
+	const form = '/global?edit=statement';
+	queue({ method: 'POST', path: '/v1/global/statements', body: { statement: 'ddns-updates on;', replace: 'ddns-updates off;' }, form });
+	at('/global?step=0');
+	render(Global);
+	expect(await screen.findByLabelText('New statement')).toHaveValue('ddns-updates on;');
+	expect(screen.getByText('replaces')).toBeInTheDocument();
+	expect(screen.getByText('ddns-updates off;')).toBeInTheDocument();
+	await fireEvent.input(screen.getByLabelText('New statement'), { target: { value: 'ddns-updates on; ' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
+	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/global/statements', body: { statement: 'ddns-updates on; ', replace: 'ddns-updates off;' }, form }]);
+});
+
 it('a PATCH step on a page that cannot fill from the body, whose GET is 404, explains itself with a link to /batch', async () => {
 	mock({ 'GET /v1/subnets/10.9.0.0_24': () => Response.json({ title: 'not found', status: 404 }, { status: 404, headers: { 'Content-Type': 'application/problem+json' } }) });
 	queue({ method: 'PATCH', path: '/v1/subnets/10.9.0.0_24', body: { parent: 'group:g1' }, form: '/subnets/10.9.0.0_24' });
