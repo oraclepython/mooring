@@ -56,11 +56,22 @@ func (nsProfile) Effects(base, head *model.Model) []profile.Effect {
 			case n == "":
 				kind = "removed"
 			}
-			out = append(out, profile.Effect{Subject: "subnet " + strings.Replace(key, "_", "/", 1), Key: p.key, Old: o, New: n, Kind: kind})
+			out = append(out, profile.Effect{Subject: "subnet " + strings.Replace(label(key, head, base), "_", "/", 1), Key: p.key, Old: o, New: n, Kind: kind})
 		}
 	}
 	slices.SortFunc(out, func(a, b profile.Effect) int {
 		return cmp.Or(cmp.Compare(a.Subject, b.Subject), cmp.Compare(a.Key, b.Key))
 	})
 	return out
+}
+
+// label is the readable name of the subnet keyed by key: its SubnetKey in
+// the first of ms that has it, else key itself (an orphan entry).
+func label(key string, ms ...*model.Model) string {
+	for _, m := range ms {
+		if n, ok := model.NameByID(m, key); ok {
+			return n
+		}
+	}
+	return key
 }

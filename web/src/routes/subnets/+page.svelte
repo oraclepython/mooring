@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { api, problemOf, type Problem } from '../../lib/api/client';
-	import { subnetKey } from '../../lib/api/paths';
+	import { idPath } from '../../lib/api/paths';
 	import type { components } from '../../lib/api/schema';
 	import ProblemList from '../../lib/components/ProblemList.svelte';
 
@@ -24,9 +24,9 @@
 <table>
 	<thead><tr><th>Network</th><th>Parent</th><th>Pools</th></tr></thead>
 	<tbody>
-		{#each rows as s (subnetKey({ network: s.network ?? '', netmask: s.netmask }))}
+		{#each rows as s (s.id)}
 			<tr>
-				<td><a href={`/subnets/${encodeURIComponent(subnetKey({ network: s.network ?? '', netmask: s.netmask }))}`}>{s.network}</a></td>
+				<td><a href={`/subnets/${idPath(s.id ?? '')}`}>{s.network}</a></td>
 				<td class="mono">{s.parent ?? ''}</td>
 				<td>{(s.pools ?? []).length}</td>
 			</tr>

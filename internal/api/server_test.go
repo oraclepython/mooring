@@ -73,19 +73,90 @@ func (f *fixture) hostIDs() map[string]string {
 	return out
 }
 
-// ids is s with each /v1/reservations/NAME (in a path or in a batch body)
-// whose NAME is a host of the draft head turned into the host's id: the
-// reservation tests are written by name and the API takes ids. A name that
-// is no host (or already an id) stays as written.
+var (
+	subKeyPoolRe  = regexp.MustCompile(`/v1/subnets/([0-9][0-9.]*_[0-9a-z.]+)/pools/([0-9][0-9.]*(?:-[0-9.]+)?)`)
+	subKeyPoolsRe = regexp.MustCompile(`^/v1/subnets/([0-9][0-9.]*_[0-9a-z.]+)/pools$`)
+	subKeyRe      = regexp.MustCompile(`/v1/(profile/)?subnets/([0-9][0-9.]*_[0-9a-z.]+)`)
+	postPoolRe    = regexp.MustCompile(`"path":\s*"/v1/subnets/([0-9][0-9.]*_[0-9a-z.]+)/pools",\s*"body":\s*\{(\s*\})?`)
+)
+
+// subnetIDs is the id of each subnet of the draft head by key, and of each
+// pool by "subnet key/pool key".
+func (f *fixture) subnetIDs() (subs, pools map[string]string) {
+	ctx := context.Background()
+	d, err := f.srv.store.Draft(ctx)
+	if err != nil {
+		return nil, nil
+	}
+	m, _, err := f.srv.pipeline.Revision(ctx, d.HeadID)
+	if err != nil {
+		return nil, nil
+	}
+	subs, pools = map[string]string{}, map[string]string{}
+	for _, sa := range findSubnets(m) {
+		k := model.SubnetKey(sa.subnet)
+		if _, dup := subs[k]; !dup {
+			subs[k] = sa.subnet.ID
+		}
+		for _, it := range sa.subnet.Body {
+			if p, ok := it.(*model.Pool); ok {
+				pools[k+"/"+model.PoolKey(p)] = p.ID
+			}
+		}
+	}
+	return subs, pools
+}
+
+func (f *fixture) subnetIDsOnly() map[string]string { subs, _ := f.subnetIDs(); return subs }
+
+// ids is s with each /v1/reservations/NAME, /v1/subnets/KEY and
+// /v1/subnets/KEY/pools/RANGE (in a path or in a batch body) whose name is
+// one of the draft head's turned into the entity's id: the legacy tests are
+// written by name and the API takes ids. A POST to /v1/subnets/KEY/pools
+// becomes a POST to /v1/pools with the subnet's id in the body (a batch
+// operation too); a GET of it, /v1/pools?subnet=ID. A name that is no
+// entity (or already an id) stays as written.
 func (f *fixture) ids(s string) string {
-	if f.byID || !strings.Contains(s, "/v1/reservations/") {
+	if f.byID || !strings.Contains(s, "/v1/") {
 		return s
 	}
-	ids := f.hostIDs()
-	return resName.ReplaceAllStringFunc(s, func(m string) string {
-		name := m[len("/v1/reservations/"):]
-		if id, ok := ids[name]; ok {
-			return "/v1/reservations/" + id
+	if strings.Contains(s, "/v1/reservations/") {
+		ids := f.hostIDs()
+		s = resName.ReplaceAllStringFunc(s, func(m string) string {
+			name := m[len("/v1/reservations/"):]
+			if id, ok := ids[name]; ok {
+				return "/v1/reservations/" + id
+			}
+			return m
+		})
+	}
+	if !strings.Contains(s, "/v1/subnets/") && !strings.Contains(s, "/v1/profile/subnets/") {
+		return s
+	}
+	subs, pools := f.subnetIDs()
+	s = postPoolRe.ReplaceAllStringFunc(s, func(m string) string {
+		g := postPoolRe.FindStringSubmatch(m)
+		id, ok := subs[g[1]]
+		if !ok {
+			return m
+		}
+		out := `"path":"/v1/pools","body":{"subnet":"` + id + `"`
+		if g[2] == "" {
+			return out + ","
+		}
+		return out + "}"
+	})
+	s = subKeyPoolRe.ReplaceAllStringFunc(s, func(m string) string {
+		g := subKeyPoolRe.FindStringSubmatch(m)
+		if id, ok := pools[g[1]+"/"+g[2]]; ok {
+			return "/v1/pools/" + id
+		}
+		return m
+	})
+	return subKeyRe.ReplaceAllStringFunc(s, func(m string) string {
+		g := subKeyRe.FindStringSubmatch(m)
+		if id, ok := subs[g[2]]; ok {
+			return "/v1/" + g[1] + "subnets/" + id
 		}
 		return m
 	})
@@ -137,6 +208,25 @@ func newFixture(t *testing.T, maxBody int64) *fixture {
 
 func (f *fixture) do(method, path, auth, body string, hdr ...string) *httptest.ResponseRecorder {
 	var rd io.Reader
+	if g := subKeyPoolsRe.FindStringSubmatch(path); g != nil && !f.byID {
+		// The pools of a subnet by key: GET /v1/pools?subnet=ID, POST
+		// /v1/pools with the subnet's id in the body.
+		if id, ok := f.subnetIDsOnly()[g[1]]; ok {
+			if method == http.MethodGet {
+				path = "/v1/pools?subnet=" + id
+			} else {
+				path = "/v1/pools"
+				if t := strings.TrimSpace(body); strings.HasPrefix(t, "{") {
+					rest := strings.TrimSpace(t[1:])
+					sep := ","
+					if strings.HasPrefix(rest, "}") {
+						sep = ""
+					}
+					body = `{"subnet":"` + id + `"` + sep + rest
+				}
+			}
+		}
+	}
 	path, body = f.ids(path), f.ids(body)
 	if body != "" {
 		rd = strings.NewReader(body)

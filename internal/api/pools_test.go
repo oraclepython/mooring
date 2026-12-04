@@ -2,9 +2,19 @@ package api
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/oraclepython/mooring/internal/conf/model"
 )
+
+// poolID is the id of the pool with first range key in the subnet with key
+// netKey, in the draft head.
+func (f *fixture) poolID(netKey, key string) string {
+	_, pools := f.subnetIDs()
+	return pools[netKey+"/"+key]
+}
 
 const poolSrc = "failover peer \"fp\" {\nprimary;\naddress 192.0.2.1;\nport 647;\npeer address 192.0.2.2;\npeer port 647;\n" +
 	"max-response-delay 60;\nmax-unacked-updates 10;\nmclt 3600;\nsplit 128;\nload balance max seconds 3;\n}\n" +
@@ -54,7 +64,7 @@ func TestPoolPostAndPlacement(t *testing.T) {
 	w := f.do("POST", "/v1/subnets/10.0.0.0_24/pools", f.authHdr(),
 		`{"ranges":[{"low":"10.0.0.50","high":"10.0.0.60","dynamic_bootp":true}],"permits":["allow known-clients"],"failover_peer":"fp","options":[{"name":"routers","op":"option","value":"10.0.0.2"}],"statements":[{"text":"default-lease-time 300"}]}`, "If-Match", tag)
 	m := decodeObject(t, w)
-	if w.Code != 201 || m["key"] != "10.0.0.50-10.0.0.60" || w.Header().Get("Location") != "/v1/subnets/10.0.0.0_24/pools/10.0.0.50-10.0.0.60" {
+	if w.Code != 201 || m["key"] != "10.0.0.50-10.0.0.60" || w.Header().Get("Location") != "/v1/pools/"+m["id"].(string) || m["subnet_label"] != "10.0.0.0_24" {
 		t.Fatalf("post: %d %s", w.Code, w.Body.String())
 	}
 	out := rendered(t, f)
@@ -87,7 +97,8 @@ func TestPoolPostAndPlacement(t *testing.T) {
 		}
 		f.unchanged(t, tag)
 	}
-	if w := f.do("POST", "/v1/subnets/10.0.9.0_24/pools", f.authHdr(), `{"ranges":[{"low":"10.0.0.70","high":"10.0.0.71"}]}`, "If-Match", f.etagNow(t)); w.Code != 404 {
+	f.byID = true
+	if w := f.do("POST", "/v1/pools", f.authHdr(), `{"subnet":"`+model.NewID(model.KindSubnet)+`","ranges":[{"low":"10.0.0.70","high":"10.0.0.71"}]}`, "If-Match", f.etagNow(t)); w.Code != 422 {
 		t.Errorf("unknown subnet: %d", w.Code)
 	}
 }
@@ -101,8 +112,8 @@ func containsStr(l []string, s string) bool {
 	return false
 }
 
-// TestPoolPatch replaces lists whole, keeps the key when the first range
-// stays, and returns the new key with a Location when it changes.
+// TestPoolPatch replaces lists whole; a change of the first range changes the
+// pool's key and keeps its id, with no Location.
 func TestPoolPatch(t *testing.T) {
 	f, tag := subnetFixture(t, poolSrc)
 	// Dropping fp's only pool reference leaves a peer no pool names.
@@ -127,16 +138,17 @@ func TestPoolPatch(t *testing.T) {
 	}
 	// One range change is one change (one summary).
 	tag = w.Header().Get("ETag")
+	poolID := decodeObject(t, f.do("GET", pool1, f.authHdr(), ""))["id"].(string)
 	w = f.do("PATCH", pool1, f.authHdr(), `{"ranges":[{"low":"10.0.0.101","high":"10.0.0.150"},{"low":"10.0.0.160","high":"10.0.0.160","dynamic_bootp":true}]}`, "If-Match", tag)
 	m = decodeObject(t, w)
-	if w.Code != 200 || m["key"] != "10.0.0.101-10.0.0.150" || w.Header().Get("Location") != "/v1/subnets/10.0.0.0_24/pools/10.0.0.101-10.0.0.150" {
+	if w.Code != 200 || m["key"] != "10.0.0.101-10.0.0.150" || m["id"] != poolID || w.Header().Get("Location") != "" {
 		t.Fatalf("patch ranges: %d %s", w.Code, w.Body.String())
 	}
 	if ch, _ := m["changes"].([]any); len(ch) > 1 {
 		t.Errorf("changes %v", ch)
 	}
-	if w := f.do("GET", pool1, f.authHdr(), ""); w.Code != 404 {
-		t.Errorf("old key: %d", w.Code)
+	if w := f.do("GET", "/v1/pools/"+poolID, f.authHdr(), ""); w.Code != 200 {
+		t.Errorf("by id after the move: %d", w.Code)
 	}
 	tag = f.etagNow(t)
 	for _, tc := range []struct{ body, check string }{
@@ -165,7 +177,7 @@ func TestPoolPatch(t *testing.T) {
 
 func TestPoolDeleteAndSubResources(t *testing.T) {
 	f, tag := subnetFixture(t, poolSrc)
-	p2 := "/v1/subnets/10.0.0.0_24/pools/10.0.0.200-10.0.0.210"
+	p2 := "/v1/pools/" + f.poolID("10.0.0.0_24", "10.0.0.200-10.0.0.210")
 	code, m := f.write(t, "PUT", p2+"/options/routers", tag, `{"value":"10.0.0.9"}`)
 	if v, _ := optionValue(m, "routers"); code != 200 || v != "10.0.0.9" {
 		t.Fatalf("put option: %d %v", code, m)
@@ -183,7 +195,7 @@ func TestPoolDeleteAndSubResources(t *testing.T) {
 		{"POST", p2 + "/statements", `{"statement":"range 10.0.0.5 10.0.0.6"}`},
 		{"POST", p2 + "/statements", `{"statement":"failover peer \"fp\""}`},
 		{"PUT", p2 + "/options/routers", `{"value":"[REDACTED]"}`},
-		{"PUT", "/v1/subnets/10.0.0.0_24/pools/10.9.9.9-10.9.9.10/options/routers", `{"value":"10.0.0.1"}`},
+		{"PUT", "/v1/pools/" + model.NewID(model.KindPool) + "/options/routers", `{"value":"10.0.0.1"}`},
 		{"DELETE", p2 + "/options/domain-name", ``},
 	} {
 		if w := f.do(tc.method, tc.path, f.authHdr(), tc.body, "If-Match", cur); w.Code < 400 {
@@ -224,6 +236,95 @@ func TestPoolBatch(t *testing.T) {
 		t.Errorf("twice: %d %s", code, body)
 	}
 	f.unchanged(t, tag)
+}
+
+// TestPoolsFlat pins the flat pool routes (R3-a, R3-b): the list with and
+// without ?subnet=, create with a subnet id, the refusals of that field, and
+// PATCH and DELETE by id.
+func TestPoolsFlat(t *testing.T) {
+	f, tag := subnetFixture(t, poolSrc)
+	f.byID = true
+	subs, pools := f.subnetIDs()
+	sn0, sn1 := subs["10.0.0.0_24"], subs["10.0.1.0_24"]
+	list := func(q string) []any {
+		w := f.do("GET", "/v1/pools"+q, f.authHdr(), "")
+		if w.Code != 200 {
+			t.Fatalf("GET /v1/pools%s: %d %s", q, w.Code, w.Body.String())
+		}
+		l, _ := decodeObject(t, w)["pools"].([]any)
+		return l
+	}
+	if l := list(""); len(l) != 2 {
+		t.Errorf("all pools: %v", l)
+	}
+	l := list("?subnet=" + sn0)
+	if len(l) != 2 || l[0].(map[string]any)["subnet"] != sn0 || l[0].(map[string]any)["subnet_label"] != "10.0.0.0_24" {
+		t.Errorf("subnet 0 pools: %v", l)
+	}
+	if l := list("?subnet=" + sn1); len(l) != 0 {
+		t.Errorf("empty subnet: %v", l)
+	}
+	if l := list("?subnet=" + model.NewID(model.KindSubnet)); len(l) != 0 {
+		t.Errorf("unknown subnet: %v", l)
+	}
+	for q, code := range map[string]string{"?subnet=10.0.0.0_24": "invalid_id", "?subnet=" + model.NewID(model.KindHost): "wrong_kind"} {
+		if w := f.do("GET", "/v1/pools"+q, f.authHdr(), ""); w.Code != 400 || !slices.Contains(problemCodes(t, w.Body.Bytes()), code) {
+			t.Errorf("GET /v1/pools%s: %d %s", q, w.Code, w.Body.String())
+		}
+	}
+	// Create.
+	w := f.do("POST", "/v1/pools", f.authHdr(), `{"subnet":"`+sn1+`","ranges":[{"low":"10.0.1.10","high":"10.0.1.20"}]}`, "If-Match", tag)
+	m := decodeObject(t, w)
+	id, _ := m["id"].(string)
+	if w.Code != 201 || w.Header().Get("Location") != "/v1/pools/"+id || !strings.HasPrefix(id, "pool=") || m["subnet"] != sn1 || m["subnet_label"] != "10.0.1.0_24" {
+		t.Fatalf("create: %d %q %s", w.Code, w.Header().Get("Location"), w.Body.String())
+	}
+	tag = w.Header().Get("ETag")
+	for _, tc := range []struct {
+		body string
+		code int
+		prob string
+	}{
+		{`{"ranges":[{"low":"10.0.1.50","high":"10.0.1.60"}]}`, 400, "required"},
+		{`{"subnet":"10.0.1.0_24","ranges":[{"low":"10.0.1.50","high":"10.0.1.60"}]}`, 400, "invalid_id"},
+		{`{"subnet":"` + model.NewID(model.KindHost) + `","ranges":[{"low":"10.0.1.50","high":"10.0.1.60"}]}`, 400, "wrong_kind"},
+		{`{"subnet":"` + model.NewID(model.KindSubnet) + `","ranges":[{"low":"10.0.1.50","high":"10.0.1.60"}]}`, 422, "unknown_subnet"},
+		{`{"id":"` + id + `","subnet":"` + sn1 + `","ranges":[{"low":"10.0.1.50","high":"10.0.1.60"}]}`, 409, "id_taken"},
+		{`{"subnet":"` + sn1 + `","ranges":[{"low":"10.0.1.10","high":"10.0.1.20"}]}`, 409, "exists"},
+	} {
+		w := f.do("POST", "/v1/pools", f.authHdr(), tc.body, "If-Match", tag)
+		if w.Code != tc.code || !slices.Contains(problemCodes(t, w.Body.Bytes()), tc.prob) {
+			t.Errorf("%s: %d %s, want %d %s", tc.body, w.Code, w.Body.String(), tc.code, tc.prob)
+		}
+		f.unchanged(t, tag)
+	}
+	// PATCH: ranges move the key, not the id; subnet stays read-only.
+	w = f.do("PATCH", "/v1/pools/"+id, f.authHdr(), `{"ranges":[{"low":"10.0.1.11","high":"10.0.1.20"}]}`, "If-Match", tag)
+	m = decodeObject(t, w)
+	if w.Code != 200 || m["id"] != id || m["key"] != "10.0.1.11-10.0.1.20" || w.Header().Get("Location") != "" {
+		t.Fatalf("patch: %d %q %s", w.Code, w.Header().Get("Location"), w.Body.String())
+	}
+	tag = w.Header().Get("ETag")
+	for _, body := range []string{`{"subnet":"` + sn0 + `"}`, `{"subnet_label":"x"}`} {
+		if w := f.do("PATCH", "/v1/pools/"+id, f.authHdr(), body, "If-Match", tag); w.Code != 400 || !slices.Contains(problemCodes(t, w.Body.Bytes()), "read_only") {
+			t.Errorf("PATCH %s: %d %s", body, w.Code, w.Body.String())
+		}
+	}
+	for _, p := range []string{"/v1/pools/10.0.1.11-10.0.1.20", "/v1/pools/" + model.NewID(model.KindHost)} {
+		if w := f.do("GET", p, f.authHdr(), ""); w.Code != 400 {
+			t.Errorf("GET %s: %d", p, w.Code)
+		}
+	}
+	if w := f.do("GET", "/v1/pools/"+model.NewID(model.KindPool), f.authHdr(), ""); w.Code != 404 {
+		t.Errorf("unknown pool: %d", w.Code)
+	}
+	if w := f.do("DELETE", "/v1/pools/"+pools["10.0.0.0_24/10.0.0.200-10.0.0.210"], f.authHdr(), "", "If-Match", tag); w.Code != 200 {
+		t.Errorf("delete: %d %s", w.Code, w.Body.String())
+	}
+	d, _ := f.srv.store.Draft(t.Context())
+	if got := d.Changes[len(d.Changes)-1].Summary; got != "delete pool 10.0.0.200-10.0.0.210" {
+		t.Errorf("summary %q", got)
+	}
 }
 
 // TestPoolDuplicatePermits refuses an exact repeat in the permits list,

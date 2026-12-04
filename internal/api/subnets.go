@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
-	"net/url"
 	"reflect"
 	"slices"
 	"strconv"
@@ -20,13 +19,15 @@ import (
 	"github.com/oraclepython/mooring/internal/validate"
 )
 
-// RegisterSubnets registers the subnet routes.
+// RegisterSubnets registers the subnet routes and the pool routes (pools
+// are flat: /v1/pools, each by id).
 func (s *Server) RegisterSubnets() {
 	s.HandleFunc("GET /v1/subnets", s.handleSubnetList)
-	s.HandleFunc("GET /v1/subnets/{net}", s.handleSubnetGet)
-	s.HandleFunc("GET /v1/subnets/{net}/pools", s.handlePoolList)
-	s.HandleFunc("GET /v1/subnets/{net}/pools/{range}", s.handlePoolGet)
+	s.HandleFunc("GET /v1/subnets/{id}", s.handleSubnetGet)
 	s.registerWrites("/v1/subnets")
+	s.HandleFunc("GET /v1/pools", s.handlePoolList)
+	s.HandleFunc("GET /v1/pools/{id}", s.handlePoolGet)
+	s.registerWrites("/v1/pools")
 }
 
 // subnetAt is a subnet found in a model: the subnet, the key path of its
@@ -59,48 +60,39 @@ func prefixLen(mask netip.Addr) (int, bool) {
 	return ones, bits != 0
 }
 
-// subnetKey is the URL key of a subnet: "<network>_<prefix>", or
-// "<network>_<netmask>" for a mask CIDR cannot express.
+// subnetKey is the subnet's label, "<network>_<prefix>"
+// (model.SubnetKey), shown in answers and summaries; no path takes it.
 func subnetKey(sn *model.Subnet) string { return model.SubnetKey(sn) }
 
-// parseSubnetKey, canonKey and maskOf are model's (ParseSubnetKey,
-// CanonSubnetKey, MaskOf).
-func parseSubnetKey(key string) (network, mask netip.Addr, ok bool) { return model.ParseSubnetKey(key) }
-func canonKey(key string) string                                    { return model.CanonSubnetKey(key) }
-func maskOf(n int) netip.Addr                                       { return model.MaskOf(n) }
+// maskOf is model's MaskOf.
+func maskOf(n int) netip.Addr { return model.MaskOf(n) }
 
-// findSubnet returns the one subnet of m with key: 400 when key is
-// malformed, 404 when there is none, 409 when several declarations have it.
-func findSubnet(m *model.Model, key string) (subnetAt, error) {
-	network, mask, ok := parseSubnetKey(key)
-	if !ok {
-		return subnetAt{}, &draft.Refusal{Status: http.StatusBadRequest, Errors: validate.Errors{{Code: "invalid_key", Message: "subnet key must be <network>_<prefix> or <network>_<netmask>"}}}
+// findSubnetByID returns the subnet of m with the given id: entityByID's
+// refusals, then the subnet's place in m.
+func findSubnetByID(m *model.Model, id string) (subnetAt, error) {
+	it, err := entityByID(m, id, model.KindSubnet)
+	if err != nil {
+		return subnetAt{}, err
 	}
-	var hit []subnetAt
 	for _, sa := range findSubnets(m) {
-		if sa.subnet.Network == network && sa.subnet.Netmask == mask {
-			hit = append(hit, sa)
+		if sa.subnet == it {
+			return sa, nil
 		}
 	}
-	switch len(hit) {
-	case 0:
-		return subnetAt{}, notFound()
-	case 1:
-		return hit[0], nil
-	}
-	return subnetAt{}, &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Code: "ambiguous", Message: "several subnets are declared with this network and netmask; the request is ambiguous"}}}
+	return subnetAt{}, notFound()
 }
 
-func subnetPath(key string) string { return "/v1/subnets/" + key }
+func subnetPath(id string) string { return "/v1/subnets/" + id }
 
-// subnetScope is the subnet with key, wherever it is declared: options and
-// statements are placed after the last of their kind, else first.
-func subnetScope(key string) scope[model.SubnetItem] {
+// subnetScope is the subnet with the given id, wherever it is declared:
+// options and statements are placed after the last of their kind, else
+// first. Summaries name it by id (the pipeline words it by key).
+func subnetScope(id string) scope[model.SubnetItem] {
 	return scope[model.SubnetItem]{
-		path: subnetPath(key),
-		sum:  func(verb, what string) string { return verb + " " + what + " of subnet " + key },
+		path: subnetPath(id),
+		sum:  func(verb, what string) string { return verb + " " + what + " of subnet " + id },
 		on: func(m *model.Model, f func([]model.SubnetItem) ([]model.SubnetItem, error)) (err error) {
-			sa, err := findSubnet(m, key)
+			sa, err := findSubnetByID(m, id)
 			if err != nil {
 				return err
 			}
@@ -140,25 +132,17 @@ func parseSubnetStatement(path, text string) (model.SubnetItem, error) {
 	case *model.Permit:
 		return n, nil
 	case *model.Option:
-		msg = "options are managed through PUT /v1/subnets/{net}/options/{name}"
+		msg = "options are managed through PUT /v1/subnets/{id}/options/{name}"
 	case *model.Range:
 		msg = "ranges are managed through the subnet's pools"
 	default:
-		msg = "this statement is not managed through /v1/subnets/{net}/statements"
+		msg = "this statement is not managed through /v1/subnets/{id}/statements"
 	}
 	return nil, validate.Errors{{Path: path, Code: validate.CodeWrongKind, Message: msg}}
 }
 
-// poolKey is a pool's key below its subnet: its first range, "low-high"
-// ("low-low" for a single address); "" for a pool without one.
-func poolKey(p *model.Pool) string {
-	for _, it := range p.Body {
-		if r, ok := it.(*model.Range); ok {
-			return poolRangeKey(r.Low, r.High)
-		}
-	}
-	return ""
-}
+// poolKey is model's PoolKey: a pool's first range, "low-high".
+func poolKey(p *model.Pool) string { return model.PoolKey(p) }
 
 // l2Network is the synthetic subnet a subnet item is rendered alone in.
 var l2Network = model.Subnet{Network: netip.AddrFrom4([4]byte{192, 0, 2, 0}), Netmask: maskOf(24)}
@@ -198,11 +182,11 @@ func subnetView(mm *model.Model, defs []model.GlobalItem, sa subnetAt) (map[stri
 	opts := []globalOption{}
 	stmts := []globalStatement{}
 	other := []otherItem{}
-	pools := []string{}
+	pools := []map[string]string{}
 	for _, it := range sn.Body {
 		switch n := it.(type) {
 		case *model.Pool:
-			pools = append(pools, poolKey(n))
+			pools = append(pools, map[string]string{"id": n.ID, "key": poolKey(n)})
 		case *model.Host:
 			// A reservation, managed through /v1/reservations.
 		case *model.Option:
@@ -256,38 +240,28 @@ func maskedSubnets(m *model.Model) (*model.Model, []model.GlobalItem, []subnetAt
 	return mm, defs, findSubnets(mm), nil
 }
 
-// subnetResource is the view of the subnet of m with key, or goneSubnet
-// when there is none (after a delete).
-func subnetResource(key string) func(*model.Model) (map[string]any, error) {
+// subnetResource is the view of the subnet of m with the given id, or
+// {"id": id} when there is none (after a delete).
+func subnetResource(id string) func(*model.Model) (map[string]any, error) {
 	return func(m *model.Model) (map[string]any, error) {
 		mm, defs, _, err := maskedSubnets(m)
 		if err != nil {
 			return nil, err
 		}
-		sa, err := findSubnet(mm, key)
+		sa, err := findSubnetByID(mm, id)
 		if err != nil {
-			return goneSubnet(key), nil
+			return goneSubnet(id), nil
 		}
 		return subnetView(mm, defs, sa)
 	}
 }
 
-// goneSubnet is the answer naming a subnet no longer declared: network as
-// every view shows it (CIDR, or the address with netmask).
-func goneSubnet(key string) map[string]any {
-	n, m, ok := parseSubnetKey(key)
-	if !ok {
-		return map[string]any{"network": key}
-	}
-	if bits, ok := prefixLen(m); ok {
-		return map[string]any{"network": n.String() + "/" + strconv.Itoa(bits)}
-	}
-	return map[string]any{"network": n.String(), "netmask": m.String()}
-}
+// goneSubnet is the answer naming a subnet no longer declared.
+func goneSubnet(id string) map[string]any { return map[string]any{"id": id} }
 
-// subnetView0 answers with the subnet keyed by the first path value.
+// subnetView0 answers with the subnet whose id is the first path value.
 func subnetView0(pv []string, _ plannedOp) func(*model.Model) (map[string]any, error) {
-	return subnetResource(canonKey(pv[0]))
+	return subnetResource(pv[0])
 }
 
 // subnetRequest is the body of POST and PATCH /v1/subnets. Network is the
@@ -306,6 +280,7 @@ type subnetRequest struct {
 
 // subnetFields is a parsed subnetRequest.
 type subnetFields struct {
+	id                string // POST: the new subnet's id
 	network, mask     netip.Addr
 	opts, stmts       []model.SubnetItem
 	optsSet, stmtsSet bool
@@ -327,10 +302,17 @@ func parseSubnet(body []byte, post bool) (subnetFields, error) {
 			errs = append(errs, e...)
 		}
 	}
+	if post {
+		id, err := createID(req.ID, model.KindSubnet)
+		if err != nil {
+			return subnetFields{}, err
+		}
+		p.id = id
+	}
 	for _, ro := range []struct {
 		name string
 		set  bool
-	}{{"id", req.ID != nil}, {"other", req.Other != nil}, {"pools", req.Pools != nil}, {"network", !post && req.Network != nil}} {
+	}{{"id", !post && req.ID != nil}, {"other", req.Other != nil}, {"pools", req.Pools != nil}, {"network", !post && req.Network != nil}} {
 		if ro.set {
 			errs = append(errs, readOnly(ro.name))
 		}
@@ -435,20 +417,25 @@ func placeSubnet(g *model.Global, sn *model.Subnet) {
 	g.Body = slices.Insert(g.Body, at, model.GlobalItem(sn))
 }
 
-// subnetPost is the edit of POST /v1/subnets, with the new subnet's key: a
-// new top-level subnet placed by placeSubnet; one with the same network and
-// netmask is a 409. Overlaps and host bits are L3's (S-subnet-overlap,
-// S-subnet-mask).
+// subnetPost is the edit of POST /v1/subnets, with the new subnet's id (the
+// one sent, else a new one): a new top-level subnet placed by placeSubnet;
+// an id an entity already has is a 409 id_taken, a subnet with the same
+// network and netmask a 409 exists. Overlaps and host bits are L3's
+// (S-subnet-overlap, S-subnet-mask).
 func subnetPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, error) {
 	p, err := parseSubnet(body, true)
 	if err != nil {
 		return nil, draft.ChangeDesc{}, "", err
 	}
-	sn := &model.Subnet{Network: p.network, Netmask: p.mask}
-	key := subnetKey(sn)
-	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/subnets", Summary: "add subnet " + key}
+	sn := &model.Subnet{ID: p.id, Network: p.network, Netmask: p.mask}
+	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/subnets", Summary: "add subnet " + subnetKey(sn)}
 	return func(m *model.Model) error {
-		if _, err := findSubnet(m, key); err == nil || !isNotFound(err) {
+		if model.IDTaken(m, p.id) {
+			return idTaken()
+		}
+		if slices.ContainsFunc(findSubnets(m), func(sa subnetAt) bool {
+			return sa.subnet.Network == sn.Network && sa.subnet.Netmask == sn.Netmask
+		}) {
 			return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "network", Code: "exists", Message: "a subnet with this network and netmask is already declared"}}}
 		}
 		c := *sn
@@ -461,7 +448,7 @@ func subnetPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string
 			return err
 		}
 		return placeIn(r, &c)
-	}, desc, key, nil
+	}, desc, p.id, nil
 }
 
 // isNotFound reports whether err is the 404 refusal.
@@ -470,19 +457,19 @@ func isNotFound(err error) bool {
 	return errors.As(err, &r) && r.Status == http.StatusNotFound
 }
 
-// editSubnetPatch is the edit of PATCH /v1/subnets/{net}: whole-list
+// editSubnetPatch is the edit of PATCH /v1/subnets/{id}: whole-list
 // replacement of the options and, or, the statements, in place.
-func editSubnetPatch(key string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
+func editSubnetPatch(id string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
 	p, err := parseSubnet(body, false)
 	if err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
-	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: subnetPath(key), Summary: "edit subnet " + key}
+	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: subnetPath(id), Summary: "edit subnet " + id}
 	if p.parent != nil {
 		desc.Summary += "; move to " + p.parent.String()
 	}
 	return func(m *model.Model) error {
-		sa, err := findSubnet(m, key)
+		sa, err := findSubnetByID(m, id)
 		if err != nil {
 			return err
 		}
@@ -508,14 +495,14 @@ func listNames(names []string) string {
 	return strings.Join(names[:namesLimit], ", ") + " and " + strconv.Itoa(len(names)-namesLimit) + " more"
 }
 
-// editSubnetDelete is the edit of DELETE /v1/subnets/{net}. A subnet that
+// editSubnetDelete is the edit of DELETE /v1/subnets/{id}. A subnet that
 // holds pools or hosts, or that hosts are placed in by address
 // (semantic.HostSubnet), is refused with a 409 naming them: a delete never
 // cascades. A batch deleting those first succeeds.
-func editSubnetDelete(key string) (func(*model.Model) error, draft.ChangeDesc, error) {
-	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: subnetPath(key), Summary: "delete subnet " + key}
+func editSubnetDelete(id string) (func(*model.Model) error, draft.ChangeDesc, error) {
+	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: subnetPath(id), Summary: "delete subnet " + id}
 	return func(m *model.Model) error {
-		sa, err := findSubnet(m, key)
+		sa, err := findSubnetByID(m, id)
 		if err != nil {
 			return err
 		}
@@ -583,7 +570,7 @@ func (s *Server) handleSubnetGet(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	sa, err := findSubnet(mm, r.PathValue("net"))
+	sa, err := findSubnetByID(mm, r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -599,5 +586,5 @@ func (s *Server) handleSubnetGet(w http.ResponseWriter, r *http.Request) {
 
 // subnetLocation is the Location of a created subnet.
 func subnetLocation(op plannedOp) string {
-	return subnetPath(url.PathEscape(strings.TrimPrefix(op.target.entity, "subnet/")))
+	return subnetPath(strings.TrimPrefix(op.target.entity, "subnet/"))
 }

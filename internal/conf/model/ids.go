@@ -3,6 +3,7 @@ package model
 import (
 	"crypto/sha256"
 	"fmt"
+	"net/netip"
 	"regexp"
 	"strings"
 
@@ -136,11 +137,41 @@ func FindByID(m *Model, id string) (it any, path string, ok bool) {
 // any entity of m, of any kind.
 func IDTaken(m *Model, id string) bool { return takenIDs(m)[uuidPart(id)] }
 
+// PoolRangeKey is the key of the range low-high: "low-high", with a single
+// address (high not valid) written "low-low".
+func PoolRangeKey(low, high netip.Addr) string {
+	if !high.IsValid() {
+		high = low
+	}
+	return low.String() + "-" + high.String()
+}
+
+// PoolKey is a pool's natural key below its subnet: its first range,
+// "low-high" ("low-low" for a single address); "" for a pool without one.
+func PoolKey(p *Pool) string {
+	for _, it := range p.Body {
+		if r, ok := it.(*Range); ok {
+			return PoolRangeKey(r.Low, r.High)
+		}
+	}
+	return ""
+}
+
 // NameByID returns the name of the entity of m with the given id; ok is
-// false when there is none or it has no name.
+// false when there is none or it has no name. A subnet's name is its key
+// (SubnetKey), a pool's its first range (PoolKey).
 func NameByID(m *Model, id string) (string, bool) {
 	it, _, found := FindByID(m, id)
 	if !found {
+		return "", false
+	}
+	switch v := it.(type) {
+	case *Subnet:
+		return SubnetKey(v), true
+	case *Pool:
+		if k := PoolKey(v); k != "" {
+			return k, true
+		}
 		return "", false
 	}
 	if _, name := entityID(it); name != "" {

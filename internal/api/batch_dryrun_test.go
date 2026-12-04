@@ -11,9 +11,13 @@ import (
 	"github.com/oraclepython/mooring/internal/helperproto"
 )
 
+// sn35 is the id the tests give the subnet 192.168.35.0/24 they create, so
+// a pool can be created in it in the same batch.
+const sn35 = "subnet=01950000-3500-7000-8000-000000003500"
+
 const dryOps = `{"operations":[
-	{"method":"POST","path":"/v1/subnets","body":{"network":"192.168.35.0/24"}},
-	{"method":"POST","path":"/v1/subnets/192.168.35.0_24/pools","body":{"ranges":[{"low":"192.168.35.10","high":"192.168.35.20"}]}}]}`
+	{"method":"POST","path":"/v1/subnets","body":{"id":"` + sn35 + `","network":"192.168.35.0/24"}},
+	{"method":"POST","path":"/v1/pools","body":{"subnet":"` + sn35 + `","ranges":[{"low":"192.168.35.10","high":"192.168.35.20"}]}}]}`
 
 func (d *depFixture) dry(body, tag string) (int, map[string]any, string, string) {
 	w := d.do("POST", "/v1/draft/batch?dry_run=true", d.authHdr(), body, "If-Match", tag)
@@ -51,7 +55,7 @@ func TestDryRunStoresNothing(t *testing.T) {
 func TestDryRunRefusalSameAsBatch(t *testing.T) {
 	d := newDepFixture(t)
 	bad := `{"operations":[
-		{"method":"POST","path":"/v1/subnets","body":{"network":"192.168.35.0/24"}},
+		{"method":"POST","path":"/v1/subnets","body":{"id":"` + sn35 + `","network":"192.168.35.0/24"}},
 		{"method":"POST","path":"/v1/reservations","body":{"name":"n1","mac":"zz","fixed_addresses":["192.168.30.32"]}}]}`
 	cd, md, _, _ := d.dry(bad, d.tag)
 	w := d.do("POST", "/v1/draft/batch", d.authHdr(), bad, "If-Match", d.tag)

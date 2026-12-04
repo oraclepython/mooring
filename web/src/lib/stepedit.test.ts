@@ -7,13 +7,15 @@ const st = vi.hoisted(() => ({ page: { params: {} as Record<string, string>, url
 vi.mock('$app/state', () => st);
 import ResNew from '../routes/reservations/new/+page.svelte';
 import ResEntity from '../routes/reservations/[id]/+page.svelte';
-import PoolNew from '../routes/subnets/[net]/pools/new/+page.svelte';
-import SubnetEntity from '../routes/subnets/[net]/+page.svelte';
+import PoolNew from '../routes/pools/new/+page.svelte';
+import SubnetEntity from '../routes/subnets/[id]/+page.svelte';
 import Global from '../routes/global/+page.svelte';
 import { batch, clear, queue } from './stores/batch';
 
 const NAS = 'host=01a2421f-1f6d-7173-ac8f-e711a9bf8295';
 const NEW = 'host=01a2421f-1f6d-7173-ac8f-e711a9bf8297';
+const SN = 'subnet=01a2421f-1f6d-7173-ac8f-e711a9bf8310';
+const PL = 'pool=01a2421f-1f6d-7173-ac8f-e711a9bf8311';
 const nas = {
 	id: NAS,
 	name: 'nas-01',
@@ -121,15 +123,15 @@ it('reservation PATCH step whose GET is 404: filled from the queued body, name f
 
 it('subnet pool create step', async () => {
 	mock();
-	const form = '/subnets/10.5.0.0_24/pools/new';
-	queue({ method: 'POST', path: '/v1/subnets/10.5.0.0_24/pools', body: { ranges: [{ low: '10.5.0.10', high: '10.5.0.20' }], permits: ['allow unknown-clients'] }, form });
-	at(`${form}?step=0`, { net: '10.5.0.0_24' });
+	const form = `/pools/new?subnet=${SN}`;
+	queue({ method: 'POST', path: '/v1/pools', body: { id: PL, subnet: SN, ranges: [{ low: '10.5.0.10', high: '10.5.0.20' }], permits: ['allow unknown-clients'] }, form });
+	at(`${form}&step=0`);
 	render(PoolNew);
 	expect(screen.getByLabelText('High')).toHaveValue('10.5.0.20');
 	expect(screen.getByLabelText('Permits')).toHaveValue('allow unknown-clients');
 	await fireEvent.input(screen.getByLabelText('High'), { target: { value: '10.5.0.30' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
-	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/subnets/10.5.0.0_24/pools', body: { ranges: [{ low: '10.5.0.10', high: '10.5.0.30' }], permits: ['allow unknown-clients'] }, form }]);
+	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/pools', body: { id: PL, subnet: SN, ranges: [{ low: '10.5.0.10', high: '10.5.0.30' }], permits: ['allow unknown-clients'] }, form }]);
 	expect(goto).toHaveBeenCalledWith('/batch');
 });
 
@@ -178,9 +180,9 @@ it('a statement edit step shows what it replaces and keeps replace on update', a
 });
 
 it('a PATCH step on a page that cannot fill from the body, whose GET is 404, explains itself with a link to /batch', async () => {
-	mock({ 'GET /v1/subnets/10.9.0.0_24': () => Response.json({ title: 'not found', status: 404 }, { status: 404, headers: { 'Content-Type': 'application/problem+json' } }) });
-	queue({ method: 'PATCH', path: '/v1/subnets/10.9.0.0_24', body: { parent: 'group:g1' }, form: '/subnets/10.9.0.0_24' });
-	at('/subnets/10.9.0.0_24?step=0', { net: '10.9.0.0_24' });
+	mock({ [`GET /v1/subnets/${SN}`]: () => Response.json({ title: 'not found', status: 404 }, { status: 404, headers: { 'Content-Type': 'application/problem+json' } }) });
+	queue({ method: 'PATCH', path: `/v1/subnets/${SN}`, body: { parent: 'group:g1' }, form: `/subnets/${SN}` });
+	at(`/subnets/${SN}?step=0`, { id: SN });
 	render(SubnetEntity);
 	expect((await screen.findByRole('alert')).textContent).toBe('This step edits something that exists only in the batch; remove it on the Batch page and queue it again');
 	expect(screen.getByRole('link', { name: 'Batch page' })).toHaveAttribute('href', '/batch');

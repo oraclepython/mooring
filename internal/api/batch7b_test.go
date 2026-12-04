@@ -64,8 +64,8 @@ func TestBatchBlocksAndRegions(t *testing.T) {
 		// design, so the switch is created in the first batch and its
 		// expr changed in the second, beside a region create.
 		code, m, body := f.batch(t, tag, `[
-			{"method":"POST","path":"/v1/subnets","body":{"network":"10.7.0.0/24"}},
-			{"method":"POST","path":"/v1/subnets/10.7.0.0_24/blocks","body":{"id":"`+sid+`","kind":"switch","expr":{"option":"host-name"},"cases":[{"value":{"hex":"ff:61"},"body":[{"text":"break"}]}]}}]`)
+			{"method":"POST","path":"/v1/subnets","body":{"id":"subnet=01a24152-7c3e-7a10-9f2b-5d8e1c0a5b07","network":"10.7.0.0/24"}},
+			{"method":"POST","path":"/v1/subnets/subnet=01a24152-7c3e-7a10-9f2b-5d8e1c0a5b07/blocks","body":{"id":"`+sid+`","kind":"switch","expr":{"option":"host-name"},"cases":[{"value":{"hex":"ff:61"},"body":[{"text":"break"}]}]}}]`)
 		if code != 200 {
 			t.Fatalf("create: %d %s", code, body)
 		}

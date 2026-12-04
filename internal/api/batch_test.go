@@ -293,3 +293,49 @@ func TestBatchWrongKindPath(t *testing.T) {
 		t.Errorf("got %d %v: %s", code, paths, body)
 	}
 }
+
+// TestBatchSubnetThenPool creates a subnet with an id and a pool in it by
+// that subnet id, and sets an option on an existing pool by its id, in one
+// batch. (An option on the pool the batch creates is set_twice by design.)
+func TestBatchSubnetThenPool(t *testing.T) {
+	f, tag := subnetFixture(t, poolSrc)
+	f.byID = true
+	_, pools := f.subnetIDs()
+	old := pools["10.0.0.0_24/10.0.0.200-10.0.0.210"]
+	sid, pid := model.NewID(model.KindSubnet), model.NewID(model.KindPool)
+	code, m, body := f.batch(t, tag, `[
+		{"method":"POST","path":"/v1/subnets","body":{"id":"`+sid+`","network":"192.168.35.0/24"}},
+		{"method":"POST","path":"/v1/pools","body":{"id":"`+pid+`","subnet":"`+sid+`","ranges":[{"low":"192.168.35.10","high":"192.168.35.20"}]}},
+		{"method":"PUT","path":"/v1/pools/`+old+`/options/routers","body":{"value":"10.0.0.9"}}]`)
+	if code != 200 {
+		t.Fatalf("batch: %d %s", code, body)
+	}
+	res, _ := m["results"].([]any)
+	if len(res) != 3 || res[1].(map[string]any)["summary"] != "add pool 192.168.35.10-192.168.35.20 to subnet 192.168.35.0_24" ||
+		res[2].(map[string]any)["summary"] != "set option routers of pool 10.0.0.200-10.0.0.210" {
+		t.Errorf("results %v", m["results"])
+	}
+	v := decodeObject(t, f.do("GET", "/v1/pools/"+pid, f.authHdr(), ""))
+	if v["subnet"] != sid || v["subnet_label"] != "192.168.35.0_24" {
+		t.Errorf("pool %v", v)
+	}
+	if v, ok := optionValue(decodeObject(t, f.do("GET", "/v1/pools/"+old, f.authHdr(), "")), "routers"); !ok || v != "10.0.0.9" {
+		t.Errorf("routers %q %v", v, ok)
+	}
+}
+
+// TestBatchPoolTwice: two PATCHes of one pool's ranges are set_twice, however
+// the first range changes.
+func TestBatchPoolTwice(t *testing.T) {
+	f, tag := subnetFixture(t, poolSrc)
+	f.byID = true
+	_, pools := f.subnetIDs()
+	id := pools["10.0.0.0_24/10.0.0.200-10.0.0.210"]
+	code, _, body := f.batch(t, tag, `[
+		{"method":"PATCH","path":"/v1/pools/`+id+`","body":{"ranges":[{"low":"10.0.0.201","high":"10.0.0.210"}]}},
+		{"method":"PATCH","path":"/v1/pools/`+id+`","body":{"ranges":[{"low":"10.0.0.202","high":"10.0.0.210"}]}}]`)
+	if code != 422 || !strings.Contains(string(body), codeBatchTwice) {
+		t.Errorf("twice: %d %s", code, body)
+	}
+	f.unchanged(t, tag)
+}

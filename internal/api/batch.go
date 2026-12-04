@@ -289,7 +289,7 @@ func (s *Server) planOp(op batchOp) (plannedOp, error) {
 	seg, ok := opSegments(op.Path)
 	if !ok {
 		return plannedOp{}, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "path", Code: codeBatchPath,
-			Message: "a batch takes /v1/global, /v1/reservations, /v1/subnets, /v1/shared-networks, /v1/groups, /v1/classes, /v1/failover-peers, /v1/option-spaces, /v1/option-definitions, /v1/keys, /v1/zones, /v1/comments, /v1/blocks and /v1/profile paths only"}}}
+			Message: "a batch takes /v1/global, /v1/reservations, /v1/subnets, /v1/pools, /v1/shared-networks, /v1/groups, /v1/classes, /v1/failover-peers, /v1/option-spaces, /v1/option-definitions, /v1/keys, /v1/zones, /v1/comments, /v1/blocks and /v1/profile paths only"}}}
 	}
 	sh := s.shapeOf(seg)
 	shape := strings.Join(sh, " ")
@@ -300,7 +300,7 @@ func (s *Server) planOp(op batchOp) (plannedOp, error) {
 				Message: "the endpoint does not take this method"}}}
 		}
 		return plannedOp{}, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "path", Code: codeBatchPath,
-			Message: "a batch takes /v1/global, /v1/reservations, /v1/subnets, /v1/shared-networks, /v1/groups, /v1/classes, /v1/failover-peers, /v1/option-spaces, /v1/option-definitions, /v1/keys, /v1/zones, /v1/comments, /v1/blocks and /v1/profile write paths only"}}}
+			Message: "a batch takes /v1/global, /v1/reservations, /v1/subnets, /v1/pools, /v1/shared-networks, /v1/groups, /v1/classes, /v1/failover-peers, /v1/option-spaces, /v1/option-definitions, /v1/keys, /v1/zones, /v1/comments, /v1/blocks and /v1/profile write paths only"}}}
 	}
 	var pv []string
 	for i, x := range sh {
@@ -316,7 +316,10 @@ func (s *Server) planOp(op batchOp) (plannedOp, error) {
 		return plannedOp{}, err
 	}
 	if seg[0] == "subnets" && len(seg) > 1 && p.target.entity == "" {
-		p.target.entity = "subnet/" + canonKey(seg[1])
+		p.target.entity = "subnet/" + seg[1]
+	}
+	if seg[0] == "pools" && len(seg) > 1 && p.target.entity == "" {
+		p.target.entity = "pool/" + seg[1]
 	}
 	if seg[0] == "reservations" {
 		p.target.isHost = true
@@ -331,7 +334,8 @@ func globalStatementAny(t string) (any, error) { return parseGlobalStatement("",
 func hostStatementAny(t string) (any, error)   { return parseHostStatement("", t) }
 
 // opSegments splits an operation path below /v1 into unescaped segments; ok
-// is false for a path outside /v1/global, /v1/reservations and /v1/subnets, or with a
+// is false for a path outside /v1/global, /v1/reservations, /v1/subnets, /v1/pools and
+// the other batch prefixes (the accepted list is in the check below), or with a
 // query or an empty segment.
 func opSegments(p string) ([]string, bool) {
 	u, err := url.Parse(p)
@@ -343,7 +347,7 @@ func opSegments(p string) ([]string, bool) {
 		return nil, false
 	}
 	parts := strings.Split(raw, "/")
-	if parts[0] != "global" && parts[0] != "reservations" && parts[0] != "subnets" && parts[0] != "shared-networks" && parts[0] != "groups" && parts[0] != "classes" && parts[0] != "failover-peers" && parts[0] != "option-spaces" && parts[0] != "option-definitions" &&
+	if parts[0] != "global" && parts[0] != "reservations" && parts[0] != "subnets" && parts[0] != "pools" && parts[0] != "shared-networks" && parts[0] != "groups" && parts[0] != "classes" && parts[0] != "failover-peers" && parts[0] != "option-spaces" && parts[0] != "option-definitions" &&
 		parts[0] != "keys" && parts[0] != "zones" && parts[0] != "comments" && parts[0] != "blocks" && parts[0] != "profile" {
 		return nil, false
 	}

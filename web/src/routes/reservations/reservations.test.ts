@@ -296,7 +296,7 @@ it('list groups hosts per subnet in network order, unplaced last', async () => {
 	await screen.findByText('h-a1');
 	const heads = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent!.replace(/\s+/g, ' ').trim());
 	expect(heads).toEqual(['10.9.0.0/24 1 host', '10.10.0.0/24 3 hosts', '192.168.1.0/24 1 host', 'Not in a subnet 2 hosts']);
-	expect(screen.getByRole('link', { name: '10.10.0.0/24' })).toHaveAttribute('href', '/subnets/10.10.0.0_24');
+	expect(screen.getByRole('link', { name: '10.10.0.0/24' })).toHaveAttribute('href', `/subnets/${sid('10.10.0.0_24')}`);
 	expect(screen.getAllByRole('table')).toHaveLength(4);
 });
 

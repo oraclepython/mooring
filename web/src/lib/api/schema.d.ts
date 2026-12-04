@@ -2404,7 +2404,7 @@ export interface paths {
                         "application/json": components["schemas"]["Subnet"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id or wrong_kind (the id sent is malformed or of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -2420,7 +2420,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; id_taken (the id sent is already used by an entity) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -2482,7 +2482,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/subnets/{net}": {
+    "/v1/subnets/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2498,8 +2498,8 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404. */
-                    net: string;
+                    /** @description the subnet's id, subnet=<uuid>. A subnet key (<network>_<prefix>) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subnet has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -2513,6 +2513,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["Subnet"];
+                    };
+                };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -2553,8 +2562,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404. */
-                    net: string;
+                    /** @description the subnet's id, subnet=<uuid>. A subnet key (<network>_<prefix>) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subnet has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -2568,6 +2577,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
+                    };
+                };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -2644,8 +2662,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404. */
-                    net: string;
+                    /** @description the subnet's id, subnet=<uuid>. A subnet key (<network>_<prefix>) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subnet has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -2665,7 +2683,7 @@ export interface paths {
                         "application/json": components["schemas"]["Subnet"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -2748,7 +2766,7 @@ export interface paths {
         };
         trace?: never;
     };
-    "/v1/subnets/{net}/options/{name}": {
+    "/v1/subnets/{id}/options/{name}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2765,8 +2783,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404. */
-                    net: string;
+                    /** @description the subnet's id, subnet=<uuid>. A subnet key (<network>_<prefix>) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subnet has a 404. */
+                    id: string;
                     /** @description Option name (optional space prefix, accepts dhcp.) */
                     name: string;
                 };
@@ -2788,7 +2806,7 @@ export interface paths {
                         "application/json": components["schemas"]["Subnet"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -2879,8 +2897,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404. */
-                    net: string;
+                    /** @description the subnet's id, subnet=<uuid>. A subnet key (<network>_<prefix>) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subnet has a 404. */
+                    id: string;
                     /** @description Option name (optional space prefix, accepts dhcp.) */
                     name: string;
                 };
@@ -2896,6 +2914,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["Subnet"] & components["schemas"]["WriteResult"];
+                    };
+                };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -2966,7 +2993,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/subnets/{net}/statements": {
+    "/v1/subnets/{id}/statements": {
         parameters: {
             query?: never;
             header?: never;
@@ -2984,8 +3011,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404. */
-                    net: string;
+                    /** @description the subnet's id, subnet=<uuid>. A subnet key (<network>_<prefix>) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subnet has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -3005,7 +3032,7 @@ export interface paths {
                         "application/json": components["schemas"]["Subnet"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3095,8 +3122,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404. */
-                    net: string;
+                    /** @description the subnet's id, subnet=<uuid>. A subnet key (<network>_<prefix>) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subnet has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -3116,7 +3143,7 @@ export interface paths {
                         "application/json": components["schemas"]["Subnet"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3202,25 +3229,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/subnets/{net}/pools": {
+    "/v1/pools": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List the pools directly in a subnet */
+        /** List every pool declared directly in a subnet */
         get: {
             parameters: {
                 query?: {
+                    /** @description Keep one subnet's pools: a subnet id (subnet=<uuid>); not an id is a 400 invalid_id, another kind 400 wrong_kind, an unknown subnet an empty list. */
+                    subnet?: string;
                     /** @description deployed reads the base instead of the draft. */
                     view?: "draft" | "deployed";
                 };
                 header?: never;
-                path: {
-                    /** @description Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404. */
-                    net: string;
-                };
+                path?: never;
                 cookie?: never;
             };
             requestBody?: never;
@@ -3235,21 +3261,21 @@ export interface paths {
                         "application/json": components["schemas"]["PoolList"];
                     };
                 };
-                /** @description Missing or wrong bearer token (no details) */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Unknown subnet or pool */
-                404: {
+                /** @description invalid_id or wrong_kind: ?subnet= is not a subnet id */
+                400: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
                 /** @description Internal error */
                 500: {
@@ -3263,7 +3289,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a pool after the subnet's last pool; its key is its first range */
+        /** Create a pool in the subnet the body names, after the subnet's last pool; its key is its first range */
         post: {
             parameters: {
                 query?: never;
@@ -3271,10 +3297,7 @@ export interface paths {
                     /** @description Strong ETag of the current head, exact match only (no *, no weak tags, one tag). */
                     "If-Match": string;
                 };
-                path: {
-                    /** @description Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404. */
-                    net: string;
-                };
+                path?: never;
                 cookie?: never;
             };
             requestBody: {
@@ -3294,7 +3317,7 @@ export interface paths {
                         "application/json": components["schemas"]["Pool"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; required (subnet is missing), invalid_id or wrong_kind (the subnet or the id sent is malformed or of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3310,16 +3333,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown subnet */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["Problem"];
-                    };
-                };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; exists (a pool with this first range is in the subnet); id_taken (the id sent is already used by an entity) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -3346,7 +3360,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message) */
+                /** @description Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unknown_subnet (no subnet has the subnet id sent) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -3381,7 +3395,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/subnets/{net}/pools/{range}": {
+    "/v1/pools/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3397,10 +3411,8 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404. */
-                    net: string;
-                    /** @description Pool key: its first range, low-high (10.0.0.100-10.0.0.150); a single address is low-low. Changing the first range changes the key: the answer carries the new key and a Location header. */
-                    range: string;
+                    /** @description the pool's id, pool=<uuid>. A pool key (first range) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no pool has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -3416,6 +3428,15 @@ export interface paths {
                         "application/json": components["schemas"]["Pool"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -3423,7 +3444,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown subnet or pool */
+                /** @description Unknown pool id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -3454,10 +3475,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404. */
-                    net: string;
-                    /** @description Pool key: its first range, low-high (10.0.0.100-10.0.0.150); a single address is low-low. Changing the first range changes the key: the answer carries the new key and a Location header. */
-                    range: string;
+                    /** @description the pool's id, pool=<uuid>. A pool key (first range) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no pool has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -3471,6 +3490,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
+                    };
+                };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -3547,10 +3575,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404. */
-                    net: string;
-                    /** @description Pool key: its first range, low-high (10.0.0.100-10.0.0.150); a single address is low-low. Changing the first range changes the key: the answer carries the new key and a Location header. */
-                    range: string;
+                    /** @description the pool's id, pool=<uuid>. A pool key (first range) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no pool has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -3572,7 +3598,7 @@ export interface paths {
                         "application/json": components["schemas"]["Pool"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3655,7 +3681,7 @@ export interface paths {
         };
         trace?: never;
     };
-    "/v1/subnets/{net}/pools/{range}/options/{name}": {
+    "/v1/pools/{id}/options/{name}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3672,10 +3698,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404. */
-                    net: string;
-                    /** @description Pool key: its first range, low-high (10.0.0.100-10.0.0.150); a single address is low-low. Changing the first range changes the key: the answer carries the new key and a Location header. */
-                    range: string;
+                    /** @description the pool's id, pool=<uuid>. A pool key (first range) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no pool has a 404. */
+                    id: string;
                     /** @description Option name (optional space prefix, accepts dhcp.) */
                     name: string;
                 };
@@ -3697,7 +3721,7 @@ export interface paths {
                         "application/json": components["schemas"]["Pool"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3788,10 +3812,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404. */
-                    net: string;
-                    /** @description Pool key: its first range, low-high (10.0.0.100-10.0.0.150); a single address is low-low. Changing the first range changes the key: the answer carries the new key and a Location header. */
-                    range: string;
+                    /** @description the pool's id, pool=<uuid>. A pool key (first range) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no pool has a 404. */
+                    id: string;
                     /** @description Option name (optional space prefix, accepts dhcp.) */
                     name: string;
                 };
@@ -3807,6 +3829,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["Pool"] & components["schemas"]["WriteResult"];
+                    };
+                };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -3877,7 +3908,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/subnets/{net}/pools/{range}/statements": {
+    "/v1/pools/{id}/statements": {
         parameters: {
             query?: never;
             header?: never;
@@ -3895,10 +3926,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404. */
-                    net: string;
-                    /** @description Pool key: its first range, low-high (10.0.0.100-10.0.0.150); a single address is low-low. Changing the first range changes the key: the answer carries the new key and a Location header. */
-                    range: string;
+                    /** @description the pool's id, pool=<uuid>. A pool key (first range) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no pool has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -3918,7 +3947,7 @@ export interface paths {
                         "application/json": components["schemas"]["Pool"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4008,10 +4037,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404. */
-                    net: string;
-                    /** @description Pool key: its first range, low-high (10.0.0.100-10.0.0.150); a single address is low-low. Changing the first range changes the key: the answer carries the new key and a Location header. */
-                    range: string;
+                    /** @description the pool's id, pool=<uuid>. A pool key (first range) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no pool has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -4031,7 +4058,7 @@ export interface paths {
                         "application/json": components["schemas"]["Pool"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -11365,7 +11392,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/subnets/{net}/blocks": {
+    "/v1/subnets/{id}/blocks": {
         parameters: {
             query?: never;
             header?: never;
@@ -11381,8 +11408,8 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404. */
-                    net: string;
+                    /** @description the subnet's id, subnet=<uuid>. A subnet key (<network>_<prefix>) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subnet has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -11396,6 +11423,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["BlockList"];
+                    };
+                };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -11435,8 +11471,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404. */
-                    net: string;
+                    /** @description the subnet's id, subnet=<uuid>. A subnet key (<network>_<prefix>) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subnet has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -11457,7 +11493,7 @@ export interface paths {
                         "application/json": components["schemas"]["Block"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -11544,7 +11580,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/subnets/{net}/pools/{range}/blocks": {
+    "/v1/pools/{id}/blocks": {
         parameters: {
             query?: never;
             header?: never;
@@ -11560,10 +11596,8 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404. */
-                    net: string;
-                    /** @description Pool key: its first range, low-high (10.0.0.100-10.0.0.150); a single address is low-low. Changing the first range changes the key: the answer carries the new key and a Location header. */
-                    range: string;
+                    /** @description the pool's id, pool=<uuid>. A pool key (first range) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no pool has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -11577,6 +11611,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["BlockList"];
+                    };
+                };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -11616,10 +11659,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404. */
-                    net: string;
-                    /** @description Pool key: its first range, low-high (10.0.0.100-10.0.0.150); a single address is low-low. Changing the first range changes the key: the answer carries the new key and a Location header. */
-                    range: string;
+                    /** @description the pool's id, pool=<uuid>. A pool key (first range) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no pool has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -11640,7 +11681,7 @@ export interface paths {
                         "application/json": components["schemas"]["Block"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -13376,7 +13417,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Ranges by subnet key */
+                /** @description Ranges by subnet id */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -13389,6 +13430,8 @@ export interface paths {
                                     static_range?: string;
                                     /** @description a.b.c.d-e.f.g.h */
                                     reservation_range?: string;
+                                    /** @description The subnet's key (<network>_<prefix>); absent for an entry no subnet has */
+                                    subnet_label?: string;
                                 };
                             };
                         };
@@ -13411,7 +13454,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/profile/subnets/{net}": {
+    "/v1/profile/subnets/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -13427,8 +13470,8 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description Subnet key <network>_<prefix> or <network>_<netmask> */
-                    net: string;
+                    /** @description the subnet's id, subnet=<uuid> */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -13449,7 +13492,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description invalid_key */
+                /** @description invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -13487,8 +13530,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Subnet key <network>_<prefix> or <network>_<netmask> */
-                    net: string;
+                    /** @description the subnet's id, subnet=<uuid> */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -13518,7 +13561,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description invalid_key, invalid_range or invalid_body */
+                /** @description Field error (invalid_range, invalid_body), or invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -13534,17 +13577,8 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description not_found: no subnet with this key */
+                /** @description not_found: no subnet has this id */
                 404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["Problem"];
-                    };
-                };
-                /** @description ambiguous */
-                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -13584,14 +13618,14 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Subnet key <network>_<prefix> or <network>_<netmask> */
-                    net: string;
+                    /** @description the subnet's id, subnet=<uuid> */
+                    id: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description The subnet key */
+                /** @description The subnet id */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -13602,7 +13636,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description invalid_key */
+                /** @description invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -14024,16 +14058,19 @@ export interface components {
             results?: components["schemas"]["BatchResult"][];
         };
         Subnet: {
-            /** @description Stable Mooring id (subnet=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only). */
-            readonly id?: string;
+            /** @description Stable Mooring id (subnet=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf. Read-only except on POST /v1/subnets, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
+            id?: string;
             /** @description IPv4 network in CIDR form (192.168.30.0/24); required on create, read-only on PATCH. Host bits are refused by L3 (S-subnet-mask, 422); an overlap is refused (S-subnet-overlap, 422). For a non-contiguous netmask (import only) the network address alone, with netmask. */
             network?: string;
             /** @description Shown only for a netmask CIDR cannot express; such a subnet cannot be created through the API. */
             readonly netmask?: string;
             options?: components["schemas"]["Option"][];
             statements?: components["schemas"]["Statement"][];
-            /** @description Keys of the subnet's pools (first range, low-high); read-only (write -> 400 read_only) */
-            readonly pools?: string[];
+            /** @description The subnet's pools: each pool's id and its key (first range, low-high); read-only (write -> 400 read_only) */
+            readonly pools?: {
+                id?: string;
+                key?: string;
+            }[];
             /** @description Read-only (Ruling R17): edit comments through /v1/comments. */
             readonly comments?: string[];
             /** @description The enclosing region: "global", or the id of the subnet ("subnet=<uuid>"), shared network ("shared-network=<uuid>") or group ("group=<uuid>") that holds the item; inside a conditional, the block id ("if=<uuid>", with "/else", "/elsif/N", "/cases/N" or "/default" for a branch). On write: move to "global" or the id of a subnet, shared network or group the item kind may be placed in (POST and PATCH; another kind is 422 invalid_parent, an id no region has is 422 unknown_parent, anything that is not "global" or such an id is 400 invalid_value). A parent equal to the current one is a no-op, so a GET body's parent can be sent back. The item keeps its identity, and the effects report the move (kind moved, key parent). */
@@ -14092,12 +14129,12 @@ export interface components {
             groups?: components["schemas"]["Group"][];
         };
         Pool: {
-            /** @description Stable Mooring id (pool=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only). */
-            readonly id?: string;
-            /** @description The first range, low-high (low-low for one address); read-only (write -> 400 read_only) */
+            /** @description Stable Mooring id (pool=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf. Read-only except on POST /v1/pools, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
+            id?: string;
+            /** @description The first range, low-high (low-low for one address), for display; read-only (write -> 400 read_only). Changing the first range changes the key, never the id. */
             readonly key?: string;
-            /** @description The enclosing subnet; read-only (write -> 400 read_only) */
-            readonly subnet?: string;
+            /** @description The id of the enclosing subnet (subnet=<uuid>). Required on POST /v1/pools (400 required; malformed 400 invalid_id, another kind 400 wrong_kind, no such subnet 422 unknown_subnet); read-only on PATCH (write -> 400 read_only). */
+            subnet?: string;
             /** @description Whole list on PATCH; needs at least one (a pool without a range is refused, S-pool-no-range, 422). Overlap with another pool: S-pool-overlap; outside the subnet: S-range-outside (both 422). */
             ranges?: {
                 low: string;
@@ -14118,6 +14155,8 @@ export interface components {
             other?: components["schemas"]["Other"];
             /** @description On write answers: false when the write equalled the head (Ruling R16). */
             changed?: boolean;
+            /** @description The readable key of the enclosing subnet (<network>_<prefix>); read-only (write -> 400 read_only). */
+            readonly subnet_label?: string;
         };
         PoolList: {
             pools?: components["schemas"]["Pool"][];

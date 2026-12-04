@@ -2,8 +2,10 @@ package ns10
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
@@ -13,25 +15,34 @@ import (
 	"github.com/oraclepython/mooring/internal/validate"
 )
 
-const (
-	msgKey   = "subnet key must be <network>_<prefix> or <network>_<netmask>"
-	msgRange = "range must be <first>-<last> (IPv4)"
-)
+const msgRange = "range must be <first>-<last> (IPv4)"
 
 func refusal(status int, path, code, msg string) error {
 	return &draft.Refusal{Status: status, Errors: validate.Errors{{Path: path, Code: code, Message: msg}}}
 }
 
-// canonKey validates and canonicalises a URL subnet key.
-func canonKey(key string) (string, error) {
-	if _, _, ok := model.ParseSubnetKey(key); !ok {
-		return "", validate.Errors{{Code: "invalid_key", Message: msgKey}}
+// subnetID checks that a path value is a subnet id: a 400 invalid_id when it
+// is not an entity id, a 400 wrong_kind for an id of another kind.
+func subnetID(id string) error {
+	k, ok := model.ParseID(id)
+	switch {
+	case !ok:
+		return refusal(http.StatusBadRequest, "", "invalid_id", msgID)
+	case k != model.KindSubnet:
+		return refusal(http.StatusBadRequest, "", "wrong_kind", "this path takes a subnet id, not a "+string(k)+" id")
 	}
-	return model.CanonSubnetKey(key), nil
+	return nil
 }
 
-func entryBody(key string, rs Ranges) map[string]any {
-	b := map[string]any{"subnet": key}
+const msgID = "not an entity id: <kind>=<lower-case uuid>"
+
+// entryBody is the answer for the entry under id: the subnet's label is
+// there when a subnet has the id (an orphan entry has none).
+func entryBody(m *model.Model, id string, rs Ranges) map[string]any {
+	b := map[string]any{"subnet": id}
+	if l, ok := model.NameByID(m, id); ok {
+		b["subnet_label"] = l
+	}
 	if rs.Static != nil {
 		b["static_range"] = rs.Static.String()
 	}
@@ -50,43 +61,42 @@ func (nsProfile) Reads() []profile.Read {
 			}
 			subnets := map[string]any{}
 			for k, rs := range d.Subnets {
-				e := entryBody(k, rs)
+				e := entryBody(m, k, rs)
 				delete(e, "subnet")
 				subnets[k] = e
 			}
 			return map[string]any{"subnets": subnets}, http.StatusOK, nil
 		}},
-		{Pattern: "/v1/profile/subnets/{net}", View: func(pv []string, m *model.Model) (map[string]any, int, error) {
-			key, err := canonKey(pv[0])
-			if err != nil {
-				return map[string]any{"message": msgKey}, http.StatusBadRequest, nil
+		{Pattern: "/v1/profile/subnets/{id}", View: func(pv []string, m *model.Model) (map[string]any, int, error) {
+			if err := subnetID(pv[0]); err != nil {
+				var r *draft.Refusal
+				errors.As(err, &r)
+				e := r.Errors[0]
+				return map[string]any{"code": e.Code, "message": e.Message}, http.StatusBadRequest, nil
 			}
 			d, err := Decode(m)
 			if err != nil {
 				return nil, 0, err
 			}
-			rs, ok := d.Subnets[key]
+			rs, ok := d.Subnets[pv[0]]
 			if !ok {
 				return map[string]any{"message": "no ranges for this subnet"}, http.StatusNotFound, nil
 			}
-			return entryBody(key, rs), http.StatusOK, nil
+			return entryBody(m, pv[0], rs), http.StatusOK, nil
 		}},
 	}
 }
 
-func entity(key string) string { return "profile/ns10/subnet/" + key }
+func entity(id string) string { return "profile/ns10/subnet/" + id }
 
 // view answers a write with the entry as it now is.
-func view(key string) func([]string, *model.Model) (map[string]any, error) {
+func view(id string) func([]string, *model.Model) (map[string]any, error) {
 	return func(_ []string, m *model.Model) (map[string]any, error) {
 		d, err := Decode(m)
 		if err != nil {
 			return nil, err
 		}
-		if rs, ok := d.Subnets[key]; ok {
-			return entryBody(key, rs), nil
-		}
-		return map[string]any{"subnet": key}, nil
+		return entryBody(m, id, d.Subnets[id]), nil
 	}
 }
 
@@ -102,12 +112,12 @@ func parseOpt(s *string, path string) (*Range, error) {
 }
 
 func (nsProfile) Writes() []profile.Write {
-	const pat = "/v1/profile/subnets/{net}"
+	const pat = "/v1/profile/subnets/{id}"
 	return []profile.Write{
 		{Method: http.MethodPut, Pattern: pat,
 			Plan: func(pv []string, body []byte) (func(*model.Model) error, string, profile.Target, error) {
-				key, err := canonKey(pv[0])
-				if err != nil {
+				key := pv[0]
+				if err := subnetID(key); err != nil {
 					return nil, "", profile.Target{}, err
 				}
 				var in struct {
@@ -129,18 +139,8 @@ func (nsProfile) Writes() []profile.Write {
 				}
 				edit := func(m *model.Model) error {
 					subnets, _, _ := semantic.Places(m)
-					n := 0
-					for _, s := range subnets {
-						if model.SubnetKey(s.Subnet) == key {
-							n++
-						}
-					}
-					switch n {
-					case 0:
-						return refusal(http.StatusNotFound, "", "not_found", "no subnet with this key")
-					case 1:
-					default:
-						return refusal(http.StatusConflict, "", "ambiguous", "several subnets are declared with this network and netmask; the request is ambiguous")
+					if !slices.ContainsFunc(subnets, func(s semantic.SubnetPlace) bool { return s.Subnet.ID == key }) {
+						return refusal(http.StatusNotFound, "", "not_found", "no subnet has this id")
 					}
 					d, err := Decode(m)
 					if err != nil {
@@ -159,15 +159,12 @@ func (nsProfile) Writes() []profile.Write {
 				}
 				return edit, "set ranges of subnet " + key, profile.Target{Entity: entity(key), Adds: []string{"ranges"}}, nil
 			},
-			View: func(pv []string, m *model.Model) (map[string]any, error) {
-				key, _ := canonKey(pv[0])
-				return view(key)(pv, m)
-			},
+			View: func(pv []string, m *model.Model) (map[string]any, error) { return view(pv[0])(pv, m) },
 		},
 		{Method: http.MethodDelete, Pattern: pat,
 			Plan: func(pv []string, _ []byte) (func(*model.Model) error, string, profile.Target, error) {
-				key, err := canonKey(pv[0])
-				if err != nil {
+				key := pv[0]
+				if err := subnetID(key); err != nil {
 					return nil, "", profile.Target{}, err
 				}
 				edit := func(m *model.Model) error {
@@ -184,9 +181,8 @@ func (nsProfile) Writes() []profile.Write {
 				}
 				return edit, "delete ranges of subnet " + key, profile.Target{Entity: entity(key), Removes: []string{"ranges"}}, nil
 			},
-			View: func(pv []string, _ *model.Model) (map[string]any, error) {
-				key, _ := canonKey(pv[0])
-				return map[string]any{"subnet": key}, nil
+			View: func(pv []string, m *model.Model) (map[string]any, error) {
+				return entryBody(m, pv[0], Ranges{}), nil
 			},
 		},
 	}

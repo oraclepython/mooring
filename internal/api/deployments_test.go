@@ -337,8 +337,8 @@ func TestDeploymentRunningOnEveryWrite(t *testing.T) {
 	for _, c := range []struct{ method, path, body string }{
 		{"PATCH", "/v1/global", `{"options":[{"name":"domain-name","op":"option","value":"x.example"}]}`},
 		{"POST", "/v1/reservations", `{"name":"n1","mac":"02:00:00:00:00:aa","fixed_addresses":["192.168.30.32"]}`},
-		{"POST", "/v1/subnets", `{"network":"192.168.35.0/24"}`},
-		{"POST", "/v1/subnets/192.168.35.0_24/pools", `{"ranges":[{"low":"192.168.35.10","high":"192.168.35.20"}]}`},
+		{"POST", "/v1/subnets", `{"id":"` + sn35 + `","network":"192.168.35.0/24"}`},
+		{"POST", "/v1/pools", `{"subnet":"` + sn35 + `","ranges":[{"low":"192.168.35.10","high":"192.168.35.20"}]}`},
 		{"POST", "/v1/option-definitions", `{"name":"other-code","code":225,"format":"text"}`},
 		{"POST", "/v1/keys", `{"name":"k2","algorithm":"hmac-sha256","secret":"` + fakeSecretB + `"}`},
 		{"POST", "/v1/zones", `{"name":"new.example.","primary":["192.168.10.10"],"key":"rndc-key"}`},

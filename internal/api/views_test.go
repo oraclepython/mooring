@@ -209,8 +209,8 @@ func TestSecretSweep(t *testing.T) {
 		method, path, body string
 		want               int
 	}{
-		{"POST", "/v1/subnets", `{"network":"192.168.35.0/24"}`, 201},
-		{"POST", "/v1/subnets/192.168.35.0_24/pools", `{"ranges":[{"low":"192.168.35.10","high":"192.168.35.20"}]}`, 201},
+		{"POST", "/v1/subnets", `{"id":"` + sn35 + `","network":"192.168.35.0/24"}`, 201},
+		{"POST", "/v1/pools", `{"subnet":"` + sn35 + `","ranges":[{"low":"192.168.35.10","high":"192.168.35.20"}]}`, 201},
 		{"POST", "/v1/option-definitions", `{"name":"other-code","code":225,"format":"text"}`, 201},
 	} {
 		write(wr.method, wr.path, wr.body, wr.want)

@@ -22,8 +22,10 @@ func modelWith(t *testing.T, doc string) *model.Model {
 
 func TestEffects(t *testing.T) {
 	b := modelWith(t, `{"subnets":{"192.168.30.0_24":{"static_range":"192.168.30.2-192.168.30.19","reservation_range":"192.168.30.20-192.168.30.150"},"192.168.10.0_24":{"static_range":"192.168.10.2-192.168.10.9"}}}`)
-	h := modelWith(t, `{"subnets":{"192.168.30.0_24":{"static_range":"192.168.30.2-192.168.30.19","reservation_range":"192.168.30.20-192.168.30.140"},"192.168.40.0_24":{"static_range":"192.168.40.2-192.168.40.9"}}}`)
-	got := nsProfile{}.Effects(b, h)
+	// The head is the base with other data: the subnets keep their ids.
+	h := *b
+	h.Profiles = map[string]json.RawMessage{Name: json.RawMessage(`{"subnets":{"192.168.30.0_24":{"static_range":"192.168.30.2-192.168.30.19","reservation_range":"192.168.30.20-192.168.30.140"},"192.168.40.0_24":{"static_range":"192.168.40.2-192.168.40.9"}}}`)}
+	got := nsProfile{}.Effects(b, &h)
 	type k struct{ s, key, kind string }
 	var ks []k
 	for _, e := range got {

@@ -74,8 +74,10 @@ func TestBatchAddKeyAndZone(t *testing.T) {
 
 // TestBatchDeleteThenCode pins which code an operation gets after an earlier
 // DELETE of the same thing: undoes_earlier when it re-adds the deleted item,
-// targets_deleted when it edits the deleted item, and a plain 404 when it
-// adds into a container the batch already deleted (nothing to conflict with).
+// targets_deleted when it edits the deleted item, and a plain refusal when it
+// adds into a container the batch already deleted (nothing to conflict with:
+// 422 unknown_subnet for a pool). A re-added pool is the deleted one only
+// when the request gives its id (POOLID); a new id is a new pool.
 func TestBatchDeleteThenCode(t *testing.T) {
 	sn, pl := "/v1/subnets/192.0.2.0_24", "/v1/subnets/192.0.2.0_24/pools/192.0.2.100-192.0.2.200"
 	for _, tc := range []struct{ name, ops, code string }{
@@ -84,10 +86,10 @@ func TestBatchDeleteThenCode(t *testing.T) {
 		{"pool delete, patch", `[{"method":"DELETE","path":"` + pl + `"},
 			{"method":"PATCH","path":"` + pl + `","body":{"permits":["allow known-clients"]}}]`, "targets_deleted"},
 		{"pool delete, re-add", `[{"method":"DELETE","path":"` + pl + `"},
-			{"method":"POST","path":"` + sn + `/pools","body":{"ranges":[{"low":"192.0.2.100","high":"192.0.2.200"}]}}]`, "undoes_earlier"},
-		{"subnet delete, pool add (404: the subnet is gone)", `[{"method":"DELETE","path":"/v1/reservations/a"},{"method":"DELETE","path":"/v1/reservations/b"},
+			{"method":"POST","path":"/v1/pools","body":{"id":"POOLID","subnet":"SUBID","ranges":[{"low":"192.0.2.100","high":"192.0.2.200"}]}}]`, "undoes_earlier"},
+		{"subnet delete, pool add (422: the subnet is gone)", `[{"method":"DELETE","path":"/v1/reservations/a"},{"method":"DELETE","path":"/v1/reservations/b"},
 			{"method":"DELETE","path":"` + pl + `"},{"method":"DELETE","path":"` + sn + `"},
-			{"method":"POST","path":"` + sn + `/pools","body":{"ranges":[{"low":"192.0.2.10","high":"192.0.2.20"}]}}]`, "not_found"},
+			{"method":"POST","path":"/v1/pools","body":{"subnet":"SUBID","ranges":[{"low":"192.0.2.10","high":"192.0.2.20"}]}}]`, "unknown_subnet"},
 		{"subnet delete, patch", `[{"method":"DELETE","path":"` + sn + `"},
 			{"method":"PATCH","path":"` + sn + `","body":{"statements":[]}}]`, "targets_deleted"},
 		{"key delete, patch", `[{"method":"DELETE","path":"/v1/zones/example.org."},{"method":"DELETE","path":"/v1/keys/k1"},
@@ -98,12 +100,11 @@ func TestBatchDeleteThenCode(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f, tag := subnetFixture(t, regionSrc)
 			f.srv.RegisterKeysZones()
-			code, _, body := f.batch(t, tag, tc.ops)
+			subs, pools := f.subnetIDs()
+			ops := strings.NewReplacer("SUBID", subs["192.0.2.0_24"], "POOLID", pools["192.0.2.0_24/192.0.2.100-192.0.2.200"]).Replace(tc.ops)
+			code, _, body := f.batch(t, tag, ops)
 			_, checks := problemOf(t, body)
 			want := 422
-			if tc.code == "not_found" {
-				want = 404
-			}
 			if code != want || !slices.Contains(strings.Split(string(body), `"`), tc.code) {
 				t.Errorf("got %d %v, want %d %s: %s", code, checks, want, tc.code, body)
 			}

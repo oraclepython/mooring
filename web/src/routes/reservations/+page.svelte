@@ -50,7 +50,7 @@
 {#each groups as g (g.key)}
 	<section>
 		<h2>
-			{#if g.key && g.label}<a href={`/subnets/${encodeURIComponent(g.label)}`}>{g.label.replace('_', '/')}</a>{:else}Not in a subnet{/if}
+			{#if g.key && g.label}<a href={`/subnets/${idPath(g.key)}`}>{g.label.replace('_', '/')}</a>{:else}Not in a subnet{/if}
 			<span class="count">{filter.trim() ? `${g.hosts.length} / ${g.total}` : g.total} {g.total === 1 ? 'host' : 'hosts'}</span>
 		</h2>
 		<table class="hosts">

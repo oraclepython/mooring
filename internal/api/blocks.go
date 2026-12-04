@@ -93,15 +93,15 @@ type blockScope struct {
 // blockScopes are the scopes that allow blocks.
 var blockScopes = []blockScope{
 	{"/v1/global", func(m *model.Model, _ []string) (any, error) { return m.Global, nil }},
-	{"/v1/subnets/{net}", func(m *model.Model, pv []string) (any, error) {
-		sa, err := findSubnet(m, pv[0])
+	{"/v1/subnets/{id}", func(m *model.Model, pv []string) (any, error) {
+		sa, err := findSubnetByID(m, pv[0])
 		if err != nil {
 			return nil, err
 		}
 		return sa.subnet, nil
 	}},
-	{"/v1/subnets/{net}/pools/{range}", func(m *model.Model, pv []string) (any, error) {
-		pa, err := findPool(m, pv[0], pv[1])
+	{"/v1/pools/{id}", func(m *model.Model, pv []string) (any, error) {
+		pa, err := findPoolByID(m, pv[0])
 		if err != nil {
 			return nil, err
 		}

@@ -17,6 +17,9 @@
 		onqueue,
 		onreload,
 		step = null,
+		onadded,
+		disabled = false,
+		batchOnly = false,
 		children
 	}: {
 		initial: Pool | null;
@@ -26,6 +29,12 @@
 		onreload?: () => void;
 		/** the queued step being edited (?step=N): fills the form and swaps Apply/Add for Update step/Cancel */
 		step?: Step | null;
+		/** called after Add to batch queued the op */
+		onadded?: () => void;
+		/** Add to batch is off (a new page has no id yet) */
+		disabled?: boolean;
+		/** the entity exists only in the batch: no Apply (there is nothing to PATCH yet) */
+		batchOnly?: boolean;
 		children?: Snippet;
 	} = $props();
 
@@ -76,8 +85,8 @@
 		{#if step}
 			<StepActions {step} op={() => onqueue(body)} disabled={empty} />
 		{:else}
-			<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>
-			<AddToBatch op={() => onqueue(body)} disabled={empty} />
+			{#if !batchOnly}<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>{/if}
+			<AddToBatch op={() => onqueue(body)} disabled={empty || disabled} {onadded} />
 			{@render children?.()}
 		{/if}
 	</div>

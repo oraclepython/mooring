@@ -47,7 +47,7 @@ test('batch: test, stage, refuse a duplicate MAC, clear', async ({ page }) => {
 	// A pool in the new subnet, applied straight to the draft.
 	await page.getByRole('link', { name: 'Subnets' }).click();
 	await page.getByRole('link', { name: '198.51.100.0/24' }).click();
-	await expect(page).toHaveURL(/\/subnets\/198\.51\.100\.0_24/);
+	await expect(page).toHaveURL(/\/subnets\/subnet(=|%3D)/);
 	await page.getByRole('link', { name: '+ Pool' }).click();
 	await page.getByLabel('Low').fill('198.51.100.10');
 	await page.getByLabel('High').fill('198.51.100.20');

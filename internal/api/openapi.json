@@ -2838,7 +2838,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id or wrong_kind (the id sent is malformed or of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -2888,7 +2888,7 @@
       }
      },
      "409": {
-      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; id_taken (the id sent is already used by an entity)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -2929,7 +2929,7 @@
     ]
    }
   },
-  "/v1/subnets/{net}": {
+  "/v1/subnets/{id}": {
    "get": {
     "summary": "One subnet",
     "responses": {
@@ -2972,17 +2972,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "net",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
+      "description": "the subnet's id, subnet=<uuid>. A subnet key (<network>_<prefix>) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subnet has a 404."
      },
      {
       "name": "view",
@@ -3047,7 +3057,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -3119,13 +3129,13 @@
     },
     "parameters": [
      {
-      "name": "net",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
+      "description": "the subnet's id, subnet=<uuid>. A subnet key (<network>_<prefix>) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subnet has a 404."
      },
      {
       "name": "If-Match",
@@ -3245,17 +3255,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "net",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
+      "description": "the subnet's id, subnet=<uuid>. A subnet key (<network>_<prefix>) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subnet has a 404."
      },
      {
       "name": "If-Match",
@@ -3277,7 +3297,7 @@
     ]
    }
   },
-  "/v1/subnets/{net}/options/{name}": {
+  "/v1/subnets/{id}/options/{name}": {
    "put": {
     "summary": "Set an option or parameter (replace)",
     "responses": {
@@ -3319,7 +3339,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -3391,13 +3411,13 @@
     },
     "parameters": [
      {
-      "name": "net",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
+      "description": "the subnet's id, subnet=<uuid>. A subnet key (<network>_<prefix>) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subnet has a 404."
      },
      {
       "name": "name",
@@ -3526,17 +3546,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "net",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
+      "description": "the subnet's id, subnet=<uuid>. A subnet key (<network>_<prefix>) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subnet has a 404."
      },
      {
       "name": "name",
@@ -3567,7 +3597,7 @@
     ]
    }
   },
-  "/v1/subnets/{net}/statements": {
+  "/v1/subnets/{id}/statements": {
    "post": {
     "summary": "Add a statement, or replace one with 'replace'",
     "responses": {
@@ -3609,7 +3639,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -3681,13 +3711,13 @@
     },
     "parameters": [
      {
-      "name": "net",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
+      "description": "the subnet's id, subnet=<uuid>. A subnet key (<network>_<prefix>) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subnet has a 404."
      },
      {
       "name": "If-Match",
@@ -3759,7 +3789,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -3831,13 +3861,13 @@
     },
     "parameters": [
      {
-      "name": "net",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
+      "description": "the subnet's id, subnet=<uuid>. A subnet key (<network>_<prefix>) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subnet has a 404."
      },
      {
       "name": "If-Match",
@@ -3869,9 +3899,9 @@
     ]
    }
   },
-  "/v1/subnets/{net}/pools": {
+  "/v1/pools": {
    "get": {
-    "summary": "List the pools directly in a subnet",
+    "summary": "List every pool declared directly in a subnet",
     "responses": {
      "200": {
       "description": "Success",
@@ -3903,8 +3933,8 @@
        }
       }
      },
-     "404": {
-      "description": "Unknown subnet or pool",
+     "400": {
+      "description": "invalid_id or wrong_kind: ?subnet= is not a subnet id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -3916,13 +3946,13 @@
     },
     "parameters": [
      {
-      "name": "net",
-      "in": "path",
-      "required": true,
+      "name": "subnet",
+      "in": "query",
+      "required": false,
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
+      "description": "Keep one subnet's pools: a subnet id (subnet=<uuid>); not an id is a 400 invalid_id, another kind 400 wrong_kind, an unknown subnet an empty list."
      },
      {
       "name": "view",
@@ -3947,7 +3977,7 @@
     ]
    },
    "post": {
-    "summary": "Create a pool after the subnet's last pool; its key is its first range",
+    "summary": "Create a pool in the subnet the body names, after the subnet's last pool; its key is its first range",
     "responses": {
      "201": {
       "description": "Created; Location is the new pool",
@@ -3992,7 +4022,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; required (subnet is missing), invalid_id or wrong_kind (the subnet or the id sent is malformed or of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4012,7 +4042,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unknown_subnet (no subnet has the subnet id sent)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4042,17 +4072,7 @@
       }
      },
      "409": {
-      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends",
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      }
-     },
-     "404": {
-      "description": "Unknown subnet",
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; exists (a pool with this first range is in the subnet); id_taken (the id sent is already used by an entity)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4063,15 +4083,6 @@
      }
     },
     "parameters": [
-     {
-      "name": "net",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
-     },
      {
       "name": "If-Match",
       "in": "header",
@@ -4102,7 +4113,7 @@
     ]
    }
   },
-  "/v1/subnets/{net}/pools/{range}": {
+  "/v1/pools/{id}": {
    "get": {
     "summary": "One pool",
     "responses": {
@@ -4137,7 +4148,17 @@
       }
      },
      "404": {
-      "description": "Unknown subnet or pool",
+      "description": "Unknown pool id",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4149,22 +4170,13 @@
     },
     "parameters": [
      {
-      "name": "net",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
-     },
-     {
-      "name": "range",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      },
-      "description": "Pool key: its first range, low-high (10.0.0.100-10.0.0.150); a single address is low-low. Changing the first range changes the key: the answer carries the new key and a Location header."
+      "description": "the pool's id, pool=<uuid>. A pool key (first range) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no pool has a 404."
      },
      {
       "name": "view",
@@ -4235,7 +4247,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4307,22 +4319,13 @@
     },
     "parameters": [
      {
-      "name": "net",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
-     },
-     {
-      "name": "range",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      },
-      "description": "Pool key: its first range, low-high (10.0.0.100-10.0.0.150); a single address is low-low. Changing the first range changes the key: the answer carries the new key and a Location header."
+      "description": "the pool's id, pool=<uuid>. A pool key (first range) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no pool has a 404."
      },
      {
       "name": "If-Match",
@@ -4442,26 +4445,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "net",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
-     },
-     {
-      "name": "range",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      },
-      "description": "Pool key: its first range, low-high (10.0.0.100-10.0.0.150); a single address is low-low. Changing the first range changes the key: the answer carries the new key and a Location header."
+      "description": "the pool's id, pool=<uuid>. A pool key (first range) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no pool has a 404."
      },
      {
       "name": "If-Match",
@@ -4483,7 +4487,7 @@
     ]
    }
   },
-  "/v1/subnets/{net}/pools/{range}/options/{name}": {
+  "/v1/pools/{id}/options/{name}": {
    "put": {
     "summary": "Set a pool option or parameter (replace)",
     "responses": {
@@ -4525,7 +4529,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4597,22 +4601,13 @@
     },
     "parameters": [
      {
-      "name": "net",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
-     },
-     {
-      "name": "range",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      },
-      "description": "Pool key: its first range, low-high (10.0.0.100-10.0.0.150); a single address is low-low. Changing the first range changes the key: the answer carries the new key and a Location header."
+      "description": "the pool's id, pool=<uuid>. A pool key (first range) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no pool has a 404."
      },
      {
       "name": "name",
@@ -4741,26 +4736,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "net",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
-     },
-     {
-      "name": "range",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      },
-      "description": "Pool key: its first range, low-high (10.0.0.100-10.0.0.150); a single address is low-low. Changing the first range changes the key: the answer carries the new key and a Location header."
+      "description": "the pool's id, pool=<uuid>. A pool key (first range) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no pool has a 404."
      },
      {
       "name": "name",
@@ -4791,7 +4787,7 @@
     ]
    }
   },
-  "/v1/subnets/{net}/pools/{range}/statements": {
+  "/v1/pools/{id}/statements": {
    "post": {
     "summary": "Add or replace a pool parameter (permits and the failover peer are fields of the pool)",
     "responses": {
@@ -4833,7 +4829,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -4905,22 +4901,13 @@
     },
     "parameters": [
      {
-      "name": "net",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
-     },
-     {
-      "name": "range",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      },
-      "description": "Pool key: its first range, low-high (10.0.0.100-10.0.0.150); a single address is low-low. Changing the first range changes the key: the answer carries the new key and a Location header."
+      "description": "the pool's id, pool=<uuid>. A pool key (first range) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no pool has a 404."
      },
      {
       "name": "If-Match",
@@ -4992,7 +4979,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5064,22 +5051,13 @@
     },
     "parameters": [
      {
-      "name": "net",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
-     },
-     {
-      "name": "range",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      },
-      "description": "Pool key: its first range, low-high (10.0.0.100-10.0.0.150); a single address is low-low. Changing the first range changes the key: the answer carries the new key and a Location header."
+      "description": "the pool's id, pool=<uuid>. A pool key (first range) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no pool has a 404."
      },
      {
       "name": "If-Match",
@@ -14329,7 +14307,7 @@
     ]
    }
   },
-  "/v1/subnets/{net}/blocks": {
+  "/v1/subnets/{id}/blocks": {
    "get": {
     "summary": "List the if and switch blocks of this scope's own body",
     "responses": {
@@ -14372,17 +14350,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "net",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
+      "description": "the subnet's id, subnet=<uuid>. A subnet key (<network>_<prefix>) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subnet has a 404."
      },
      {
       "name": "view",
@@ -14423,7 +14411,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -14524,13 +14512,13 @@
     },
     "parameters": [
      {
-      "name": "net",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
+      "description": "the subnet's id, subnet=<uuid>. A subnet key (<network>_<prefix>) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subnet has a 404."
      },
      {
       "name": "If-Match",
@@ -14562,7 +14550,7 @@
     ]
    }
   },
-  "/v1/subnets/{net}/pools/{range}/blocks": {
+  "/v1/pools/{id}/blocks": {
    "get": {
     "summary": "List the if and switch blocks of this scope's own body",
     "responses": {
@@ -14605,26 +14593,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "net",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
-     },
-     {
-      "name": "range",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      },
-      "description": "Pool key: its first range, low-high (10.0.0.100-10.0.0.150); a single address is low-low. Changing the first range changes the key: the answer carries the new key and a Location header."
+      "description": "the pool's id, pool=<uuid>. A pool key (first range) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no pool has a 404."
      },
      {
       "name": "view",
@@ -14665,7 +14654,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -14766,22 +14755,13 @@
     },
     "parameters": [
      {
-      "name": "net",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key: <network>_<prefix> (192.168.30.0_24), or <network>_<netmask> for a non-contiguous mask. A malformed key is a 400 invalid_key; a well-formed key with no subnet a 404."
-     },
-     {
-      "name": "range",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      },
-      "description": "Pool key: its first range, low-high (10.0.0.100-10.0.0.150); a single address is low-low. Changing the first range changes the key: the answer carries the new key and a Location header."
+      "description": "the pool's id, pool=<uuid>. A pool key (first range) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no pool has a 404."
      },
      {
       "name": "If-Match",
@@ -16934,7 +16914,7 @@
     "description": "The static and reservation ranges set per subnet. Available only with MOORING_PROFILE=ns10.",
     "responses": {
      "200": {
-      "description": "Ranges by subnet key",
+      "description": "Ranges by subnet id",
       "content": {
        "application/json": {
         "schema": {
@@ -16952,6 +16932,10 @@
              "reservation_range": {
               "type": "string",
               "description": "a.b.c.d-e.f.g.h"
+             },
+             "subnet_label": {
+              "type": "string",
+              "description": "The subnet's key (<network>_<prefix>); absent for an entry no subnet has"
              }
             }
            }
@@ -16970,19 +16954,19 @@
     }
    }
   },
-  "/v1/profile/subnets/{net}": {
+  "/v1/profile/subnets/{id}": {
    "get": {
     "summary": "Ranges of one subnet",
     "description": "Ranges of one subnet, from the draft head. Available only with MOORING_PROFILE=ns10.",
     "parameters": [
      {
-      "name": "net",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key <network>_<prefix> or <network>_<netmask>"
+      "description": "the subnet's id, subnet=<uuid>"
      }
     ],
     "responses": {
@@ -17013,7 +16997,7 @@
       }
      },
      "400": {
-      "description": "invalid_key",
+      "description": "invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -17042,13 +17026,13 @@
     "description": "Sets (or, with both null or absent, removes) the subnet's ranges. The ns10 checks run on the result; also a batch operation. Available only with MOORING_PROFILE=ns10.",
     "parameters": [
      {
-      "name": "net",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key <network>_<prefix> or <network>_<netmask>"
+      "description": "the subnet's id, subnet=<uuid>"
      },
      {
       "name": "If-Match",
@@ -17114,7 +17098,7 @@
       }
      },
      "400": {
-      "description": "invalid_key, invalid_range or invalid_body",
+      "description": "Field error (invalid_range, invalid_body), or invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -17127,17 +17111,7 @@
       "description": "Missing or wrong bearer token (no details)"
      },
      "404": {
-      "description": "not_found: no subnet with this key",
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      }
-     },
-     "409": {
-      "description": "ambiguous",
+      "description": "not_found: no subnet has this id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -17173,13 +17147,13 @@
     "description": "Removes the subnet's ranges; the subnet itself need not exist. Also a batch operation. Available only with MOORING_PROFILE=ns10.",
     "parameters": [
      {
-      "name": "net",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Subnet key <network>_<prefix> or <network>_<netmask>"
+      "description": "the subnet's id, subnet=<uuid>"
      },
      {
       "name": "If-Match",
@@ -17192,7 +17166,7 @@
     ],
     "responses": {
      "200": {
-      "description": "The subnet key",
+      "description": "The subnet id",
       "content": {
        "application/json": {
         "schema": {
@@ -17210,7 +17184,7 @@
       }
      },
      "400": {
-      "description": "invalid_key",
+      "description": "invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -18010,8 +17984,7 @@
      "id": {
       "type": "string",
       "pattern": "^subnet=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-      "readOnly": true,
-      "description": "Stable Mooring id (subnet=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only)."
+      "description": "Stable Mooring id (subnet=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf. Read-only except on POST /v1/subnets, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only."
      },
      "network": {
       "type": "string",
@@ -18037,10 +18010,18 @@
      "pools": {
       "type": "array",
       "items": {
-       "type": "string"
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "key": {
+         "type": "string"
+        }
+       }
       },
       "readOnly": true,
-      "description": "Keys of the subnet's pools (first range, low-high); read-only (write -> 400 read_only)"
+      "description": "The subnet's pools: each pool's id and its key (first range, low-high); read-only (write -> 400 read_only)"
      },
      "comments": {
       "type": "array",
@@ -18233,18 +18214,16 @@
      "id": {
       "type": "string",
       "pattern": "^pool=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-      "readOnly": true,
-      "description": "Stable Mooring id (pool=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only)."
+      "description": "Stable Mooring id (pool=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf. Read-only except on POST /v1/pools, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only."
      },
      "key": {
       "type": "string",
       "readOnly": true,
-      "description": "The first range, low-high (low-low for one address); read-only (write -> 400 read_only)"
+      "description": "The first range, low-high (low-low for one address), for display; read-only (write -> 400 read_only). Changing the first range changes the key, never the id."
      },
      "subnet": {
       "type": "string",
-      "readOnly": true,
-      "description": "The enclosing subnet; read-only (write -> 400 read_only)"
+      "description": "The id of the enclosing subnet (subnet=<uuid>). Required on POST /v1/pools (400 required; malformed 400 invalid_id, another kind 400 wrong_kind, no such subnet 422 unknown_subnet); read-only on PATCH (write -> 400 read_only)."
      },
      "ranges": {
       "type": "array",
@@ -18309,6 +18288,11 @@
      "changed": {
       "type": "boolean",
       "description": "On write answers: false when the write equalled the head (Ruling R16)."
+     },
+     "subnet_label": {
+      "type": "string",
+      "readOnly": true,
+      "description": "The readable key of the enclosing subnet (<network>_<prefix>); read-only (write -> 400 read_only)."
      }
     }
    },

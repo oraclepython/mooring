@@ -272,3 +272,20 @@ func TestNameByID(t *testing.T) {
 		t.Errorf("unknown id has a name %q", n)
 	}
 }
+
+func TestNameByIDSubnetAndPool(t *testing.T) {
+	m, _, err := model.FromFileNoSemantic("subnet 192.0.2.0 netmask 255.255.255.0 {\n pool { range 192.0.2.10 192.0.2.20; }\n pool { range 192.0.2.30; }\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sn := m.Global.Body[0].(*model.Subnet)
+	if n, ok := model.NameByID(m, sn.ID); !ok || n != "192.0.2.0_24" {
+		t.Errorf("subnet name %q, %v", n, ok)
+	}
+	for i, want := range []string{"192.0.2.10-192.0.2.20", "192.0.2.30-192.0.2.30"} {
+		p := sn.Body[i].(*model.Pool)
+		if n, ok := model.NameByID(m, p.ID); !ok || n != want {
+			t.Errorf("pool %d name %q, %v; want %q", i, n, ok, want)
+		}
+	}
+}

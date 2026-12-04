@@ -133,112 +133,134 @@ var writeRoutes = []writeRoute{
 	{method: http.MethodPost, pattern: "/v1/subnets", status: http.StatusCreated,
 		plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
 			var p plannedOp
-			var key string
+			var id string
 			var err error
-			p.edit, p.desc, key, err = subnetPost(b)
-			p.target = opTarget{entity: "subnet/" + key, fields: one(""), adds: one(""), created: one("")}
+			p.edit, p.desc, id, err = subnetPost(b)
+			p.target = opTarget{entity: "subnet/" + id, fields: one(""), adds: one(""), created: one("")}
 			return p, err
 		},
 		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
 			return subnetResource(strings.TrimPrefix(op.target.entity, "subnet/"))
 		},
 		location: subnetLocation},
-	{method: http.MethodPatch, pattern: "/v1/subnets/{net}", view: subnetView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
-		p, err := opOf(editSubnetPatch(canonKey(pv[0]), b))
+	{method: http.MethodPatch, pattern: "/v1/subnets/{id}", view: subnetView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindSubnet); err != nil {
+			return plannedOp{}, err
+		}
+		p, err := opOf(editSubnetPatch(pv[0], b))
 		p.target.fields = present(b, map[string]string{"options": "option", "statements": "statement", "parent": "parent"})
 		return p, err
 	}},
-	{method: http.MethodDelete, pattern: "/v1/subnets/{net}", view: subnetView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
-		p, err := opOf(editSubnetDelete(canonKey(pv[0])))
+	{method: http.MethodDelete, pattern: "/v1/subnets/{id}", view: subnetView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindSubnet); err != nil {
+			return plannedOp{}, err
+		}
+		p, err := opOf(editSubnetDelete(pv[0]))
 		p.target = opTarget{fields: one(""), removes: one("")}
 		return p, err
 	}},
-	{method: http.MethodPut, pattern: "/v1/subnets/{net}/options/{name}", view: subnetView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
-		p, err := opOf(subnetScope(canonKey(pv[0])).optionPut(pv[1], b, ""))
+	{method: http.MethodPut, pattern: "/v1/subnets/{id}/options/{name}", view: subnetView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindSubnet); err != nil {
+			return plannedOp{}, err
+		}
+		p, err := opOf(subnetScope(pv[0]).optionPut(pv[1], b, ""))
 		p.target.fields, p.target.adds = one(optionKey(pv[1])), one(optionKey(pv[1]))
 		return p, err
 	}},
-	{method: http.MethodDelete, pattern: "/v1/subnets/{net}/options/{name}", view: subnetView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
-		p, err := opOf(subnetScope(canonKey(pv[0])).optionDelete(pv[1]))
+	{method: http.MethodDelete, pattern: "/v1/subnets/{id}/options/{name}", view: subnetView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindSubnet); err != nil {
+			return plannedOp{}, err
+		}
+		p, err := opOf(subnetScope(pv[0]).optionDelete(pv[1]))
 		p.target.fields, p.target.removes = one(optionKey(pv[1])), one(optionKey(pv[1]))
 		return p, err
 	}},
-	{method: http.MethodPost, pattern: "/v1/subnets/{net}/statements", view: subnetView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
-		sc := subnetScope(canonKey(pv[0]))
+	{method: http.MethodPost, pattern: "/v1/subnets/{id}/statements", view: subnetView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindSubnet); err != nil {
+			return plannedOp{}, err
+		}
+		sc := subnetScope(pv[0])
 		p, err := opOf(sc.statementPost(b))
 		if err == nil {
 			p.target = statementTarget(b, sc.statementAny, false)
 		}
 		return p, err
 	}},
-	{method: http.MethodDelete, pattern: "/v1/subnets/{net}/statements", view: subnetView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
-		sc := subnetScope(canonKey(pv[0]))
+	{method: http.MethodDelete, pattern: "/v1/subnets/{id}/statements", view: subnetView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindSubnet); err != nil {
+			return plannedOp{}, err
+		}
+		sc := subnetScope(pv[0])
 		p, err := opOf(sc.statementDelete(b))
 		if err == nil {
 			p.target = statementTarget(b, sc.statementAny, true)
 		}
 		return p, err
 	}},
-	{method: http.MethodPost, pattern: "/v1/subnets/{net}/pools", status: http.StatusCreated, view: poolView0, location: poolMoved,
-		plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+	{method: http.MethodPost, pattern: "/v1/pools", status: http.StatusCreated, view: poolView0, location: poolLocation,
+		plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
 			var p plannedOp
-			var key string
+			var id string
 			var err error
-			net := canonKey(pv[0])
-			p.edit, p.desc, key, err = poolPost(net, b)
-			p.target = opTarget{entity: poolEntity(net, key), fields: one(""), adds: one(""), created: one(""), answer: key,
-				location: poolPath(net, key)}
-			if key == "" {
-				// No range: L3 refuses it; there is no key to name.
-				p.target.location = ""
-			}
+			p.edit, p.desc, id, err = poolPost(b)
+			p.target = opTarget{entity: poolEntity(id), fields: one(""), adds: one(""), created: one("")}
 			return p, err
 		}},
-	{method: http.MethodPatch, pattern: "/v1/subnets/{net}/pools/{range}", view: poolView0, location: poolMoved,
+	{method: http.MethodPatch, pattern: "/v1/pools/{id}", view: poolView0,
 		plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
-			var p plannedOp
-			var key string
-			var err error
-			net, old := canonKey(pv[0]), canonPoolKey(pv[1])
-			p.edit, p.desc, key, err = editPoolPatch(net, old, b)
-			p.target = opTarget{entity: poolEntity(net, old), answer: key,
+			if err := checkID("", pv[0], model.KindPool); err != nil {
+				return plannedOp{}, err
+			}
+			p, err := opOf(editPoolPatch(pv[0], b))
+			p.target = opTarget{entity: poolEntity(pv[0]),
 				fields: present(b, map[string]string{"ranges": "range", "permits": "permit", "failover_peer": "failover", "options": "option", "statements": "statement"})}
-			if key != old {
-				p.target.location = poolPath(net, key)
-			}
 			return p, err
 		}},
-	{method: http.MethodDelete, pattern: "/v1/subnets/{net}/pools/{range}", view: poolView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
-		net, key := canonKey(pv[0]), canonPoolKey(pv[1])
-		p, err := opOf(editPoolDelete(net, key))
-		p.target = opTarget{entity: poolEntity(net, key), fields: one(""), removes: one("")}
+	{method: http.MethodDelete, pattern: "/v1/pools/{id}", view: poolView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindPool); err != nil {
+			return plannedOp{}, err
+		}
+		p, err := opOf(editPoolDelete(pv[0]))
+		p.target = opTarget{entity: poolEntity(pv[0]), fields: one(""), removes: one("")}
 		return p, err
 	}},
-	{method: http.MethodPut, pattern: "/v1/subnets/{net}/pools/{range}/options/{name}", view: poolView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
-		p, err := opOf(poolScope(pv[0], pv[1]).optionPut(pv[2], b, ""))
-		p.target = opTarget{entity: poolEntity(canonKey(pv[0]), canonPoolKey(pv[1])), fields: one(optionKey(pv[2])), adds: one(optionKey(pv[2]))}
+	{method: http.MethodPut, pattern: "/v1/pools/{id}/options/{name}", view: poolView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindPool); err != nil {
+			return plannedOp{}, err
+		}
+		p, err := opOf(poolScope(pv[0]).optionPut(pv[1], b, ""))
+		p.target = opTarget{entity: poolEntity(pv[0]), fields: one(optionKey(pv[1])), adds: one(optionKey(pv[1]))}
 		return p, err
 	}},
-	{method: http.MethodDelete, pattern: "/v1/subnets/{net}/pools/{range}/options/{name}", view: poolView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
-		p, err := opOf(poolScope(pv[0], pv[1]).optionDelete(pv[2]))
-		p.target = opTarget{entity: poolEntity(canonKey(pv[0]), canonPoolKey(pv[1])), fields: one(optionKey(pv[2])), removes: one(optionKey(pv[2]))}
+	{method: http.MethodDelete, pattern: "/v1/pools/{id}/options/{name}", view: poolView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindPool); err != nil {
+			return plannedOp{}, err
+		}
+		p, err := opOf(poolScope(pv[0]).optionDelete(pv[1]))
+		p.target = opTarget{entity: poolEntity(pv[0]), fields: one(optionKey(pv[1])), removes: one(optionKey(pv[1]))}
 		return p, err
 	}},
-	{method: http.MethodPost, pattern: "/v1/subnets/{net}/pools/{range}/statements", view: poolView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
-		sc := poolScope(pv[0], pv[1])
+	{method: http.MethodPost, pattern: "/v1/pools/{id}/statements", view: poolView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindPool); err != nil {
+			return plannedOp{}, err
+		}
+		sc := poolScope(pv[0])
 		p, err := opOf(sc.statementPost(b))
 		if err == nil {
 			p.target = statementTarget(b, sc.statementAny, false)
-			p.target.entity = poolEntity(canonKey(pv[0]), canonPoolKey(pv[1]))
+			p.target.entity = poolEntity(pv[0])
 		}
 		return p, err
 	}},
-	{method: http.MethodDelete, pattern: "/v1/subnets/{net}/pools/{range}/statements", view: poolView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
-		sc := poolScope(pv[0], pv[1])
+	{method: http.MethodDelete, pattern: "/v1/pools/{id}/statements", view: poolView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindPool); err != nil {
+			return plannedOp{}, err
+		}
+		sc := poolScope(pv[0])
 		p, err := opOf(sc.statementDelete(b))
 		if err == nil {
 			p.target = statementTarget(b, sc.statementAny, true)
-			p.target.entity = poolEntity(canonKey(pv[0]), canonPoolKey(pv[1]))
+			p.target.entity = poolEntity(pv[0])
 		}
 		return p, err
 	}},

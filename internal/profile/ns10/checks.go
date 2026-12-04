@@ -88,7 +88,43 @@ func Decode(m *model.Model) (Doc, error) {
 	if err := json.Unmarshal(raw, &d); err != nil {
 		return Doc{}, fmt.Errorf("ns10 profile data: %w", err)
 	}
+	d.Subnets = upgradeKeys(m, d.Subnets)
 	return d, nil
+}
+
+// upgradeKeys moves the entries keyed by an old subnet key
+// ("<network>_<prefix>") to the id of the one subnet of m with that key; an
+// entry already under that id wins. A key that is not an id and names no
+// subnet, or several, is kept as it is (the orphan check reports it).
+func upgradeKeys(m *model.Model, in map[string]Ranges) map[string]Ranges {
+	if len(in) == 0 {
+		return in
+	}
+	subnets, _, _ := semantic.Places(m)
+	byKey := map[string][]string{}
+	for _, s := range subnets {
+		if s.Subnet.ID != "" {
+			byKey[model.SubnetKey(s.Subnet)] = append(byKey[model.SubnetKey(s.Subnet)], s.Subnet.ID)
+		}
+	}
+	out := make(map[string]Ranges, len(in))
+	var moved []string
+	for k, rs := range in {
+		if _, isID := model.ParseID(k); !isID {
+			if ids := byKey[k]; len(ids) == 1 {
+				moved = append(moved, k)
+				continue
+			}
+		}
+		out[k] = rs
+	}
+	for _, k := range moved {
+		id := byKey[k][0]
+		if _, ok := out[id]; !ok {
+			out[id] = in[k]
+		}
+	}
+	return out
 }
 
 // Encode writes d to m; an empty Doc deletes the entry.
@@ -259,7 +295,7 @@ func Check(m *model.Model) ([]model.SemanticFinding, error) {
 
 	keys := map[string]bool{}
 	for _, s := range subnets {
-		keys[model.SubnetKey(s.Subnet)] = true
+		keys[s.Subnet.ID] = true
 	}
 	for _, key := range slices.Sorted(maps.Keys(d.Subnets)) {
 		if !keys[key] {
@@ -269,7 +305,7 @@ func Check(m *model.Model) ([]model.SemanticFinding, error) {
 	// Ranges and overlaps, per subnet in file order.
 	for _, s := range subnets {
 		key := model.SubnetKey(s.Subnet)
-		rs, ok := d.Subnets[key]
+		rs, ok := d.Subnets[s.Subnet.ID]
 		if !ok {
 			continue
 		}
@@ -333,7 +369,7 @@ func Check(m *model.Model) ([]model.SemanticFinding, error) {
 			if sp == nil {
 				continue
 			}
-			rs := d.Subnets[model.SubnetKey(sp.Subnet)]
+			rs := d.Subnets[sp.Subnet.ID]
 			kind := ""
 			if res := rs.Reservation; res != nil && res.valid() {
 				if res.Contains(a) {
