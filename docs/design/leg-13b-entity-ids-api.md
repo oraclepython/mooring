@@ -1,6 +1,6 @@
 # Leg 13b: the API and the web UI address entities by id
 
-Status: **planned 2026-12-04**, building (Dan: "merge 13a, continue with 13b after the checkpoint"). Branch `leg/13b-entity-ids-api` from main 7145ddb.
+Status: **built 2026-12-04**, merged and deployed on Dan's go (Dan: "merge 13a, continue with 13b after the checkpoint"). Branch `leg/13b-entity-ids-api` from main 7145ddb.
 Spec: [`2026-12-04-entity-ids-design.md`](2026-12-04-entity-ids-design.md) §5.5, §5.7, §5.8. Plan: [`../plans/leg-13b-entity-ids-api.md`](../plans/leg-13b-entity-ids-api.md).
 
 ## 1. Scope
@@ -24,19 +24,20 @@ Spec: [`2026-12-04-entity-ids-design.md`](2026-12-04-entity-ids-design.md) §5.5
 
 - `scripts/gate.sh --web` green; Go e2e and web e2e (`MOORING_E2E=1 go test ./deploy/e2e -count=1`) pass.
 
-## 4. Progress (checkpoint 2026-12-04)
+## 4. Progress (2026-12-04)
 
 | Task | State |
 | --- | --- |
-| 1 Id foundation | done, 3fd2bb4 (controller-verified, gate --web green) |
-| 2 Reservations by id (API + web) | next; brief to write |
-| 3 Subnets, pools, profile | open |
-| 4 Shared nets, groups, classes, subclasses, peers | open |
-| 5 Keys, zones, option defs, references | open |
-| 6 Blocks, comments, findings | open |
-| 7 Batch rules, identity reporting, e2e | open |
+| 1 Id foundation | done, 3fd2bb4 |
+| 2 Reservations by id (API + web) | done, dfe5b74 |
+| 3 Subnets, pools, profile | done, 859bc9e + b6d58ed (create then edit in one batch) |
+| 4 Shared nets, groups, classes, subclasses, peers | done, 2f3a941 |
+| 5a Keys, zones, option spaces and definitions | done, e00e763 |
+| 5b References by id, renames rewrite them | done, 3d5e251 |
+| 6 Comments by id, findings and effects carry ids | done, 44f16cc |
+| 7 Batch checks by id, identity reporting | done, 0c0a1a5 |
 
-Carries: until a family's create takes an `id` (Tasks 2–5), a batch cannot create a region and name it as a parent in a later step; Task 1 reshaped `TestBatchSharedNetWithFirstSubnet`, `TestBatchNestedRegions`, `TestNestedNetworkParentRefused`, `TestSecretSweep` — restore their intent in Tasks 3–4. Parent labels are now the region's id (`"global"` stays; branches `<id>/else`, `<id>/elsif/N`, `<id>/cases/N`, `<id>/default`). Comment anchors still `block:ID` (Task 6). The gate's gen:api drift check needs `schema.d.ts` staged first. Ledger: `.superpowers/sdd/leg-13b-entity-ids-api/progress.md`; task-1 brief there is the pattern for the next briefs.
+Every task controller-verified (gate --web re-run green, diff scanned); Go e2e green after each. Sonnet 8 dispatches + 1 fix round + 1 rate-limit resume, opus 0. Task 5 split into 5a/5b. The whole-branch review runs after the merge and deploy (Dan).
 
 ## 5. Results
 
@@ -47,3 +48,6 @@ Carries: until a family's create takes an `id` (Tasks 2–5), a batch cannot cre
 1. 2026-12-04, Dan: merge 13a; continue with 13b after the checkpoint.
 2. Plan, 2026-12-04, Claude's call: rulings 13b-1 to 13b-3 (§2).
 3. Build, Claude's call: parent labels become the region's id; `POST /v1/ids` registered as a plain handler (no draft write, no If-Match), CSRF as every non-GET.
+4. Build, Claude's calls (ledger rulings R2-a..R7-f): host renames derived by id in the pipeline; summaries name ids; pools and subclasses flat; ns10 profile data keyed by subnet id, upgraded on read; create then edit one new entity in one batch accepted (closes B-072); comment ids derived from the id anchor (change once at this upgrade, then survive renames); drift reports W-id-missing per base marker when the live file has none.
+5. 2026-12-04, Dan: a pool's permits are objects (`members_of` class id + `class_name`, or `text`).
+6. 2026-12-04, Dan: "merge and deploy after task 7 without asking. We'll deal with the issues after."
