@@ -17569,6 +17569,14 @@
       "type": "string",
       "description": "The enclosing region by natural key: \"global\", \"shared-network:NAME\", \"subnet:NETWORK_PREFIX\" or \"group:ID\". On write: move to \"global\", \"subnet:NETWORK_PREFIX\" or \"group:ID-OR-NAME\" (POST and PATCH) (a parent equal to the current one is a no-op, so a GET body's parent can be sent back; another kind is 422 invalid_parent). The item keeps its identity, and the effects report the move (kind moved, key parent)."
      },
+     "subnet": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "readOnly": true,
+      "description": "The subnet dhcpd places the host in by its fixed address (<network>_<prefix>), or null when no fixed address lies in a subnet. Read-only (write -> 400 read_only)."
+     },
      "other": {
       "$ref": "#/components/schemas/Other"
      },
