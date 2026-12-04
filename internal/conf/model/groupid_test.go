@@ -137,7 +137,7 @@ func TestGroupIDValidate(t *testing.T) {
 func TestCarryIDs(t *testing.T) {
 	base := importGroups(t, groupSrc)
 	live := importGroups(t, groupSrc+"group {\n\tmax-lease-time 60;\n}\n")
-	live.CarryIDs(base)
+	live.CarryIDs(base, nil)
 	b, l := groupIDs(base), groupIDs(live)
 	if strings.Join(l[:2], ",") != strings.Join(b[:2], ",") {
 		t.Errorf("carried %v from %v", l, b)
@@ -151,7 +151,7 @@ func TestCarryIDs(t *testing.T) {
 	// A new group whose random ID collides with a carried one gets another.
 	live = importGroups(t, groupSrc+"group {\n\tmax-lease-time 60;\n}\n")
 	model.Groups(live)[4].Group.ID = b[0]
-	live.CarryIDs(base)
+	live.CarryIDs(base, nil)
 	if err := live.Validate(); err != nil {
 		t.Errorf("collision kept: %v %v", groupIDs(live), err)
 	}
@@ -165,7 +165,7 @@ func TestCarryIDsFollowContent(t *testing.T) {
 		"group {\n\tdefault-lease-time 700;\n}\ngroup \"n\" {\n\tgroup {\n\t\tmax-lease-time 2;\n\t}\n}\n"
 	base := importGroups(t, src)
 	live := importGroups(t, "group {\n\tmax-lease-time 60;\n}\n"+src)
-	live.CarryIDs(base)
+	live.CarryIDs(base, nil)
 	b, l := groupIDs(base), groupIDs(live)
 	if len(l) != 6 || strings.Join(l[1:], ",") != strings.Join(b, ",") || slices.Contains(b, l[0]) {
 		t.Fatalf("carried %v from %v", l, b)

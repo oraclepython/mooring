@@ -236,37 +236,75 @@ func (m *Model) AssignIDs() {
 	}
 }
 
-// CarryIDs gives the groups and blocks of m (a fresh import, e.g. of the
-// live file at reconcile) the IDs of base's, so a re-import of an unchanged
-// item keeps its ID. Each base ID goes to at most one item of its family,
-// in passes, each pairing in model order (the k-th unmatched item of m with
-// the k-th unclaimed base item of the same key):
+// Identity is the outcome of CarryIDs for one entity of the model.
+type Identity struct {
+	ID      string
+	Kind    Kind
+	Path    string
+	Outcome string // IdentityKept, IdentityMatched or IdentityNew
+}
+
+// The outcomes of an Identity.
+const (
+	IdentityKept    = "kept"    // the id came from a marker in the file
+	IdentityMatched = "matched" // the id came from a base entity
+	IdentityNew     = "new"     // the entity keeps its own id or got a fresh one
+)
+
+// CarryIDs gives the entities of m (a fresh import, e.g. of the live file
+// at reconcile) the IDs of base's, so a re-import of an unchanged entity
+// keeps its ID. An entity whose id is in marked (read from the file's
+// markers) keeps it; the base entity with that id is not matched again.
+// For the others, each base ID goes to at most one entity of its family,
+// in passes, each pairing in model order (the k-th unmatched entity of m
+// with the k-th unclaimed base entity of the same key):
 //
-//  1. a named item (a group with a name, a define) matches by name;
-//  2. any other match is by content: the item's model JSON with every
+//  1. an entity with a natural key (a name, a subnet's network, a pool's
+//     ranges, a subclass's class and data) matches by it;
+//  2. any other match is by content: the entity's model JSON with every
 //     Mooring ID inside it blanked and comments dropped (contentKey), so an
-//     item inserted before an anonymous sibling shifts nothing;
+//     entity inserted before an anonymous sibling shifts nothing;
 //  3. what is left matches by anchor path (same enclosing regions and
-//     branches, same ordinal), so an item whose body changed in place keeps
-//     its ID;
+//     branches, same ordinal), so an entity whose body changed in place
+//     keeps its ID;
 //  4. anything still unmatched keeps its own ID, or gets a new random one
 //     when it has none or it collides with a carried one.
 //
-// Limit: an item whose body changes while another of its kind is inserted
+// It returns one Identity per entity of m, in model order.
+//
+// Limit: an entity whose body changes while another of its kind is inserted
 // ahead of it, in one reconcile, fails passes 2 and 3 and gets a new ID.
-func (m *Model) CarryIDs(base *Model) {
+func (m *Model) CarryIDs(base *Model, marked map[string]bool) []Identity {
 	taken := map[string]bool{}
+	outcome := map[*string]string{}
 	for _, f := range families {
-		f.carry(m, base, taken)
+		for _, x := range f.of(m) {
+			if marked[*x.id] && f.valid(*x.id) && !taken[uuidPart(*x.id)] {
+				taken[uuidPart(*x.id)] = true
+				outcome[x.id] = IdentityKept
+			}
+		}
 	}
+	for _, f := range families {
+		f.carry(m, base, taken, outcome)
+	}
+	var out []Identity
+	for _, x := range MooringIDs(m) {
+		k, _ := KindOf(x.Item)
+		out = append(out, Identity{ID: *x.ID, Kind: k, Path: x.Path, Outcome: outcome[x.ID]})
+	}
+	return out
 }
 
 // carry is CarryIDs for family f; taken holds the uuid parts carried so far,
-// across families.
-func (f idFamily) carry(m, base *Model, taken map[string]bool) {
+// across families, and outcome the outcome by id field (kept ones are set).
+func (f idFamily) carry(m, base *Model, taken map[string]bool, outcome map[*string]string) {
 	bs, xs := f.of(base), f.of(m)
 	claimed := make([]bool, len(bs))
 	carried := make([]bool, len(xs))
+	for i, x := range xs {
+		carried[i] = outcome[x.id] == IdentityKept
+	}
 	pass := func(key func(idAt) (string, bool)) {
 		free := map[string][]int{}
 		for j, b := range bs {
@@ -286,9 +324,10 @@ func (f idFamily) carry(m, base *Model, taken map[string]bool) {
 			}
 			*x.id, carried[i], claimed[j] = *bs[j].id, true, true
 			taken[uuidPart(*x.id)] = true
+			outcome[x.id] = IdentityMatched
 		}
 	}
-	pass(func(x idAt) (string, bool) { return x.name, x.name != "" })
+	pass(func(x idAt) (string, bool) { k := naturalKey(x.item, x.name); return k, k != "" })
 	pass(func(x idAt) (string, bool) { k, err := contentKey(x.item); return k, err == nil })
 	pass(func(x idAt) (string, bool) { return x.path, true })
 	for i, x := range xs {
@@ -299,6 +338,7 @@ func (f idFamily) carry(m, base *Model, taken map[string]bool) {
 			*x.id = f.fresh(taken)
 		}
 		taken[uuidPart(*x.id)] = true
+		outcome[x.id] = IdentityNew
 	}
 }
 

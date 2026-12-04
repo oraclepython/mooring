@@ -134,7 +134,7 @@ func TestCarryBlockIDs(t *testing.T) {
 		strings.Replace(strings.Replace(blockSrc, "define f(a) {\n\treturn a;\n}\n", "", 1),
 			"max-lease-time 1;", "max-lease-time 9;", 1)+
 		"define f(a, b) {\n\treturn b;\n}\n")
-	live.CarryIDs(base)
+	live.CarryIDs(base, nil)
 	l := blockIDs(live)
 	// live: on-release(new), if, if(nested, changed), switch, on, on, define
 	if len(l) != 7 || slices.Contains(b, l[0]) || strings.Join(l[1:], ",") != strings.Join(b, ",") {
@@ -151,7 +151,7 @@ func TestGroupContentKeyIgnoresBlockIDs(t *testing.T) {
 	src := "group {\n\tif option host-name = \"a\" {\n\t\tmax-lease-time 1;\n\t}\n}\n"
 	base := importGroups(t, src)
 	live := importGroups(t, "group {\n\tmax-lease-time 60;\n}\n"+src)
-	live.CarryIDs(base)
+	live.CarryIDs(base, nil)
 	if g := groupIDs(live); g[1] != groupIDs(base)[0] {
 		t.Errorf("group carried %v from %v", g, groupIDs(base))
 	}

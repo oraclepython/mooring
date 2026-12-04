@@ -189,3 +189,37 @@ func TestReconcileKeepsProfiles(t *testing.T) {
 		t.Fatalf("reconciled profiles %v, want the base's", got.Profiles)
 	}
 }
+
+// TestReconcileKeepsMarkedIDs (leg 13a): a host renamed by hand in the live
+// file keeps its id through its marker.
+func TestReconcileKeepsMarkedIDs(t *testing.T) {
+	ctx := context.Background()
+	p, d := setupFrom(t, open(t), "host a {\n\thardware ethernet 02:00:00:00:00:01;\n}\n")
+	hostOf := func(id string) *model.Host {
+		t.Helper()
+		m, _, err := p.Revision(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range m.Global.Body {
+			if h, ok := it.(*model.Host); ok {
+				return h
+			}
+		}
+		t.Fatal("no host")
+		return nil
+	}
+	old := hostOf(d.BaseID)
+	liveSrc := "host b {\n\t" + model.MarkerLine(old.ID) + "\n\thardware ethernet 02:00:00:00:00:01;\n}\n"
+	res, _, err := p.Reconcile(ctx, ETag(d.HeadID), func() ([]byte, error) { return []byte(liveSrc), nil })
+	if err != nil || res.NoChange {
+		t.Fatalf("reconcile = %+v, %v", res, err)
+	}
+	h := hostOf(res.Draft.BaseID)
+	if h.ID != old.ID || h.Name != "b" {
+		t.Errorf("host %q id %q, want b and %q", h.Name, h.ID, old.ID)
+	}
+	if len(res.Identities) == 0 {
+		t.Error("no identities")
+	}
+}

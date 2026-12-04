@@ -68,11 +68,12 @@ func (ci commentIndex) of(owner cst.Item) (cs, section []Comment) {
 	return cs, section
 }
 
-// freeLines returns the comment texts of trivia tr.
-func freeLines(tr cst.Trivia) []string {
+// freeLines returns the comment texts of trivia tr, without the comments
+// at the offsets in skip (the id markers).
+func freeLines(tr cst.Trivia, skip map[int]bool) []string {
 	var out []string
 	for _, t := range tr {
-		if t.Kind == lexer.Comment {
+		if t.Kind == lexer.Comment && !skip[t.Pos.Offset] {
 			out = append(out, t.Text)
 		}
 	}
