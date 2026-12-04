@@ -638,3 +638,28 @@ func TestDecodeV2LegacyDefineID(t *testing.T) {
 		t.Errorf("define id %s, want %s", got, want)
 	}
 }
+
+// TestDerivedIDGolden pins the ids a v2 model JSON decodes to. These ids are
+// permanent once stored, so a failure here means old revisions would
+// re-derive other ids; never update the literals to make the test pass.
+func TestDerivedIDGolden(t *testing.T) {
+	const in = `{"global":{"body":[{"kind":"host","name":"a"},{"body":[{"body":[{"high":"192.0.2.20","kind":"range","low":"192.0.2.10"}],"kind":"pool"}],"kind":"subnet","netmask":"255.255.255.0","network":"192.0.2.0"},{"body":[{"kind":"host","name":"c"}],"kind":"group","name":"lab","id":"g-0a1b2c3d"},{"body":[{"kind":"host","name":"d"}],"kind":"group"},{"cond":{"kind":"binary","l":{"kind":"option-ref","name":"host-name","space":"dhcp"},"op":"=","r":{"bytes":"eA==","kind":"literal"}},"kind":"if","id":"b-0000abcd"},{"kind":"define","name":"d1","id":"b-0000beef"}]},"model_version":2}`
+	got := idsOf(decodeModel(t, in))
+	want := []string{
+		"Global/Host(a)#0=host=19ebf84e-aa25-81d6-b86f-a3ae6b192c79",
+		"Global/Subnet(192.0.2.0 255.255.255.0)#0=subnet=75b9334e-adbc-8481-832d-4c37c6994723",
+		"Global/Subnet(192.0.2.0 255.255.255.0)#0/Pool#0=pool=5502e16d-16a1-84d7-a9c8-9521e35e62c2",
+		"Global/Group(lab)#0=group=7616a3c1-5234-8200-96f6-732b46ef0b26",
+		"Global/Group(lab)#0/Host(c)#0=host=c9e4e9c5-d6b5-82a8-bd5c-cddc9924a6e4",
+		"Global/Group#0=group=d4f95b5c-7d51-8ed6-af91-a44d8e1a2bf9",
+		"Global/Group#0/Host(d)#0=host=328ec52d-6d6c-8b12-bea1-9bc1c06a0d75",
+		"Global/If#0=if=a1552be8-be9e-8d8f-8167-4d25cbddb948",
+		"Global/Define(d1)#0=define=728c0a04-ed6e-860e-9fd3-823f7ec40ce1",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("ids:\n%q\nwant\n%q", got, want)
+	}
+	if x := DerivedID(KindHost, "x"); x != "host=e79cac20-f7d5-8a0e-b25f-4b0d5480c1c0" {
+		t.Errorf("DerivedID(KindHost, x) = %s", x)
+	}
+}

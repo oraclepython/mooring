@@ -23,6 +23,15 @@ var ErrReimport = errors.New("render self-check: the rendered result does not im
 // production code never sets it.
 var renderHook func([]byte) []byte
 
+// SetRenderHook installs a test-only corruption of the rendered bytes seen
+// by Reimport (and so SelfCheck) and returns a function that removes it.
+// Production code never calls it.
+func SetRenderHook(h func([]byte) []byte) (restore func()) {
+	old := renderHook
+	renderHook = h
+	return func() { renderHook = old }
+}
+
 // SelfCheck renders m, parses and imports the result again, and requires
 // the re-imported model to equal m. It returns the rendered bytes on
 // success. Any failure is an error naming at most the first changed path
@@ -81,7 +90,7 @@ func IDsRecovered(m, again *model.Model) error {
 		got[x.Path] = *x.ID
 	}
 	for _, x := range model.MooringIDs(m) {
-		if *x.ID == "" || !hasMarker(x.Item) {
+		if *x.ID == "" || !HasMarker(x.Item) {
 			continue
 		}
 		if got[x.Path] != *x.ID {
@@ -91,8 +100,10 @@ func IDsRecovered(m, again *model.Model) error {
 	return nil
 }
 
-// hasMarker reports whether the renderer writes a marker for entity it.
-func hasMarker(it any) bool {
+// HasMarker reports whether the renderer writes a mooring-id marker for the
+// entity it (an item of model.MooringIDs). Entities without one cannot
+// carry their id through a re-import.
+func HasMarker(it any) bool {
 	switch it := it.(type) {
 	case *model.OptionSpace, *model.OptionDefinition:
 		return false

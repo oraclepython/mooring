@@ -13,21 +13,24 @@ import (
 // Every entity (ids.go: KindOf) gets a stable id "<kind>=<uuid>", unique in
 // the model by its uuid part: random when the entity is imported (FromFile)
 // or created, then kept in the model JSON across revisions. The ID is
-// Mooring's, not dhcpd's: the renderer never writes it and the semantic
-// diff (package equiv) ignores it (MooringOnly).
+// Mooring's, not dhcpd's: the renderer writes it as a "# mooring-id:"
+// marker in the entity's block (not for option spaces, option definitions
+// or one-line subclasses), and the semantic diff (package equiv) ignores it
+// (MooringOnly).
 //
 // Two paths keep an ID across a re-import:
 //
-//   - the render self-check only compares the re-imported model (the
-//     stored model is the one rendered), so its IDs never reach storage;
-//     the draft's comment check copies them by anchor path (MooringIDs);
+//   - the marker: the import reads it back, and the render self-check
+//     requires every marked entity to recover its id (IDsRecovered); the
+//     draft's comment check copies ids by anchor path (MooringIDs) only
+//     for the unmarked kinds;
 //   - a reconcile stores the live file's fresh import, so it calls
 //     CarryIDs with the base first: an entity keeps the base's ID by name,
 //     else by content, else by anchor path.
 //
-// A model JSON from before these IDs decodes with IDs derived from each
-// entity's anchor path (UnmarshalJSON): the same on every decode, and kept
-// from the first revision stored after it.
+// A model JSON from before these IDs decodes with IDs converted from the
+// old ones or derived from each entity's anchor path (UnmarshalJSON): the
+// same on every decode, and kept from the first revision stored after it.
 
 // idFamily is one family of Mooring IDs, the entities of one kind: the word
 // messages use for it (the kind), and id, which returns the ID field and
