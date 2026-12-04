@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Subject from '../../lib/components/Subject.svelte';
 	import { api, problemOf, type Problem } from '../../lib/api/client';
 	import { draftEtag } from '../../lib/api/etag';
 	import { batch, clear, legacy, remove } from '../../lib/stores/batch';
@@ -139,11 +140,11 @@
 {#snippet report(warnings: Finding[] | undefined, effects: Effect[] | undefined)}
 	{#if (warnings ?? []).length}
 		<h3>Warnings ({(warnings ?? []).length})</h3>
-		<ul class="warn">{#each warnings ?? [] as w}<li>{w.check} · <code>{w.subject}</code>: {w.message}</li>{/each}</ul>
+		<ul class="warn">{#each warnings ?? [] as w}<li>{w.check} · <Subject id={w.id} text={w.subject} />: {w.message}</li>{/each}</ul>
 	{/if}
 	{#if (effects ?? []).length}
 		<h3>Effects</h3>
-		<ul>{#each effects ?? [] as e}<li><code>{e.subject}</code> {e.key ?? ''}: {e.old ?? ''} → {e.new ?? ''}</li>{/each}</ul>
+		<ul>{#each effects ?? [] as e}<li><Subject id={e.id} text={e.subject} /> {e.key ?? ''}: {e.old ?? ''} → {e.new ?? ''}</li>{/each}</ul>
 	{/if}
 {/snippet}
 

@@ -1251,7 +1251,7 @@ func calledRefusal(m *model.Model, outer any, d *model.Define, what string) erro
 }
 
 // defineCallers are the places of m, outside block outer, holding a call
-// of the defined function name: "block:ID" for the expression of a block
+// of the defined function name: "ID" for the expression of a block
 // or its branch, else the parent label of the statement holding it (as a
 // block's parent is named), sorted, each once.
 func defineCallers(m *model.Model, outer any, name string) []string {
@@ -1263,7 +1263,7 @@ func defineCallers(m *model.Model, outer any, name string) []string {
 			return
 		}
 		if id := model.BlockID(it); id != "" {
-			owner = "block:" + id
+			owner = id
 		}
 		e := v.Elem()
 		for i := range e.NumField() {
@@ -1304,12 +1304,12 @@ func defineCallers(m *model.Model, outer any, name string) []string {
 	return slices.Sorted(maps.Keys(seen))
 }
 
-// elsifLabel names elsif e as "block:ID/elsif/N" (owner when none holds it).
+// elsifLabel names elsif e as "ID/elsif/N" (owner when none holds it).
 func elsifLabel(m *model.Model, e *model.Elsif, owner string) string {
 	for _, b := range model.Blocks(m) {
 		if iff, ok := b.Block.(*model.If); ok {
 			if n := slices.Index(iff.Elsifs, e); n >= 0 {
-				return "block:" + iff.ID + "/elsif/" + strconv.Itoa(n)
+				return iff.ID + "/elsif/" + strconv.Itoa(n)
 			}
 		}
 	}

@@ -7877,7 +7877,7 @@ export interface paths {
                         "application/json": components["schemas"]["Comment"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body: text not one line starting with "#" or with control characters, an unknown position, a read-only field (id, read_only) */
+                /** @description Field error (L1) or malformed body: text not one line starting with "#" or with control characters, an unknown position, a read-only field (id, read_only); reserved_comment (text is a marker line, # mooring-id: …, reserved for entity ids); anchor_label is read-only */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -8138,7 +8138,7 @@ export interface paths {
                         "application/json": components["schemas"]["Comment"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body: text not one line starting with "#" or with control characters, an unknown position, a read-only field (id, read_only) */
+                /** @description Field error (L1) or malformed body: text not one line starting with "#" or with control characters, an unknown position, a read-only field (id, read_only); reserved_comment (text is a marker line, # mooring-id: …, reserved for entity ids); anchor_label is read-only */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -14160,6 +14160,8 @@ export interface components {
                 message: string;
             }[];
             findings?: {
+                /** @description The id of the entity the subject is in; absent for a subject no entity holds */
+                id?: string;
                 check: string;
                 subject: string;
                 severity: string;
@@ -14480,8 +14482,10 @@ export interface components {
         };
         Comment: {
             readonly id?: string;
-            /** @description global; reservation:<host> (optionally /fixed-address or /hardware); subnet:<network>_<prefix>; pool:<first range low-high>; key:<name>; zone:<name>; shared-network:<name>; group:<id>; class:<name>; subclass:<class>/<canonical data>; failover-peer:<name>; option_definition:<space.name>; option_space:<name>; option:<owner anchor>/<option name>; statement:<owner anchor>/<statement text without ';'> (in a key or zone the keyword alone); block:<id>[/elsif/<n>|/else|/cases/<n>|/default] for an if, switch, on or define, its branches and switch labels (a label takes before only), and as the owner of the option and statement anchors in those bodies; path:<model path> for a region without endpoints (read-only). A statement anchor carries the statement's text: editing a statement's arguments changes its comments' anchors and ids */
+            /** @description global; the id of an entity (host=…, subnet=…, pool=…, key=…, zone=…, shared-network=…, group=…, class=…, subclass=…, failover-peer=…, if=…, switch=…, on=…, define=…, option-def=…, option-space=…); <host id>/fixed-address and <host id>/hardware; <id>/elsif/<n>, <id>/else, <id>/cases/<n>, <id>/default for the branches of an if or switch (a label takes before only), which also own the option and statement anchors in those bodies; option:<owner anchor>/<option name>; statement:<owner anchor>/<statement text without ';'> (in a key or zone the keyword alone); path:<model path> for a region without endpoints (read-only). An owner is named by its id, so a rename keeps the comment and its id. A statement anchor carries the statement's text: editing a statement's arguments changes its comments' anchors and ids */
             anchor?: string;
+            /** @description The readable form of the anchor (reservation:<name>, subnet:<network>_<prefix>, pool:<range>, option:<owner label>/<name>, block:<id>, ...), for display; never accepted on a write (400 read_only) */
+            readonly anchor_label?: string;
             /**
              * @description interior (inside a statement's words) is listed, never written
              * @enum {unknown}
@@ -14499,7 +14503,7 @@ export interface components {
              * @enum {unknown}
              */
             position?: "before" | "inline" | "trailing" | "section";
-            /** @description Required on POST: one line starting with '#', no control characters */
+            /** @description Required on POST: one line starting with '#', no control characters; a marker line (# mooring-id: …) is refused 400 reserved_comment, path text */
             text?: string;
         };
         CommentList: {
@@ -14799,6 +14803,8 @@ export interface components {
             semantic_diff?: components["schemas"]["SemanticChange"][];
         };
         Effect: {
+            /** @description The id of the entity the effect is about (host, pool, zone or subclass holding a reference, key, subnet); absent when none holds it */
+            id?: string;
             subject?: string;
             key?: string;
             old?: string;
@@ -14808,6 +14814,8 @@ export interface components {
             kind?: string;
         };
         Finding: {
+            /** @description The id of the entity the subject is in (the deepest one); absent for a subject no entity holds */
+            id?: string;
             check: string;
             subject: string;
             severity: string;

@@ -32,6 +32,15 @@ func TestDryRunEqualsBatch(t *testing.T) {
 	}
 	w := d.do("POST", "/v1/draft/batch", d.authHdr(), dryOps, "If-Match", d.tag)
 	r := body(t, w, 200)
+	// An entity the batch creates gets a fresh id on each run: its added
+	// effect names it, so compare those effects without the id.
+	for _, x := range []map[string]any{m, r} {
+		for _, e := range x["effects"].([]any) {
+			if e := e.(map[string]any); e["kind"] == "added" {
+				delete(e, "id")
+			}
+		}
+	}
 	for _, k := range []string{"results", "effects", "warnings", "pre_existing"} {
 		if mustJSON(t, m[k]) != mustJSON(t, r[k]) {
 			t.Errorf("%s differ: %s vs %s", k, mustJSON(t, m[k]), mustJSON(t, r[k]))

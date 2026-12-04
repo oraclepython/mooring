@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Subject from '../../lib/components/Subject.svelte';
 	import { api, problemOf, type Problem } from '../../lib/api/client';
 	import { draftEtag } from '../../lib/api/etag';
 	import type { components } from '../../lib/api/schema';
@@ -97,7 +98,7 @@
 	{/if}
 	{#if warnings.length}
 		<h3>Warnings</h3>
-		<ul>{#each warnings as w}<li>{w.check} · <code>{w.subject}</code>: {w.message}</li>{/each}</ul>
+		<ul>{#each warnings as w}<li>{w.check} · <Subject id={w.id} text={w.subject} />: {w.message}</li>{/each}</ul>
 	{/if}
 	{@const testing = !validation && !loadProblem}
 	<button class="deploy" disabled={deploying || !validation?.ok} onclick={deploy}>{testing ? 'Testing…' : deploying ? 'Deploying…' : 'Deploy now'}</button>

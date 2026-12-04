@@ -21,7 +21,7 @@
 	let loadProblem = $state<Problem | null>(null);
 	let filter = $state('');
 	let result = $state<components['schemas']['WriteResult'] | null>(null);
-	let shown = $derived(comments.filter((c) => `${c.anchor ?? ''} ${c.text ?? ''}`.toLowerCase().includes(filter.trim().toLowerCase())));
+	let shown = $derived(comments.filter((c) => `${c.anchor_label ?? ''} ${c.anchor ?? ''} ${c.text ?? ''}`.toLowerCase().includes(filter.trim().toLowerCase())));
 
 	// ?step=N: the queued comment step this page is editing (a POST fills the add form, a PATCH the edit row).
 	const st = stepState();
@@ -168,7 +168,7 @@
 		<div class="field">
 			<label for="n-anchor">Anchor</label>
 			<input id="n-anchor" class="mono" bind:value={nf.anchor} />
-			<small class="hint">global; reservation:HOST; subnet:NETWORK_PREFIX; pool:LOW-HIGH; key:NAME; zone:NAME; shared-network:NAME; group:ID; class:NAME; option_definition:SPACE.NAME; option_space:NAME; option:OWNER/NAME; statement:OWNER/TEXT; block:ID. The API says which anchors and positions fit.</small>
+			<small class="hint">global; an entity id (host=…, subnet=…, …); &lt;id&gt;/fixed-address; &lt;id&gt;/hardware; &lt;id&gt;/else, &lt;id&gt;/elsif/N, &lt;id&gt;/cases/N, &lt;id&gt;/default; option:OWNER/NAME; statement:OWNER/TEXT. The API says which anchors and positions fit.</small>
 			<FieldError problem={hit(newProblem, 'anchor')} path="anchor" />
 		</div>
 		<div class="field">
@@ -204,7 +204,7 @@
 	<tbody>
 		{#each shown as c (c.id)}
 			<tr>
-				<td class="mono">{c.anchor}</td>
+				<td class="mono" title={c.anchor}>{c.anchor_label ?? c.anchor}</td>
 				<td>{c.position}</td>
 				{#if editId === c.id && !c.read_only}
 					<td colspan="2">

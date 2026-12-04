@@ -579,7 +579,7 @@ func (s *Server) dryRunBatch(w http.ResponseWriter, r *http.Request, tag string,
 	}
 	ev := []effectView{}
 	for _, e := range res.Effects {
-		ev = append(ev, effectView{e.Subject, e.Key, e.Old, e.New, e.Conditional, string(e.Kind)})
+		ev = append(ev, newEffectView(e))
 	}
 	s.logFindings(res.PreExisting, res.Warnings)
 	w.Header().Set("ETag", res.ETag)

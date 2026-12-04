@@ -24,6 +24,7 @@ type problem struct {
 // key path is its subject. The finding's source text is never shown, as it
 // may hold a secret.
 type problemFinding struct {
+	ID       string `json:"id,omitempty"` // the id of the entity at the subject
 	Check    string `json:"check"`
 	Subject  string `json:"subject"`
 	Severity string `json:"severity"`
@@ -39,7 +40,7 @@ func writeProblem(w http.ResponseWriter, status int, title string, errs validate
 	p := problem{Type: "about:blank", Title: title, Status: status, Errors: errs}
 	for _, f := range findings {
 		p.Findings = append(p.Findings, problemFinding{
-			Check: string(f.Check), Subject: f.Path, Severity: f.Severity.String(), Message: f.Msg,
+			ID: f.EntityID, Check: string(f.Check), Subject: f.Path, Severity: f.Severity.String(), Message: f.Msg,
 		})
 	}
 	w.Header().Set("Content-Type", "application/problem+json")

@@ -100,7 +100,8 @@ func TestCommentAnchorsNewRegions(t *testing.T) {
 	// Leg 7b: a comment in a block's branch is anchored by the block's ID
 	// and writable.
 	rows := find(f.listComments(t, ""), "# in a branch")
-	if len(rows) != 1 || rows[0].ReadOnly || !strings.HasPrefix(rows[0].Anchor, "statement:block:if=") {
+	if len(rows) != 1 || rows[0].ReadOnly || !strings.HasPrefix(rows[0].Anchor, "statement:if=") ||
+		!strings.HasPrefix(rows[0].Label, "statement:block:if=") {
 		t.Fatalf("branch comment %v", rows)
 	}
 	code, m, _ := f.cwrite(t, "DELETE", "/v1/comments/"+rows[0].ID, tag, "")

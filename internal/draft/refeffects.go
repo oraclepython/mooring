@@ -148,9 +148,20 @@ func ReferenceEffects(base, head *model.Model) []Effect {
 		if !ok {
 			continue
 		}
-		out = append(out, Effect{Subject: holderSubject(head, h, pools), Key: h.kind, Old: old, New: h.name, Kind: EffectReference})
+		out = append(out, Effect{ID: holderID(h), Subject: holderSubject(head, h, pools), Key: h.kind, Old: old, New: h.name, Kind: EffectReference})
 	}
 	return out
+}
+
+// holderID is the id of the entity holding the reference: the zone or
+// subclass itself, else the region its statement is in ("" in the global
+// scope or a branch).
+func holderID(h holderRef) string {
+	switch h.item.(type) {
+	case *model.Zone, *model.Subclass:
+		return model.IDOf(h.item)
+	}
+	return model.IDOf(h.region)
 }
 
 // holderSubject is the readable subject of a holder.

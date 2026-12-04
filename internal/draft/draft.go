@@ -122,6 +122,7 @@ func (p *Pipeline) analyze(m *model.Model) (core, all []model.SemanticFinding, e
 	if err != nil {
 		return nil, nil, fmt.Errorf("draft: analyze: %w", err)
 	}
+	model.WithEntityIDs(m, core)
 	if p.Profile == nil {
 		return core, core, nil
 	}
@@ -129,7 +130,7 @@ func (p *Pipeline) analyze(m *model.Model) (core, all []model.SemanticFinding, e
 	if err != nil {
 		return nil, nil, fmt.Errorf("draft: profile check: %w", err)
 	}
-	return core, append(slices.Clone(core), pf...), nil
+	return core, append(slices.Clone(core), model.WithEntityIDs(m, pf)...), nil
 }
 
 // ProfileEffects is the site profile's effects of the change from base to
@@ -140,7 +141,7 @@ func (p *Pipeline) ProfileEffects(base, head *model.Model) []Effect {
 	}
 	var out []Effect
 	for _, e := range p.Profile.Effects(base, head) {
-		out = append(out, Effect{Subject: e.Subject, Key: e.Key, Old: e.Old, New: e.New, Kind: EffectKind(e.Kind)})
+		out = append(out, Effect{ID: e.ID, Subject: e.Subject, Key: e.Key, Old: e.Old, New: e.New, Kind: EffectKind(e.Kind)})
 	}
 	return out
 }

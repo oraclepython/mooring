@@ -12,7 +12,7 @@ export type Problem = {
 	title?: string;
 	detail?: string;
 	errors?: { path?: string; code: string; message: string }[];
-	findings?: { check: string; subject: string; severity?: string; message: string }[];
+	findings?: { id?: string; check: string; subject: string; severity?: string; message: string }[];
 };
 
 /** problemOf turns a non-2xx response and its parsed body into a Problem; null for 2xx. */

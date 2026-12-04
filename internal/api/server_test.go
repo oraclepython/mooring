@@ -400,6 +400,7 @@ func (f *fixture) poolRefs(s string) string {
 
 func (f *fixture) do(method, path, auth, body string, hdr ...string) *httptest.ResponseRecorder {
 	var rd io.Reader
+	path, body = f.legacyAnchors(path, body)
 	if g := subKeyPoolsRe.FindStringSubmatch(path); g != nil && !f.byID {
 		// The pools of a subnet by key: GET /v1/pools?subnet=ID, POST
 		// /v1/pools with the subnet's id in the body.

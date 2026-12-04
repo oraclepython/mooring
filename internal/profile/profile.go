@@ -24,7 +24,9 @@ type Profile interface {
 }
 
 // Effect is one profile effect; Kind is "changed", "added" or "removed".
-type Effect struct{ Subject, Key, Old, New, Kind string }
+// ID is the id of the entity (a subnet) the effect is about, "" when it is
+// in neither model.
+type Effect struct{ Subject, Key, Old, New, Kind, ID string }
 
 // Target is what a write touches, for the batch refusal rules.
 type Target struct {

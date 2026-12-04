@@ -50,7 +50,7 @@ type findingView = problemFinding
 func findingViews(fs []model.SemanticFinding) []findingView {
 	out := []findingView{}
 	for _, f := range fs {
-		out = append(out, findingView{Check: string(f.Check), Subject: f.Path, Severity: f.Severity.String(), Message: f.Msg})
+		out = append(out, findingView{ID: f.EntityID, Check: string(f.Check), Subject: f.Path, Severity: f.Severity.String(), Message: f.Msg})
 	}
 	return out
 }
@@ -156,12 +156,18 @@ type changeView struct {
 }
 
 type effectView struct {
+	ID          string `json:"id,omitempty"` // the id of the entity the effect is about
 	Subject     string `json:"subject"`
 	Key         string `json:"key,omitempty"`
 	Old         string `json:"old,omitempty"`
 	New         string `json:"new,omitempty"`
 	Conditional bool   `json:"conditional,omitempty"`
 	Kind        string `json:"kind"`
+}
+
+// newEffectView is the effect e as shown.
+func newEffectView(e draft.Effect) effectView {
+	return effectView{ID: e.ID, Subject: e.Subject, Key: e.Key, Old: e.Old, New: e.New, Conditional: e.Conditional, Kind: string(e.Kind)}
 }
 
 // draftView is the body of GET and DELETE /v1/draft.
@@ -181,7 +187,7 @@ func (s *Server) draftView(r *http.Request, d store.Draft) (map[string]any, erro
 	ev := []effectView{}
 	effs = append(effs, draft.SecretEffects(base, head)...)
 	for _, e := range append(effs, s.pipeline.ProfileEffects(base, head)...) {
-		ev = append(ev, effectView{e.Subject, e.Key, e.Old, e.New, e.Conditional, string(e.Kind)})
+		ev = append(ev, newEffectView(e))
 	}
 	chs := []changeView{}
 	for _, c := range d.Changes {

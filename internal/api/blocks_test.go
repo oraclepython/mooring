@@ -369,3 +369,69 @@ func TestBlockPostIDKindMismatch(t *testing.T) {
 		t.Errorf("draft changed: %s -> %s", tag, got)
 	}
 }
+
+// famBlocksSrc has one entity of every family that holds blocks.
+const famBlocksSrc = "shared-network sn {\n\tsubnet 198.51.100.0 netmask 255.255.255.0 {\n\t}\n}\n" +
+	"subnet 192.0.2.0 netmask 255.255.255.0 {\n\tpool {\n\t\trange 192.0.2.10 192.0.2.20;\n\t}\n}\n" +
+	"host h1 {\n\thardware ethernet 02:00:00:00:00:01;\n\tfixed-address 192.0.2.5;\n}\n" +
+	"group \"g\" {\n\tdefault-lease-time 60;\n}\n" +
+	"class \"c\" {\n\tmatch if substring (option vendor-class-identifier, 0, 4) = \"Cisc\";\n}\n" +
+	"subclass \"c\" \"x\";\n"
+
+// TestBlocksUnderEveryFamily: GET …/blocks answers for the id of every
+// family that holds blocks.
+func TestBlocksUnderEveryFamily(t *testing.T) {
+	f, _ := subnetFixture(t, famBlocksSrc)
+	f.srv.RegisterBlocks()
+	f.byID = true
+	paths := map[string]string{}
+	for _, x := range model.MooringIDs(headModel(t, f)) {
+		switch n := x.Item.(type) {
+		case *model.Subnet:
+			paths["subnet"] = "/v1/subnets/" + n.ID
+		case *model.Pool:
+			paths["pool"] = "/v1/pools/" + n.ID
+		case *model.SharedNetwork:
+			paths["shared-network"] = "/v1/shared-networks/" + n.ID
+		case *model.Host:
+			paths["host"] = "/v1/reservations/" + n.ID
+		case *model.Group:
+			paths["group"] = "/v1/groups/" + n.ID
+		case *model.Class:
+			paths["class"] = "/v1/classes/" + n.ID
+		case *model.Subclass:
+			paths["subclass"] = "/v1/subclasses/" + n.ID
+		}
+	}
+	paths["global"] = "/v1/global"
+	if len(paths) != 8 {
+		t.Fatalf("fixture lacks a family: %v", paths)
+	}
+	for fam, p := range paths {
+		if w := f.do("GET", p+"/blocks", f.authHdr(), ""); w.Code != 200 {
+			t.Errorf("%s: GET %s/blocks: %d %s", fam, p, w.Code, w.Body.String())
+		}
+	}
+}
+
+// TestDefineCallerLabelsNoBlockPrefix: the callers a define's 409 names are
+// block ids (and branches of them), without a "block:" prefix.
+func TestDefineCallerLabelsNoBlockPrefix(t *testing.T) {
+	f, tag := blockFixture(t)
+	code, m, tag := f.bwrite(t, "POST", "/v1/global/blocks", tag, `{"kind":"define","name":"fn","params":["px"],"body":[{"text":"return px"}]}`)
+	if code != 201 {
+		t.Fatalf("define: %d %v", code, m)
+	}
+	def := m["id"].(string)
+	code, m, tag = f.bwrite(t, "POST", "/v1/global/blocks", tag, `{"kind":"if","expr":{"call":"known"},
+		"elsifs":[{"expr":{"op":"=","left":{"call":"fn","args":[{"string":"a"}]},"right":{"string":"a"}}}]}`)
+	if code != 201 {
+		t.Fatalf("caller: %d %v", code, m)
+	}
+	ifID := m["id"].(string)
+	code, m, _ = f.bwrite(t, "DELETE", "/v1/blocks/"+def, tag, "")
+	msg := errText(m)
+	if code != 409 || !strings.Contains(msg, ifID+"/elsif/0") || strings.Contains(msg, "block:") {
+		t.Errorf("DELETE define: %d %q", code, msg)
+	}
+}

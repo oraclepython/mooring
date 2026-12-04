@@ -24,30 +24,30 @@ import (
 //
 //   - "global" for a top-level free comment group (position "before"; a
 //     new one is a group of its own at the end of the file);
-//   - "reservation:<host>", "subnet:<key>", "pool:<first range>",
-//     "key:<name>", "zone:<name>", "shared-network:<name>", "group:<id>"
-//     (the stable group ID), "class:<name>", "subclass:<class>/<data>"
-//     (the data in its canonical form), "failover-peer:<name>",
-//     "option_definition:<space.name>" and "option_space:<name>" for those
-//     regions and declarations, wherever they are declared;
-//   - "reservation:<host>/fixed-address" and "reservation:<host>/hardware"
-//     for those host properties;
+//   - the id of an entity (host, subnet, pool, key, zone, shared network,
+//     group, class, subclass, failover peer, if, switch, on, define, option
+//     definition, option space), e.g. "host=<uuid>", for that region or
+//     declaration, wherever it is declared: an anchor names its owner by
+//     id, so a rename leaves the comment where it is;
+//   - "<host id>/fixed-address" and "<host id>/hardware" for those host
+//     properties;
 //   - "option:<owner>/<name>" and "statement:<owner>/<text>" for a line of
 //     a region above (<owner> is its anchor); a statement's text is its
 //     rendered text without ";", and in a key or zone its keyword alone, so
 //     a secret is never part of an anchor;
-//   - "block:<id>" for an if, switch, on or define (its block ID), and
-//     "block:<id>/elsif/<n>", "block:<id>/else", "block:<id>/cases/<n>"
-//     and "block:<id>/default" for a branch or switch label (a label takes
-//     the position "before" only); "block:<id>[/branch]" is also the owner
-//     of the option and statement anchors of the items in that body;
+//   - "<id>/elsif/<n>", "<id>/else", "<id>/cases/<n>" and "<id>/default"
+//     for a branch or switch label (a label takes the position "before"
+//     only); the branch anchor is also the owner of the option and
+//     statement anchors of the items in that body;
 //   - "path:<model path>" (model.CommentAnchors' path) for a comment in a
 //     region that has no endpoints (a pool without a range, a free comment
 //     inside a region). These are listed read-only.
 //
-// The id is derived from anchor, position, text and the ordinal among
-// identical comments at the anchor, so it stays stable across unrelated
-// edits. A write, of a comment or not, is accepted only if the rendered
+// Each comment also shows anchor_label, the readable form of its anchor
+// ("reservation:NAME", "subnet:KEY", "block:ID", ...), read-only: it is
+// never accepted on a write. The id is derived from anchor, position, text
+// and the ordinal among identical comments at the anchor, so it stays
+// stable across unrelated edits and across renames of the owner. A write, of a comment or not, is accepted only if the rendered
 // file re-imports with every comment at the same anchor and position (the
 // anchor rule, checked by the pipeline with commentPlaces): any other
 // placement is a 422 anchor_moved naming the anchor it would land on.
@@ -99,8 +99,12 @@ type holder struct {
 	// anchor is the holder's anchor; for a statement it is "" until
 	// anchorOf renders the statement's text.
 	anchor string
-	prefix string                 // a statement's anchor up to its text
-	text   func() (string, error) // a statement's text
+	// label is the readable form of the anchor (anchor_label); labelPrefix
+	// is a statement's label up to its text.
+	label       string
+	labelPrefix string
+	prefix      string                 // a statement's anchor up to its text
+	text        func() (string, error) // a statement's text
 	// positions are the positions a write may set; nil is read-only.
 	positions []string
 	path      string // the model path, for the read-only fallback
@@ -112,9 +116,9 @@ func (h *holder) anchorOf() string {
 	if h.anchor == "" && h.text != nil {
 		t, err := h.text()
 		if err != nil || t == "" {
-			h.anchor, h.positions = "path:"+h.path, nil
+			h.anchor, h.label, h.positions = "path:"+h.path, "path:"+h.path, nil
 		} else {
-			h.anchor = h.prefix + t
+			h.anchor, h.label = h.prefix+t, h.labelPrefix+t
 		}
 	}
 	return h.anchor
@@ -145,9 +149,9 @@ func holdersOf(m *model.Model) []*holder {
 			defs = append(defs, it)
 		}
 	}
-	out := []*holder{{it: m.Global, anchor: anchorGlobal, positions: globalPositions, path: "Global"}}
-	var walk func(rv reflect.Value, owner, path string)
-	walk = func(rv reflect.Value, owner, path string) {
+	out := []*holder{{it: m.Global, anchor: anchorGlobal, label: anchorGlobal, positions: globalPositions, path: "Global"}}
+	var walk func(rv reflect.Value, own owner, path string)
+	walk = func(rv reflect.Value, own owner, path string) {
 		region := rv.Interface()
 		if f := rv.Elem().FieldByName("Body"); f.IsValid() && f.Kind() == reflect.Slice {
 			seen := map[string]int{}
@@ -165,21 +169,21 @@ func holdersOf(m *model.Model) []*holder {
 				if sw != nil {
 					// A switch label is its own branch: it owns the items
 					// after it.
-					label := ""
+					var suffix string
 					switch iv.Interface().(type) {
 					case *model.Case:
-						label = "block:" + sw.ID + "/cases/" + strconv.Itoa(cases)
+						suffix = "/cases/" + strconv.Itoa(cases)
 						cases++
 					case *model.SwitchDefault:
-						label = "block:" + sw.ID + "/default"
+						suffix = "/default"
 					}
-					if label != "" {
-						owner = label
-						out = append(out, &holder{it: iv.Interface(), anchor: label, positions: []string{posBefore}, path: p})
+					if suffix != "" {
+						own = branchOwner(sw.ID, suffix)
+						out = append(out, &holder{it: iv.Interface(), anchor: own.a, label: own.l, positions: []string{posBefore}, path: p})
 						continue
 					}
 				}
-				h, child := classify(region, owner, iv.Interface(), p, defs)
+				h, child := classify(region, own, iv.Interface(), p, defs)
 				out = append(out, h)
 				walk(iv, child, p)
 			}
@@ -188,103 +192,115 @@ func holdersOf(m *model.Model) []*holder {
 		if f := rv.Elem().FieldByName("Elsifs"); f.IsValid() && iff != nil {
 			for i := range f.Len() {
 				p := fmt.Sprintf("%s/Elsif#%d", path, i)
-				a := "block:" + iff.ID + "/elsif/" + strconv.Itoa(i)
-				out = append(out, &holder{it: f.Index(i).Interface(), anchor: a, positions: blockPositions, path: p})
+				a := branchOwner(iff.ID, "/elsif/"+strconv.Itoa(i))
+				out = append(out, &holder{it: f.Index(i).Interface(), anchor: a.a, label: a.l, positions: blockPositions, path: p})
 				walk(f.Index(i), a, p)
 			}
 		}
 		if f := rv.Elem().FieldByName("Else"); f.IsValid() && !f.IsNil() && iff != nil {
 			p := path + "/Else"
-			a := "block:" + iff.ID + "/else"
-			out = append(out, &holder{it: f.Interface(), anchor: a, positions: blockPositions, path: p})
+			a := branchOwner(iff.ID, "/else")
+			out = append(out, &holder{it: f.Interface(), anchor: a.a, label: a.l, positions: blockPositions, path: p})
 			walk(f, a, p)
 		}
 	}
-	walk(reflect.ValueOf(m.Global), anchorGlobal, "Global")
+	walk(reflect.ValueOf(m.Global), owner{anchorGlobal, anchorGlobal}, "Global")
 	return out
 }
 
+// owner is the anchor of a region, with its readable label, that its
+// items' option and statement anchors build on; the zero owner is a region
+// without endpoints.
+type owner struct{ a, l string }
+
+// branchOwner is the owner of the branch suffix (e.g. "/else") of the block
+// with id.
+func branchOwner(id, suffix string) owner { return owner{id + suffix, "block:" + id + suffix} }
+
+// entityHolder is the holder of an entity with id, anchored by it; label is
+// its readable form. An entity without an id (never in a stored draft) is
+// read-only at its path.
+func entityHolder(h *holder, id, label string, positions []string) (*holder, owner) {
+	if id == "" {
+		h.anchor, h.label = "path:"+h.path, "path:"+h.path
+		return h, owner{}
+	}
+	h.anchor, h.label, h.positions = id, label, positions
+	return h, owner{id, label}
+}
+
 // classify is the holder of item it, found at model path p in region,
-// whose anchor is owner ("" for a region without endpoints), and the owner
-// anchor of its own body.
-func classify(region any, owner string, it any, p string, defs []model.GlobalItem) (*holder, string) {
+// whose owner is own (the zero owner for a region without endpoints), and
+// the owner of its own body.
+func classify(region any, own owner, it any, p string, defs []model.GlobalItem) (*holder, owner) {
 	_, top := region.(*model.Global)
 	h := &holder{it: it, path: p}
 	switch n := it.(type) {
 	case *model.FreeComment:
 		if top {
-			h.anchor, h.positions = anchorGlobal, globalPositions
-			return h, ""
+			h.anchor, h.label, h.positions = anchorGlobal, anchorGlobal, globalPositions
+			return h, owner{}
 		}
 	case *model.Host:
-		h.anchor, h.positions = "reservation:"+n.Name, headPositions
-		return h, h.anchor
+		return entityHolder(h, n.ID, "reservation:"+n.Name, headPositions)
 	case *model.Subnet:
-		h.anchor, h.positions = "subnet:"+subnetKey(n), headPositions
-		return h, h.anchor
+		return entityHolder(h, n.ID, "subnet:"+subnetKey(n), headPositions)
 	case *model.Pool:
 		if _, ok := region.(*model.Subnet); ok && poolKey(n) != "" {
-			h.anchor, h.positions = "pool:"+poolKey(n), blockPositions
-			return h, h.anchor
+			return entityHolder(h, n.ID, "pool:"+poolKey(n), blockPositions)
 		}
 	case *model.Key:
-		h.anchor, h.positions = "key:"+n.Name, blockPositions
-		return h, h.anchor
+		return entityHolder(h, n.ID, "key:"+n.Name, blockPositions)
 	case *model.Zone:
-		h.anchor, h.positions = "zone:"+n.Name, blockPositions
-		return h, h.anchor
+		return entityHolder(h, n.ID, "zone:"+n.Name, blockPositions)
 	case *model.SharedNetwork:
-		h.anchor, h.positions = "shared-network:"+n.Name, blockPositions
-		return h, h.anchor
+		return entityHolder(h, n.ID, "shared-network:"+n.Name, blockPositions)
 	case *model.Group:
-		h.anchor, h.positions = "group:"+n.ID, blockPositions
-		return h, h.anchor
+		return entityHolder(h, n.ID, "group:"+n.ID, blockPositions)
 	case *model.Class:
-		h.anchor, h.positions = "class:"+string(n.Name), blockPositions
-		return h, h.anchor
+		return entityHolder(h, n.ID, "class:"+string(n.Name), blockPositions)
 	case *model.Subclass:
-		h.anchor, h.positions = "subclass:"+string(n.Class)+"/"+n.Data.Canonical(), blockPositions
-		return h, h.anchor
+		return entityHolder(h, n.ID, "subclass:"+string(n.Class)+"/"+n.Data.Canonical(), blockPositions)
 	case *model.FailoverPeer:
-		h.anchor, h.positions = "failover-peer:"+string(n.Name), blockPositions
-		return h, h.anchor
+		return entityHolder(h, n.ID, "failover-peer:"+string(n.Name), blockPositions)
 	case *model.If, *model.Switch, *model.On, *model.Define:
-		h.anchor, h.positions = "block:"+model.BlockID(n), blockPositions
-		return h, h.anchor
+		id := model.BlockID(n)
+		return entityHolder(h, id, "block:"+id, blockPositions)
 	case *model.OptionDefinition:
 		if top {
-			h.anchor, h.positions = "option_definition:"+defKey(n), linePositions
-			return h, ""
+			h, _ = entityHolder(h, n.ID, "option_definition:"+defKey(n), linePositions)
+			return h, owner{}
 		}
 	case *model.OptionSpace:
 		if top {
-			h.anchor, h.positions = "option_space:"+n.Name, linePositions
-			return h, ""
+			h, _ = entityHolder(h, n.ID, "option_space:"+n.Name, linePositions)
+			return h, owner{}
 		}
 	}
 	_, isRegion := reflect.TypeOf(it).Elem().FieldByName("Body")
-	if owner == "" || isRegion || commentsField(it) == nil {
-		h.anchor = "path:" + p
-		return h, ""
+	if own.a == "" || isRegion || commentsField(it) == nil {
+		h.anchor, h.label = "path:"+p, "path:"+p
+		return h, owner{}
 	}
 	h.positions = linePositions
 	_, inHost := region.(*model.Host)
 	switch n := it.(type) {
 	case *model.Option:
-		h.anchor = "option:" + owner + "/" + optionName(n.Space, n.Name)
-		return h, ""
+		name := optionName(n.Space, n.Name)
+		h.anchor, h.label = "option:"+own.a+"/"+name, "option:"+own.l+"/"+name
+		return h, owner{}
 	case *model.FixedAddress:
 		if inHost {
-			h.anchor = owner + "/fixed-address"
-			return h, ""
+			h.anchor, h.label = own.a+"/fixed-address", own.l+"/fixed-address"
+			return h, owner{}
 		}
 	case *model.Hardware:
 		if inHost {
-			h.anchor = owner + "/hardware"
-			return h, ""
+			h.anchor, h.label = own.a+"/hardware", own.l+"/hardware"
+			return h, owner{}
 		}
 	}
-	h.prefix = "statement:" + owner + "/"
+	h.prefix, h.labelPrefix = "statement:"+own.a+"/", "statement:"+own.l+"/"
 	switch region.(type) {
 	case *model.Key, *model.Zone:
 		// The keyword alone: a key's statements hold its secret.
@@ -292,11 +308,11 @@ func classify(region any, owner string, it any, p string, defs []model.GlobalIte
 		if pm, ok := it.(*model.Param); ok {
 			kw = pm.Name
 		}
-		h.anchor = h.prefix + kw
+		h.anchor, h.label = h.prefix+kw, h.labelPrefix+kw
 	default:
 		h.text = func() (string, error) { return lineText(defs, region, it) }
 	}
-	return h, ""
+	return h, owner{}
 }
 
 // lineText is the text of item it of region (the top level, a host, a
@@ -455,7 +471,7 @@ func commentRefs(m *model.Model) []commentRef {
 
 // commentView is the comment resource.
 func commentView(c commentRef) map[string]any {
-	return map[string]any{"id": c.id, "anchor": c.anchor, "position": c.position, "text": c.text,
+	return map[string]any{"id": c.id, "anchor": c.anchor, "anchor_label": c.h.label, "position": c.position, "text": c.text,
 		"read_only": c.h.positions == nil}
 }
 
@@ -582,6 +598,7 @@ type commentRequest struct {
 	Text     *string         `json:"text"`
 	ID       json.RawMessage `json:"id"`
 	ReadOnly json.RawMessage `json:"read_only"`
+	Label    json.RawMessage `json:"anchor_label"`
 }
 
 // parseComment decodes and checks a comment request: on POST anchor,
@@ -598,6 +615,9 @@ func parseComment(body []byte, post bool) (commentRequest, error) {
 	}
 	if req.ReadOnly != nil {
 		errs = append(errs, readOnly("read_only"))
+	}
+	if req.Label != nil {
+		errs = append(errs, readOnly("anchor_label"))
 	}
 	for _, f := range []struct {
 		name string
@@ -619,6 +639,9 @@ func parseComment(body []byte, post bool) (commentRequest, error) {
 		t := *req.Text
 		if !strings.HasPrefix(t, "#") || !utf8.ValidString(t) || strings.ContainsFunc(t, unicode.IsControl) {
 			errs = append(errs, invalidValue("text", `text must be one line starting with "#", without control characters`))
+		} else if _, ok := model.MarkerID(t); ok {
+			errs = append(errs, validate.FieldError{Path: "text", Code: "reserved_comment",
+				Message: `comments of the form "# mooring-id: …" are reserved for entity ids`})
 		}
 	}
 	if len(errs) > 0 {

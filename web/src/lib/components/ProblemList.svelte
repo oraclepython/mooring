@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Subject from './Subject.svelte';
 	import type { Problem } from '../api/client';
 	let { problem }: { problem: Problem | null } = $props();
 </script>
@@ -16,7 +17,7 @@
 		{#if problem.findings?.length}
 			<ul>
 				{#each problem.findings as f}
-					<li>{f.check} · <code>{f.subject}</code>: {f.message}</li>
+					<li>{f.check} · <Subject id={f.id} text={f.subject} />: {f.message}</li>
 				{/each}
 			</ul>
 		{/if}

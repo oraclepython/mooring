@@ -56,7 +56,13 @@ func (nsProfile) Effects(base, head *model.Model) []profile.Effect {
 			case n == "":
 				kind = "removed"
 			}
-			out = append(out, profile.Effect{Subject: "subnet " + strings.Replace(label(key, head, base), "_", "/", 1), Key: p.key, Old: o, New: n, Kind: kind})
+			id := ""
+			for _, m := range []*model.Model{head, base} {
+				if _, ok := model.NameByID(m, key); ok && id == "" {
+					id = key
+				}
+			}
+			out = append(out, profile.Effect{Subject: "subnet " + strings.Replace(label(key, head, base), "_", "/", 1), Key: p.key, Old: o, New: n, Kind: kind, ID: id})
 		}
 	}
 	slices.SortFunc(out, func(a, b profile.Effect) int {
