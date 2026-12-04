@@ -255,7 +255,6 @@
 <style>
 	.crumb, .muted { color: var(--muted); }
 	.mono { font-family: ui-monospace, monospace; }
-	th { text-align: left; }
 	.bar { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.6rem; }
 	.grid { display: grid; gap: 0.6rem; max-width: 40rem; margin-bottom: 1rem; }
 	.field { display: grid; gap: 0.2rem; }

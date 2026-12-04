@@ -31,6 +31,5 @@
 </table>
 
 <style>
-	table { border-collapse: collapse; width: 100%; }
-	th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--border); }
+	table { width: 100%; }
 </style>

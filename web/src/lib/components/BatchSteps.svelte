@@ -32,8 +32,7 @@
 </table>
 
 <style>
-	.steps { width: 100%; border-collapse: collapse; }
-	.steps td, .steps th { text-align: left; padding: 4px; border-top: 1px solid var(--border); }
+	.steps { width: 100%; }
 	.mono { font-family: ui-monospace, monospace; }
 	.bad { background: var(--error-bg); }
 </style>

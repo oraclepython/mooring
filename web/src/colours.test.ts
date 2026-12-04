@@ -22,3 +22,13 @@ it('theme.css gives links a token colour', () => {
 	expect(css).toMatch(/a:visited/);
 	expect(css).toMatch(/\.problems a/);
 });
+
+it('theme.css spaces table columns with a right padding', () => {
+	const css = readFileSync('src/lib/theme.css', 'utf8');
+	const rule = css.match(/^th,\s*td\s*\{([^}]*)\}/m);
+	expect(rule).not.toBeNull();
+	const pad = rule![1].match(/padding:\s*(\S+)\s+(\S+)/);
+	expect(pad).not.toBeNull();
+	expect(parseFloat(pad![2])).toBeGreaterThan(0);
+	expect(css).toMatch(/^table\s*\{[^}]*border-collapse:\s*collapse/m);
+});

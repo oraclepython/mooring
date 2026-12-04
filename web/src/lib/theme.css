@@ -107,3 +107,9 @@ input { font: inherit; color: var(--text); background: var(--bg); border: 1px so
 
 /* SvelteKit's route announcer carries an inline style that the CSP blocks; hide it here. */
 #svelte-announcer { position: absolute; left: 0; top: 0; clip-path: inset(50%); overflow: hidden; white-space: nowrap; width: 1px; height: 1px; }
+
+table { border-collapse: collapse; }
+th, td { padding: 6px 32px 6px 0; vertical-align: top; text-align: left; }
+th:last-child, td:last-child { padding-right: 0; }
+thead th { border-bottom: 1px solid var(--border); font-weight: 600; }
+tbody tr + tr td { border-top: 1px solid var(--border); }

@@ -52,5 +52,4 @@
 <style>
 	.crumb { color: var(--muted); }
 	.mono { font-family: ui-monospace, monospace; }
-	th { text-align: left; }
 </style>
