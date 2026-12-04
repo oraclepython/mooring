@@ -4223,7 +4223,7 @@ export interface paths {
                         "application/json": components["schemas"]["SharedNetwork"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id or wrong_kind (the id sent is malformed or of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4239,7 +4239,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; id_taken (an entity already has the id sent) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -4301,7 +4301,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/shared-networks/{name}": {
+    "/v1/shared-networks/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -4317,8 +4317,8 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
+                    /** @description the shared network's id, shared-network=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no shared network has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -4334,6 +4334,15 @@ export interface paths {
                         "application/json": components["schemas"]["SharedNetwork"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -4341,7 +4350,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown shared network */
+                /** @description Unknown shared network id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -4372,8 +4381,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
+                    /** @description the shared network's id, shared-network=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no shared network has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -4389,6 +4398,15 @@ export interface paths {
                         "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -4396,7 +4414,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown shared network id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -4463,8 +4481,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
+                    /** @description the shared network's id, shared-network=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no shared network has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -4484,7 +4502,7 @@ export interface paths {
                         "application/json": components["schemas"]["SharedNetwork"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4500,7 +4518,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown shared network id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -4567,7 +4585,7 @@ export interface paths {
         };
         trace?: never;
     };
-    "/v1/shared-networks/{name}/options/{opt}": {
+    "/v1/shared-networks/{id}/options/{opt}": {
         parameters: {
             query?: never;
             header?: never;
@@ -4584,8 +4602,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
+                    /** @description the shared network's id, shared-network=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no shared network has a 404. */
+                    id: string;
                     /** @description Option name (optional space prefix, accepts dhcp.) */
                     opt: string;
                 };
@@ -4607,7 +4625,7 @@ export interface paths {
                         "application/json": components["schemas"]["SharedNetwork"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4623,7 +4641,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown shared network id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -4698,8 +4716,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
+                    /** @description the shared network's id, shared-network=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no shared network has a 404. */
+                    id: string;
                     /** @description Option name (optional space prefix, accepts dhcp.) */
                     opt: string;
                 };
@@ -4717,6 +4735,15 @@ export interface paths {
                         "application/json": components["schemas"]["SharedNetwork"] & components["schemas"]["WriteResult"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -4724,7 +4751,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown shared network id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -4785,7 +4812,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/shared-networks/{name}/statements": {
+    "/v1/shared-networks/{id}/statements": {
         parameters: {
             query?: never;
             header?: never;
@@ -4803,8 +4830,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
+                    /** @description the shared network's id, shared-network=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no shared network has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -4824,7 +4851,7 @@ export interface paths {
                         "application/json": components["schemas"]["SharedNetwork"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4840,7 +4867,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown shared network id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -4914,8 +4941,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
+                    /** @description the shared network's id, shared-network=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no shared network has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -4935,7 +4962,7 @@ export interface paths {
                         "application/json": components["schemas"]["SharedNetwork"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4951,7 +4978,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown shared network id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -5021,7 +5048,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/shared-networks/{name}/subnets": {
+    "/v1/shared-networks/{id}/subnets": {
         parameters: {
             query?: never;
             header?: never;
@@ -5037,8 +5064,8 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
+                    /** @description the shared network's id, shared-network=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no shared network has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -5054,6 +5081,15 @@ export interface paths {
                         "application/json": components["schemas"]["SubnetList"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -5061,7 +5097,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown shared network */
+                /** @description Unknown shared network id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -5140,7 +5176,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a group (optional name, parent: global by default), placed after the last group of its parent, else at the end; the answer and Location carry its new id */
+        /** Create a group (optional id and name, parent: global by default), placed after the last group of its parent, else at the end; the answer and Location carry its id */
         post: {
             parameters: {
                 query?: never;
@@ -5168,7 +5204,7 @@ export interface paths {
                         "application/json": components["schemas"]["Group"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id or wrong_kind (the id sent is malformed or of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -5184,7 +5220,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; id_taken (an entity already has the id sent) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -5246,7 +5282,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/groups/{group}": {
+    "/v1/groups/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -5262,8 +5298,8 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Group id (g-xxxxxxxx) or name */
-                    group: string;
+                    /** @description the group's id, group=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no group has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -5279,6 +5315,15 @@ export interface paths {
                         "application/json": components["schemas"]["Group"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -5286,7 +5331,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown group */
+                /** @description Unknown group id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -5317,8 +5362,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Group id (g-xxxxxxxx) or name */
-                    group: string;
+                    /** @description the group's id, group=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no group has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -5334,6 +5379,15 @@ export interface paths {
                         "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -5341,7 +5395,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown group id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -5408,8 +5462,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Group id (g-xxxxxxxx) or name */
-                    group: string;
+                    /** @description the group's id, group=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no group has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -5429,7 +5483,7 @@ export interface paths {
                         "application/json": components["schemas"]["Group"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -5445,7 +5499,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown group id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -5512,7 +5566,7 @@ export interface paths {
         };
         trace?: never;
     };
-    "/v1/groups/{group}/options/{opt}": {
+    "/v1/groups/{id}/options/{opt}": {
         parameters: {
             query?: never;
             header?: never;
@@ -5529,8 +5583,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Group id (g-xxxxxxxx) or name */
-                    group: string;
+                    /** @description the group's id, group=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no group has a 404. */
+                    id: string;
                     /** @description Option name (optional space prefix, accepts dhcp.) */
                     opt: string;
                 };
@@ -5552,7 +5606,7 @@ export interface paths {
                         "application/json": components["schemas"]["Group"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -5568,7 +5622,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown group id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -5643,8 +5697,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Group id (g-xxxxxxxx) or name */
-                    group: string;
+                    /** @description the group's id, group=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no group has a 404. */
+                    id: string;
                     /** @description Option name (optional space prefix, accepts dhcp.) */
                     opt: string;
                 };
@@ -5662,6 +5716,15 @@ export interface paths {
                         "application/json": components["schemas"]["Group"] & components["schemas"]["WriteResult"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -5669,7 +5732,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown group id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -5730,7 +5793,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/groups/{group}/statements": {
+    "/v1/groups/{id}/statements": {
         parameters: {
             query?: never;
             header?: never;
@@ -5748,8 +5811,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Group id (g-xxxxxxxx) or name */
-                    group: string;
+                    /** @description the group's id, group=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no group has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -5769,7 +5832,7 @@ export interface paths {
                         "application/json": components["schemas"]["Group"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -5785,7 +5848,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown group id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -5859,8 +5922,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Group id (g-xxxxxxxx) or name */
-                    group: string;
+                    /** @description the group's id, group=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no group has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -5880,7 +5943,7 @@ export interface paths {
                         "application/json": components["schemas"]["Group"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -5896,7 +5959,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown group id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -9086,7 +9149,7 @@ export interface paths {
                         "application/json": components["schemas"]["Class"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id or wrong_kind (the id sent is malformed or of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -9102,7 +9165,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; id_taken (an entity already has the id sent) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -9164,7 +9227,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/classes/{name}": {
+    "/v1/classes/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -9180,8 +9243,8 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
+                    /** @description the class's id, class=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no class has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -9197,6 +9260,15 @@ export interface paths {
                         "application/json": components["schemas"]["Class"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -9204,7 +9276,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown shared network */
+                /** @description Unknown class id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -9235,8 +9307,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
+                    /** @description the class's id, class=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no class has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -9252,6 +9324,15 @@ export interface paths {
                         "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -9259,7 +9340,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown class id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -9326,8 +9407,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
+                    /** @description the class's id, class=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no class has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -9347,7 +9428,7 @@ export interface paths {
                         "application/json": components["schemas"]["Class"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -9363,7 +9444,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown class id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -9430,7 +9511,7 @@ export interface paths {
         };
         trace?: never;
     };
-    "/v1/classes/{name}/options/{opt}": {
+    "/v1/classes/{id}/options/{opt}": {
         parameters: {
             query?: never;
             header?: never;
@@ -9447,8 +9528,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
+                    /** @description the class's id, class=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no class has a 404. */
+                    id: string;
                     /** @description Option name (optional space prefix, accepts dhcp.) */
                     opt: string;
                 };
@@ -9470,7 +9551,7 @@ export interface paths {
                         "application/json": components["schemas"]["Class"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -9486,7 +9567,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown class id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -9561,8 +9642,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
+                    /** @description the class's id, class=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no class has a 404. */
+                    id: string;
                     /** @description Option name (optional space prefix, accepts dhcp.) */
                     opt: string;
                 };
@@ -9580,6 +9661,15 @@ export interface paths {
                         "application/json": components["schemas"]["Class"] & components["schemas"]["WriteResult"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -9587,7 +9677,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown class id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -9648,7 +9738,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/classes/{name}/statements": {
+    "/v1/classes/{id}/statements": {
         parameters: {
             query?: never;
             header?: never;
@@ -9666,8 +9756,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
+                    /** @description the class's id, class=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no class has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -9687,7 +9777,7 @@ export interface paths {
                         "application/json": components["schemas"]["Class"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -9703,7 +9793,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown class id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -9777,8 +9867,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
+                    /** @description the class's id, class=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no class has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -9798,7 +9888,7 @@ export interface paths {
                         "application/json": components["schemas"]["Class"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -9814,7 +9904,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown class id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -9884,27 +9974,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/classes/{name}/subclasses": {
+    "/v1/subclasses": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List the subclasses of a class */
+        /** List every subclass, or those of one class (?class=) */
         get: {
             parameters: {
                 query?: {
+                    /** @description Keep one class's subclasses: a class id (class=<uuid>); not an id is a 400 invalid_id (path class), another kind 400 wrong_kind, an unknown class an empty list. */
+                    class?: string;
                     /** @description deployed reads the base instead of the draft. */
                     view?: "draft" | "deployed";
                     /** @description Only the items whose data text (the subclass key as shown) equals this exactly (an unknown name gives an empty list). */
                     name?: string;
                 };
                 header?: never;
-                path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
-                };
+                path?: never;
                 cookie?: never;
             };
             requestBody?: never;
@@ -9919,21 +10008,21 @@ export interface paths {
                         "application/json": components["schemas"]["SubclassList"];
                     };
                 };
-                /** @description Missing or wrong bearer token (no details) */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Unknown shared network */
-                404: {
+                /** @description invalid_id or wrong_kind: ?class= is not a class id */
+                400: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
                 /** @description Internal error */
                 500: {
@@ -9947,7 +10036,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a subclass of the class; data is dhcpd text, a quoted string or colon-separated hex; placed after the last subclass of the class, else after the class. A class without match or spawn with never matches its subclasses: the write succeeds with an S-subclass-dead warning */
+        /** Create a subclass of the class whose id the body's class names; data is dhcpd text, a quoted string or colon-separated hex; placed after the last subclass of the class, else after the class. A class without match or spawn with never matches its subclasses: the write succeeds with an S-subclass-dead warning */
         post: {
             parameters: {
                 query?: never;
@@ -9975,7 +10064,7 @@ export interface paths {
                         "application/json": components["schemas"]["Subclass"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; required (class is missing), invalid_id or wrong_kind (the class or the id sent is malformed or of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -10000,7 +10089,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; id_taken (an entity already has the id sent) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -10027,7 +10116,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message) */
+                /** @description Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unknown_class (no class has the class id sent) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -10062,7 +10151,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/classes/{name}/subclasses/{data}": {
+    "/v1/subclasses/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -10078,10 +10167,8 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
-                    /** @description The subclass data in dhcpd text form, URL-encoded: a quoted string (%22abc%22) or colon-separated hex (1:2:3, ff:00:22). The same bytes in either form find the same subclass. */
-                    data: string;
+                    /** @description the subclass's id, subclass=<uuid>. A name or data key is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subclass has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -10097,6 +10184,15 @@ export interface paths {
                         "application/json": components["schemas"]["Subclass"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -10104,7 +10200,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown shared network */
+                /** @description Unknown subclass id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -10135,10 +10231,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
-                    /** @description The subclass data in dhcpd text form, URL-encoded: a quoted string (%22abc%22) or colon-separated hex (1:2:3, ff:00:22). The same bytes in either form find the same subclass. */
-                    data: string;
+                    /** @description the subclass's id, subclass=<uuid>. A name or data key is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subclass has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -10154,6 +10248,15 @@ export interface paths {
                         "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -10161,7 +10264,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown subclass id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -10228,10 +10331,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
-                    /** @description The subclass data in dhcpd text form, URL-encoded: a quoted string (%22abc%22) or colon-separated hex (1:2:3, ff:00:22). The same bytes in either form find the same subclass. */
-                    data: string;
+                    /** @description the subclass's id, subclass=<uuid>. A name or data key is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subclass has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -10251,7 +10352,7 @@ export interface paths {
                         "application/json": components["schemas"]["Subclass"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -10267,7 +10368,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown subclass id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -10334,7 +10435,7 @@ export interface paths {
         };
         trace?: never;
     };
-    "/v1/classes/{name}/subclasses/{data}/options/{opt}": {
+    "/v1/subclasses/{id}/options/{opt}": {
         parameters: {
             query?: never;
             header?: never;
@@ -10351,10 +10452,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
-                    /** @description The subclass data in dhcpd text form, URL-encoded: a quoted string (%22abc%22) or colon-separated hex (1:2:3, ff:00:22). The same bytes in either form find the same subclass. */
-                    data: string;
+                    /** @description the subclass's id, subclass=<uuid>. A name or data key is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subclass has a 404. */
+                    id: string;
                     /** @description Option name (optional space prefix, accepts dhcp.) */
                     opt: string;
                 };
@@ -10376,7 +10475,7 @@ export interface paths {
                         "application/json": components["schemas"]["Subclass"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -10392,7 +10491,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown subclass id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -10467,10 +10566,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
-                    /** @description The subclass data in dhcpd text form, URL-encoded: a quoted string (%22abc%22) or colon-separated hex (1:2:3, ff:00:22). The same bytes in either form find the same subclass. */
-                    data: string;
+                    /** @description the subclass's id, subclass=<uuid>. A name or data key is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subclass has a 404. */
+                    id: string;
                     /** @description Option name (optional space prefix, accepts dhcp.) */
                     opt: string;
                 };
@@ -10488,6 +10585,15 @@ export interface paths {
                         "application/json": components["schemas"]["Subclass"] & components["schemas"]["WriteResult"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -10495,7 +10601,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown subclass id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -10556,7 +10662,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/classes/{name}/subclasses/{data}/statements": {
+    "/v1/subclasses/{id}/statements": {
         parameters: {
             query?: never;
             header?: never;
@@ -10574,10 +10680,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
-                    /** @description The subclass data in dhcpd text form, URL-encoded: a quoted string (%22abc%22) or colon-separated hex (1:2:3, ff:00:22). The same bytes in either form find the same subclass. */
-                    data: string;
+                    /** @description the subclass's id, subclass=<uuid>. A name or data key is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subclass has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -10597,7 +10701,7 @@ export interface paths {
                         "application/json": components["schemas"]["Subclass"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -10613,7 +10717,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown subclass id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -10687,10 +10791,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
-                    /** @description The subclass data in dhcpd text form, URL-encoded: a quoted string (%22abc%22) or colon-separated hex (1:2:3, ff:00:22). The same bytes in either form find the same subclass. */
-                    data: string;
+                    /** @description the subclass's id, subclass=<uuid>. A name or data key is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subclass has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -10710,7 +10812,7 @@ export interface paths {
                         "application/json": components["schemas"]["Subclass"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -10726,7 +10828,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown subclass id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -10875,7 +10977,7 @@ export interface paths {
                         "application/json": components["schemas"]["FailoverPeer"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id or wrong_kind (the id sent is malformed or of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -10891,7 +10993,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends */
+                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; id_taken (an entity already has the id sent) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -10953,7 +11055,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/failover-peers/{name}": {
+    "/v1/failover-peers/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -10969,8 +11071,8 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
+                    /** @description the failover peer's id, failover-peer=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no failover peer has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -10986,6 +11088,15 @@ export interface paths {
                         "application/json": components["schemas"]["FailoverPeer"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -10993,7 +11104,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown shared network */
+                /** @description Unknown failover peer id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -11024,8 +11135,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
+                    /** @description the failover peer's id, failover-peer=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no failover peer has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -11041,6 +11152,15 @@ export interface paths {
                         "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -11048,7 +11168,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown failover peer id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -11115,8 +11235,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
+                    /** @description the failover peer's id, failover-peer=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no failover peer has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -11136,7 +11256,7 @@ export interface paths {
                         "application/json": components["schemas"]["FailoverPeer"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -11152,7 +11272,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown failover peer id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -11768,7 +11888,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/shared-networks/{name}/blocks": {
+    "/v1/shared-networks/{id}/blocks": {
         parameters: {
             query?: never;
             header?: never;
@@ -11784,8 +11904,8 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
+                    /** @description the shared network's id, shared-network=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no shared network has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -11801,6 +11921,15 @@ export interface paths {
                         "application/json": components["schemas"]["BlockList"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -11808,7 +11937,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown group */
+                /** @description Unknown shared network id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -11838,8 +11967,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
+                    /** @description the shared network's id, shared-network=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no shared network has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -11860,7 +11989,7 @@ export interface paths {
                         "application/json": components["schemas"]["Block"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -11876,7 +12005,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown shared network id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -11947,7 +12076,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/groups/{group}/blocks": {
+    "/v1/groups/{id}/blocks": {
         parameters: {
             query?: never;
             header?: never;
@@ -11963,8 +12092,8 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Group id (g-xxxxxxxx) or name */
-                    group: string;
+                    /** @description the group's id, group=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no group has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -11980,6 +12109,15 @@ export interface paths {
                         "application/json": components["schemas"]["BlockList"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -11987,7 +12125,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown group */
+                /** @description Unknown group id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -12017,8 +12155,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Group id (g-xxxxxxxx) or name */
-                    group: string;
+                    /** @description the group's id, group=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no group has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -12039,7 +12177,7 @@ export interface paths {
                         "application/json": components["schemas"]["Block"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -12055,7 +12193,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown group id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -12314,7 +12452,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/classes/{name}/blocks": {
+    "/v1/classes/{id}/blocks": {
         parameters: {
             query?: never;
             header?: never;
@@ -12330,8 +12468,8 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
+                    /** @description the class's id, class=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no class has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -12347,6 +12485,15 @@ export interface paths {
                         "application/json": components["schemas"]["BlockList"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -12354,7 +12501,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown group */
+                /** @description Unknown class id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -12384,8 +12531,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
+                    /** @description the class's id, class=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no class has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -12406,7 +12553,7 @@ export interface paths {
                         "application/json": components["schemas"]["Block"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -12422,7 +12569,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown class id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -12493,7 +12640,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/classes/{name}/subclasses/{data}/blocks": {
+    "/v1/subclasses/{id}/blocks": {
         parameters: {
             query?: never;
             header?: never;
@@ -12509,10 +12656,8 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
-                    /** @description The subclass data in dhcpd text form, URL-encoded: a quoted string (%22abc%22) or colon-separated hex (1:2:3, ff:00:22). The same bytes in either form find the same subclass. */
-                    data: string;
+                    /** @description the subclass's id, subclass=<uuid>. A name or data key is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subclass has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -12528,6 +12673,15 @@ export interface paths {
                         "application/json": components["schemas"]["BlockList"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -12535,7 +12689,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown group */
+                /** @description Unknown subclass id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -12565,10 +12719,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Shared-network name (case-insensitive) */
-                    name: string;
-                    /** @description The subclass data in dhcpd text form, URL-encoded: a quoted string (%22abc%22) or colon-separated hex (1:2:3, ff:00:22). The same bytes in either form find the same subclass. */
-                    data: string;
+                    /** @description the subclass's id, subclass=<uuid>. A name or data key is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subclass has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -12589,7 +12741,7 @@ export interface paths {
                         "application/json": components["schemas"]["Block"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -12605,7 +12757,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Not found */
+                /** @description Unknown subclass id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -14083,8 +14235,8 @@ export interface components {
             subnets?: components["schemas"]["Subnet"][];
         };
         SharedNetwork: {
-            /** @description Stable Mooring id (shared-network=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only). */
-            readonly id?: string;
+            /** @description Stable Mooring id (shared-network=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the shared network is addressed by it in every path. Read-only except on POST /v1/shared-networks, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
+            id?: string;
             /** @description Shared-network name; required on create, read-only on PATCH. */
             name?: string;
             options?: components["schemas"]["Option"][];
@@ -14103,9 +14255,9 @@ export interface components {
             shared_networks?: components["schemas"]["SharedNetwork"][];
         };
         Group: {
-            /** @description Stable Mooring ID (group=<uuid>, lower-case uuid), kept across revisions and never rendered into dhcpd.conf. Optional on POST (400 if malformed, 409 if taken; drawn at random when omitted), so a batch can create a group and name it; read-only on PATCH (400 read_only). */
+            /** @description Stable Mooring id (group=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the group is addressed by it in every path. Read-only except on POST /v1/groups, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
             id?: string;
-            /** @description Optional group name (also addresses the group); set on create only, read-only on PATCH; must not have the form of an id. */
+            /** @description Optional group name (a label: a group is addressed by its id); set on create only, read-only on PATCH; must not have the form of an id. */
             name?: string;
             /** @description The enclosing region: "global", or the id of the subnet ("subnet=<uuid>"), shared network ("shared-network=<uuid>") or group ("group=<uuid>") that holds the item; inside a conditional, the block id ("if=<uuid>", with "/else", "/elsif/N", "/cases/N" or "/default" for a branch). On write: move to "global" or the id of a subnet, shared network or group the item kind may be placed in (POST and PATCH; another kind is 422 invalid_parent, an id no region has is 422 unknown_parent, anything that is not "global" or such an id is 400 invalid_value). A parent equal to the current one is a no-op, so a GET body's parent can be sent back. The item keeps its identity, and the effects report the move (kind moved, key parent). */
             parent?: string;
@@ -14355,8 +14507,8 @@ export interface components {
             partial: boolean;
         };
         Class: {
-            /** @description Stable Mooring id (class=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only). */
-            readonly id?: string;
+            /** @description Stable Mooring id (class=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the class is addressed by it in every path. Read-only except on POST /v1/classes, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
+            id?: string;
             /** @description Class name (compared as exact bytes); required on create, read-only on PATCH. */
             name?: string;
             /**
@@ -14367,8 +14519,11 @@ export interface components {
             options?: components["schemas"]["Option"][];
             /** @description Parameters and match expressions as text (match if, match, spawn with); a type error is refused with 422. JSON expression trees come in a later leg. */
             statements?: components["schemas"]["Statement"][];
-            /** @description The data of the class's subclasses in dhcpd text form; read-only (write -> 400 read_only). */
-            readonly subclasses?: string[];
+            /** @description The class's subclasses: each one's id and its data in dhcpd text form; read-only (write -> 400 read_only). */
+            readonly subclasses?: {
+                id?: string;
+                data?: string;
+            }[];
             /** @description Read-only (Ruling R17): edit comments through /v1/comments. */
             readonly comments?: string[];
             /** @description The enclosing region: "global", or the id of the subnet ("subnet=<uuid>"), shared network ("shared-network=<uuid>") or group ("group=<uuid>") that holds the item; inside a conditional, the block id ("if=<uuid>", with "/else", "/elsif/N", "/cases/N" or "/default" for a branch). On write: move to "global" or the id of a subnet, shared network or group the item kind may be placed in (POST and PATCH; another kind is 422 invalid_parent, an id no region has is 422 unknown_parent, anything that is not "global" or such an id is 400 invalid_value). A parent equal to the current one is a no-op, so a GET body's parent can be sent back. The item keeps its identity, and the effects report the move (kind moved, key parent). */
@@ -14381,10 +14536,12 @@ export interface components {
             classes?: components["schemas"]["Class"][];
         };
         Subclass: {
-            /** @description Stable Mooring id (subclass=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only). */
-            readonly id?: string;
-            /** @description The class name (from the URL). */
-            readonly class?: string;
+            /** @description Stable Mooring id (subclass=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the subclass is addressed by it in every path. Read-only except on POST /v1/subclasses, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
+            id?: string;
+            /** @description The id of the subclass's class (class=<uuid>); null when no class of that name is declared. Required on POST /v1/subclasses (400 required; malformed 400 invalid_id, another kind 400 wrong_kind, no such class 422 unknown_class); read-only on PATCH (write -> 400 read_only). */
+            class?: string | null;
+            /** @description The name of the subclass's class (the name the model keeps), for display; read-only (write -> 400 read_only). */
+            readonly class_name?: string;
             /** @description The match data in dhcpd text form (a quoted string or colon-separated hex); required on create, read-only on PATCH. */
             data?: string;
             options?: components["schemas"]["Option"][];
@@ -14404,8 +14561,8 @@ export interface components {
             failover_peers?: components["schemas"]["FailoverPeer"][];
         };
         FailoverPeer: {
-            /** @description Stable Mooring id (failover-peer=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only). */
-            readonly id?: string;
+            /** @description Stable Mooring id (failover-peer=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the failover peer is addressed by it in every path. Read-only except on POST /v1/failover-peers, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
+            id?: string;
             /** @description Peer name (quoted text in dhcpd.conf); required on create, read-only on PATCH. */
             name?: string;
             /** @description The enclosing region: "global", or the id of the subnet ("subnet=<uuid>"), shared network ("shared-network=<uuid>") or group ("group=<uuid>") that holds the item; inside a conditional, the block id ("if=<uuid>", with "/else", "/elsif/N", "/cases/N" or "/default" for a branch). On write: move to "global" or the id of a subnet, shared network or group the item kind may be placed in (POST and PATCH; another kind is 422 invalid_parent, an id no region has is 422 unknown_parent, anything that is not "global" or such an id is 400 invalid_value). A parent equal to the current one is a no-op, so a GET body's parent can be sent back. The item keeps its identity, and the effects report the move (kind moved, key parent). */

@@ -5202,7 +5202,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id or wrong_kind (the id sent is malformed or of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5252,7 +5252,7 @@
       }
      },
      "409": {
-      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; id_taken (an entity already has the id sent)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5293,7 +5293,7 @@
     ]
    }
   },
-  "/v1/shared-networks/{name}": {
+  "/v1/shared-networks/{id}": {
    "get": {
     "summary": "One shared network",
     "responses": {
@@ -5328,7 +5328,17 @@
       }
      },
      "404": {
-      "description": "Unknown shared network",
+      "description": "Unknown shared network id",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5340,13 +5350,13 @@
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "the shared network's id, shared-network=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no shared network has a 404."
      },
      {
       "name": "view",
@@ -5411,7 +5421,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5461,7 +5471,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown shared network id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5483,13 +5493,13 @@
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "the shared network's id, shared-network=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no shared network has a 404."
      },
      {
       "name": "If-Match",
@@ -5581,7 +5591,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown shared network id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5609,17 +5619,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "the shared network's id, shared-network=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no shared network has a 404."
      },
      {
       "name": "If-Match",
@@ -5641,7 +5661,7 @@
     ]
    }
   },
-  "/v1/shared-networks/{name}/options/{opt}": {
+  "/v1/shared-networks/{id}/options/{opt}": {
    "put": {
     "summary": "Set an option or parameter (replace)",
     "responses": {
@@ -5683,7 +5703,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5733,7 +5753,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown shared network id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5755,13 +5775,13 @@
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "the shared network's id, shared-network=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no shared network has a 404."
      },
      {
       "name": "opt",
@@ -5862,7 +5882,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown shared network id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -5890,17 +5910,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "the shared network's id, shared-network=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no shared network has a 404."
      },
      {
       "name": "opt",
@@ -5931,7 +5961,7 @@
     ]
    }
   },
-  "/v1/shared-networks/{name}/statements": {
+  "/v1/shared-networks/{id}/statements": {
    "post": {
     "summary": "Add a statement, or replace one with 'replace'",
     "responses": {
@@ -5973,7 +6003,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6023,7 +6053,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown shared network id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6045,13 +6075,13 @@
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "the shared network's id, shared-network=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no shared network has a 404."
      },
      {
       "name": "If-Match",
@@ -6123,7 +6153,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6173,7 +6203,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown shared network id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6195,13 +6225,13 @@
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "the shared network's id, shared-network=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no shared network has a 404."
      },
      {
       "name": "If-Match",
@@ -6233,7 +6263,7 @@
     ]
    }
   },
-  "/v1/shared-networks/{name}/subnets": {
+  "/v1/shared-networks/{id}/subnets": {
    "get": {
     "summary": "List the subnets declared in a shared network",
     "responses": {
@@ -6268,7 +6298,17 @@
       }
      },
      "404": {
-      "description": "Unknown shared network",
+      "description": "Unknown shared network id",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6280,13 +6320,13 @@
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "the shared network's id, shared-network=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no shared network has a 404."
      },
      {
       "name": "view",
@@ -6379,7 +6419,7 @@
     ]
    },
    "post": {
-    "summary": "Create a group (optional name, parent: global by default), placed after the last group of its parent, else at the end; the answer and Location carry its new id",
+    "summary": "Create a group (optional id and name, parent: global by default), placed after the last group of its parent, else at the end; the answer and Location carry its id",
     "responses": {
      "201": {
       "description": "Success",
@@ -6424,7 +6464,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id or wrong_kind (the id sent is malformed or of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6474,7 +6514,7 @@
       }
      },
      "409": {
-      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; id_taken (an entity already has the id sent)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6515,7 +6555,7 @@
     ]
    }
   },
-  "/v1/groups/{group}": {
+  "/v1/groups/{id}": {
    "get": {
     "summary": "One group, by id or name",
     "responses": {
@@ -6550,7 +6590,17 @@
       }
      },
      "404": {
-      "description": "Unknown group",
+      "description": "Unknown group id",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6562,13 +6612,13 @@
     },
     "parameters": [
      {
-      "name": "group",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Group id (g-xxxxxxxx) or name"
+      "description": "the group's id, group=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no group has a 404."
      },
      {
       "name": "view",
@@ -6633,7 +6683,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6683,7 +6733,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown group id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6705,13 +6755,13 @@
     },
     "parameters": [
      {
-      "name": "group",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Group id (g-xxxxxxxx) or name"
+      "description": "the group's id, group=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no group has a 404."
      },
      {
       "name": "If-Match",
@@ -6803,7 +6853,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown group id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6831,17 +6881,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "group",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Group id (g-xxxxxxxx) or name"
+      "description": "the group's id, group=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no group has a 404."
      },
      {
       "name": "If-Match",
@@ -6863,7 +6923,7 @@
     ]
    }
   },
-  "/v1/groups/{group}/options/{opt}": {
+  "/v1/groups/{id}/options/{opt}": {
    "put": {
     "summary": "Set an option or parameter (replace)",
     "responses": {
@@ -6905,7 +6965,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6955,7 +7015,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown group id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -6977,13 +7037,13 @@
     },
     "parameters": [
      {
-      "name": "group",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Group id (g-xxxxxxxx) or name"
+      "description": "the group's id, group=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no group has a 404."
      },
      {
       "name": "opt",
@@ -7084,7 +7144,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown group id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -7112,17 +7172,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "group",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Group id (g-xxxxxxxx) or name"
+      "description": "the group's id, group=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no group has a 404."
      },
      {
       "name": "opt",
@@ -7153,7 +7223,7 @@
     ]
    }
   },
-  "/v1/groups/{group}/statements": {
+  "/v1/groups/{id}/statements": {
    "post": {
     "summary": "Add a statement, or replace one with 'replace'",
     "responses": {
@@ -7195,7 +7265,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -7245,7 +7315,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown group id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -7267,13 +7337,13 @@
     },
     "parameters": [
      {
-      "name": "group",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Group id (g-xxxxxxxx) or name"
+      "description": "the group's id, group=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no group has a 404."
      },
      {
       "name": "If-Match",
@@ -7345,7 +7415,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -7395,7 +7465,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown group id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -7417,13 +7487,13 @@
     },
     "parameters": [
      {
-      "name": "group",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Group id (g-xxxxxxxx) or name"
+      "description": "the group's id, group=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no group has a 404."
      },
      {
       "name": "If-Match",
@@ -11273,7 +11343,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id or wrong_kind (the id sent is malformed or of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -11323,7 +11393,7 @@
       }
      },
      "409": {
-      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; id_taken (an entity already has the id sent)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -11364,7 +11434,7 @@
     ]
    }
   },
-  "/v1/classes/{name}": {
+  "/v1/classes/{id}": {
    "get": {
     "summary": "One class",
     "responses": {
@@ -11399,7 +11469,17 @@
       }
      },
      "404": {
-      "description": "Unknown shared network",
+      "description": "Unknown class id",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -11411,13 +11491,13 @@
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "the class's id, class=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no class has a 404."
      },
      {
       "name": "view",
@@ -11482,7 +11562,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -11532,7 +11612,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown class id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -11554,13 +11634,13 @@
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "the class's id, class=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no class has a 404."
      },
      {
       "name": "If-Match",
@@ -11652,7 +11732,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown class id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -11680,17 +11760,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "the class's id, class=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no class has a 404."
      },
      {
       "name": "If-Match",
@@ -11712,7 +11802,7 @@
     ]
    }
   },
-  "/v1/classes/{name}/options/{opt}": {
+  "/v1/classes/{id}/options/{opt}": {
    "put": {
     "summary": "Set an option or parameter (replace)",
     "responses": {
@@ -11754,7 +11844,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -11804,7 +11894,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown class id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -11826,13 +11916,13 @@
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "the class's id, class=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no class has a 404."
      },
      {
       "name": "opt",
@@ -11933,7 +12023,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown class id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -11961,17 +12051,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "the class's id, class=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no class has a 404."
      },
      {
       "name": "opt",
@@ -12002,7 +12102,7 @@
     ]
    }
   },
-  "/v1/classes/{name}/statements": {
+  "/v1/classes/{id}/statements": {
    "post": {
     "summary": "Add a statement, or replace one with 'replace'. A class keeps at most one match if and one match or spawn with (dhcpd: \"can't override existing submatch/spawn\"); adding, or replacing into, a filled slot is 409 exists. A match expression may name a custom option defined in the model",
     "responses": {
@@ -12044,7 +12144,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -12094,7 +12194,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown class id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -12116,13 +12216,13 @@
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "the class's id, class=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no class has a 404."
      },
      {
       "name": "If-Match",
@@ -12194,7 +12294,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -12244,7 +12344,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown class id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -12266,13 +12366,13 @@
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "the class's id, class=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no class has a 404."
      },
      {
       "name": "If-Match",
@@ -12304,9 +12404,9 @@
     ]
    }
   },
-  "/v1/classes/{name}/subclasses": {
+  "/v1/subclasses": {
    "get": {
-    "summary": "List the subclasses of a class",
+    "summary": "List every subclass, or those of one class (?class=)",
     "responses": {
      "200": {
       "description": "Success",
@@ -12338,8 +12438,8 @@
        }
       }
      },
-     "404": {
-      "description": "Unknown shared network",
+     "400": {
+      "description": "invalid_id or wrong_kind: ?class= is not a class id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -12351,13 +12451,13 @@
     },
     "parameters": [
      {
-      "name": "name",
-      "in": "path",
-      "required": true,
+      "name": "class",
+      "in": "query",
+      "required": false,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "Keep one class's subclasses: a class id (class=<uuid>); not an id is a 400 invalid_id (path class), another kind 400 wrong_kind, an unknown class an empty list."
      },
      {
       "name": "view",
@@ -12391,7 +12491,7 @@
     ]
    },
    "post": {
-    "summary": "Create a subclass of the class; data is dhcpd text, a quoted string or colon-separated hex; placed after the last subclass of the class, else after the class. A class without match or spawn with never matches its subclasses: the write succeeds with an S-subclass-dead warning",
+    "summary": "Create a subclass of the class whose id the body's class names; data is dhcpd text, a quoted string or colon-separated hex; placed after the last subclass of the class, else after the class. A class without match or spawn with never matches its subclasses: the write succeeds with an S-subclass-dead warning",
     "responses": {
      "201": {
       "description": "Success",
@@ -12436,7 +12536,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; required (class is missing), invalid_id or wrong_kind (the class or the id sent is malformed or of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -12456,7 +12556,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); unknown_class (no class has the class id sent)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -12486,7 +12586,7 @@
       }
      },
      "409": {
-      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; id_taken (an entity already has the id sent)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -12537,7 +12637,7 @@
     ]
    }
   },
-  "/v1/classes/{name}/subclasses/{data}": {
+  "/v1/subclasses/{id}": {
    "get": {
     "summary": "One subclass",
     "responses": {
@@ -12572,7 +12672,17 @@
       }
      },
      "404": {
-      "description": "Unknown shared network",
+      "description": "Unknown subclass id",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -12584,22 +12694,13 @@
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
-     },
-     {
-      "name": "data",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      },
-      "description": "The subclass data in dhcpd text form, URL-encoded: a quoted string (%22abc%22) or colon-separated hex (1:2:3, ff:00:22). The same bytes in either form find the same subclass."
+      "description": "the subclass's id, subclass=<uuid>. A name or data key is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subclass has a 404."
      },
      {
       "name": "view",
@@ -12664,7 +12765,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -12714,7 +12815,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown subclass id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -12736,22 +12837,13 @@
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
-     },
-     {
-      "name": "data",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      },
-      "description": "The subclass data in dhcpd text form, URL-encoded: a quoted string (%22abc%22) or colon-separated hex (1:2:3, ff:00:22). The same bytes in either form find the same subclass."
+      "description": "the subclass's id, subclass=<uuid>. A name or data key is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subclass has a 404."
      },
      {
       "name": "If-Match",
@@ -12843,7 +12935,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown subclass id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -12871,26 +12963,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
-     },
-     {
-      "name": "data",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      },
-      "description": "The subclass data in dhcpd text form, URL-encoded: a quoted string (%22abc%22) or colon-separated hex (1:2:3, ff:00:22). The same bytes in either form find the same subclass."
+      "description": "the subclass's id, subclass=<uuid>. A name or data key is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subclass has a 404."
      },
      {
       "name": "If-Match",
@@ -12912,7 +13005,7 @@
     ]
    }
   },
-  "/v1/classes/{name}/subclasses/{data}/options/{opt}": {
+  "/v1/subclasses/{id}/options/{opt}": {
    "put": {
     "summary": "Set an option or parameter (replace)",
     "responses": {
@@ -12954,7 +13047,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -13004,7 +13097,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown subclass id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -13026,22 +13119,13 @@
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
-     },
-     {
-      "name": "data",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      },
-      "description": "The subclass data in dhcpd text form, URL-encoded: a quoted string (%22abc%22) or colon-separated hex (1:2:3, ff:00:22). The same bytes in either form find the same subclass."
+      "description": "the subclass's id, subclass=<uuid>. A name or data key is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subclass has a 404."
      },
      {
       "name": "opt",
@@ -13142,7 +13226,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown subclass id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -13170,26 +13254,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
-     },
-     {
-      "name": "data",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      },
-      "description": "The subclass data in dhcpd text form, URL-encoded: a quoted string (%22abc%22) or colon-separated hex (1:2:3, ff:00:22). The same bytes in either form find the same subclass."
+      "description": "the subclass's id, subclass=<uuid>. A name or data key is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subclass has a 404."
      },
      {
       "name": "opt",
@@ -13220,7 +13305,7 @@
     ]
    }
   },
-  "/v1/classes/{name}/subclasses/{data}/statements": {
+  "/v1/subclasses/{id}/statements": {
    "post": {
     "summary": "Add a statement, or replace one with 'replace'",
     "responses": {
@@ -13262,7 +13347,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -13312,7 +13397,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown subclass id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -13334,22 +13419,13 @@
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
-     },
-     {
-      "name": "data",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      },
-      "description": "The subclass data in dhcpd text form, URL-encoded: a quoted string (%22abc%22) or colon-separated hex (1:2:3, ff:00:22). The same bytes in either form find the same subclass."
+      "description": "the subclass's id, subclass=<uuid>. A name or data key is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subclass has a 404."
      },
      {
       "name": "If-Match",
@@ -13421,7 +13497,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -13471,7 +13547,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown subclass id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -13493,22 +13569,13 @@
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
-     },
-     {
-      "name": "data",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      },
-      "description": "The subclass data in dhcpd text form, URL-encoded: a quoted string (%22abc%22) or colon-separated hex (1:2:3, ff:00:22). The same bytes in either form find the same subclass."
+      "description": "the subclass's id, subclass=<uuid>. A name or data key is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subclass has a 404."
      },
      {
       "name": "If-Match",
@@ -13653,7 +13720,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id or wrong_kind (the id sent is malformed or of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -13703,7 +13770,7 @@
       }
      },
      "409": {
-      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends",
+      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; id_taken (an entity already has the id sent)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -13744,7 +13811,7 @@
     ]
    }
   },
-  "/v1/failover-peers/{name}": {
+  "/v1/failover-peers/{id}": {
    "get": {
     "summary": "One failover peer",
     "responses": {
@@ -13779,7 +13846,17 @@
       }
      },
      "404": {
-      "description": "Unknown shared network",
+      "description": "Unknown failover peer id",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -13791,13 +13868,13 @@
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "the failover peer's id, failover-peer=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no failover peer has a 404."
      },
      {
       "name": "view",
@@ -13862,7 +13939,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -13912,7 +13989,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown failover peer id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -13934,13 +14011,13 @@
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "the failover peer's id, failover-peer=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no failover peer has a 404."
      },
      {
       "name": "If-Match",
@@ -14032,7 +14109,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown failover peer id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -14060,17 +14137,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "the failover peer's id, failover-peer=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no failover peer has a 404."
      },
      {
       "name": "If-Match",
@@ -14793,7 +14880,7 @@
     ]
    }
   },
-  "/v1/shared-networks/{name}/blocks": {
+  "/v1/shared-networks/{id}/blocks": {
    "get": {
     "summary": "List the if and switch blocks of this scope's own body",
     "responses": {
@@ -14811,7 +14898,7 @@
       }
      },
      "404": {
-      "description": "Unknown group",
+      "description": "Unknown shared network id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -14836,17 +14923,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "the shared network's id, shared-network=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no shared network has a 404."
      },
      {
       "name": "view",
@@ -14887,7 +14984,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -14976,7 +15073,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown shared network id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -14988,13 +15085,13 @@
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "the shared network's id, shared-network=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no shared network has a 404."
      },
      {
       "name": "If-Match",
@@ -15026,7 +15123,7 @@
     ]
    }
   },
-  "/v1/groups/{group}/blocks": {
+  "/v1/groups/{id}/blocks": {
    "get": {
     "summary": "List the if and switch blocks of this scope's own body",
     "responses": {
@@ -15044,7 +15141,7 @@
       }
      },
      "404": {
-      "description": "Unknown group",
+      "description": "Unknown group id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -15069,17 +15166,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "group",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Group id (g-xxxxxxxx) or name"
+      "description": "the group's id, group=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no group has a 404."
      },
      {
       "name": "view",
@@ -15120,7 +15227,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -15209,7 +15316,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown group id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -15221,13 +15328,13 @@
     },
     "parameters": [
      {
-      "name": "group",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Group id (g-xxxxxxxx) or name"
+      "description": "the group's id, group=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no group has a 404."
      },
      {
       "name": "If-Match",
@@ -15502,7 +15609,7 @@
     ]
    }
   },
-  "/v1/classes/{name}/blocks": {
+  "/v1/classes/{id}/blocks": {
    "get": {
     "summary": "List the if and switch blocks of this scope's own body",
     "responses": {
@@ -15520,7 +15627,7 @@
       }
      },
      "404": {
-      "description": "Unknown group",
+      "description": "Unknown class id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -15545,17 +15652,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "the class's id, class=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no class has a 404."
      },
      {
       "name": "view",
@@ -15596,7 +15713,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -15685,7 +15802,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown class id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -15697,13 +15814,13 @@
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
+      "description": "the class's id, class=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no class has a 404."
      },
      {
       "name": "If-Match",
@@ -15735,7 +15852,7 @@
     ]
    }
   },
-  "/v1/classes/{name}/subclasses/{data}/blocks": {
+  "/v1/subclasses/{id}/blocks": {
    "get": {
     "summary": "List the if and switch blocks of this scope's own body",
     "responses": {
@@ -15753,7 +15870,7 @@
       }
      },
      "404": {
-      "description": "Unknown group",
+      "description": "Unknown subclass id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -15778,26 +15895,27 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
-     },
-     {
-      "name": "data",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      },
-      "description": "The subclass data in dhcpd text form, URL-encoded: a quoted string (%22abc%22) or colon-separated hex (1:2:3, ff:00:22). The same bytes in either form find the same subclass."
+      "description": "the subclass's id, subclass=<uuid>. A name or data key is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subclass has a 404."
      },
      {
       "name": "view",
@@ -15838,7 +15956,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -15927,7 +16045,7 @@
       }
      },
      "404": {
-      "description": "Not found",
+      "description": "Unknown subclass id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -15939,22 +16057,13 @@
     },
     "parameters": [
      {
-      "name": "name",
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string"
       },
-      "description": "Shared-network name (case-insensitive)"
-     },
-     {
-      "name": "data",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string"
-      },
-      "description": "The subclass data in dhcpd text form, URL-encoded: a quoted string (%22abc%22) or colon-separated hex (1:2:3, ff:00:22). The same bytes in either form find the same subclass."
+      "description": "the subclass's id, subclass=<uuid>. A name or data key is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no subclass has a 404."
      },
      {
       "name": "If-Match",
@@ -18061,8 +18170,7 @@
      "id": {
       "type": "string",
       "pattern": "^shared-network=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-      "readOnly": true,
-      "description": "Stable Mooring id (shared-network=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only)."
+      "description": "Stable Mooring id (shared-network=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the shared network is addressed by it in every path. Read-only except on POST /v1/shared-networks, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only."
      },
      "name": {
       "type": "string",
@@ -18126,11 +18234,11 @@
      "id": {
       "type": "string",
       "pattern": "^group=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-      "description": "Stable Mooring ID (group=<uuid>, lower-case uuid), kept across revisions and never rendered into dhcpd.conf. Optional on POST (400 if malformed, 409 if taken; drawn at random when omitted), so a batch can create a group and name it; read-only on PATCH (400 read_only)."
+      "description": "Stable Mooring id (group=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the group is addressed by it in every path. Read-only except on POST /v1/groups, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only."
      },
      "name": {
       "type": "string",
-      "description": "Optional group name (also addresses the group); set on create only, read-only on PATCH; must not have the form of an id."
+      "description": "Optional group name (a label: a group is addressed by its id); set on create only, read-only on PATCH; must not have the form of an id."
      },
      "parent": {
       "type": "string",
@@ -18893,8 +19001,7 @@
      "id": {
       "type": "string",
       "pattern": "^class=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-      "readOnly": true,
-      "description": "Stable Mooring id (class=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only)."
+      "description": "Stable Mooring id (class=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the class is addressed by it in every path. Read-only except on POST /v1/classes, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only."
      },
      "name": {
       "type": "string",
@@ -18925,10 +19032,18 @@
      "subclasses": {
       "type": "array",
       "items": {
-       "type": "string"
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "data": {
+         "type": "string"
+        }
+       }
       },
       "readOnly": true,
-      "description": "The data of the class's subclasses in dhcpd text form; read-only (write -> 400 read_only)."
+      "description": "The class's subclasses: each one's id and its data in dhcpd text form; read-only (write -> 400 read_only)."
      },
      "comments": {
       "type": "array",
@@ -18969,13 +19084,20 @@
      "id": {
       "type": "string",
       "pattern": "^subclass=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-      "readOnly": true,
-      "description": "Stable Mooring id (subclass=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only)."
+      "description": "Stable Mooring id (subclass=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the subclass is addressed by it in every path. Read-only except on POST /v1/subclasses, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only."
      },
      "class": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "pattern": "^class=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "The id of the subclass's class (class=<uuid>); null when no class of that name is declared. Required on POST /v1/subclasses (400 required; malformed 400 invalid_id, another kind 400 wrong_kind, no such class 422 unknown_class); read-only on PATCH (write -> 400 read_only)."
+     },
+     "class_name": {
       "type": "string",
       "readOnly": true,
-      "description": "The class name (from the URL)."
+      "description": "The name of the subclass's class (the name the model keeps), for display; read-only (write -> 400 read_only)."
      },
      "data": {
       "type": "string",
@@ -19043,8 +19165,7 @@
      "id": {
       "type": "string",
       "pattern": "^failover-peer=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-      "readOnly": true,
-      "description": "Stable Mooring id (failover-peer=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only)."
+      "description": "Stable Mooring id (failover-peer=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the failover peer is addressed by it in every path. Read-only except on POST /v1/failover-peers, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only."
      },
      "name": {
       "type": "string",

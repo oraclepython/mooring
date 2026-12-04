@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
 	"reflect"
 	"slices"
 	"strconv"
@@ -17,12 +16,12 @@ import (
 )
 
 // RegisterGroups registers the group routes. A group is addressed by its
-// stable Mooring ID ("group=" and a uuid, model/ids.go) or, when it
-// has one, by its name. Its members (hosts, subnets, shared networks,
+// id ("group=" and a uuid, model/ids.go) only: a name need not exist and
+// need not be unique. Its members (hosts, subnets, shared networks,
 // groups) join and leave through their own "parent" field.
 func (s *Server) RegisterGroups() {
 	s.HandleFunc("GET /v1/groups", s.handleGroupList)
-	s.HandleFunc("GET /v1/groups/{group}", s.handleGroupGet)
+	s.HandleFunc("GET /v1/groups/{id}", s.handleGroupGet)
 	s.registerWrites("/v1/groups")
 }
 
@@ -35,7 +34,7 @@ type groupAt struct {
 	index  int
 }
 
-func groupPath(key string) string { return "/v1/groups/" + url.PathEscape(key) }
+func groupPath(id string) string { return "/v1/groups/" + id }
 
 // findGroups returns every group of m at any depth, in model order.
 func findGroups(m *model.Model) []groupAt {
@@ -49,36 +48,29 @@ func findGroups(m *model.Model) []groupAt {
 	return out
 }
 
-// findGroup returns the group of m whose ID is key, else the one named key:
-// 404 when there is none, 409 when several groups have the name.
-func findGroup(m *model.Model, key string) (groupAt, error) {
-	gs := findGroups(m)
-	var hit []groupAt
-	for _, ga := range gs {
-		if ga.group.ID == key {
+// findGroupByID returns the group of m with the given id: entityByID's
+// refusals, then its place in m.
+func findGroupByID(m *model.Model, id string) (groupAt, error) {
+	it, err := entityByID(m, id, model.KindGroup)
+	if err != nil {
+		return groupAt{}, err
+	}
+	for _, ga := range findGroups(m) {
+		if ga.group == it {
 			return ga, nil
 		}
-		if ga.group.Name != "" && ga.group.Name == key {
-			hit = append(hit, ga)
-		}
 	}
-	switch len(hit) {
-	case 0:
-		return groupAt{}, notFound()
-	case 1:
-		return hit[0], nil
-	}
-	return groupAt{}, &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Code: "ambiguous", Message: "several groups have this name; address the group by its id"}}}
+	return groupAt{}, notFound()
 }
 
-// groupScope is the group with ID or name key: options and statements are
+// groupScope is the group with the given id: options and statements are
 // placed after the last of their kind, else first.
-func groupScope(key string) scope[model.GroupItem] {
+func groupScope(id string) scope[model.GroupItem] {
 	return scope[model.GroupItem]{
-		path: groupPath(key),
-		sum:  func(verb, what string) string { return verb + " " + what + " of group " + key },
+		path: groupPath(id),
+		sum:  func(verb, what string) string { return verb + " " + what + " of group " + id },
 		on: func(m *model.Model, f func([]model.GroupItem) ([]model.GroupItem, error)) (err error) {
-			ga, err := findGroup(m, key)
+			ga, err := findGroupByID(m, id)
 			if err != nil {
 				return err
 			}
@@ -112,9 +104,9 @@ func parseGroupStatement(path, text string) (model.GroupItem, error) {
 	case *model.Permit:
 		return n, nil
 	case *model.Option:
-		msg = "options are managed through PUT /v1/groups/{group}/options/{name}"
+		msg = "options are managed through PUT /v1/groups/{id}/options/{name}"
 	default:
-		msg = "this statement is not managed through /v1/groups/{group}/statements"
+		msg = "this statement is not managed through /v1/groups/{id}/statements"
 	}
 	return nil, validate.Errors{{Path: path, Code: validate.CodeWrongKind, Message: msg}}
 }
@@ -198,23 +190,23 @@ func maskedGroups(m *model.Model) (*model.Model, []model.GlobalItem, []groupAt, 
 	return mm, defs, findGroups(mm), nil
 }
 
-// groupResource is the view of the group of m with ID or name key, or the
-// key alone when there is none (after a delete).
-func groupResource(key string) func(*model.Model) (map[string]any, error) {
+// groupResource is the view of the group of m with the given id, or
+// {"id": id} when there is none (after a delete).
+func groupResource(id string) func(*model.Model) (map[string]any, error) {
 	return func(m *model.Model) (map[string]any, error) {
 		mm, defs, _, err := maskedGroups(m)
 		if err != nil {
 			return nil, err
 		}
-		ga, err := findGroup(mm, key)
+		ga, err := findGroupByID(mm, id)
 		if err != nil {
-			return map[string]any{"id": key}, nil
+			return map[string]any{"id": id}, nil
 		}
 		return groupView(mm, defs, ga)
 	}
 }
 
-// groupView0 answers with the group named by the first path value.
+// groupView0 answers with the group whose id is the first path value.
 func groupView0(pv []string, _ plannedOp) func(*model.Model) (map[string]any, error) {
 	return groupResource(pv[0])
 }
@@ -274,10 +266,12 @@ func parseGroup(body []byte, post bool) (groupFields, error) {
 	var e validate.Errors
 	p.parent, e = parseParent(req.Parent)
 	errs = append(errs, e...)
-	if post && req.ID != nil {
-		if json.Unmarshal(req.ID, &p.id) != nil || !model.ValidGroupID(p.id) {
-			errs = append(errs, invalidValue("id", "id must be group=<lower-case uuid>"))
+	if post {
+		id, err := createID(req.ID, model.KindGroup)
+		if err != nil {
+			return groupFields{}, err
 		}
+		p.id = id
 	}
 	if post && req.Name != nil {
 		switch {
@@ -340,68 +334,59 @@ func (p groupFields) apply(g *model.Group) {
 	}
 }
 
-// groupPost is the edit of POST /v1/groups, with the new group's ID: the
-// one sent (409 when a group has it), else one drawn when the request is
-// planned, so the answer and Location can name it; the group goes into its parent (default: the top level) after
-// the last group there, else at the end. A repeated name is a 409.
+// groupPost is the edit of POST /v1/groups, with the new group's id (the
+// one sent, else a new one): an id an entity already has is a 409 id_taken;
+// the group goes into its parent (default: the top level) after the last
+// group there, else at the end. A repeated name is a 409.
 func groupPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, error) {
 	p, err := parseGroup(body, true)
 	if err != nil {
 		return nil, draft.ChangeDesc{}, "", err
 	}
-	id := p.id
-	if id == "" {
-		id = model.NewGroupID(nil)
-	}
-	what := id
-	if p.name != "" {
-		what = p.name + " (" + id + ")"
-	}
-	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/groups", Summary: "add group " + what}
+	// The pipeline words the id by the group's name; an anonymous group
+	// keeps its id.
+	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/groups", Summary: "add group " + p.id}
 	if p.parent != nil {
 		desc.Summary += " in " + p.parent.String()
 	}
 	return func(m *model.Model) error {
-		taken := map[string]bool{}
-		for _, ga := range findGroups(m) {
-			taken[ga.group.ID] = true
-			if p.name != "" && ga.group.Name == p.name {
-				return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "name", Code: "exists", Message: "a group with this name is already declared"}}}
+		if model.IDTaken(m, p.id) {
+			return idTaken()
+		}
+		if p.name != "" {
+			for _, ga := range findGroups(m) {
+				if ga.group.Name == p.name {
+					return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "name", Code: "exists", Message: "a group with this name is already declared"}}}
+				}
 			}
-		}
-		if taken[id] && p.id != "" {
-			return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "id", Code: "exists", Message: "a group with this id is already declared"}}}
-		}
-		if taken[id] {
-			return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Code: "id_collision", Message: "the drawn group id is in use; send the request again"}}}
 		}
 		if err := p.late.resolve(m); err != nil {
 			return err
 		}
-		g := &model.Group{ID: id, Name: p.name}
+		g := &model.Group{ID: p.id, Name: p.name}
 		p.apply(g)
 		r, err := parentRegion(m, p.parent, g)
 		if err != nil {
 			return err
 		}
 		return placeIn(r, g)
-	}, desc, id, nil
+	}, desc, p.id, nil
 }
 
-// editGroupPatch is the edit of PATCH /v1/groups/{group}: whole-list
+// editGroupPatch is the edit of PATCH /v1/groups/{id}: whole-list
 // replacement of the options and, or, the statements in place, and a move
 // to another parent.
-func editGroupPatch(key string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
+func editGroupPatch(id string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
 	p, err := parseGroup(body, false)
 	if err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
-	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: groupPath(key), Summary: "edit group " + key}
+	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: groupPath(id), Summary: "edit group " + id}
 	if p.parent != nil {
 		desc.Summary += "; move to " + p.parent.String()
 	}
 	return func(m *model.Model) error {
-		ga, err := findGroup(m, key)
+		ga, err := findGroupByID(m, id)
 		if err != nil {
 			return err
 		}
@@ -416,14 +401,14 @@ func editGroupPatch(key string, body []byte) (func(*model.Model) error, draft.Ch
 	}, desc, nil
 }
 
-// editGroupDelete is the edit of DELETE /v1/groups/{group}. A group that
+// editGroupDelete is the edit of DELETE /v1/groups/{id}. A group that
 // still declares anything (hosts, subnets, shared networks, groups,
 // classes, keys and zones) is a 409 naming them: a delete never cascades. Its
 // own options and statements go with it.
-func editGroupDelete(key string) (func(*model.Model) error, draft.ChangeDesc) {
-	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: groupPath(key), Summary: "delete group " + key}
+func editGroupDelete(id string) (func(*model.Model) error, draft.ChangeDesc) {
+	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: groupPath(id), Summary: "delete group " + id}
 	return func(m *model.Model) error {
-		ga, err := findGroup(m, key)
+		ga, err := findGroupByID(m, id)
 		if err != nil {
 			return err
 		}
@@ -488,7 +473,7 @@ func (s *Server) handleGroupGet(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	ga, err := findGroup(mm, r.PathValue("group"))
+	ga, err := findGroupByID(mm, r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return

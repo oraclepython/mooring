@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -130,6 +131,7 @@ func (f *fixture) ids(s string) string {
 			return m
 		})
 	}
+	s = f.famPaths(s)
 	if !strings.Contains(s, "/v1/subnets/") && !strings.Contains(s, "/v1/profile/subnets/") {
 		return s
 	}
@@ -159,6 +161,113 @@ func (f *fixture) ids(s string) string {
 			return "/v1/" + g[1] + "subnets/" + id
 		}
 		return m
+	})
+}
+
+var (
+	famRe     = regexp.MustCompile(`/v1/(shared-networks|groups|classes|failover-peers)/([^/"?\s]+)`)
+	subKeyRe2 = regexp.MustCompile(`/v1/classes/([^/"?\s]+)/subclasses/([^/"?\s]+)`)
+	subPostRe = regexp.MustCompile(`"path":\s*"/v1/classes/([^/"?\s]+)/subclasses",\s*"body":\s*\{(\s*\})?`)
+	subListRe = regexp.MustCompile(`^/v1/classes/([^/?]+)/subclasses$`)
+	famKindOf = map[string]model.Kind{"shared-networks": model.KindSharedNetwork, "groups": model.KindGroup, "classes": model.KindClass, "failover-peers": model.KindFailoverPeer}
+)
+
+// famIDs is the id of each shared network, named group, class and failover
+// peer of the draft head, by "family/name".
+func (f *fixture) famIDs() (ids map[string]string, subs []subclassAt, classes map[string]string) {
+	ctx := context.Background()
+	d, err := f.srv.store.Draft(ctx)
+	if err != nil {
+		return nil, nil, nil
+	}
+	m, _, err := f.srv.pipeline.Revision(ctx, d.HeadID)
+	if err != nil {
+		return nil, nil, nil
+	}
+	ids, classes = map[string]string{}, map[string]string{}
+	for _, x := range model.MooringIDs(m) {
+		switch n := x.Item.(type) {
+		case *model.SharedNetwork:
+			ids["shared-networks/"+n.Name] = n.ID
+		case *model.Group:
+			if n.Name != "" {
+				ids["groups/"+n.Name] = n.ID
+			}
+		case *model.Class:
+			ids["classes/"+string(n.Name)] = n.ID
+			classes[string(n.Name)] = n.ID
+		case *model.FailoverPeer:
+			ids["failover-peers/"+string(n.Name)] = n.ID
+		case *model.Subclass:
+			subs = append(subs, subclassAt{sc: n})
+		}
+	}
+	return ids, subs, classes
+}
+
+// famID is the id the name of a family's entity stands for; a name no
+// entity has stands for an id of the kind that no entity has (a 404).
+func famID(ids map[string]string, fam, name string) string {
+	if n, err := url.PathUnescape(name); err == nil {
+		name = n
+	}
+	if id, ok := ids[fam+"/"+name]; ok {
+		return id
+	}
+	if k, ok := famKindOf[fam]; ok {
+		if _, isID := model.ParseID(name); !isID {
+			return model.DerivedID(k, "no such "+name)
+		}
+	}
+	return name
+}
+
+// subID is the id of the subclass of the class named class with the data
+// key (any spelling of the same bytes), or an id no entity has.
+func subID(subs []subclassAt, class, key string) string {
+	if k, err := url.PathUnescape(key); err == nil {
+		key = k
+	}
+	if data, ok := parseSubclassData(key); ok {
+		for _, sa := range subs {
+			if string(sa.sc.Class) == class && bytes.Equal(dataBytes(sa.sc.Data), dataBytes(data)) {
+				return sa.sc.ID
+			}
+		}
+	}
+	return model.DerivedID(model.KindSubclass, "no such "+class+"/"+key)
+}
+
+// famPaths turns the name paths of shared networks, groups, classes and
+// failover peers, and the nested subclass paths, in s into id paths. A POST
+// to /v1/classes/NAME/subclasses becomes a POST to /v1/subclasses with the
+// class's id in the body (a batch operation too).
+func (f *fixture) famPaths(s string) string {
+	if !strings.Contains(s, "/v1/shared-networks/") && !strings.Contains(s, "/v1/groups/") && !strings.Contains(s, "/v1/classes/") && !strings.Contains(s, "/v1/failover-peers/") {
+		return s
+	}
+	ids, subs, classes := f.famIDs()
+	s = subPostRe.ReplaceAllStringFunc(s, func(m string) string {
+		g := subPostRe.FindStringSubmatch(m)
+		cn, _ := url.PathUnescape(g[1])
+		id, ok := classes[cn]
+		if !ok {
+			id = model.DerivedID(model.KindClass, "no such "+cn)
+		}
+		out := `"path":"/v1/subclasses","body":{"class":"` + id + `"`
+		if g[2] == "" {
+			return out + ","
+		}
+		return out + "}"
+	})
+	s = subKeyRe2.ReplaceAllStringFunc(s, func(m string) string {
+		g := subKeyRe2.FindStringSubmatch(m)
+		cn, _ := url.PathUnescape(g[1])
+		return "/v1/subclasses/" + subID(subs, cn, g[2])
+	})
+	return famRe.ReplaceAllStringFunc(s, func(m string) string {
+		g := famRe.FindStringSubmatch(m)
+		return "/v1/" + g[1] + "/" + famID(ids, g[1], g[2])
 	})
 }
 
@@ -224,6 +333,29 @@ func (f *fixture) do(method, path, auth, body string, hdr ...string) *httptest.R
 					}
 					body = `{"subnet":"` + id + `"` + sep + rest
 				}
+			}
+		}
+	}
+	if g := subListRe.FindStringSubmatch(path); g != nil && !f.byID {
+		// The subclasses of a class by name: GET /v1/subclasses?class=ID,
+		// POST /v1/subclasses with the class's id in the body.
+		_, _, classes := f.famIDs()
+		cn, _ := url.PathUnescape(g[1])
+		id, ok := classes[cn]
+		if !ok {
+			id = model.DerivedID(model.KindClass, "no such "+cn)
+		}
+		if method == http.MethodGet {
+			path = "/v1/subclasses?class=" + id
+		} else {
+			path = "/v1/subclasses"
+			if t := strings.TrimSpace(body); strings.HasPrefix(t, "{") {
+				rest := strings.TrimSpace(t[1:])
+				sep := ","
+				if strings.HasPrefix(rest, "}") {
+					sep = ""
+				}
+				body = `{"class":"` + id + `"` + sep + rest
 			}
 		}
 	}

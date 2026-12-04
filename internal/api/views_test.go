@@ -151,9 +151,7 @@ func TestSecretSweep(t *testing.T) {
 	f := newFixture(t, 0)
 	f.srv.RegisterRead()
 	auth := "Bearer " + f.token
-	// The shared network "sweep" is in the source: a batch cannot name a
-	// parent it creates until create-with-id (leg 13b tasks 2-6).
-	src := readFixture(t) + "shared-network sweep {\n\tsubnet 192.168.36.0 netmask 255.255.255.0 {\n\t}\n}\n"
+	src := readFixture(t)
 	// The live file holds a key secret the base does not.
 	livePath := filepath.Join(t.TempDir(), "dhcpd.conf")
 	if err := os.WriteFile(livePath, []byte(strings.Replace(src, fixtureSecret, fakeSecretA, 1)), 0o600); err != nil {
@@ -220,9 +218,12 @@ func TestSecretSweep(t *testing.T) {
 	}
 	// Shared-network routes answer without the draft's secrets too.
 	f.srv.RegisterSharedNetworks()
-	write("POST", "/v1/shared-networks", `{"name":"sweep2"}`, 422)
-	write("PUT", "/v1/shared-networks/nope/options/routers", `{"value":"10.0.0.1"}`, 404)
-	write("PUT", "/v1/shared-networks/sweep/options/routers", `{"value":"192.168.36.1"}`, 200)
+	const sweepID = "shared-network=01a24152-7c3e-7a10-9f2b-5d8e1c0a5eed"
+	write("POST", "/v1/shared-networks", `{"name":"sweep"}`, 422)
+	write("PUT", "/v1/shared-networks/"+model.NewID(model.KindSharedNetwork)+"/options/routers", `{"value":"10.0.0.1"}`, 404)
+	write("POST", "/v1/draft/batch", `{"operations":[{"method":"POST","path":"/v1/shared-networks","body":{"id":"`+sweepID+`","name":"sweep"}},`+
+		`{"method":"POST","path":"/v1/subnets","body":{"network":"192.168.36.0/24","parent":"`+sweepID+`"}}]}`, 200)
+	write("PUT", "/v1/shared-networks/"+sweepID+"/options/routers", `{"value":"192.168.36.1"}`, 200)
 	// Group routes too.
 	f.srv.RegisterGroups()
 	write("POST", "/v1/groups", `{"name":"sweep","statements":[{"text":"default-lease-time 60"}]}`, 201)

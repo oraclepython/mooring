@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
 	"reflect"
 	"slices"
 	"strconv"
@@ -17,12 +16,12 @@ import (
 )
 
 // RegisterSharedNetworks registers the shared-network routes. Shared
-// networks are keyed by name; their subnets stay addressable through
-// /v1/subnets/{net} and are also listed under the shared network.
+// networks are addressed by id; their subnets stay addressable through
+// /v1/subnets/{id} and are also listed under the shared network.
 func (s *Server) RegisterSharedNetworks() {
 	s.HandleFunc("GET /v1/shared-networks", s.handleSharedNetList)
-	s.HandleFunc("GET /v1/shared-networks/{name}", s.handleSharedNetGet)
-	s.HandleFunc("GET /v1/shared-networks/{name}/subnets", s.handleSharedNetSubnets)
+	s.HandleFunc("GET /v1/shared-networks/{id}", s.handleSharedNetGet)
+	s.HandleFunc("GET /v1/shared-networks/{id}/subnets", s.handleSharedNetSubnets)
 	s.registerWrites("/v1/shared-networks")
 }
 
@@ -35,11 +34,11 @@ type sharedNetAt struct {
 	index  int
 }
 
-// sharedNetID is the form of a shared-network name dhcpd compares: ASCII
+// sharedNetKey is the form of a shared-network name dhcpd compares: ASCII
 // case folded.
-func sharedNetID(name string) string { return keyID(name) }
+func sharedNetKey(name string) string { return keyID(name) }
 
-func sharedNetPath(name string) string { return "/v1/shared-networks/" + url.PathEscape(name) }
+func sharedNetPath(id string) string { return "/v1/shared-networks/" + id }
 
 // findSharedNets returns every shared network of m wherever it is declared,
 // in model order.
@@ -55,32 +54,30 @@ func findSharedNets(m *model.Model) []sharedNetAt {
 	return out
 }
 
-// findSharedNet returns the one shared network of m named name: 404 when
-// there is none, 409 when the name is declared more than once.
-func findSharedNet(m *model.Model, name string) (sharedNetAt, error) {
-	var hit []sharedNetAt
+// findSharedNetByID returns the shared network of m with the given id:
+// entityByID's refusals, then its place in m.
+func findSharedNetByID(m *model.Model, id string) (sharedNetAt, error) {
+	it, err := entityByID(m, id, model.KindSharedNetwork)
+	if err != nil {
+		return sharedNetAt{}, err
+	}
 	for _, sa := range findSharedNets(m) {
-		if sharedNetID(sa.sn.Name) == sharedNetID(name) {
-			hit = append(hit, sa)
+		if sa.sn == it {
+			return sa, nil
 		}
 	}
-	switch len(hit) {
-	case 0:
-		return sharedNetAt{}, notFound()
-	case 1:
-		return hit[0], nil
-	}
-	return sharedNetAt{}, &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Code: "ambiguous", Message: "several shared networks have this name; the request is ambiguous"}}}
+	return sharedNetAt{}, notFound()
 }
 
-// sharedNetScope is the shared network named name: options and statements
-// are placed after the last of their kind, else first.
-func sharedNetScope(name string) scope[model.SharedNetworkItem] {
+// sharedNetScope is the shared network with the given id: options and
+// statements are placed after the last of their kind, else first. Summaries
+// name it by id (the pipeline words it by name).
+func sharedNetScope(id string) scope[model.SharedNetworkItem] {
 	return scope[model.SharedNetworkItem]{
-		path: sharedNetPath(name),
-		sum:  func(verb, what string) string { return verb + " " + what + " of shared network " + name },
+		path: sharedNetPath(id),
+		sum:  func(verb, what string) string { return verb + " " + what + " of shared network " + id },
 		on: func(m *model.Model, f func([]model.SharedNetworkItem) ([]model.SharedNetworkItem, error)) (err error) {
-			sa, err := findSharedNet(m, name)
+			sa, err := findSharedNetByID(m, id)
 			if err != nil {
 				return err
 			}
@@ -114,9 +111,9 @@ func parseSharedNetStatement(path, text string) (model.SharedNetworkItem, error)
 	case *model.Permit:
 		return n, nil
 	case *model.Option:
-		msg = "options are managed through PUT /v1/shared-networks/{name}/options/{name}"
+		msg = "options are managed through PUT /v1/shared-networks/{id}/options/{name}"
 	default:
-		msg = "this statement is not managed through /v1/shared-networks/{name}/statements"
+		msg = "this statement is not managed through /v1/shared-networks/{id}/statements"
 	}
 	return nil, validate.Errors{{Path: path, Code: validate.CodeWrongKind, Message: msg}}
 }
@@ -196,30 +193,30 @@ func maskedSharedNets(m *model.Model) (*model.Model, []model.GlobalItem, []share
 	return mm, defs, findSharedNets(mm), nil
 }
 
-// sharedNetResource is the view of the shared network of m named name, or
-// the name alone when there is none (after a delete).
-func sharedNetResource(name string) func(*model.Model) (map[string]any, error) {
+// sharedNetResource is the view of the shared network of m with the given
+// id, or {"id": id} when there is none (after a delete).
+func sharedNetResource(id string) func(*model.Model) (map[string]any, error) {
 	return func(m *model.Model) (map[string]any, error) {
 		mm, defs, _, err := maskedSharedNets(m)
 		if err != nil {
 			return nil, err
 		}
-		sa, err := findSharedNet(mm, name)
+		sa, err := findSharedNetByID(mm, id)
 		if err != nil {
-			return map[string]any{"name": name}, nil
+			return map[string]any{"id": id}, nil
 		}
 		return sharedNetView(mm, defs, sa)
 	}
 }
 
-// sharedNetView0 answers with the shared network named by the first path
-// value.
+// sharedNetView0 answers with the shared network whose id is the first
+// path value.
 func sharedNetView0(pv []string, _ plannedOp) func(*model.Model) (map[string]any, error) {
 	return sharedNetResource(pv[0])
 }
 
-// sharedNetRequest is the body of POST and PATCH /v1/shared-networks. Name
-// is the identity, read-only on PATCH.
+// sharedNetRequest is the body of POST and PATCH /v1/shared-networks. ID
+// and name may be sent on POST only.
 type sharedNetRequest struct {
 	ID         json.RawMessage    `json:"id"`
 	Name       *string            `json:"name"`
@@ -233,7 +230,7 @@ type sharedNetRequest struct {
 
 // sharedNetFields is a parsed sharedNetRequest.
 type sharedNetFields struct {
-	name              string
+	id, name          string
 	opts, stmts       []model.SharedNetworkItem
 	optsSet, stmtsSet bool
 	late              lateOptions
@@ -247,6 +244,13 @@ func parseSharedNet(body []byte, post bool) (sharedNetFields, error) {
 		return sharedNetFields{}, err
 	}
 	var p sharedNetFields
+	if post {
+		id, err := createID(req.ID, model.KindSharedNetwork)
+		if err != nil {
+			return sharedNetFields{}, err
+		}
+		p.id = id
+	}
 	var errs validate.Errors
 	collect := func(err error) {
 		var e validate.Errors
@@ -257,7 +261,7 @@ func parseSharedNet(body []byte, post bool) (sharedNetFields, error) {
 	for _, ro := range []struct {
 		name string
 		set  bool
-	}{{"id", req.ID != nil}, {"parent", post && req.Parent != nil}, {"other", req.Other != nil}, {"subnets", req.Subnets != nil}, {"name", !post && req.Name != nil}} {
+	}{{"id", !post && req.ID != nil}, {"parent", post && req.Parent != nil}, {"other", req.Other != nil}, {"subnets", req.Subnets != nil}, {"name", !post && req.Name != nil}} {
 		if ro.set {
 			errs = append(errs, readOnly(ro.name))
 		}
@@ -335,7 +339,8 @@ func placeSharedNet(g *model.Global, sn *model.SharedNetwork) {
 }
 
 // sharedNetPost is the edit of POST /v1/shared-networks, with the new
-// shared network's name. It is created empty at the top level; dhcpd
+// shared network's id (the one sent, else a new one); an id an entity
+// already has is a 409 id_taken. It is created empty at the top level; dhcpd
 // refuses an empty shared network, so L3 refuses it (S-sharednet-empty)
 // unless the same batch moves or adds a subnet into it.
 func sharedNetPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, error) {
@@ -343,31 +348,34 @@ func sharedNetPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, str
 	if err != nil {
 		return nil, draft.ChangeDesc{}, "", err
 	}
-	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/shared-networks", Summary: "add shared network " + p.name}
+	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/shared-networks", Summary: "add shared network " + p.id}
 	return func(m *model.Model) error {
-		if _, err := findSharedNet(m, p.name); err == nil || !isNotFound(err) {
+		if model.IDTaken(m, p.id) {
+			return idTaken()
+		}
+		if slices.ContainsFunc(findSharedNets(m), func(sa sharedNetAt) bool { return sharedNetKey(sa.sn.Name) == sharedNetKey(p.name) }) {
 			return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "name", Code: "exists", Message: "a shared network with this name is already declared"}}}
 		}
 		if err := p.late.resolve(m); err != nil {
 			return err
 		}
-		c := &model.SharedNetwork{Name: p.name}
+		c := &model.SharedNetwork{ID: p.id, Name: p.name}
 		p.apply(c)
 		placeSharedNet(m.Global, c)
 		return nil
-	}, desc, p.name, nil
+	}, desc, p.id, nil
 }
 
-// editSharedNetPatch is the edit of PATCH /v1/shared-networks/{name}:
+// editSharedNetPatch is the edit of PATCH /v1/shared-networks/{id}:
 // whole-list replacement of the options and, or, the statements, in place.
-func editSharedNetPatch(name string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
+func editSharedNetPatch(id string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
 	p, err := parseSharedNet(body, false)
 	if err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
-	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: sharedNetPath(name), Summary: "edit shared network " + name}
+	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: sharedNetPath(id), Summary: "edit shared network " + id}
 	return func(m *model.Model) error {
-		sa, err := findSharedNet(m, name)
+		sa, err := findSharedNetByID(m, id)
 		if err != nil {
 			return err
 		}
@@ -382,14 +390,14 @@ func editSharedNetPatch(name string, body []byte) (func(*model.Model) error, dra
 	}, desc, nil
 }
 
-// editSharedNetDelete is the edit of DELETE /v1/shared-networks/{name}. A
+// editSharedNetDelete is the edit of DELETE /v1/shared-networks/{id}. A
 // shared network that still holds subnets (or hosts, pools, groups, classes
 // and the like) is a 409 naming them: a delete never cascades. A batch
 // deleting them first succeeds.
-func editSharedNetDelete(name string) (func(*model.Model) error, draft.ChangeDesc) {
-	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: sharedNetPath(name), Summary: "delete shared network " + name}
+func editSharedNetDelete(id string) (func(*model.Model) error, draft.ChangeDesc) {
+	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: sharedNetPath(id), Summary: "delete shared network " + id}
 	return func(m *model.Model) error {
-		sa, err := findSharedNet(m, name)
+		sa, err := findSharedNetByID(m, id)
 		if err != nil {
 			return err
 		}
@@ -456,7 +464,7 @@ func (s *Server) handleSharedNetGet(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	sa, err := findSharedNet(mm, r.PathValue("name"))
+	sa, err := findSharedNetByID(mm, r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -482,7 +490,7 @@ func (s *Server) handleSharedNetSubnets(w http.ResponseWriter, r *http.Request) 
 		s.fail(w, r, err)
 		return
 	}
-	sa, err := findSharedNet(mm, r.PathValue("name"))
+	sa, err := findSharedNetByID(mm, r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return

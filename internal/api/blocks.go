@@ -107,15 +107,15 @@ var blockScopes = []blockScope{
 		}
 		return pa.pool, nil
 	}},
-	{"/v1/shared-networks/{name}", func(m *model.Model, pv []string) (any, error) {
-		sa, err := findSharedNet(m, pv[0])
+	{"/v1/shared-networks/{id}", func(m *model.Model, pv []string) (any, error) {
+		sa, err := findSharedNetByID(m, pv[0])
 		if err != nil {
 			return nil, err
 		}
 		return sa.sn, nil
 	}},
-	{"/v1/groups/{group}", func(m *model.Model, pv []string) (any, error) {
-		ga, err := findGroup(m, pv[0])
+	{"/v1/groups/{id}", func(m *model.Model, pv []string) (any, error) {
+		ga, err := findGroupByID(m, pv[0])
 		if err != nil {
 			return nil, err
 		}
@@ -128,19 +128,15 @@ var blockScopes = []blockScope{
 		}
 		return h.host, nil
 	}},
-	{"/v1/classes/{name}", func(m *model.Model, pv []string) (any, error) {
-		ca, err := findClass(m, pv[0])
+	{"/v1/classes/{id}", func(m *model.Model, pv []string) (any, error) {
+		ca, err := findClassByID(m, pv[0])
 		if err != nil {
 			return nil, err
 		}
 		return ca.c, nil
 	}},
-	{"/v1/classes/{name}/subclasses/{data}", func(m *model.Model, pv []string) (any, error) {
-		data, err := subclassKey(pv[1])
-		if err != nil {
-			return nil, err
-		}
-		sa, err := findSubclass(m, pv[0], data)
+	{"/v1/subclasses/{id}", func(m *model.Model, pv []string) (any, error) {
+		sa, err := findSubclassByID(m, pv[0])
 		if err != nil {
 			return nil, err
 		}

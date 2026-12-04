@@ -49,14 +49,16 @@ func TestClassListAndGet(t *testing.T) {
 		t.Errorf("options %v", v["options"])
 	}
 	v = decodeObject(t, f.do("GET", "/v1/classes/byid", f.authHdr(), ""))
-	if subs := v["subclasses"].([]any); len(subs) != 2 || subs[0] != "01:0a:0b:0c:0d:0e:0f" || subs[1] != `"abc"` {
+	if subs := v["subclasses"].([]any); len(subs) != 2 || subs[0].(map[string]any)["data"] != "01:0a:0b:0c:0d:0e:0f" || subs[1].(map[string]any)["data"] != `"abc"` ||
+		subs[1].(map[string]any)["id"] != idOf(t, f, "subclass:\"abc\"") {
 		t.Errorf("subclasses %v", v["subclasses"])
 	}
 	if w := f.do("GET", "/v1/classes/nope", f.authHdr(), ""); w.Code != 404 {
 		t.Errorf("unknown: %d", w.Code)
 	}
-	if w := f.do("GET", "/v1/classes/nope/subclasses", f.authHdr(), ""); w.Code != 404 {
-		t.Errorf("unknown subclasses: %d", w.Code)
+	// The subclasses of a class no declaration has: none, not a 404.
+	if w := f.do("GET", "/v1/classes/nope/subclasses", f.authHdr(), ""); w.Code != 200 || len(decodeObject(t, w)["subclasses"].([]any)) != 0 {
+		t.Errorf("unknown subclasses: %d %s", w.Code, w.Body.String())
 	}
 }
 
@@ -163,7 +165,7 @@ func TestSubclassKeys(t *testing.T) {
 		}
 	}
 	v := decodeObject(t, f.do("GET", base+url.PathEscape(`"abc"`), f.authHdr(), ""))
-	if v["class"] != "byid" || v["data"] != `"abc"` || v["parent"] != "global" {
+	if v["class"] != idOf(t, f, "class:byid") || v["class_name"] != "byid" || v["data"] != `"abc"` || v["parent"] != "global" {
 		t.Errorf("view %v", v)
 	}
 	if o, ok := optionValue(v, "routers"); !ok || o != "10.0.0.1" {
@@ -218,7 +220,7 @@ func TestSubclassKeys(t *testing.T) {
 			t.Errorf("%s: %d", body, code)
 		}
 	}
-	if code, _ := f.write(t, "POST", "/v1/classes/nope/subclasses", tag, `{"data":"\"x\""}`); code != 404 {
+	if code, _ := f.write(t, "POST", "/v1/classes/nope/subclasses", tag, `{"data":"\"x\""}`); code != 422 {
 		t.Errorf("unknown class: %d", code)
 	}
 	f.unchanged(t, tag)
@@ -252,15 +254,17 @@ func jsonString(s string) string {
 // TestSubclassPlacement: a new subclass follows the last subclass of its
 // class, else the class.
 func TestSubclassPlacement(t *testing.T) {
-	m := headModel(t, func() *fixture { f, _ := classFixture(t); return f }())
-	edit, _, key, err := subclassPost("spare", []byte(`{"data":"\"s\""}`))
+	f, _ := classFixture(t)
+	m := headModel(t, f)
+	spare, byid := idOf(t, f, "class:spare"), idOf(t, f, "class:byid")
+	edit, _, key, err := subclassPost([]byte(`{"class":"` + spare + `","data":"\"s\""}`))
 	if err != nil || key == "" {
 		t.Fatal(key, err)
 	}
 	if err := edit(m); err != nil {
 		t.Fatal(err)
 	}
-	edit, _, _, err = subclassPost("byid", []byte(`{"data":"\"t\""}`))
+	edit, _, _, err = subclassPost([]byte(`{"class":"` + byid + `","data":"\"t\""}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,8 +330,9 @@ func TestClassDelete(t *testing.T) {
 // expression in one batch.
 func TestClassBatchCreate(t *testing.T) {
 	f, tag := classFixture(t)
-	code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/classes","body":{"name":"n","statements":[{"text":"match if option vendor-class-identifier = \"N\""}]}},
-		{"method":"POST","path":"/v1/classes/n/subclasses","body":{"data":"\"k\""}}]`)
+	const cid = "class=01a24152-7c3e-7a10-9f2b-5d8e1c0ac1a5"
+	code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/classes","body":{"id":"`+cid+`","name":"n","statements":[{"text":"match if option vendor-class-identifier = \"N\""}]}},
+		{"method":"POST","path":"/v1/subclasses","body":{"class":"`+cid+`","data":"\"k\""}}]`)
 	out := rendered(t, f)
 	if code != 200 || !strings.Contains(out, "class \"n\"\n{") || !strings.Contains(out, "subclass \"n\" \"k\";") {
 		t.Fatalf("batch: %d %s\n%s", code, body, out)

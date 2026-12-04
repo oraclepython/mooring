@@ -172,7 +172,8 @@ func TestPeerBatchCreate(t *testing.T) {
 }
 
 // TestPeerNameEscapes takes peer names holding "/" and a double quote
-// through the HTTP routes (escaped in the path) and the batch paths.
+// through the HTTP routes and the batch paths: the paths hold the peers'
+// ids, so the names no longer need escaping there.
 func TestPeerNameEscapes(t *testing.T) {
 	f, tag := peerFixture(t)
 	code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/failover-peers","body":`+peerBody(`a/b`)+`},`+
@@ -187,7 +188,7 @@ func TestPeerNameEscapes(t *testing.T) {
 		t.Fatalf("render:\n%s", out)
 	}
 	for _, name := range []string{`a/b`, `q"x`} {
-		p := peerPath(name)
+		p := peerPath(idOf(t, f, "failover-peer:"+name))
 		w := f.do("GET", p, f.authHdr(), "")
 		if v := decodeObject(t, w); w.Code != 200 || v["name"] != name {
 			t.Fatalf("GET %s: %d %s", p, w.Code, w.Body.String())

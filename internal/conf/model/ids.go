@@ -159,7 +159,7 @@ func PoolKey(p *Pool) string {
 
 // NameByID returns the name of the entity of m with the given id; ok is
 // false when there is none or it has no name. A subnet's name is its key
-// (SubnetKey), a pool's its first range (PoolKey).
+// (SubnetKey), a pool's its first range (PoolKey), a subclass's its data.
 func NameByID(m *Model, id string) (string, bool) {
 	it, _, found := FindByID(m, id)
 	if !found {
@@ -171,6 +171,12 @@ func NameByID(m *Model, id string) (string, bool) {
 	case *Pool:
 		if k := PoolKey(v); k != "" {
 			return k, true
+		}
+		return "", false
+	case *Subclass:
+		// A subclass has no name; its data (as the API shows it) stands for it.
+		if v.Data != nil {
+			return v.Data.Canonical(), true
 		}
 		return "", false
 	}

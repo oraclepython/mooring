@@ -289,3 +289,34 @@ func TestNameByIDSubnetAndPool(t *testing.T) {
 		}
 	}
 }
+
+// TestNameByIDFamilies: shared networks, classes and failover peers are
+// named by their name, a subclass by its data (as the API shows it), and an
+// anonymous group has no name.
+func TestNameByIDFamilies(t *testing.T) {
+	src := "class \"c1\" {\n}\nsubclass \"c1\" \"abc\";\nfailover peer \"fp\" {\n\tprimary;\n}\n" +
+		"shared-network sn {\n}\ngroup {\n}\ngroup \"gn\" {\n}\n"
+	m, _, err := model.FromFileNoSemantic(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[model.Kind]string{model.KindClass: "c1", model.KindSubclass: `"abc"`, model.KindFailoverPeer: "fp", model.KindSharedNetwork: "sn"}
+	groups := 0
+	for _, x := range model.MooringIDs(m) {
+		k, _ := model.KindOf(x.Item)
+		n, ok := model.NameByID(m, *x.ID)
+		if k == model.KindGroup {
+			groups++
+			if g := x.Item.(*model.Group); (g.Name == "") == ok || ok && n != g.Name {
+				t.Errorf("group %q: NameByID = %q, %v", g.Name, n, ok)
+			}
+			continue
+		}
+		if w, has := want[k]; has && (!ok || n != w) {
+			t.Errorf("%s: NameByID = %q, %v; want %q", k, n, ok, w)
+		}
+	}
+	if groups != 2 {
+		t.Errorf("groups %d", groups)
+	}
+}

@@ -2,11 +2,9 @@ package api
 
 import (
 	"bytes"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
 	"reflect"
 	"slices"
 	"strconv"
@@ -18,16 +16,17 @@ import (
 	"github.com/oraclepython/mooring/internal/validate"
 )
 
-// RegisterClasses registers the class and subclass routes. Classes are keyed
-// by name (the exact bytes dhcpd compares); a subclass by its class and its
-// data in dhcpd's text form (a quoted string or colon-separated hex),
-// URL-encoded. Match expressions are accepted and shown as text.
+// RegisterClasses registers the class and subclass routes. Classes and
+// subclasses are addressed by id, both flat: a subclass names its class by
+// the class's id in its body (class) and in ?class= on the list. Match
+// expressions are accepted and shown as text.
 func (s *Server) RegisterClasses() {
 	s.HandleFunc("GET /v1/classes", s.handleClassList)
-	s.HandleFunc("GET /v1/classes/{name}", s.handleClassGet)
-	s.HandleFunc("GET /v1/classes/{name}/subclasses", s.handleSubclassList)
-	s.HandleFunc("GET /v1/classes/{name}/subclasses/{data}", s.handleSubclassGet)
+	s.HandleFunc("GET /v1/classes/{id}", s.handleClassGet)
+	s.HandleFunc("GET /v1/subclasses", s.handleSubclassList)
+	s.HandleFunc("GET /v1/subclasses/{id}", s.handleSubclassGet)
 	s.registerWrites("/v1/classes")
+	s.registerWrites("/v1/subclasses")
 }
 
 // classL2 is the placeholder name of the synthetic class and subclass that
@@ -37,11 +36,9 @@ const classL2 = "mooring-l2"
 // classKeywords are the spellings of a class declaration.
 var classKeywords = []string{"class", "vendor-class", "user-class"}
 
-func classPath(name string) string { return "/v1/classes/" + url.PathEscape(name) }
+func classPath(id string) string { return "/v1/classes/" + id }
 
-func subclassPath(class string, data model.Value) string {
-	return classPath(class) + "/subclasses/" + url.PathEscape(data.Canonical())
-}
+func subclassPath(id string) string { return "/v1/subclasses/" + id }
 
 // dataBytes is the data of a subclass as dhcpd matches it: a quoted string
 // and the same bytes in hex are the same subclass.
@@ -53,20 +50,6 @@ func dataBytes(v model.Value) []byte {
 		return d
 	}
 	return []byte(v.Canonical())
-}
-
-// subclassEntityKey is the batch entity of the subclass the URL key key names
-// (a key that is no data names none and stands for itself).
-func subclassEntityKey(class, key string) string {
-	if data, err := subclassKey(key); err == nil {
-		return subclassEntity(class, data)
-	}
-	return "subclass/" + class + "/x:" + key
-}
-
-// subclassEntity is the batch entity of a subclass of class with data.
-func subclassEntity(class string, data model.Value) string {
-	return "subclass/" + class + "/" + hex.EncodeToString(dataBytes(data))
 }
 
 // classAt is a class found in a model: the block, the label of its
@@ -118,45 +101,55 @@ func subclassesOf(m *model.Model, name string) []subclassAt {
 	return slices.DeleteFunc(findSubclasses(m), func(s subclassAt) bool { return string(s.sc.Class) != name })
 }
 
-// findClass returns the one class of m named name: 404 when there is none,
-// 409 when the name is declared more than once.
-func findClass(m *model.Model, name string) (classAt, error) {
-	var hit []classAt
+// findClassByID returns the class of m with the given id: entityByID's
+// refusals, then its place in m.
+func findClassByID(m *model.Model, id string) (classAt, error) {
+	it, err := entityByID(m, id, model.KindClass)
+	if err != nil {
+		return classAt{}, err
+	}
+	for _, ca := range findClasses(m) {
+		if ca.c == it {
+			return ca, nil
+		}
+	}
+	return classAt{}, notFound()
+}
+
+// findClassByName returns the first class of m named name, for the places
+// that follow a name the model keeps (a subclass names its class).
+func findClassByName(m *model.Model, name string) (classAt, bool) {
 	for _, ca := range findClasses(m) {
 		if string(ca.c.Name) == name {
-			hit = append(hit, ca)
+			return ca, true
 		}
 	}
-	switch len(hit) {
-	case 0:
-		return classAt{}, notFound()
-	case 1:
-		return hit[0], nil
+	return classAt{}, false
+}
+
+// findSubclassByID returns the subclass of m with the given id.
+func findSubclassByID(m *model.Model, id string) (subclassAt, error) {
+	it, err := entityByID(m, id, model.KindSubclass)
+	if err != nil {
+		return subclassAt{}, err
 	}
-	return classAt{}, ambiguousName("classes")
+	for _, sa := range findSubclasses(m) {
+		if sa.sc == it {
+			return sa, nil
+		}
+	}
+	return subclassAt{}, notFound()
 }
 
-// ambiguousName is the 409 for a name that several declarations share.
-func ambiguousName(what string) error {
-	return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Code: "ambiguous", Message: "several " + what + " have this name; the request is ambiguous"}}}
-}
-
-// findSubclass returns the one subclass of class matching data (404 when
-// there is none, 409 when several match).
-func findSubclass(m *model.Model, class string, data model.Value) (subclassAt, error) {
-	var hit []subclassAt
+// subclassWithData returns the subclass of the class named class that
+// matches data, if any.
+func subclassWithData(m *model.Model, class string, data model.Value) (subclassAt, bool) {
 	for _, sa := range subclassesOf(m, class) {
 		if bytes.Equal(dataBytes(sa.sc.Data), dataBytes(data)) {
-			hit = append(hit, sa)
+			return sa, true
 		}
 	}
-	switch len(hit) {
-	case 0:
-		return subclassAt{}, notFound()
-	case 1:
-		return hit[0], nil
-	}
-	return subclassAt{}, ambiguousName("subclasses")
+	return subclassAt{}, false
 }
 
 // parseSubclassData reads data, a subclass's match data in dhcpd's text
@@ -175,16 +168,6 @@ func parseSubclassData(data string) (model.Value, bool) {
 		return sc.Data, true
 	}
 	return nil, false
-}
-
-// subclassKey reads a URL key into subclass data: a key that is no data is
-// a 404, as no subclass can have it.
-func subclassKey(key string) (model.Value, error) {
-	v, ok := parseSubclassData(key)
-	if !ok {
-		return nil, notFound()
-	}
-	return v, nil
 }
 
 // classExprText is the rendering of the match expression c, or "" when it
@@ -213,14 +196,14 @@ func exprSlot(keyword string) string {
 	return "submatch"
 }
 
-// classScope is the class named name: options and statements are placed
-// after the last of their kind, else first.
-func classScope(name string) scope[model.ClassItem] {
+// classScope is the class with the given id: options and statements are
+// placed after the last of their kind, else first.
+func classScope(id string) scope[model.ClassItem] {
 	return scope[model.ClassItem]{
-		path: classPath(name),
-		sum:  func(verb, what string) string { return verb + " " + what + " of class " + name },
+		path: classPath(id),
+		sum:  func(verb, what string) string { return verb + " " + what + " of class " + id },
 		on: func(m *model.Model, f func([]model.ClassItem) ([]model.ClassItem, error)) (err error) {
-			ca, err := findClass(m, name)
+			ca, err := findClassByID(m, id)
 			if err != nil {
 				return err
 			}
@@ -239,15 +222,13 @@ func classScope(name string) scope[model.ClassItem] {
 	}
 }
 
-// subclassScope is the subclass of class with data.
-func subclassScope(class string, data model.Value) scope[model.SubclassItem] {
+// subclassScope is the subclass with the given id.
+func subclassScope(id string) scope[model.SubclassItem] {
 	return scope[model.SubclassItem]{
-		path: subclassPath(class, data),
-		sum: func(verb, what string) string {
-			return verb + " " + what + " of subclass " + data.Canonical() + " of class " + class
-		},
+		path: subclassPath(id),
+		sum:  func(verb, what string) string { return verb + " " + what + " of subclass " + id },
 		on: func(m *model.Model, f func([]model.SubclassItem) ([]model.SubclassItem, error)) (err error) {
-			sa, err := findSubclass(m, class, data)
+			sa, err := findSubclassByID(m, id)
 			if err != nil {
 				return err
 			}
@@ -261,19 +242,6 @@ func subclassScope(class string, data model.Value) scope[model.SubclassItem] {
 		insOption:      firstOrAfter(isOption[model.SubclassItem]),
 		insStatement:   firstOrAfter(isStatement[model.SubclassItem]),
 	}
-}
-
-// subclassScopeKey is subclassScope for the URL key key; a key that is no
-// data gives a scope whose edits are 404.
-func subclassScopeKey(class, key string) scope[model.SubclassItem] {
-	data, err := subclassKey(key)
-	if err != nil {
-		sc := subclassScope(class, model.Text(""))
-		sc.path = classPath(class) + "/subclasses/" + url.PathEscape(key)
-		sc.on = func(*model.Model, func([]model.SubclassItem) ([]model.SubclassItem, error)) error { return err }
-		return sc
-	}
-	return subclassScope(class, data)
 }
 
 // parseClassStatement builds a Param, Permit or match expression of a class
@@ -441,9 +409,9 @@ func classView(mm *model.Model, defs []model.GlobalItem, ca classAt) (map[string
 	if err != nil {
 		return nil, err
 	}
-	subs := []string{}
+	subs := []map[string]string{}
 	for _, sa := range subclassesOf(mm, string(c.Name)) {
-		subs = append(subs, sa.sc.Data.Canonical())
+		subs = append(subs, map[string]string{"id": sa.sc.ID, "data": sa.sc.Data.Canonical()})
 	}
 	return map[string]any{"id": c.ID, "name": string(c.Name), "keyword": c.Keyword, "parent": ca.parent, "options": p.opts, "statements": p.stmts,
 		"subclasses": subs, "comments": comments(c.Comments), "other": p.other}, nil
@@ -458,7 +426,13 @@ func subclassView(mm *model.Model, defs []model.GlobalItem, sa subclassAt) (map[
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"id": sc.ID, "class": string(sc.Class), "data": sc.Data.Canonical(), "parent": sa.parent, "options": p.opts, "statements": p.stmts,
+	// The model keeps the class's name; the API shows the class's id and
+	// the name beside it (null when no class of that name is declared).
+	var class any
+	if ca, ok := findClassByName(mm, string(sc.Class)); ok {
+		class = ca.c.ID
+	}
+	return map[string]any{"id": sc.ID, "class": class, "class_name": string(sc.Class), "data": sc.Data.Canonical(), "parent": sa.parent, "options": p.opts, "statements": p.stmts,
 		"comments": comments(sc.Comments), "other": p.other}, nil
 }
 
@@ -468,33 +442,33 @@ func maskedClasses(m *model.Model) (*model.Model, []model.GlobalItem, error) {
 	return mm, defs, err
 }
 
-// classResource is the view of the class of m named name, or the name alone
-// when there is none (after a delete).
-func classResource(name string) func(*model.Model) (map[string]any, error) {
+// classResource is the view of the class of m with the given id, or
+// {"id": id} when there is none (after a delete).
+func classResource(id string) func(*model.Model) (map[string]any, error) {
 	return func(m *model.Model) (map[string]any, error) {
 		mm, defs, err := maskedClasses(m)
 		if err != nil {
 			return nil, err
 		}
-		ca, err := findClass(mm, name)
+		ca, err := findClassByID(mm, id)
 		if err != nil {
-			return map[string]any{"name": name}, nil
+			return map[string]any{"id": id}, nil
 		}
 		return classView(mm, defs, ca)
 	}
 }
 
-// subclassResource is the view of the subclass of class with data, or its
-// key alone when there is none.
-func subclassResource(class string, data model.Value) func(*model.Model) (map[string]any, error) {
+// subclassResource is the view of the subclass of m with the given id, or
+// {"id": id} when there is none.
+func subclassResource(id string) func(*model.Model) (map[string]any, error) {
 	return func(m *model.Model) (map[string]any, error) {
 		mm, defs, err := maskedClasses(m)
 		if err != nil {
 			return nil, err
 		}
-		sa, err := findSubclass(mm, class, data)
+		sa, err := findSubclassByID(mm, id)
 		if err != nil {
-			return map[string]any{"class": class, "data": data.Canonical()}, nil
+			return map[string]any{"id": id}, nil
 		}
 		return subclassView(mm, defs, sa)
 	}
@@ -505,15 +479,11 @@ func classView0(pv []string, _ plannedOp) func(*model.Model) (map[string]any, er
 }
 
 func subclassView0(pv []string, _ plannedOp) func(*model.Model) (map[string]any, error) {
-	data, err := subclassKey(pv[1])
-	if err != nil {
-		return func(*model.Model) (map[string]any, error) { return map[string]any{"class": pv[0], "data": pv[1]}, nil }
-	}
-	return subclassResource(pv[0], data)
+	return subclassResource(pv[0])
 }
 
-// classRequest is the body of POST and PATCH /v1/classes. Name and Keyword
-// are the identity: read-only on PATCH.
+// classRequest is the body of POST and PATCH /v1/classes. ID, name and
+// keyword may be sent on POST only.
 type classRequest struct {
 	ID         json.RawMessage    `json:"id"`
 	Name       *string            `json:"name"`
@@ -526,10 +496,13 @@ type classRequest struct {
 	Subclasses json.RawMessage    `json:"subclasses"`
 }
 
-// subclassRequest is the body of POST and PATCH
-// /v1/classes/{name}/subclasses. Data is the identity: read-only on PATCH.
+// subclassRequest is the body of POST and PATCH /v1/subclasses. ID, class
+// (a class id, required) and data may be sent on POST only; class_name is
+// read-only.
 type subclassRequest struct {
 	ID         json.RawMessage    `json:"id"`
+	Class      json.RawMessage    `json:"class"`
+	ClassName  json.RawMessage    `json:"class_name"`
 	Data       *string            `json:"data"`
 	Options    *[]globalOption    `json:"options"`
 	Statements *[]globalStatement `json:"statements"`
@@ -540,6 +513,7 @@ type subclassRequest struct {
 
 // classFields is a parsed class or subclass request body.
 type classFields struct {
+	id, class         string // class: a subclass's class id
 	name, keyword     string
 	data              model.Value
 	opts, stmts       []any
@@ -608,11 +582,18 @@ func parseClass(body []byte, post bool) (classFields, error) {
 		return classFields{}, err
 	}
 	p := classFields{keyword: "class"}
+	if post {
+		id, err := createID(req.ID, model.KindClass)
+		if err != nil {
+			return classFields{}, err
+		}
+		p.id = id
+	}
 	var errs validate.Errors
 	for _, ro := range []struct {
 		name string
 		set  bool
-	}{{"id", req.ID != nil}, {"parent", req.Parent != nil}, {"other", req.Other != nil}, {"subclasses", req.Subclasses != nil},
+	}{{"id", !post && req.ID != nil}, {"parent", req.Parent != nil}, {"other", req.Other != nil}, {"subclasses", req.Subclasses != nil},
 		{"name", !post && req.Name != nil}, {"keyword", !post && req.Keyword != nil}} {
 		if ro.set {
 			errs = append(errs, readOnly(ro.name))
@@ -659,11 +640,30 @@ func parseSubclass(body []byte, post bool) (classFields, error) {
 		return classFields{}, err
 	}
 	var p classFields
+	if post {
+		id, err := createID(req.ID, model.KindSubclass)
+		if err != nil {
+			return classFields{}, err
+		}
+		p.id = id
+		if req.Class == nil {
+			return classFields{}, &draft.Refusal{Status: http.StatusBadRequest, Errors: validate.Errors{required("class")}}
+		}
+		var cid string
+		if err := json.Unmarshal(req.Class, &cid); err != nil {
+			return classFields{}, badRequest("class", "invalid_id", "class must be a class id: class=<lower-case uuid>")
+		}
+		if err := checkID("class", cid, model.KindClass); err != nil {
+			return classFields{}, err
+		}
+		p.class = cid
+	}
 	var errs validate.Errors
 	for _, ro := range []struct {
 		name string
 		set  bool
-	}{{"id", req.ID != nil}, {"parent", req.Parent != nil}, {"other", req.Other != nil}, {"data", !post && req.Data != nil}} {
+	}{{"id", !post && req.ID != nil}, {"class", !post && req.Class != nil}, {"class_name", req.ClassName != nil},
+		{"parent", req.Parent != nil}, {"other", req.Other != nil}, {"data", !post && req.Data != nil}} {
 		if ro.set {
 			errs = append(errs, readOnly(ro.name))
 		}
@@ -709,7 +709,7 @@ func (p classFields) applyClass(c *model.Class) {
 
 // applySubclass replaces the subclass's options and, or, statements.
 func (p classFields) applySubclass(c *model.Subclass) {
-	sc := subclassScope("", model.Text(""))
+	sc := subclassScope("")
 	if p.optsSet {
 		c.Body = replaceItems(c.Body, isOption[model.SubclassItem], convertItems[model.SubclassItem](p.opts), sc.insOption)
 	}
@@ -724,7 +724,8 @@ func placeClass(g *model.Global, c *model.Class) {
 	g.Body = insertAfter(g.Body, model.GlobalItem(c), func(it model.GlobalItem) bool { _, ok := it.(*model.Class); return ok }, nil, true)
 }
 
-// classPost is the edit of POST /v1/classes, with the new class's name.
+// classPost is the edit of POST /v1/classes, with the new class's id (the
+// one sent, else a new one); an id an entity already has is a 409 id_taken.
 func classPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, error) {
 	p, err := parseClass(body, true)
 	if err != nil {
@@ -732,29 +733,32 @@ func classPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string,
 	}
 	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/classes", Summary: "add " + p.keyword + " " + p.name}
 	return func(m *model.Model) error {
-		if _, err := findClass(m, p.name); err == nil || !isNotFound(err) {
+		if model.IDTaken(m, p.id) {
+			return idTaken()
+		}
+		if _, ok := findClassByName(m, p.name); ok {
 			return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "name", Code: "exists", Message: "a class with this name is already declared"}}}
 		}
 		if err := p.resolve(m); err != nil {
 			return err
 		}
-		c := &model.Class{Keyword: p.keyword, Name: model.Text(p.name)}
+		c := &model.Class{ID: p.id, Keyword: p.keyword, Name: model.Text(p.name)}
 		p.applyClass(c)
 		placeClass(m.Global, c)
 		return nil
-	}, desc, p.name, nil
+	}, desc, p.id, nil
 }
 
-// editClassPatch is the edit of PATCH /v1/classes/{name}: whole-list
+// editClassPatch is the edit of PATCH /v1/classes/{id}: whole-list
 // replacement of the options and, or, the statements, in place.
-func editClassPatch(name string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
+func editClassPatch(id string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
 	p, err := parseClass(body, false)
 	if err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
-	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: classPath(name), Summary: "edit class " + name}
+	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: classPath(id), Summary: "edit class " + id}
 	return func(m *model.Model) error {
-		ca, err := findClass(m, name)
+		ca, err := findClassByID(m, id)
 		if err != nil {
 			return err
 		}
@@ -766,15 +770,15 @@ func editClassPatch(name string, body []byte) (func(*model.Model) error, draft.C
 	}, desc, nil
 }
 
-// editClassDelete is the edit of DELETE /v1/classes/{name}. A class that
+// editClassDelete is the edit of DELETE /v1/classes/{id}. A class that
 // still has subclasses is a 409 naming them: a delete never cascades. A
 // class that a pool's "allow members of" (or a subclass's or statement's
 // reference) names is refused by L3 (S-ref-class) on the final state, so a
 // batch deleting the users first succeeds.
-func editClassDelete(name string) (func(*model.Model) error, draft.ChangeDesc) {
-	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: classPath(name), Summary: "delete class " + name}
+func editClassDelete(id string) (func(*model.Model) error, draft.ChangeDesc) {
+	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: classPath(id), Summary: "delete class " + id}
 	return func(m *model.Model) error {
-		ca, err := findClass(m, name)
+		ca, err := findClassByID(m, id)
 		if err != nil {
 			return err
 		}
@@ -782,7 +786,7 @@ func editClassDelete(name string) (func(*model.Model) error, draft.ChangeDesc) {
 			return err
 		}
 		var subs []string
-		for _, sa := range subclassesOf(m, name) {
+		for _, sa := range subclassesOf(m, string(ca.c.Name)) {
 			subs = append(subs, sa.sc.Data.Canonical())
 		}
 		if len(subs) > 0 {
@@ -794,31 +798,39 @@ func editClassDelete(name string) (func(*model.Model) error, draft.ChangeDesc) {
 	}, desc
 }
 
-// subclassPost is the edit of POST /v1/classes/{name}/subclasses, with the
-// new subclass's data in dhcpd's text form. The subclass is placed after the
-// last subclass of its class in the class's region, else after the class.
-func subclassPost(class string, body []byte) (func(*model.Model) error, draft.ChangeDesc, string, error) {
+// subclassPost is the edit of POST /v1/subclasses, with the new subclass's
+// id (the one sent, else a new one) and its class's id in the body. The
+// class is resolved in the edit (so a batch may create it first): none with
+// that id is a 422 unknown_class. The subclass is placed after the last
+// subclass of its class in the class's region, else after the class.
+func subclassPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, error) {
 	p, err := parseSubclass(body, true)
 	if err != nil {
 		return nil, draft.ChangeDesc{}, "", err
 	}
-	key := p.data.Canonical()
-	desc := draft.ChangeDesc{Method: http.MethodPost, Path: classPath(class) + "/subclasses", Summary: "add subclass " + key + " of class " + class}
+	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/subclasses", Summary: "add subclass " + p.data.Canonical() + " of class " + p.class}
 	return func(m *model.Model) error {
-		ca, err := findClass(m, class)
+		if model.IDTaken(m, p.id) {
+			return idTaken()
+		}
+		ca, err := findClassByID(m, p.class)
+		if isNotFound(err) {
+			return &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "class", Code: "unknown_class", Message: "no class has this id"}}}
+		}
 		if err != nil {
 			return err
 		}
-		if _, err := findSubclass(m, class, p.data); err == nil || !isNotFound(err) {
+		class := string(ca.c.Name)
+		if _, ok := subclassWithData(m, class, p.data); ok {
 			return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "data", Code: "exists", Message: "a subclass with this data is already declared"}}}
 		}
 		if err := p.resolve(m); err != nil {
 			return err
 		}
-		sc := &model.Subclass{Class: model.Text(class), Data: p.data}
+		sc := &model.Subclass{ID: p.id, Class: model.Text(class), Data: p.data}
 		p.applySubclass(sc)
 		// The class's region may have moved under late: look it up again.
-		ca, err = findClass(m, class)
+		ca, err = findClassByID(m, p.class)
 		if err != nil {
 			return err
 		}
@@ -830,7 +842,7 @@ func subclassPost(class string, body []byte) (func(*model.Model) error, draft.Ch
 		}
 		insertAt(ca.body, at+1, sc)
 		return nil
-	}, desc, key, nil
+	}, desc, p.id, nil
 }
 
 // insertAt inserts it into the region Body body at index i.
@@ -840,20 +852,15 @@ func insertAt(body reflect.Value, i int, it any) {
 	body.Index(i).Set(reflect.ValueOf(it))
 }
 
-// editSubclassPatch is the edit of PATCH …/subclasses/{data}.
-func editSubclassPatch(class, key string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
+// editSubclassPatch is the edit of PATCH /v1/subclasses/{id}.
+func editSubclassPatch(id string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
 	p, err := parseSubclass(body, false)
 	if err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
-	sc := subclassScopeKey(class, key)
-	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: sc.path, Summary: "edit subclass " + key + " of class " + class}
+	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: subclassPath(id), Summary: "edit subclass " + id}
 	return func(m *model.Model) error {
-		data, err := subclassKey(key)
-		if err != nil {
-			return err
-		}
-		sa, err := findSubclass(m, class, data)
+		sa, err := findSubclassByID(m, id)
 		if err != nil {
 			return err
 		}
@@ -865,15 +872,11 @@ func editSubclassPatch(class, key string, body []byte) (func(*model.Model) error
 	}, desc, nil
 }
 
-// editSubclassDelete is the edit of DELETE …/subclasses/{data}.
-func editSubclassDelete(class, key string) (func(*model.Model) error, draft.ChangeDesc) {
-	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: classPath(class) + "/subclasses/" + url.PathEscape(key), Summary: "delete subclass " + key + " of class " + class}
+// editSubclassDelete is the edit of DELETE /v1/subclasses/{id}.
+func editSubclassDelete(id string) (func(*model.Model) error, draft.ChangeDesc) {
+	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: subclassPath(id), Summary: "delete subclass " + id}
 	return func(m *model.Model) error {
-		data, err := subclassKey(key)
-		if err != nil {
-			return err
-		}
-		sa, err := findSubclass(m, class, data)
+		sa, err := findSubclassByID(m, id)
 		if err != nil {
 			return err
 		}
@@ -919,7 +922,7 @@ func (s *Server) handleClassGet(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	ca, err := findClass(mm, r.PathValue("name"))
+	ca, err := findClassByID(mm, r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -933,7 +936,9 @@ func (s *Server) handleClassGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, v)
 }
 
-// handleSubclassList lists the subclasses of a class.
+// handleSubclassList lists every subclass, or with ?class=<class id> those
+// of that class (an unknown class has none); ?name= keeps the subclasses
+// whose data text matches.
 func (s *Server) handleSubclassList(w http.ResponseWriter, r *http.Request) {
 	m, tag, ok := s.readModel(w, r)
 	if !ok {
@@ -944,13 +949,20 @@ func (s *Server) handleSubclassList(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	name := r.PathValue("name")
-	if _, err := findClass(mm, name); err != nil {
-		s.fail(w, r, err)
-		return
+	subs := findSubclasses(mm)
+	if r.URL.Query().Has("class") {
+		id := r.URL.Query().Get("class")
+		if err := checkID("class", id, model.KindClass); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		subs = nil
+		if ca, err := findClassByID(mm, id); err == nil {
+			subs = subclassesOf(mm, string(ca.c.Name))
+		}
 	}
 	list := []map[string]any{}
-	for _, sa := range subclassesOf(mm, name) {
+	for _, sa := range subs {
 		v, err := subclassView(mm, defs, sa)
 		if err != nil {
 			s.fail(w, r, err)
@@ -963,8 +975,7 @@ func (s *Server) handleSubclassList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"subclasses": list})
 }
 
-// handleSubclassGet answers one subclass; the key is its data in dhcpd's
-// text form, and the same bytes in another spelling find the same subclass.
+// handleSubclassGet answers one subclass by its id.
 func (s *Server) handleSubclassGet(w http.ResponseWriter, r *http.Request) {
 	m, tag, ok := s.readModel(w, r)
 	if !ok {
@@ -975,12 +986,7 @@ func (s *Server) handleSubclassGet(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	data, err := subclassKey(r.PathValue("data"))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	sa, err := findSubclass(mm, r.PathValue("name"), data)
+	sa, err := findSubclassByID(mm, r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return

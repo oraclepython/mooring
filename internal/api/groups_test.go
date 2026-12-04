@@ -277,13 +277,15 @@ func TestSubnetAndSharedNetMoves(t *testing.T) {
 // it would be. dhcpd -t accepts these nestings but treats them specially;
 // Mooring keeps networks out of them.
 func TestNestedNetworkParentRefused(t *testing.T) {
-	f, tag := subnetFixture(t, regionGroupSrc+"shared-network sn2 {\n\tsubnet 10.2.0.0 netmask 255.255.255.0 {\n\t}\n}\n")
-	f.srv.RegisterSharedNetworks()
-	f.srv.RegisterGroups()
+	f, tag := groupFixture(t)
+	f.byID = true
 	sub, sn := idOf(t, f, "subnet:10.0.0.0_24"), idOf(t, f, "shared-network:sn")
+	const sn2, sub2 = "shared-network=01a24152-7c3e-7a10-9f2b-5d8e1c0a0005", "subnet=01a24152-7c3e-7a10-9f2b-5d8e1c0a0006"
 	const inSub, inSN, deep, holder = "group=01a24152-7c3e-7a10-9f2b-5d8e1c0a0001", "group=01a24152-7c3e-7a10-9f2b-5d8e1c0a0002",
 		"group=01a24152-7c3e-7a10-9f2b-5d8e1c0a0003", "group=01a24152-7c3e-7a10-9f2b-5d8e1c0a0004"
-	code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/groups","body":{"id":"`+inSub+`","parent":"`+sub+`","statements":[{"text":"default-lease-time 1"}]}},`+
+	code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/shared-networks","body":{"id":"`+sn2+`","name":"sn2"}},`+
+		`{"method":"POST","path":"/v1/subnets","body":{"id":"`+sub2+`","network":"10.2.0.0/24","parent":"`+sn2+`"}},`+
+		`{"method":"POST","path":"/v1/groups","body":{"id":"`+inSub+`","parent":"`+sub+`","statements":[{"text":"default-lease-time 1"}]}},`+
 		`{"method":"POST","path":"/v1/groups","body":{"id":"`+inSN+`","parent":"`+sn+`","statements":[{"text":"default-lease-time 1"}]}},`+
 		`{"method":"POST","path":"/v1/groups","body":{"id":"`+deep+`","parent":"`+inSub+`","statements":[{"text":"default-lease-time 1"}]}},`+
 		`{"method":"POST","path":"/v1/groups","body":{"id":"`+holder+`","statements":[{"text":"default-lease-time 1"}]}},`+
@@ -293,12 +295,12 @@ func TestNestedNetworkParentRefused(t *testing.T) {
 	}
 	tag = f.etagNow(t)
 	for _, c := range []struct{ method, path, body string }{
-		{"PATCH", "/v1/subnets/10.0.0.0_24", `{"parent":"` + inSN + `"}`},
-		{"PATCH", "/v1/subnets/10.2.0.0_24", `{"parent":"` + inSub + `"}`},
-		{"PATCH", "/v1/subnets/10.2.0.0_24", `{"parent":"` + deep + `"}`},
+		{"PATCH", "/v1/subnets/" + sub, `{"parent":"` + inSN + `"}`},
+		{"PATCH", "/v1/subnets/" + sub2, `{"parent":"` + inSub + `"}`},
+		{"PATCH", "/v1/subnets/" + sub2, `{"parent":"` + deep + `"}`},
 		{"POST", "/v1/subnets", `{"network":"10.3.0.0/24","parent":"` + inSub + `"}`},
-		{"PATCH", "/v1/shared-networks/sn2", `{"parent":"` + inSN + `"}`},
-		{"PATCH", "/v1/shared-networks/sn2", `{"parent":"` + deep + `"}`},
+		{"PATCH", "/v1/shared-networks/" + sn2, `{"parent":"` + inSN + `"}`},
+		{"PATCH", "/v1/shared-networks/" + sn2, `{"parent":"` + deep + `"}`},
 		// A group holding a subnet, moved into a subnet or a group in one.
 		{"PATCH", "/v1/groups/" + holder, `{"parent":"` + sub + `"}`},
 		{"PATCH", "/v1/groups/" + holder, `{"parent":"` + deep + `"}`},
@@ -315,12 +317,22 @@ func TestNestedNetworkParentRefused(t *testing.T) {
 // moves in its first subnet (L3 runs on the final state only).
 func TestBatchSharedNetWithFirstSubnet(t *testing.T) {
 	f, tag := groupFixture(t)
-	// The shared network is created in the source until create-with-id
-	// (leg 13b tasks 2-6): a batch cannot name a parent it creates.
-	code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/shared-networks","body":{"name":"fresh"}}]`)
+	// A lone shared network is refused by L3; with its first subnet,
+	// named by the id the batch gave it, it is accepted.
+	const fresh = "shared-network=01a24152-7c3e-7a10-9f2b-5d8e1c0a00aa"
+	code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/shared-networks","body":{"id":"`+fresh+`","name":"fresh"}}]`)
 	if code != 422 {
 		t.Fatalf("lone shared network: %d %s", code, body)
 	}
+	code, _, body = f.batch(t, tag, `[{"method":"POST","path":"/v1/shared-networks","body":{"id":"`+fresh+`","name":"fresh"}},
+		{"method":"POST","path":"/v1/subnets","body":{"network":"10.9.0.0/24","parent":"`+fresh+`"}}]`)
+	if code != 200 {
+		t.Fatalf("batch: %d %s", code, body)
+	}
+	if out := rendered(t, f); !strings.Contains(out, "shared-network fresh\n{\n\tsubnet 10.9.0.0 netmask 255.255.255.0\n") {
+		t.Errorf("rendered:\n%s", out)
+	}
+	tag = f.etagNow(t)
 	// Groups take part in batches too: created with a client id, named
 	// by it in the next operation.
 	const bg = "group=01a24152-7c3e-7a10-9f2b-5d8e1c0a00bb"

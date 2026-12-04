@@ -167,7 +167,7 @@ func TestListByNameOtherFamilies(t *testing.T) {
 	f.srv.RegisterKeysZones()
 	f.srv.RegisterOptionDefs()
 	for _, tc := range []struct{ path, field, hit string }{
-		{"/v1/keys", "keys", "k"}, {"/v1/classes", "classes", "c"}, {"/v1/classes/c/subclasses", "subclasses", "%22x%22"},
+		{"/v1/keys", "keys", "k"}, {"/v1/classes", "classes", "c"}, {"/v1/subclasses", "subclasses", "%22x%22"},
 		{"/v1/option-spaces", "option_spaces", "sp"}, {"/v1/option-definitions", "option_definitions", "sp.x"},
 	} {
 		n := func(q string) int {
@@ -203,7 +203,9 @@ func TestParentByID(t *testing.T) {
 }
 
 // idOf is the id of the subnet ("subnet:10.0.0.0_24"), shared network
-// ("shared-network:NAME") or named group ("group:NAME") of the draft head.
+// ("shared-network:NAME"), named group ("group:NAME"), host, class,
+// failover peer or subclass ("subclass:DATA", as the API shows it) of the
+// draft head.
 func idOf(t *testing.T, f *fixture, ref string) string {
 	t.Helper()
 	kind, key, _ := strings.Cut(ref, ":")
@@ -219,6 +221,22 @@ func idOf(t *testing.T, f *fixture, ref string) string {
 			}
 		case *model.Group:
 			if kind == "group" && n.Name == key {
+				return n.ID
+			}
+		case *model.Host:
+			if kind == "host" && n.Name == key {
+				return n.ID
+			}
+		case *model.Class:
+			if kind == "class" && string(n.Name) == key {
+				return n.ID
+			}
+		case *model.FailoverPeer:
+			if kind == "failover-peer" && string(n.Name) == key {
+				return n.ID
+			}
+		case *model.Subclass:
+			if kind == "subclass" && n.Data.Canonical() == key {
 				return n.ID
 			}
 		}
