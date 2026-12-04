@@ -417,3 +417,45 @@ func TestSectionGroupOnlyAtFixedPoint(t *testing.T) {
 		}
 	}
 }
+
+const markerHostID = "host=01a24152-7c3e-7a10-9f2b-5d8e1c0a4b77"
+
+func TestImportMarker(t *testing.T) {
+	m, _, err := FromFileNoSemantic("host a {\n  # mooring-id: " + markerHostID + "\n  hardware ethernet 02:00:00:00:00:01;\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := m.Global.Body[0].(*Host)
+	if h.ID != markerHostID {
+		t.Errorf("id = %q", h.ID)
+	}
+	for _, c := range h.Comments {
+		if strings.Contains(c.Text, "mooring-id") {
+			t.Errorf("marker kept as comment %+v", c)
+		}
+	}
+}
+
+func TestImportMarkerEmptyBlockAndDuplicate(t *testing.T) {
+	src := "host a {\n  # mooring-id: " + markerHostID + "\n}\nhost b {\n  # mooring-id: " + markerHostID + "\n}\n"
+	m, _, err := FromFileNoSemantic(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := m.Global.Body[0].(*Host), m.Global.Body[1].(*Host)
+	if a.ID != markerHostID || b.ID == markerHostID || b.ID == "" {
+		t.Errorf("ids %q %q", a.ID, b.ID)
+	}
+}
+
+func TestImportMarkerWrongKindIgnored(t *testing.T) {
+	id := "subnet=01a24152-7c3e-7a10-9f2b-5d8e1c0a4b77"
+	m, _, err := FromFileNoSemantic("host a {\n  # mooring-id: " + id + "\n  hardware ethernet 02:00:00:00:00:01;\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := m.Global.Body[0].(*Host)
+	if k, ok := ParseID(h.ID); !ok || k != KindHost || h.ID == markerHostID {
+		t.Errorf("id = %q", h.ID)
+	}
+}

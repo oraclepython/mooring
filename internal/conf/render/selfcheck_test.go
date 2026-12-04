@@ -225,3 +225,19 @@ host b
 		t.Errorf("fixed-address difference: got %v", err)
 	}
 }
+
+func TestSelfCheckRecoversIDs(t *testing.T) {
+	m := markerFixture(t)
+	if _, err := render.SelfCheck(m); err != nil {
+		t.Fatal(err)
+	}
+	defer render.SetRenderHook(func(b []byte) []byte {
+		i := bytes.Index(b, []byte("# mooring-id: pool="))
+		j := i + bytes.IndexByte(b[i:], '\n') + 1
+		return append(b[:i:i], b[j:]...)
+	})()
+	_, err := render.SelfCheck(m)
+	if err == nil || !strings.Contains(err.Error(), "id not recovered") {
+		t.Fatalf("err = %v", err)
+	}
+}

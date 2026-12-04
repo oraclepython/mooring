@@ -73,8 +73,8 @@ func TestGroupIDsKeptByJSONNotRenderedIgnoredByEquiv(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range groupIDs(m) {
-		if strings.Contains(string(out), id) {
-			t.Errorf("ID %s rendered:\n%s", id, out)
+		if !strings.Contains(string(out), "# mooring-id: "+id+"\n") {
+			t.Errorf("ID %s not rendered as a marker:\n%s", id, out)
 		}
 	}
 	other := importGroups(t, groupSrc)

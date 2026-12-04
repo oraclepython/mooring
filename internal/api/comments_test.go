@@ -68,11 +68,7 @@ func find(rows []commentRow, text string) []commentRow {
 // export is the rendered draft head.
 func (f *fixture) export(t *testing.T) string {
 	t.Helper()
-	out, err := render.Render(headModel(t, f))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(out)
+	return string(render.StripMarkers([]byte(renderedRaw(t, f))))
 }
 
 func errCode(m map[string]any) string {

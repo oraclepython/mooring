@@ -69,7 +69,37 @@ func Compare(m, again *model.Model) error {
 	if len(ch) > 0 {
 		return fmt.Errorf("render self-check: %d change(s), first at %s (%s)", len(ch), ch[0].Path, ch[0].Kind)
 	}
+	return IDsRecovered(m, again)
+}
+
+// IDsRecovered requires every entity of m rendered with a marker to have
+// the same id in again (m re-imported) at the same anchor path. The error
+// names the path only, never an id.
+func IDsRecovered(m, again *model.Model) error {
+	got := map[string]string{}
+	for _, x := range model.MooringIDs(again) {
+		got[x.Path] = *x.ID
+	}
+	for _, x := range model.MooringIDs(m) {
+		if *x.ID == "" || !hasMarker(x.Item) {
+			continue
+		}
+		if got[x.Path] != *x.ID {
+			return fmt.Errorf("render self-check: %s: id not recovered", x.Path)
+		}
+	}
 	return nil
+}
+
+// hasMarker reports whether the renderer writes a marker for entity it.
+func hasMarker(it any) bool {
+	switch it := it.(type) {
+	case *model.OptionSpace, *model.OptionDefinition:
+		return false
+	case *model.Subclass:
+		return subclassBlock(it)
+	}
+	return true
 }
 
 // reimportError wraps ErrReimport with the reason the importer gave,

@@ -32,12 +32,16 @@ var cstKinds = [...]CommentKind{
 // commentIndex holds the file's attached comments by owner, in file order.
 type commentIndex map[cst.Item][]cst.Attached
 
-// indexComments indexes the comments of f that have an owner. Free comments
+// indexComments indexes the comments of f that have an owner, except those
+// at the offsets in skip (the id markers). Free comments
 // have none; the importer reads them from the CommentGroup items and the
 // file's end trivia.
-func indexComments(f *cst.File) commentIndex {
+func indexComments(f *cst.File, skip map[int]bool) commentIndex {
 	ci := commentIndex{}
 	for _, a := range cst.Comments(f) {
+		if skip[a.Comment.Pos.Offset] {
+			continue
+		}
 		if a.Owner != nil {
 			ci[a.Owner] = append(ci[a.Owner], a)
 		}

@@ -73,9 +73,9 @@ func TestGroupListAndGet(t *testing.T) {
 	if w := f.do("GET", "/v1/groups/group=01a24152-7c3e-7a10-9f2b-5d8e1c0a0000", f.authHdr(), ""); w.Code != 404 {
 		t.Errorf("unknown: %d", w.Code)
 	}
-	// The ID is never rendered.
-	if out := rendered(t, f); strings.Contains(out, id) {
-		t.Errorf("id rendered:\n%s", out)
+	// The ID is rendered as the block's marker.
+	if out := renderedRaw(t, f); !strings.Contains(out, "# mooring-id: "+id+"\n") {
+		t.Errorf("id not rendered as a marker:\n%s", out)
 	}
 }
 
@@ -108,7 +108,7 @@ func TestGroupPostPatchDelete(t *testing.T) {
 		t.Fatalf("post: %d %s %s", w.Code, w.Header().Get("Location"), w.Body.String())
 	}
 	tag = w.Header().Get("ETag")
-	if out := rendered(t, f); !strings.Contains(out, "\tgroup\n\t{\n\t\tdefault-lease-time 300;") || strings.Contains(out, id) {
+	if out := rendered(t, f); !strings.Contains(out, "\tgroup\n\t{\n\t\tdefault-lease-time 300;") || !strings.Contains(renderedRaw(t, f), "# mooring-id: "+id+"\n") {
 		t.Errorf("rendered:\n%s", out)
 	}
 	code, m := f.write(t, "PATCH", "/v1/groups/"+id, tag, `{"options":[{"name":"domain-name","op":"option","value":"\"g.example\""}]}`)

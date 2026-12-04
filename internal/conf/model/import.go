@@ -120,7 +120,8 @@ func FromFileNoSemantic(src string) (*Model, *ImportReport, error) {
 		unknown[fd.Pos.Offset] = fd.Pos
 		rep.Findings = append(rep.Findings, catalogue.Finding{Check: fd.Check, Pos: fd.Pos})
 	}
-	im := &importer{reg: chk.Registry(), comments: indexComments(f), unknown: unknown,
+	markers, skip := findMarkers(f)
+	im := &importer{reg: chk.Registry(), comments: indexComments(f, skip), unknown: unknown, markers: markers,
 		heads: map[*Host][]Comment{}, cands: map[*Host]*FreeComment{}}
 	g, err := im.global(f)
 	if err != nil {
@@ -153,6 +154,7 @@ type importer struct {
 	verbatim []pos.Pos
 	heads    map[*Host][]Comment    // section comments of top-level hosts
 	cands    map[*Host]*FreeComment // free groups that may be a host's section group (D6)
+	markers  map[*cst.Block]string  // the id marker read in first place of a block (marker.go)
 }
 
 // placed is a converted item and the position of its CST item.
@@ -273,6 +275,7 @@ func (im *importer) body(items []cst.Item, ctx catalogue.Context, sw bool) ([]pl
 		if err != nil {
 			return nil, err
 		}
+		im.applyMarker(blk, conv)
 		lastIf, _ = conv.(*If)
 		out = append(out, placed{it: conv, p: p})
 		attach(out[start:], cs)
@@ -1157,4 +1160,90 @@ func date(ts []lexer.Token) (Date, error) {
 		y += 1900
 	}
 	return Date{Unix: time.Date(y, time.Month(mo), d, h, mi, s, 0, time.UTC).Unix()}, nil
+}
+
+// firstComment returns the first comment token of the trivia runs in order,
+// when it comes before any significant token (the runs are consecutive).
+func firstComment(runs ...cst.Trivia) (lexer.Token, bool) {
+	for _, tr := range runs {
+		for _, t := range tr {
+			if t.Kind == lexer.Comment {
+				return t, true
+			}
+		}
+	}
+	return lexer.Token{}, false
+}
+
+// findMarkers reads the id marker of every block of f: the first comment
+// token after its "{", when nothing significant comes before it and it
+// reads "# mooring-id: <id>". skip holds the offsets of those comments,
+// which are not model comments.
+func findMarkers(f *cst.File) (markers map[*cst.Block]string, skip map[int]bool) {
+	markers, skip = map[*cst.Block]string{}, map[int]bool{}
+	taken := map[string]bool{}
+	var walk func(items []cst.Item)
+	walk = func(items []cst.Item) {
+		for _, it := range items {
+			b, ok := it.(*cst.Block)
+			if !ok {
+				continue
+			}
+			runs := []cst.Trivia{b.OpenTail}
+			if len(b.Body) == 0 {
+				runs = append(runs, b.Closing)
+			} else {
+				switch n := b.Body[0].(type) {
+				case *cst.Statement:
+					runs = append(runs, n.Leading)
+				case *cst.Block:
+					runs = append(runs, n.Leading)
+				}
+			}
+			if t, ok := firstComment(runs...); ok {
+				if id, ok := MarkerID(t.Text); ok && markerFits(b, id, taken) {
+					markers[b] = id
+					skip[t.Pos.Offset] = true
+				}
+			}
+			walk(b.Body)
+		}
+	}
+	walk(f.Items)
+	return markers, skip
+}
+
+// markerKinds maps a block keyword to the kind of entity it makes; elsif
+// and else are not entities.
+var markerKinds = map[string]Kind{
+	"host": KindHost, "subnet": KindSubnet, "pool": KindPool, "shared-network": KindSharedNetwork,
+	"group": KindGroup, "class": KindClass, "vendor-class": KindClass, "user-class": KindClass,
+	"subclass": KindSubclass, "key": KindKey, "zone": KindZone, "failover": KindFailoverPeer,
+	"if": KindIf, "switch": KindSwitch, "on": KindOn, "define": KindDefine,
+}
+
+// markerFits reports whether id is a valid id of the kind block b makes and
+// its uuid is not in taken (the first block with an id keeps it); it then
+// records the uuid in taken.
+func markerFits(b *cst.Block, id string, taken map[string]bool) bool {
+	want, ok := markerKinds[strings.ToLower(b.Keyword())]
+	if k, valid := ParseID(id); !ok || !valid || k != want || taken[uuidPart(id)] {
+		return false
+	}
+	taken[uuidPart(id)] = true
+	return true
+}
+
+// applyMarker gives conv, made from block blk, the id read from blk's marker.
+func (im *importer) applyMarker(blk *cst.Block, conv Item) {
+	id, ok := im.markers[blk]
+	if !ok {
+		return
+	}
+	if k, isEntity := KindOf(conv); isEntity {
+		if pk, _ := ParseID(id); pk == k {
+			p, _ := entityID(conv)
+			*p = id
+		}
+	}
 }

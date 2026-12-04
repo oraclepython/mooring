@@ -38,6 +38,7 @@
 package render
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -279,8 +280,9 @@ func (r *renderer) stmtK(ind int, kw, text string, cs []model.Comment) {
 }
 
 // block writes a block with header and comments cs; body writes the body at
-// the indent it is given. Section comments are written by the caller.
-func (r *renderer) block(ind int, header string, cs []model.Comment, body func(ind int)) {
+// the indent it is given. A non-empty id is written as the marker comment,
+// the first line inside the braces. Section comments are written by the caller.
+func (r *renderer) block(ind int, header, id string, cs []model.Comment, body func(ind int)) {
 	var before, inline, trailing []model.Comment
 	for _, c := range cs {
 		switch c.Kind {
@@ -301,6 +303,9 @@ func (r *renderer) block(ind int, header string, cs []model.Comment, body func(i
 	r.line(ind, header)
 	r.lines(ind+1, inline)
 	r.line(ind, "{")
+	if id != "" {
+		r.line(ind+1, model.MarkerLine(id))
+	}
 	body(ind + 1)
 	r.lines(ind+1, trailing)
 	r.line(ind, "}")
@@ -443,27 +448,27 @@ func (r *renderer) item(ind int, it model.Item) {
 	case *model.Subclass:
 		header := "subclass " + n.Class.Canonical() + " " + r.value(n.Data)
 		if subclassBlock(n) {
-			r.block(ind, header, n.Comments, items(r, n.Body))
+			r.block(ind, header, n.ID, n.Comments, items(r, n.Body))
 		} else {
 			r.stmt(ind, header+";", n.Comments)
 		}
 	case *model.SharedNetwork:
-		r.block(ind, "shared-network "+keyName(n.Name), n.Comments, items(r, n.Body))
+		r.block(ind, "shared-network "+keyName(n.Name), n.ID, n.Comments, items(r, n.Body))
 	case *model.Subnet:
 		cs := n.Comments
 		if r.placed[n] {
 			cs = withoutSections(cs)
 		}
 		r.lines(ind, sectionOf(cs))
-		r.block(ind, "subnet "+n.Network.String()+" netmask "+n.Netmask.String(), cs, items(r, n.Body))
+		r.block(ind, "subnet "+n.Network.String()+" netmask "+n.Netmask.String(), n.ID, cs, items(r, n.Body))
 	case *model.Pool:
-		r.block(ind, "pool", n.Comments, items(r, n.Body))
+		r.block(ind, "pool", n.ID, n.Comments, items(r, n.Body))
 	case *model.Group:
 		header := "group"
 		if n.Name != "" {
 			header += " " + textName(n.Name)
 		}
-		r.block(ind, header, n.Comments, items(r, n.Body))
+		r.block(ind, header, n.ID, n.Comments, items(r, n.Body))
 	case *model.Host:
 		sec := append(slices.Clone(r.sections[n]), sectionOf(n.Comments)...)
 		r.lines(ind, sec)
@@ -472,22 +477,22 @@ func (r *renderer) item(ind int, it model.Item) {
 			// group re-reads as the host's (leg-1 §5, leg-6b §3).
 			r.b.WriteByte('\n')
 		}
-		r.block(ind, "host "+r.hostName("host", n.Name, true), n.Comments, items(r, n.Body))
+		r.block(ind, "host "+r.hostName("host", n.Name, true), n.ID, n.Comments, items(r, n.Body))
 	case *model.Class:
-		r.block(ind, n.Keyword+" "+n.Name.Canonical(), n.Comments, items(r, n.Body))
+		r.block(ind, n.Keyword+" "+n.Name.Canonical(), n.ID, n.Comments, items(r, n.Body))
 	case *model.Key:
-		r.block(ind, "key "+keyName(n.Name), n.Comments, items(r, n.Body))
+		r.block(ind, "key "+keyName(n.Name), n.ID, n.Comments, items(r, n.Body))
 	case *model.Zone:
-		r.block(ind, "zone "+r.hostName("zone", n.Name, true), n.Comments, items(r, n.Body))
+		r.block(ind, "zone "+r.hostName("zone", n.Name, true), n.ID, n.Comments, items(r, n.Body))
 	case *model.FailoverPeer:
-		r.block(ind, "failover peer "+n.Name.Canonical(), n.Comments, items(r, n.Body))
+		r.block(ind, "failover peer "+n.Name.Canonical(), n.ID, n.Comments, items(r, n.Body))
 	case *model.If:
-		r.block(ind, "if "+r.condition(n.Cond, n), n.Comments, items(r, n.Body))
+		r.block(ind, "if "+r.condition(n.Cond, n), n.ID, n.Comments, items(r, n.Body))
 		for _, e := range n.Elsifs {
-			r.block(ind, "elsif "+r.condition(e.Cond, e), e.Comments, items(r, e.Body))
+			r.block(ind, "elsif "+r.condition(e.Cond, e), "", e.Comments, items(r, e.Body))
 		}
 		if n.Else != nil {
-			r.block(ind, "else", n.Else.Comments, items(r, n.Else.Body))
+			r.block(ind, "else", "", n.Else.Comments, items(r, n.Else.Body))
 		}
 	case *model.Switch:
 		header := "switch (" + r.format(n.Expr, expr.DataOrNumeric, n) + ")"
@@ -497,12 +502,12 @@ func (r *renderer) item(ind int, it model.Item) {
 			r.swType = expr.Data
 		}
 		r.checkLabelComments(n.Body)
-		r.block(ind, header, n.Comments, items(r, n.Body))
+		r.block(ind, header, n.ID, n.Comments, items(r, n.Body))
 		r.swType = saved
 	case *model.On:
-		r.block(ind, "on "+strings.Join(n.Events, " or "), n.Comments, items(r, n.Body))
+		r.block(ind, "on "+strings.Join(n.Events, " or "), n.ID, n.Comments, items(r, n.Body))
 	case *model.Define:
-		r.block(ind, "define "+n.Name+"("+strings.Join(n.Params, ", ")+")", n.Comments, items(r, n.Body))
+		r.block(ind, "define "+n.Name+"("+strings.Join(n.Params, ", ")+")", n.ID, n.Comments, items(r, n.Body))
 	default:
 		r.fail(fmt.Errorf("render: unsupported item %T", it))
 	}
@@ -842,4 +847,20 @@ func typeSpec(format string) (string, error) {
 		s = "array of " + s
 	}
 	return s, nil
+}
+
+// StripMarkers removes every mooring-id marker line from b.
+func StripMarkers(b []byte) []byte {
+	out := make([]byte, 0, len(b))
+	for len(b) > 0 {
+		line := b
+		if i := bytes.IndexByte(b, '\n'); i >= 0 {
+			line = b[:i+1]
+		}
+		b = b[len(line):]
+		if _, ok := model.MarkerID(strings.TrimSpace(string(line))); !ok {
+			out = append(out, line...)
+		}
+	}
+	return out
 }

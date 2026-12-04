@@ -43,8 +43,8 @@ func TestBatchNestedRegions(t *testing.T) {
 			t.Errorf("%q not inside the shared network:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, gid) {
-		t.Errorf("group id rendered:\n%s", out)
+	if raw := renderedRaw(t, f); !strings.Contains(raw, "# mooring-id: "+gid+"\n") {
+		t.Errorf("group id not rendered as a marker:\n%s", raw)
 	}
 	if v := decodeObject(t, f.do("GET", "/v1/reservations/h1", f.authHdr(), "")); v["parent"] != "group:"+gid {
 		t.Errorf("h1 parent %v", v["parent"])
