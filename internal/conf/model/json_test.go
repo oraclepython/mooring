@@ -631,3 +631,10 @@ func TestDecodeV3OldFormRefused(t *testing.T) {
 		t.Fatal("old-form id accepted in a version 3 model")
 	}
 }
+
+func TestDecodeV2LegacyDefineID(t *testing.T) {
+	m := decodeModel(t, `{"model_version":2,"global":{"body":[{"kind":"define","id":"b-0000beef","name":"d"}]}}`)
+	if got, want := entityByPath(t, m, "Global/Define(d)#0"), DerivedID(KindDefine, "legacy\x00b-0000beef"); got != want {
+		t.Errorf("define id %s, want %s", got, want)
+	}
+}

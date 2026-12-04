@@ -346,7 +346,7 @@ var legacyID = regexp.MustCompile(`^[gb]-[0-9a-f]{8}$`)
 func (m *Model) convertLegacyIDs() {
 	walkItems(m, func(it any, _ string) {
 		switch it.(type) {
-		case *Group, *If, *Switch, *On:
+		case *Group, *If, *Switch, *On, *Define:
 		default:
 			return
 		}
