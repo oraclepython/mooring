@@ -84,10 +84,10 @@
 		const r = await api.DELETE('/v1/subnets/{net}/options/{name}', { params: { path: { net, name }, header: { 'If-Match': etag } } });
 		return take(r.data, r.response, r.error);
 	}
-	async function addStatement(statement: string) {
+	async function addStatement(statement: string, replace?: string) {
 		const etag = await draftEtag();
 		if (!etag) return noEtag;
-		const r = await api.POST('/v1/subnets/{net}/statements', { params: { path: { net }, header: { 'If-Match': etag } }, body: { statement } });
+		const r = await api.POST('/v1/subnets/{net}/statements', { params: { path: { net }, header: { 'If-Match': etag } }, body: { statement, ...(replace ? { replace } : {}) } });
 		return take(r.data, r.response, r.error);
 	}
 	async function deleteStatement(statement: string) {
@@ -106,8 +106,8 @@
 		const path = `${base}/options/${encodeURIComponent(name)}`;
 		return kind === 'set' ? { method: 'PUT', path, body: { value, ...(op ? { op } : {}) }, form: `${form}?edit=option:${encodeURIComponent(name)}` } : { method: 'DELETE', path };
 	}
-	function statementOp(kind: 'add' | 'delete', statement: string): BatchOp {
-		return { method: kind === 'add' ? 'POST' : 'DELETE', path: `${base}/statements`, body: { statement }, ...(kind === 'add' ? { form: `${form}?edit=statement` } : {}) };
+	function statementOp(kind: 'add' | 'delete', statement: string, replace?: string): BatchOp {
+		return { method: kind === 'add' ? 'POST' : 'DELETE', path: `${base}/statements`, body: kind === 'add' ? { statement, ...(replace ? { replace } : {}) } : { statement }, ...(kind === 'add' ? { form: `${form}?edit=statement` } : {}) };
 	}
 </script>
 

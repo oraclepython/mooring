@@ -183,3 +183,40 @@ it('Add to batch on an option queues the PUT Apply would send, without calling t
 	expect(get(batch)).toEqual([{ method: 'PUT', path: '/v1/global/options/routers', body: { value: '10.0.0.254' }, form: '/global?edit=option:routers' }]);
 	expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(0);
 });
+
+const OLD = 'default-lease-time 86400;';
+const NEW = 'default-lease-time 3600;';
+it('edits a statement in place', async () => {
+	const calls = mock((c) => (c.method === 'POST' ? Response.json(fixture, { headers: { ETag: '"e2"' } }) : undefined));
+	render(Page);
+	await fireEvent.click(await screen.findByRole('button', { name: `Edit statement ${OLD}` }));
+	await fireEvent.input(screen.getByLabelText(`Statement ${OLD}`), { target: { value: NEW } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
+	await vi.waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1));
+	const post = calls.find((c) => c.method === 'POST')!;
+	expect(post.path).toBe('/v1/global/statements');
+	expect(post.body).toEqual({ statement: NEW, replace: OLD });
+	expect(post.ifMatch).toBe('"e1"');
+});
+
+it('queues a statement edit', async () => {
+	const { batch, clear } = await import('../../lib/stores/batch');
+	const { get } = await import('svelte/store');
+	clear();
+	const calls = mock(() => undefined);
+	render(Page);
+	await fireEvent.click(await screen.findByRole('button', { name: `Edit statement ${OLD}` }));
+	await fireEvent.input(screen.getByLabelText(`Statement ${OLD}`), { target: { value: NEW } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/global/statements', body: { statement: NEW, replace: OLD }, form: '/global?edit=statement' }]);
+	expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+});
+
+it('Cancel on a statement edit restores the row without a request', async () => {
+	const calls = mock(() => undefined);
+	render(Page);
+	await fireEvent.click(await screen.findByRole('button', { name: `Edit statement ${OLD}` }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+	expect(screen.getByRole('button', { name: `Edit statement ${OLD}` })).toBeInTheDocument();
+	expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+});

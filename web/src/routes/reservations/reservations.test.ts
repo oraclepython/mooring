@@ -16,7 +16,7 @@ const nas = {
 	client_id: null,
 	fixed_addresses: ['192.0.2.21'],
 	options: [{ name: 'routers', op: 'option', value: '192.0.2.1' }],
-	statements: [],
+	statements: [{ keyword: 'ddns-hostname', text: 'ddns-hostname "nas";' }],
 	comments: ['NAS'],
 	parent: 'global',
 	other: [{ kind: 'include', text: 'include "x";' }]
@@ -266,4 +266,14 @@ it('every subnet section table shares the hosts column layout', async () => {
 		expect(t.classList.contains('hosts')).toBe(true);
 		expect([...t.querySelectorAll('col')].map((c) => c.classList[0])).toEqual(['c-name', 'c-mac', 'c-fixed']);
 	}
+});
+
+it('Add to batch on an edited statement queues the in-place swap', async () => {
+	const calls = mock(() => undefined);
+	render(Entity);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Edit statement ddns-hostname "nas";' }));
+	await fireEvent.input(screen.getByLabelText('Statement ddns-hostname "nas";'), { target: { value: 'ddns-hostname "nas2";' } });
+	await fireEvent.click(screen.getAllByRole('button', { name: 'Add to batch' }).at(-1)!);
+	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/reservations/nas-01/statements', body: { statement: 'ddns-hostname "nas2";', replace: 'ddns-hostname "nas";' }, form: '/reservations/nas-01?edit=statement' }]);
+	expect(calls.some((c) => c.method === 'POST')).toBe(false);
 });

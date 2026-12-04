@@ -18,10 +18,10 @@
 		step = null
 	}: {
 		statements: Statement[];
-		onadd: (text: string) => Promise<Problem | null>;
+		onadd: (text: string, replace?: string) => Promise<Problem | null>;
 		onreload: () => void;
 		ondelete: (text: string) => Promise<Problem | null>;
-		onqueue?: (kind: 'add' | 'delete', text: string) => BatchOp;
+		onqueue?: (kind: 'add' | 'delete', text: string, replace?: string) => BatchOp;
 		/** the queued statement step being edited (?step=N): only the add row is shown, holding the queued statement */
 		step?: Step | null;
 	} = $props();
@@ -29,6 +29,9 @@
 	let adding = $state(false);
 	const row = step ? rowOf(step) : null;
 	let text = $state(row?.kind === 'statement' && typeof bodyOf(step!).statement === 'string' ? String(bodyOf(step!).statement) : '');
+	const replaced = row?.kind === 'statement' && typeof bodyOf(step!).replace === 'string' ? String(bodyOf(step!).replace) : '';
+	let editing = $state<string | null>(null);
+	let editText = $state('');
 	let confirmDelete = $state<string | null>(null);
 	let target = $state<string | null>(null);
 	let problem = $state<Problem | null>(null);
@@ -48,6 +51,9 @@
 			text = '';
 		}
 	}
+	async function applyEdit(old: string) {
+		if (await run(old, () => onadd(editText, old))) editing = null;
+	}
 	async function del(t: string) {
 		confirmDelete = null;
 		await run(t, () => ondelete(t));
@@ -58,9 +64,10 @@
 	{#if row?.kind === 'statement' && onqueue}
 		<section>
 			<h2>Statements</h2>
+			{#if replaced}<small class="muted">replaces <code class="mono">{replaced}</code></small>{/if}
 			<div class="add">
 				<input class="mono" aria-label="New statement" bind:value={text} />
-				<StepActions {step} op={() => onqueue('add', text)} />
+				<StepActions {step} op={() => (replaced ? onqueue('add', text, replaced) : onqueue('add', text))} />
 			</div>
 		</section>
 	{/if}
@@ -70,9 +77,17 @@
 	<ul class="rows">
 		{#each statements as s (s.text)}
 			<li>
-				<code class="mono">{s.text}</code>
-				<button aria-label={`Delete statement ${s.text}`} onclick={() => (confirmDelete = s.text)}>✕</button>
-				{#if onqueue}<AddToBatch label={`Add delete of statement ${s.text} to batch`} op={() => onqueue('delete', s.text)} />{/if}
+				{#if editing === s.text}
+					<input class="mono" aria-label={`Statement ${s.text}`} bind:value={editText} />
+					<button class="primary" onclick={() => applyEdit(s.text)}>Apply to draft</button>
+					{#if onqueue}<AddToBatch op={() => onqueue('add', editText, s.text)} />{/if}
+					<button onclick={() => (editing = null)}>Cancel</button>
+				{:else}
+					<code class="mono">{s.text}</code>
+					<button aria-label={`Edit statement ${s.text}`} onclick={() => { editing = s.text; editText = s.text; problem = null; }}>✎</button>
+					<button aria-label={`Delete statement ${s.text}`} onclick={() => (confirmDelete = s.text)}>✕</button>
+					{#if onqueue}<AddToBatch label={`Add delete of statement ${s.text} to batch`} op={() => onqueue('delete', s.text)} />{/if}
+				{/if}
 				{#if target === s.text}<FieldError {problem} path="statement" {onreload} />{/if}
 			</li>
 		{/each}
