@@ -22,7 +22,7 @@ func TestBatchNestedRegions(t *testing.T) {
 	f.srv.RegisterGroups()
 	f.srv.RegisterClasses()
 	before := rendered(t, f)
-	const gid = "g-00c0ffee"
+	const gid = "group=01a24152-7c3e-7a10-9f2b-5d8e1c0ac0ff"
 	code, m, body := f.batch(t, tag, `[
 		{"method":"POST","path":"/v1/shared-networks","body":{"name":"nest","statements":[{"text":"default-lease-time 600"}]}},
 		{"method":"POST","path":"/v1/subnets","body":{"network":"10.5.0.0/24","parent":"shared-network:nest"}},
@@ -43,8 +43,8 @@ func TestBatchNestedRegions(t *testing.T) {
 			t.Errorf("%q not inside the shared network:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, gid) {
-		t.Errorf("group id rendered:\n%s", out)
+	if raw := renderedRaw(t, f); !strings.Contains(raw, "# mooring-id: "+gid+"\n") {
+		t.Errorf("group id not rendered as a marker:\n%s", raw)
 	}
 	if v := decodeObject(t, f.do("GET", "/v1/reservations/h1", f.authHdr(), "")); v["parent"] != "group:"+gid {
 		t.Errorf("h1 parent %v", v["parent"])

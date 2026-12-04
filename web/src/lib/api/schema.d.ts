@@ -12595,7 +12595,7 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Block ID (b- and 8 lower-case hex) */
+                    /** @description Block ID (<kind>=<uuid>, kind if, switch, on or define, lower-case uuid) */
                     id: string;
                 };
                 cookie?: never;
@@ -12650,7 +12650,7 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Block ID (b- and 8 lower-case hex) */
+                    /** @description Block ID (<kind>=<uuid>, kind if, switch, on or define, lower-case uuid) */
                     id: string;
                 };
                 cookie?: never;
@@ -12741,7 +12741,7 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Block ID (b- and 8 lower-case hex) */
+                    /** @description Block ID (<kind>=<uuid>, kind if, switch, on or define, lower-case uuid) */
                     id: string;
                 };
                 cookie?: never;
@@ -12861,7 +12861,7 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Block ID (b- and 8 lower-case hex) */
+                    /** @description Block ID (<kind>=<uuid>, kind if, switch, on or define, lower-case uuid) */
                     id: string;
                 };
                 cookie?: never;
@@ -12915,7 +12915,7 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Block ID (b- and 8 lower-case hex) */
+                    /** @description Block ID (<kind>=<uuid>, kind if, switch, on or define, lower-case uuid) */
                     id: string;
                 };
                 cookie?: never;
@@ -13040,7 +13040,7 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Block ID (b- and 8 lower-case hex) */
+                    /** @description Block ID (<kind>=<uuid>, kind if, switch, on or define, lower-case uuid) */
                     id: string;
                     /** @description 0-based index among the block's elsifs or cases */
                     n: number;
@@ -13110,7 +13110,7 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Block ID (b- and 8 lower-case hex) */
+                    /** @description Block ID (<kind>=<uuid>, kind if, switch, on or define, lower-case uuid) */
                     id: string;
                 };
                 cookie?: never;
@@ -13178,7 +13178,7 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Block ID (b- and 8 lower-case hex) */
+                    /** @description Block ID (<kind>=<uuid>, kind if, switch, on or define, lower-case uuid) */
                     id: string;
                     /** @description 0-based index among the block's elsifs or cases */
                     n: number;
@@ -13248,7 +13248,7 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Block ID (b- and 8 lower-case hex) */
+                    /** @description Block ID (<kind>=<uuid>, kind if, switch, on or define, lower-case uuid) */
                     id: string;
                 };
                 cookie?: never;
@@ -13928,7 +13928,7 @@ export interface components {
             shared_networks?: components["schemas"]["SharedNetwork"][];
         };
         Group: {
-            /** @description Stable Mooring ID (g- and 8 lower-case hex), kept across revisions and never rendered into dhcpd.conf. Optional on POST (400 if malformed, 409 if taken; drawn at random when omitted), so a batch can create a group and name it; read-only on PATCH (400 read_only). */
+            /** @description Stable Mooring ID (group=<uuid>, lower-case uuid), kept across revisions and never rendered into dhcpd.conf. Optional on POST (400 if malformed, 409 if taken; drawn at random when omitted), so a batch can create a group and name it; read-only on PATCH (400 read_only). */
             id?: string;
             /** @description Optional group name (also addresses the group); set on create only, read-only on PATCH; must not have the form of an id. */
             name?: string;

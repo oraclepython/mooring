@@ -73,8 +73,8 @@ func TestGroupIDsKeptByJSONNotRenderedIgnoredByEquiv(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range groupIDs(m) {
-		if strings.Contains(string(out), id) {
-			t.Errorf("ID %s rendered:\n%s", id, out)
+		if !strings.Contains(string(out), "# mooring-id: "+id+"\n") {
+			t.Errorf("ID %s not rendered as a marker:\n%s", id, out)
 		}
 	}
 	other := importGroups(t, groupSrc)
@@ -87,8 +87,8 @@ func TestGroupIDsKeptByJSONNotRenderedIgnoredByEquiv(t *testing.T) {
 // with IDs derived from each group's place, the same on every decode.
 func TestGroupIDsFilledOnDecode(t *testing.T) {
 	m := importGroups(t, groupSrc)
-	for _, g := range model.Groups(m) {
-		g.Group.ID = ""
+	for _, x := range model.MooringIDs(m) {
+		*x.ID = ""
 	}
 	b, err := m.MarshalJSON()
 	if err != nil {
@@ -113,8 +113,8 @@ func TestGroupIDsFilledOnDecode(t *testing.T) {
 			t.Errorf("derived id %q", id)
 		}
 	}
-	if ids[0] != "g-1b1fc186" {
-		t.Errorf("derived ID of the first group %q, want the pinned g-1b1fc186", ids[0])
+	if ids[0] != "group=d4f95b5c-7d51-8ed6-af91-a44d8e1a2bf9" {
+		t.Errorf("derived ID of the first group %q, want the pinned group=d4f95b5c-7d51-8ed6-af91-a44d8e1a2bf9", ids[0])
 	}
 }
 
@@ -122,7 +122,7 @@ func TestGroupIDsFilledOnDecode(t *testing.T) {
 func TestGroupIDValidate(t *testing.T) {
 	m := importGroups(t, groupSrc)
 	gs := model.Groups(m)
-	gs[0].Group.ID = "G-0000000z"
+	gs[0].Group.ID = "G=0000000z"
 	if err := m.Validate(); err == nil {
 		t.Error("malformed ID accepted")
 	}
@@ -137,7 +137,7 @@ func TestGroupIDValidate(t *testing.T) {
 func TestCarryIDs(t *testing.T) {
 	base := importGroups(t, groupSrc)
 	live := importGroups(t, groupSrc+"group {\n\tmax-lease-time 60;\n}\n")
-	live.CarryIDs(base)
+	live.CarryIDs(base, nil)
 	b, l := groupIDs(base), groupIDs(live)
 	if strings.Join(l[:2], ",") != strings.Join(b[:2], ",") {
 		t.Errorf("carried %v from %v", l, b)
@@ -151,7 +151,7 @@ func TestCarryIDs(t *testing.T) {
 	// A new group whose random ID collides with a carried one gets another.
 	live = importGroups(t, groupSrc+"group {\n\tmax-lease-time 60;\n}\n")
 	model.Groups(live)[4].Group.ID = b[0]
-	live.CarryIDs(base)
+	live.CarryIDs(base, nil)
 	if err := live.Validate(); err != nil {
 		t.Errorf("collision kept: %v %v", groupIDs(live), err)
 	}
@@ -165,7 +165,7 @@ func TestCarryIDsFollowContent(t *testing.T) {
 		"group {\n\tdefault-lease-time 700;\n}\ngroup \"n\" {\n\tgroup {\n\t\tmax-lease-time 2;\n\t}\n}\n"
 	base := importGroups(t, src)
 	live := importGroups(t, "group {\n\tmax-lease-time 60;\n}\n"+src)
-	live.CarryIDs(base)
+	live.CarryIDs(base, nil)
 	b, l := groupIDs(base), groupIDs(live)
 	if len(l) != 6 || strings.Join(l[1:], ",") != strings.Join(b, ",") || slices.Contains(b, l[0]) {
 		t.Fatalf("carried %v from %v", l, b)

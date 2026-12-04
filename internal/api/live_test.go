@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -40,6 +41,11 @@ func problemCode(t *testing.T, body string) string {
 	return p.Errors[0].Code
 }
 
+// stripIDs blanks the entity ids of an export (random per import).
+func stripIDs(s string) string {
+	return regexp.MustCompile(`"id":"[a-z-]+=[0-9a-f-]{36}"`).ReplaceAllString(s, `"id":""`)
+}
+
 func TestImportLive(t *testing.T) {
 	src := readFixture(t)
 	f, _ := liveFixture(t, src)
@@ -53,7 +59,7 @@ func TestImportLive(t *testing.T) {
 	if w := g.do("POST", "/v1/import", g.authHdr(), src, "Content-Type", "text/plain"); w.Code != 201 {
 		t.Fatal(w.Code)
 	}
-	if want := g.do("GET", "/v1/export", g.authHdr(), ""); got.Body.String() != want.Body.String() {
+	if want := g.do("GET", "/v1/export", g.authHdr(), ""); stripIDs(got.Body.String()) != stripIDs(want.Body.String()) {
 		t.Fatal("export after import/live differs from export after import")
 	}
 	if w := f.do("POST", "/v1/import/live", f.authHdr(), ""); w.Code != http.StatusConflict {

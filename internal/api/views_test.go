@@ -250,17 +250,17 @@ func TestSecretSweep(t *testing.T) {
 	write("POST", "/v1/comments", `{"anchor":"key:rndc-key","position":"before","text":"no hash"}`, 400)
 	// Block routes too (leg 7b).
 	f.srv.RegisterBlocks()
-	write("POST", "/v1/global/blocks", `{"id":"b-0000aaaa","kind":"if","expr":{"call":"known"},"body":[{"text":"default-lease-time 60"}]}`, 201)
-	write("POST", "/v1/blocks/b-0000aaaa/blocks", `{"kind":"switch","expr":{"option":"host-name"},"cases":[{"value":{"string":"[REDACTED]"}}]}`, 400)
-	write("PATCH", "/v1/blocks/b-0000aaaa", `{"elsifs":[{"expr":{"text":"option host-name = \"x\""}}]}`, 200)
-	write("PATCH", "/v1/blocks/b-0000aaaa", `{"expr":{"op":"and","left":{"call":"known"},"right":{"number":1}}}`, 422)
-	write("POST", "/v1/blocks/b-0000aaaa/blocks", `{"id":"b-0000bbbb","kind":"switch","expr":{"option":"host-name"},"cases":[{"value":{"string":"k"}}],"default":{"body":[{"text":"break"}]}}`, 201)
+	write("POST", "/v1/global/blocks", `{"id":"if=01a24152-7c3e-7a10-9f2b-5d8e1c0aaaaa","kind":"if","expr":{"call":"known"},"body":[{"text":"default-lease-time 60"}]}`, 201)
+	write("POST", "/v1/blocks/if=01a24152-7c3e-7a10-9f2b-5d8e1c0aaaaa/blocks", `{"kind":"switch","expr":{"option":"host-name"},"cases":[{"value":{"string":"[REDACTED]"}}]}`, 400)
+	write("PATCH", "/v1/blocks/if=01a24152-7c3e-7a10-9f2b-5d8e1c0aaaaa", `{"elsifs":[{"expr":{"text":"option host-name = \"x\""}}]}`, 200)
+	write("PATCH", "/v1/blocks/if=01a24152-7c3e-7a10-9f2b-5d8e1c0aaaaa", `{"expr":{"op":"and","left":{"call":"known"},"right":{"number":1}}}`, 422)
+	write("POST", "/v1/blocks/if=01a24152-7c3e-7a10-9f2b-5d8e1c0aaaaa/blocks", `{"id":"switch=01a24152-7c3e-7a10-9f2b-5d8e1c0abbbb","kind":"switch","expr":{"option":"host-name"},"cases":[{"value":{"string":"k"}}],"default":{"body":[{"text":"break"}]}}`, 201)
 	write("DELETE", "/v1/blocks/b-nope", "", 404)
 	exported := len(bodies)
 	for _, p := range []string{
 		"/v1/export", "/v1/export?view=deployed", "/v1/revisions", "/v1/revisions/" + rid, "/v1/revisions/" + head,
 		"/v1/draft", "/v1/draft/diff", "/v1/shared-networks", "/v1/shared-networks/sweep", "/v1/shared-networks/sweep/subnets", "/v1/groups", "/v1/groups/sweep", "/v1/classes", "/v1/classes/sweep", "/v1/classes/sweep/subclasses", "/v1/classes/sweep/subclasses/%22k%22", "/v1/failover-peers", "/v1/failover-peers/sweep", "/v1/keys", "/v1/keys/rndc-key", "/v1/zones", "/v1/zones/wifi.example.net.",
-		"/v1/comments", "/v1/comments?anchor=key:rndc-key", "/v1/global/blocks", "/v1/blocks/b-0000aaaa", "/v1/blocks/b-0000aaaa/elsif/0", "/v1/blocks/b-0000aaaa/blocks", "/v1/blocks/b-0000bbbb/cases/0", "/v1/blocks/b-0000bbbb/default", "/v1/live", "/v1/drift", "/v1/deployments",
+		"/v1/comments", "/v1/comments?anchor=key:rndc-key", "/v1/global/blocks", "/v1/blocks/if=01a24152-7c3e-7a10-9f2b-5d8e1c0aaaaa", "/v1/blocks/if=01a24152-7c3e-7a10-9f2b-5d8e1c0aaaaa/elsif/0", "/v1/blocks/if=01a24152-7c3e-7a10-9f2b-5d8e1c0aaaaa/blocks", "/v1/blocks/switch=01a24152-7c3e-7a10-9f2b-5d8e1c0abbbb/cases/0", "/v1/blocks/switch=01a24152-7c3e-7a10-9f2b-5d8e1c0abbbb/default", "/v1/live", "/v1/drift", "/v1/deployments",
 	} {
 		add(f.do("GET", p, auth, ""), 200)
 	}

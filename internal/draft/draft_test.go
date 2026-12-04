@@ -11,6 +11,7 @@ import (
 	"maps"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -101,7 +102,7 @@ func v1ify(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	res, err := db.Exec(`UPDATE revisions SET model_version = 1, model = replace(model, '"model_version":2', '"model_version":1')`)
+	res, err := db.Exec(`UPDATE revisions SET model_version = 1, model = replace(model, '"model_version":3', '"model_version":1')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -460,5 +461,32 @@ func TestDriftIgnoresProfiles(t *testing.T) {
 	}
 	if eq, err := live.SemanticallyEqual(m, out); err != nil || !eq {
 		t.Fatalf("drift with profiles: equal %v, %v", eq, err)
+	}
+}
+
+// A renderer that loses a marker must fail the write: the file would not
+// carry the entity's id.
+func TestWriteRefusedWhenMarkerLost(t *testing.T) {
+	ctx := context.Background()
+	st := open(t)
+	p, d := setup(t, st)
+	restore := render.SetRenderHook(func(b []byte) []byte {
+		lines := strings.Split(string(b), "\n")
+		for i, l := range lines {
+			if strings.HasPrefix(strings.TrimSpace(l), "# mooring-id:") {
+				lines = append(lines[:i], lines[i+1:]...)
+				break
+			}
+		}
+		return []byte(strings.Join(lines, "\n"))
+	})
+	defer restore()
+	_, err := p.Apply(ctx, ETag(d.HeadID), desc(), setLease(1))
+	var ref *Refusal
+	if !errors.As(err, &ref) || ref.Status != 500 || !strings.Contains(err.Error()+fmt.Sprint(ref), "id not recovered") {
+		t.Fatalf("got %v (%+v), want a self-check refusal naming id not recovered", err, ref)
+	}
+	if got := head(t, st); got.HeadID != d.HeadID || len(got.Changes) != 0 {
+		t.Fatal("refused write changed the draft")
 	}
 }

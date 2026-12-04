@@ -1049,7 +1049,7 @@ func (d *depFixture) v1(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec(`UPDATE revisions SET model_version = 1, model = replace(model, '"model_version":2', '"model_version":1')`); err != nil {
+	if _, err := db.Exec(`UPDATE revisions SET model_version = 1, model = replace(model, '"model_version":3', '"model_version":1')`); err != nil {
 		t.Fatal(err)
 	}
 	d.srv.pipeline = &draft.Pipeline{Store: d.srv.store}

@@ -317,7 +317,7 @@ host p
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := string(mustRender(t, m)); got != src {
+	if got := string(render.StripMarkers(mustRender(t, m))); got != src {
 		t.Errorf("render:\n%s\nwant:\n%s", got, src)
 	}
 }

@@ -175,8 +175,8 @@ func (m *Model) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("model: not a JSON object")
 	}
 	var v int
-	if raw, ok := top["model_version"]; !ok || json.Unmarshal(raw, &v) != nil || (v != 1 && v != 2) {
-		return fmt.Errorf("model: model_version missing or not 1 or 2")
+	if raw, ok := top["model_version"]; !ok || json.Unmarshal(raw, &v) != nil || (v < 1 || v > 3) {
+		return fmt.Errorf("model: model_version missing or not 1, 2 or 3")
 	}
 	for k := range top {
 		if k != "model_version" && k != "global" && k != "profiles" {
@@ -208,8 +208,12 @@ func (m *Model) UnmarshalJSON(b []byte) error {
 		return err
 	}
 	nm := Model{Version: ModelVersion, Global: g, Profiles: profiles}
-	// A model stored before group or block IDs: each gets the ID derived from
-	// its place (mooringid.go).
+	// A model stored before entity ids: old group and block ids are
+	// converted, then every entity without an id gets a derived one
+	// (mooringid.go).
+	if v < 3 {
+		nm.convertLegacyIDs()
+	}
 	nm.fillIDs()
 	if err := nm.Validate(); err != nil {
 		return err

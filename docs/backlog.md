@@ -9,7 +9,7 @@ closed). Decisions are indexed in
 
 Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 **done in leg-NN** (or "done", with a date), **dropped**. Last swept
-2026-12-03 (also legs 10a, 10b, 10c), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
+2026-12-04 (also legs 10a, 10b, 10c, 13a and issues #13–#23), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
 architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
 ## API
@@ -109,7 +109,7 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 | B-059 | Leg 10: `moor` client | To be discussed with Dan (scope, relation to a web UI B-058, commands mirror dhcpres per arch §10). Moved after the web front end (Dan, 2026-12-03). | arch §10, §13; session 2026-11-30 | parked |
 | B-077 | Expired sessions are never pruned | A session that expires and is never presented again stays as a row (tiny; token delete cascades). Prune with the audit retention job. | leg-10a review M3 | open |
 | B-078 | Dry-run polish | (a) `Deploying()` is checked after `Preview` released the lock (harmless: random test file name); (b) concurrent dry runs are unbounded `dhcpd -t` runs (authenticated only; a small semaphore later); (c) migration 0007's `audit_log` rebuild resets the AUTOINCREMENT sequence (ids unreferenced). | leg-10a review M2a/M2c/M4 | parked |
-| B-079 | Deploy leg 10a to ns10 | Needs migration 0007 and the data backup first (README §10/§11). Each step Dan's go. Dan, 2026-12-03: deploy once the front end is ready to be used; then: after leg 10c (not 10b). Covers 10a+10b+10c together. | leg-10a §6; leg-10b §7 | parked (until 10c) |
+| B-079 | Deploy leg 10a to ns10 | Needs migration 0007 and the data backup first (README §10/§11). Each step Dan's go. Dan, 2026-12-03: deploy once the front end is ready to be used; then: after leg 10c (not 10b). Covers 10a+10b+10c together. | leg-10a §6; leg-10b §7 | done (2026-12-03, 10a–10c on ns10 at 7436c77) |
 | B-080 | SvelteKit route announcer trips the CSP | `div#svelte-announcer` has a static `style` attribute in Kit's root component; one CSP console message per load (hidden by theme.css). Option: `style-src 'self' 'unsafe-hashes' 'sha256-…'` for that fixed value. | leg-10b §6 | open |
 | B-081 | Deploy result wording | Headings fall back to raw problem codes (`live_mismatch`); the 409 drift refusal's `semantic_diff` is not shown. | leg-10b review M3 | open |
 | B-082 | Static asset serving polish | Missing asset paths get index.html (200) instead of 404; `_app/immutable/*` without long-lived cache headers. | leg-10b review M6 | open |
@@ -118,6 +118,11 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 | B-085 | Subnet answer carries its key; e2e on a reused stack | The UI rebuilds the subnet key (`paths.ts`, mirrors `model.SubnetKey`); the Pool answer has `key`, Subnet does not. `reservations.spec` fails on a reused stack (its edit is already applied). | leg-10c review M6 | open |
 | B-086 | Key + zone in one batch | Bodies holding a key secret are never queued (localStorage, D7), so a new key and a zone using it need two steps. Option: hold secret-bearing ops in memory only. | leg-10c §6 | open |
 | B-087 | Attribute L3 findings to batch steps | Whole-config findings (e.g. S-dup-mac) have no operation index; the batch page shows them above the steps. | leg-10c §6 | open |
+| B-088 | `render.SetRenderHook` is exported | A test seam (corrupts rendered bytes before the self-check's re-import) moved out of `export_test.go` so `internal/draft` tests can use it; production never calls it. Consider an internal test package or build tag. | leg-13a §6 | open |
+| B-089 | `model.NewBlockID` panics on an unknown kind | Unreachable today (`parseBlock` validates the kind first); return an error if a caller ever passes user input unchecked. | leg-13a §7.6 | open |
+| B-090 | Entity ids in the API (leg 13b) | `POST /v1/ids`, id paths, create with id (409 `id_taken` across kinds), references by id + rename cascade, profile re-key, `W-id-*`/`Identities` on answers, `reserved_comment`. | entity-ids design §5.5, §7; leg-13a §6 | promoted to leg-13b |
+| B-091 | Bugs and UI fixes from first use of the web UI | #13 client id escapes, #15 ns10 profile 500 on unplaced host, #17 edit a batch step through its form, #19 reservations per subnet, #21 column spacing, #23 edit a statement in place; each issue + `fix/<n>-…` branch, merged and deployed. | sessions 2026-12-03/04 | done (2026-12-04, ns10 at 20fc479) |
+| B-092 | Read-only leases view per subnet | Active leases (dhcpd.leases) per subnet, reservations excluded, clashes flagged. Dan 2026-12-03: plan into 9b with pairs and the free grid; after the entity-ids legs. | session 2026-12-03 | promoted to leg-9b |
 
 ## Process
 

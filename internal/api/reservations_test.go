@@ -235,7 +235,7 @@ func TestReservationNestedInGroup(t *testing.T) {
 	if code != 200 {
 		t.Fatal(code, m)
 	}
-	if !strings.HasPrefix(m["parent"].(string), "group:g-") {
+	if !strings.HasPrefix(m["parent"].(string), "group:group=") {
 		t.Errorf("parent %v", m["parent"])
 	}
 	out, _ := render.Render(headModel(t, f))
@@ -244,7 +244,7 @@ func TestReservationNestedInGroup(t *testing.T) {
 		t.Errorf("not edited in place:\n%s", s)
 	}
 	for _, h := range decodeObject(t, f.do("GET", "/v1/reservations", f.authHdr(), ""))["reservations"].([]any) {
-		if h.(map[string]any)["name"] == "inner" && !strings.HasPrefix(h.(map[string]any)["parent"].(string), "group:g-") {
+		if h.(map[string]any)["name"] == "inner" && !strings.HasPrefix(h.(map[string]any)["parent"].(string), "group:group=") {
 			t.Errorf("list parent: %v", h)
 		}
 	}

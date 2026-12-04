@@ -417,3 +417,157 @@ func TestSectionGroupOnlyAtFixedPoint(t *testing.T) {
 		}
 	}
 }
+
+const markerHostID = "host=01a24152-7c3e-7a10-9f2b-5d8e1c0a4b77"
+
+func TestImportMarker(t *testing.T) {
+	m, _, err := FromFileNoSemantic("host a {\n  # mooring-id: " + markerHostID + "\n  hardware ethernet 02:00:00:00:00:01;\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := m.Global.Body[0].(*Host)
+	if h.ID != markerHostID {
+		t.Errorf("id = %q", h.ID)
+	}
+	for _, c := range h.Comments {
+		if strings.Contains(c.Text, "mooring-id") {
+			t.Errorf("marker kept as comment %+v", c)
+		}
+	}
+}
+
+func TestImportMarkerEmptyBlockAndDuplicate(t *testing.T) {
+	src := "host a {\n  # mooring-id: " + markerHostID + "\n}\nhost b {\n  # mooring-id: " + markerHostID + "\n}\n"
+	m, _, err := FromFileNoSemantic(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := m.Global.Body[0].(*Host), m.Global.Body[1].(*Host)
+	if a.ID != markerHostID || b.ID == markerHostID || b.ID == "" {
+		t.Errorf("ids %q %q", a.ID, b.ID)
+	}
+}
+
+func TestImportMarkerWrongKindIgnored(t *testing.T) {
+	id := "subnet=01a24152-7c3e-7a10-9f2b-5d8e1c0a4b77"
+	m, _, err := FromFileNoSemantic("host a {\n  # mooring-id: " + id + "\n  hardware ethernet 02:00:00:00:00:01;\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := m.Global.Body[0].(*Host)
+	if k, ok := ParseID(h.ID); !ok || k != KindHost || h.ID == markerHostID {
+		t.Errorf("id = %q", h.ID)
+	}
+}
+
+func idCodes(rep *ImportReport) []string {
+	var out []string
+	for _, f := range rep.IDs {
+		out = append(out, f.Code)
+	}
+	return out
+}
+
+func TestImportMarkerNotFirst(t *testing.T) {
+	m, rep, err := FromFileNoSemantic("host a {\n  # note\n  # mooring-id: " + markerHostID + "\n  hardware ethernet 02:00:00:00:00:01;\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := m.Global.Body[0].(*Host)
+	if h.ID == markerHostID || h.ID == "" {
+		t.Errorf("id = %q", h.ID)
+	}
+	if got := idCodes(rep); !reflect.DeepEqual(got, []string{"W-id-misplaced", "W-id-missing"}) {
+		t.Errorf("findings %v", got)
+	}
+	as := CommentAnchors(m)
+	if len(as) != 1 || as[0].Comment.Text != "# note" {
+		t.Errorf("comments %+v", as)
+	}
+}
+
+func TestImportMarkerOutside(t *testing.T) {
+	m, rep, err := FromFileNoSemantic("# mooring-id: " + markerHostID + "\n\nhost a {\n  hardware ethernet 02:00:00:00:00:01;\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := idCodes(rep); !reflect.DeepEqual(got, []string{"W-id-misplaced", "W-id-missing"}) {
+		t.Errorf("findings %v", got)
+	}
+	for _, it := range m.Global.Body {
+		if fc, ok := it.(*FreeComment); ok {
+			t.Errorf("free comment kept %+v", fc)
+		}
+	}
+}
+
+func TestImportMarkerInElse(t *testing.T) {
+	ifID := "if=01a24152-7c3e-7a10-9f2b-5d8e1c0a4b78"
+	src := "if option host-name = \"a\" {\n  # mooring-id: " + ifID + "\n  max-lease-time 60;\n} else {\n  # mooring-id: if=01a24152-7c3e-7a10-9f2b-5d8e1c0a4b79\n  max-lease-time 30;\n}\n"
+	m, rep, err := FromFileNoSemantic(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := idCodes(rep); len(got) != 1 || got[0] != "W-id-misplaced" {
+		t.Errorf("findings %v", got)
+	}
+	if id := m.Global.Body[0].(*If).ID; id != ifID {
+		t.Errorf("if id = %q", id)
+	}
+}
+
+func TestImportDuplicateMarker(t *testing.T) {
+	src := "host a {\n  # mooring-id: " + markerHostID + "\n}\nhost b {\n  # mooring-id: " + markerHostID + "\n}\n"
+	m, rep, err := FromFileNoSemantic(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := m.Global.Body[0].(*Host), m.Global.Body[1].(*Host)
+	if a.ID != markerHostID || b.ID == markerHostID || b.ID == "" {
+		t.Errorf("ids %q %q", a.ID, b.ID)
+	}
+	if got := idCodes(rep); !reflect.DeepEqual(got, []string{"W-id-duplicate", "W-id-missing"}) {
+		t.Errorf("findings %v", got)
+	}
+	if len(rep.IDs) == 2 && rep.IDs[1].ID != b.ID {
+		t.Errorf("missing finding id %q", rep.IDs[1].ID)
+	}
+}
+
+func TestImportMarkerWrongKind(t *testing.T) {
+	id := "subnet=01a24152-7c3e-7a10-9f2b-5d8e1c0a4b77"
+	m, rep, err := FromFileNoSemantic("host a {\n  # mooring-id: " + id + "\n  hardware ethernet 02:00:00:00:00:01;\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := idCodes(rep); !reflect.DeepEqual(got, []string{"W-id-malformed", "W-id-missing"}) {
+		t.Errorf("findings %v", got)
+	}
+	if h := m.Global.Body[0].(*Host); len(h.Comments) != 0 {
+		t.Errorf("comments %+v", h.Comments)
+	}
+}
+
+func TestImportNoMarkers(t *testing.T) {
+	m, rep, err := FromFileNoSemantic("host a {\n  hardware ethernet 02:00:00:00:00:01;\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.IDs) != 0 || len(rep.Marked) != 0 || m.Global.Body[0].(*Host).ID == "" {
+		t.Errorf("ids %+v marked %v", rep.IDs, rep.Marked)
+	}
+}
+
+func TestImportSomeMarkers(t *testing.T) {
+	src := "host a {\n  # mooring-id: " + markerHostID + "\n}\nhost b {\n  hardware ethernet 02:00:00:00:00:02;\n}\n"
+	_, rep, err := FromFileNoSemantic(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := idCodes(rep); !reflect.DeepEqual(got, []string{"W-id-missing"}) {
+		t.Errorf("findings %v", got)
+	}
+	if len(rep.Marked) != 1 || !rep.Marked[markerHostID] {
+		t.Errorf("marked %v", rep.Marked)
+	}
+}

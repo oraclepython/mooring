@@ -1,16 +1,7 @@
 package model
 
-// Group IDs (leg-7a design §2): "g-" and 8 lower-case hex digits, on the
-// Mooring ID mechanism (mooringid.go).
-
-// groupFamily is the Mooring ID family of groups; a named group is carried
-// by its name.
-var groupFamily = idFamily{prefix: "g-", what: "group", id: func(it any) (*string, string, bool) {
-	if g, ok := it.(*Group); ok {
-		return &g.ID, g.Name, true
-	}
-	return nil, "", false
-}}
+// Group IDs: "group=" and a uuid (ids.go), on the Mooring ID mechanism
+// (mooringid.go).
 
 // GroupAt is a group of a model with its anchor path (as CommentAnchors
 // spells it, e.g. "Global/SharedNetwork(sn)#0/Group#1").
@@ -23,15 +14,24 @@ type GroupAt struct {
 // anchor path.
 func Groups(m *Model) []GroupAt {
 	var out []GroupAt
-	for _, x := range groupFamily.of(m) {
+	for _, x := range families[familyIndex(KindGroup)].of(m) {
 		out = append(out, GroupAt{x.path, x.item.(*Group)})
 	}
 	return out
 }
 
-// ValidGroupID reports whether id has the form of a group ID: "g-" and 8
-// lower-case hex digits.
-func ValidGroupID(id string) bool { return groupFamily.valid(id) }
+// ValidGroupID reports whether id has the form of a group ID.
+func ValidGroupID(id string) bool { k, ok := ParseID(id); return ok && k == KindGroup }
 
-// NewGroupID returns a random group ID that taken does not hold.
-func NewGroupID(taken map[string]bool) string { return groupFamily.fresh(taken) }
+// NewGroupID returns a new group ID whose uuid part taken does not hold.
+func NewGroupID(taken map[string]bool) string { return families[familyIndex(KindGroup)].fresh(taken) }
+
+// familyIndex is the index in families of kind k.
+func familyIndex(k Kind) int {
+	for i, f := range families {
+		if f.kind == k {
+			return i
+		}
+	}
+	panic("model: unknown kind " + string(k))
+}

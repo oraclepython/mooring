@@ -64,7 +64,7 @@ func (p *Pipeline) Reconcile(ctx context.Context, ifMatch string, read func() ([
 // reconcile is Reconcile after the preconditions and the read, under the
 // pipeline's lock; d is the (empty) draft.
 func (p *Pipeline) reconcile(ctx context.Context, d store.Draft, live []byte) (Result, error) {
-	m, _, err := model.FromFile(string(live))
+	m, rep, err := model.FromFile(string(live))
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: %w", ErrLiveUnparseable, err)
 	}
@@ -83,7 +83,7 @@ func (p *Pipeline) reconcile(ctx context.Context, d store.Draft, live []byte) (R
 	// The new base keeps the group and block IDs of the old one, matched
 	// by name, then by content, then by anchor path; an item matching none
 	// keeps its own ID or gets a fresh one (model.CarryIDs, legs 7a, 7b).
-	m.CarryIDs(base.model)
+	ids := m.CarryIDs(base.model, rep.Marked)
 	if errs := validate.RefuseMasked("", m); len(errs) > 0 {
 		return Result{}, &Refusal{Status: http.StatusUnprocessableEntity, Errors: errs}
 	}
@@ -137,5 +137,5 @@ func (p *Pipeline) reconcile(ctx context.Context, d store.Draft, live []byte) (R
 			pre = append(pre, f)
 		}
 	}
-	return Result{Draft: nd, ETag: ETag(rev.ID), Warnings: warn, PreExisting: pre}, nil
+	return Result{Draft: nd, ETag: ETag(rev.ID), Warnings: warn, PreExisting: pre, Identities: ids}, nil
 }

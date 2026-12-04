@@ -68,8 +68,8 @@ func TestBlockIDsKeptByJSONNotRenderedIgnoredByEquiv(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range blockIDs(m) {
-		if strings.Contains(string(out), id) {
-			t.Errorf("ID %s rendered:\n%s", id, out)
+		if !strings.Contains(string(out), "# mooring-id: "+id+"\n") {
+			t.Errorf("ID %s not rendered as a marker:\n%s", id, out)
 		}
 	}
 	if ch, err := equiv.Diff(m, importGroups(t, blockSrc)); err != nil || len(ch) != 0 {
@@ -115,7 +115,7 @@ func TestBlockIDsFilledOnDecode(t *testing.T) {
 func TestBlockIDValidate(t *testing.T) {
 	m := importGroups(t, blockSrc)
 	bs := m.Global.Body
-	for _, bad := range []string{"b-0000000z", "g-00000000", model.BlockID(bs[1])} {
+	for _, bad := range []string{"if=zzzzzzzz-7c3e-7a10-9f2b-5d8e1c0a0000", "group=01a24152-7c3e-7a10-9f2b-5d8e1c0a0000", model.BlockID(bs[1])} {
 		bs[0].(*model.If).ID = bad
 		if err := m.Validate(); err == nil {
 			t.Errorf("ID %q accepted", bad)
@@ -134,7 +134,7 @@ func TestCarryBlockIDs(t *testing.T) {
 		strings.Replace(strings.Replace(blockSrc, "define f(a) {\n\treturn a;\n}\n", "", 1),
 			"max-lease-time 1;", "max-lease-time 9;", 1)+
 		"define f(a, b) {\n\treturn b;\n}\n")
-	live.CarryIDs(base)
+	live.CarryIDs(base, nil)
 	l := blockIDs(live)
 	// live: on-release(new), if, if(nested, changed), switch, on, on, define
 	if len(l) != 7 || slices.Contains(b, l[0]) || strings.Join(l[1:], ",") != strings.Join(b, ",") {
@@ -151,7 +151,7 @@ func TestGroupContentKeyIgnoresBlockIDs(t *testing.T) {
 	src := "group {\n\tif option host-name = \"a\" {\n\t\tmax-lease-time 1;\n\t}\n}\n"
 	base := importGroups(t, src)
 	live := importGroups(t, "group {\n\tmax-lease-time 60;\n}\n"+src)
-	live.CarryIDs(base)
+	live.CarryIDs(base, nil)
 	if g := groupIDs(live); g[1] != groupIDs(base)[0] {
 		t.Errorf("group carried %v from %v", g, groupIDs(base))
 	}

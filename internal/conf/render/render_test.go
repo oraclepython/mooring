@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/oraclepython/mooring/internal/conf/catalogue"
@@ -217,7 +218,151 @@ func TestRenderNS10KeepsLayout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := mustRender(t, m); !bytes.EqualFold(got, b) {
+	if got := render.StripMarkers(mustRender(t, m)); !bytes.EqualFold(got, b) {
 		t.Error("render of ns10 differs from the source beyond hex case")
+	}
+}
+
+const markerHostID = "host=01a24152-7c3e-7a10-9f2b-5d8e1c0a4b77"
+
+const markerAllKindsSrc = `key "k1" {
+	algorithm hmac-sha256;
+	secret "c2VjcmV0";
+}
+zone example.org. {
+	primary 192.0.2.53;
+	key k1;
+}
+failover peer "fo" {
+	primary;
+	address 192.0.2.1;
+	port 647;
+	peer address 192.0.2.2;
+	peer port 647;
+	max-response-delay 30;
+	max-unacked-updates 10;
+	mclt 3600;
+	split 128;
+	load balance max seconds 3;
+}
+option space acme;
+option acme.code code 1 = text;
+class "c1" {
+	match if option host-name = "x";
+}
+subclass "c1" "data1" {
+	max-lease-time 10;
+}
+subclass "c1" "data2";
+shared-network "sn" {
+	subnet 192.0.2.0 netmask 255.255.255.0 {
+		pool {
+			failover peer "fo";
+			range 192.0.2.10 192.0.2.20;
+		}
+	}
+}
+group "g1" {
+	host h1 {
+		hardware ethernet 00:00:5e:00:53:01;
+		fixed-address 198.51.100.5;
+	}
+}
+if option host-name = "a" {
+	default-lease-time 600;
+} elsif option host-name = "b" {
+	default-lease-time 650;
+} else {
+	default-lease-time 700;
+}
+switch (option host-name) {
+case "d":
+	max-lease-time 2;
+	break;
+default:
+	max-lease-time 3;
+}
+on commit {
+	set x = "1";
+}
+define f(a) {
+	return a;
+}
+`
+
+func markerFixture(t *testing.T) *model.Model {
+	t.Helper()
+	m, _, err := model.FromFile(markerAllKindsSrc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestRenderMarkerFirst(t *testing.T) {
+	m, _, err := model.FromFile("# before\nhost a # head\n{\n  # first\n  hardware ethernet 02:00:00:00:00:01;\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Global.Body[0].(*model.Host).ID = markerHostID
+	out := string(mustRender(t, m))
+	want := "{\n\t# mooring-id: " + markerHostID + "\n\t# first\n"
+	if !strings.Contains(out, want) {
+		t.Errorf("render:\n%s", out)
+	}
+}
+
+func TestRenderMarkerCarriers(t *testing.T) {
+	m := markerFixture(t)
+	out := string(mustRender(t, m))
+	lines := strings.Split(out, "\n")
+	var n int
+	for i, l := range lines {
+		if _, ok := model.MarkerID(strings.TrimSpace(l)); !ok {
+			continue
+		}
+		n++
+		if i == 0 || !strings.HasSuffix(lines[i-1], "{") {
+			t.Errorf("marker at line %d not first after a brace", i+1)
+		}
+		if h := lines[i-1]; strings.HasPrefix(h, "} else") || strings.HasPrefix(h, "} elsif") {
+			t.Errorf("marker in a branch: %q", h)
+		}
+		if strings.HasPrefix(l, "# mooring-id") {
+			t.Errorf("marker at top level")
+		}
+	}
+	// key zone failover class subclass(block) shared-network subnet pool group host if switch on define
+	if n != 14 {
+		t.Errorf("markers = %d, want 14\n%s", n, out)
+	}
+	if strings.Contains(out, "option space acme;\n\t#") || strings.Contains(out, "data2\" {") {
+		t.Errorf("marker on a statement")
+	}
+	i := strings.Index(out, "switch (")
+	rest := out[i:]
+	if strings.Index(rest, "mooring-id") > strings.Index(rest, "case") {
+		t.Errorf("switch marker after case")
+	}
+	elsif := out[strings.Index(out, "elsif"):]
+	if strings.Index(elsif, "mooring-id") < strings.Index(elsif, "on commit") && strings.Index(elsif, "mooring-id") < strings.Index(elsif, "switch") {
+		t.Errorf("marker inside elsif/else")
+	}
+}
+
+func TestRenderNoIDNoMarker(t *testing.T) {
+	m := markerFixture(t)
+	for _, x := range model.MooringIDs(m) {
+		*x.ID = ""
+	}
+	if out := string(mustRender(t, m)); strings.Contains(out, "mooring-id") {
+		t.Errorf("marker rendered without id:\n%s", out)
+	}
+}
+
+func TestStripMarkers(t *testing.T) {
+	in := "host a {\n\t# mooring-id: " + markerHostID + "\n\t# note\n}\n"
+	if got := string(render.StripMarkers([]byte(in))); got != "host a {\n\t# note\n}\n" {
+		t.Errorf("got %q", got)
 	}
 }

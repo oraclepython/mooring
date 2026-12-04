@@ -91,6 +91,9 @@ type Result struct {
 	Effects     []Effect
 	Warnings    []model.SemanticFinding
 	PreExisting []model.SemanticFinding
+	// Identities are the identity outcomes of a reconcile, one per entity
+	// (not in the API answer yet).
+	Identities []model.Identity
 	// NoChange is set when the result equalled the head (Ruling R16):
 	// nothing was stored and Draft and ETag are the unchanged head's.
 	NoChange bool

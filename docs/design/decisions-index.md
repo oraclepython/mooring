@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-03, including legs 7b, 12, 9a, the front-end design, 10a, 10b and 10c.
+2026-12-04, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design and 13a.
 
 ## Architecture (Dan's decisions only)
 
@@ -329,3 +329,22 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 10c-8 | Subnet key mirrors `model.SubnetKey`; pool keys from the answer | Claude's call | [leg-10c §7](leg-10c-frontend-regions.md#7-decision-log) |
 | 10c-9 | No Add to batch for a body holding a secret | Claude's call | [leg-10c §7](leg-10c-frontend-regions.md#7-decision-log) |
 | 10c-D | Continue 10c stacked on 10b; deploy after 10c | Dan | [leg-10c §7](leg-10c-frontend-regions.md#7-decision-log) |
+
+## Entity ids (design 2026-12-04) and leg 13a
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| ids-D-1 | Every entity is identified by a synthetic primary key (master rule) | Dan | [design §3](2026-12-04-entity-ids-design.md#3-decisions-dan-2026-12-04) |
+| ids-D-2 | Ids live in the database (each revision's model JSON) | Dan | [design §3](2026-12-04-entity-ids-design.md#3-decisions-dan-2026-12-04) |
+| ids-D-3 | Every block with braces carries a `# mooring-id: <id>` tracking comment | Dan | [design §3](2026-12-04-entity-ids-design.md#3-decisions-dan-2026-12-04) |
+| ids-D-4 | New ids come from a stateless server endpoint (`POST /v1/ids`) | Dan | [design §3](2026-12-04-entity-ids-design.md#3-decisions-dan-2026-12-04) |
+| ids-D-5 | Ids unique across entities and carry their kind | Dan | [design §3](2026-12-04-entity-ids-design.md#3-decisions-dan-2026-12-04) |
+| ids-D-6 | Id form `<kind>=<uuid>`, dashes in the uuid | Dan | [design §3](2026-12-04-entity-ids-design.md#3-decisions-dan-2026-12-04) |
+| ids-D-7 | The marker is the first comment inside the braces, nowhere else | Dan | [design §3](2026-12-04-entity-ids-design.md#3-decisions-dan-2026-12-04) |
+| ids-D-8 | The global scope has no id (`/v1/global`, `parent: "global"`) | Dan | [design §3](2026-12-04-entity-ids-design.md#3-decisions-dan-2026-12-04) |
+| ids-opt | Options and statements stay addressed by name, contained in their entity | Dan | [leg-13a §7](leg-13a-entity-ids-model.md#7-decision-log) |
+| 13a-1 | References stay names in the model; the API translates and cascades renames (13b) | Claude's call | [leg-13a §2](leg-13a-entity-ids-model.md#2-rulings-claudes-calls-made-while-planning) |
+| 13a-2 | Profile re-key by subnet id in 13b | Claude's call | [leg-13a §2](leg-13a-entity-ids-model.md#2-rulings-claudes-calls-made-while-planning) |
+| 13a-3 | Natural keys not scoped by parent | Claude's call | [leg-13a §2](leg-13a-entity-ids-model.md#2-rulings-claudes-calls-made-while-planning) |
+| 13a-4 | Until 13b, API parents keep `group:<id>` with the new id form | Claude's call | [leg-13a §2](leg-13a-entity-ids-model.md#2-rulings-claudes-calls-made-while-planning) |
+| 13a-5 | Old revisions decode with derived ids (parent id + natural key, legacy ids hashed); pinned by a golden test | Claude's call | [leg-13a §5](leg-13a-entity-ids-model.md#5-results-built-2026-12-04) |

@@ -136,6 +136,7 @@ type Option struct {
 // OptionDefinition is "option space.name code N = format;". Format is the
 // dhcpd format string.
 type OptionDefinition struct {
+	ID       string // the entity id (ids.go), never rendered
 	Space    string
 	Name     string
 	Code     int
@@ -146,6 +147,7 @@ type OptionDefinition struct {
 // OptionSpace is "option space name [code width N] [length width N]
 // [hash size N];". A zero width or size was not given.
 type OptionSpace struct {
+	ID          string // the entity id (ids.go), never rendered
 	Name        string
 	CodeWidth   int
 	LengthWidth int

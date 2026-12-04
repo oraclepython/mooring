@@ -21,7 +21,14 @@ func subnetFixture(t *testing.T, src string) (*fixture, string) {
 }
 
 // rendered is the draft head rendered.
+// rendered is the head render without the mooring-id marker lines.
 func rendered(t *testing.T, f *fixture) string {
+	t.Helper()
+	return string(render.StripMarkers([]byte(renderedRaw(t, f))))
+}
+
+// renderedRaw is the head render as the renderer writes it, markers included.
+func renderedRaw(t *testing.T, f *fixture) string {
 	t.Helper()
 	out, err := render.Render(headModel(t, f))
 	if err != nil {

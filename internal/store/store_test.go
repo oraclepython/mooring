@@ -15,10 +15,10 @@ import (
 	"github.com/google/uuid"
 )
 
-var testModel = []byte(`{"model_version":2,"global":{"comments":[],"body":[]}}`)
+var testModel = []byte(`{"model_version":3,"global":{"comments":[],"body":[]}}`)
 
 func rev(summary string) Revision {
-	return Revision{Model: testModel, ModelVersion: 2, RenderedSHA256: "ab", Summary: summary}
+	return Revision{Model: testModel, ModelVersion: 3, RenderedSHA256: "ab", Summary: summary}
 }
 
 func change(path string) Change {

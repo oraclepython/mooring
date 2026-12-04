@@ -31,6 +31,19 @@ type ImportReport struct {
 	// refuses with ErrNoSemantic when no Analyzer is registered.
 	// Import accepted them: none is one dhcpd refuses.
 	Semantic []SemanticFinding
+	// IDs are the findings about mooring-id markers (W-id-*), in file order.
+	IDs []IDFinding
+	// Marked holds the ids taken from markers.
+	Marked map[string]bool
+}
+
+// IDFinding is a finding about a mooring-id marker: the codes W-id-malformed,
+// W-id-duplicate, W-id-missing and W-id-misplaced. ID is the entity's final
+// id, "" for a dropped stray marker. It never carries comment text.
+type IDFinding struct {
+	Pos  pos.Pos
+	Code string
+	ID   string
 }
 
 // ErrNoSemantic refuses an import when no semantic Analyzer is registered
@@ -120,7 +133,9 @@ func FromFileNoSemantic(src string) (*Model, *ImportReport, error) {
 		unknown[fd.Pos.Offset] = fd.Pos
 		rep.Findings = append(rep.Findings, catalogue.Finding{Check: fd.Check, Pos: fd.Pos})
 	}
-	im := &importer{reg: chk.Registry(), comments: indexComments(f), unknown: unknown,
+	scan := findMarkers(f)
+	im := &importer{reg: chk.Registry(), comments: indexComments(f, scan.skip), unknown: unknown, markers: scan.markers,
+		skip: scan.skip, idAt: map[*cst.Block]*string{},
 		heads: map[*Host][]Comment{}, cands: map[*Host]*FreeComment{}}
 	g, err := im.global(f)
 	if err != nil {
@@ -140,6 +155,14 @@ func FromFileNoSemantic(src string) (*Model, *ImportReport, error) {
 	rep.Verbatim = im.verbatim
 	m := &Model{Version: ModelVersion, Global: g}
 	m.AssignIDs() // random, stable from here on (mooringid.go)
+	rep.Marked = scan.marked
+	for _, sf := range scan.findings {
+		fd := IDFinding{Pos: sf.pos, Code: sf.code}
+		if p := im.idAt[sf.blk]; p != nil {
+			fd.ID = *p
+		}
+		rep.IDs = append(rep.IDs, fd)
+	}
 	return m, rep, nil
 }
 
@@ -153,6 +176,9 @@ type importer struct {
 	verbatim []pos.Pos
 	heads    map[*Host][]Comment    // section comments of top-level hosts
 	cands    map[*Host]*FreeComment // free groups that may be a host's section group (D6)
+	markers  map[*cst.Block]string  // the id marker read in first place of a block (marker.go)
+	skip     map[int]bool           // offsets of the marker lines, dropped from comments
+	idAt     map[*cst.Block]*string // the id field of the entity made from a block
 }
 
 // placed is a converted item and the position of its CST item.
@@ -184,7 +210,7 @@ func (im *importer) global(f *cst.File) (*Global, error) {
 		return nil, err
 	}
 	im.sectionGroups(ps)
-	if lines := freeLines(f.End); len(lines) > 0 {
+	if lines := freeLines(f.End, im.skip); len(lines) > 0 {
 		ps = append(ps, placed{it: &FreeComment{Lines: lines}})
 	}
 	body, err := typed[GlobalItem](ps)
@@ -225,7 +251,9 @@ func (im *importer) body(items []cst.Item, ctx catalogue.Context, sw bool) ([]pl
 		var blk *cst.Block
 		switch n := it.(type) {
 		case *cst.CommentGroup:
-			out = append(out, placed{it: &FreeComment{Lines: freeLines(n.Trivia)}, p: n.Pos()})
+			if lines := freeLines(n.Trivia, im.skip); len(lines) > 0 {
+				out = append(out, placed{it: &FreeComment{Lines: lines}, p: n.Pos()})
+			}
 			continue
 		case *cst.Statement:
 			w = n.Words()
@@ -273,6 +301,7 @@ func (im *importer) body(items []cst.Item, ctx catalogue.Context, sw bool) ([]pl
 		if err != nil {
 			return nil, err
 		}
+		im.applyMarker(blk, conv)
 		lastIf, _ = conv.(*If)
 		out = append(out, placed{it: conv, p: p})
 		attach(out[start:], cs)
@@ -1157,4 +1186,150 @@ func date(ts []lexer.Token) (Date, error) {
 		y += 1900
 	}
 	return Date{Unix: time.Date(y, time.Month(mo), d, h, mi, s, 0, time.UTC).Unix()}, nil
+}
+
+// firstComment returns the first comment token of the trivia runs in order,
+// when it comes before any significant token (the runs are consecutive).
+func firstComment(runs ...cst.Trivia) (lexer.Token, bool) {
+	for _, tr := range runs {
+		for _, t := range tr {
+			if t.Kind == lexer.Comment {
+				return t, true
+			}
+		}
+	}
+	return lexer.Token{}, false
+}
+
+// scanFinding is an id finding before its entity has its final id.
+type scanFinding struct {
+	pos  pos.Pos
+	code string
+	blk  *cst.Block // the carrier it is about; nil for a stray marker
+	key  int        // sort key: file order
+}
+
+// markerScan is what findMarkers reads from a file.
+type markerScan struct {
+	markers  map[*cst.Block]string
+	skip     map[int]bool // every marker line: none is a model comment
+	marked   map[string]bool
+	findings []scanFinding
+}
+
+// findMarkers reads the id markers of f. A marker line is a comment that
+// MarkerID reads. The one valid place is the first comment after a
+// carrier's "{", when nothing significant comes before it; a valid id of
+// the block's kind not yet taken is its id. Every other marker line is
+// dropped with a finding (W-id-malformed, -duplicate, -misplaced), and a
+// carrier without a valid marker gets W-id-missing, except in a file
+// without any marker line (a first import).
+func findMarkers(f *cst.File) markerScan {
+	sc := markerScan{markers: map[*cst.Block]string{}, skip: map[int]bool{}, marked: map[string]bool{}}
+	lines := map[int]lexer.Token{}
+	for _, a := range cst.Comments(f) {
+		if _, ok := MarkerID(a.Comment.Text); ok {
+			lines[a.Comment.Pos.Offset] = a.Comment
+			sc.skip[a.Comment.Pos.Offset] = true
+		}
+	}
+	taken := map[string]bool{}
+	handled := map[int]bool{}
+	add := func(p pos.Pos, code string, b *cst.Block, key int) {
+		sc.findings = append(sc.findings, scanFinding{pos: p, code: code, blk: b, key: key})
+	}
+	var walk func(items []cst.Item)
+	walk = func(items []cst.Item) {
+		for _, it := range items {
+			b, ok := it.(*cst.Block)
+			if !ok {
+				continue
+			}
+			if _, carrier := markerKinds[strings.ToLower(b.Keyword())]; carrier {
+				runs := []cst.Trivia{b.OpenTail}
+				key := b.Close.Pos.Offset
+				if len(b.Body) == 0 {
+					runs = append(runs, b.Closing)
+				} else {
+					key = b.Body[0].Pos().Offset
+					switch n := b.Body[0].(type) {
+					case *cst.Statement:
+						runs = append(runs, n.Leading)
+					case *cst.Block:
+						runs = append(runs, n.Leading)
+					}
+				}
+				good := false
+				if t, ok := firstComment(runs...); ok {
+					if id, isMarker := MarkerID(t.Text); isMarker {
+						handled[t.Pos.Offset] = true
+						if code := markerFits(b, id, taken); code == "" {
+							sc.markers[b] = id
+							sc.marked[id] = true
+							good = true
+						} else {
+							add(t.Pos, code, b, t.Pos.Offset)
+						}
+					}
+				}
+				if !good && len(lines) > 0 {
+					add(b.Pos(), "W-id-missing", b, key)
+				}
+			}
+			walk(b.Body)
+		}
+	}
+	walk(f.Items)
+	for off, t := range lines {
+		if !handled[off] {
+			add(t.Pos, "W-id-misplaced", nil, off)
+		}
+	}
+	slices.SortStableFunc(sc.findings, func(a, b scanFinding) int { return a.key - b.key })
+	return sc
+}
+
+// markerKinds maps a block keyword to the kind of entity it makes; elsif
+// and else are not entities.
+var markerKinds = map[string]Kind{
+	"host": KindHost, "subnet": KindSubnet, "pool": KindPool, "shared-network": KindSharedNetwork,
+	"group": KindGroup, "class": KindClass, "vendor-class": KindClass, "user-class": KindClass,
+	"subclass": KindSubclass, "key": KindKey, "zone": KindZone, "failover": KindFailoverPeer,
+	"if": KindIf, "switch": KindSwitch, "on": KindOn, "define": KindDefine,
+}
+
+// markerFits checks marker id for carrier block b: "" when it is a valid id
+// of the kind b makes and its uuid is not in taken (the first block with an
+// id keeps it; the uuid is then recorded in taken), else the finding code.
+func markerFits(b *cst.Block, id string, taken map[string]bool) string {
+	want := markerKinds[strings.ToLower(b.Keyword())]
+	k, valid := ParseID(id)
+	switch {
+	case !valid || k != want:
+		return "W-id-malformed"
+	case taken[uuidPart(id)]:
+		return "W-id-duplicate"
+	}
+	taken[uuidPart(id)] = true
+	return ""
+}
+
+// applyMarker gives conv, made from block blk, the id read from blk's marker,
+// and remembers its id field for the findings.
+func (im *importer) applyMarker(blk *cst.Block, conv Item) {
+	if blk == nil {
+		return
+	}
+	p, _ := entityID(conv)
+	if p == nil {
+		return
+	}
+	im.idAt[blk] = p
+	if id, ok := im.markers[blk]; ok {
+		if k, isEntity := KindOf(conv); isEntity {
+			if pk, _ := ParseID(id); pk == k {
+				*p = id
+			}
+		}
+	}
 }

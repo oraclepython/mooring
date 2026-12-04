@@ -243,7 +243,7 @@ func TestNestedBlocks(t *testing.T) {
 	if p := f.getJSON(t, "/v1/blocks/"+inner)["parent"]; p != "block:"+outer {
 		t.Errorf("moved parent %v", p)
 	}
-	if code, m, _ := f.bwrite(t, "PATCH", "/v1/blocks/"+outer, tag, `{"body":[{"block":"b-00000000"}]}`); code != 422 {
+	if code, m, _ := f.bwrite(t, "PATCH", "/v1/blocks/"+outer, tag, `{"body":[{"block":"if=01a24152-7c3e-7a10-9f2b-5d8e1c0a0000"}]}`); code != 422 {
 		t.Errorf("unknown nested: %d %v", code, m)
 	}
 	code, _, _ = f.bwrite(t, "DELETE", "/v1/blocks/"+outer, tag, "")
@@ -287,15 +287,15 @@ func TestBlockBodyInContext(t *testing.T) {
 // nested in it; an edit after a delete of the block is refused.
 func TestBlockBatch(t *testing.T) {
 	f, tag := blockFixture(t)
-	code, m, _ := f.batch(t, tag, `[{"method":"POST","path":"/v1/global/blocks","body":{"id":"b-0000beef","kind":"if","expr":{"call":"known"}}},
-		{"method":"POST","path":"/v1/blocks/b-0000beef/blocks","body":{"id":"b-0000cafe","kind":"switch","expr":{"option":"host-name"},"cases":[{"value":{"string":"a"}}],"default":{"body":[{"text":"break"}]},"default_at":0}}]`)
+	code, m, _ := f.batch(t, tag, `[{"method":"POST","path":"/v1/global/blocks","body":{"id":"if=01a24152-7c3e-7a10-9f2b-5d8e1c0abeef","kind":"if","expr":{"call":"known"}}},
+		{"method":"POST","path":"/v1/blocks/if=01a24152-7c3e-7a10-9f2b-5d8e1c0abeef/blocks","body":{"id":"switch=01a24152-7c3e-7a10-9f2b-5d8e1c0acafe","kind":"switch","expr":{"option":"host-name"},"cases":[{"value":{"string":"a"}}],"default":{"body":[{"text":"break"}]},"default_at":0}}]`)
 	if code != 200 {
 		t.Fatalf("batch: %d %v", code, m)
 	}
-	if g := f.getJSON(t, "/v1/blocks/b-0000cafe"); g["parent"] != "block:b-0000beef" || g["default_at"] != float64(0) {
+	if g := f.getJSON(t, "/v1/blocks/switch=01a24152-7c3e-7a10-9f2b-5d8e1c0acafe"); g["parent"] != "block:if=01a24152-7c3e-7a10-9f2b-5d8e1c0abeef" || g["default_at"] != float64(0) {
 		t.Errorf("nested %v", g)
 	}
-	code, m, _ = f.batch(t, f.etagNow(t), `[{"method":"DELETE","path":"/v1/blocks/b-0000beef"},{"method":"PATCH","path":"/v1/blocks/`+url.PathEscape("b-0000beef")+`","body":{"expr":{"call":"static"}}}]`)
+	code, m, _ = f.batch(t, f.etagNow(t), `[{"method":"DELETE","path":"/v1/blocks/if=01a24152-7c3e-7a10-9f2b-5d8e1c0abeef"},{"method":"PATCH","path":"/v1/blocks/`+url.PathEscape("if=01a24152-7c3e-7a10-9f2b-5d8e1c0abeef")+`","body":{"expr":{"call":"static"}}}]`)
 	if code < 400 {
 		t.Errorf("edit after delete: %d %v", code, m)
 	}
@@ -349,5 +349,23 @@ func TestSwitchFixRound1(t *testing.T) {
 	_, m, tag = f.bwrite(t, "POST", "/v1/global/blocks", tag, `{"kind":"if","expr":{"call":"known"},"elsifs":[{"expr":{"call":"static"}}]}`)
 	if code, m, _ := f.bwrite(t, "PATCH", "/v1/blocks/"+m["id"].(string), tag, `{"elsifs":[{"elsif":0},{"elsif":0}]}`); code != 400 || !strings.Contains(strings.Join(errPaths(m), ","), "elsifs[1].elsif") {
 		t.Errorf("repeated elsif: %d %v", code, errPaths(m))
+	}
+}
+
+// TestBlockPostIDKindMismatch: a client block id of another kind than the
+// block's is refused with 400 on "id", and the draft is unchanged.
+func TestBlockPostIDKindMismatch(t *testing.T) {
+	f, tag := blockFixture(t)
+	code, m, _ := f.bwrite(t, "POST", "/v1/global/blocks", tag,
+		`{"kind":"on","id":"switch=01a24152-7c3e-7a10-9f2b-5d8e1c0a4b77","events":["commit"]}`)
+	if code != 400 {
+		t.Fatalf("code %d %v", code, m)
+	}
+	es, _ := m["errors"].([]any)
+	if len(es) == 0 || es[0].(map[string]any)["path"] != "id" {
+		t.Errorf("errors %v", m["errors"])
+	}
+	if got := f.etagNow(t); got != tag {
+		t.Errorf("draft changed: %s -> %s", tag, got)
 	}
 }

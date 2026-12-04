@@ -23,7 +23,7 @@ func fullModel() *Model {
 	str := func(s string) *expr.Literal { return &expr.Literal{Kind: expr.LitString, Bytes: []byte(s)} }
 	cond := &expr.Binary{Op: "=", L: optHost, R: str("x")}
 	c := func(text string, k CommentKind) []Comment { return []Comment{{Text: text, Kind: k}} }
-	return &Model{Version: ModelVersion, Global: &Global{
+	m := &Model{Version: ModelVersion, Global: &Global{
 		Comments: c("# interior", Interior),
 		Body: []GlobalItem{
 			&FreeComment{Lines: []string{"# ns10", "# managed by Mooring"}},
@@ -74,7 +74,7 @@ func fullModel() *Model {
 					}},
 				}},
 			}},
-			&Group{ID: "g-0123abcd", Body: []GroupItem{
+			&Group{ID: "group=01a24152-7c3e-7a10-9f2b-5d8e1c0a0001", Body: []GroupItem{
 				&Host{Name: "pc1", Comments: c("# lab", Section), Body: []HostItem{
 					&Hardware{MAC: MAC{Type: "ethernet", Addr: []byte{0, 0x1a, 0x2b, 3, 4, 5}}},
 					&FixedAddress{Addrs: []Value{mustAddr("192.0.2.40"), HostName("pc1.example.net")}},
@@ -82,23 +82,25 @@ func fullModel() *Model {
 					&Param{Name: "uid", Args: []Value{HexData{1, 0xaa}}},
 				}},
 			}},
-			&If{ID: "b-0000000a", Cond: cond, Body: []ExecItem{
+			&If{ID: "if=01a24152-7c3e-7a10-9f2b-5d8e1c0a000a", Cond: cond, Body: []ExecItem{
 				&Set{Name: "v", Expr: str("a")},
 				&Log{Priority: "info", Expr: &expr.VarRef{Name: "v"}},
 			}, Elsifs: []*Elsif{{Cond: &expr.Not{X: cond}, Body: []ExecItem{&Unset{Name: "v"}}}},
 				Else: &Else{Body: []ExecItem{&Eval{Expr: &expr.Paren{X: optHost}}}}},
-			&Switch{ID: "b-0000000b", Expr: optHost, Body: []SwitchItem{
+			&Switch{ID: "switch=01a24152-7c3e-7a10-9f2b-5d8e1c0a000b", Expr: optHost, Body: []SwitchItem{
 				&Case{Value: str("a")},
 				&Add{Class: Text("phones")},
 				&Break{},
 				&SwitchDefault{},
 				&Break{},
 			}},
-			&On{ID: "b-0000000c", Events: []string{"commit", "expiry"}, Body: []ExecItem{&Set{Name: "w", Define: true, Expr: str("b")}}},
-			&Define{ID: "b-0000000d", Name: "f", Params: []string{"a"}, Body: []ExecItem{&Return{Expr: &expr.VarRef{Name: "a"}}}},
+			&On{ID: "on=01a24152-7c3e-7a10-9f2b-5d8e1c0a000c", Events: []string{"commit", "expiry"}, Body: []ExecItem{&Set{Name: "w", Define: true, Expr: str("b")}}},
+			&Define{ID: "define=01a24152-7c3e-7a10-9f2b-5d8e1c0a000d", Name: "f", Params: []string{"a"}, Body: []ExecItem{&Return{Expr: &expr.VarRef{Name: "a"}}}},
 			&Verbatim{Words: []string{"ddns-txt", "=", `"x"`}},
 		},
 	}}
+	m.fillIDs() // derived, so the same on every call
+	return m
 }
 
 // collectKinds gathers every "kind" discriminator in decoded JSON.
@@ -394,7 +396,7 @@ func TestModelV1Upgrade(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"model_version":1,"global":{}}`), &m); err != nil {
 		t.Fatal(err)
 	}
-	if m.Version != ModelVersion || ModelVersion != 2 || m.Profiles != nil {
+	if m.Version != ModelVersion || ModelVersion != 3 || m.Profiles != nil {
 		t.Fatalf("version %d profiles %v", m.Version, m.Profiles)
 	}
 }
@@ -427,7 +429,7 @@ func TestModelProfilesRoundTrip(t *testing.T) {
 
 func TestModelTopLevelRefusals(t *testing.T) {
 	for _, in := range []string{
-		`{"model_version":3,"global":{}}`,
+		`{"model_version":4,"global":{}}`,
 		`{"model_version":2,"global":{},"profiles":{"x":1}}`,
 		`{"model_version":2,"global":{},"foo":{}}`,
 	} {
@@ -461,5 +463,203 @@ func TestProfilesEqual(t *testing.T) {
 		if got := mk(c.a).ProfilesEqual(mk(c.b)); got != c.want {
 			t.Errorf("%v vs %v: %v", c.a, c.b, got)
 		}
+	}
+}
+
+// v2JSON returns the model JSON of a small config as a revision stored before
+// leg 13a: model_version 2, no entity ids except a legacy group and if id.
+// extraHost, when set, is a host inserted before host a.
+func v2JSON(t *testing.T, extraHost string) string {
+	t.Helper()
+	body := []GlobalItem{}
+	if extraHost != "" {
+		body = append(body, &Host{Name: extraHost})
+	}
+	body = append(body,
+		&Host{Name: "a"},
+		&Host{Name: "b"},
+		&SharedNetwork{Name: "campus", Body: []SharedNetworkItem{
+			&Subnet{Network: netip.MustParseAddr("192.0.2.0"), Netmask: netip.MustParseAddr("255.255.255.0"), Body: []SubnetItem{
+				&Pool{Body: []PoolItem{&Range{Low: netip.MustParseAddr("192.0.2.10"), High: netip.MustParseAddr("192.0.2.20")}}},
+			}},
+		}},
+		&Group{Name: "lab", Body: []GroupItem{&Host{Name: "c"}}},
+		&If{Cond: &expr.Binary{Op: "=", L: &expr.OptionRef{Space: "dhcp", Name: "host-name"}, R: &expr.Literal{Kind: expr.LitString, Bytes: []byte("x")}}},
+	)
+	b, err := json.Marshal(&Model{Version: ModelVersion, Global: &Global{Body: body}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var x any
+	if err := json.Unmarshal(b, &x); err != nil {
+		t.Fatal(err)
+	}
+	var strip func(any)
+	strip = func(x any) {
+		switch v := x.(type) {
+		case map[string]any:
+			delete(v, "id")
+			switch v["kind"] {
+			case "group":
+				v["id"] = "g-0a1b2c3d"
+			case "if":
+				v["id"] = "b-0000abcd"
+			}
+			for _, y := range v {
+				strip(y)
+			}
+		case []any:
+			for _, y := range v {
+				strip(y)
+			}
+		}
+	}
+	strip(x)
+	x.(map[string]any)["model_version"] = 2
+	out, err := json.Marshal(x)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}
+
+func decodeModel(t *testing.T, in string) *Model {
+	t.Helper()
+	var m Model
+	if err := json.Unmarshal([]byte(in), &m); err != nil {
+		t.Fatalf("decode: %v\n%s", err, in)
+	}
+	return &m
+}
+
+func idsOf(m *Model) []string {
+	var out []string
+	for _, x := range MooringIDs(m) {
+		out = append(out, x.Path+"="+*x.ID)
+	}
+	return out
+}
+
+func entityByPath(t *testing.T, m *Model, path string) string {
+	t.Helper()
+	for _, x := range MooringIDs(m) {
+		if x.Path == path {
+			return *x.ID
+		}
+	}
+	t.Fatalf("no entity at %s", path)
+	return ""
+}
+
+func TestDecodeV2StableIDs(t *testing.T) {
+	in := v2JSON(t, "")
+	m1, m2 := decodeModel(t, in), decodeModel(t, in)
+	if !slices.Equal(idsOf(m1), idsOf(m2)) {
+		t.Fatalf("ids differ between decodes:\n%v\n%v", idsOf(m1), idsOf(m2))
+	}
+	for _, x := range MooringIDs(m1) {
+		if _, ok := ParseID(*x.ID); !ok {
+			t.Errorf("%s: id %q malformed", x.Path, *x.ID)
+		}
+	}
+	out, err := json.Marshal(m1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), `"model_version":3`) {
+		t.Fatalf("not written as version 3: %s", out)
+	}
+	m3 := decodeModel(t, string(out))
+	if !slices.Equal(idsOf(m1), idsOf(m3)) {
+		t.Fatalf("ids differ after v3 round trip:\n%v\n%v", idsOf(m1), idsOf(m3))
+	}
+}
+
+func TestDecodeV2LegacyGroupID(t *testing.T) {
+	m := decodeModel(t, v2JSON(t, ""))
+	if got, want := entityByPath(t, m, "Global/Group(lab)#0"), DerivedID(KindGroup, "legacy\x00g-0a1b2c3d"); got != want {
+		t.Errorf("group id %s, want %s", got, want)
+	}
+	if got, want := entityByPath(t, m, "Global/If#0"), DerivedID(KindIf, "legacy\x00b-0000abcd"); got != want {
+		t.Errorf("if id %s, want %s", got, want)
+	}
+}
+
+func TestDerivedNaturalKey(t *testing.T) {
+	m := decodeModel(t, v2JSON(t, ""))
+	if got, want := entityByPath(t, m, "Global/Host(a)#0"), DerivedID(KindHost, "\x00key\x00a"); got != want {
+		t.Errorf("host a: %s, want %s", got, want)
+	}
+	// the subnet's parent is the shared network
+	sn := entityByPath(t, m, "Global/SharedNetwork(campus)#0")
+	sub := DerivedID(KindSubnet, sn+"\x00key\x00192.0.2.0/255.255.255.0")
+	if got := entityByPath(t, m, "Global/SharedNetwork(campus)#0/Subnet(192.0.2.0 255.255.255.0)#0"); got != sub {
+		t.Errorf("subnet: %s, want %s", got, sub)
+	}
+	pool := DerivedID(KindPool, sub+"\x00key\x00192.0.2.10-192.0.2.20")
+	if got := entityByPath(t, m, "Global/SharedNetwork(campus)#0/Subnet(192.0.2.0 255.255.255.0)#0/Pool#0"); got != pool {
+		t.Errorf("pool: %s, want %s", got, pool)
+	}
+}
+
+func TestDerivedNaturalKeyTopSubnet(t *testing.T) {
+	m := decodeModel(t, `{"model_version":2,"global":{"body":[{"kind":"subnet","network":"192.0.2.0","netmask":"255.255.255.0"}]}}`)
+	if got, want := entityByPath(t, m, "Global/Subnet(192.0.2.0 255.255.255.0)#0"), DerivedID(KindSubnet, "\x00key\x00192.0.2.0/255.255.255.0"); got != want {
+		t.Errorf("subnet: %s, want %s", got, want)
+	}
+}
+
+func TestDerivedIDSurvivesInsert(t *testing.T) {
+	before := entityByPath(t, decodeModel(t, v2JSON(t, "")), "Global/Host(a)#0")
+	m := decodeModel(t, v2JSON(t, "z"))
+	if got := entityByPath(t, m, "Global/Host(a)#0"); got != before {
+		t.Errorf("host a id changed: %s -> %s", before, got)
+	}
+}
+
+func TestDecodeV1(t *testing.T) {
+	m := decodeModel(t, `{"model_version":1,"global":{"body":[{"kind":"host","name":"pc"}]}}`)
+	if got, want := entityByPath(t, m, "Global/Host(pc)#0"), DerivedID(KindHost, "\x00key\x00pc"); got != want {
+		t.Errorf("host: %s, want %s", got, want)
+	}
+}
+
+func TestDecodeV3OldFormRefused(t *testing.T) {
+	var m Model
+	in := `{"model_version":3,"global":{"body":[{"kind":"group","id":"g-0a1b2c3d","body":[]}]}}`
+	if err := json.Unmarshal([]byte(in), &m); err == nil {
+		t.Fatal("old-form id accepted in a version 3 model")
+	}
+}
+
+func TestDecodeV2LegacyDefineID(t *testing.T) {
+	m := decodeModel(t, `{"model_version":2,"global":{"body":[{"kind":"define","id":"b-0000beef","name":"d"}]}}`)
+	if got, want := entityByPath(t, m, "Global/Define(d)#0"), DerivedID(KindDefine, "legacy\x00b-0000beef"); got != want {
+		t.Errorf("define id %s, want %s", got, want)
+	}
+}
+
+// TestDerivedIDGolden pins the ids a v2 model JSON decodes to. These ids are
+// permanent once stored, so a failure here means old revisions would
+// re-derive other ids; never update the literals to make the test pass.
+func TestDerivedIDGolden(t *testing.T) {
+	const in = `{"global":{"body":[{"kind":"host","name":"a"},{"body":[{"body":[{"high":"192.0.2.20","kind":"range","low":"192.0.2.10"}],"kind":"pool"}],"kind":"subnet","netmask":"255.255.255.0","network":"192.0.2.0"},{"body":[{"kind":"host","name":"c"}],"kind":"group","name":"lab","id":"g-0a1b2c3d"},{"body":[{"kind":"host","name":"d"}],"kind":"group"},{"cond":{"kind":"binary","l":{"kind":"option-ref","name":"host-name","space":"dhcp"},"op":"=","r":{"bytes":"eA==","kind":"literal"}},"kind":"if","id":"b-0000abcd"},{"kind":"define","name":"d1","id":"b-0000beef"}]},"model_version":2}`
+	got := idsOf(decodeModel(t, in))
+	want := []string{
+		"Global/Host(a)#0=host=19ebf84e-aa25-81d6-b86f-a3ae6b192c79",
+		"Global/Subnet(192.0.2.0 255.255.255.0)#0=subnet=75b9334e-adbc-8481-832d-4c37c6994723",
+		"Global/Subnet(192.0.2.0 255.255.255.0)#0/Pool#0=pool=5502e16d-16a1-84d7-a9c8-9521e35e62c2",
+		"Global/Group(lab)#0=group=7616a3c1-5234-8200-96f6-732b46ef0b26",
+		"Global/Group(lab)#0/Host(c)#0=host=c9e4e9c5-d6b5-82a8-bd5c-cddc9924a6e4",
+		"Global/Group#0=group=d4f95b5c-7d51-8ed6-af91-a44d8e1a2bf9",
+		"Global/Group#0/Host(d)#0=host=328ec52d-6d6c-8b12-bea1-9bc1c06a0d75",
+		"Global/If#0=if=a1552be8-be9e-8d8f-8167-4d25cbddb948",
+		"Global/Define(d1)#0=define=728c0a04-ed6e-860e-9fd3-823f7ec40ce1",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("ids:\n%q\nwant\n%q", got, want)
+	}
+	if x := DerivedID(KindHost, "x"); x != "host=e79cac20-f7d5-8a0e-b25f-4b0d5480c1c0" {
+		t.Errorf("DerivedID(KindHost, x) = %s", x)
 	}
 }

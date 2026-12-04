@@ -70,12 +70,12 @@ func TestGroupListAndGet(t *testing.T) {
 	if v := decodeObject(t, w); w.Code != 200 || v["id"] != gs[2]["id"] {
 		t.Errorf("get by name: %d %s", w.Code, w.Body.String())
 	}
-	if w := f.do("GET", "/v1/groups/g-00000000", f.authHdr(), ""); w.Code != 404 {
+	if w := f.do("GET", "/v1/groups/group=01a24152-7c3e-7a10-9f2b-5d8e1c0a0000", f.authHdr(), ""); w.Code != 404 {
 		t.Errorf("unknown: %d", w.Code)
 	}
-	// The ID is never rendered.
-	if out := rendered(t, f); strings.Contains(out, id) {
-		t.Errorf("id rendered:\n%s", out)
+	// The ID is rendered as the block's marker.
+	if out := renderedRaw(t, f); !strings.Contains(out, "# mooring-id: "+id+"\n") {
+		t.Errorf("id not rendered as a marker:\n%s", out)
 	}
 }
 
@@ -91,9 +91,9 @@ func TestGroupPostPatchDelete(t *testing.T) {
 		{`{"id":"G-1"}`, 400},
 		{`{"id":"` + parentID + `"}`, 409},
 		{`{"hosts":[]}`, 400},
-		{`{"name":"g-01234567"}`, 400},
+		{`{"name":"group=01a24152-7c3e-7a10-9f2b-5d8e1c0a4567"}`, 400},
 		{`{"name":"named"}`, 409},
-		{`{"parent":"group:g-00000000"}`, 422},
+		{`{"parent":"group:group=01a24152-7c3e-7a10-9f2b-5d8e1c0a0000"}`, 422},
 		{`{"parent":"shared-network:nope"}`, 422},
 	} {
 		if w := f.do("POST", "/v1/groups", f.authHdr(), tc.body, "If-Match", tag); w.Code != tc.want {
@@ -108,7 +108,7 @@ func TestGroupPostPatchDelete(t *testing.T) {
 		t.Fatalf("post: %d %s %s", w.Code, w.Header().Get("Location"), w.Body.String())
 	}
 	tag = w.Header().Get("ETag")
-	if out := rendered(t, f); !strings.Contains(out, "\tgroup\n\t{\n\t\tdefault-lease-time 300;") || strings.Contains(out, id) {
+	if out := rendered(t, f); !strings.Contains(out, "\tgroup\n\t{\n\t\tdefault-lease-time 300;") || !strings.Contains(renderedRaw(t, f), "# mooring-id: "+id+"\n") {
 		t.Errorf("rendered:\n%s", out)
 	}
 	code, m := f.write(t, "PATCH", "/v1/groups/"+id, tag, `{"options":[{"name":"domain-name","op":"option","value":"\"g.example\""}]}`)
@@ -352,13 +352,13 @@ func TestParentEchoIsNoOp(t *testing.T) {
 // moves a host into it by that id.
 func TestBatchGroupWithClientID(t *testing.T) {
 	f, tag := groupFixture(t)
-	code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/groups","body":{"id":"g-0badcafe"}},
-		{"method":"PATCH","path":"/v1/reservations/h1","body":{"parent":"group:g-0badcafe"}}]`)
+	code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/groups","body":{"id":"group=01a24152-7c3e-7a10-9f2b-5d8e1c0acafe"}},
+		{"method":"PATCH","path":"/v1/reservations/h1","body":{"parent":"group:group=01a24152-7c3e-7a10-9f2b-5d8e1c0acafe"}}]`)
 	if code != 200 {
 		t.Fatalf("batch: %d %s", code, body)
 	}
 	w := f.do("GET", "/v1/reservations/h1", f.authHdr(), "")
-	if v := decodeObject(t, w); v["parent"] != "group:g-0badcafe" {
+	if v := decodeObject(t, w); v["parent"] != "group:group=01a24152-7c3e-7a10-9f2b-5d8e1c0acafe" {
 		t.Errorf("host: %s", w.Body.String())
 	}
 }

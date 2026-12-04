@@ -24,8 +24,8 @@ import (
 )
 
 // Conditional, switch, event and function blocks (leg-7b design §2-§3). An
-// if, switch, on or define is addressed by its block ID ("b-" and 8 hex
-// digits, model/blockid.go) at /v1/blocks/{id}, wherever it is declared; /v1/{scope}/blocks lists and
+// if, switch, on or define is addressed by its block ID ("<kind>=<uuid>",
+// model/ids.go) at /v1/blocks/{id}, wherever it is declared; /v1/{scope}/blocks lists and
 // creates the blocks of a scope's own body, /v1/blocks/{id}/blocks those
 // nested in a block's branches. A block's branches are part of its
 // structure, addressed by position: …/elsif/{n} and …/else of an if,
@@ -511,7 +511,9 @@ func parseBlock(body []byte, post, nested bool) (blockRequest, *branchEntry, *br
 		if req.ID != nil {
 			var id string
 			if json.Unmarshal(req.ID, &id) != nil || !model.ValidBlockID(id) {
-				errs = append(errs, invalidValue("id", "id must be b- and 8 lower-case hex digits"))
+				errs = append(errs, invalidValue("id", "id must be an if, switch, on or define id: <kind>=<lower-case uuid>"))
+			} else if k, _ := model.ParseID(id); string(k) != kind && (kind == "if" || kind == "switch" || kind == "on" || kind == "define") {
+				errs = append(errs, invalidValue("id", "id must be an "+kind+" id: "+kind+"=<lower-case uuid>"))
 			}
 		}
 	} else if req.Kind != nil {
@@ -1360,7 +1362,7 @@ func blockPost(body []byte, path, parent string, region func(*model.Model) (any,
 	}
 	sent := id != ""
 	if !sent {
-		id = model.NewBlockID(nil)
+		id = model.NewBlockID(model.Kind(*req.Kind), nil)
 	}
 	branch := ""
 	if req.Branch != nil {

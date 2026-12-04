@@ -32,12 +32,16 @@ var cstKinds = [...]CommentKind{
 // commentIndex holds the file's attached comments by owner, in file order.
 type commentIndex map[cst.Item][]cst.Attached
 
-// indexComments indexes the comments of f that have an owner. Free comments
+// indexComments indexes the comments of f that have an owner, except those
+// at the offsets in skip (the id markers). Free comments
 // have none; the importer reads them from the CommentGroup items and the
 // file's end trivia.
-func indexComments(f *cst.File) commentIndex {
+func indexComments(f *cst.File, skip map[int]bool) commentIndex {
 	ci := commentIndex{}
 	for _, a := range cst.Comments(f) {
+		if skip[a.Comment.Pos.Offset] {
+			continue
+		}
 		if a.Owner != nil {
 			ci[a.Owner] = append(ci[a.Owner], a)
 		}
@@ -64,11 +68,12 @@ func (ci commentIndex) of(owner cst.Item) (cs, section []Comment) {
 	return cs, section
 }
 
-// freeLines returns the comment texts of trivia tr.
-func freeLines(tr cst.Trivia) []string {
+// freeLines returns the comment texts of trivia tr, without the comments
+// at the offsets in skip (the id markers).
+func freeLines(tr cst.Trivia, skip map[int]bool) []string {
 	var out []string
 	for _, t := range tr {
-		if t.Kind == lexer.Comment {
+		if t.Kind == lexer.Comment && !skip[t.Pos.Offset] {
 			out = append(out, t.Text)
 		}
 	}
