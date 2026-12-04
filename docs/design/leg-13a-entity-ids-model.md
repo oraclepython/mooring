@@ -46,3 +46,4 @@ Not started.
 
 1. Design, 2026-12-04, Dan: D-1–D-8 (design §3); design approved.
 2. Plan, 2026-12-04, Claude's call: rulings 13a-1 to 13a-4 (§2).
+3. 2026-12-04, Dan: options (and statements) keep being addressed by name and stay contained in their entity's body, for now (confirms the design's non-goal).
