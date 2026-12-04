@@ -58,6 +58,8 @@ Derivation (design §5.6): a named entity `DerivedID(kind, parentSeed + "\x00" +
 - [ ] Implement.
 - [ ] Gate green. Commit `model: v3 model JSON, old revisions decode with derived ids (leg 13a)`.
 
+> **Ruling (controller, 2026-12-04):** Tasks 3 and 4 are re-cut. Once markers are rendered, the self-check's re-import must read them, so Task 3 also carries the importer's happy path (a valid marker in first place gives the id and is not kept as a comment) and `render.StripMarkers` for byte goldens; Task 4 keeps the warnings, misplaced/duplicate/malformed handling, `CarryIDs` outcomes and reconcile. Briefs are binding.
+
 ### Task 3: The renderer writes the marker (`internal/conf/render`)
 
 **Interfaces — Consumes:** Task 1 (`ID`, `KindOf`). **Produces:** `const model.MarkerPrefix = "mooring-id:"`; `func model.MarkerLine(id string) string` → `"# mooring-id: " + id`; every carrier (Global Constraints) renders `MarkerLine(id)` as the first line after `{`.
