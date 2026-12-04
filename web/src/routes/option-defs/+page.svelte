@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { api, problemOf, type Problem } from '../../lib/api/client';
+	import { idPath } from '../../lib/api/paths';
 	import type { components } from '../../lib/api/schema';
 	import ProblemList from '../../lib/components/ProblemList.svelte';
 
@@ -28,9 +29,9 @@
 <table>
 	<thead><tr><th>Name</th><th>Code width</th><th>Length width</th><th>Hash size</th></tr></thead>
 	<tbody>
-		{#each spaces as s (s.name)}
+		{#each spaces as s (s.id)}
 			<tr>
-				<td><a href={`/option-defs/spaces/${encodeURIComponent(s.name ?? '')}`}>{s.name}</a></td>
+				<td><a href={`/option-defs/spaces/${idPath(s.id ?? '')}`}>{s.name}</a></td>
 				<td>{s.code_width ?? ''}</td>
 				<td>{s.length_width ?? ''}</td>
 				<td>{s.hash_size ?? ''}</td>
@@ -43,9 +44,9 @@
 <table>
 	<thead><tr><th>Key</th><th>Code</th><th>Format</th></tr></thead>
 	<tbody>
-		{#each defs as d (d.key)}
+		{#each defs as d (d.id)}
 			<tr>
-				<td><a class="mono" href={`/option-defs/${encodeURIComponent(d.key ?? '')}`}>{d.key}</a></td>
+				<td><a class="mono" href={`/option-defs/${idPath(d.id ?? '')}`}>{d.key}</a></td>
 				<td>{d.code ?? ''}</td>
 				<td class="mono">{d.format ?? ''}</td>
 			</tr>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { api, problemOf, type Problem } from '../../lib/api/client';
+	import { idPath } from '../../lib/api/paths';
 	import type { components } from '../../lib/api/schema';
 	import ProblemList from '../../lib/components/ProblemList.svelte';
 
@@ -28,8 +29,8 @@
 <table>
 	<thead><tr><th>Name</th><th>Algorithm</th></tr></thead>
 	<tbody>
-		{#each keys as k (k.name)}
-			<tr><td><a href={`/keys/${encodeURIComponent(k.name ?? '')}`}>{k.name}</a></td><td class="mono">{k.algorithm ?? ''}</td></tr>
+		{#each keys as k (k.id)}
+			<tr><td><a href={`/keys/${idPath(k.id ?? '')}`}>{k.name}</a></td><td class="mono">{k.algorithm ?? ''}</td></tr>
 		{/each}
 	</tbody>
 </table>
@@ -38,12 +39,12 @@
 <table>
 	<thead><tr><th>Name</th><th>Primary</th><th>Secondary</th><th>Key</th></tr></thead>
 	<tbody>
-		{#each zones as z (z.name)}
+		{#each zones as z (z.id)}
 			<tr>
-				<td><a href={`/zones/${encodeURIComponent(z.name ?? '')}`}>{z.name}</a></td>
+				<td><a href={`/zones/${idPath(z.id ?? '')}`}>{z.name}</a></td>
 				<td class="mono">{(z.primary ?? []).join(', ')}</td>
 				<td class="mono">{(z.secondary ?? []).join(', ')}</td>
-				<td class="mono">{z.key ?? ''}</td>
+				<td class="mono">{z.key_name ?? ''}</td>
 			</tr>
 		{/each}
 	</tbody>

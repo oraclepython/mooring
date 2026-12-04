@@ -7,16 +7,18 @@ import ZoneForm from './ZoneForm.svelte';
 
 beforeEach(() => {
 	clear();
-	vi.stubGlobal('fetch', async () => Response.json({ keys: [{ name: 'k1' }] }));
+	vi.stubGlobal('fetch', async () => Response.json({ keys: [{ id: 'key=01a2421f-1f6d-7173-ac8f-e711a9bf8350', name: 'k1' }] }));
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it('ZoneForm: a key name not in the list can be typed and is sent', async () => {
+it('ZoneForm: the key select sends the key id, not the name', async () => {
 	render(ZoneForm, { initial: null, onapply: async () => null, onqueue: (body: Record<string, unknown>) => ({ method: 'POST' as const, path: '/v1/zones', body }) });
 	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'z.example.' } });
-	await fireEvent.input(screen.getByLabelText('Key'), { target: { value: 'newkey' } });
+	const sel = screen.getByLabelText('Key') as HTMLSelectElement;
+	await vi.waitFor(() => expect([...sel.options].map((o) => [o.value, o.textContent])).toEqual([['', '(none)'], ['key=01a2421f-1f6d-7173-ac8f-e711a9bf8350', 'k1']]));
+	await fireEvent.change(sel, { target: { value: 'key=01a2421f-1f6d-7173-ac8f-e711a9bf8350' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
-	expect(get(batch)[0].body).toEqual({ name: 'z.example.', key: 'newkey' });
+	expect(get(batch)[0].body).toEqual({ name: 'z.example.', key: 'key=01a2421f-1f6d-7173-ac8f-e711a9bf8350' });
 });
 
 it('DefForm: a space name not in the list can be typed and is sent', async () => {

@@ -61,7 +61,7 @@ type opTarget struct {
 	adds    []string // restored or set: refused after an earlier removal
 	created []string // new in the batch: removing it later is an undo
 	removes []string
-	// answer is the name a key or zone POST answers with.
+	// answer is the id a block POST answers with.
 	answer string
 	// comment is the id a comment route answers with: its edit sets it
 	// (a new or edited comment's id depends on the model).

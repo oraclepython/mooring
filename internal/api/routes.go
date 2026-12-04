@@ -568,90 +568,114 @@ var writeRoutes = []writeRoute{
 	{method: http.MethodPost, pattern: "/v1/option-spaces", status: http.StatusCreated,
 		plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
 			var p plannedOp
-			var name string
+			var id string
 			var err error
-			p.edit, p.desc, name, err = spacePost(b)
-			p.target = opTarget{entity: "optspace/" + strings.ToLower(name), fields: one(""), adds: one(""), created: one("")}
+			p.edit, p.desc, id, err = spacePost(b)
+			p.target = opTarget{entity: "option-space/" + id, adds: one(""), created: one("")}
 			return p, err
 		},
 		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
-			return spaceResource(strings.TrimPrefix(op.target.entity, "optspace/"))
+			return spaceResource(strings.TrimPrefix(op.target.entity, "option-space/"))
 		},
-		location: func(op plannedOp) string { return spacePath(strings.TrimPrefix(op.target.entity, "optspace/")) }},
-	{method: http.MethodPatch, pattern: "/v1/option-spaces/{name}", view: spaceView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		location: func(op plannedOp) string { return spacePath(strings.TrimPrefix(op.target.entity, "option-space/")) }},
+	{method: http.MethodPatch, pattern: "/v1/option-spaces/{id}", view: spaceView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindOptionSpace); err != nil {
+			return plannedOp{}, err
+		}
 		p, err := opOf(editSpacePatch(pv[0], b))
-		p.target = entityTarget("optspace/"+strings.ToLower(pv[0]), present(b, map[string]string{"code_width": "code_width", "length_width": "length_width", "hash_size": "hash_size"})...)
+		p.target = entityTarget("option-space/"+pv[0], present(b, map[string]string{"code_width": "code_width", "length_width": "length_width", "hash_size": "hash_size"})...)
 		return p, err
 	}},
-	{method: http.MethodDelete, pattern: "/v1/option-spaces/{name}", view: spaceView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+	{method: http.MethodDelete, pattern: "/v1/option-spaces/{id}", view: spaceView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindOptionSpace); err != nil {
+			return plannedOp{}, err
+		}
 		edit, desc := editSpaceDelete(pv[0])
-		return plannedOp{edit: edit, desc: desc, target: opTarget{entity: "optspace/" + strings.ToLower(pv[0]), fields: one(""), removes: one("")}}, nil
+		return plannedOp{edit: edit, desc: desc, target: opTarget{entity: "option-space/" + pv[0], fields: one(""), removes: one("")}}, nil
 	}},
 	{method: http.MethodPost, pattern: "/v1/option-definitions", status: http.StatusCreated,
 		plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
 			var p plannedOp
-			var key string
+			var id string
 			var err error
-			p.edit, p.desc, key, err = defPost(b)
-			p.target = opTarget{entity: "optdef/" + key, fields: one(""), adds: one(""), created: one("")}
+			p.edit, p.desc, id, err = defPost(b)
+			p.target = opTarget{entity: "option-def/" + id, adds: one(""), created: one("")}
 			return p, err
 		},
 		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
-			return defResource(strings.TrimPrefix(op.target.entity, "optdef/"))
+			return defResource(strings.TrimPrefix(op.target.entity, "option-def/"))
 		},
-		location: func(op plannedOp) string { return defPath(strings.TrimPrefix(op.target.entity, "optdef/")) }},
-	{method: http.MethodPatch, pattern: "/v1/option-definitions/{key}", view: defView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		location: func(op plannedOp) string { return defPath(strings.TrimPrefix(op.target.entity, "option-def/")) }},
+	{method: http.MethodPatch, pattern: "/v1/option-definitions/{id}", view: defView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindOptionDef); err != nil {
+			return plannedOp{}, err
+		}
 		p, err := opOf(editDefPatch(pv[0], b))
-		p.target = entityTarget("optdef/"+strings.ToLower(pv[0]), present(b, map[string]string{"code": "code", "format": "format"})...)
+		p.target = entityTarget("option-def/"+pv[0], present(b, map[string]string{"code": "code", "format": "format"})...)
 		return p, err
 	}},
-	{method: http.MethodDelete, pattern: "/v1/option-definitions/{key}", view: defView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+	{method: http.MethodDelete, pattern: "/v1/option-definitions/{id}", view: defView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindOptionDef); err != nil {
+			return plannedOp{}, err
+		}
 		edit, desc := editDefDelete(pv[0])
-		return plannedOp{edit: edit, desc: desc, target: opTarget{entity: "optdef/" + strings.ToLower(pv[0]), fields: one(""), removes: one("")}}, nil
+		return plannedOp{edit: edit, desc: desc, target: opTarget{entity: "option-def/" + pv[0], fields: one(""), removes: one("")}}, nil
 	}},
 	{method: http.MethodPost, pattern: "/v1/keys", status: http.StatusCreated,
 		plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
 			var p plannedOp
-			var name string
+			var id string
 			var err error
-			p.edit, p.desc, name, err = keyPost(b)
-			p.target = opTarget{entity: "key/" + keyID(name), fields: one(""), adds: one(""), created: one(""), answer: name}
+			p.edit, p.desc, id, err = keyPost(b)
+			p.target = opTarget{entity: "key/" + id, adds: one(""), created: one("")}
 			return p, err
 		},
 		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
-			return keyResource(op.target.answer)
+			return keyResource(strings.TrimPrefix(op.target.entity, "key/"))
 		},
-		location: func(op plannedOp) string { return keyPath(op.target.answer) }},
-	{method: http.MethodPatch, pattern: "/v1/keys/{name}", view: keyView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		location: func(op plannedOp) string { return keyPath(strings.TrimPrefix(op.target.entity, "key/")) }},
+	{method: http.MethodPatch, pattern: "/v1/keys/{id}", view: keyView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindKey); err != nil {
+			return plannedOp{}, err
+		}
 		p, err := opOf(editKeyPatch(pv[0], b))
-		p.target = entityTarget("key/"+keyID(pv[0]), present(b, map[string]string{"algorithm": "algorithm", "secret": "secret"})...)
+		p.target = entityTarget("key/"+pv[0], present(b, map[string]string{"algorithm": "algorithm", "secret": "secret"})...)
 		return p, err
 	}},
-	{method: http.MethodDelete, pattern: "/v1/keys/{name}", view: keyView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+	{method: http.MethodDelete, pattern: "/v1/keys/{id}", view: keyView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindKey); err != nil {
+			return plannedOp{}, err
+		}
 		edit, desc := editKeyDelete(pv[0])
-		return plannedOp{edit: edit, desc: desc, target: opTarget{entity: "key/" + keyID(pv[0]), fields: one(""), removes: one("")}}, nil
+		return plannedOp{edit: edit, desc: desc, target: opTarget{entity: "key/" + pv[0], fields: one(""), removes: one("")}}, nil
 	}},
 	{method: http.MethodPost, pattern: "/v1/zones", status: http.StatusCreated,
 		plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
 			var p plannedOp
-			var name string
+			var id string
 			var err error
-			p.edit, p.desc, name, err = zonePost(b)
-			p.target = opTarget{entity: "zone/" + zoneID(name), fields: one(""), adds: one(""), created: one(""), answer: name}
+			p.edit, p.desc, id, err = zonePost(b)
+			p.target = opTarget{entity: "zone/" + id, adds: one(""), created: one("")}
 			return p, err
 		},
 		view: func(_ []string, op plannedOp) func(*model.Model) (map[string]any, error) {
-			return zoneResource(op.target.answer)
+			return zoneResource(strings.TrimPrefix(op.target.entity, "zone/"))
 		},
-		location: func(op plannedOp) string { return zonePath(op.target.answer) }},
-	{method: http.MethodPatch, pattern: "/v1/zones/{name}", view: zoneView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		location: func(op plannedOp) string { return zonePath(strings.TrimPrefix(op.target.entity, "zone/")) }},
+	{method: http.MethodPatch, pattern: "/v1/zones/{id}", view: zoneView0, plan: func(pv []string, b []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindZone); err != nil {
+			return plannedOp{}, err
+		}
 		p, err := opOf(editZonePatch(pv[0], b))
-		p.target = entityTarget("zone/"+zoneID(pv[0]), present(b, map[string]string{"primary": "primary", "secondary": "secondary", "key": "key"})...)
+		p.target = entityTarget("zone/"+pv[0], present(b, map[string]string{"primary": "primary", "secondary": "secondary", "key": "key"})...)
 		return p, err
 	}},
-	{method: http.MethodDelete, pattern: "/v1/zones/{name}", view: zoneView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+	{method: http.MethodDelete, pattern: "/v1/zones/{id}", view: zoneView0, plan: func(pv []string, _ []byte, _ string) (plannedOp, error) {
+		if err := checkID("", pv[0], model.KindZone); err != nil {
+			return plannedOp{}, err
+		}
 		edit, desc := editZoneDelete(pv[0])
-		return plannedOp{edit: edit, desc: desc, target: opTarget{entity: "zone/" + zoneID(pv[0]), fields: one(""), removes: one("")}}, nil
+		return plannedOp{edit: edit, desc: desc, target: opTarget{entity: "zone/" + pv[0], fields: one(""), removes: one("")}}, nil
 	}},
 	{method: http.MethodPost, pattern: "/v1/comments", status: http.StatusCreated,
 		plan: func(_ []string, b []byte, _ string) (plannedOp, error) {
@@ -690,8 +714,8 @@ func opOf(edit func(*model.Model) error, desc draft.ChangeDesc, err error) (plan
 	return plannedOp{edit: edit, desc: desc}, err
 }
 
-// spaceView0 and defView0 answer with the option space or definition named
-// by the first path value.
+// spaceView0 and defView0 answer with the option space or definition whose
+// id is the first path value.
 func spaceView0(pv []string, _ plannedOp) func(*model.Model) (map[string]any, error) {
 	return spaceResource(pv[0])
 }

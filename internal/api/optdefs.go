@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"reflect"
 	"slices"
 	"strconv"
@@ -24,17 +23,17 @@ import (
 // options of the other resources.
 func (s *Server) RegisterOptionDefs() {
 	s.HandleFunc("GET /v1/option-spaces", s.handleSpaceList)
-	s.HandleFunc("GET /v1/option-spaces/{name}", s.handleSpaceGet)
+	s.HandleFunc("GET /v1/option-spaces/{id}", s.handleSpaceGet)
 	s.HandleFunc("GET /v1/option-definitions", s.handleDefList)
-	s.HandleFunc("GET /v1/option-definitions/{key}", s.handleDefGet)
+	s.HandleFunc("GET /v1/option-definitions/{id}", s.handleDefGet)
 	s.registerWrites("/v1/option-spaces")
 	s.registerWrites("/v1/option-definitions")
 }
 
-func spacePath(name string) string { return "/v1/option-spaces/" + url.PathEscape(name) }
-func defPath(key string) string    { return "/v1/option-definitions/" + url.PathEscape(key) }
+func spacePath(id string) string { return "/v1/option-spaces/" + id }
+func defPath(id string) string   { return "/v1/option-definitions/" + id }
 
-// defKey is the URL key of a definition: "space.name", "dhcp.name" in the
+// defKey is the key of a definition: "space.name", "dhcp.name" in the
 // default space, lower-cased as dhcpd compares names.
 func defKey(d *model.OptionDefinition) string {
 	return strings.ToLower(cmpOr(d.Space, "dhcp") + "." + d.Name)
@@ -47,8 +46,39 @@ func cmpOr(s, def string) string {
 	return s
 }
 
+// findSpaceByID is the index in the global body and the option space with
+// the given id: a 400 for a malformed id or one of another kind, else a 404.
+func findSpaceByID(m *model.Model, id string) (int, *model.OptionSpace, error) {
+	it, err := entityByID(m, id, model.KindOptionSpace)
+	if err != nil {
+		return -1, nil, err
+	}
+	for i, g := range m.Global.Body {
+		if g == model.GlobalItem(it.(*model.OptionSpace)) {
+			return i, it.(*model.OptionSpace), nil
+		}
+	}
+	return -1, nil, notFound()
+}
+
+// findDefByID is the index in the global body and the definition with the
+// given id, as findSpaceByID.
+func findDefByID(m *model.Model, id string) (int, *model.OptionDefinition, error) {
+	it, err := entityByID(m, id, model.KindOptionDef)
+	if err != nil {
+		return -1, nil, err
+	}
+	for i, g := range m.Global.Body {
+		if g == model.GlobalItem(it.(*model.OptionDefinition)) {
+			return i, it.(*model.OptionDefinition), nil
+		}
+	}
+	return -1, nil, notFound()
+}
+
 // findSpace is the index in the global body and the option space named
-// name (case-insensitive), else a 404.
+// name (case-insensitive), else a 404. Only for resolving a name inside
+// the model: paths address a space by id.
 func findSpace(m *model.Model, name string) (int, *model.OptionSpace, error) {
 	for i, it := range m.Global.Body {
 		if sp, ok := it.(*model.OptionSpace); ok && strings.EqualFold(sp.Name, name) {
@@ -59,7 +89,7 @@ func findSpace(m *model.Model, name string) (int, *model.OptionSpace, error) {
 }
 
 // findDef is the index in the global body and the definition with key
-// ("space.name"), else a 404.
+// ("space.name"), else a 404; see findSpace.
 func findDef(m *model.Model, key string) (int, *model.OptionDefinition, error) {
 	for i, it := range m.Global.Body {
 		if d, ok := it.(*model.OptionDefinition); ok && defKey(d) == strings.ToLower(key) {
@@ -240,25 +270,31 @@ func defView(m *model.Model, d *model.OptionDefinition) (map[string]any, error) 
 		return nil, err
 	}
 	_, ts, _ := strings.Cut(strings.TrimSpace(string(out)), " = ")
-	return map[string]any{"id": d.ID, "key": defKey(d), "space": cmpOr(d.Space, "dhcp"), "name": d.Name, "code": d.Code,
+	var spaceID any
+	if d.Space != "" {
+		if _, sp, err := findSpace(m, d.Space); err == nil && sp.ID != "" {
+			spaceID = sp.ID
+		}
+	}
+	return map[string]any{"id": d.ID, "key": defKey(d), "space": cmpOr(d.Space, "dhcp"), "space_id": spaceID, "name": d.Name, "code": d.Code,
 		"format": strings.TrimSuffix(ts, ";"), "comments": comments(d.Comments)}, nil
 }
 
-func spaceResource(name string) func(*model.Model) (map[string]any, error) {
+func spaceResource(id string) func(*model.Model) (map[string]any, error) {
 	return func(m *model.Model) (map[string]any, error) {
-		_, sp, err := findSpace(m, name)
+		_, sp, err := findSpaceByID(m, id)
 		if err != nil {
-			return map[string]any{"name": name}, nil
+			return map[string]any{"id": id}, nil
 		}
 		return spaceView(sp), nil
 	}
 }
 
-func defResource(key string) func(*model.Model) (map[string]any, error) {
+func defResource(id string) func(*model.Model) (map[string]any, error) {
 	return func(m *model.Model) (map[string]any, error) {
-		_, d, err := findDef(m, key)
+		_, d, err := findDefByID(m, id)
 		if err != nil {
-			return map[string]any{"key": key}, nil
+			return map[string]any{"id": id}, nil
 		}
 		return defView(m, d)
 	}
@@ -404,7 +440,11 @@ func spacePost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string,
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, "", err
 	}
-	errs := requestErrs(req.ID, req.Comments, nil, map[string]*int{"code_width": req.CodeWidth, "length_width": req.LengthWidth, "hash_size": req.HashSize})
+	id, err := createID(req.ID, model.KindOptionSpace)
+	if err != nil {
+		return nil, draft.ChangeDesc{}, "", err
+	}
+	errs := requestErrs(nil, req.Comments, nil, map[string]*int{"code_width": req.CodeWidth, "length_width": req.LengthWidth, "hash_size": req.HashSize})
 	if req.Name == nil {
 		errs = append(errs, required("name"))
 	}
@@ -415,20 +455,24 @@ func spacePost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string,
 	if err != nil {
 		return nil, draft.ChangeDesc{}, "", err
 	}
-	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/option-spaces", Summary: "add option space " + sp.Name}
+	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/option-spaces", Summary: "add option space " + id}
 	return func(m *model.Model) error {
+		if model.IDTaken(m, id) {
+			return idTaken()
+		}
 		if _, _, err := findSpace(m, sp.Name); err == nil {
 			return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "name", Code: "exists", Message: "an option space with this name is already declared"}}}
 		}
 		c := *sp
+		c.ID = id
 		placeSpace(m.Global, &c)
 		return nil
-	}, desc, sp.Name, nil
+	}, desc, id, nil
 }
 
-// editSpacePatch is the edit of PATCH /v1/option-spaces/{name}: the widths
+// editSpacePatch is the edit of PATCH /v1/option-spaces/{id}: the widths
 // and hash size given are set.
-func editSpacePatch(name string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
+func editSpacePatch(id string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
 	var req spaceRequest
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, err
@@ -437,12 +481,12 @@ func editSpacePatch(name string, body []byte) (func(*model.Model) error, draft.C
 	if len(errs) > 0 {
 		return nil, draft.ChangeDesc{}, errs
 	}
-	if _, err := buildSpace(cmpOr(name, "x"), req.CodeWidth, req.LengthWidth, req.HashSize); err != nil && !strings.ContainsAny(name, " \t") {
+	if _, err := buildSpace("x", req.CodeWidth, req.LengthWidth, req.HashSize); err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
-	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: spacePath(name), Summary: "edit option space " + name}
+	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: spacePath(id), Summary: "edit option space " + id}
 	return func(m *model.Model) error {
-		_, sp, err := findSpace(m, name)
+		_, sp, err := findSpaceByID(m, id)
 		if err != nil {
 			return err
 		}
@@ -459,13 +503,13 @@ func editSpacePatch(name string, body []byte) (func(*model.Model) error, draft.C
 	}, desc, nil
 }
 
-// editSpaceDelete is the edit of DELETE /v1/option-spaces/{name}: a space
+// editSpaceDelete is the edit of DELETE /v1/option-spaces/{id}: a space
 // that still has definitions is a 409 naming them (a batch deleting them
 // first succeeds).
-func editSpaceDelete(name string) (func(*model.Model) error, draft.ChangeDesc) {
-	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: spacePath(name), Summary: "delete option space " + name}
+func editSpaceDelete(id string) (func(*model.Model) error, draft.ChangeDesc) {
+	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: spacePath(id), Summary: "delete option space " + id}
 	return func(m *model.Model) error {
-		i, sp, err := findSpace(m, name)
+		i, sp, err := findSpaceByID(m, id)
 		if err != nil {
 			return err
 		}
@@ -484,13 +528,17 @@ func editSpaceDelete(name string) (func(*model.Model) error, draft.ChangeDesc) {
 	}, desc
 }
 
-// defPost is the edit of POST /v1/option-definitions, with the new key.
+// defPost is the edit of POST /v1/option-definitions, with the new id.
 func defPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, error) {
 	var req defRequest
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, "", err
 	}
-	errs := requestErrs(req.ID, req.Comments, map[string]bool{"key": req.Key != nil}, map[string]*int{"code": req.Code})
+	id, err := createID(req.ID, model.KindOptionDef)
+	if err != nil {
+		return nil, draft.ChangeDesc{}, "", err
+	}
+	errs := requestErrs(nil, req.Comments, map[string]bool{"key": req.Key != nil}, map[string]*int{"code": req.Code})
 	for _, r := range []struct {
 		name string
 		nil  bool
@@ -507,21 +555,25 @@ func defPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, e
 		return nil, draft.ChangeDesc{}, "", err
 	}
 	key := defKey(d)
-	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/option-definitions", Summary: "add option definition " + key}
+	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/option-definitions", Summary: "add option definition " + id}
 	return func(m *model.Model) error {
+		if model.IDTaken(m, id) {
+			return idTaken()
+		}
 		if _, _, err := findDef(m, key); err == nil {
 			return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "name", Code: "exists", Message: "an option definition with this space and name is already declared"}}}
 		}
 		c := *d
+		c.ID = id
 		placeDefinition(m.Global, &c)
 		return nil
-	}, desc, key, nil
+	}, desc, id, nil
 }
 
-// editDefPatch is the edit of PATCH /v1/option-definitions/{key}: the code
+// editDefPatch is the edit of PATCH /v1/option-definitions/{id}: the code
 // and, or, format given are set; every existing use must still parse,
 // else the pipeline's re-import refuses the result (422).
-func editDefPatch(key string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
+func editDefPatch(id string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
 	var req defRequest
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, err
@@ -530,9 +582,9 @@ func editDefPatch(key string, body []byte) (func(*model.Model) error, draft.Chan
 	if len(errs) > 0 {
 		return nil, draft.ChangeDesc{}, errs
 	}
-	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: defPath(key), Summary: "edit option definition " + key}
+	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: defPath(id), Summary: "edit option definition " + id}
 	return func(m *model.Model) error {
-		_, d, err := findDef(m, key)
+		_, d, err := findDefByID(m, id)
 		if err != nil {
 			return err
 		}
@@ -552,13 +604,13 @@ func editDefPatch(key string, body []byte) (func(*model.Model) error, draft.Chan
 	}, desc, nil
 }
 
-// editDefDelete is the edit of DELETE /v1/option-definitions/{key}: a
+// editDefDelete is the edit of DELETE /v1/option-definitions/{id}: a
 // definition an option still uses is a 409 naming the regions that use it
 // (a batch removing the uses first succeeds).
-func editDefDelete(key string) (func(*model.Model) error, draft.ChangeDesc) {
-	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: defPath(key), Summary: "delete option definition " + key}
+func editDefDelete(id string) (func(*model.Model) error, draft.ChangeDesc) {
+	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: defPath(id), Summary: "delete option definition " + id}
 	return func(m *model.Model) error {
-		i, d, err := findDef(m, key)
+		i, d, err := findDefByID(m, id)
 		if err != nil {
 			return err
 		}
@@ -597,7 +649,7 @@ func (s *Server) handleSpaceGet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	_, sp, err := findSpace(m, r.PathValue("name"))
+	_, sp, err := findSpaceByID(m, r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -632,7 +684,7 @@ func (s *Server) handleDefGet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	_, d, err := findDef(m, r.PathValue("key"))
+	_, d, err := findDefByID(m, r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return

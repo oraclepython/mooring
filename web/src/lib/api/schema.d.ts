@@ -6100,7 +6100,7 @@ export interface paths {
                 /** @description Success */
                 201: {
                     headers: {
-                        /** @description /v1/option-spaces/{name} */
+                        /** @description /v1/option-spaces/{id} */
                         Location?: string;
                         ETag?: string;
                         [name: string]: unknown;
@@ -6109,7 +6109,7 @@ export interface paths {
                         "application/json": components["schemas"]["OptionSpace"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id or wrong_kind (the id sent is malformed or of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -6125,7 +6125,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Already declared; deployment_running: a deployment is running; writes resume when it ends */
+                /** @description Already declared; deployment_running: a deployment is running; writes resume when it ends; id_taken (an entity already has the id sent) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -6187,7 +6187,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/option-spaces/{name}": {
+    "/v1/option-spaces/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -6203,8 +6203,8 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Option space name (case-insensitive) */
-                    name: string;
+                    /** @description the option space's id, option-space=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no option space has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -6220,6 +6220,15 @@ export interface paths {
                         "application/json": components["schemas"]["OptionSpace"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -6227,7 +6236,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown option space */
+                /** @description Unknown option space id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -6258,8 +6267,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Option space name (case-insensitive) */
-                    name: string;
+                    /** @description the option space's id, option-space=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no option space has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -6275,6 +6284,15 @@ export interface paths {
                         "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
                     };
                 };
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -6282,7 +6300,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown option space */
+                /** @description Unknown option space id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -6349,8 +6367,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Option space name (case-insensitive) */
-                    name: string;
+                    /** @description the option space's id, option-space=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no option space has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -6370,7 +6388,7 @@ export interface paths {
                         "application/json": components["schemas"]["OptionSpace"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -6386,7 +6404,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown option space */
+                /** @description Unknown option space id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -6524,7 +6542,7 @@ export interface paths {
                 /** @description Success */
                 201: {
                     headers: {
-                        /** @description /v1/option-definitions/{key} */
+                        /** @description /v1/option-definitions/{id} */
                         Location?: string;
                         ETag?: string;
                         [name: string]: unknown;
@@ -6533,7 +6551,7 @@ export interface paths {
                         "application/json": components["schemas"]["OptionDefinition"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id or wrong_kind (the id sent is malformed or of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -6549,7 +6567,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Already declared; deployment_running: a deployment is running; writes resume when it ends */
+                /** @description Already declared; deployment_running: a deployment is running; writes resume when it ends; id_taken (an entity already has the id sent) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -6611,7 +6629,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/option-definitions/{key}": {
+    "/v1/option-definitions/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -6627,8 +6645,8 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Definition key: <space>.<name>, dhcp.<name> for the default space (case-insensitive) */
-                    key: string;
+                    /** @description the option definition's id, option-def=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no option definition has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -6644,6 +6662,15 @@ export interface paths {
                         "application/json": components["schemas"]["OptionDefinition"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -6651,7 +6678,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown option definition */
+                /** @description Unknown option definition id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -6682,8 +6709,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Definition key: <space>.<name>, dhcp.<name> for the default space (case-insensitive) */
-                    key: string;
+                    /** @description the option definition's id, option-def=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no option definition has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -6699,6 +6726,15 @@ export interface paths {
                         "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
                     };
                 };
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -6706,7 +6742,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown option definition */
+                /** @description Unknown option definition id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -6773,8 +6809,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Definition key: <space>.<name>, dhcp.<name> for the default space (case-insensitive) */
-                    key: string;
+                    /** @description the option definition's id, option-def=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no option definition has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -6794,7 +6830,7 @@ export interface paths {
                         "application/json": components["schemas"]["OptionDefinition"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -6810,7 +6846,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown option definition */
+                /** @description Unknown option definition id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -6948,7 +6984,7 @@ export interface paths {
                 /** @description Success */
                 201: {
                     headers: {
-                        /** @description /v1/keys/{name} */
+                        /** @description /v1/keys/{id} */
                         Location?: string;
                         ETag?: string;
                         [name: string]: unknown;
@@ -6957,7 +6993,7 @@ export interface paths {
                         "application/json": components["schemas"]["Key"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id or wrong_kind (the id sent is malformed or of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -6973,7 +7009,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description A key with this name is already declared (names compare case-insensitively); deployment_running: a deployment is running; writes resume when it ends */
+                /** @description A key with this name is already declared (names compare case-insensitively); deployment_running: a deployment is running; writes resume when it ends; id_taken (an entity already has the id sent) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7035,14 +7071,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/keys/{name}": {
+    "/v1/keys/{id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** One TSIG key, by name at any depth (case-insensitive) */
+        /** One TSIG key, at any depth */
         get: {
             parameters: {
                 query?: {
@@ -7051,8 +7087,8 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Key name (case-insensitive, at any depth) */
-                    name: string;
+                    /** @description the key's id, key=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no key has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -7068,6 +7104,15 @@ export interface paths {
                         "application/json": components["schemas"]["Key"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -7075,7 +7120,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown key */
+                /** @description Unknown key id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -7106,8 +7151,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Key name (case-insensitive, at any depth) */
-                    name: string;
+                    /** @description the key's id, key=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no key has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -7123,6 +7168,15 @@ export interface paths {
                         "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
                     };
                 };
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -7130,7 +7184,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown key */
+                /** @description Unknown key id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -7139,7 +7193,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Zones or omapi-key statements still use the key (in_use, naming them), or the name is declared more than once; deployment_running: a deployment is running; writes resume when it ends */
+                /** @description Zones or omapi-key statements still use the key (in_use, naming them); deployment_running: a deployment is running; writes resume when it ends */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7197,8 +7251,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Key name (case-insensitive, at any depth) */
-                    name: string;
+                    /** @description the key's id, key=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no key has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -7218,7 +7272,7 @@ export interface paths {
                         "application/json": components["schemas"]["Key"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7234,7 +7288,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown key */
+                /** @description Unknown key id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -7243,7 +7297,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description The name is declared more than once; deployment_running: a deployment is running; writes resume when it ends */
+                /** @description deployment_running: a deployment is running; writes resume when it ends */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7352,7 +7406,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Declare a DNS zone at the top level after the last top-level zone (else the last key), and after the key it uses; an unknown key is a 422 (S-ref-key) */
+        /** Declare a DNS zone at the top level after the last top-level zone (else the last key), and after the key it uses (key is a key id; an id no key has is a 422 unknown_key, a key declared after the zone a 422 S-ref-key) */
         post: {
             parameters: {
                 query?: never;
@@ -7372,7 +7426,7 @@ export interface paths {
                 /** @description Success */
                 201: {
                     headers: {
-                        /** @description /v1/zones/{name} */
+                        /** @description /v1/zones/{id} */
                         Location?: string;
                         ETag?: string;
                         [name: string]: unknown;
@@ -7381,7 +7435,7 @@ export interface paths {
                         "application/json": components["schemas"]["Zone"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id or wrong_kind (the id sent is malformed or of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7397,7 +7451,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description A zone with this name is already declared (case and a trailing dot do not matter); deployment_running: a deployment is running; writes resume when it ends */
+                /** @description A zone with this name is already declared (case and a trailing dot do not matter); deployment_running: a deployment is running; writes resume when it ends; id_taken (an entity already has the id sent) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7424,7 +7478,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); zone_no_server (the zone would have neither a primary nor a secondary) */
+                /** @description Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); zone_no_server (the zone would have neither a primary nor a secondary); unknown_key (no key has the key id sent) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -7459,7 +7513,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/zones/{name}": {
+    "/v1/zones/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -7475,8 +7529,8 @@ export interface paths {
                 };
                 header?: never;
                 path: {
-                    /** @description Zone name (case-insensitive, trailing dot optional, at any depth) */
-                    name: string;
+                    /** @description the zone's id, zone=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no zone has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -7492,6 +7546,15 @@ export interface paths {
                         "application/json": components["schemas"]["Zone"];
                     };
                 };
+                /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -7499,7 +7562,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown zone */
+                /** @description Unknown zone id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -7530,8 +7593,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Zone name (case-insensitive, trailing dot optional, at any depth) */
-                    name: string;
+                    /** @description the zone's id, zone=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no zone has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -7547,6 +7610,15 @@ export interface paths {
                         "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
                     };
                 };
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
@@ -7554,7 +7626,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown zone */
+                /** @description Unknown zone id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -7563,7 +7635,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description The name is declared more than once; deployment_running: a deployment is running; writes resume when it ends */
+                /** @description deployment_running: a deployment is running; writes resume when it ends */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7621,8 +7693,8 @@ export interface paths {
                     "If-Match": string;
                 };
                 path: {
-                    /** @description Zone name (case-insensitive, trailing dot optional, at any depth) */
-                    name: string;
+                    /** @description the zone's id, zone=<uuid>. A name is a 400 invalid_id, an id of another kind a 400 wrong_kind, an id no zone has a 404. */
+                    id: string;
                 };
                 cookie?: never;
             };
@@ -7642,7 +7714,7 @@ export interface paths {
                         "application/json": components["schemas"]["Zone"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7658,7 +7730,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown zone */
+                /** @description Unknown zone id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -7667,7 +7739,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description The name is declared more than once; deployment_running: a deployment is running; writes resume when it ends */
+                /** @description deployment_running: a deployment is running; writes resume when it ends */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7694,7 +7766,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); zone_no_server (the zone would have neither a primary nor a secondary) */
+                /** @description Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); zone_no_server (the zone would have neither a primary nor a secondary); unknown_key (no key has the key id sent) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -14314,8 +14386,8 @@ export interface components {
             pools?: components["schemas"]["Pool"][];
         };
         OptionSpace: {
-            /** @description Stable Mooring id (option-space=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only). */
-            readonly id?: string;
+            /** @description Stable Mooring id (option-space=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the option space is addressed by it in every path. Read-only except on POST /v1/option-spaces, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
+            id?: string;
             /** @description Required on create; read-only on PATCH (write -> 400 read_only). One word; dhcp and other existing spaces are refused (422). */
             name?: string;
             /** @description 1, 2 or 4; 1 when not given on create (422 otherwise) */
@@ -14331,12 +14403,14 @@ export interface components {
             option_spaces?: components["schemas"]["OptionSpace"][];
         };
         OptionDefinition: {
-            /** @description Stable Mooring id (option-def=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only). */
-            readonly id?: string;
+            /** @description Stable Mooring id (option-def=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the option definition is addressed by it in every path. Read-only except on POST /v1/option-definitions, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
+            id?: string;
             /** @description space.name, dhcp.name in the default space (write -> 400 read_only) */
             readonly key?: string;
             /** @description Default dhcp on create; read-only on PATCH. A declared space or dhcp (new options in the dhcp space need an unused code). */
             space?: string;
+            /** @description The id of the option space the definition is in (option-space=<uuid>); null for the built-in dhcp space, which has no declaration. */
+            readonly space_id?: string | null;
             /** @description Required on create; read-only on PATCH */
             name?: string;
             /** @description Required on create. Within the space's code width and unused in the space (422 otherwise). */
@@ -14350,8 +14424,8 @@ export interface components {
             option_definitions?: components["schemas"]["OptionDefinition"][];
         };
         Key: {
-            /** @description Stable Mooring id (key=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only). */
-            readonly id?: string;
+            /** @description Stable Mooring id (key=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the key is addressed by it in every path. Read-only except on POST /v1/keys, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
+            id?: string;
             /** @description Required on create; read-only on PATCH (write -> 400 read_only). No quote, backslash or control character. */
             name?: string;
             /**
@@ -14370,16 +14444,18 @@ export interface components {
             keys?: components["schemas"]["Key"][];
         };
         Zone: {
-            /** @description Stable Mooring id (zone=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; read-only (a body that sends it is 400 read_only). */
-            readonly id?: string;
+            /** @description Stable Mooring id (zone=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the zone is addressed by it in every path. Read-only except on POST /v1/zones, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
+            id?: string;
             /** @description Required on create, kept as written (trailing dot included); read-only on PATCH */
             name?: string;
             /** @description Primary DNS servers (IPv4 addresses or host names) */
             primary?: string[];
             /** @description Secondary DNS servers */
             secondary?: string[];
-            /** @description Name of the key the zone uses; it must be declared before the zone (else 422 S-ref-key); null removes it */
+            /** @description The id of the key the zone uses (key=<uuid>); null removes it (and is what a zone with no key answers). On write: not a string is 400 invalid_body, not an id 400 invalid_id, an id of another kind 400 wrong_kind, an id no key has 422 unknown_key; the key must be declared before the zone (else 422 S-ref-key). On read: null also when the zone names a key no key declares (key_name then has the name). */
             key?: string | null;
+            /** @description The name of the key the zone holds in dhcpd.conf; null when the zone has no key. The key id is the key whose name equals it, compared as dhcpd does (ASCII case folded). Write the key through key. */
+            readonly key_name?: string | null;
             /** @description The enclosing region: "global", or the id of the subnet ("subnet=<uuid>"), shared network ("shared-network=<uuid>") or group ("group=<uuid>") that holds the item; inside a conditional, the block id ("if=<uuid>", with "/else", "/elsif/N", "/cases/N" or "/default" for a branch). On write: move to "global" or the id of a subnet, shared network or group the item kind may be placed in (POST and PATCH; another kind is 422 invalid_parent, an id no region has is 422 unknown_parent, anything that is not "global" or such an id is 400 invalid_value). A parent equal to the current one is a no-op, so a GET body's parent can be sent back. The item keeps its identity, and the effects report the move (kind moved, key parent). */
             readonly parent?: string;
             /** @description Read-only (write -> 400 read_only) */

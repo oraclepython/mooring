@@ -18,6 +18,9 @@
 		onqueue,
 		onreload,
 		step = null,
+		onadded,
+		disabled = false,
+		batchOnly = false,
 		children
 	}: {
 		initial: Zone | null;
@@ -27,22 +30,28 @@
 		onreload?: () => void;
 		/** the queued step being edited (?step=N): fills the form and swaps Apply/Add for Update step/Cancel */
 		step?: Step | null;
+		/** called after Add to batch queued the op */
+		onadded?: () => void;
+		/** Add to batch is off (a new page has no id yet) */
+		disabled?: boolean;
+		/** the entity exists only in the batch: no Apply (there is nothing to PATCH yet) */
+		batchOnly?: boolean;
 		children?: Snippet;
 	} = $props();
 
 	let f = $state(step ? zoneFormOfBody(bodyOf(step), zoneFormOf(initial)) : zoneFormOf(initial));
-	let keyNames = $state<string[]>([]);
+	let keys = $state<{ id: string; name: string }[]>([]);
 	let problem = $state<Problem | null>(null);
 	let busy = $state(false);
 	let body = $derived(initial ? zonePatchBody(initial, f) : zoneCreateBody(f));
 	let empty = $derived(!!initial && Object.keys(body).length === 0);
-	// Display only: the names the API lists; a zone's own key stays selectable even if not listed.
-	let options = $derived(f.key && !keyNames.includes(f.key) ? [...keyNames, f.key] : keyNames);
+	// The keys the API lists (value = key id, label = name); a key id the zone holds stays selectable even if not listed (a key created in the batch).
+	let options = $derived(f.key && !keys.some((k) => k.id === f.key) ? [...keys, { id: f.key, name: f.key }] : keys);
 
 	$effect(() => {
 		void (async () => {
 			const { data } = await api.GET('/v1/keys');
-			keyNames = (data?.keys ?? []).map((k) => k.name ?? '').filter(Boolean);
+			keys = (data?.keys ?? []).flatMap((k) => (k.id && k.name ? [{ id: k.id, name: k.name }] : []));
 		})();
 	});
 
@@ -72,8 +81,11 @@
 	<div class="field"><label for="z-secondary">Secondary</label><input id="z-secondary" class="mono" bind:value={f.secondary} /><FieldError problem={mine('secondary')} path="secondary" /></div>
 	<div class="field">
 		<label for="z-key">Key</label>
-		<input id="z-key" class="mono" list="z-keys" bind:value={f.key} placeholder="(none)" autocomplete="off" />
-		<datalist id="z-keys">{#each options as n}<option value={n}></option>{/each}</datalist>
+		<select id="z-key" bind:value={f.key}>
+			<option value="">(none)</option>
+			{#each options as k (k.id)}<option value={k.id}>{k.name}</option>{/each}
+		</select>
+		{#if initial && !initial.key && initial.key_name}<small class="hint"><code>{initial.key_name}</code> — not declared</small>{/if}
 		<FieldError problem={mine('key')} path="key" />
 	</div>
 	{#if loose || problem?.status === 412}<FieldError problem={loose ?? problem} path="" onreload={onreload} />{/if}
@@ -81,8 +93,8 @@
 		{#if step}
 			<StepActions {step} op={() => onqueue(body)} disabled={empty} />
 		{:else}
-			<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>
-			<AddToBatch op={() => onqueue(body)} disabled={empty} />
+			{#if !batchOnly}<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>{/if}
+			<AddToBatch op={() => onqueue(body)} disabled={empty || disabled} {onadded} />
 			{@render children?.()}
 		{/if}
 	</div>

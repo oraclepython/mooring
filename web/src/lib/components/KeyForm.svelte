@@ -17,6 +17,9 @@
 		onqueue,
 		onreload,
 		step = null,
+		onadded,
+		disabled = false,
+		batchOnly = false,
 		children
 	}: {
 		initial: Key | null;
@@ -26,6 +29,12 @@
 		onreload?: () => void;
 		/** the queued step being edited (?step=N): fills the form and swaps Apply/Add for Update step/Cancel */
 		step?: Step | null;
+		/** called after Add to batch queued the op */
+		onadded?: () => void;
+		/** Add to batch is off (a new page has no id yet) */
+		disabled?: boolean;
+		/** the entity exists only in the batch: no Apply (there is nothing to PATCH yet) */
+		batchOnly?: boolean;
 		children?: Snippet;
 	} = $props();
 
@@ -77,11 +86,11 @@
 			<StepActions {step} op={() => onqueue(body)} disabled={empty || !!f.secret} />
 			{#if f.secret}<small class="hint">A secret is never stored in the batch queue</small>{/if}
 		{:else}
-			<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>
+			{#if !batchOnly}<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>{/if}
 			{#if f.secret}
 				<small class="hint">Apply to draft only — secrets are not stored in the batch queue</small>
 			{:else}
-				<AddToBatch op={() => onqueue(body)} disabled={empty} />
+				<AddToBatch op={() => onqueue(body)} disabled={empty || disabled} {onadded} />
 			{/if}
 			{@render children?.()}
 		{/if}

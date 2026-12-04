@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/oraclepython/mooring/internal/conf/model"
 )
 
 // regionSrc has a subnet with a pool and two placed hosts, and a key with a
@@ -43,24 +45,23 @@ func TestBatchDeleteSubnetHostsPools(t *testing.T) {
 }
 
 // TestBatchAddKeyAndZone adds a key and the zone that uses it in one batch;
-// the zone alone is refused (S-ref-key).
+// the zone alone is refused (unknown_key: no key has the id), and so is the
+// zone before the key (the key's id is known before it is created, but the
+// key must exist when the zone is planned).
 func TestBatchAddKeyAndZone(t *testing.T) {
 	f, tag := keyFixture(t)
-	if w := f.do("POST", "/v1/zones", f.authHdr(), `{"name":"new.example.","primary":["192.168.10.10"],"key":"k9"}`, "If-Match", tag); w.Code != 422 {
+	k9 := model.NewID(model.KindKey)
+	zone := `{"method":"POST","path":"/v1/zones","body":{"name":"new.example.","primary":["192.168.10.10"],"key":"` + k9 + `"}}`
+	key := `{"method":"POST","path":"/v1/keys","body":{"id":"` + k9 + `","name":"k9","algorithm":"hmac-sha256","secret":"` + fakeSecretA + `"}}`
+	if w := f.do("POST", "/v1/zones", f.authHdr(), `{"name":"new.example.","primary":["192.168.10.10"],"key":"`+k9+`"}`, "If-Match", tag); w.Code != 422 || !strings.Contains(w.Body.String(), "unknown_key") {
 		t.Fatalf("zone alone: %d %s", w.Code, w.Body.String())
 	}
 	f.unchanged(t, tag)
-	code, m, body := f.batch(t, tag, `[
-		{"method":"POST","path":"/v1/zones","body":{"name":"new.example.","primary":["192.168.10.10"],"key":"k9"}},
-		{"method":"POST","path":"/v1/keys","body":{"name":"k9","algorithm":"hmac-sha256","secret":"`+fakeSecretA+`"}}]`)
-	if code != 200 || len(m["results"].([]any)) != 2 {
+	if code, _, body := f.batch(t, tag, `[`+zone+`,`+key+`]`); code != 422 || !strings.Contains(string(body), "unknown_key") {
 		t.Fatalf("zone before key in one batch: %d %s", code, body)
 	}
-	f.do("DELETE", "/v1/draft", f.authHdr(), "", "If-Match", f.etagNow(t))
-	tag = f.etagNow(t)
-	code, _, body = f.batch(t, tag, `[
-		{"method":"POST","path":"/v1/keys","body":{"name":"k9","algorithm":"hmac-sha256","secret":"`+fakeSecretA+`"}},
-		{"method":"POST","path":"/v1/zones","body":{"name":"new.example.","primary":["192.168.10.10"],"key":"k9"}}]`)
+	f.unchanged(t, tag)
+	code, _, body := f.batch(t, tag, `[`+key+`,`+zone+`]`)
 	if code != 200 {
 		t.Fatalf("batch: %d %s", code, body)
 	}
@@ -76,8 +77,8 @@ func TestBatchAddKeyAndZone(t *testing.T) {
 // DELETE of the same thing: undoes_earlier when it re-adds the deleted item,
 // targets_deleted when it edits the deleted item, and a plain refusal when it
 // adds into a container the batch already deleted (nothing to conflict with:
-// 422 unknown_subnet for a pool). A re-added pool is the deleted one only
-// when the request gives its id (POOLID); a new id is a new pool.
+// 422 unknown_subnet for a pool). A re-added pool or zone is the deleted one only
+// when the request gives its id (POOLID, ZONEID); a new id is a new entity.
 func TestBatchDeleteThenCode(t *testing.T) {
 	sn, pl := "/v1/subnets/192.0.2.0_24", "/v1/subnets/192.0.2.0_24/pools/192.0.2.100-192.0.2.200"
 	for _, tc := range []struct{ name, ops, code string }{
@@ -95,13 +96,13 @@ func TestBatchDeleteThenCode(t *testing.T) {
 		{"key delete, patch", `[{"method":"DELETE","path":"/v1/zones/example.org."},{"method":"DELETE","path":"/v1/keys/k1"},
 			{"method":"PATCH","path":"/v1/keys/k1","body":{"algorithm":"hmac-sha512"}}]`, "targets_deleted"},
 		{"zone delete, re-add", `[{"method":"DELETE","path":"/v1/zones/example.org."},
-			{"method":"POST","path":"/v1/zones","body":{"name":"example.org.","primary":["192.168.10.10"],"key":"k1"}}]`, "undoes_earlier"},
+			{"method":"POST","path":"/v1/zones","body":{"id":"ZONEID","name":"example.org.","primary":["192.168.10.10"],"key":"K1ID"}}]`, "undoes_earlier"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, tag := subnetFixture(t, regionSrc)
 			f.srv.RegisterKeysZones()
 			subs, pools := f.subnetIDs()
-			ops := strings.NewReplacer("SUBID", subs["192.0.2.0_24"], "POOLID", pools["192.0.2.0_24/192.0.2.100-192.0.2.200"]).Replace(tc.ops)
+			ops := strings.NewReplacer("K1ID", idOf(t, f, "key:k1"), "ZONEID", idOf(t, f, "zone:example.org."), "SUBID", subs["192.0.2.0_24"], "POOLID", pools["192.0.2.0_24/192.0.2.100-192.0.2.200"]).Replace(tc.ops)
 			code, _, body := f.batch(t, tag, ops)
 			_, checks := problemOf(t, body)
 			want := 422

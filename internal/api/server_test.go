@@ -165,11 +165,12 @@ func (f *fixture) ids(s string) string {
 }
 
 var (
-	famRe     = regexp.MustCompile(`/v1/(shared-networks|groups|classes|failover-peers)/([^/"?\s]+)`)
+	famRe     = regexp.MustCompile(`/v1/(shared-networks|groups|classes|failover-peers|keys|zones|option-spaces|option-definitions)/([^/"?\s]+)`)
 	subKeyRe2 = regexp.MustCompile(`/v1/classes/([^/"?\s]+)/subclasses/([^/"?\s]+)`)
 	subPostRe = regexp.MustCompile(`"path":\s*"/v1/classes/([^/"?\s]+)/subclasses",\s*"body":\s*\{(\s*\})?`)
 	subListRe = regexp.MustCompile(`^/v1/classes/([^/?]+)/subclasses$`)
-	famKindOf = map[string]model.Kind{"shared-networks": model.KindSharedNetwork, "groups": model.KindGroup, "classes": model.KindClass, "failover-peers": model.KindFailoverPeer}
+	famKindOf = map[string]model.Kind{"shared-networks": model.KindSharedNetwork, "groups": model.KindGroup, "classes": model.KindClass, "failover-peers": model.KindFailoverPeer,
+		"keys": model.KindKey, "zones": model.KindZone, "option-spaces": model.KindOptionSpace, "option-definitions": model.KindOptionDef}
 )
 
 // famIDs is the id of each shared network, named group, class and failover
@@ -200,6 +201,14 @@ func (f *fixture) famIDs() (ids map[string]string, subs []subclassAt, classes ma
 			ids["failover-peers/"+string(n.Name)] = n.ID
 		case *model.Subclass:
 			subs = append(subs, subclassAt{sc: n})
+		case *model.Key:
+			ids["keys/"+keyID(n.Name)] = n.ID
+		case *model.Zone:
+			ids["zones/"+zoneID(n.Name)] = n.ID
+		case *model.OptionSpace:
+			ids["option-spaces/"+strings.ToLower(n.Name)] = n.ID
+		case *model.OptionDefinition:
+			ids["option-definitions/"+defKey(n)] = n.ID
 		}
 	}
 	return ids, subs, classes
@@ -213,6 +222,9 @@ func famID(ids map[string]string, fam, name string) string {
 	}
 	if id, ok := ids[fam+"/"+name]; ok {
 		return id
+	}
+	if id, ok := ids[fam+"/"+zoneID(name)]; ok && (fam == "keys" || fam == "zones" || fam == "option-spaces" || fam == "option-definitions") {
+		return id // dhcpd folds the case of these names
 	}
 	if k, ok := famKindOf[fam]; ok {
 		if _, isID := model.ParseID(name); !isID {
@@ -238,12 +250,13 @@ func subID(subs []subclassAt, class, key string) string {
 	return model.DerivedID(model.KindSubclass, "no such "+class+"/"+key)
 }
 
-// famPaths turns the name paths of shared networks, groups, classes and
-// failover peers, and the nested subclass paths, in s into id paths. A POST
+// famPaths turns the name paths of shared networks, groups, classes,
+// failover peers, keys, zones, option spaces and option definitions, and the nested subclass paths, in s into id paths. A POST
 // to /v1/classes/NAME/subclasses becomes a POST to /v1/subclasses with the
 // class's id in the body (a batch operation too).
 func (f *fixture) famPaths(s string) string {
-	if !strings.Contains(s, "/v1/shared-networks/") && !strings.Contains(s, "/v1/groups/") && !strings.Contains(s, "/v1/classes/") && !strings.Contains(s, "/v1/failover-peers/") {
+	if !strings.Contains(s, "/v1/shared-networks/") && !strings.Contains(s, "/v1/groups/") && !strings.Contains(s, "/v1/classes/") && !strings.Contains(s, "/v1/failover-peers/") &&
+		!strings.Contains(s, "/v1/keys/") && !strings.Contains(s, "/v1/zones/") && !strings.Contains(s, "/v1/option-spaces/") && !strings.Contains(s, "/v1/option-definitions/") {
 		return s
 	}
 	ids, subs, classes := f.famIDs()
@@ -268,6 +281,22 @@ func (f *fixture) famPaths(s string) string {
 	return famRe.ReplaceAllStringFunc(s, func(m string) string {
 		g := famRe.FindStringSubmatch(m)
 		return "/v1/" + g[1] + "/" + famID(ids, g[1], g[2])
+	})
+}
+
+var (
+	zoneBodyKeyRe  = regexp.MustCompile(`("key":\s*)"([^"]*)"`)
+	zoneBatchKeyRe = regexp.MustCompile(`("path":\s*"/v1/zones(?:/[^"]*)?",\s*"body":\s*\{[^{}]*?"key":\s*)"([^"]*)"`)
+)
+
+// zoneKeyIDs turns the key name a zone body (or a batch operation on a
+// zone) gives into the id of the key of the draft head with that name; a
+// name no key has becomes an id of the kind no key has (a 422).
+func (f *fixture) zoneKeyIDs(s string, re *regexp.Regexp) string {
+	ids, _, _ := f.famIDs()
+	return re.ReplaceAllStringFunc(s, func(m string) string {
+		g := re.FindStringSubmatch(m)
+		return g[1] + `"` + famID(ids, "keys", g[2]) + `"`
 	})
 }
 
@@ -360,6 +389,12 @@ func (f *fixture) do(method, path, auth, body string, hdr ...string) *httptest.R
 		}
 	}
 	path, body = f.ids(path), f.ids(body)
+	if strings.Contains(body, "/v1/zones") && !f.byID {
+		body = f.zoneKeyIDs(body, zoneBatchKeyRe)
+	}
+	if strings.HasPrefix(path, "/v1/zones") && !f.byID {
+		body = f.zoneKeyIDs(body, zoneBodyKeyRe)
+	}
 	if body != "" {
 		rd = strings.NewReader(body)
 	}

@@ -4,7 +4,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
-	"net/url"
 	"reflect"
 	"slices"
 	"strconv"
@@ -17,13 +16,13 @@ import (
 )
 
 // RegisterKeysZones registers the TSIG key and DNS zone routes. Keys and
-// zones are found by name at any depth (groups included): dhcpd keeps one
+// zones are found by id at any depth (groups included): dhcpd keeps one
 // file-wide table of each, whatever scope declares them.
 func (s *Server) RegisterKeysZones() {
 	s.HandleFunc("GET /v1/keys", s.handleKeyList)
-	s.HandleFunc("GET /v1/keys/{name}", s.handleKeyGet)
+	s.HandleFunc("GET /v1/keys/{id}", s.handleKeyGet)
 	s.HandleFunc("GET /v1/zones", s.handleZoneList)
-	s.HandleFunc("GET /v1/zones/{name}", s.handleZoneGet)
+	s.HandleFunc("GET /v1/zones/{id}", s.handleZoneGet)
 	s.registerWrites("/v1/keys")
 	s.registerWrites("/v1/zones")
 }
@@ -32,8 +31,8 @@ func (s *Server) RegisterKeysZones() {
 // zone with neither a primary nor a secondary (D8).
 const codeZoneNoServer = "zone_no_server"
 
-func keyPath(name string) string  { return "/v1/keys/" + url.PathEscape(name) }
-func zonePath(name string) string { return "/v1/zones/" + url.PathEscape(name) }
+func keyPath(id string) string  { return "/v1/keys/" + id }
+func zonePath(id string) string { return "/v1/zones/" + id }
 
 // keyID is the form of a key name dhcpd compares: ASCII case folded
 // (omapip/auth.c do_case_hash), as semantic.References does.
@@ -84,24 +83,26 @@ func findDecls(m *model.Model, key bool, id string) []declAt {
 	return out
 }
 
-// findDecl is the one key or zone named name, a 404 when there is none and
-// a 409 when the name is declared more than once (which one dhcpd uses
-// depends on the scope order; Mooring does not guess).
-func findDecl(m *model.Model, key bool, name string) (declAt, error) {
-	id := zoneID(name)
+// findDeclByID is the key (key set) or zone of m with the given id: a 400
+// for a malformed id or one of another kind, a 404 when no entity has it.
+func findDeclByID(m *model.Model, key bool, id string) (declAt, error) {
+	kind := model.KindZone
 	if key {
-		id = keyID(name)
+		kind = model.KindKey
 	}
-	ds := findDecls(m, key, id)
-	switch {
-	case len(ds) == 0:
-		return declAt{}, notFound()
-	case len(ds) > 1:
-		return declAt{}, &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "name", Code: "ambiguous",
-			Message: "the name is declared more than once; edit the file's declarations through import"}}}
+	it, err := entityByID(m, id, kind)
+	if err != nil {
+		return declAt{}, err
 	}
-	return ds[0], nil
+	for _, d := range findDecls(m, key, "") {
+		if d.it == it {
+			return d, nil
+		}
+	}
+	return declAt{}, notFound()
 }
+
+func findKeyByID(m *model.Model, id string) (declAt, error) { return findDeclByID(m, true, id) }
 
 // param is the first statement named name of a key or zone body.
 func param[T model.Item](body []T, name string) (int, *model.Param) {
@@ -126,8 +127,10 @@ func keyView(d declAt) map[string]any {
 	return v
 }
 
-// zoneView is the zone resource; key is the name of the key it uses.
-func zoneView(d declAt) map[string]any {
+// zoneView is the zone resource of d in m: key_name is the name of the key
+// the zone holds, key the id of the key of m that name stands for (dhcpd's
+// case folding), null when no key is declared with it.
+func zoneView(d declAt, m *model.Model) map[string]any {
 	z := d.it.(*model.Zone)
 	list := func(name string) []string {
 		out := []string{}
@@ -138,31 +141,35 @@ func zoneView(d declAt) map[string]any {
 		}
 		return out
 	}
-	v := map[string]any{"id": z.ID, "name": z.Name, "primary": list("primary"), "secondary": list("secondary"), "key": nil,
+	v := map[string]any{"id": z.ID, "name": z.Name, "primary": list("primary"), "secondary": list("secondary"), "key": nil, "key_name": nil,
 		"parent": d.parent, "comments": comments(z.Comments)}
 	if _, p := param(z.Body, "key"); p != nil && len(p.Args) == 1 {
-		v["key"] = p.Args[0].Canonical()
+		name := strings.Trim(p.Args[0].Canonical(), `"`)
+		v["key_name"] = name
+		if ks := findDecls(m, true, keyID(name)); len(ks) > 0 {
+			v["key"] = ks[0].it.(*model.Key).ID
+		}
 	}
 	return v
 }
 
-func keyResource(name string) func(*model.Model) (map[string]any, error) {
+func keyResource(id string) func(*model.Model) (map[string]any, error) {
 	return func(m *model.Model) (map[string]any, error) {
-		d, err := findDecl(m, true, name)
+		d, err := findKeyByID(m, id)
 		if err != nil {
-			return map[string]any{"name": name}, nil
+			return map[string]any{"id": id}, nil
 		}
 		return keyView(d), nil
 	}
 }
 
-func zoneResource(name string) func(*model.Model) (map[string]any, error) {
+func zoneResource(id string) func(*model.Model) (map[string]any, error) {
 	return func(m *model.Model) (map[string]any, error) {
-		d, err := findDecl(m, false, name)
+		d, err := findDeclByID(m, false, id)
 		if err != nil {
-			return map[string]any{"name": name}, nil
+			return map[string]any{"id": id}, nil
 		}
-		return zoneView(d), nil
+		return zoneView(d, m), nil
 	}
 }
 
@@ -185,8 +192,8 @@ type keyRequest struct {
 	Comments  json.RawMessage `json:"comments"`
 }
 
-// zoneRequest is the body of POST and PATCH /v1/zones. Key names the key
-// the zone uses (null removes it); name is read-only on PATCH.
+// zoneRequest is the body of POST and PATCH /v1/zones. Key is the id of the
+// key the zone uses (null removes it); name is read-only on PATCH.
 type zoneRequest struct {
 	ID        json.RawMessage `json:"id"`
 	Name      *string         `json:"name"`
@@ -402,7 +409,11 @@ func keyPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, e
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, "", err
 	}
-	errs := declRequestErrs(req.ID, nil, req.Parent, req.Comments, false)
+	id, err := createID(req.ID, model.KindKey)
+	if err != nil {
+		return nil, draft.ChangeDesc{}, "", err
+	}
+	errs := declRequestErrs(nil, nil, req.Parent, req.Comments, false)
 	for _, r := range []struct {
 		name string
 		nil  bool
@@ -426,21 +437,25 @@ func keyPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, e
 	if k.Name != *req.Name {
 		return nil, draft.ChangeDesc{}, "", validate.Errors{invalidValue("name", "name is not a key name")}
 	}
-	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/keys", Summary: "add key " + k.Name}
+	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/keys", Summary: "add key " + id}
 	return func(m *model.Model) error {
+		if model.IDTaken(m, id) {
+			return idTaken()
+		}
 		if len(findDecls(m, true, keyID(k.Name))) > 0 {
 			return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "name", Code: "exists", Message: "a key with this name is already declared"}}}
 		}
 		c := *k
+		c.ID = id
 		c.Body = slices.Clone(k.Body)
 		placeKey(m.Global, &c)
 		return nil
-	}, desc, k.Name, nil
+	}, desc, id, nil
 }
 
-// editKeyPatch is the edit of PATCH /v1/keys/{name}: the algorithm and the
+// editKeyPatch is the edit of PATCH /v1/keys/{id}: the algorithm and the
 // secret given are set; a secret not given is kept.
-func editKeyPatch(name string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
+func editKeyPatch(id string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
 	var req keyRequest
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, err
@@ -453,9 +468,9 @@ func editKeyPatch(name string, body []byte) (func(*model.Model) error, draft.Cha
 	if err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
-	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: keyPath(name), Summary: "edit key " + name}
+	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: keyPath(id), Summary: "edit key " + id}
 	return func(m *model.Model) error {
-		d, err := findDecl(m, true, name)
+		d, err := findKeyByID(m, id)
 		if err != nil {
 			return err
 		}
@@ -470,16 +485,17 @@ func editKeyPatch(name string, body []byte) (func(*model.Model) error, draft.Cha
 	}, desc, nil
 }
 
-// editKeyDelete is the edit of DELETE /v1/keys/{name}: a key a zone or an
+// editKeyDelete is the edit of DELETE /v1/keys/{id}: a key a zone or an
 // omapi-key statement still uses is a 409 naming them (D7; a batch deleting
 // them first succeeds).
-func editKeyDelete(name string) (func(*model.Model) error, draft.ChangeDesc) {
-	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: keyPath(name), Summary: "delete key " + name}
+func editKeyDelete(id string) (func(*model.Model) error, draft.ChangeDesc) {
+	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: keyPath(id), Summary: "delete key " + id}
 	return func(m *model.Model) error {
-		d, err := findDecl(m, true, name)
+		d, err := findKeyByID(m, id)
 		if err != nil {
 			return err
 		}
+		name := d.it.(*model.Key).Name
 		var errs validate.Errors
 		if users := zoneUsers(m, keyID(name)); len(users) > 0 {
 			errs = append(errs, validate.FieldError{Path: "zones", Code: "in_use", Message: "zones still use the key: " + listNames(users)})
@@ -495,22 +511,48 @@ func editKeyDelete(name string) (func(*model.Model) error, draft.ChangeDesc) {
 	}, desc
 }
 
-// zoneKeyName is the key name of a zone request: "" for null (remove),
-// with ok false when key is absent.
-func zoneKeyName(raw json.RawMessage) (name string, ok bool, err error) {
+// zoneKeyRef is the key id of a zone request: "" for null (remove), with
+// set false when key is absent. A key that is not a string is a 400
+// invalid_body; one that is not a key id, a 400 invalid_id or wrong_kind.
+func zoneKeyRef(raw json.RawMessage) (id string, set bool, err error) {
 	if raw == nil {
 		return "", false, nil
 	}
 	if string(raw) == "null" {
 		return "", true, nil
 	}
-	if json.Unmarshal(raw, &name) != nil {
+	if json.Unmarshal(raw, &id) != nil {
 		return "", false, badBody("key")
 	}
-	if errs := keyNameErr("key", name); errs != nil {
-		return "", false, errs
+	if err := checkID("key", id, model.KindKey); err != nil {
+		return "", false, err
 	}
-	return name, true, nil
+	return id, true, nil
+}
+
+// zoneKeyParam is the key statement of a zone using the key named name.
+func zoneKeyParam(name string) (*model.Param, error) {
+	it, err := parseDecl(zoneText("z.example.", []string{"127.0.0.1"}, nil, name), "zone")
+	if err != nil {
+		return nil, err
+	}
+	_, p := param(it.(*model.Zone).Body, "key")
+	return &model.Param{Name: "key", Args: p.Args}, nil
+}
+
+// unknownKey is the 422 of a zone naming a key id no key has.
+func unknownKey() error {
+	return &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "key", Code: "unknown_key", Message: "no key has this id"}}}
+}
+
+// zoneKeyName is the name of the key with the given id in m, a 422
+// unknown_key when no key has it.
+func zoneKeyName(m *model.Model, id string) (string, error) {
+	d, err := findKeyByID(m, id)
+	if err != nil {
+		return "", unknownKey()
+	}
+	return d.it.(*model.Key).Name, nil
 }
 
 // zoneText is the declaration of zone name with the servers and key given.
@@ -561,29 +603,33 @@ func zoneFieldErrs(req zoneRequest) validate.Errors {
 	return errs
 }
 
-// zonePost is the edit of POST /v1/zones, with the new zone's name. A key
-// that is not declared before the zone is refused by L3 (S-ref-key); a zone
-// without a server is a 422 (D8).
+// zonePost is the edit of POST /v1/zones, with the new zone's id. A key id
+// no key has is a 422 unknown_key; a key that is not declared before the
+// zone is refused by L3 (S-ref-key); a zone without a server is a 422 (D8).
 func zonePost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, error) {
 	var req zoneRequest
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, "", err
 	}
-	errs := declRequestErrs(req.ID, nil, req.Parent, req.Comments, false)
+	id, err := createID(req.ID, model.KindZone)
+	if err != nil {
+		return nil, draft.ChangeDesc{}, "", err
+	}
+	keyRef, _, err := zoneKeyRef(req.Key)
+	if err != nil {
+		return nil, draft.ChangeDesc{}, "", err
+	}
+	errs := declRequestErrs(nil, nil, req.Parent, req.Comments, false)
 	if req.Name == nil {
 		errs = append(errs, required("name"))
 	} else {
 		errs = append(errs, wordErr("name", *req.Name, false)...)
 	}
 	errs = append(errs, zoneFieldErrs(req)...)
-	key, _, err := zoneKeyName(req.Key)
-	if err != nil {
-		errs = append(errs, err.(validate.Errors)...)
-	}
 	if len(errs) > 0 {
 		return nil, draft.ChangeDesc{}, "", errs
 	}
-	it, err := parseDecl(zoneText(*req.Name, deref2(req.Primary), deref2(req.Secondary), key), "zone")
+	it, err := parseDecl(zoneText(*req.Name, deref2(req.Primary), deref2(req.Secondary), ""), "zone")
 	if err != nil {
 		return nil, draft.ChangeDesc{}, "", err
 	}
@@ -591,45 +637,63 @@ func zonePost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, 
 	if !ok || z.Name != *req.Name {
 		return nil, draft.ChangeDesc{}, "", validate.Errors{invalidValue("name", "name is not a zone name")}
 	}
-	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/zones", Summary: "add zone " + z.Name}
+	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/zones", Summary: "add zone " + id}
 	return func(m *model.Model) error {
+		if model.IDTaken(m, id) {
+			return idTaken()
+		}
 		if len(findDecls(m, false, zoneID(z.Name))) > 0 {
 			return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "name", Code: "exists", Message: "a zone with this name is already declared"}}}
 		}
-		if err := noServer(z); err != nil {
+		c := *z
+		c.ID = id
+		c.Body = slices.Clone(z.Body)
+		key := ""
+		if keyRef != "" {
+			name, err := zoneKeyName(m, keyRef)
+			if err != nil {
+				return err
+			}
+			p, err := zoneKeyParam(name)
+			if err != nil {
+				return err
+			}
+			c.Body = append(c.Body, model.ZoneItem(p))
+			key = name
+		}
+		if err := noServer(&c); err != nil {
 			return err
 		}
-		c := *z
-		c.Body = slices.Clone(z.Body)
 		placeZone(m.Global, &c, key)
 		return nil
-	}, desc, z.Name, nil
+	}, desc, id, nil
 }
 
-// editZonePatch is the edit of PATCH /v1/zones/{name}: the server lists and
+// editZonePatch is the edit of PATCH /v1/zones/{id}: the server lists and
 // key given are set (an empty list or a null key removes the statement). A
-// zone left without a server is a 422 (D8).
-func editZonePatch(name string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
+// zone left without a server is a 422 (D8); a key id no key has, a 422
+// unknown_key.
+func editZonePatch(id string, body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
 	var req zoneRequest
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
-	errs := append(declRequestErrs(req.ID, req.Name, req.Parent, req.Comments, true), zoneFieldErrs(req)...)
-	key, setKey, err := zoneKeyName(req.Key)
+	keyRef, setKey, err := zoneKeyRef(req.Key)
 	if err != nil {
-		errs = append(errs, err.(validate.Errors)...)
+		return nil, draft.ChangeDesc{}, err
 	}
+	errs := append(declRequestErrs(req.ID, req.Name, req.Parent, req.Comments, true), zoneFieldErrs(req)...)
 	if len(errs) > 0 {
 		return nil, draft.ChangeDesc{}, errs
 	}
-	it, err := parseDecl(zoneText("z.example.", deref2(req.Primary), deref2(req.Secondary), key), "zone")
+	it, err := parseDecl(zoneText("z.example.", deref2(req.Primary), deref2(req.Secondary), ""), "zone")
 	if err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
 	probe := it.(*model.Zone)
-	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: zonePath(name), Summary: "edit zone " + name}
+	desc := draft.ChangeDesc{Method: http.MethodPatch, Path: zonePath(id), Summary: "edit zone " + id}
 	return func(m *model.Model) error {
-		d, err := findDecl(m, false, name)
+		d, err := findDeclByID(m, false, id)
 		if err != nil {
 			return err
 		}
@@ -646,16 +710,28 @@ func editZonePatch(name string, body []byte) (func(*model.Model) error, draft.Ch
 		}
 		set("primary", req.Primary != nil)
 		set("secondary", req.Secondary != nil)
-		set("key", setKey)
+		if setKey {
+			var p *model.Param
+			if keyRef != "" {
+				name, err := zoneKeyName(m, keyRef)
+				if err != nil {
+					return err
+				}
+				if p, err = zoneKeyParam(name); err != nil {
+					return err
+				}
+			}
+			z.Body = setParam(z.Body, "key", p)
+		}
 		return noServer(z)
 	}, desc, nil
 }
 
-// editZoneDelete is the edit of DELETE /v1/zones/{name}.
-func editZoneDelete(name string) (func(*model.Model) error, draft.ChangeDesc) {
-	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: zonePath(name), Summary: "delete zone " + name}
+// editZoneDelete is the edit of DELETE /v1/zones/{id}.
+func editZoneDelete(id string) (func(*model.Model) error, draft.ChangeDesc) {
+	desc := draft.ChangeDesc{Method: http.MethodDelete, Path: zonePath(id), Summary: "delete zone " + id}
 	return func(m *model.Model) error {
-		d, err := findDecl(m, false, name)
+		d, err := findDeclByID(m, false, id)
 		if err != nil {
 			return err
 		}
@@ -690,7 +766,7 @@ func (s *Server) declList(w http.ResponseWriter, r *http.Request, key bool) {
 		if key {
 			list = append(list, keyView(d))
 		} else {
-			list = append(list, zoneView(d))
+			list = append(list, zoneView(d, m))
 		}
 	}
 	list = filterByName(r, list, "name")
@@ -716,7 +792,7 @@ func (s *Server) declGet(w http.ResponseWriter, r *http.Request, key bool) {
 	if !ok {
 		return
 	}
-	d, err := findDecl(m, key, r.PathValue("name"))
+	d, err := findDeclByID(m, key, r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -725,7 +801,7 @@ func (s *Server) declGet(w http.ResponseWriter, r *http.Request, key bool) {
 	if key {
 		v = keyView(d)
 	} else {
-		v = zoneView(d)
+		v = zoneView(d, m)
 	}
 	w.Header().Set("ETag", tag)
 	writeJSON(w, http.StatusOK, v)

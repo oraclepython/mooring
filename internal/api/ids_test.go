@@ -239,6 +239,22 @@ func idOf(t *testing.T, f *fixture, ref string) string {
 			if kind == "subclass" && n.Data.Canonical() == key {
 				return n.ID
 			}
+		case *model.Key:
+			if kind == "key" && n.Name == key {
+				return n.ID
+			}
+		case *model.Zone:
+			if kind == "zone" && n.Name == key {
+				return n.ID
+			}
+		case *model.OptionSpace:
+			if kind == "option-space" && n.Name == key {
+				return n.ID
+			}
+		case *model.OptionDefinition:
+			if kind == "option-def" && defKey(n) == key {
+				return n.ID
+			}
 		}
 	}
 	t.Fatalf("no %s in the draft head", ref)
