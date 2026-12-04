@@ -237,11 +237,12 @@ the re-import recovers every id from its marker.
 - **References between entities** use ids in the API: `parent` (`"global"`
   or a subnet, shared network or group id), a pool's subnet, a subclass's
   class, a zone's `key`, a pool's `failover peer`, permit lists
-  (`allow/deny members of "class"`). **(Claude's call)** These structural
-  references are stored in the model by id too, and the renderer writes the
-  referenced entity's current name. Renaming a key, class or failover peer
-  therefore updates every structural reference at the next render, with no
-  extra rewriting step; the change's effects list the references that follow.
+  (`allow/deny members of "class"`). **(Claude's call, revised while planning 13a)**
+  The model keeps the names dhcpd needs (a dangling or forward reference
+  must still round-trip as written); the API translates ids to names on
+  write and names to ids on read, and a rename of a key, class or failover
+  peer rewrites every structural reference to it in the same change, listed
+  in the effects.
   Names inside expressions (e.g. a string compared in `if`) are data, not
   references, and are never rewritten.
 - **Findings and effects** carry the entity's `id` beside today's readable
@@ -333,13 +334,14 @@ runs (dry run, stage, and a single Apply):
 Before 9b, since 9b's pairs and grid build on reservations:
 
 - **13a — model and file:** ids in the model (v3, derived ids for old
-  revisions, `g-`/`b-` mapping, profile re-key), structural references by
-  id, marker render and import, identity rules (5.4), warnings, self-check;
+  revisions, `g-`/`b-` mapping), marker render and import, identity rules (5.4), warnings, self-check;
   the pinned-dhcpd gate runs on renders carrying markers. No API change
   yet, and nothing deployed: 13a's markers reach ns10 only with 13c, behind
   Dan's go.
 - **13b — API:** `POST /v1/ids`, id paths for every family, create with id,
-  references by id, findings with ids, comments anchored by id, batch checks
+  references by id with rename cascade, profile re-keyed by subnet id,
+  identity outcomes and `W-id-*` on the import/reconcile/drift answers,
+  `reserved_comment`, findings with ids, comments anchored by id, batch checks
   (5.7), OpenAPI, e2e.
 - **13c — web UI:** routes and links by id, create via the id endpoint,
   versioned queue, e2e; deploy to ns10 behind Dan's go per step.
