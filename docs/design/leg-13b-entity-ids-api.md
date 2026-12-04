@@ -24,9 +24,19 @@ Spec: [`2026-12-04-entity-ids-design.md`](2026-12-04-entity-ids-design.md) §5.5
 
 - `scripts/gate.sh --web` green; Go e2e and web e2e (`MOORING_E2E=1 go test ./deploy/e2e -count=1`) pass.
 
-## 4. Progress
+## 4. Progress (checkpoint 2026-12-04)
 
-Not started.
+| Task | State |
+| --- | --- |
+| 1 Id foundation | done, 3fd2bb4 (controller-verified, gate --web green) |
+| 2 Reservations by id (API + web) | next; brief to write |
+| 3 Subnets, pools, profile | open |
+| 4 Shared nets, groups, classes, subclasses, peers | open |
+| 5 Keys, zones, option defs, references | open |
+| 6 Blocks, comments, findings | open |
+| 7 Batch rules, identity reporting, e2e | open |
+
+Carries: until a family's create takes an `id` (Tasks 2–5), a batch cannot create a region and name it as a parent in a later step; Task 1 reshaped `TestBatchSharedNetWithFirstSubnet`, `TestBatchNestedRegions`, `TestNestedNetworkParentRefused`, `TestSecretSweep` — restore their intent in Tasks 3–4. Parent labels are now the region's id (`"global"` stays; branches `<id>/else`, `<id>/elsif/N`, `<id>/cases/N`, `<id>/default`). Comment anchors still `block:ID` (Task 6). The gate's gen:api drift check needs `schema.d.ts` staged first. Ledger: `.superpowers/sdd/leg-13b-entity-ids-api/progress.md`; task-1 brief there is the pattern for the next briefs.
 
 ## 5. Results
 
@@ -36,3 +46,4 @@ Not started.
 
 1. 2026-12-04, Dan: merge 13a; continue with 13b after the checkpoint.
 2. Plan, 2026-12-04, Claude's call: rulings 13b-1 to 13b-3 (§2).
+3. Build, Claude's call: parent labels become the region's id; `POST /v1/ids` registered as a plain handler (no draft write, no If-Match), CSRF as every non-GET.
