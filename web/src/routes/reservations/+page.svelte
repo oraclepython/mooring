@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { api, problemOf, type Problem } from '../../lib/api/client';
 	import type { components } from '../../lib/api/schema';
+	import { idPath } from '../../lib/api/paths';
 	import ProblemList from '../../lib/components/ProblemList.svelte';
 
 	type Reservation = components['schemas']['Reservation'];
@@ -10,19 +11,22 @@
 	const matches = (r: Reservation, q: string) =>
 		[r.name, r.mac, ...(r.fixed_addresses ?? [])].some((v) => (v ?? '').toLowerCase().includes(q));
 	// Display ordering only: the API decides each host's subnet.
-	const netOrder = (key: string) => key.split('_')[0].split('.').reduce((n, o) => n * 256 + Number(o), 0);
+	const netOrder = (label: string) => label.split('_')[0].split('.').reduce((n, o) => n * 256 + Number(o), 0);
 	let groups = $derived.by(() => {
 		const q = filter.trim().toLowerCase();
-		const by = new Map<string | null, Reservation[]>();
+		// Grouped by the subnet's id; its readable label is the heading.
+		const by = new Map<string | null, { label: string | null; hosts: Reservation[] }>();
 		for (const r of rows) {
 			const k = r.subnet ?? null;
-			by.set(k, [...(by.get(k) ?? []), r]);
+			const g = by.get(k) ?? { label: r.subnet_label ?? null, hosts: [] };
+			g.hosts.push(r);
+			by.set(k, g);
 		}
-		const keys = [...by.keys()].sort((a, b) => (a === null ? 1 : b === null ? -1 : netOrder(a) - netOrder(b)));
+		const keys = [...by.keys()].sort((a, b) => (a === null ? 1 : b === null ? -1 : netOrder(by.get(a)!.label ?? '') - netOrder(by.get(b)!.label ?? '')));
 		return keys
 			.map((key) => {
-				const all = by.get(key)!;
-				return { key, total: all.length, hosts: q ? all.filter((r) => matches(r, q)) : all };
+				const { label, hosts: all } = by.get(key)!;
+				return { key, label, total: all.length, hosts: q ? all.filter((r) => matches(r, q)) : all };
 			})
 			.filter((g) => g.hosts.length > 0);
 	});
@@ -46,16 +50,16 @@
 {#each groups as g (g.key)}
 	<section>
 		<h2>
-			{#if g.key}<a href={`/subnets/${encodeURIComponent(g.key)}`}>{g.key.replace('_', '/')}</a>{:else}Not in a subnet{/if}
+			{#if g.key && g.label}<a href={`/subnets/${idPath(g.key)}`}>{g.label.replace('_', '/')}</a>{:else}Not in a subnet{/if}
 			<span class="count">{filter.trim() ? `${g.hosts.length} / ${g.total}` : g.total} {g.total === 1 ? 'host' : 'hosts'}</span>
 		</h2>
 		<table class="hosts">
 			<colgroup><col class="c-name" /><col class="c-mac" /><col class="c-fixed" /></colgroup>
 			<thead><tr><th>Name</th><th>MAC</th><th>Fixed addresses</th></tr></thead>
 			<tbody>
-				{#each g.hosts as r (r.name)}
+				{#each g.hosts as r (r.id)}
 					<tr>
-						<td><a href={`/reservations/${encodeURIComponent(r.name ?? '')}`}>{r.name}</a></td>
+						<td><a href={`/reservations/${idPath(r.id ?? '')}`}>{r.name}</a></td>
 						<td class="mono">{r.mac ?? ''}</td>
 						<td class="mono">{(r.fixed_addresses ?? []).join(', ')}</td>
 					</tr>

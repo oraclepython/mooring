@@ -63,7 +63,8 @@ const EffectSecretChanged EffectKind = "secret-changed"
 func SecretEffects(base, head *model.Model) []Effect {
 	var out []Effect
 	for _, p := range SecretChanges(base, head) {
-		out = append(out, Effect{Subject: p, Key: "secret", Kind: EffectSecretChanged})
+		id, _ := model.EntityAt(head, p) // the key holding the secret
+		out = append(out, Effect{ID: id, Subject: p, Key: "secret", Kind: EffectSecretChanged})
 	}
 	return out
 }

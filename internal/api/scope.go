@@ -188,7 +188,7 @@ func insGlobalOption(b []model.GlobalItem, it model.GlobalItem) []model.GlobalIt
 	return slices.Insert(b, def+1, it)
 }
 
-// hostScope is the host named host, wherever it is declared.
+// hostScope is the host with id host, wherever it is declared.
 func hostScope(host string) scope[model.HostItem] {
 	return scope[model.HostItem]{
 		path:           hostPath(host),

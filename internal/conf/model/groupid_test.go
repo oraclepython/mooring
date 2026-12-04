@@ -188,9 +188,9 @@ func TestParentLabel(t *testing.T) {
 		want string
 	}{
 		{sn, "global"},
-		{sub, "shared-network:sn"},
-		{sub.Body[0], "subnet:10.0.0.0_24"},
-		{g.Body[0], "group:" + g.ID},
+		{sub, sn.ID},
+		{sub.Body[0], sub.ID},
+		{g.Body[0], g.ID},
 	} {
 		if got := model.ParentLabel(model.ParentOf(m, tc.it)); got != tc.want {
 			t.Errorf("%T: %q, want %q", tc.it, got, tc.want)

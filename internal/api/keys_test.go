@@ -85,7 +85,7 @@ func TestKeysAndZonesRead(t *testing.T) {
 		t.Fatalf("zones %v", zones)
 	}
 	z := zones[2].(map[string]any)
-	if z["name"] != "wifi.example.net." || z["key"] != "rndc-key" || !slices.Equal(anyStrings(z["primary"]), []string{"192.168.10.10"}) || len(anyStrings(z["secondary"])) != 0 {
+	if z["name"] != "wifi.example.net." || z["key"] != k["id"] || z["key_name"] != "rndc-key" || !slices.Equal(anyStrings(z["primary"]), []string{"192.168.10.10"}) || len(anyStrings(z["secondary"])) != 0 {
 		t.Fatalf("zone %v", z)
 	}
 	// The trailing dot and case do not matter to dhcpd's zone lookup.
@@ -111,10 +111,10 @@ func anyStrings(v any) []string {
 func TestKeyPostAndPlacement(t *testing.T) {
 	f, tag := keyFixture(t)
 	w := f.do("POST", "/v1/keys", f.authHdr(), `{"name":"k2","algorithm":"hmac-sha512","secret":"`+fakeSecretA+`"}`, "If-Match", tag)
-	if w.Code != 201 || w.Header().Get("Location") != "/v1/keys/k2" {
+	b := decodeObject(t, w)
+	if w.Code != 201 || w.Header().Get("Location") != "/v1/keys/"+b["id"].(string) {
 		t.Fatalf("post: %d %s", w.Code, w.Body.String())
 	}
-	b := decodeObject(t, w)
 	if b["secret"] != model.Redacted || b["algorithm"] != "hmac-sha512" || strings.Contains(w.Body.String(), fakeSecretA) {
 		t.Fatalf("answer %s", w.Body.String())
 	}
@@ -127,21 +127,23 @@ func TestKeyPostAndPlacement(t *testing.T) {
 	if s, a := headKey(t, f, "k2"); s != fakeSecretA || a != "hmac-sha512" {
 		t.Fatalf("stored %q %q", s, a)
 	}
-	// A key goes before its first use: the batch's zone names it first.
+	// A zone naming a key by its id goes after the key and after the last
+	// zone (the key is created in the same batch, first).
 	tag = f.etagNow(t)
-	code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/zones","body":{"name":"new.example.","primary":["192.168.10.10"],"key":"k3"}},
-		{"method":"POST","path":"/v1/keys","body":{"name":"k3","algorithm":"hmac-sha256","secret":"`+fakeSecretB+`"}}]`)
+	k3 := model.NewID(model.KindKey)
+	code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/keys","body":{"id":"`+k3+`","name":"k3","algorithm":"hmac-sha256","secret":"`+fakeSecretB+`"}},
+		{"method":"POST","path":"/v1/zones","body":{"name":"new.example.","primary":["192.168.10.10"],"key":"`+k3+`"}}]`)
 	if code != 200 {
 		t.Fatalf("batch: %d %s", code, body)
 	}
 	m = headModel(t, f)
 	zi := slices.IndexFunc(m.Global.Body, func(it model.GlobalItem) bool { z, ok := it.(*model.Zone); return ok && z.Name == "new.example." })
 	ki := slices.IndexFunc(m.Global.Body, func(it model.GlobalItem) bool { k, ok := it.(*model.Key); return ok && k.Name == "k3" })
-	if ki < 0 || zi < 0 || ki != zi-1 {
+	if ki < 0 || zi < 0 || ki >= zi {
 		t.Fatalf("key %d zone %d", ki, zi)
 	}
-	if prev, ok := m.Global.Body[ki-1].(*model.Zone); !ok || prev.Name != "wired.example.net." {
-		t.Fatalf("new zone not after the last zone: %T", m.Global.Body[ki-1])
+	if prev, ok := m.Global.Body[zi-1].(*model.Zone); !ok || prev.Name != "wired.example.net." {
+		t.Fatalf("new zone not after the last zone: %T", m.Global.Body[zi-1])
 	}
 }
 
@@ -163,7 +165,7 @@ func TestKeyRefusals(t *testing.T) {
 		{"POST", "/v1/keys", `{"name":"k2","algorithm":"hmac-sha256","secret":"[REDACTED]"}`, 400, "secret"},
 		{"PATCH", "/v1/keys/rndc-key", `{"secret":"[REDACTED]"}`, 400, "secret"},
 		{"PATCH", "/v1/keys/rndc-key", `{"secret":"%%%"}`, 400, "secret"},
-		{"PATCH", "/v1/keys/rndc-key", `{"name":"other"}`, 400, "name"},
+		{"PATCH", "/v1/keys/rndc-key", `{"name":"bad\"name"}`, 400, "name"},
 		{"PATCH", "/v1/keys/rndc-key", `{"comments":["# c"]}`, 400, "comments"},
 		{"PATCH", "/v1/keys/nope", `{"algorithm":"hmac-sha1"}`, 404, ""},
 		{"DELETE", "/v1/keys/nope", ``, 404, ""},
@@ -236,7 +238,7 @@ func TestGroupKeySecretChanged(t *testing.T) {
 	f, tag := hostFixture(t, src)
 	f.srv.RegisterKeysZones()
 	k := decodeObject(t, f.do("GET", "/v1/keys/demo-key", f.authHdr(), ""))
-	if !strings.HasPrefix(k["parent"].(string), "group:group=") {
+	if !strings.HasPrefix(k["parent"].(string), "group=") {
 		t.Fatalf("key %v", k)
 	}
 	w := f.do("PATCH", "/v1/keys/demo-key", f.authHdr(), `{"secret":"`+fakeSecretB+`"}`, "If-Match", tag)
@@ -265,8 +267,9 @@ func TestKeyDeleteInUse(t *testing.T) {
 	}
 	f.unchanged(t, tag)
 	// A key and the zone using it, deleted together in one batch.
-	if code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/keys","body":{"name":"k2","algorithm":"hmac-sha256","secret":"`+fakeSecretA+`"}},
-		{"method":"POST","path":"/v1/zones","body":{"name":"new.example.","primary":["192.168.10.10"],"key":"k2"}}]`); code != 200 {
+	k2 := model.NewID(model.KindKey)
+	if code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/keys","body":{"id":"`+k2+`","name":"k2","algorithm":"hmac-sha256","secret":"`+fakeSecretA+`"}},
+		{"method":"POST","path":"/v1/zones","body":{"name":"new.example.","primary":["192.168.10.10"],"key":"`+k2+`"}}]`); code != 200 {
 		t.Fatalf("setup: %d %s", code, body)
 	}
 	tag = f.etagNow(t)
@@ -285,10 +288,11 @@ func TestKeyDeleteInUse(t *testing.T) {
 func TestZoneWrites(t *testing.T) {
 	f, tag := keyFixture(t)
 	w := f.do("POST", "/v1/zones", f.authHdr(), `{"name":"new.example.","primary":["192.168.10.10","ns.example.net"],"key":"RNDC-KEY"}`, "If-Match", tag)
-	if w.Code != 201 || w.Header().Get("Location") != "/v1/zones/new.example." {
+	b0 := decodeObject(t, w)
+	if w.Code != 201 || w.Header().Get("Location") != "/v1/zones/"+b0["id"].(string) {
 		t.Fatalf("post: %d %s", w.Code, w.Body.String())
 	}
-	if b := decodeObject(t, w); !slices.Equal(anyStrings(b["primary"]), []string{"192.168.10.10", "ns.example.net"}) {
+	if b := b0; !slices.Equal(anyStrings(b["primary"]), []string{"192.168.10.10", "ns.example.net"}) {
 		t.Fatalf("answer %v", b)
 	}
 	tag = f.etagNow(t)

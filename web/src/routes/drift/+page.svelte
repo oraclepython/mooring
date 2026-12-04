@@ -9,6 +9,7 @@
 	let problem = $state<Problem | null>(null);
 	let confirming = $state(false);
 	let answer = $state('');
+	let identities = $state('');
 
 	$effect(() => {
 		void api.GET('/v1/drift').then(({ data, response, error }) => {
@@ -16,6 +17,9 @@
 			else problem = problemOf(response, error);
 		});
 	});
+
+	const countLine = (code: string, n: number) =>
+		`${code}: ${n}${code === 'W-id-missing' ? ' (expected before the first deployment that writes markers)' : ''}`;
 
 	async function reconcile() {
 		confirming = false;
@@ -27,13 +31,19 @@
 		}
 		const { data, response, error } = await api.POST('/v1/reconcile', { params: { header: { 'If-Match': etag } } });
 		problem = problemOf(response, error);
-		if (data) answer = data.changed ? 'Recorded: the live file is the new base.' : 'No drift: nothing recorded.';
+		if (data) {
+			answer = data.changed ? 'Recorded: the live file is the new base.' : 'No drift: nothing recorded.';
+			const n: Record<string, number> = {};
+			for (const i of data.identities ?? []) n[i.outcome] = (n[i.outcome] ?? 0) + 1;
+			identities = ['kept', 'matched', 'new'].filter((o) => n[o]).map((o) => `${o} ${n[o]}`).join(', ');
+		}
 	}
 </script>
 
 <h1>Drift</h1>
 <ProblemList {problem} />
 {#if answer}<p class="ok-line" role="status">{answer}</p>{/if}
+{#if identities}<p role="status">Identities: {identities}</p>{/if}
 {#if drift}
 	{#if !drift.drift}
 		<p class="ok-line">No drift</p>
@@ -44,6 +54,17 @@
 			{#each drift.semantic_diff as d}<li>{Object.entries(d).map(([k, v]) => `${k}: ${v}`).join(' · ')}</li>{/each}
 		</ul>
 		<button onclick={() => (confirming = true)}>Reconcile</button>
+	{/if}
+	{#each Object.entries(drift.id_counts ?? {}) as [code, n]}
+		<p class="id-count">{countLine(code, n)}</p>
+	{/each}
+	{#if (drift.id_findings ?? []).length}
+		<details>
+			<summary>Id findings ({drift.id_findings?.length})</summary>
+			<ul class="mono">
+				{#each drift.id_findings ?? [] as f}<li>{f.code}{#if f.id} · {f.id}{/if}{#if f.line} · line {f.line}{/if}</li>{/each}
+			</ul>
+		</details>
 	{/if}
 	<dl>
 		<dt>Live SHA-256</dt><dd><code>{drift.live_sha256}</code></dd>

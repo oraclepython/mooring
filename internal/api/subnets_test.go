@@ -1,12 +1,14 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
 )
 
@@ -55,13 +57,12 @@ func TestSubnetListAndGet(t *testing.T) {
 	if v, ok := optionValue(m, "routers"); !ok || v != "192.168.30.1" {
 		t.Errorf("routers %q %v", v, ok)
 	}
-	if pools, _ := m["pools"].([]any); len(pools) != 1 || pools[0] != "192.168.30.151-192.168.30.253" {
+	pools, _ := m["pools"].([]any)
+	if len(pools) != 1 || pools[0].(map[string]any)["key"] != "192.168.30.151-192.168.30.253" || !strings.HasPrefix(pools[0].(map[string]any)["id"].(string), "pool=") {
 		t.Errorf("pools %v", m["pools"])
 	}
-	for _, p := range []string{"/v1/subnets/192.168.31.0_24", "/v1/subnets/192.168.30.0_23"} {
-		if w := f.do("GET", p, f.authHdr(), ""); w.Code != 404 {
-			t.Errorf("%s: %d", p, w.Code)
-		}
+	if p := "/v1/subnets/" + model.NewID(model.KindSubnet); f.do("GET", p, f.authHdr(), "").Code != 404 {
+		t.Errorf("%s is not a 404", p)
 	}
 }
 
@@ -69,7 +70,7 @@ func TestSubnetPostPlacement(t *testing.T) {
 	f, tag := subnetFixture(t, "")
 	w := f.do("POST", "/v1/subnets", f.authHdr(), `{"network":"192.168.35.0/24","options":[{"name":"routers","op":"option","value":"192.168.35.1"}],"statements":[{"text":"default-lease-time 600"}]}`, "If-Match", tag)
 	m := decodeObject(t, w)
-	if w.Code != 201 || w.Header().Get("Location") != "/v1/subnets/192.168.35.0_24" || m["network"] != "192.168.35.0/24" || m["changed"] != true {
+	if w.Code != 201 || w.Header().Get("Location") != "/v1/subnets/"+m["id"].(string) || !strings.HasPrefix(m["id"].(string), "subnet=") || m["network"] != "192.168.35.0/24" || m["changed"] != true {
 		t.Fatalf("post: %d %s %v", w.Code, w.Header().Get("Location"), m)
 	}
 	if v, _ := optionValue(m, "routers"); v != "192.168.35.1" || !hasStatement(m, "default-lease-time 600") {
@@ -129,11 +130,12 @@ func TestSubnetDeleteRefusesNonEmpty(t *testing.T) {
 	if code != 201 {
 		t.Fatal(code, m)
 	}
-	w := f.do("DELETE", "/v1/subnets/192.168.60.0_24", f.authHdr(), "", "If-Match", m["etag"].(string))
+	id, _ := m["id"].(string)
+	w := f.do("DELETE", "/v1/subnets/"+id, f.authHdr(), "", "If-Match", m["etag"].(string))
 	if w.Code != 200 || strings.Contains(rendered(t, f), "192.168.60.0") {
 		t.Errorf("delete: %d %s", w.Code, w.Body.String())
 	}
-	if w := f.do("DELETE", "/v1/subnets/192.168.60.0_24", f.authHdr(), "", "If-Match", w.Header().Get("ETag")); w.Code != 404 {
+	if w := f.do("DELETE", "/v1/subnets/"+id, f.authHdr(), "", "If-Match", w.Header().Get("ETag")); w.Code != 404 {
 		t.Errorf("second delete: %d", w.Code)
 	}
 }
@@ -181,7 +183,7 @@ func TestSubnetBatchDeleteWithHosts(t *testing.T) {
 func TestSubnetOptionsAndStatements(t *testing.T) {
 	f, tag := subnetFixture(t, subnetBatchSrc)
 	code, m := f.write(t, "PUT", "/v1/subnets/10.1.0.0_24/options/dhcp.routers", tag, `{"value":"10.1.0.2"}`)
-	if v, _ := optionValue(m, "routers"); code != 200 || v != "10.1.0.2" || m["parent"] != "shared-network:sn" {
+	if v, _ := optionValue(m, "routers"); code != 200 || v != "10.1.0.2" || m["parent"] != idOf(t, f, "shared-network:sn") {
 		t.Fatalf("put nested: %d %v", code, m)
 	}
 	if out := rendered(t, f); !strings.Contains(out, "shared-network sn") || strings.Count(out, "routers") != 1 ||
@@ -278,47 +280,100 @@ func TestSubnetDeleteLastOfSharedNetwork(t *testing.T) {
 	if code != 201 {
 		t.Fatal(code, m)
 	}
-	w = f.do("DELETE", "/v1/subnets/10.0.9.0_24", f.authHdr(), "", "If-Match", m["etag"].(string))
-	if got := decodeObject(t, w)["network"]; w.Code != 200 || got != "10.0.9.0/24" {
-		t.Errorf("delete answer network %v (%d)", got, w.Code)
+	id, _ := m["id"].(string)
+	w = f.do("DELETE", "/v1/subnets/"+id, f.authHdr(), "", "If-Match", m["etag"].(string))
+	if got := decodeObject(t, w)["id"]; w.Code != 200 || got != id {
+		t.Errorf("delete answer id %v (%d), want %s", got, w.Code, id)
 	}
 }
 
-// TestSubnetKeyMalformed pins B-003: a {net} key that is not <network>_<prefix>
-// or <network>_<netmask> is a 400 invalid_key, not a 404; a well-formed key
-// with no subnet stays 404.
-func TestSubnetKeyMalformed(t *testing.T) {
-	const msg = "subnet key must be <network>_<prefix> or <network>_<netmask>"
+// TestSubnetByID pins the id paths: a subnet key (or anything that is not an
+// entity id) is a 400 invalid_id, an id of another kind a 400 wrong_kind, an
+// unknown subnet id a 404; the same through the nested routes and a batch.
+func TestSubnetByID(t *testing.T) {
 	f, tag := subnetFixture(t, scopeSrc)
 	f.srv.RegisterGroups()
 	f.srv.RegisterComments()
 	f.srv.RegisterBlocks()
-	invalidKey := func(body []byte) bool {
-		var p struct {
-			Errors []struct{ Code, Message string }
-		}
-		_ = json.Unmarshal(body, &p)
-		return len(p.Errors) == 1 && p.Errors[0].Code == "invalid_key" && p.Errors[0].Message == msg
+	f.byID = true
+	id := firstSubnetID(t, f)
+	if w := f.do("GET", "/v1/subnets/"+id, f.authHdr(), ""); w.Code != 200 || decodeObject(t, w)["id"] != id {
+		t.Fatalf("get by id: %d %s", w.Code, w.Body.String())
 	}
-	for _, tc := range []struct{ method, path, body string }{
-		{"GET", "/v1/subnets/nonsense", ""},
-		{"GET", "/v1/subnets/192.0.2.0_33", ""},
-		{"PATCH", "/v1/subnets/192.0.2.0", `{"options":[]}`},
-		{"GET", "/v1/subnets/bad/pools/x", ""},
-		{"GET", "/v1/subnets/bad/blocks", ""},
+	hostID := model.NewID(model.KindHost)
+	for _, tc := range []struct{ method, path, body, code string }{
+		{"GET", "/v1/subnets/192.0.2.0_24", "", "invalid_id"},
+		{"GET", "/v1/subnets/nonsense", "", "invalid_id"},
+		{"PATCH", "/v1/subnets/192.0.2.0", `{"options":[]}`, "invalid_id"},
+		{"DELETE", "/v1/subnets/192.0.2.0_24", "", "invalid_id"},
+		{"PUT", "/v1/subnets/192.0.2.0_24/options/routers", `{"value":"10.0.0.1"}`, "invalid_id"},
+		{"GET", "/v1/subnets/192.0.2.0_24/blocks", "", "invalid_id"},
+		{"GET", "/v1/subnets/" + hostID, "", "wrong_kind"},
+		{"PATCH", "/v1/subnets/" + hostID, `{"options":[]}`, "wrong_kind"},
+		{"POST", "/v1/subnets/" + hostID + "/statements", `{"statement":"default-lease-time 5"}`, "wrong_kind"},
+		{"GET", "/v1/subnets/" + hostID + "/blocks", "", "wrong_kind"},
 	} {
 		w := f.do(tc.method, tc.path, f.authHdr(), tc.body, "If-Match", tag)
-		if w.Code != 400 || !invalidKey(w.Body.Bytes()) {
-			t.Errorf("%s %s: %d %s", tc.method, tc.path, w.Code, w.Body.String())
+		if w.Code != 400 || !slices.Contains(problemCodes(t, w.Body.Bytes()), tc.code) {
+			t.Errorf("%s %s: %d %s, want 400 %s", tc.method, tc.path, w.Code, w.Body.String(), tc.code)
 		}
 	}
 	f.unchanged(t, tag)
-	if w := f.do("GET", "/v1/subnets/198.51.100.0_24", f.authHdr(), ""); w.Code != 404 {
-		t.Errorf("well-formed missing key: %d, want 404", w.Code)
+	if w := f.do("GET", "/v1/subnets/"+model.NewID(model.KindSubnet), f.authHdr(), ""); w.Code != 404 {
+		t.Errorf("unknown subnet id: %d, want 404", w.Code)
 	}
-	code, _, body := f.batch(t, tag, `[{"method":"PATCH","path":"/v1/subnets/nonsense","body":{"options":[]}}]`)
-	if code != 400 || !strings.Contains(string(body), "invalid_key") {
+	code, _, body := f.batch(t, tag, `[{"method":"PATCH","path":"/v1/subnets/192.0.2.0_24","body":{"options":[]}}]`)
+	if code != 400 || !strings.Contains(string(body), "invalid_id") {
 		t.Errorf("batch: %d %s", code, body)
 	}
 	f.unchanged(t, tag)
+}
+
+// TestSubnetCreateWithID pins POST /v1/subnets with an id: 201 and a
+// Location by that id; the same id again 409 id_taken; no id gets a new one.
+func TestSubnetCreateWithID(t *testing.T) {
+	f, tag := subnetFixture(t, "")
+	f.byID = true
+	id := model.NewID(model.KindSubnet)
+	w := f.do("POST", "/v1/subnets", f.authHdr(), `{"id":"`+id+`","network":"192.168.35.0/24"}`, "If-Match", tag)
+	if w.Code != 201 || w.Header().Get("Location") != "/v1/subnets/"+id || decodeObject(t, w)["id"] != id {
+		t.Fatalf("create: %d %q %s", w.Code, w.Header().Get("Location"), w.Body.String())
+	}
+	tag = w.Header().Get("ETag")
+	for _, tc := range []struct {
+		body string
+		code int
+		prob string
+	}{
+		{`{"id":"` + id + `","network":"192.168.36.0/24"}`, 409, "id_taken"},
+		{`{"id":"host=` + strings.TrimPrefix(id, "subnet=") + `","network":"192.168.36.0/24"}`, 400, "wrong_kind"},
+		{`{"id":"x","network":"192.168.36.0/24"}`, 400, "invalid_id"},
+	} {
+		w := f.do("POST", "/v1/subnets", f.authHdr(), tc.body, "If-Match", tag)
+		if w.Code != tc.code || !slices.Contains(problemCodes(t, w.Body.Bytes()), tc.prob) {
+			t.Errorf("%s: %d %s", tc.body, w.Code, w.Body.String())
+		}
+	}
+	w = f.do("POST", "/v1/subnets", f.authHdr(), `{"network":"192.168.36.0/24"}`, "If-Match", tag)
+	if got, _ := decodeObject(t, w)["id"].(string); w.Code != 201 || !strings.HasPrefix(got, "subnet=") || got == id {
+		t.Errorf("no id: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// TestSubnetPatchSummary pins that the change list names a subnet by its key.
+func TestSubnetPatchSummary(t *testing.T) {
+	f, tag := subnetFixture(t, "")
+	f.byID = true
+	id := firstSubnetID(t, f)
+	if w := f.do("PATCH", "/v1/subnets/"+id, f.authHdr(), `{"statements":[{"text":"default-lease-time 600"}]}`, "If-Match", tag); w.Code != 200 {
+		t.Fatalf("patch: %d %s", w.Code, w.Body.String())
+	}
+	d, err := f.srv.store.Draft(context.Background())
+	if err != nil || len(d.Changes) != 1 || !strings.HasPrefix(d.Changes[0].Summary, "edit subnet ") || strings.Contains(d.Changes[0].Summary, "=") {
+		t.Errorf("changes %+v, %v", d.Changes, err)
+	}
+	// The id is the first subnet's: 192.168.10.0_24 or the like, a key.
+	if n, _ := model.NameByID(headModel(t, f), id); d.Changes[0].Summary != "edit subnet "+n {
+		t.Errorf("summary %q, want edit subnet %s", d.Changes[0].Summary, n)
+	}
 }

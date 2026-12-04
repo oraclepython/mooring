@@ -1,16 +1,21 @@
 <script lang="ts">
 	import type { BatchOp } from '../stores/batch';
 	import { move, remove } from '../stores/batch';
+	import { groupSteps, type Entity } from '../batchgroups';
 	type Row = { summary?: string; status?: number; error?: string[] };
-	let { ops, rows = [] }: { ops: BatchOp[]; rows?: Row[] } = $props();
+	let { ops, rows = [], entities = [] }: { ops: BatchOp[]; rows?: Row[]; entities?: Entity[] } = $props();
+	const groups = $derived(groupSteps(ops, entities));
 	// The step's own page, in step-edit mode: step=<i> joins the form's query.
 	const editHref = (form: string, i: number) => `${form}${form.includes('?') ? '&' : '?'}step=${i}`;
 </script>
 
 <table class="steps">
 	<thead><tr><th>#</th><th>step</th><th>summary</th><th>result</th><th></th></tr></thead>
+	{#each groups as g (g.key)}
 	<tbody>
-		{#each ops as op, i (i)}
+		<tr class="group"><th colspan="5">{#if g.href}<a href={g.href}>{g.title}</a>{:else}{g.title}{/if}</th></tr>
+		{#each g.steps as i (i)}
+			{@const op = ops[i]}
 			{@const r = rows[i]}
 			<tr class:bad={r?.error?.length}>
 				<td>{i}</td>
@@ -29,10 +34,12 @@
 			</tr>
 		{/each}
 	</tbody>
+	{/each}
 </table>
 
 <style>
 	.steps { width: 100%; }
 	.mono { font-family: ui-monospace, monospace; }
+	.group th { text-align: left; background: var(--panel-bg, transparent); }
 	.bad { background: var(--error-bg); }
 </style>

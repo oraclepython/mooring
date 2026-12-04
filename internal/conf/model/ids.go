@@ -3,6 +3,7 @@ package model
 import (
 	"crypto/sha256"
 	"fmt"
+	"net/netip"
 	"regexp"
 	"strings"
 
@@ -117,6 +118,70 @@ func KindOf(it any) (Kind, bool) {
 		return KindOptionSpace, true
 	case *OptionDefinition:
 		return KindOptionDef, true
+	}
+	return "", false
+}
+
+// FindByID returns the entity of m whose ID is exactly id, and its anchor
+// path.
+func FindByID(m *Model, id string) (it any, path string, ok bool) {
+	for _, e := range MooringIDs(m) {
+		if e.ID != nil && *e.ID == id {
+			return e.Item, e.Path, true
+		}
+	}
+	return nil, "", false
+}
+
+// IDTaken reports whether the uuid part of id is the uuid part of the ID of
+// any entity of m, of any kind.
+func IDTaken(m *Model, id string) bool { return takenIDs(m)[uuidPart(id)] }
+
+// PoolRangeKey is the key of the range low-high: "low-high", with a single
+// address (high not valid) written "low-low".
+func PoolRangeKey(low, high netip.Addr) string {
+	if !high.IsValid() {
+		high = low
+	}
+	return low.String() + "-" + high.String()
+}
+
+// PoolKey is a pool's natural key below its subnet: its first range,
+// "low-high" ("low-low" for a single address); "" for a pool without one.
+func PoolKey(p *Pool) string {
+	for _, it := range p.Body {
+		if r, ok := it.(*Range); ok {
+			return PoolRangeKey(r.Low, r.High)
+		}
+	}
+	return ""
+}
+
+// NameByID returns the name of the entity of m with the given id; ok is
+// false when there is none or it has no name. A subnet's name is its key
+// (SubnetKey), a pool's its first range (PoolKey), a subclass's its data.
+func NameByID(m *Model, id string) (string, bool) {
+	it, _, found := FindByID(m, id)
+	if !found {
+		return "", false
+	}
+	switch v := it.(type) {
+	case *Subnet:
+		return SubnetKey(v), true
+	case *Pool:
+		if k := PoolKey(v); k != "" {
+			return k, true
+		}
+		return "", false
+	case *Subclass:
+		// A subclass has no name; its data (as the API shows it) stands for it.
+		if v.Data != nil {
+			return v.Data.Canonical(), true
+		}
+		return "", false
+	}
+	if _, name := entityID(it); name != "" {
+		return name, true
 	}
 	return "", false
 }

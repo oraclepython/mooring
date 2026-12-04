@@ -87,9 +87,9 @@ func TestSharedNetPost(t *testing.T) {
 // shared network, else goes at the end.
 func TestSharedNetPlacement(t *testing.T) {
 	m := headModel(t, func() *fixture { f, _ := sharedNetFixture(t); return f }())
-	edit, _, name, err := sharedNetPost([]byte(`{"name":"new","options":[{"name":"domain-name","op":"option","value":"\"n.example\""}]}`))
-	if err != nil || name != "new" {
-		t.Fatal(name, err)
+	edit, _, id, err := sharedNetPost([]byte(`{"name":"new","options":[{"name":"domain-name","op":"option","value":"\"n.example\""}]}`))
+	if err != nil || !strings.HasPrefix(id, "shared-network=") {
+		t.Fatal(id, err)
 	}
 	if err := edit(m); err != nil {
 		t.Fatal(err)

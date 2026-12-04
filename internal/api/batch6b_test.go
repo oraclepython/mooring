@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/oraclepython/mooring/internal/conf/model"
 )
 
 // regionSrc has a subnet with a pool and two placed hosts, and a key with a
@@ -43,24 +45,22 @@ func TestBatchDeleteSubnetHostsPools(t *testing.T) {
 }
 
 // TestBatchAddKeyAndZone adds a key and the zone that uses it in one batch;
-// the zone alone is refused (S-ref-key).
+// the zone alone is refused (unknown_key: no key has the id), and so is the
+// zone before the key (created_later: the batch order check, leg 13b).
 func TestBatchAddKeyAndZone(t *testing.T) {
 	f, tag := keyFixture(t)
-	if w := f.do("POST", "/v1/zones", f.authHdr(), `{"name":"new.example.","primary":["192.168.10.10"],"key":"k9"}`, "If-Match", tag); w.Code != 422 {
+	k9 := model.NewID(model.KindKey)
+	zone := `{"method":"POST","path":"/v1/zones","body":{"name":"new.example.","primary":["192.168.10.10"],"key":"` + k9 + `"}}`
+	key := `{"method":"POST","path":"/v1/keys","body":{"id":"` + k9 + `","name":"k9","algorithm":"hmac-sha256","secret":"` + fakeSecretA + `"}}`
+	if w := f.do("POST", "/v1/zones", f.authHdr(), `{"name":"new.example.","primary":["192.168.10.10"],"key":"`+k9+`"}`, "If-Match", tag); w.Code != 422 || !strings.Contains(w.Body.String(), "unknown_key") {
 		t.Fatalf("zone alone: %d %s", w.Code, w.Body.String())
 	}
 	f.unchanged(t, tag)
-	code, m, body := f.batch(t, tag, `[
-		{"method":"POST","path":"/v1/zones","body":{"name":"new.example.","primary":["192.168.10.10"],"key":"k9"}},
-		{"method":"POST","path":"/v1/keys","body":{"name":"k9","algorithm":"hmac-sha256","secret":"`+fakeSecretA+`"}}]`)
-	if code != 200 || len(m["results"].([]any)) != 2 {
+	if code, _, body := f.batch(t, tag, `[`+zone+`,`+key+`]`); code != 422 || !strings.Contains(string(body), "created_later") {
 		t.Fatalf("zone before key in one batch: %d %s", code, body)
 	}
-	f.do("DELETE", "/v1/draft", f.authHdr(), "", "If-Match", f.etagNow(t))
-	tag = f.etagNow(t)
-	code, _, body = f.batch(t, tag, `[
-		{"method":"POST","path":"/v1/keys","body":{"name":"k9","algorithm":"hmac-sha256","secret":"`+fakeSecretA+`"}},
-		{"method":"POST","path":"/v1/zones","body":{"name":"new.example.","primary":["192.168.10.10"],"key":"k9"}}]`)
+	f.unchanged(t, tag)
+	code, _, body := f.batch(t, tag, `[`+key+`,`+zone+`]`)
 	if code != 200 {
 		t.Fatalf("batch: %d %s", code, body)
 	}
@@ -74,37 +74,39 @@ func TestBatchAddKeyAndZone(t *testing.T) {
 
 // TestBatchDeleteThenCode pins which code an operation gets after an earlier
 // DELETE of the same thing: undoes_earlier when it re-adds the deleted item,
-// targets_deleted when it edits the deleted item, and a plain 404 when it
-// adds into a container the batch already deleted (nothing to conflict with).
+// targets_deleted when it edits the deleted item, and a plain refusal when it
+// adds into a container the batch already deleted (nothing to conflict with:
+// 422 unknown_subnet for a pool). A re-added pool or zone is the deleted one only
+// when the request gives its id (POOLID, ZONEID); a new id is a new entity.
 func TestBatchDeleteThenCode(t *testing.T) {
 	sn, pl := "/v1/subnets/192.0.2.0_24", "/v1/subnets/192.0.2.0_24/pools/192.0.2.100-192.0.2.200"
 	for _, tc := range []struct{ name, ops, code string }{
-		{"host delete, re-add", `[{"method":"DELETE","path":"/v1/reservations/a"},
-			{"method":"POST","path":"/v1/reservations","body":{"name":"a","mac":"02:00:00:00:00:01","fixed_addresses":["192.0.2.5"]}}]`, "undoes_earlier"},
 		{"host delete, patch", `[{"method":"DELETE","path":"/v1/reservations/a"},
 			{"method":"PATCH","path":"/v1/reservations/a","body":{"client_id":"01:aa"}}]`, "targets_deleted"},
 		{"pool delete, patch", `[{"method":"DELETE","path":"` + pl + `"},
 			{"method":"PATCH","path":"` + pl + `","body":{"permits":["allow known-clients"]}}]`, "targets_deleted"},
 		{"pool delete, re-add", `[{"method":"DELETE","path":"` + pl + `"},
-			{"method":"POST","path":"` + sn + `/pools","body":{"ranges":[{"low":"192.0.2.100","high":"192.0.2.200"}]}}]`, "undoes_earlier"},
-		{"subnet delete, pool add (404: the subnet is gone)", `[{"method":"DELETE","path":"/v1/reservations/a"},{"method":"DELETE","path":"/v1/reservations/b"},
+			{"method":"POST","path":"/v1/pools","body":{"id":"POOLID","subnet":"SUBID","ranges":[{"low":"192.0.2.100","high":"192.0.2.200"}]}}]`, "id_taken"},
+		{"subnet delete, pool add (422: the subnet is gone)", `[{"method":"DELETE","path":"/v1/reservations/a"},{"method":"DELETE","path":"/v1/reservations/b"},
 			{"method":"DELETE","path":"` + pl + `"},{"method":"DELETE","path":"` + sn + `"},
-			{"method":"POST","path":"` + sn + `/pools","body":{"ranges":[{"low":"192.0.2.10","high":"192.0.2.20"}]}}]`, "not_found"},
+			{"method":"POST","path":"/v1/pools","body":{"subnet":"SUBID","ranges":[{"low":"192.0.2.10","high":"192.0.2.20"}]}}]`, "unknown_subnet"},
 		{"subnet delete, patch", `[{"method":"DELETE","path":"` + sn + `"},
 			{"method":"PATCH","path":"` + sn + `","body":{"statements":[]}}]`, "targets_deleted"},
 		{"key delete, patch", `[{"method":"DELETE","path":"/v1/zones/example.org."},{"method":"DELETE","path":"/v1/keys/k1"},
 			{"method":"PATCH","path":"/v1/keys/k1","body":{"algorithm":"hmac-sha512"}}]`, "targets_deleted"},
 		{"zone delete, re-add", `[{"method":"DELETE","path":"/v1/zones/example.org."},
-			{"method":"POST","path":"/v1/zones","body":{"name":"example.org.","primary":["192.168.10.10"],"key":"k1"}}]`, "undoes_earlier"},
+			{"method":"POST","path":"/v1/zones","body":{"id":"ZONEID","name":"example.org.","primary":["192.168.10.10"],"key":"K1ID"}}]`, "id_taken"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, tag := subnetFixture(t, regionSrc)
 			f.srv.RegisterKeysZones()
-			code, _, body := f.batch(t, tag, tc.ops)
+			subs, pools := f.subnetIDs()
+			ops := strings.NewReplacer("K1ID", idOf(t, f, "key:k1"), "ZONEID", idOf(t, f, "zone:example.org."), "SUBID", subs["192.0.2.0_24"], "POOLID", pools["192.0.2.0_24/192.0.2.100-192.0.2.200"]).Replace(tc.ops)
+			code, _, body := f.batch(t, tag, ops)
 			_, checks := problemOf(t, body)
 			want := 422
-			if tc.code == "not_found" {
-				want = 404
+			if tc.code == "id_taken" {
+				want = 409 // R7-c: the base still holds the deleted entity's id
 			}
 			if code != want || !slices.Contains(strings.Split(string(body), `"`), tc.code) {
 				t.Errorf("got %d %v, want %d %s: %s", code, checks, want, tc.code, body)

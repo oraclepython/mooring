@@ -14,8 +14,8 @@ import (
 
 // Parent moves (leg 7a). A POST or PATCH of a reservation, subnet, shared
 // network or group may send "parent": the region it is declared in, in the
-// form the views show (model.ParentLabel): "global",
-// "shared-network:NAME", "subnet:NETWORK_PREFIX" or "group:ID-OR-NAME".
+// form the views show (model.ParentLabel): "global", or the id of a subnet,
+// shared network or group.
 // Each kind takes the regions allowedParents lists; a parent equal to the
 // current one is a no-op whatever the kind, so a GET body's parent can be
 // sent back. A move keeps the item's identity (a host stays at
@@ -28,17 +28,17 @@ import (
 const codeInvalidParent = "invalid_parent"
 
 // parentRef is a parsed parent field: kind is "global", "shared-network",
-// "subnet" or "group"; key is the name, canonical subnet key or group ID.
+// "subnet" or "group"; key is the region's id.
 type parentRef struct {
 	kind, key string
 }
 
-// String is the parent in its request form.
+// String is the parent in its request form: "global" or the region's id.
 func (p parentRef) String() string {
 	if p.kind == "global" {
 		return "global"
 	}
-	return p.kind + ":" + p.key
+	return p.key
 }
 
 // parseParent runs L1 on a parent field (nil when not sent): its form, not
@@ -48,7 +48,7 @@ func parseParent(raw json.RawMessage) (*parentRef, validate.Errors) {
 		return nil, nil
 	}
 	bad := validate.Errors{{Path: "parent", Code: "invalid_value",
-		Message: `parent must be "global", "shared-network:NAME", "subnet:NETWORK_PREFIX" or "group:ID-OR-NAME"`}}
+		Message: `parent must be "global" or the id of a subnet, shared network or group`}}
 	var s string
 	if json.Unmarshal(raw, &s) != nil {
 		return nil, bad
@@ -56,21 +56,11 @@ func parseParent(raw json.RawMessage) (*parentRef, validate.Errors) {
 	if s == "global" {
 		return &parentRef{kind: "global"}, nil
 	}
-	kind, key, ok := strings.Cut(s, ":")
-	if !ok || key == "" {
+	k, ok := model.ParseID(s)
+	if !ok || k != model.KindSubnet && k != model.KindSharedNetwork && k != model.KindGroup {
 		return nil, bad
 	}
-	switch kind {
-	case "shared-network", "group":
-	case "subnet":
-		if _, _, ok := parseSubnetKey(key); !ok {
-			return nil, bad
-		}
-		key = canonKey(key)
-	default:
-		return nil, bad
-	}
-	return &parentRef{kind: kind, key: key}, nil
+	return &parentRef{kind: string(k), key: s}, nil
 }
 
 // viewParent is the parent field of a view of it: model.ParentLabelOf,
@@ -97,9 +87,9 @@ func allowed(it any, p parentRef) error {
 }
 
 // unknownParent is the 422 for a parent that names no region of the model.
-func unknownParent(p parentRef) error {
+func unknownParent(parentRef) error {
 	return &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "parent", Code: "unknown_parent",
-		Message: "no " + strings.ReplaceAll(p.kind, "-", " ") + " of this name is declared"}}}
+		Message: "no subnet, shared network or group has this id"}}}
 }
 
 // invalidParent is the 422 for a region that cannot hold the item.
@@ -110,27 +100,14 @@ func invalidParent(msg string) error {
 // region returns the region p names in m: *model.Global,
 // *model.SharedNetwork or *model.Group.
 func (p parentRef) region(m *model.Model) (any, error) {
-	switch p.kind {
-	case "shared-network":
-		sa, err := findSharedNet(m, p.key)
-		if isNotFound(err) {
-			return nil, unknownParent(p)
-		}
-		return sa.sn, err
-	case "group":
-		ga, err := findGroup(m, p.key)
-		if isNotFound(err) {
-			return nil, unknownParent(p)
-		}
-		return ga.group, err
-	case "subnet":
-		sa, err := findSubnet(m, p.key)
-		if isNotFound(err) {
-			return nil, unknownParent(p)
-		}
-		return sa.subnet, err
+	if p.kind == "global" {
+		return m.Global, nil
 	}
-	return m.Global, nil
+	it, _, ok := model.FindByID(m, p.key)
+	if !ok {
+		return nil, unknownParent(p)
+	}
+	return it, nil
 }
 
 // parentRegion is the region p names in m for the new item it, the top

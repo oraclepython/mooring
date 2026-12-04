@@ -217,7 +217,7 @@ func (s *Server) writeResult(w http.ResponseWriter, r *http.Request, res draft.R
 	}
 	ev := []effectView{}
 	for _, e := range res.Effects {
-		ev = append(ev, effectView{e.Subject, e.Key, e.Old, e.New, e.Conditional, string(e.Kind)})
+		ev = append(ev, newEffectView(e))
 	}
 	s.logFindings(res.PreExisting, res.Warnings)
 	body["etag"] = res.ETag

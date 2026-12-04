@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { batch, queue, type BatchOp } from '../stores/batch';
-	let { op, label, disabled = false }: { op: () => BatchOp; label?: string; disabled?: boolean } = $props();
+	let { op, label, disabled = false, onadded }: { op: () => BatchOp; label?: string; disabled?: boolean; onadded?: () => void } = $props();
 	let added = $state(false);
 	let last: string | null = null;
 
@@ -13,6 +13,7 @@
 			last = j;
 		}
 		added = true;
+		onadded?.();
 	}
 </script>
 

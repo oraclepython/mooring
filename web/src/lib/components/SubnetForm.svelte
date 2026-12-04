@@ -16,6 +16,9 @@
 		onqueue,
 		onreload,
 		step = null,
+		onadded,
+		disabled = false,
+		batchOnly = false,
 		children
 	}: {
 		initial: Subnet | null;
@@ -25,6 +28,12 @@
 		onreload?: () => void;
 		/** the queued step being edited (?step=N): fills the form and swaps Apply/Add for Update step/Cancel */
 		step?: Step | null;
+		/** called after Add to batch queued the op */
+		onadded?: () => void;
+		/** Add to batch is off (a new page has no id yet) */
+		disabled?: boolean;
+		/** the entity exists only in the batch: no Apply (there is nothing to PATCH yet) */
+		batchOnly?: boolean;
 		children?: Snippet;
 	} = $props();
 
@@ -66,7 +75,7 @@
 	{/if}
 	<div class="field">
 		<label for="s-parent">Parent</label><input id="s-parent" class="mono" bind:value={parent} />
-		<small class="hint">global, shared-network:NAME or group:ID-OR-NAME; another value moves the subnet</small>
+		<small class="hint">global, or the id of a shared network or group (shared-network=..., group=...); another value moves the subnet</small>
 		<FieldError problem={mine('parent')} path="parent" />
 	</div>
 	{#if loose || problem?.status === 412}<FieldError problem={loose ?? problem} path="" onreload={onreload} />{/if}
@@ -74,8 +83,8 @@
 		{#if step}
 			<StepActions {step} op={() => onqueue(body)} disabled={empty} />
 		{:else}
-			<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>
-			<AddToBatch op={() => onqueue(body)} disabled={empty} />
+			{#if !batchOnly}<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>{/if}
+			<AddToBatch op={() => onqueue(body)} disabled={empty || disabled} {onadded} />
 			{@render children?.()}
 		{/if}
 	</div>

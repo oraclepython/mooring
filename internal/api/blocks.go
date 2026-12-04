@@ -93,54 +93,50 @@ type blockScope struct {
 // blockScopes are the scopes that allow blocks.
 var blockScopes = []blockScope{
 	{"/v1/global", func(m *model.Model, _ []string) (any, error) { return m.Global, nil }},
-	{"/v1/subnets/{net}", func(m *model.Model, pv []string) (any, error) {
-		sa, err := findSubnet(m, pv[0])
+	{"/v1/subnets/{id}", func(m *model.Model, pv []string) (any, error) {
+		sa, err := findSubnetByID(m, pv[0])
 		if err != nil {
 			return nil, err
 		}
 		return sa.subnet, nil
 	}},
-	{"/v1/subnets/{net}/pools/{range}", func(m *model.Model, pv []string) (any, error) {
-		pa, err := findPool(m, pv[0], pv[1])
+	{"/v1/pools/{id}", func(m *model.Model, pv []string) (any, error) {
+		pa, err := findPoolByID(m, pv[0])
 		if err != nil {
 			return nil, err
 		}
 		return pa.pool, nil
 	}},
-	{"/v1/shared-networks/{name}", func(m *model.Model, pv []string) (any, error) {
-		sa, err := findSharedNet(m, pv[0])
+	{"/v1/shared-networks/{id}", func(m *model.Model, pv []string) (any, error) {
+		sa, err := findSharedNetByID(m, pv[0])
 		if err != nil {
 			return nil, err
 		}
 		return sa.sn, nil
 	}},
-	{"/v1/groups/{group}", func(m *model.Model, pv []string) (any, error) {
-		ga, err := findGroup(m, pv[0])
+	{"/v1/groups/{id}", func(m *model.Model, pv []string) (any, error) {
+		ga, err := findGroupByID(m, pv[0])
 		if err != nil {
 			return nil, err
 		}
 		return ga.group, nil
 	}},
-	{"/v1/reservations/{host}", func(m *model.Model, pv []string) (any, error) {
-		h, ok := findHost(m, pv[0])
-		if !ok {
-			return nil, notFound()
+	{"/v1/reservations/{id}", func(m *model.Model, pv []string) (any, error) {
+		h, err := findHostByID(m, pv[0])
+		if err != nil {
+			return nil, err
 		}
 		return h.host, nil
 	}},
-	{"/v1/classes/{name}", func(m *model.Model, pv []string) (any, error) {
-		ca, err := findClass(m, pv[0])
+	{"/v1/classes/{id}", func(m *model.Model, pv []string) (any, error) {
+		ca, err := findClassByID(m, pv[0])
 		if err != nil {
 			return nil, err
 		}
 		return ca.c, nil
 	}},
-	{"/v1/classes/{name}/subclasses/{data}", func(m *model.Model, pv []string) (any, error) {
-		data, err := subclassKey(pv[1])
-		if err != nil {
-			return nil, err
-		}
-		sa, err := findSubclass(m, pv[0], data)
+	{"/v1/subclasses/{id}", func(m *model.Model, pv []string) (any, error) {
+		sa, err := findSubclassByID(m, pv[0])
 		if err != nil {
 			return nil, err
 		}
@@ -1255,7 +1251,7 @@ func calledRefusal(m *model.Model, outer any, d *model.Define, what string) erro
 }
 
 // defineCallers are the places of m, outside block outer, holding a call
-// of the defined function name: "block:ID" for the expression of a block
+// of the defined function name: "ID" for the expression of a block
 // or its branch, else the parent label of the statement holding it (as a
 // block's parent is named), sorted, each once.
 func defineCallers(m *model.Model, outer any, name string) []string {
@@ -1267,7 +1263,7 @@ func defineCallers(m *model.Model, outer any, name string) []string {
 			return
 		}
 		if id := model.BlockID(it); id != "" {
-			owner = "block:" + id
+			owner = id
 		}
 		e := v.Elem()
 		for i := range e.NumField() {
@@ -1308,12 +1304,12 @@ func defineCallers(m *model.Model, outer any, name string) []string {
 	return slices.Sorted(maps.Keys(seen))
 }
 
-// elsifLabel names elsif e as "block:ID/elsif/N" (owner when none holds it).
+// elsifLabel names elsif e as "ID/elsif/N" (owner when none holds it).
 func elsifLabel(m *model.Model, e *model.Elsif, owner string) string {
 	for _, b := range model.Blocks(m) {
 		if iff, ok := b.Block.(*model.If); ok {
 			if n := slices.Index(iff.Elsifs, e); n >= 0 {
-				return "block:" + iff.ID + "/elsif/" + strconv.Itoa(n)
+				return iff.ID + "/elsif/" + strconv.Itoa(n)
 			}
 		}
 	}

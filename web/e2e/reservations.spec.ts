@@ -14,7 +14,7 @@ test('reservations: filter, edit fixed address, test, deploy', async ({ page }) 
 	await page.getByLabel('Filter').fill('host001');
 	await expect(page.locator('tbody tr')).toHaveCount(1);
 	await page.getByRole('link', { name: 'host001', exact: true }).click();
-	await expect(page).toHaveURL(/\/reservations\/host001/);
+	await expect(page).toHaveURL(/\/reservations\/host=[0-9a-f-]+$/);
 	// A refused edit first: 198.51.100.x is in no declared subnet, so S-host-outside refuses it (no such subnet)
 	// and the page must show the finding, not just "Unprocessable Entity".
 	await page.getByLabel('Fixed addresses').fill('198.51.100.7');

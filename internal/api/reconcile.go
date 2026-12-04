@@ -52,6 +52,12 @@ func (s *Server) handleReconcile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v["changed"] = !res.NoChange
+	v["id_findings"] = idFindingViews(res.IDFindings)
+	idents := []map[string]any{}
+	for _, id := range res.Identities {
+		idents = append(idents, map[string]any{"id": id.ID, "kind": string(id.Kind), "outcome": id.Outcome, "subject": id.Path})
+	}
+	v["identities"] = idents
 	w.Header().Set("ETag", res.ETag)
 	if res.NoChange {
 		writeJSON(w, http.StatusOK, v)

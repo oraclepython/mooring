@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/profile"
 	_ "github.com/oraclepython/mooring/internal/profile/ns10"
@@ -108,15 +109,17 @@ func TestNS10RangesPutGet(t *testing.T) {
 	if tag2 == tag || m["changed"] != true || !hasEffect(m, "subnet 192.168.30.0/24", "reservation_range", "added") {
 		t.Fatalf("PUT answer: %s", body)
 	}
-	for _, k := range []string{"192.168.30.0_24", "192.168.30.0_255.255.255.0"} {
+	subs, _ := f.subnetIDs()
+	id := subs["192.168.30.0_24"]
+	for _, k := range []string{"192.168.30.0_24", id} {
 		code, g, body := f.jsonOf(t, "GET", "/v1/profile/subnets/"+k, "", "")
-		if code != 200 || g["subnet"] != "192.168.30.0_24" || g["static_range"] != "192.168.30.2-192.168.30.19" || g["reservation_range"] != "192.168.30.20-192.168.30.150" {
+		if code != 200 || g["subnet"] != id || g["subnet_label"] != "192.168.30.0_24" || g["static_range"] != "192.168.30.2-192.168.30.19" || g["reservation_range"] != "192.168.30.20-192.168.30.150" {
 			t.Errorf("GET %s: %d %s", k, code, body)
 		}
 	}
 	code, l, body := f.jsonOf(t, "GET", "/v1/profile/subnets", "", "")
 	sn, _ := l["subnets"].(map[string]any)
-	if _, ok := sn["192.168.30.0_24"]; code != 200 || !ok {
+	if e, ok := sn[id].(map[string]any); code != 200 || !ok || e["subnet_label"] != "192.168.30.0_24" || sn["192.168.30.0_24"] != nil {
 		t.Errorf("list: %d %s", code, body)
 	}
 	code, m, body = f.jsonOf(t, "PUT", "/v1/profile/subnets/192.168.30.0_24", r30, tag2)
@@ -136,10 +139,11 @@ func TestNS10PutErrors(t *testing.T) {
 		code       int
 		want       string
 	}{
-		{"/v1/profile/subnets/bogus", r30, 400, "invalid_key"},
+		{"/v1/profile/subnets/bogus", r30, 400, "invalid_id"},
+		{"/v1/profile/subnets/" + model.NewID(model.KindHost), r30, 400, "wrong_kind"},
 		{"/v1/profile/subnets/192.168.30.0_24", `{"reservation_range":"x"}`, 400, "invalid_range"},
 		{"/v1/profile/subnets/192.168.30.0_24", `{"nope":"x"}`, 400, "invalid_body"},
-		{"/v1/profile/subnets/10.9.9.0_24", r30, 404, "not_found"},
+		{"/v1/profile/subnets/" + model.NewID(model.KindSubnet), r30, 404, "not_found"},
 	} {
 		code, _, body := f.jsonOf(t, "PUT", c.path, c.body, tag)
 		if code != c.code || problemCode(t, body) != c.want {
@@ -151,8 +155,12 @@ func TestNS10PutErrors(t *testing.T) {
 		t.Errorf("GET without entry: %d %s", code, body)
 	}
 	code, _, body = f.jsonOf(t, "GET", "/v1/profile/subnets/bogus", "", "")
-	if code != 400 || problemCode(t, body) != "invalid_key" {
+	if code != 400 || problemCode(t, body) != "invalid_id" || !strings.Contains(body, "not an entity id: ") {
 		t.Errorf("GET bad key: %d %s", code, body)
+	}
+	code, _, body = f.jsonOf(t, "GET", "/v1/profile/subnets/"+model.NewID(model.KindPool), "", "")
+	if code != 400 || problemCode(t, body) != "wrong_kind" || !strings.Contains(body, "this path takes a subnet id, not a pool id") {
+		t.Errorf("GET wrong kind: %d %s", code, body)
 	}
 	code, _, body = f.jsonOf(t, "DELETE", "/v1/profile/subnets/192.168.30.0_24", "", tag)
 	if code != 404 || problemCode(t, body) != "not_found" {
@@ -265,8 +273,8 @@ func TestNS10OpenAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, o := range []struct{ path, method string }{
-		{"/v1/profile/subnets", "get"}, {"/v1/profile/subnets/{net}", "get"},
-		{"/v1/profile/subnets/{net}", "put"}, {"/v1/profile/subnets/{net}", "delete"},
+		{"/v1/profile/subnets", "get"}, {"/v1/profile/subnets/{id}", "get"},
+		{"/v1/profile/subnets/{id}", "put"}, {"/v1/profile/subnets/{id}", "delete"},
 	} {
 		if d := doc.Paths[o.path][o.method].Description; !strings.Contains(d, "MOORING_PROFILE=ns10") {
 			t.Errorf("%s %s: description %q", o.method, o.path, d)

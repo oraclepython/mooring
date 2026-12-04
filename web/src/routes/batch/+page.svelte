@@ -1,7 +1,8 @@
 <script lang="ts">
+	import Subject from '../../lib/components/Subject.svelte';
 	import { api, problemOf, type Problem } from '../../lib/api/client';
 	import { draftEtag } from '../../lib/api/etag';
-	import { batch, clear, remove } from '../../lib/stores/batch';
+	import { batch, clear, legacy, remove } from '../../lib/stores/batch';
 	import { get } from 'svelte/store';
 	import type { BatchOp } from '../../lib/stores/batch';
 	import { refreshDraft } from '../../lib/stores/draft';
@@ -123,16 +124,27 @@
 	<div class="problems" role="alert">The draft changed elsewhere — reload. Your queue is kept. <button onclick={() => { reset(); void refreshDraft(); }}>Reload</button></div>
 {/if}
 <ProblemList problem={general} />
-<BatchSteps ops={$batch} {rows} />
+{#if $legacy.length > 0}
+	<section class="legacy" role="status">
+		<p>Steps queued by an earlier version of Mooring cannot be used; re-enter them:</p>
+		<ol>
+			{#each $legacy as o}
+				<li><code>{o.method} {o.path}</code>{#if o.body !== undefined}<pre>{JSON.stringify(o.body, null, 2)}</pre>{/if}</li>
+			{/each}
+		</ol>
+		<button onclick={() => legacy.set([])}>Dismiss</button>
+	</section>
+{/if}
+<BatchSteps ops={$batch} {rows} entities={dry?.entities ?? []} />
 
 {#snippet report(warnings: Finding[] | undefined, effects: Effect[] | undefined)}
 	{#if (warnings ?? []).length}
 		<h3>Warnings ({(warnings ?? []).length})</h3>
-		<ul class="warn">{#each warnings ?? [] as w}<li>{w.check} · <code>{w.subject}</code>: {w.message}</li>{/each}</ul>
+		<ul class="warn">{#each warnings ?? [] as w}<li>{w.check} · <Subject id={w.id} text={w.subject} />: {w.message}</li>{/each}</ul>
 	{/if}
 	{#if (effects ?? []).length}
 		<h3>Effects</h3>
-		<ul>{#each effects ?? [] as e}<li><code>{e.subject}</code> {e.key ?? ''}: {e.old ?? ''} → {e.new ?? ''}</li>{/each}</ul>
+		<ul>{#each effects ?? [] as e}<li><Subject id={e.id} text={e.subject} /> {e.key ?? ''}: {e.old ?? ''} → {e.new ?? ''}</li>{/each}</ul>
 	{/if}
 {/snippet}
 

@@ -3,11 +3,13 @@ package ns10
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/conf/semantic"
 )
 
 const base = `
@@ -232,5 +234,38 @@ func TestCheckUnplacedHost(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDecodeUpgradesKeys(t *testing.T) {
+	m, _, err := model.FromFileNoSemantic(base + "subnet 10.9.0.0 netmask 255.255.255.0 { }\nsubnet 10.9.0.0 netmask 255.255.255.0 { }\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	subs, _, _ := semantic.Places(m)
+	id30, id10 := subs[0].Subnet.ID, subs[1].Subnet.ID
+	r1, r2 := `"static_range":"192.168.30.2-192.168.30.19"`, `"static_range":"192.168.30.3-192.168.30.19"`
+	for _, c := range []struct {
+		name, doc string
+		want      map[string]string // key -> static range
+	}{
+		{"old key moves to the id", `{"subnets":{"192.168.30.0_24":{` + r1 + `}}}`, map[string]string{id30: "192.168.30.2-192.168.30.19"}},
+		{"ambiguous key kept", `{"subnets":{"10.9.0.0_24":{` + r1 + `}}}`, map[string]string{"10.9.0.0_24": "192.168.30.2-192.168.30.19"}},
+		{"unknown key kept", `{"subnets":{"172.16.0.0_16":{` + r1 + `}}}`, map[string]string{"172.16.0.0_16": "192.168.30.2-192.168.30.19"}},
+		{"id entry wins", `{"subnets":{"192.168.30.0_24":{` + r1 + `},"` + id30 + `":{` + r2 + `}}}`, map[string]string{id30: "192.168.30.3-192.168.30.19"}},
+		{"id kept", `{"subnets":{"` + id10 + `":{` + r1 + `}}}`, map[string]string{id10: "192.168.30.2-192.168.30.19"}},
+	} {
+		m.Profiles = map[string]json.RawMessage{Name: json.RawMessage(c.doc)}
+		d, err := Decode(m)
+		if err != nil {
+			t.Fatal(c.name, err)
+		}
+		got := map[string]string{}
+		for k, rs := range d.Subnets {
+			got[k] = rs.Static.String()
+		}
+		if !maps.Equal(got, c.want) {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
 	}
 }

@@ -4,9 +4,9 @@ import Page from './+page.svelte';
 import { batch, clear } from '../../lib/stores/batch';
 import { get } from 'svelte/store';
 
-const c1 = { id: 'c-1', anchor: 'global', position: 'before', text: '# top', read_only: false };
-const c2 = { id: 'c-2', anchor: 'subnet:10.5.0.0_24', position: 'section', text: '# lan', read_only: false };
-const c3 = { id: 'c-3', anchor: 'path:subnets/0/x', position: 'interior', text: '# inner', read_only: true };
+const c1 = { id: 'c-1', anchor: 'global', anchor_label: 'global', position: 'before', text: '# top', read_only: false };
+const c2 = { id: 'c-2', anchor: 'subnet=0190a7d2-1111-7000-8000-00000000c0de', anchor_label: 'subnet:10.5.0.0_24', position: 'section', text: '# lan', read_only: false };
+const c3 = { id: 'c-3', anchor: 'path:subnets/0/x', anchor_label: 'path:subnets/0/x', position: 'interior', text: '# inner', read_only: true };
 const written = { etag: '"e2"', changed: true, effects: [], warnings: [], pre_existing: [] };
 
 type Call = { method: string; path: string; ifMatch: string | null; body: any };
@@ -29,11 +29,12 @@ afterEach(() => vi.unstubAllGlobals());
 
 const row = (text: string) => screen.getByText(text).closest('tr') as HTMLElement;
 
-it('lists anchor, position and text', async () => {
+it('lists the anchor label, position and text', async () => {
 	mock(() => undefined);
 	render(Page);
 	expect(await screen.findByText('# top')).toBeInTheDocument();
 	expect(screen.getByText('subnet:10.5.0.0_24')).toBeInTheDocument();
+	expect(screen.queryByText('subnet=0190a7d2-1111-7000-8000-00000000c0de')).toBeNull();
 	expect(screen.getByText('section')).toBeInTheDocument();
 });
 
@@ -106,16 +107,16 @@ it('+ Comment posts anchor, position and text', async () => {
 	render(Page);
 	await screen.findByText('# top');
 	await fireEvent.click(screen.getByRole('button', { name: '+ Comment' }));
-	await fireEvent.input(screen.getByLabelText('Anchor'), { target: { value: 'key:ddns' } });
+	await fireEvent.input(screen.getByLabelText('Anchor'), { target: { value: 'key=0190a7d2-2222-7000-8000-00000000c0de' } });
 	await fireEvent.change(screen.getByLabelText('Position'), { target: { value: 'trailing' } });
 	await fireEvent.input(screen.getByLabelText('Text'), { target: { value: '# k' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
-	expect(get(batch)[0]).toMatchObject({ method: 'POST', path: '/v1/comments', body: { anchor: 'key:ddns', position: 'trailing', text: '# k' } });
+	expect(get(batch)[0]).toMatchObject({ method: 'POST', path: '/v1/comments', body: { anchor: 'key=0190a7d2-2222-7000-8000-00000000c0de', position: 'trailing', text: '# k' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Create in draft' }));
 	await vi.waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
 	const p = calls.find((c) => c.method === 'POST')!;
 	expect(p.ifMatch).toBe('"d1"');
-	expect(p.body).toEqual({ anchor: 'key:ddns', position: 'trailing', text: '# k' });
+	expect(p.body).toEqual({ anchor: 'key=0190a7d2-2222-7000-8000-00000000c0de', position: 'trailing', text: '# k' });
 });
 
 it('+ Comment 422 shows under the anchor field', async () => {

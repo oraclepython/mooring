@@ -2,30 +2,53 @@
 	import { goto } from '$app/navigation';
 	import { api, problemOf, type Problem } from '../../../lib/api/client';
 	import { draftEtag } from '../../../lib/api/etag';
+	import { idPath } from '../../../lib/api/paths';
 	import type { components } from '../../../lib/api/schema';
+	import ProblemList from '../../../lib/components/ProblemList.svelte';
 	import ZoneForm from '../../../lib/components/ZoneForm.svelte';
 	import type { BatchOp } from '../../../lib/stores/batch';
-	import { entityStep, stepState } from '../../../lib/stepedit';
+	import { bodyOf, entityStep, stepState } from '../../../lib/stepedit';
 	import StepBanner from '../../../lib/components/StepBanner.svelte';
 
 	type Zone = components['schemas']['Zone'];
+	const st = stepState();
+	const own = entityStep(st);
+
+	// The page gets its id when it opens, so Add to batch stays synchronous: a queued create being edited keeps its id, a new page asks the API for one.
+	const stepId = own ? bodyOf(own).id : undefined;
+	let id = $state<string | null>(typeof stepId === 'string' && stepId ? stepId : null);
+	let idProblem = $state<Problem | null>(null);
+	$effect(() => {
+		if (id) return;
+		void (async () => {
+			const r = await api.POST('/v1/ids', { body: { kind: 'zone' } });
+			if (r.data?.id) id = r.data.id;
+			else idProblem = problemOf(r.response, r.error) ?? { status: 0, title: 'No id could be had for the new zone' };
+		})();
+	});
+
+	// Create in draft never sends an id: the server assigns one.
 	async function create(body: Record<string, unknown>): Promise<Problem | null> {
 		const etag = await draftEtag();
 		if (!etag) return { status: 0, title: 'The draft ETag could not be read; reload the page' };
 		const { data, response, error } = await api.POST('/v1/zones', { params: { header: { 'If-Match': etag } }, body: body as Zone });
-		if (!data) return problemOf(response, error);
-		await goto(`/zones/${encodeURIComponent(data.name ?? String(body.name))}`);
+		if (!data?.id) return problemOf(response, error);
+		await goto(`/zones/${idPath(data.id)}`);
 		return null;
 	}
-	const st = stepState();
 	const form = '/zones/new';
-	const op = (body: Record<string, unknown>): BatchOp => ({ form, method: 'POST', path: '/v1/zones', body });
+	const op = (body: Record<string, unknown>): BatchOp => ({ form, method: 'POST', path: '/v1/zones', body: { ...body, id: id ?? '' } });
+	// The queued create is an entity of its own: open its page, so more steps can be queued against it.
+	const added = () => {
+		if (id) void goto(`/zones/${idPath(id)}`);
+	};
 </script>
 
 <nav class="crumb"><a href="/keys">Keys · Zones</a> › <span>New zone</span></nav>
 <h1>New zone</h1>
 <StepBanner {st} />
-<ZoneForm initial={null} step={entityStep(st)} applyLabel="Create in draft" onapply={create} onqueue={op} />
+<ProblemList problem={idProblem} />
+<ZoneForm initial={null} step={own} applyLabel="Create in draft" onapply={create} onqueue={op} onadded={added} disabled={!id} />
 
 <style>
 	.crumb { color: var(--muted); }

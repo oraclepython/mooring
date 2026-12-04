@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/netip"
 	"os"
@@ -143,6 +144,7 @@ func TestReservationRefusals(t *testing.T) {
 
 func TestReservationGet(t *testing.T) {
 	f, tag := hostFixture(t, "")
+	h004 := f.hostIDs()["host004"]
 	m := decodeObject(t, f.do("GET", "/v1/reservations/host004", f.authHdr(), ""))
 	if m["client_id"] != `"client-003"` || m["mac"] != "" || m["parent"] != "global" {
 		t.Errorf("host004: %v", m)
@@ -159,7 +161,7 @@ func TestReservationGet(t *testing.T) {
 	if !hasStatement(m, `ddns-hostname "host004"`) {
 		t.Errorf("statements: %v", m["statements"])
 	}
-	if w := f.do("GET", "/v1/reservations/nope", f.authHdr(), ""); w.Code != 404 {
+	if w := f.do("GET", "/v1/reservations/"+model.NewID(model.KindHost), f.authHdr(), ""); w.Code != 404 {
 		t.Errorf("absent: %d", w.Code)
 	}
 	l := decodeObject(t, f.do("GET", "/v1/reservations", f.authHdr(), ""))
@@ -170,10 +172,10 @@ func TestReservationGet(t *testing.T) {
 	if w := f.do("DELETE", "/v1/reservations/host004", f.authHdr(), "", "If-Match", tag); w.Code != 200 {
 		t.Fatal(w.Code)
 	}
-	if w := f.do("GET", "/v1/reservations/host004", f.authHdr(), ""); w.Code != 404 {
+	if w := f.do("GET", "/v1/reservations/"+h004, f.authHdr(), ""); w.Code != 404 {
 		t.Errorf("deleted: %d", w.Code)
 	}
-	if w := f.do("GET", "/v1/reservations/host004?view=deployed", f.authHdr(), ""); w.Code != 200 {
+	if w := f.do("GET", "/v1/reservations/"+h004+"?view=deployed", f.authHdr(), ""); w.Code != 200 {
 		t.Errorf("deployed: %d", w.Code)
 	}
 }
@@ -235,7 +237,7 @@ func TestReservationNestedInGroup(t *testing.T) {
 	if code != 200 {
 		t.Fatal(code, m)
 	}
-	if !strings.HasPrefix(m["parent"].(string), "group:group=") {
+	if !strings.HasPrefix(m["parent"].(string), "group=") {
 		t.Errorf("parent %v", m["parent"])
 	}
 	out, _ := render.Render(headModel(t, f))
@@ -244,7 +246,7 @@ func TestReservationNestedInGroup(t *testing.T) {
 		t.Errorf("not edited in place:\n%s", s)
 	}
 	for _, h := range decodeObject(t, f.do("GET", "/v1/reservations", f.authHdr(), ""))["reservations"].([]any) {
-		if h.(map[string]any)["name"] == "inner" && !strings.HasPrefix(h.(map[string]any)["parent"].(string), "group:group=") {
+		if h.(map[string]any)["name"] == "inner" && !strings.HasPrefix(h.(map[string]any)["parent"].(string), "group=") {
 			t.Errorf("list parent: %v", h)
 		}
 	}
@@ -252,6 +254,7 @@ func TestReservationNestedInGroup(t *testing.T) {
 
 func TestReservationDeleteLastOfSubnet(t *testing.T) {
 	f, tag := hostFixture(t, "")
+	inh := f.hostIDs()["inh"]
 	w := f.do("DELETE", "/v1/reservations/inh", f.authHdr(), "", "If-Match", tag)
 	if w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
@@ -259,7 +262,7 @@ func TestReservationDeleteLastOfSubnet(t *testing.T) {
 	if strings.Contains(w.Body.String(), "192.168.50") && strings.Contains(w.Body.String(), "S-ddns-zone") {
 		t.Errorf("C6 finding after delete: %s", w.Body.String())
 	}
-	if w := f.do("DELETE", "/v1/reservations/inh", f.authHdr(), "", "If-Match", f.etagNow(t)); w.Code != 404 {
+	if w := f.do("DELETE", "/v1/reservations/"+inh, f.authHdr(), "", "If-Match", f.etagNow(t)); w.Code != 404 {
 		t.Errorf("again: %d", w.Code)
 	}
 }
@@ -301,25 +304,26 @@ func TestReservationOptionsAndStatements(t *testing.T) {
 	if w := f.do("POST", "/v1/reservations/host001/statements", f.authHdr(), `{"statement":"option routers 192.168.30.1"}`, "If-Match", f.etagNow(t)); w.Code != 422 {
 		t.Error("option as statement", w.Code)
 	}
-	if w := f.do("PUT", "/v1/reservations/nope/options/routers", f.authHdr(), `{"value":"192.168.30.1"}`, "If-Match", f.etagNow(t)); w.Code != 404 {
+	if w := f.do("PUT", "/v1/reservations/"+model.NewID(model.KindHost)+"/options/routers", f.authHdr(), `{"value":"192.168.30.1"}`, "If-Match", f.etagNow(t)); w.Code != 404 {
 		t.Error("absent host", w.Code)
 	}
 }
 
 func TestReservationOptionAmbiguous(t *testing.T) {
 	// Import refuses a repeated option, so the model is built directly.
+	id := model.NewID(model.KindHost)
 	mk := func() *model.Model {
 		o := func(v string) *model.Option {
 			return &model.Option{Op: model.OpOption, Name: "routers", Values: []model.Value{model.Addr{IP: netip.MustParseAddr(v)}}}
 		}
-		h := &model.Host{Name: "a", Body: []model.HostItem{o("10.0.0.1"), o("10.0.0.2")}}
+		h := &model.Host{Name: "a", ID: id, Body: []model.HostItem{o("10.0.0.1"), o("10.0.0.2")}}
 		return &model.Model{Version: model.ModelVersion, Global: &model.Global{Body: []model.GlobalItem{h}}}
 	}
-	put, _, err := editHostOptionPut("a", "routers", []byte(`{"value":"10.0.0.3"}`))
+	put, _, err := editHostOptionPut(id, "routers", []byte(`{"value":"10.0.0.3"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	del, _, _ := editHostOptionDelete("a", "routers")
+	del, _, _ := editHostOptionDelete(id, "routers")
 	for _, edit := range []func(*model.Model) error{put, del} {
 		var r *draft.Refusal
 		if err := edit(mk()); !errors.As(err, &r) || r.Status != 409 {
@@ -360,7 +364,7 @@ func TestReservationOtherItems(t *testing.T) {
 func TestReservationPostCreated(t *testing.T) {
 	f, tag := hostFixture(t, "")
 	w := f.do("POST", "/v1/reservations", f.authHdr(), `{"name":"new-1","mac":"02:00:00:00:00:aa"}`, "If-Match", tag)
-	if w.Code != 201 || w.Header().Get("Location") != "/v1/reservations/new-1" || !strings.Contains(w.Body.String(), `"effects"`) {
+	if w.Code != 201 || w.Header().Get("Location") != "/v1/reservations/"+fmt.Sprint(decodeObject(t, w)["id"]) || !strings.Contains(w.Body.String(), `"effects"`) {
 		t.Errorf("post: %d %q %s", w.Code, w.Header().Get("Location"), w.Body.String())
 	}
 }
@@ -392,12 +396,13 @@ func TestReservationRenameEffectsPersist(t *testing.T) {
 }
 
 func TestReservationSecondHardwareRefused(t *testing.T) {
+	id := model.NewID(model.KindHost)
 	hw := func(b byte) *model.Hardware {
 		return &model.Hardware{MAC: model.MAC{Type: "ethernet", Addr: model.HexData{2, 0, 0, 0, 0, b}}}
 	}
-	h := &model.Host{Name: "a", Body: []model.HostItem{hw(1), hw(2)}}
+	h := &model.Host{Name: "a", ID: id, Body: []model.HostItem{hw(1), hw(2)}}
 	m := &model.Model{Version: model.ModelVersion, Global: &model.Global{Body: []model.GlobalItem{h}}}
-	edit, _, err := editHostPatch("a", []byte(`{"fixed_addresses":["10.0.0.5"]}`))
+	edit, _, err := editHostPatch(id, []byte(`{"fixed_addresses":["10.0.0.5"]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -523,11 +528,15 @@ func TestReservationSubnet(t *testing.T) {
 		"\nhost nofix { hardware ethernet 02:00:00:00:09:01; }\nhost far { fixed-address 172.31.9.9; }\n"
 	f, tag := hostFixture(t, src)
 	want := map[string]any{"inh": "192.168.50.0_24", "nofix": nil, "far": nil}
+
 	single := func(name string) any {
 		m := decodeObject(t, f.do("GET", "/v1/reservations/"+name, f.authHdr(), ""))
-		v, ok := m["subnet"]
+		v, ok := m["subnet_label"]
 		if !ok {
-			t.Errorf("%s: no subnet key: %v", name, m)
+			t.Errorf("%s: no subnet_label key: %v", name, m)
+		}
+		if (v == nil) != (m["subnet"] == nil) {
+			t.Errorf("%s: subnet %v with label %v", name, m["subnet"], v)
 		}
 		return v
 	}
@@ -535,8 +544,8 @@ func TestReservationSubnet(t *testing.T) {
 	for _, r := range l["reservations"].([]any) {
 		r := r.(map[string]any)
 		name := r["name"].(string)
-		if w, ok := want[name]; ok && r["subnet"] != w {
-			t.Errorf("list %s: subnet %v, want %v", name, r["subnet"], w)
+		if w, ok := want[name]; ok && r["subnet_label"] != w {
+			t.Errorf("list %s: subnet_label %v, want %v", name, r["subnet_label"], w)
 		}
 	}
 	for name, w := range want {
@@ -548,5 +557,119 @@ func TestReservationSubnet(t *testing.T) {
 	paths, _ := problemOf(t, w.Body.Bytes())
 	if w.Code != 400 || !slices.Contains(paths, "subnet") || !strings.Contains(w.Body.String(), "read_only") {
 		t.Errorf("write subnet: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// firstSubnetID is the id of the first subnet of the head.
+func firstSubnetID(t *testing.T, f *fixture) string {
+	t.Helper()
+	for _, x := range model.MooringIDs(headModel(t, f)) {
+		if _, ok := x.Item.(*model.Subnet); ok {
+			return *x.ID
+		}
+	}
+	t.Fatal("no subnet")
+	return ""
+}
+
+func problemCodes(t *testing.T, body []byte) []string {
+	t.Helper()
+	var p struct{ Errors []struct{ Code string } }
+	_ = json.Unmarshal(body, &p)
+	var out []string
+	for _, e := range p.Errors {
+		out = append(out, e.Code)
+	}
+	return out
+}
+
+func TestHostByID(t *testing.T) {
+	f, _ := hostFixture(t, "")
+	id := f.hostIDs()["host004"]
+	m := decodeObject(t, f.do("GET", "/v1/reservations/"+id, f.authHdr(), ""))
+	if m["id"] != id || m["name"] != "host004" {
+		t.Errorf("by id: %v", m)
+	}
+	f.byID = true
+	for _, tc := range []struct {
+		path string
+		code int
+		prob string
+	}{
+		{"/v1/reservations/host004", 400, "invalid_id"},
+		{"/v1/reservations/" + firstSubnetID(t, f), 400, "wrong_kind"},
+		{"/v1/reservations/" + model.NewID(model.KindHost), 404, ""},
+	} {
+		w := f.do("GET", tc.path, f.authHdr(), "")
+		if w.Code != tc.code || (tc.prob != "" && !slices.Contains(problemCodes(t, w.Body.Bytes()), tc.prob)) {
+			t.Errorf("GET %s: %d %s", tc.path, w.Code, w.Body.String())
+		}
+	}
+}
+
+func TestHostCreateWithID(t *testing.T) {
+	f, tag := hostFixture(t, "")
+	id := model.NewID(model.KindHost)
+	w := f.do("POST", "/v1/reservations", f.authHdr(), `{"id":"`+id+`","name":"idn1","mac":"02:00:00:00:01:01"}`, "If-Match", tag)
+	if w.Code != 201 || w.Header().Get("Location") != "/v1/reservations/"+id || decodeObject(t, w)["id"] != id {
+		t.Fatalf("create: %d %q %s", w.Code, w.Header().Get("Location"), w.Body.String())
+	}
+	subUUID := strings.TrimPrefix(firstSubnetID(t, f), "subnet=")
+	for _, tc := range []struct {
+		body string
+		code int
+		prob string
+	}{
+		{`{"id":"` + id + `","name":"idn2","mac":"02:00:00:00:01:02"}`, 409, "id_taken"},
+		{`{"id":"host=` + subUUID + `","name":"idn3","mac":"02:00:00:00:01:03"}`, 409, "id_taken"},
+		{`{"id":"x","name":"idn4","mac":"02:00:00:00:01:04"}`, 400, "invalid_id"},
+		{`{"id":"` + firstSubnetID(t, f) + `","name":"idn5","mac":"02:00:00:00:01:05"}`, 400, "wrong_kind"},
+	} {
+		w := f.do("POST", "/v1/reservations", f.authHdr(), tc.body, "If-Match", f.etagNow(t))
+		if w.Code != tc.code || !slices.Contains(problemCodes(t, w.Body.Bytes()), tc.prob) {
+			t.Errorf("%s: %d %s", tc.body, w.Code, w.Body.String())
+		}
+	}
+	w = f.do("POST", "/v1/reservations", f.authHdr(), `{"name":"idn6","mac":"02:00:00:00:01:06"}`, "If-Match", f.etagNow(t))
+	if k, ok := model.ParseID(fmt.Sprint(decodeObject(t, w)["id"])); w.Code != 201 || !ok || k != model.KindHost {
+		t.Errorf("no id: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestHostRenameKeepsID(t *testing.T) {
+	f, tag := hostFixture(t, "")
+	// inh has a pre-existing S-host-no-identity error.
+	id := f.hostIDs()["inh"]
+	code, m := f.write(t, "PATCH", "/v1/reservations/"+id, tag, `{"name":"inh2"}`)
+	if code != 200 || m["id"] != id || m["name"] != "inh2" {
+		t.Fatal(code, m)
+	}
+	if got := decodeObject(t, f.do("GET", "/v1/reservations/"+id, f.authHdr(), ""))["name"]; got != "inh2" {
+		t.Errorf("name by id: %v", got)
+	}
+	d, err := f.srv.store.Draft(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := d.Changes[len(d.Changes)-1].Summary; s != "rename reservation inh to inh2" {
+		t.Errorf("summary %q", s)
+	}
+	pre, _ := json.Marshal(m["pre_existing"])
+	if !strings.Contains(string(pre), "Host(inh2)") {
+		t.Errorf("the finding is not pre-existing on the renamed host: %s", pre)
+	}
+}
+
+func TestHostSubnetIDAndLabel(t *testing.T) {
+	src := readFixture(t) + inheriting
+	f, tag := hostFixture(t, src)
+	m := decodeObject(t, f.do("GET", "/v1/reservations/"+f.hostIDs()["inh"], f.authHdr(), ""))
+	sn, ok := m["subnet"].(string)
+	if k, pok := model.ParseID(sn); !ok || !pok || k != model.KindSubnet || m["subnet_label"] != "192.168.50.0_24" {
+		t.Errorf("subnet %v label %v", m["subnet"], m["subnet_label"])
+	}
+	w := f.do("PATCH", "/v1/reservations/"+f.hostIDs()["inh"], f.authHdr(), `{"subnet_label":"x"}`, "If-Match", tag)
+	if w.Code != 400 || !slices.Contains(problemCodes(t, w.Body.Bytes()), "read_only") {
+		t.Errorf("write subnet_label: %d %s", w.Code, w.Body.String())
 	}
 }

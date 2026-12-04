@@ -207,8 +207,8 @@ func TestSecretSweep(t *testing.T) {
 		method, path, body string
 		want               int
 	}{
-		{"POST", "/v1/subnets", `{"network":"192.168.35.0/24"}`, 201},
-		{"POST", "/v1/subnets/192.168.35.0_24/pools", `{"ranges":[{"low":"192.168.35.10","high":"192.168.35.20"}]}`, 201},
+		{"POST", "/v1/subnets", `{"id":"` + sn35 + `","network":"192.168.35.0/24"}`, 201},
+		{"POST", "/v1/pools", `{"subnet":"` + sn35 + `","ranges":[{"low":"192.168.35.10","high":"192.168.35.20"}]}`, 201},
 		{"POST", "/v1/option-definitions", `{"name":"other-code","code":225,"format":"text"}`, 201},
 	} {
 		write(wr.method, wr.path, wr.body, wr.want)
@@ -218,11 +218,12 @@ func TestSecretSweep(t *testing.T) {
 	}
 	// Shared-network routes answer without the draft's secrets too.
 	f.srv.RegisterSharedNetworks()
+	const sweepID = "shared-network=01a24152-7c3e-7a10-9f2b-5d8e1c0a5eed"
 	write("POST", "/v1/shared-networks", `{"name":"sweep"}`, 422)
-	write("PUT", "/v1/shared-networks/nope/options/routers", `{"value":"10.0.0.1"}`, 404)
-	write("POST", "/v1/draft/batch", `{"operations":[{"method":"POST","path":"/v1/shared-networks","body":{"name":"sweep"}},`+
-		`{"method":"POST","path":"/v1/subnets","body":{"network":"192.168.36.0/24","parent":"shared-network:sweep"}}]}`, 200)
-	write("PUT", "/v1/shared-networks/sweep/options/routers", `{"value":"192.168.36.1"}`, 200)
+	write("PUT", "/v1/shared-networks/"+model.NewID(model.KindSharedNetwork)+"/options/routers", `{"value":"10.0.0.1"}`, 404)
+	write("POST", "/v1/draft/batch", `{"operations":[{"method":"POST","path":"/v1/shared-networks","body":{"id":"`+sweepID+`","name":"sweep"}},`+
+		`{"method":"POST","path":"/v1/subnets","body":{"network":"192.168.36.0/24","parent":"`+sweepID+`"}}]}`, 200)
+	write("PUT", "/v1/shared-networks/"+sweepID+"/options/routers", `{"value":"192.168.36.1"}`, 200)
 	// Group routes too.
 	f.srv.RegisterGroups()
 	write("POST", "/v1/groups", `{"name":"sweep","statements":[{"text":"default-lease-time 60"}]}`, 201)
@@ -237,9 +238,10 @@ func TestSecretSweep(t *testing.T) {
 	write("DELETE", "/v1/classes/nope", "", 404)
 	// Failover peer routes too.
 	f.srv.RegisterFailoverPeers()
+	sweepPeer := model.NewID(model.KindFailoverPeer)
 	write("POST", "/v1/failover-peers", `{"name":"sweep","statements":[{"text":"secondary"},{"text":"peer address 10.0.0.2"}]}`, 422) // S-peer-unused
-	write("POST", "/v1/draft/batch", `{"operations":[{"method":"POST","path":"/v1/failover-peers","body":{"name":"sweep","statements":[{"text":"secondary"},{"text":"peer address 10.0.0.2"}]}},`+
-		`{"method":"POST","path":"/v1/subnets/192.168.35.0_24/pools","body":{"ranges":[{"low":"192.168.35.30","high":"192.168.35.40"}],"failover_peer":"sweep"}}]}`, 200)
+	write("POST", "/v1/draft/batch", `{"operations":[{"method":"POST","path":"/v1/failover-peers","body":{"id":"`+sweepPeer+`","name":"sweep","statements":[{"text":"secondary"},{"text":"peer address 10.0.0.2"}]}},`+
+		`{"method":"POST","path":"/v1/subnets/192.168.35.0_24/pools","body":{"ranges":[{"low":"192.168.35.30","high":"192.168.35.40"}],"failover_peer":"`+sweepPeer+`"}}]}`, 200)
 	write("PATCH", "/v1/failover-peers/sweep", `{"statements":[{"text":"port abc"}]}`, 422)
 	write("DELETE", "/v1/failover-peers/nope", "", 404)
 	// Comment routes: anchors in a key name a statement by keyword only.

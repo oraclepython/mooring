@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -47,6 +49,255 @@ type fixture struct {
 	token string
 	tokID string
 	dir   string // the store's folder
+	// byID, when set, keeps do from translating reservation names in
+	// paths into ids (a test of the name paths themselves).
+	byID bool
+}
+
+var resName = regexp.MustCompile(`/v1/reservations/([A-Za-z0-9_.-]+)`)
+
+// hostIDs is the id of each host of the draft head, by name.
+func (f *fixture) hostIDs() map[string]string {
+	ctx := context.Background()
+	d, err := f.srv.store.Draft(ctx)
+	if err != nil {
+		return nil
+	}
+	m, _, err := f.srv.pipeline.Revision(ctx, d.HeadID)
+	if err != nil {
+		return nil
+	}
+	out := map[string]string{}
+	for _, h := range findHosts(m) {
+		out[h.host.Name] = h.host.ID
+	}
+	return out
+}
+
+var (
+	subKeyPoolRe  = regexp.MustCompile(`/v1/subnets/([0-9][0-9.]*_[0-9a-z.]+)/pools/([0-9][0-9.]*(?:-[0-9.]+)?)`)
+	subKeyPoolsRe = regexp.MustCompile(`^/v1/subnets/([0-9][0-9.]*_[0-9a-z.]+)/pools$`)
+	subKeyRe      = regexp.MustCompile(`/v1/(profile/)?subnets/([0-9][0-9.]*_[0-9a-z.]+)`)
+	postPoolRe    = regexp.MustCompile(`"path":\s*"/v1/subnets/([0-9][0-9.]*_[0-9a-z.]+)/pools",\s*"body":\s*\{(\s*\})?`)
+)
+
+// subnetIDs is the id of each subnet of the draft head by key, and of each
+// pool by "subnet key/pool key".
+func (f *fixture) subnetIDs() (subs, pools map[string]string) {
+	ctx := context.Background()
+	d, err := f.srv.store.Draft(ctx)
+	if err != nil {
+		return nil, nil
+	}
+	m, _, err := f.srv.pipeline.Revision(ctx, d.HeadID)
+	if err != nil {
+		return nil, nil
+	}
+	subs, pools = map[string]string{}, map[string]string{}
+	for _, sa := range findSubnets(m) {
+		k := model.SubnetKey(sa.subnet)
+		if _, dup := subs[k]; !dup {
+			subs[k] = sa.subnet.ID
+		}
+		for _, it := range sa.subnet.Body {
+			if p, ok := it.(*model.Pool); ok {
+				pools[k+"/"+model.PoolKey(p)] = p.ID
+			}
+		}
+	}
+	return subs, pools
+}
+
+func (f *fixture) subnetIDsOnly() map[string]string { subs, _ := f.subnetIDs(); return subs }
+
+// ids is s with each /v1/reservations/NAME, /v1/subnets/KEY and
+// /v1/subnets/KEY/pools/RANGE (in a path or in a batch body) whose name is
+// one of the draft head's turned into the entity's id: the legacy tests are
+// written by name and the API takes ids. A POST to /v1/subnets/KEY/pools
+// becomes a POST to /v1/pools with the subnet's id in the body (a batch
+// operation too); a GET of it, /v1/pools?subnet=ID. A name that is no
+// entity (or already an id) stays as written.
+func (f *fixture) ids(s string) string {
+	if f.byID || !strings.Contains(s, "/v1/") {
+		return s
+	}
+	if strings.Contains(s, "/v1/reservations/") {
+		ids := f.hostIDs()
+		s = resName.ReplaceAllStringFunc(s, func(m string) string {
+			name := m[len("/v1/reservations/"):]
+			if id, ok := ids[name]; ok {
+				return "/v1/reservations/" + id
+			}
+			return m
+		})
+	}
+	s = f.famPaths(s)
+	if !strings.Contains(s, "/v1/subnets/") && !strings.Contains(s, "/v1/profile/subnets/") {
+		return s
+	}
+	subs, pools := f.subnetIDs()
+	s = postPoolRe.ReplaceAllStringFunc(s, func(m string) string {
+		g := postPoolRe.FindStringSubmatch(m)
+		id, ok := subs[g[1]]
+		if !ok {
+			return m
+		}
+		out := `"path":"/v1/pools","body":{"subnet":"` + id + `"`
+		if g[2] == "" {
+			return out + ","
+		}
+		return out + "}"
+	})
+	s = subKeyPoolRe.ReplaceAllStringFunc(s, func(m string) string {
+		g := subKeyPoolRe.FindStringSubmatch(m)
+		if id, ok := pools[g[1]+"/"+g[2]]; ok {
+			return "/v1/pools/" + id
+		}
+		return m
+	})
+	return subKeyRe.ReplaceAllStringFunc(s, func(m string) string {
+		g := subKeyRe.FindStringSubmatch(m)
+		if id, ok := subs[g[2]]; ok {
+			return "/v1/" + g[1] + "subnets/" + id
+		}
+		return m
+	})
+}
+
+var (
+	famRe     = regexp.MustCompile(`/v1/(shared-networks|groups|classes|failover-peers|keys|zones|option-spaces|option-definitions)/([^/"?\s]+)`)
+	subKeyRe2 = regexp.MustCompile(`/v1/classes/([^/"?\s]+)/subclasses/([^/"?\s]+)`)
+	subPostRe = regexp.MustCompile(`"path":\s*"/v1/classes/([^/"?\s]+)/subclasses",\s*"body":\s*\{(\s*\})?`)
+	subListRe = regexp.MustCompile(`^/v1/classes/([^/?]+)/subclasses$`)
+	famKindOf = map[string]model.Kind{"shared-networks": model.KindSharedNetwork, "groups": model.KindGroup, "classes": model.KindClass, "failover-peers": model.KindFailoverPeer,
+		"keys": model.KindKey, "zones": model.KindZone, "option-spaces": model.KindOptionSpace, "option-definitions": model.KindOptionDef}
+)
+
+// famIDs is the id of each shared network, named group, class and failover
+// peer of the draft head, by "family/name".
+func (f *fixture) famIDs() (ids map[string]string, subs []subclassAt, classes map[string]string) {
+	ctx := context.Background()
+	d, err := f.srv.store.Draft(ctx)
+	if err != nil {
+		return nil, nil, nil
+	}
+	m, _, err := f.srv.pipeline.Revision(ctx, d.HeadID)
+	if err != nil {
+		return nil, nil, nil
+	}
+	ids, classes = map[string]string{}, map[string]string{}
+	for _, x := range model.MooringIDs(m) {
+		switch n := x.Item.(type) {
+		case *model.SharedNetwork:
+			ids["shared-networks/"+n.Name] = n.ID
+		case *model.Group:
+			if n.Name != "" {
+				ids["groups/"+n.Name] = n.ID
+			}
+		case *model.Class:
+			ids["classes/"+string(n.Name)] = n.ID
+			classes[string(n.Name)] = n.ID
+		case *model.FailoverPeer:
+			ids["failover-peers/"+string(n.Name)] = n.ID
+		case *model.Subclass:
+			subs = append(subs, subclassAt{sc: n})
+		case *model.Key:
+			ids["keys/"+keyID(n.Name)] = n.ID
+		case *model.Zone:
+			ids["zones/"+zoneID(n.Name)] = n.ID
+		case *model.OptionSpace:
+			ids["option-spaces/"+strings.ToLower(n.Name)] = n.ID
+		case *model.OptionDefinition:
+			ids["option-definitions/"+defKey(n)] = n.ID
+		}
+	}
+	return ids, subs, classes
+}
+
+// famID is the id the name of a family's entity stands for; a name no
+// entity has stands for an id of the kind that no entity has (a 404).
+func famID(ids map[string]string, fam, name string) string {
+	if n, err := url.PathUnescape(name); err == nil {
+		name = n
+	}
+	if id, ok := ids[fam+"/"+name]; ok {
+		return id
+	}
+	if id, ok := ids[fam+"/"+zoneID(name)]; ok && (fam == "keys" || fam == "zones" || fam == "option-spaces" || fam == "option-definitions") {
+		return id // dhcpd folds the case of these names
+	}
+	if k, ok := famKindOf[fam]; ok {
+		if _, isID := model.ParseID(name); !isID {
+			return model.DerivedID(k, "no such "+name)
+		}
+	}
+	return name
+}
+
+// subID is the id of the subclass of the class named class with the data
+// key (any spelling of the same bytes), or an id no entity has.
+func subID(subs []subclassAt, class, key string) string {
+	if k, err := url.PathUnescape(key); err == nil {
+		key = k
+	}
+	if data, ok := parseSubclassData(key); ok {
+		for _, sa := range subs {
+			if string(sa.sc.Class) == class && bytes.Equal(dataBytes(sa.sc.Data), dataBytes(data)) {
+				return sa.sc.ID
+			}
+		}
+	}
+	return model.DerivedID(model.KindSubclass, "no such "+class+"/"+key)
+}
+
+// famPaths turns the name paths of shared networks, groups, classes,
+// failover peers, keys, zones, option spaces and option definitions, and the nested subclass paths, in s into id paths. A POST
+// to /v1/classes/NAME/subclasses becomes a POST to /v1/subclasses with the
+// class's id in the body (a batch operation too).
+func (f *fixture) famPaths(s string) string {
+	if !strings.Contains(s, "/v1/shared-networks/") && !strings.Contains(s, "/v1/groups/") && !strings.Contains(s, "/v1/classes/") && !strings.Contains(s, "/v1/failover-peers/") &&
+		!strings.Contains(s, "/v1/keys/") && !strings.Contains(s, "/v1/zones/") && !strings.Contains(s, "/v1/option-spaces/") && !strings.Contains(s, "/v1/option-definitions/") {
+		return s
+	}
+	ids, subs, classes := f.famIDs()
+	s = subPostRe.ReplaceAllStringFunc(s, func(m string) string {
+		g := subPostRe.FindStringSubmatch(m)
+		cn, _ := url.PathUnescape(g[1])
+		id, ok := classes[cn]
+		if !ok {
+			id = model.DerivedID(model.KindClass, "no such "+cn)
+		}
+		out := `"path":"/v1/subclasses","body":{"class":"` + id + `"`
+		if g[2] == "" {
+			return out + ","
+		}
+		return out + "}"
+	})
+	s = subKeyRe2.ReplaceAllStringFunc(s, func(m string) string {
+		g := subKeyRe2.FindStringSubmatch(m)
+		cn, _ := url.PathUnescape(g[1])
+		return "/v1/subclasses/" + subID(subs, cn, g[2])
+	})
+	return famRe.ReplaceAllStringFunc(s, func(m string) string {
+		g := famRe.FindStringSubmatch(m)
+		return "/v1/" + g[1] + "/" + famID(ids, g[1], g[2])
+	})
+}
+
+var (
+	zoneBodyKeyRe  = regexp.MustCompile(`("key":\s*)"([^"]*)"`)
+	zoneBatchKeyRe = regexp.MustCompile(`("path":\s*"/v1/zones(?:/[^"]*)?",\s*"body":\s*\{[^{}]*?"key":\s*)"([^"]*)"`)
+)
+
+// zoneKeyIDs turns the key name a zone body (or a batch operation on a
+// zone) gives into the id of the key of the draft head with that name; a
+// name no key has becomes an id of the kind no key has (a 422).
+func (f *fixture) zoneKeyIDs(s string, re *regexp.Regexp) string {
+	ids, _, _ := f.famIDs()
+	return re.ReplaceAllStringFunc(s, func(m string) string {
+		g := re.FindStringSubmatch(m)
+		return g[1] + `"` + famID(ids, "keys", g[2]) + `"`
+	})
 }
 
 func newFixture(t *testing.T, maxBody int64) *fixture {
@@ -93,8 +344,115 @@ func newFixture(t *testing.T, maxBody int64) *fixture {
 	return &fixture{srv: s, audit: rec, logs: logs, token: tok, tokID: id, dir: dir}
 }
 
+var (
+	permitsRe = regexp.MustCompile(`"permits":\s*\[([^\]]*)\]`)
+	peerRefRe = regexp.MustCompile(`"failover_peer":\s*("(?:[^"\\]|\\.)*")`)
+)
+
+// poolRefs turns the legacy pool bodies in s into the id shapes: a permits
+// list of strings into permit objects (a members-of permit naming the
+// class's id) and a failover_peer name into the peer's id. A name no entity
+// has stands for an id of the kind that no entity has.
+func (f *fixture) poolRefs(s string) string {
+	if !strings.Contains(s, `"permits"`) && !strings.Contains(s, `"failover_peer"`) {
+		return s
+	}
+	ids, _, classes := f.famIDs()
+	s = permitsRe.ReplaceAllStringFunc(s, func(m string) string {
+		g := permitsRe.FindStringSubmatch(m)
+		var in []string
+		if json.Unmarshal([]byte("["+g[1]+"]"), &in) != nil {
+			return m
+		}
+		out := []map[string]string{}
+		for _, line := range in {
+			verb, rest, _ := strings.Cut(line, " ")
+			if strings.HasPrefix(rest, `members of "`) && strings.HasSuffix(rest, `"`) {
+				name := rest[len(`members of "`) : len(rest)-1]
+				id, ok := classes[name]
+				if !ok {
+					id = model.DerivedID(model.KindClass, "no such "+name)
+				}
+				out = append(out, map[string]string{"permit": verb, "members_of": id})
+				continue
+			}
+			out = append(out, map[string]string{"permit": verb, "text": rest})
+		}
+		b, _ := json.Marshal(out)
+		return `"permits":` + string(b)
+	})
+	return peerRefRe.ReplaceAllStringFunc(s, func(m string) string {
+		g := peerRefRe.FindStringSubmatch(m)
+		var name string
+		if json.Unmarshal([]byte(g[1]), &name) != nil || name == "" {
+			return m
+		}
+		if _, isID := model.ParseID(name); isID {
+			return m
+		}
+		id, ok := ids["failover-peers/"+name]
+		if !ok {
+			id = model.DerivedID(model.KindFailoverPeer, "no such "+name)
+		}
+		return `"failover_peer":"` + id + `"`
+	})
+}
+
 func (f *fixture) do(method, path, auth, body string, hdr ...string) *httptest.ResponseRecorder {
 	var rd io.Reader
+	path, body = f.legacyAnchors(path, body)
+	if g := subKeyPoolsRe.FindStringSubmatch(path); g != nil && !f.byID {
+		// The pools of a subnet by key: GET /v1/pools?subnet=ID, POST
+		// /v1/pools with the subnet's id in the body.
+		if id, ok := f.subnetIDsOnly()[g[1]]; ok {
+			if method == http.MethodGet {
+				path = "/v1/pools?subnet=" + id
+			} else {
+				path = "/v1/pools"
+				if t := strings.TrimSpace(body); strings.HasPrefix(t, "{") {
+					rest := strings.TrimSpace(t[1:])
+					sep := ","
+					if strings.HasPrefix(rest, "}") {
+						sep = ""
+					}
+					body = `{"subnet":"` + id + `"` + sep + rest
+				}
+			}
+		}
+	}
+	if g := subListRe.FindStringSubmatch(path); g != nil && !f.byID {
+		// The subclasses of a class by name: GET /v1/subclasses?class=ID,
+		// POST /v1/subclasses with the class's id in the body.
+		_, _, classes := f.famIDs()
+		cn, _ := url.PathUnescape(g[1])
+		id, ok := classes[cn]
+		if !ok {
+			id = model.DerivedID(model.KindClass, "no such "+cn)
+		}
+		if method == http.MethodGet {
+			path = "/v1/subclasses?class=" + id
+		} else {
+			path = "/v1/subclasses"
+			if t := strings.TrimSpace(body); strings.HasPrefix(t, "{") {
+				rest := strings.TrimSpace(t[1:])
+				sep := ","
+				if strings.HasPrefix(rest, "}") {
+					sep = ""
+				}
+				body = `{"class":"` + id + `"` + sep + rest
+			}
+		}
+	}
+	path, body = f.ids(path), f.ids(body)
+	if strings.Contains(body, "/v1/zones") && !f.byID {
+		body = f.zoneKeyIDs(body, zoneBatchKeyRe)
+	}
+	if strings.HasPrefix(path, "/v1/zones") && !f.byID {
+		body = f.zoneKeyIDs(body, zoneBodyKeyRe)
+	}
+	if !f.byID {
+		body = f.poolRefs(body)
+	}
 	if body != "" {
 		rd = strings.NewReader(body)
 	}

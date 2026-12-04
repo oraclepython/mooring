@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/oraclepython/mooring/internal/conf/model"
 )
 
 const peerSrc = "failover peer \"dhcp-failover\" {\n\tprimary;\n\taddress 10.0.0.2;\n\tport 647;\n\tpeer address 10.0.0.3;\n\tpeer port 647;\n\tmax-response-delay 60;\n\tmax-unacked-updates 10;\n\tmclt 3600;\n\tsplit 128;\n\tload balance max seconds 3;\n}\n" +
@@ -22,8 +24,14 @@ func peerBody(name string) string {
 // naming it in 10.0.0.0/24 at low-high: dhcpd -t refuses a peer no pool
 // names (S-peer-unused).
 func peerWithPool(name, low, high string) string {
-	return `[{"method":"POST","path":"/v1/failover-peers","body":` + peerBody(name) + `},` +
-		`{"method":"POST","path":"/v1/subnets/10.0.0.0_24/pools","body":{"ranges":[{"low":"` + low + `","high":"` + high + `"}],"failover_peer":"` + name + `"}}]`
+	id := model.NewID(model.KindFailoverPeer)
+	return `[{"method":"POST","path":"/v1/failover-peers","body":` + peerBodyID(id, name) + `},` +
+		`{"method":"POST","path":"/v1/subnets/10.0.0.0_24/pools","body":{"ranges":[{"low":"` + low + `","high":"` + high + `"}],"failover_peer":"` + id + `"}}]`
+}
+
+// peerBodyID is peerBody with the id the peer is created under.
+func peerBodyID(id, name string) string {
+	return strings.Replace(peerBody(name), `{"name"`, `{"id":"`+id+`","name"`, 1)
 }
 
 func peerFixture(t *testing.T) (*fixture, string) {
@@ -95,14 +103,14 @@ func TestPeerPostPatch(t *testing.T) {
 			t.Errorf("%s: %d, want %d: %s", bad.body, w.Code, bad.want, w.Body.String())
 		}
 	}
-	// PATCH replaces the statements; the name is read-only.
+	// PATCH replaces the statements; a name renames the peer (renames: refs_test.go).
 	w = f.do("PATCH", "/v1/failover-peers/spare", f.authHdr(), `{"statements":[{"text":"primary"},{"text":"address 10.0.0.4"},{"text":"peer address 10.0.0.3"},{"text":"max-response-delay 60"},{"text":"max-unacked-updates 10"},{"text":"mclt 3600"},{"text":"split 128"}]}`, "If-Match", tag)
 	if w.Code != 200 || !hasStatement(decodeObject(t, w), "address 10.0.0.4") {
 		t.Fatalf("patch: %d %s", w.Code, w.Body.String())
 	}
 	tag = f.etagNow(t)
-	if w := f.do("PATCH", "/v1/failover-peers/spare", f.authHdr(), `{"name":"other"}`, "If-Match", tag); w.Code != 400 {
-		t.Errorf("rename: %d", w.Code)
+	if w := f.do("PATCH", "/v1/failover-peers/spare", f.authHdr(), `{"name":""}`, "If-Match", tag); w.Code != 400 {
+		t.Errorf("empty name: %d", w.Code)
 	}
 }
 
@@ -117,8 +125,9 @@ func TestPeerIncompleteRefused(t *testing.T) {
 		`[{"text":"primary"},{"text":"peer address 10.0.0.8"},{"text":"split 128"}]`,
 		`[{"text":"secondary"},{"text":"peer address 10.0.0.8"},{"text":"split 128"}]`,
 	} {
-		code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/failover-peers","body":{"name":"n","statements":`+stmts+`}},`+
-			`{"method":"POST","path":"/v1/subnets/10.0.0.0_24/pools","body":{"ranges":[{"low":"10.0.0.50","high":"10.0.0.60"}],"failover_peer":"n"}}]`)
+		id := model.NewID(model.KindFailoverPeer)
+		code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/failover-peers","body":{"id":"`+id+`","name":"n","statements":`+stmts+`}},`+
+			`{"method":"POST","path":"/v1/subnets/10.0.0.0_24/pools","body":{"ranges":[{"low":"10.0.0.50","high":"10.0.0.60"}],"failover_peer":"`+id+`"}}]`)
 		if _, checks := problemOf(t, body); code != 422 || !slices.Equal(checks, []string{"S-peer-incomplete"}) {
 			t.Errorf("%s: %d %s", stmts, code, body)
 		}
@@ -161,10 +170,15 @@ func TestPeerDelete(t *testing.T) {
 
 func TestPeerBatchCreate(t *testing.T) {
 	f, tag := peerFixture(t)
-	peer := `{"name":"n","statements":[{"text":"primary"},{"text":"address 10.0.0.2"},{"text":"peer address 10.0.0.3"},{"text":"max-response-delay 60"},{"text":"max-unacked-updates 10"},{"text":"mclt 3600"},{"text":"split 128"},{"text":"load balance max seconds 3"}]}`
-	pool := `{"ranges":[{"low":"10.0.0.50","high":"10.0.0.60"}],"failover_peer":"n"}`
-	// The pool first names a peer that is not there yet: L3 judges the final state.
+	id := model.NewID(model.KindFailoverPeer)
+	peer := `{"id":"` + id + `","name":"n","statements":[{"text":"primary"},{"text":"address 10.0.0.2"},{"text":"peer address 10.0.0.3"},{"text":"max-response-delay 60"},{"text":"max-unacked-updates 10"},{"text":"mclt 3600"},{"text":"split 128"},{"text":"load balance max seconds 3"}]}`
+	pool := `{"ranges":[{"low":"10.0.0.50","high":"10.0.0.60"}],"failover_peer":"` + id + `"}`
+	// The pool first names a peer id a later step creates: created_later.
 	code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/subnets/10.0.0.0_24/pools","body":`+pool+`},{"method":"POST","path":"/v1/failover-peers","body":`+peer+`}]`)
+	if code != 422 || !strings.Contains(string(body), "created_later") {
+		t.Fatalf("pool first: %d %s", code, body)
+	}
+	code, _, body = f.batch(t, tag, `[{"method":"POST","path":"/v1/failover-peers","body":`+peer+`},{"method":"POST","path":"/v1/subnets/10.0.0.0_24/pools","body":`+pool+`}]`)
 	out := rendered(t, f)
 	if code != 200 || !strings.Contains(out, `failover peer "n";`) {
 		t.Fatalf("batch: %d %s\n%s", code, body, out)
@@ -172,13 +186,15 @@ func TestPeerBatchCreate(t *testing.T) {
 }
 
 // TestPeerNameEscapes takes peer names holding "/" and a double quote
-// through the HTTP routes (escaped in the path) and the batch paths.
+// through the HTTP routes and the batch paths: the paths hold the peers'
+// ids, so the names no longer need escaping there.
 func TestPeerNameEscapes(t *testing.T) {
 	f, tag := peerFixture(t)
-	code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/failover-peers","body":`+peerBody(`a/b`)+`},`+
-		`{"method":"POST","path":"/v1/failover-peers","body":`+peerBody(`q\"x`)+`},`+
-		`{"method":"POST","path":"/v1/subnets/10.0.0.0_24/pools","body":{"ranges":[{"low":"10.0.0.50","high":"10.0.0.60"}],"failover_peer":"a/b"}},`+
-		`{"method":"POST","path":"/v1/subnets/10.0.0.0_24/pools","body":{"ranges":[{"low":"10.0.0.70","high":"10.0.0.80"}],"failover_peer":"q\"x"}}]`)
+	ida, idq := model.NewID(model.KindFailoverPeer), model.NewID(model.KindFailoverPeer)
+	code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/failover-peers","body":`+peerBodyID(ida, `a/b`)+`},`+
+		`{"method":"POST","path":"/v1/failover-peers","body":`+peerBodyID(idq, `q\"x`)+`},`+
+		`{"method":"POST","path":"/v1/subnets/10.0.0.0_24/pools","body":{"ranges":[{"low":"10.0.0.50","high":"10.0.0.60"}],"failover_peer":"`+ida+`"}},`+
+		`{"method":"POST","path":"/v1/subnets/10.0.0.0_24/pools","body":{"ranges":[{"low":"10.0.0.70","high":"10.0.0.80"}],"failover_peer":"`+idq+`"}}]`)
 	if code != 200 {
 		t.Fatalf("batch create: %d %s", code, body)
 	}
@@ -187,7 +203,7 @@ func TestPeerNameEscapes(t *testing.T) {
 		t.Fatalf("render:\n%s", out)
 	}
 	for _, name := range []string{`a/b`, `q"x`} {
-		p := peerPath(name)
+		p := peerPath(idOf(t, f, "failover-peer:"+name))
 		w := f.do("GET", p, f.authHdr(), "")
 		if v := decodeObject(t, w); w.Code != 200 || v["name"] != name {
 			t.Fatalf("GET %s: %d %s", p, w.Code, w.Body.String())

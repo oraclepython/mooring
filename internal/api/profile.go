@@ -49,8 +49,8 @@ func (s *Server) RegisterProfile() {
 			}
 			if status != http.StatusOK {
 				code := "not_found"
-				if status == http.StatusBadRequest {
-					code = "invalid_key"
+				if c, ok := body["code"].(string); ok {
+					code = c
 				}
 				msg, ok := body["message"].(string)
 				if !ok {

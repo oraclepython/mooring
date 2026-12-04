@@ -48,6 +48,9 @@ type SemanticFinding struct {
 	Path     string
 	Msg      string
 	Source   string
+	// EntityID is the id of the entity at Path (EntityAt), set by the draft
+	// pipeline once it knows the model; "" for a path no entity holds.
+	EntityID string
 }
 
 // SemanticError is the refusal of an import for the semantic findings that

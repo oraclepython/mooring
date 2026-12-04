@@ -17,6 +17,9 @@
 		onqueue,
 		onreload,
 		step = null,
+		seed = null,
+		onadded,
+		disabled = false,
 		children
 	}: {
 		initial: Reservation | null;
@@ -26,11 +29,18 @@
 		onreload?: () => void;
 		/** the queued step being edited (?step=N): fills the form and swaps Apply/Add for Update step/Cancel */
 		step?: Step | null;
+		/** a queued create's body: the starting values of a reservation that exists only in the batch (no Apply: there is nothing to PATCH yet) */
+		seed?: Record<string, unknown> | null;
+		/** called after Add to batch queued the op */
+		onadded?: () => void;
+		/** Add to batch is off (the new-reservation page has no id yet) */
+		disabled?: boolean;
 		children?: Snippet;
 	} = $props();
 
-	let mac = $state(step ? macOfBody(bodyOf(step), macMode(initial)) : macMode(initial)); // which hardware field the form shows; a UI choice only
-	let f = $state(step ? formOfBody(bodyOf(step), formOf(initial)) : formOf(initial));
+	const start = step ? bodyOf(step) : seed;
+	let mac = $state(start ? macOfBody(start, macMode(initial)) : macMode(initial)); // which hardware field the form shows; a UI choice only
+	let f = $state(start ? formOfBody(start, formOf(initial)) : formOf(initial));
 	let problem = $state<Problem | null>(null);
 	let busy = $state(false);
 	let body = $derived(initial ? patchBody(initial, f, mac) : createBody(f, mac));
@@ -69,7 +79,7 @@
 	<div class="field"><label for="r-fixed">Fixed addresses</label><input id="r-fixed" class="mono" bind:value={f.fixed} placeholder="192.0.2.10, 192.0.2.11" /><FieldError problem={mine('fixed_addresses')} path="fixed_addresses" /></div>
 	<div class="field">
 		<label for="r-parent">Parent</label><input id="r-parent" class="mono" bind:value={f.parent} />
-		<small class="hint">global, subnet:NETWORK_PREFIX (e.g. subnet:10.5.0.0_24), group:ID-OR-NAME or shared-network:NAME; another value moves the host</small>
+		<small class="hint">global, or the id of a subnet or group (subnet=..., group=...); another value moves the host</small>
 		<FieldError problem={mine('parent')} path="parent" />
 	</div>
 	{#if loose || problem?.status === 412}<FieldError problem={loose ?? problem} path="" onreload={onreload} />{/if}
@@ -77,8 +87,8 @@
 		{#if step}
 			<StepActions {step} op={() => onqueue(body)} disabled={empty} />
 		{:else}
-			<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>
-			<AddToBatch op={() => onqueue(body)} disabled={empty} />
+			{#if !seed}<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>{/if}
+			<AddToBatch op={() => onqueue(body)} disabled={empty || disabled} {onadded} />
 			{@render children?.()}
 		{/if}
 	</div>

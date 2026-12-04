@@ -215,3 +215,108 @@ func TestJSONRoundTripIDs(t *testing.T) {
 		t.Errorf("ids changed:\n%s\n--\n%s", ids(m), ids(&m2))
 	}
 }
+
+func TestFindByID(t *testing.T) {
+	m := importGroups(t, "subnet 10.0.0.0 netmask 255.255.255.0 {\n\tpool {\n\t\trange 10.0.0.10 10.0.0.20;\n\t}\n}\nhost h {\n\thardware ethernet 00:00:00:00:00:01;\n}\n")
+	sub := m.Global.Body[0].(*model.Subnet)
+	pool := sub.Body[0].(*model.Pool)
+	host := m.Global.Body[1].(*model.Host)
+	for _, tc := range []struct {
+		id string
+		it any
+	}{{host.ID, host}, {pool.ID, pool}, {sub.ID, sub}} {
+		it, path, ok := model.FindByID(m, tc.id)
+		if !ok || it != tc.it || path == "" {
+			t.Errorf("FindByID(%s) = %v %q %v", tc.id, it, path, ok)
+		}
+	}
+	if _, _, ok := model.FindByID(m, model.NewID(model.KindHost)); ok {
+		t.Error("unknown id found")
+	}
+}
+
+func TestIDTaken(t *testing.T) {
+	m := allKindsModel(t)
+	var hostID string
+	for _, x := range model.MooringIDs(m) {
+		if _, ok := x.Item.(*model.Host); ok {
+			hostID = *x.ID
+			break
+		}
+	}
+	if hostID == "" {
+		t.Fatal("fixture has no host")
+	}
+	if !model.IDTaken(m, hostID) {
+		t.Error("a host's id is not taken")
+	}
+	if !model.IDTaken(m, "subnet="+strings.TrimPrefix(hostID, "host=")) {
+		t.Error("the same uuid of another kind is not taken")
+	}
+	if model.IDTaken(m, model.NewID(model.KindHost)) {
+		t.Error("a fresh id is taken")
+	}
+}
+
+func TestNameByID(t *testing.T) {
+	m := allKindsModel(t)
+	for _, x := range model.MooringIDs(m) {
+		if h, ok := x.Item.(*model.Host); ok && h.Name != "" {
+			if n, ok := model.NameByID(m, *x.ID); !ok || n != h.Name {
+				t.Errorf("NameByID(%s) = %q, %v; want %q", *x.ID, n, ok, h.Name)
+			}
+			break
+		}
+	}
+	if n, ok := model.NameByID(m, model.NewID(model.KindHost)); ok {
+		t.Errorf("unknown id has a name %q", n)
+	}
+}
+
+func TestNameByIDSubnetAndPool(t *testing.T) {
+	m, _, err := model.FromFileNoSemantic("subnet 192.0.2.0 netmask 255.255.255.0 {\n pool { range 192.0.2.10 192.0.2.20; }\n pool { range 192.0.2.30; }\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sn := m.Global.Body[0].(*model.Subnet)
+	if n, ok := model.NameByID(m, sn.ID); !ok || n != "192.0.2.0_24" {
+		t.Errorf("subnet name %q, %v", n, ok)
+	}
+	for i, want := range []string{"192.0.2.10-192.0.2.20", "192.0.2.30-192.0.2.30"} {
+		p := sn.Body[i].(*model.Pool)
+		if n, ok := model.NameByID(m, p.ID); !ok || n != want {
+			t.Errorf("pool %d name %q, %v; want %q", i, n, ok, want)
+		}
+	}
+}
+
+// TestNameByIDFamilies: shared networks, classes and failover peers are
+// named by their name, a subclass by its data (as the API shows it), and an
+// anonymous group has no name.
+func TestNameByIDFamilies(t *testing.T) {
+	src := "class \"c1\" {\n}\nsubclass \"c1\" \"abc\";\nfailover peer \"fp\" {\n\tprimary;\n}\n" +
+		"shared-network sn {\n}\ngroup {\n}\ngroup \"gn\" {\n}\n"
+	m, _, err := model.FromFileNoSemantic(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[model.Kind]string{model.KindClass: "c1", model.KindSubclass: `"abc"`, model.KindFailoverPeer: "fp", model.KindSharedNetwork: "sn"}
+	groups := 0
+	for _, x := range model.MooringIDs(m) {
+		k, _ := model.KindOf(x.Item)
+		n, ok := model.NameByID(m, *x.ID)
+		if k == model.KindGroup {
+			groups++
+			if g := x.Item.(*model.Group); (g.Name == "") == ok || ok && n != g.Name {
+				t.Errorf("group %q: NameByID = %q, %v", g.Name, n, ok)
+			}
+			continue
+		}
+		if w, has := want[k]; has && (!ok || n != w) {
+			t.Errorf("%s: NameByID = %q, %v; want %q", k, n, ok, w)
+		}
+	}
+	if groups != 2 {
+		t.Errorf("groups %d", groups)
+	}
+}

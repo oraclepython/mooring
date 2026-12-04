@@ -57,7 +57,7 @@ func TestOptionSpacePostPatchDelete(t *testing.T) {
 	f, tag := defFixture(t)
 	w := f.do("POST", "/v1/option-spaces", f.authHdr(), `{"name":"acme","code_width":2,"length_width":2}`, "If-Match", tag)
 	m := decodeObject(t, w)
-	if w.Code != 201 || m["name"] != "acme" || w.Header().Get("Location") != "/v1/option-spaces/acme" {
+	if w.Code != 201 || m["name"] != "acme" || w.Header().Get("Location") != "/v1/option-spaces/"+m["id"].(string) {
 		t.Fatalf("post: %d %s", w.Code, w.Body.String())
 	}
 	out := rendered(t, f)
@@ -109,7 +109,7 @@ func TestOptionDefinitionPostPatchDelete(t *testing.T) {
 	f, tag := defFixture(t)
 	w := f.do("POST", "/v1/option-definitions", f.authHdr(), `{"space":"corp","name":"extra","code":3,"format":"array of ip-address"}`, "If-Match", tag)
 	m := decodeObject(t, w)
-	if w.Code != 201 || m["key"] != "corp.extra" || m["format"] != "array of ip-address" || w.Header().Get("Location") != "/v1/option-definitions/corp.extra" {
+	if w.Code != 201 || m["key"] != "corp.extra" || m["format"] != "array of ip-address" || w.Header().Get("Location") != "/v1/option-definitions/"+m["id"].(string) {
 		t.Fatalf("post: %d %s", w.Code, w.Body.String())
 	}
 	out := rendered(t, f)

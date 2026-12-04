@@ -33,7 +33,12 @@ const (
 // semantic.Effective key ("subnet" for a move); Old and New are the
 // effective values, secret-masked, and empty on the missing side.
 // Conditional is true when either side's value is conditional.
+//
+// ID is the id of the entity the effect is about (the host, pool, holder,
+// key or subnet), "" when no entity holds it (a reference in the global
+// scope).
 type Effect struct {
+	ID          string
 	Subject     string
 	Key         string
 	Old, New    string
@@ -182,7 +187,14 @@ func Effects(base, head *model.Model, renames map[string]string) ([]Effect, erro
 	}
 	slices.SortFunc(pairs, func(x, y pair) int { return strings.Compare(x.subj, y.subj) })
 	var out []Effect
+	ids := map[string]string{} // the entity id of each subject, the head's else the base's
 	for _, p := range pairs {
+		if p.hasB {
+			ids[p.subj] = model.IDOf(p.b.ptr)
+		}
+		if p.hasH {
+			ids[p.subj] = model.IDOf(p.h.ptr)
+		}
 		switch {
 		case !p.hasH:
 			out = append(out, Effect{Subject: p.subj, Kind: EffectRemoved})
@@ -217,6 +229,9 @@ func Effects(base, head *model.Model, renames map[string]string) ([]Effect, erro
 			moveKey(nb, clientIDKey, keyClientID)
 		}
 		out = append(out, diffValues(p.subj, ob, nb)...)
+	}
+	for i := range out {
+		out[i].ID = ids[out[i].Subject]
 	}
 	slices.SortStableFunc(out, func(x, y Effect) int {
 		if c := strings.Compare(x.Subject, y.Subject); c != 0 {

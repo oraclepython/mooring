@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
 )
 
@@ -35,6 +36,7 @@ type commentRow struct {
 	Anchor   string `json:"anchor"`
 	Position string `json:"position"`
 	Text     string `json:"text"`
+	Label    string `json:"anchor_label"`
 	ReadOnly bool   `json:"read_only"`
 }
 
@@ -108,8 +110,8 @@ func TestCommentListAnchors(t *testing.T) {
 	ids := map[string]bool{}
 	for _, r := range rows {
 		ids[r.ID] = true
-		if w, ok := want[r.Text]; ok && (r.Anchor != w[0] || r.Position != w[1]) {
-			t.Errorf("%s: %s %s, want %s %s", r.Text, r.Anchor, r.Position, w[0], w[1])
+		if w, ok := want[r.Text]; ok && (r.Label != w[0] || r.Position != w[1]) {
+			t.Errorf("%s: %s %s, want %s %s", r.Text, r.Label, r.Position, w[0], w[1])
 		}
 		if r.ReadOnly || r.ID == "" {
 			t.Errorf("%+v: want a writable comment with an id", r)
@@ -133,14 +135,14 @@ func TestCommentBeforeSectionHead(t *testing.T) {
 	if code != 201 {
 		t.Fatalf("POST: %d %v", code, m)
 	}
-	if m["anchor"] != "reservation:host001" || m["position"] != "before" || m["text"] != "# printer" || m["id"] == "" {
+	if m["anchor_label"] != "reservation:host001" || m["position"] != "before" || m["text"] != "# printer" || m["id"] == "" {
 		t.Errorf("answer %v", m)
 	}
 	rows := f.listComments(t, "")
-	if got := find(rows, "# printer"); len(got) != 1 || got[0].Anchor != "reservation:host001" || got[0].Position != "before" || got[0].ID != m["id"] {
+	if got := find(rows, "# printer"); len(got) != 1 || got[0].Label != "reservation:host001" || got[0].Position != "before" || got[0].ID != m["id"] {
 		t.Errorf("listed as %v", got)
 	}
-	if got := find(rows, "# comment 3"); len(got) != 1 || got[0].Anchor != "subnet:192.168.30.0_24" || got[0].Position != "section" {
+	if got := find(rows, "# comment 3"); len(got) != 1 || got[0].Label != "subnet:192.168.30.0_24" || got[0].Position != "section" {
 		t.Errorf("section now %v", got)
 	}
 	if out := f.export(t); !strings.Contains(out, "# comment 3\n\n# printer\nhost host001\n") {
@@ -159,7 +161,7 @@ func TestCommentPlacementRefused(t *testing.T) {
 		{`{"anchor":"reservation:host005","position":"before","text":"#####"}`, "subnet:192.168.30.0_24"},
 	} {
 		code, m, _ := f.cwrite(t, "POST", "/v1/comments", tag, tc.body)
-		if code != 422 || errCode(m) != "anchor_moved" || !strings.Contains(errMessage(m), tc.lands) {
+		if code != 422 || errCode(m) != "anchor_moved" || !strings.Contains(errMessage(m), f.anchorFor(tc.lands)) {
 			t.Errorf("%s: %d %v, want 422 anchor_moved naming %s", tc.body, code, m, tc.lands)
 		}
 		f.unchanged(t, tag)
@@ -225,7 +227,7 @@ func TestCommentPatch(t *testing.T) {
 	}
 	id = m["id"].(string)
 	code, m, tag = f.cwrite(t, "PATCH", "/v1/comments/"+id, tag, `{"anchor":"zone:wifi.example.net.","position":"before"}`)
-	if code != 200 || m["anchor"] != "zone:wifi.example.net." || m["position"] != "before" {
+	if code != 200 || m["anchor_label"] != "zone:wifi.example.net." || m["position"] != "before" {
 		t.Fatalf("anchor: %d %v", code, m)
 	}
 	if out := f.export(t); !strings.Contains(out, "# ddns on\nzone wifi.example.net.\n") || strings.Contains(out, "ddns-updates on; #") {
@@ -255,7 +257,7 @@ func TestCommentFreeGroups(t *testing.T) {
 		t.Errorf("rendered end:\n%s", out[max(0, len(out)-200):])
 	}
 	code, m, _ = f.cwrite(t, "PATCH", "/v1/comments/"+m["id"].(string), tag, `{"anchor":"subnet:192.168.10.0_24"}`)
-	if code != 200 || m["anchor"] != "subnet:192.168.10.0_24" || m["position"] != "before" {
+	if code != 200 || m["anchor_label"] != "subnet:192.168.10.0_24" || m["position"] != "before" {
 		t.Fatalf("move: %d %v", code, m)
 	}
 	if strings.HasSuffix(f.export(t), "# end of file\n") {
@@ -323,7 +325,8 @@ group
 func TestCommentBlockAnchors(t *testing.T) {
 	f, tag := commentFixture(t, readOnlySrc)
 	rows := find(f.listComments(t, ""), "# in a branch")
-	if len(rows) != 1 || !strings.HasPrefix(rows[0].Anchor, "statement:block:if=") ||
+	if len(rows) != 1 || !strings.HasPrefix(rows[0].Anchor, "statement:if=") ||
+		!strings.HasPrefix(rows[0].Label, "statement:block:if=") ||
 		!strings.HasSuffix(rows[0].Anchor, "/default-lease-time 600") || rows[0].ReadOnly {
 		t.Fatalf("listed as %v", rows)
 	}
@@ -375,8 +378,9 @@ func TestNonCommentWriteMovingComment(t *testing.T) {
 	const src = "subnet 10.0.0.0 netmask 255.255.255.0\n{\n}\n\n####\n# X\n\nsubnet 10.0.1.0 netmask 255.255.255.0\n{\n}\n\n# note\nhost a\n{\n\tfixed-address 10.0.0.5;\n}\n"
 	f, tag := commentFixture(t, src)
 	f.srv.RegisterSubnets()
+	lands := f.anchorFor("subnet:10.0.0.0_24") + " (section)"
 	code, m, _ := f.cwrite(t, "DELETE", "/v1/subnets/10.0.1.0_24", tag, "")
-	if code != 422 || errCode(m) != "anchor_moved" || !strings.Contains(errMessage(m), "subnet:10.0.0.0_24 (section)") {
+	if code != 422 || errCode(m) != "anchor_moved" || !strings.Contains(errMessage(m), lands) {
 		t.Errorf("DELETE: %d %v, want 422 anchor_moved naming subnet:10.0.0.0_24 (section)", code, m)
 	}
 	f.unchanged(t, tag)
@@ -394,4 +398,118 @@ func TestNonCommentWriteMovingComment(t *testing.T) {
 	if !named {
 		t.Errorf("message names no comment id of the head: %s", msg)
 	}
+}
+
+// entityIDsSrc has a comment before a host, in a subnet's option line,
+// before an if and in its else.
+const entityIDsSrc = `subnet 10.0.0.0 netmask 255.255.255.0
+{
+	# on routers
+	option routers 10.0.0.1;
+}
+
+# before a
+host a
+{
+	fixed-address 10.0.0.5;
+}
+
+# before the if
+if option host-name = "x"
+{
+	default-lease-time 600;
+} else { # in else
+	max-lease-time 1;
+}
+`
+
+// TestCommentAnchorsByID: every owner is named by its id; anchor_label is
+// the readable form; an old-form anchor is refused like any unknown one.
+func TestCommentAnchorsByID(t *testing.T) {
+	f, tag := commentFixture(t, entityIDsSrc)
+	f.byID = true
+	var hostID, subnetID, ifID string
+	for _, x := range model.MooringIDs(headModel(t, f)) {
+		switch n := x.Item.(type) {
+		case *model.Host:
+			hostID = n.ID
+		case *model.Subnet:
+			subnetID = n.ID
+		case *model.If:
+			ifID = n.ID
+		}
+	}
+	want := map[string][3]string{ // text: anchor, label, position
+		"# before a":      {hostID, "reservation:a", "before"},
+		"# on routers":    {"option:" + subnetID + "/routers", "option:subnet:10.0.0.0_24/routers", "before"},
+		"# before the if": {ifID, "block:" + ifID, "before"},
+		"# in else":       {ifID + "/else", "block:" + ifID + "/else", "inline"},
+	}
+	rows := f.listComments(t, "")
+	for text, w := range want {
+		r := find(rows, text)
+		if len(r) != 1 || r[0].Anchor != w[0] || r[0].Label != w[1] || r[0].Position != w[2] {
+			t.Errorf("%s: %+v, want %v", text, r, w)
+		}
+	}
+	code, m, _ := f.cwrite(t, "POST", "/v1/comments", tag, `{"anchor":"reservation:a","position":"before","text":"# x"}`)
+	if code != 422 || errCode(m) != "unknown_anchor" {
+		t.Errorf("old anchor: %d %v", code, m)
+	}
+	code, m, tag = f.cwrite(t, "POST", "/v1/comments", tag, `{"anchor":"`+hostID+`","position":"before","text":"# x"}`)
+	if code != 201 {
+		t.Errorf("anchor by id: %d %v", code, m)
+	}
+	if code, m, _ := f.cwrite(t, "POST", "/v1/comments", tag, `{"anchor":"`+hostID+`","anchor_label":"x","position":"before","text":"# y"}`); code != 400 || errCode(m) != "read_only" {
+		t.Errorf("anchor_label: %d %v", code, m)
+	}
+}
+
+// TestCommentIDSurvivesRename: a comment's id names its owner by id, so a
+// rename leaves it unchanged.
+func TestCommentIDSurvivesRename(t *testing.T) {
+	f, tag := commentFixture(t, entityIDsSrc)
+	f.byID = true
+	before := find(f.listComments(t, ""), "# before a")
+	if len(before) != 1 {
+		t.Fatalf("%v", before)
+	}
+	hostID := f.hostIDs()["a"]
+	if code, m, _ := f.cwrite(t, "PATCH", "/v1/reservations/"+hostID, tag, `{"name":"b"}`); code != 200 {
+		t.Fatalf("rename: %d %v", code, m)
+	}
+	after := find(f.listComments(t, ""), "# before a")
+	if len(after) != 1 || after[0].ID != before[0].ID || after[0].Label != "reservation:b" {
+		t.Errorf("before %+v after %+v", before, after)
+	}
+}
+
+// TestReservedComment: marker-shaped text is reserved for entity ids.
+func TestReservedComment(t *testing.T) {
+	f, tag := commentFixture(t, entityIDsSrc)
+	hostID := f.hostIDs()["a"]
+	for _, text := range []string{"# mooring-id: host=x", "#mooring-id:  y"} {
+		code, m, _ := f.cwrite(t, "POST", "/v1/comments", tag, `{"anchor":"`+hostID+`","position":"before","text":"`+text+`"}`)
+		if code != 400 || errCode(m) != "reserved_comment" || errPaths(m)[0] != "text reserved_comment" {
+			t.Errorf("POST %q: %d %v", text, code, m)
+		}
+	}
+	id := find(f.listComments(t, ""), "# before a")[0].ID
+	code, m, _ := f.cwrite(t, "PATCH", "/v1/comments/"+id, tag, `{"text":"# mooring-id: host=x"}`)
+	if code != 400 || errCode(m) != "reserved_comment" {
+		t.Errorf("PATCH: %d %v", code, m)
+	}
+	if code, m, _ := f.cwrite(t, "POST", "/v1/comments", tag, `{"anchor":"`+hostID+`","position":"before","text":"# mooring-idea"}`); code != 201 {
+		t.Errorf("not a marker: %d %v", code, m)
+	}
+}
+
+// anchorFor is the id-form anchor of the item with readable label (an
+// anchor_label), in the draft head.
+func (f *fixture) anchorFor(label string) string {
+	b, _ := json.Marshal(label)
+	_, body := f.legacyAnchors("", `{"anchor":`+string(b)+`}`)
+	var out struct{ Anchor string }
+	_ = json.Unmarshal([]byte(body), &out)
+	return out.Anchor
 }

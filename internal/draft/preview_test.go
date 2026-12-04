@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/oraclepython/mooring/internal/conf/equiv"
@@ -24,7 +25,17 @@ func TestPreviewMatchesApply(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(pv.Effects, r.Effects) || !reflect.DeepEqual(pv.Warnings, r.Warnings) || !reflect.DeepEqual(pv.PreExisting, r.PreExisting) {
+	// An added entity has a fresh id on each run: compare without it.
+	noAdded := func(es []Effect) []Effect {
+		out := slices.Clone(es)
+		for i := range out {
+			if out[i].Kind == EffectAdded {
+				out[i].ID = ""
+			}
+		}
+		return out
+	}
+	if !reflect.DeepEqual(noAdded(pv.Effects), noAdded(r.Effects)) || !reflect.DeepEqual(pv.Warnings, r.Warnings) || !reflect.DeepEqual(pv.PreExisting, r.PreExisting) {
 		t.Fatalf("preview %+v differs from apply %+v", pv.Result, r)
 	}
 	head, err := p.snapshot(ctx, r.Draft.HeadID)

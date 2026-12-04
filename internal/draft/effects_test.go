@@ -445,7 +445,7 @@ func TestEffectsReportParentMove(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := find(es, "host a", EffectMovedParent)
-	if e == nil || e.Key != "parent" || e.Old != "global" || e.New != "group:"+g.ID {
+	if e == nil || e.Key != "parent" || e.Old != "global" || e.New != g.ID {
 		t.Fatalf("effects %+v", es)
 	}
 	if es, _ := Effects(base, base, nil); find(es, "host a", EffectMovedParent) != nil {

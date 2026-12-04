@@ -24,7 +24,7 @@ test('batch: test, stage, refuse a duplicate MAC, clear', async ({ page }) => {
 
 	await page.getByRole('link', { name: /^Batch/ }).click();
 	await expect(page).toHaveURL(/\/batch/);
-	await expect(page.locator('table.steps tbody tr')).toHaveCount(2);
+	await expect(page.locator('table.steps tbody tr:not(.group)')).toHaveCount(2);
 	// Edit the host step through its own form: a new MAC, same position (#17).
 	await page.getByRole('link', { name: 'Edit step 2' }).click();
 	await expect(page).toHaveURL(/\/reservations\/new\?step=1/);
@@ -33,21 +33,21 @@ test('batch: test, stage, refuse a duplicate MAC, clear', async ({ page }) => {
 	await page.getByLabel('MAC address').fill('02:00:00:00:e2:02');
 	await page.getByRole('button', { name: 'Update step' }).click();
 	await expect(page).toHaveURL(/\/batch/);
-	await expect(page.locator('table.steps tbody tr')).toHaveCount(2);
+	await expect(page.locator('table.steps tbody tr:not(.group)')).toHaveCount(2);
 	await page.getByRole('button', { name: 'Test batch' }).click();
 	await expect(page.getByText('dhcpd -t passed')).toBeVisible({ timeout: 60_000 });
 	await expect(page.locator('table.steps tbody tr td:nth-child(3)').first()).not.toBeEmpty();
 	await expect(page.locator('table.steps tbody tr td:nth-child(3)').nth(1)).not.toBeEmpty();
 	await page.getByRole('button', { name: 'Stage batch' }).click();
 	await expect(page.getByRole('heading', { name: 'Staged' })).toBeVisible();
-	await expect(page.locator('table.steps tbody tr')).toHaveCount(0);
+	await expect(page.locator('table.steps tbody tr:not(.group)')).toHaveCount(0);
 	// One staged batch is one draft change (the brief guessed 2; the bar counts writes).
 	await expect(page.getByText('Draft: 1 change')).toBeVisible();
 
 	// A pool in the new subnet, applied straight to the draft.
 	await page.getByRole('link', { name: 'Subnets' }).click();
 	await page.getByRole('link', { name: '198.51.100.0/24' }).click();
-	await expect(page).toHaveURL(/\/subnets\/198\.51\.100\.0_24/);
+	await expect(page).toHaveURL(/\/subnets\/subnet(=|%3D)/);
 	await page.getByRole('link', { name: '+ Pool' }).click();
 	await page.getByLabel('Low').fill('198.51.100.10');
 	await page.getByLabel('High').fill('198.51.100.20');
@@ -66,14 +66,14 @@ test('batch: test, stage, refuse a duplicate MAC, clear', async ({ page }) => {
 	await page.getByLabel('Fixed addresses').fill('192.168.30.102');
 	await page.getByRole('button', { name: 'Add to batch' }).click();
 	await page.getByRole('link', { name: /^Batch/ }).click();
-	await expect(page.locator('table.steps tbody tr')).toHaveCount(1);
+	await expect(page.locator('table.steps tbody tr:not(.group)')).toHaveCount(1);
 	await page.getByRole('button', { name: 'Stage batch' }).click();
 	// The refusal is a finding (S-dup-mac) without a step index, so the page shows it
 	// in the batch's problem list above the steps, not in the step's row.
 	await expect(page.getByRole('alert').filter({ hasText: 'S-dup-mac' })).toBeVisible();
-	await expect(page.locator('table.steps tbody tr')).toHaveCount(1);
+	await expect(page.locator('table.steps tbody tr:not(.group)')).toHaveCount(1);
 	await page.getByRole('button', { name: 'Clear', exact: true }).click();
 	await page.getByRole('button', { name: 'Clear batch' }).click();
-	await expect(page.locator('table.steps tbody tr')).toHaveCount(0);
+	await expect(page.locator('table.steps tbody tr:not(.group)')).toHaveCount(0);
 	expect(csp).toEqual([]);
 });
