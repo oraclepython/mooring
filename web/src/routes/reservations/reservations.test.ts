@@ -213,3 +213,45 @@ it('create with parent set sends it; empty omits it', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: /Added|Add to batch/ }));
 	expect(get(batch)[1].body).toEqual({ name: 'a', parent: 'group:g1' });
 });
+
+function host(name: string, subnet: string | null, addr: string) {
+	return { ...nas, name, subnet, mac: null, fixed_addresses: [addr], options: [], other: [] };
+}
+function stubList(rows: unknown[]) {
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url, 'http://x');
+		if (u.pathname === '/v1/reservations') return Response.json({ reservations: rows }, { headers: { ETag: '"d1"' } });
+		return new Response(null, { status: 500 });
+	});
+}
+const grouped = [
+	host('h-b1', '10.10.0.0_24', '10.10.0.5'),
+	host('h-u1', null, '172.31.0.9'),
+	host('h-a1', '10.9.0.0_24', '10.9.0.5'),
+	host('h-b2', '10.10.0.0_24', '10.10.0.6'),
+	host('h-c1', '192.168.1.0_24', '192.168.1.5'),
+	host('h-u2', null, ''),
+	host('h-b3', '10.10.0.0_24', '10.10.0.7')
+];
+
+it('list groups hosts per subnet in network order, unplaced last', async () => {
+	stubList(grouped);
+	render(List);
+	await screen.findByText('h-a1');
+	const heads = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent!.replace(/\s+/g, ' ').trim());
+	expect(heads).toEqual(['10.9.0.0/24 1 host', '10.10.0.0/24 3 hosts', '192.168.1.0/24 1 host', 'Not in a subnet 2 hosts']);
+	expect(screen.getByRole('link', { name: '10.10.0.0/24' })).toHaveAttribute('href', '/subnets/10.10.0.0_24');
+	expect(screen.getAllByRole('table')).toHaveLength(4);
+});
+
+it('filter hides groups with no match and counts matching / total', async () => {
+	stubList(grouped);
+	render(List);
+	await screen.findByText('h-a1');
+	await fireEvent.input(screen.getByLabelText('Filter'), { target: { value: 'h-b2' } });
+	const heads = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent!.replace(/\s+/g, ' ').trim());
+	expect(heads).toEqual(['10.10.0.0/24 1 / 3 hosts']);
+	expect(screen.queryByText('h-a1')).not.toBeInTheDocument();
+	await fireEvent.input(screen.getByLabelText('Filter'), { target: { value: 'zzz-none' } });
+	expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0);
+});

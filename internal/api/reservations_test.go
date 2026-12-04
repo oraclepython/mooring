@@ -515,3 +515,38 @@ func TestReservationClientIDEscapedRoundTrip(t *testing.T) {
 		t.Errorf("PATCH unrelated: %d %v", code, m["client_id"])
 	}
 }
+
+// TestReservationSubnet: the answer names the subnet dhcpd places the host
+// in by its fixed address, or null (#19).
+func TestReservationSubnet(t *testing.T) {
+	src := readFixture(t) + inheriting +
+		"\nhost nofix { hardware ethernet 02:00:00:00:09:01; }\nhost far { fixed-address 172.31.9.9; }\n"
+	f, tag := hostFixture(t, src)
+	want := map[string]any{"inh": "192.168.50.0_24", "nofix": nil, "far": nil}
+	single := func(name string) any {
+		m := decodeObject(t, f.do("GET", "/v1/reservations/"+name, f.authHdr(), ""))
+		v, ok := m["subnet"]
+		if !ok {
+			t.Errorf("%s: no subnet key: %v", name, m)
+		}
+		return v
+	}
+	l := decodeObject(t, f.do("GET", "/v1/reservations", f.authHdr(), ""))
+	for _, r := range l["reservations"].([]any) {
+		r := r.(map[string]any)
+		name := r["name"].(string)
+		if w, ok := want[name]; ok && r["subnet"] != w {
+			t.Errorf("list %s: subnet %v, want %v", name, r["subnet"], w)
+		}
+	}
+	for name, w := range want {
+		if got := single(name); got != w {
+			t.Errorf("get %s: subnet %v, want %v", name, got, w)
+		}
+	}
+	w := f.do("POST", "/v1/reservations", f.authHdr(), `{"name":"x1","mac":"02:00:00:00:00:a1","subnet":"x"}`, "If-Match", tag)
+	paths, _ := problemOf(t, w.Body.Bytes())
+	if w.Code != 400 || !slices.Contains(paths, "subnet") || !strings.Contains(w.Body.String(), "read_only") {
+		t.Errorf("write subnet: %d %s", w.Code, w.Body.String())
+	}
+}

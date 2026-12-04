@@ -13,6 +13,7 @@ import (
 
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
+	"github.com/oraclepython/mooring/internal/conf/semantic"
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/validate"
 )
@@ -146,7 +147,10 @@ func hostView(mm *model.Model, defs []model.GlobalItem, h hostAt) (map[string]an
 		}
 		return strings.TrimSuffix(strings.TrimSpace(strings.Join(item, "\n")), ";"), nil
 	}
-	v := map[string]any{"name": h.host.Name, "mac": "", "hardware": nil, "client_id": "", "parent": model.ParentLabel(model.ParentOf(mm, h.host))}
+	v := map[string]any{"name": h.host.Name, "mac": "", "hardware": nil, "client_id": "", "parent": model.ParentLabel(model.ParentOf(mm, h.host)), "subnet": nil}
+	if sn, ok := semantic.HostSubnet(mm, h.host); ok {
+		v["subnet"] = model.SubnetKey(sn)
+	}
 	fixed := []string{}
 	opts := []globalOption{}
 	stmts := []globalStatement{}
@@ -285,6 +289,8 @@ type hostRequest struct {
 	// Parent moves the host: "global" or "group:ID-OR-NAME" (parents.go).
 	Parent json.RawMessage `json:"parent"`
 	Other  json.RawMessage `json:"other"`
+	// Subnet is read-only: dhcpd places the host by its fixed address.
+	Subnet json.RawMessage `json:"subnet"`
 }
 
 // hostFields is a parsed hostRequest. A nil item with its set flag clears
@@ -397,6 +403,9 @@ func parseHost(body []byte) (hostFields, error) {
 	if req.Comments != nil {
 		// Ruling R17: comments are edited through /v1/comments only.
 		errs = append(errs, commentsReadOnly())
+	}
+	if req.Subnet != nil {
+		errs = append(errs, readOnly("subnet"))
 	}
 	if len(errs) > 0 {
 		return p, errs

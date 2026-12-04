@@ -7,10 +7,24 @@
 	let rows = $state<Reservation[]>([]);
 	let problem = $state<Problem | null>(null);
 	let filter = $state('');
-	let shown = $derived.by(() => {
+	const matches = (r: Reservation, q: string) =>
+		[r.name, r.mac, ...(r.fixed_addresses ?? [])].some((v) => (v ?? '').toLowerCase().includes(q));
+	// Display ordering only: the API decides each host's subnet.
+	const netOrder = (key: string) => key.split('_')[0].split('.').reduce((n, o) => n * 256 + Number(o), 0);
+	let groups = $derived.by(() => {
 		const q = filter.trim().toLowerCase();
-		if (!q) return rows;
-		return rows.filter((r) => [r.name, r.mac, ...(r.fixed_addresses ?? [])].some((v) => (v ?? '').toLowerCase().includes(q)));
+		const by = new Map<string | null, Reservation[]>();
+		for (const r of rows) {
+			const k = r.subnet ?? null;
+			by.set(k, [...(by.get(k) ?? []), r]);
+		}
+		const keys = [...by.keys()].sort((a, b) => (a === null ? 1 : b === null ? -1 : netOrder(a) - netOrder(b)));
+		return keys
+			.map((key) => {
+				const all = by.get(key)!;
+				return { key, total: all.length, hosts: q ? all.filter((r) => matches(r, q)) : all };
+			})
+			.filter((g) => g.hosts.length > 0);
 	});
 
 	$effect(() => {
@@ -29,21 +43,32 @@
 	<label>Filter <input type="search" bind:value={filter} placeholder="name, MAC or address" /></label>
 	<a class="button" href="/reservations/new">+ Host</a>
 </p>
-<table>
-	<thead><tr><th>Name</th><th>MAC</th><th>Fixed addresses</th></tr></thead>
-	<tbody>
-		{#each shown as r (r.name)}
-			<tr>
-				<td><a href={`/reservations/${encodeURIComponent(r.name ?? '')}`}>{r.name}</a></td>
-				<td class="mono">{r.mac ?? ''}</td>
-				<td class="mono">{(r.fixed_addresses ?? []).join(', ')}</td>
-			</tr>
-		{/each}
-	</tbody>
-</table>
+{#each groups as g (g.key)}
+	<section>
+		<h2>
+			{#if g.key}<a href={`/subnets/${encodeURIComponent(g.key)}`}>{g.key.replace('_', '/')}</a>{:else}Not in a subnet{/if}
+			<span class="count">{filter.trim() ? `${g.hosts.length} / ${g.total}` : g.total} {g.total === 1 ? 'host' : 'hosts'}</span>
+		</h2>
+		<table>
+			<thead><tr><th>Name</th><th>MAC</th><th>Fixed addresses</th></tr></thead>
+			<tbody>
+				{#each g.hosts as r (r.name)}
+					<tr>
+						<td><a href={`/reservations/${encodeURIComponent(r.name ?? '')}`}>{r.name}</a></td>
+						<td class="mono">{r.mac ?? ''}</td>
+						<td class="mono">{(r.fixed_addresses ?? []).join(', ')}</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</section>
+{:else}
+	<p>No reservations.</p>
+{/each}
 
 <style>
 	.crumb { color: var(--muted); }
 	.mono { font-family: ui-monospace, monospace; }
 	th { text-align: left; }
+	.count { color: var(--muted); font-size: 0.8em; font-weight: normal; margin-left: 0.5em; }
 </style>
