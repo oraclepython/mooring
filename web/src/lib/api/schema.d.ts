@@ -754,7 +754,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description drift_overlap: an operation overlaps the recorded drift of dhcpd.conf (one error per overlap, path ops[i] or draft[i]; the whole batch is refused); draft_not_replayable; live_unparseable; Duplicate or ambiguous; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description drift_overlap: an operation overlaps the recorded drift of dhcpd.conf (one error per overlap, path operations[i] or draft[i]; the whole batch is refused); draft_not_replayable; live_unparseable; Duplicate or ambiguous; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
                 409: {
                     headers: {
                         [name: string]: unknown;

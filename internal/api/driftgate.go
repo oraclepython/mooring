@@ -69,7 +69,7 @@ func (s *Server) driftGate(ctx context.Context, ops []batchOp, single bool) (*mo
 			switch {
 			case o.Index < 0 || (single && o.Batch):
 			case o.Batch:
-				path = "ops[" + strconv.Itoa(o.Index) + "]"
+				path = "operations[" + strconv.Itoa(o.Index) + "]"
 			default:
 				path = "draft[" + strconv.Itoa(o.Index) + "]"
 			}

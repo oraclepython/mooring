@@ -128,7 +128,7 @@ func TestDriftGateOverlapRefusesWholeBatch(t *testing.T) {
 	recordDrift(t, f, store.DriftEvent{Kind: store.DriftDrift, Changed: []store.DriftChange{{EntityID: pool, Field: "range"}}})
 	code, _, body := f.batch(t, tag, gateOps(pool, sub))
 	paths, _ := problemOf(t, body)
-	if code != 409 || problemCode(t, string(body)) != "drift_overlap" || len(paths) != 1 || paths[0] != "ops[1]" {
+	if code != 409 || problemCode(t, string(body)) != "drift_overlap" || len(paths) != 1 || paths[0] != "operations[1]" {
 		t.Fatalf("batch: %d %v %s", code, paths, body)
 	}
 	w := f.do("POST", "/v1/draft/batch?dry_run=true", f.authHdr(), `{"operations":`+gateOps(pool, sub)+`}`, "If-Match", tag)
