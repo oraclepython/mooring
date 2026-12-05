@@ -28,6 +28,7 @@ func (s *Server) RegisterLeases() {
 	s.HandleFunc("GET /v1/leases", s.handleLeasesList)
 	s.HandleFunc("GET /v1/leases/history", s.handleLeasesHistory)
 	s.HandleFunc("GET /v1/leases/{id}", s.handleLeaseGet)
+	s.registerLeasesGrid()
 }
 
 // leaseFinding is a finding about the mirror.
@@ -354,7 +355,9 @@ func (s *Server) handleLeasesList(w http.ResponseWriter, r *http.Request) {
 			findings = append(findings, f)
 		}
 	}
-	v := map[string]any{"as_of": nil, "sync": nil, "leases": leaseViews(rows), "findings": findings}
+	st := s.dhcpdStatus(ctx)
+	findings = append(findings, staleFinding(st, latest, have, time.Now())...)
+	v := map[string]any{"as_of": nil, "sync": nil, "leases": leaseViews(rows), "findings": findings, "dhcpd": dhcpdView(st)}
 	if have {
 		v["as_of"], v["sync"] = latest.ReadAt, syncView(latest)
 	}

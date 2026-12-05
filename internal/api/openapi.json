@@ -17992,6 +17992,140 @@
      }
     }
    }
+  },
+  "/v1/leases/sync": {
+   "post": {
+    "summary": "Ask the leases service for an immediate read of dhcpd.leases and push (full-scope tokens only; no body)",
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LeasesReadNow"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "403": {
+      "description": "scope_denied: a leases-scoped token",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "leases_unavailable: the leases service did not answer within 10 s; the body carries last_sync",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/subnets/{id}/grid": {
+   "get": {
+    "summary": "The address grid of a subnet (/22 and smaller): one cell per address with its state and flags",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "A subnet id"
+     },
+     {
+      "name": "revision",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "The revision to draw; default draft"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SubnetGrid"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_id, wrong_kind: not a subnet id; invalid_revision",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "No such subnet in the revision",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "grid_too_large: grids are drawn for /22 and smaller subnets",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
@@ -18010,7 +18144,7 @@
   "schemas": {
    "Problem": {
     "type": "object",
-    "description": "RFC 9457 application/problem+json. A token with a scope (leases) may only call PUT /v1/leases; any other call, and a session login with such a token, is 403 with error code scope_denied.",
+    "description": "RFC 9457 application/problem+json. A token with a scope (leases) may only call PUT /v1/leases; any other call, and a session login with such a token, is 403 with error code scope_denied. leases_unavailable (503) also carries last_sync (the latest sync's read_at or null).",
     "required": [
      "type",
      "title",
@@ -20532,7 +20666,7 @@
     "properties": {
      "code": {
       "type": "string",
-      "description": "L-unstored, L-unknown, L-truncated, L-edited-while-stopped, L-abandoned, L-watch (stored with a sync); L-clash, L-unplaced (derived at read time)"
+      "description": "L-unstored, L-unknown, L-truncated, L-edited-while-stopped, L-abandoned, L-watch (stored with a sync); L-clash, L-unplaced, L-stale (derived at read time; L-stale: dhcpd has been running and ready for more than 6 minutes and the latest snapshot is older than 6 minutes or there is none; not raised when the helper is unreachable)"
      },
      "message": {
       "type": "string"
@@ -20737,7 +20871,8 @@
      "as_of",
      "sync",
      "leases",
-     "findings"
+     "findings",
+     "dhcpd"
     ],
     "properties": {
      "as_of": {
@@ -20768,6 +20903,264 @@
       "items": {
        "$ref": "#/components/schemas/LeaseFinding"
       }
+     },
+     "dhcpd": {
+      "description": "The helper's status of dhcpd, null when the helper is unreachable",
+      "oneOf": [
+       {
+        "type": "object",
+        "required": [
+         "running",
+         "started_at",
+         "ready"
+        ],
+        "properties": {
+         "running": {
+          "type": "boolean"
+         },
+         "started_at": {
+          "type": "string"
+         },
+         "ready": {
+          "type": "boolean"
+         }
+        }
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    }
+   },
+   "LeasesReadNow": {
+    "type": "object",
+    "description": "The leases service's answer to a read-now",
+    "required": [
+     "stored",
+     "preview",
+     "dhcpd",
+     "read_at",
+     "leases"
+    ],
+    "properties": {
+     "stored": {
+      "type": "boolean"
+     },
+     "preview": {
+      "type": "boolean",
+      "description": "dhcpd is not running: read, not pushed"
+     },
+     "dhcpd": {
+      "type": "object",
+      "required": [
+       "running",
+       "ready"
+      ],
+      "properties": {
+       "running": {
+        "type": "boolean"
+       },
+       "started_at": {
+        "type": "string"
+       },
+       "ready": {
+        "type": "boolean"
+       }
+      }
+     },
+     "read_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "counts": {
+      "type": "object",
+      "properties": {
+       "added": {
+        "type": "integer"
+       },
+       "kept": {
+        "type": "integer"
+       },
+       "ended": {
+        "type": "integer"
+       },
+       "pruned": {
+        "type": "integer"
+       }
+      }
+     },
+     "leases": {
+      "type": "integer"
+     },
+     "snapshot": {
+      "type": "object",
+      "description": "The snapshot read, with preview only"
+     },
+     "error": {
+      "type": "string"
+     }
+    }
+   },
+   "SubnetGrid": {
+    "type": "object",
+    "required": [
+     "subnet",
+     "revision",
+     "as_of",
+     "ranges",
+     "cells"
+    ],
+    "properties": {
+     "subnet": {
+      "type": "object",
+      "required": [
+       "id",
+       "network",
+       "prefix"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "network": {
+        "type": "string"
+       },
+       "prefix": {
+        "type": "integer"
+       }
+      }
+     },
+     "revision": {
+      "type": "string",
+      "enum": [
+       "draft",
+       "deployed"
+      ]
+     },
+     "as_of": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time",
+      "description": "The latest sync's read_at"
+     },
+     "ranges": {
+      "type": "object",
+      "required": [
+       "static",
+       "reservation"
+      ],
+      "description": "ns10 profile ranges, null without them",
+      "properties": {
+       "static": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "reservation": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      }
+     },
+     "cells": {
+      "type": "array",
+      "description": "One cell per address of the subnet, in order",
+      "items": {
+       "$ref": "#/components/schemas/GridCell"
+      }
+     }
+    }
+   },
+   "GridCell": {
+    "type": "object",
+    "required": [
+     "address",
+     "state",
+     "flags"
+    ],
+    "properties": {
+     "address": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "network",
+       "broadcast",
+       "reserved",
+       "leased",
+       "pool-free",
+       "unassigned"
+      ],
+      "description": "First match wins, in this order"
+     },
+     "flags": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "pending",
+        "clash",
+        "abandoned",
+        "static-range",
+        "reservation-range",
+        "outside-range",
+        "clickable"
+       ]
+      },
+      "description": "clash is judged against the deployed revision; clickable only on unassigned cells in the reservation or static range (ns10), or on every unassigned cell without the ns10 profile"
+     },
+     "host": {
+      "type": "object",
+      "required": [
+       "id",
+       "name"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       }
+      }
+     },
+     "lease": {
+      "type": "object",
+      "required": [
+       "id",
+       "client",
+       "hostname",
+       "ends"
+      ],
+      "description": "client is the hostname, else the hardware address, else the uid",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "client": {
+        "type": "string"
+       },
+       "hostname": {
+        "type": "string"
+       },
+       "ends": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "format": "date-time"
+       }
+      }
+     },
+     "pool_id": {
+      "type": "string"
      }
     }
    }

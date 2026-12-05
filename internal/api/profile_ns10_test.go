@@ -35,6 +35,12 @@ const (
 // the ns10 profile.
 func ns10Fixture(t *testing.T) (*fixture, string) {
 	t.Helper()
+	return ns10FixtureSrc(t, ns10Src)
+}
+
+// ns10FixtureSrc is ns10Fixture over another source.
+func ns10FixtureSrc(t *testing.T, src string) (*fixture, string) {
+	t.Helper()
 	p, ok := profile.Lookup("ns10")
 	if !ok {
 		t.Fatal("ns10 not registered")
@@ -59,7 +65,7 @@ func ns10Fixture(t *testing.T) (*fixture, string) {
 	s.RegisterSubnets()
 	s.RegisterBatch()
 	s.RegisterProfile()
-	if w := f.do("POST", "/v1/import", f.authHdr(), ns10Src, "Content-Type", "text/plain"); w.Code != http.StatusCreated {
+	if w := f.do("POST", "/v1/import", f.authHdr(), src, "Content-Type", "text/plain"); w.Code != http.StatusCreated {
 		t.Fatalf("import: %d %s", w.Code, w.Body)
 	}
 	return f, f.etagNow(t)

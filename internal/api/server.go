@@ -66,6 +66,11 @@ type Config struct {
 	// LeaseHistoryDays (MOORING_LEASE_HISTORY_DAYS, default 90) is how long
 	// ended leases are kept; 0 keeps them all.
 	LeaseHistoryDays int
+	// LeasesSocket is the read-now socket of mooring-leases
+	// (MOORING_LEASES_SOCKET, default DefaultLeasesSocket); LeasesWait is
+	// how long POST /v1/leases/sync waits for it (0: 10 s).
+	LeasesSocket string
+	LeasesWait   time.Duration
 	// Profile is the enabled site profile (MOORING_PROFILE, -profile); nil:
 	// none.
 	Profile profile.Profile
@@ -85,6 +90,10 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 	}
 	c.LiveFile = getenv("MOORING_CONFIG")
 	c.HelperSocket = getenv("MOORING_HELPER_SOCKET")
+	c.LeasesSocket = DefaultLeasesSocket
+	if v := getenv("MOORING_LEASES_SOCKET"); v != "" {
+		c.LeasesSocket = v
+	}
 	for _, e := range []struct {
 		name string
 		dst  *time.Duration
