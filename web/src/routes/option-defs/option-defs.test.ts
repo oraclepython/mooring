@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { checked } from '../../lib/testing';
 const goto = vi.fn();
 const st = vi.hoisted(() => ({ page: { params: {} as Record<string, string>, url: new URL('http://x/option-defs') } }));
 vi.mock('$app/navigation', () => ({ goto: (...a: unknown[]) => goto(...a) }));
@@ -30,6 +31,7 @@ function mock(handler: (c: Call) => Response | undefined) {
 		const text = await req.text();
 		// openapi-fetch percent-encodes the "=" of an id in a path value; the server decodes it.
 		const c = { method: req.method, path: decodeURIComponent(u.pathname), ifMatch: req.headers.get('If-Match'), body: text ? JSON.parse(text) : null };
+		if (c.method === 'POST' && c.path === '/v1/draft/batch/check') return Response.json({ step: (c.body as { step: number }).step, warnings: [] });
 		calls.push(c);
 		const h = { headers: { ETag: '"d1"' } };
 		if (c.method === 'GET' && c.path === '/v1/draft') return Response.json({}, h);
@@ -90,6 +92,7 @@ it('space edit sends only changed fields, name is read-only; Add to batch queues
 	expect(name.readOnly).toBe(true);
 	await fireEvent.input(screen.getByLabelText('Hash size'), { target: { value: '9' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
 	expect(get(batch)[0]).toMatchObject({ method: 'PATCH', path: `/v1/option-spaces/${SPID}`, body: { hash_size: 9 } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
 	await vi.waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
@@ -126,6 +129,7 @@ it('new definition defaults space to dhcp, offers declared spaces, requires code
 	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/option-defs/${DEFID}`));
 	// Add to batch queues the create with the id the page was given, and opens the new definition.
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
 	expect(get(batch)[0]).toMatchObject({ method: 'POST', path: '/v1/option-definitions', body: { space: 'fw', name: 'vendor-id', code: 7, format: 'unsigned integer 8', id: NEWDEFID } });
 	expect(goto).toHaveBeenCalledWith(`/option-defs/${NEWDEFID}`);
 });
@@ -136,6 +140,7 @@ it('a new option space page queues its create with the id it was given', async (
 	await fireEvent.input(await screen.findByLabelText('Name'), { target: { value: 'fw' } });
 	await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Add to batch' })).toBeEnabled());
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
 	expect(get(batch)).toEqual([{ form: '/option-defs/spaces/new', method: 'POST', path: '/v1/option-spaces', body: { name: 'fw', id: NEWSPID } }]);
 	expect(goto).toHaveBeenCalledWith(`/option-defs/spaces/${NEWSPID}`);
 });
@@ -187,5 +192,6 @@ it('definition delete to batch queues DELETE', async () => {
 	mock(() => undefined);
 	render(DefEntity);
 	await fireEvent.click(await screen.findByRole('button', { name: 'Add delete to batch' }));
+	await checked();
 	expect(get(batch)[0]).toMatchObject({ method: 'DELETE', path: `/v1/option-definitions/${DEFID}` });
 });

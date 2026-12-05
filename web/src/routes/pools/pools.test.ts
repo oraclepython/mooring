@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { checked } from '../../lib/testing';
 const goto = vi.fn();
 const st = vi.hoisted(() => ({ page: { params: { id: 'pool=01a2421f-1f6d-7173-ac8f-e711a9bf8311' } as Record<string, string>, url: new URL('http://x/pools/pool=01a2421f-1f6d-7173-ac8f-e711a9bf8311') } }));
 vi.mock('$app/navigation', () => ({ goto: (...a: unknown[]) => goto(...a) }));
@@ -43,6 +44,7 @@ function mock(handler: (c: Call) => Response | undefined) {
 		const text = await req.text();
 		// openapi-fetch percent-encodes the "=" of an id in a path value; the server decodes it.
 		const c = { method: req.method, path: decodeURIComponent(u.pathname), ifMatch: req.headers.get('If-Match'), body: text ? JSON.parse(text) : null };
+		if (c.method === 'POST' && c.path === '/v1/draft/batch/check') return Response.json({ step: (c.body as { step: number }).step, warnings: [] });
 		calls.push(c);
 		if (c.method === 'GET' && c.path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
 		if (c.method === 'GET' && c.path === `/v1/subnets/${SN}`) return Response.json(sn);
@@ -113,6 +115,8 @@ it('pool: a permit or peer whose name has no declaration shows its name with a n
 	const ghost = { ...pool, permits: [{ permit: 'allow', members_of: null, class_name: 'ghost' }, { permit: 'deny', text: 'unknown-clients' }], failover_peer: null, failover_peer_name: 'nope' };
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+		if (req.method === 'POST' && path === '/v1/draft/batch/check') return Response.json({ step: (await req.json()).step, warnings: [] });
+		if (path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
 		if (path === PP) return Response.json(ghost);
 		if (path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
 		if (path === `/v1/subnets/${SN}`) return Response.json(sn);
@@ -140,7 +144,9 @@ it('pool: queued ops and delete use the pool id path; Delete returns to the pool
 	await vi.waitFor(() => expect(screen.getByRole('option', { name: 'peer2' })).toBeInTheDocument());
 	await fireEvent.change(await screen.findByLabelText('Failover peer'), { target: { value: FP2 } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
 	await fireEvent.click(screen.getByRole('button', { name: 'Add delete to batch' }));
+	await checked();
 	expect(get(batch)).toEqual([
 		{ method: 'PATCH', path: PP, body: { failover_peer: FP2 }, form: `/pools/${PL}` },
 		{ method: 'DELETE', path: PP }
@@ -188,6 +194,7 @@ it('new pool: Add to batch queues the create with the id and the subnet id, and 
 	const add = screen.getByRole('button', { name: 'Add to batch' });
 	await vi.waitFor(() => expect(add).toBeEnabled());
 	await fireEvent.click(add);
+	await checked();
 	expect(get(batch)[0]).toEqual({ method: 'POST', path: '/v1/pools', body: { ranges: [{ low: '192.168.35.10', high: '192.168.35.20' }], subnet: SN, id: NEWPL }, form: `/pools/new?subnet=${SN}` });
 	expect(goto).toHaveBeenCalledWith(`/pools/${NEWPL}`);
 });
@@ -196,6 +203,8 @@ it('a queued pool create with this id: the page says it exists only in the batch
 	at(`/pools/${NEWPL}`, { id: NEWPL });
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+		if (req.method === 'POST' && path === '/v1/draft/batch/check') return Response.json({ step: (await req.json()).step, warnings: [] });
+		if (path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
 		if (path === `/v1/pools/${NEWPL}`) return Response.json({ title: 'not found', status: 404 }, { status: 404, headers: { 'Content-Type': 'application/problem+json' } });
 		if (path === '/v1/failover-peers') return Response.json({ failover_peers: [{ id: FP2, name: 'peer2' }] });
 		return new Response(null, { status: 500 });
@@ -210,5 +219,6 @@ it('a queued pool create with this id: the page says it exists only in the batch
 	await vi.waitFor(() => expect(screen.getByRole('option', { name: 'peer2' })).toBeInTheDocument());
 	await fireEvent.change(screen.getByLabelText('Failover peer'), { target: { value: FP2 } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
 	expect(get(batch)[2]).toEqual({ method: 'PATCH', path: `/v1/pools/${NEWPL}`, body: { failover_peer: FP2 }, form: `/pools/${NEWPL}` });
 });

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
+import { checked } from '../../lib/testing';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 import Page from './+page.svelte';
 
@@ -24,7 +25,9 @@ function mock(handler: (c: Call) => Response | undefined) {
 		const u = new URL(req.url, 'http://x');
 		const text = await req.text();
 		const c = { method: req.method, path: u.pathname, ifMatch: req.headers.get('If-Match'), body: text ? JSON.parse(text) : null };
+		if (c.method === 'POST' && c.path === '/v1/draft/batch/check') return Response.json({ step: (c.body as { step: number }).step, warnings: [] });
 		calls.push(c);
+		if (c.method === 'GET' && c.path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
 		if (c.method === 'GET' && c.path === '/v1/global') return Response.json(fixture, { headers: { ETag: '"e1"' } });
 		return handler(c) ?? new Response(null, { status: 500 });
 	});
@@ -180,6 +183,7 @@ it('Add to batch on an option queues the PUT Apply would send, without calling t
 	await fireEvent.click(await screen.findByRole('button', { name: 'Edit routers' }));
 	await fireEvent.input(screen.getByLabelText('Value of routers'), { target: { value: '10.0.0.254' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
 	expect(get(batch)).toEqual([{ method: 'PUT', path: '/v1/global/options/routers', body: { value: '10.0.0.254' }, form: '/global?edit=option:routers' }]);
 	expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(0);
 });
@@ -208,6 +212,7 @@ it('queues a statement edit', async () => {
 	await fireEvent.click(await screen.findByRole('button', { name: `Edit statement ${OLD}` }));
 	await fireEvent.input(screen.getByLabelText(`Statement ${OLD}`), { target: { value: NEW } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
 	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/global/statements', body: { statement: NEW, replace: OLD }, form: '/global?edit=statement' }]);
 	expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
 });

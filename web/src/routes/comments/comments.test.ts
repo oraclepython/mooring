@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { checked } from '../../lib/testing';
 import Page from './+page.svelte';
 import { batch, clear } from '../../lib/stores/batch';
 import { get } from 'svelte/store';
@@ -16,6 +17,7 @@ function mock(handler: (c: Call) => Response | undefined) {
 		const u = new URL(req.url, 'http://x');
 		const text = await req.text();
 		const c = { method: req.method, path: u.pathname, ifMatch: req.headers.get('If-Match'), body: text ? JSON.parse(text) : null };
+		if (c.method === 'POST' && c.path === '/v1/draft/batch/check') return Response.json({ step: (c.body as { step: number }).step, warnings: [] });
 		calls.push(c);
 		const h = { headers: { ETag: '"d1"' } };
 		if (c.method === 'GET' && c.path === '/v1/draft') return Response.json({}, h);
@@ -77,6 +79,7 @@ it('edit Add to batch queues the PATCH', async () => {
 	await fireEvent.click(within(row('# top')).getByRole('button', { name: 'Edit' }));
 	await fireEvent.input(screen.getByLabelText('Text'), { target: { value: '# new' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
 	expect(get(batch)[0]).toMatchObject({ method: 'PATCH', path: '/v1/comments/c-1', body: { text: '# new' } });
 });
 
@@ -111,6 +114,7 @@ it('+ Comment posts anchor, position and text', async () => {
 	await fireEvent.change(screen.getByLabelText('Position'), { target: { value: 'trailing' } });
 	await fireEvent.input(screen.getByLabelText('Text'), { target: { value: '# k' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
 	expect(get(batch)[0]).toMatchObject({ method: 'POST', path: '/v1/comments', body: { anchor: 'key=0190a7d2-2222-7000-8000-00000000c0de', position: 'trailing', text: '# k' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Create in draft' }));
 	await vi.waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
