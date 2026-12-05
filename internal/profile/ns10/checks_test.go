@@ -269,3 +269,56 @@ func TestDecodeUpgradesKeys(t *testing.T) {
 		}
 	}
 }
+
+// TestDecodeKeyConflict: an old-key entry equal to the id entry is dropped;
+// a different one is kept in Conflicts, reported, and survives Encode (#31).
+func TestDecodeKeyConflict(t *testing.T) {
+	m, _, err := model.FromFileNoSemantic(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	subs, _, _ := semantic.Places(m)
+	id30 := subs[0].Subnet.ID
+	r1, r2 := `"static_range":"192.168.30.2-192.168.30.19"`, `"static_range":"192.168.30.3-192.168.30.19"`
+	// Equal: dropped, no finding.
+	m.Profiles = map[string]json.RawMessage{Name: json.RawMessage(`{"subnets":{"192.168.30.0_24":{` + r1 + `},"` + id30 + `":{` + r1 + `}}}`)}
+	d, err := Decode(m)
+	if err != nil || len(d.Conflicts) != 0 || len(d.Subnets) != 1 {
+		t.Fatalf("equal: %+v %v", d, err)
+	}
+	fs, _ := Check(m)
+	for _, f := range fs {
+		if f.Check == CheckConflict {
+			t.Errorf("equal ranges: finding %+v", f)
+		}
+	}
+	// Different: id wins, old entry kept, finding names label and key.
+	m.Profiles = map[string]json.RawMessage{Name: json.RawMessage(`{"subnets":{"192.168.30.0_24":{` + r1 + `},"` + id30 + `":{` + r2 + `}}}`)}
+	d, err = Decode(m)
+	if err != nil || d.Subnets[id30].Static.String() != "192.168.30.3-192.168.30.19" || len(d.Conflicts) != 1 {
+		t.Fatalf("different: %+v %v", d, err)
+	}
+	var got []model.SemanticFinding
+	fs, _ = Check(m)
+	for _, f := range fs {
+		if f.Check == CheckConflict {
+			got = append(got, f)
+		}
+	}
+	want := "profile data holds ranges for subnet 192.168.30.0_24 under both its id and its old key 192.168.30.0_24; the ranges under the old key are ignored. Write this subnet's ranges again to drop them."
+	if len(got) != 1 || got[0].Msg != want || got[0].Path != subs[0].Path || got[0].Severity != model.SeverityWarning {
+		t.Errorf("findings %+v", got)
+	}
+	// Round trip keeps the old key under subnets.
+	if err := Encode(m, d); err != nil {
+		t.Fatal(err)
+	}
+	var raw struct{ Subnets map[string]Ranges }
+	if err := json.Unmarshal(m.Profiles[Name], &raw); err != nil || len(raw.Subnets) != 2 || raw.Subnets["192.168.30.0_24"].Static.String() != "192.168.30.2-192.168.30.19" {
+		t.Errorf("stored %s", m.Profiles[Name])
+	}
+	d2, _ := Decode(m)
+	if len(d2.Conflicts) != 1 {
+		t.Errorf("round trip: %+v", d2)
+	}
+}
