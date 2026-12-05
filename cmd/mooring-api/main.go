@@ -498,7 +498,8 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.StartLeases(ctx)
 	if cfg.LiveFile != "" {
 		checker := &driftwatch.Checker{Store: st, Pipeline: pipe, Hub: hub, Log: log,
-			ReadLive: func() ([]byte, error) { return api.ReadLiveFile(cfg) }}
+			Path: cfg.LiveFile, ReadLive: func() ([]byte, error) { return api.ReadLiveFile(cfg) }}
+		checker.HookDeployEnd(ctx)
 		go func() {
 			err := driftwatch.Start(ctx, checker, filepath.Dir(cfg.LiveFile), filepath.Base(cfg.LiveFile),
 				filewatch.Options{SafetyPoll: cfg.DriftSafetyPoll, Log: log})

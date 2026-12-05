@@ -239,18 +239,23 @@ func (w *Watcher) run(ctx context.Context) {
 	}
 }
 
-// Start runs one Check, registers the deploy-end hook (CheckAfter
-// "deployment"), then filewatch.Run on dir/file until ctx ends.
-func Start(ctx context.Context, c *Checker, dir, file string, opt filewatch.Options) error {
-	if c.Path == "" {
-		c.Path = filepath.Join(dir, file)
-	}
-	w := &Watcher{C: c}
+// HookDeployEnd registers the deploy-end hook: CheckAfter with reason
+// "deployment" when a deployment ends. Call it before the server serves;
+// Pipeline.OnDeployEnd is not safe to call concurrently with Deploy.
+func (c *Checker) HookDeployEnd(ctx context.Context) {
 	c.Pipeline.OnDeployEnd(func() {
 		if !c.Pipeline.Deploying() {
 			c.CheckAfter(ctx, ReasonDeployment)
 		}
 	})
+}
+
+// Start runs one Check, then filewatch.Run on dir/file until ctx ends.
+func Start(ctx context.Context, c *Checker, dir, file string, opt filewatch.Options) error {
+	if c.Path == "" {
+		c.Path = filepath.Join(dir, file)
+	}
+	w := &Watcher{C: c}
 	w.run(ctx)
 	return filewatch.Run(ctx, dir, file, w, opt)
 }

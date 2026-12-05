@@ -228,3 +228,49 @@ func TestResolveReasons(t *testing.T) {
 		})
 	}
 }
+
+// countRead counts the checks through the live-file reads.
+func countRead(f *fx) *int {
+	n := new(int)
+	var mu sync.Mutex
+	inner := f.c.ReadLive
+	f.c.ReadLive = func() ([]byte, error) { mu.Lock(); *n++; mu.Unlock(); return inner() }
+	return n
+}
+
+func (f *fx) endDeploy(t *testing.T) {
+	t.Helper()
+	// a deploy that fails at prepare (empty draft) still runs the hooks
+	d, err := f.st.Draft(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.p.Deploy(context.Background(), draft.ETag(d.HeadID), nil)
+	time.Sleep(200 * time.Millisecond)
+}
+
+func TestStartDoesNotRegisterHook(t *testing.T) {
+	f := newFx(t, true)
+	n := countRead(f)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { _ = Start(ctx, f.c, t.TempDir(), "dhcpd.conf", filewatch.Options{}); close(done) }()
+	time.Sleep(200 * time.Millisecond)
+	cancel()
+	<-done
+	before := *n
+	f.endDeploy(t)
+	if *n != before {
+		t.Fatal("Start registered a deploy-end hook")
+	}
+}
+
+func TestHookDeployEnd(t *testing.T) {
+	f := newFx(t, true)
+	n := countRead(f)
+	f.c.HookDeployEnd(context.Background())
+	f.endDeploy(t)
+	if *n != 1 {
+		t.Fatalf("checks %d, want 1", *n)
+	}
+}
