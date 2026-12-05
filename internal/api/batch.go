@@ -103,6 +103,19 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	plan, steps, perr := s.planBatch(r.Context(), b)
+	var warn *model.SemanticFinding
+	if perr == nil {
+		var ops []batchOp
+		var req struct {
+			Operations []batchOp `json:"operations"`
+		}
+		if err := decodeStrict(b, &req); err == nil {
+			ops = req.Operations
+		}
+		if warn, perr = s.driftGate(r.Context(), ops, false); perr != nil {
+			plan, steps = nil, nil
+		}
+	}
 	var edit func(*model.Model) error
 	var desc draft.ChangeDesc
 	if perr != nil {
@@ -125,13 +138,16 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if dry {
-		s.dryRunBatch(w, r, tag, desc, edit, results, func() *model.Model { return before }, steps)
+		s.dryRunBatch(w, r, tag, desc, edit, results, func() *model.Model { return before }, steps, warn)
 		return
 	}
 	res, err := s.pipeline.Apply(r.Context(), tag, desc, edit)
 	if err != nil {
 		s.failStore(w, r, err)
 		return
+	}
+	if warn != nil {
+		res.Warnings = append(res.Warnings, *warn)
 	}
 	s.writeResult(w, r, res, func(after *model.Model) (map[string]any, error) {
 		nameSummaries(results, before, after)
@@ -570,11 +586,14 @@ func overlaps(a, b []string) bool {
 // the effects and findings it would give, the masked diff from the draft's
 // base to the would-be head, and a dhcpd -t run on that head's rendering
 // when a helper is there. Nothing is stored and no deployment is recorded.
-func (s *Server) dryRunBatch(w http.ResponseWriter, r *http.Request, tag string, desc draft.ChangeDesc, edit func(*model.Model) error, results []map[string]any, beforeHead func() *model.Model, steps []stepIDs) {
+func (s *Server) dryRunBatch(w http.ResponseWriter, r *http.Request, tag string, desc draft.ChangeDesc, edit func(*model.Model) error, results []map[string]any, beforeHead func() *model.Model, steps []stepIDs, warn *model.SemanticFinding) {
 	res, err := s.pipeline.Preview(r.Context(), tag, desc, edit)
 	if err != nil {
 		s.failStore(w, r, err)
 		return
+	}
+	if warn != nil {
+		res.Warnings = append(res.Warnings, *warn)
 	}
 	base, _, err := s.pipeline.Revision(r.Context(), res.Draft.BaseID)
 	if err != nil {

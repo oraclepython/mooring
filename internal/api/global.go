@@ -272,10 +272,23 @@ func (s *Server) applyAs(w http.ResponseWriter, r *http.Request, mk func([]byte)
 		edit = func(*model.Model) error { return err }
 		desc.Prepare = nil
 	}
+	var warn *model.SemanticFinding
+	if err == nil {
+		warn, err = s.driftGate(r.Context(), []batchOp{{Method: r.Method, Path: r.URL.Path, Body: b}}, true)
+		if err != nil {
+			// Through the pipeline, so If-Match is checked first.
+			gateErr := err
+			edit = func(*model.Model) error { return gateErr }
+			desc.Prepare = nil
+		}
+	}
 	res, err := s.pipeline.Apply(r.Context(), tag, desc, edit)
 	if err != nil {
 		s.failStore(w, r, err)
 		return
+	}
+	if warn != nil {
+		res.Warnings = append(res.Warnings, *warn)
 	}
 	loc := ""
 	if location != nil {
