@@ -326,3 +326,24 @@ func TestSubnetGridErrors(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 }
+
+func TestSubnetGridNS10NoRanges(t *testing.T) {
+	f, id, _ := gridFx(t)
+	_, g := gridCells(t, f, id, "?revision=deployed")
+	for a, c := range g {
+		for _, x := range c.Flags {
+			if strings.HasSuffix(x, "-range") {
+				t.Fatalf("%s: flag %s", a, x)
+			}
+		}
+	}
+	if c := g["192.168.30.5"]; c.State != "unassigned" || !c.has("clickable") {
+		t.Fatalf(".5: %+v", c)
+	}
+	if c := g["192.168.30.1"]; c.State != "reserved" || c.has("outside-range") {
+		t.Fatalf(".1: %+v", c)
+	}
+	if c := g["192.168.30.180"]; c.has("clickable") {
+		t.Fatalf("pool cell clickable")
+	}
+}

@@ -317,6 +317,8 @@ func (s *Server) handleSubnetGrid(w http.ResponseWriter, r *http.Request) {
 		rs := doc.Subnets[id]
 		static, resv = rs.Static, rs.Reservation
 	}
+	// A subnet with no profile range is drawn as without the profile.
+	hasRanges := static != nil || resv != nil
 	rangeStr := func(r *ns10.Range) any {
 		if r == nil {
 			return nil
@@ -397,10 +399,10 @@ func (s *Server) handleSubnetGrid(w http.ResponseWriter, r *http.Request) {
 		if inResv {
 			c.Flags = append(c.Flags, "reservation-range")
 		}
-		if isNS10 && c.State == "reserved" && !inStatic && !inResv {
+		if hasRanges && c.State == "reserved" && !inStatic && !inResv {
 			c.Flags = append(c.Flags, "outside-range")
 		}
-		if c.State == "unassigned" && (!isNS10 || inStatic || inResv) {
+		if c.State == "unassigned" && (!hasRanges || inStatic || inResv) {
 			c.Flags = append(c.Flags, "clickable")
 		}
 		cells = append(cells, c)
