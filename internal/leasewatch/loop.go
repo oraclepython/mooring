@@ -206,8 +206,11 @@ func (l *loop) poll(ctx context.Context) {
 	}
 }
 
-// safetyNet syncs when the file differs from what was last read: an event
-// was missed.
+// safetyNet runs every SafetyNet period. A file that differs from what was
+// last read means an event was missed: it is synced with the safety-net
+// note. An unchanged file is pushed too while dhcpd runs and is ready, as a
+// heartbeat: the API's L-stale finding rests on a snapshot arriving every
+// period, and a quiet network leaves the file untouched for hours.
 func (l *loop) safetyNet(ctx context.Context) {
 	fi, err := os.Stat(l.path)
 	if err != nil {
@@ -216,6 +219,10 @@ func (l *loop) safetyNet(ctx context.Context) {
 	}
 	if toStat(fi) != l.lastRead {
 		l.safety = true
+		l.sync(ctx)
+		return
+	}
+	if st, err := l.c.Helper(ctx); err == nil && st.Running && st.Ready && !l.inLoop {
 		l.sync(ctx)
 	}
 }
@@ -309,6 +316,18 @@ func (l *loop) sync(ctx context.Context) ReadNowResult {
 	res.Leases = len(file.Leases)
 
 	healthy := herr == nil && st.Running && st.Ready && !l.inLoop
+	if healthy {
+		// Ask again now the file is read (the read may have waited for a
+		// truncated retry): a dhcpd stopped or restarted meanwhile makes it
+		// not ready, and the edit is remembered as for any stopped read.
+		st2, err2 := l.c.Helper(ctx)
+		if err2 != nil || !st2.Running || !st2.Ready || st2.StartedAt != st.StartedAt {
+			healthy = false
+			if err2 == nil {
+				res.Dhcpd = st2
+			}
+		}
+	}
 	if !healthy && l.lastPushed != (fstat{}) && stat != l.lastPushed {
 		l.edited = true
 	}

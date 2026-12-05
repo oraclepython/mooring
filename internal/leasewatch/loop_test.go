@@ -30,6 +30,7 @@ type fakeHelper struct {
 	err   error
 	flap  bool
 	count int
+	queue []helperproto.TargetStatus // answered first, in order, before st
 }
 
 func (f *fakeHelper) set(st helperproto.TargetStatus) {
@@ -38,10 +39,16 @@ func (f *fakeHelper) set(st helperproto.TargetStatus) {
 	f.flap = false
 	f.mu.Unlock()
 }
-func (f *fakeHelper) setFlap(on bool) { f.mu.Lock(); f.flap = on; f.mu.Unlock() }
+func (f *fakeHelper) setFlap(on bool)                        { f.mu.Lock(); f.flap = on; f.mu.Unlock() }
+func (f *fakeHelper) setQueue(q ...helperproto.TargetStatus) { f.mu.Lock(); f.queue = q; f.mu.Unlock() }
 func (f *fakeHelper) get(context.Context) (helperproto.TargetStatus, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if len(f.queue) > 0 {
+		st := f.queue[0]
+		f.queue = f.queue[1:]
+		return st, f.err
+	}
 	if f.flap {
 		f.count++
 		f.st.StartedAt = time.Date(2026, 12, 4, 11, 0, f.count, 0, time.UTC).Format(time.RFC3339)
@@ -249,7 +256,53 @@ func TestSafetyNetCatchesMissedChange(t *testing.T) {
 	if !slices.Contains(s.Notes, leases.NoteSafetyNet) || len(s.Leases) != 2 {
 		t.Fatalf("notes %v leases %d", s.Notes, len(s.Leases))
 	}
-	h.none(400 * time.Millisecond) // unchanged: the net stays quiet
+	// unchanged now: only heartbeats follow, without the safety-net note
+	if s = h.wait(); slices.Contains(s.Notes, leases.NoteSafetyNet) {
+		t.Fatalf("heartbeat carries the note: %v", s.Notes)
+	}
+}
+
+func TestSafetyNetHeartbeat(t *testing.T) {
+	h := newHarness(t, goodLeases)
+	h.cfg.SafetyNet = 100 * time.Millisecond
+	h.start()
+	h.wait()
+	for range 2 { // the file never changes: every tick still pushes
+		s := h.wait()
+		if slices.Contains(s.Notes, leases.NoteSafetyNet) || len(s.Leases) != 1 {
+			t.Fatalf("notes %v leases %d", s.Notes, len(s.Leases))
+		}
+	}
+}
+
+func TestSafetyNetNoHeartbeatWhileStopped(t *testing.T) {
+	h := newHarness(t, goodLeases)
+	h.helper.set(helperproto.TargetStatus{})
+	h.cfg.SafetyNet = 100 * time.Millisecond
+	h.start()
+	h.none(450 * time.Millisecond)
+}
+
+func TestStatusChangedAroundReadNoPush(t *testing.T) {
+	h := newHarness(t, goodLeases)
+	h.cfg.StatusPoll = time.Hour
+	h.helper.set(helperproto.TargetStatus{})
+	h.start()
+	if r := readNow(t, h); !r.Preview { // orders after the initial poll
+		t.Fatalf("%+v", r)
+	}
+	ready := helperproto.TargetStatus{Running: true, Ready: true, StartedAt: startA}
+	h.helper.setQueue(ready, helperproto.TargetStatus{}) // stopped while the file was read
+	r := readNow(t, h)
+	if r.Stored || !r.Preview || r.Snapshot == nil {
+		t.Fatalf("%+v", r)
+	}
+	h.none(200 * time.Millisecond)
+	h.helper.setQueue(ready, helperproto.TargetStatus{Running: true, Ready: true, StartedAt: startB}) // restarted
+	if r = readNow(t, h); r.Stored || !r.Preview {
+		t.Fatalf("%+v", r)
+	}
+	h.none(200 * time.Millisecond)
 }
 
 func TestTruncatedRetried(t *testing.T) {

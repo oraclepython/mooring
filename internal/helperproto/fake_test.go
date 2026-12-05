@@ -180,6 +180,8 @@ func newTestServer(f *fakeEngine) *Server {
 		Timeout: 5 * time.Second,
 		Poll:    10 * time.Millisecond,
 		Settle:  20 * time.Millisecond,
+		// 10 s after the status tests' start: inside the ready window
+		Now:     func() time.Time { return time.Date(2026, 12, 4, 10, 0, 10, 0, time.UTC) },
 		PeerUID: os.Getuid(),
 		PeerGID: os.Getgid(),
 		Log:     slog.New(slog.NewJSONHandler(io.Discard, nil)),

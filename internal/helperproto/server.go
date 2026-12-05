@@ -45,6 +45,8 @@ type Server struct {
 	// PeerUID (the helper's own) or its GID PeerGID (the socket's group).
 	// Anyone else is refused before the request is read.
 	PeerUID, PeerGID int
+	// Now is the clock the ready window is measured by; nil means time.Now.
+	Now func() time.Time
 	// StopS, when above 0, is the stop timeout sent with a restart (?t=);
 	// 0 leaves Docker's default.
 	StopS int

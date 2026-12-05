@@ -556,6 +556,44 @@ func TestStatusNotReady(t *testing.T) {
 	}
 }
 
+// statusAt answers one status with the clock at startedAt + age.
+func statusAt(f *fakeEngine, age time.Duration) *Response {
+	s := newTestServer(f)
+	start, _ := time.Parse(time.RFC3339Nano, statusStart)
+	s.Now = func() time.Time { return start.Add(age) }
+	r := s.Handle(context.Background(), Request{Op: OpStatus})
+	return &r
+}
+
+func TestStatusReadyWithoutMarkerAfterWindow(t *testing.T) {
+	f := newFakeEngine(t)
+	f.states = []fakeState{{Running: true, StartedAt: statusStart}}
+	f.logs = "2026-12-04T10:00:01Z noise\n" // the marker was rotated out
+	if r := statusAt(f, 2*time.Minute); !r.OK || r.Status == nil || !r.Status.Running || !r.Status.Ready {
+		t.Fatalf("resp = %+v", r)
+	}
+	// a failing log read: the engine's log endpoint hangs until the request
+	// context ends
+	f.logHang = true
+	s := newTestServer(f)
+	start, _ := time.Parse(time.RFC3339Nano, statusStart)
+	s.Now = func() time.Time { return start.Add(2 * time.Minute) }
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	if r := s.Handle(ctx, Request{Op: OpStatus}); !r.OK || r.Status == nil || !r.Status.Ready {
+		t.Fatalf("log read failed: %+v", r)
+	}
+}
+
+func TestStatusNotReadyWithinWindow(t *testing.T) {
+	f := newFakeEngine(t)
+	f.states = []fakeState{{Running: true, StartedAt: statusStart}}
+	f.logs = "2026-12-04T10:00:01Z noise\n"
+	if r := statusAt(f, 10*time.Second); !r.OK || r.Status == nil || !r.Status.Running || r.Status.Ready {
+		t.Fatalf("resp = %+v", r)
+	}
+}
+
 func TestStatusStopped(t *testing.T) {
 	f := newFakeEngine(t)
 	f.states = []fakeState{{Running: false, StartedAt: "0001-01-01T00:00:00Z"}}
