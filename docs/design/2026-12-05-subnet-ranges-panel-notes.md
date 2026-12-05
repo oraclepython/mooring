@@ -156,7 +156,26 @@ backend.
 The batch is the transaction for a set of changes; an overlap stops **the
 whole batch**, with the overlapping steps marked to show why.
 
-## 7. Next
+## 7. Stage is a backend call — Dan confirmed the split (2026-12-05)
 
-Resume at the open point in §4 (staging checks a step's own values;
-overlap between steps at batch test).
+- **At Stage** (backend): the step's own values (valid IPv4, low ≤ high,
+  inside the subnet, not network/broadcast) plus the drift trial merge
+  while a drift is recorded. The browser sends the new step **with the batch
+  queued so far** (the trial merge needs the whole batch); refused → error
+  on the row, nothing queued; accepted → queued, with a "drift elsewhere"
+  warning when one exists. The browser decides nothing.
+- **At batch test** (backend): the whole set — C3 overlap, all other L3 and
+  profile checks, the drift trial merge again.
+
+## 8. Order — Dan's decision
+
+Two legs, one design:
+1. **Drift watcher + drift-aware batch** (built first): folder watch,
+   automatic drift check, red banner, trial merge at stage and test,
+   whole-batch stop.
+2. **Ranges panel**: one panel per subnet, Stage per row, the backend step
+   check.
+
+## 9. Next
+
+Approaches for leg 1, then the design doc for Dan's approval.
