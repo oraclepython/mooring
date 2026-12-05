@@ -150,6 +150,8 @@ func (nsProfile) Writes() []profile.Write {
 					if d.Subnets == nil {
 						d.Subnets = map[string]Ranges{}
 					}
+					d.Conflicts = maps.Clone(d.Conflicts)
+					delete(d.Conflicts, key)
 					if st == nil && rv == nil {
 						delete(d.Subnets, key)
 					} else {
@@ -177,6 +179,8 @@ func (nsProfile) Writes() []profile.Write {
 					}
 					d.Subnets = maps.Clone(d.Subnets)
 					delete(d.Subnets, key)
+					d.Conflicts = maps.Clone(d.Conflicts)
+					delete(d.Conflicts, key)
 					return Encode(m, d)
 				}
 				return edit, "delete ranges of subnet " + key, profile.Target{Entity: entity(key), Removes: []string{"ranges"}}, nil

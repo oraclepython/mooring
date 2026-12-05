@@ -297,3 +297,36 @@ func TestNS10UnplacedReservation(t *testing.T) {
 		t.Fatalf("batch: %d %s", w.Code, w.Body)
 	}
 }
+
+// TestNS10KeyConflictDroppedByWrite: profile data holding an old-key entry
+// that differs from the id entry is reported, and a write of that subnet's
+// ranges drops it (#31).
+func TestNS10KeyConflictDroppedByWrite(t *testing.T) {
+	f, tag := ns10Fixture(t)
+	subs, _ := f.subnetIDs()
+	id := subs["192.168.30.0_24"]
+	r, err := f.srv.pipeline.Apply(context.Background(), tag,
+		draft.ChangeDesc{Method: "PUT", Path: "/v1/test", Summary: "seed"},
+		func(m *model.Model) error {
+			m.Profiles = map[string]json.RawMessage{"ns10": json.RawMessage(`{"subnets":{"192.168.30.0_24":{"static_range":"192.168.30.2-192.168.30.19"},"` + id + `":{"static_range":"192.168.30.3-192.168.30.19"}}}`)}
+			return nil
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, d, body := f.jsonOf(t, "GET", "/v1/draft", "", "")
+	if !hasWarning(d, "ns10-profile-conflict") {
+		t.Fatalf("no conflict warning: %s", body)
+	}
+	code, _, body := f.jsonOf(t, "PUT", "/v1/profile/subnets/"+id, `{"static_range":"192.168.30.3-192.168.30.19"}`, r.ETag)
+	if code != 200 {
+		t.Fatalf("PUT: %d %s", code, body)
+	}
+	_, d, body = f.jsonOf(t, "GET", "/v1/draft", "", "")
+	if hasWarning(d, "ns10-profile-conflict") {
+		t.Errorf("warning after write: %s", body)
+	}
+	if strings.Contains(string(headModel(t, f).Profiles["ns10"]), "192.168.30.0_24") {
+		t.Errorf("old key kept: %s", headModel(t, f).Profiles["ns10"])
+	}
+}

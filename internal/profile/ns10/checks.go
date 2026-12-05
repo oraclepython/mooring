@@ -29,6 +29,17 @@ const AdsSuffix = "ads"
 // Doc is the profile's data in the revision document.
 type Doc struct {
 	Subnets map[string]Ranges `json:"subnets"` // key: canonical API subnet key
+	// Conflicts holds, by subnet id, the old-key entries that differ from
+	// the id entry of the same subnet: ignored by every check and effect,
+	// reported by Check, kept by Encode under their old key in subnets until
+	// the subnet's ranges are written again (#31).
+	Conflicts map[string]Conflict `json:"-"`
+}
+
+// Conflict is an ignored entry stored under an old subnet key.
+type Conflict struct {
+	Key    string
+	Ranges Ranges
 }
 
 // Ranges are one subnet's static and reservation ranges.
@@ -88,17 +99,19 @@ func Decode(m *model.Model) (Doc, error) {
 	if err := json.Unmarshal(raw, &d); err != nil {
 		return Doc{}, fmt.Errorf("ns10 profile data: %w", err)
 	}
-	d.Subnets = upgradeKeys(m, d.Subnets)
+	d.Subnets, d.Conflicts = upgradeKeys(m, d.Subnets)
 	return d, nil
 }
 
 // upgradeKeys moves the entries keyed by an old subnet key
 // ("<network>_<prefix>") to the id of the one subnet of m with that key; an
-// entry already under that id wins. A key that is not an id and names no
+// entry already under that id wins; when it differs from the old one, the
+// old entry is returned as a conflict (equal: nothing is lost, it is
+// dropped). A key that is not an id and names no
 // subnet, or several, is kept as it is (the orphan check reports it).
-func upgradeKeys(m *model.Model, in map[string]Ranges) map[string]Ranges {
+func upgradeKeys(m *model.Model, in map[string]Ranges) (map[string]Ranges, map[string]Conflict) {
 	if len(in) == 0 {
-		return in
+		return in, nil
 	}
 	subnets, _, _ := semantic.Places(m)
 	byKey := map[string][]string{}
@@ -118,22 +131,39 @@ func upgradeKeys(m *model.Model, in map[string]Ranges) map[string]Ranges {
 		}
 		out[k] = rs
 	}
+	var conflicts map[string]Conflict
 	for _, k := range moved {
 		id := byKey[k][0]
-		if _, ok := out[id]; !ok {
+		cur, ok := out[id]
+		switch {
+		case !ok:
 			out[id] = in[k]
+		case !sameRanges(cur, in[k]):
+			if conflicts == nil {
+				conflicts = map[string]Conflict{}
+			}
+			conflicts[id] = Conflict{Key: k, Ranges: in[k]}
 		}
 	}
-	return out
+	return out, conflicts
 }
 
 // Encode writes d to m; an empty Doc deletes the entry.
 func Encode(m *model.Model, d Doc) error {
-	if len(d.Subnets) == 0 {
+	if len(d.Subnets) == 0 && len(d.Conflicts) == 0 {
 		delete(m.Profiles, Name)
 		return nil
 	}
-	b, err := json.Marshal(d)
+	subnets := maps.Clone(d.Subnets)
+	if subnets == nil {
+		subnets = map[string]Ranges{}
+	}
+	for _, c := range d.Conflicts {
+		subnets[c.Key] = c.Ranges
+	}
+	b, err := json.Marshal(struct {
+		Subnets map[string]Ranges `json:"subnets"`
+	}{subnets})
 	if err != nil {
 		return err
 	}
@@ -153,6 +183,8 @@ const (
 	CheckPair     model.CheckID = "ns10-pair"
 	CheckTwinOnly model.CheckID = "ns10-twin-alone"
 	CheckDNS      model.CheckID = "ns10-dns"
+	// CheckConflict: old-key and id entries of one subnet differ (#31).
+	CheckConflict model.CheckID = "ns10-profile-conflict"
 )
 
 // msgC2 and msgPair are the fixed message of each finding kind: no values.
@@ -305,6 +337,9 @@ func Check(m *model.Model) ([]model.SemanticFinding, error) {
 	// Ranges and overlaps, per subnet in file order.
 	for _, s := range subnets {
 		key := model.SubnetKey(s.Subnet)
+		if c, ok := d.Conflicts[s.Subnet.ID]; ok {
+			f.add(CheckConflict, model.SeverityWarning, s.Path, key, "profile data holds ranges for subnet "+key+" under both its id and its old key "+c.Key+"; the ranges under the old key are ignored. Write this subnet's ranges again to drop them.", "issue #31; Mooring's silent-failure rule")
+		}
 		rs, ok := d.Subnets[s.Subnet.ID]
 		if !ok {
 			continue
@@ -470,4 +505,10 @@ func inAnyRange(ranges []semantic.RangePlace, a netip.Addr) bool {
 		}
 	}
 	return false
+}
+
+// sameRanges reports whether a and b hold the same ranges (by value).
+func sameRanges(a, b Ranges) bool {
+	eq := func(x, y *Range) bool { return x == y || x != nil && y != nil && *x == *y }
+	return eq(a.Static, b.Static) && eq(a.Reservation, b.Reservation)
 }
