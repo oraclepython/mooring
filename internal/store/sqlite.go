@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -22,8 +23,10 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/auditlog"
 	"github.com/oraclepython/mooring/internal/store/ent/deployment"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
+	"github.com/oraclepython/mooring/internal/store/ent/driftevent"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
 	_ "github.com/oraclepython/mooring/internal/store/ent/runtime" // schema hooks
+	"github.com/oraclepython/mooring/internal/store/ent/schema"
 	"github.com/oraclepython/mooring/internal/store/ent/session"
 	"github.com/oraclepython/mooring/internal/store/ent/token"
 	_ "modernc.org/sqlite" // registers "sqlite"
@@ -208,6 +211,15 @@ func (s *SQLite) Commit(ctx context.Context, expectHead string, rev Revision, ch
 			SetSummary(ch.Summary).SetResult(ch.Result).SetRevisionID(r.ID)
 		if len(ch.Renames) > 0 {
 			c.SetRenames(ch.Renames)
+		}
+		if len(ch.Ops) > 0 {
+			ops := make([]schema.Op, len(ch.Ops))
+			for i, o := range ch.Ops {
+				ops[i] = schema.Op(o)
+			}
+			c.SetOps(ops)
+		} else {
+			c.SetBody(string(ch.Body))
 		}
 		if err := c.Exec(ctx); err != nil {
 			return err
@@ -650,4 +662,98 @@ func deploymentFromEnt(r *ent.Deployment) Deployment {
 		d.Finished = *r.Finished
 	}
 	return d
+}
+
+// DraftOps returns the draft's stored operations in order.
+func (s *SQLite) DraftOps(ctx context.Context) ([]Op, bool, error) {
+	chs, err := s.client.DraftChange.Query().Order(ent.Asc(draftchange.FieldSeq)).All(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	var out []Op
+	for _, ch := range chs {
+		switch {
+		case len(ch.Ops) > 0:
+			for _, o := range ch.Ops {
+				out = append(out, Op(o))
+			}
+		case ch.Body == nil:
+			return nil, false, nil
+		case *ch.Body == "":
+			out = append(out, Op{Method: ch.Method, Path: ch.Path})
+		default:
+			out = append(out, Op{Method: ch.Method, Path: ch.Path, Body: json.RawMessage(*ch.Body)})
+		}
+	}
+	return out, true, nil
+}
+
+// DriftRecord stores e.
+func (s *SQLite) DriftRecord(ctx context.Context, e DriftEvent) (DriftEvent, error) {
+	if e.ID == "" {
+		id, err := newID()
+		if err != nil {
+			return DriftEvent{}, err
+		}
+		e.ID = "drift=" + id
+	}
+	if e.DetectedAt.IsZero() {
+		e.DetectedAt = time.Now()
+	}
+	e.DetectedAt = e.DetectedAt.UTC()
+	c := s.client.DriftEvent.Create().SetID(e.ID).SetDetectedAt(e.DetectedAt).SetKind(driftevent.Kind(e.Kind)).
+		SetLiveSha256(e.LiveSHA256).SetInode(e.Inode).SetBaseRevision(e.BaseRevision).SetParseError(e.ParseError)
+	if e.Diff != nil {
+		c.SetDiff(e.Diff)
+	}
+	if len(e.Changed) > 0 {
+		ch := make([]schema.DriftChange, len(e.Changed))
+		for i, x := range e.Changed {
+			ch[i] = schema.DriftChange(x)
+		}
+		c.SetChanged(ch)
+	}
+	if e.ResolvedAt != nil {
+		c.SetResolvedAt(e.ResolvedAt.UTC())
+	}
+	if e.ResolvedBy != "" {
+		c.SetResolvedBy(driftevent.ResolvedBy(e.ResolvedBy))
+	}
+	r, err := c.Save(ctx)
+	if err != nil {
+		return DriftEvent{}, err
+	}
+	return driftFromEnt(r), nil
+}
+
+// DriftCurrent returns the latest drift event.
+func (s *SQLite) DriftCurrent(ctx context.Context) (DriftEvent, error) {
+	r, err := s.client.DriftEvent.Query().
+		Order(ent.Desc(driftevent.FieldDetectedAt), ent.Desc(driftevent.FieldID)).First(ctx)
+	if ent.IsNotFound(err) {
+		return DriftEvent{}, ErrNotFound
+	}
+	if err != nil {
+		return DriftEvent{}, err
+	}
+	return driftFromEnt(r), nil
+}
+
+// DriftResolve marks the unresolved drift and unparseable events resolved.
+func (s *SQLite) DriftResolve(ctx context.Context, by string) (int, error) {
+	return s.client.DriftEvent.Update().
+		Where(driftevent.ResolvedAtIsNil(), driftevent.KindIn(driftevent.KindDrift, driftevent.KindUnparseable)).
+		SetResolvedAt(time.Now().UTC()).SetResolvedBy(driftevent.ResolvedBy(by)).Save(ctx)
+}
+
+func driftFromEnt(r *ent.DriftEvent) DriftEvent {
+	e := DriftEvent{ID: r.ID, DetectedAt: r.DetectedAt, Kind: DriftKind(r.Kind), LiveSHA256: r.LiveSha256,
+		Inode: r.Inode, BaseRevision: r.BaseRevision, Diff: r.Diff, ParseError: r.ParseError, ResolvedAt: r.ResolvedAt}
+	if r.ResolvedBy != nil {
+		e.ResolvedBy = string(*r.ResolvedBy)
+	}
+	for _, c := range r.Changed {
+		e.Changed = append(e.Changed, DriftChange(c))
+	}
+	return e
 }

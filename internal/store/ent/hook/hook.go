@@ -57,6 +57,18 @@ func (f DraftChangeFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value,
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.DraftChangeMutation", m)
 }
 
+// The DriftEventFunc type is an adapter to allow the use of ordinary
+// function as DriftEvent mutator.
+type DriftEventFunc func(context.Context, *ent.DriftEventMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f DriftEventFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.DriftEventMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.DriftEventMutation", m)
+}
+
 // The LeaseFunc type is an adapter to allow the use of ordinary
 // function as Lease mutator.
 type LeaseFunc func(context.Context, *ent.LeaseMutation) (ent.Value, error)

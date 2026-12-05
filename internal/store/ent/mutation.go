@@ -4,6 +4,7 @@ package ent
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"sync"
@@ -15,11 +16,13 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/deployment"
 	"github.com/oraclepython/mooring/internal/store/ent/draft"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
+	"github.com/oraclepython/mooring/internal/store/ent/driftevent"
 	"github.com/oraclepython/mooring/internal/store/ent/lease"
 	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
 	"github.com/oraclepython/mooring/internal/store/ent/leasesync"
 	"github.com/oraclepython/mooring/internal/store/ent/predicate"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
+	"github.com/oraclepython/mooring/internal/store/ent/schema"
 	"github.com/oraclepython/mooring/internal/store/ent/session"
 	"github.com/oraclepython/mooring/internal/store/ent/token"
 )
@@ -37,6 +40,7 @@ const (
 	TypeDeployment   = "Deployment"
 	TypeDraft        = "Draft"
 	TypeDraftChange  = "DraftChange"
+	TypeDriftEvent   = "DriftEvent"
 	TypeLease        = "Lease"
 	TypeLeaseHistory = "LeaseHistory"
 	TypeLeaseSync    = "LeaseSync"
@@ -2198,6 +2202,9 @@ type DraftChangeMutation struct {
 	summary         *string
 	result          *string
 	renames         *map[string]string
+	body            *string
+	ops             *[]schema.Op
+	appendops       []schema.Op
 	clearedFields   map[string]struct{}
 	revision        *string
 	clearedrevision bool
@@ -2589,6 +2596,120 @@ func (m *DraftChangeMutation) ResetRenames() {
 	delete(m.clearedFields, draftchange.FieldRenames)
 }
 
+// SetBody sets the "body" field.
+func (m *DraftChangeMutation) SetBody(s string) {
+	m.body = &s
+}
+
+// Body returns the value of the "body" field in the mutation.
+func (m *DraftChangeMutation) Body() (r string, exists bool) {
+	v := m.body
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBody returns the old "body" field's value of the DraftChange entity.
+// If the DraftChange object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DraftChangeMutation) OldBody(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBody is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBody requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBody: %w", err)
+	}
+	return oldValue.Body, nil
+}
+
+// ClearBody clears the value of the "body" field.
+func (m *DraftChangeMutation) ClearBody() {
+	m.body = nil
+	m.clearedFields[draftchange.FieldBody] = struct{}{}
+}
+
+// BodyCleared returns if the "body" field was cleared in this mutation.
+func (m *DraftChangeMutation) BodyCleared() bool {
+	_, ok := m.clearedFields[draftchange.FieldBody]
+	return ok
+}
+
+// ResetBody resets all changes to the "body" field.
+func (m *DraftChangeMutation) ResetBody() {
+	m.body = nil
+	delete(m.clearedFields, draftchange.FieldBody)
+}
+
+// SetOps sets the "ops" field.
+func (m *DraftChangeMutation) SetOps(s []schema.Op) {
+	m.ops = &s
+	m.appendops = nil
+}
+
+// Ops returns the value of the "ops" field in the mutation.
+func (m *DraftChangeMutation) Ops() (r []schema.Op, exists bool) {
+	v := m.ops
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOps returns the old "ops" field's value of the DraftChange entity.
+// If the DraftChange object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DraftChangeMutation) OldOps(ctx context.Context) (v []schema.Op, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOps is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOps requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOps: %w", err)
+	}
+	return oldValue.Ops, nil
+}
+
+// AppendOps adds s to the "ops" field.
+func (m *DraftChangeMutation) AppendOps(s []schema.Op) {
+	m.appendops = append(m.appendops, s...)
+}
+
+// AppendedOps returns the list of values that were appended to the "ops" field in this mutation.
+func (m *DraftChangeMutation) AppendedOps() ([]schema.Op, bool) {
+	if len(m.appendops) == 0 {
+		return nil, false
+	}
+	return m.appendops, true
+}
+
+// ClearOps clears the value of the "ops" field.
+func (m *DraftChangeMutation) ClearOps() {
+	m.ops = nil
+	m.appendops = nil
+	m.clearedFields[draftchange.FieldOps] = struct{}{}
+}
+
+// OpsCleared returns if the "ops" field was cleared in this mutation.
+func (m *DraftChangeMutation) OpsCleared() bool {
+	_, ok := m.clearedFields[draftchange.FieldOps]
+	return ok
+}
+
+// ResetOps resets all changes to the "ops" field.
+func (m *DraftChangeMutation) ResetOps() {
+	m.ops = nil
+	m.appendops = nil
+	delete(m.clearedFields, draftchange.FieldOps)
+}
+
 // ClearRevision clears the "revision" edge to the Revision entity.
 func (m *DraftChangeMutation) ClearRevision() {
 	m.clearedrevision = true
@@ -2650,7 +2771,7 @@ func (m *DraftChangeMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DraftChangeMutation) Fields() []string {
-	fields := make([]string, 0, 7)
+	fields := make([]string, 0, 9)
 	if m.seq != nil {
 		fields = append(fields, draftchange.FieldSeq)
 	}
@@ -2671,6 +2792,12 @@ func (m *DraftChangeMutation) Fields() []string {
 	}
 	if m.renames != nil {
 		fields = append(fields, draftchange.FieldRenames)
+	}
+	if m.body != nil {
+		fields = append(fields, draftchange.FieldBody)
+	}
+	if m.ops != nil {
+		fields = append(fields, draftchange.FieldOps)
 	}
 	return fields
 }
@@ -2694,6 +2821,10 @@ func (m *DraftChangeMutation) Field(name string) (ent.Value, bool) {
 		return m.RevisionID()
 	case draftchange.FieldRenames:
 		return m.Renames()
+	case draftchange.FieldBody:
+		return m.Body()
+	case draftchange.FieldOps:
+		return m.Ops()
 	}
 	return nil, false
 }
@@ -2717,6 +2848,10 @@ func (m *DraftChangeMutation) OldField(ctx context.Context, name string) (ent.Va
 		return m.OldRevisionID(ctx)
 	case draftchange.FieldRenames:
 		return m.OldRenames(ctx)
+	case draftchange.FieldBody:
+		return m.OldBody(ctx)
+	case draftchange.FieldOps:
+		return m.OldOps(ctx)
 	}
 	return nil, fmt.Errorf("unknown DraftChange field %s", name)
 }
@@ -2775,6 +2910,20 @@ func (m *DraftChangeMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetRenames(v)
 		return nil
+	case draftchange.FieldBody:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBody(v)
+		return nil
+	case draftchange.FieldOps:
+		v, ok := value.([]schema.Op)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOps(v)
+		return nil
 	}
 	return fmt.Errorf("unknown DraftChange field %s", name)
 }
@@ -2823,6 +2972,12 @@ func (m *DraftChangeMutation) ClearedFields() []string {
 	if m.FieldCleared(draftchange.FieldRenames) {
 		fields = append(fields, draftchange.FieldRenames)
 	}
+	if m.FieldCleared(draftchange.FieldBody) {
+		fields = append(fields, draftchange.FieldBody)
+	}
+	if m.FieldCleared(draftchange.FieldOps) {
+		fields = append(fields, draftchange.FieldOps)
+	}
 	return fields
 }
 
@@ -2839,6 +2994,12 @@ func (m *DraftChangeMutation) ClearField(name string) error {
 	switch name {
 	case draftchange.FieldRenames:
 		m.ClearRenames()
+		return nil
+	case draftchange.FieldBody:
+		m.ClearBody()
+		return nil
+	case draftchange.FieldOps:
+		m.ClearOps()
 		return nil
 	}
 	return fmt.Errorf("unknown DraftChange nullable field %s", name)
@@ -2868,6 +3029,12 @@ func (m *DraftChangeMutation) ResetField(name string) error {
 		return nil
 	case draftchange.FieldRenames:
 		m.ResetRenames()
+		return nil
+	case draftchange.FieldBody:
+		m.ResetBody()
+		return nil
+	case draftchange.FieldOps:
+		m.ResetOps()
 		return nil
 	}
 	return fmt.Errorf("unknown DraftChange field %s", name)
@@ -2945,6 +3112,973 @@ func (m *DraftChangeMutation) ResetEdge(name string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown DraftChange edge %s", name)
+}
+
+// DriftEventMutation represents an operation that mutates the DriftEvent nodes in the graph.
+type DriftEventMutation struct {
+	config
+	op            Op
+	typ           string
+	id            *string
+	detected_at   *time.Time
+	kind          *driftevent.Kind
+	live_sha256   *string
+	inode         *uint64
+	addinode      *int64
+	base_revision *string
+	diff          *jsontext.Value
+	appenddiff    jsontext.Value
+	changed       *[]schema.DriftChange
+	appendchanged []schema.DriftChange
+	parse_error   *string
+	resolved_at   *time.Time
+	resolved_by   *driftevent.ResolvedBy
+	clearedFields map[string]struct{}
+	done          bool
+	oldValue      func(context.Context) (*DriftEvent, error)
+	predicates    []predicate.DriftEvent
+}
+
+var _ ent.Mutation = (*DriftEventMutation)(nil)
+
+// drifteventOption allows management of the mutation configuration using functional options.
+type drifteventOption func(*DriftEventMutation)
+
+// newDriftEventMutation creates new mutation for the DriftEvent entity.
+func newDriftEventMutation(c config, op Op, opts ...drifteventOption) *DriftEventMutation {
+	m := &DriftEventMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeDriftEvent,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withDriftEventID sets the ID field of the mutation.
+func withDriftEventID(id string) drifteventOption {
+	return func(m *DriftEventMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *DriftEvent
+		)
+		m.oldValue = func(ctx context.Context) (*DriftEvent, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().DriftEvent.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withDriftEvent sets the old DriftEvent of the mutation.
+func withDriftEvent(node *DriftEvent) drifteventOption {
+	return func(m *DriftEventMutation) {
+		m.oldValue = func(context.Context) (*DriftEvent, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m DriftEventMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m DriftEventMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of DriftEvent entities.
+func (m *DriftEventMutation) SetID(id string) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *DriftEventMutation) ID() (id string, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *DriftEventMutation) IDs(ctx context.Context) ([]string, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []string{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().DriftEvent.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetDetectedAt sets the "detected_at" field.
+func (m *DriftEventMutation) SetDetectedAt(t time.Time) {
+	m.detected_at = &t
+}
+
+// DetectedAt returns the value of the "detected_at" field in the mutation.
+func (m *DriftEventMutation) DetectedAt() (r time.Time, exists bool) {
+	v := m.detected_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDetectedAt returns the old "detected_at" field's value of the DriftEvent entity.
+// If the DriftEvent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DriftEventMutation) OldDetectedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDetectedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDetectedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDetectedAt: %w", err)
+	}
+	return oldValue.DetectedAt, nil
+}
+
+// ResetDetectedAt resets all changes to the "detected_at" field.
+func (m *DriftEventMutation) ResetDetectedAt() {
+	m.detected_at = nil
+}
+
+// SetKind sets the "kind" field.
+func (m *DriftEventMutation) SetKind(d driftevent.Kind) {
+	m.kind = &d
+}
+
+// Kind returns the value of the "kind" field in the mutation.
+func (m *DriftEventMutation) Kind() (r driftevent.Kind, exists bool) {
+	v := m.kind
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKind returns the old "kind" field's value of the DriftEvent entity.
+// If the DriftEvent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DriftEventMutation) OldKind(ctx context.Context) (v driftevent.Kind, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKind is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKind requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKind: %w", err)
+	}
+	return oldValue.Kind, nil
+}
+
+// ResetKind resets all changes to the "kind" field.
+func (m *DriftEventMutation) ResetKind() {
+	m.kind = nil
+}
+
+// SetLiveSha256 sets the "live_sha256" field.
+func (m *DriftEventMutation) SetLiveSha256(s string) {
+	m.live_sha256 = &s
+}
+
+// LiveSha256 returns the value of the "live_sha256" field in the mutation.
+func (m *DriftEventMutation) LiveSha256() (r string, exists bool) {
+	v := m.live_sha256
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLiveSha256 returns the old "live_sha256" field's value of the DriftEvent entity.
+// If the DriftEvent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DriftEventMutation) OldLiveSha256(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLiveSha256 is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLiveSha256 requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLiveSha256: %w", err)
+	}
+	return oldValue.LiveSha256, nil
+}
+
+// ResetLiveSha256 resets all changes to the "live_sha256" field.
+func (m *DriftEventMutation) ResetLiveSha256() {
+	m.live_sha256 = nil
+}
+
+// SetInode sets the "inode" field.
+func (m *DriftEventMutation) SetInode(u uint64) {
+	m.inode = &u
+	m.addinode = nil
+}
+
+// Inode returns the value of the "inode" field in the mutation.
+func (m *DriftEventMutation) Inode() (r uint64, exists bool) {
+	v := m.inode
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldInode returns the old "inode" field's value of the DriftEvent entity.
+// If the DriftEvent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DriftEventMutation) OldInode(ctx context.Context) (v uint64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldInode is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldInode requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldInode: %w", err)
+	}
+	return oldValue.Inode, nil
+}
+
+// AddInode adds u to the "inode" field.
+func (m *DriftEventMutation) AddInode(u int64) {
+	if m.addinode != nil {
+		*m.addinode += u
+	} else {
+		m.addinode = &u
+	}
+}
+
+// AddedInode returns the value that was added to the "inode" field in this mutation.
+func (m *DriftEventMutation) AddedInode() (r int64, exists bool) {
+	v := m.addinode
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetInode resets all changes to the "inode" field.
+func (m *DriftEventMutation) ResetInode() {
+	m.inode = nil
+	m.addinode = nil
+}
+
+// SetBaseRevision sets the "base_revision" field.
+func (m *DriftEventMutation) SetBaseRevision(s string) {
+	m.base_revision = &s
+}
+
+// BaseRevision returns the value of the "base_revision" field in the mutation.
+func (m *DriftEventMutation) BaseRevision() (r string, exists bool) {
+	v := m.base_revision
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBaseRevision returns the old "base_revision" field's value of the DriftEvent entity.
+// If the DriftEvent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DriftEventMutation) OldBaseRevision(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBaseRevision is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBaseRevision requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBaseRevision: %w", err)
+	}
+	return oldValue.BaseRevision, nil
+}
+
+// ResetBaseRevision resets all changes to the "base_revision" field.
+func (m *DriftEventMutation) ResetBaseRevision() {
+	m.base_revision = nil
+}
+
+// SetDiff sets the "diff" field.
+func (m *DriftEventMutation) SetDiff(j jsontext.Value) {
+	m.diff = &j
+	m.appenddiff = nil
+}
+
+// Diff returns the value of the "diff" field in the mutation.
+func (m *DriftEventMutation) Diff() (r jsontext.Value, exists bool) {
+	v := m.diff
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDiff returns the old "diff" field's value of the DriftEvent entity.
+// If the DriftEvent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DriftEventMutation) OldDiff(ctx context.Context) (v jsontext.Value, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDiff is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDiff requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDiff: %w", err)
+	}
+	return oldValue.Diff, nil
+}
+
+// AppendDiff adds j to the "diff" field.
+func (m *DriftEventMutation) AppendDiff(j jsontext.Value) {
+	m.appenddiff = append(m.appenddiff, j...)
+}
+
+// AppendedDiff returns the list of values that were appended to the "diff" field in this mutation.
+func (m *DriftEventMutation) AppendedDiff() (jsontext.Value, bool) {
+	if len(m.appenddiff) == 0 {
+		return nil, false
+	}
+	return m.appenddiff, true
+}
+
+// ClearDiff clears the value of the "diff" field.
+func (m *DriftEventMutation) ClearDiff() {
+	m.diff = nil
+	m.appenddiff = nil
+	m.clearedFields[driftevent.FieldDiff] = struct{}{}
+}
+
+// DiffCleared returns if the "diff" field was cleared in this mutation.
+func (m *DriftEventMutation) DiffCleared() bool {
+	_, ok := m.clearedFields[driftevent.FieldDiff]
+	return ok
+}
+
+// ResetDiff resets all changes to the "diff" field.
+func (m *DriftEventMutation) ResetDiff() {
+	m.diff = nil
+	m.appenddiff = nil
+	delete(m.clearedFields, driftevent.FieldDiff)
+}
+
+// SetChanged sets the "changed" field.
+func (m *DriftEventMutation) SetChanged(sc []schema.DriftChange) {
+	m.changed = &sc
+	m.appendchanged = nil
+}
+
+// Changed returns the value of the "changed" field in the mutation.
+func (m *DriftEventMutation) Changed() (r []schema.DriftChange, exists bool) {
+	v := m.changed
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldChanged returns the old "changed" field's value of the DriftEvent entity.
+// If the DriftEvent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DriftEventMutation) OldChanged(ctx context.Context) (v []schema.DriftChange, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldChanged is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldChanged requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldChanged: %w", err)
+	}
+	return oldValue.Changed, nil
+}
+
+// AppendChanged adds sc to the "changed" field.
+func (m *DriftEventMutation) AppendChanged(sc []schema.DriftChange) {
+	m.appendchanged = append(m.appendchanged, sc...)
+}
+
+// AppendedChanged returns the list of values that were appended to the "changed" field in this mutation.
+func (m *DriftEventMutation) AppendedChanged() ([]schema.DriftChange, bool) {
+	if len(m.appendchanged) == 0 {
+		return nil, false
+	}
+	return m.appendchanged, true
+}
+
+// ClearChanged clears the value of the "changed" field.
+func (m *DriftEventMutation) ClearChanged() {
+	m.changed = nil
+	m.appendchanged = nil
+	m.clearedFields[driftevent.FieldChanged] = struct{}{}
+}
+
+// ChangedCleared returns if the "changed" field was cleared in this mutation.
+func (m *DriftEventMutation) ChangedCleared() bool {
+	_, ok := m.clearedFields[driftevent.FieldChanged]
+	return ok
+}
+
+// ResetChanged resets all changes to the "changed" field.
+func (m *DriftEventMutation) ResetChanged() {
+	m.changed = nil
+	m.appendchanged = nil
+	delete(m.clearedFields, driftevent.FieldChanged)
+}
+
+// SetParseError sets the "parse_error" field.
+func (m *DriftEventMutation) SetParseError(s string) {
+	m.parse_error = &s
+}
+
+// ParseError returns the value of the "parse_error" field in the mutation.
+func (m *DriftEventMutation) ParseError() (r string, exists bool) {
+	v := m.parse_error
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldParseError returns the old "parse_error" field's value of the DriftEvent entity.
+// If the DriftEvent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DriftEventMutation) OldParseError(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldParseError is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldParseError requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldParseError: %w", err)
+	}
+	return oldValue.ParseError, nil
+}
+
+// ResetParseError resets all changes to the "parse_error" field.
+func (m *DriftEventMutation) ResetParseError() {
+	m.parse_error = nil
+}
+
+// SetResolvedAt sets the "resolved_at" field.
+func (m *DriftEventMutation) SetResolvedAt(t time.Time) {
+	m.resolved_at = &t
+}
+
+// ResolvedAt returns the value of the "resolved_at" field in the mutation.
+func (m *DriftEventMutation) ResolvedAt() (r time.Time, exists bool) {
+	v := m.resolved_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldResolvedAt returns the old "resolved_at" field's value of the DriftEvent entity.
+// If the DriftEvent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DriftEventMutation) OldResolvedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldResolvedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldResolvedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldResolvedAt: %w", err)
+	}
+	return oldValue.ResolvedAt, nil
+}
+
+// ClearResolvedAt clears the value of the "resolved_at" field.
+func (m *DriftEventMutation) ClearResolvedAt() {
+	m.resolved_at = nil
+	m.clearedFields[driftevent.FieldResolvedAt] = struct{}{}
+}
+
+// ResolvedAtCleared returns if the "resolved_at" field was cleared in this mutation.
+func (m *DriftEventMutation) ResolvedAtCleared() bool {
+	_, ok := m.clearedFields[driftevent.FieldResolvedAt]
+	return ok
+}
+
+// ResetResolvedAt resets all changes to the "resolved_at" field.
+func (m *DriftEventMutation) ResetResolvedAt() {
+	m.resolved_at = nil
+	delete(m.clearedFields, driftevent.FieldResolvedAt)
+}
+
+// SetResolvedBy sets the "resolved_by" field.
+func (m *DriftEventMutation) SetResolvedBy(db driftevent.ResolvedBy) {
+	m.resolved_by = &db
+}
+
+// ResolvedBy returns the value of the "resolved_by" field in the mutation.
+func (m *DriftEventMutation) ResolvedBy() (r driftevent.ResolvedBy, exists bool) {
+	v := m.resolved_by
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldResolvedBy returns the old "resolved_by" field's value of the DriftEvent entity.
+// If the DriftEvent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DriftEventMutation) OldResolvedBy(ctx context.Context) (v *driftevent.ResolvedBy, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldResolvedBy is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldResolvedBy requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldResolvedBy: %w", err)
+	}
+	return oldValue.ResolvedBy, nil
+}
+
+// ClearResolvedBy clears the value of the "resolved_by" field.
+func (m *DriftEventMutation) ClearResolvedBy() {
+	m.resolved_by = nil
+	m.clearedFields[driftevent.FieldResolvedBy] = struct{}{}
+}
+
+// ResolvedByCleared returns if the "resolved_by" field was cleared in this mutation.
+func (m *DriftEventMutation) ResolvedByCleared() bool {
+	_, ok := m.clearedFields[driftevent.FieldResolvedBy]
+	return ok
+}
+
+// ResetResolvedBy resets all changes to the "resolved_by" field.
+func (m *DriftEventMutation) ResetResolvedBy() {
+	m.resolved_by = nil
+	delete(m.clearedFields, driftevent.FieldResolvedBy)
+}
+
+// Where appends a list predicates to the DriftEventMutation builder.
+func (m *DriftEventMutation) Where(ps ...predicate.DriftEvent) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the DriftEventMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *DriftEventMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.DriftEvent, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *DriftEventMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *DriftEventMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (DriftEvent).
+func (m *DriftEventMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *DriftEventMutation) Fields() []string {
+	fields := make([]string, 0, 10)
+	if m.detected_at != nil {
+		fields = append(fields, driftevent.FieldDetectedAt)
+	}
+	if m.kind != nil {
+		fields = append(fields, driftevent.FieldKind)
+	}
+	if m.live_sha256 != nil {
+		fields = append(fields, driftevent.FieldLiveSha256)
+	}
+	if m.inode != nil {
+		fields = append(fields, driftevent.FieldInode)
+	}
+	if m.base_revision != nil {
+		fields = append(fields, driftevent.FieldBaseRevision)
+	}
+	if m.diff != nil {
+		fields = append(fields, driftevent.FieldDiff)
+	}
+	if m.changed != nil {
+		fields = append(fields, driftevent.FieldChanged)
+	}
+	if m.parse_error != nil {
+		fields = append(fields, driftevent.FieldParseError)
+	}
+	if m.resolved_at != nil {
+		fields = append(fields, driftevent.FieldResolvedAt)
+	}
+	if m.resolved_by != nil {
+		fields = append(fields, driftevent.FieldResolvedBy)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *DriftEventMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case driftevent.FieldDetectedAt:
+		return m.DetectedAt()
+	case driftevent.FieldKind:
+		return m.Kind()
+	case driftevent.FieldLiveSha256:
+		return m.LiveSha256()
+	case driftevent.FieldInode:
+		return m.Inode()
+	case driftevent.FieldBaseRevision:
+		return m.BaseRevision()
+	case driftevent.FieldDiff:
+		return m.Diff()
+	case driftevent.FieldChanged:
+		return m.Changed()
+	case driftevent.FieldParseError:
+		return m.ParseError()
+	case driftevent.FieldResolvedAt:
+		return m.ResolvedAt()
+	case driftevent.FieldResolvedBy:
+		return m.ResolvedBy()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *DriftEventMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case driftevent.FieldDetectedAt:
+		return m.OldDetectedAt(ctx)
+	case driftevent.FieldKind:
+		return m.OldKind(ctx)
+	case driftevent.FieldLiveSha256:
+		return m.OldLiveSha256(ctx)
+	case driftevent.FieldInode:
+		return m.OldInode(ctx)
+	case driftevent.FieldBaseRevision:
+		return m.OldBaseRevision(ctx)
+	case driftevent.FieldDiff:
+		return m.OldDiff(ctx)
+	case driftevent.FieldChanged:
+		return m.OldChanged(ctx)
+	case driftevent.FieldParseError:
+		return m.OldParseError(ctx)
+	case driftevent.FieldResolvedAt:
+		return m.OldResolvedAt(ctx)
+	case driftevent.FieldResolvedBy:
+		return m.OldResolvedBy(ctx)
+	}
+	return nil, fmt.Errorf("unknown DriftEvent field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *DriftEventMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case driftevent.FieldDetectedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDetectedAt(v)
+		return nil
+	case driftevent.FieldKind:
+		v, ok := value.(driftevent.Kind)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKind(v)
+		return nil
+	case driftevent.FieldLiveSha256:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLiveSha256(v)
+		return nil
+	case driftevent.FieldInode:
+		v, ok := value.(uint64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetInode(v)
+		return nil
+	case driftevent.FieldBaseRevision:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBaseRevision(v)
+		return nil
+	case driftevent.FieldDiff:
+		v, ok := value.(jsontext.Value)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDiff(v)
+		return nil
+	case driftevent.FieldChanged:
+		v, ok := value.([]schema.DriftChange)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetChanged(v)
+		return nil
+	case driftevent.FieldParseError:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetParseError(v)
+		return nil
+	case driftevent.FieldResolvedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetResolvedAt(v)
+		return nil
+	case driftevent.FieldResolvedBy:
+		v, ok := value.(driftevent.ResolvedBy)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetResolvedBy(v)
+		return nil
+	}
+	return fmt.Errorf("unknown DriftEvent field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *DriftEventMutation) AddedFields() []string {
+	var fields []string
+	if m.addinode != nil {
+		fields = append(fields, driftevent.FieldInode)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *DriftEventMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case driftevent.FieldInode:
+		return m.AddedInode()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *DriftEventMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case driftevent.FieldInode:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddInode(v)
+		return nil
+	}
+	return fmt.Errorf("unknown DriftEvent numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *DriftEventMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(driftevent.FieldDiff) {
+		fields = append(fields, driftevent.FieldDiff)
+	}
+	if m.FieldCleared(driftevent.FieldChanged) {
+		fields = append(fields, driftevent.FieldChanged)
+	}
+	if m.FieldCleared(driftevent.FieldResolvedAt) {
+		fields = append(fields, driftevent.FieldResolvedAt)
+	}
+	if m.FieldCleared(driftevent.FieldResolvedBy) {
+		fields = append(fields, driftevent.FieldResolvedBy)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *DriftEventMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *DriftEventMutation) ClearField(name string) error {
+	switch name {
+	case driftevent.FieldDiff:
+		m.ClearDiff()
+		return nil
+	case driftevent.FieldChanged:
+		m.ClearChanged()
+		return nil
+	case driftevent.FieldResolvedAt:
+		m.ClearResolvedAt()
+		return nil
+	case driftevent.FieldResolvedBy:
+		m.ClearResolvedBy()
+		return nil
+	}
+	return fmt.Errorf("unknown DriftEvent nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *DriftEventMutation) ResetField(name string) error {
+	switch name {
+	case driftevent.FieldDetectedAt:
+		m.ResetDetectedAt()
+		return nil
+	case driftevent.FieldKind:
+		m.ResetKind()
+		return nil
+	case driftevent.FieldLiveSha256:
+		m.ResetLiveSha256()
+		return nil
+	case driftevent.FieldInode:
+		m.ResetInode()
+		return nil
+	case driftevent.FieldBaseRevision:
+		m.ResetBaseRevision()
+		return nil
+	case driftevent.FieldDiff:
+		m.ResetDiff()
+		return nil
+	case driftevent.FieldChanged:
+		m.ResetChanged()
+		return nil
+	case driftevent.FieldParseError:
+		m.ResetParseError()
+		return nil
+	case driftevent.FieldResolvedAt:
+		m.ResetResolvedAt()
+		return nil
+	case driftevent.FieldResolvedBy:
+		m.ResetResolvedBy()
+		return nil
+	}
+	return fmt.Errorf("unknown DriftEvent field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *DriftEventMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *DriftEventMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *DriftEventMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *DriftEventMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *DriftEventMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *DriftEventMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *DriftEventMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown DriftEvent unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *DriftEventMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown DriftEvent edge %s", name)
 }
 
 // LeaseMutation represents an operation that mutates the Lease nodes in the graph.

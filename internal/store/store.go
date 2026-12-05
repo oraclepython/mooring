@@ -76,7 +76,8 @@ type Draft struct {
 	Changes []Change
 }
 
-// Change is one accepted draft change. It never carries body values.
+// Change is one accepted draft change. Reads through Draft never carry body
+// values; only Commit takes them and DraftOps returns them.
 type Change struct {
 	// Seq is the change's 1-based position in the draft.
 	Seq int
@@ -93,6 +94,53 @@ type Change struct {
 	// Renames maps the old to the new names of the hosts the change
 	// renamed; nil when it renamed none.
 	Renames map[string]string
+	// Body is the single request's effective body, key secrets verbatim;
+	// set by callers of Commit, never filled by Draft.
+	Body json.RawMessage
+	// Ops are a batch's ordered operations; nil otherwise. Never filled by
+	// Draft.
+	Ops []Op
+}
+
+// Op is one stored request of a draft change: replayed onto another base
+// by reconcile and the drift trial merge. Body is the effective request
+// body (ids the API assigned included; key secrets verbatim).
+type Op struct {
+	Method string          `json:"method"`
+	Path   string          `json:"path"`
+	Body   json.RawMessage `json:"body,omitempty"`
+}
+
+// DriftKind is the classification of a live-file check.
+type DriftKind string
+
+// Drift kinds.
+const (
+	DriftClear       DriftKind = "clear"
+	DriftReformatted DriftKind = "reformatted"
+	DriftUnparseable DriftKind = "unparseable"
+	DriftDrift       DriftKind = "drift"
+)
+
+// DriftChange is one entity field a drift changed.
+type DriftChange struct {
+	EntityID string `json:"entity_id"`
+	Field    string `json:"field"`
+}
+
+// DriftEvent is one recorded check result.
+type DriftEvent struct {
+	ID           string
+	DetectedAt   time.Time
+	Kind         DriftKind
+	LiveSHA256   string
+	Inode        uint64
+	BaseRevision string
+	Diff         json.RawMessage // masked semantic diff; nil unless Kind == DriftDrift
+	Changed      []DriftChange
+	ParseError   string // masked; only for DriftUnparseable
+	ResolvedAt   *time.Time
+	ResolvedBy   string // "reconcile" | "deployment" | "edit-back" | ""
 }
 
 // Session lifetimes: idle without a request, and absolute since login.
@@ -219,6 +267,19 @@ type Store interface {
 	Import(ctx context.Context, rev Revision) (Revision, error)
 	// Draft returns the draft, or ErrNotFound before the first import.
 	Draft(ctx context.Context) (Draft, error)
+	// DraftOps returns the draft's stored operations since the base, in
+	// order (a batch change expands to its ops), and whether every change is
+	// replayable (false when any change predates the stored operations:
+	// body NULL and no ops). An empty draft is replayable with no ops.
+	DraftOps(ctx context.Context) (ops []Op, replayable bool, err error)
+	// DriftRecord stores e (ID and DetectedAt set by the store when empty)
+	// and returns it.
+	DriftRecord(ctx context.Context, e DriftEvent) (DriftEvent, error)
+	// DriftCurrent returns the latest event, or ErrNotFound when none.
+	DriftCurrent(ctx context.Context) (DriftEvent, error)
+	// DriftResolve marks every unresolved drift/unparseable event resolved
+	// now with by; it returns how many it marked.
+	DriftResolve(ctx context.Context, by string) (int, error)
 	// Revision returns one revision with its model.
 	Revision(ctx context.Context, id string) (Revision, error)
 	// Revisions lists all revisions newest first, without their models.

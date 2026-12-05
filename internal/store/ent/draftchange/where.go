@@ -83,6 +83,11 @@ func RevisionID(v string) predicate.DraftChange {
 	return predicate.DraftChange(sql.FieldEQ(FieldRevisionID, v))
 }
 
+// Body applies equality check predicate on the "body" field. It's identical to BodyEQ.
+func Body(v string) predicate.DraftChange {
+	return predicate.DraftChange(sql.FieldEQ(FieldBody, v))
+}
+
 // SeqEQ applies the EQ predicate on the "seq" field.
 func SeqEQ(v int) predicate.DraftChange {
 	return predicate.DraftChange(sql.FieldEQ(FieldSeq, v))
@@ -456,6 +461,91 @@ func RenamesIsNil() predicate.DraftChange {
 // RenamesNotNil applies the NotNil predicate on the "renames" field.
 func RenamesNotNil() predicate.DraftChange {
 	return predicate.DraftChange(sql.FieldNotNull(FieldRenames))
+}
+
+// BodyEQ applies the EQ predicate on the "body" field.
+func BodyEQ(v string) predicate.DraftChange {
+	return predicate.DraftChange(sql.FieldEQ(FieldBody, v))
+}
+
+// BodyNEQ applies the NEQ predicate on the "body" field.
+func BodyNEQ(v string) predicate.DraftChange {
+	return predicate.DraftChange(sql.FieldNEQ(FieldBody, v))
+}
+
+// BodyIn applies the In predicate on the "body" field.
+func BodyIn(vs ...string) predicate.DraftChange {
+	return predicate.DraftChange(sql.FieldIn(FieldBody, vs...))
+}
+
+// BodyNotIn applies the NotIn predicate on the "body" field.
+func BodyNotIn(vs ...string) predicate.DraftChange {
+	return predicate.DraftChange(sql.FieldNotIn(FieldBody, vs...))
+}
+
+// BodyGT applies the GT predicate on the "body" field.
+func BodyGT(v string) predicate.DraftChange {
+	return predicate.DraftChange(sql.FieldGT(FieldBody, v))
+}
+
+// BodyGTE applies the GTE predicate on the "body" field.
+func BodyGTE(v string) predicate.DraftChange {
+	return predicate.DraftChange(sql.FieldGTE(FieldBody, v))
+}
+
+// BodyLT applies the LT predicate on the "body" field.
+func BodyLT(v string) predicate.DraftChange {
+	return predicate.DraftChange(sql.FieldLT(FieldBody, v))
+}
+
+// BodyLTE applies the LTE predicate on the "body" field.
+func BodyLTE(v string) predicate.DraftChange {
+	return predicate.DraftChange(sql.FieldLTE(FieldBody, v))
+}
+
+// BodyContains applies the Contains predicate on the "body" field.
+func BodyContains(v string) predicate.DraftChange {
+	return predicate.DraftChange(sql.FieldContains(FieldBody, v))
+}
+
+// BodyHasPrefix applies the HasPrefix predicate on the "body" field.
+func BodyHasPrefix(v string) predicate.DraftChange {
+	return predicate.DraftChange(sql.FieldHasPrefix(FieldBody, v))
+}
+
+// BodyHasSuffix applies the HasSuffix predicate on the "body" field.
+func BodyHasSuffix(v string) predicate.DraftChange {
+	return predicate.DraftChange(sql.FieldHasSuffix(FieldBody, v))
+}
+
+// BodyIsNil applies the IsNil predicate on the "body" field.
+func BodyIsNil() predicate.DraftChange {
+	return predicate.DraftChange(sql.FieldIsNull(FieldBody))
+}
+
+// BodyNotNil applies the NotNil predicate on the "body" field.
+func BodyNotNil() predicate.DraftChange {
+	return predicate.DraftChange(sql.FieldNotNull(FieldBody))
+}
+
+// BodyEqualFold applies the EqualFold predicate on the "body" field.
+func BodyEqualFold(v string) predicate.DraftChange {
+	return predicate.DraftChange(sql.FieldEqualFold(FieldBody, v))
+}
+
+// BodyContainsFold applies the ContainsFold predicate on the "body" field.
+func BodyContainsFold(v string) predicate.DraftChange {
+	return predicate.DraftChange(sql.FieldContainsFold(FieldBody, v))
+}
+
+// OpsIsNil applies the IsNil predicate on the "ops" field.
+func OpsIsNil() predicate.DraftChange {
+	return predicate.DraftChange(sql.FieldIsNull(FieldOps))
+}
+
+// OpsNotNil applies the NotNil predicate on the "ops" field.
+func OpsNotNil() predicate.DraftChange {
+	return predicate.DraftChange(sql.FieldNotNull(FieldOps))
 }
 
 // HasRevision applies the HasEdge predicate on the "revision" edge.

@@ -9,10 +9,12 @@ import (
 
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
+	"entgo.io/ent/dialect/sql/sqljson"
 	"entgo.io/ent/schema/field"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
 	"github.com/oraclepython/mooring/internal/store/ent/predicate"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
+	"github.com/oraclepython/mooring/internal/store/ent/schema"
 )
 
 // DraftChangeUpdate is the builder for updating DraftChange entities.
@@ -131,6 +133,44 @@ func (_u *DraftChangeUpdate) ClearRenames() *DraftChangeUpdate {
 	return _u
 }
 
+// SetBody sets the "body" field.
+func (_u *DraftChangeUpdate) SetBody(v string) *DraftChangeUpdate {
+	_u.mutation.SetBody(v)
+	return _u
+}
+
+// SetNillableBody sets the "body" field if the given value is not nil.
+func (_u *DraftChangeUpdate) SetNillableBody(v *string) *DraftChangeUpdate {
+	if v != nil {
+		_u.SetBody(*v)
+	}
+	return _u
+}
+
+// ClearBody clears the value of the "body" field.
+func (_u *DraftChangeUpdate) ClearBody() *DraftChangeUpdate {
+	_u.mutation.ClearBody()
+	return _u
+}
+
+// SetOps sets the "ops" field.
+func (_u *DraftChangeUpdate) SetOps(v []schema.Op) *DraftChangeUpdate {
+	_u.mutation.SetOps(v)
+	return _u
+}
+
+// AppendOps appends value to the "ops" field.
+func (_u *DraftChangeUpdate) AppendOps(v []schema.Op) *DraftChangeUpdate {
+	_u.mutation.AppendOps(v)
+	return _u
+}
+
+// ClearOps clears the value of the "ops" field.
+func (_u *DraftChangeUpdate) ClearOps() *DraftChangeUpdate {
+	_u.mutation.ClearOps()
+	return _u
+}
+
 // SetRevision sets the "revision" edge to the Revision entity.
 func (_u *DraftChangeUpdate) SetRevision(v *Revision) *DraftChangeUpdate {
 	return _u.SetRevisionID(v.ID)
@@ -222,6 +262,23 @@ func (_u *DraftChangeUpdate) sqlSave(ctx context.Context) (_node int, err error)
 	}
 	if _u.mutation.RenamesCleared() {
 		_spec.ClearField(draftchange.FieldRenames, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.Body(); ok {
+		_spec.SetField(draftchange.FieldBody, field.TypeString, value)
+	}
+	if _u.mutation.BodyCleared() {
+		_spec.ClearField(draftchange.FieldBody, field.TypeString)
+	}
+	if value, ok := _u.mutation.Ops(); ok {
+		_spec.SetField(draftchange.FieldOps, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedOps(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, draftchange.FieldOps, value)
+		})
+	}
+	if _u.mutation.OpsCleared() {
+		_spec.ClearField(draftchange.FieldOps, field.TypeJSON)
 	}
 	if _u.mutation.RevisionCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -375,6 +432,44 @@ func (_u *DraftChangeUpdateOne) ClearRenames() *DraftChangeUpdateOne {
 	return _u
 }
 
+// SetBody sets the "body" field.
+func (_u *DraftChangeUpdateOne) SetBody(v string) *DraftChangeUpdateOne {
+	_u.mutation.SetBody(v)
+	return _u
+}
+
+// SetNillableBody sets the "body" field if the given value is not nil.
+func (_u *DraftChangeUpdateOne) SetNillableBody(v *string) *DraftChangeUpdateOne {
+	if v != nil {
+		_u.SetBody(*v)
+	}
+	return _u
+}
+
+// ClearBody clears the value of the "body" field.
+func (_u *DraftChangeUpdateOne) ClearBody() *DraftChangeUpdateOne {
+	_u.mutation.ClearBody()
+	return _u
+}
+
+// SetOps sets the "ops" field.
+func (_u *DraftChangeUpdateOne) SetOps(v []schema.Op) *DraftChangeUpdateOne {
+	_u.mutation.SetOps(v)
+	return _u
+}
+
+// AppendOps appends value to the "ops" field.
+func (_u *DraftChangeUpdateOne) AppendOps(v []schema.Op) *DraftChangeUpdateOne {
+	_u.mutation.AppendOps(v)
+	return _u
+}
+
+// ClearOps clears the value of the "ops" field.
+func (_u *DraftChangeUpdateOne) ClearOps() *DraftChangeUpdateOne {
+	_u.mutation.ClearOps()
+	return _u
+}
+
 // SetRevision sets the "revision" edge to the Revision entity.
 func (_u *DraftChangeUpdateOne) SetRevision(v *Revision) *DraftChangeUpdateOne {
 	return _u.SetRevisionID(v.ID)
@@ -496,6 +591,23 @@ func (_u *DraftChangeUpdateOne) sqlSave(ctx context.Context) (_node *DraftChange
 	}
 	if _u.mutation.RenamesCleared() {
 		_spec.ClearField(draftchange.FieldRenames, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.Body(); ok {
+		_spec.SetField(draftchange.FieldBody, field.TypeString, value)
+	}
+	if _u.mutation.BodyCleared() {
+		_spec.ClearField(draftchange.FieldBody, field.TypeString)
+	}
+	if value, ok := _u.mutation.Ops(); ok {
+		_spec.SetField(draftchange.FieldOps, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedOps(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, draftchange.FieldOps, value)
+		})
+	}
+	if _u.mutation.OpsCleared() {
+		_spec.ClearField(draftchange.FieldOps, field.TypeJSON)
 	}
 	if _u.mutation.RevisionCleared() {
 		edge := &sqlgraph.EdgeSpec{

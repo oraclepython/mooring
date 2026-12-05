@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent/schema/field"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
+	"github.com/oraclepython/mooring/internal/store/ent/schema"
 )
 
 // DraftChangeCreate is the builder for creating a DraftChange entity.
@@ -75,6 +76,26 @@ func (_c *DraftChangeCreate) SetRevisionID(v string) *DraftChangeCreate {
 // SetRenames sets the "renames" field.
 func (_c *DraftChangeCreate) SetRenames(v map[string]string) *DraftChangeCreate {
 	_c.mutation.SetRenames(v)
+	return _c
+}
+
+// SetBody sets the "body" field.
+func (_c *DraftChangeCreate) SetBody(v string) *DraftChangeCreate {
+	_c.mutation.SetBody(v)
+	return _c
+}
+
+// SetNillableBody sets the "body" field if the given value is not nil.
+func (_c *DraftChangeCreate) SetNillableBody(v *string) *DraftChangeCreate {
+	if v != nil {
+		_c.SetBody(*v)
+	}
+	return _c
+}
+
+// SetOps sets the "ops" field.
+func (_c *DraftChangeCreate) SetOps(v []schema.Op) *DraftChangeCreate {
+	_c.mutation.SetOps(v)
 	return _c
 }
 
@@ -205,6 +226,14 @@ func (_c *DraftChangeCreate) createSpec() (*DraftChange, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Renames(); ok {
 		_spec.SetField(draftchange.FieldRenames, field.TypeJSON, value)
 		_node.Renames = value
+	}
+	if value, ok := _c.mutation.Body(); ok {
+		_spec.SetField(draftchange.FieldBody, field.TypeString, value)
+		_node.Body = &value
+	}
+	if value, ok := _c.mutation.Ops(); ok {
+		_spec.SetField(draftchange.FieldOps, field.TypeJSON, value)
+		_node.Ops = value
 	}
 	if nodes := _c.mutation.RevisionIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

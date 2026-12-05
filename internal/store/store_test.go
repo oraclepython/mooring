@@ -5,11 +5,13 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -555,5 +557,120 @@ func TestStoreReadsV1(t *testing.T) {
 	old.ModelVersion = 1
 	if _, err := s.Commit(ctx, r.ID, old, change("/v1/a")); !errors.Is(err, ErrModelVersion) {
 		t.Fatalf("Commit with version 1: %v", err)
+	}
+}
+
+func TestCommitStoresBodyNotInDraft(t *testing.T) {
+	s, base := imported(t)
+	ctx := context.Background()
+	ch := change("/v1/a")
+	ch.Body = json.RawMessage(`{"secret":"s3cr3t"}`)
+	d, err := s.Commit(ctx, base.ID, rev("a"), ch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Changes[0].Body != nil || d.Changes[0].Ops != nil {
+		t.Fatalf("Commit's Draft carries a body: %+v", d.Changes[0])
+	}
+	d, err = s.Draft(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Changes[0].Body != nil || d.Changes[0].Ops != nil {
+		t.Fatalf("Draft carries a body: %+v", d.Changes[0])
+	}
+	ops, ok, err := s.DraftOps(ctx)
+	if err != nil || !ok || len(ops) != 1 || string(ops[0].Body) != `{"secret":"s3cr3t"}` || ops[0].Method != "PATCH" {
+		t.Fatalf("ops = %+v ok=%v err=%v", ops, ok, err)
+	}
+}
+
+func TestDraftOpsBatchExpands(t *testing.T) {
+	s, base := imported(t)
+	ctx := context.Background()
+	ch := change("/v1/batch")
+	ch.Ops = []Op{{Method: "POST", Path: "/v1/1", Body: json.RawMessage(`{"a":1}`)}, {Method: "POST", Path: "/v1/2"}, {Method: "DELETE", Path: "/v1/3"}}
+	d, err := s.Commit(ctx, base.ID, rev("a"), ch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch2 := change("/v1/b")
+	ch2.Body = json.RawMessage(`{"b":2}`)
+	if _, err := s.Commit(ctx, d.HeadID, rev("b"), ch2); err != nil {
+		t.Fatal(err)
+	}
+	ops, ok, err := s.DraftOps(ctx)
+	if err != nil || !ok || len(ops) != 4 {
+		t.Fatalf("ops = %+v ok=%v err=%v", ops, ok, err)
+	}
+	if ops[0].Path != "/v1/1" || ops[2].Path != "/v1/3" || ops[3].Path != "/v1/b" || string(ops[3].Body) != `{"b":2}` {
+		t.Fatalf("order/bodies: %+v", ops)
+	}
+}
+
+func TestDraftOpsDeleteWithoutBody(t *testing.T) {
+	s, base := imported(t)
+	ctx := context.Background()
+	if _, err := s.Commit(ctx, base.ID, rev("a"), Change{Method: "DELETE", Path: "/v1/x"}); err != nil {
+		t.Fatal(err)
+	}
+	ops, ok, err := s.DraftOps(ctx)
+	if err != nil || !ok || len(ops) != 1 || ops[0].Body != nil || ops[0].Method != "DELETE" {
+		t.Fatalf("ops = %+v ok=%v err=%v", ops, ok, err)
+	}
+}
+
+func TestDraftOpsPreMigrationNotReplayable(t *testing.T) {
+	s, base := imported(t)
+	ctx := context.Background()
+	if err := s.client.DraftChange.Create().SetSeq(1).SetMethod("PATCH").SetPath("/v1/old").
+		SetRevisionID(base.ID).Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	_, ok, err := s.DraftOps(ctx)
+	if err != nil || ok {
+		t.Fatalf("ok=%v err=%v", ok, err)
+	}
+}
+
+func TestDraftOpsEmpty(t *testing.T) {
+	s, _ := imported(t)
+	ops, ok, err := s.DraftOps(context.Background())
+	if err != nil || !ok || len(ops) != 0 {
+		t.Fatalf("ops = %+v ok=%v err=%v", ops, ok, err)
+	}
+}
+
+func TestDriftRecordCurrentResolve(t *testing.T) {
+	s, _ := imported(t)
+	ctx := context.Background()
+	if _, err := s.DriftRecord(ctx, DriftEvent{Kind: DriftClear, LiveSHA256: "aa", Inode: 7, BaseRevision: "r"}); err != nil {
+		t.Fatal(err)
+	}
+	want := []DriftChange{{EntityID: "pool=1", Field: "ranges"}}
+	rec, err := s.DriftRecord(ctx, DriftEvent{Kind: DriftDrift, LiveSHA256: "bb", Inode: 8, BaseRevision: "r",
+		Diff: json.RawMessage(`{"x":1}`), Changed: want})
+	if err != nil || !strings.HasPrefix(rec.ID, "drift=") || rec.DetectedAt.IsZero() {
+		t.Fatalf("rec = %+v err=%v", rec, err)
+	}
+	cur, err := s.DriftCurrent(ctx)
+	if err != nil || cur.ID != rec.ID || cur.Kind != DriftDrift || cur.Inode != 8 || !slices.Equal(cur.Changed, want) ||
+		string(cur.Diff) != `{"x":1}` || cur.ResolvedAt != nil {
+		t.Fatalf("cur = %+v err=%v", cur, err)
+	}
+	n, err := s.DriftResolve(ctx, "reconcile")
+	if err != nil || n != 1 {
+		t.Fatalf("n=%d err=%v", n, err)
+	}
+	cur, err = s.DriftCurrent(ctx)
+	if err != nil || cur.ResolvedAt == nil || cur.ResolvedBy != "reconcile" {
+		t.Fatalf("cur = %+v err=%v", cur, err)
+	}
+}
+
+func TestDriftCurrentNone(t *testing.T) {
+	s, _ := imported(t)
+	if _, err := s.DriftCurrent(context.Background()); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("err = %v", err)
 	}
 }

@@ -95,6 +95,8 @@ var (
 		{Name: "summary", Type: field.TypeString, Default: ""},
 		{Name: "result", Type: field.TypeString, Default: ""},
 		{Name: "renames", Type: field.TypeJSON, Nullable: true},
+		{Name: "body", Type: field.TypeString, Nullable: true, Size: 2147483647},
+		{Name: "ops", Type: field.TypeJSON, Nullable: true},
 		{Name: "revision_id", Type: field.TypeString},
 	}
 	// DraftChangesTable holds the schema information for the "draft_changes" table.
@@ -105,9 +107,36 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "draft_changes_revisions_revision",
-				Columns:    []*schema.Column{DraftChangesColumns[7]},
+				Columns:    []*schema.Column{DraftChangesColumns[9]},
 				RefColumns: []*schema.Column{RevisionsColumns[0]},
 				OnDelete:   schema.NoAction,
+			},
+		},
+	}
+	// DriftEventsColumns holds the columns for the "drift_events" table.
+	DriftEventsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "detected_at", Type: field.TypeTime},
+		{Name: "kind", Type: field.TypeEnum, Enums: []string{"clear", "reformatted", "unparseable", "drift"}},
+		{Name: "live_sha256", Type: field.TypeString},
+		{Name: "inode", Type: field.TypeUint64},
+		{Name: "base_revision", Type: field.TypeString},
+		{Name: "diff", Type: field.TypeJSON, Nullable: true},
+		{Name: "changed", Type: field.TypeJSON, Nullable: true},
+		{Name: "parse_error", Type: field.TypeString, Default: ""},
+		{Name: "resolved_at", Type: field.TypeTime, Nullable: true},
+		{Name: "resolved_by", Type: field.TypeEnum, Nullable: true, Enums: []string{"reconcile", "deployment", "edit-back"}},
+	}
+	// DriftEventsTable holds the schema information for the "drift_events" table.
+	DriftEventsTable = &schema.Table{
+		Name:       "drift_events",
+		Columns:    DriftEventsColumns,
+		PrimaryKey: []*schema.Column{DriftEventsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "driftevent_detected_at",
+				Unique:  false,
+				Columns: []*schema.Column{DriftEventsColumns[1]},
 			},
 		},
 	}
@@ -271,6 +300,7 @@ var (
 		DeploymentsTable,
 		DraftsTable,
 		DraftChangesTable,
+		DriftEventsTable,
 		LeasesTable,
 		LeaseHistoryTable,
 		LeaseSyncTable,
@@ -287,6 +317,9 @@ func init() {
 	DraftsTable.ForeignKeys[0].RefTable = RevisionsTable
 	DraftsTable.ForeignKeys[1].RefTable = RevisionsTable
 	DraftChangesTable.ForeignKeys[0].RefTable = RevisionsTable
+	DriftEventsTable.Annotation = &entsql.Annotation{
+		Table: "drift_events",
+	}
 	LeaseHistoryTable.Annotation = &entsql.Annotation{
 		Table: "lease_history",
 	}
