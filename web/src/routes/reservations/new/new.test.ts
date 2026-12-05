@@ -107,3 +107,23 @@ it('?lease= with no reservation range offers every clickable cell', async () => 
 	const picker = await screen.findByLabelText('Address from the reservation range');
 	expect(picker.querySelectorAll('option').length).toBe(4);
 });
+
+it('?lease= reports a failed lease fetch', async () => {
+	mockLease({}, gridCells);
+	const ok = globalThis.fetch;
+	vi.stubGlobal('fetch', async (req: Request) =>
+		decodeURIComponent(new URL(req.url, 'http://x').pathname) === `/v1/leases/${LS}`
+			? Response.json({ title: 'Not Found', detail: 'no such lease' }, { status: 404, headers: { 'content-type': 'application/problem+json' } })
+			: ok(req)
+	);
+	render(New);
+	const a = await screen.findByRole('alert');
+	expect(a.textContent).toContain("Could not load the lease or the subnet's addresses: no such lease");
+});
+
+it('?lease= without parent reports a malformed link', async () => {
+	mock();
+	st.page.url = new URL(`http://x/reservations/new?lease=${LS}`);
+	render(New);
+	expect((await screen.findByRole('alert')).textContent).toContain('missing or malformed link');
+});

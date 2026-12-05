@@ -50,19 +50,33 @@
 	let freeAddrs = $state<string[] | null>(null);
 	let chosen = $state('');
 	let carried = $state<{ name: string; mac: string } | null>(null);
+	let loadError = $state('');
 	$effect(() => {
-		if (!leaseId || !parent || !/^subnet=[0-9a-f-]+$/.test(parent) || !/^lease=[0-9a-f-]+$/.test(leaseId)) return;
+		if (!leaseId) return;
+		if (!parent || !/^subnet=[0-9a-f-]+$/.test(parent) || !/^lease=[0-9a-f-]+$/.test(leaseId)) {
+			loadError = 'missing or malformed link';
+			return;
+		}
+		const why = (r: { response: Response; error?: unknown }) => {
+			const p = problemOf(r.response, r.error);
+			return p?.detail || p?.title || `status ${r.response.status}`;
+		};
 		void Promise.all([
 			api.GET('/v1/leases/{id}', { params: { path: { id: leaseId } } }),
 			api.GET('/v1/subnets/{id}/grid', { params: { path: { id: parent } } })
 		]).then(([l, g]) => {
-			if (!l.data || !g.data) return;
+			if (!l.data || !g.data) {
+				loadError = why(l.data ? g : l);
+				return;
+			}
 			const range = g.data.ranges.reservation;
 			freeAddrs = g.data.cells
 				.filter((c) => c.flags.includes('clickable') && (range ? c.state === 'unassigned' && c.flags.includes('reservation-range') : true))
 				.map((c) => c.address);
 			chosen = freeAddrs[0] ?? '';
 			lease = l.data;
+		}).catch((e: unknown) => {
+			loadError = e instanceof Error ? e.message : String(e);
 		});
 	});
 	// Changing the address re-seeds the form (keyed on it); the name and MAC typed so far are carried over.
@@ -101,7 +115,11 @@
 <ProblemList problem={idProblem} />
 {#if outside}<p class="warn" role="status">outside the reservation range</p>{/if}
 {#if leaseId}
-	{#if lease && freeAddrs}
+	{#if loadError}
+		<p class="warn" role="alert">Could not load the lease or the subnet's addresses: {loadError}</p>
+	{:else if !lease || !freeAddrs}
+		<p class="muted">Loading the lease…</p>
+	{:else}
 		<p>From lease <span class="mono">{lease.address}</span>{#if lease.hardware} · MAC <span class="mono">{lease.hardware}</span>{/if}{#if lease.uid} · uid <span class="mono">{lease.uid}</span>{/if}</p>
 		{#if freeAddrs.length}
 			<p>
@@ -123,6 +141,7 @@
 
 <style>
 	.mono { font-family: ui-monospace, monospace; }
+	.muted { color: var(--muted); }
 	.crumb { color: var(--muted); }
 	.warn { color: var(--warn-text); background: var(--warn-bg); padding: 0.25rem 0.5rem; }
 </style>
