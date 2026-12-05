@@ -44,8 +44,8 @@ README's commands keep them in files and `.env`; keep it that way.
 
 ## Always
 
-- Build: `deploy/build.sh`; record its last four lines (two tags, two image
-  IDs). A dirty tree is refused; don't bypass it without Dan.
+- Build: `deploy/build.sh`; record its last six lines (three tags: api,
+  helper, leases; then the three image IDs). A dirty tree is refused; don't bypass it without Dan.
 - After delivery, the image IDs on ns10 must equal build.sh's lines 4 to 6.
 - Host layout: `/dockerdata/<project>/compose.yml` with the data folder
   beneath (memory: dockerdata-layout).
