@@ -111,6 +111,101 @@ var (
 			},
 		},
 	}
+	// LeasesColumns holds the columns for the "leases" table.
+	LeasesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "address", Type: field.TypeString},
+		{Name: "client_key", Type: field.TypeString},
+		{Name: "subnet_id", Type: field.TypeString, Default: ""},
+		{Name: "statements", Type: field.TypeBytes},
+		{Name: "starts", Type: field.TypeTime, Nullable: true},
+		{Name: "ends", Type: field.TypeTime, Nullable: true},
+		{Name: "cltt", Type: field.TypeTime, Nullable: true},
+		{Name: "first_seen", Type: field.TypeTime},
+		{Name: "last_seen", Type: field.TypeTime},
+	}
+	// LeasesTable holds the schema information for the "leases" table.
+	LeasesTable = &schema.Table{
+		Name:       "leases",
+		Columns:    LeasesColumns,
+		PrimaryKey: []*schema.Column{LeasesColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "lease_address",
+				Unique:  false,
+				Columns: []*schema.Column{LeasesColumns[1]},
+			},
+			{
+				Name:    "lease_subnet_id",
+				Unique:  false,
+				Columns: []*schema.Column{LeasesColumns[3]},
+			},
+		},
+	}
+	// LeaseHistoryColumns holds the columns for the "lease_history" table.
+	LeaseHistoryColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "address", Type: field.TypeString},
+		{Name: "client_key", Type: field.TypeString},
+		{Name: "subnet_id", Type: field.TypeString, Default: ""},
+		{Name: "statements", Type: field.TypeBytes},
+		{Name: "starts", Type: field.TypeTime, Nullable: true},
+		{Name: "ends", Type: field.TypeTime, Nullable: true},
+		{Name: "cltt", Type: field.TypeTime, Nullable: true},
+		{Name: "first_seen", Type: field.TypeTime},
+		{Name: "last_seen", Type: field.TypeTime},
+		{Name: "ended_at", Type: field.TypeTime},
+		{Name: "end_state", Type: field.TypeString},
+	}
+	// LeaseHistoryTable holds the schema information for the "lease_history" table.
+	LeaseHistoryTable = &schema.Table{
+		Name:       "lease_history",
+		Columns:    LeaseHistoryColumns,
+		PrimaryKey: []*schema.Column{LeaseHistoryColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "leasehistory_ended_at",
+				Unique:  false,
+				Columns: []*schema.Column{LeaseHistoryColumns[10]},
+			},
+			{
+				Name:    "leasehistory_subnet_id",
+				Unique:  false,
+				Columns: []*schema.Column{LeaseHistoryColumns[3]},
+			},
+			{
+				Name:    "leasehistory_address",
+				Unique:  false,
+				Columns: []*schema.Column{LeaseHistoryColumns[1]},
+			},
+		},
+	}
+	// LeaseSyncColumns holds the columns for the "lease_sync" table.
+	LeaseSyncColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "at", Type: field.TypeTime},
+		{Name: "read_at", Type: field.TypeTime},
+		{Name: "inode", Type: field.TypeUint64},
+		{Name: "size", Type: field.TypeInt64},
+		{Name: "mtime", Type: field.TypeTime},
+		{Name: "dhcpd_started_at", Type: field.TypeTime, Nullable: true},
+		{Name: "authoring_byte_order", Type: field.TypeString, Default: ""},
+		{Name: "counts", Type: field.TypeBytes},
+		{Name: "findings", Type: field.TypeBytes},
+	}
+	// LeaseSyncTable holds the schema information for the "lease_sync" table.
+	LeaseSyncTable = &schema.Table{
+		Name:       "lease_sync",
+		Columns:    LeaseSyncColumns,
+		PrimaryKey: []*schema.Column{LeaseSyncColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "leasesync_read_at",
+				Unique:  false,
+				Columns: []*schema.Column{LeaseSyncColumns[2]},
+			},
+		},
+	}
 	// RevisionsColumns holds the columns for the "revisions" table.
 	RevisionsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeString},
@@ -161,6 +256,7 @@ var (
 		{Name: "id", Type: field.TypeString},
 		{Name: "hash", Type: field.TypeBytes, Unique: true},
 		{Name: "created_at", Type: field.TypeTime},
+		{Name: "scope", Type: field.TypeString, Default: ""},
 	}
 	// TokensTable holds the schema information for the "tokens" table.
 	TokensTable = &schema.Table{
@@ -174,6 +270,9 @@ var (
 		DeploymentsTable,
 		DraftsTable,
 		DraftChangesTable,
+		LeasesTable,
+		LeaseHistoryTable,
+		LeaseSyncTable,
 		RevisionsTable,
 		SessionsTable,
 		TokensTable,
@@ -187,4 +286,10 @@ func init() {
 	DraftsTable.ForeignKeys[0].RefTable = RevisionsTable
 	DraftsTable.ForeignKeys[1].RefTable = RevisionsTable
 	DraftChangesTable.ForeignKeys[0].RefTable = RevisionsTable
+	LeaseHistoryTable.Annotation = &entsql.Annotation{
+		Table: "lease_history",
+	}
+	LeaseSyncTable.Annotation = &entsql.Annotation{
+		Table: "lease_sync",
+	}
 }

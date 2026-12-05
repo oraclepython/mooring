@@ -28,7 +28,8 @@ RUN set -eu; \
       ! -path /ctx/internal/webui/placeholder.html \
       ! -path /ctx/internal/webui/dist/.gitkeep \
       ! -path '/ctx/internal/store/migrations/*' \
-      ! -path '/ctx/internal/conf/expr/testdata/fuzz/*')"; \
+      ! -path '/ctx/internal/conf/expr/testdata/fuzz/*' \
+      ! -path '/ctx/internal/leases/testdata/*')"; \
     echo "context: $(ls -A /ctx | sort | tr '\n' ' ')"; \
     [ -z "$bad" ] || { echo "unexpected files in build context:" >&2; echo "$bad" >&2; exit 1; }
 
@@ -39,9 +40,12 @@ COPY --from=ctxcheck /ctx/ ./
 COPY --from=web /web/build/ ./internal/webui/dist/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/mooring-api ./cmd/mooring-api
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/mooring-helper ./cmd/mooring-helper
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/mooring-leases ./cmd/mooring-leases
 # /run/mooring owned by 1000:1000: a new named volume copies this ownership,
 # so the helper can create its socket there under a read-only root.
-RUN mkdir -p /out/run/mooring && chown 1000:1000 /out/run/mooring
+# /run/mooring-status likewise: the status-only socket's volume, and
+# /run/mooring-leases: the leases service's read-now socket volume.
+RUN mkdir -p /out/run/mooring /out/run/mooring-status /out/run/mooring-leases && chown 1000:1000 /out/run/mooring /out/run/mooring-status /out/run/mooring-leases
 
 FROM gcr.io/distroless/static-debian12@sha256:d75cdd72874d4790092fcb1b058493ecf6bb5bf2b2b897045b00ff01d91843f2 AS mooring-api
 ARG VERSION=dev
@@ -67,5 +71,19 @@ LABEL org.opencontainers.image.title="mooring-helper" \
       org.opencontainers.image.revision="${REVISION}"
 COPY --from=build /out/mooring-helper /mooring-helper
 COPY --from=build --chown=1000:1000 /out/run/mooring /run/mooring
+COPY --from=build --chown=1000:1000 /out/run/mooring-status /run/mooring-status
 USER 1000:1000
 ENTRYPOINT ["/mooring-helper"]
+
+# mooring-leases image: watches dhcpd.leases and pushes snapshots to the API.
+# No healthcheck: it serves no port; the API reports a silent mirror.
+FROM gcr.io/distroless/static-debian12@sha256:d75cdd72874d4790092fcb1b058493ecf6bb5bf2b2b897045b00ff01d91843f2 AS leases
+ARG VERSION=dev
+ARG REVISION=unknown
+LABEL org.opencontainers.image.title="mooring-leases" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}"
+COPY --from=build /out/mooring-leases /mooring-leases
+COPY --from=build --chown=1000:1000 /out/run/mooring-leases /run/mooring-leases
+USER 1000:1000
+ENTRYPOINT ["/mooring-leases"]

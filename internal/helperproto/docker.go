@@ -45,6 +45,8 @@ func NewDocker(path string) *Docker {
 type State struct {
 	Running, Restarting bool
 	RestartCount        int
+	// StartedAt is when the container last started; zero when never.
+	StartedAt time.Time
 }
 
 // do sends one request; body, when not nil, is sent as JSON. The response
@@ -151,12 +153,19 @@ func (d *Docker) Restart(ctx context.Context, container string, stopS int) error
 func (d *Docker) Inspect(ctx context.Context, container string) (State, error) {
 	var v struct {
 		RestartCount int
-		State        struct{ Running, Restarting bool }
+		State        struct {
+			Running, Restarting bool
+			StartedAt           string
+		}
 	}
 	if err := d.doJSON(ctx, http.MethodGet, "/containers/"+url.PathEscape(container)+"/json", nil, http.StatusOK, &v); err != nil {
 		return State{}, err
 	}
-	return State{Running: v.State.Running, Restarting: v.State.Restarting, RestartCount: v.RestartCount}, nil
+	st := State{Running: v.State.Running, Restarting: v.State.Restarting, RestartCount: v.RestartCount}
+	if t, err := time.Parse(time.RFC3339Nano, v.State.StartedAt); err == nil && !t.IsZero() && t.Year() > 1 {
+		st.StartedAt = t.UTC()
+	}
+	return st, nil
 }
 
 // Logs returns container's stdout and stderr written after since, capped.

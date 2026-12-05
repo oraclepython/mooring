@@ -20,6 +20,12 @@ type Tx struct {
 	Draft *DraftClient
 	// DraftChange is the client for interacting with the DraftChange builders.
 	DraftChange *DraftChangeClient
+	// Lease is the client for interacting with the Lease builders.
+	Lease *LeaseClient
+	// LeaseHistory is the client for interacting with the LeaseHistory builders.
+	LeaseHistory *LeaseHistoryClient
+	// LeaseSync is the client for interacting with the LeaseSync builders.
+	LeaseSync *LeaseSyncClient
 	// Revision is the client for interacting with the Revision builders.
 	Revision *RevisionClient
 	// Session is the client for interacting with the Session builders.
@@ -161,6 +167,9 @@ func (tx *Tx) init() {
 	tx.Deployment = NewDeploymentClient(tx.config)
 	tx.Draft = NewDraftClient(tx.config)
 	tx.DraftChange = NewDraftChangeClient(tx.config)
+	tx.Lease = NewLeaseClient(tx.config)
+	tx.LeaseHistory = NewLeaseHistoryClient(tx.config)
+	tx.LeaseSync = NewLeaseSyncClient(tx.config)
 	tx.Revision = NewRevisionClient(tx.config)
 	tx.Session = NewSessionClient(tx.config)
 	tx.Token = NewTokenClient(tx.config)

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Build mooring-api:<git describe> and mooring-helper:<git describe> from the
-# repository root. The last four output lines are, in order, the mooring-api
-# tag, the mooring-helper tag, the mooring-api image ID and the
-# mooring-helper image ID. A -dirty tree is refused unless
+# Build mooring-api, mooring-helper and mooring-leases, each tagged
+# :<git describe>, from the repository root. The last six output lines are,
+# in order, the api, helper and leases tags, then the api, helper and leases
+# image IDs. A -dirty tree is refused unless
 # MOORING_ALLOW_DIRTY=1.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -17,7 +17,7 @@ ctx="$(mktemp)"
 trap 'rm -f "$ctx"' EXIT
 deploy/context.sh > "$ctx"
 tags=()
-for name in mooring-api helper; do
+for name in mooring-api helper leases; do
   img="mooring-${name#mooring-}"
   tag="${img}:${version}"
   docker build -f deploy/Dockerfile --target "$name" \
@@ -25,6 +25,6 @@ for name in mooring-api helper; do
     -t "$tag" - < "$ctx" >&2
   tags+=("$tag")
 done
-# Output order: mooring-api tag, mooring-helper tag, mooring-api ID, mooring-helper ID.
+# Output order: the three tags (api, helper, leases), then the three IDs.
 printf '%s\n' "${tags[@]}"
 for tag in "${tags[@]}"; do docker image inspect -f '{{.Id}}' "$tag"; done

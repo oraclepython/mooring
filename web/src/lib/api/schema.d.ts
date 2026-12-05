@@ -14003,7 +14003,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Origin missing or not this server's own (code csrf) */
+                /** @description Origin missing or not this server's own (code csrf), or the token is scoped (code scope_denied) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -14144,11 +14144,462 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/leases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The current leases (optionally of one subnet), the latest sync and the lease findings (stored with the sync, plus L-clash and L-unplaced derived now) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description A subnet id (subnet=<uuid>): only its leases */
+                    subnet?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LeasesMirror"];
+                    };
+                };
+                /** @description invalid_id or wrong_kind: subnet is not a subnet id */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description scope_denied (a leases-scoped token) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        /** Apply a snapshot of dhcpd.leases (the watcher's write; the only route a leases-scoped token may call). Not a draft write: no If-Match. The API decides which leases are active, keeps the ids of those that stay and moves the others to the history */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LeaseSnapshot"];
+                };
+            };
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            sync: components["schemas"]["LeaseSyncView"];
+                            counts: {
+                                added: number;
+                                kept: number;
+                                ended: number;
+                                pruned: number;
+                            };
+                        };
+                    };
+                };
+                /** @description invalid_body: not the expected JSON or source.read_at missing; invalid_lease: a lease without a valid address, or an address twice; invalid_note: an unknown note */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description scope_denied (a token of another scope never gets here) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description stale_snapshot: a newer snapshot (read at <t>) is already applied */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Body too large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/leases/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ended leases, newest first */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description A subnet id (subnet=<uuid>): only its leases */
+                    subnet?: string;
+                    /** @description Only leases ended at or after this time */
+                    since?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            leases: components["schemas"]["LeaseHistoryItem"][];
+                        };
+                    };
+                };
+                /** @description invalid_id, wrong_kind or invalid_since */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/leases/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One lease, current or ended */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description A lease id (lease=<uuid>) */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LeaseDetail"];
+                    };
+                };
+                /** @description invalid_id: not a lease id */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No such lease */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/leases/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the leases service for an immediate read of dhcpd.leases and push (full-scope tokens only; no body) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LeasesReadNow"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description scope_denied: a leases-scoped token */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description leases_unavailable: the leases service did not answer within 10 s; the body carries last_sync */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/subnets/{id}/grid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The address grid of a subnet (/22 and smaller): one cell per address with its state and flags */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description The revision to draw; default draft */
+                    revision?: "draft" | "deployed";
+                };
+                header?: never;
+                path: {
+                    /** @description A subnet id */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SubnetGrid"];
+                    };
+                };
+                /** @description invalid_id, wrong_kind: not a subnet id; invalid_revision */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No such subnet in the revision */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description grid_too_large: grids are drawn for /22 and smaller subnets */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description RFC 9457 application/problem+json */
+        /** @description RFC 9457 application/problem+json. A token with a scope (leases) may only call PUT /v1/leases; any other call, and a session login with such a token, is 403 with error code scope_denied. leases_unavailable (503) also carries last_sync (the latest sync's read_at or null). */
         Problem: {
             type: string;
             title: string;
@@ -14876,6 +15327,196 @@ export interface components {
             outcome: "kept" | "matched" | "new";
             /** @description The entity's anchor path. */
             subject: string;
+        };
+        /** @description One statement of a lease, as the parser gives it */
+        LeaseStatement: {
+            kind: string;
+            keyword: string;
+            value?: string;
+            never?: boolean;
+            /** Format: date-time */
+            time?: string | null;
+            name?: string;
+            events?: string[];
+            raw: string;
+            line: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description A lease entry of dhcpd.leases, parsed */
+        LeaseFileEntry: {
+            address: string;
+            line: number;
+            statements: components["schemas"]["LeaseStatement"][];
+        };
+        LeaseParseFinding: {
+            /** @description L-unstored or L-unknown */
+            code: string;
+            line: number;
+            message: string;
+        };
+        LeaseSnapshot: {
+            source: {
+                inode?: number;
+                size?: number;
+                /** Format: date-time */
+                mtime?: string;
+                /** Format: date-time */
+                read_at: string;
+                /** Format: date-time */
+                dhcpd_started_at?: string | null;
+            };
+            /** @enum {string} */
+            authoring_byte_order?: "little-endian" | "big-endian" | "";
+            /** @description The last entry was cut off: the table is left unchanged and the sync records L-truncated */
+            truncated?: boolean;
+            leases?: components["schemas"]["LeaseFileEntry"][];
+            findings?: components["schemas"]["LeaseParseFinding"][];
+            notes?: ("edited-while-stopped" | "watch-rearmed" | "safety-net")[];
+        };
+        LeaseFinding: {
+            /** @description L-unstored, L-unknown, L-truncated, L-edited-while-stopped, L-abandoned, L-watch (stored with a sync); L-clash, L-unplaced, L-stale (derived at read time; L-stale: dhcpd has been running and ready for more than 6 minutes and the latest snapshot is older than 6 minutes or there is none; not raised when the helper is unreachable) */
+            code: string;
+            message: string;
+            address?: string;
+            lease_id?: string;
+            host_id?: string;
+            line?: number;
+        };
+        LeaseSyncView: {
+            id: number;
+            /** Format: date-time */
+            at: string;
+            /** Format: date-time */
+            read_at: string;
+            /** Format: date-time */
+            mtime?: string;
+            inode?: number;
+            size?: number;
+            /** Format: date-time */
+            dhcpd_started_at?: string | null;
+            authoring_byte_order?: string;
+            counts: {
+                [key: string]: number;
+            };
+            findings: components["schemas"]["LeaseFinding"][];
+        };
+        Lease: {
+            id: string;
+            address: string;
+            /** @description uid:<hex>, hw:<type>:<mac> or addr:<address> */
+            client_key: string;
+            hardware?: string;
+            uid?: string;
+            client_hostname?: string;
+            /** @description The deployed revision's subnet containing the address; empty if none */
+            subnet_id: string;
+            /** Format: date-time */
+            starts?: string | null;
+            /**
+             * Format: date-time
+             * @description null: ends never
+             */
+            ends?: string | null;
+            /** Format: date-time */
+            cltt?: string | null;
+            /** Format: date-time */
+            first_seen: string;
+            /** Format: date-time */
+            last_seen: string;
+            statements: components["schemas"]["LeaseStatement"][];
+        };
+        LeaseDetail: components["schemas"]["Lease"] & {
+            history: boolean;
+            /** Format: date-time */
+            ended_at?: string | null;
+            /** @description expired, replaced, gone or the file's state (free, released, ...); empty for a current lease */
+            end_state?: string;
+        };
+        LeaseHistoryItem: components["schemas"]["Lease"] & {
+            /** Format: date-time */
+            ended_at?: string | null;
+            end_state?: string;
+        };
+        LeasesMirror: {
+            /** Format: date-time */
+            as_of: string | null;
+            sync: components["schemas"]["LeaseSyncView"] | null;
+            leases: components["schemas"]["Lease"][];
+            findings: components["schemas"]["LeaseFinding"][];
+            /** @description The helper's status of dhcpd, null when the helper is unreachable */
+            dhcpd: {
+                running: boolean;
+                started_at: string;
+                ready: boolean;
+            } | null;
+        };
+        /** @description The leases service's answer to a read-now */
+        LeasesReadNow: {
+            stored: boolean;
+            /** @description dhcpd is not running: read, not pushed */
+            preview: boolean;
+            dhcpd: {
+                running: boolean;
+                started_at?: string;
+                ready: boolean;
+            };
+            /** Format: date-time */
+            read_at: string;
+            counts?: {
+                added?: number;
+                kept?: number;
+                ended?: number;
+                pruned?: number;
+            };
+            leases: number;
+            /** @description The snapshot read, with preview only */
+            snapshot?: Record<string, never>;
+            error?: string;
+        };
+        SubnetGrid: {
+            subnet: {
+                id: string;
+                network: string;
+                prefix: number;
+            };
+            /** @enum {string} */
+            revision: "draft" | "deployed";
+            /**
+             * Format: date-time
+             * @description The latest sync's read_at
+             */
+            as_of: string | null;
+            /** @description ns10 profile ranges, null without them */
+            ranges: {
+                static: string | null;
+                reservation: string | null;
+            };
+            /** @description One cell per address of the subnet, in order */
+            cells: components["schemas"]["GridCell"][];
+        };
+        GridCell: {
+            address: string;
+            /**
+             * @description First match wins, in this order
+             * @enum {string}
+             */
+            state: "network" | "broadcast" | "reserved" | "leased" | "pool-free" | "unassigned";
+            /** @description clash is judged against the deployed revision; clickable only on unassigned cells in the reservation or static range (ns10), or on every unassigned cell without the ns10 profile */
+            flags: ("pending" | "clash" | "abandoned" | "static-range" | "reservation-range" | "outside-range" | "clickable")[];
+            host?: {
+                id: string;
+                name: string;
+            };
+            /** @description client is the hostname, else the hardware address, else the uid */
+            lease?: {
+                id: string;
+                client: string;
+                hostname: string;
+                /** Format: date-time */
+                ends: string | null;
+            };
+            pool_id?: string;
         };
     };
     responses: never;

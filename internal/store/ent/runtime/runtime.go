@@ -7,6 +7,9 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/deployment"
 	"github.com/oraclepython/mooring/internal/store/ent/draft"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
+	"github.com/oraclepython/mooring/internal/store/ent/lease"
+	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
+	"github.com/oraclepython/mooring/internal/store/ent/leasesync"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
 	"github.com/oraclepython/mooring/internal/store/ent/schema"
 	"github.com/oraclepython/mooring/internal/store/ent/session"
@@ -77,6 +80,32 @@ func init() {
 	draftchangeDescResult := draftchangeFields[4].Descriptor()
 	// draftchange.DefaultResult holds the default value on creation for the result field.
 	draftchange.DefaultResult = draftchangeDescResult.Default.(string)
+	leaseFields := schema.Lease{}.Fields()
+	_ = leaseFields
+	// leaseDescSubnetID is the schema descriptor for subnet_id field.
+	leaseDescSubnetID := leaseFields[3].Descriptor()
+	// lease.DefaultSubnetID holds the default value on creation for the subnet_id field.
+	lease.DefaultSubnetID = leaseDescSubnetID.Default.(string)
+	// leaseDescID is the schema descriptor for id field.
+	leaseDescID := leaseFields[0].Descriptor()
+	// lease.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	lease.IDValidator = leaseDescID.Validators[0].(func(string) error)
+	leasehistoryFields := schema.LeaseHistory{}.Fields()
+	_ = leasehistoryFields
+	// leasehistoryDescSubnetID is the schema descriptor for subnet_id field.
+	leasehistoryDescSubnetID := leasehistoryFields[3].Descriptor()
+	// leasehistory.DefaultSubnetID holds the default value on creation for the subnet_id field.
+	leasehistory.DefaultSubnetID = leasehistoryDescSubnetID.Default.(string)
+	// leasehistoryDescID is the schema descriptor for id field.
+	leasehistoryDescID := leasehistoryFields[0].Descriptor()
+	// leasehistory.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	leasehistory.IDValidator = leasehistoryDescID.Validators[0].(func(string) error)
+	leasesyncFields := schema.LeaseSync{}.Fields()
+	_ = leasesyncFields
+	// leasesyncDescAuthoringByteOrder is the schema descriptor for authoring_byte_order field.
+	leasesyncDescAuthoringByteOrder := leasesyncFields[6].Descriptor()
+	// leasesync.DefaultAuthoringByteOrder holds the default value on creation for the authoring_byte_order field.
+	leasesync.DefaultAuthoringByteOrder = leasesyncDescAuthoringByteOrder.Default.(string)
 	revisionHooks := schema.Revision{}.Hooks()
 	revision.Hooks[0] = revisionHooks[0]
 	revisionFields := schema.Revision{}.Fields()
@@ -109,6 +138,10 @@ func init() {
 	tokenDescHash := tokenFields[1].Descriptor()
 	// token.HashValidator is a validator for the "hash" field. It is called by the builders before save.
 	token.HashValidator = tokenDescHash.Validators[0].(func([]byte) error)
+	// tokenDescScope is the schema descriptor for scope field.
+	tokenDescScope := tokenFields[3].Descriptor()
+	// token.DefaultScope holds the default value on creation for the scope field.
+	token.DefaultScope = tokenDescScope.Default.(string)
 	// tokenDescID is the schema descriptor for id field.
 	tokenDescID := tokenFields[0].Descriptor()
 	// token.IDValidator is a validator for the "id" field. It is called by the builders before save.

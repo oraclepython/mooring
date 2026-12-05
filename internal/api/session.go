@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"time"
 
@@ -52,6 +53,29 @@ func originOK(r *http.Request) bool {
 func writeCSRF(w http.ResponseWriter) {
 	writeProblem(w, http.StatusForbidden, "", validate.Errors{{Code: "csrf",
 		Message: "cross-origin or missing Origin on a cookie-authenticated write"}}, nil)
+}
+
+// scopeAllows reports whether a token of scope may call method and path:
+// full tokens everything, "leases" only PUT /v1/leases, any other scope
+// nothing.
+func scopeAllows(scope, method, path string) bool {
+	switch scope {
+	case "":
+		return true
+	case "leases":
+		return method == http.MethodPut && path == "/v1/leases"
+	}
+	return false
+}
+
+// writeScopeDenied writes the 403 for a call outside a token's scope.
+func writeScopeDenied(w http.ResponseWriter) {
+	const detail = "this token may only call PUT /v1/leases"
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(http.StatusForbidden)
+	_ = json.NewEncoder(w).Encode(problem{Type: "about:blank", Title: http.StatusText(http.StatusForbidden),
+		Status: http.StatusForbidden, Detail: detail,
+		Errors: validate.Errors{{Code: "scope_denied", Message: detail}}})
 }
 
 // RegisterSession registers POST, GET and DELETE /v1/session. POST is public
@@ -106,6 +130,18 @@ func (s *Server) sessionLogin(w http.ResponseWriter, r *http.Request) {
 		refuse()
 		w.Header().Set("WWW-Authenticate", "Bearer")
 		writeProblem(w, http.StatusUnauthorized, "", nil, nil)
+		return
+	}
+	scope, err := s.store.TokenScope(r.Context(), id)
+	if err != nil {
+		refuse()
+		s.fail(w, r, err)
+		return
+	}
+	if scope != "" {
+		// A scoped token never gets a browser session.
+		refuse()
+		writeScopeDenied(w)
 		return
 	}
 	plain, err := s.store.SessionCreate(r.Context(), id, time.Now())

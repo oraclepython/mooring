@@ -152,3 +152,36 @@ it('a queued subnet create with this id: the page says it exists only in the bat
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
 	expect(get(batch)[1]).toEqual({ method: 'PATCH', path: SP, body: { parent: 'group:g1' }, form: `/subnets/${SN}` });
 });
+
+const LS = 'lease=01a2421f-1f6d-7173-ac8f-e711a9bf8777';
+const lease = { id: LS, address: '10.5.0.50', client_key: 'hw:1:aa:bb:cc:00:00:09', hardware: 'aa:bb:cc:00:00:09', client_hostname: 'laptop-7', subnet_id: SN, starts: '2026-12-05T08:00:00Z', ends: null, first_seen: '2026-12-01T08:00:00Z', last_seen: '2026-12-05T08:00:00Z', statements: [] };
+const gridBody = { subnet: { id: SN, network: '10.5.0.0', prefix: 24 }, revision: 'draft', as_of: '2026-12-05T10:00:00Z', ranges: { static: null, reservation: null }, cells: [{ address: '10.5.0.50', state: 'leased', flags: [], lease: { id: LS, client: 'laptop-7', hostname: 'laptop-7', ends: null } }] };
+const mockLeases = () =>
+	mock((c) => {
+		if (c.path === '/v1/leases') return Response.json({ as_of: '2026-12-05T10:00:00Z', sync: null, dhcpd: { running: true, started_at: 'x', ready: true }, leases: [lease], findings: [{ code: 'L-abandoned', message: 'address 10.5.0.77 is abandoned', address: '10.5.0.77' }] });
+		if (c.path === '/v1/leases/history') return Response.json({ leases: [{ ...lease, id: 'lease=01a2421f-1f6d-7173-ac8f-e711a9bf8778', address: '10.5.0.60', client_hostname: 'old-phone', ended_at: '2026-12-04T09:00:00Z', end_state: 'expired' }] });
+		if (c.path === `${SP}/grid`) return Response.json(gridBody);
+		return undefined;
+	});
+
+it('subnet page lists the active leases, the findings, and the collapsed history', async () => {
+	mockLeases();
+	render(Entity);
+	const row = (await screen.findByText('laptop-7', { selector: 'td' })).closest('tr')!;
+	expect(row).toHaveTextContent('10.5.0.50');
+	expect(row).toHaveTextContent('aa:bb:cc:00:00:09');
+	expect(row).toHaveTextContent('never');
+	expect(await screen.findByText(/L-abandoned/)).toBeInTheDocument();
+	const history = screen.getByText(/History \(1\)/).closest('details')!;
+	expect(history).not.toHaveAttribute('open');
+	expect(history).toHaveTextContent('old-phone');
+	expect(history).toHaveTextContent('expired');
+});
+
+it('clicking a leased grid cell selects its lease row', async () => {
+	mockLeases();
+	const { container } = render(Entity);
+	await screen.findByText('laptop-7', { selector: 'td' });
+	await fireEvent.click(await vi.waitFor(() => { const b = container.querySelector('button.cell'); expect(b).not.toBeNull(); return b as HTMLElement; }));
+	expect(container.querySelector('tr.selected')).toHaveTextContent('laptop-7');
+});

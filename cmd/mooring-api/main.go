@@ -4,7 +4,7 @@
 // Usage:
 //
 //	mooring-api serve [-listen addr] [-data dir] [-tls-hosts h1,h2]
-//	mooring-api token create [-data dir]
+//	mooring-api token create [-data dir] [-scope leases]
 //	mooring-api token list [-data dir]
 //	mooring-api token delete [-data dir] ID
 //	mooring-api render [-data dir] [-out path]
@@ -21,8 +21,10 @@
 // then to ":8443" and "/data". serve logs JSON to stdout, including the
 // listen address and the certificate fingerprint for clients to pin.
 // token create prints the new token, once, as the only line on stdout; its
-// log goes to stderr. token list prints one line per token, its ID and
-// creation time (RFC 3339), never a hash. Rotate by creating a new token and
+// log goes to stderr. token list prints one line per token, its ID,
+// creation time (RFC 3339) and scope (full, or leases), never a hash.
+// token create -scope leases makes a token that may only call PUT /v1/leases
+// (it gets no web session). Rotate by creating a new token and
 // deleting the old one. serve warns at startup when no token exists, refuses
 // to start when the data directory is not writable or another serve holds
 // its exclusive lock <data>/serve.lock (token and render do not take it),
@@ -66,7 +68,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store"
 )
 
-const usage = "usage: mooring-api serve [flags] | mooring-api token create|list [flags] | mooring-api token delete [flags] ID | mooring-api render [-data dir] [-out path] | mooring-api healthcheck [-listen addr] | mooring-api version"
+const usage = "usage: mooring-api serve [flags] | mooring-api token create [flags] [-scope leases] | mooring-api token list [flags] | mooring-api token delete [flags] ID | mooring-api render [-data dir] [-out path] | mooring-api healthcheck [-listen addr] | mooring-api version"
 
 // shutdownGrace is how long a stop waits for requests other than a
 // running deployment.
@@ -107,7 +109,37 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	return errors.New(usage)
 }
 
+// takeScope removes the -scope flag (-scope v, -scope=v, also with --) from
+// args and returns its value; only "leases" is accepted.
+func takeScope(args []string) (scope string, rest []string, err error) {
+	for i := 0; i < len(args); i++ {
+		a := strings.TrimPrefix(args[i], "-")
+		a = strings.TrimPrefix(a, "-")
+		switch {
+		case !strings.HasPrefix(args[i], "-"):
+		case a == "scope" && i+1 < len(args):
+			scope = args[i+1]
+			i++
+			continue
+		case strings.HasPrefix(a, "scope="):
+			scope = strings.TrimPrefix(a, "scope=")
+			continue
+		case a == "scope":
+			return "", nil, errors.New(`-scope must be "leases"`)
+		}
+		rest = append(rest, args[i])
+	}
+	if scope != "" && scope != "leases" {
+		return "", nil, errors.New(`-scope must be "leases"`)
+	}
+	return scope, rest, nil
+}
+
 func tokenCreate(ctx context.Context, args []string, getenv func(string) string, stdout, stderr io.Writer) error {
+	scope, args, err := takeScope(args)
+	if err != nil {
+		return err
+	}
 	cfg, err := api.LoadConfig(args, getenv)
 	if err != nil {
 		return err
@@ -117,7 +149,7 @@ func tokenCreate(ctx context.Context, args []string, getenv func(string) string,
 		return err
 	}
 	defer st.Close()
-	id, tok, err := st.TokenCreate(ctx)
+	id, tok, err := st.TokenCreateScoped(ctx, scope)
 	if err != nil {
 		return err
 	}
@@ -236,7 +268,11 @@ func tokenList(ctx context.Context, args []string, getenv func(string) string, s
 		return err
 	}
 	for _, t := range toks {
-		if _, err := fmt.Fprintln(stdout, t.ID, t.CreatedAt.UTC().Format(time.RFC3339)); err != nil {
+		scope := t.Scope
+		if scope == "" {
+			scope = "full"
+		}
+		if _, err := fmt.Fprintln(stdout, t.ID, t.CreatedAt.UTC().Format(time.RFC3339), scope); err != nil {
 			return err
 		}
 	}
@@ -448,11 +484,13 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.RegisterBatch()
 	handler.RegisterProfile()
 	handler.RegisterDeployments(helper)
+	handler.RegisterLeases()
 	handler.RegisterSession()
 	handler.RegisterOpenAPI()
 	// Not tied to the signal context: the audit runs through the drain, so
 	// its final flush (on stop, after drain returns) includes the 401s of
 	// the drain.
+	handler.StartLeases(ctx)
 	stopAudit := startAudit(handler, cfg.AuditRetentionDays)
 	defer stopAudit() // flushes the 401 aggregate before the store closes
 	srv := &http.Server{

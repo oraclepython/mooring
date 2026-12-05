@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -29,6 +30,19 @@ import (
 
 // DefaultMaxBody is the request body limit when Config.MaxBody is not set.
 const DefaultMaxBody int64 = 4 << 20
+
+// leaseSnapshotMaxBody is the body limit of PUT /v1/leases alone: a snapshot
+// carries every lease with its statements (about 1.5 KB each), which a busy
+// server's 4 MiB default would refuse for good. The other routes keep MaxBody.
+const leaseSnapshotMaxBody int64 = 32 << 20
+
+// bodyLimit is the request body limit of r.
+func (s *Server) bodyLimit(r *http.Request) int64 {
+	if r.Method == http.MethodPut && r.URL.Path == "/v1/leases" {
+		return max(s.cfg.MaxBody, leaseSnapshotMaxBody)
+	}
+	return s.cfg.MaxBody
+}
 
 // healthPath is the one route served without authentication.
 const healthPath = "/v1/health"
@@ -62,6 +76,14 @@ type Config struct {
 	// AuditRetentionDays (MOORING_AUDIT_RETENTION_DAYS, default 365) is how
 	// long audit rows are kept; 0 keeps them all. See Server.RunAudit.
 	AuditRetentionDays int
+	// LeaseHistoryDays (MOORING_LEASE_HISTORY_DAYS, default 90) is how long
+	// ended leases are kept; 0 keeps them all.
+	LeaseHistoryDays int
+	// LeasesSocket is the read-now socket of mooring-leases
+	// (MOORING_LEASES_SOCKET, default DefaultLeasesSocket); LeasesWait is
+	// how long POST /v1/leases/sync waits for it (0: 10 s).
+	LeasesSocket string
+	LeasesWait   time.Duration
 	// Profile is the enabled site profile (MOORING_PROFILE, -profile); nil:
 	// none.
 	Profile profile.Profile
@@ -72,7 +94,7 @@ type Config struct {
 // MOORING_CONFIG and MOORING_TLS_HOSTS variables from getenv, then to the
 // defaults ":8443" and "/data". Host lists are comma-separated.
 func LoadConfig(args []string, getenv func(string) string) (Config, error) {
-	c := Config{Listen: ":8443", DataDir: "/data", MaxBody: DefaultMaxBody, AuditRetentionDays: 365}
+	c := Config{Listen: ":8443", DataDir: "/data", MaxBody: DefaultMaxBody, AuditRetentionDays: 365, LeaseHistoryDays: 90}
 	if v := getenv("MOORING_LISTEN"); v != "" {
 		c.Listen = v
 	}
@@ -81,6 +103,10 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 	}
 	c.LiveFile = getenv("MOORING_CONFIG")
 	c.HelperSocket = getenv("MOORING_HELPER_SOCKET")
+	c.LeasesSocket = DefaultLeasesSocket
+	if v := getenv("MOORING_LEASES_SOCKET"); v != "" {
+		c.LeasesSocket = v
+	}
 	for _, e := range []struct {
 		name string
 		dst  *time.Duration
@@ -102,6 +128,13 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("MOORING_AUDIT_RETENTION_DAYS must be a whole number of days (0 keeps everything), got %q", v)
 		}
 		c.AuditRetentionDays = n
+	}
+	if v := getenv("MOORING_LEASE_HISTORY_DAYS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return Config{}, fmt.Errorf("MOORING_LEASE_HISTORY_DAYS must be a whole number of days (0 keeps everything), got %q", v)
+		}
+		c.LeaseHistoryDays = n
 	}
 	c.TLSHosts = splitHosts(getenv("MOORING_TLS_HOSTS"))
 	fs := flag.NewFlagSet("mooring-api", flag.ContinueOnError)
@@ -176,6 +209,9 @@ type Server struct {
 
 	// unauth aggregates the unauthenticated requests (see FlushAudit).
 	unauth unauthAgg
+
+	// leaseMu serialises the writers of the leases table.
+	leaseMu sync.Mutex
 }
 
 // The audit row and the log line carry at most maxPath bytes of the request
@@ -335,6 +371,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	touch := !(r.Method == http.MethodGet && r.URL.Path == sessionPath)
 	id, how, expires, ok, err := s.authenticate(r, touch)
+	denied := false
+	if ok && err == nil {
+		var scope string
+		switch scope, err = s.store.TokenScope(r.Context(), id); {
+		case errors.Is(err, store.ErrNotFound):
+			ok, err = false, nil
+		case err == nil:
+			denied = !scopeAllows(scope, r.Method, r.URL.Path)
+		}
+	}
 	// CSRF: a cookie is sent by the browser on any cross-site request, so a
 	// cookie-authenticated write must carry this server's own Origin.
 	csrf := ok && err == nil && how == viaSession && r.Method != http.MethodGet && r.Method != http.MethodHead && !originOK(r)
@@ -345,16 +391,19 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		unauth = true
 		sw.Header().Set("WWW-Authenticate", "Bearer")
 		writeProblem(sw, http.StatusUnauthorized, "", nil, nil)
+	case denied:
+		tokenID, via = id, how
+		writeScopeDenied(sw)
 	case csrf:
 		tokenID, via = id, how
 		writeCSRF(sw)
-	case r.ContentLength > s.cfg.MaxBody:
+	case r.ContentLength > s.bodyLimit(r):
 		tokenID, via = id, how
 		writeProblem(sw, http.StatusRequestEntityTooLarge, "", nil, nil)
 	default:
 		tokenID, via = id, how
 		r = r.WithContext(context.WithValue(r.Context(), authInfoKey{}, &authInfo{via: how, expires: expires}))
-		r.Body = http.MaxBytesReader(sw, r.Body, s.cfg.MaxBody)
+		r.Body = http.MaxBytesReader(sw, r.Body, s.bodyLimit(r))
 		s.route(sw, r)
 	}
 }

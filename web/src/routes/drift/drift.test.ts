@@ -51,3 +51,17 @@ it('shows the id_counts line and a list of the id findings', async () => {
 	expect(screen.getByText(/Id findings \(1\)/)).toBeInTheDocument();
 	expect(screen.getByText(/line 4/)).toBeInTheDocument();
 });
+
+it('shows a Leases block: as_of, dhcpd status and the global lease findings', async () => {
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url, 'http://x');
+		if (u.pathname === '/v1/leases')
+			return Response.json({ as_of: '2026-12-05T10:00:00Z', sync: null, dhcpd: { running: true, started_at: 'x', ready: true }, leases: [], findings: [{ code: 'L-clash', message: 'lease 10.0.0.5 clashes with a reservation', address: '10.0.0.5' }] });
+		return Response.json({ ...base, drift: false });
+	});
+	render(Page);
+	expect(await screen.findByRole('heading', { name: 'Leases' })).toBeInTheDocument();
+	expect(await screen.findByText(/L-clash/)).toBeInTheDocument();
+	expect(screen.getByText(/dhcpd: running/)).toBeInTheDocument();
+	expect(screen.getByText(/as of/)).toBeInTheDocument();
+});

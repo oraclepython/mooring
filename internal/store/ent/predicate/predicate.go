@@ -18,6 +18,15 @@ type Draft func(*sql.Selector)
 // DraftChange is the predicate function for draftchange builders.
 type DraftChange func(*sql.Selector)
 
+// Lease is the predicate function for lease builders.
+type Lease func(*sql.Selector)
+
+// LeaseHistory is the predicate function for leasehistory builders.
+type LeaseHistory func(*sql.Selector)
+
+// LeaseSync is the predicate function for leasesync builders.
+type LeaseSync func(*sql.Selector)
+
 // Revision is the predicate function for revision builders.
 type Revision func(*sql.Selector)
 

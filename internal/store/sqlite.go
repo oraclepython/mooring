@@ -345,6 +345,11 @@ func (s *SQLite) AuditPrune(ctx context.Context, before time.Time) (int, error) 
 // TokenCreate creates a token from 256 random bits; only the SHA-256 of the
 // plaintext is stored.
 func (s *SQLite) TokenCreate(ctx context.Context) (string, string, error) {
+	return s.TokenCreateScoped(ctx, "")
+}
+
+// TokenCreateScoped is TokenCreate for a token limited to scope.
+func (s *SQLite) TokenCreateScoped(ctx context.Context, scope string) (string, string, error) {
 	var raw [32]byte
 	rand.Read(raw[:]) // never returns an error; crashes the program instead
 	plain := base64.RawURLEncoding.EncodeToString(raw[:])
@@ -353,7 +358,7 @@ func (s *SQLite) TokenCreate(ctx context.Context) (string, string, error) {
 		return "", "", err
 	}
 	sum := sha256.Sum256([]byte(plain))
-	if err := s.client.Token.Create().SetID(id).SetHash(sum[:]).SetCreatedAt(time.Now().UTC()).Exec(ctx); err != nil {
+	if err := s.client.Token.Create().SetID(id).SetHash(sum[:]).SetScope(scope).SetCreatedAt(time.Now().UTC()).Exec(ctx); err != nil {
 		return "", "", err
 	}
 	return id, plain, nil
@@ -384,9 +389,21 @@ func (s *SQLite) TokenList(ctx context.Context) ([]TokenInfo, error) {
 	}
 	out := make([]TokenInfo, len(toks))
 	for i, t := range toks {
-		out[i] = TokenInfo{ID: t.ID, CreatedAt: t.CreatedAt}
+		out[i] = TokenInfo{ID: t.ID, CreatedAt: t.CreatedAt, Scope: t.Scope}
 	}
 	return out, nil
+}
+
+// TokenScope returns a token's scope.
+func (s *SQLite) TokenScope(ctx context.Context, id string) (string, error) {
+	t, err := s.client.Token.Get(ctx, id)
+	if ent.IsNotFound(err) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	return t.Scope, nil
 }
 
 // TokenDelete deletes a token and its sessions in one transaction.

@@ -87,9 +87,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout 
 
 // config is the helper's environment.
 type config struct {
-	socket, target, confDir, marker string
-	timeout, settle                 time.Duration
-	stopS                           int
+	socket, statusSocket, target, confDir, marker string
+	timeout, settle                               time.Duration
+	stopS                                         int
 }
 
 // containerName is Docker's container name syntax.
@@ -98,15 +98,19 @@ var containerName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
 // loadConfig reads and checks the helper's environment.
 func loadConfig(getenv func(string) string) (config, error) {
 	c := config{
-		socket:  "/run/mooring/helper.sock",
-		target:  getenv("MOORING_TARGET"),
-		confDir: "/config",
-		marker:  "Server starting service.",
-		timeout: 60 * time.Second,
-		settle:  2 * time.Second,
+		socket:       "/run/mooring/helper.sock",
+		statusSocket: "/run/mooring-status/status.sock",
+		target:       getenv("MOORING_TARGET"),
+		confDir:      "/config",
+		marker:       "Server starting service.",
+		timeout:      60 * time.Second,
+		settle:       2 * time.Second,
 	}
 	if v := getenv("MOORING_HELPER_SOCKET"); v != "" {
 		c.socket = v
+	}
+	if v := getenv("MOORING_HELPER_STATUS_SOCKET"); v != "" {
+		c.statusSocket = v
 	}
 	if v := getenv("MOORING_TARGET_CONF_DIR"); v != "" {
 		c.confDir = v
@@ -151,6 +155,10 @@ func loadConfig(getenv func(string) string) (config, error) {
 		return config{}, fmt.Errorf("MOORING_TARGET_CONF_DIR=%q: want a clean absolute path", c.confDir)
 	case strings.TrimSpace(c.marker) == "":
 		return config{}, errors.New("MOORING_START_MARKER is blank")
+	case !filepath.IsAbs(c.statusSocket):
+		return config{}, fmt.Errorf("MOORING_HELPER_STATUS_SOCKET=%q: want an absolute path", c.statusSocket)
+	case c.statusSocket == c.socket:
+		return config{}, errors.New("MOORING_HELPER_STATUS_SOCKET must differ from MOORING_HELPER_SOCKET")
 	case !filepath.IsAbs(c.socket):
 		return config{}, fmt.Errorf("MOORING_HELPER_SOCKET=%q: want an absolute path", c.socket)
 	}
@@ -168,6 +176,11 @@ func serve(ctx context.Context, getenv func(string) string, stdout io.Writer) er
 	if err != nil {
 		return err
 	}
+	sl, err := listen(c.statusSocket)
+	if err != nil {
+		l.Close()
+		return err
+	}
 	srv := &helperproto.Server{
 		Docker:  helperproto.NewDocker(dockerSocket),
 		Target:  c.target,
@@ -180,12 +193,20 @@ func serve(ctx context.Context, getenv func(string) string, stdout io.Writer) er
 		PeerGID: os.Getgid(),
 		Log:     log,
 	}
-	log.Info("helper listening", "socket", c.socket, "target", c.target, "version", version)
+	log.Info("helper listening", "socket", c.socket, "status_socket", c.statusSocket, "target", c.target, "version", version)
 	go func() {
 		<-ctx.Done()
 		l.Close()
+		sl.Close()
 	}()
-	return srv.Serve(l)
+	statusErr := make(chan error, 1)
+	go func() { statusErr <- srv.ServeStatus(sl) }()
+	err = srv.Serve(l)
+	sl.Close()
+	if e := <-statusErr; err == nil {
+		err = e
+	}
+	return err
 }
 
 // listen creates the Unix socket at path with mode 0660 (umask 0117 while

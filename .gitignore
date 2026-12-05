@@ -13,6 +13,7 @@
 
 # Deployment settings: host addresses and paths. Never commit a real .env.
 /deploy/.env
+/deploy/.env.leases
 
 # Local agent state (Claude Code, Cursor)
 .claude/*

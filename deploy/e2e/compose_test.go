@@ -12,6 +12,10 @@ import (
 	"github.com/oraclepython/mooring/internal/deploy"
 )
 
+// examplePin stands in for MOORING_API_PIN, which .env.example leaves empty
+// (compose requires it, so the tests supply one unless they drop it).
+const examplePin = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+
 // composeConfig runs `docker compose --env-file .env.example config` from the
 // deploy directory with the named variables removed from both the environment
 // and the env file, and returns the combined output.
@@ -46,7 +50,7 @@ func composeConfigFile(t *testing.T, file string, drop ...string) (string, error
 	}
 	cmd := exec.Command("docker", "compose", "--env-file", envFile, "-f", file, "config")
 	cmd.Dir = ".."
-	env := os.Environ()
+	env := append(os.Environ(), "MOORING_API_PIN="+examplePin)
 	for _, d := range drop {
 		env = append(env, d+"=")
 	}
@@ -77,7 +81,7 @@ func TestComposeConfigValid(t *testing.T) {
 // TestComposeRequiresVariables checks that compose refuses to render when a
 // required variable is unset, naming it.
 func TestComposeRequiresVariables(t *testing.T) {
-	for _, v := range []string{"MOORING_TLS_HOSTS", "MOORING_BIND", "MOORING_PORT", "MOORING_VERSION", "MOORING_CONFIG_DIR", "MOORING_DATA_DIR", "MOORING_DOCKER_GID", "MOORING_TARGET"} {
+	for _, v := range []string{"MOORING_TLS_HOSTS", "MOORING_BIND", "MOORING_PORT", "MOORING_VERSION", "MOORING_CONFIG_DIR", "MOORING_DATA_DIR", "MOORING_DOCKER_GID", "MOORING_TARGET", "MOORING_API_PIN"} {
 		t.Run(v, func(t *testing.T) {
 			out, err := composeConfig(t, v)
 			if err == nil {
@@ -96,7 +100,7 @@ func composeJSON(t *testing.T, file string, drop ...string) (cfgDoc, error) {
 	needDocker(t)
 	cmd := exec.Command("docker", "compose", "--env-file", ".env.example", "-f", file, "config", "--format", "json")
 	cmd.Dir = ".."
-	cmd.Env = os.Environ()
+	cmd.Env = append(os.Environ(), "MOORING_API_PIN="+examplePin, "MOORING_API_PIN="+examplePin)
 	for _, d := range drop {
 		cmd.Env = append(cmd.Env, d+"=")
 	}
@@ -123,6 +127,7 @@ type cfgDoc struct {
 		Networks        map[string]any    `json:"networks"`
 		SecurityOpt     []string          `json:"security_opt"`
 		Environment     map[string]string `json:"environment"`
+		Ports           []any             `json:"ports"`
 		Volumes         []struct {
 			Type     string `json:"type"`
 			Source   string `json:"source"`
@@ -229,8 +234,8 @@ func TestComposeHelperHardened(t *testing.T) {
 	for _, v := range h.Volumes {
 		got[v.Source+" -> "+v.Target] = true
 	}
-	if len(h.Volumes) != 2 || !got["/var/run/docker.sock -> /var/run/docker.sock"] {
-		t.Errorf("helper volumes = %+v, want only docker.sock and helper-run", h.Volumes)
+	if len(h.Volumes) != 3 || !got["/var/run/docker.sock -> /var/run/docker.sock"] {
+		t.Errorf("helper volumes = %+v, want only docker.sock, helper-run and helper-status", h.Volumes)
 	}
 	for _, v := range h.Volumes {
 		if v.Target == "/run/mooring" && (v.Type != "volume" || v.ReadOnly) {
@@ -255,7 +260,7 @@ func TestComposeRequiresDockerGID(t *testing.T) {
 			needDocker(t)
 			cmd := exec.Command("docker", "compose", "--env-file", ".env.example", "-f", "compose.yml", "config", "--format", "json")
 			cmd.Dir = ".."
-			cmd.Env = append(os.Environ(), "MOORING_DOCKER_GID="+gid)
+			cmd.Env = append(os.Environ(), "MOORING_API_PIN="+examplePin, "MOORING_DOCKER_GID="+gid)
 			raw, err := cmd.Output()
 			if err != nil {
 				t.Fatalf("compose config: %v", err)
@@ -286,7 +291,7 @@ func TestComposeStopSecondsOptional(t *testing.T) {
 	needDocker(t)
 	cmd := exec.Command("docker", "compose", "--env-file", ".env.example", "-f", "compose.yml", "config", "--format", "json")
 	cmd.Dir = ".."
-	cmd.Env = append(os.Environ(), "MOORING_TARGET_STOP_S=20")
+	cmd.Env = append(os.Environ(), "MOORING_API_PIN="+examplePin, "MOORING_TARGET_STOP_S=20")
 	raw, err := cmd.Output()
 	if err != nil {
 		t.Fatal(err)
@@ -365,7 +370,7 @@ func TestComposeAuditRetentionOptional(t *testing.T) {
 	}
 	cmd := exec.Command("docker", "compose", "--env-file", ".env.example", "-f", "compose.yml", "config", "--format", "json")
 	cmd.Dir = ".."
-	cmd.Env = append(os.Environ(), "MOORING_AUDIT_RETENTION_DAYS=30")
+	cmd.Env = append(os.Environ(), "MOORING_API_PIN="+examplePin, "MOORING_AUDIT_RETENTION_DAYS=30")
 	raw, err := cmd.Output()
 	if err != nil {
 		t.Fatal(err)
@@ -379,5 +384,105 @@ func TestComposeAuditRetentionOptional(t *testing.T) {
 	}
 	if _, ok := set.Services["mooring-helper"].Environment["MOORING_AUDIT_RETENTION_DAYS"]; ok {
 		t.Error("mooring-helper gets MOORING_AUDIT_RETENTION_DAYS")
+	}
+}
+
+// TestStatusSocketVolume checks that only the helper mounts the status-only
+// socket volume: the API must not reach it.
+func TestStatusSocketVolume(t *testing.T) {
+	cfg, err := composeJSON(t, "compose.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	has := func(service string) (rw bool, found bool) {
+		for _, v := range cfg.Services[service].Volumes {
+			if v.Source == "helper-status" && v.Target == "/run/mooring-status" {
+				return !v.ReadOnly, true
+			}
+		}
+		return false, false
+	}
+	if rw, ok := has("mooring-helper"); !ok || !rw {
+		t.Errorf("mooring-helper lacks a read-write helper-status mount at /run/mooring-status")
+	}
+	if _, ok := has("mooring-api"); ok {
+		t.Errorf("mooring-api mounts helper-status")
+	}
+	for _, v := range cfg.Services["mooring-api"].Volumes {
+		if strings.Contains(v.Source, "helper-status") || strings.Contains(v.Target, "mooring-status") {
+			t.Errorf("mooring-api mounts %s at %s", v.Source, v.Target)
+		}
+	}
+	if got := cfg.Services["mooring-helper"].Environment["MOORING_HELPER_STATUS_SOCKET"]; got != "/run/mooring-status/status.sock" {
+		t.Errorf("MOORING_HELPER_STATUS_SOCKET = %q", got)
+	}
+}
+
+// TestComposeLeases checks the leases service's isolation: the config folder
+// and the helper's status volume read-only, nothing of the helper's run
+// volume or the Docker socket, no ports; the API reaches its socket
+// read-only and does not see the status volume.
+func TestComposeLeases(t *testing.T) {
+	cfg, err := composeJSON(t, "compose.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, ok := cfg.Services["mooring-leases"]
+	if !ok {
+		t.Fatal("no mooring-leases service")
+	}
+	if !l.ReadOnly || l.User != "1000:1000" || len(l.CapDrop) != 1 || l.CapDrop[0] != "ALL" ||
+		len(l.SecurityOpt) != 1 || l.SecurityOpt[0] != "no-new-privileges:true" {
+		t.Errorf("read_only=%v user=%q cap_drop=%v security_opt=%v", l.ReadOnly, l.User, l.CapDrop, l.SecurityOpt)
+	}
+	if len(l.Ports) != 0 {
+		t.Errorf("ports = %v, want none", l.Ports)
+	}
+	if l.NetworkMode == "none" {
+		t.Error("network_mode none: it must reach mooring-api")
+	}
+	if _, ok := l.DependsOn["mooring-helper"]; !ok {
+		t.Errorf("depends_on = %v, want mooring-helper", l.DependsOn)
+	}
+	if _, ok := l.DependsOn["mooring-api"]; !ok {
+		t.Errorf("depends_on = %v, want mooring-api", l.DependsOn)
+	}
+	got := map[string]bool{} // target -> read_only
+	for _, v := range l.Volumes {
+		got[v.Target] = v.ReadOnly
+		if v.Source == "helper-run" || strings.Contains(v.Source, "docker.sock") || strings.Contains(v.Target, "docker.sock") {
+			t.Errorf("leases mounts %s at %s", v.Source, v.Target)
+		}
+	}
+	if ro, ok := got["/config"]; !ok || !ro {
+		t.Errorf("/config present=%v read-only=%v, want present and read-only", ok, ro)
+	}
+	if ro, ok := got["/run/mooring-status"]; !ok || !ro {
+		t.Errorf("/run/mooring-status present=%v read-only=%v, want present and read-only", ok, ro)
+	}
+	if ro, ok := got["/run/mooring-leases"]; !ok || ro {
+		t.Errorf("/run/mooring-leases present=%v read-only=%v, want present and read-write", ok, ro)
+	}
+	if len(l.Volumes) != 3 {
+		t.Errorf("leases volumes = %+v, want exactly three", l.Volumes)
+	}
+	if l.Environment["MOORING_API_PIN"] != examplePin {
+		t.Error("MOORING_API_PIN not passed to mooring-leases")
+	}
+	api := cfg.Services["mooring-api"]
+	var apiLeases bool
+	for _, v := range api.Volumes {
+		if v.Source == "leases-run" && v.Target == "/run/mooring-leases" && v.ReadOnly {
+			apiLeases = true
+		}
+		if v.Source == "helper-status" {
+			t.Error("mooring-api mounts helper-status")
+		}
+	}
+	if !apiLeases {
+		t.Error("mooring-api lacks a read-only leases-run mount at /run/mooring-leases")
+	}
+	if api.Environment["MOORING_LEASES_SOCKET"] != "/run/mooring-leases/leases.sock" {
+		t.Errorf("MOORING_LEASES_SOCKET = %q", api.Environment["MOORING_LEASES_SOCKET"])
 	}
 }

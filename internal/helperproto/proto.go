@@ -41,6 +41,10 @@ const (
 	// lines since Since that match a DDNS-failure pattern, masked, with
 	// their count. It never waits for the lock: busy is refused at once.
 	OpDDNSLog = "ddns-log"
+	// OpStatus returns whether the target runs, since when and whether its
+	// start marker is in the log since then. It takes no arguments and
+	// never takes or waits for the request lock.
+	OpStatus = "status"
 )
 
 // RCNotRun is Response.RC when no command ran or an operation failed
@@ -51,7 +55,7 @@ const RCNotRun = -1
 
 // Request is one helper request.
 type Request struct {
-	// Op is OpTest, OpRestart, OpWaitReady or OpDDNSLog.
+	// Op is OpTest, OpRestart, OpWaitReady, OpDDNSLog or OpStatus.
 	Op string `json:"op"`
 	// Name is the test file's base name (OpTest only); it must match
 	// TestNamePattern.
@@ -89,6 +93,15 @@ type Response struct {
 	// Total is the number of matching lines an OpDDNSLog found, Lines
 	// included.
 	Total int `json:"total,omitempty"`
+	// Status is an OpStatus's answer.
+	Status *TargetStatus `json:"status,omitempty"`
+}
+
+// TargetStatus is the target's state as an OpStatus reports it.
+type TargetStatus struct {
+	Running   bool   `json:"running"`
+	StartedAt string `json:"started_at,omitempty"` // RFC 3339 (UTC) from Docker's State.StartedAt; "" when never started
+	Ready     bool   `json:"ready"`                // running and Marker appears in the logs since StartedAt
 }
 
 // LogLine is one log line of the target with Docker's timestamp.

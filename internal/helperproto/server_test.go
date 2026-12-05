@@ -525,3 +525,176 @@ func TestServeRefusesQueuedAfterClose(t *testing.T) {
 		t.Fatalf("queued request reached the engine after close: %v", c)
 	}
 }
+
+const statusStart = "2026-12-04T10:00:00.5Z"
+
+func TestStatusRunning(t *testing.T) {
+	f := newFakeEngine(t)
+	f.states = []fakeState{{Running: true, StartedAt: statusStart}}
+	f.logs = "2026-12-04T10:00:01Z noise\n2026-12-04T10:00:02Z Server starting service.\n"
+	resp := newTestServer(f).Handle(context.Background(), Request{Op: OpStatus})
+	if !resp.OK || resp.RC != 0 || resp.Status == nil {
+		t.Fatalf("resp = %+v", resp)
+	}
+	if st := *resp.Status; !st.Running || !st.Ready || st.StartedAt != "2026-12-04T10:00:00.5Z" {
+		t.Fatalf("status = %+v", st)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.logsSince) != 1 || !strings.HasPrefix(f.logsSince[0], "1796378400.5") {
+		t.Fatalf("logs since = %v, want StartedAt", f.logsSince)
+	}
+}
+
+func TestStatusNotReady(t *testing.T) {
+	f := newFakeEngine(t)
+	f.states = []fakeState{{Running: true, StartedAt: statusStart}}
+	f.logs = "2026-12-04T10:00:01Z noise\n"
+	resp := newTestServer(f).Handle(context.Background(), Request{Op: OpStatus})
+	if !resp.OK || resp.Status == nil || !resp.Status.Running || resp.Status.Ready {
+		t.Fatalf("resp = %+v", resp)
+	}
+}
+
+// statusAt answers one status with the clock at startedAt + age.
+func statusAt(f *fakeEngine, age time.Duration) *Response {
+	s := newTestServer(f)
+	start, _ := time.Parse(time.RFC3339Nano, statusStart)
+	s.Now = func() time.Time { return start.Add(age) }
+	r := s.Handle(context.Background(), Request{Op: OpStatus})
+	return &r
+}
+
+func TestStatusReadyWithoutMarkerAfterWindow(t *testing.T) {
+	f := newFakeEngine(t)
+	f.states = []fakeState{{Running: true, StartedAt: statusStart}}
+	f.logs = "2026-12-04T10:00:01Z noise\n" // the marker was rotated out
+	if r := statusAt(f, 2*time.Minute); !r.OK || r.Status == nil || !r.Status.Running || !r.Status.Ready {
+		t.Fatalf("resp = %+v", r)
+	}
+	// a failing log read: the engine's log endpoint hangs until the request
+	// context ends
+	f.logHang = true
+	s := newTestServer(f)
+	start, _ := time.Parse(time.RFC3339Nano, statusStart)
+	s.Now = func() time.Time { return start.Add(2 * time.Minute) }
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	if r := s.Handle(ctx, Request{Op: OpStatus}); !r.OK || r.Status == nil || !r.Status.Ready {
+		t.Fatalf("log read failed: %+v", r)
+	}
+}
+
+func TestStatusNotReadyWithinWindow(t *testing.T) {
+	f := newFakeEngine(t)
+	f.states = []fakeState{{Running: true, StartedAt: statusStart}}
+	f.logs = "2026-12-04T10:00:01Z noise\n"
+	if r := statusAt(f, 10*time.Second); !r.OK || r.Status == nil || !r.Status.Running || r.Status.Ready {
+		t.Fatalf("resp = %+v", r)
+	}
+}
+
+func TestStatusStopped(t *testing.T) {
+	f := newFakeEngine(t)
+	f.states = []fakeState{{Running: false, StartedAt: "0001-01-01T00:00:00Z"}}
+	resp := newTestServer(f).Handle(context.Background(), Request{Op: OpStatus})
+	if !resp.OK || resp.RC != 0 || resp.Status == nil || resp.Status.Running || resp.Status.Ready || resp.Status.StartedAt != "" {
+		t.Fatalf("resp = %+v", resp)
+	}
+	for _, c := range f.callList() {
+		if strings.Contains(c, "/logs") {
+			t.Fatalf("logs read for a stopped target: %v", f.callList())
+		}
+	}
+}
+
+func TestStatusDockerError(t *testing.T) {
+	f := newFakeEngine(t)
+	s := newTestServer(f)
+	s.Docker = NewDocker(filepath.Join(t.TempDir(), "none.sock"))
+	resp := s.Handle(context.Background(), Request{Op: OpStatus})
+	if resp.OK || resp.RC != RCNotRun || resp.Output == "" || resp.Status != nil {
+		t.Fatalf("resp = %+v", resp)
+	}
+}
+
+func TestStatusArgsRefused(t *testing.T) {
+	for _, req := range []Request{
+		{Op: OpStatus, Name: testName},
+		{Op: OpStatus, Since: "2026-12-04T10:00:00Z"},
+		{Op: OpStatus, TimeoutS: 1},
+	} {
+		f := newFakeEngine(t)
+		resp := newTestServer(f).Handle(context.Background(), req)
+		if resp.OK || resp.RC != RCNotRun || !strings.Contains(resp.Output, "status takes no arguments") {
+			t.Errorf("%+v: resp = %+v", req, resp)
+		}
+		if c := f.callList(); len(c) != 0 {
+			t.Errorf("%+v: engine called: %v", req, c)
+		}
+	}
+}
+
+func TestStatusDuringRestart(t *testing.T) {
+	f := newFakeEngine(t)
+	f.restartDelay = 2 * time.Second
+	f.states = []fakeState{{Running: true, StartedAt: statusStart}}
+	s := newTestServer(f)
+	done := make(chan Response)
+	go func() { done <- s.Handle(context.Background(), Request{Op: OpRestart}) }()
+	deadline := time.Now().Add(time.Second)
+	for len(f.callList()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	t0 := time.Now()
+	resp := s.Handle(context.Background(), Request{Op: OpStatus})
+	if d := time.Since(t0); d > time.Second || !resp.OK || resp.Status == nil || !resp.Status.Running {
+		t.Fatalf("status took %s, resp = %+v", d, resp)
+	}
+	<-done
+}
+
+func TestStatusSocketOnlyStatus(t *testing.T) {
+	f := newFakeEngine(t)
+	f.states = []fakeState{{Running: true, StartedAt: statusStart}}
+	s := newTestServer(f)
+	sock := filepath.Join(t.TempDir(), "s.sock")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go s.ServeStatus(l)
+	t.Cleanup(func() { l.Close() })
+	ask := func(line string) Response {
+		c, err := net.Dial("unix", sock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		c.Write([]byte(line + "\n"))
+		var r Response
+		if err := json.NewDecoder(c).Decode(&r); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	if r := ask(`{"op":"status"}`); !r.OK || r.Status == nil || !r.Status.Running {
+		t.Fatalf("status = %+v", r)
+	}
+	before := len(f.callList())
+	for _, line := range []string{
+		`{"op":"test","name":"` + testName + `"}`,
+		`{"op":"restart"}`,
+		`{"op":"wait-ready","since":"2026-12-04T10:00:00Z","timeout_s":1}`,
+		`{"op":"ddns-log"}`,
+		`{"op":"bogus"}`,
+	} {
+		r := ask(line)
+		if r.OK || r.RC != RCNotRun || !strings.Contains(r.Output, "this socket serves only status") {
+			t.Errorf("%s: %+v", line, r)
+		}
+	}
+	if n := len(f.callList()); n != before {
+		t.Fatalf("Docker called by refused ops: %v", f.callList()[before:])
+	}
+}

@@ -1,8 +1,10 @@
-# Mooring API and helper containers. Install as <project dir>/compose.yml with
-# a .env beside it (see .env.example). Every variable except
-# MOORING_TARGET_STOP_S, MOORING_AUDIT_RETENTION_DAYS and MOORING_PROFILE is
-# required: compose refuses to start with one unset, so the certificate
-# always carries the host address.
+# Mooring API, helper and leases containers. Install as <project dir>/compose.yml
+# with a .env beside it (see .env.example). Every variable except
+# MOORING_TARGET_STOP_S, MOORING_AUDIT_RETENTION_DAYS, MOORING_PROFILE and
+# MOORING_LEASE_HISTORY_DAYS is required: compose refuses to start with one
+# unset, so the certificate always carries the host address. The leases
+# token is not a variable here: it lives in .env.leases beside this file
+# (optional; without it mooring-leases idles).
 name: mooring
 
 services:
@@ -25,6 +27,8 @@ services:
     stop_grace_period: 80s
     environment:
       MOORING_HELPER_SOCKET: /run/mooring/helper.sock
+      # Status-only socket for the leases service; never mounted in mooring-api.
+      MOORING_HELPER_STATUS_SOCKET: /run/mooring-status/status.sock
       MOORING_TARGET: ${MOORING_TARGET:?set MOORING_TARGET to the dhcpd container name}
       MOORING_TARGET_CONF_DIR: /config
       MOORING_START_MARKER: Server starting service.
@@ -34,6 +38,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - helper-run:/run/mooring
+      - helper-status:/run/mooring-status
     logging:
       driver: json-file
       options:
@@ -67,11 +72,15 @@ services:
       MOORING_AUDIT_RETENTION_DAYS: ${MOORING_AUDIT_RETENTION_DAYS:-}
       MOORING_PROFILE: ${MOORING_PROFILE:-}
       MOORING_TLS_HOSTS: ${MOORING_TLS_HOSTS:?set MOORING_TLS_HOSTS to the host address(es) clients use}
+      MOORING_LEASES_SOCKET: /run/mooring-leases/leases.sock
+      MOORING_LEASE_HISTORY_DAYS: ${MOORING_LEASE_HISTORY_DAYS:-}
     volumes:
       - ${MOORING_CONFIG_DIR:?set MOORING_CONFIG_DIR to the folder holding dhcpd.conf}:/config
       - ${MOORING_DATA_DIR:?set MOORING_DATA_DIR to the data folder (1000:1000, mode 700)}:/data
       # Read-only: connecting to helper.sock needs no write on the volume.
       - helper-run:/run/mooring:ro
+      # Read-only: connecting to leases.sock (read-now) needs no write.
+      - leases-run:/run/mooring-leases:ro
     ports:
       - "${MOORING_BIND:?set MOORING_BIND to the host address to publish on}:${MOORING_PORT:?set MOORING_PORT to the host port}:8443"
     logging:
@@ -80,5 +89,36 @@ services:
         max-size: 10m
         max-file: "5"
 
+  # Watches dhcpd.leases in the config folder (read-only) and pushes
+  # snapshots to the API over TLS, pinned to its public key, with a
+  # leases-scoped token from .env.leases. It reaches only the helper's
+  # status-only socket and serves its own read-now socket; no Docker socket,
+  # no database, no ports.
+  mooring-leases:
+    image: mooring-leases:${MOORING_VERSION:?set MOORING_VERSION to the loaded image tag}
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    depends_on: [mooring-helper, mooring-api]
+    env_file:
+      - path: .env.leases
+        required: false
+    environment:
+      MOORING_API_PIN: ${MOORING_API_PIN:?set MOORING_API_PIN to the API certificate's public-key pin}
+    volumes:
+      - ${MOORING_CONFIG_DIR:?set MOORING_CONFIG_DIR to the folder holding dhcpd.conf}:/config:ro
+      - helper-status:/run/mooring-status:ro
+      - leases-run:/run/mooring-leases
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
 volumes:
   helper-run:
+  helper-status:
+  leases-run:
