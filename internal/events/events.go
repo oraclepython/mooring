@@ -53,3 +53,10 @@ func (h *Hub) Publish(e Event) {
 		}
 	}
 }
+
+// Subscribers is the number of current subscriptions.
+func (h *Hub) Subscribers() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs)
+}

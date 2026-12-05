@@ -11087,6 +11087,44 @@
     ]
    }
   },
+  "/v1/events": {
+   "get": {
+    "summary": "Server-Sent Events stream for the web UI: event `drift` with {id, kind, detected_at, summary, changed_count} whenever the backend's drift check changes state; `: heartbeat` comments every 25 s",
+    "responses": {
+     "200": {
+      "description": "The event stream",
+      "content": {
+       "text/event-stream": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "503": {
+      "description": "events_unavailable: the server has no event hub",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
   "/v1/reconcile": {
    "post": {
     "summary": "Record the hand-edited live file as the new base (no body): it is read under the pipeline lock and imported with the import rules (round trip, no new L3 errors relative to the base, secrets kept), then stored as a revision with cause reconcile whose parent is the base, and made base and head. Nothing is deployed and dhcpd is not restarted. Needs an empty draft. The audit row carries the SHA-256 of the bytes read",
@@ -19531,6 +19569,48 @@
        "type": "integer"
       },
       "description": "Id findings counted by code, e.g. W-id-missing (expected before the first deployment that writes markers)."
+     },
+     "current": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "The current drift record of the automatic check; null when there is none.",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "clear",
+         "reformatted",
+         "unparseable",
+         "drift"
+        ]
+       },
+       "detected_at": {
+        "type": "string",
+        "format": "date-time"
+       },
+       "changed": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "entity_id": {
+           "type": "string"
+          },
+          "field": {
+           "type": "string"
+          }
+         }
+        }
+       },
+       "parse_error": {
+        "type": "string"
+       }
+      }
      }
     }
    },

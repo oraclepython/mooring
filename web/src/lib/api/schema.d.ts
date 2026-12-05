@@ -8931,6 +8931,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Server-Sent Events stream for the web UI: event `drift` with {id, kind, detected_at, summary, changed_count} whenever the backend's drift check changes state; `: heartbeat` comments every 25 s */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The event stream */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/event-stream": string;
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description events_unavailable: the server has no event hub */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/reconcile": {
         parameters: {
             query?: never;
@@ -15030,6 +15082,19 @@ export interface components {
             id_counts: {
                 [key: string]: number;
             };
+            /** @description The current drift record of the automatic check; null when there is none. */
+            current?: {
+                id?: string;
+                /** @enum {string} */
+                kind?: "clear" | "reformatted" | "unparseable" | "drift";
+                /** Format: date-time */
+                detected_at?: string;
+                changed?: {
+                    entity_id?: string;
+                    field?: string;
+                }[];
+                parse_error?: string;
+            } | null;
         };
         /** @description A Problem with the deployment's step, status, secret-masked problem lines, secret-masked semantic diff (drift) and the deployment row once there is one */
         DeployProblem: {
