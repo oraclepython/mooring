@@ -79,3 +79,23 @@ export async function restoreLive(): Promise<void> {
 	renameOver(original);
 	original = null;
 }
+
+/** addToBatch clicks Add to batch and waits until the backend's Stage check accepted the step and it is queued. */
+export async function addToBatch(page: Page): Promise<void> {
+	const size = () => {
+		try {
+			return (JSON.parse(localStorage.getItem('mooring-batch-v2') ?? '[]') as unknown[]).length;
+		} catch {
+			return 0;
+		}
+	};
+	const before = await page.evaluate(size);
+	await page.getByRole('button', { name: 'Add to batch' }).click();
+	await page.waitForFunction((n) => {
+		try {
+			return (JSON.parse(localStorage.getItem('mooring-batch-v2') ?? '[]') as unknown[]).length > n;
+		} catch {
+			return false;
+		}
+	}, before);
+}

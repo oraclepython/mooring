@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { token, watchCsp, loginClean } from './helpers';
+import { token, watchCsp, loginClean, addToBatch } from './helpers';
 
 // The fixture has DDNS on with static-lease updates, and S-ddns-zone is an error:
 // a host inside a new subnet with no reverse zone is refused. The queued hosts
@@ -14,13 +14,13 @@ test('batch: test, stage, refuse a duplicate MAC, clear', async ({ page }) => {
 	await page.getByRole('link', { name: 'Subnets' }).click();
 	await page.getByRole('link', { name: '+ Subnet' }).click();
 	await page.getByLabel('Network (CIDR)').fill('198.51.100.0/24');
-	await page.getByRole('button', { name: 'Add to batch' }).click();
+	await addToBatch(page);
 	await page.getByRole('link', { name: 'Reservations' }).click();
 	await page.getByRole('link', { name: '+ Host' }).click();
 	await page.getByLabel('Name').fill('e2e-batch');
 	await page.getByLabel('MAC address').fill('02:00:00:00:e2:01');
 	await page.getByLabel('Fixed addresses').fill('192.168.30.101');
-	await page.getByRole('button', { name: 'Add to batch' }).click();
+	await addToBatch(page);
 
 	await page.getByRole('link', { name: /^Batch/ }).click();
 	await expect(page).toHaveURL(/\/batch/);
@@ -64,7 +64,7 @@ test('batch: test, stage, refuse a duplicate MAC, clear', async ({ page }) => {
 	await page.getByLabel('Name').fill('e2e-dup');
 	await page.getByLabel('MAC address').fill('02:00:00:00:00:03');
 	await page.getByLabel('Fixed addresses').fill('192.168.30.102');
-	await page.getByRole('button', { name: 'Add to batch' }).click();
+	await addToBatch(page);
 	await page.getByRole('link', { name: /^Batch/ }).click();
 	await expect(page.locator('table.steps tbody tr:not(.group)')).toHaveCount(1);
 	await page.getByRole('button', { name: 'Stage batch' }).click();
