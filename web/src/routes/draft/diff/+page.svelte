@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { api, problemOf, type Problem } from '../../../lib/api/client';
 	import { draftEtag } from '../../../lib/api/etag';
+	import { refreshDrift } from '../../../lib/stores/drift';
 	import { draft } from '../../../lib/stores/draft';
 	import DiffView from '../../../lib/components/DiffView.svelte';
 	import Confirm from '../../../lib/components/Confirm.svelte';
@@ -44,6 +45,7 @@
 			text = '';
 			semantic = [];
 			count = 0;
+			void refreshDrift();
 		}
 	}
 </script>
