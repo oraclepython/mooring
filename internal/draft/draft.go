@@ -125,6 +125,7 @@ type Pipeline struct {
 	// nil: no site profile.
 	Profile   profile.Profile
 	mu        sync.Mutex
+	deployEnd []func()             // OnDeployEnd hooks
 	deploying atomic.Bool          // a Deploy is running
 	snaps     map[string]*snapshot // decoded revisions by ID
 }

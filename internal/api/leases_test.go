@@ -322,3 +322,37 @@ func TestLeasesSnapshotBodyLimit(t *testing.T) {
 		t.Fatalf("5 MiB elsewhere: %d", w.Code)
 	}
 }
+
+func TestDriftSafetyPollConfig(t *testing.T) {
+	get := func(on, secs string) func(string) string {
+		return func(k string) string {
+			switch k {
+			case "MOORING_DRIFT_SAFETY_POLL":
+				return on
+			case "MOORING_DRIFT_SAFETY_POLL_S":
+				return secs
+			}
+			return ""
+		}
+	}
+	for _, tc := range []struct {
+		on, secs string
+		want     time.Duration
+	}{{"", "", 60 * time.Second}, {"on", "", 60 * time.Second}, {"off", "", 0}, {"", "90", 90 * time.Second},
+		{"", "60", 60 * time.Second}, {"", "120", 120 * time.Second}} {
+		if c, err := LoadConfig(nil, get(tc.on, tc.secs)); err != nil || c.DriftSafetyPoll != tc.want {
+			t.Fatalf("%+v: %v %v", tc, err, c.DriftSafetyPoll)
+		}
+	}
+	for _, secs := range []string{"59", "121", "abc"} {
+		if _, err := LoadConfig(nil, get("", secs)); err == nil || !strings.Contains(err.Error(), "MOORING_DRIFT_SAFETY_POLL_S must be a whole number of seconds from 60 to 120, got") {
+			t.Fatalf("%q: %v", secs, err)
+		}
+	}
+	if _, err := LoadConfig(nil, get("off", "5")); err == nil {
+		t.Fatal("off still validates _S")
+	}
+	if _, err := LoadConfig(nil, get("maybe", "")); err == nil || !strings.Contains(err.Error(), `MOORING_DRIFT_SAFETY_POLL must be on or off, got "maybe"`) {
+		t.Fatal(err)
+	}
+}

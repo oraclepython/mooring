@@ -64,6 +64,9 @@ import (
 	_ "github.com/oraclepython/mooring/internal/conf/semantic" // registers the import analyzer
 	"github.com/oraclepython/mooring/internal/deploy"
 	"github.com/oraclepython/mooring/internal/draft"
+	"github.com/oraclepython/mooring/internal/driftwatch"
+	"github.com/oraclepython/mooring/internal/events"
+	"github.com/oraclepython/mooring/internal/filewatch"
 	_ "github.com/oraclepython/mooring/internal/profile/ns10" // registers the ns10 site profile
 	"github.com/oraclepython/mooring/internal/store"
 )
@@ -468,7 +471,9 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 			Settle: cfg.ReadySettle, StopTimeout: cfg.TargetStop}
 	}
 	pipe := &draft.Pipeline{Store: st, Profile: cfg.Profile}
+	hub := events.NewHub()
 	handler := api.NewServer(cfg, st, pipe, log)
+	handler.SetHub(hub)
 	handler.RegisterRead()
 	handler.RegisterGlobal()
 	handler.RegisterReservations()
@@ -491,6 +496,17 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	// its final flush (on stop, after drain returns) includes the 401s of
 	// the drain.
 	handler.StartLeases(ctx)
+	if cfg.LiveFile != "" {
+		checker := &driftwatch.Checker{Store: st, Pipeline: pipe, Hub: hub, Log: log,
+			ReadLive: func() ([]byte, error) { return api.ReadLiveFile(cfg) }}
+		go func() {
+			err := driftwatch.Start(ctx, checker, filepath.Dir(cfg.LiveFile), filepath.Base(cfg.LiveFile),
+				filewatch.Options{SafetyPoll: cfg.DriftSafetyPoll, Log: log})
+			if err != nil && ctx.Err() == nil {
+				log.Error("drift watch stopped; deployments still check for drift", "err", err)
+			}
+		}()
+	}
 	stopAudit := startAudit(handler, cfg.AuditRetentionDays)
 	defer stopAudit() // flushes the 401 aggregate before the store closes
 	srv := &http.Server{

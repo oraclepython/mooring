@@ -8,7 +8,6 @@ import (
 	"net/http"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
-	"github.com/oraclepython/mooring/internal/conf/pos"
 	"github.com/oraclepython/mooring/internal/conf/render"
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/live"
@@ -57,20 +56,8 @@ func (s *Server) handleImportLive(w http.ResponseWriter, r *http.Request) {
 	s.importText(w, r, string(b))
 }
 
-// parseErrorText describes why the importer refused a file: the check ID and
-// key path of a semantic refusal, or the line, column and fixed message of
-// a syntax error. Never the text of any line.
-func parseErrorText(err error) string {
-	var se *model.SemanticError
-	var pe *pos.Error
-	switch {
-	case errors.As(err, &se):
-		return se.Error()
-	case errors.As(err, &pe):
-		return pe.Error()
-	}
-	return "unparseable"
-}
+// parseErrorText is draft.ParseErrorText.
+func parseErrorText(err error) string { return draft.ParseErrorText(err) }
 
 // liveCompare is the live file compared with one revision: equal, and the
 // secret-masked semantic diff (revision to live).

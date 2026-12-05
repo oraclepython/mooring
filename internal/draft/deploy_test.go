@@ -654,3 +654,26 @@ func TestApplyOnV1Base(t *testing.T) {
 		t.Fatalf("new revision: %+v %v", rev, err)
 	}
 }
+
+func TestOnDeployEndHook(t *testing.T) {
+	st := open(t)
+	p, d := setup(t, st)
+	called := make(chan bool, 4)
+	p.OnDeployEnd(func() { called <- p.Deploying() })
+	if _, err := p.Deploy(context.Background(), ETag(d.HeadID), nil); !errors.Is(err, ErrEmptyDraft) {
+		t.Fatal(err)
+	}
+	select {
+	case still := <-called:
+		if still {
+			t.Fatal("hook ran while Deploying()")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("hook not called")
+	}
+	select {
+	case <-called:
+		t.Fatal("hook called twice")
+	case <-time.After(50 * time.Millisecond):
+	}
+}

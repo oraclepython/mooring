@@ -79,7 +79,7 @@ func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deploye
 	if !p.deploying.CompareAndSwap(false, true) {
 		return store.Deployment{}, ErrDeploymentRunning
 	}
-	defer p.deploying.Store(false)
+	defer p.endDeploy()
 	pr, err := p.prepareDeploy(ctx, ifMatch, d)
 	if err != nil {
 		return store.Deployment{}, err
@@ -121,7 +121,7 @@ func (p *Pipeline) Restore(ctx context.Context, ifMatch, id string, d *deploy.De
 	if !p.deploying.CompareAndSwap(false, true) {
 		return store.Deployment{}, ErrDeploymentRunning
 	}
-	defer p.deploying.Store(false)
+	defer p.endDeploy()
 	pr, err := p.prepareRestore(ctx, ifMatch, id, d)
 	if err != nil {
 		return store.Deployment{}, err
@@ -190,6 +190,24 @@ func (p *Pipeline) install(ctx context.Context, d *deploy.Deployer, pr prepared,
 
 // Deploying reports whether a Deploy or Restore is running: Apply, Reset, Adopt and Reconcile
 // refuse with ErrDeploymentRunning meanwhile.
+// OnDeployEnd registers f to run, in its own goroutine, after every Deploy
+// or Restore that took the deploying flag has cleared it (whatever the
+// outcome, refusals before the work included). Register before serving: it
+// is not safe to call concurrently with Deploy or Restore.
+func (p *Pipeline) OnDeployEnd(f func()) { p.deployEnd = append(p.deployEnd, f) }
+
+// endDeploy clears the deploying flag, then starts the registered hooks.
+func (p *Pipeline) endDeploy() {
+	p.deploying.Store(false)
+	for _, f := range p.deployEnd {
+		go f()
+	}
+}
+
+// SetDeployingForTest sets the deploying flag; tests of other packages use
+// it to stand in for a running deployment.
+func (p *Pipeline) SetDeployingForTest(v bool) { p.deploying.Store(v) }
+
 func (p *Pipeline) Deploying() bool { return p.deploying.Load() }
 
 // ErrRowNotRecorded means the deployment's row could not be updated at the

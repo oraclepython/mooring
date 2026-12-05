@@ -291,37 +291,9 @@ func (s *Server) diffView(_ context.Context, base, head *model.Model) (map[strin
 	return map[string]any{"text": text, "semantic": sem}, nil
 }
 
-// maskedSemanticDiff is the semantic diff of two models with secrets masked,
-// plus one secret-changed entry per key whose secret differs.
+// maskedSemanticDiff is draft.MaskedSemanticDiff.
 func maskedSemanticDiff(base, head *model.Model) ([]map[string]string, error) {
-	mb, err := base.Masked()
-	if err != nil {
-		return nil, err
-	}
-	mh, err := head.Masked()
-	if err != nil {
-		return nil, err
-	}
-	sem, err := semanticView(mb, mh)
-	if err != nil {
-		return nil, err
-	}
-	for _, p := range draft.SecretChanges(base, head) {
-		sem = append(sem, map[string]string{"path": p, "kind": "secret-changed"})
-	}
-	return sem, nil
-}
-
-func semanticView(base, head *model.Model) ([]map[string]string, error) {
-	cs, err := draft.SemanticDiff(base, head)
-	if err != nil {
-		return nil, err
-	}
-	out := []map[string]string{}
-	for _, c := range cs {
-		out = append(out, map[string]string{"path": c.Path, "kind": c.Kind.String(), "old": c.Old, "new": c.New})
-	}
-	return out, nil
+	return draft.MaskedSemanticDiff(base, head)
 }
 
 func (s *Server) handleReset(w http.ResponseWriter, r *http.Request) {

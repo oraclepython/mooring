@@ -23,6 +23,7 @@ import (
 
 	"github.com/oraclepython/mooring/internal/deploy"
 	"github.com/oraclepython/mooring/internal/draft"
+	"github.com/oraclepython/mooring/internal/events"
 	"github.com/oraclepython/mooring/internal/profile"
 	"github.com/oraclepython/mooring/internal/store"
 	"github.com/oraclepython/mooring/internal/webui"
@@ -79,6 +80,11 @@ type Config struct {
 	// LeaseHistoryDays (MOORING_LEASE_HISTORY_DAYS, default 90) is how long
 	// ended leases are kept; 0 keeps them all.
 	LeaseHistoryDays int
+	// DriftSafetyPoll (MOORING_DRIFT_SAFETY_POLL on|off, default on, and
+	// MOORING_DRIFT_SAFETY_POLL_S, default 60, accepted 60 to 120) is how
+	// often the drift watcher re-checks the live file besides inotify; 0 is
+	// off.
+	DriftSafetyPoll time.Duration
 	// LeasesSocket is the read-now socket of mooring-leases
 	// (MOORING_LEASES_SOCKET, default DefaultLeasesSocket); LeasesWait is
 	// how long POST /v1/leases/sync waits for it (0: 10 s).
@@ -94,7 +100,7 @@ type Config struct {
 // MOORING_CONFIG and MOORING_TLS_HOSTS variables from getenv, then to the
 // defaults ":8443" and "/data". Host lists are comma-separated.
 func LoadConfig(args []string, getenv func(string) string) (Config, error) {
-	c := Config{Listen: ":8443", DataDir: "/data", MaxBody: DefaultMaxBody, AuditRetentionDays: 365, LeaseHistoryDays: 90}
+	c := Config{Listen: ":8443", DataDir: "/data", MaxBody: DefaultMaxBody, AuditRetentionDays: 365, LeaseHistoryDays: 90, DriftSafetyPoll: 60 * time.Second}
 	if v := getenv("MOORING_LISTEN"); v != "" {
 		c.Listen = v
 	}
@@ -135,6 +141,22 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("MOORING_LEASE_HISTORY_DAYS must be a whole number of days (0 keeps everything), got %q", v)
 		}
 		c.LeaseHistoryDays = n
+	}
+	poll := time.Duration(60) * time.Second
+	if v := getenv("MOORING_DRIFT_SAFETY_POLL_S"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 60 || n > 120 {
+			return Config{}, fmt.Errorf("MOORING_DRIFT_SAFETY_POLL_S must be a whole number of seconds from 60 to 120, got %q", v)
+		}
+		poll = time.Duration(n) * time.Second
+	}
+	switch v := getenv("MOORING_DRIFT_SAFETY_POLL"); v {
+	case "", "on":
+		c.DriftSafetyPoll = poll
+	case "off":
+		c.DriftSafetyPoll = 0
+	default:
+		return Config{}, fmt.Errorf("MOORING_DRIFT_SAFETY_POLL must be on or off, got %q", v)
 	}
 	c.TLSHosts = splitHosts(getenv("MOORING_TLS_HOSTS"))
 	fs := flag.NewFlagSet("mooring-api", flag.ContinueOnError)
@@ -198,6 +220,7 @@ type Server struct {
 	pipeline *draft.Pipeline
 	helper   deploy.Helper // nil: no helper configured
 	log      *slog.Logger
+	hub      *events.Hub // server events for the GUI stream; may be nil
 	mux      *http.ServeMux
 	routes   []string
 	writes   []writeRoute // the core write routes and the profile's
@@ -251,6 +274,10 @@ func (w errorLogWriter) Write(p []byte) (int, error) {
 func New(cfg Config, st store.Store, p *draft.Pipeline, log *slog.Logger) http.Handler {
 	return NewServer(cfg, st, p, log)
 }
+
+// SetHub gives the server the hub the GUI event stream reads; call it
+// before serving.
+func (s *Server) SetHub(h *events.Hub) { s.hub = h }
 
 // NewServer returns a Server with the health route registered. Resource
 // routes are added with Handle or HandleFunc before the server starts.
