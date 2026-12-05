@@ -176,6 +176,41 @@ Two legs, one design:
 2. **Ranges panel**: one panel per subnet, Stage per row, the backend step
    check.
 
-## 9. Next
+## 9. Leg 1 build decisions (2026-12-05)
 
-Approaches for leg 1, then the design doc for Dan's approval.
+- **Shared watcher code — Dan**: the inotify core moves out of
+  `internal/leasewatch` into a shared package (`filewatch`: folder watch,
+  inode-replace aware, re-arm on `IN_Q_OVERFLOW`/`IN_IGNORED`, debounce,
+  safety poll) behind a handler interface (`Changed`, `Rearmed`). Two
+  handlers: leases (push snapshot) and conf (drift check). Extraction is the
+  leg's first task; leasewatch's existing tests pass unchanged before the
+  drift handler is added.
+- **Placement — Dan**: the `dhcpd.conf` watcher runs in `mooring-api`; the
+  leases watcher **stays in `mooring-leases`** (leg 9b reasons: read-only
+  mount, crash isolation, future DHCP home). The shared code is a library
+  compiled into both.
+- **Safety poll stays on — Dan**, configurable by environment: one variable
+  enables it, one sets its period (1–2 minutes). Names and bounds:
+  Claude's call (proposal: `MOORING_DRIFT_SAFETY_POLL` on/off, default on;
+  `MOORING_DRIFT_SAFETY_POLL_S`, default 60, accepted 60–120).
+- **GUI signal — Dan**: Server-Sent Events, `GET /v1/events`, session
+  cookie. The **backend classifies** (drift / reformatted / unparseable);
+  the GUI only displays. On (re)connect the GUI reads the current drift
+  state once (one read per connection, not a poll).
+- Mooring's own deploy is not drift: the handler stands down while a
+  deployment runs.
+
+### 9.1 Finding: reconcile does not rebase today
+
+Architecture §9.4 says reconcile rebases the draft; the code refuses
+reconcile on a non-empty draft (409 `draft_not_empty`,
+`internal/api/reconcile.go`). Draft revisions store no request bodies
+(`draft.ChangeDesc`: method, path, summary), so applied draft changes cannot
+be replayed. Consequence: with drift and changes already applied to the
+draft (not just queued in the batch), the only way out today is to discard
+the draft. Open for Dan: how the trial merge / reconcile treats changes
+already applied to the draft.
+
+## 10. Next
+
+Settle §9.1, then the design doc for Dan's approval.
