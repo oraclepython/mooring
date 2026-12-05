@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/oraclepython/mooring/internal/filewatch"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -16,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/oraclepython/mooring/internal/filewatch"
 	"github.com/oraclepython/mooring/internal/helperproto"
 	"github.com/oraclepython/mooring/internal/leases"
 )

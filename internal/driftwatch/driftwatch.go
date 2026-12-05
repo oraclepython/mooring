@@ -96,6 +96,12 @@ func (c *Checker) check(ctx context.Context, reason string) (store.DriftEvent, e
 		return store.DriftEvent{}, err
 	}
 	prev, err := c.Store.DriftCurrent(ctx)
+	if c.Pipeline.Deploying() { // a deployment began mid-check: the reads may be half old, half new
+		if errors.Is(err, store.ErrNotFound) {
+			return store.DriftEvent{}, nil
+		}
+		return prev, err
+	}
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 	case err != nil:
@@ -181,26 +187,28 @@ type Watcher struct {
 
 // Changed checks the file, unless a Mooring deployment is running: that
 // one's end triggers the check.
-func (w *Watcher) Changed(ctx context.Context, _ filewatch.Stat) { w.run(ctx) }
+// It returns false when the check failed, so filewatch retries it.
+func (w *Watcher) Changed(ctx context.Context, _ filewatch.Stat) bool { return w.run(ctx) }
 
 // Rearmed checks the file again after the watch was re-established.
-func (w *Watcher) Rearmed(ctx context.Context) { w.run(ctx) }
+func (w *Watcher) Rearmed(ctx context.Context) { _ = w.run(ctx) }
 
-func (w *Watcher) run(ctx context.Context) {
+func (w *Watcher) run(ctx context.Context) bool {
 	if w.C.Pipeline.Deploying() {
-		return
+		return true // the deploy-end hook re-checks
 	}
 	_, err := w.C.Check(ctx)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if err == nil {
 		w.lastErr = ""
-		return
+		return true
 	}
 	if msg := err.Error(); msg != w.lastErr && w.C.Log != nil { // log a repeating failure once
 		w.lastErr = msg
 		w.C.Log.Warn("drift check failed", "err", err)
 	}
+	return false
 }
 
 // HookDeployEnd registers the base-change hook: CheckAfter with the hook's
@@ -214,12 +222,13 @@ func (c *Checker) HookDeployEnd(ctx context.Context) {
 	})
 }
 
-// Start runs one Check, then filewatch.Run on dir/file until ctx ends.
+// Start runs filewatch.Run on dir/file until ctx ends; the first Check runs
+// once the watch is armed and the initial stat captured (Options.OnStart).
 func Start(ctx context.Context, c *Checker, dir, file string, opt filewatch.Options) error {
 	if c.Path == "" {
 		c.Path = filepath.Join(dir, file)
 	}
 	w := &Watcher{C: c}
-	w.run(ctx)
+	opt.OnStart = func(ctx context.Context) { _ = w.run(ctx) }
 	return filewatch.Run(ctx, dir, file, w, opt)
 }

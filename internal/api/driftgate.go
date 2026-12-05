@@ -43,6 +43,13 @@ func (s *Server) driftGate(ctx context.Context, ops []batchOp, single bool) (*mo
 	default:
 		return nil, nil
 	}
+	dr, err := s.store.Draft(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if ev.BaseRevision != dr.BaseID { // recorded against an older base: stale until the re-check
+		return nil, nil
+	}
 	draftOps, replayable, err := s.store.DraftOps(ctx)
 	if err != nil {
 		return nil, err
@@ -85,11 +92,15 @@ func (s *Server) driftGate(ctx context.Context, ops []batchOp, single bool) (*mo
 // mergeSteps builds the trial merge's steps: the draft's stored operations
 // then the batch ops, each planned afresh on every call.
 func (s *Server) mergeSteps(draftOps []store.Op, batch []batchOp) draft.MergeSteps {
-	build := func(ops []batchOp) ([]draft.MergeStep, error) {
+	build := func(ops []batchOp, stored bool) ([]draft.MergeStep, error) {
 		out := make([]draft.MergeStep, len(ops))
 		for i, op := range ops {
 			p, err := s.planOp(op)
 			if err != nil {
+				if stored { // the op was accepted once; a rule or profile change since makes it unplannable
+					return nil, driftRefusal("draft_not_replayable", capPath(op.Path),
+						"a stored change of the draft can no longer be replayed ("+capPath(op.Path)+"); deploy or discard the draft")
+				}
 				return nil, fmt.Errorf("plan %s %s: %w", op.Method, capPath(op.Path), err)
 			}
 			out[i] = draft.MergeStep{Edit: p.edit, Entity: opEntity(op.Path, p.target.createdID)}
@@ -101,11 +112,11 @@ func (s *Server) mergeSteps(draftOps []store.Op, batch []batchOp) draft.MergeSte
 		for i, o := range draftOps {
 			dops[i] = batchOp{Method: o.Method, Path: o.Path, Body: o.Body}
 		}
-		ds, err := build(dops)
+		ds, err := build(dops, true)
 		if err != nil {
 			return nil, nil, err
 		}
-		bs, err := build(batch)
+		bs, err := build(batch, false)
 		if err != nil {
 			return nil, nil, err
 		}

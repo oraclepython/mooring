@@ -15,9 +15,14 @@ type rec struct {
 	rearmed int
 }
 
-func (r *rec) Changed(context.Context, Stat) { r.mu.Lock(); r.changed++; r.mu.Unlock() }
-func (r *rec) Rearmed(context.Context)       { r.mu.Lock(); r.rearmed++; r.mu.Unlock() }
-func (r *rec) get() (int, int)               { r.mu.Lock(); defer r.mu.Unlock(); return r.changed, r.rearmed }
+func (r *rec) Changed(context.Context, Stat) bool {
+	r.mu.Lock()
+	r.changed++
+	r.mu.Unlock()
+	return true
+}
+func (r *rec) Rearmed(context.Context) { r.mu.Lock(); r.rearmed++; r.mu.Unlock() }
+func (r *rec) get() (int, int)         { r.mu.Lock(); defer r.mu.Unlock(); return r.changed, r.rearmed }
 
 func start(t *testing.T, content string, evs <-chan Event, opt Options) (*rec, string, func()) {
 	t.Helper()
@@ -130,5 +135,71 @@ func TestRunReturnsNilOnCancel(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("Run did not return")
+	}
+}
+
+// retry returns false on its first call, true afterwards.
+type retry struct {
+	mu    sync.Mutex
+	calls int
+}
+
+func (r *retry) Changed(context.Context, Stat) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.calls++
+	return r.calls > 1
+}
+func (r *retry) Rearmed(context.Context) {}
+func (r *retry) n() int                  { r.mu.Lock(); defer r.mu.Unlock(); return r.calls }
+
+func TestRunRetriesAfterFalse(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "f")
+	os.WriteFile(path, []byte("a"), 0o644)
+	h := &retry{}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- run(ctx, path, make(chan Event), h, Options{SafetyPoll: 30 * time.Millisecond}) }()
+	defer func() { cancel(); <-done }()
+	time.Sleep(20 * time.Millisecond)
+	os.WriteFile(path, []byte("longer content"), 0o644)
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for time.Now().Before(deadline) && h.n() < 2 {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if h.n() != 2 {
+		t.Fatalf("calls=%d, want 2 (retry after false)", h.n())
+	}
+	time.Sleep(150 * time.Millisecond)
+	if h.n() != 2 {
+		t.Fatalf("calls=%d after success, want 2", h.n())
+	}
+}
+
+func TestRunOnStartAfterWatchArmed(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "f")
+	os.WriteFile(path, []byte("a"), 0o644)
+	r := &rec{}
+	starts := 0
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, dir, "f", r, Options{Debounce: 30 * time.Millisecond, OnStart: func(context.Context) {
+			starts++
+			os.WriteFile(path, []byte("edited in OnStart"), 0o644)
+		}})
+	}()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if c, _ := r.get(); c >= 1 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	<-done
+	if c, _ := r.get(); c < 1 || starts != 1 {
+		t.Fatalf("changed=%d starts=%d", c, starts)
 	}
 }

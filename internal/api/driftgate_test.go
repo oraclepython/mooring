@@ -36,6 +36,13 @@ func gateFixture(t *testing.T, edit func(string) string) (f *fixture, tag, pool,
 
 func recordDrift(t *testing.T, f *fixture, e store.DriftEvent) {
 	t.Helper()
+	if e.BaseRevision == "" { // a current record names the draft's base
+		d, err := f.srv.store.Draft(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.BaseRevision = d.BaseID
+	}
 	if _, err := f.srv.store.DriftRecord(context.Background(), e); err != nil {
 		t.Fatal(err)
 	}
@@ -218,4 +225,40 @@ func mustDraft(t *testing.T, f *fixture) store.Draft {
 		t.Fatal(err)
 	}
 	return d
+}
+
+func TestDriftGateStaleRecordIgnored(t *testing.T) {
+	f, tag, pool, sub := gateFixture(t, editPoolRange)
+	recordDrift(t, f, store.DriftEvent{Kind: store.DriftDrift, BaseRevision: "old",
+		Changed: []store.DriftChange{{EntityID: pool, Field: "range"}}})
+	code, m, body := f.batch(t, tag, gateOps(pool, sub))
+	if code != 200 {
+		t.Fatalf("batch: %d %s", code, body)
+	}
+	if _, ok := hasDriftWarning(m); ok {
+		t.Errorf("drift warning on a stale record: %s", body)
+	}
+}
+
+// badStoredOp is a store whose draft holds an op that no longer plans.
+type badStoredOp struct{ store.Store }
+
+func (badStoredOp) DraftOps(context.Context) ([]store.Op, bool, error) {
+	return []store.Op{{Method: "PUT", Path: "/v1/nonexistent/x"}}, true, nil
+}
+
+func TestDriftGateUnplannableStoredOp(t *testing.T) {
+	f, tag, pool, sub := gateFixture(t, editSubnet1)
+	d, err := f.srv.store.Draft(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	recordDrift(t, f, store.DriftEvent{Kind: store.DriftDrift, BaseRevision: d.BaseID,
+		Changed: []store.DriftChange{{EntityID: sub, Field: "option"}}})
+	f.srv.store = badStoredOp{f.srv.store}
+	code, _, body := f.batch(t, tag, gateOps(pool, sub))
+	if code != 409 || problemCode(t, string(body)) != "draft_not_replayable" ||
+		!strings.Contains(string(body), "a stored change of the draft can no longer be replayed (/v1/nonexistent/x); deploy or discard the draft") {
+		t.Fatalf("batch: %d %s", code, body)
+	}
 }

@@ -355,3 +355,13 @@ func TestReconcileNotReplayable(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 }
+
+func TestReconcileUnplannableStoredOp(t *testing.T) {
+	d := newDepFixture(t)
+	d.handEdit(t)
+	d.srv.store = badStoredOp{d.srv.store}
+	w := d.reconcile(d.tag)
+	if w.Code != 409 || problemCode(t, w.Body.String()) != "draft_not_replayable" {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}

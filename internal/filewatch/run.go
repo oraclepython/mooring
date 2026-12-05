@@ -9,9 +9,11 @@ import (
 )
 
 // Handler is told when the watched file settled after a change, or when the
-// watch was lost and re-armed (state unknown: re-check).
+// watch was lost and re-armed (state unknown: re-check). Changed returns true
+// when the change was handled; false asks for a retry: the next poll tick
+// (with SafetyPoll off: the next event) calls Changed again.
 type Handler interface {
-	Changed(ctx context.Context, st Stat)
+	Changed(ctx context.Context, st Stat) bool
 	Rearmed(ctx context.Context)
 }
 
@@ -20,6 +22,9 @@ type Options struct {
 	Debounce   time.Duration
 	SafetyPoll time.Duration
 	Log        *slog.Logger
+	// OnStart, if set, is called once by Run after the watch is armed and the
+	// initial stat was captured, before the event loop.
+	OnStart func(ctx context.Context)
 }
 
 // Run watches dir/file until ctx ends (returns nil) or the watch cannot be
@@ -44,6 +49,9 @@ func run(ctx context.Context, path string, evs <-chan Event, h Handler, opt Opti
 	var last Stat
 	if fi, err := os.Stat(path); err == nil {
 		last = StatOf(fi)
+	}
+	if opt.OnStart != nil {
+		opt.OnStart(ctx)
 	}
 	var poll <-chan time.Time
 	if opt.SafetyPoll > 0 {
@@ -91,16 +99,18 @@ func run(ctx context.Context, path string, evs <-chan Event, h Handler, opt Opti
 				}
 				continue
 			}
-			last = StatOf(fi)
-			h.Changed(ctx, last)
+			if st := StatOf(fi); h.Changed(ctx, st) {
+				last = st
+			}
 		case <-poll:
 			fi, err := os.Stat(path)
 			if err != nil {
 				continue
 			}
 			if st := StatOf(fi); st != last {
-				last = st
-				h.Changed(ctx, st)
+				if h.Changed(ctx, st) {
+					last = st
+				}
 			}
 		}
 	}

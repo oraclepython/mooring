@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"log/slog"
 	"strings"
@@ -272,5 +273,72 @@ func TestHookDeployEnd(t *testing.T) {
 	f.endDeploy(t)
 	if *n != 1 {
 		t.Fatalf("checks %d, want 1", *n)
+	}
+}
+
+// failOnce fails the first DriftRecord.
+type failOnce struct {
+	store.Store
+	failed bool
+}
+
+func (s *failOnce) DriftRecord(ctx context.Context, e store.DriftEvent) (store.DriftEvent, error) {
+	if !s.failed {
+		s.failed = true
+		return store.DriftEvent{}, io.ErrUnexpectedEOF
+	}
+	return s.Store.DriftRecord(ctx, e)
+}
+
+func TestWatcherChangedReportsFailureForRetry(t *testing.T) {
+	f := newFx(t, true)
+	f.c.Store = &failOnce{Store: f.st}
+	f.set(strings.Replace(f.base, "192.168.1.10", "192.168.1.99", 1))
+	w := &Watcher{C: f.c}
+	if w.Changed(context.Background(), filewatch.Stat{}) {
+		t.Fatal("Changed returned true after a failed check")
+	}
+	if !w.Changed(context.Background(), filewatch.Stat{}) {
+		t.Fatal("Changed returned false after a good check")
+	}
+	if e, err := f.st.DriftCurrent(context.Background()); err != nil || e.Kind != store.DriftDrift {
+		t.Fatalf("%+v %v", e, err)
+	}
+	f.p.SetDeployingForTest(true)
+	if !w.Changed(context.Background(), filewatch.Stat{}) {
+		t.Fatal("Changed must return true when standing down for a deployment")
+	}
+}
+
+func TestCheckDiscardsResultWhenDeploymentStartsMidCheck(t *testing.T) {
+	f := newFx(t, true)
+	inner := f.c.ReadLive
+	f.c.ReadLive = func() ([]byte, error) {
+		f.p.SetDeployingForTest(true)
+		return inner()
+	}
+	f.set(strings.Replace(f.base, "192.168.1.10", "192.168.1.99", 1))
+	if _, err := f.c.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.st.DriftCurrent(context.Background()); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("record written mid-deployment: %v", err)
+	}
+	if n := f.nEvents(); n != 0 {
+		t.Fatalf("%d events published", n)
+	}
+}
+
+func TestStartFirstCheckRunsAfterWatchArmed(t *testing.T) {
+	f := newFx(t, true)
+	n := countRead(f)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { _ = Start(ctx, f.c, t.TempDir(), "dhcpd.conf", filewatch.Options{}); close(done) }()
+	time.Sleep(200 * time.Millisecond)
+	cancel()
+	<-done
+	if *n != 1 {
+		t.Fatalf("initial checks %d, want 1", *n)
 	}
 }
