@@ -484,11 +484,13 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.RegisterBatch()
 	handler.RegisterProfile()
 	handler.RegisterDeployments(helper)
+	handler.RegisterLeases()
 	handler.RegisterSession()
 	handler.RegisterOpenAPI()
 	// Not tied to the signal context: the audit runs through the drain, so
 	// its final flush (on stop, after drain returns) includes the 401s of
 	// the drain.
+	handler.StartLeases(ctx)
 	stopAudit := startAudit(handler, cfg.AuditRetentionDays)
 	defer stopAudit() // flushes the 401 aggregate before the store closes
 	srv := &http.Server{

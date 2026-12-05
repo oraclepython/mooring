@@ -39,6 +39,10 @@ const (
 	KindOptionDef     Kind = "option-def"
 )
 
+// KindLease is the kind of a lease id (leg 9b). Leases are not config
+// entities: it is not in Kinds, so markers, POST /v1/ids and ParseID refuse it.
+const KindLease Kind = "lease"
+
 // Kinds lists every kind.
 var Kinds = []Kind{
 	KindHost, KindSubnet, KindPool, KindSharedNetwork, KindGroup, KindClass, KindSubclass,
@@ -50,6 +54,15 @@ var uuidForm = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 
 // NewID returns a new random id of kind k (a UUIDv7).
 func NewID(k Kind) string { return string(k) + "=" + uuid.Must(uuid.NewV7()).String() }
+
+// NewLeaseID returns a new lease id.
+func NewLeaseID() string { return NewID(KindLease) }
+
+// IsLeaseID reports whether id is "lease=" and a lower-case uuid.
+func IsLeaseID(id string) bool {
+	rest, ok := strings.CutPrefix(id, "lease=")
+	return ok && uuidForm.MatchString(rest)
+}
 
 // ParseID returns the kind of id, and whether id has the form of an id: a
 // known kind, "=", and a lower-case uuid.

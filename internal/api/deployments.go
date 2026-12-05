@@ -167,6 +167,7 @@ func (s *Server) handleDeploy(w http.ResponseWriter, r *http.Request) {
 		s.failDeploy(w, r, row, err)
 		return
 	}
+	s.recomputeLeaseSubnets(r.Context())
 	w.Header().Set("ETag", etag(row.RevisionID))
 	w.Header().Set("Location", "/v1/deployments/"+row.ID)
 	writeJSON(w, http.StatusCreated, viewOfDeployment(row))
@@ -191,6 +192,7 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		s.failDeploy(w, r, row, err)
 		return
 	}
+	s.recomputeLeaseSubnets(r.Context())
 	dr, err := s.store.Draft(r.Context())
 	if err != nil {
 		s.log.Error("restore: draft not read back", "deployment", row.ID, "err_type", errType(err))

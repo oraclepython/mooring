@@ -17695,6 +17695,303 @@
      }
     ]
    }
+  },
+  "/v1/leases": {
+   "put": {
+    "summary": "Apply a snapshot of dhcpd.leases (the watcher's write; the only route a leases-scoped token may call). Not a draft write: no If-Match. The API decides which leases are active, keeps the ids of those that stay and moves the others to the history",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LeaseSnapshot"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "sync",
+          "counts"
+         ],
+         "properties": {
+          "sync": {
+           "$ref": "#/components/schemas/LeaseSyncView"
+          },
+          "counts": {
+           "type": "object",
+           "required": [
+            "added",
+            "kept",
+            "ended",
+            "pruned"
+           ],
+           "properties": {
+            "added": {
+             "type": "integer"
+            },
+            "kept": {
+             "type": "integer"
+            },
+            "ended": {
+             "type": "integer"
+            },
+            "pruned": {
+             "type": "integer"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_body: not the expected JSON or source.read_at missing; invalid_lease: a lease without a valid address, or an address twice; invalid_note: an unknown note",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "403": {
+      "description": "scope_denied (a token of another scope never gets here)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "stale_snapshot: a newer snapshot (read at <t>) is already applied",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Body too large"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "summary": "The current leases (optionally of one subnet), the latest sync and the lease findings (stored with the sync, plus L-clash and L-unplaced derived now)",
+    "parameters": [
+     {
+      "name": "subnet",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "A subnet id (subnet=<uuid>): only its leases"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LeasesMirror"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_id or wrong_kind: subnet is not a subnet id",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "403": {
+      "description": "scope_denied (a leases-scoped token)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/leases/history": {
+   "get": {
+    "summary": "Ended leases, newest first",
+    "parameters": [
+     {
+      "name": "subnet",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "A subnet id (subnet=<uuid>): only its leases"
+     },
+     {
+      "name": "since",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "format": "date-time"
+      },
+      "description": "Only leases ended at or after this time"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "leases"
+         ],
+         "properties": {
+          "leases": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/LeaseHistoryItem"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_id, wrong_kind or invalid_since",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/leases/{id}": {
+   "get": {
+    "summary": "One lease, current or ended",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "A lease id (lease=<uuid>)"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LeaseDetail"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_id: not a lease id",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "No such lease",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
@@ -20057,6 +20354,420 @@
      "subject": {
       "type": "string",
       "description": "The entity's anchor path."
+     }
+    }
+   },
+   "LeaseStatement": {
+    "type": "object",
+    "description": "One statement of a lease, as the parser gives it",
+    "additionalProperties": true,
+    "required": [
+     "kind",
+     "keyword",
+     "raw",
+     "line"
+    ],
+    "properties": {
+     "kind": {
+      "type": "string"
+     },
+     "keyword": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     },
+     "never": {
+      "type": "boolean"
+     },
+     "time": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "name": {
+      "type": "string"
+     },
+     "events": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "raw": {
+      "type": "string"
+     },
+     "line": {
+      "type": "integer"
+     }
+    }
+   },
+   "LeaseFileEntry": {
+    "type": "object",
+    "description": "A lease entry of dhcpd.leases, parsed",
+    "required": [
+     "address",
+     "line",
+     "statements"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "address": {
+      "type": "string"
+     },
+     "line": {
+      "type": "integer"
+     },
+     "statements": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/LeaseStatement"
+      }
+     }
+    }
+   },
+   "LeaseParseFinding": {
+    "type": "object",
+    "required": [
+     "code",
+     "line",
+     "message"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string",
+      "description": "L-unstored or L-unknown"
+     },
+     "line": {
+      "type": "integer"
+     },
+     "message": {
+      "type": "string"
+     }
+    }
+   },
+   "LeaseSnapshot": {
+    "type": "object",
+    "required": [
+     "source"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "source": {
+      "type": "object",
+      "required": [
+       "read_at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+       "inode": {
+        "type": "integer"
+       },
+       "size": {
+        "type": "integer"
+       },
+       "mtime": {
+        "type": "string",
+        "format": "date-time"
+       },
+       "read_at": {
+        "type": "string",
+        "format": "date-time"
+       },
+       "dhcpd_started_at": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "format": "date-time"
+       }
+      }
+     },
+     "authoring_byte_order": {
+      "type": "string",
+      "enum": [
+       "little-endian",
+       "big-endian",
+       ""
+      ]
+     },
+     "truncated": {
+      "type": "boolean",
+      "description": "The last entry was cut off: the table is left unchanged and the sync records L-truncated"
+     },
+     "leases": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/LeaseFileEntry"
+      }
+     },
+     "findings": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/LeaseParseFinding"
+      }
+     },
+     "notes": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "edited-while-stopped",
+        "watch-rearmed",
+        "safety-net"
+       ]
+      }
+     }
+    }
+   },
+   "LeaseFinding": {
+    "type": "object",
+    "required": [
+     "code",
+     "message"
+    ],
+    "properties": {
+     "code": {
+      "type": "string",
+      "description": "L-unstored, L-unknown, L-truncated, L-edited-while-stopped, L-abandoned, L-watch (stored with a sync); L-clash, L-unplaced (derived at read time)"
+     },
+     "message": {
+      "type": "string"
+     },
+     "address": {
+      "type": "string"
+     },
+     "lease_id": {
+      "type": "string"
+     },
+     "host_id": {
+      "type": "string"
+     },
+     "line": {
+      "type": "integer"
+     }
+    }
+   },
+   "LeaseSyncView": {
+    "type": "object",
+    "required": [
+     "id",
+     "at",
+     "read_at",
+     "counts",
+     "findings"
+    ],
+    "properties": {
+     "id": {
+      "type": "integer"
+     },
+     "at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "read_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "mtime": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "inode": {
+      "type": "integer"
+     },
+     "size": {
+      "type": "integer"
+     },
+     "dhcpd_started_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "authoring_byte_order": {
+      "type": "string"
+     },
+     "counts": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "integer"
+      }
+     },
+     "findings": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/LeaseFinding"
+      }
+     }
+    }
+   },
+   "Lease": {
+    "type": "object",
+    "required": [
+     "id",
+     "address",
+     "client_key",
+     "subnet_id",
+     "first_seen",
+     "last_seen",
+     "statements"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^lease=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+     },
+     "address": {
+      "type": "string"
+     },
+     "client_key": {
+      "type": "string",
+      "description": "uid:<hex>, hw:<type>:<mac> or addr:<address>"
+     },
+     "hardware": {
+      "type": "string"
+     },
+     "uid": {
+      "type": "string"
+     },
+     "client_hostname": {
+      "type": "string"
+     },
+     "subnet_id": {
+      "type": "string",
+      "description": "The deployed revision's subnet containing the address; empty if none"
+     },
+     "starts": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "ends": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time",
+      "description": "null: ends never"
+     },
+     "cltt": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "first_seen": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "last_seen": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "statements": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/LeaseStatement"
+      }
+     }
+    }
+   },
+   "LeaseDetail": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/Lease"
+     },
+     {
+      "type": "object",
+      "required": [
+       "history"
+      ],
+      "properties": {
+       "history": {
+        "type": "boolean"
+       },
+       "ended_at": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "format": "date-time"
+       },
+       "end_state": {
+        "type": "string",
+        "description": "expired, replaced, gone or the file's state (free, released, ...); empty for a current lease"
+       }
+      }
+     }
+    ]
+   },
+   "LeaseHistoryItem": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/Lease"
+     },
+     {
+      "type": "object",
+      "properties": {
+       "ended_at": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "format": "date-time"
+       },
+       "end_state": {
+        "type": "string"
+       }
+      }
+     }
+    ]
+   },
+   "LeasesMirror": {
+    "type": "object",
+    "required": [
+     "as_of",
+     "sync",
+     "leases",
+     "findings"
+    ],
+    "properties": {
+     "as_of": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "sync": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LeaseSyncView"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "leases": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Lease"
+      }
+     },
+     "findings": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/LeaseFinding"
+      }
      }
     }
    }

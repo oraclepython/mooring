@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -62,6 +63,9 @@ type Config struct {
 	// AuditRetentionDays (MOORING_AUDIT_RETENTION_DAYS, default 365) is how
 	// long audit rows are kept; 0 keeps them all. See Server.RunAudit.
 	AuditRetentionDays int
+	// LeaseHistoryDays (MOORING_LEASE_HISTORY_DAYS, default 90) is how long
+	// ended leases are kept; 0 keeps them all.
+	LeaseHistoryDays int
 	// Profile is the enabled site profile (MOORING_PROFILE, -profile); nil:
 	// none.
 	Profile profile.Profile
@@ -72,7 +76,7 @@ type Config struct {
 // MOORING_CONFIG and MOORING_TLS_HOSTS variables from getenv, then to the
 // defaults ":8443" and "/data". Host lists are comma-separated.
 func LoadConfig(args []string, getenv func(string) string) (Config, error) {
-	c := Config{Listen: ":8443", DataDir: "/data", MaxBody: DefaultMaxBody, AuditRetentionDays: 365}
+	c := Config{Listen: ":8443", DataDir: "/data", MaxBody: DefaultMaxBody, AuditRetentionDays: 365, LeaseHistoryDays: 90}
 	if v := getenv("MOORING_LISTEN"); v != "" {
 		c.Listen = v
 	}
@@ -102,6 +106,13 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("MOORING_AUDIT_RETENTION_DAYS must be a whole number of days (0 keeps everything), got %q", v)
 		}
 		c.AuditRetentionDays = n
+	}
+	if v := getenv("MOORING_LEASE_HISTORY_DAYS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return Config{}, fmt.Errorf("MOORING_LEASE_HISTORY_DAYS must be a whole number of days (0 keeps everything), got %q", v)
+		}
+		c.LeaseHistoryDays = n
 	}
 	c.TLSHosts = splitHosts(getenv("MOORING_TLS_HOSTS"))
 	fs := flag.NewFlagSet("mooring-api", flag.ContinueOnError)
@@ -176,6 +187,9 @@ type Server struct {
 
 	// unauth aggregates the unauthenticated requests (see FlushAudit).
 	unauth unauthAgg
+
+	// leaseMu serialises the writers of the leases table.
+	leaseMu sync.Mutex
 }
 
 // The audit row and the log line carry at most maxPath bytes of the request
