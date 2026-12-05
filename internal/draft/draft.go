@@ -336,32 +336,6 @@ type PreviewResult struct {
 	Head *model.Model
 }
 
-// ComposeRenames is the base-to-head host rename map of a draft's changes,
-// applied in order and chained (a→b then b→c gives a→c); a name renamed back
-// to itself is dropped.
-func ComposeRenames(changes []store.Change) map[string]string {
-	out := map[string]string{}
-	for _, c := range changes {
-		for o, n := range c.Renames {
-			found := false
-			for k, v := range out {
-				if v == o {
-					out[k], found = n, true
-				}
-			}
-			if !found {
-				out[o] = n
-			}
-		}
-	}
-	for k, v := range out {
-		if k == v {
-			delete(out, k)
-		}
-	}
-	return out
-}
-
 // editRefusal maps an error from an edit func to the pipeline's error.
 func editRefusal(err error) error {
 	var ref *Refusal

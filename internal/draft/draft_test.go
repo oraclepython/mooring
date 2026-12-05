@@ -346,13 +346,6 @@ func TestPreconditions(t *testing.T) {
 	}
 }
 
-func TestComposeRenames(t *testing.T) {
-	chs := []store.Change{{Renames: map[string]string{"a": "b", "x": "y"}}, {}, {Renames: map[string]string{"b": "c", "y": "x"}}, {Renames: map[string]string{"n": "m"}}}
-	if got, want := ComposeRenames(chs), map[string]string{"a": "c", "n": "m"}; !maps.Equal(got, want) {
-		t.Errorf("ComposeRenames = %v, want %v", got, want)
-	}
-}
-
 // TestNoChangeCommitsNothing is Ruling R16: a write whose result equals the
 // head (no semantic diff, no secret change) stores no revision and no
 // change and returns the head's ETag with NoChange; a secret-only change is
