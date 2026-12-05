@@ -180,13 +180,12 @@ func (s *Server) draftView(r *http.Request, d store.Draft) (map[string]any, erro
 	if err != nil {
 		return nil, err
 	}
-	effs, err := draft.Effects(base, head, draft.HostRenames(base, head))
+	effs, err := s.pipeline.DraftEffects(base, head)
 	if err != nil {
 		return nil, err
 	}
 	ev := []effectView{}
-	effs = append(effs, draft.SecretEffects(base, head)...)
-	for _, e := range append(effs, s.pipeline.ProfileEffects(base, head)...) {
+	for _, e := range effs {
 		ev = append(ev, newEffectView(e))
 	}
 	chs := []changeView{}

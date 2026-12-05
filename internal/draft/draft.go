@@ -294,17 +294,26 @@ func (p *Pipeline) check(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	if err != nil {
 		return nil, err
 	}
-	effects, err := Effects(baseSnap.model, m, HostRenames(baseSnap.model, m))
+	effects, err := p.DraftEffects(baseSnap.model, m)
 	if err != nil {
 		return nil, err
 	}
-	// A secret change is an effect too (base-relative, as the draft view
-	// shows it), never with its values.
-	effects = append(effects, SecretEffects(baseSnap.model, m)...)
-	effects = WithReferences(effects, ReferenceEffects(baseSnap.model, m))
-	effects = append(effects, p.ProfileEffects(baseSnap.model, m)...)
 	warn, pre := split(baseF, next, HostRenames(head.model, m))
 	return &checked{d: d, m: m, head: head, out: out, b: b, next: next, effects: effects, warn: warn, pre: pre}, nil
+}
+
+// DraftEffects are the effects of a draft whose base is base and head is
+// head: what the write answers and the draft view show, built here and
+// nowhere else. A secret change is an effect too (base-relative, never with
+// its values); reference effects replace the plain changes they explain.
+func (p *Pipeline) DraftEffects(base, head *model.Model) ([]Effect, error) {
+	effects, err := Effects(base, head, HostRenames(base, head))
+	if err != nil {
+		return nil, err
+	}
+	effects = append(effects, SecretEffects(base, head)...)
+	effects = WithReferences(effects, ReferenceEffects(base, head))
+	return append(effects, p.ProfileEffects(base, head)...), nil
 }
 
 // Preview runs Apply's checks on a write and stores nothing: the batch dry

@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -346,5 +347,34 @@ func TestBatchRenameThenUse(t *testing.T) {
 	}
 	if n := strings.Count(rendered(t, f), "allow members of \"renamed\";"); n != 2 {
 		t.Errorf("%d permits name the new name:\n%s", n, rendered(t, f))
+	}
+}
+
+// TestDraftViewEffectsMatchWrite: GET /v1/draft lists the effects the write
+// answered, in the same order, reference effects included.
+func TestDraftViewEffectsMatchWrite(t *testing.T) {
+	for _, c := range []struct{ name, path, body, kind string }{
+		{"key", "/v1/keys/", `{"name":"Renamed"}`, "key:TSIG"},
+		{"class", "/v1/classes/", `{"name":"cc"}`, "class:c"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f, tag := refFixture(t)
+			w := f.do("PATCH", c.path+idOf(t, f, c.kind), f.authHdr(), c.body, "If-Match", tag)
+			if w.Code != 200 {
+				t.Fatalf("rename: %d %s", w.Code, w.Body.String())
+			}
+			wrote := decodeObject(t, w)["effects"]
+			w = f.do("GET", "/v1/draft", f.authHdr(), "")
+			if w.Code != 200 {
+				t.Fatalf("draft: %d %s", w.Code, w.Body.String())
+			}
+			view := decodeObject(t, w)
+			if !reflect.DeepEqual(wrote, view["effects"]) {
+				t.Errorf("write effects %v\ndraft effects %v", effectsOf(map[string]any{"effects": wrote}), effectsOf(view))
+			}
+			if !hasRefEffect(view, "reference", map[string]string{"key": "key", "class": "class"}[c.name], map[string]string{"key": "TSIG", "class": "c"}[c.name], map[string]string{"key": "Renamed", "class": "cc"}[c.name]) {
+				t.Errorf("no reference effect in the draft view: %v", effectsOf(view))
+			}
+		})
 	}
 }
