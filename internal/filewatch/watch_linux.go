@@ -1,4 +1,4 @@
-package leasewatch
+package filewatch
 
 import (
 	"context"
@@ -13,10 +13,14 @@ import (
 
 const watchMask = unix.IN_MODIFY | unix.IN_CREATE | unix.IN_MOVED_TO | unix.IN_CLOSE_WRITE | unix.IN_DELETE_SELF | unix.IN_MOVE_SELF
 
-// watch watches dir with inotify and delivers an event for each change of
+// Event is one change notification: Rearm is true after a queue overflow or
+// a lost watch (the file's state is unknown; re-read it).
+type Event struct{ Rearm bool }
+
+// Watch watches dir with inotify and delivers an event for each change of
 // the entry file; a lost watch or a queue overflow is a rearm event. The
 // channel is closed when ctx ends.
-func watch(ctx context.Context, dir, file string, log *slog.Logger) (events, error) {
+func Watch(ctx context.Context, dir, file string, log *slog.Logger) (<-chan Event, error) {
 	if log == nil {
 		log = slog.Default()
 	}
@@ -30,8 +34,8 @@ func watch(ctx context.Context, dir, file string, log *slog.Logger) (events, err
 		return nil, fmt.Errorf("watch %s: %w", dir, err)
 	}
 	f := os.NewFile(uintptr(fd), "inotify")
-	out := make(chan event, 64)
-	send := func(e event) bool {
+	out := make(chan Event, 64)
+	send := func(e Event) bool {
 		select {
 		case out <- e:
 			return true
@@ -54,7 +58,7 @@ func watch(ctx context.Context, dir, file string, log *slog.Logger) (events, err
 					wd = w
 					return true
 				}
-				log.Warn("leases watch: re-adding failed, retrying", "dir", dir, "err", err)
+				log.Warn("file watch: re-adding failed, retrying", "file", file, "dir", dir, "err", err)
 				select {
 				case <-time.After(time.Second):
 				case <-ctx.Done():
@@ -85,15 +89,15 @@ func watch(ctx context.Context, dir, file string, log *slog.Logger) (events, err
 				off += unix.SizeofInotifyEvent + nameLen
 				switch {
 				case ev.Mask&unix.IN_Q_OVERFLOW != 0:
-					if !send(event{rearm: true}) {
+					if !send(Event{Rearm: true}) {
 						return
 					}
 				case ev.Mask&(unix.IN_DELETE_SELF|unix.IN_MOVE_SELF) != 0, ev.Mask&unix.IN_IGNORED != 0 && int(ev.Wd) == wd:
-					if !rearm() || !send(event{rearm: true}) {
+					if !rearm() || !send(Event{Rearm: true}) {
 						return
 					}
 				case name == file:
-					if !send(event{}) {
+					if !send(Event{}) {
 						return
 					}
 				}

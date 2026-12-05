@@ -79,7 +79,7 @@ func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deploye
 	if !p.deploying.CompareAndSwap(false, true) {
 		return store.Deployment{}, ErrDeploymentRunning
 	}
-	defer p.deploying.Store(false)
+	defer p.endDeploy()
 	pr, err := p.prepareDeploy(ctx, ifMatch, d)
 	if err != nil {
 		return store.Deployment{}, err
@@ -121,7 +121,7 @@ func (p *Pipeline) Restore(ctx context.Context, ifMatch, id string, d *deploy.De
 	if !p.deploying.CompareAndSwap(false, true) {
 		return store.Deployment{}, ErrDeploymentRunning
 	}
-	defer p.deploying.Store(false)
+	defer p.endDeploy()
 	pr, err := p.prepareRestore(ctx, ifMatch, id, d)
 	if err != nil {
 		return store.Deployment{}, err
@@ -187,6 +187,31 @@ func (p *Pipeline) install(ctx context.Context, d *deploy.Deployer, pr prepared,
 	}
 	return row, finish(ctx, &row)
 }
+
+// OnDeployEnd registers f to run, in its own goroutine, whenever the base
+// may have changed: with "deployment" after every Deploy or Restore that
+// took the deploying flag has cleared it (whatever the outcome, refusals
+// before the work included), with "reconcile" after a recorded reconcile.
+// Register before serving: it is not safe to call concurrently with Deploy,
+// Restore or Reconcile.
+func (p *Pipeline) OnDeployEnd(f func(reason string)) { p.deployEnd = append(p.deployEnd, f) }
+
+// baseChanged starts each registered hook in its own goroutine.
+func (p *Pipeline) baseChanged(reason string) {
+	for _, f := range p.deployEnd {
+		go f(reason)
+	}
+}
+
+// endDeploy clears the deploying flag, then starts the registered hooks.
+func (p *Pipeline) endDeploy() {
+	p.deploying.Store(false)
+	p.baseChanged("deployment")
+}
+
+// SetDeployingForTest sets the deploying flag; tests of other packages use
+// it to stand in for a running deployment.
+func (p *Pipeline) SetDeployingForTest(v bool) { p.deploying.Store(v) }
 
 // Deploying reports whether a Deploy or Restore is running: Apply, Reset, Adopt and Reconcile
 // refuse with ErrDeploymentRunning meanwhile.

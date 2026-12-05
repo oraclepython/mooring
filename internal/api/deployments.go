@@ -34,6 +34,7 @@ func (s *Server) RegisterDeployments(h deploy.Helper) {
 	s.HandleFunc("POST /v1/deployments/{id}/restore", s.handleRestore)
 	s.HandleFunc("POST /v1/draft/validate", s.handleValidate)
 	s.HandleFunc("GET /v1/drift", s.handleDrift)
+	s.HandleFunc("GET /v1/events", s.handleEvents)
 	s.HandleFunc("POST /v1/reconcile", s.handleReconcile)
 	s.HandleFunc("GET /v1/ddns", s.handleDDNS)
 }
@@ -417,6 +418,8 @@ type driftView struct {
 	// rendering byte for byte (all markers are there).
 	IDFindings []map[string]any `json:"id_findings"`
 	IDCounts   map[string]int   `json:"id_counts"`
+	// Current is the automatic check's current record; null when none.
+	Current *driftCurrentView `json:"current"`
 }
 
 // liveFromFile imports the live file for GET /v1/drift; tests count its
@@ -476,8 +479,13 @@ func (s *Server) handleDrift(w http.ResponseWriter, r *http.Request) {
 			eq, _ = live.ModelsEqual(base, lm)
 		}
 	}
+	cur, err := s.currentDrift(r.Context())
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
 	sum := sha256.Sum256(b)
-	v := driftView{Drift: !eq, RenderedEqual: same, SemanticDiff: []map[string]string{}, LiveSHA256: hex.EncodeToString(sum[:]), DeployedSHA256: rev.RenderedSHA256,
+	v := driftView{Current: cur, Drift: !eq, RenderedEqual: same, SemanticDiff: []map[string]string{}, LiveSHA256: hex.EncodeToString(sum[:]), DeployedSHA256: rev.RenderedSHA256,
 		IDFindings: idFindingViews(idf), IDCounts: map[string]int{}}
 	for _, f := range idf {
 		v.IDCounts[f.Code]++

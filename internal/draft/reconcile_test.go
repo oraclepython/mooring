@@ -33,7 +33,7 @@ func TestReconcileReadsUnderLock(t *testing.T) {
 		}
 		return f.d.ReadLive()
 	}
-	res, b, err := f.p.Reconcile(context.Background(), ETag(d.HeadID), read)
+	res, b, err := f.p.Reconcile(context.Background(), ETag(d.HeadID), read, nil)
 	if err != nil || !res.NoChange {
 		t.Fatalf("reconcile = %+v, %v; want no change", res, err)
 	}
@@ -51,7 +51,7 @@ func TestReconcileReadAfterPreconditions(t *testing.T) {
 	f := setupDeploy(t)
 	reads := 0
 	read := func() ([]byte, error) { reads++; return f.d.ReadLive() }
-	_, b, err := f.p.Reconcile(context.Background(), `"stale"`, read)
+	_, b, err := f.p.Reconcile(context.Background(), `"stale"`, read, nil)
 	if !errors.Is(err, ErrPrecondition) || reads != 0 || b != nil {
 		t.Fatalf("err %v, reads %d, bytes %d; want ErrPrecondition before any read", err, reads, len(b))
 	}
@@ -102,7 +102,7 @@ func TestReconcileAgreesWithDriftOnSecret(t *testing.T) {
 	if eq, err := live.SemanticallyEqual(m, []byte(edited)); err != nil || eq {
 		t.Fatalf("drift: equal %v, %v; want drift", eq, err)
 	}
-	res, _, err := f.p.Reconcile(context.Background(), ETag(d.HeadID), f.d.ReadLive)
+	res, _, err := f.p.Reconcile(context.Background(), ETag(d.HeadID), f.d.ReadLive, nil)
 	if err != nil || res.NoChange {
 		t.Fatalf("reconcile = %+v, %v; want a recorded revision", res, err)
 	}
@@ -136,7 +136,7 @@ func TestReconcileKeepsBlockIDs(t *testing.T) {
 		"default-lease-time 900;\n" + blk,
 		"default-lease-time 900;\nif option host-name = \"z\" {\n\tmax-lease-time 30;\n}\n" + blk,
 	} {
-		res, _, err := p.Reconcile(ctx, tag, func() ([]byte, error) { return []byte(live), nil })
+		res, _, err := p.Reconcile(ctx, tag, func() ([]byte, error) { return []byte(live), nil }, nil)
 		if err != nil || res.NoChange {
 			t.Fatalf("reconcile = %+v, %v", res, err)
 		}
@@ -173,11 +173,11 @@ func TestReconcileKeepsProfiles(t *testing.T) {
 	d := head(t, st)
 	p := &Pipeline{Store: st}
 	read := func(s string) func() ([]byte, error) { return func() ([]byte, error) { return []byte(s), nil } }
-	res, _, err := p.Reconcile(ctx, ETag(d.HeadID), read(string(out)))
+	res, _, err := p.Reconcile(ctx, ETag(d.HeadID), read(string(out)), nil)
 	if err != nil || !res.NoChange {
 		t.Fatalf("unchanged live: %+v, %v; want NoChange", res, err)
 	}
-	res, _, err = p.Reconcile(ctx, ETag(d.HeadID), read(string(out)+"host h1 { hardware ethernet 00:11:22:33:44:55; fixed-address 192.168.1.50; }\n"))
+	res, _, err = p.Reconcile(ctx, ETag(d.HeadID), read(string(out)+"host h1 { hardware ethernet 00:11:22:33:44:55; fixed-address 192.168.1.50; }\n"), nil)
 	if err != nil || res.NoChange {
 		t.Fatalf("added host: %+v, %v; want a revision", res, err)
 	}
@@ -211,7 +211,7 @@ func TestReconcileKeepsMarkedIDs(t *testing.T) {
 	}
 	old := hostOf(d.BaseID)
 	liveSrc := "host b {\n\t" + model.MarkerLine(old.ID) + "\n\thardware ethernet 02:00:00:00:00:01;\n}\n"
-	res, _, err := p.Reconcile(ctx, ETag(d.HeadID), func() ([]byte, error) { return []byte(liveSrc), nil })
+	res, _, err := p.Reconcile(ctx, ETag(d.HeadID), func() ([]byte, error) { return []byte(liveSrc), nil }, nil)
 	if err != nil || res.NoChange {
 		t.Fatalf("reconcile = %+v, %v", res, err)
 	}

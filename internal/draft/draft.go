@@ -9,6 +9,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -80,6 +81,11 @@ type ChangeDesc struct {
 	Method  string
 	Path    string
 	Summary string
+	// Body is the effective request body stored for replay (ids the API
+	// assigned included, secrets verbatim); nil for a request without one.
+	Body json.RawMessage
+	// Ops are a batch's operations in order, each with its effective body.
+	Ops []store.Op
 	// Prepare, when set, is called by Pipeline.check under the pipeline
 	// lock, before edit, with the head and the base models the check holds
 	// (read-only: it must not mutate them). A returned error aborts like
@@ -119,6 +125,7 @@ type Pipeline struct {
 	// nil: no site profile.
 	Profile   profile.Profile
 	mu        sync.Mutex
+	deployEnd []func(string)       // OnDeployEnd hooks
 	deploying atomic.Bool          // a Deploy is running
 	snaps     map[string]*snapshot // decoded revisions by ID
 }
@@ -190,7 +197,7 @@ func (p *Pipeline) Apply(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	sum := sha256.Sum256(out)
 	summary := nameIDs(desc.Summary, pr.head.model, m)
 	rev := store.Revision{Model: b, ModelVersion: model.ModelVersion, RenderedSHA256: hex.EncodeToString(sum[:]), Summary: summary}
-	ch := store.Change{Method: desc.Method, Path: desc.Path, Summary: summary, Result: "accepted", Renames: HostRenames(pr.head.model, m)}
+	ch := store.Change{Method: desc.Method, Path: desc.Path, Summary: summary, Result: "accepted", Renames: HostRenames(pr.head.model, m), Body: desc.Body, Ops: desc.Ops}
 	nd, err := p.Store.Commit(ctx, d.HeadID, rev, ch)
 	if errors.Is(err, store.ErrStale) {
 		return Result{}, ErrPrecondition

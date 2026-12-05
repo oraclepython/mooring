@@ -19,6 +19,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/deployment"
 	"github.com/oraclepython/mooring/internal/store/ent/draft"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
+	"github.com/oraclepython/mooring/internal/store/ent/driftevent"
 	"github.com/oraclepython/mooring/internal/store/ent/lease"
 	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
 	"github.com/oraclepython/mooring/internal/store/ent/leasesync"
@@ -40,6 +41,8 @@ type Client struct {
 	Draft *DraftClient
 	// DraftChange is the client for interacting with the DraftChange builders.
 	DraftChange *DraftChangeClient
+	// DriftEvent is the client for interacting with the DriftEvent builders.
+	DriftEvent *DriftEventClient
 	// Lease is the client for interacting with the Lease builders.
 	Lease *LeaseClient
 	// LeaseHistory is the client for interacting with the LeaseHistory builders.
@@ -67,6 +70,7 @@ func (c *Client) init() {
 	c.Deployment = NewDeploymentClient(c.config)
 	c.Draft = NewDraftClient(c.config)
 	c.DraftChange = NewDraftChangeClient(c.config)
+	c.DriftEvent = NewDriftEventClient(c.config)
 	c.Lease = NewLeaseClient(c.config)
 	c.LeaseHistory = NewLeaseHistoryClient(c.config)
 	c.LeaseSync = NewLeaseSyncClient(c.config)
@@ -169,6 +173,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		Deployment:   NewDeploymentClient(cfg),
 		Draft:        NewDraftClient(cfg),
 		DraftChange:  NewDraftChangeClient(cfg),
+		DriftEvent:   NewDriftEventClient(cfg),
 		Lease:        NewLeaseClient(cfg),
 		LeaseHistory: NewLeaseHistoryClient(cfg),
 		LeaseSync:    NewLeaseSyncClient(cfg),
@@ -198,6 +203,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		Deployment:   NewDeploymentClient(cfg),
 		Draft:        NewDraftClient(cfg),
 		DraftChange:  NewDraftChangeClient(cfg),
+		DriftEvent:   NewDriftEventClient(cfg),
 		Lease:        NewLeaseClient(cfg),
 		LeaseHistory: NewLeaseHistoryClient(cfg),
 		LeaseSync:    NewLeaseSyncClient(cfg),
@@ -233,8 +239,8 @@ func (c *Client) Close() error {
 // In order to add hooks to a specific client, call: `client.Node.Use(...)`.
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
-		c.AuditLog, c.Deployment, c.Draft, c.DraftChange, c.Lease, c.LeaseHistory,
-		c.LeaseSync, c.Revision, c.Session, c.Token,
+		c.AuditLog, c.Deployment, c.Draft, c.DraftChange, c.DriftEvent, c.Lease,
+		c.LeaseHistory, c.LeaseSync, c.Revision, c.Session, c.Token,
 	} {
 		n.Use(hooks...)
 	}
@@ -244,8 +250,8 @@ func (c *Client) Use(hooks ...Hook) {
 // In order to add interceptors to a specific client, call: `client.Node.Intercept(...)`.
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
-		c.AuditLog, c.Deployment, c.Draft, c.DraftChange, c.Lease, c.LeaseHistory,
-		c.LeaseSync, c.Revision, c.Session, c.Token,
+		c.AuditLog, c.Deployment, c.Draft, c.DraftChange, c.DriftEvent, c.Lease,
+		c.LeaseHistory, c.LeaseSync, c.Revision, c.Session, c.Token,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -262,6 +268,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Draft.mutate(ctx, m)
 	case *DraftChangeMutation:
 		return c.DraftChange.mutate(ctx, m)
+	case *DriftEventMutation:
+		return c.DriftEvent.mutate(ctx, m)
 	case *LeaseMutation:
 		return c.Lease.mutate(ctx, m)
 	case *LeaseHistoryMutation:
@@ -856,6 +864,139 @@ func (c *DraftChangeClient) mutate(ctx context.Context, m *DraftChangeMutation) 
 		return (&DraftChangeDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown DraftChange mutation op: %q", m.Op())
+	}
+}
+
+// DriftEventClient is a client for the DriftEvent schema.
+type DriftEventClient struct {
+	config
+}
+
+// NewDriftEventClient returns a client for the DriftEvent from the given config.
+func NewDriftEventClient(c config) *DriftEventClient {
+	return &DriftEventClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `driftevent.Hooks(f(g(h())))`.
+func (c *DriftEventClient) Use(hooks ...Hook) {
+	c.hooks.DriftEvent = append(c.hooks.DriftEvent, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `driftevent.Intercept(f(g(h())))`.
+func (c *DriftEventClient) Intercept(interceptors ...Interceptor) {
+	c.inters.DriftEvent = append(c.inters.DriftEvent, interceptors...)
+}
+
+// Create returns a builder for creating a DriftEvent entity.
+func (c *DriftEventClient) Create() *DriftEventCreate {
+	mutation := newDriftEventMutation(c.config, OpCreate)
+	return &DriftEventCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of DriftEvent entities.
+func (c *DriftEventClient) CreateBulk(builders ...*DriftEventCreate) *DriftEventCreateBulk {
+	return &DriftEventCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *DriftEventClient) MapCreateBulk(slice any, setFunc func(*DriftEventCreate, int)) *DriftEventCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &DriftEventCreateBulk{err: fmt.Errorf("calling to DriftEventClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*DriftEventCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &DriftEventCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for DriftEvent.
+func (c *DriftEventClient) Update() *DriftEventUpdate {
+	mutation := newDriftEventMutation(c.config, OpUpdate)
+	return &DriftEventUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *DriftEventClient) UpdateOne(_m *DriftEvent) *DriftEventUpdateOne {
+	mutation := newDriftEventMutation(c.config, OpUpdateOne, withDriftEvent(_m))
+	return &DriftEventUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *DriftEventClient) UpdateOneID(id string) *DriftEventUpdateOne {
+	mutation := newDriftEventMutation(c.config, OpUpdateOne, withDriftEventID(id))
+	return &DriftEventUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for DriftEvent.
+func (c *DriftEventClient) Delete() *DriftEventDelete {
+	mutation := newDriftEventMutation(c.config, OpDelete)
+	return &DriftEventDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *DriftEventClient) DeleteOne(_m *DriftEvent) *DriftEventDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *DriftEventClient) DeleteOneID(id string) *DriftEventDeleteOne {
+	builder := c.Delete().Where(driftevent.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &DriftEventDeleteOne{builder}
+}
+
+// Query returns a query builder for DriftEvent.
+func (c *DriftEventClient) Query() *DriftEventQuery {
+	return &DriftEventQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeDriftEvent},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a DriftEvent entity by its id.
+func (c *DriftEventClient) Get(ctx context.Context, id string) (*DriftEvent, error) {
+	return c.Query().Where(driftevent.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *DriftEventClient) GetX(ctx context.Context, id string) *DriftEvent {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *DriftEventClient) Hooks() []Hook {
+	return c.hooks.DriftEvent
+}
+
+// Interceptors returns the client interceptors.
+func (c *DriftEventClient) Interceptors() []Interceptor {
+	return c.inters.DriftEvent
+}
+
+func (c *DriftEventClient) mutate(ctx context.Context, m *DriftEventMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&DriftEventCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&DriftEventUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&DriftEventUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&DriftEventDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown DriftEvent mutation op: %q", m.Op())
 	}
 }
 
@@ -1661,11 +1802,11 @@ func (c *TokenClient) mutate(ctx context.Context, m *TokenMutation) (Value, erro
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		AuditLog, Deployment, Draft, DraftChange, Lease, LeaseHistory, LeaseSync,
-		Revision, Session, Token []ent.Hook
+		AuditLog, Deployment, Draft, DraftChange, DriftEvent, Lease, LeaseHistory,
+		LeaseSync, Revision, Session, Token []ent.Hook
 	}
 	inters struct {
-		AuditLog, Deployment, Draft, DraftChange, Lease, LeaseHistory, LeaseSync,
-		Revision, Session, Token []ent.Interceptor
+		AuditLog, Deployment, Draft, DraftChange, DriftEvent, Lease, LeaseHistory,
+		LeaseSync, Revision, Session, Token []ent.Interceptor
 	}
 )

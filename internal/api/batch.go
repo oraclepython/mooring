@@ -15,6 +15,7 @@ import (
 	"github.com/oraclepython/mooring/internal/conf/render"
 	"github.com/oraclepython/mooring/internal/deploy"
 	"github.com/oraclepython/mooring/internal/draft"
+	"github.com/oraclepython/mooring/internal/store"
 	"github.com/oraclepython/mooring/internal/validate"
 )
 
@@ -77,6 +78,8 @@ type plannedOp struct {
 	desc   draft.ChangeDesc
 	status int
 	target opTarget
+	// op is the effective operation stored for replay.
+	op store.Op
 }
 
 func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
@@ -100,6 +103,19 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	plan, steps, perr := s.planBatch(r.Context(), b)
+	var warn *model.SemanticFinding
+	if perr == nil {
+		var ops []batchOp
+		var req struct {
+			Operations []batchOp `json:"operations"`
+		}
+		if err := decodeStrict(b, &req); err == nil {
+			ops = req.Operations
+		}
+		if warn, perr = s.driftGate(r.Context(), ops, false); perr != nil {
+			plan, steps = nil, nil
+		}
+	}
 	var edit func(*model.Model) error
 	var desc draft.ChangeDesc
 	if perr != nil {
@@ -122,13 +138,16 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if dry {
-		s.dryRunBatch(w, r, tag, desc, edit, results, func() *model.Model { return before }, steps)
+		s.dryRunBatch(w, r, tag, desc, edit, results, func() *model.Model { return before }, steps, warn)
 		return
 	}
 	res, err := s.pipeline.Apply(r.Context(), tag, desc, edit)
 	if err != nil {
 		s.failStore(w, r, err)
 		return
+	}
+	if warn != nil {
+		res.Warnings = append(res.Warnings, *warn)
 	}
 	s.writeResult(w, r, res, func(after *model.Model) (map[string]any, error) {
 		nameSummaries(results, before, after)
@@ -208,6 +227,9 @@ func batchSummary(plan []plannedOp) string {
 func composeBatch(plan []plannedOp) (func(*model.Model) error, draft.ChangeDesc) {
 	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/draft/batch",
 		Summary: batchSummary(plan)}
+	for _, p := range plan {
+		desc.Ops = append(desc.Ops, p.op)
+	}
 	return func(m *model.Model) error {
 		for i, p := range plan {
 			if err := p.edit(m); err != nil {
@@ -317,6 +339,11 @@ func (s *Server) planOp(op batchOp) (plannedOp, error) {
 	if err != nil {
 		return plannedOp{}, err
 	}
+	eb, err := effectiveBody(op.Body, p.target.createdID)
+	if err != nil {
+		return plannedOp{}, err
+	}
+	p.op = store.Op{Method: op.Method, Path: op.Path, Body: eb}
 	if seg[0] == "subnets" && len(seg) > 1 && p.target.entity == "" {
 		p.target.entity = "subnet/" + seg[1]
 	}
@@ -559,11 +586,14 @@ func overlaps(a, b []string) bool {
 // the effects and findings it would give, the masked diff from the draft's
 // base to the would-be head, and a dhcpd -t run on that head's rendering
 // when a helper is there. Nothing is stored and no deployment is recorded.
-func (s *Server) dryRunBatch(w http.ResponseWriter, r *http.Request, tag string, desc draft.ChangeDesc, edit func(*model.Model) error, results []map[string]any, beforeHead func() *model.Model, steps []stepIDs) {
+func (s *Server) dryRunBatch(w http.ResponseWriter, r *http.Request, tag string, desc draft.ChangeDesc, edit func(*model.Model) error, results []map[string]any, beforeHead func() *model.Model, steps []stepIDs, warn *model.SemanticFinding) {
 	res, err := s.pipeline.Preview(r.Context(), tag, desc, edit)
 	if err != nil {
 		s.failStore(w, r, err)
 		return
+	}
+	if warn != nil {
+		res.Warnings = append(res.Warnings, *warn)
 	}
 	base, _, err := s.pipeline.Revision(r.Context(), res.Draft.BaseID)
 	if err != nil {

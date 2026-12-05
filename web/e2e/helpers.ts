@@ -1,3 +1,5 @@
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 
 export const token = process.env.MOORING_E2E_TOKEN ?? '';
@@ -43,4 +45,37 @@ export async function loginClean(page: Page) {
 		await expect(page.getByText('No changes')).toBeVisible();
 		await page.getByRole('link', { name: 'Global' }).click();
 	}
+}
+
+const liveFile = () => {
+	const dir = process.env.MOORING_E2E_CONFIG_DIR;
+	if (!dir) throw new Error('MOORING_E2E_CONFIG_DIR not set');
+	return join(dir, 'dhcpd.conf');
+};
+
+let original: string | null = null;
+
+function renameOver(content: string): void {
+	const live = liveFile();
+	const tmp = live + '.e2e-tmp';
+	writeFileSync(tmp, content, { mode: 0o644 });
+	renameSync(tmp, live);
+}
+
+// handEdit appends to the live dhcpd.conf in the e2e stack the way an operator
+// editing the file by hand would (write beside it, rename over; Mooring did
+// not write it). The default is a host nobody else uses. restoreLive undoes it.
+export async function handEdit(
+	append = '\nhost e2e-ui-hand {\n\thardware ethernet 02:00:00:00:e2:20;\n\tfixed-address 192.168.30.220;\n}\n'
+): Promise<void> {
+	const cur = readFileSync(liveFile(), 'utf8');
+	if (original === null) original = cur;
+	renameOver(cur + append);
+}
+
+// restoreLive puts the live file back as it was before the first handEdit.
+export async function restoreLive(): Promise<void> {
+	if (original === null) return;
+	renameOver(original);
+	original = null;
 }

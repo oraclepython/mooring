@@ -20,6 +20,8 @@ type Tx struct {
 	Draft *DraftClient
 	// DraftChange is the client for interacting with the DraftChange builders.
 	DraftChange *DraftChangeClient
+	// DriftEvent is the client for interacting with the DriftEvent builders.
+	DriftEvent *DriftEventClient
 	// Lease is the client for interacting with the Lease builders.
 	Lease *LeaseClient
 	// LeaseHistory is the client for interacting with the LeaseHistory builders.
@@ -167,6 +169,7 @@ func (tx *Tx) init() {
 	tx.Deployment = NewDeploymentClient(tx.config)
 	tx.Draft = NewDraftClient(tx.config)
 	tx.DraftChange = NewDraftChangeClient(tx.config)
+	tx.DriftEvent = NewDriftEventClient(tx.config)
 	tx.Lease = NewLeaseClient(tx.config)
 	tx.LeaseHistory = NewLeaseHistoryClient(tx.config)
 	tx.LeaseSync = NewLeaseSyncClient(tx.config)

@@ -74,6 +74,8 @@ services:
       MOORING_TLS_HOSTS: ${MOORING_TLS_HOSTS:?set MOORING_TLS_HOSTS to the host address(es) clients use}
       MOORING_LEASES_SOCKET: /run/mooring-leases/leases.sock
       MOORING_LEASE_HISTORY_DAYS: ${MOORING_LEASE_HISTORY_DAYS:-}
+      MOORING_DRIFT_SAFETY_POLL: ${MOORING_DRIFT_SAFETY_POLL:-}
+      MOORING_DRIFT_SAFETY_POLL_S: ${MOORING_DRIFT_SAFETY_POLL_S:-}
     volumes:
       - ${MOORING_CONFIG_DIR:?set MOORING_CONFIG_DIR to the folder holding dhcpd.conf}:/config
       - ${MOORING_DATA_DIR:?set MOORING_DATA_DIR to the data folder (1000:1000, mode 700)}:/data

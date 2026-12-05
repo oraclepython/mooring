@@ -91,7 +91,10 @@ On ns10:
    holds host addresses; never commit it. Also set `MOORING_API_PIN`: compose
    refuses an empty value, so write any placeholder (such as `pending`) now
    and replace it in step 8. `MOORING_LEASE_HISTORY_DAYS` is optional (days
-   of lease history kept, default 90, 0 keeps everything).
+   of lease history kept, default 90, 0 keeps everything). So are
+   `MOORING_DRIFT_SAFETY_POLL` (`on` by default, `off` disables the poll) and
+   `MOORING_DRIFT_SAFETY_POLL_S` (seconds between safety re-checks of
+   `dhcpd.conf`, default 60, accepted 60 to 120).
 4. Confirm the container name with `docker ps` (this guide says
    `isc-dhcpd`), then check that it mounts the config FOLDER, not the file:
 
@@ -723,7 +726,10 @@ new volume `leases-run` itself, and the new third service needs:
 1. Copy the new `deploy/compose.yml` (keep the old one as above).
 2. Add `MOORING_API_PIN` to `.env` (the pin of the API certificate, §6; the
    certificate survives the upgrade, so it can be computed before the
-   upgrade) and optionally `MOORING_LEASE_HISTORY_DAYS`.
+   upgrade) and optionally `MOORING_LEASE_HISTORY_DAYS`,
+   `MOORING_DRIFT_SAFETY_POLL` (`on` default, or `off`) and
+   `MOORING_DRIFT_SAFETY_POLL_S` (default 60, accepted 60 to 120; the API
+   refuses to start with anything else).
 3. Deliver and compare all three images (§3).
 4. After `docker compose up -d`, create the leases token and write
    `.env.leases` (§5), then `docker compose up -d mooring-leases`.

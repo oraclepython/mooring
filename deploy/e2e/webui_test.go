@@ -41,5 +41,5 @@ func TestEndToEndWebUI(t *testing.T) {
 		t.Logf("npx %v:\n%s", args, e.scrub(string(out)))
 	}
 	run(nil, "playwright", "install", "chromium")
-	run([]string{"MOORING_E2E_URL=" + e.base, "MOORING_E2E_TOKEN=" + e.token}, "playwright", "test")
+	run([]string{"MOORING_E2E_URL=" + e.base, "MOORING_E2E_TOKEN=" + e.token, "MOORING_E2E_CONFIG_DIR=" + e.configDir}, "playwright", "test")
 }

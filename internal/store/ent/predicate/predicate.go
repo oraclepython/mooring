@@ -18,6 +18,9 @@ type Draft func(*sql.Selector)
 // DraftChange is the predicate function for draftchange builders.
 type DraftChange func(*sql.Selector)
 
+// DriftEvent is the predicate function for driftevent builders.
+type DriftEvent func(*sql.Selector)
+
 // Lease is the predicate function for lease builders.
 type Lease func(*sql.Selector)
 

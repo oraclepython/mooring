@@ -81,20 +81,18 @@ func TestEndToEndReconcile(t *testing.T) {
 		t.Error("step 3: the refused deployment changed the config folder")
 	}
 
-	// 4. Reconcile needs an empty draft: 409 draft_not_empty, then reset
-	// the draft and reconcile: 201 changed, a reconcile revision is the
-	// base, nothing installed or restarted, and drift is false.
-	if code, _, b := e.call("POST", "/v1/reconcile", e.etag("step 4"), ""); code != 409 || !bytes.Contains(b, []byte(`"draft_not_empty"`)) {
-		t.Errorf("step 4: reconcile with a pending draft = %d %s, want 409 draft_not_empty", code, e.scrub(string(b)))
-	}
-	if code, _, b := e.call("DELETE", "/v1/draft", e.etag("step 4"), ""); code != 200 {
-		t.Fatalf("step 4: DELETE /v1/draft = %d %s", code, e.scrub(string(b)))
-	}
+	// 4. Reconcile with a pending, replayable draft rebases it: the pending
+	// reservation does not overlap the hand edit, so 201 changed, the draft
+	// keeps e2e-pending and the base holds e2e-hand; nothing installed or
+	// restarted, and drift is false.
 	started0, _ := docker(t, "inspect", "-f", "{{.State.StartedAt}}", e2eDhcpd)
 	code, h, b := e.call("POST", "/v1/reconcile", e.etag("step 4"), "")
 	if code != 201 || !bytes.Contains(b, []byte(`"changed":true`)) || !bytes.Contains(b, []byte("e2e-hand")) ||
 		bytes.Contains(b, []byte(e2eSecret)) || h.Get("ETag") == "" {
 		t.Fatalf("step 4: reconcile = %d %s, want 201 changed true naming e2e-hand, with an ETag", code, e.scrub(string(b)))
+	}
+	if _, _, b := e.call("GET", "/v1/draft", "", ""); !bytes.Contains(b, []byte("e2e-pending")) {
+		t.Errorf("step 4: the rebased draft lost e2e-pending: %s", e.scrub(string(b)))
 	}
 	if s, _ := e.liveState(); s != sum3 || fmt.Sprint(e.configListing()) != fmt.Sprint(ls3) {
 		t.Error("step 4: the reconcile changed the config folder")

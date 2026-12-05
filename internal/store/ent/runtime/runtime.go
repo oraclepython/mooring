@@ -7,6 +7,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/deployment"
 	"github.com/oraclepython/mooring/internal/store/ent/draft"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
+	"github.com/oraclepython/mooring/internal/store/ent/driftevent"
 	"github.com/oraclepython/mooring/internal/store/ent/lease"
 	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
 	"github.com/oraclepython/mooring/internal/store/ent/leasesync"
@@ -80,6 +81,16 @@ func init() {
 	draftchangeDescResult := draftchangeFields[4].Descriptor()
 	// draftchange.DefaultResult holds the default value on creation for the result field.
 	draftchange.DefaultResult = draftchangeDescResult.Default.(string)
+	drifteventFields := schema.DriftEvent{}.Fields()
+	_ = drifteventFields
+	// drifteventDescParseError is the schema descriptor for parse_error field.
+	drifteventDescParseError := drifteventFields[8].Descriptor()
+	// driftevent.DefaultParseError holds the default value on creation for the parse_error field.
+	driftevent.DefaultParseError = drifteventDescParseError.Default.(string)
+	// drifteventDescID is the schema descriptor for id field.
+	drifteventDescID := drifteventFields[0].Descriptor()
+	// driftevent.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	driftevent.IDValidator = drifteventDescID.Validators[0].(func(string) error)
 	leaseFields := schema.Lease{}.Fields()
 	_ = leaseFields
 	// leaseDescSubnetID is the schema descriptor for subnet_id field.

@@ -26,6 +26,10 @@ const (
 	FieldRevisionID = "revision_id"
 	// FieldRenames holds the string denoting the renames field in the database.
 	FieldRenames = "renames"
+	// FieldBody holds the string denoting the body field in the database.
+	FieldBody = "body"
+	// FieldOps holds the string denoting the ops field in the database.
+	FieldOps = "ops"
 	// EdgeRevision holds the string denoting the revision edge name in mutations.
 	EdgeRevision = "revision"
 	// Table holds the table name of the draftchange in the database.
@@ -49,6 +53,8 @@ var Columns = []string{
 	FieldResult,
 	FieldRevisionID,
 	FieldRenames,
+	FieldBody,
+	FieldOps,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -106,6 +112,11 @@ func ByResult(opts ...sql.OrderTermOption) OrderOption {
 // ByRevisionID orders the results by the revision_id field.
 func ByRevisionID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldRevisionID, opts...).ToFunc()
+}
+
+// ByBody orders the results by the body field.
+func ByBody(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldBody, opts...).ToFunc()
 }
 
 // ByRevisionField orders the results by revision field.

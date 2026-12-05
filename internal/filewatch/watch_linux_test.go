@@ -1,4 +1,4 @@
-package leasewatch
+package filewatch
 
 import (
 	"context"
@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func expectEvent(t *testing.T, evs <-chan event, what string) {
+func expectEvent(t *testing.T, evs <-chan Event, what string) {
 	t.Helper()
 	select {
 	case <-evs:
@@ -17,7 +17,7 @@ func expectEvent(t *testing.T, evs <-chan event, what string) {
 	}
 }
 
-func drain(evs <-chan event) {
+func drain(evs <-chan Event) {
 	for {
 		select {
 		case <-evs:
@@ -35,7 +35,7 @@ func TestInotifyEvents(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	evs, err := watch(ctx, dir, "dhcpd.leases", nil)
+	evs, err := Watch(ctx, dir, "dhcpd.leases", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,5 +65,31 @@ func TestInotifyEvents(t *testing.T) {
 	case e := <-evs:
 		t.Fatalf("event %+v for an unrelated file", e)
 	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+func TestWatchRenameOver(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "dhcpd.conf")
+	if err := os.WriteFile(file, []byte("a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	evs, err := Watch(ctx, dir, "dhcpd.conf", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, body := range []string{"b\n", "c\n"} {
+		tmp := file + ".tmp"
+		if err := os.WriteFile(tmp, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		drain(evs)
+		if err := os.Rename(tmp, file); err != nil {
+			t.Fatal(err)
+		}
+		expectEvent(t, evs, "rename-over "+string(rune('1'+i)))
+		drain(evs)
 	}
 }

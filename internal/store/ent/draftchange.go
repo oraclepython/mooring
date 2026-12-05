@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
+	"github.com/oraclepython/mooring/internal/store/ent/schema"
 )
 
 // DraftChange is the model entity for the DraftChange schema.
@@ -32,6 +33,10 @@ type DraftChange struct {
 	RevisionID string `json:"revision_id,omitempty"`
 	// Renames holds the value of the "renames" field.
 	Renames map[string]string `json:"renames,omitempty"`
+	// Body holds the value of the "body" field.
+	Body *string `json:"body,omitempty"`
+	// Ops holds the value of the "ops" field.
+	Ops []schema.Op `json:"ops,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the DraftChangeQuery when eager-loading is set.
 	Edges        DraftChangeEdges `json:"edges"`
@@ -63,11 +68,11 @@ func (*DraftChange) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case draftchange.FieldRenames:
+		case draftchange.FieldRenames, draftchange.FieldOps:
 			values[i] = new([]byte)
 		case draftchange.FieldID, draftchange.FieldSeq:
 			values[i] = new(sql.NullInt64)
-		case draftchange.FieldMethod, draftchange.FieldPath, draftchange.FieldSummary, draftchange.FieldResult, draftchange.FieldRevisionID:
+		case draftchange.FieldMethod, draftchange.FieldPath, draftchange.FieldSummary, draftchange.FieldResult, draftchange.FieldRevisionID, draftchange.FieldBody:
 			values[i] = new(sql.NullString)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -134,6 +139,21 @@ func (_m *DraftChange) assignValues(columns []string, values []any) error {
 					return fmt.Errorf("unmarshal field renames: %w", err)
 				}
 			}
+		case draftchange.FieldBody:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field body", values[i])
+			} else if value.Valid {
+				_m.Body = new(string)
+				*_m.Body = value.String
+			}
+		case draftchange.FieldOps:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field ops", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.Ops); err != nil {
+					return fmt.Errorf("unmarshal field ops: %w", err)
+				}
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -195,6 +215,14 @@ func (_m *DraftChange) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("renames=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Renames))
+	builder.WriteString(", ")
+	if v := _m.Body; v != nil {
+		builder.WriteString("body=")
+		builder.WriteString(*v)
+	}
+	builder.WriteString(", ")
+	builder.WriteString("ops=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Ops))
 	builder.WriteByte(')')
 	return builder.String()
 }

@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b and 9b.
+2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b and the 14a design and plan.
 
 ## Architecture (Dan's decisions only)
 
@@ -375,3 +375,25 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 9b-deploy | Merge and deploy 9b, #33, reserve-device and #34 (each on Dan's go); leave ns10 pruning alone | Dan | [leg-9b §7](leg-9b-leases-grid.md#7-decision-log) |
 | 9b-reserve | Reserve device from a lease: MAC filled in, any free reservation-range address picked ([design](2026-12-05-reserve-from-lease.md)) | Dan | [leg-9b §7](leg-9b-leases-grid.md#7-decision-log) |
 | 9b-#34 | `server-duid` is file information shown on the drift page, not a finding; binary values in findings as hex | Dan | [leg-9b §7](leg-9b-leases-grid.md#7-decision-log) |
+
+## Leg 14a: drift watch and drift-aware writes (2026-12-05)
+
+| ID | Decision | Who | Where |
+| --- | --- | --- | --- |
+| 14-panel | Subnet ranges panel: all ranges in one panel, each row staged; Stage is a backend check (own values); overlap between ranges at batch test | Dan | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14-order | Drift watch (14a) built before the ranges panel (14b) | Dan | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14-A2 | Drift vs staging: overlap decided automatically by a trial merge; overlap stops the whole batch | Dan | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14-watch | Conf watcher in `mooring-api`; leases watcher stays in `mooring-leases`; inotify code shared (`filewatch`); safety poll kept, configurable by env | Dan | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14-sse | GUI notified by Server-Sent Events; the backend classifies | Dan | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14-R2 | Every draft change stored as an operation (key secrets included) and replayed; reconcile rebases | Dan | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14-unparseable | Unparseable live file refuses Stage, batch, Apply, reconcile; fixing it is out of scope | Dan | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14a-1..14a-5 | Package names; ops on `draft_changes`; error codes; leg branch from the design branch; SSE heartbeat 25 s | Claude's call | [leg-14a §2](leg-14a-drift-watch.md#2-rulings-claudes-calls-made-while-planning) |
+| 14a-R1 | filewatch shares the inotify core (`Watch`); driftwatch uses `Run`/`Handler`; leasewatch keeps its loop via an adapter | Claude's call | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14a-R4 | Reconcile keeps 422 `live_unparseable`; batch/apply refuse 409 `live_unparseable` | Claude's call | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14a-R5 | Drift overlap judged at entity granularity (conservative: more stops, none missed) | Claude's call | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14a-R7 | An operation's entity = first `<kind>=<uuid>` path segment; `/v1/global…` = global scope; creates use their new id | Claude's call | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14a-R9 | Reconcile with a replayable draft keeps its change rows, re-pointed to the new head | Claude's call | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14a-R10 | Deploy-end hook becomes a base-change hook with a reason (deployment / reconcile) | Claude's call | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14a-R12 | Batch overlap errors use `operations[i]`, draft overlaps `draft[i]` | Claude's call | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14a-T7fix | Drift changes name every entity whose content changed (parents included), so pool range edits hit the pool | Claude's call | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14a-final | Stale drift record (base ≠ draft base) does not gate; mid-deploy check discarded; failed check retried on the next poll | Claude's call | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |

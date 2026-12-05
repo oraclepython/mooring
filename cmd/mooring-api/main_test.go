@@ -303,7 +303,7 @@ func serveWarnsLive(t *testing.T, missing string) {
 	}
 	n := 0
 	for l := range strings.SplitSeq(out.String(), "\n") {
-		if strings.Contains(l, "live file") && strings.Contains(l, `"WARN"`) {
+		if strings.Contains(l, "live file unreadable") && strings.Contains(l, `"WARN"`) {
 			n++
 			if !strings.Contains(l, missing) {
 				t.Errorf("warning does not name the path: %s", l)
