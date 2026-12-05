@@ -367,11 +367,18 @@ func (s *Server) handleValidate(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, r, err)
 		return
 	}
-	head, _, err := s.pipeline.Revision(r.Context(), dr.HeadID)
+	head, fnds, err := s.pipeline.Revision(r.Context(), dr.HeadID)
 	if err != nil {
 		s.failStore(w, r, err)
 		return
 	}
+	var errFindings []model.SemanticFinding
+	for _, f := range fnds {
+		if f.Severity == model.SeverityError {
+			errFindings = append(errFindings, f)
+		}
+	}
+	findings := findingViews(errFindings)
 	out, err := render.SelfCheck(head)
 	if err != nil {
 		s.fail(w, r, err)
@@ -381,9 +388,9 @@ func (s *Server) handleValidate(w http.ResponseWriter, r *http.Request) {
 	var de *deploy.Error
 	switch {
 	case err == nil:
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "problems": []string{}})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "problems": []string{}, "findings": findings})
 	case errors.As(err, &de) && errors.Is(err, deploy.ErrTestFailed):
-		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "problems": maskLines(res.Problems)})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "problems": maskLines(res.Problems), "findings": findings})
 	case errors.As(err, &de):
 		p := s.deployErrorProblem(de, err)
 		p.Errors[0].Message = "validate could not run dhcpd -t: step " + de.Step + " failed; nothing was changed"

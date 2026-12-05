@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
+	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
 )
@@ -17,6 +18,7 @@ const (
 	CheckRangeOutside   CheckID = "S-range-outside"
 	CheckHostOutside    CheckID = "S-host-outside"
 	CheckHostUnresolved CheckID = "S-host-unresolved"
+	CheckHostScope      CheckID = "S-host-scope"
 	CheckSubnetOverlap  CheckID = "S-subnet-overlap"
 	CheckPoolOverlap    CheckID = "S-pool-overlap"
 	CheckShareEmpty     CheckID = "S-sharednet-empty"
@@ -29,6 +31,7 @@ const (
 	srcRangeNet   = "server/mdb.c:824-835 (new_address_range: \"bad range, address not in subnet\"; dhcpd exits)"
 	srcRangeShare = "server/confpars.c:3833-3843 (parse_address_range: \"address range not on network\"; dhcpd refuses the file)"
 	srcHost       = "dhcpres C1; dhcpd accepts it silently and never offers the address (server/mdb.c:756-776 find_host_for_network)"
+	srcHostScope  = "dhcpd accepts it silently: it places the host by its fixed address (server/mdb.c find_host_for_network) but evaluates the host's options in the scope it is declared in (server/dhcp.c ack_lease, execute_statements_in_scope on the host's group); issue #25"
 	srcHostName   = "dhcpres C1; dhcpd resolves a host name by DNS when it uses the host (server/mdb.c:748-754)"
 	srcSubnetOv   = "dhcpres C8; dhcpd accepts it and only logs \"subnet overlaps subnet\" (server/mdb.c:996)"
 	srcShareEmpty = "server/confpars.c:2656 (parse_shared_net_declaration: \"empty shared-network decl\"; dhcpd refuses the file)"
@@ -104,7 +107,18 @@ func Containment(m *model.Model) []Finding {
 	}, func(*visit) {})
 	for _, hv := range hosts {
 		seen := 0
-		for _, it := range hv.it.(*model.Host).Body {
+		host := hv.it.(*model.Host)
+		var declSub *model.Subnet
+		var declShare *visit
+		for p := hv.up; p != nil && declSub == nil && declShare == nil; p = p.up {
+			switch x := p.it.(type) {
+			case *model.Subnet:
+				declSub = x
+			case *model.SharedNetwork:
+				declShare = p
+			}
+		}
+		for _, it := range host.Body {
 			fa, ok := it.(*model.FixedAddress)
 			if !ok {
 				continue
@@ -120,6 +134,12 @@ func Containment(m *model.Model) []Finding {
 					add(CheckHostUnresolved, Warning, path, id, "fixed-address is a host name; placement can't be checked without DNS", srcHostName)
 				case !inAnySubnet(u32(ip.IP), subnets):
 					add(CheckHostOutside, Error, path, id, "fixed-address is not inside any declared subnet", srcHost)
+				case declSub != nil && !inNet(u32(ip.IP), declSub):
+					add(CheckHostScope, Error, path, id, fmt.Sprintf("host %s is declared in subnet %s but its fixed address %s is not in that subnet; declare it in its own subnet or at global",
+						host.Name, strings.Replace(model.SubnetKey(declSub), "_", "/", 1), ip.IP), srcHostScope)
+				case declShare != nil && !inShare(u32(ip.IP), declShare, subnets):
+					add(CheckHostScope, Error, path, id, fmt.Sprintf("host %s is declared in shared network %s but its fixed address %s is in none of its subnets; declare it in its own subnet or at global",
+						host.Name, declShare.it.(*model.SharedNetwork).Name, ip.IP), srcHostScope)
 				}
 			}
 		}
@@ -159,6 +179,17 @@ func rangeSubnet(v *visit, low netip.Addr, subnets []subnetAt) (*model.Subnet, s
 		}
 	}
 	return nil, srcRangeShare
+}
+
+// inShare reports whether a lies in one of the subnets held directly by the
+// shared network at share.
+func inShare(a uint32, share *visit, subnets []subnetAt) bool {
+	for _, s := range subnets {
+		if s.share == share && inNet(a, s.s) {
+			return true
+		}
+	}
+	return false
 }
 
 // inAnySubnet reports whether a lies in one of subnets.

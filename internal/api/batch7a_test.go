@@ -8,8 +8,8 @@ import (
 // nestSrc has a subnet and two top-level hosts, which the batches below
 // move into a group inside a new shared network and back out by deletion.
 const nestSrc = "subnet 10.0.0.0 netmask 255.255.255.0 {\n}\n" +
-	"host h1 { hardware ethernet 02:00:00:00:00:01; fixed-address 10.0.0.5; }\n" +
-	"host h2 { hardware ethernet 02:00:00:00:00:02; fixed-address 10.0.0.6; }\n"
+	"host h1 { hardware ethernet 02:00:00:00:00:01; fixed-address 10.5.0.5; }\n" +
+	"host h2 { hardware ethernet 02:00:00:00:00:02; fixed-address 10.5.0.6; }\n"
 
 // TestBatchNestedRegions (leg 7a close-out): one batch creates a shared
 // network with its first subnet (a lone shared network is 422), a group
@@ -60,7 +60,7 @@ func TestBatchNestedRegions(t *testing.T) {
 		t.Errorf("subclasses %v", v)
 	}
 	for p, want := range map[string]int{"/v1/shared-networks/" + nestID: 409, "/v1/groups/" + gid: 409, "/v1/classes/" + classID: 409,
-		"/v1/subnets/" + subID: 422} { // the last subnet: S-sharednet-empty
+		"/v1/subnets/" + subID: 409} { // the hosts (10.5.0.x, in the subnet, #25) are placed in it
 		if w := f.do("DELETE", p, f.authHdr(), "", "If-Match", tag); w.Code != want {
 			t.Errorf("lone DELETE %s: %d %s", p, w.Code, w.Body.String())
 		}

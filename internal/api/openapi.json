@@ -19026,7 +19026,8 @@
     "type": "object",
     "required": [
      "ok",
-     "problems"
+     "problems",
+     "findings"
     ],
     "properties": {
      "ok": {
@@ -19036,6 +19037,13 @@
       "type": "array",
       "items": {
        "type": "string"
+      }
+     },
+     "findings": {
+      "type": "array",
+      "description": "The draft head's error findings (a host whose fixed address is not in its declaring subnet, for one), with the entity id; [] when none. ok keeps meaning dhcpd's test result.",
+      "items": {
+       "$ref": "#/components/schemas/Finding"
       }
      }
     }
