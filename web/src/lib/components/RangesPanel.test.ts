@@ -1,0 +1,123 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { get } from 'svelte/store';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import RangesPanel from './RangesPanel.svelte';
+import { batch, clear, queue } from '../stores/batch';
+
+const SN = 'subnet=01a2421f-1f6d-7173-ac8f-e711a9bf8310';
+const PL = 'pool=01a2421f-1f6d-7173-ac8f-e711a9bf8311';
+const PROFILE = '/v1/profile/subnets/' + SN;
+
+let checks: { operations: { method: string; path: string; body: any }[]; step: number }[] = [];
+function mock(o: { profile?: boolean; ranges?: object | null; pools?: any[]; check?: () => Response } = {}) {
+	const { profile = true, ranges = { static_range: '192.168.40.2-192.168.40.19', reservation_range: '192.168.40.20-192.168.40.99' }, pools } = o;
+	const pl = pools ?? [{ id: PL, key: '192.168.40.151', ranges: [{ low: '192.168.40.151', high: '192.168.40.200', dynamic_bootp: false }] }];
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url, 'http://x');
+		const key = `${req.method} ${decodeURIComponent(u.pathname)}`;
+		if (key === 'GET /v1/profile') return profile ? Response.json({ name: 'ns10' }) : new Response(null, { status: 404 });
+		if (key === 'GET ' + PROFILE) return ranges ? Response.json({ subnet: SN, ...ranges }) : new Response(null, { status: 404 });
+		if (key === 'GET /v1/pools') return Response.json({ pools: pl });
+		if (key === 'GET /v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
+		if (key === 'POST /v1/draft/batch/check') {
+			const b = await req.json();
+			checks.push(b);
+			return o.check ? o.check() : Response.json({ step: b.step, warnings: [] });
+		}
+		return new Response(null, { status: 500 });
+	});
+}
+const props = { subnetId: SN, network: '192.168.40.0/24' };
+const set = (label: string, value: string) => fireEvent.input(screen.getByLabelText(label), { target: { value } });
+const stageBtn = (kind: string) => fireEvent.click(screen.getByRole('button', { name: `Stage ${kind}` }));
+
+beforeEach(() => {
+	clear();
+	checks = [];
+});
+afterEach(() => vi.unstubAllGlobals());
+
+it('shows Static, Reservation and pool rows with draft values', async () => {
+	mock();
+	render(RangesPanel, props);
+	await waitFor(() => expect(screen.getByLabelText('Static low')).toHaveValue('192.168.40.2'));
+	expect(screen.getByLabelText('Static high')).toHaveValue('192.168.40.19');
+	expect(screen.getByLabelText('Reservation low')).toHaveValue('192.168.40.20');
+	expect(await screen.findByLabelText('Pool 192.168.40.151 · range #0 high')).toHaveValue('192.168.40.200');
+});
+
+it('without a profile only pool rows', async () => {
+	mock({ profile: false });
+	render(RangesPanel, props);
+	await waitFor(() => expect(screen.getByLabelText('Pool 192.168.40.151 · range #0 low')).toBeInTheDocument());
+	expect(screen.queryByLabelText('Static low')).not.toBeInTheDocument();
+	expect(screen.queryByLabelText('Reservation low')).not.toBeInTheDocument();
+});
+
+it('Stage Reservation sends both ranges and queues', async () => {
+	mock();
+	render(RangesPanel, props);
+	await waitFor(() => expect(screen.getByLabelText('Static low')).toHaveValue('192.168.40.2'));
+	await set('Reservation low', '192.168.40.20');
+	await set('Reservation high', '192.168.40.111');
+	await stageBtn('Reservation');
+	await waitFor(() => expect(get(batch)).toHaveLength(1));
+	expect(checks[0].operations[0]).toMatchObject({ method: 'PUT', path: PROFILE, body: { static_range: '192.168.40.2-192.168.40.19', reservation_range: '192.168.40.20-192.168.40.111' } });
+});
+
+it('Stage Static then Reservation leaves one PUT with both new values', async () => {
+	mock();
+	render(RangesPanel, props);
+	await waitFor(() => expect(screen.getByLabelText('Static low')).toHaveValue('192.168.40.2'));
+	await set('Static high', '192.168.40.30');
+	await stageBtn('Static');
+	await waitFor(() => expect(get(batch)).toHaveLength(1));
+	await set('Reservation high', '192.168.40.111');
+	await stageBtn('Reservation');
+	await waitFor(() => expect(checks).toHaveLength(2));
+	await waitFor(() => expect((get(batch)[0].body as any).reservation_range).toBe('192.168.40.20-192.168.40.111'));
+	expect(get(batch)).toHaveLength(1);
+	expect(get(batch)[0].body).toEqual({ static_range: '192.168.40.2-192.168.40.30', reservation_range: '192.168.40.20-192.168.40.111' });
+});
+
+it('Stage pool range #1 sends the whole list and keeps dynamic_bootp', async () => {
+	mock({ pools: [{ id: PL, key: 'p', ranges: [{ low: '192.168.40.151', high: '192.168.40.160', dynamic_bootp: false }, { low: '192.168.40.170', high: '192.168.40.180', dynamic_bootp: true }] }] });
+	render(RangesPanel, props);
+	await waitFor(() => expect(screen.getByLabelText('Pool p · range #1 high')).toBeInTheDocument());
+	await set('Pool p · range #1 high', '192.168.40.190');
+	await stageBtn('Pool p · range #1');
+	await waitFor(() => expect(get(batch)).toHaveLength(1));
+	expect(checks[0].operations[0]).toMatchObject({
+		method: 'PATCH',
+		path: '/v1/pools/' + PL,
+		body: { ranges: [{ low: '192.168.40.151', high: '192.168.40.160', dynamic_bootp: false }, { low: '192.168.40.170', high: '192.168.40.190', dynamic_bootp: true }] }
+	});
+});
+
+it('a refusal shows under the row and queues nothing', async () => {
+	mock({
+		check: () =>
+			Response.json({ status: 422, title: 'x', errors: [{ path: 'operations[0].ranges[0]', code: 'range_broadcast_address', message: 'range includes the broadcast address' }] }, { status: 422, headers: { 'Content-Type': 'application/problem+json' } })
+	});
+	render(RangesPanel, props);
+	await waitFor(() => expect(screen.getByLabelText('Pool 192.168.40.151 · range #0 high')).toBeInTheDocument());
+	await set('Pool 192.168.40.151 · range #0 high', '192.168.40.255');
+	await stageBtn('Pool 192.168.40.151 · range #0');
+	expect(await screen.findByText('range includes the broadcast address')).toBeInTheDocument();
+	expect(get(batch)).toHaveLength(0);
+});
+
+it('a queued step supplies the value and a marker', async () => {
+	mock();
+	queue({ method: 'PUT', path: PROFILE, body: { static_range: '192.168.40.2-192.168.40.25', reservation_range: '192.168.40.30-192.168.40.99' }, form: '/subnets/' + SN });
+	render(RangesPanel, props);
+	await waitFor(() => expect(screen.getByLabelText('Static high')).toHaveValue('192.168.40.25'));
+	expect(screen.getAllByText('staged · step 1').length).toBeGreaterThan(0);
+});
+
+it('has no Apply button', async () => {
+	mock();
+	render(RangesPanel, props);
+	await waitFor(() => expect(screen.getByLabelText('Static low')).toBeInTheDocument());
+	expect(screen.queryByRole('button', { name: /apply/i })).not.toBeInTheDocument();
+});
