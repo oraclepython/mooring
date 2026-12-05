@@ -93,7 +93,70 @@ between steps at batch test".
 
 Open: drift at staging — **warn** (proposal) or **refuse** until reconcile?
 
-## 6. Next
+## 6. Automated drift check (discussed 2026-12-05)
 
-Dan wants to discuss the **automated drift check** first; then resume at
-the open points in §4 and §5.
+Dan's worry: while he stages in the GUI, changes reach `dhcpd.conf` without
+Mooring registering them, within a short, unspecified interval. Today drift
+is computed only on request (deploy step 2, `GET /v1/drift` / `/v1/live`,
+adopt, reconcile); nothing watches the file.
+
+Dan's requirements: the automated check (1) catches that the `dhcpd.conf`
+inode/file has been updated, and (2) triggers a full drift check with its
+semantic parsing.
+
+Proposal (Claude's, not contested so far):
+
+- **Watch the config folder, not the file** (inotify on the `rw` mount):
+  editors and Mooring's own install replace the inode by rename; a file
+  watch goes silent after the first replace.
+- **Debounce** (~2 s of quiet) before reading; a **fallback poll** (~60 s:
+  inode, mtime, size) covers queue overflow or a watcher restart.
+- **Mooring's own deploys are not drift**: the watcher stands down while a
+  deployment holds its lock; afterwards live = deployed.
+- On a change, the deploy-time check in three stages: SHA-256 vs the last
+  deployment → semantic parse and compare → record **drift** (time, inode,
+  SHA, masked semantic diff), or "reformatted, no drift".
+- **Live file does not parse** is its own finding (dhcpd would fail at its
+  next restart; Dan's silent-failure rule).
+- GUI: the draft bar turns red within seconds ("dhcpd.conf changed on ns10
+  at hh:mm, not by Mooring") with a link to the diff. Deploy stays refused
+  (unchanged); reconcile one click away.
+
+### 6.1 What drift means for staging — Dan's decision: A2
+
+Dan framed two readings:
+- A1: stop and resolve any drift before staging/testing continues, whether
+  or not it touches what is staged.
+- **A2 (chosen)**: staging and drift mechanism determine automatically
+  whether the domain of the staging and the domain of the drift overlap.
+  Overlap (e.g. the drift changed the reservation pool his staged IP changes
+  depend on) → stop. No overlap (drift in another pool or in global
+  options) → staging and testing continue; the drift is handled after.
+
+Defining "overlap" (Claude's proposal): an entity intersection is not
+enough — drift in a *different* entity can endanger the batch (a new pool
+overlapping a staged range, a new reservation inside a staged pool range, a
+changed inherited global option). So overlap is decided by a **trial
+merge**, at stage and at test while a drift is recorded:
+1. Import the drifted live file into a scratch copy (reconcile's import).
+2. Apply the batch on top.
+3. Overlap is either **direct** (a step sets a field the drift also changed
+   — the step would silently overwrite the hand edit, even if checks pass)
+   or **semantic** (L3 + profile checks fail on the merged result but pass
+   on the batch alone).
+4. Neither → continue, with a banner "drift elsewhere: …; reconcile before
+   deploying".
+
+Deploy stays the hard stop until reconcile; reconcile uses the same merge,
+so what staging reported is what reconcile does. Deterministic, all
+backend.
+
+### 6.2 On overlap: stop the whole batch — Dan's decision
+
+The batch is the transaction for a set of changes; an overlap stops **the
+whole batch**, with the overlapping steps marked to show why.
+
+## 7. Next
+
+Resume at the open point in §4 (staging checks a step's own values;
+overlap between steps at batch test).
