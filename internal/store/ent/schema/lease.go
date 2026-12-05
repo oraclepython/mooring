@@ -82,6 +82,7 @@ func (LeaseSync) Fields() []ent.Field {
 		field.Time("mtime"),
 		field.Time("dhcpd_started_at").Optional().Nillable(),
 		field.String("authoring_byte_order").Default(""),
+		field.String("server_duid").Default(""),
 		field.Bytes("counts"),
 		field.Bytes("findings"),
 	}

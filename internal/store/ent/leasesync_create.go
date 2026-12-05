@@ -78,6 +78,20 @@ func (_c *LeaseSyncCreate) SetNillableAuthoringByteOrder(v *string) *LeaseSyncCr
 	return _c
 }
 
+// SetServerDuid sets the "server_duid" field.
+func (_c *LeaseSyncCreate) SetServerDuid(v string) *LeaseSyncCreate {
+	_c.mutation.SetServerDuid(v)
+	return _c
+}
+
+// SetNillableServerDuid sets the "server_duid" field if the given value is not nil.
+func (_c *LeaseSyncCreate) SetNillableServerDuid(v *string) *LeaseSyncCreate {
+	if v != nil {
+		_c.SetServerDuid(*v)
+	}
+	return _c
+}
+
 // SetCounts sets the "counts" field.
 func (_c *LeaseSyncCreate) SetCounts(v []byte) *LeaseSyncCreate {
 	_c.mutation.SetCounts(v)
@@ -129,6 +143,10 @@ func (_c *LeaseSyncCreate) defaults() {
 		v := leasesync.DefaultAuthoringByteOrder
 		_c.mutation.SetAuthoringByteOrder(v)
 	}
+	if _, ok := _c.mutation.ServerDuid(); !ok {
+		v := leasesync.DefaultServerDuid
+		_c.mutation.SetServerDuid(v)
+	}
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -150,6 +168,9 @@ func (_c *LeaseSyncCreate) check() error {
 	}
 	if _, ok := _c.mutation.AuthoringByteOrder(); !ok {
 		return &ValidationError{Name: "authoring_byte_order", err: errors.New(`ent: missing required field "LeaseSync.authoring_byte_order"`)}
+	}
+	if _, ok := _c.mutation.ServerDuid(); !ok {
+		return &ValidationError{Name: "server_duid", err: errors.New(`ent: missing required field "LeaseSync.server_duid"`)}
 	}
 	if _, ok := _c.mutation.Counts(); !ok {
 		return &ValidationError{Name: "counts", err: errors.New(`ent: missing required field "LeaseSync.counts"`)}
@@ -210,6 +231,10 @@ func (_c *LeaseSyncCreate) createSpec() (*LeaseSync, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.AuthoringByteOrder(); ok {
 		_spec.SetField(leasesync.FieldAuthoringByteOrder, field.TypeString, value)
 		_node.AuthoringByteOrder = value
+	}
+	if value, ok := _c.mutation.ServerDuid(); ok {
+		_spec.SetField(leasesync.FieldServerDuid, field.TypeString, value)
+		_node.ServerDuid = value
 	}
 	if value, ok := _c.mutation.Counts(); ok {
 		_spec.SetField(leasesync.FieldCounts, field.TypeBytes, value)

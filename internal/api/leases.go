@@ -174,7 +174,7 @@ func (s *Server) handleLeasesPut(w http.ResponseWriter, r *http.Request) {
 	cj, _ := json.Marshal(counts)
 	fj, _ := json.Marshal(fs)
 	sync := store.LeaseSync{At: now, ReadAt: readAt, MTime: req.Source.MTime, Inode: req.Source.Inode, Size: req.Source.Size,
-		DhcpdStartedAt: req.Source.DhcpdStartedAt, AuthoringByteOrder: req.AuthoringByteOrder, Counts: cj, Findings: fj}
+		DhcpdStartedAt: req.Source.DhcpdStartedAt, AuthoringByteOrder: req.AuthoringByteOrder, ServerDUID: req.ServerDUID, Counts: cj, Findings: fj}
 	var pruneBefore time.Time
 	if d := s.cfg.LeaseHistoryDays; d > 0 {
 		pruneBefore = now.AddDate(0, 0, -d)
@@ -194,7 +194,7 @@ func (s *Server) handleLeasesPut(w http.ResponseWriter, r *http.Request) {
 
 func syncView(s store.LeaseSync) map[string]any {
 	return map[string]any{"id": s.ID, "at": s.At, "read_at": s.ReadAt, "mtime": s.MTime, "inode": s.Inode, "size": s.Size,
-		"dhcpd_started_at": s.DhcpdStartedAt, "authoring_byte_order": s.AuthoringByteOrder,
+		"dhcpd_started_at": s.DhcpdStartedAt, "authoring_byte_order": s.AuthoringByteOrder, "server_duid": s.ServerDUID,
 		"counts": rawOr(s.Counts, "{}"), "findings": rawOr(s.Findings, "[]")}
 }
 

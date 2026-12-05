@@ -106,6 +106,10 @@ func init() {
 	leasesyncDescAuthoringByteOrder := leasesyncFields[6].Descriptor()
 	// leasesync.DefaultAuthoringByteOrder holds the default value on creation for the authoring_byte_order field.
 	leasesync.DefaultAuthoringByteOrder = leasesyncDescAuthoringByteOrder.Default.(string)
+	// leasesyncDescServerDuid is the schema descriptor for server_duid field.
+	leasesyncDescServerDuid := leasesyncFields[7].Descriptor()
+	// leasesync.DefaultServerDuid holds the default value on creation for the server_duid field.
+	leasesync.DefaultServerDuid = leasesyncDescServerDuid.Default.(string)
 	revisionHooks := schema.Revision{}.Hooks()
 	revision.Hooks[0] = revisionHooks[0]
 	revisionFields := schema.Revision{}.Fields()

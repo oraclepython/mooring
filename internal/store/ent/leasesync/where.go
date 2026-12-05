@@ -89,6 +89,11 @@ func AuthoringByteOrder(v string) predicate.LeaseSync {
 	return predicate.LeaseSync(sql.FieldEQ(FieldAuthoringByteOrder, v))
 }
 
+// ServerDuid applies equality check predicate on the "server_duid" field. It's identical to ServerDuidEQ.
+func ServerDuid(v string) predicate.LeaseSync {
+	return predicate.LeaseSync(sql.FieldEQ(FieldServerDuid, v))
+}
+
 // Counts applies equality check predicate on the "counts" field. It's identical to CountsEQ.
 func Counts(v []byte) predicate.LeaseSync {
 	return predicate.LeaseSync(sql.FieldEQ(FieldCounts, v))
@@ -412,6 +417,71 @@ func AuthoringByteOrderEqualFold(v string) predicate.LeaseSync {
 // AuthoringByteOrderContainsFold applies the ContainsFold predicate on the "authoring_byte_order" field.
 func AuthoringByteOrderContainsFold(v string) predicate.LeaseSync {
 	return predicate.LeaseSync(sql.FieldContainsFold(FieldAuthoringByteOrder, v))
+}
+
+// ServerDuidEQ applies the EQ predicate on the "server_duid" field.
+func ServerDuidEQ(v string) predicate.LeaseSync {
+	return predicate.LeaseSync(sql.FieldEQ(FieldServerDuid, v))
+}
+
+// ServerDuidNEQ applies the NEQ predicate on the "server_duid" field.
+func ServerDuidNEQ(v string) predicate.LeaseSync {
+	return predicate.LeaseSync(sql.FieldNEQ(FieldServerDuid, v))
+}
+
+// ServerDuidIn applies the In predicate on the "server_duid" field.
+func ServerDuidIn(vs ...string) predicate.LeaseSync {
+	return predicate.LeaseSync(sql.FieldIn(FieldServerDuid, vs...))
+}
+
+// ServerDuidNotIn applies the NotIn predicate on the "server_duid" field.
+func ServerDuidNotIn(vs ...string) predicate.LeaseSync {
+	return predicate.LeaseSync(sql.FieldNotIn(FieldServerDuid, vs...))
+}
+
+// ServerDuidGT applies the GT predicate on the "server_duid" field.
+func ServerDuidGT(v string) predicate.LeaseSync {
+	return predicate.LeaseSync(sql.FieldGT(FieldServerDuid, v))
+}
+
+// ServerDuidGTE applies the GTE predicate on the "server_duid" field.
+func ServerDuidGTE(v string) predicate.LeaseSync {
+	return predicate.LeaseSync(sql.FieldGTE(FieldServerDuid, v))
+}
+
+// ServerDuidLT applies the LT predicate on the "server_duid" field.
+func ServerDuidLT(v string) predicate.LeaseSync {
+	return predicate.LeaseSync(sql.FieldLT(FieldServerDuid, v))
+}
+
+// ServerDuidLTE applies the LTE predicate on the "server_duid" field.
+func ServerDuidLTE(v string) predicate.LeaseSync {
+	return predicate.LeaseSync(sql.FieldLTE(FieldServerDuid, v))
+}
+
+// ServerDuidContains applies the Contains predicate on the "server_duid" field.
+func ServerDuidContains(v string) predicate.LeaseSync {
+	return predicate.LeaseSync(sql.FieldContains(FieldServerDuid, v))
+}
+
+// ServerDuidHasPrefix applies the HasPrefix predicate on the "server_duid" field.
+func ServerDuidHasPrefix(v string) predicate.LeaseSync {
+	return predicate.LeaseSync(sql.FieldHasPrefix(FieldServerDuid, v))
+}
+
+// ServerDuidHasSuffix applies the HasSuffix predicate on the "server_duid" field.
+func ServerDuidHasSuffix(v string) predicate.LeaseSync {
+	return predicate.LeaseSync(sql.FieldHasSuffix(FieldServerDuid, v))
+}
+
+// ServerDuidEqualFold applies the EqualFold predicate on the "server_duid" field.
+func ServerDuidEqualFold(v string) predicate.LeaseSync {
+	return predicate.LeaseSync(sql.FieldEqualFold(FieldServerDuid, v))
+}
+
+// ServerDuidContainsFold applies the ContainsFold predicate on the "server_duid" field.
+func ServerDuidContainsFold(v string) predicate.LeaseSync {
+	return predicate.LeaseSync(sql.FieldContainsFold(FieldServerDuid, v))
 }
 
 // CountsEQ applies the EQ predicate on the "counts" field.

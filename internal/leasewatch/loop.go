@@ -339,6 +339,7 @@ func (l *loop) sync(ctx context.Context) ReadNowResult {
 	snap := leases.Snapshot{
 		Source:             leases.Source{Inode: stat.ino, Size: stat.size, MTime: time.Unix(0, stat.mtime).UTC(), ReadAt: &now},
 		AuthoringByteOrder: file.AuthoringByteOrder,
+		ServerDUID:         file.ServerDUID,
 		Truncated:          file.Truncated,
 		Leases:             file.Leases,
 		Findings:           file.Findings,

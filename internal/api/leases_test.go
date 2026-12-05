@@ -32,7 +32,7 @@ func snapBody(t *testing.T, readAt time.Time, truncated bool, notes []string, ls
 	}
 	b, err := json.Marshal(map[string]any{
 		"source":               map[string]any{"inode": 1, "size": 2, "mtime": readAt, "read_at": readAt, "dhcpd_started_at": nil},
-		"authoring_byte_order": "little-endian", "truncated": truncated, "leases": ls,
+		"authoring_byte_order": "little-endian", "server_duid": "00:01:00:01:aa", "truncated": truncated, "leases": ls,
 		"findings": []leases.Finding{{Code: "L-unknown", Line: 3, Message: "x"}}, "notes": notes,
 	})
 	if err != nil {
@@ -79,7 +79,7 @@ func TestLeasesPutGetRoundTrip(t *testing.T) {
 	}
 	l := f.list(t, "")
 	ls := l["leases"].([]any)
-	if len(ls) != 1 || l["as_of"] == nil || l["sync"] == nil {
+	if len(ls) != 1 || l["as_of"] == nil || l["sync"] == nil || l["sync"].(map[string]any)["server_duid"] != "00:01:00:01:aa" {
 		t.Fatalf("%v", l)
 	}
 	v := ls[0].(map[string]any)

@@ -146,6 +146,20 @@ func (_u *LeaseSyncUpdate) SetNillableAuthoringByteOrder(v *string) *LeaseSyncUp
 	return _u
 }
 
+// SetServerDuid sets the "server_duid" field.
+func (_u *LeaseSyncUpdate) SetServerDuid(v string) *LeaseSyncUpdate {
+	_u.mutation.SetServerDuid(v)
+	return _u
+}
+
+// SetNillableServerDuid sets the "server_duid" field if the given value is not nil.
+func (_u *LeaseSyncUpdate) SetNillableServerDuid(v *string) *LeaseSyncUpdate {
+	if v != nil {
+		_u.SetServerDuid(*v)
+	}
+	return _u
+}
+
 // SetCounts sets the "counts" field.
 func (_u *LeaseSyncUpdate) SetCounts(v []byte) *LeaseSyncUpdate {
 	_u.mutation.SetCounts(v)
@@ -228,6 +242,9 @@ func (_u *LeaseSyncUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.AuthoringByteOrder(); ok {
 		_spec.SetField(leasesync.FieldAuthoringByteOrder, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ServerDuid(); ok {
+		_spec.SetField(leasesync.FieldServerDuid, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Counts(); ok {
 		_spec.SetField(leasesync.FieldCounts, field.TypeBytes, value)
@@ -373,6 +390,20 @@ func (_u *LeaseSyncUpdateOne) SetNillableAuthoringByteOrder(v *string) *LeaseSyn
 	return _u
 }
 
+// SetServerDuid sets the "server_duid" field.
+func (_u *LeaseSyncUpdateOne) SetServerDuid(v string) *LeaseSyncUpdateOne {
+	_u.mutation.SetServerDuid(v)
+	return _u
+}
+
+// SetNillableServerDuid sets the "server_duid" field if the given value is not nil.
+func (_u *LeaseSyncUpdateOne) SetNillableServerDuid(v *string) *LeaseSyncUpdateOne {
+	if v != nil {
+		_u.SetServerDuid(*v)
+	}
+	return _u
+}
+
 // SetCounts sets the "counts" field.
 func (_u *LeaseSyncUpdateOne) SetCounts(v []byte) *LeaseSyncUpdateOne {
 	_u.mutation.SetCounts(v)
@@ -485,6 +516,9 @@ func (_u *LeaseSyncUpdateOne) sqlSave(ctx context.Context) (_node *LeaseSync, er
 	}
 	if value, ok := _u.mutation.AuthoringByteOrder(); ok {
 		_spec.SetField(leasesync.FieldAuthoringByteOrder, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.ServerDuid(); ok {
+		_spec.SetField(leasesync.FieldServerDuid, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Counts(); ok {
 		_spec.SetField(leasesync.FieldCounts, field.TypeBytes, value)

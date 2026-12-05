@@ -157,6 +157,7 @@ type LeaseSync struct {
 	Size               int64
 	DhcpdStartedAt     *time.Time
 	AuthoringByteOrder string
+	ServerDUID         string
 	Counts, Findings   json.RawMessage
 }
 
