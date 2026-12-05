@@ -31,6 +31,19 @@ import (
 // DefaultMaxBody is the request body limit when Config.MaxBody is not set.
 const DefaultMaxBody int64 = 4 << 20
 
+// leaseSnapshotMaxBody is the body limit of PUT /v1/leases alone: a snapshot
+// carries every lease with its statements (about 1.5 KB each), which a busy
+// server's 4 MiB default would refuse for good. The other routes keep MaxBody.
+const leaseSnapshotMaxBody int64 = 32 << 20
+
+// bodyLimit is the request body limit of r.
+func (s *Server) bodyLimit(r *http.Request) int64 {
+	if r.Method == http.MethodPut && r.URL.Path == "/v1/leases" {
+		return max(s.cfg.MaxBody, leaseSnapshotMaxBody)
+	}
+	return s.cfg.MaxBody
+}
+
 // healthPath is the one route served without authentication.
 const healthPath = "/v1/health"
 
@@ -384,13 +397,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case csrf:
 		tokenID, via = id, how
 		writeCSRF(sw)
-	case r.ContentLength > s.cfg.MaxBody:
+	case r.ContentLength > s.bodyLimit(r):
 		tokenID, via = id, how
 		writeProblem(sw, http.StatusRequestEntityTooLarge, "", nil, nil)
 	default:
 		tokenID, via = id, how
 		r = r.WithContext(context.WithValue(r.Context(), authInfoKey{}, &authInfo{via: how, expires: expires}))
-		r.Body = http.MaxBytesReader(sw, r.Body, s.cfg.MaxBody)
+		r.Body = http.MaxBytesReader(sw, r.Body, s.bodyLimit(r))
 		s.route(sw, r)
 	}
 }

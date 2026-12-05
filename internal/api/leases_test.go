@@ -305,3 +305,20 @@ func TestLeaseHistoryPruneAtStart(t *testing.T) {
 		t.Fatalf("%v", h)
 	}
 }
+
+func TestLeasesSnapshotBodyLimit(t *testing.T) {
+	f := newLeaseFx(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	// 5 MiB: past the 4 MiB default every other route has, accepted here
+	big := snapBody(t, now, false, nil) + strings.Repeat(" ", 5<<20)
+	if w := f.put(big); w.Code != 200 {
+		t.Fatalf("5 MiB snapshot: %d %.200s", w.Code, w.Body)
+	}
+	if w := f.put(strings.Repeat(" ", 33<<20)); w.Code != 413 {
+		t.Fatalf("33 MiB snapshot: %d", w.Code)
+	}
+	// the other routes keep MaxBody
+	if w := f.do("POST", "/v1/leases/sync", f.authHdr(), strings.Repeat(" ", 5<<20)); w.Code != 413 {
+		t.Fatalf("5 MiB elsewhere: %d", w.Code)
+	}
+}

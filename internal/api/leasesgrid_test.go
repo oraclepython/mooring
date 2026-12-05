@@ -84,6 +84,23 @@ func TestLeasesSyncUnavailable(t *testing.T) {
 	}
 }
 
+func TestLeasesSyncServiceError(t *testing.T) {
+	f := newLeaseFx(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	body(t, f.put(snapBody(t, now, false, nil)), 200)
+	f.srv.cfg.LeasesSocket = fakeSock(t, `{"error":"busy"}`)
+	w := f.do("POST", "/v1/leases/sync", f.authHdr(), "")
+	if w.Code != 503 || problemCode(t, w.Body.String()) != "leases_unavailable" || !strings.Contains(w.Body.String(), "the leases service could not read: busy") {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if m := decodeObject(t, w); m["last_sync"] != now.Format(time.RFC3339) {
+		t.Fatalf("last_sync: %v", m["last_sync"])
+	}
+	// an error next to a preview is still an answer
+	f.srv.cfg.LeasesSocket = fakeSock(t, `{"preview":true,"error":"dhcpd status: x"}`)
+	body(t, f.do("POST", "/v1/leases/sync", f.authHdr(), ""), 200)
+}
+
 func TestLeasesSyncTimeout(t *testing.T) {
 	f := newLeaseFx(t)
 	f.srv.cfg.LeasesSocket = fakeSock(t, "-")
@@ -97,7 +114,7 @@ func TestLeasesSyncTimeout(t *testing.T) {
 func TestLeasesStale(t *testing.T) {
 	f := newLeaseFx(t)
 	now := time.Now().UTC().Truncate(time.Second)
-	f.srv.cfg.HelperSocket = helperSock(t, true, true, now.Add(-10*time.Minute))
+	f.srv.cfg.HelperSocket = helperSock(t, true, true, now.Add(-20*time.Minute))
 	l := f.list(t, "")
 	if !hasCode(l, "L-stale") {
 		t.Fatalf("no L-stale: %v", findingCodes(l))
@@ -118,8 +135,8 @@ func TestLeasesStale(t *testing.T) {
 	body(t, f.put(snapBody(t, now.Add(-8*time.Minute), false, nil)), 409) // older than the applied one
 	// an old snapshot only: stale, with its time
 	g := newLeaseFx(t)
-	g.srv.cfg.HelperSocket = helperSock(t, true, true, now.Add(-10*time.Minute))
-	old := now.Add(-7 * time.Minute)
+	g.srv.cfg.HelperSocket = helperSock(t, true, true, now.Add(-20*time.Minute))
+	old := now.Add(-13 * time.Minute)
 	body(t, g.put(snapBody(t, old, false, nil)), 200)
 	l = g.list(t, "")
 	if !hasCode(l, "L-stale") {
@@ -128,11 +145,24 @@ func TestLeasesStale(t *testing.T) {
 	if !strings.Contains(g.do("GET", "/v1/leases", g.authHdr(), "").Body.String(), "no leases snapshot since "+old.Format(time.RFC3339)+";") {
 		t.Fatal("message")
 	}
-	// dhcpd stopped, not ready, or started recently: none
+	// a sync 10 minutes ago is within the 12: none
+	k := newLeaseFx(t)
+	k.srv.cfg.HelperSocket = helperSock(t, true, true, now.Add(-20*time.Minute))
+	body(t, k.put(snapBody(t, now.Add(-10*time.Minute), false, nil)), 200)
+	if hasCode(k.list(t, ""), "L-stale") {
+		t.Fatal("10 min old sync stale")
+	}
+	// running but not ready (marker unknown): still raised
+	r := newLeaseFx(t)
+	r.srv.cfg.HelperSocket = helperSock(t, true, false, now.Add(-20*time.Minute))
+	if !hasCode(r.list(t, ""), "L-stale") {
+		t.Fatal("not-ready dhcpd hides L-stale")
+	}
+	// dhcpd stopped or started recently: none
 	for _, c := range []struct {
 		run, ready bool
 		since      time.Duration
-	}{{false, false, 10 * time.Minute}, {true, false, 10 * time.Minute}, {true, true, time.Minute}} {
+	}{{false, false, 20 * time.Minute}, {true, true, 5 * time.Minute}} {
 		h := newLeaseFx(t)
 		h.srv.cfg.HelperSocket = helperSock(t, c.run, c.ready, now.Add(-c.since))
 		if l := h.list(t, ""); hasCode(l, "L-stale") {

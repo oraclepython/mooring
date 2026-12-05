@@ -28,7 +28,7 @@ const (
 	defaultLeasesWait = 10 * time.Second
 	// staleAfter is the age of the latest snapshot, and of dhcpd's start,
 	// past which L-stale is raised.
-	staleAfter = 6 * time.Minute
+	staleAfter = 12 * time.Minute
 	// maxGridBits is the longest-prefix limit: grids are drawn for /22 and
 	// smaller subnets.
 	minGridPrefix = 22
@@ -54,24 +54,35 @@ func (s *Server) handleLeasesSync(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := s.readNow(r.Context(), wait)
 	if err != nil {
-		latest, have, e := s.store.LeaseSyncLatest(r.Context())
-		if e != nil {
-			s.failStore(w, r, e)
-			return
-		}
-		p := leasesUnavailable{problem: problem{Type: "about:blank", Title: "leases_unavailable", Status: http.StatusServiceUnavailable,
-			Detail: "the leases service did not answer", Errors: validate.Errors{{Code: "leases_unavailable", Message: "the leases service did not answer"}}}}
-		if have {
-			t := latest.ReadAt
-			p.LastSync = &t
-		}
-		s.log.Error("request refused", "method", r.Method, "path", capPath(r.URL.Path), "status", p.Status, "code", "leases_unavailable")
-		w.Header().Set("Content-Type", "application/problem+json")
-		w.WriteHeader(p.Status)
-		_ = json.NewEncoder(w).Encode(p)
+		s.leasesUnavailable(w, r, "the leases service did not answer")
+		return
+	}
+	// The service answers {"error":...} when it is busy, timed out or
+	// refused: nothing was read, which is not a 200.
+	if res.Error != "" && !res.Stored && !res.Preview {
+		s.leasesUnavailable(w, r, "the leases service could not read: "+res.Error)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+// leasesUnavailable answers 503 leases_unavailable with the last sync time.
+func (s *Server) leasesUnavailable(w http.ResponseWriter, r *http.Request, detail string) {
+	latest, have, e := s.store.LeaseSyncLatest(r.Context())
+	if e != nil {
+		s.failStore(w, r, e)
+		return
+	}
+	p := leasesUnavailable{problem: problem{Type: "about:blank", Title: "leases_unavailable", Status: http.StatusServiceUnavailable,
+		Detail: detail, Errors: validate.Errors{{Code: "leases_unavailable", Message: detail}}}}
+	if have {
+		t := latest.ReadAt
+		p.LastSync = &t
+	}
+	s.log.Error("request refused", "method", r.Method, "path", capPath(r.URL.Path), "status", p.Status, "code", "leases_unavailable")
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(p.Status)
+	_ = json.NewEncoder(w).Encode(p)
 }
 
 // readNow asks the leases service for an immediate read.
@@ -126,10 +137,12 @@ func dhcpdView(st *helperproto.TargetStatus) any {
 	return map[string]any{"running": st.Running, "started_at": st.StartedAt, "ready": st.Ready}
 }
 
-// staleFinding is L-stale: dhcpd has been up and ready for more than six
-// minutes and no snapshot newer than six minutes exists.
+// staleFinding is L-stale: dhcpd has been running for more than twelve
+// minutes (twice the watcher's default safety net, with margin, as it pushes
+// a heartbeat every period) and no snapshot newer than that exists. Running
+// is enough: a watcher that cannot tell ready must not hide the finding.
 func staleFinding(st *helperproto.TargetStatus, latest store.LeaseSync, have bool, now time.Time) []leaseFinding {
-	if st == nil || !st.Running || !st.Ready {
+	if st == nil || !st.Running {
 		return nil
 	}
 	started, err := time.Parse(time.RFC3339, st.StartedAt)

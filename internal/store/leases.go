@@ -115,6 +115,9 @@ func (s *SQLite) LeasesApply(ctx context.Context, sync LeaseSync, current, ended
 				return err
 			}
 			pruned = n
+			if err := pruneSyncs(ctx, tx, pruneBefore); err != nil {
+				return err
+			}
 		}
 		return nil
 	})
@@ -195,9 +198,33 @@ func (s *SQLite) LeaseSyncLatest(ctx context.Context) (LeaseSync, bool, error) {
 		Counts: r.Counts, Findings: r.Findings}, true, nil
 }
 
-// LeaseHistoryPrune deletes the history rows ended before before.
+// pruneSyncs deletes the lease_sync rows read before before, never the
+// latest one: L-stale and the last-sync time rest on it.
+func pruneSyncs(ctx context.Context, tx *ent.Tx, before time.Time) error {
+	latest, err := tx.LeaseSync.Query().Order(ent.Desc(leasesync.FieldID)).FirstID(ctx)
+	if ent.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_, err = tx.LeaseSync.Delete().Where(leasesync.ReadAtLT(before.UTC()), leasesync.IDNEQ(latest)).Exec(ctx)
+	return err
+}
+
+// LeaseHistoryPrune deletes the history rows ended before before, and the
+// lease_sync rows read before it (the latest one is kept). It returns the
+// number of history rows.
 func (s *SQLite) LeaseHistoryPrune(ctx context.Context, before time.Time) (int, error) {
-	return s.client.LeaseHistory.Delete().Where(leasehistory.EndedAtLT(before.UTC())).Exec(ctx)
+	var n int
+	err := s.tx(ctx, func(tx *ent.Tx) error {
+		var err error
+		if n, err = tx.LeaseHistory.Delete().Where(leasehistory.EndedAtLT(before.UTC())).Exec(ctx); err != nil {
+			return err
+		}
+		return pruneSyncs(ctx, tx, before)
+	})
+	return n, err
 }
 
 // LeasesSetSubnets sets subnet_id on the named current leases.

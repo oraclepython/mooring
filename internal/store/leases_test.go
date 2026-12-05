@@ -233,3 +233,56 @@ func TestMigrate0008KeepsTokens(t *testing.T) {
 		t.Fatalf("scope %q %v", sc, err)
 	}
 }
+
+func syncCount(t *testing.T, s *SQLite) int {
+	t.Helper()
+	n, err := s.client.LeaseSync.Query().Count(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestLeaseSyncPruned(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	now := leaseT0
+	for _, d := range []int{-100, -95, -10} {
+		if _, err := s.LeasesApply(ctx, lsync(now.AddDate(0, 0, d)), nil, nil, time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.LeaseHistoryPrune(ctx, now.AddDate(0, 0, -90)); err != nil {
+		t.Fatal(err)
+	}
+	if n := syncCount(t, s); n != 1 {
+		t.Fatalf("%d sync rows, want only the newer", n)
+	}
+	if l, ok, _ := s.LeaseSyncLatest(ctx); !ok || !l.ReadAt.Equal(now.AddDate(0, 0, -10)) {
+		t.Fatalf("latest %v", l.ReadAt)
+	}
+}
+
+func TestLeaseSyncPruneKeepsLatest(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	now := leaseT0
+	for _, d := range []int{-100, -95} {
+		if _, err := s.LeasesApply(ctx, lsync(now.AddDate(0, 0, d)), nil, nil, time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.LeasesApply(ctx, lsync(now.AddDate(0, 0, -94)), nil, nil, now.AddDate(0, 0, -90)); err != nil {
+		t.Fatal(err)
+	}
+	if n := syncCount(t, s); n != 1 {
+		t.Fatalf("%d sync rows, want the latest only", n)
+	}
+	// retention 0 keeps all
+	if _, err := s.LeasesApply(ctx, lsync(now), nil, nil, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if n := syncCount(t, s); n != 2 {
+		t.Fatalf("%d sync rows with no pruning", n)
+	}
+}
