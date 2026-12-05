@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -341,4 +343,29 @@ func TestStartFirstCheckRunsAfterWatchArmed(t *testing.T) {
 	if *n != 1 {
 		t.Fatalf("initial checks %d, want 1", *n)
 	}
+}
+
+func TestStartRetriesFailedFirstCheck(t *testing.T) {
+	f := newFx(t, true)
+	f.c.Store = &failOnce{Store: f.st}
+	f.set(strings.Replace(f.base, "192.168.1.10", "192.168.1.99", 1))
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "dhcpd.conf"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		_ = Start(ctx, f.c, dir, "dhcpd.conf", filewatch.Options{SafetyPoll: 30 * time.Millisecond})
+		close(done)
+	}()
+	defer func() { cancel(); <-done }()
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		if e, err := f.st.DriftCurrent(context.Background()); err == nil && e.Kind == store.DriftDrift {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("failed first check was not retried on the poll")
 }

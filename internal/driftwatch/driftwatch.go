@@ -229,6 +229,6 @@ func Start(ctx context.Context, c *Checker, dir, file string, opt filewatch.Opti
 		c.Path = filepath.Join(dir, file)
 	}
 	w := &Watcher{C: c}
-	opt.OnStart = func(ctx context.Context) { _ = w.run(ctx) }
+	opt.OnStart = func(ctx context.Context) bool { return w.run(ctx) }
 	return filewatch.Run(ctx, dir, file, w, opt)
 }

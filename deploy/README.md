@@ -94,7 +94,7 @@ On ns10:
    of lease history kept, default 90, 0 keeps everything). So are
    `MOORING_DRIFT_SAFETY_POLL` (`on` by default, `off` disables the poll) and
    `MOORING_DRIFT_SAFETY_POLL_S` (seconds between safety re-checks of
-   `dhcpd.conf`, default 60, accepted 60 to 120).
+   `dhcpd.conf`, default 60, accepted 60 to 120). A drift check that fails (at start-up or after a change) is retried at the next safety-poll tick; with `MOORING_DRIFT_SAFETY_POLL=off` it is retried only at the next change of the file or the end of the next deployment.
 4. Confirm the container name with `docker ps` (this guide says
    `isc-dhcpd`), then check that it mounts the config FOLDER, not the file:
 
@@ -729,7 +729,7 @@ new volume `leases-run` itself, and the new third service needs:
    upgrade) and optionally `MOORING_LEASE_HISTORY_DAYS`,
    `MOORING_DRIFT_SAFETY_POLL` (`on` default, or `off`) and
    `MOORING_DRIFT_SAFETY_POLL_S` (default 60, accepted 60 to 120; the API
-   refuses to start with anything else).
+   refuses to start with anything else). A drift check that fails (at start-up or after a change) is retried at the next safety-poll tick; with `MOORING_DRIFT_SAFETY_POLL=off` it is retried only at the next change of the file or the end of the next deployment.
 3. Deliver and compare all three images (§3).
 4. After `docker compose up -d`, create the leases token and write
    `.env.leases` (§5), then `docker compose up -d mooring-leases`.
