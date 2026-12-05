@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a and 13b.
+2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b and 9b.
 
 ## Architecture (Dan's decisions only)
 
@@ -362,3 +362,13 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 13b-#25 | A host's fixed addresses must lie in the network/netmask of the subnet it is declared in (`S-host-scope`, error); validate lists error findings | Dan | [leg-13b §7](leg-13b-entity-ids-api.md#7-decision-log) |
 | 13b-review | Focused whole-branch review; fix all findings (#26–#32) | Dan | [leg-13b §7](leg-13b-entity-ids-api.md#7-decision-log) |
 | 13b-fixes | Review-fix rulings A26, A27, B28 (#28 narrowed to compared companions), B31, C30, C29 | Claude's call | [leg-13b §7](leg-13b-entity-ids-api.md#7-decision-log) |
+
+## Leg 9b: leases mirror and the free-address grid (2026-12-05)
+
+| ID | Decision | Who | Where |
+| --- | --- | --- | --- |
+| 9b-pairs | Reservation pairs dropped (AdGuard Home mechanism instead); pair-era checks retired separately (B-103) | Dan | [leg-9b §7](leg-9b-leases-grid.md#7-decision-log) |
+| 9b-mirror | Full leases parse; leases table mirroring the file (future source of truth); per-binding identity; history with retention maintained by Mooring; inotify watch gated on dhcpd health; separate `mooring-leases` service in the same stack pushing whole snapshots through the API; on-demand read | Dan | [leg-9b §7](leg-9b-leases-grid.md#7-decision-log) |
+| 9b-grid | Two empty-cell states (pool-free, unassigned); click-to-reserve with the IP prefilled; static range allowed with a warning; pool cells never | Dan | [leg-9b §7](leg-9b-leases-grid.md#7-decision-log) |
+| 9b-1..9b-7 | No mockup round; grid layout and colours; `-scope leases`; task splits; grids /22 and smaller; `on` bodies as text | Claude's call | [leg-9b §2](leg-9b-leases-grid.md#2-rulings-claudes-calls-made-while-planning) |
+| 9b-review | Heartbeat push and `L-stale` after 12 min; ready = marker or 60 s running; status read twice around the file read | Claude's call | [leg-9b §7](leg-9b-leases-grid.md#7-decision-log) |
