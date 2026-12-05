@@ -21,6 +21,8 @@ var (
 	buildID   string
 	helperTag string
 	helperID  string
+	leasesTag string
+	leasesID  string
 	buildErr  error
 	buildOut  string
 )
@@ -58,14 +60,14 @@ func image(t *testing.T) (tag, id string) {
 		out, err := cmd.CombinedOutput()
 		buildOut, buildErr = string(out), err
 		lines := strings.Split(strings.TrimSpace(buildOut), "\n")
-		// Last four lines: api tag, helper tag, api ID, helper ID.
-		if err == nil && len(lines) >= 4 {
+		// Last six lines: api, helper and leases tags, then their IDs.
+		if err == nil && len(lines) >= 6 {
 			n := len(lines)
-			buildTag, helperTag = strings.TrimSpace(lines[n-4]), strings.TrimSpace(lines[n-3])
-			buildID, helperID = strings.TrimSpace(lines[n-2]), strings.TrimSpace(lines[n-1])
+			buildTag, helperTag, leasesTag = strings.TrimSpace(lines[n-6]), strings.TrimSpace(lines[n-5]), strings.TrimSpace(lines[n-4])
+			buildID, helperID, leasesID = strings.TrimSpace(lines[n-3]), strings.TrimSpace(lines[n-2]), strings.TrimSpace(lines[n-1])
 		}
 	})
-	if buildErr != nil || buildTag == "" || helperTag == "" {
+	if buildErr != nil || buildTag == "" || helperTag == "" || leasesTag == "" {
 		t.Fatalf("deploy/build.sh failed: %v\n%s", buildErr, buildOut)
 	}
 	return buildTag, buildID
@@ -76,6 +78,13 @@ func helperImage(t *testing.T) (tag, id string) {
 	t.Helper()
 	image(t)
 	return helperTag, helperID
+}
+
+// leasesImage returns the mooring-leases tag and ID built with image.
+func leasesImage(t *testing.T) (tag, id string) {
+	t.Helper()
+	image(t)
+	return leasesTag, leasesID
 }
 
 // ctxBuild builds the ctxcheck target from the given context tar on stdin
@@ -218,8 +227,9 @@ func TestBuildScriptRefusesDirty(t *testing.T) {
 		t.Errorf("docker build not called with build args: %q", calls)
 	}
 	lines := strings.Split(strings.TrimSpace(stdout), "\n")
-	if len(lines) != 4 || !strings.HasPrefix(lines[0], "mooring-api:") || !strings.HasSuffix(lines[0], "-dirty") ||
-		!strings.HasPrefix(lines[1], "mooring-helper:") || !strings.HasSuffix(lines[1], "-dirty") {
+	if len(lines) != 6 || !strings.HasPrefix(lines[0], "mooring-api:") || !strings.HasSuffix(lines[0], "-dirty") ||
+		!strings.HasPrefix(lines[1], "mooring-helper:") || !strings.HasSuffix(lines[1], "-dirty") ||
+		!strings.HasPrefix(lines[2], "mooring-leases:") || !strings.HasSuffix(lines[2], "-dirty") {
 		t.Errorf("stdout = %q", stdout)
 	}
 }
@@ -267,10 +277,13 @@ func TestHelperImage(t *testing.T) {
 	vol := "mooring-e2e-helper-run"
 	docker(t, "volume", "rm", "-f", vol)
 	t.Cleanup(func() { docker(t, "volume", "rm", "-f", vol) })
+	vol2 := "mooring-e2e-helper-status"
+	docker(t, "volume", "rm", "-f", vol2)
+	t.Cleanup(func() { docker(t, "volume", "rm", "-f", vol2) })
 	name := "mooring-e2e-helper-sock"
 	docker(t, "rm", "-f", name)
 	if out, err := docker(t, "run", "-d", "--name", name, "--network", "none", "--read-only", "--cap-drop", "ALL",
-		"-v", vol+":/run/mooring", "-e", "MOORING_TARGET=none-such", tag); err != nil {
+		"-v", vol+":/run/mooring", "-v", vol2+":/run/mooring-status", "-e", "MOORING_TARGET=none-such", tag); err != nil {
 		t.Fatalf("run helper: %v\n%s", err, out)
 	}
 	t.Cleanup(func() { docker(t, "rm", "-f", name) })
@@ -290,6 +303,35 @@ func TestHelperImage(t *testing.T) {
 	}
 	if label, _ := docker(t, "image", "inspect", "-f", `{{index .Config.Labels "org.opencontainers.image.title"}}`, tag); label != "mooring-helper" {
 		t.Errorf("title label = %q", label)
+	}
+}
+
+// TestLeasesImage checks the leases image: user 1000, no shell, a version
+// command that matches the tag, its labels and no healthcheck.
+func TestLeasesImage(t *testing.T) {
+	tag, _ := leasesImage(t)
+	out, err := docker(t, "run", "--rm", tag, "version")
+	if err != nil {
+		t.Fatalf("run version: %v\n%s", err, out)
+	}
+	if want := strings.TrimPrefix(tag, "mooring-leases:"); out != want {
+		t.Errorf("version = %q, want %q", out, want)
+	}
+	user, err := docker(t, "image", "inspect", "-f", "{{.Config.User}}", tag)
+	if err != nil || user != "1000:1000" {
+		t.Errorf("user = %q, %v; want 1000:1000", user, err)
+	}
+	if out, err := docker(t, "run", "--rm", "--entrypoint", "/bin/sh", tag); err == nil {
+		t.Errorf("shell ran in the leases image:\n%s", out)
+	}
+	if label, _ := docker(t, "image", "inspect", "-f", `{{index .Config.Labels "org.opencontainers.image.title"}}`, tag); label != "mooring-leases" {
+		t.Errorf("title label = %q", label)
+	}
+	if rev, _ := docker(t, "image", "inspect", "-f", `{{index .Config.Labels "org.opencontainers.image.revision"}}`, tag); rev == "" {
+		t.Error("revision label is empty")
+	}
+	if hc, _ := docker(t, "image", "inspect", "-f", "{{.Config.Healthcheck}}", tag); hc != "<nil>" {
+		t.Errorf("healthcheck = %q, want none", hc)
 	}
 }
 

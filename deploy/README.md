@@ -8,7 +8,7 @@ Run the ns10 steps as root (or with sudo).
 
 ## 1. What runs and what it can touch
 
-Two containers (compose project `mooring`), both `1000:1000` with a
+Three containers (compose project `mooring`), all `1000:1000` with a
 read-only root filesystem, all capabilities dropped and `no-new-privileges`:
 
 - `mooring-api` mounts the config folder read-write at `/config` (the live
@@ -25,6 +25,13 @@ read-only root filesystem, all capabilities dropped and `no-new-privileges`:
   before one can delay its first step (the test) by at most 10 s)
   and nothing else. Access to `docker.sock` is root-equivalent on the host,
   so the helper is the one container to keep minimal.
+- `mooring-leases` watches `dhcpd.leases` and pushes snapshots to the API.
+  It mounts the config folder read-only at `/config`, the helper's
+  status-only socket (`helper-status`, read-only: it can only ask whether
+  dhcpd runs) and its own socket volume `leases-run` (the API mounts it
+  read-only to ask for a read-now). It reaches the API over TLS pinned to
+  the API certificate's public key with a `leases`-scoped token. It has no
+  Docker socket, no database, no `helper-run` and publishes no port.
 
 On stop the API drains: it waits for a running deployment (up to its stop
 grace). Once the helper's listener has closed, the helper finishes the
@@ -43,18 +50,18 @@ check `GET /v1/deployments` afterwards.
 
     deploy/build.sh
 
-The last four lines are, in order: the `mooring-api:<version>` tag, the
-`mooring-helper:<version>` tag, the mooring-api image ID and the
-mooring-helper image ID. Record all four. A dirty tree is refused. The web
+The last six lines are, in order: the `mooring-api:<version>`,
+`mooring-helper:<version>` and `mooring-leases:<version>` tags, then the
+mooring-api, mooring-helper and mooring-leases image IDs. Record all six. A dirty tree is refused. The web
 stage of the image build runs `npm ci`, so the build host needs npm registry
 access (the lockfile and the node image digest pin what it fetches).
 
 ## 3. Deliver (needs Dan's go)
 
-    docker --context default save mooring-api:<version> mooring-helper:<version> | ssh <host> docker load
-    docker image inspect -f '{{.Id}}' mooring-api:<version> mooring-helper:<version>   # on the host
+    docker --context default save mooring-api:<version> mooring-helper:<version> mooring-leases:<version> | ssh <host> docker load
+    docker image inspect -f '{{.Id}}' mooring-api:<version> mooring-helper:<version> mooring-leases:<version>   # on the host
 
-Both IDs on the host must equal build.sh's lines 3 and 4 (api, then helper). There is no
+All three IDs on the host must equal build.sh's last three lines (api, helper, leases). There is no
 registry.
 
 `build.sh` builds in the `default` Docker context; `--context default` makes
@@ -81,7 +88,10 @@ On ns10:
    60 minus 10 s for the start, or mooring-helper refuses to start; empty
    means Docker's default of 10 s). Compose
    refuses to start if a required one is unset. `.env`
-   holds host addresses; never commit it.
+   holds host addresses; never commit it. Also set `MOORING_API_PIN`: compose
+   refuses an empty value, so write any placeholder (such as `pending`) now
+   and replace it in step 8. `MOORING_LEASE_HISTORY_DAYS` is optional (days
+   of lease history kept, default 90, 0 keeps everything).
 4. Confirm the container name with `docker ps` (this guide says
    `isc-dhcpd`), then check that it mounts the config FOLDER, not the file:
 
@@ -111,8 +121,9 @@ On ns10:
    other-readable. Backups (`cp -p`) keep the live file's mode, so it must
    already be tight. Otherwise mooring-api answers 503 `live_unreadable`
    after an isc-dhcpd restart.
-6. `docker compose up -d`, then `docker compose ps` until the service is
-   `healthy`.
+6. `docker compose up -d mooring-helper mooring-api`, then
+   `docker compose ps` until the API is `healthy`. (Leave `mooring-leases`
+   for step 8: it refuses a placeholder pin and has no token yet.)
 7. Read the certificate fingerprint (SHA-256 of the certificate DER, hex):
 
        docker compose logs mooring-api | grep '"msg":"listening"'
@@ -123,6 +134,10 @@ On ns10:
          | openssl x509 -outform DER | sha256sum
 
    The two must match.
+8. Set the leases pin and start the service (needs Dan's go). Compute the
+   API certificate's public-key pin as in §6, put it in `.env` as
+   `MOORING_API_PIN=<value>` (bare base64 or `sha256//<value>`), create the
+   leases token (§5) and then `docker compose up -d mooring-leases`.
 
 ## 5. Token (needs Dan's go)
 
@@ -138,6 +153,21 @@ or later):
     read -rs TOKEN
     ( umask 077; printf 'Authorization: Bearer %s\n' "$TOKEN" > ~/.mooring-auth )
     unset TOKEN
+
+A second token, scoped `leases`, is for `mooring-leases` (needs Dan's go):
+
+    docker compose exec mooring-api /mooring-api token create -scope leases
+
+Write it into `/dockerdata/mooring/.env.leases` without echoing it or
+leaving it in history, then start the service:
+
+    read -rs TOKEN
+    ( umask 077; printf 'MOORING_LEASES_TOKEN=%s\n' "$TOKEN" > /dockerdata/mooring/.env.leases )
+    unset TOKEN
+    docker compose up -d mooring-leases
+
+Without the file `mooring-leases` logs once that the leases mirror is off
+and idles. Rotate the token the same way.
 
 ## 6. Calling the API
 
@@ -674,7 +704,8 @@ one as in §8's `restore_failed` recovery) or adopt the live file (§9 step 7).
 
 ## 11. Upgrade (other versions; needs Dan's go)
 
-Build, deliver and check the ID as above, then:
+Build, deliver and check the IDs as above (three images from leg 9b on),
+then:
 
     docker compose stop
     rm -f /dockerdata/mooring/data/staged/dhcpd.conf   # the secret stays out of the copy
@@ -685,6 +716,17 @@ Build, deliver and check the ID as above, then:
     # set the new MOORING_VERSION in .env
     docker compose up -d
     docker compose ps                    # healthy
+
+First upgrade to leg 9b (needs Dan's go at each step): compose creates the
+new volume `leases-run` itself, and the new third service needs:
+
+1. Copy the new `deploy/compose.yml` (keep the old one as above).
+2. Add `MOORING_API_PIN` to `.env` (the pin of the API certificate, §6; the
+   certificate survives the upgrade, so it can be computed before the
+   upgrade) and optionally `MOORING_LEASE_HISTORY_DAYS`.
+3. Deliver and compare all three images (§3).
+4. After `docker compose up -d`, create the leases token and write
+   `.env.leases` (§5), then `docker compose up -d mooring-leases`.
 
 Rollback:
 

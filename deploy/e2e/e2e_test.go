@@ -298,6 +298,7 @@ func startE2E(t *testing.T, liveBytes []byte, mode os.FileMode, extraEnv ...stri
 		"MOORING_TLS_HOSTS=127.0.0.1",
 		"MOORING_DOCKER_GID=" + dockerGID(t),
 		"MOORING_TARGET=" + e2eDhcpd,
+		"MOORING_API_PIN=" + examplePin,
 		"MOORING_E2E_DHCPD_IMAGE=" + dhcpdtest.Image,
 		"MOORING_E2E_DHCPD_NAME=" + e2eDhcpd,
 	}, extraEnv...), "\n") + "\n"
@@ -661,9 +662,10 @@ func TestEndToEndDeploy(t *testing.T) {
 		}
 		got[mt.Destination] = mt.Type + ":" + src
 	}
-	if len(got) != 2 || got["/var/run/docker.sock"] != "bind:/var/run/docker.sock" ||
-		got["/run/mooring"] != "volume:"+e2eProject+"_helper-run" {
-		t.Errorf("step 1: helper mounts %v, want exactly docker.sock and helper-run", got)
+	if len(got) != 3 || got["/var/run/docker.sock"] != "bind:/var/run/docker.sock" ||
+		got["/run/mooring"] != "volume:"+e2eProject+"_helper-run" ||
+		got["/run/mooring-status"] != "volume:"+e2eProject+"_helper-status" {
+		t.Errorf("step 1: helper mounts %v, want exactly docker.sock, helper-run and helper-status", got)
 	}
 	// The API's helper-run is read-only; steps 3 to 7 show it still
 	// connects to the helper's socket.
