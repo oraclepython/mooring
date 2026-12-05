@@ -38,6 +38,7 @@ const maxBatchOps = 1000
 // global and reservation writes applied all or nothing as one revision.
 func (s *Server) RegisterBatch() {
 	s.HandleFunc("POST /v1/draft/batch", s.handleBatch)
+	s.HandleFunc("POST /v1/draft/batch/check", s.handleStage)
 }
 
 // batchOp is one operation of a batch: a region endpoint's method, path
