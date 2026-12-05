@@ -121,3 +121,17 @@ it('has no Apply button', async () => {
 	await waitFor(() => expect(screen.getByLabelText('Static low')).toBeInTheDocument());
 	expect(screen.queryByRole('button', { name: /apply/i })).not.toBeInTheDocument();
 });
+
+it('sends a half-empty range as typed and shows the backend refusal', async () => {
+	mock({
+		check: () =>
+			Response.json({ status: 422, title: 'x', errors: [{ path: 'operations[0].static_range', code: 'invalid_range', message: 'static_range is not a valid range' }] }, { status: 422, headers: { 'Content-Type': 'application/problem+json' } })
+	});
+	render(RangesPanel, props);
+	await waitFor(() => expect(screen.getByLabelText('Static low')).toHaveValue('192.168.40.2'));
+	await set('Static high', '');
+	await stageBtn('Static');
+	expect(await screen.findByText('static_range is not a valid range')).toBeInTheDocument();
+	expect(checks[0].operations[0].body.static_range).toBe('192.168.40.2-');
+	expect(get(batch)).toHaveLength(0);
+});

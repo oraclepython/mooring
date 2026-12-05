@@ -38,7 +38,7 @@
 		const [low = '', high = ''] = (s ?? '').split('-');
 		return { low, high };
 	};
-	const join = (low: string, high: string) => (low.trim() === '' && high.trim() === '' ? undefined : `${low.trim()}-${(high.trim() || low).trim()}`);
+	const join = (low: string, high: string) => (low.trim() === '' && high.trim() === '' ? undefined : `${low.trim()}-${high.trim()}`);
 
 	type Row = { key: string; label: string; low: string; high: string; step: number | null; kind: 'static' | 'reservation' | 'pool'; poolId?: string; k?: number };
 	const rows = $derived.by(() => {
@@ -115,11 +115,10 @@
 		}
 	}
 
-	const labelOf = (kind: Row['kind'], label: string) => label;
 	const segments = $derived(
 		rows
 			.filter((r) => r.low !== '')
-			.map((r) => ({ kind: r.kind, label: labelOf(r.kind, r.label), low: r.low, high: r.high || r.low }))
+			.map((r) => ({ kind: r.kind, label: r.label, low: r.low, high: r.high || r.low }))
 	);
 </script>
 
