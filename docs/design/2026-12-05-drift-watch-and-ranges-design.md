@@ -1,6 +1,6 @@
 # Drift watch, drift-aware batch and the subnet ranges panel
 
-Status: **design, for Dan's approval** (2026-12-05; builder check done, its questions settled). Decisions are Dan's unless marked "Claude's call".
+Status: **approved by Dan** (2026-12-05; builder check done, its questions settled). Decisions are Dan's unless marked "Claude's call".
 Conversation record: [`2026-12-05-subnet-ranges-panel-notes.md`](2026-12-05-subnet-ranges-panel-notes.md).
 Builds on: [`2026-11-19-mooring-design.md`](2026-11-19-mooring-design.md) (§8.4 batch, §9.1 deployment, §9.4 drift and reconcile), [`2026-12-03-frontend-design.md`](2026-12-03-frontend-design.md) (web, session cookie), [`2026-12-05-leases-and-grid-design.md`](2026-12-05-leases-and-grid-design.md) (`mooring-leases`, `leasewatch`), leg 9a (ns10 profile ranges).
 
@@ -84,6 +84,16 @@ Environment, `mooring-api` service:
 - `MOORING_DRIFT_SAFETY_POLL_S` — period, default `60`, accepted `60`–`120`; anything else refuses to start with a clear message.
 
 Names, default and bounds: Claude's call within Dan's "1–2 minutes".
+Both optional (an existing `.env` keeps working); 14a adds them to
+`deploy/.env.example` (commented, like the other optional variables),
+`deploy/compose.yml` (`mooring-api` environment, `${…:-}`) and the deploy
+README's install and upgrade sections. The full `.env` list after 14a:
+`MOORING_VERSION`, `MOORING_CONFIG_DIR`, `MOORING_DATA_DIR`, `MOORING_BIND`,
+`MOORING_PORT`, `MOORING_TLS_HOSTS`, `MOORING_DOCKER_GID`, `MOORING_TARGET`,
+`MOORING_API_PIN` (required); `MOORING_TARGET_STOP_S`,
+`MOORING_AUDIT_RETENTION_DAYS`, `MOORING_PROFILE`,
+`MOORING_LEASE_HISTORY_DAYS`, `MOORING_DRIFT_SAFETY_POLL`,
+`MOORING_DRIFT_SAFETY_POLL_S` (optional).
 
 ## 5. Drift state (database)
 
