@@ -225,15 +225,6 @@ func u32(a netip.Addr) uint32 {
 	return uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
 }
 
-func inSubnet(a netip.Addr, s *model.Subnet) bool {
-	return a.Is4() && s.Network.Is4() && s.Netmask.Is4() && u32(a)&u32(s.Netmask) == u32(s.Network)
-}
-
-func broadcast(s *model.Subnet) netip.Addr {
-	v := u32(s.Network) | ^u32(s.Netmask)
-	return netip.AddrFrom4([4]byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)})
-}
-
 func (r Range) overlaps(o Range) bool {
 	return r.First.Compare(o.Last) <= 0 && o.First.Compare(r.Last) <= 0
 }
@@ -355,13 +346,13 @@ func Check(m *model.Model) ([]model.SemanticFinding, error) {
 				f.add(CheckRange, model.SeverityError, "Global", key+" "+p.kind, "range is reversed (first after last)", srcRange)
 				continue
 			}
-			if !inSubnet(p.r.First, s.Subnet) || !inSubnet(p.r.Last, s.Subnet) ||
-				p.r.First == s.Subnet.Network || p.r.Last == broadcast(s.Subnet) {
+			if !model.InSubnet(p.r.First, s.Subnet) || !model.InSubnet(p.r.Last, s.Subnet) ||
+				p.r.First == s.Subnet.Network || p.r.Last == model.Broadcast(s.Subnet) {
 				f.add(CheckRange, model.SeverityError, "Global", key+" "+p.kind, "range is not strictly inside its subnet", srcRange)
 				continue
 			}
 			for _, rp := range ranges {
-				if inSubnet(rp.Low, s.Subnet) && p.r.overlaps(Range{rp.Low, rp.High}) {
+				if model.InSubnet(rp.Low, s.Subnet) && p.r.overlaps(Range{rp.Low, rp.High}) {
 					f.add(CheckC3, model.SeverityError, rp.Path, rp.ID+" "+p.kind, "pool or subnet range overlaps the "+p.kind+" range", srcC3)
 				}
 			}
@@ -396,7 +387,7 @@ func Check(m *model.Model) ([]model.SemanticFinding, error) {
 			}
 			var sp *semantic.SubnetPlace
 			for j := range subnets {
-				if inSubnet(a, subnets[j].Subnet) {
+				if model.InSubnet(a, subnets[j].Subnet) {
 					sp = &subnets[j]
 					break
 				}
@@ -413,7 +404,7 @@ func Check(m *model.Model) ([]model.SemanticFinding, error) {
 				switch {
 				case a == sp.Subnet.Network:
 					kind = "network"
-				case a == broadcast(sp.Subnet):
+				case a == model.Broadcast(sp.Subnet):
 					kind = "broadcast"
 				case a == gw:
 					kind = "gateway"
