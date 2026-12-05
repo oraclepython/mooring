@@ -65,6 +65,17 @@ func TestLeasesSyncForwards(t *testing.T) {
 	}
 }
 
+func TestLeasesSyncCountsLowerCase(t *testing.T) {
+	f := newLeaseFx(t)
+	b, _ := json.Marshal(leasewatch.ReadNowResult{Stored: true, ReadAt: time.Now().UTC(), Counts: &leasewatch.PushResult{Added: 1, Kept: 2, Ended: 3, Pruned: 4}})
+	f.srv.cfg.LeasesSocket = fakeSock(t, string(b))
+	m := body(t, f.do("POST", "/v1/leases/sync", f.authHdr(), ""), 200)
+	c, _ := m["counts"].(map[string]any)
+	if c["added"] != float64(1) || c["kept"] != float64(2) || c["ended"] != float64(3) || c["pruned"] != float64(4) {
+		t.Fatalf("counts: %v", m["counts"])
+	}
+}
+
 func TestLeasesSyncUnavailable(t *testing.T) {
 	f := newLeaseFx(t)
 	f.srv.cfg.LeasesSocket = filepath.Join(t.TempDir(), "none.sock")

@@ -35,7 +35,12 @@ type Config struct {
 }
 
 // PushResult is the API's counts for a stored snapshot.
-type PushResult struct{ Added, Kept, Ended, Pruned int }
+type PushResult struct {
+	Added  int `json:"added"`
+	Kept   int `json:"kept"`
+	Ended  int `json:"ended"`
+	Pruned int `json:"pruned"`
+}
 
 // ReadNowRequest asks for an immediate read; the answer goes to Reply.
 type ReadNowRequest struct{ Reply chan<- ReadNowResult }
