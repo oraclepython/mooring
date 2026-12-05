@@ -1,5 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { token, loginClean, handEdit } from './helpers';
+import { token, loginClean, handEdit, restoreLive } from './helpers';
+
+test.afterEach(async () => {
+	await restoreLive();
+});
 
 test('drift: a hand edit shows the red band and re-tests the batch', async ({ page }) => {
 	test.skip(token === '', 'MOORING_E2E_TOKEN not set');
@@ -21,6 +25,6 @@ test('drift: a hand edit shows the red band and re-tests the batch', async ({ pa
 	await rerun;
 	await expect(page.getByRole('link', { name: 'Reconcile' })).toBeVisible();
 	// Leave the queue empty for the specs that share this stack.
-	await page.getByRole('button', { name: 'Clear' }).click();
-	await page.getByRole('button', { name: 'Confirm' }).click();
+	await page.getByRole('button', { name: 'Clear', exact: true }).click();
+	await page.getByRole('button', { name: 'Clear batch' }).click();
 });

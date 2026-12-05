@@ -387,6 +387,44 @@ func TestComposeAuditRetentionOptional(t *testing.T) {
 	}
 }
 
+// TestComposeDriftSafetyPollOptional checks MOORING_DRIFT_SAFETY_POLL and
+// MOORING_DRIFT_SAFETY_POLL_S may be unset (the API's defaults) and reach the
+// API when set; the helper never gets them.
+func TestComposeDriftSafetyPollOptional(t *testing.T) {
+	names := []string{"MOORING_DRIFT_SAFETY_POLL", "MOORING_DRIFT_SAFETY_POLL_S"}
+	cfg, err := composeJSON(t, "compose.yml", names...)
+	if err != nil {
+		t.Fatalf("compose without the safety poll settings: %v", err)
+	}
+	for _, n := range names {
+		if v, ok := cfg.Services["mooring-api"].Environment[n]; !ok || v != "" {
+			t.Errorf("mooring-api: unset %s renders %q (present %v), want empty", n, v, ok)
+		}
+	}
+	cmd := exec.Command("docker", "compose", "--env-file", ".env.example", "-f", "compose.yml", "config", "--format", "json")
+	cmd.Dir = ".."
+	cmd.Env = append(os.Environ(), "MOORING_API_PIN="+examplePin, "MOORING_DRIFT_SAFETY_POLL=off", "MOORING_DRIFT_SAFETY_POLL_S=90")
+	raw, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var set cfgDoc
+	if err := json.Unmarshal(raw, &set); err != nil {
+		t.Fatal(err)
+	}
+	if v := set.Services["mooring-api"].Environment["MOORING_DRIFT_SAFETY_POLL"]; v != "off" {
+		t.Errorf("mooring-api: MOORING_DRIFT_SAFETY_POLL renders %q, want off", v)
+	}
+	if v := set.Services["mooring-api"].Environment["MOORING_DRIFT_SAFETY_POLL_S"]; v != "90" {
+		t.Errorf("mooring-api: MOORING_DRIFT_SAFETY_POLL_S renders %q, want 90", v)
+	}
+	for _, n := range names {
+		if _, ok := set.Services["mooring-helper"].Environment[n]; ok {
+			t.Errorf("mooring-helper gets %s", n)
+		}
+	}
+}
+
 // TestStatusSocketVolume checks that only the helper mounts the status-only
 // socket volume: the API must not reach it.
 func TestStatusSocketVolume(t *testing.T) {
