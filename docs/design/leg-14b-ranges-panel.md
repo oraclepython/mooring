@@ -1,6 +1,6 @@
 # Leg 14b: the subnet ranges panel
 
-Status: **plan approved by Dan** (2026-12-05), with B-112, B-117 and Stage behind every queue action added.
+Status: **built** (2026-12-05); Dan: "open pr, merge and deploy as needed".
 Spec: [`2026-12-05-drift-watch-and-ranges-design.md`](2026-12-05-drift-watch-and-ranges-design.md) §9, §11.5, §11.7, §12.1. Plan: [`../plans/leg-14b-ranges-panel.md`](../plans/leg-14b-ranges-panel.md).
 Builds on leg 14a ([notes](leg-14a-drift-watch.md) §6: Stage runs `driftGate`). Backlog: B-109, B-112, B-117.
 
@@ -32,13 +32,36 @@ A backend Stage check `POST /v1/draft/batch/check` (the staged step's own range 
 
 ## 4. Progress
 
-Plan approved; Tasks 1–8 to build (subagent-driven, ledger `.superpowers/sdd/leg-14b-ranges-panel/progress.md`).
+Leg complete on `leg/14b-ranges-panel`; see §5.
 
 ## 5. Results
 
+Built by sonnet implementers (12 dispatches + 2 fix resumes, 0 opus), each task verified by the controller (gate, diff read); whole-branch review by sonnet (C0, I1, M7), one fix wave (two rounds), scoped re-review.
+
+| Task | What | Commits |
+| --- | --- | --- |
+| 1 | `stageRangeErrors`: a staged range's own values (IPv4, order, inside the subnet, not network/broadcast); `model.InSubnet`/`Broadcast` shared with ns10 | fc59093 |
+| 2 | `POST /v1/draft/batch/check` (plan, edits up to the step, own values, drift gate; writes nothing); OpenAPI | fffcea1 |
+| 3 | B-117: `filewatch.Options.OnStart` returns bool; a failed start-up drift check is retried on the next safety-poll tick; README | ed9700f |
+| 4 | B-112: `draft[i]` overlaps carry the way out; `GET /v1/drift` `current.draft_overlap`; `mergeWithDrift` shared with `driftGate` | 167ef49 |
+| 5 | Web: `stage.ts`; every Add to batch and Update step asks the backend first; e2e helper waits for the async queue | c848fed, ca348c2 |
+| 6 | Web: Ranges panel and address strip on the subnet page; ranges sent as typed (fix round 1) | b4b7a0c, 9143e08 |
+| 7 | Web: drift band names a draft overlap; one `GET /v1/drift` per event or discard | 4e5df30 |
+| 8 | e2e: `TestEndToEndRangesPanel` (own ns10 stack: Dan's C3 case, broadcast, draft overlap) and `ranges.spec.ts`; band wraps | 296981f, f669bfb |
+| Final | Review fixes: panel loads all-or-nothing, Stage disabled until loaded and while any Stage runs, load-time ETag as If-Match (I1 + round 2); e2e option refusal proven (M1); `GET /v1/drift` logs and keeps `[]` on a merge error (M2); `stage()` serialised (M5) | cd71bef |
+
+Fix rounds: T6 1, final wave 2 rounds; others 0. No sonnet shortfall. f669bfb carries the amended content of the Task 8 commit (the pre-amend commit had been pushed; force push not used).
+
 ## 6. Notes for later legs
+
+- Stage is the gate for every queued step in the web; a stale bad step in the batch blocks further Stage until fixed or removed (ruling 14b-4).
+- Open minors: B-118 (Stage skips the base-id check), B-119 (412 after planning), B-120 (steps after a replaced one not edited at Stage), B-121 (panel not refreshed on drift/draft change), B-122 (overlapping loads; a thrown Stage).
+- dhcpd accepts host names in address options, so Stage accepts e.g. `routers not-an-address` (no defect).
+- Leg 10d no longer carries "site profile (ranges)".
 
 ## 7. Decision log
 
 1. 2026-12-05, Dan (spec §9, notes §7): one panel, Stage only, Stage is a backend call with the step's own values plus the drift trial merge; overlap at batch test; built after 14a.
 2. 2026-12-05, Dan: plan approved; B-117 and B-112 join the leg; the Stage check goes behind every queue action of the web in this leg ("so it becomes solved once and for all").
+3. 2026-12-05, Claude: rulings while executing (ledger R1–R7): shared-network pool case dropped (R1); Stage re-marshals operations for `planBatch` (R2); Stage audited like any request (R3); Task 5 runs the web e2e (R4); `draft_overlap` index is the stored-op index, so the band shows the reason, not "change N" — corrects ruling 14b-13's wording (R5); e2e ns10 via a per-test stack, no probe — replaces 14b-11's probe/fallback (R6); final review: fix I1, M1, M2, M5, backlog M3, M4, M6, M7 (R7).
+4. 2026-12-05, Dan: "open pr, merge and deploy as needed".
