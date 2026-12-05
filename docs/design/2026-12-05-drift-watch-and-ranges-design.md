@@ -176,6 +176,54 @@ Ranges — 192.168.40.0/24
 - SSE heartbeat period and reconnect `retry:` value.
 - Task order inside 14a after the extraction task.
 
-## 11. Open points for Dan
+## 11. Settled after the builder check (Claude's calls unless marked)
 
-None known; the builder check may raise some.
+1. **Replayable draft**: the operations stored are the ordered list since
+   the base. Every draft revision comes from an API write (global, regions,
+   profile, batch); restore and reconcile need an empty draft and discard
+   empties it, so no non-operation revision can sit in a draft. A revision
+   without stored operations (pre-migration) makes the draft non-replayable
+   (§6.1 fallback).
+2. **Ids on replay**: the stored body is the *effective* request, with the
+   id the API assigned on create (POSTs accept a sent id), so replay
+   reproduces the same ids. Reconcile's import keeps existing ids by natural
+   key; an entity the hand edit renamed or recreated gets no match, the
+   operation targeting it is refused on replay, and that is **overlap**
+   (intended).
+3. **`changed` keys**: entity ids + field keys (synthetic-key rule). `opTarget`
+   gains the entity id of what each operation touches (every entity has an
+   id since leg 13b); direct overlap compares ids, never names.
+4. **Semantic overlap rule**: an Error finding is an overlap when it is
+   present on the merged result (live + draft ops + batch) and absent both
+   on the draft head + batch alone and on the imported live file alone.
+   A finding already present without the drift is the batch's own refusal,
+   as today; a finding present in the live file alone is the drift's own
+   problem, reported with the drift, not an overlap.
+5. **Batch after reconcile**: Stage and batch test send `If-Match` (the
+   draft ETag), as the batch does today. On a `drift` event or a moved
+   head, the batch page re-runs the dry run automatically and shows the
+   result; nothing is submitted without the user.
+6. **Deploy stand-down**: an in-process hook from the deploy pipeline
+   (start/end), not the lock. After the deploy ends — applied, failed or
+   restored — the handler checks once; live = the base it compares against
+   → clear, else drift. An API restart mid-deploy is covered by the check
+   at start. A dhcpd restart does not touch the file.
+7. **Multi-range pools (14b)**: a pool's rows stage one operation, the
+   pool's whole `ranges` list. Staging another row of the same pool
+   updates the already queued step for that pool (the existing "edit a
+   queued step" path), so the batch's `set_twice` rule is never hit.
+8. **No reverse proxy**: `mooring-api` serves TLS itself on 18443 (deploy
+   README); the stream needs no proxy configuration. The handler sets
+   `Cache-Control: no-cache` and `X-Accel-Buffering: no` anyway.
+
+## 12. Decisions after the builder check (Dan)
+
+1. **Unparseable live file**: while the current state is `unparseable`,
+   Stage, batch test/submit, Apply to draft and reconcile are **refused**
+   (409 `live_unparseable`) until the file parses again. The red bar shows
+   the parser's error (line and reason, masked). Fixing the live file is
+   outside this work (Dan): Mooring reports, it does not repair.
+
+## 13. Open points for Dan
+
+- Storing key-write bodies with the TSIG secret (§6.1).
