@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/validate"
@@ -59,18 +60,73 @@ func idsOfStep(op batchOp, p plannedOp) stepIDs {
 		add(s.own)
 	}
 	dec := json.NewDecoder(bytes.NewReader(op.Body))
-	for {
-		tok, err := dec.Token()
-		if err != nil {
-			break
-		}
-		if str, ok := tok.(string); ok {
-			if _, ok := model.ParseID(str); ok {
-				add(str)
+	refIDs(dec, "", add)
+	return s
+}
+
+// referenceFields are the body keys whose string value a handler resolves as
+// an entity id, at any depth: parent (every entity's group), subnet (host,
+// pool), members_of and permits' class refs (pool permits), failover_peer
+// (pool), key (pool, zone, option-def keys), class (subclass). A comment's
+// anchor is read apart (anchorIDs). Text-like fields (text, value,
+// statements, other, data, names) never count.
+var referenceFields = map[string]bool{
+	"parent": true, "subnet": true, "members_of": true,
+	"failover_peer": true, "key": true, "class": true,
+}
+
+// refIDs reads the next JSON value from dec and calls add, in document
+// order, for each entity id held by a reference field (key names the field
+// the value belongs to; "" for the root and for array items of an unnamed
+// parent, which inherit their array's key).
+func refIDs(dec *json.Decoder, key string, add func(string)) {
+	tok, err := dec.Token()
+	if err != nil {
+		return
+	}
+	switch v := tok.(type) {
+	case string:
+		if referenceFields[key] {
+			if _, ok := model.ParseID(v); ok {
+				add(v)
+			}
+		} else if key == "anchor" {
+			for _, id := range anchorIDs(v) {
+				add(id)
 			}
 		}
+	case json.Delim:
+		switch v {
+		case '{':
+			for dec.More() {
+				kt, err := dec.Token()
+				if err != nil {
+					return
+				}
+				k, _ := kt.(string)
+				refIDs(dec, k, add)
+			}
+		case '[':
+			for dec.More() {
+				refIDs(dec, key, add)
+			}
+		}
+		_, _ = dec.Token() // the closing delimiter
 	}
-	return s
+}
+
+// anchorIDs are the entity ids a comment anchor names: after an optional
+// "option:" the leading "/"-separated segments that are ids, e.g.
+// option:<id>/routers, <id>/else, <id>/fixed-address.
+func anchorIDs(anchor string) []string {
+	var out []string
+	for _, seg := range strings.Split(strings.TrimPrefix(anchor, "option:"), "/") {
+		if _, ok := model.ParseID(seg); !ok {
+			break
+		}
+		out = append(out, seg)
+	}
+	return out
 }
 
 // checkStepIDs applies R7-b: a second create of an id an earlier step

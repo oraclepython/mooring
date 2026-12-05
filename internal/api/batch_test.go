@@ -396,6 +396,55 @@ func TestBatchCreatedLater(t *testing.T) {
 	}
 }
 
+// TestBatchCreatedLaterOnlyReferences: an id inside a text-like value or
+// comment text is no use; an id in a comment anchor is.
+func TestBatchCreatedLaterOnlyReferences(t *testing.T) {
+	h, g := model.NewID(model.KindHost), model.NewID(model.KindGroup)
+	create := `{"method":"POST","path":"/v1/reservations","body":{"id":"` + h + `","name":"n","mac":"02:00:00:00:00:07"}}`
+	grp := `{"method":"POST","path":"/v1/groups","body":{"id":"` + g + `","name":"g"}}`
+	for _, tc := range []struct {
+		name, step0, step1 string
+		later              bool
+	}{
+		{"option value", `{"method":"POST","path":"/v1/groups","body":{"name":"x","options":[{"name":"host-name","op":"option","value":"\"` + g + `\""}]}}`, grp, false},
+		{"anchor", `{"method":"POST","path":"/v1/comments","body":{"anchor":"option:` + h + `/routers","position":"before","text":"# x"}}`, create, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, tag := subnetFixture(t, batchSrc)
+			f.srv.RegisterGroups()
+			f.byID = true
+			code, _, body := f.batch(t, tag, `[`+tc.step0+`,`+tc.step1+`]`)
+			c, _ := errorAt(t, body, "operations[0]")
+			if (c == "created_later") != tc.later || tc.later && code != 422 {
+				t.Errorf("got %d %s: %s", code, c, body)
+			}
+		})
+	}
+}
+
+// TestStepIDsReferenceFieldsOnly: of a step body only the reference fields
+// (at any depth) and the ids of a comment anchor are uses; the same id in
+// a text-like field is not.
+func TestStepIDsReferenceFieldsOnly(t *testing.T) {
+	a, b, c := model.NewID(model.KindGroup), model.NewID(model.KindSubnet), model.NewID(model.KindHost)
+	for _, tc := range []struct {
+		name, path, body string
+		want             []string
+	}{
+		{"text-like", "/v1/groups", `{"name":"` + a + `","text":"` + a + `","value":"` + a + `","statements":[{"text":"` + a + `"}],"other":"` + a + `","data":"` + a + `"}`, nil},
+		{"references", "/v1/groups", `{"parent":"` + a + `","permits":[{"members_of":"` + b + `"}],"text":"` + c + `"}`, []string{a, b}},
+		{"anchor", "/v1/comments", `{"anchor":"option:` + c + `/routers","text":"` + a + `"}`, []string{c}},
+		{"anchor else", "/v1/comments", `{"anchor":"` + c + `/else"}`, []string{c}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := idsOfStep(batchOp{Method: "POST", Path: tc.path, Body: json.RawMessage(tc.body)}, plannedOp{}).used
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("used = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestBatchCreateTwice: a second create of one id is id_taken on the second.
 func TestBatchCreateTwice(t *testing.T) {
 	f, tag := subnetFixture(t, batchSrc)
