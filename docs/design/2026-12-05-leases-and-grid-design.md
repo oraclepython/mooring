@@ -86,10 +86,17 @@ The file is a **journal**: dhcpd appends a lease each time it changes; for one a
 | `id` | `lease=<uuidv7>`, assigned when the binding is first seen |
 | `address` | IPv4 |
 | `client_key` | `uid:<hex>` or `hw:<type>:<mac>` |
-| `subnet_id` | the declared subnet containing the address (null if none: reported) |
+| `subnet_id` | the parent subnet's id (`subnet=<uuid>`), a logical reference (below) |
 | `statements` | the lease's statement objects (JSON), as parsed |
 | `starts`, `ends`, `cltt` | for queries and the grid |
 | `first_seen`, `last_seen` | sync times |
+
+**`subnet_id` is a logical reference, not an SQL foreign key** (Dan asked, 2026-12-05). Subnets are not table rows: they live in each revision's model JSON (design §6), so the database cannot enforce the reference. Mooring keeps it right instead:
+- At every sync the API sets it from the **deployed** revision (what dhcpd runs): the declared subnet whose network/netmask contains the address. Declared subnets cannot overlap (`S-subnet-overlap` is an error), so there is at most one.
+- After every deployment (and rollback or reconcile that changes the deployed revision) the API recomputes `subnet_id` for all rows of `leases`. A renamed subnet keeps its id; a subnet deleted or changed so that the address leaves it yields the new containing subnet or `null`.
+- `null` means no declared subnet contains the address: finding `L-unplaced`, never silent.
+- `lease_history` rows keep the `subnet_id` they had when they ended, so a subnet's past leases stay queryable after the subnet is gone.
+- When Mooring later becomes the DHCP server and subnets move into a table of their own, `subnet_id` becomes a real foreign key with the same values.
 
 `lease_history` — bindings that stopped being active:
 
