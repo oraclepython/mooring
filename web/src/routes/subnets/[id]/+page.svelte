@@ -6,6 +6,8 @@
 	import { draftEtag } from '../../../lib/api/etag';
 	import { idPath } from '../../../lib/api/paths';
 	import type { components } from '../../../lib/api/schema';
+	import AddressGrid from '../../../lib/components/AddressGrid.svelte';
+	import LeasesView from '../../../lib/components/LeasesView.svelte';
 	import Confirm from '../../../lib/components/Confirm.svelte';
 	import OptionsEditor from '../../../lib/components/OptionsEditor.svelte';
 	import ProblemList from '../../../lib/components/ProblemList.svelte';
@@ -28,6 +30,9 @@
 	let loadProblem = $state<Problem | null>(null);
 	let result = $state<{ effects: Effect[]; warnings: Finding[] } | null>(null);
 	let reloads = $state(0);
+	let gridRevision = $state<'draft' | 'deployed'>('draft');
+	let selectedLease = $state<string | null>(null);
+	let leaseReloads = $state(0);
 	let confirming = $state(false);
 	let deleteProblem = $state<Problem | null>(null);
 
@@ -157,6 +162,8 @@
 			{/if}
 		</section>
 	{/if}
+	<AddressGrid subnetId={id} bind:revision={gridRevision} onselectlease={(l) => (selectedLease = l)} onsynced={() => leaseReloads++} />
+	<LeasesView subnetId={id} selected={selectedLease} reloads={leaseReloads} />
 	<section>
 		<h2>Pools</h2>
 		<ul class="rows">

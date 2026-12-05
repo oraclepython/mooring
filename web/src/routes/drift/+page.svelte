@@ -5,6 +5,7 @@
 	import Confirm from '../../lib/components/Confirm.svelte';
 	import ProblemList from '../../lib/components/ProblemList.svelte';
 
+	let mirror = $state<components['schemas']['LeasesMirror'] | null>(null);
 	let drift = $state<components['schemas']['Drift'] | null>(null);
 	let problem = $state<Problem | null>(null);
 	let confirming = $state(false);
@@ -15,6 +16,12 @@
 		void api.GET('/v1/drift').then(({ data, response, error }) => {
 			if (data) drift = data;
 			else problem = problemOf(response, error);
+		});
+	});
+
+	$effect(() => {
+		void api.GET('/v1/leases').then(({ data }) => {
+			if (data && Array.isArray(data.findings)) mirror = data;
 		});
 	});
 
@@ -70,6 +77,19 @@
 		<dt>Live SHA-256</dt><dd><code>{drift.live_sha256}</code></dd>
 		<dt>Deployed SHA-256</dt><dd><code>{drift.deployed_sha256}</code></dd>
 	</dl>
+{/if}
+{#if mirror}
+	<section>
+		<h2>Leases</h2>
+		<p>{mirror.as_of ? `as of ${new Date(mirror.as_of).toLocaleString()}` : 'no leases read yet'} · dhcpd: {mirror.dhcpd ? (mirror.dhcpd.running ? 'running' : 'stopped') : 'unreachable'}</p>
+		{#if mirror.findings.length}
+			<ul class="mono">
+				{#each mirror.findings as f}<li>{f.code}{#if f.address} · {f.address}{/if}: {f.message}</li>{/each}
+			</ul>
+		{:else}
+			<p class="ok-line">No lease findings</p>
+		{/if}
+	</section>
 {/if}
 {#if confirming}
 	<Confirm message="Record the live file as the new base? Nothing is deployed." onconfirm={reconcile} oncancel={() => (confirming = false)} />

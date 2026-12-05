@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { api, problemOf, type Problem } from '../../../lib/api/client';
 	import { draftEtag } from '../../../lib/api/etag';
 	import { idPath } from '../../../lib/api/paths';
@@ -36,6 +37,18 @@
 		await goto(`/reservations/${idPath(data.id)}`);
 		return null;
 	}
+
+	// A clicked grid cell opens the form with its IP filled in and the subnet as parent (not when a queued step is being edited).
+	const address = own ? null : page.url.searchParams.get('address');
+	const parent = own ? null : page.url.searchParams.get('parent');
+	const prefill = address ? { fixed_addresses: [address], ...(parent ? { parent } : {}) } : null;
+	let outside = $state(false);
+	$effect(() => {
+		if (!address || !parent || !/^subnet=[0-9a-f-]+$/.test(parent)) return;
+		void api.GET('/v1/subnets/{id}/grid', { params: { path: { id: parent } } }).then(({ data }) => {
+			outside = !!data?.cells.find((c) => c.address === address)?.flags.includes('static-range');
+		});
+	});
 	const form = '/reservations/new';
 	const op = (body: Record<string, unknown>): BatchOp => ({ form, method: 'POST', path: '/v1/reservations', body: { ...body, id: id ?? '' } });
 	// The queued create is an entity of its own: open its page, so more steps can be queued against it.
@@ -48,8 +61,10 @@
 <h1>New reservation</h1>
 <StepBanner {st} />
 <ProblemList problem={idProblem} />
-<ReservationForm initial={null} step={own} applyLabel="Create in draft" onapply={create} onqueue={op} onadded={added} disabled={!id} />
+{#if outside}<p class="warn" role="status">outside the reservation range</p>{/if}
+<ReservationForm initial={null} step={own} {prefill} applyLabel="Create in draft" onapply={create} onqueue={op} onadded={added} disabled={!id} />
 
 <style>
 	.crumb { color: var(--muted); }
+	.warn { color: var(--warn-text); background: var(--warn-bg); padding: 0.25rem 0.5rem; }
 </style>
