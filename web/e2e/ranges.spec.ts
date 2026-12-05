@@ -79,13 +79,23 @@ test('ranges panel: Stage, the C3 refusal and its way out, broadcast, an option 
 	await expect(page.getByText("192.168.40.255 is the subnet's broadcast address")).toBeVisible();
 	await expect(page.getByRole('link', { name: /^Batch/ })).toContainText('2');
 
-	// 7. An Add to batch refusal elsewhere on the page: an option with an invalid value.
+	// 7. An Add to batch refusal elsewhere on the page: an option value the backend refuses (a semicolon).
+	await page.reload();
+	const batchSize = () =>
+		page.evaluate(() => {
+			try {
+				return (JSON.parse(localStorage.getItem('mooring-batch-v2') ?? '[]') as unknown[]).length;
+			} catch {
+				return 0;
+			}
+		});
+	const stepsBefore = await batchSize();
 	await page.getByRole('button', { name: '+ option' }).click();
 	await page.getByLabel('New option name').fill('routers');
-	await page.getByLabel('New option value').fill('not-an-address');
+	await page.getByLabel('New option value').fill('a;b');
 	await page.getByRole('button', { name: 'Add to batch' }).last().click();
-	await expect(page.getByRole('alert').filter({ hasText: /routers|address/i }).first()).toBeVisible();
-	await expect(page.getByRole('link', { name: /^Batch/ })).toContainText('2');
+	await expect(page.getByRole('alert').filter({ hasText: 'statement must not contain ";", braces, a newline or a comment' }).first()).toBeVisible();
+	expect(await batchSize()).toBe(stepsBefore);
 
 	// 8. Leave the queue empty for the specs that share this stack.
 	await page.getByRole('link', { name: /^Batch/ }).click();

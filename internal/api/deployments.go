@@ -488,8 +488,8 @@ func (s *Server) handleDrift(w http.ResponseWriter, r *http.Request) {
 		_, res, gated, merr := s.mergeWithDrift(r.Context(), nil)
 		var ref *draft.Refusal
 		if merr != nil && !errors.As(merr, &ref) {
-			s.fail(w, r, merr)
-			return
+			// The overlap hint is auxiliary: the drift view is the way out of a drift and must not fail on it.
+			s.log.Warn("drift: draft overlap check failed", "err", merr)
 		}
 		if merr == nil && gated {
 			for _, o := range res.Overlaps {

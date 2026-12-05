@@ -26,9 +26,21 @@ export function candidate(ops: BatchOp[], op: BatchOp, at?: number): { operation
 	return { operations: ops.map((o, k) => (k === j ? next : o)), step: j, replaces: j };
 }
 
-/** stage asks the backend to check op as a batch step; only an accepted op is queued. */
-export async function stage(op: BatchOp, at?: number): Promise<StageAnswer> {
-	const etag = await draftEtag();
+let chain: Promise<unknown> = Promise.resolve();
+
+/**
+ * stage asks the backend to check op as a batch step; only an accepted op is queued.
+ * Calls run one after the other, so each builds its candidate from the batch the previous one left.
+ * ifMatch, when given, is the draft ETag the caller read its data at; else the current one is read.
+ */
+export function stage(op: BatchOp, at?: number, ifMatch?: string): Promise<StageAnswer> {
+	const run = chain.then(() => stageNow(op, at, ifMatch));
+	chain = run.catch(() => undefined);
+	return run;
+}
+
+async function stageNow(op: BatchOp, at?: number, ifMatch?: string): Promise<StageAnswer> {
+	const etag = ifMatch ?? (await draftEtag());
 	if (etag === null) return { ok: false, problem: { status: 0, title: 'The draft ETag could not be read; reload the page' } };
 	const c = candidate(get(batch), op, at);
 	const { data, response, error } = await api.POST('/v1/draft/batch/check', {

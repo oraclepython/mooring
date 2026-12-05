@@ -1,7 +1,11 @@
 package api
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -93,5 +97,29 @@ func TestDraftOverlapBatchStepHasNoHint(t *testing.T) {
 	paths, _ := problemOf(t, body)
 	if code != 409 || len(paths) != 1 || paths[0] != "operations[1]" || strings.Contains(string(body), "already in the draft") {
 		t.Fatalf("batch: %d %v %s", code, paths, body)
+	}
+}
+
+// failingOps is a store whose stored draft operations cannot be read.
+type failingOps struct{ store.Store }
+
+func (failingOps) DraftOps(context.Context) ([]store.Op, bool, error) {
+	return nil, false, errors.New("ops unreadable")
+}
+
+func TestDriftSurvivesOverlapCheckFailure(t *testing.T) {
+	f, tag, pool, _ := gateFixture(t, editPoolRange)
+	f.srv.RegisterDeployments(nil)
+	patchPoolInDraft(t, f, tag, pool)
+	recordDrift(t, f, store.DriftEvent{Kind: store.DriftDrift, Changed: []store.DriftChange{{EntityID: pool, Field: "range"}}})
+	var logs bytes.Buffer
+	f.srv.log = slog.New(slog.NewJSONHandler(&logs, nil))
+	f.srv.store = failingOps{f.srv.store}
+	cur := getDriftCurrent(t, f)
+	if ov, ok := cur["draft_overlap"].([]any); !ok || len(ov) != 0 {
+		t.Errorf("draft_overlap: %v", cur["draft_overlap"])
+	}
+	if !strings.Contains(logs.String(), "drift: draft overlap check failed") || !strings.Contains(logs.String(), "ops unreadable") {
+		t.Errorf("log: %s", logs.String())
 	}
 }

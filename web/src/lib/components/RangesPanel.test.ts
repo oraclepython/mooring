@@ -9,16 +9,18 @@ const PL = 'pool=01a2421f-1f6d-7173-ac8f-e711a9bf8311';
 const PROFILE = '/v1/profile/subnets/' + SN;
 
 let checks: { operations: { method: string; path: string; body: any }[]; step: number }[] = [];
-function mock(o: { profile?: boolean; ranges?: object | null; pools?: any[]; check?: () => Response } = {}) {
+function mock(o: { profile?: boolean; rangesStatus?: number; poolsStatus?: number; draftEtag?: () => string; ranges?: object | null; pools?: any[]; check?: () => Response } = {}) {
 	const { profile = true, ranges = { static_range: '192.168.40.2-192.168.40.19', reservation_range: '192.168.40.20-192.168.40.99' }, pools } = o;
 	const pl = pools ?? [{ id: PL, key: '192.168.40.151', ranges: [{ low: '192.168.40.151', high: '192.168.40.200', dynamic_bootp: false }] }];
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const u = new URL(req.url, 'http://x');
 		const key = `${req.method} ${decodeURIComponent(u.pathname)}`;
 		if (key === 'GET /v1/profile') return profile ? Response.json({ name: 'ns10' }) : new Response(null, { status: 404 });
+		if (key === 'GET ' + PROFILE && o.rangesStatus) return new Response(null, { status: o.rangesStatus });
+		if (key === 'GET /v1/pools' && o.poolsStatus) return new Response(null, { status: o.poolsStatus });
 		if (key === 'GET ' + PROFILE) return ranges ? Response.json({ subnet: SN, ...ranges }) : new Response(null, { status: 404 });
 		if (key === 'GET /v1/pools') return Response.json({ pools: pl });
-		if (key === 'GET /v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
+		if (key === 'GET /v1/draft') return Response.json({}, { headers: { ETag: o.draftEtag ? o.draftEtag() : '"d1"' } });
 		if (key === 'POST /v1/draft/batch/check') {
 			const b = await req.json();
 			checks.push(b);
@@ -134,4 +136,79 @@ it('sends a half-empty range as typed and shows the backend refusal', async () =
 	expect(await screen.findByText('static_range is not a valid range')).toBeInTheDocument();
 	expect(checks[0].operations[0].body.static_range).toBe('192.168.40.2-');
 	expect(get(batch)).toHaveLength(0);
+});
+
+it('a failing ranges GET shows a load error, disables Stage and sends no check', async () => {
+	mock({ rangesStatus: 500 });
+	render(RangesPanel, props);
+	expect(await screen.findByText('The ranges could not be read; reload')).toBeInTheDocument();
+	for (const b of screen.queryAllByRole('button', { name: /^Stage / })) expect(b).toBeDisabled();
+	expect(screen.queryByLabelText('Static low')).not.toBeInTheDocument();
+	expect(checks).toHaveLength(0);
+});
+
+it('a failing pools GET shows a load error and disables Stage', async () => {
+	mock({ poolsStatus: 500 });
+	render(RangesPanel, props);
+	expect(await screen.findByText('The ranges could not be read; reload')).toBeInTheDocument();
+	for (const b of screen.queryAllByRole('button', { name: /^Stage / })) expect(b).toBeDisabled();
+	expect(checks).toHaveLength(0);
+});
+
+it('Stage sends the If-Match read at load, not a later draft ETag', async () => {
+	let n = 0;
+	mock({ draftEtag: () => (n++ === 0 ? '"load"' : '"later"') });
+	let sent: string | null = null;
+	const inner = globalThis.fetch;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		if (req.method === 'POST') sent = req.headers.get('If-Match');
+		return inner(req);
+	});
+	render(RangesPanel, props);
+	await waitFor(() => expect(screen.getByLabelText('Static low')).toHaveValue('192.168.40.2'));
+	await set('Static high', '192.168.40.30');
+	await stageBtn('Static');
+	await waitFor(() => expect(get(batch)).toHaveLength(1));
+	expect(sent).toBe('"load"');
+});
+
+it('renders no row before the GETs resolve', async () => {
+	mock();
+	const inner = globalThis.fetch;
+	let release!: () => void;
+	const gate = new Promise<void>((r) => (release = r));
+	vi.stubGlobal('fetch', async (req: Request) => {
+		if (new URL(req.url, 'http://x').pathname === '/v1/pools') await gate;
+		return inner(req);
+	});
+	render(RangesPanel, props);
+	await new Promise((r) => setTimeout(r, 20));
+	expect(screen.queryByLabelText('Static low')).not.toBeInTheDocument();
+	expect(screen.queryByRole('button', { name: /^Stage / })).not.toBeInTheDocument();
+	release();
+	await waitFor(() => expect(screen.getByLabelText('Static low')).toBeInTheDocument());
+});
+
+it('while a Stage is in flight every Stage button is disabled; then both values land in one PUT', async () => {
+	mock();
+	const inner = globalThis.fetch;
+	let release!: () => void;
+	const gate = new Promise<void>((r) => (release = r));
+	vi.stubGlobal('fetch', async (req: Request) => {
+		if (req.method === 'POST') await gate;
+		return inner(req);
+	});
+	render(RangesPanel, props);
+	await waitFor(() => expect(screen.getByLabelText('Static low')).toHaveValue('192.168.40.2'));
+	await set('Static high', '192.168.40.30');
+	await set('Reservation high', '192.168.40.111');
+	await stageBtn('Static');
+	await waitFor(() => expect(screen.getByRole('button', { name: 'Stage Reservation' })).toBeDisabled());
+	release();
+	await waitFor(() => expect(get(batch)).toHaveLength(1));
+	await waitFor(() => expect(screen.getByRole('button', { name: 'Stage Reservation' })).toBeEnabled());
+	await stageBtn('Reservation');
+	await waitFor(() => expect((get(batch)[0].body as any).reservation_range).toBe('192.168.40.20-192.168.40.111'));
+	expect(get(batch)).toHaveLength(1);
+	expect(get(batch)[0].body).toEqual({ static_range: '192.168.40.2-192.168.40.30', reservation_range: '192.168.40.20-192.168.40.111' });
 });

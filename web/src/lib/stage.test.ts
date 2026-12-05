@@ -97,6 +97,41 @@ it('stage: no ETag gives a status 0 problem and no request', async () => {
 	expect(get(batch)).toEqual([]);
 });
 
+it('stage: a given If-Match is used and GET /v1/draft is not called', async () => {
+	const seen: Seen = {};
+	let draftCalls = 0;
+	mock(() => Response.json({ step: 0, warnings: [] }), seen);
+	const inner = globalThis.fetch;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		if (req.method === 'GET' && new URL(req.url, 'http://x').pathname === '/v1/draft') draftCalls++;
+		return inner(req);
+	});
+	const r = await stage({ method: 'POST', path: '/v1/b' }, undefined, '"mine"');
+	expect(r.ok).toBe(true);
+	expect(seen.ifMatch).toBe('"mine"');
+	expect(draftCalls).toBe(0);
+});
+it('stage: two calls on one profile path are serialised; the second replaces the first', async () => {
+	const bodies: { operations: unknown[] }[] = [];
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const key = `${req.method} ${new URL(req.url, 'http://x').pathname}`;
+		if (key === 'GET /v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
+		if (key === 'POST /v1/draft/batch/check') {
+			bodies.push(await req.json());
+			await new Promise((r) => setTimeout(r, 30));
+			return Response.json({ step: 0, warnings: [] });
+		}
+		return new Response(null, { status: 500 });
+	});
+	const a = stage({ method: 'PUT', path: '/v1/profile/subnets/X', body: { a: 1 } });
+	const b = stage({ method: 'PUT', path: '/v1/profile/subnets/X', body: { a: 2 } });
+	await Promise.all([a, b]);
+	expect(get(batch)).toHaveLength(1);
+	expect(get(batch)[0].body).toEqual({ a: 2 });
+	expect(bodies).toHaveLength(2);
+	expect(bodies[1].operations).toHaveLength(1);
+});
+
 it('stepErrors splits own and other', () => {
 	const p = {
 		status: 422,

@@ -2,6 +2,7 @@
 	// Every range of the subnet; each row's only action is Stage. All checks are the backend's.
 	import { get } from 'svelte/store';
 	import { api, type Problem } from '../api/client';
+	import { draftEtag } from '../api/etag';
 	import { idPath } from '../api/paths';
 	import type { components } from '../api/schema';
 	import { stage, candidate, stepErrors } from '../stage';
@@ -16,17 +17,34 @@
 	let ns10 = $state(false);
 	let drafts = $state<{ static_range?: string; reservation_range?: string }>({});
 	let pools = $state<Pool[]>([]);
+	let loaded = $state<'loading' | 'ok' | 'error'>('loading');
+	let loadedEtag = $state('');
 
+	// load assigns the new state only after every GET has answered; a failed read never leaves partial data to stage from.
 	async function load() {
-		const prof = await api.GET('/v1/profile');
-		ns10 = prof.response.ok && prof.data?.name === 'ns10';
-		drafts = {};
-		if (ns10) {
-			const r = await api.GET('/v1/profile/subnets/{id}', { params: { path: { id: subnetId } } });
-			if (r.response.ok && r.data) drafts = { static_range: r.data.static_range, reservation_range: r.data.reservation_range };
+		loaded = 'loading';
+		try {
+			const etag = await draftEtag();
+			if (etag === null) throw new Error('etag');
+			const prof = await api.GET('/v1/profile');
+			if (!prof.response.ok && prof.response.status !== 404) throw new Error('profile');
+			const isNs10 = prof.response.ok && prof.data?.name === 'ns10';
+			let d: { static_range?: string; reservation_range?: string } = {};
+			if (isNs10) {
+				const r = await api.GET('/v1/profile/subnets/{id}', { params: { path: { id: subnetId } } });
+				if (r.response.ok && r.data) d = { static_range: r.data.static_range, reservation_range: r.data.reservation_range };
+				else if (r.response.status !== 404) throw new Error('ranges');
+			}
+			const p = await api.GET('/v1/pools', { params: { query: { subnet: subnetId } } });
+			if (!p.response.ok) throw new Error('pools');
+			ns10 = isNs10;
+			drafts = d;
+			pools = ((p.data?.pools ?? []) as unknown as Pool[]).map((x) => ({ id: x.id, key: x.key, ranges: x.ranges ?? [] }));
+			loadedEtag = etag;
+			loaded = 'ok';
+		} catch {
+			loaded = 'error';
 		}
-		const p = await api.GET('/v1/pools', { params: { query: { subnet: subnetId } } });
-		pools = ((p.data?.pools ?? []) as unknown as Pool[]).map((x) => ({ id: x.id, key: x.key, ranges: x.ranges ?? [] }));
 	}
 	$effect(() => {
 		void subnetId;
@@ -71,7 +89,7 @@
 		}
 	});
 
-	let busy = $state<Record<string, boolean>>({});
+	let staging = $state(false);
 	let answers = $state<Record<string, { problem: Problem | null; step: number; warnings: Finding[] }>>({});
 
 	function opFor(r: Row, low: string, high: string): BatchOp {
@@ -103,15 +121,15 @@
 
 	async function go(r: Row) {
 		const v = inputs[r.key] ?? { low: r.low, high: r.high };
-		busy[r.key] = true;
+		staging = true;
 		try {
 			const op = opFor(r, v.low, v.high);
 			const step = candidate(get(batch), op).step;
-			const a = await stage(op);
+			const a = await stage(op, undefined, loadedEtag);
 			answers[r.key] = a.ok ? { problem: null, step, warnings: a.warnings } : { problem: a.problem, step, warnings: [] };
 			if (a.ok) delete seen[r.key];
 		} finally {
-			busy[r.key] = false;
+			staging = false;
 		}
 	}
 
@@ -124,6 +142,10 @@
 
 <section aria-labelledby="ranges-h">
 	<h2 id="ranges-h">Ranges — {network}</h2>
+	{#if loaded === 'error'}
+		<div class="error" role="alert">The ranges could not be read; reload <button type="button" onclick={load}>Reload</button></div>
+	{/if}
+	{#if loaded === 'ok'}
 	<table>
 		<thead><tr><th>Kind</th><th>Low</th><th>High</th><th></th></tr></thead>
 		<tbody>
@@ -133,7 +155,7 @@
 					<td>{r.label}{#if r.step !== null} <span class="muted">staged · step {r.step}</span>{/if}</td>
 					<td><input type="text" class="mono" aria-label="{r.label} low" value={inputs[r.key]?.low ?? r.low} oninput={(e) => (inputs[r.key] = { low: e.currentTarget.value, high: inputs[r.key]?.high ?? r.high })} /></td>
 					<td><input type="text" class="mono" aria-label="{r.label} high" value={inputs[r.key]?.high ?? r.high} oninput={(e) => (inputs[r.key] = { low: inputs[r.key]?.low ?? r.low, high: e.currentTarget.value })} /></td>
-					<td><button type="button" aria-label="Stage {r.label}" disabled={busy[r.key]} onclick={() => go(r)}>Stage</button></td>
+					<td><button type="button" aria-label="Stage {r.label}" disabled={staging || loaded !== 'ok'} onclick={() => go(r)}>Stage</button></td>
 				</tr>
 				{#if a}
 					<tr>
@@ -156,5 +178,6 @@
 			{/each}
 		</tbody>
 	</table>
+	{/if}
 	<RangeStrip {network} {segments} />
 </section>
