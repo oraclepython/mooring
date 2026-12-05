@@ -388,3 +388,12 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 14-R2 | Every draft change stored as an operation (key secrets included) and replayed; reconcile rebases | Dan | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
 | 14-unparseable | Unparseable live file refuses Stage, batch, Apply, reconcile; fixing it is out of scope | Dan | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
 | 14a-1..14a-5 | Package names; ops on `draft_changes`; error codes; leg branch from the design branch; SSE heartbeat 25 s | Claude's call | [leg-14a §2](leg-14a-drift-watch.md#2-rulings-claudes-calls-made-while-planning) |
+| 14a-R1 | filewatch shares the inotify core (`Watch`); driftwatch uses `Run`/`Handler`; leasewatch keeps its loop via an adapter | Claude's call | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14a-R4 | Reconcile keeps 422 `live_unparseable`; batch/apply refuse 409 `live_unparseable` | Claude's call | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14a-R5 | Drift overlap judged at entity granularity (conservative: more stops, none missed) | Claude's call | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14a-R7 | An operation's entity = first `<kind>=<uuid>` path segment; `/v1/global…` = global scope; creates use their new id | Claude's call | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14a-R9 | Reconcile with a replayable draft keeps its change rows, re-pointed to the new head | Claude's call | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14a-R10 | Deploy-end hook becomes a base-change hook with a reason (deployment / reconcile) | Claude's call | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14a-R12 | Batch overlap errors use `operations[i]`, draft overlaps `draft[i]` | Claude's call | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14a-T7fix | Drift changes name every entity whose content changed (parents included), so pool range edits hit the pool | Claude's call | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+| 14a-final | Stale drift record (base ≠ draft base) does not gate; mid-deploy check discarded; failed check retried on the next poll | Claude's call | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |

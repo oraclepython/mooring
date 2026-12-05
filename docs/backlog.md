@@ -9,7 +9,7 @@ closed). Decisions are indexed in
 
 Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 **done in leg-NN** (or "done", with a date), **dropped**. Last swept
-2026-12-05 (also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
+2026-12-05 (also leg 14a; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
 architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
 ## API
@@ -138,8 +138,14 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 | B-107 | Grid polish | A leased-cell click highlights the row without scrolling; dark reserved tint is the `--ok-bg` token; grids only for /22 and smaller (a summary view for larger subnets). | leg-9b §6 | open |
 | B-108 | Reserve device: re-seed keeps only name and MAC | On `/reservations/new?lease=…`, changing the picked address re-keys the form; fields other than name and MAC typed before the pick are lost. Pass the address into the form instead of re-keying. | leg-9b §6 | open |
 | B-109 | Subnet ranges panel (leg 14b) | All ranges of a subnet in one panel, each row staged through a backend check; takes "site profile (ranges)" out of 10d. Built after 14a. ([design](design/2026-12-05-drift-watch-and-ranges-design.md) §9) | session 2026-12-05 | promoted to leg-14b |
-| B-110 | Drift watch and drift-aware writes (leg 14a) | Automatic drift check on `dhcpd.conf` changes, SSE to the GUI, trial merge, reconcile rebase. ([plan](plans/leg-14a-drift-watch.md)) | session 2026-12-05 | promoted to leg-14a (plan awaiting Dan's review) |
+| B-110 | Drift watch and drift-aware writes (leg 14a) | Automatic drift check on `dhcpd.conf` changes, SSE to the GUI, trial merge, reconcile rebase. ([plan](plans/leg-14a-drift-watch.md)) | session 2026-12-05 | done in leg-14a |
 | B-111 | Leases watcher polling | `mooring-leases` polls (safety net 5 min, helper status); Dan's rule: no polling unless no way around it. Review separately; 14a keeps its behaviour. | leg-14a §6 | open |
+| B-112 | Drift overlap with the draft itself: no way-out hint | When a hand edit overlaps a stored draft change, every write is refused with `drift_overlap` (`draft[i]`) but the answer does not say the exits (discard the draft, or edit the file back). Add the hint to the message and the web band. | leg-14a final review M5 | open |
+| B-113 | Event stream outlives its session | `GET /v1/events` keeps streaming after the session expires or the token is revoked; close streams on logout/expiry. | leg-14a final review M6 | open |
+| B-114 | `drift_events` pruning and atomic record+resolve | The table is never pruned (tie to audit retention); `DriftRecord` and the resolve of the previous row are two statements, not one transaction. | leg-14a final review M7 | open |
+| B-115 | Batch body decoded twice; legacy name paths in opEntity | `handleBatch` decodes the request twice; `opEntity` treats a legacy name path (`/v1/subnets/<name>`) as global scope — check no write route still accepts a name. | leg-14a 6b minors | open |
+| B-116 | filewatch: `Rearmed` does not refresh `last` | After a re-arm the next poll tick may call `Changed` once more (harmless: the check is idempotent). | leg-14a T1 minor | open |
+| B-117 | Drift watch: a failed start-up check is not retried | The first check runs in `OnStart` after `last` is captured; if it fails (e.g. SQLite busy at boot) the poll sees no change, so a hand edit made while Mooring was down stays unshown until the file changes or a deploy ends. Retry the start-up check on the next poll tick (same mechanism as I1). Deploy still refuses on its own drift check. | leg-14a re-review N1 | open |
 
 ## Process
 
