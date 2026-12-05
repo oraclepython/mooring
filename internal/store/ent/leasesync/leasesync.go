@@ -25,6 +25,8 @@ const (
 	FieldDhcpdStartedAt = "dhcpd_started_at"
 	// FieldAuthoringByteOrder holds the string denoting the authoring_byte_order field in the database.
 	FieldAuthoringByteOrder = "authoring_byte_order"
+	// FieldServerDuid holds the string denoting the server_duid field in the database.
+	FieldServerDuid = "server_duid"
 	// FieldCounts holds the string denoting the counts field in the database.
 	FieldCounts = "counts"
 	// FieldFindings holds the string denoting the findings field in the database.
@@ -43,6 +45,7 @@ var Columns = []string{
 	FieldMtime,
 	FieldDhcpdStartedAt,
 	FieldAuthoringByteOrder,
+	FieldServerDuid,
 	FieldCounts,
 	FieldFindings,
 }
@@ -60,6 +63,8 @@ func ValidColumn(column string) bool {
 var (
 	// DefaultAuthoringByteOrder holds the default value on creation for the "authoring_byte_order" field.
 	DefaultAuthoringByteOrder string
+	// DefaultServerDuid holds the default value on creation for the "server_duid" field.
+	DefaultServerDuid string
 )
 
 // OrderOption defines the ordering options for the LeaseSync queries.
@@ -103,4 +108,9 @@ func ByDhcpdStartedAt(opts ...sql.OrderTermOption) OrderOption {
 // ByAuthoringByteOrder orders the results by the authoring_byte_order field.
 func ByAuthoringByteOrder(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAuthoringByteOrder, opts...).ToFunc()
+}
+
+// ByServerDuid orders the results by the server_duid field.
+func ByServerDuid(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldServerDuid, opts...).ToFunc()
 }

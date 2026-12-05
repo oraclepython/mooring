@@ -190,6 +190,7 @@ var (
 		{Name: "mtime", Type: field.TypeTime},
 		{Name: "dhcpd_started_at", Type: field.TypeTime, Nullable: true},
 		{Name: "authoring_byte_order", Type: field.TypeString, Default: ""},
+		{Name: "server_duid", Type: field.TypeString, Default: ""},
 		{Name: "counts", Type: field.TypeBytes},
 		{Name: "findings", Type: field.TypeBytes},
 	}

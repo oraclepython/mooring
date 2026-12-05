@@ -19,7 +19,7 @@ func lrow(id, addr string) LeaseRow {
 }
 
 func lsync(at time.Time) LeaseSync {
-	return LeaseSync{At: at, ReadAt: at, MTime: at, Inode: 42, Size: 100, AuthoringByteOrder: "little",
+	return LeaseSync{At: at, ReadAt: at, MTime: at, Inode: 42, Size: 100, AuthoringByteOrder: "little", ServerDUID: "00:01",
 		Counts: json.RawMessage(`{"n":1}`), Findings: json.RawMessage(`[]`)}
 }
 
@@ -73,7 +73,7 @@ func TestLeasesApply(t *testing.T) {
 		t.Fatalf("get missing: %v", err)
 	}
 	ls, ok, err := s.LeaseSyncLatest(ctx)
-	if err != nil || !ok || !ls.At.Equal(later) || ls.Inode != 42 || string(ls.Counts) != `{"n":1}` || ls.AuthoringByteOrder != "little" {
+	if err != nil || !ok || !ls.At.Equal(later) || ls.Inode != 42 || string(ls.Counts) != `{"n":1}` || ls.AuthoringByteOrder != "little" || ls.ServerDUID != "00:01" {
 		t.Fatalf("sync %+v %v %v", ls, ok, err)
 	}
 }

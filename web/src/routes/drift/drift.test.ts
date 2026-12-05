@@ -65,3 +65,14 @@ it('shows a Leases block: as_of, dhcpd status and the global lease findings', as
 	expect(screen.getByText(/dhcpd: running/)).toBeInTheDocument();
 	expect(screen.getByText(/as of/)).toBeInTheDocument();
 });
+
+it('shows the dhcpd server DUID in the Leases block when the sync has one', async () => {
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url, 'http://x');
+		if (u.pathname === '/v1/leases')
+			return Response.json({ as_of: '2026-12-05T10:00:00Z', sync: { server_duid: '00:01:00:01:32:a6' }, dhcpd: { running: true, started_at: 'x', ready: true }, leases: [], findings: [] });
+		return Response.json({ ...base, drift: false });
+	});
+	render(Page);
+	expect(await screen.findByText('dhcpd server DUID 00:01:00:01:32:a6')).toBeInTheDocument();
+});

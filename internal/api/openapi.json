@@ -20628,6 +20628,9 @@
        ""
       ]
      },
+     "server_duid": {
+      "type": "string"
+     },
      "truncated": {
       "type": "boolean",
       "description": "The last entry was cut off: the table is left unchanged and the sync records L-truncated"
@@ -20724,6 +20727,9 @@
       "format": "date-time"
      },
      "authoring_byte_order": {
+      "type": "string"
+     },
+     "server_duid": {
       "type": "string"
      },
      "counts": {

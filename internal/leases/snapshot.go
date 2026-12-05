@@ -22,6 +22,7 @@ type Source struct {
 type Snapshot struct {
 	Source             Source    `json:"source"`
 	AuthoringByteOrder string    `json:"authoring_byte_order"`
+	ServerDUID         string    `json:"server_duid"`
 	Truncated          bool      `json:"truncated"`
 	Leases             []Lease   `json:"leases"`
 	Findings           []Finding `json:"findings"`

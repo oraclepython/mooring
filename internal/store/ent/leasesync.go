@@ -31,6 +31,8 @@ type LeaseSync struct {
 	DhcpdStartedAt *time.Time `json:"dhcpd_started_at,omitempty"`
 	// AuthoringByteOrder holds the value of the "authoring_byte_order" field.
 	AuthoringByteOrder string `json:"authoring_byte_order,omitempty"`
+	// ServerDuid holds the value of the "server_duid" field.
+	ServerDuid string `json:"server_duid,omitempty"`
 	// Counts holds the value of the "counts" field.
 	Counts []byte `json:"counts,omitempty"`
 	// Findings holds the value of the "findings" field.
@@ -47,7 +49,7 @@ func (*LeaseSync) scanValues(columns []string) ([]any, error) {
 			values[i] = new([]byte)
 		case leasesync.FieldID, leasesync.FieldInode, leasesync.FieldSize:
 			values[i] = new(sql.NullInt64)
-		case leasesync.FieldAuthoringByteOrder:
+		case leasesync.FieldAuthoringByteOrder, leasesync.FieldServerDuid:
 			values[i] = new(sql.NullString)
 		case leasesync.FieldAt, leasesync.FieldReadAt, leasesync.FieldMtime, leasesync.FieldDhcpdStartedAt:
 			values[i] = new(sql.NullTime)
@@ -114,6 +116,12 @@ func (_m *LeaseSync) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field authoring_byte_order", values[i])
 			} else if value.Valid {
 				_m.AuthoringByteOrder = value.String
+			}
+		case leasesync.FieldServerDuid:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field server_duid", values[i])
+			} else if value.Valid {
+				_m.ServerDuid = value.String
 			}
 		case leasesync.FieldCounts:
 			if value, ok := values[i].(*[]byte); !ok {
@@ -185,6 +193,9 @@ func (_m *LeaseSync) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("authoring_byte_order=")
 	builder.WriteString(_m.AuthoringByteOrder)
+	builder.WriteString(", ")
+	builder.WriteString("server_duid=")
+	builder.WriteString(_m.ServerDuid)
 	builder.WriteString(", ")
 	builder.WriteString("counts=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Counts))

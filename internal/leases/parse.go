@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/oraclepython/mooring/internal/conf/lexer"
 	"github.com/oraclepython/mooring/internal/conf/pos"
@@ -135,7 +137,25 @@ func (p *parser) top() error {
 			} else {
 				p.f.AuthoringByteOrder = v
 			}
-		case "host", "group", "class", "subclass", "failover", "server-duid",
+		case "server-duid":
+			if !ok {
+				p.f.Truncated = true
+				return nil
+			}
+			if end-i >= 3 {
+				a := p.toks[i+1]
+				switch a.Kind {
+				case lexer.String:
+					if b, ok := lexer.DecodeString(a.Text); ok {
+						p.f.ServerDUID = hexBytes(b)
+					} else {
+						p.f.ServerDUID = strings.ToLower(a.Text)
+					}
+				case lexer.Word:
+					p.f.ServerDUID = strings.ToLower(a.Text)
+				}
+			}
+		case "host", "group", "class", "subclass", "failover",
 			"ia-na", "ia_na", "ia-ta", "ia_ta", "ia-pd", "ia_pd":
 			if !ok {
 				p.f.Truncated = true
@@ -169,7 +189,7 @@ func (p *parser) unstored(kw string, i, end int) {
 		switch a := p.toks[j]; a.Kind {
 		case lexer.String:
 			if b, ok := lexer.DecodeString(a.Text); ok {
-				arg = string(b)
+				arg = display(b)
 			} else {
 				arg = a.Text
 			}
@@ -431,4 +451,34 @@ func uidValue(a []lexer.Token) (string, bool) {
 		return strings.Join(parts, ":"), true
 	}
 	return normHex(a[0].Text)
+}
+
+// hexBytes renders b as lower-case colon-separated hex.
+func hexBytes(b []byte) string {
+	var sb strings.Builder
+	for i, c := range b {
+		if i > 0 {
+			sb.WriteByte(':')
+		}
+		fmt.Fprintf(&sb, "%02x", c)
+	}
+	return sb.String()
+}
+
+// display shows b as text when it is valid UTF-8 with only printable
+// characters, otherwise as colon-separated hex.
+func display(b []byte) string {
+	if utf8.Valid(b) {
+		ok := true
+		for _, r := range string(b) {
+			if !unicode.IsPrint(r) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return string(b)
+		}
+	}
+	return hexBytes(b)
 }

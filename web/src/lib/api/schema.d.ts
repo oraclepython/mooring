@@ -15368,6 +15368,7 @@ export interface components {
             };
             /** @enum {string} */
             authoring_byte_order?: "little-endian" | "big-endian" | "";
+            server_duid?: string;
             /** @description The last entry was cut off: the table is left unchanged and the sync records L-truncated */
             truncated?: boolean;
             leases?: components["schemas"]["LeaseFileEntry"][];
@@ -15396,6 +15397,7 @@ export interface components {
             /** Format: date-time */
             dhcpd_started_at?: string | null;
             authoring_byte_order?: string;
+            server_duid?: string;
             counts: {
                 [key: string]: number;
             };

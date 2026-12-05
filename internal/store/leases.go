@@ -105,7 +105,7 @@ func (s *SQLite) LeasesApply(ctx context.Context, sync LeaseSync, current, ended
 		}
 		if err := tx.LeaseSync.Create().SetAt(sync.At.UTC()).SetReadAt(sync.ReadAt.UTC()).SetInode(sync.Inode).
 			SetSize(sync.Size).SetMtime(sync.MTime.UTC()).SetNillableDhcpdStartedAt(utcPtr(sync.DhcpdStartedAt)).
-			SetAuthoringByteOrder(sync.AuthoringByteOrder).SetCounts(nonNil(sync.Counts)).
+			SetAuthoringByteOrder(sync.AuthoringByteOrder).SetServerDuid(sync.ServerDUID).SetCounts(nonNil(sync.Counts)).
 			SetFindings(nonNil(sync.Findings)).Exec(ctx); err != nil {
 			return err
 		}
@@ -194,7 +194,7 @@ func (s *SQLite) LeaseSyncLatest(ctx context.Context) (LeaseSync, bool, error) {
 		return LeaseSync{}, false, err
 	}
 	return LeaseSync{ID: r.ID, At: r.At, ReadAt: r.ReadAt, MTime: r.Mtime, Inode: r.Inode, Size: r.Size,
-		DhcpdStartedAt: r.DhcpdStartedAt, AuthoringByteOrder: r.AuthoringByteOrder,
+		DhcpdStartedAt: r.DhcpdStartedAt, AuthoringByteOrder: r.AuthoringByteOrder, ServerDUID: r.ServerDuid,
 		Counts: r.Counts, Findings: r.Findings}, true, nil
 }
 

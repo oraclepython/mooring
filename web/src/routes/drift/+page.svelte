@@ -82,6 +82,7 @@
 	<section>
 		<h2>Leases</h2>
 		<p>{mirror.as_of ? `as of ${new Date(mirror.as_of).toLocaleString()}` : 'no leases read yet'} · dhcpd: {mirror.dhcpd ? (mirror.dhcpd.running ? 'running' : 'stopped') : 'unreachable'}</p>
+		{#if mirror.sync?.server_duid}<p class="mono">dhcpd server DUID {mirror.sync.server_duid}</p>{/if}
 		{#if mirror.findings.length}
 			<ul class="mono">
 				{#each mirror.findings as f}<li>{f.code}{#if f.address} · {f.address}{/if}: {f.message}</li>{/each}

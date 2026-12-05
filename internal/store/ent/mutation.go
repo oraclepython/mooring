@@ -4718,6 +4718,7 @@ type LeaseSyncMutation struct {
 	mtime                *time.Time
 	dhcpd_started_at     *time.Time
 	authoring_byte_order *string
+	server_duid          *string
 	counts               *[]byte
 	findings             *[]byte
 	clearedFields        map[string]struct{}
@@ -5129,6 +5130,42 @@ func (m *LeaseSyncMutation) ResetAuthoringByteOrder() {
 	m.authoring_byte_order = nil
 }
 
+// SetServerDuid sets the "server_duid" field.
+func (m *LeaseSyncMutation) SetServerDuid(s string) {
+	m.server_duid = &s
+}
+
+// ServerDuid returns the value of the "server_duid" field in the mutation.
+func (m *LeaseSyncMutation) ServerDuid() (r string, exists bool) {
+	v := m.server_duid
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldServerDuid returns the old "server_duid" field's value of the LeaseSync entity.
+// If the LeaseSync object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseSyncMutation) OldServerDuid(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldServerDuid is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldServerDuid requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldServerDuid: %w", err)
+	}
+	return oldValue.ServerDuid, nil
+}
+
+// ResetServerDuid resets all changes to the "server_duid" field.
+func (m *LeaseSyncMutation) ResetServerDuid() {
+	m.server_duid = nil
+}
+
 // SetCounts sets the "counts" field.
 func (m *LeaseSyncMutation) SetCounts(b []byte) {
 	m.counts = &b
@@ -5235,7 +5272,7 @@ func (m *LeaseSyncMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *LeaseSyncMutation) Fields() []string {
-	fields := make([]string, 0, 9)
+	fields := make([]string, 0, 10)
 	if m.at != nil {
 		fields = append(fields, leasesync.FieldAt)
 	}
@@ -5256,6 +5293,9 @@ func (m *LeaseSyncMutation) Fields() []string {
 	}
 	if m.authoring_byte_order != nil {
 		fields = append(fields, leasesync.FieldAuthoringByteOrder)
+	}
+	if m.server_duid != nil {
+		fields = append(fields, leasesync.FieldServerDuid)
 	}
 	if m.counts != nil {
 		fields = append(fields, leasesync.FieldCounts)
@@ -5285,6 +5325,8 @@ func (m *LeaseSyncMutation) Field(name string) (ent.Value, bool) {
 		return m.DhcpdStartedAt()
 	case leasesync.FieldAuthoringByteOrder:
 		return m.AuthoringByteOrder()
+	case leasesync.FieldServerDuid:
+		return m.ServerDuid()
 	case leasesync.FieldCounts:
 		return m.Counts()
 	case leasesync.FieldFindings:
@@ -5312,6 +5354,8 @@ func (m *LeaseSyncMutation) OldField(ctx context.Context, name string) (ent.Valu
 		return m.OldDhcpdStartedAt(ctx)
 	case leasesync.FieldAuthoringByteOrder:
 		return m.OldAuthoringByteOrder(ctx)
+	case leasesync.FieldServerDuid:
+		return m.OldServerDuid(ctx)
 	case leasesync.FieldCounts:
 		return m.OldCounts(ctx)
 	case leasesync.FieldFindings:
@@ -5373,6 +5417,13 @@ func (m *LeaseSyncMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetAuthoringByteOrder(v)
+		return nil
+	case leasesync.FieldServerDuid:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetServerDuid(v)
 		return nil
 	case leasesync.FieldCounts:
 		v, ok := value.([]byte)
@@ -5493,6 +5544,9 @@ func (m *LeaseSyncMutation) ResetField(name string) error {
 		return nil
 	case leasesync.FieldAuthoringByteOrder:
 		m.ResetAuthoringByteOrder()
+		return nil
+	case leasesync.FieldServerDuid:
+		m.ResetServerDuid()
 		return nil
 	case leasesync.FieldCounts:
 		m.ResetCounts()

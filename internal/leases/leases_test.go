@@ -194,7 +194,6 @@ lease fe80::1 { binding state free; }
 		{"L-unstored", 6, "class c1 is not stored (line 6)"},
 		{"L-unstored", 7, "subclass c1 is not stored (line 7)"},
 		{"L-unstored", 8, "failover peer f"},
-		{"L-unstored", 9, "server-duid "},
 		{"L-unstored", 10, "ia-na 1:2:3 is not stored (line 10)"},
 		{"L-unstored", 11, "ia-pd 1:2:4 is not stored (line 11)"},
 		{"L-unknown", 12, "frob"},
@@ -269,5 +268,40 @@ func TestNS10Sample(t *testing.T) {
 	}
 	if l.UID() != "01:02:00:00:aa:00:01" {
 		t.Errorf("uid %q", l.UID())
+	}
+}
+
+func TestServerDUIDIsFileInfo(t *testing.T) {
+	f := mustParse(t, `server-duid "\000\001\000\0012\246e\331\000PV\242z\347";`+"\n")
+	if f.ServerDUID != "00:01:00:01:32:a6:65:d9:00:50:56:a2:7a:e7" {
+		t.Fatalf("ServerDUID = %q", f.ServerDUID)
+	}
+	if len(f.Findings) != 0 {
+		t.Fatalf("findings: %+v", f.Findings)
+	}
+	f = mustParse(t, "server-duid 00:AB:c;\nserver-duid \"\\001\";\n")
+	if f.ServerDUID != "01" {
+		t.Fatalf("last wins: %q", f.ServerDUID)
+	}
+	f = mustParse(t, "server-duid 00:AB:c;\n")
+	if f.ServerDUID != "00:ab:c" {
+		t.Fatalf("colon hex: %q", f.ServerDUID)
+	}
+	f = mustParse(t, "server-duid \"\\001\"")
+	if !f.Truncated {
+		t.Fatalf("want truncated")
+	}
+}
+
+func TestUnstoredMessageHex(t *testing.T) {
+	f := mustParse(t, "host \"\\001\\002x\" { }\nhost \"pc-a\" { }\n")
+	if len(f.Findings) != 2 {
+		t.Fatalf("findings: %+v", f.Findings)
+	}
+	if m := f.Findings[0].Message; !strings.Contains(m, "01:02:78") || strings.ContainsAny(m, "\x01\x02") {
+		t.Fatalf("binary message: %q", m)
+	}
+	if m := f.Findings[1].Message; !strings.Contains(m, "pc-a") {
+		t.Fatalf("text message: %q", m)
 	}
 }

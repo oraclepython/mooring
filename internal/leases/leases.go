@@ -11,6 +11,7 @@ import (
 type File struct {
 	AuthoringByteOrder string    `json:"authoring_byte_order,omitempty"` // "big-endian" | "little-endian"
 	LeaseIDFormat      string    `json:"lease_id_format,omitempty"`      // "octal" | "hex"
+	ServerDUID         string    `json:"server_duid,omitempty"`          // dhcpd's own DUID, colon-separated lower-case hex
 	Leases             []Lease   `json:"leases"`                         // journal applied: last entry per address, sorted by address
 	Findings           []Finding `json:"findings"`
 	Truncated          bool      `json:"truncated"` // the last top-level entry was cut off and dropped
