@@ -178,6 +178,7 @@ Two legs, one design:
 
 ## 9. Leg 1 build decisions (2026-12-05)
 
+- **R2 — Dan**: every change is a stored operation; replay draft + batch onto live (see design doc §6).
 - **Shared watcher code — Dan**: the inotify core moves out of
   `internal/leasewatch` into a shared package (`filewatch`: folder watch,
   inode-replace aware, re-arm on `IN_Q_OVERFLOW`/`IN_IGNORED`, debounce,
@@ -211,6 +212,6 @@ draft (not just queued in the batch), the only way out today is to discard
 the draft. Open for Dan: how the trial merge / reconcile treats changes
 already applied to the draft.
 
-## 10. Next
+## 10. Next (superseded)
 
 Settle §9.1, then the design doc for Dan's approval.
