@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, request as pwRequest, type Page } from '@playwright/test';
 import { token, loginClean, handEditReplace, restoreLive, addToBatch } from './helpers';
 
 const skip = token === '' || process.env.MOORING_E2E_PROFILE !== 'ns10';
@@ -7,11 +7,15 @@ const REASON = 'needs MOORING_E2E_TOKEN and a stack started with MOORING_PROFILE
 const auth = () => ({ Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' });
 const api = (path: string) => new URL(path, process.env.MOORING_E2E_URL).toString();
 
+// The stack serves a self-signed certificate: use a Playwright request context, not Node's fetch.
+const ctx = () => pwRequest.newContext({ ignoreHTTPSErrors: true, extraHTTPHeaders: auth() });
+
 async function discardDraft() {
 	if (skip) return;
-	const head = await fetch(api('/v1/draft'), { method: 'HEAD', headers: auth() });
-	const tag = head.headers.get('ETag');
-	if (tag) await fetch(api('/v1/draft'), { method: 'DELETE', headers: { ...auth(), 'If-Match': tag } });
+	const c = await ctx();
+	const tag = (await c.head(api('/v1/draft'))).headers()['etag'];
+	if (tag) await c.delete(api('/v1/draft'), { headers: { 'If-Match': tag } });
+	await c.dispose();
 }
 
 test.afterEach(async () => {
@@ -21,8 +25,10 @@ test.afterEach(async () => {
 
 async function openSubnet(page: Page) {
 	await page.getByRole('link', { name: 'Subnets' }).first().click();
-	await page.getByRole('link', { name: '192.168.40.0/24' }).click();
+	await page.locator('a[href^="/subnets/"]').filter({ hasText: '192.168.40.0/24' }).first().click();
 	await expect(page.getByRole('heading', { name: /Ranges — 192\.168\.40\.0\/24/ })).toBeVisible();
+	// The rows load after the heading shows; wait for them before typing.
+	await expect(page.getByLabel('Static low', { exact: true })).toHaveValue('192.168.40.2');
 }
 
 async function testBatch(page: Page) {
@@ -44,7 +50,7 @@ test('ranges panel: Stage, the C3 refusal and its way out, broadcast, an option 
 	await expect(val('Reservation high')).toHaveValue('192.168.40.150');
 	await expect(page.getByLabel(/^Pool .* · range #0 low$/)).toHaveValue('192.168.40.151');
 	await expect(page.getByLabel(/^Pool .* · range #0 high$/)).toHaveValue('192.168.40.253');
-	await expect(page.getByRole('button', { name: /^Apply/ })).toHaveCount(0);
+	await expect(page.getByRole('region', { name: /^Ranges/ }).getByRole('button', { name: /^Apply/ })).toHaveCount(0);
 
 	// 2. Move the pool low to .112 and Stage.
 	await page.getByLabel(/^Pool .* · range #0 low$/).fill('192.168.40.112');
@@ -59,7 +65,7 @@ test('ranges panel: Stage, the C3 refusal and its way out, broadcast, an option 
 	await openSubnet(page);
 	await val('Reservation high').fill('192.168.40.111');
 	await page.getByRole('button', { name: 'Stage Reservation' }).click();
-	await expect(page.getByText('staged · step 2')).toBeVisible();
+	await expect(page.getByRole('row', { name: /^Reservation/ }).getByText('staged · step 2')).toBeVisible();
 
 	// 5. The batch test passes now.
 	await testBatch(page);
@@ -77,7 +83,7 @@ test('ranges panel: Stage, the C3 refusal and its way out, broadcast, an option 
 	await page.getByRole('button', { name: '+ option' }).click();
 	await page.getByLabel('New option name').fill('routers');
 	await page.getByLabel('New option value').fill('not-an-address');
-	await page.getByRole('button', { name: 'Add to batch' }).click();
+	await page.getByRole('button', { name: 'Add to batch' }).last().click();
 	await expect(page.getByRole('alert').filter({ hasText: /routers|address/i }).first()).toBeVisible();
 	await expect(page.getByRole('link', { name: /^Batch/ })).toContainText('2');
 
@@ -90,17 +96,18 @@ test('ranges panel: Stage, the C3 refusal and its way out, broadcast, an option 
 test('draft overlap: the band names the hand edit and links to the draft', async ({ page }) => {
 	test.skip(skip, REASON);
 	await loginClean(page);
-	const pools = await (await fetch(api('/v1/subnets'), { headers: auth() })).json();
-	const sub = pools.subnets.find((s: { network: string }) => s.network === '192.168.30.0/24');
-	const pl = await (await fetch(api(`/v1/pools?subnet=${sub.id}`), { headers: auth() })).json();
+	const c = await ctx();
+	const subs = await (await c.get(api('/v1/subnets'))).json();
+	const sub = subs.subnets.find((s: { network: string }) => s.network === '192.168.30.0/24');
+	const pl = await (await c.get(api(`/v1/pools?subnet=${sub.id}`))).json();
 	const id = pl.pools[0].id;
-	const head = await fetch(api('/v1/draft'), { method: 'HEAD', headers: auth() });
-	const res = await fetch(api('/v1/draft/batch'), {
-		method: 'POST',
-		headers: { ...auth(), 'If-Match': head.headers.get('ETag') ?? '' },
-		body: JSON.stringify({ operations: [{ method: 'PATCH', path: `/v1/pools/${id}`, body: { ranges: [{ low: '192.168.30.160', high: '192.168.30.253' }] } }] })
+	const tag = (await c.head(api('/v1/draft'))).headers()['etag'];
+	const res = await c.post(api('/v1/draft/batch'), {
+		headers: { 'If-Match': tag },
+		data: { operations: [{ method: 'PATCH', path: `/v1/pools/${id}`, body: { ranges: [{ low: '192.168.30.160', high: '192.168.30.253' }] } }] }
 	});
-	expect(res.status).toBe(200);
+	expect(res.status()).toBe(200);
+	await c.dispose();
 	await handEditReplace('range 192.168.30.151 192.168.30.253;', 'range 192.168.30.170 192.168.30.253;');
 	await expect(page.getByText(/Your draft overlaps this hand edit:/)).toBeVisible({ timeout: 10_000 });
 	await expect(page.getByRole('link', { name: 'Draft', exact: true })).toBeVisible();

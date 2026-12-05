@@ -68,10 +68,13 @@ func TestEndToEndRangesPanel(t *testing.T) {
 	profile := func(res string) string {
 		return `{"method":"PUT","path":"/v1/profile/subnets/` + sub40 + `","body":{"static_range":"192.168.40.2-192.168.40.19","reservation_range":"192.168.40.20-` + res + `"}}`
 	}
-	if code, _, b := e.call("PUT", "/v1/profile/subnets/"+sub40, "", `{"static_range":"192.168.40.2-192.168.40.19","reservation_range":"192.168.40.20-192.168.40.150"}`); code != 200 {
+	if code, _, b := e.call("PUT", "/v1/profile/subnets/"+sub40, e.etag("setup"), `{"static_range":"192.168.40.2-192.168.40.19","reservation_range":"192.168.40.20-192.168.40.150"}`); code != 200 {
 		t.Fatalf("setup: PUT profile = %d %s", code, e.scrub(string(b)))
 	}
-	e.deploy("setup", "/v1/deployments")
+	// The ranges are profile data, not dhcpd.conf text: a record-only deployment.
+	if code, _, b := e.call("POST", "/v1/deployments", e.etag("setup"), ""); code != 201 || !bytes.Contains(b, []byte(`"status":"applied"`)) {
+		t.Fatalf("setup: deploy = %d %s", code, e.scrub(string(b)))
+	}
 	live := filepath.Join(e.configDir, "dhcpd.conf")
 	good, err := os.ReadFile(live)
 	if err != nil {
@@ -101,7 +104,7 @@ func TestEndToEndRangesPanel(t *testing.T) {
 
 	// 1-2. Moving the pool to .112 is accepted at Stage; the batch test refuses it.
 	move := poolOp(pool40, "192.168.40.112", "192.168.40.253")
-	check("step 1", move, 1, 200)
+	check("step 1", move, 0, 200)
 	if b := dry("step 2", move, 422); !bytes.Contains(b, []byte("ns10-C3")) {
 		t.Fatalf("step 2: no ns10-C3 in %s", e.scrub(string(b)))
 	}
@@ -110,7 +113,7 @@ func TestEndToEndRangesPanel(t *testing.T) {
 	check("step 3", both, 1, 200)
 	dry("step 3", both, 200)
 	// 4. A pool high at the broadcast address.
-	if b := check("step 4", poolOp(pool40, "192.168.40.151", "192.168.40.255"), 1, 422); !bytes.Contains(b, []byte("range_broadcast_address")) {
+	if b := check("step 4", poolOp(pool40, "192.168.40.151", "192.168.40.255"), 0, 422); !bytes.Contains(b, []byte("range_broadcast_address")) {
 		t.Fatalf("step 4: no range_broadcast_address in %s", e.scrub(string(b)))
 	}
 
@@ -134,7 +137,7 @@ func TestEndToEndRangesPanel(t *testing.T) {
 	if err := json.Unmarshal(b, &dv); err != nil || len(dv.Current.DraftOverlap) == 0 {
 		t.Fatalf("step 5: current.draft_overlap is empty: %s", e.scrub(string(b)))
 	}
-	code, _, b := e.call("POST", "/v1/draft/batch/check", e.etag("step 5"), `{"operations":[`+poolOp(pool40, "192.168.40.151", "192.168.40.252")+`],"step":2}`)
+	code, _, b := e.call("POST", "/v1/draft/batch/check", e.etag("step 5"), `{"operations":[`+poolOp(pool40, "192.168.40.151", "192.168.40.252")+`],"step":0}`)
 	if code != 409 || !bytes.Contains(b, []byte(`draft[0]`)) || !bytes.Contains(b, []byte("discard the draft or edit dhcpd.conf back")) {
 		t.Fatalf("step 5: check on an overlapping draft = %d %s, want 409 at draft[0]", code, e.scrub(string(b)))
 	}
