@@ -14558,6 +14558,8 @@ export interface components {
         Validation: {
             ok: boolean;
             problems: string[];
+            /** @description The draft head's error findings (a host whose fixed address is not in its declaring subnet, for one), with the entity id; [] when none. ok keeps meaning dhcpd's test result. */
+            findings: components["schemas"]["Finding"][];
         };
         Drift: {
             drift: boolean;

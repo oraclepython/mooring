@@ -1,6 +1,9 @@
 package semantic
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // Containment: S-subnet-mask and S-range-outside are dhcpd refusals
 // (probes mask, range, poolsh), C1/C8 are silent or a warning in dhcpd
@@ -36,5 +39,47 @@ func TestContainment(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { eq(t, ids(Containment(load(t, c.src))), c.want) })
+	}
+}
+
+// S-host-scope (issue #25): a host's fixed addresses must lie in the subnet
+// (or the shared network's own subnets) the host is declared in.
+func TestHostScope(t *testing.T) {
+	const a = "subnet 192.0.2.0 netmask 255.255.255.0 {"
+	const b = "subnet 198.51.100.0 netmask 255.255.255.0 { }\n"
+	const hw = "hardware ethernet 00:11:22:33:44:55; "
+	const e = "S-host-scope error S-host-scope:Host(h)/FixedAddress#0"
+	cases := []struct {
+		name, src string
+		want      []string
+	}{
+		{"inside", a + " host h { " + hw + "fixed-address 192.0.2.5; } }", nil},
+		{"foreign subnet", b + a + " host h { " + hw + "fixed-address 198.51.100.5; } }", []string{e + "[0]"}},
+		{"in no subnet", a + " host h { " + hw + "fixed-address 203.0.113.5; } }", nil},
+		{"global", b + a + " }\nhost h { " + hw + "fixed-address 198.51.100.5; }", nil},
+		{"group in subnet", b + a + " group { host h { " + hw + "fixed-address 198.51.100.5; } } }", []string{e + "[0]"}},
+		{"two inside", a + " host h { " + hw + "fixed-address 192.0.2.5, 192.0.2.6; } }", nil},
+		{"one outside", b + a + " host h { " + hw + "fixed-address 192.0.2.5, 198.51.100.5; } }", []string{e + "[1]"}},
+		{"sibling subnet", "shared-network s { " + a + " host h { " + hw + "fixed-address 198.51.100.5; } } " + b + "}", []string{e + "[0]"}},
+		{"directly in shared network", "shared-network s { " + a + " } " + b + " host h { " + hw + "fixed-address 198.51.100.5; } }", nil},
+		{"netmask edge in", "subnet 192.0.2.0 netmask 255.255.255.128 { host h { " + hw + "fixed-address 192.0.2.127; } }\nsubnet 192.0.2.128 netmask 255.255.255.128 { }", nil},
+		{"netmask edge out", "subnet 192.0.2.0 netmask 255.255.255.128 { host h { " + hw + "fixed-address 192.0.2.128; } }\nsubnet 192.0.2.128 netmask 255.255.255.128 { }", []string{e + "[0]"}},
+		{"host name", a + " host h { " + hw + "fixed-address h.example.com; } }", nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var got []string
+			for _, f := range Containment(load(t, c.src)) {
+				if f.Check == CheckHostScope {
+					got = append(got, ids([]Finding{f})...)
+					for _, w := range []string{"h", f.Msg} {
+						if !strings.Contains(f.Msg, w) {
+							t.Errorf("message %q lacks %q", f.Msg, w)
+						}
+					}
+				}
+			}
+			eq(t, got, c.want)
+		})
 	}
 }

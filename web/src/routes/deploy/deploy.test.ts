@@ -96,6 +96,20 @@ it('Deploy now stays disabled when validate says ok false', async () => {
 	expect(screen.getByRole('button', { name: 'Deploy now' })).toBeDisabled();
 });
 
+it('validate findings are listed above dhcpd problems', async () => {
+	stubValidate(async () =>
+		Response.json({
+			ok: true,
+			problems: [],
+			findings: [{ id: 'host=1', check: 'S-host-scope', subject: 'Host(h)/FixedAddress#0[0]', severity: 'error', message: 'host h is declared in subnet 10.0.0.0/24 but its fixed address 10.9.0.5 is not in that subnet' }]
+		})
+	);
+	render(Page);
+	expect(await screen.findByText('Errors in the draft')).toBeInTheDocument();
+	expect(screen.getByText(/S-host-scope/)).toBeInTheDocument();
+	expect(screen.getByText(/host h is declared in subnet 10.0.0.0\/24/)).toBeInTheDocument();
+});
+
 it('a lost answer is reported and the button stays locked', async () => {
 	stubValidate(
 		async () => Response.json({ ok: true, problems: [] }),

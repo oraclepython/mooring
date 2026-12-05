@@ -18,7 +18,7 @@ func init() {
 var checkOrder = []CheckID{
 	CheckRefKey, CheckRefPeer, CheckRefClass, CheckRefGroup, CheckRefGroupDup, CheckPeerUnused,
 	CheckPeerIncomplete, CheckPeerDup, CheckClassSubmatch, CheckSubclassDead, CheckDefineHexParam, CheckDefineUnboundRead,
-	CheckSubnetMask, CheckRangeOutside, CheckHostOutside, CheckHostUnresolved, CheckSubnetOverlap, CheckPoolOverlap,
+	CheckSubnetMask, CheckRangeOutside, CheckHostOutside, CheckHostScope, CheckHostUnresolved, CheckSubnetOverlap, CheckPoolOverlap,
 	CheckShareEmpty, CheckPoolNoRange,
 	CheckDupHostName, CheckDupHostNameCase, CheckDupFixedAddress, CheckDupClientID, CheckDupMAC, CheckIDShadow, CheckHostNoIdentity,
 	CheckKeyAlgorithm,

@@ -12,7 +12,7 @@
 	let semantic = $state<components['schemas']['Diff']['semantic']>([]);
 	let warnings = $state<components['schemas']['Draft']['warnings']>([]);
 	let changes = $state(0);
-	let validation = $state<{ ok: boolean; problems: string[] } | null>(null);
+	let validation = $state<components['schemas']['Validation'] | null>(null);
 	let loadProblem = $state<Problem | null>(null);
 	let pending = false;
 	let deploying = $state(false);
@@ -91,6 +91,12 @@
 	<p>Deploying tests again, backs up the live file, installs, restarts dhcpd and verifies. Rollback is possible from Deployments.</p>
 	<DiffView {text} {semantic} />
 	<ProblemList problem={loadProblem} />
+	{#if validation?.findings?.length}
+		<div class="problems" role="alert">
+			<strong>Errors in the draft</strong>
+			<ul>{#each validation.findings as f}<li>{f.check} · <Subject id={f.id} text={f.subject} />: {f.message}</li>{/each}</ul>
+		</div>
+	{/if}
 	{#if validation?.ok}
 		<p class="ok-line">dhcpd -t passed</p>
 	{:else if validation}
