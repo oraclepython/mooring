@@ -15,6 +15,9 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/deployment"
 	"github.com/oraclepython/mooring/internal/store/ent/draft"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
+	"github.com/oraclepython/mooring/internal/store/ent/lease"
+	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
+	"github.com/oraclepython/mooring/internal/store/ent/leasesync"
 	"github.com/oraclepython/mooring/internal/store/ent/predicate"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
 	"github.com/oraclepython/mooring/internal/store/ent/session"
@@ -30,13 +33,16 @@ const (
 	OpUpdateOne = ent.OpUpdateOne
 
 	// Node types.
-	TypeAuditLog    = "AuditLog"
-	TypeDeployment  = "Deployment"
-	TypeDraft       = "Draft"
-	TypeDraftChange = "DraftChange"
-	TypeRevision    = "Revision"
-	TypeSession     = "Session"
-	TypeToken       = "Token"
+	TypeAuditLog     = "AuditLog"
+	TypeDeployment   = "Deployment"
+	TypeDraft        = "Draft"
+	TypeDraftChange  = "DraftChange"
+	TypeLease        = "Lease"
+	TypeLeaseHistory = "LeaseHistory"
+	TypeLeaseSync    = "LeaseSync"
+	TypeRevision     = "Revision"
+	TypeSession      = "Session"
+	TypeToken        = "Token"
 )
 
 // AuditLogMutation represents an operation that mutates the AuditLog nodes in the graph.
@@ -2941,6 +2947,2611 @@ func (m *DraftChangeMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown DraftChange edge %s", name)
 }
 
+// LeaseMutation represents an operation that mutates the Lease nodes in the graph.
+type LeaseMutation struct {
+	config
+	op            Op
+	typ           string
+	id            *string
+	address       *string
+	client_key    *string
+	subnet_id     *string
+	statements    *[]byte
+	starts        *time.Time
+	ends          *time.Time
+	cltt          *time.Time
+	first_seen    *time.Time
+	last_seen     *time.Time
+	clearedFields map[string]struct{}
+	done          bool
+	oldValue      func(context.Context) (*Lease, error)
+	predicates    []predicate.Lease
+}
+
+var _ ent.Mutation = (*LeaseMutation)(nil)
+
+// leaseOption allows management of the mutation configuration using functional options.
+type leaseOption func(*LeaseMutation)
+
+// newLeaseMutation creates new mutation for the Lease entity.
+func newLeaseMutation(c config, op Op, opts ...leaseOption) *LeaseMutation {
+	m := &LeaseMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeLease,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withLeaseID sets the ID field of the mutation.
+func withLeaseID(id string) leaseOption {
+	return func(m *LeaseMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *Lease
+		)
+		m.oldValue = func(ctx context.Context) (*Lease, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().Lease.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withLease sets the old Lease of the mutation.
+func withLease(node *Lease) leaseOption {
+	return func(m *LeaseMutation) {
+		m.oldValue = func(context.Context) (*Lease, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m LeaseMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m LeaseMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of Lease entities.
+func (m *LeaseMutation) SetID(id string) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *LeaseMutation) ID() (id string, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *LeaseMutation) IDs(ctx context.Context) ([]string, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []string{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().Lease.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetAddress sets the "address" field.
+func (m *LeaseMutation) SetAddress(s string) {
+	m.address = &s
+}
+
+// Address returns the value of the "address" field in the mutation.
+func (m *LeaseMutation) Address() (r string, exists bool) {
+	v := m.address
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAddress returns the old "address" field's value of the Lease entity.
+// If the Lease object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseMutation) OldAddress(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAddress is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAddress requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAddress: %w", err)
+	}
+	return oldValue.Address, nil
+}
+
+// ResetAddress resets all changes to the "address" field.
+func (m *LeaseMutation) ResetAddress() {
+	m.address = nil
+}
+
+// SetClientKey sets the "client_key" field.
+func (m *LeaseMutation) SetClientKey(s string) {
+	m.client_key = &s
+}
+
+// ClientKey returns the value of the "client_key" field in the mutation.
+func (m *LeaseMutation) ClientKey() (r string, exists bool) {
+	v := m.client_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldClientKey returns the old "client_key" field's value of the Lease entity.
+// If the Lease object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseMutation) OldClientKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldClientKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldClientKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldClientKey: %w", err)
+	}
+	return oldValue.ClientKey, nil
+}
+
+// ResetClientKey resets all changes to the "client_key" field.
+func (m *LeaseMutation) ResetClientKey() {
+	m.client_key = nil
+}
+
+// SetSubnetID sets the "subnet_id" field.
+func (m *LeaseMutation) SetSubnetID(s string) {
+	m.subnet_id = &s
+}
+
+// SubnetID returns the value of the "subnet_id" field in the mutation.
+func (m *LeaseMutation) SubnetID() (r string, exists bool) {
+	v := m.subnet_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSubnetID returns the old "subnet_id" field's value of the Lease entity.
+// If the Lease object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseMutation) OldSubnetID(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSubnetID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSubnetID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSubnetID: %w", err)
+	}
+	return oldValue.SubnetID, nil
+}
+
+// ResetSubnetID resets all changes to the "subnet_id" field.
+func (m *LeaseMutation) ResetSubnetID() {
+	m.subnet_id = nil
+}
+
+// SetStatements sets the "statements" field.
+func (m *LeaseMutation) SetStatements(b []byte) {
+	m.statements = &b
+}
+
+// Statements returns the value of the "statements" field in the mutation.
+func (m *LeaseMutation) Statements() (r []byte, exists bool) {
+	v := m.statements
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStatements returns the old "statements" field's value of the Lease entity.
+// If the Lease object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseMutation) OldStatements(ctx context.Context) (v []byte, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStatements is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStatements requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStatements: %w", err)
+	}
+	return oldValue.Statements, nil
+}
+
+// ResetStatements resets all changes to the "statements" field.
+func (m *LeaseMutation) ResetStatements() {
+	m.statements = nil
+}
+
+// SetStarts sets the "starts" field.
+func (m *LeaseMutation) SetStarts(t time.Time) {
+	m.starts = &t
+}
+
+// Starts returns the value of the "starts" field in the mutation.
+func (m *LeaseMutation) Starts() (r time.Time, exists bool) {
+	v := m.starts
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStarts returns the old "starts" field's value of the Lease entity.
+// If the Lease object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseMutation) OldStarts(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStarts is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStarts requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStarts: %w", err)
+	}
+	return oldValue.Starts, nil
+}
+
+// ClearStarts clears the value of the "starts" field.
+func (m *LeaseMutation) ClearStarts() {
+	m.starts = nil
+	m.clearedFields[lease.FieldStarts] = struct{}{}
+}
+
+// StartsCleared returns if the "starts" field was cleared in this mutation.
+func (m *LeaseMutation) StartsCleared() bool {
+	_, ok := m.clearedFields[lease.FieldStarts]
+	return ok
+}
+
+// ResetStarts resets all changes to the "starts" field.
+func (m *LeaseMutation) ResetStarts() {
+	m.starts = nil
+	delete(m.clearedFields, lease.FieldStarts)
+}
+
+// SetEnds sets the "ends" field.
+func (m *LeaseMutation) SetEnds(t time.Time) {
+	m.ends = &t
+}
+
+// Ends returns the value of the "ends" field in the mutation.
+func (m *LeaseMutation) Ends() (r time.Time, exists bool) {
+	v := m.ends
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEnds returns the old "ends" field's value of the Lease entity.
+// If the Lease object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseMutation) OldEnds(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEnds is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEnds requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEnds: %w", err)
+	}
+	return oldValue.Ends, nil
+}
+
+// ClearEnds clears the value of the "ends" field.
+func (m *LeaseMutation) ClearEnds() {
+	m.ends = nil
+	m.clearedFields[lease.FieldEnds] = struct{}{}
+}
+
+// EndsCleared returns if the "ends" field was cleared in this mutation.
+func (m *LeaseMutation) EndsCleared() bool {
+	_, ok := m.clearedFields[lease.FieldEnds]
+	return ok
+}
+
+// ResetEnds resets all changes to the "ends" field.
+func (m *LeaseMutation) ResetEnds() {
+	m.ends = nil
+	delete(m.clearedFields, lease.FieldEnds)
+}
+
+// SetCltt sets the "cltt" field.
+func (m *LeaseMutation) SetCltt(t time.Time) {
+	m.cltt = &t
+}
+
+// Cltt returns the value of the "cltt" field in the mutation.
+func (m *LeaseMutation) Cltt() (r time.Time, exists bool) {
+	v := m.cltt
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCltt returns the old "cltt" field's value of the Lease entity.
+// If the Lease object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseMutation) OldCltt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCltt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCltt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCltt: %w", err)
+	}
+	return oldValue.Cltt, nil
+}
+
+// ClearCltt clears the value of the "cltt" field.
+func (m *LeaseMutation) ClearCltt() {
+	m.cltt = nil
+	m.clearedFields[lease.FieldCltt] = struct{}{}
+}
+
+// ClttCleared returns if the "cltt" field was cleared in this mutation.
+func (m *LeaseMutation) ClttCleared() bool {
+	_, ok := m.clearedFields[lease.FieldCltt]
+	return ok
+}
+
+// ResetCltt resets all changes to the "cltt" field.
+func (m *LeaseMutation) ResetCltt() {
+	m.cltt = nil
+	delete(m.clearedFields, lease.FieldCltt)
+}
+
+// SetFirstSeen sets the "first_seen" field.
+func (m *LeaseMutation) SetFirstSeen(t time.Time) {
+	m.first_seen = &t
+}
+
+// FirstSeen returns the value of the "first_seen" field in the mutation.
+func (m *LeaseMutation) FirstSeen() (r time.Time, exists bool) {
+	v := m.first_seen
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFirstSeen returns the old "first_seen" field's value of the Lease entity.
+// If the Lease object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseMutation) OldFirstSeen(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFirstSeen is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFirstSeen requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFirstSeen: %w", err)
+	}
+	return oldValue.FirstSeen, nil
+}
+
+// ResetFirstSeen resets all changes to the "first_seen" field.
+func (m *LeaseMutation) ResetFirstSeen() {
+	m.first_seen = nil
+}
+
+// SetLastSeen sets the "last_seen" field.
+func (m *LeaseMutation) SetLastSeen(t time.Time) {
+	m.last_seen = &t
+}
+
+// LastSeen returns the value of the "last_seen" field in the mutation.
+func (m *LeaseMutation) LastSeen() (r time.Time, exists bool) {
+	v := m.last_seen
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLastSeen returns the old "last_seen" field's value of the Lease entity.
+// If the Lease object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseMutation) OldLastSeen(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLastSeen is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLastSeen requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLastSeen: %w", err)
+	}
+	return oldValue.LastSeen, nil
+}
+
+// ResetLastSeen resets all changes to the "last_seen" field.
+func (m *LeaseMutation) ResetLastSeen() {
+	m.last_seen = nil
+}
+
+// Where appends a list predicates to the LeaseMutation builder.
+func (m *LeaseMutation) Where(ps ...predicate.Lease) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the LeaseMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *LeaseMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.Lease, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *LeaseMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *LeaseMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (Lease).
+func (m *LeaseMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *LeaseMutation) Fields() []string {
+	fields := make([]string, 0, 9)
+	if m.address != nil {
+		fields = append(fields, lease.FieldAddress)
+	}
+	if m.client_key != nil {
+		fields = append(fields, lease.FieldClientKey)
+	}
+	if m.subnet_id != nil {
+		fields = append(fields, lease.FieldSubnetID)
+	}
+	if m.statements != nil {
+		fields = append(fields, lease.FieldStatements)
+	}
+	if m.starts != nil {
+		fields = append(fields, lease.FieldStarts)
+	}
+	if m.ends != nil {
+		fields = append(fields, lease.FieldEnds)
+	}
+	if m.cltt != nil {
+		fields = append(fields, lease.FieldCltt)
+	}
+	if m.first_seen != nil {
+		fields = append(fields, lease.FieldFirstSeen)
+	}
+	if m.last_seen != nil {
+		fields = append(fields, lease.FieldLastSeen)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *LeaseMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case lease.FieldAddress:
+		return m.Address()
+	case lease.FieldClientKey:
+		return m.ClientKey()
+	case lease.FieldSubnetID:
+		return m.SubnetID()
+	case lease.FieldStatements:
+		return m.Statements()
+	case lease.FieldStarts:
+		return m.Starts()
+	case lease.FieldEnds:
+		return m.Ends()
+	case lease.FieldCltt:
+		return m.Cltt()
+	case lease.FieldFirstSeen:
+		return m.FirstSeen()
+	case lease.FieldLastSeen:
+		return m.LastSeen()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *LeaseMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case lease.FieldAddress:
+		return m.OldAddress(ctx)
+	case lease.FieldClientKey:
+		return m.OldClientKey(ctx)
+	case lease.FieldSubnetID:
+		return m.OldSubnetID(ctx)
+	case lease.FieldStatements:
+		return m.OldStatements(ctx)
+	case lease.FieldStarts:
+		return m.OldStarts(ctx)
+	case lease.FieldEnds:
+		return m.OldEnds(ctx)
+	case lease.FieldCltt:
+		return m.OldCltt(ctx)
+	case lease.FieldFirstSeen:
+		return m.OldFirstSeen(ctx)
+	case lease.FieldLastSeen:
+		return m.OldLastSeen(ctx)
+	}
+	return nil, fmt.Errorf("unknown Lease field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *LeaseMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case lease.FieldAddress:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAddress(v)
+		return nil
+	case lease.FieldClientKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetClientKey(v)
+		return nil
+	case lease.FieldSubnetID:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSubnetID(v)
+		return nil
+	case lease.FieldStatements:
+		v, ok := value.([]byte)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStatements(v)
+		return nil
+	case lease.FieldStarts:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStarts(v)
+		return nil
+	case lease.FieldEnds:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEnds(v)
+		return nil
+	case lease.FieldCltt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCltt(v)
+		return nil
+	case lease.FieldFirstSeen:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFirstSeen(v)
+		return nil
+	case lease.FieldLastSeen:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLastSeen(v)
+		return nil
+	}
+	return fmt.Errorf("unknown Lease field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *LeaseMutation) AddedFields() []string {
+	return nil
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *LeaseMutation) AddedField(name string) (ent.Value, bool) {
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *LeaseMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown Lease numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *LeaseMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(lease.FieldStarts) {
+		fields = append(fields, lease.FieldStarts)
+	}
+	if m.FieldCleared(lease.FieldEnds) {
+		fields = append(fields, lease.FieldEnds)
+	}
+	if m.FieldCleared(lease.FieldCltt) {
+		fields = append(fields, lease.FieldCltt)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *LeaseMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *LeaseMutation) ClearField(name string) error {
+	switch name {
+	case lease.FieldStarts:
+		m.ClearStarts()
+		return nil
+	case lease.FieldEnds:
+		m.ClearEnds()
+		return nil
+	case lease.FieldCltt:
+		m.ClearCltt()
+		return nil
+	}
+	return fmt.Errorf("unknown Lease nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *LeaseMutation) ResetField(name string) error {
+	switch name {
+	case lease.FieldAddress:
+		m.ResetAddress()
+		return nil
+	case lease.FieldClientKey:
+		m.ResetClientKey()
+		return nil
+	case lease.FieldSubnetID:
+		m.ResetSubnetID()
+		return nil
+	case lease.FieldStatements:
+		m.ResetStatements()
+		return nil
+	case lease.FieldStarts:
+		m.ResetStarts()
+		return nil
+	case lease.FieldEnds:
+		m.ResetEnds()
+		return nil
+	case lease.FieldCltt:
+		m.ResetCltt()
+		return nil
+	case lease.FieldFirstSeen:
+		m.ResetFirstSeen()
+		return nil
+	case lease.FieldLastSeen:
+		m.ResetLastSeen()
+		return nil
+	}
+	return fmt.Errorf("unknown Lease field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *LeaseMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *LeaseMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *LeaseMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *LeaseMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *LeaseMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *LeaseMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *LeaseMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown Lease unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *LeaseMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown Lease edge %s", name)
+}
+
+// LeaseHistoryMutation represents an operation that mutates the LeaseHistory nodes in the graph.
+type LeaseHistoryMutation struct {
+	config
+	op            Op
+	typ           string
+	id            *string
+	address       *string
+	client_key    *string
+	subnet_id     *string
+	statements    *[]byte
+	starts        *time.Time
+	ends          *time.Time
+	cltt          *time.Time
+	first_seen    *time.Time
+	last_seen     *time.Time
+	ended_at      *time.Time
+	end_state     *string
+	clearedFields map[string]struct{}
+	done          bool
+	oldValue      func(context.Context) (*LeaseHistory, error)
+	predicates    []predicate.LeaseHistory
+}
+
+var _ ent.Mutation = (*LeaseHistoryMutation)(nil)
+
+// leasehistoryOption allows management of the mutation configuration using functional options.
+type leasehistoryOption func(*LeaseHistoryMutation)
+
+// newLeaseHistoryMutation creates new mutation for the LeaseHistory entity.
+func newLeaseHistoryMutation(c config, op Op, opts ...leasehistoryOption) *LeaseHistoryMutation {
+	m := &LeaseHistoryMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeLeaseHistory,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withLeaseHistoryID sets the ID field of the mutation.
+func withLeaseHistoryID(id string) leasehistoryOption {
+	return func(m *LeaseHistoryMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *LeaseHistory
+		)
+		m.oldValue = func(ctx context.Context) (*LeaseHistory, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().LeaseHistory.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withLeaseHistory sets the old LeaseHistory of the mutation.
+func withLeaseHistory(node *LeaseHistory) leasehistoryOption {
+	return func(m *LeaseHistoryMutation) {
+		m.oldValue = func(context.Context) (*LeaseHistory, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m LeaseHistoryMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m LeaseHistoryMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of LeaseHistory entities.
+func (m *LeaseHistoryMutation) SetID(id string) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *LeaseHistoryMutation) ID() (id string, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *LeaseHistoryMutation) IDs(ctx context.Context) ([]string, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []string{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().LeaseHistory.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetAddress sets the "address" field.
+func (m *LeaseHistoryMutation) SetAddress(s string) {
+	m.address = &s
+}
+
+// Address returns the value of the "address" field in the mutation.
+func (m *LeaseHistoryMutation) Address() (r string, exists bool) {
+	v := m.address
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAddress returns the old "address" field's value of the LeaseHistory entity.
+// If the LeaseHistory object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseHistoryMutation) OldAddress(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAddress is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAddress requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAddress: %w", err)
+	}
+	return oldValue.Address, nil
+}
+
+// ResetAddress resets all changes to the "address" field.
+func (m *LeaseHistoryMutation) ResetAddress() {
+	m.address = nil
+}
+
+// SetClientKey sets the "client_key" field.
+func (m *LeaseHistoryMutation) SetClientKey(s string) {
+	m.client_key = &s
+}
+
+// ClientKey returns the value of the "client_key" field in the mutation.
+func (m *LeaseHistoryMutation) ClientKey() (r string, exists bool) {
+	v := m.client_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldClientKey returns the old "client_key" field's value of the LeaseHistory entity.
+// If the LeaseHistory object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseHistoryMutation) OldClientKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldClientKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldClientKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldClientKey: %w", err)
+	}
+	return oldValue.ClientKey, nil
+}
+
+// ResetClientKey resets all changes to the "client_key" field.
+func (m *LeaseHistoryMutation) ResetClientKey() {
+	m.client_key = nil
+}
+
+// SetSubnetID sets the "subnet_id" field.
+func (m *LeaseHistoryMutation) SetSubnetID(s string) {
+	m.subnet_id = &s
+}
+
+// SubnetID returns the value of the "subnet_id" field in the mutation.
+func (m *LeaseHistoryMutation) SubnetID() (r string, exists bool) {
+	v := m.subnet_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSubnetID returns the old "subnet_id" field's value of the LeaseHistory entity.
+// If the LeaseHistory object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseHistoryMutation) OldSubnetID(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSubnetID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSubnetID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSubnetID: %w", err)
+	}
+	return oldValue.SubnetID, nil
+}
+
+// ResetSubnetID resets all changes to the "subnet_id" field.
+func (m *LeaseHistoryMutation) ResetSubnetID() {
+	m.subnet_id = nil
+}
+
+// SetStatements sets the "statements" field.
+func (m *LeaseHistoryMutation) SetStatements(b []byte) {
+	m.statements = &b
+}
+
+// Statements returns the value of the "statements" field in the mutation.
+func (m *LeaseHistoryMutation) Statements() (r []byte, exists bool) {
+	v := m.statements
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStatements returns the old "statements" field's value of the LeaseHistory entity.
+// If the LeaseHistory object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseHistoryMutation) OldStatements(ctx context.Context) (v []byte, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStatements is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStatements requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStatements: %w", err)
+	}
+	return oldValue.Statements, nil
+}
+
+// ResetStatements resets all changes to the "statements" field.
+func (m *LeaseHistoryMutation) ResetStatements() {
+	m.statements = nil
+}
+
+// SetStarts sets the "starts" field.
+func (m *LeaseHistoryMutation) SetStarts(t time.Time) {
+	m.starts = &t
+}
+
+// Starts returns the value of the "starts" field in the mutation.
+func (m *LeaseHistoryMutation) Starts() (r time.Time, exists bool) {
+	v := m.starts
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStarts returns the old "starts" field's value of the LeaseHistory entity.
+// If the LeaseHistory object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseHistoryMutation) OldStarts(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStarts is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStarts requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStarts: %w", err)
+	}
+	return oldValue.Starts, nil
+}
+
+// ClearStarts clears the value of the "starts" field.
+func (m *LeaseHistoryMutation) ClearStarts() {
+	m.starts = nil
+	m.clearedFields[leasehistory.FieldStarts] = struct{}{}
+}
+
+// StartsCleared returns if the "starts" field was cleared in this mutation.
+func (m *LeaseHistoryMutation) StartsCleared() bool {
+	_, ok := m.clearedFields[leasehistory.FieldStarts]
+	return ok
+}
+
+// ResetStarts resets all changes to the "starts" field.
+func (m *LeaseHistoryMutation) ResetStarts() {
+	m.starts = nil
+	delete(m.clearedFields, leasehistory.FieldStarts)
+}
+
+// SetEnds sets the "ends" field.
+func (m *LeaseHistoryMutation) SetEnds(t time.Time) {
+	m.ends = &t
+}
+
+// Ends returns the value of the "ends" field in the mutation.
+func (m *LeaseHistoryMutation) Ends() (r time.Time, exists bool) {
+	v := m.ends
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEnds returns the old "ends" field's value of the LeaseHistory entity.
+// If the LeaseHistory object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseHistoryMutation) OldEnds(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEnds is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEnds requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEnds: %w", err)
+	}
+	return oldValue.Ends, nil
+}
+
+// ClearEnds clears the value of the "ends" field.
+func (m *LeaseHistoryMutation) ClearEnds() {
+	m.ends = nil
+	m.clearedFields[leasehistory.FieldEnds] = struct{}{}
+}
+
+// EndsCleared returns if the "ends" field was cleared in this mutation.
+func (m *LeaseHistoryMutation) EndsCleared() bool {
+	_, ok := m.clearedFields[leasehistory.FieldEnds]
+	return ok
+}
+
+// ResetEnds resets all changes to the "ends" field.
+func (m *LeaseHistoryMutation) ResetEnds() {
+	m.ends = nil
+	delete(m.clearedFields, leasehistory.FieldEnds)
+}
+
+// SetCltt sets the "cltt" field.
+func (m *LeaseHistoryMutation) SetCltt(t time.Time) {
+	m.cltt = &t
+}
+
+// Cltt returns the value of the "cltt" field in the mutation.
+func (m *LeaseHistoryMutation) Cltt() (r time.Time, exists bool) {
+	v := m.cltt
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCltt returns the old "cltt" field's value of the LeaseHistory entity.
+// If the LeaseHistory object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseHistoryMutation) OldCltt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCltt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCltt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCltt: %w", err)
+	}
+	return oldValue.Cltt, nil
+}
+
+// ClearCltt clears the value of the "cltt" field.
+func (m *LeaseHistoryMutation) ClearCltt() {
+	m.cltt = nil
+	m.clearedFields[leasehistory.FieldCltt] = struct{}{}
+}
+
+// ClttCleared returns if the "cltt" field was cleared in this mutation.
+func (m *LeaseHistoryMutation) ClttCleared() bool {
+	_, ok := m.clearedFields[leasehistory.FieldCltt]
+	return ok
+}
+
+// ResetCltt resets all changes to the "cltt" field.
+func (m *LeaseHistoryMutation) ResetCltt() {
+	m.cltt = nil
+	delete(m.clearedFields, leasehistory.FieldCltt)
+}
+
+// SetFirstSeen sets the "first_seen" field.
+func (m *LeaseHistoryMutation) SetFirstSeen(t time.Time) {
+	m.first_seen = &t
+}
+
+// FirstSeen returns the value of the "first_seen" field in the mutation.
+func (m *LeaseHistoryMutation) FirstSeen() (r time.Time, exists bool) {
+	v := m.first_seen
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFirstSeen returns the old "first_seen" field's value of the LeaseHistory entity.
+// If the LeaseHistory object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseHistoryMutation) OldFirstSeen(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFirstSeen is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFirstSeen requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFirstSeen: %w", err)
+	}
+	return oldValue.FirstSeen, nil
+}
+
+// ResetFirstSeen resets all changes to the "first_seen" field.
+func (m *LeaseHistoryMutation) ResetFirstSeen() {
+	m.first_seen = nil
+}
+
+// SetLastSeen sets the "last_seen" field.
+func (m *LeaseHistoryMutation) SetLastSeen(t time.Time) {
+	m.last_seen = &t
+}
+
+// LastSeen returns the value of the "last_seen" field in the mutation.
+func (m *LeaseHistoryMutation) LastSeen() (r time.Time, exists bool) {
+	v := m.last_seen
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLastSeen returns the old "last_seen" field's value of the LeaseHistory entity.
+// If the LeaseHistory object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseHistoryMutation) OldLastSeen(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLastSeen is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLastSeen requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLastSeen: %w", err)
+	}
+	return oldValue.LastSeen, nil
+}
+
+// ResetLastSeen resets all changes to the "last_seen" field.
+func (m *LeaseHistoryMutation) ResetLastSeen() {
+	m.last_seen = nil
+}
+
+// SetEndedAt sets the "ended_at" field.
+func (m *LeaseHistoryMutation) SetEndedAt(t time.Time) {
+	m.ended_at = &t
+}
+
+// EndedAt returns the value of the "ended_at" field in the mutation.
+func (m *LeaseHistoryMutation) EndedAt() (r time.Time, exists bool) {
+	v := m.ended_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEndedAt returns the old "ended_at" field's value of the LeaseHistory entity.
+// If the LeaseHistory object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseHistoryMutation) OldEndedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEndedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEndedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEndedAt: %w", err)
+	}
+	return oldValue.EndedAt, nil
+}
+
+// ResetEndedAt resets all changes to the "ended_at" field.
+func (m *LeaseHistoryMutation) ResetEndedAt() {
+	m.ended_at = nil
+}
+
+// SetEndState sets the "end_state" field.
+func (m *LeaseHistoryMutation) SetEndState(s string) {
+	m.end_state = &s
+}
+
+// EndState returns the value of the "end_state" field in the mutation.
+func (m *LeaseHistoryMutation) EndState() (r string, exists bool) {
+	v := m.end_state
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEndState returns the old "end_state" field's value of the LeaseHistory entity.
+// If the LeaseHistory object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseHistoryMutation) OldEndState(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEndState is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEndState requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEndState: %w", err)
+	}
+	return oldValue.EndState, nil
+}
+
+// ResetEndState resets all changes to the "end_state" field.
+func (m *LeaseHistoryMutation) ResetEndState() {
+	m.end_state = nil
+}
+
+// Where appends a list predicates to the LeaseHistoryMutation builder.
+func (m *LeaseHistoryMutation) Where(ps ...predicate.LeaseHistory) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the LeaseHistoryMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *LeaseHistoryMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.LeaseHistory, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *LeaseHistoryMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *LeaseHistoryMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (LeaseHistory).
+func (m *LeaseHistoryMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *LeaseHistoryMutation) Fields() []string {
+	fields := make([]string, 0, 11)
+	if m.address != nil {
+		fields = append(fields, leasehistory.FieldAddress)
+	}
+	if m.client_key != nil {
+		fields = append(fields, leasehistory.FieldClientKey)
+	}
+	if m.subnet_id != nil {
+		fields = append(fields, leasehistory.FieldSubnetID)
+	}
+	if m.statements != nil {
+		fields = append(fields, leasehistory.FieldStatements)
+	}
+	if m.starts != nil {
+		fields = append(fields, leasehistory.FieldStarts)
+	}
+	if m.ends != nil {
+		fields = append(fields, leasehistory.FieldEnds)
+	}
+	if m.cltt != nil {
+		fields = append(fields, leasehistory.FieldCltt)
+	}
+	if m.first_seen != nil {
+		fields = append(fields, leasehistory.FieldFirstSeen)
+	}
+	if m.last_seen != nil {
+		fields = append(fields, leasehistory.FieldLastSeen)
+	}
+	if m.ended_at != nil {
+		fields = append(fields, leasehistory.FieldEndedAt)
+	}
+	if m.end_state != nil {
+		fields = append(fields, leasehistory.FieldEndState)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *LeaseHistoryMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case leasehistory.FieldAddress:
+		return m.Address()
+	case leasehistory.FieldClientKey:
+		return m.ClientKey()
+	case leasehistory.FieldSubnetID:
+		return m.SubnetID()
+	case leasehistory.FieldStatements:
+		return m.Statements()
+	case leasehistory.FieldStarts:
+		return m.Starts()
+	case leasehistory.FieldEnds:
+		return m.Ends()
+	case leasehistory.FieldCltt:
+		return m.Cltt()
+	case leasehistory.FieldFirstSeen:
+		return m.FirstSeen()
+	case leasehistory.FieldLastSeen:
+		return m.LastSeen()
+	case leasehistory.FieldEndedAt:
+		return m.EndedAt()
+	case leasehistory.FieldEndState:
+		return m.EndState()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *LeaseHistoryMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case leasehistory.FieldAddress:
+		return m.OldAddress(ctx)
+	case leasehistory.FieldClientKey:
+		return m.OldClientKey(ctx)
+	case leasehistory.FieldSubnetID:
+		return m.OldSubnetID(ctx)
+	case leasehistory.FieldStatements:
+		return m.OldStatements(ctx)
+	case leasehistory.FieldStarts:
+		return m.OldStarts(ctx)
+	case leasehistory.FieldEnds:
+		return m.OldEnds(ctx)
+	case leasehistory.FieldCltt:
+		return m.OldCltt(ctx)
+	case leasehistory.FieldFirstSeen:
+		return m.OldFirstSeen(ctx)
+	case leasehistory.FieldLastSeen:
+		return m.OldLastSeen(ctx)
+	case leasehistory.FieldEndedAt:
+		return m.OldEndedAt(ctx)
+	case leasehistory.FieldEndState:
+		return m.OldEndState(ctx)
+	}
+	return nil, fmt.Errorf("unknown LeaseHistory field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *LeaseHistoryMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case leasehistory.FieldAddress:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAddress(v)
+		return nil
+	case leasehistory.FieldClientKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetClientKey(v)
+		return nil
+	case leasehistory.FieldSubnetID:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSubnetID(v)
+		return nil
+	case leasehistory.FieldStatements:
+		v, ok := value.([]byte)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStatements(v)
+		return nil
+	case leasehistory.FieldStarts:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStarts(v)
+		return nil
+	case leasehistory.FieldEnds:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEnds(v)
+		return nil
+	case leasehistory.FieldCltt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCltt(v)
+		return nil
+	case leasehistory.FieldFirstSeen:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFirstSeen(v)
+		return nil
+	case leasehistory.FieldLastSeen:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLastSeen(v)
+		return nil
+	case leasehistory.FieldEndedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEndedAt(v)
+		return nil
+	case leasehistory.FieldEndState:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEndState(v)
+		return nil
+	}
+	return fmt.Errorf("unknown LeaseHistory field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *LeaseHistoryMutation) AddedFields() []string {
+	return nil
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *LeaseHistoryMutation) AddedField(name string) (ent.Value, bool) {
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *LeaseHistoryMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown LeaseHistory numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *LeaseHistoryMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(leasehistory.FieldStarts) {
+		fields = append(fields, leasehistory.FieldStarts)
+	}
+	if m.FieldCleared(leasehistory.FieldEnds) {
+		fields = append(fields, leasehistory.FieldEnds)
+	}
+	if m.FieldCleared(leasehistory.FieldCltt) {
+		fields = append(fields, leasehistory.FieldCltt)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *LeaseHistoryMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *LeaseHistoryMutation) ClearField(name string) error {
+	switch name {
+	case leasehistory.FieldStarts:
+		m.ClearStarts()
+		return nil
+	case leasehistory.FieldEnds:
+		m.ClearEnds()
+		return nil
+	case leasehistory.FieldCltt:
+		m.ClearCltt()
+		return nil
+	}
+	return fmt.Errorf("unknown LeaseHistory nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *LeaseHistoryMutation) ResetField(name string) error {
+	switch name {
+	case leasehistory.FieldAddress:
+		m.ResetAddress()
+		return nil
+	case leasehistory.FieldClientKey:
+		m.ResetClientKey()
+		return nil
+	case leasehistory.FieldSubnetID:
+		m.ResetSubnetID()
+		return nil
+	case leasehistory.FieldStatements:
+		m.ResetStatements()
+		return nil
+	case leasehistory.FieldStarts:
+		m.ResetStarts()
+		return nil
+	case leasehistory.FieldEnds:
+		m.ResetEnds()
+		return nil
+	case leasehistory.FieldCltt:
+		m.ResetCltt()
+		return nil
+	case leasehistory.FieldFirstSeen:
+		m.ResetFirstSeen()
+		return nil
+	case leasehistory.FieldLastSeen:
+		m.ResetLastSeen()
+		return nil
+	case leasehistory.FieldEndedAt:
+		m.ResetEndedAt()
+		return nil
+	case leasehistory.FieldEndState:
+		m.ResetEndState()
+		return nil
+	}
+	return fmt.Errorf("unknown LeaseHistory field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *LeaseHistoryMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *LeaseHistoryMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *LeaseHistoryMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *LeaseHistoryMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *LeaseHistoryMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *LeaseHistoryMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *LeaseHistoryMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown LeaseHistory unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *LeaseHistoryMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown LeaseHistory edge %s", name)
+}
+
+// LeaseSyncMutation represents an operation that mutates the LeaseSync nodes in the graph.
+type LeaseSyncMutation struct {
+	config
+	op                   Op
+	typ                  string
+	id                   *int
+	at                   *time.Time
+	read_at              *time.Time
+	inode                *uint64
+	addinode             *int64
+	size                 *int64
+	addsize              *int64
+	mtime                *time.Time
+	dhcpd_started_at     *time.Time
+	authoring_byte_order *string
+	counts               *[]byte
+	findings             *[]byte
+	clearedFields        map[string]struct{}
+	done                 bool
+	oldValue             func(context.Context) (*LeaseSync, error)
+	predicates           []predicate.LeaseSync
+}
+
+var _ ent.Mutation = (*LeaseSyncMutation)(nil)
+
+// leasesyncOption allows management of the mutation configuration using functional options.
+type leasesyncOption func(*LeaseSyncMutation)
+
+// newLeaseSyncMutation creates new mutation for the LeaseSync entity.
+func newLeaseSyncMutation(c config, op Op, opts ...leasesyncOption) *LeaseSyncMutation {
+	m := &LeaseSyncMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeLeaseSync,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withLeaseSyncID sets the ID field of the mutation.
+func withLeaseSyncID(id int) leasesyncOption {
+	return func(m *LeaseSyncMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *LeaseSync
+		)
+		m.oldValue = func(ctx context.Context) (*LeaseSync, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().LeaseSync.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withLeaseSync sets the old LeaseSync of the mutation.
+func withLeaseSync(node *LeaseSync) leasesyncOption {
+	return func(m *LeaseSyncMutation) {
+		m.oldValue = func(context.Context) (*LeaseSync, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m LeaseSyncMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m LeaseSyncMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *LeaseSyncMutation) ID() (id int, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *LeaseSyncMutation) IDs(ctx context.Context) ([]int, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().LeaseSync.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetAt sets the "at" field.
+func (m *LeaseSyncMutation) SetAt(t time.Time) {
+	m.at = &t
+}
+
+// At returns the value of the "at" field in the mutation.
+func (m *LeaseSyncMutation) At() (r time.Time, exists bool) {
+	v := m.at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAt returns the old "at" field's value of the LeaseSync entity.
+// If the LeaseSync object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseSyncMutation) OldAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAt: %w", err)
+	}
+	return oldValue.At, nil
+}
+
+// ResetAt resets all changes to the "at" field.
+func (m *LeaseSyncMutation) ResetAt() {
+	m.at = nil
+}
+
+// SetReadAt sets the "read_at" field.
+func (m *LeaseSyncMutation) SetReadAt(t time.Time) {
+	m.read_at = &t
+}
+
+// ReadAt returns the value of the "read_at" field in the mutation.
+func (m *LeaseSyncMutation) ReadAt() (r time.Time, exists bool) {
+	v := m.read_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReadAt returns the old "read_at" field's value of the LeaseSync entity.
+// If the LeaseSync object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseSyncMutation) OldReadAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReadAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReadAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReadAt: %w", err)
+	}
+	return oldValue.ReadAt, nil
+}
+
+// ResetReadAt resets all changes to the "read_at" field.
+func (m *LeaseSyncMutation) ResetReadAt() {
+	m.read_at = nil
+}
+
+// SetInode sets the "inode" field.
+func (m *LeaseSyncMutation) SetInode(u uint64) {
+	m.inode = &u
+	m.addinode = nil
+}
+
+// Inode returns the value of the "inode" field in the mutation.
+func (m *LeaseSyncMutation) Inode() (r uint64, exists bool) {
+	v := m.inode
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldInode returns the old "inode" field's value of the LeaseSync entity.
+// If the LeaseSync object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseSyncMutation) OldInode(ctx context.Context) (v uint64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldInode is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldInode requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldInode: %w", err)
+	}
+	return oldValue.Inode, nil
+}
+
+// AddInode adds u to the "inode" field.
+func (m *LeaseSyncMutation) AddInode(u int64) {
+	if m.addinode != nil {
+		*m.addinode += u
+	} else {
+		m.addinode = &u
+	}
+}
+
+// AddedInode returns the value that was added to the "inode" field in this mutation.
+func (m *LeaseSyncMutation) AddedInode() (r int64, exists bool) {
+	v := m.addinode
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetInode resets all changes to the "inode" field.
+func (m *LeaseSyncMutation) ResetInode() {
+	m.inode = nil
+	m.addinode = nil
+}
+
+// SetSize sets the "size" field.
+func (m *LeaseSyncMutation) SetSize(i int64) {
+	m.size = &i
+	m.addsize = nil
+}
+
+// Size returns the value of the "size" field in the mutation.
+func (m *LeaseSyncMutation) Size() (r int64, exists bool) {
+	v := m.size
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSize returns the old "size" field's value of the LeaseSync entity.
+// If the LeaseSync object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseSyncMutation) OldSize(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSize is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSize requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSize: %w", err)
+	}
+	return oldValue.Size, nil
+}
+
+// AddSize adds i to the "size" field.
+func (m *LeaseSyncMutation) AddSize(i int64) {
+	if m.addsize != nil {
+		*m.addsize += i
+	} else {
+		m.addsize = &i
+	}
+}
+
+// AddedSize returns the value that was added to the "size" field in this mutation.
+func (m *LeaseSyncMutation) AddedSize() (r int64, exists bool) {
+	v := m.addsize
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetSize resets all changes to the "size" field.
+func (m *LeaseSyncMutation) ResetSize() {
+	m.size = nil
+	m.addsize = nil
+}
+
+// SetMtime sets the "mtime" field.
+func (m *LeaseSyncMutation) SetMtime(t time.Time) {
+	m.mtime = &t
+}
+
+// Mtime returns the value of the "mtime" field in the mutation.
+func (m *LeaseSyncMutation) Mtime() (r time.Time, exists bool) {
+	v := m.mtime
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMtime returns the old "mtime" field's value of the LeaseSync entity.
+// If the LeaseSync object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseSyncMutation) OldMtime(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMtime is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMtime requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMtime: %w", err)
+	}
+	return oldValue.Mtime, nil
+}
+
+// ResetMtime resets all changes to the "mtime" field.
+func (m *LeaseSyncMutation) ResetMtime() {
+	m.mtime = nil
+}
+
+// SetDhcpdStartedAt sets the "dhcpd_started_at" field.
+func (m *LeaseSyncMutation) SetDhcpdStartedAt(t time.Time) {
+	m.dhcpd_started_at = &t
+}
+
+// DhcpdStartedAt returns the value of the "dhcpd_started_at" field in the mutation.
+func (m *LeaseSyncMutation) DhcpdStartedAt() (r time.Time, exists bool) {
+	v := m.dhcpd_started_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDhcpdStartedAt returns the old "dhcpd_started_at" field's value of the LeaseSync entity.
+// If the LeaseSync object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseSyncMutation) OldDhcpdStartedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDhcpdStartedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDhcpdStartedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDhcpdStartedAt: %w", err)
+	}
+	return oldValue.DhcpdStartedAt, nil
+}
+
+// ClearDhcpdStartedAt clears the value of the "dhcpd_started_at" field.
+func (m *LeaseSyncMutation) ClearDhcpdStartedAt() {
+	m.dhcpd_started_at = nil
+	m.clearedFields[leasesync.FieldDhcpdStartedAt] = struct{}{}
+}
+
+// DhcpdStartedAtCleared returns if the "dhcpd_started_at" field was cleared in this mutation.
+func (m *LeaseSyncMutation) DhcpdStartedAtCleared() bool {
+	_, ok := m.clearedFields[leasesync.FieldDhcpdStartedAt]
+	return ok
+}
+
+// ResetDhcpdStartedAt resets all changes to the "dhcpd_started_at" field.
+func (m *LeaseSyncMutation) ResetDhcpdStartedAt() {
+	m.dhcpd_started_at = nil
+	delete(m.clearedFields, leasesync.FieldDhcpdStartedAt)
+}
+
+// SetAuthoringByteOrder sets the "authoring_byte_order" field.
+func (m *LeaseSyncMutation) SetAuthoringByteOrder(s string) {
+	m.authoring_byte_order = &s
+}
+
+// AuthoringByteOrder returns the value of the "authoring_byte_order" field in the mutation.
+func (m *LeaseSyncMutation) AuthoringByteOrder() (r string, exists bool) {
+	v := m.authoring_byte_order
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAuthoringByteOrder returns the old "authoring_byte_order" field's value of the LeaseSync entity.
+// If the LeaseSync object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseSyncMutation) OldAuthoringByteOrder(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAuthoringByteOrder is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAuthoringByteOrder requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAuthoringByteOrder: %w", err)
+	}
+	return oldValue.AuthoringByteOrder, nil
+}
+
+// ResetAuthoringByteOrder resets all changes to the "authoring_byte_order" field.
+func (m *LeaseSyncMutation) ResetAuthoringByteOrder() {
+	m.authoring_byte_order = nil
+}
+
+// SetCounts sets the "counts" field.
+func (m *LeaseSyncMutation) SetCounts(b []byte) {
+	m.counts = &b
+}
+
+// Counts returns the value of the "counts" field in the mutation.
+func (m *LeaseSyncMutation) Counts() (r []byte, exists bool) {
+	v := m.counts
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCounts returns the old "counts" field's value of the LeaseSync entity.
+// If the LeaseSync object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseSyncMutation) OldCounts(ctx context.Context) (v []byte, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCounts is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCounts requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCounts: %w", err)
+	}
+	return oldValue.Counts, nil
+}
+
+// ResetCounts resets all changes to the "counts" field.
+func (m *LeaseSyncMutation) ResetCounts() {
+	m.counts = nil
+}
+
+// SetFindings sets the "findings" field.
+func (m *LeaseSyncMutation) SetFindings(b []byte) {
+	m.findings = &b
+}
+
+// Findings returns the value of the "findings" field in the mutation.
+func (m *LeaseSyncMutation) Findings() (r []byte, exists bool) {
+	v := m.findings
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFindings returns the old "findings" field's value of the LeaseSync entity.
+// If the LeaseSync object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LeaseSyncMutation) OldFindings(ctx context.Context) (v []byte, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFindings is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFindings requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFindings: %w", err)
+	}
+	return oldValue.Findings, nil
+}
+
+// ResetFindings resets all changes to the "findings" field.
+func (m *LeaseSyncMutation) ResetFindings() {
+	m.findings = nil
+}
+
+// Where appends a list predicates to the LeaseSyncMutation builder.
+func (m *LeaseSyncMutation) Where(ps ...predicate.LeaseSync) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the LeaseSyncMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *LeaseSyncMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.LeaseSync, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *LeaseSyncMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *LeaseSyncMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (LeaseSync).
+func (m *LeaseSyncMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *LeaseSyncMutation) Fields() []string {
+	fields := make([]string, 0, 9)
+	if m.at != nil {
+		fields = append(fields, leasesync.FieldAt)
+	}
+	if m.read_at != nil {
+		fields = append(fields, leasesync.FieldReadAt)
+	}
+	if m.inode != nil {
+		fields = append(fields, leasesync.FieldInode)
+	}
+	if m.size != nil {
+		fields = append(fields, leasesync.FieldSize)
+	}
+	if m.mtime != nil {
+		fields = append(fields, leasesync.FieldMtime)
+	}
+	if m.dhcpd_started_at != nil {
+		fields = append(fields, leasesync.FieldDhcpdStartedAt)
+	}
+	if m.authoring_byte_order != nil {
+		fields = append(fields, leasesync.FieldAuthoringByteOrder)
+	}
+	if m.counts != nil {
+		fields = append(fields, leasesync.FieldCounts)
+	}
+	if m.findings != nil {
+		fields = append(fields, leasesync.FieldFindings)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *LeaseSyncMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case leasesync.FieldAt:
+		return m.At()
+	case leasesync.FieldReadAt:
+		return m.ReadAt()
+	case leasesync.FieldInode:
+		return m.Inode()
+	case leasesync.FieldSize:
+		return m.Size()
+	case leasesync.FieldMtime:
+		return m.Mtime()
+	case leasesync.FieldDhcpdStartedAt:
+		return m.DhcpdStartedAt()
+	case leasesync.FieldAuthoringByteOrder:
+		return m.AuthoringByteOrder()
+	case leasesync.FieldCounts:
+		return m.Counts()
+	case leasesync.FieldFindings:
+		return m.Findings()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *LeaseSyncMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case leasesync.FieldAt:
+		return m.OldAt(ctx)
+	case leasesync.FieldReadAt:
+		return m.OldReadAt(ctx)
+	case leasesync.FieldInode:
+		return m.OldInode(ctx)
+	case leasesync.FieldSize:
+		return m.OldSize(ctx)
+	case leasesync.FieldMtime:
+		return m.OldMtime(ctx)
+	case leasesync.FieldDhcpdStartedAt:
+		return m.OldDhcpdStartedAt(ctx)
+	case leasesync.FieldAuthoringByteOrder:
+		return m.OldAuthoringByteOrder(ctx)
+	case leasesync.FieldCounts:
+		return m.OldCounts(ctx)
+	case leasesync.FieldFindings:
+		return m.OldFindings(ctx)
+	}
+	return nil, fmt.Errorf("unknown LeaseSync field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *LeaseSyncMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case leasesync.FieldAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAt(v)
+		return nil
+	case leasesync.FieldReadAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReadAt(v)
+		return nil
+	case leasesync.FieldInode:
+		v, ok := value.(uint64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetInode(v)
+		return nil
+	case leasesync.FieldSize:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSize(v)
+		return nil
+	case leasesync.FieldMtime:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMtime(v)
+		return nil
+	case leasesync.FieldDhcpdStartedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDhcpdStartedAt(v)
+		return nil
+	case leasesync.FieldAuthoringByteOrder:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAuthoringByteOrder(v)
+		return nil
+	case leasesync.FieldCounts:
+		v, ok := value.([]byte)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCounts(v)
+		return nil
+	case leasesync.FieldFindings:
+		v, ok := value.([]byte)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFindings(v)
+		return nil
+	}
+	return fmt.Errorf("unknown LeaseSync field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *LeaseSyncMutation) AddedFields() []string {
+	var fields []string
+	if m.addinode != nil {
+		fields = append(fields, leasesync.FieldInode)
+	}
+	if m.addsize != nil {
+		fields = append(fields, leasesync.FieldSize)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *LeaseSyncMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case leasesync.FieldInode:
+		return m.AddedInode()
+	case leasesync.FieldSize:
+		return m.AddedSize()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *LeaseSyncMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case leasesync.FieldInode:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddInode(v)
+		return nil
+	case leasesync.FieldSize:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddSize(v)
+		return nil
+	}
+	return fmt.Errorf("unknown LeaseSync numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *LeaseSyncMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(leasesync.FieldDhcpdStartedAt) {
+		fields = append(fields, leasesync.FieldDhcpdStartedAt)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *LeaseSyncMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *LeaseSyncMutation) ClearField(name string) error {
+	switch name {
+	case leasesync.FieldDhcpdStartedAt:
+		m.ClearDhcpdStartedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown LeaseSync nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *LeaseSyncMutation) ResetField(name string) error {
+	switch name {
+	case leasesync.FieldAt:
+		m.ResetAt()
+		return nil
+	case leasesync.FieldReadAt:
+		m.ResetReadAt()
+		return nil
+	case leasesync.FieldInode:
+		m.ResetInode()
+		return nil
+	case leasesync.FieldSize:
+		m.ResetSize()
+		return nil
+	case leasesync.FieldMtime:
+		m.ResetMtime()
+		return nil
+	case leasesync.FieldDhcpdStartedAt:
+		m.ResetDhcpdStartedAt()
+		return nil
+	case leasesync.FieldAuthoringByteOrder:
+		m.ResetAuthoringByteOrder()
+		return nil
+	case leasesync.FieldCounts:
+		m.ResetCounts()
+		return nil
+	case leasesync.FieldFindings:
+		m.ResetFindings()
+		return nil
+	}
+	return fmt.Errorf("unknown LeaseSync field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *LeaseSyncMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *LeaseSyncMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *LeaseSyncMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *LeaseSyncMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *LeaseSyncMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *LeaseSyncMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *LeaseSyncMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown LeaseSync unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *LeaseSyncMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown LeaseSync edge %s", name)
+}
+
 // RevisionMutation represents an operation that mutates the Revision nodes in the graph.
 type RevisionMutation struct {
 	config
@@ -4157,6 +6768,7 @@ type TokenMutation struct {
 	id            *string
 	hash          *[]byte
 	created_at    *time.Time
+	scope         *string
 	clearedFields map[string]struct{}
 	done          bool
 	oldValue      func(context.Context) (*Token, error)
@@ -4339,6 +6951,42 @@ func (m *TokenMutation) ResetCreatedAt() {
 	m.created_at = nil
 }
 
+// SetScope sets the "scope" field.
+func (m *TokenMutation) SetScope(s string) {
+	m.scope = &s
+}
+
+// Scope returns the value of the "scope" field in the mutation.
+func (m *TokenMutation) Scope() (r string, exists bool) {
+	v := m.scope
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldScope returns the old "scope" field's value of the Token entity.
+// If the Token object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TokenMutation) OldScope(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldScope is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldScope requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldScope: %w", err)
+	}
+	return oldValue.Scope, nil
+}
+
+// ResetScope resets all changes to the "scope" field.
+func (m *TokenMutation) ResetScope() {
+	m.scope = nil
+}
+
 // Where appends a list predicates to the TokenMutation builder.
 func (m *TokenMutation) Where(ps ...predicate.Token) {
 	m.predicates = append(m.predicates, ps...)
@@ -4373,12 +7021,15 @@ func (m *TokenMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *TokenMutation) Fields() []string {
-	fields := make([]string, 0, 2)
+	fields := make([]string, 0, 3)
 	if m.hash != nil {
 		fields = append(fields, token.FieldHash)
 	}
 	if m.created_at != nil {
 		fields = append(fields, token.FieldCreatedAt)
+	}
+	if m.scope != nil {
+		fields = append(fields, token.FieldScope)
 	}
 	return fields
 }
@@ -4392,6 +7043,8 @@ func (m *TokenMutation) Field(name string) (ent.Value, bool) {
 		return m.Hash()
 	case token.FieldCreatedAt:
 		return m.CreatedAt()
+	case token.FieldScope:
+		return m.Scope()
 	}
 	return nil, false
 }
@@ -4405,6 +7058,8 @@ func (m *TokenMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldHash(ctx)
 	case token.FieldCreatedAt:
 		return m.OldCreatedAt(ctx)
+	case token.FieldScope:
+		return m.OldScope(ctx)
 	}
 	return nil, fmt.Errorf("unknown Token field %s", name)
 }
@@ -4427,6 +7082,13 @@ func (m *TokenMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetCreatedAt(v)
+		return nil
+	case token.FieldScope:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetScope(v)
 		return nil
 	}
 	return fmt.Errorf("unknown Token field %s", name)
@@ -4482,6 +7144,9 @@ func (m *TokenMutation) ResetField(name string) error {
 		return nil
 	case token.FieldCreatedAt:
 		m.ResetCreatedAt()
+		return nil
+	case token.FieldScope:
+		m.ResetScope()
 		return nil
 	}
 	return fmt.Errorf("unknown Token field %s", name)

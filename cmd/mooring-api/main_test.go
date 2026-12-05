@@ -178,8 +178,8 @@ func TestTokenListAndDelete(t *testing.T) {
 		t.Fatalf("list output %q, want 2 lines", out.String())
 	}
 	for i, tk := range toks {
-		if f := strings.Fields(lines[i]); len(f) != 2 || f[0] != tk.ID {
-			t.Errorf("line %d = %q, want ID and time", i, lines[i])
+		if f := strings.Fields(lines[i]); len(f) != 3 || f[2] != "full" || f[0] != tk.ID {
+			t.Errorf("line %d = %q, want ID, time and scope", i, lines[i])
 		} else if _, err := time.Parse(time.RFC3339, f[1]); err != nil {
 			t.Errorf("line %d time: %v", i, err)
 		}
@@ -921,5 +921,56 @@ func TestAuditOutlivesSignal(t *testing.T) {
 	stop()
 	if !f.returned.Load() || f.ctx.Err() == nil {
 		t.Error("stop did not end the audit and wait for it")
+	}
+}
+
+func TestTokenCreateScope(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	env := func(string) string { return "" }
+	var out, errOut bytes.Buffer
+	if err := run(ctx, []string{"token", "create", "-data", dir, "-scope", "leases"}, env, &out, &errOut); err != nil {
+		t.Fatal(err)
+	}
+	tok := strings.TrimSpace(out.String())
+	st, err := store.Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, ok, err := st.TokenCheck(ctx, tok)
+	if err != nil || !ok {
+		t.Fatalf("check %v %v", ok, err)
+	}
+	if sc, _ := st.TokenScope(ctx, id); sc != "leases" {
+		t.Fatalf("scope %q", sc)
+	}
+	st.Close()
+	out.Reset()
+	if err := run(ctx, []string{"token", "list", "-data", dir}, env, &out, &errOut); err != nil {
+		t.Fatal(err)
+	}
+	if f := strings.Fields(out.String()); len(f) != 3 || f[2] != "leases" || strings.Contains(out.String(), tok) {
+		t.Fatalf("list %q", out.String())
+	}
+	out.Reset()
+	if err := run(ctx, []string{"token", "create", "-data", dir}, env, &out, &errOut); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	_ = run(ctx, []string{"token", "list", "-data", dir}, env, &out, &errOut)
+	if !strings.Contains(out.String(), " full\n") {
+		t.Fatalf("list %q", out.String())
+	}
+}
+
+func TestTokenCreateScopeRefused(t *testing.T) {
+	dir := t.TempDir()
+	env := func(string) string { return "" }
+	for _, a := range [][]string{{"-scope", "admin"}, {"-scope=admin"}, {"-scope"}} {
+		var out bytes.Buffer
+		err := run(context.Background(), append([]string{"token", "create", "-data", dir}, a...), env, &out, io.Discard)
+		if err == nil || err.Error() != `-scope must be "leases"` || out.Len() != 0 {
+			t.Fatalf("%v: %v %q", a, err, out.String())
+		}
 	}
 }

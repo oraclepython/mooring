@@ -1,4 +1,4 @@
-h1:6ti6HDgIw4Bb13K8t99GUJyasj6rsNCkYTOnbyAFub4=
+h1:IpeHzFGUlWONMaEAkigBlQHB7Ua5dKFoYOZS63c2//I=
 0001_schema.sql h1:y2/KY3jxidn8EhT9IrtiUPrzwttd7paPvYWVkBSxtCs=
 0002_renames.sql h1:Ai8jClHeScS9JdPyP51IHdXDl0zYu8yNdCR+GkUnJ/Q=
 0003_live_sha256.sql h1:KPhG9UZjUMH/2FTZgRo/YWuQj25mcmhNHmIAi2KUtSQ=
@@ -6,3 +6,4 @@ h1:6ti6HDgIw4Bb13K8t99GUJyasj6rsNCkYTOnbyAFub4=
 0005_audit_aggregate.sql h1:6hJmDcs56QioYWOYFBTbCaO0shDjYG3p9Jlh70Fbi2E=
 0006_record_only.sql h1:tvkB5W1KgbWWK1LCWCUG3bxocUlLrYaQjrI4lpDtmJg=
 0007_sessions.sql h1:eATq1PL0TwCqkZsEF1W44BErjEoZLeU4sIQjQknDfhM=
+0008_leases.sql h1:tUBU+FyxcPj4JCo90fgckNxpuoMQ70R3wRiA5OUu5w8=

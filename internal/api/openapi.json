@@ -17473,7 +17473,7 @@
       }
      },
      "403": {
-      "description": "Origin missing or not this server's own (code csrf)",
+      "description": "Origin missing or not this server's own (code csrf), or the token is scoped (code scope_denied)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -17713,7 +17713,7 @@
   "schemas": {
    "Problem": {
     "type": "object",
-    "description": "RFC 9457 application/problem+json",
+    "description": "RFC 9457 application/problem+json. A token with a scope (leases) may only call PUT /v1/leases; any other call, and a session login with such a token, is 403 with error code scope_denied.",
     "required": [
      "type",
      "title",

@@ -14003,7 +14003,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Origin missing or not this server's own (code csrf) */
+                /** @description Origin missing or not this server's own (code csrf), or the token is scoped (code scope_denied) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -14148,7 +14148,7 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description RFC 9457 application/problem+json */
+        /** @description RFC 9457 application/problem+json. A token with a scope (leases) may only call PUT /v1/leases; any other call, and a session login with such a token, is 403 with error code scope_denied. */
         Problem: {
             type: string;
             title: string;

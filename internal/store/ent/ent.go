@@ -16,6 +16,9 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/deployment"
 	"github.com/oraclepython/mooring/internal/store/ent/draft"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
+	"github.com/oraclepython/mooring/internal/store/ent/lease"
+	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
+	"github.com/oraclepython/mooring/internal/store/ent/leasesync"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
 	"github.com/oraclepython/mooring/internal/store/ent/session"
 	"github.com/oraclepython/mooring/internal/store/ent/token"
@@ -79,13 +82,16 @@ var (
 func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
-			auditlog.Table:    auditlog.ValidColumn,
-			deployment.Table:  deployment.ValidColumn,
-			draft.Table:       draft.ValidColumn,
-			draftchange.Table: draftchange.ValidColumn,
-			revision.Table:    revision.ValidColumn,
-			session.Table:     session.ValidColumn,
-			token.Table:       token.ValidColumn,
+			auditlog.Table:     auditlog.ValidColumn,
+			deployment.Table:   deployment.ValidColumn,
+			draft.Table:        draft.ValidColumn,
+			draftchange.Table:  draftchange.ValidColumn,
+			lease.Table:        lease.ValidColumn,
+			leasehistory.Table: leasehistory.ValidColumn,
+			leasesync.Table:    leasesync.ValidColumn,
+			revision.Table:     revision.ValidColumn,
+			session.Table:      session.ValidColumn,
+			token.Table:        token.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

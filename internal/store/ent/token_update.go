@@ -27,6 +27,20 @@ func (_u *TokenUpdate) Where(ps ...predicate.Token) *TokenUpdate {
 	return _u
 }
 
+// SetScope sets the "scope" field.
+func (_u *TokenUpdate) SetScope(v string) *TokenUpdate {
+	_u.mutation.SetScope(v)
+	return _u
+}
+
+// SetNillableScope sets the "scope" field if the given value is not nil.
+func (_u *TokenUpdate) SetNillableScope(v *string) *TokenUpdate {
+	if v != nil {
+		_u.SetScope(*v)
+	}
+	return _u
+}
+
 // Mutation returns the TokenMutation object of the builder.
 func (_u *TokenUpdate) Mutation() *TokenMutation {
 	return _u.mutation
@@ -68,6 +82,9 @@ func (_u *TokenUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 			}
 		}
 	}
+	if value, ok := _u.mutation.Scope(); ok {
+		_spec.SetField(token.FieldScope, field.TypeString, value)
+	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{token.Label}
@@ -86,6 +103,20 @@ type TokenUpdateOne struct {
 	fields   []string
 	hooks    []Hook
 	mutation *TokenMutation
+}
+
+// SetScope sets the "scope" field.
+func (_u *TokenUpdateOne) SetScope(v string) *TokenUpdateOne {
+	_u.mutation.SetScope(v)
+	return _u
+}
+
+// SetNillableScope sets the "scope" field if the given value is not nil.
+func (_u *TokenUpdateOne) SetNillableScope(v *string) *TokenUpdateOne {
+	if v != nil {
+		_u.SetScope(*v)
+	}
+	return _u
 }
 
 // Mutation returns the TokenMutation object of the builder.
@@ -158,6 +189,9 @@ func (_u *TokenUpdateOne) sqlSave(ctx context.Context) (_node *Token, err error)
 				ps[i](selector)
 			}
 		}
+	}
+	if value, ok := _u.mutation.Scope(); ok {
+		_spec.SetField(token.FieldScope, field.TypeString, value)
 	}
 	_node = &Token{config: _u.config}
 	_spec.Assign = _node.assignValues

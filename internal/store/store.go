@@ -5,6 +5,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 )
@@ -133,6 +134,30 @@ type TokenInfo struct {
 	ID string
 	// CreatedAt is when the token was created.
 	CreatedAt time.Time
+	// Scope limits what the token may do: "" is full access, "leases" only
+	// PUT /v1/leases.
+	Scope string
+}
+
+// LeaseRow is one lease binding, current or (with EndedAt) ended.
+type LeaseRow struct {
+	ID, Address, ClientKey, SubnetID string
+	Statements                       json.RawMessage
+	Starts, Ends, Cltt               *time.Time
+	FirstSeen, LastSeen              time.Time
+	EndedAt                          *time.Time // history only
+	EndState                         string     // history only
+}
+
+// LeaseSync records one read of dhcpd.leases.
+type LeaseSync struct {
+	ID                 int
+	At, ReadAt, MTime  time.Time
+	Inode              uint64
+	Size               int64
+	DhcpdStartedAt     *time.Time
+	AuthoringByteOrder string
+	Counts, Findings   json.RawMessage
 }
 
 // DeploymentStatus says where a deployment stands or how it ended.
@@ -224,6 +249,28 @@ type Store interface {
 	// TokenCreate creates a bearer token and returns its ID and plaintext;
 	// only the plaintext's SHA-256 is stored.
 	TokenCreate(ctx context.Context) (id, plaintext string, err error)
+	// TokenCreateScoped is TokenCreate for a token limited to scope.
+	TokenCreateScoped(ctx context.Context, scope string) (id, plaintext string, err error)
+	// TokenScope returns a token's scope; ErrNotFound if it does not exist.
+	TokenScope(ctx context.Context, id string) (string, error)
+	// LeasesApply replaces the leases table with current, appends ended to
+	// lease_history, records sync, and deletes history rows whose ended_at is
+	// before pruneBefore (zero time: none) — all in one transaction. It returns
+	// the number of history rows pruned.
+	LeasesApply(ctx context.Context, sync LeaseSync, current, ended []LeaseRow, pruneBefore time.Time) (pruned int, err error)
+	// Leases lists the current leases of a subnet ("" = all) by address.
+	Leases(ctx context.Context, subnetID string) ([]LeaseRow, error)
+	// LeaseGet returns a current or ended lease; ErrNotFound if in neither.
+	LeaseGet(ctx context.Context, id string) (row LeaseRow, history bool, err error)
+	// LeaseHistory lists ended leases with ended_at >= since, newest first.
+	LeaseHistory(ctx context.Context, subnetID string, since time.Time) ([]LeaseRow, error)
+	// LeaseSyncLatest returns the newest sync record, if any.
+	LeaseSyncLatest(ctx context.Context) (LeaseSync, bool, error)
+	// LeaseHistoryPrune deletes history rows ended before before.
+	LeaseHistoryPrune(ctx context.Context, before time.Time) (int, error)
+	// LeasesSetSubnets updates subnet_id of the named leases rows, in one
+	// transaction.
+	LeasesSetSubnets(ctx context.Context, subnetByLease map[string]string) error
 	// TokenCheck reports whether plaintext is a stored token, and its ID.
 	TokenCheck(ctx context.Context, plaintext string) (id string, ok bool, err error)
 	// TokenList lists the tokens oldest first: IDs and creation times,

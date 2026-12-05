@@ -335,6 +335,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	touch := !(r.Method == http.MethodGet && r.URL.Path == sessionPath)
 	id, how, expires, ok, err := s.authenticate(r, touch)
+	denied := false
+	if ok && err == nil {
+		var scope string
+		switch scope, err = s.store.TokenScope(r.Context(), id); {
+		case errors.Is(err, store.ErrNotFound):
+			ok, err = false, nil
+		case err == nil:
+			denied = !scopeAllows(scope, r.Method, r.URL.Path)
+		}
+	}
 	// CSRF: a cookie is sent by the browser on any cross-site request, so a
 	// cookie-authenticated write must carry this server's own Origin.
 	csrf := ok && err == nil && how == viaSession && r.Method != http.MethodGet && r.Method != http.MethodHead && !originOK(r)
@@ -345,6 +355,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		unauth = true
 		sw.Header().Set("WWW-Authenticate", "Bearer")
 		writeProblem(sw, http.StatusUnauthorized, "", nil, nil)
+	case denied:
+		tokenID, via = id, how
+		writeScopeDenied(sw)
 	case csrf:
 		tokenID, via = id, how
 		writeCSRF(sw)

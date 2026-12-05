@@ -19,6 +19,9 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/deployment"
 	"github.com/oraclepython/mooring/internal/store/ent/draft"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
+	"github.com/oraclepython/mooring/internal/store/ent/lease"
+	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
+	"github.com/oraclepython/mooring/internal/store/ent/leasesync"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
 	"github.com/oraclepython/mooring/internal/store/ent/session"
 	"github.com/oraclepython/mooring/internal/store/ent/token"
@@ -37,6 +40,12 @@ type Client struct {
 	Draft *DraftClient
 	// DraftChange is the client for interacting with the DraftChange builders.
 	DraftChange *DraftChangeClient
+	// Lease is the client for interacting with the Lease builders.
+	Lease *LeaseClient
+	// LeaseHistory is the client for interacting with the LeaseHistory builders.
+	LeaseHistory *LeaseHistoryClient
+	// LeaseSync is the client for interacting with the LeaseSync builders.
+	LeaseSync *LeaseSyncClient
 	// Revision is the client for interacting with the Revision builders.
 	Revision *RevisionClient
 	// Session is the client for interacting with the Session builders.
@@ -58,6 +67,9 @@ func (c *Client) init() {
 	c.Deployment = NewDeploymentClient(c.config)
 	c.Draft = NewDraftClient(c.config)
 	c.DraftChange = NewDraftChangeClient(c.config)
+	c.Lease = NewLeaseClient(c.config)
+	c.LeaseHistory = NewLeaseHistoryClient(c.config)
+	c.LeaseSync = NewLeaseSyncClient(c.config)
 	c.Revision = NewRevisionClient(c.config)
 	c.Session = NewSessionClient(c.config)
 	c.Token = NewTokenClient(c.config)
@@ -151,15 +163,18 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 	cfg := c.config
 	cfg.driver = tx
 	return &Tx{
-		ctx:         ctx,
-		config:      cfg,
-		AuditLog:    NewAuditLogClient(cfg),
-		Deployment:  NewDeploymentClient(cfg),
-		Draft:       NewDraftClient(cfg),
-		DraftChange: NewDraftChangeClient(cfg),
-		Revision:    NewRevisionClient(cfg),
-		Session:     NewSessionClient(cfg),
-		Token:       NewTokenClient(cfg),
+		ctx:          ctx,
+		config:       cfg,
+		AuditLog:     NewAuditLogClient(cfg),
+		Deployment:   NewDeploymentClient(cfg),
+		Draft:        NewDraftClient(cfg),
+		DraftChange:  NewDraftChangeClient(cfg),
+		Lease:        NewLeaseClient(cfg),
+		LeaseHistory: NewLeaseHistoryClient(cfg),
+		LeaseSync:    NewLeaseSyncClient(cfg),
+		Revision:     NewRevisionClient(cfg),
+		Session:      NewSessionClient(cfg),
+		Token:        NewTokenClient(cfg),
 	}, nil
 }
 
@@ -177,15 +192,18 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 	cfg := c.config
 	cfg.driver = &txDriver{tx: tx, drv: c.driver}
 	return &Tx{
-		ctx:         ctx,
-		config:      cfg,
-		AuditLog:    NewAuditLogClient(cfg),
-		Deployment:  NewDeploymentClient(cfg),
-		Draft:       NewDraftClient(cfg),
-		DraftChange: NewDraftChangeClient(cfg),
-		Revision:    NewRevisionClient(cfg),
-		Session:     NewSessionClient(cfg),
-		Token:       NewTokenClient(cfg),
+		ctx:          ctx,
+		config:       cfg,
+		AuditLog:     NewAuditLogClient(cfg),
+		Deployment:   NewDeploymentClient(cfg),
+		Draft:        NewDraftClient(cfg),
+		DraftChange:  NewDraftChangeClient(cfg),
+		Lease:        NewLeaseClient(cfg),
+		LeaseHistory: NewLeaseHistoryClient(cfg),
+		LeaseSync:    NewLeaseSyncClient(cfg),
+		Revision:     NewRevisionClient(cfg),
+		Session:      NewSessionClient(cfg),
+		Token:        NewTokenClient(cfg),
 	}, nil
 }
 
@@ -215,8 +233,8 @@ func (c *Client) Close() error {
 // In order to add hooks to a specific client, call: `client.Node.Use(...)`.
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
-		c.AuditLog, c.Deployment, c.Draft, c.DraftChange, c.Revision, c.Session,
-		c.Token,
+		c.AuditLog, c.Deployment, c.Draft, c.DraftChange, c.Lease, c.LeaseHistory,
+		c.LeaseSync, c.Revision, c.Session, c.Token,
 	} {
 		n.Use(hooks...)
 	}
@@ -226,8 +244,8 @@ func (c *Client) Use(hooks ...Hook) {
 // In order to add interceptors to a specific client, call: `client.Node.Intercept(...)`.
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
-		c.AuditLog, c.Deployment, c.Draft, c.DraftChange, c.Revision, c.Session,
-		c.Token,
+		c.AuditLog, c.Deployment, c.Draft, c.DraftChange, c.Lease, c.LeaseHistory,
+		c.LeaseSync, c.Revision, c.Session, c.Token,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -244,6 +262,12 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Draft.mutate(ctx, m)
 	case *DraftChangeMutation:
 		return c.DraftChange.mutate(ctx, m)
+	case *LeaseMutation:
+		return c.Lease.mutate(ctx, m)
+	case *LeaseHistoryMutation:
+		return c.LeaseHistory.mutate(ctx, m)
+	case *LeaseSyncMutation:
+		return c.LeaseSync.mutate(ctx, m)
 	case *RevisionMutation:
 		return c.Revision.mutate(ctx, m)
 	case *SessionMutation:
@@ -835,6 +859,405 @@ func (c *DraftChangeClient) mutate(ctx context.Context, m *DraftChangeMutation) 
 	}
 }
 
+// LeaseClient is a client for the Lease schema.
+type LeaseClient struct {
+	config
+}
+
+// NewLeaseClient returns a client for the Lease from the given config.
+func NewLeaseClient(c config) *LeaseClient {
+	return &LeaseClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `lease.Hooks(f(g(h())))`.
+func (c *LeaseClient) Use(hooks ...Hook) {
+	c.hooks.Lease = append(c.hooks.Lease, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `lease.Intercept(f(g(h())))`.
+func (c *LeaseClient) Intercept(interceptors ...Interceptor) {
+	c.inters.Lease = append(c.inters.Lease, interceptors...)
+}
+
+// Create returns a builder for creating a Lease entity.
+func (c *LeaseClient) Create() *LeaseCreate {
+	mutation := newLeaseMutation(c.config, OpCreate)
+	return &LeaseCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of Lease entities.
+func (c *LeaseClient) CreateBulk(builders ...*LeaseCreate) *LeaseCreateBulk {
+	return &LeaseCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *LeaseClient) MapCreateBulk(slice any, setFunc func(*LeaseCreate, int)) *LeaseCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &LeaseCreateBulk{err: fmt.Errorf("calling to LeaseClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*LeaseCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &LeaseCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for Lease.
+func (c *LeaseClient) Update() *LeaseUpdate {
+	mutation := newLeaseMutation(c.config, OpUpdate)
+	return &LeaseUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *LeaseClient) UpdateOne(_m *Lease) *LeaseUpdateOne {
+	mutation := newLeaseMutation(c.config, OpUpdateOne, withLease(_m))
+	return &LeaseUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *LeaseClient) UpdateOneID(id string) *LeaseUpdateOne {
+	mutation := newLeaseMutation(c.config, OpUpdateOne, withLeaseID(id))
+	return &LeaseUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for Lease.
+func (c *LeaseClient) Delete() *LeaseDelete {
+	mutation := newLeaseMutation(c.config, OpDelete)
+	return &LeaseDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *LeaseClient) DeleteOne(_m *Lease) *LeaseDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *LeaseClient) DeleteOneID(id string) *LeaseDeleteOne {
+	builder := c.Delete().Where(lease.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &LeaseDeleteOne{builder}
+}
+
+// Query returns a query builder for Lease.
+func (c *LeaseClient) Query() *LeaseQuery {
+	return &LeaseQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeLease},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a Lease entity by its id.
+func (c *LeaseClient) Get(ctx context.Context, id string) (*Lease, error) {
+	return c.Query().Where(lease.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *LeaseClient) GetX(ctx context.Context, id string) *Lease {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *LeaseClient) Hooks() []Hook {
+	return c.hooks.Lease
+}
+
+// Interceptors returns the client interceptors.
+func (c *LeaseClient) Interceptors() []Interceptor {
+	return c.inters.Lease
+}
+
+func (c *LeaseClient) mutate(ctx context.Context, m *LeaseMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&LeaseCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&LeaseUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&LeaseUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&LeaseDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown Lease mutation op: %q", m.Op())
+	}
+}
+
+// LeaseHistoryClient is a client for the LeaseHistory schema.
+type LeaseHistoryClient struct {
+	config
+}
+
+// NewLeaseHistoryClient returns a client for the LeaseHistory from the given config.
+func NewLeaseHistoryClient(c config) *LeaseHistoryClient {
+	return &LeaseHistoryClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `leasehistory.Hooks(f(g(h())))`.
+func (c *LeaseHistoryClient) Use(hooks ...Hook) {
+	c.hooks.LeaseHistory = append(c.hooks.LeaseHistory, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `leasehistory.Intercept(f(g(h())))`.
+func (c *LeaseHistoryClient) Intercept(interceptors ...Interceptor) {
+	c.inters.LeaseHistory = append(c.inters.LeaseHistory, interceptors...)
+}
+
+// Create returns a builder for creating a LeaseHistory entity.
+func (c *LeaseHistoryClient) Create() *LeaseHistoryCreate {
+	mutation := newLeaseHistoryMutation(c.config, OpCreate)
+	return &LeaseHistoryCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of LeaseHistory entities.
+func (c *LeaseHistoryClient) CreateBulk(builders ...*LeaseHistoryCreate) *LeaseHistoryCreateBulk {
+	return &LeaseHistoryCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *LeaseHistoryClient) MapCreateBulk(slice any, setFunc func(*LeaseHistoryCreate, int)) *LeaseHistoryCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &LeaseHistoryCreateBulk{err: fmt.Errorf("calling to LeaseHistoryClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*LeaseHistoryCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &LeaseHistoryCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for LeaseHistory.
+func (c *LeaseHistoryClient) Update() *LeaseHistoryUpdate {
+	mutation := newLeaseHistoryMutation(c.config, OpUpdate)
+	return &LeaseHistoryUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *LeaseHistoryClient) UpdateOne(_m *LeaseHistory) *LeaseHistoryUpdateOne {
+	mutation := newLeaseHistoryMutation(c.config, OpUpdateOne, withLeaseHistory(_m))
+	return &LeaseHistoryUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *LeaseHistoryClient) UpdateOneID(id string) *LeaseHistoryUpdateOne {
+	mutation := newLeaseHistoryMutation(c.config, OpUpdateOne, withLeaseHistoryID(id))
+	return &LeaseHistoryUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for LeaseHistory.
+func (c *LeaseHistoryClient) Delete() *LeaseHistoryDelete {
+	mutation := newLeaseHistoryMutation(c.config, OpDelete)
+	return &LeaseHistoryDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *LeaseHistoryClient) DeleteOne(_m *LeaseHistory) *LeaseHistoryDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *LeaseHistoryClient) DeleteOneID(id string) *LeaseHistoryDeleteOne {
+	builder := c.Delete().Where(leasehistory.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &LeaseHistoryDeleteOne{builder}
+}
+
+// Query returns a query builder for LeaseHistory.
+func (c *LeaseHistoryClient) Query() *LeaseHistoryQuery {
+	return &LeaseHistoryQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeLeaseHistory},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a LeaseHistory entity by its id.
+func (c *LeaseHistoryClient) Get(ctx context.Context, id string) (*LeaseHistory, error) {
+	return c.Query().Where(leasehistory.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *LeaseHistoryClient) GetX(ctx context.Context, id string) *LeaseHistory {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *LeaseHistoryClient) Hooks() []Hook {
+	return c.hooks.LeaseHistory
+}
+
+// Interceptors returns the client interceptors.
+func (c *LeaseHistoryClient) Interceptors() []Interceptor {
+	return c.inters.LeaseHistory
+}
+
+func (c *LeaseHistoryClient) mutate(ctx context.Context, m *LeaseHistoryMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&LeaseHistoryCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&LeaseHistoryUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&LeaseHistoryUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&LeaseHistoryDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown LeaseHistory mutation op: %q", m.Op())
+	}
+}
+
+// LeaseSyncClient is a client for the LeaseSync schema.
+type LeaseSyncClient struct {
+	config
+}
+
+// NewLeaseSyncClient returns a client for the LeaseSync from the given config.
+func NewLeaseSyncClient(c config) *LeaseSyncClient {
+	return &LeaseSyncClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `leasesync.Hooks(f(g(h())))`.
+func (c *LeaseSyncClient) Use(hooks ...Hook) {
+	c.hooks.LeaseSync = append(c.hooks.LeaseSync, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `leasesync.Intercept(f(g(h())))`.
+func (c *LeaseSyncClient) Intercept(interceptors ...Interceptor) {
+	c.inters.LeaseSync = append(c.inters.LeaseSync, interceptors...)
+}
+
+// Create returns a builder for creating a LeaseSync entity.
+func (c *LeaseSyncClient) Create() *LeaseSyncCreate {
+	mutation := newLeaseSyncMutation(c.config, OpCreate)
+	return &LeaseSyncCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of LeaseSync entities.
+func (c *LeaseSyncClient) CreateBulk(builders ...*LeaseSyncCreate) *LeaseSyncCreateBulk {
+	return &LeaseSyncCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *LeaseSyncClient) MapCreateBulk(slice any, setFunc func(*LeaseSyncCreate, int)) *LeaseSyncCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &LeaseSyncCreateBulk{err: fmt.Errorf("calling to LeaseSyncClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*LeaseSyncCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &LeaseSyncCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for LeaseSync.
+func (c *LeaseSyncClient) Update() *LeaseSyncUpdate {
+	mutation := newLeaseSyncMutation(c.config, OpUpdate)
+	return &LeaseSyncUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *LeaseSyncClient) UpdateOne(_m *LeaseSync) *LeaseSyncUpdateOne {
+	mutation := newLeaseSyncMutation(c.config, OpUpdateOne, withLeaseSync(_m))
+	return &LeaseSyncUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *LeaseSyncClient) UpdateOneID(id int) *LeaseSyncUpdateOne {
+	mutation := newLeaseSyncMutation(c.config, OpUpdateOne, withLeaseSyncID(id))
+	return &LeaseSyncUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for LeaseSync.
+func (c *LeaseSyncClient) Delete() *LeaseSyncDelete {
+	mutation := newLeaseSyncMutation(c.config, OpDelete)
+	return &LeaseSyncDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *LeaseSyncClient) DeleteOne(_m *LeaseSync) *LeaseSyncDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *LeaseSyncClient) DeleteOneID(id int) *LeaseSyncDeleteOne {
+	builder := c.Delete().Where(leasesync.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &LeaseSyncDeleteOne{builder}
+}
+
+// Query returns a query builder for LeaseSync.
+func (c *LeaseSyncClient) Query() *LeaseSyncQuery {
+	return &LeaseSyncQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeLeaseSync},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a LeaseSync entity by its id.
+func (c *LeaseSyncClient) Get(ctx context.Context, id int) (*LeaseSync, error) {
+	return c.Query().Where(leasesync.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *LeaseSyncClient) GetX(ctx context.Context, id int) *LeaseSync {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *LeaseSyncClient) Hooks() []Hook {
+	return c.hooks.LeaseSync
+}
+
+// Interceptors returns the client interceptors.
+func (c *LeaseSyncClient) Interceptors() []Interceptor {
+	return c.inters.LeaseSync
+}
+
+func (c *LeaseSyncClient) mutate(ctx context.Context, m *LeaseSyncMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&LeaseSyncCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&LeaseSyncUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&LeaseSyncUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&LeaseSyncDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown LeaseSync mutation op: %q", m.Op())
+	}
+}
+
 // RevisionClient is a client for the Revision schema.
 type RevisionClient struct {
 	config
@@ -1238,10 +1661,11 @@ func (c *TokenClient) mutate(ctx context.Context, m *TokenMutation) (Value, erro
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		AuditLog, Deployment, Draft, DraftChange, Revision, Session, Token []ent.Hook
+		AuditLog, Deployment, Draft, DraftChange, Lease, LeaseHistory, LeaseSync,
+		Revision, Session, Token []ent.Hook
 	}
 	inters struct {
-		AuditLog, Deployment, Draft, DraftChange, Revision, Session,
-		Token []ent.Interceptor
+		AuditLog, Deployment, Draft, DraftChange, Lease, LeaseHistory, LeaseSync,
+		Revision, Session, Token []ent.Interceptor
 	}
 )

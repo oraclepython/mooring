@@ -16,5 +16,6 @@ func (Token) Fields() []ent.Field {
 		field.String("id").NotEmpty().Immutable(),
 		field.Bytes("hash").Unique().NotEmpty().Immutable(),
 		field.Time("created_at").Immutable(),
+		field.String("scope").Default(""),
 	}
 }
