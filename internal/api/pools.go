@@ -297,17 +297,16 @@ type poolRequest struct {
 type permitBody struct {
 	Permit    *string         `json:"permit"`
 	MembersOf json.RawMessage `json:"members_of"`
-	ClassName json.RawMessage `json:"class_name"`
+	ClassName json.RawMessage `json:"class_name"` // display-only, ignored
 	Text      *string         `json:"text"`
 }
 
 // permitSpec is a parsed permit: either item is built (other permits) or
 // class is the id of the class a members-of permit names.
 type permitSpec struct {
-	verb      string
-	item      model.PoolItem
-	class     string
-	className *string
+	verb  string
+	item  model.PoolItem
+	class string
 }
 
 // poolFields is a parsed poolRequest.
@@ -480,13 +479,6 @@ func parsePermit(path string, pb permitBody) (permitSpec, validate.Errors) {
 			return spec, validate.Errors{invalidValue(path+".permit", "a members-of permit is allow or deny")}
 		}
 		spec.class = id
-		if pb.ClassName != nil && string(pb.ClassName) != "null" {
-			var cn string
-			if json.Unmarshal(pb.ClassName, &cn) != nil {
-				return spec, validate.Errors{invalidValue(path+".class_name", "class_name must be a string")}
-			}
-			spec.className = &cn
-		}
 		return spec, nil
 	}
 	it, err := validate.ParseStatement(validate.Pool, spec.verb+" "+*pb.Text)
@@ -510,8 +502,9 @@ func parsePermit(path string, pb permitBody) (permitSpec, validate.Errors) {
 
 // resolveRefs resolves the class ids of the permits and the failover peer id
 // of the request against m, in the edit (a batch may create them first):
-// none with that id is a 422 unknown_class or unknown_failover_peer; a
-// class_name that is not the class's name a 400 read_only.
+// none with that id is a 422 unknown_class or unknown_failover_peer. A
+// permit's class_name is display-only: accepted with any value and ignored,
+// the class id alone is the reference.
 func (p *poolFields) resolveRefs(m *model.Model) error {
 	if p.permitsSet {
 		items := make([]model.PoolItem, 0, len(p.specs))
@@ -529,9 +522,6 @@ func (p *poolFields) resolveRefs(m *model.Model) error {
 				return err
 			}
 			name := string(ca.c.Name)
-			if sp.className != nil && *sp.className != name {
-				return &draft.Refusal{Status: http.StatusBadRequest, Errors: validate.Errors{readOnly(path + ".class_name")}}
-			}
 			items = append(items, &model.Permit{Keyword: sp.verb + " members of", Args: []model.Value{model.Text(name)}})
 		}
 		if dups := repeatedPermits(items, "permits"); len(dups) > 0 {

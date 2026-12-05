@@ -130,7 +130,7 @@ func TestPoolPermitsByID(t *testing.T) {
 			t.Errorf("rendered text lacks %q", s)
 		}
 	}
-	// class_name is read-only unless equal to the class's name.
+	// class_name is display-only: ignored on write, whatever it holds.
 	tag = f.etagNow(t)
 	w = f.do("PATCH", "/v1/pools/"+pid, f.authHdr(), `{"permits":[{"permit":"allow","members_of":"`+d+`","class_name":"d"}]}`, "If-Match", tag)
 	if w.Code != 200 {
@@ -143,7 +143,6 @@ func TestPoolPermitsByID(t *testing.T) {
 		prob string
 		path string
 	}{
-		{`{"permits":[{"permit":"allow","members_of":"` + d + `","class_name":"zz"}]}`, 400, "read_only", "permits[0].class_name"},
 		{`{"permits":[{"permit":"fixed-address","text":"x"}]}`, 400, "invalid_value", "permits[0].permit"},
 		{`{"permits":[{"members_of":"` + d + `"}]}`, 400, "invalid_value", "permits[0].permit"},
 		{`{"permits":[{"permit":"allow","members_of":"` + d + `","text":"unknown-clients"}]}`, 400, "invalid_value", "permits[0]"},
@@ -346,5 +345,31 @@ func TestBatchRenameThenUse(t *testing.T) {
 	}
 	if n := strings.Count(rendered(t, f), "allow members of \"renamed\";"); n != 2 {
 		t.Errorf("%d permits name the new name:\n%s", n, rendered(t, f))
+	}
+}
+
+// TestPoolPermitClassNameDisplayOnly: class_name of a permit is ignored on
+// write (#28); the class id alone is the reference, also after a rename in
+// the same batch.
+func TestPoolPermitClassNameDisplayOnly(t *testing.T) {
+	f, tag := refFixture(t)
+	c, d := idOf(t, f, "class:c"), idOf(t, f, "class:d")
+	pid := refPoolID(t, f, "10.0.0.200")
+	code, _, body := f.batch(t, tag, `[
+		{"method":"PATCH","path":"/v1/classes/`+d+`","body":{"name":"B"}},
+		{"method":"PATCH","path":"/v1/pools/`+pid+`","body":{"permits":[{"permit":"allow","members_of":"`+d+`","class_name":"A"}]}}]`)
+	if code != 200 {
+		t.Fatalf("batch: %d %s", code, body)
+	}
+	if !strings.Contains(rendered(t, f), "allow members of \"B\";") {
+		t.Errorf("permit does not name B:\n%s", rendered(t, f))
+	}
+	tag = f.etagNow(t)
+	w := f.do("PATCH", "/v1/pools/"+pid, f.authHdr(), `{"permits":[{"permit":"allow","members_of":"`+c+`","class_name":"whatever"}]}`, "If-Match", tag)
+	if w.Code != 200 {
+		t.Fatalf("single: %d %s", w.Code, w.Body.String())
+	}
+	if got := toJSON(t, decodeObject(t, w)["permits"]); got != `[{"class_name":"c","members_of":"`+c+`","permit":"allow"}]` {
+		t.Errorf("permits %s", got)
 	}
 }
