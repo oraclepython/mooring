@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-04, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design and 13a.
+2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a and 13b.
 
 ## Architecture (Dan's decisions only)
 
@@ -348,3 +348,17 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 13a-3 | Natural keys not scoped by parent | Claude's call | [leg-13a §2](leg-13a-entity-ids-model.md#2-rulings-claudes-calls-made-while-planning) |
 | 13a-4 | Until 13b, API parents keep `group:<id>` with the new id form | Claude's call | [leg-13a §2](leg-13a-entity-ids-model.md#2-rulings-claudes-calls-made-while-planning) |
 | 13a-5 | Old revisions decode with derived ids (parent id + natural key, legacy ids hashed); pinned by a golden test | Claude's call | [leg-13a §5](leg-13a-entity-ids-model.md#5-results-built-2026-12-04) |
+
+## Leg 13b: the API and the web UI by id (2026-12-04/05)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 13b-1 | The web changes of design §5.8 move into 13b, per family | Claude's call | [leg-13b §2](leg-13b-entity-ids-api.md#2-rulings-claudes-calls-made-while-planning) |
+| 13b-2 | A reservation's `subnet` is the subnet's id, with `subnet_label` for display | Claude's call | [leg-13b §2](leg-13b-entity-ids-api.md#2-rulings-claudes-calls-made-while-planning) |
+| 13b-3 | Groups, classes, subclasses, shared networks and peers change API only | Claude's call | [leg-13b §2](leg-13b-entity-ids-api.md#2-rulings-claudes-calls-made-while-planning) |
+| 13b-R | Build rulings R2-a..R7-f: host renames by id, summaries name ids, flat pools/subclasses, profile by subnet id (upgrade on read), create then edit in one batch, comment ids from id anchors, W-id-missing on drift | Claude's call | [leg-13b §7](leg-13b-entity-ids-api.md#7-decision-log) |
+| 13b-permits | A pool's permits are objects (`members_of` class id + `class_name`, or `text`) | Dan | [leg-13b §7](leg-13b-entity-ids-api.md#7-decision-log) |
+| 13b-deploy | Merge and deploy after Task 7 without asking; issues after | Dan | [leg-13b §7](leg-13b-entity-ids-api.md#7-decision-log) |
+| 13b-#25 | A host's fixed addresses must lie in the network/netmask of the subnet it is declared in (`S-host-scope`, error); validate lists error findings | Dan | [leg-13b §7](leg-13b-entity-ids-api.md#7-decision-log) |
+| 13b-review | Focused whole-branch review; fix all findings (#26–#32) | Dan | [leg-13b §7](leg-13b-entity-ids-api.md#7-decision-log) |
+| 13b-fixes | Review-fix rulings A26, A27, B28 (#28 narrowed to compared companions), B31, C30, C29 | Claude's call | [leg-13b §7](leg-13b-entity-ids-api.md#7-decision-log) |

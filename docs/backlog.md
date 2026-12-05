@@ -9,7 +9,7 @@ closed). Decisions are indexed in
 
 Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 **done in leg-NN** (or "done", with a date), **dropped**. Last swept
-2026-12-04 (also legs 10a, 10b, 10c, 13a and issues #13–#23), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
+2026-12-05 (also legs 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
 architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
 ## API
@@ -54,10 +54,15 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 | B-069 | An on/define PATCH re-parses nested statements when events/params did not change | Cost only. | leg-07b §6 | parked |
 | B-070 | Nested re-check on an on/define header change covers only nested if/switch statements | Conditions of nested blocks and the block's own statements are left to the final reimport check (still 422, generic message, no block named). | leg-07b §7.8 | parked |
 | B-071 | Expression node cap skips the text form | `exprjson.Decode` caps JSON trees only; `{"text": …}` is bounded by the body limit. Cost only. | leg-07b §7.8 | parked |
-| B-072 | Pool create + option PUT on it in one batch is `set_twice` | The 6a batch rule (like B-007): create the pool, then set its options in a second request. Found in leg 12 Task 1. | leg-12 §6 | parked |
-| B-073 | Warnings repeat on every write | Mooring returns every Warning on every write (dhcpres showed only new ones). With `MOORING_PROFILE=ns10`, ns10's 25 pre-existing warnings (10 pair bases without MAC, 12 VLAN 30/40 hosts not on AdGuard only, 1 base sets DNS, 1 ads without Technitium, 1 lone ads host) appear in every response. Options: fix the data, accept, or make warnings baseline-relative core-wide. Dan to decide. | leg-09a §6 | open |
+| B-072 | Pool create + option PUT on it in one batch is `set_twice` | The 6a batch rule (like B-007): create the pool, then set its options in a second request. Found in leg 12 Task 1. | leg-12 §6 | done in leg-13b (create then edit one new entity in one batch accepted) |
+| B-073 | Warnings repeat on every write | Mooring returns every Warning on every write (dhcpres showed only new ones). With `MOORING_PROFILE=ns10`, ns10's 25 pre-existing warnings (10 pair bases without MAC, 12 VLAN 30/40 hosts not on AdGuard only, 1 base sets DNS, 1 ads without Technitium, 1 lone ads host) appear in every response. Options: fix the data, accept, or make warnings baseline-relative core-wide. Dan to decide. 2026-12-05: 7 warnings on ns10. | leg-09a §6 | open |
 | B-074 | Leg 9a profile API polish | NewServer→writeTable wiring has no direct test; profile `Pattern` prefix unchecked; ns10 Views discard the (already validated) `canonKey` error; ns10 duplicates the strict `invalid_body` decoder (cannot import api); `GET /v1/profile/subnets` builds then deletes `subnet`; profile read non-200 maps only 400/404. | leg-09a §6 | parked |
 | B-075 | Record-only polish | `deploymentDDNS` doc comment wrap; `TestRestoreRecordOnly` lacks a backup-file assertion; no record-only-restore-with-drift test; `begin` re-reads the base revision. | leg-09a §6 | parked |
+| B-093 | PATCH with an unchanged name summarises as "rename a to a" | Cosmetic summary wording on reservations and other named families. | leg-13b §6 (Task 2) | open |
+| B-096 | Lone POST of a shared network or failover peer asserted only via batch | A lone create is L3-refused (needs a subnet / peer partner), so 201 + Location are only covered inside batches. | leg-13b §6 (Task 4) | open |
+| B-098 | Effect and anchor label polish | `Effect.kind` has no OpenAPI enum; the omapi-key reference effect subject uses the parent label (id), not a name path; `anchor_label` keeps the `block:<id>` form for blocks. | leg-13b §6 (Tasks 5b, 6) | open |
+| B-099 | `added` effects of creates without an id get a fresh id per run | Dry run and apply then differ in those ids (the web always sends ids). | leg-13b §6 (Task 6) | open |
+| B-100 | Reference effects for holders with no entity id | After #27, a holder in the global scope or a branch is still matched by kind and name, so a new reference there can be labelled as following a rename. Labels only. | leg-13b §6 (#27) | open |
 
 ## Conf and semantics
 
@@ -100,6 +105,7 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 | B-055 | isc-dhcp config location | Stays at `/dockerdata/data/isc-dhcp/config` until Dan moves it under `/dockerdata/<project>/`. | leg-08a §2 | parked |
 | B-056 | Leg 9: ns10 site profile | Profile mechanism and the `ns10` profile (§5.7); acceptance: dhcpres C2/pair/twin behaviour reproduced on the ns10 fixture. Split by Dan 2026-12-03: 9a (mechanism, ranges, checks) built; 9b (`reservation-pairs`, free grid) next. | arch §13; leg-09a | 9a done in leg-09a; 9b open |
 | B-057 | Leg 11: cut-over | Largely done in practice: Mooring runs on ns10, import and the first deployment happened 2026-11-29/30, and dhcpres is no longer used for writes. **No leg note says so**; the architecture's leg 11 and §11 step 4 (dhcpres stops being used for writes, `template/` kept as an archive) are not marked done. Open question: record leg 11 as done (or re-scope it to the remaining ns10 steps B-046 to B-048, B-053) at the next review. | arch §11, §13; session 2026-11-29/30 | done (recorded in leg 12, Dan; arch §11) |
+| B-101 | Prune ns10 backups and old images | `data.bak-*` and `.env.*` back to c1eb1ae (each data backup holds the TSIG secret) and the old mooring images. With Dan's go. | leg-13b §6 | open |
 
 ## Client and UI
 
@@ -120,9 +126,11 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 | B-087 | Attribute L3 findings to batch steps | Whole-config findings (e.g. S-dup-mac) have no operation index; the batch page shows them above the steps. | leg-10c §6 | open |
 | B-088 | `render.SetRenderHook` is exported | A test seam (corrupts rendered bytes before the self-check's re-import) moved out of `export_test.go` so `internal/draft` tests can use it; production never calls it. Consider an internal test package or build tag. | leg-13a §6 | open |
 | B-089 | `model.NewBlockID` panics on an unknown kind | Unreachable today (`parseBlock` validates the kind first); return an error if a caller ever passes user input unchecked. | leg-13a §7.6 | open |
-| B-090 | Entity ids in the API (leg 13b) | `POST /v1/ids`, id paths, create with id (409 `id_taken` across kinds), references by id + rename cascade, profile re-key, `W-id-*`/`Identities` on answers, `reserved_comment`. | entity-ids design §5.5, §7; leg-13a §6 | promoted to leg-13b |
+| B-090 | Entity ids in the API (leg 13b) | `POST /v1/ids`, id paths, create with id (409 `id_taken` across kinds), references by id + rename cascade, profile re-key, `W-id-*`/`Identities` on answers, `reserved_comment`. | entity-ids design §5.5, §7; leg-13a §6 | done in leg-13b (ns10 af813f6, 2026-12-05; 13c marker deployment done) |
 | B-091 | Bugs and UI fixes from first use of the web UI | #13 client id escapes, #15 ns10 profile 500 on unplaced host, #17 edit a batch step through its form, #19 reservations per subnet, #21 column spacing, #23 edit a statement in place; each issue + `fix/<n>-…` branch, merged and deployed. | sessions 2026-12-03/04 | done (2026-12-04, ns10 at 20fc479) |
 | B-092 | Read-only leases view per subnet | Active leases (dhcpd.leases) per subnet, reservations excluded, clashes flagged. Dan 2026-12-03: plan into 9b with pairs and the free grid; after the entity-ids legs. | session 2026-12-03 | promoted to leg-9b |
+| B-094 | openapi-fetch percent-encodes `=` in typed path params | The server decodes it; hand-built links stay unencoded. Cosmetic. | leg-13b §6 (Task 2) | open |
+| B-097 | A queued key create carries no secret | Secrets are never queued, so a batch key create cannot apply; pre-existing. | leg-13b §6 (Task 5a) | open |
 
 ## Process
 
@@ -133,3 +141,5 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 | B-062 | Leg 7b notes §5 and §6 unwritten | "Filled in by the last task"; 7b's results, notes for later legs and the B-002 check depend on them. Progress and pending rulings are in leg-07b §4 (checkpoint 2026-12-01). | leg-07b §4–§6 | done in leg-07b |
 | B-063 | Licence and public/private repo | The repo is private; target-agnostic suggests an open-source licence and a public repo at some point. Dan's decision, before others can use it. | arch §15 | parked |
 | B-064 | The name | "Mooring" is a working name (alternatives Lessor, Leash, Dibs, Quartermaster). | arch §15 | parked |
+| B-095 | Legacy API tests run through a name→id path translation | `fixture.do` translates name paths for ~230 older tests; it could hide a regression. Move them to explicit ids over time. | leg-13b §6 (Task 4) | open |
+| B-102 | Subagent habits to correct in briefs | Implementers write a Sonnet co-author trailer (the controller amends to the session attribution); test-first order slipped in 13b Tasks 2, 3 and #25. Consider stating both in the `mooring-brief` template. | leg-13b §6 | open |
