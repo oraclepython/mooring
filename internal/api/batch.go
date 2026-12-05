@@ -15,6 +15,7 @@ import (
 	"github.com/oraclepython/mooring/internal/conf/render"
 	"github.com/oraclepython/mooring/internal/deploy"
 	"github.com/oraclepython/mooring/internal/draft"
+	"github.com/oraclepython/mooring/internal/store"
 	"github.com/oraclepython/mooring/internal/validate"
 )
 
@@ -77,6 +78,8 @@ type plannedOp struct {
 	desc   draft.ChangeDesc
 	status int
 	target opTarget
+	// op is the effective operation stored for replay.
+	op store.Op
 }
 
 func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
@@ -208,6 +211,9 @@ func batchSummary(plan []plannedOp) string {
 func composeBatch(plan []plannedOp) (func(*model.Model) error, draft.ChangeDesc) {
 	desc := draft.ChangeDesc{Method: http.MethodPost, Path: "/v1/draft/batch",
 		Summary: batchSummary(plan)}
+	for _, p := range plan {
+		desc.Ops = append(desc.Ops, p.op)
+	}
 	return func(m *model.Model) error {
 		for i, p := range plan {
 			if err := p.edit(m); err != nil {
@@ -317,6 +323,11 @@ func (s *Server) planOp(op batchOp) (plannedOp, error) {
 	if err != nil {
 		return plannedOp{}, err
 	}
+	eb, err := effectiveBody(op.Body, p.target.createdID)
+	if err != nil {
+		return plannedOp{}, err
+	}
+	p.op = store.Op{Method: op.Method, Path: op.Path, Body: eb}
 	if seg[0] == "subnets" && len(seg) > 1 && p.target.entity == "" {
 		p.target.entity = "subnet/" + seg[1]
 	}

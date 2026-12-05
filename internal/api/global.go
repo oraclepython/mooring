@@ -263,6 +263,9 @@ func (s *Server) applyAs(w http.ResponseWriter, r *http.Request, mk func([]byte)
 	if masked := refuseMaskedJSON(b, ""); len(masked) > 0 {
 		err = masked
 	}
+	if err == nil && desc.Body == nil {
+		desc.Body, err = effectiveBody(b, "")
+	}
 	if err != nil {
 		// Run the refusal through the pipeline so If-Match is checked first
 		// and L2 errors map to their status as an edit's would.

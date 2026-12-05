@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"net/http"
 	"slices"
 	"strings"
@@ -829,6 +830,13 @@ func (s *Server) writeHandler(rt writeRoute) http.HandlerFunc {
 			var err error
 			op, err = rt.plan(pv, b, prev)
 			d := op.desc
+			if err == nil {
+				d.Body, err = effectiveBody(b, op.target.createdID)
+				// A route whose plan names no method and path (profile
+				// writes) is stored as requested, so a replay can run it.
+				d.Method = cmp.Or(d.Method, r.Method)
+				d.Path = cmp.Or(d.Path, r.URL.Path)
+			}
 			if err == nil && op.target.createdID != "" {
 				id := op.target.createdID
 				d.Prepare = func(_, base *model.Model) error {
