@@ -372,3 +372,6 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 9b-grid | Two empty-cell states (pool-free, unassigned); click-to-reserve with the IP prefilled; static range allowed with a warning; pool cells never | Dan | [leg-9b §7](leg-9b-leases-grid.md#7-decision-log) |
 | 9b-1..9b-7 | No mockup round; grid layout and colours; `-scope leases`; task splits; grids /22 and smaller; `on` bodies as text | Claude's call | [leg-9b §2](leg-9b-leases-grid.md#2-rulings-claudes-calls-made-while-planning) |
 | 9b-review | Heartbeat push and `L-stale` after 12 min; ready = marker or 60 s running; status read twice around the file read | Claude's call | [leg-9b §7](leg-9b-leases-grid.md#7-decision-log) |
+| 9b-deploy | Merge and deploy 9b, #33, reserve-device and #34 (each on Dan's go); leave ns10 pruning alone | Dan | [leg-9b §7](leg-9b-leases-grid.md#7-decision-log) |
+| 9b-reserve | Reserve device from a lease: MAC filled in, any free reservation-range address picked ([design](2026-12-05-reserve-from-lease.md)) | Dan | [leg-9b §7](leg-9b-leases-grid.md#7-decision-log) |
+| 9b-#34 | `server-duid` is file information shown on the drift page, not a finding; binary values in findings as hex | Dan | [leg-9b §7](leg-9b-leases-grid.md#7-decision-log) |
