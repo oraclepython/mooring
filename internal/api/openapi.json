@@ -18475,7 +18475,7 @@
           "class_name": {
            "type": "string",
            "readOnly": true,
-           "description": "The name the permit holds. Read-only: ignored on write when equal to the class's name, else 400 read_only at permits[i].class_name."
+           "description": "The name the permit holds. Read-only; ignored on write (the reference is members_of alone)."
           }
          }
         },

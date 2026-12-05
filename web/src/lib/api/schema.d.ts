@@ -14376,7 +14376,7 @@ export interface components {
                 permit: "allow" | "deny";
                 /** @description The id of the class (class=<uuid>); null in an answer when no class has the name the permit holds (class_name then has it). On write: not an id 400 invalid_id, another kind's id 400 wrong_kind, an id no class has 422 unknown_class. */
                 members_of: string | null;
-                /** @description The name the permit holds. Read-only: ignored on write when equal to the class's name, else 400 read_only at permits[i].class_name. */
+                /** @description The name the permit holds. Read-only; ignored on write (the reference is members_of alone). */
                 readonly class_name?: string;
             } | {
                 /** @enum {string} */
