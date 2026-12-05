@@ -1,6 +1,6 @@
 # Drift watch, drift-aware batch and the subnet ranges panel
 
-Status: **design, for Dan's approval** (2026-12-05). Decisions are Dan's unless marked "Claude's call".
+Status: **design, for Dan's approval** (2026-12-05; builder check done, its questions settled). Decisions are Dan's unless marked "Claude's call".
 Conversation record: [`2026-12-05-subnet-ranges-panel-notes.md`](2026-12-05-subnet-ranges-panel-notes.md).
 Builds on: [`2026-11-19-mooring-design.md`](2026-11-19-mooring-design.md) (§8.4 batch, §9.1 deployment, §9.4 drift and reconcile), [`2026-12-03-frontend-design.md`](2026-12-03-frontend-design.md) (web, session cookie), [`2026-12-05-leases-and-grid-design.md`](2026-12-05-leases-and-grid-design.md) (`mooring-leases`, `leasewatch`), leg 9a (ns10 profile ranges).
 
@@ -224,6 +224,13 @@ Ranges — 192.168.40.0/24
    the parser's error (line and reason, masked). Fixing the live file is
    outside this work (Dan): Mooring reports, it does not repair.
 
+2. **Key writes are stored with the secret**: every operation is stored in
+   full, key writes included, so a replay can put back everything that was
+   changed (Dan). The secret already lives in the database (each revision's
+   model); the stored operation adds no new place. It never appears in an
+   API answer, a log, an event or the audit trail (masked as `keyView`
+   does).
+
 ## 13. Open points for Dan
 
-- Storing key-write bodies with the TSIG secret (§6.1).
+None.
