@@ -576,3 +576,56 @@ func TestSummaryNamesIDs(t *testing.T) {
 		t.Errorf("delete summary = %q", got)
 	}
 }
+
+// TestPrepareSeesLockedModels: Prepare gets the current head (holding the
+// entity the previous Apply committed) and the base, for Apply and Preview;
+// its refusal aborts with its status and nothing committed.
+func TestPrepareSeesLockedModels(t *testing.T) {
+	ctx := context.Background()
+	st := open(t)
+	p, d0 := setup(t, st)
+	if _, err := p.Apply(ctx, ETag(d0.HeadID), desc(), addHost("host n { hardware ethernet 00:00:00:00:00:09; fixed-address 192.168.1.50; }")); err != nil {
+		t.Fatal(err)
+	}
+	d1 := head(t, st)
+	var gotHead, gotBase *model.Model
+	prep := func(h, b *model.Model) error { gotHead, gotBase = h, b; return nil }
+	hasN := func(m *model.Model) bool {
+		if m == nil {
+			return false
+		}
+		for _, it := range m.Global.Body {
+			if h, ok := it.(*model.Host); ok && h.Name == "n" {
+				return true
+			}
+		}
+		return false
+	}
+	ds := desc()
+	ds.Prepare = prep
+	if _, err := p.Preview(ctx, ETag(d1.HeadID), ds, setLease(777)); err != nil {
+		t.Fatal(err)
+	}
+	if !hasN(gotHead) || hasN(gotBase) {
+		t.Errorf("Preview: head has n = %v, base has n = %v", hasN(gotHead), hasN(gotBase))
+	}
+	gotHead, gotBase = nil, nil
+	if _, err := p.Apply(ctx, ETag(d1.HeadID), ds, setLease(777)); err != nil {
+		t.Fatal(err)
+	}
+	if !hasN(gotHead) || gotBase == nil || hasN(gotBase) {
+		t.Errorf("Apply: head has n = %v, base has n = %v", hasN(gotHead), hasN(gotBase))
+	}
+	d2 := head(t, st)
+	ds.Prepare = func(h, b *model.Model) error {
+		return &Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "id", Code: "id_taken", Message: "m"}}}
+	}
+	_, err := p.Apply(ctx, ETag(d2.HeadID), ds, setLease(888))
+	var ref *Refusal
+	if !errors.As(err, &ref) || ref.Status != http.StatusConflict || len(ref.Errors) != 1 || ref.Errors[0].Code != "id_taken" {
+		t.Fatalf("got %v", err)
+	}
+	if head(t, st).HeadID != d2.HeadID {
+		t.Error("a refused Prepare committed")
+	}
+}

@@ -2,12 +2,14 @@ package api
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/validate"
 )
 
@@ -74,10 +76,10 @@ func idsOfStep(op batchOp, p plannedOp) stepIDs {
 }
 
 // checkStepIDs applies R7-b: a second create of an id an earlier step
-// creates is id_taken, a used id a later step creates is created_later. It
-// also applies R7-c through baseTaken: a create of an id the base holds is
-// id_taken. The status is 409 when any error is an id_taken, else 422.
-func checkStepIDs(steps []stepIDs, baseTaken func(string) bool) (int, validate.Errors) {
+// creates is id_taken, a used id a later step creates is created_later. The
+// status is 409 when any error is an id_taken, else 422. R7-c (the base) is
+// checked under the pipeline lock, by checkBaseIDs.
+func checkStepIDs(steps []stepIDs) (int, validate.Errors) {
 	first := map[string]int{}
 	for i, s := range steps {
 		if s.created == "" {
@@ -97,11 +99,6 @@ func checkStepIDs(steps []stepIDs, baseTaken func(string) bool) (int, validate.E
 				status = http.StatusConflict
 				continue
 			}
-			if baseTaken != nil && baseTaken(s.created) {
-				errs = append(errs, validate.FieldError{Path: at(i), Code: codeIDTaken, Message: "an entity of the base revision already has this id"})
-				status = http.StatusConflict
-				continue
-			}
 		}
 		for _, u := range s.used {
 			if k, ok := first[u]; ok && k > i {
@@ -113,24 +110,33 @@ func checkStepIDs(steps []stepIDs, baseTaken func(string) bool) (int, validate.E
 	return status, errs
 }
 
-// baseHolds returns a function reporting whether the uuid of an id is held
-// by an entity of the draft's base revision. The base is loaded once, on
-// first use; when it cannot be read nothing is taken (the pipeline refuses
-// such a request itself).
-func (s *Server) baseHolds(ctx context.Context) func(string) bool {
-	var base *model.Model
-	loaded := false
-	return func(id string) bool {
-		if !loaded {
-			loaded = true
-			if d, err := s.store.Draft(ctx); err == nil {
-				if m, _, err := s.pipeline.Revision(ctx, d.BaseID); err == nil {
-					base = m
-				}
-			}
+// checkBaseIDs applies R7-c on the draft's base model, as the Prepare hook of
+// the pipeline: a create of an id the base holds is a 409 id_taken at its
+// step. prior, the in-batch id refusal of checkStepIDs if there was one, is
+// merged in, errors in step order; with no base error the hook returns nil
+// (the edit then returns prior itself).
+func checkBaseIDs(steps []stepIDs, base *model.Model, prior *draft.Refusal) error {
+	var errs validate.Errors
+	for i, s := range steps {
+		if s.created != "" && model.IDTaken(base, s.created) {
+			errs = append(errs, validate.FieldError{Path: "operations[" + strconv.Itoa(i) + "]", Code: codeIDTaken, Message: "an entity of the base revision already has this id"})
 		}
-		return base != nil && model.IDTaken(base, id)
 	}
+	if len(errs) == 0 {
+		return nil
+	}
+	if prior == nil {
+		return &draft.Refusal{Status: http.StatusConflict, Errors: errs}
+	}
+	// Each step has at most one in-batch error and one base error, the
+	// in-batch one first.
+	step := func(e validate.FieldError) int {
+		n, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(e.Path, "operations["), "]"))
+		return n
+	}
+	all := append(slices.Clone(prior.Errors), errs...)
+	slices.SortStableFunc(all, func(a, b validate.FieldError) int { return step(a) - step(b) })
+	return &draft.Refusal{Status: http.StatusConflict, Errors: all}
 }
 
 // entityView is one entry of the "entities" of a batch answer.

@@ -267,6 +267,7 @@ func (s *Server) applyAs(w http.ResponseWriter, r *http.Request, mk func([]byte)
 		// Run the refusal through the pipeline so If-Match is checked first
 		// and L2 errors map to their status as an edit's would.
 		edit = func(*model.Model) error { return err }
+		desc.Prepare = nil
 	}
 	res, err := s.pipeline.Apply(r.Context(), tag, desc, edit)
 	if err != nil {
