@@ -825,15 +825,21 @@ func (s *Server) writeHandler(rt writeRoute) http.HandlerFunc {
 			prev = s.currentOp(r, pv[len(pv)-1])
 		}
 		var op plannedOp
-		baseHolds := s.baseHolds(r.Context())
 		mk := func(b []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
 			var err error
 			op, err = rt.plan(pv, b, prev)
-			if err == nil && op.target.createdID != "" && baseHolds(op.target.createdID) {
-				err = &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "id", Code: codeIDTaken,
-					Message: "an entity of the base revision already has this id"}}}
+			d := op.desc
+			if err == nil && op.target.createdID != "" {
+				id := op.target.createdID
+				d.Prepare = func(_, base *model.Model) error {
+					if !model.IDTaken(base, id) {
+						return nil
+					}
+					return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "id", Code: codeIDTaken,
+						Message: "an entity of the base revision already has this id"}}}
+				}
 			}
-			return op.edit, op.desc, err
+			return op.edit, d, err
 		}
 		view := globalView
 		if rt.view != nil {

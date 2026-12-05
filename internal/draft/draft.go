@@ -80,6 +80,11 @@ type ChangeDesc struct {
 	Method  string
 	Path    string
 	Summary string
+	// Prepare, when set, is called by Pipeline.check under the pipeline
+	// lock, before edit, with the head and the base models the check holds
+	// (read-only: it must not mutate them). A returned error aborts like
+	// an edit error: a *Refusal keeps its status and errors.
+	Prepare func(head, base *model.Model) error
 }
 
 // Result is an accepted write: the new draft, its ETag, the change's effects,
@@ -242,6 +247,15 @@ func (p *Pipeline) check(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	if err := m.UnmarshalJSON(head.json); err != nil {
 		return nil, fmt.Errorf("draft: decode head: %w", err)
 	}
+	baseSnap, err := p.snapshot(ctx, d.BaseID)
+	if err != nil {
+		return nil, err
+	}
+	if desc.Prepare != nil {
+		if err := desc.Prepare(head.model, baseSnap.model); err != nil {
+			return nil, editRefusal(err)
+		}
+	}
 	if err := edit(m); err != nil {
 		return nil, editRefusal(err)
 	}
@@ -289,10 +303,6 @@ func (p *Pipeline) check(ctx context.Context, ifMatch string, desc ChangeDesc, e
 	b, err := m.MarshalJSON()
 	if err != nil {
 		return nil, fmt.Errorf("draft: encode: %w", err)
-	}
-	baseSnap, err := p.snapshot(ctx, d.BaseID)
-	if err != nil {
-		return nil, err
 	}
 	effects, err := p.DraftEffects(baseSnap.model, m)
 	if err != nil {

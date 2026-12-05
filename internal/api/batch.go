@@ -112,9 +112,17 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 	for i, p := range plan {
 		results[i] = map[string]any{"index": i, "status": p.status, "summary": p.desc.Summary}
 	}
-	before := s.headModel(r.Context())
+	// before is the head the pipeline read under its lock (for names).
+	var before *model.Model
+	if steps != nil {
+		prior, _ := perr.(*draft.Refusal) // in-batch id errors, if any
+		desc.Prepare = func(head, base *model.Model) error {
+			before = head
+			return checkBaseIDs(steps, base, prior)
+		}
+	}
 	if dry {
-		s.dryRunBatch(w, r, tag, desc, edit, results, before, steps)
+		s.dryRunBatch(w, r, tag, desc, edit, results, func() *model.Model { return before }, steps)
 		return
 	}
 	res, err := s.pipeline.Apply(r.Context(), tag, desc, edit)
@@ -126,20 +134,6 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 		nameSummaries(results, before, after)
 		return map[string]any{"results": results, "entities": batchEntities(steps, before, after)}, nil
 	}, http.StatusOK, "")
-}
-
-// headModel is the draft head's model, nil when it cannot be read (the
-// callers only use it to name entities in summaries).
-func (s *Server) headModel(ctx context.Context) *model.Model {
-	d, err := s.store.Draft(ctx)
-	if err != nil {
-		return nil
-	}
-	m, _, err := s.pipeline.Revision(ctx, d.HeadID)
-	if err != nil {
-		return nil
-	}
-	return m
 }
 
 // nameSummaries replaces the entity ids in the steps' summaries by the
@@ -188,8 +182,9 @@ func (s *Server) planBatch(ctx context.Context, body []byte) ([]plannedOp, []ste
 	for i, p := range plan {
 		steps[i] = idsOfStep(req.Operations[i], p)
 	}
-	if st, errs := checkStepIDs(steps, s.baseHolds(ctx)); len(errs) > 0 {
-		return nil, nil, &draft.Refusal{Status: st, Errors: errs}
+	if st, errs := checkStepIDs(steps); len(errs) > 0 {
+		// steps ride along: the base check (R7-c) adds its errors to these.
+		return nil, steps, &draft.Refusal{Status: st, Errors: errs}
 	}
 	if errs := checkTargets(plan); len(errs) > 0 {
 		return nil, nil, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: errs}
@@ -564,7 +559,7 @@ func overlaps(a, b []string) bool {
 // the effects and findings it would give, the masked diff from the draft's
 // base to the would-be head, and a dhcpd -t run on that head's rendering
 // when a helper is there. Nothing is stored and no deployment is recorded.
-func (s *Server) dryRunBatch(w http.ResponseWriter, r *http.Request, tag string, desc draft.ChangeDesc, edit func(*model.Model) error, results []map[string]any, before *model.Model, steps []stepIDs) {
+func (s *Server) dryRunBatch(w http.ResponseWriter, r *http.Request, tag string, desc draft.ChangeDesc, edit func(*model.Model) error, results []map[string]any, beforeHead func() *model.Model, steps []stepIDs) {
 	res, err := s.pipeline.Preview(r.Context(), tag, desc, edit)
 	if err != nil {
 		s.failStore(w, r, err)
@@ -575,6 +570,7 @@ func (s *Server) dryRunBatch(w http.ResponseWriter, r *http.Request, tag string,
 		s.failStore(w, r, err)
 		return
 	}
+	before := beforeHead() // set by the Prepare hook, under the lock
 	nameSummaries(results, before, res.Head)
 	diff, err := s.diffView(r.Context(), base, res.Head)
 	if err != nil {
