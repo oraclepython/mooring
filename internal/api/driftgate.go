@@ -23,64 +23,78 @@ func unparseableRefusal(parseErr string) *draft.Refusal {
 	return driftRefusal("live_unparseable", "", "dhcpd.conf does not parse ("+parseErr+"); fix the live file before changing the draft")
 }
 
+// mergeWithDrift looks up the recorded drift and trial-merges the draft's
+// stored operations plus ops onto the live file. gated is false (and err nil)
+// when no gate applies: no record, a kind other than drift or unparseable, or
+// a record against an older base. err is a *draft.Refusal for live_unparseable
+// and draft_not_replayable; otherwise gated is true and res is the merge.
+func (s *Server) mergeWithDrift(ctx context.Context, ops []batchOp) (ev store.DriftEvent, res draft.MergeResult, gated bool, err error) {
+	ev, err = s.store.DriftCurrent(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return ev, res, false, nil
+	}
+	if err != nil {
+		return ev, res, false, err
+	}
+	switch ev.Kind {
+	case store.DriftUnparseable:
+		return ev, res, false, unparseableRefusal(ev.ParseError)
+	case store.DriftDrift:
+	default:
+		return ev, res, false, nil
+	}
+	dr, err := s.store.Draft(ctx)
+	if err != nil {
+		return ev, res, false, err
+	}
+	if ev.BaseRevision != dr.BaseID { // recorded against an older base: stale until the re-check
+		return ev, res, false, nil
+	}
+	draftOps, replayable, err := s.store.DraftOps(ctx)
+	if err != nil {
+		return ev, res, false, err
+	}
+	if !replayable {
+		return ev, res, false, driftRefusal("draft_not_replayable", "",
+			"the draft holds changes made before Mooring stored its operations; deploy or discard the draft before working on top of a hand-edited dhcpd.conf")
+	}
+	live, err := s.readLive()
+	if err != nil {
+		return ev, res, false, err
+	}
+	res, err = s.pipeline.TrialMerge(ctx, live, ev.Changed, s.mergeSteps(draftOps, ops))
+	if errors.Is(err, draft.ErrLiveUnparseable) {
+		return ev, res, false, unparseableRefusal(draft.ParseErrorText(err))
+	}
+	if err != nil {
+		return ev, res, false, err
+	}
+	return ev, res, true, nil
+}
+
 // driftGate checks ops (the request's own operations) against a recorded
 // drift: nil, nil when no gate applies or no overlap without drift; a
 // warning finding when a drift is recorded and nothing overlaps; a
 // *draft.Refusal (409) for live_unparseable, draft_not_replayable or
 // drift_overlap. single is true for a single write (its step's error path is "").
 func (s *Server) driftGate(ctx context.Context, ops []batchOp, single bool) (*model.SemanticFinding, error) {
-	ev, err := s.store.DriftCurrent(ctx)
-	if errors.Is(err, store.ErrNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	switch ev.Kind {
-	case store.DriftUnparseable:
-		return nil, unparseableRefusal(ev.ParseError)
-	case store.DriftDrift:
-	default:
-		return nil, nil
-	}
-	dr, err := s.store.Draft(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if ev.BaseRevision != dr.BaseID { // recorded against an older base: stale until the re-check
-		return nil, nil
-	}
-	draftOps, replayable, err := s.store.DraftOps(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if !replayable {
-		return nil, driftRefusal("draft_not_replayable", "",
-			"the draft holds changes made before Mooring stored its operations; deploy or discard the draft before working on top of a hand-edited dhcpd.conf")
-	}
-	live, err := s.readLive()
-	if err != nil {
-		return nil, err
-	}
-	res, err := s.pipeline.TrialMerge(ctx, live, ev.Changed, s.mergeSteps(draftOps, ops))
-	if errors.Is(err, draft.ErrLiveUnparseable) {
-		return nil, unparseableRefusal(draft.ParseErrorText(err))
-	}
-	if err != nil {
+	ev, res, gated, err := s.mergeWithDrift(ctx, ops)
+	if err != nil || !gated {
 		return nil, err
 	}
 	if len(res.Overlaps) > 0 {
 		errs := make(validate.Errors, len(res.Overlaps))
 		for i, o := range res.Overlaps {
-			path := ""
+			path, msg := "", o.Reason
 			switch {
 			case o.Index < 0 || (single && o.Batch):
 			case o.Batch:
 				path = "operations[" + strconv.Itoa(o.Index) + "]"
 			default:
 				path = "draft[" + strconv.Itoa(o.Index) + "]"
+				msg += "; this change is already in the draft: discard the draft or edit dhcpd.conf back"
 			}
-			errs[i] = validate.FieldError{Path: path, Code: "drift_overlap", Message: o.Reason}
+			errs[i] = validate.FieldError{Path: path, Code: "drift_overlap", Message: msg}
 		}
 		return nil, &draft.Refusal{Status: http.StatusConflict, Errors: errs}
 	}

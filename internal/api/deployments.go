@@ -484,6 +484,21 @@ func (s *Server) handleDrift(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, r, err)
 		return
 	}
+	if cur != nil && cur.Kind == string(store.DriftDrift) {
+		_, res, gated, merr := s.mergeWithDrift(r.Context(), nil)
+		var ref *draft.Refusal
+		if merr != nil && !errors.As(merr, &ref) {
+			s.fail(w, r, merr)
+			return
+		}
+		if merr == nil && gated {
+			for _, o := range res.Overlaps {
+				if !o.Batch {
+					cur.DraftOverlap = append(cur.DraftOverlap, driftOverlapView{Index: o.Index, Reason: o.Reason})
+				}
+			}
+		}
+	}
 	sum := sha256.Sum256(b)
 	v := driftView{Current: cur, Drift: !eq, RenderedEqual: same, SemanticDiff: []map[string]string{}, LiveSHA256: hex.EncodeToString(sum[:]), DeployedSHA256: rev.RenderedSHA256,
 		IDFindings: idFindingViews(idf), IDCounts: map[string]int{}}

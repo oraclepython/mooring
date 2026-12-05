@@ -76,6 +76,14 @@ type driftCurrentView struct {
 	DetectedAt string             `json:"detected_at"`
 	Changed    []driftChangedView `json:"changed"`
 	ParseError string             `json:"parse_error"`
+	// DraftOverlap is filled by GET /v1/drift only; always a non-nil slice.
+	DraftOverlap []driftOverlapView `json:"draft_overlap"`
+}
+
+// driftOverlapView is one stored change of the draft that the hand edit overlaps.
+type driftOverlapView struct {
+	Index  int    `json:"index"`
+	Reason string `json:"reason"`
 }
 
 type driftChangedView struct {
@@ -94,7 +102,7 @@ func (s *Server) currentDrift(ctx context.Context) (*driftCurrentView, error) {
 		return nil, err
 	}
 	v := &driftCurrentView{ID: e.ID, Kind: string(e.Kind), DetectedAt: e.DetectedAt.UTC().Format(time.RFC3339),
-		Changed: []driftChangedView{}, ParseError: e.ParseError}
+		Changed: []driftChangedView{}, ParseError: e.ParseError, DraftOverlap: []driftOverlapView{}}
 	for _, c := range e.Changed {
 		v.Changed = append(v.Changed, driftChangedView{EntityID: c.EntityID, Field: c.Field})
 	}

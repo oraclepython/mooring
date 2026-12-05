@@ -754,7 +754,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description drift_overlap: an operation overlaps the recorded drift of dhcpd.conf (one error per overlap, path operations[i] or draft[i]; the whole batch is refused); draft_not_replayable; live_unparseable; Duplicate or ambiguous; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description drift_overlap: an operation overlaps the recorded drift of dhcpd.conf (one error per overlap, path operations[i] or draft[i]; the whole batch is refused; a draft[i] message ends with the hint "this change is already in the draft: discard the draft or edit dhcpd.conf back"); draft_not_replayable; live_unparseable; Duplicate or ambiguous; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -15210,6 +15210,11 @@ export interface components {
                     field?: string;
                 }[];
                 parse_error?: string;
+                /** @description While dhcpd.conf has drifted: the draft's own stored changes the hand edit overlaps (index into the draft's stored operations, −1 when no single change is to blame). Empty otherwise. Exits: discard the draft, or edit dhcpd.conf back. */
+                draft_overlap?: {
+                    index?: number;
+                    reason?: string;
+                }[];
             } | null;
         };
         /** @description A Problem with the deployment's step, status, secret-masked problem lines, secret-masked semantic diff (drift) and the deployment row once there is one */
