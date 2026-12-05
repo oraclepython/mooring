@@ -14,7 +14,10 @@ Leases parser; `leases` / `lease_history` / `lease_sync` tables and token scopes
 | 9b-1 | No mockup round: the grid layout below is Claude's call, for Dan to correct after the build (Dan: no interruption) | Dan asked to proceed without interruption | a web follow-up |
 | 9b-2 | Grid layout: 16 columns × 16 rows for a /24 (row label `.0`, `.16`, …), each cell the last octet; colours: network/broadcast grey, static-range unassigned light blue, reservation-range unassigned white with a dotted border (clickable), reserved green, leased blue, pool-free pale yellow, pending (draft-only reservation) green hatched; red outline for `clash`, orange for `abandoned`, a corner dot for `outside-range`; legend above; hover shows the detail (address, categories, host or client, ends); click on a reserved/leased cell opens its page/detail | readable at a glance on the subnet page | restyle |
 | 9b-3 | Lease token created with `mooring-api token create -scope leases` | follows the existing token CLI | none |
-| 9b-4 | Task 6 merges the sync/grid API and the web | the web is the grid's only consumer; schema.d.ts must match | a larger task |
+| 9b-4 | Tasks 5 and 6 each split in two (5a watcher library, 5b binary/image/stack; 6a sync/grid API, 6b web) | one package area per brief, sized for sonnet | none |
+| 9b-5 | The grid is drawn for /22 and smaller; larger subnets answer 422 `grid_too_large` instead of a summary | no subnet on ns10 is larger than /24; a summary view is a later item | a follow-up if a large subnet appears |
+| 9b-6 | `on` event bodies in leases are kept as text, not parsed into the conf model | Mooring never executes them | a later parse if wanted |
+| 9b-7 | Grid colours from the 10b palette: reserved ok-green, leased primary-blue tint, pool-free draft-yellow, unassigned plain (dotted border when clickable in the reservation range, chrome tint in the static range), network/broadcast muted; flags as outlines/hatch/dot | consistent with the console look | restyle |
 
 ## 3. Acceptance
 
