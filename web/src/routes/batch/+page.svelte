@@ -6,6 +6,8 @@
 	import { get } from 'svelte/store';
 	import type { BatchOp } from '../../lib/stores/batch';
 	import { refreshDraft } from '../../lib/stores/draft';
+	import { onDrift } from '../../lib/stores/drift';
+	import { onMount } from 'svelte';
 	import type { components } from '../../lib/api/schema';
 	import BatchSteps from '../../lib/components/BatchSteps.svelte';
 	import Confirm from '../../lib/components/Confirm.svelte';
@@ -86,6 +88,8 @@
 			sending = false;
 		}
 	}
+	// The backend saw the live file change: re-test the queue once (it decides, the page shows).
+	onMount(() => onDrift(() => { if (!busy && $batch.length) void send(true); }));
 	// Remove the first N ops that were sent (compared as JSON), keeping any added meanwhile.
 	function dropSent(sent: BatchOp[]) {
 		const cur = get(batch);

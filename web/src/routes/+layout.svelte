@@ -9,6 +9,7 @@
 	import { initTheme } from '../lib/theme';
 	import { checkSession, installAuthGuard } from '../lib/stores/session';
 	import { refreshDraft } from '../lib/stores/draft';
+	import { connectDrift } from '../lib/stores/drift';
 
 	let { children } = $props();
 	let ready = $state(false);
@@ -17,6 +18,12 @@
 	onMount(() => {
 		initTheme();
 		installAuthGuard();
+	});
+
+	// One event stream for the whole app, opened once the session is known good.
+	$effect(() => {
+		if (!ready || onLogin) return;
+		return connectDrift();
 	});
 
 	// Runs on first load and on every navigation (also the one after login).

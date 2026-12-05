@@ -19,3 +19,26 @@ it('no changes: Deploy and Test disabled', () => {
 	expect(screen.getByRole('button', { name: 'Test' })).toBeDisabled();
 	expect(screen.getByRole('button', { name: 'Diff' })).toBeEnabled();
 });
+
+import { drift } from '../stores/drift';
+it('drift: red band with time and Diff/Reconcile links', () => {
+	draft.set({ changes: 0, warnings: 0 });
+	drift.set({ id: 'a', kind: 'drift', detected_at: '2026-12-05T10:07:00Z', summary: 's' });
+	render(DraftBar);
+	const hhmm = new Date('2026-12-05T10:07:00Z').toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+	expect(screen.getByText(`dhcpd.conf changed on ns10 at ${hhmm}, not by Mooring`)).toBeInTheDocument();
+	expect(screen.getByRole('link', { name: 'Diff' })).toHaveAttribute('href', '/drift');
+	expect(screen.getByRole('link', { name: 'Reconcile' })).toHaveAttribute('href', '/drift');
+});
+it('unparseable: band with the parse error', () => {
+	drift.set({ id: 'a', kind: 'unparseable', detected_at: 'x', parse_error: 'line 3: bad' });
+	render(DraftBar);
+	expect(screen.getByText('dhcpd.conf does not parse: line 3: bad')).toBeInTheDocument();
+	expect(screen.getByRole('link', { name: 'Diff' })).toBeInTheDocument();
+	expect(screen.queryByRole('link', { name: 'Reconcile' })).toBeNull();
+});
+it('clear: no band', () => {
+	drift.set({ id: 'a', kind: 'clear', detected_at: 'x' });
+	render(DraftBar);
+	expect(screen.queryByRole('link', { name: 'Diff' })).toBeNull();
+});

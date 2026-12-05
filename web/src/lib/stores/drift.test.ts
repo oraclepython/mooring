@@ -1,0 +1,67 @@
+import { get } from 'svelte/store';
+import { beforeEach, expect, it, vi } from 'vitest';
+
+const GET = vi.fn();
+vi.mock('../api/client', () => ({ api: { GET: (...a: unknown[]) => GET(...a) } }));
+import { connectDrift, drift, onDrift } from './drift';
+
+class FakeES {
+	static made: FakeES[] = [];
+	onopen: (() => void) | null = null;
+	closed = false;
+	listeners: Record<string, ((e: { data: string }) => void)[]> = {};
+	constructor(public url: string) {
+		FakeES.made.push(this);
+	}
+	addEventListener(n: string, f: (e: { data: string }) => void) {
+		(this.listeners[n] ??= []).push(f);
+	}
+	close() {
+		this.closed = true;
+	}
+	fire(n: string, data: unknown) {
+		for (const f of this.listeners[n] ?? []) f({ data: JSON.stringify(data) });
+	}
+}
+const cur = { id: 'a', kind: 'drift', detected_at: '2026-12-05T10:00:00Z', changed: [], parse_error: '' };
+
+beforeEach(() => {
+	FakeES.made = [];
+	GET.mockReset();
+	GET.mockResolvedValue({ data: { current: cur } });
+	drift.set(null);
+});
+
+it('open reads GET /v1/drift once and holds current; reconnect reads again', async () => {
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	const es = FakeES.made[0];
+	expect(es.url).toBe('/v1/events');
+	es.onopen?.();
+	await vi.waitFor(() => expect(get(drift)?.kind).toBe('drift'));
+	expect(GET).toHaveBeenCalledTimes(1);
+	es.onopen?.();
+	await vi.waitFor(() => expect(GET).toHaveBeenCalledTimes(2));
+	close();
+});
+
+it('a drift event updates the store and calls listeners', () => {
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	const f = vi.fn();
+	const off = onDrift(f);
+	FakeES.made[0].fire('drift', { id: 'b', kind: 'clear', detected_at: 'x', summary: 's', changed_count: 0 });
+	expect(get(drift)?.kind).toBe('clear');
+	expect(f).toHaveBeenCalledTimes(1);
+	off();
+	FakeES.made[0].fire('drift', { id: 'c', kind: 'drift', detected_at: 'x', summary: 's', changed_count: 1 });
+	expect(f).toHaveBeenCalledTimes(1);
+	close();
+});
+
+it('connect twice makes one EventSource; close closes it', () => {
+	const mk = (u: string) => new FakeES(u) as unknown as EventSource;
+	const c1 = connectDrift(mk);
+	connectDrift(mk);
+	expect(FakeES.made).toHaveLength(1);
+	c1();
+	expect(FakeES.made[0].closed).toBe(true);
+});

@@ -44,3 +44,10 @@ export async function loginClean(page: Page) {
 		await page.getByRole('link', { name: 'Global' }).click();
 	}
 }
+
+// handEdit appends a harmless comment to the live dhcpd.conf in the e2e stack,
+// the way an operator editing the file by hand would (Mooring did not write it).
+export async function handEdit(): Promise<void> {
+	// TODO(task 9): implement against the e2e stack hook that edits the live dhcpd.conf.
+	throw new Error('handEdit is not implemented yet (task 9)');
+}
