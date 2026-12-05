@@ -14,6 +14,7 @@ type Event struct {
 type Hub struct {
 	mu   sync.Mutex
 	subs map[chan Event]struct{}
+	done bool // closed: no subscribers, no events
 }
 
 // NewHub returns an empty hub.
@@ -25,6 +26,11 @@ func NewHub() *Hub { return &Hub{subs: map[chan Event]struct{}{}} }
 func (h *Hub) Subscribe() (<-chan Event, func()) {
 	ch := make(chan Event, 16)
 	h.mu.Lock()
+	if h.done {
+		h.mu.Unlock()
+		close(ch)
+		return ch, func() {}
+	}
 	h.subs[ch] = struct{}{}
 	h.mu.Unlock()
 	return ch, func() { h.drop(ch) }
@@ -59,4 +65,16 @@ func (h *Hub) Subscribers() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return len(h.subs)
+}
+
+// Close closes every subscriber channel; later Subscribe calls return a
+// closed channel and Publish does nothing. It may be called more than once.
+func (h *Hub) Close() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.done = true
+	for ch := range h.subs {
+		delete(h.subs, ch)
+		close(ch)
+	}
 }

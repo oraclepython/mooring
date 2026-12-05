@@ -161,3 +161,24 @@ func TestDriftCurrent(t *testing.T) {
 		t.Errorf("changed %v", c["changed"])
 	}
 }
+
+func TestEventsEndsOnHubClose(t *testing.T) {
+	d := newDepFixture(t)
+	hub := events.NewHub()
+	d.srv.SetHub(hub)
+	ts := eventsServer(t, d, time.Minute)
+	_, sc, _ := openEvents(t, ts, d.authHdr())
+	readUntil(t, sc, "retry: 3000")
+	hub.Close()
+	done := make(chan struct{})
+	go func() {
+		for sc.Scan() {
+		}
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("stream still open after hub close")
+	}
+}

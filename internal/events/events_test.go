@@ -67,3 +67,22 @@ func TestFullSubscriberDropped(t *testing.T) {
 		t.Fatalf("buffered %d", n)
 	}
 }
+
+func TestCloseClosesSubscribers(t *testing.T) {
+	h := NewHub()
+	a, _ := h.Subscribe()
+	h.Close()
+	if _, ok := <-a; ok {
+		t.Error("existing subscriber channel not closed")
+	}
+	b, cancel := h.Subscribe()
+	if _, ok := <-b; ok {
+		t.Error("channel from a closed hub is open")
+	}
+	cancel()
+	h.Publish(Event{Name: "x"})
+	h.Close()
+	if h.Subscribers() != 0 {
+		t.Error("subscribers after close")
+	}
+}

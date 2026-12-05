@@ -520,6 +520,8 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		MaxHeaderBytes:    16 << 10,
 		ErrorLog:          api.ErrorLog(log),
 	}
+	// Shutdown does not cancel request contexts: end the event streams.
+	srv.RegisterOnShutdown(hub.Close)
 	ln, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
 		return err
