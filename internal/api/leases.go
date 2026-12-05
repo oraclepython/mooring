@@ -40,21 +40,6 @@ type leaseFinding struct {
 	Line    int    `json:"line,omitempty"`
 }
 
-type leaseSnapshot struct {
-	Source struct {
-		Inode          uint64     `json:"inode"`
-		Size           int64      `json:"size"`
-		MTime          time.Time  `json:"mtime"`
-		ReadAt         *time.Time `json:"read_at"`
-		DhcpdStartedAt *time.Time `json:"dhcpd_started_at"`
-	} `json:"source"`
-	AuthoringByteOrder string           `json:"authoring_byte_order"`
-	Truncated          bool             `json:"truncated"`
-	Leases             []leases.Lease   `json:"leases"`
-	Findings           []leases.Finding `json:"findings"`
-	Notes              []string         `json:"notes"`
-}
-
 // deployedSubnets is the subnet-id function of the deployed revision (the
 // draft's base); without an imported model no address is in a subnet.
 func (s *Server) deployedModel(ctx context.Context) (*model.Model, error) {
@@ -114,7 +99,7 @@ func (s *Server) handleLeasesPut(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	var req leaseSnapshot
+	var req leases.Snapshot
 	if err := decodeStrict(b, &req); err != nil {
 		s.fail(w, r, err)
 		return
