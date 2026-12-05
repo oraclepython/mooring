@@ -1,6 +1,6 @@
 # Leg 9b: leases mirror and the free-address grid
 
-Status: **built and reviewed** (Dan approved the design 2026-12-05 and said "proceed with all the steps without interruption"); merge and deploy wait for Dan's go. Branch `leg/9b-leases-grid`.
+Status: **merged and deployed** (Dan approved the design 2026-12-05 and said "proceed with all the steps without interruption"). Merged into main d88fad5, ns10 upgraded the same day (Dan's go); follow-ups below, main and ns10 at 67e9564.
 Spec: [`2026-12-05-leases-and-grid-design.md`](2026-12-05-leases-and-grid-design.md). Plan: [`../plans/leg-9b-leases-grid.md`](../plans/leg-9b-leases-grid.md).
 
 ## 1. Scope
@@ -44,12 +44,22 @@ Done; see §5. Build ledger was `.superpowers/sdd/leg-9b-leases-grid/` (scratch)
 
 Whole-branch review (sonnet): 2 important, 6 minor; security checks (scopes, status socket, pin, mounts, logging) clean; all fixed but one minor (deferred, §6).
 
+### After the merge (2026-12-05, each merged and deployed with Dan's go)
+
+| Item | Commits | What |
+| --- | --- | --- |
+| Deploy | merge d88fad5 | ns10 af813f6 → d88fad5: three images, `MOORING_API_PIN` in `.env`, leases token (scope `leases`) in `.env.leases`; first read 61 leases, 4 active, 0 findings |
+| #33 | dcf6bf3, merge 590dc65 | read-now `counts` keys in lower case (`PushResult` had no JSON tags) |
+| Reserve device | 534b5c0, f26a528, merge 144ff5d | Dan: a **Reserve device** link on each active lease opens the new-reservation form with the MAC (and hostname) filled in and a picker of the free reservation-range addresses ([design](2026-12-05-reserve-from-lease.md)); load failures are reported, never a blank page |
+| #34 | c21264c, merge 67e9564 | `server-duid` (written by dhcpd after a restart) is file information stored with each sync and shown on the drift page, not an `L-unstored` finding; binary values in lease findings shown as hex; migration 0009 |
+
 ## 6. Notes for later legs
 
 - ns10 upgrade needs, with Dan's go: three images; `MOORING_API_PIN` in `.env` (compose refuses to start without it); the leases token in `.env.leases` (README §5, §11 "first upgrade to leg 9b").
 - Deferred minors (backlog B-104..B-107): a truncated snapshot does not refresh `subnet_id`; no subnet-id recompute after live adopt/import (the next snapshot fixes it); stored `counts.pruned` is 0; `ia_*` underscore spellings unconfirmed; `listen()` duplicated between helper and leases; leased-cell click does not scroll; dark reserved tint is the `--ok-bg` token.
 - Grids are drawn for /22 and smaller (9b-5); a summary view for larger subnets is a later item.
-- Subagent habits: tests and code were written in one pass in Tasks 2, 3 and 6a (B-102 still open).
+- Subagent habits: tests and code were written in one pass in Tasks 2, 3 and 6a (B-102 still open). Two finished subagents lingered as running tasks; the controller stops a subagent once its report is in.
+- Reserve device: changing the picked address re-seeds the form and keeps only the name and MAC typed so far (B-108).
 
 ## 7. Decision log
 
@@ -60,3 +70,7 @@ Whole-branch review (sonnet): 2 important, 6 minor; security checks (scopes, sta
 5. 2026-12-05, Claude (review): heartbeat push at every safety-net tick and `L-stale` after 12 min — a quiet healthy mirror must not alarm (cost: a snapshot every 5 min).
 6. 2026-12-05, Claude (review): the helper counts dhcpd ready on its start marker or after 60 s running — rotated logs must not freeze the mirror silently (cost: a 60 s window assumed ready).
 7. 2026-12-05, Claude (review): the leases service asks dhcpd's status again after reading the file and pushes only if unchanged and ready.
+8. 2026-12-05, Dan: merge and deploy 9b; fix #33, merge and deploy.
+9. 2026-12-05, Dan: a **Reserve device** action per active lease — MAC filled in from the lease, any free address of the reservation range picked by Dan (the leased IP itself is refused by ns10-C2 while inside a pool). Claude's calls: hostname as name, client id not filled, button on the leases table rows.
+10. 2026-12-05, Dan: `server-duid` is file information shown on the drift page, not a finding (option 1 of #34); binary values in findings shown as hex.
+11. 2026-12-05, Dan: leave the ns10 pruning alone (old images and backups stay until he asks).
