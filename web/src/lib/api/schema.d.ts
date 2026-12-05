@@ -8992,7 +8992,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record the hand-edited live file as the new base (no body): it is read under the pipeline lock and imported with the import rules (round trip, no new L3 errors relative to the base, secrets kept), then stored as a revision with cause reconcile whose parent is the base, and made base and head. Nothing is deployed and dhcpd is not restarted. Needs an empty draft. The audit row carries the SHA-256 of the bytes read */
+        /** Record the hand-edited live file as the new base (no body): it is read under the pipeline lock and imported with the import rules (round trip, no new L3 errors relative to the base, secrets kept), then stored as a revision with cause reconcile whose parent is the base, and made base and head. Nothing is deployed and dhcpd is not restarted. A non-empty draft whose changes Mooring stored with their operations is replayed onto the hand-edited file and its changes are kept, re-pointed to the new head; a draft that overlaps the hand edit is refused. The audit row carries the SHA-256 of the bytes read */
         post: {
             parameters: {
                 query?: never;
@@ -9041,7 +9041,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description draft_not_empty: the draft has pending changes; deploy or reset it first. deployment_running: a deployment is running. not_imported: nothing is imported yet */
+                /** @description draft_not_empty: the draft has pending changes; deploy or reset it first. drift_overlap: the draft overlaps the hand edit (errors path draft[<index>]); nothing is recorded. draft_not_replayable: the draft holds changes made before Mooring stored their operations; deploy or discard it first. deployment_running: a deployment is running. not_imported: nothing is imported yet */
                 409: {
                     headers: {
                         [name: string]: unknown;

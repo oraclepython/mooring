@@ -659,7 +659,12 @@ func TestOnDeployEndHook(t *testing.T) {
 	st := open(t)
 	p, d := setup(t, st)
 	called := make(chan bool, 4)
-	p.OnDeployEnd(func() { called <- p.Deploying() })
+	p.OnDeployEnd(func(reason string) {
+		if reason != "deployment" {
+			t.Errorf("reason %q", reason)
+		}
+		called <- p.Deploying()
+	})
 	if _, err := p.Deploy(context.Background(), ETag(d.HeadID), nil); !errors.Is(err, ErrEmptyDraft) {
 		t.Fatal(err)
 	}

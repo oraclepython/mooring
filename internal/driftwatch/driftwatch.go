@@ -12,11 +12,9 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
-	"github.com/oraclepython/mooring/internal/conf/equiv"
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/events"
@@ -153,44 +151,10 @@ func (c *Checker) classify(ctx context.Context, ev *store.DriftEvent, b []byte, 
 	if ev.Diff, err = json.Marshal(sem); err != nil {
 		return err
 	}
-	if ev.Changed, err = changed(base, lm); err != nil {
+	if ev.Changed, err = draft.DriftChanges(base, lm); err != nil {
 		return fmt.Errorf("drift check: changed: %w", err)
 	}
 	return nil
-}
-
-// changed lists the entities and fields the semantic diff from base to lm
-// touches, in diff order without repeats. entity_id is the entity holding the
-// path (in lm for an added item, else in base), "" for the global scope;
-// field is the path after the entity's anchor.
-func changed(base, lm *model.Model) ([]store.DriftChange, error) {
-	cs, err := draft.SemanticDiff(base, lm)
-	if err != nil {
-		return nil, err
-	}
-	var out []store.DriftChange
-	seen := map[store.DriftChange]bool{}
-	for _, ch := range cs {
-		m := base
-		if ch.Kind == equiv.Added {
-			m = lm
-		}
-		dc := store.DriftChange{Field: ch.Path}
-		if id, ok := model.EntityAt(m, ch.Path); ok {
-			dc.EntityID = id
-			for _, x := range model.MooringIDs(m) {
-				if *x.ID == id && (ch.Path == x.Path || strings.HasPrefix(ch.Path, x.Path+"/")) {
-					dc.Field = strings.TrimPrefix(strings.TrimPrefix(ch.Path, x.Path), "/")
-					break
-				}
-			}
-		}
-		if !seen[dc] {
-			seen[dc] = true
-			out = append(out, dc)
-		}
-	}
-	return out, nil
 }
 
 func eventData(e store.DriftEvent) map[string]any {
@@ -239,13 +203,13 @@ func (w *Watcher) run(ctx context.Context) {
 	}
 }
 
-// HookDeployEnd registers the deploy-end hook: CheckAfter with reason
-// "deployment" when a deployment ends. Call it before the server serves;
+// HookDeployEnd registers the base-change hook: CheckAfter with the hook's
+// reason ("deployment" or "reconcile"). Call it before the server serves;
 // Pipeline.OnDeployEnd is not safe to call concurrently with Deploy.
 func (c *Checker) HookDeployEnd(ctx context.Context) {
-	c.Pipeline.OnDeployEnd(func() {
+	c.Pipeline.OnDeployEnd(func(reason string) {
 		if !c.Pipeline.Deploying() {
-			c.CheckAfter(ctx, ReasonDeployment)
+			c.CheckAfter(ctx, reason)
 		}
 	})
 }

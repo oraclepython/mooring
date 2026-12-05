@@ -302,6 +302,11 @@ type Store interface {
 	// Reconcile is Rollback with cause CauseReconcile: rev, the live file
 	// recorded, becomes base and head with the current base as its parent.
 	Reconcile(ctx context.Context, expectHead string, rev Revision) (Revision, error)
+	// ReconcileRebase stores base (cause reconcile, parent the old base) and
+	// head (cause draft, parent base), makes them the draft's base and head and
+	// re-points every existing draft change to head, in one transaction.
+	// ErrStale when expectHead is not the head.
+	ReconcileRebase(ctx context.Context, expectHead string, base, head Revision) (Draft, error)
 	// Audit appends an audit log entry.
 	Audit(ctx context.Context, e AuditEntry) error
 	// AuditPrune deletes the audit rows older than before and returns how

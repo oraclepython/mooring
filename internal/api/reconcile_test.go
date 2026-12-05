@@ -158,7 +158,9 @@ func TestReconcileNeedsEmptyDraft(t *testing.T) {
 	d.handEdit(t)
 	n := len(d.revisions(t))
 	w := d.reconcile(d.tag)
-	if body(t, w, 409); problemCode(t, w.Body.String()) != "draft_not_empty" {
+	// The draft is replayable now (leg 14a): the hand edit hits the global
+	// scope the draft's change targets, so it is an overlap, not draft_not_empty.
+	if body(t, w, 409); problemCode(t, w.Body.String()) != "drift_overlap" {
 		t.Fatalf("body %s", w.Body.String())
 	}
 	if w := d.do("POST", "/v1/reconcile", d.authHdr(), ""); w.Code != 428 {
@@ -306,5 +308,50 @@ func TestDriftParsesLiveOnce(t *testing.T) {
 	}
 	if parses != 1 {
 		t.Fatalf("the live file was imported %d times, want once", parses)
+	}
+}
+
+func TestReconcileRebasesDraft(t *testing.T) {
+	d := newDepFixture(t)
+	d.setLive(t, d.liveNow(t)+"subnet 10.77.0.0 netmask 255.255.255.0 { }\n")
+	w := d.reconcile(d.tag)
+	m := body(t, w, 201)
+	if m["changed"] != true {
+		t.Fatalf("body %s", w.Body.String())
+	}
+	if draftChanges(t, d.fixture) != 1 {
+		t.Fatal("the draft's change was not kept")
+	}
+	head := d.do("GET", "/v1/export", d.authHdr(), "").Body.String()
+	if !strings.Contains(head, "10.77.0.0") || !strings.Contains(head, "adopted.example") {
+		t.Fatalf("head lacks the hand edit or the change: %s", head)
+	}
+}
+
+func TestReconcileOverlapRefused(t *testing.T) {
+	d := newDepFixture(t)
+	d.handEdit(t)
+	n := len(d.revisions(t))
+	w := d.reconcile(d.tag)
+	paths, _ := problemOf(t, w.Body.Bytes())
+	if w.Code != 409 || problemCode(t, w.Body.String()) != "drift_overlap" || len(paths) != 1 || paths[0] != "draft[0]" {
+		t.Fatalf("%d %v %s", w.Code, paths, w.Body.String())
+	}
+	if len(d.revisions(t)) != n || draftChanges(t, d.fixture) != 1 {
+		t.Error("the refusal changed something")
+	}
+	if w := d.do("GET", "/v1/draft", d.authHdr(), ""); w.Header().Get("ETag") != d.tag {
+		t.Error("the head moved")
+	}
+}
+
+func TestReconcileNotReplayable(t *testing.T) {
+	d := newDepFixture(t)
+	d.handEdit(t)
+	d.srv.store = legacyOps{d.srv.store}
+	w := d.reconcile(d.tag)
+	if w.Code != 409 || problemCode(t, w.Body.String()) != "draft_not_replayable" ||
+		!strings.Contains(w.Body.String(), "deploy or discard the draft before a reconcile, so no work is lost") {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
 }

@@ -286,6 +286,36 @@ func (s *SQLite) Reconcile(ctx context.Context, expectHead string, rev Revision)
 	return s.rebase(ctx, expectHead, rev, CauseReconcile)
 }
 
+// ReconcileRebase stores base (cause reconcile, parent the old base) and head
+// (cause draft, parent base), makes them the draft's base and head and
+// re-points every draft change to head, in one transaction.
+func (s *SQLite) ReconcileRebase(ctx context.Context, expectHead string, base, head Revision) (Draft, error) {
+	var out Draft
+	err := s.tx(ctx, func(tx *ent.Tx) error {
+		d, err := currentDraft(ctx, tx.Client(), expectHead)
+		if err != nil {
+			return err
+		}
+		b, err := createRevision(ctx, tx, base, d.BaseRevisionID, CauseReconcile)
+		if err != nil {
+			return err
+		}
+		h, err := createRevision(ctx, tx, head, b.ID, CauseDraft)
+		if err != nil {
+			return err
+		}
+		if err := tx.DraftChange.Update().SetRevisionID(h.ID).Exec(ctx); err != nil {
+			return err
+		}
+		if err := tx.Draft.UpdateOneID(draftID).SetBaseRevisionID(b.ID).SetHeadRevisionID(h.ID).Exec(ctx); err != nil {
+			return err
+		}
+		out, err = readDraft(ctx, tx.Client())
+		return err
+	})
+	return out, err
+}
+
 // rebase stores rev with cause on top of the base and makes it the base and
 // the head of an empty draft (Rollback, Reconcile).
 func (s *SQLite) rebase(ctx context.Context, expectHead string, rev Revision, cause Cause) (Revision, error) {

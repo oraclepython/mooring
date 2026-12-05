@@ -149,7 +149,7 @@ func TestReconcileProfileErrorNotRefused(t *testing.T) {
 	read := func() ([]byte, error) {
 		return append(out, []byte("host bad { hardware ethernet 00:00:00:00:00:09; }\n")...), nil
 	}
-	res, _, err := f.p.Reconcile(ctx, ETag(d.HeadID), read)
+	res, _, err := f.p.Reconcile(ctx, ETag(d.HeadID), read, nil)
 	if err != nil || !hasID(res.PreExisting, "fake-err:Host(bad)") {
 		t.Fatalf("reconcile = %+v, %v; want accepted with fake-err pre-existing", res, err)
 	}

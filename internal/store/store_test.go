@@ -674,3 +674,44 @@ func TestDriftCurrentNone(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// TestReconcileRebaseKeepsChanges: the draft's changes survive a rebase,
+// re-pointed to the new head; the ops are unchanged.
+func TestReconcileRebaseKeepsChanges(t *testing.T) {
+	ctx := context.Background()
+	s, r := imported(t)
+	ch := change("/v1/x")
+	ch.Body = json.RawMessage(`{"a":1}`)
+	d, err := s.Commit(ctx, r.ID, rev("c"), ch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opsBefore, _, _ := s.DraftOps(ctx)
+	if _, err := s.ReconcileRebase(ctx, "stale", rev("live"), rev("head")); !errors.Is(err, ErrStale) {
+		t.Fatalf("stale: %v", err)
+	}
+	nd, err := s.ReconcileRebase(ctx, d.HeadID, rev("live"), rev("head"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nd.BaseID == r.ID || nd.HeadID == nd.BaseID || len(nd.Changes) != 1 {
+		t.Fatalf("draft %+v", nd)
+	}
+	c := nd.Changes[0]
+	if c.Seq != 1 || c.Path != "/v1/x" || c.Method != "PATCH" || c.RevisionID != nd.HeadID {
+		t.Fatalf("change %+v", c)
+	}
+	got, err := s.Draft(ctx)
+	if err != nil || got.BaseID != nd.BaseID || got.HeadID != nd.HeadID {
+		t.Fatalf("stored %+v, %v", got, err)
+	}
+	ops, ok, err := s.DraftOps(ctx)
+	if err != nil || !ok || len(ops) != 1 || string(ops[0].Body) != string(opsBefore[0].Body) {
+		t.Fatalf("ops %+v ok=%v err=%v", ops, ok, err)
+	}
+	b, _ := s.Revision(ctx, nd.BaseID)
+	h, _ := s.Revision(ctx, nd.HeadID)
+	if b.Cause != CauseReconcile || b.ParentID != r.ID || h.Cause != CauseDraft || h.ParentID != b.ID {
+		t.Fatalf("base %+v head %+v", b, h)
+	}
+}

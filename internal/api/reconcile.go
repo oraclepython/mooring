@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/oraclepython/mooring/internal/draft"
@@ -25,11 +26,34 @@ func (s *Server) handleReconcile(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	res, b, err := s.pipeline.Reconcile(r.Context(), tag, s.readLive)
+	var steps draft.MergeSteps
+	if d, derr := s.store.Draft(r.Context()); derr == nil && len(d.Changes) > 0 {
+		ops, ok, oerr := s.store.DraftOps(r.Context())
+		if oerr != nil {
+			s.failStore(w, r, oerr)
+			return
+		}
+		if !ok {
+			writeProblem(w, http.StatusConflict, "reconcile refused", validate.Errors{{Code: "draft_not_replayable",
+				Message: "the draft holds changes made before Mooring stored its operations; deploy or discard the draft before a reconcile, so no work is lost"}}, nil)
+			return
+		}
+		steps = s.mergeSteps(ops, nil)
+	}
+	res, b, err := s.pipeline.Reconcile(r.Context(), tag, s.readLive, steps)
 	if b != nil {
 		noteLiveSHA256(r, b)
 	}
+	var oe *draft.OverlapError
 	switch {
+	case errors.As(err, &oe):
+		o := oe.Overlaps[0]
+		path := ""
+		if o.Index >= 0 {
+			path = fmt.Sprintf("draft[%d]", o.Index)
+		}
+		writeProblem(w, http.StatusConflict, "reconcile refused", validate.Errors{{Code: "drift_overlap", Path: path, Message: o.Reason}}, nil)
+		return
 	case errors.Is(err, draft.ErrDraftNotEmpty):
 		writeProblem(w, http.StatusConflict, "reconcile refused", validate.Errors{{Code: "draft_not_empty",
 			Message: "the draft has pending changes; deploy or reset it before a reconcile, so no work is lost"}}, nil)

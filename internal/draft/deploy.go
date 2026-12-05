@@ -188,18 +188,25 @@ func (p *Pipeline) install(ctx context.Context, d *deploy.Deployer, pr prepared,
 	return row, finish(ctx, &row)
 }
 
-// OnDeployEnd registers f to run, in its own goroutine, after every Deploy
-// or Restore that took the deploying flag has cleared it (whatever the
-// outcome, refusals before the work included). Register before serving: it
-// is not safe to call concurrently with Deploy or Restore.
-func (p *Pipeline) OnDeployEnd(f func()) { p.deployEnd = append(p.deployEnd, f) }
+// OnDeployEnd registers f to run, in its own goroutine, whenever the base
+// may have changed: with "deployment" after every Deploy or Restore that
+// took the deploying flag has cleared it (whatever the outcome, refusals
+// before the work included), with "reconcile" after a recorded reconcile.
+// Register before serving: it is not safe to call concurrently with Deploy,
+// Restore or Reconcile.
+func (p *Pipeline) OnDeployEnd(f func(reason string)) { p.deployEnd = append(p.deployEnd, f) }
+
+// baseChanged starts each registered hook in its own goroutine.
+func (p *Pipeline) baseChanged(reason string) {
+	for _, f := range p.deployEnd {
+		go f(reason)
+	}
+}
 
 // endDeploy clears the deploying flag, then starts the registered hooks.
 func (p *Pipeline) endDeploy() {
 	p.deploying.Store(false)
-	for _, f := range p.deployEnd {
-		go f()
-	}
+	p.baseChanged("deployment")
 }
 
 // SetDeployingForTest sets the deploying flag; tests of other packages use

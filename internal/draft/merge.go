@@ -41,29 +41,36 @@ func (p *Pipeline) TrialMerge(ctx context.Context, live []byte, changed []store.
 	if err != nil {
 		return MergeResult{}, err
 	}
+	res, _, err := p.trialMerge(ctx, d, live, changed, steps)
+	return res, err
+}
+
+// trialMerge is TrialMerge for draft d, under the pipeline's lock; it also
+// returns the imported live model.
+func (p *Pipeline) trialMerge(ctx context.Context, d store.Draft, live []byte, changed []store.DriftChange, steps MergeSteps) (MergeResult, *model.Model, error) {
 	base, err := p.snapshot(ctx, d.BaseID)
 	if err != nil {
-		return MergeResult{}, err
+		return MergeResult{}, nil, err
 	}
 	head, err := p.snapshot(ctx, d.HeadID)
 	if err != nil {
-		return MergeResult{}, err
+		return MergeResult{}, nil, err
 	}
 	lm, _, err := p.importLive(base, live)
 	if err != nil {
-		return MergeResult{}, err
+		return MergeResult{}, nil, err
 	}
 	liveJSON, err := lm.MarshalJSON()
 	if err != nil {
-		return MergeResult{}, fmt.Errorf("draft: encode live: %w", err)
+		return MergeResult{}, nil, fmt.Errorf("draft: encode live: %w", err)
 	}
 	merged, err := decodeModel(liveJSON)
 	if err != nil {
-		return MergeResult{}, err
+		return MergeResult{}, nil, err
 	}
 	ds, bs, err := steps()
 	if err != nil {
-		return MergeResult{}, err
+		return MergeResult{}, nil, err
 	}
 	var out []Overlap
 	replayed := true
@@ -101,11 +108,11 @@ replay:
 	if replayed {
 		sem, err := p.semanticOverlaps(head, liveJSON, merged, ds, bs, steps)
 		if err != nil {
-			return MergeResult{}, err
+			return MergeResult{}, nil, err
 		}
 		out = append(out, sem...)
 	}
-	return MergeResult{Overlaps: out}, nil
+	return MergeResult{Overlaps: out}, lm, nil
 }
 
 // semanticOverlaps is the Error findings of the merged result that the draft
