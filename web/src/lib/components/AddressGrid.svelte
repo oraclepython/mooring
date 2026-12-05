@@ -28,10 +28,15 @@
 	let answer = $state<string | null>(null);
 	let syncProblem = $state<Problem | null>(null);
 
+	// Each load takes a number; an answer that is not for the latest request
+	// (a slower one for the other revision) is dropped.
+	let requests = 0;
 	async function load() {
+		const mine = ++requests;
 		const { data, response, error } = await api.GET('/v1/subnets/{id}/grid', {
 			params: { path: { id: idPath(subnetId) }, query: { revision } }
 		});
+		if (mine !== requests) return;
 		problem = problemOf(response, error);
 		grid = data ?? null;
 	}

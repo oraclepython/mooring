@@ -130,3 +130,24 @@ it('Read leases now shows the 503 problem', async () => {
 	await fireEvent.click(await screen.findByRole('button', { name: 'Read leases now' }));
 	expect(await screen.findByText('leases_unavailable')).toBeInTheDocument();
 });
+
+it('ignores a slower answer for the revision no longer asked for', async () => {
+	let releaseDraft!: () => void;
+	const draftGate = new Promise<void>((r) => (releaseDraft = r));
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url, 'http://x');
+		if (u.search.includes('revision=draft')) {
+			await draftGate;
+			return Response.json(grid(fixtures));
+		}
+		return Response.json({ ...grid({}), revision: 'deployed' });
+	});
+	const { container } = render(AddressGrid, { subnetId: SN, revision: 'draft' });
+	await fireEvent.click(screen.getByLabelText('Deployed'));
+	await vi.waitFor(() => expect(container.querySelectorAll('.cell').length).toBe(256));
+	expect(container.querySelector('.cell[title^="192.168.30.50"]')).toHaveClass('state-unassigned');
+	releaseDraft(); // the draft answer arrives last
+	await new Promise((r) => setTimeout(r, 50));
+	expect(container.querySelector('.cell[title^="192.168.30.50"]')).toHaveClass('state-unassigned');
+	expect(container.querySelector('.cell[title^="192.168.30.50"]')).not.toHaveClass('state-reserved');
+});

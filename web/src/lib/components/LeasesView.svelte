@@ -26,7 +26,10 @@
 	});
 
 	const when = (t?: string | null) => (t ? new Date(t).toLocaleString() : '');
-	const client = (l: Lease) => l.hardware ?? l.uid ?? l.client_key;
+	// The API sends hardware, uid and client_hostname as "" when absent, so
+	// `||`, not `??`, falls through.
+	const client = (l: Lease | History) => l.client_hostname || l.hardware || l.uid || '—';
+	const mac = (l: Lease) => l.hardware || l.uid || '—';
 </script>
 
 <section>
@@ -42,7 +45,7 @@
 			<tbody>
 				{#each leases as l (l.id)}
 					<tr class:selected={l.id === selected} aria-selected={l.id === selected}>
-						<td class="mono">{l.address}</td><td>{l.client_hostname ?? ''}</td><td class="mono">{client(l)}</td>
+						<td class="mono">{l.address}</td><td>{client(l)}</td><td class="mono">{mac(l)}</td>
 						<td>{when(l.starts)}</td><td>{l.ends ? when(l.ends) : 'never'}</td><td>{when(l.first_seen)}</td>
 					</tr>
 				{/each}
@@ -58,7 +61,7 @@
 				<thead><tr><th>Address</th><th>Client</th><th>Ended</th><th>End state</th></tr></thead>
 				<tbody>
 					{#each history as h (h.id)}
-						<tr><td class="mono">{h.address}</td><td>{h.client_hostname ?? h.client_key}</td><td>{when(h.ended_at)}</td><td>{h.end_state ?? ''}</td></tr>
+						<tr><td class="mono">{h.address}</td><td>{client(h)}</td><td>{when(h.ended_at)}</td><td>{h.end_state ?? ''}</td></tr>
 					{/each}
 				</tbody>
 			</table>
