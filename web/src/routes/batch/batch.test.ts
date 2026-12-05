@@ -13,6 +13,7 @@ function mock(answer: (c: Call) => Response) {
 		const u = new URL(req.url, 'http://x');
 		const text = await req.text();
 		const c = { method: req.method, path: u.pathname, query: u.search, ifMatch: req.headers.get('If-Match'), body: text ? JSON.parse(text) : null };
+		if (c.method === 'POST' && c.path === '/v1/draft/batch/check') return Response.json({ step: (c.body as { step: number }).step, warnings: [] });
 		calls.push(c);
 		if (c.method === 'GET' && c.path === '/v1/draft')
 			return Response.json({ head: 'h', base: 'b', changes: [{}, {}], effects: [], warnings: [], pre_existing: [] }, { headers: { ETag: '"d1"' } });

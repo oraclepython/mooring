@@ -65,3 +65,13 @@ it('connect twice makes one EventSource; close closes it', () => {
 	c1();
 	expect(FakeES.made[0].closed).toBe(true);
 });
+
+it('a drift event triggers exactly one GET /v1/drift and its draft_overlap lands in the store', async () => {
+	const overlap = [{ index: 0, reason: 'subnet 10.0.0.0/24 was edited' }];
+	GET.mockResolvedValue({ data: { current: { ...cur, draft_overlap: overlap } } });
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	FakeES.made[0].fire('drift', { id: 'b', kind: 'drift', detected_at: 'x', summary: 's', changed_count: 1 });
+	await vi.waitFor(() => expect(get(drift)?.draft_overlap).toEqual(overlap));
+	expect(GET).toHaveBeenCalledTimes(1);
+	close();
+});

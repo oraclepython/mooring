@@ -42,3 +42,22 @@ it('clear: no band', () => {
 	render(DraftBar);
 	expect(screen.queryByRole('link', { name: 'Diff' })).toBeNull();
 });
+
+it('drift with a draft overlap: the line and the Draft link', () => {
+	drift.set({ id: 'a', kind: 'drift', detected_at: '2026-12-05T10:07:00Z', draft_overlap: [{ index: 2, reason: 'range 10.0.0.5-10.0.0.9 changed' }] });
+	const { container } = render(DraftBar);
+	const p = container.querySelector('p.overlap')!;
+	expect(p.textContent).toContain('Your draft overlaps this hand edit: range 10.0.0.5-10.0.0.9 changed. Discard the draft or edit dhcpd.conf back.');
+	expect(p.textContent).not.toContain('2');
+	expect(screen.getByRole('link', { name: 'Draft' })).toHaveAttribute('href', '/draft/diff');
+});
+it('drift with an empty overlap list: no overlap line', () => {
+	drift.set({ id: 'a', kind: 'drift', detected_at: 'x', draft_overlap: [] });
+	const { container } = render(DraftBar);
+	expect(container.querySelector('.overlap')).toBeNull();
+});
+it('unparseable: no overlap line', () => {
+	drift.set({ id: 'a', kind: 'unparseable', detected_at: 'x', parse_error: 'e', draft_overlap: [{ index: 0, reason: 'r' }] });
+	const { container } = render(DraftBar);
+	expect(container.querySelector('.overlap')).toBeNull();
+});

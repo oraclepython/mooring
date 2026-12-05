@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { token, loginClean, handEdit, restoreLive } from './helpers';
+import { token, loginClean, handEdit, restoreLive, addToBatch } from './helpers';
 
 test.afterEach(async () => {
 	await restoreLive();
@@ -12,7 +12,7 @@ test('drift: a hand edit shows the red band and re-tests the batch', async ({ pa
 	await page.getByRole('link', { name: 'Subnets' }).click();
 	await page.getByRole('link', { name: '+ Subnet' }).click();
 	await page.getByLabel('Network (CIDR)').fill('198.51.100.0/24');
-	await page.getByRole('button', { name: 'Add to batch' }).click();
+	await addToBatch(page);
 	await page.getByRole('link', { name: /^Batch/ }).click();
 	await expect(page).toHaveURL(/\/batch/);
 

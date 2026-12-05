@@ -23,8 +23,10 @@ type Options struct {
 	SafetyPoll time.Duration
 	Log        *slog.Logger
 	// OnStart, if set, is called once by Run after the watch is armed and the
-	// initial stat was captured, before the event loop.
-	OnStart func(ctx context.Context)
+	// initial stat was captured, before the event loop. It returns false when
+	// its work failed: last is then cleared so the next safety-poll tick calls
+	// Changed (a retry); with the poll off there is no retry.
+	OnStart func(ctx context.Context) bool
 }
 
 // Run watches dir/file until ctx ends (returns nil) or the watch cannot be
@@ -50,8 +52,8 @@ func run(ctx context.Context, path string, evs <-chan Event, h Handler, opt Opti
 	if fi, err := os.Stat(path); err == nil {
 		last = StatOf(fi)
 	}
-	if opt.OnStart != nil {
-		opt.OnStart(ctx)
+	if opt.OnStart != nil && !opt.OnStart(ctx) {
+		last = Stat{}
 	}
 	var poll <-chan time.Time
 	if opt.SafetyPoll > 0 {

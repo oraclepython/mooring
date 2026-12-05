@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { checked } from '../../lib/testing';
 const goto = vi.fn();
 vi.mock('$app/navigation', () => ({ goto: (...a: unknown[]) => goto(...a) }));
 const params = vi.hoisted(() => ({ id: 'zone=01a2421f-1f6d-7173-ac8f-e711a9bf8330' }));
@@ -26,6 +27,7 @@ function mock(handler: (c: Call) => Response | undefined) {
 		const text = await req.text();
 		// openapi-fetch percent-encodes the "=" of an id in a path value; the server decodes it.
 		const c = { method: req.method, path: decodeURIComponent(u.pathname), ifMatch: req.headers.get('If-Match'), body: text ? JSON.parse(text) : null };
+		if (c.method === 'POST' && c.path === '/v1/draft/batch/check') return Response.json({ step: (c.body as { step: number }).step, warnings: [] });
 		calls.push(c);
 		if (c.method === 'GET' && c.path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
 		if (c.method === 'GET' && c.path === '/v1/keys') return Response.json({ keys }, { headers: { ETag: '"d1"' } });
@@ -91,7 +93,9 @@ it('Add to batch and Add delete to batch queue the same ops', async () => {
 	render(Entity);
 	await fireEvent.input(await screen.findByLabelText('Secondary'), { target: { value: '' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
 	await fireEvent.click(screen.getByRole('button', { name: 'Add delete to batch' }));
+	await checked();
 	expect(get(batch)).toEqual([
 		{ method: 'PATCH', path: ZP, body: { secondary: [] }, form: `/zones/${ZID}` },
 		{ method: 'DELETE', path: ZP }
@@ -120,6 +124,7 @@ it('a new zone page gets its id when it opens; Add to batch queues the create wi
 	await fireEvent.input(screen.getByLabelText('Primary'), { target: { value: '192.0.2.53' } });
 	await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Add to batch' })).toBeEnabled());
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
 	expect(get(batch)).toEqual([{ form: '/zones/new', method: 'POST', path: '/v1/zones', body: { name: 'example.test.', primary: ['192.0.2.53'], id: NEWZID } }]);
 	expect(goto).toHaveBeenCalledWith(`/zones/${NEWZID}`);
 });

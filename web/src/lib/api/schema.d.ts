@@ -754,7 +754,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description drift_overlap: an operation overlaps the recorded drift of dhcpd.conf (one error per overlap, path operations[i] or draft[i]; the whole batch is refused); draft_not_replayable; live_unparseable; Duplicate or ambiguous; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                /** @description drift_overlap: an operation overlaps the recorded drift of dhcpd.conf (one error per overlap, path operations[i] or draft[i]; the whole batch is refused; a draft[i] message ends with the hint "this change is already in the draft: discard the draft or edit dhcpd.conf back"); draft_not_replayable; live_unparseable; Duplicate or ambiguous; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -782,6 +782,122 @@ export interface paths {
                     };
                 };
                 /** @description Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description If-Match missing */
+                428: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/draft/batch/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check one staged step with the batch queued so far
+         * @description Checks one staged step with the batch queued so far: the batch plans and applies up to the step, the step's ranges lie inside their subnet and avoid its network and broadcast addresses, and while dhcpd.conf has drifted the trial merge does not overlap. Writes nothing. Overlap between ranges is the batch test's job.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Strong ETag of the current head, exact match only (no *, no weak tags, one tag). */
+                    "If-Match": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StageRequest"];
+                };
+            };
+            responses: {
+                /** @description The step passes; warnings carry the drift notice, if any */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StageResult"];
+                    };
+                };
+                /** @description Malformed body; step missing (required) or not an index of operations (invalid_value); field error (L1) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Operation names a missing resource */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description drift_overlap: the step overlaps the recorded drift of dhcpd.conf; draft_not_replayable; live_unparseable: while dhcpd.conf has drifted, a draft that cannot be replayed onto the live file, or a live file that does not parse */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description If-Match stale (not the current head) */
+                412: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Grammar or semantic refusal of a step; invalid_range, range_outside_subnet, range_network_address, range_broadcast_address: own values of a staged range step */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -15094,6 +15210,11 @@ export interface components {
                     field?: string;
                 }[];
                 parse_error?: string;
+                /** @description While dhcpd.conf has drifted: the draft's own stored changes the hand edit overlaps (index into the draft's stored operations, −1 when no single change is to blame). Empty otherwise. Exits: discard the draft, or edit dhcpd.conf back. */
+                draft_overlap?: {
+                    index?: number;
+                    reason?: string;
+                }[];
             } | null;
         };
         /** @description A Problem with the deployment's step, status, secret-masked problem lines, secret-masked semantic diff (drift) and the deployment row once there is one */
@@ -15584,6 +15705,19 @@ export interface components {
                 ends: string | null;
             };
             pool_id?: string;
+        };
+        StageRequest: {
+            operations: {
+                method: string;
+                path: string;
+                body?: unknown;
+            }[];
+            /** @description Index of the staged operation in operations */
+            step: number;
+        };
+        StageResult: {
+            step: number;
+            warnings: components["schemas"]["Finding"][];
         };
     };
     responses: never;

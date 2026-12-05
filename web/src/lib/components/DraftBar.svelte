@@ -10,6 +10,9 @@
 		<span>dhcpd.conf changed on ns10 at {hhmm($drift.detected_at)}, not by Mooring</span>
 		<a href="/drift">Diff</a>
 		<a href="/drift">Reconcile</a>
+		{#each $drift.draft_overlap ?? [] as o}
+			<p class="overlap">Your draft overlaps this hand edit: {o.reason}. Discard the draft or edit dhcpd.conf back. <a href="/draft/diff">Draft</a></p>
+		{/each}
 	</div>
 {:else if $drift?.kind === 'unparseable'}
 	<div class="driftband" role="alert">
@@ -34,6 +37,11 @@
 		display: flex;
 		gap: 12px;
 		align-items: center;
+		flex-wrap: wrap;
+	}
+	.driftband .overlap {
+		margin: 0;
+		flex-basis: 100%;
 	}
 	.driftband a {
 		color: var(--on-primary);

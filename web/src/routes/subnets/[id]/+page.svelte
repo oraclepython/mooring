@@ -6,6 +6,7 @@
 	import { draftEtag } from '../../../lib/api/etag';
 	import { idPath } from '../../../lib/api/paths';
 	import type { components } from '../../../lib/api/schema';
+	import RangesPanel from '../../../lib/components/RangesPanel.svelte';
 	import AddressGrid from '../../../lib/components/AddressGrid.svelte';
 	import LeasesView from '../../../lib/components/LeasesView.svelte';
 	import Confirm from '../../../lib/components/Confirm.svelte';
@@ -162,6 +163,7 @@
 			{/if}
 		</section>
 	{/if}
+	{#if sub.network && sub.network.includes('/')}<RangesPanel subnetId={id} network={sub.network} />{/if}
 	<AddressGrid subnetId={id} bind:revision={gridRevision} onselectlease={(l) => (selectedLease = l)} onsynced={() => leaseReloads++} />
 	<LeasesView subnetId={id} selected={selectedLease} reloads={leaseReloads} />
 	<section>

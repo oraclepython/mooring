@@ -1,7 +1,9 @@
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import { get } from 'svelte/store';
-import { batch, replace, type BatchOp } from './stores/batch';
+import type { Problem } from './api/client';
+import { stage } from './stage';
+import { batch, type BatchOp } from './stores/batch';
 
 /** Step is a queued step that this page queued and is now being edited (?step=N). */
 export type Step = { n: number; op: BatchOp; form: string };
@@ -42,9 +44,11 @@ export const entityStep = (st: StepState): Step | null => (st.kind === 'edit' &&
 /** rowStep is the step when it is an option or statement row of this page. */
 export const rowStep = (st: StepState): Step | null => (st.kind === 'edit' && rowOf(st.step) ? st.step : null);
 
-/** finishStep replaces the step in place (same position), then returns to the Batch page. */
-export async function finishStep(step: Step, op: BatchOp): Promise<void> {
-	replace(step.n, { ...op, form: op.form ?? step.form });
+/** finishStep asks the backend to check the step; accepted: it replaces the step in place and returns to the Batch page. Refused: the problem, nothing changed. */
+export async function finishStep(step: Step, op: BatchOp): Promise<Problem | null> {
+	const ans = await stage({ ...op, form: op.form ?? step.form }, step.n);
+	if (!ans.ok) return ans.problem;
 	await goto('/batch');
+	return null;
 }
 export const cancelStep = (): Promise<void> => goto('/batch');

@@ -1,10 +1,15 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { get } from 'svelte/store';
-import { beforeEach, expect, it } from 'vitest';
+import { checked, stubCheck } from '../testing';
+import { afterEach, beforeEach, expect, it , vi } from 'vitest';
 import { batch, clear, queue } from '../stores/batch';
 import OptionsEditor from './OptionsEditor.svelte';
 
-beforeEach(() => clear());
+beforeEach(() => {
+	clear();
+	stubCheck();
+});
+afterEach(() => vi.unstubAllGlobals());
 const optionOp = (kind: 'set' | 'delete', name: string, value?: string, op?: string) => ({
 	method: (kind === 'set' ? 'PUT' : 'DELETE') as 'PUT' | 'DELETE',
 	path: `/v1/x/options/${name}`,
@@ -28,6 +33,7 @@ it('a new option sends the trimmed name and a chosen op; option is the default a
 	await fireEvent.input(screen.getByLabelText('New option name'), { target: { value: ' routers ' } });
 	await fireEvent.input(screen.getByLabelText('New option value'), { target: { value: '10.0.0.1' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
 	expect(get(batch)[0]).toMatchObject({ path: '/v1/x/options/routers', body: { value: '10.0.0.1' } });
 	expect('op' in (get(batch)[0].body as object)).toBe(false);
 	await fireEvent.change(screen.getByLabelText('Op of new option'), { target: { value: 'supersede' } });
@@ -40,5 +46,6 @@ it('an existing option shows its op and edit can change it', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Edit routers' }));
 	expect((screen.getByLabelText('Op of routers') as HTMLSelectElement).value).toBe('default');
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
 	expect((get(batch)[0].body as any).op).toBe('default');
 });

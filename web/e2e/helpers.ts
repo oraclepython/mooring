@@ -73,9 +73,37 @@ export async function handEdit(
 	renameOver(cur + append);
 }
 
+// handEditReplace rewrites one piece of the live file the same way (rename-over).
+export async function handEditReplace(from: string, to: string): Promise<void> {
+	const cur = readFileSync(liveFile(), 'utf8');
+	if (!cur.includes(from)) throw new Error('handEditReplace: text not found in the live file');
+	if (original === null) original = cur;
+	renameOver(cur.replace(from, to));
+}
+
 // restoreLive puts the live file back as it was before the first handEdit.
 export async function restoreLive(): Promise<void> {
 	if (original === null) return;
 	renameOver(original);
 	original = null;
+}
+
+/** addToBatch clicks Add to batch and waits until the backend's Stage check accepted the step and it is queued. */
+export async function addToBatch(page: Page): Promise<void> {
+	const size = () => {
+		try {
+			return (JSON.parse(localStorage.getItem('mooring-batch-v2') ?? '[]') as unknown[]).length;
+		} catch {
+			return 0;
+		}
+	};
+	const before = await page.evaluate(size);
+	await page.getByRole('button', { name: 'Add to batch' }).click();
+	await page.waitForFunction((n) => {
+		try {
+			return (JSON.parse(localStorage.getItem('mooring-batch-v2') ?? '[]') as unknown[]).length > n;
+		} catch {
+			return false;
+		}
+	}, before);
 }

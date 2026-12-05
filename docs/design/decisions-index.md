@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b and the 14a design and plan.
+2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
 
 ## Architecture (Dan's decisions only)
 
@@ -397,3 +397,13 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 14a-R12 | Batch overlap errors use `operations[i]`, draft overlaps `draft[i]` | Claude's call | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
 | 14a-T7fix | Drift changes name every entity whose content changed (parents included), so pool range edits hit the pool | Claude's call | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
 | 14a-final | Stale drift record (base ≠ draft base) does not gate; mid-deploy check discarded; failed check retried on the next poll | Claude's call | [leg-14a §7](leg-14a-drift-watch.md#7-decision-log) |
+
+## Leg 14b: the subnet ranges panel (2026-12-05)
+
+| ID | Decision | Who | Where |
+| --- | --- | --- | --- |
+| 14b-scope | B-117 and B-112 join 14b; the Stage check goes behind every queue action of the web ("solved once and for all") | Dan | [leg-14b §7](leg-14b-ranges-panel.md#7-decision-log) |
+| 14b-1..14b-7 | Stage endpoint `POST /v1/draft/batch/check` `{operations, step}`; edits only up to the step, no L3/profile checks; own-value codes; any step's refusal refuses Stage; profile rows stage one PUT with both ranges, pool rows the whole ranges list, replacing a queued step | Claude's call | [leg-14b §2](leg-14b-ranges-panel.md#2-rulings-claudes-calls-made-while-planning) |
+| 14b-8 | Every Add to batch / Update step goes through Stage | Dan | [leg-14b §2](leg-14b-ranges-panel.md#2-rulings-claudes-calls-made-while-planning) |
+| 14b-9..14b-13 | Rows show staged values; strip display-only; e2e ns10 per test stack; B-117 retry via `OnStart` bool; B-112 hint + `draft_overlap` | Claude's call | [leg-14b §2](leg-14b-ranges-panel.md#2-rulings-claudes-calls-made-while-planning) |
+| 14b-R7 | Final review: fix I1 (panel loads all-or-nothing, load-time ETag), M1, M2, M5; M3/M4/M6/M7 to backlog (B-118..B-121) | Claude's call | [leg-14b §7](leg-14b-ranges-panel.md#7-decision-log) |

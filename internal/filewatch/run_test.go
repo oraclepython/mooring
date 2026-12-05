@@ -185,9 +185,10 @@ func TestRunOnStartAfterWatchArmed(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- Run(ctx, dir, "f", r, Options{Debounce: 30 * time.Millisecond, OnStart: func(context.Context) {
+		done <- Run(ctx, dir, "f", r, Options{Debounce: 30 * time.Millisecond, OnStart: func(context.Context) bool {
 			starts++
 			os.WriteFile(path, []byte("edited in OnStart"), 0o644)
+			return true
 		}})
 	}()
 	deadline := time.Now().Add(2 * time.Second)
@@ -202,4 +203,44 @@ func TestRunOnStartAfterWatchArmed(t *testing.T) {
 	if c, _ := r.get(); c < 1 || starts != 1 {
 		t.Fatalf("changed=%d starts=%d", c, starts)
 	}
+}
+
+func runOnStartPoll(t *testing.T, ok bool, wait func(h *retry)) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "f")
+	os.WriteFile(path, []byte("a"), 0o644)
+	h := &retry{calls: 1} // Changed always returns true
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, path, make(chan Event), h, Options{SafetyPoll: 30 * time.Millisecond,
+			OnStart: func(context.Context) bool { return ok }})
+	}()
+	defer func() { cancel(); <-done }()
+	wait(h)
+}
+
+func TestRunOnStartFalseRetriesOnPoll(t *testing.T) {
+	runOnStartPoll(t, false, func(h *retry) {
+		deadline := time.Now().Add(500 * time.Millisecond)
+		for time.Now().Before(deadline) && h.n() < 2 {
+			time.Sleep(5 * time.Millisecond)
+		}
+		if h.n() != 2 {
+			t.Fatalf("Changed calls=%d, want 1", h.n()-1)
+		}
+		time.Sleep(150 * time.Millisecond)
+		if h.n() != 2 {
+			t.Fatalf("Changed calls=%d after retry, want 1", h.n()-1)
+		}
+	})
+}
+
+func TestRunOnStartTrueNoChanged(t *testing.T) {
+	runOnStartPoll(t, true, func(h *retry) {
+		time.Sleep(200 * time.Millisecond)
+		if h.n() != 1 {
+			t.Fatalf("Changed calls=%d, want 0", h.n()-1)
+		}
+	})
 }

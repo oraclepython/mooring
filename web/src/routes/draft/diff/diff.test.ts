@@ -69,3 +69,22 @@ it('Discard with a thrown fetch shows a problem', async () => {
 	await confirmDiscard();
 	expect(await screen.findByText(/No answer from the API/)).toBeInTheDocument();
 });
+
+it('a successful discard re-reads GET /v1/drift', async () => {
+	let drifts = 0;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url, 'http://x');
+		if (u.pathname === '/v1/drift') {
+			drifts++;
+			return Response.json({ current: null });
+		}
+		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', semantic: [] });
+		if (u.pathname === '/v1/draft' && req.method === 'GET')
+			return Response.json({ head: 'h', base: 'b', changes: [{}], effects: [], warnings: [], pre_existing: [] }, { headers: { ETag: '"h1"' } });
+		if (u.pathname === '/v1/draft' && req.method === 'DELETE') return new Response(null, { status: 204 });
+		return new Response(null, { status: 500 });
+	});
+	render(Page);
+	await confirmDiscard();
+	await vi.waitFor(() => expect(drifts).toBe(1));
+});

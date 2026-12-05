@@ -7,6 +7,7 @@ export type DriftState = {
 	detected_at: string;
 	summary?: string;
 	parse_error?: string;
+	draft_overlap?: { index: number; reason: string }[];
 } | null;
 
 export const drift = writable<DriftState>(null);
@@ -14,7 +15,8 @@ export const drift = writable<DriftState>(null);
 let es: EventSource | null = null;
 const listeners = new Set<(s: DriftState) => void>();
 
-async function readCurrent(): Promise<void> {
+/** refreshDrift reads GET /v1/drift once and sets the store. */
+export async function refreshDrift(): Promise<void> {
 	const { data } = await api.GET('/v1/drift');
 	if (data) drift.set((data.current as DriftState) ?? null);
 }
@@ -24,7 +26,7 @@ export function connectDrift(open: (url: string) => EventSource = (u) => new Eve
 	if (!es) {
 		const src = open('/v1/events');
 		es = src;
-		src.onopen = () => void readCurrent();
+		src.onopen = () => void refreshDrift();
 		src.addEventListener('drift', (e) => {
 			let s: DriftState;
 			try {
@@ -34,6 +36,7 @@ export function connectDrift(open: (url: string) => EventSource = (u) => new Eve
 			}
 			drift.set(s);
 			for (const f of listeners) f(s);
+			void refreshDrift();
 		});
 	}
 	return () => {

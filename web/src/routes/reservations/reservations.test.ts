@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { checked } from '../../lib/testing';
 const goto = vi.fn();
 vi.mock('$app/navigation', () => ({ goto: (...a: unknown[]) => goto(...a) }));
 const NAS = 'host=01a2421f-1f6d-7173-ac8f-e711a9bf8295';
@@ -40,6 +41,7 @@ function mock(handler: (c: Call) => Response | undefined) {
 		const u = new URL(req.url, 'http://x');
 		const text = await req.text();
 		const c = { method: req.method, path: decodeURIComponent(u.pathname), ifMatch: req.headers.get('If-Match'), body: text ? JSON.parse(text) : null };
+		if (c.method === 'POST' && c.path === '/v1/draft/batch/check') return Response.json({ step: (c.body as { step: number }).step, warnings: [] });
 		calls.push(c);
 		if (c.method === 'GET' && c.path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
 		if (c.method === 'GET' && c.path === '/v1/reservations') return Response.json({ reservations: [nas, printer] }, { headers: { ETag: '"d1"' } });
@@ -132,6 +134,7 @@ it('Add to batch queues the same PATCH request', async () => {
 	render(Entity);
 	await fireEvent.input(await screen.findByLabelText('Fixed addresses'), { target: { value: '192.0.2.5 192.0.2.6' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
 	expect(get(batch)).toEqual([{ method: 'PATCH', path: `/v1/reservations/${NAS}`, body: { fixed_addresses: ['192.0.2.5', '192.0.2.6'] }, form: `/reservations/${NAS}` }]);
 	expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
 });
@@ -195,6 +198,7 @@ it('create: Add to batch queues the POST with the id the page got, then opens th
 	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'cam-1' } });
 	await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Add to batch' })).toBeEnabled());
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
 	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1', id: NEWID }, form: '/reservations/new' }]);
 	expect(goto).toHaveBeenCalledWith(`/reservations/${NEWID}`);
 });
@@ -225,6 +229,7 @@ it('a reservation that exists only in the batch shows the note and queues a PATC
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const u = new URL(req.url, 'http://x');
 		calls.push({ method: req.method, path: u.pathname, ifMatch: null, body: null });
+		if (req.method === 'POST' && u.pathname === '/v1/draft/batch/check') return Response.json({ step: (await req.json()).step, warnings: [] });
 		if (u.pathname === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
 		return Response.json({ title: 'not found', status: 404 }, { status: 404 });
 	});
@@ -235,6 +240,7 @@ it('a reservation that exists only in the batch shows the note and queues a PATC
 	expect(await screen.findByLabelText('Name')).toHaveValue('cam-1');
 	await fireEvent.input(screen.getByLabelText('Fixed addresses'), { target: { value: '192.0.2.5' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
 	expect(get(batch)[1]).toMatchObject({ method: 'PATCH', path: `/v1/reservations/${NEWID}` });
 	expect(screen.queryByRole('button', { name: 'Apply to draft' })).not.toBeInTheDocument();
 });
@@ -263,9 +269,11 @@ it('create with parent set sends it; empty omits it', async () => {
 	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'a' } });
 	await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Add to batch' })).toBeEnabled());
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
 	expect(get(batch)[0].body).toEqual({ name: 'a', id: NEWID });
 	await fireEvent.input(screen.getByLabelText('Parent'), { target: { value: 'group:g1' } });
 	await fireEvent.click(screen.getByRole('button', { name: /Added|Add to batch/ }));
+	await checked();
 	expect(get(batch)[1].body).toEqual({ name: 'a', parent: 'group:g1', id: NEWID });
 });
 
@@ -330,6 +338,7 @@ it('Add to batch on an edited statement queues the in-place swap', async () => {
 	await fireEvent.click(await screen.findByRole('button', { name: 'Edit statement ddns-hostname "nas";' }));
 	await fireEvent.input(screen.getByLabelText('Statement ddns-hostname "nas";'), { target: { value: 'ddns-hostname "nas2";' } });
 	await fireEvent.click(screen.getAllByRole('button', { name: 'Add to batch' }).at(-1)!);
+	await checked();
 	expect(get(batch)).toEqual([{ method: 'POST', path: `/v1/reservations/${NAS}/statements`, body: { statement: 'ddns-hostname "nas2";', replace: 'ddns-hostname "nas";' }, form: `/reservations/${NAS}?edit=statement` }]);
 	expect(calls.some((c) => c.method === 'POST')).toBe(false);
 });

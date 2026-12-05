@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { checked } from '../../lib/testing';
 const goto = vi.fn();
 const params = vi.hoisted(() => ({ id: 'subnet=01a2421f-1f6d-7173-ac8f-e711a9bf8310' }));
 vi.mock('$app/navigation', () => ({ goto: (...a: unknown[]) => goto(...a) }));
@@ -25,6 +26,7 @@ function mock(handler: (c: Call) => Response | undefined) {
 		const text = await req.text();
 		// openapi-fetch percent-encodes the "=" of an id in a path value; the server decodes it.
 		const c = { method: req.method, path: decodeURIComponent(u.pathname), ifMatch: req.headers.get('If-Match'), body: text ? JSON.parse(text) : null };
+		if (c.method === 'POST' && c.path === '/v1/draft/batch/check') return Response.json({ step: (c.body as { step: number }).step, warnings: [] });
 		calls.push(c);
 		if (c.method === 'GET' && c.path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
 		if (c.method === 'GET' && c.path === '/v1/subnets') return Response.json({ subnets: [sn] });
@@ -72,6 +74,7 @@ it('create 422 on network shows under the field; Add to batch queues POST with t
 	const add = screen.getByRole('button', { name: 'Add to batch' });
 	await vi.waitFor(() => expect(add).toBeEnabled());
 	await fireEvent.click(add);
+	await checked();
 	expect(get(batch)[0]).toEqual({ method: 'POST', path: '/v1/subnets', body: { network: '10.5.0.0/24', id: NEWSN }, form: '/subnets/new' });
 	expect(goto).toHaveBeenCalledWith(`/subnets/${NEWSN}`);
 });
@@ -104,7 +107,9 @@ it('subnet: queued patch, queued delete, confirmed delete', async () => {
 	render(Entity);
 	await fireEvent.input(await screen.findByLabelText('Parent'), { target: { value: 'group:g1' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
 	await fireEvent.click(screen.getByRole('button', { name: 'Add delete to batch' }));
+	await checked();
 	expect(get(batch)).toEqual([
 		{ method: 'PATCH', path: SP, body: { parent: 'group:g1' }, form: `/subnets/${SN}` },
 		{ method: 'DELETE', path: SP }
@@ -138,6 +143,8 @@ it('warnings and effects are shown after a subnet write', async () => {
 it('a queued subnet create with this id: the page says it exists only in the batch', async () => {
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+		if (req.method === 'POST' && path === '/v1/draft/batch/check') return Response.json({ step: (await req.json()).step, warnings: [] });
+		if (path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
 		if (path === `/v1/subnets/${SN}`) return Response.json({ title: 'not found', status: 404 }, { status: 404, headers: { 'Content-Type': 'application/problem+json' } });
 		return new Response(null, { status: 500 });
 	});
@@ -150,6 +157,7 @@ it('a queued subnet create with this id: the page says it exists only in the bat
 	expect(screen.getByRole('link', { name: '+ Pool' })).toHaveAttribute('href', `/pools/new?subnet=${SN}`);
 	await fireEvent.input(screen.getByLabelText('Parent'), { target: { value: 'group:g1' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
 	expect(get(batch)[1]).toEqual({ method: 'PATCH', path: SP, body: { parent: 'group:g1' }, form: `/subnets/${SN}` });
 });
 

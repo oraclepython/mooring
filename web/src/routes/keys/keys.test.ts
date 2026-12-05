@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { checked } from '../../lib/testing';
 const goto = vi.fn();
 vi.mock('$app/navigation', () => ({ goto: (...a: unknown[]) => goto(...a) }));
 const params = vi.hoisted(() => ({ id: 'key=01a2421f-1f6d-7173-ac8f-e711a9bf8320' }));
@@ -26,6 +27,7 @@ function mock(handler: (c: Call) => Response | undefined, k: any = key) {
 		const text = await req.text();
 		// openapi-fetch percent-encodes the "=" of an id in a path value; the server decodes it.
 		const c = { method: req.method, path: decodeURIComponent(u.pathname), ifMatch: req.headers.get('If-Match'), body: text ? JSON.parse(text) : null };
+		if (c.method === 'POST' && c.path === '/v1/draft/batch/check') return Response.json({ step: (c.body as { step: number }).step, warnings: [] });
 		calls.push(c);
 		if (c.method === 'GET' && c.path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
 		if (c.method === 'GET' && c.path === '/v1/keys') return Response.json({ keys: [k] }, { headers: { ETag: '"d1"' } });
@@ -116,7 +118,9 @@ it('Add to batch queues a secretless PATCH and the delete', async () => {
 	render(Entity);
 	await fireEvent.change(await screen.findByLabelText('Algorithm'), { target: { value: 'hmac-sha1' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
 	await fireEvent.click(screen.getByRole('button', { name: 'Add delete to batch' }));
+	await checked();
 	expect(get(batch)).toEqual([
 		{ method: 'PATCH', path: KP, body: { algorithm: 'hmac-sha1' }, form: `/keys/${KID}` },
 		{ method: 'DELETE', path: KP }
@@ -153,6 +157,7 @@ it('a new key page gets its id when it opens; Add to batch queues the create wit
 	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'ddns-key' } });
 	await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Add to batch' })).toBeEnabled());
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
 	expect(get(batch)).toEqual([{ form: '/keys/new', method: 'POST', path: '/v1/keys', body: { name: 'ddns-key', algorithm: 'hmac-sha256', id: NEWKID } }]);
 	expect(goto).toHaveBeenCalledWith(`/keys/${NEWKID}`);
 });

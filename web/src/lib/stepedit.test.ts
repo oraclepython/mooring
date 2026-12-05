@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const goto = vi.fn();
@@ -33,6 +33,7 @@ function mock(answers: Record<string, () => Response> = {}) {
 		const key = `${req.method} ${decodeURIComponent(u.pathname)}`;
 		if (answers[key]) return answers[key]();
 		if (key === 'GET /v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
+		if (key === 'POST /v1/draft/batch/check') return Response.json({ step: (await req.json()).step, warnings: [] });
 		return new Response(null, { status: 500 });
 	});
 }
@@ -62,6 +63,7 @@ it('reservation create step: Update step replaces it in place, form unchanged, b
 	expect(screen.queryByRole('button', { name: 'Create in draft' })).not.toBeInTheDocument();
 	await fireEvent.input(screen.getByLabelText('Client ID'), { target: { value: '"new"' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
+	await waitFor(() => expect(screen.getByRole('button', { name: 'Update step' })).not.toBeDisabled());
 	const q = get(batch);
 	expect(q).toHaveLength(3);
 	expect(q[1]).toEqual({ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1', mac: 'aa:bb:cc:00:00:09', client_id: '"new"', id: NEW }, form: '/reservations/new' });
@@ -104,6 +106,7 @@ it('reservation PATCH step on an existing host: loaded values with the queued ch
 	await fireEvent.input(screen.getByLabelText('Fixed addresses'), { target: { value: '192.0.2.77' } });
 	await fireEvent.input(screen.getByLabelText('Client ID'), { target: { value: '"c"' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
+	await waitFor(() => expect(screen.getByRole('button', { name: 'Update step' })).not.toBeDisabled());
 	expect(get(batch)).toEqual([{ method: 'PATCH', path: `/v1/reservations/${NAS}`, body: { fixed_addresses: ['192.0.2.77'], client_id: '"c"' }, form: `/reservations/${NAS}` }]);
 	expect(goto).toHaveBeenCalledWith('/batch');
 });
@@ -118,6 +121,7 @@ it('reservation PATCH step whose GET is 404: filled from the queued body, name f
 	expect(screen.getByLabelText('Name')).toHaveValue('new-host');
 	await fireEvent.input(screen.getByLabelText('Fixed addresses'), { target: { value: '192.0.2.6' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
+	await waitFor(() => expect(screen.getByRole('button', { name: 'Update step' })).not.toBeDisabled());
 	expect(get(batch)[1]).toEqual({ method: 'PATCH', path: `/v1/reservations/${NEW}`, body: { name: 'new-host', fixed_addresses: ['192.0.2.6'] }, form: `/reservations/${NEW}` });
 });
 
@@ -131,6 +135,7 @@ it('subnet pool create step', async () => {
 	expect(screen.getByLabelText('Permit 1 text')).toHaveValue('unknown-clients');
 	await fireEvent.input(screen.getByLabelText('High'), { target: { value: '10.5.0.30' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
+	await waitFor(() => expect(screen.getByRole('button', { name: 'Update step' })).not.toBeDisabled());
 	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/pools', body: { id: PL, subnet: SN, ranges: [{ low: '10.5.0.10', high: '10.5.0.30' }], permits: [{ permit: 'allow', text: 'unknown-clients' }] }, form }]);
 	expect(goto).toHaveBeenCalledWith('/batch');
 });
@@ -149,6 +154,7 @@ it('option step on the Global page: the set row holds the queued value and op; U
 	expect(screen.getByLabelText('Op of new option')).toHaveValue('supersede');
 	await fireEvent.input(screen.getByLabelText('New option value'), { target: { value: '192.0.2.2' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
+	await waitFor(() => expect(screen.getByRole('button', { name: 'Update step' })).not.toBeDisabled());
 	expect(get(batch)[1]).toEqual({ method: 'PUT', path: '/v1/global/options/domain-name-servers', body: { value: '192.0.2.2', op: 'supersede' }, form });
 	expect(goto).toHaveBeenCalledWith('/batch');
 });
@@ -162,6 +168,7 @@ it('statement step on the Global page holds the queued statement', async () => {
 	expect(await screen.findByLabelText('New statement')).toHaveValue('ddns-updates on');
 	await fireEvent.input(screen.getByLabelText('New statement'), { target: { value: 'ddns-updates off' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
+	await waitFor(() => expect(screen.getByRole('button', { name: 'Update step' })).not.toBeDisabled());
 	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/global/statements', body: { statement: 'ddns-updates off' }, form }]);
 });
 
@@ -176,6 +183,7 @@ it('a statement edit step shows what it replaces and keeps replace on update', a
 	expect(screen.getByText('ddns-updates off;')).toBeInTheDocument();
 	await fireEvent.input(screen.getByLabelText('New statement'), { target: { value: 'ddns-updates on; ' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
+	await waitFor(() => expect(screen.getByRole('button', { name: 'Update step' })).not.toBeDisabled());
 	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/global/statements', body: { statement: 'ddns-updates on; ', replace: 'ddns-updates off;' }, form }]);
 });
 
@@ -187,4 +195,18 @@ it('a PATCH step on a page that cannot fill from the body, whose GET is 404, exp
 	expect((await screen.findByRole('alert')).textContent).toBe('This step edits something that exists only in the batch; remove it on the Batch page and queue it again');
 	expect(screen.getByRole('link', { name: 'Batch page' })).toHaveAttribute('href', '/batch');
 	expect(screen.queryByText('not found')).not.toBeInTheDocument();
+});
+
+it('a refused Update step: no navigation, queue unchanged, the problem shown', async () => {
+	mock({ 'POST /v1/draft/batch/check': () => Response.json({ status: 422, title: 'Refused', errors: [{ path: 'operations[0]', code: 'x', message: 'bad pool' }] }, { status: 422, headers: { 'Content-Type': 'application/problem+json' } }) });
+	const form = `/pools/new?subnet=${SN}`;
+	const op = { method: 'POST', path: '/v1/pools', body: { id: PL, subnet: SN, ranges: [{ low: '10.5.0.10', high: '10.5.0.20' }] }, form } as const;
+	queue({ ...op });
+	at(`${form}&step=0`);
+	render(PoolNew);
+	await fireEvent.input(screen.getByLabelText('High'), { target: { value: '10.5.0.30' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
+	expect(await screen.findByText(/bad pool/)).toBeInTheDocument();
+	expect(get(batch)).toEqual([op]);
+	expect(goto).not.toHaveBeenCalled();
 });
