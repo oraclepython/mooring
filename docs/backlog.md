@@ -137,6 +137,9 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 | B-106 | Shared socket listen helper | `listen()` (umask, 0660, group) is duplicated in `cmd/mooring-helper` and `cmd/mooring-leases`. | leg-9b §6 | open |
 | B-107 | Grid polish | A leased-cell click highlights the row without scrolling; dark reserved tint is the `--ok-bg` token; grids only for /22 and smaller (a summary view for larger subnets). | leg-9b §6 | open |
 | B-108 | Reserve device: re-seed keeps only name and MAC | On `/reservations/new?lease=…`, changing the picked address re-keys the form; fields other than name and MAC typed before the pick are lost. Pass the address into the form instead of re-keying. | leg-9b §6 | open |
+| B-109 | Subnet ranges panel (leg 14b) | All ranges of a subnet in one panel, each row staged through a backend check; takes "site profile (ranges)" out of 10d. Built after 14a. ([design](design/2026-12-05-drift-watch-and-ranges-design.md) §9) | session 2026-12-05 | promoted to leg-14b |
+| B-110 | Drift watch and drift-aware writes (leg 14a) | Automatic drift check on `dhcpd.conf` changes, SSE to the GUI, trial merge, reconcile rebase. ([plan](plans/leg-14a-drift-watch.md)) | session 2026-12-05 | promoted to leg-14a (plan awaiting Dan's review) |
+| B-111 | Leases watcher polling | `mooring-leases` polls (safety net 5 min, helper status); Dan's rule: no polling unless no way around it. Review separately; 14a keeps its behaviour. | leg-14a §6 | open |
 
 ## Process
 

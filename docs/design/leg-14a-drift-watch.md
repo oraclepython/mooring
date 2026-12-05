@@ -22,9 +22,9 @@ Shared `internal/filewatch`; conf drift watch in `mooring-api` with the configur
 
 `scripts/gate.sh --web` green; Go e2e (incl. Task 9 scenarios) green.
 
-## 4. Progress
+## 4. Progress (checkpoint 2026-12-05)
 
-Not started.
+Design approved; plan written, **awaiting Dan's review of the plan and his go to start**. No task dispatched; branch `leg/14a-drift-watch` not yet created (it starts from `design/subnet-ranges-panel`, ruling 14a-4).
 
 ## 5. Results
 
