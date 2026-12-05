@@ -64,26 +64,19 @@ func (p *Pipeline) Reconcile(ctx context.Context, ifMatch string, read func() ([
 // reconcile is Reconcile after the preconditions and the read, under the
 // pipeline's lock; d is the (empty) draft.
 func (p *Pipeline) reconcile(ctx context.Context, d store.Draft, live []byte) (Result, error) {
-	m, rep, err := model.FromFile(string(live))
-	if err != nil {
-		return Result{}, fmt.Errorf("%w: %w", ErrLiveUnparseable, err)
-	}
 	base, err := p.snapshot(ctx, d.BaseID)
 	if err != nil {
 		return Result{}, err
 	}
-	// The live file cannot hold profile data: the new base keeps the old
-	// base's (leg 9a).
-	m.Profiles = maps.Clone(base.model.Profiles)
+	m, rep, ids, err := p.importLiveIDs(base, live)
+	if err != nil {
+		return Result{}, err
+	}
 	if same, err := sameModel(base.model, m); err != nil {
 		return Result{}, err
 	} else if same {
 		return Result{Draft: d, ETag: ETag(d.HeadID), NoChange: true, IDFindings: rep.IDs}, nil
 	}
-	// The new base keeps the group and block IDs of the old one, matched
-	// by name, then by content, then by anchor path; an item matching none
-	// keeps its own ID or gets a fresh one (model.CarryIDs, legs 7a, 7b).
-	ids := m.CarryIDs(base.model, rep.Marked)
 	if errs := validate.RefuseMasked("", m); len(errs) > 0 {
 		return Result{}, &Refusal{Status: http.StatusUnprocessableEntity, Errors: errs}
 	}
@@ -138,4 +131,28 @@ func (p *Pipeline) reconcile(ctx context.Context, d store.Draft, live []byte) (R
 		}
 	}
 	return Result{Draft: nd, ETag: ETag(rev.ID), Warnings: warn, PreExisting: pre, Identities: ids, IDFindings: rep.IDs}, nil
+}
+
+// importLive imports live as reconcile does: parsed, the base's profile data
+// carried over, ids carried from base (markers, then CarryIDs). A parse
+// error wraps ErrLiveUnparseable.
+func (p *Pipeline) importLive(base *snapshot, live []byte) (*model.Model, *model.ImportReport, error) {
+	m, rep, _, err := p.importLiveIDs(base, live)
+	return m, rep, err
+}
+
+// importLiveIDs is importLive that also returns the identities CarryIDs matched.
+func (p *Pipeline) importLiveIDs(base *snapshot, live []byte) (*model.Model, *model.ImportReport, []model.Identity, error) {
+	m, rep, err := model.FromFile(string(live))
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("%w: %w", ErrLiveUnparseable, err)
+	}
+	// The live file cannot hold profile data: the new base keeps the old
+	// base's (leg 9a).
+	m.Profiles = maps.Clone(base.model.Profiles)
+	// The new base keeps the group and block IDs of the old one, matched
+	// by name, then by content, then by anchor path; an item matching none
+	// keeps its own ID or gets a fresh one (model.CarryIDs, legs 7a, 7b).
+	ids := m.CarryIDs(base.model, rep.Marked)
+	return m, rep, ids, nil
 }
