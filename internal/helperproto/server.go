@@ -117,7 +117,14 @@ func peerAllowed(uid, gid, selfUID, sockGID uint32) bool {
 // It then waits for the requests it accepted, each bounded by Timeout plus
 // Settle and the I/O timeouts, so a restart in flight is never cut; those
 // still queued are refused "helper stopping" instead of run.
-func (s *Server) Serve(l net.Listener) error {
+func (s *Server) Serve(l net.Listener) error { return s.serve(l, false) }
+
+// ServeStatus is Serve for the status-only socket: same peer check,
+// connection limit and protocol, but every op other than OpStatus is
+// refused "this socket serves only status" before it reaches Docker.
+func (s *Server) ServeStatus(l net.Listener) error { return s.serve(l, true) }
+
+func (s *Server) serve(l net.Listener, statusOnly bool) error {
 	defer s.open.Wait()
 	for {
 		c, err := l.Accept()
@@ -139,7 +146,7 @@ func (s *Server) Serve(l net.Listener) error {
 			go func() {
 				defer s.open.Done()
 				defer func() { <-s.conns }()
-				s.serveConn(c)
+				s.serveConn(c, statusOnly)
 			}()
 		default:
 			go s.answer(c, s.logged("busy", time.Now(), refuse("helper busy: too many connections")))
@@ -162,7 +169,7 @@ func (s *Server) answer(c net.Conn, resp Response) {
 // context is cancelled when the peer closes its side (or sends more than a
 // request's worth of extra bytes), so an abandoned request that is still
 // queued never runs; one that already runs is not cut (see Handle).
-func (s *Server) serveConn(c net.Conn) {
+func (s *Server) serveConn(c net.Conn, statusOnly bool) {
 	c.SetReadDeadline(time.Now().Add(ioTimeout))
 	br := bufio.NewReaderSize(c, maxRequest)
 	line, err := br.ReadSlice('\n')
@@ -173,6 +180,10 @@ func (s *Server) serveConn(c net.Conn) {
 	var req Request
 	if err := decodeStrict(line, &req); err != nil {
 		s.answer(c, s.logged("invalid", time.Now(), refuse("request is not valid: "+err.Error())))
+		return
+	}
+	if statusOnly && req.Op != OpStatus {
+		s.answer(c, s.logged("status-socket-refused", time.Now(), refuse("this socket serves only status")))
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -197,11 +208,11 @@ const StartAllowance = 10 * time.Second
 // Docker calls: a restart cut between stop and start would leave the
 // target stopped. Test and wait-ready keep the queueing deadline; a restart
 // gets a fresh Timeout, which exceeds stop plus StartAllowance. A ddns-log
-// never queues (handleDDNSLog).
+// never queues (handleDDNSLog); a status never touches the lock (handleStatus).
 func (s *Server) Handle(ctx context.Context, req Request) Response {
 	start := time.Now()
 	op := req.Op
-	if op != OpTest && op != OpRestart && op != OpWaitReady && op != OpDDNSLog {
+	if op != OpTest && op != OpRestart && op != OpWaitReady && op != OpDDNSLog && op != OpStatus {
 		op = "invalid"
 	}
 	if msg := s.validate(req); msg != "" {
@@ -209,6 +220,9 @@ func (s *Server) Handle(ctx context.Context, req Request) Response {
 	}
 	if req.Op == OpDDNSLog {
 		return s.handleDDNSLog(start, req)
+	}
+	if req.Op == OpStatus {
+		return s.handleStatus(ctx, start)
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.Timeout+s.Settle)
 	defer cancel()
@@ -275,8 +289,12 @@ func (s *Server) validate(req Request) string {
 		if msg := validDDNSSince(req.Since, time.Now()); msg != "" {
 			return msg
 		}
+	case OpStatus:
+		if req.Name != "" || req.Since != "" || req.TimeoutS != 0 {
+			return "status takes no arguments"
+		}
 	default:
-		return "unknown op; accepted: test, restart, wait-ready, ddns-log"
+		return "unknown op; accepted: test, restart, wait-ready, ddns-log, status"
 	}
 	return ""
 }

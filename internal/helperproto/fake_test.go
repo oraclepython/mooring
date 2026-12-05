@@ -19,6 +19,7 @@ import (
 type fakeState struct {
 	Running, Restarting bool
 	RestartCount        int
+	StartedAt           string // State.StartedAt; "" leaves it out
 }
 
 // fakeEngine is a Docker Engine API stand-in on a temp Unix socket.
@@ -109,7 +110,7 @@ func newFakeEngine(t *testing.T) *fakeEngine {
 		f.mu.Unlock()
 		json.NewEncoder(w).Encode(map[string]any{
 			"RestartCount": s.RestartCount,
-			"State":        map[string]any{"Running": s.Running, "Restarting": s.Restarting},
+			"State":        map[string]any{"Running": s.Running, "Restarting": s.Restarting, "StartedAt": s.StartedAt},
 		})
 	})
 	mux.HandleFunc("GET /v1.43/containers/{id}/logs", func(w http.ResponseWriter, r *http.Request) {

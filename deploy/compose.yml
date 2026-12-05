@@ -25,6 +25,8 @@ services:
     stop_grace_period: 80s
     environment:
       MOORING_HELPER_SOCKET: /run/mooring/helper.sock
+      # Status-only socket for the leases service; never mounted in mooring-api.
+      MOORING_HELPER_STATUS_SOCKET: /run/mooring-status/status.sock
       MOORING_TARGET: ${MOORING_TARGET:?set MOORING_TARGET to the dhcpd container name}
       MOORING_TARGET_CONF_DIR: /config
       MOORING_START_MARKER: Server starting service.
@@ -34,6 +36,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - helper-run:/run/mooring
+      - helper-status:/run/mooring-status
     logging:
       driver: json-file
       options:
@@ -82,3 +85,4 @@ services:
 
 volumes:
   helper-run:
+  helper-status:

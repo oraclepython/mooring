@@ -381,3 +381,34 @@ func TestComposeAuditRetentionOptional(t *testing.T) {
 		t.Error("mooring-helper gets MOORING_AUDIT_RETENTION_DAYS")
 	}
 }
+
+// TestStatusSocketVolume checks that only the helper mounts the status-only
+// socket volume: the API must not reach it.
+func TestStatusSocketVolume(t *testing.T) {
+	cfg, err := composeJSON(t, "compose.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	has := func(service string) (rw bool, found bool) {
+		for _, v := range cfg.Services[service].Volumes {
+			if v.Source == "helper-status" && v.Target == "/run/mooring-status" {
+				return !v.ReadOnly, true
+			}
+		}
+		return false, false
+	}
+	if rw, ok := has("mooring-helper"); !ok || !rw {
+		t.Errorf("mooring-helper lacks a read-write helper-status mount at /run/mooring-status")
+	}
+	if _, ok := has("mooring-api"); ok {
+		t.Errorf("mooring-api mounts helper-status")
+	}
+	for _, v := range cfg.Services["mooring-api"].Volumes {
+		if strings.Contains(v.Source, "helper-status") || strings.Contains(v.Target, "mooring-status") {
+			t.Errorf("mooring-api mounts %s at %s", v.Source, v.Target)
+		}
+	}
+	if got := cfg.Services["mooring-helper"].Environment["MOORING_HELPER_STATUS_SOCKET"]; got != "/run/mooring-status/status.sock" {
+		t.Errorf("MOORING_HELPER_STATUS_SOCKET = %q", got)
+	}
+}

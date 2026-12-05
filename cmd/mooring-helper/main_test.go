@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -116,5 +117,59 @@ func TestStopMustLeaveStartTime(t *testing.T) {
 		if !tc.ok && (err == nil || !strings.Contains(err.Error(), "MOORING_TARGET_STOP_S") || !strings.Contains(err.Error(), "MOORING_HELPER_TIMEOUT_S")) {
 			t.Errorf("%v: err = %v, want a refusal naming both variables", tc.env, err)
 		}
+	}
+}
+
+func TestStatusSocketConfig(t *testing.T) {
+	env := map[string]string{"MOORING_TARGET": "isc-dhcpd"}
+	get := func(k string) string { return env[k] }
+	c, err := loadConfig(get)
+	if err != nil || c.statusSocket != "/run/mooring-status/status.sock" {
+		t.Fatalf("default = %+v, %v", c, err)
+	}
+	env["MOORING_HELPER_STATUS_SOCKET"] = "/x/s.sock"
+	if c, err := loadConfig(get); err != nil || c.statusSocket != "/x/s.sock" {
+		t.Fatalf("set = %+v, %v", c, err)
+	}
+	env["MOORING_HELPER_STATUS_SOCKET"] = "rel.sock"
+	if _, err := loadConfig(get); err == nil {
+		t.Fatal("relative status socket accepted")
+	}
+}
+
+func TestServeCreatesBothSockets(t *testing.T) {
+	dir := t.TempDir()
+	env := map[string]string{
+		"MOORING_TARGET":               "isc-dhcpd",
+		"MOORING_HELPER_SOCKET":        dir + "/helper.sock",
+		"MOORING_HELPER_STATUS_SOCKET": dir + "/status.sock",
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- serve(ctx, func(k string) string { return env[k] }, io.Discard) }()
+	for _, p := range []string{env["MOORING_HELPER_SOCKET"], env["MOORING_HELPER_STATUS_SOCKET"]} {
+		var fi os.FileInfo
+		var err error
+		for i := 0; i < 200; i++ {
+			if fi, err = os.Stat(p); err == nil {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi.Mode().Perm() != 0o660 {
+			t.Errorf("%s mode = %v", p, fi.Mode().Perm())
+		}
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("serve did not return after cancel")
 	}
 }

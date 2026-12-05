@@ -41,7 +41,8 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}"
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/mooring-helper ./cmd/mooring-helper
 # /run/mooring owned by 1000:1000: a new named volume copies this ownership,
 # so the helper can create its socket there under a read-only root.
-RUN mkdir -p /out/run/mooring && chown 1000:1000 /out/run/mooring
+# /run/mooring-status likewise: the status-only socket's volume.
+RUN mkdir -p /out/run/mooring /out/run/mooring-status && chown 1000:1000 /out/run/mooring /out/run/mooring-status
 
 FROM gcr.io/distroless/static-debian12@sha256:d75cdd72874d4790092fcb1b058493ecf6bb5bf2b2b897045b00ff01d91843f2 AS mooring-api
 ARG VERSION=dev
@@ -67,5 +68,6 @@ LABEL org.opencontainers.image.title="mooring-helper" \
       org.opencontainers.image.revision="${REVISION}"
 COPY --from=build /out/mooring-helper /mooring-helper
 COPY --from=build --chown=1000:1000 /out/run/mooring /run/mooring
+COPY --from=build --chown=1000:1000 /out/run/mooring-status /run/mooring-status
 USER 1000:1000
 ENTRYPOINT ["/mooring-helper"]

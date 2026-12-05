@@ -582,6 +582,13 @@ JSON line `{ok, rc, output}` (output secret-masked):
 | `{"op":"test","name":".mooring-test-<16 hex>.conf"}` | `docker exec <container> dhcpd -t -4 -cf <container_conf_dir>/<name>`; the name must match `^\.mooring-test-[0-9a-f]{16}\.conf$` |
 | `{"op":"restart"}` | reads ns10's UTC time, `docker restart <container>`, returns the time (R13) |
 | `{"op":"wait-ready","since":"<time>","timeout_s":N}` | polls `docker logs --since <time>` every second for `Server starting service.` up to N s (R14) |
+| `{"op":"status"}` | no arguments, no lock: `{ok, rc, output, status:{running, started_at, ready}}` from `docker inspect` (`State.Running`, `State.StartedAt`) and the start marker in the log since then; answers during a restart, bounded by 5 s |
+
+`status` is also served alone on a second socket, `status.sock` (default
+`/run/mooring-status/status.sock`, mode 0660, own volume `helper-status`, not
+mounted in the API): every other op is refused there with `this socket serves
+only status`, so the leases service learns whether dhcpd runs without reaching
+the helper's other ops or the Docker socket behind them.
 
 It talks to the Docker Engine API over the socket (no `docker` CLI in the
 image). Target container name, its config directory, the start marker
