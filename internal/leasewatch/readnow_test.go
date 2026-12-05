@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -65,5 +66,15 @@ func TestReadNowUnknownOp(t *testing.T) {
 		if m := ask(t, sock, l); m["error"] != "unknown op" {
 			t.Fatalf("%s: %v", l, m)
 		}
+	}
+}
+
+func TestReadNowCountsLowerCase(t *testing.T) {
+	b, err := json.Marshal(ReadNowResult{Stored: true, Counts: &PushResult{Added: 1, Kept: 2, Ended: 3, Pruned: 4}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `"counts":{"added":1,"kept":2,"ended":3,"pruned":4}`; !strings.Contains(string(b), want) {
+		t.Fatalf("want %s in %s", want, b)
 	}
 }
