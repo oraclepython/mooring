@@ -47,3 +47,17 @@ it('names the client by hostname, else MAC, else uid, else a dash, in both table
 	expect(clients(0)).toEqual(['laptop', 'aa:bb:cc:00:00:02', '01:02:03', '—']);
 	expect(clients(1)).toEqual(['old-host', 'aa:bb:cc:00:00:12', '0a:0b', '—']);
 });
+
+it('an active row links to Reserve device with the subnet and the lease; history rows do not', async () => {
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const p = new URL(req.url, 'http://x').pathname;
+		if (p === '/v1/leases') return Response.json({ leases: [lease(5, { hardware: 'ethernet aa:bb:cc:00:00:05' })], findings: [] });
+		return Response.json({ leases: [lease(15, { ended_at: '2026-12-04T10:00:00Z' })] });
+	});
+	const { container } = render(LeasesView, { subnetId: SN });
+	await vi.waitFor(() => expect(container.querySelectorAll('tbody tr').length).toBe(2));
+	const links = [...container.querySelectorAll('a')].filter((a) => a.textContent === 'Reserve device');
+	expect(links.length).toBe(1);
+	expect(links[0].getAttribute('href')).toBe(`/reservations/new?parent=${encodeURIComponent(SN)}&lease=${encodeURIComponent('lease=5')}`);
+	expect(container.querySelectorAll('table')[1].querySelector('a')).toBeNull();
+});

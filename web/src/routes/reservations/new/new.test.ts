@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 const st = vi.hoisted(() => ({ page: { params: {} as Record<string, string>, url: new URL('http://x/reservations/new') } }));
@@ -50,4 +50,60 @@ it('without the query the form is empty', () => {
 	mock();
 	render(New);
 	expect(screen.getByLabelText('Fixed addresses')).toHaveValue('');
+});
+
+const LS = 'lease=01a2421f-1f6d-7173-ac8f-e711a9bf9001';
+const free = (a: string) => cell(a, ['reservation-range', 'clickable']);
+function mockLease(lease: Record<string, unknown>, cells: unknown[], reservation: string | null = '192.168.30.30-192.168.30.99') {
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url, 'http://x');
+		const p = decodeURIComponent(u.pathname);
+		if (p === '/v1/ids') return Response.json({ id: 'host=01a2421f-1f6d-7173-ac8f-e711a9bf8297' });
+		if (p === `/v1/leases/${LS}`) return Response.json({ id: LS, subnet_id: SN, address: '192.168.30.150', uid: '01:02', client_hostname: '', hardware: '', history: false, ...lease });
+		if (p === `/v1/subnets/${SN}/grid`)
+			return Response.json({ subnet: { id: SN, network: '192.168.30.0', prefix: 24 }, revision: 'draft', as_of: null, ranges: { static: null, reservation }, cells });
+		return new Response(null, { status: 500 });
+	});
+	st.page.url = new URL(`http://x/reservations/new?parent=${SN}&lease=${LS}`);
+}
+const gridCells = [
+	{ address: '192.168.30.20', state: 'reserved', flags: ['reservation-range', 'clickable'] },
+	free('192.168.30.21'),
+	free('192.168.30.22'),
+	cell('192.168.30.150', ['pool', 'clickable'])
+];
+
+it('?lease= fills MAC and name and offers the free reservation-range addresses', async () => {
+	mockLease({ hardware: 'ethernet 02:00:00:00:00:61', client_hostname: 'pc-a' }, gridCells);
+	render(New);
+	const picker = await screen.findByLabelText('Address from the reservation range');
+	expect([...picker.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['192.168.30.21', '192.168.30.22']);
+	expect(document.body.textContent).toMatch(/From lease\s*192\.168\.30\.150.*02:00:00:00:00:61.*uid\s*01:02/);
+	expect(screen.getByLabelText('MAC address')).toHaveValue('02:00:00:00:00:61');
+	expect(screen.getByLabelText('Name')).toHaveValue('pc-a');
+	expect(screen.getByLabelText('Fixed addresses')).toHaveValue('192.168.30.21');
+	await fireEvent.change(picker, { target: { value: '192.168.30.22' } });
+	expect(screen.getByLabelText('Fixed addresses')).toHaveValue('192.168.30.22');
+	expect(screen.getByLabelText('Name')).toHaveValue('pc-a');
+});
+
+it('?lease= without a hostname leaves the name empty', async () => {
+	mockLease({ hardware: 'ethernet 02:00:00:00:00:61' }, gridCells);
+	render(New);
+	await screen.findByLabelText('Address from the reservation range');
+	expect(screen.getByLabelText('Name')).toHaveValue('');
+});
+
+it('?lease= with no free cell shows the message and an empty fixed address', async () => {
+	mockLease({ hardware: 'ethernet 02:00:00:00:00:61' }, [gridCells[0], gridCells[3]]);
+	render(New);
+	expect(await screen.findByText('No free address in the reservation range')).toBeInTheDocument();
+	expect(screen.getByLabelText('Fixed addresses')).toHaveValue('');
+});
+
+it('?lease= with no reservation range offers every clickable cell', async () => {
+	mockLease({ hardware: 'ethernet 02:00:00:00:00:61' }, gridCells, null);
+	render(New);
+	const picker = await screen.findByLabelText('Address from the reservation range');
+	expect(picker.querySelectorAll('option').length).toBe(4);
 });

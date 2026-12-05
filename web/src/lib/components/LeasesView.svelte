@@ -41,12 +41,13 @@
 	{/if}
 	{#if leases.length}
 		<table>
-			<thead><tr><th>Address</th><th>Client</th><th>MAC / uid</th><th>Starts</th><th>Ends</th><th>First seen</th></tr></thead>
+			<thead><tr><th>Address</th><th>Client</th><th>MAC / uid</th><th>Starts</th><th>Ends</th><th>First seen</th><th></th></tr></thead>
 			<tbody>
 				{#each leases as l (l.id)}
 					<tr class:selected={l.id === selected} aria-selected={l.id === selected}>
 						<td class="mono">{l.address}</td><td>{client(l)}</td><td class="mono">{mac(l)}</td>
 						<td>{when(l.starts)}</td><td>{l.ends ? when(l.ends) : 'never'}</td><td>{when(l.first_seen)}</td>
+						<td><a class="button" href={`/reservations/new?parent=${encodeURIComponent(subnetId)}&lease=${encodeURIComponent(l.id)}`}>Reserve device</a></td>
 					</tr>
 				{/each}
 			</tbody>
