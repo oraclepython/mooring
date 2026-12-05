@@ -1,6 +1,8 @@
 package draft
 
 import (
+	"bytes"
+	"encoding/json"
 	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/equiv"
@@ -37,6 +39,43 @@ func DriftChanges(base, lm *model.Model) ([]store.DriftChange, error) {
 		if !seen[dc] {
 			seen[dc] = true
 			out = append(out, dc)
+		}
+	}
+	// Entity-level entries: every entity in only one model, or whose content
+	// differs, whatever the diff path names (a pool's range is part of its
+	// path, which resolves to the subnet). Parents count when a child changes.
+	bids, lids := model.MooringIDs(base), model.MooringIDs(lm)
+	bj := make(map[string][]byte, len(bids))
+	for _, x := range bids {
+		js, err := json.Marshal(x.Item)
+		if err != nil {
+			return nil, err
+		}
+		bj[*x.ID] = js
+	}
+	lj := make(map[string][]byte, len(lids))
+	for _, x := range lids {
+		js, err := json.Marshal(x.Item)
+		if err != nil {
+			return nil, err
+		}
+		lj[*x.ID] = js
+	}
+	add := func(id string) {
+		dc := store.DriftChange{EntityID: id}
+		if !seen[dc] {
+			seen[dc] = true
+			out = append(out, dc)
+		}
+	}
+	for _, x := range bids {
+		if l, ok := lj[*x.ID]; !ok || !bytes.Equal(l, bj[*x.ID]) {
+			add(*x.ID)
+		}
+	}
+	for _, x := range lids {
+		if _, ok := bj[*x.ID]; !ok {
+			add(*x.ID)
 		}
 	}
 	return out, nil

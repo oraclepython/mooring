@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/store"
 )
 
@@ -178,4 +180,42 @@ func TestOpEntity(t *testing.T) {
 			t.Errorf("opEntity(%q, %q) = %q, want %q", c.path, c.created, got, c.want)
 		}
 	}
+}
+
+// TestDriftGatePoolRangeEdit: a hand edit of a pool's range, recorded with the
+// changes draft.DriftChanges computes, refuses a batch that patches that pool.
+func TestDriftGatePoolRangeEdit(t *testing.T) {
+	f, tag, pool, sub := gateFixture(t, editPoolRange)
+	live, err := os.ReadFile(f.srv.cfg.LiveFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bm, _, err := f.srv.pipeline.Revision(context.Background(), mustDraft(t, f).BaseID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lm, _, err := model.FromFile(string(live))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lm.CarryIDs(bm, nil)
+	changed, err := draft.DriftChanges(bm, lm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recordDrift(t, f, store.DriftEvent{Kind: store.DriftDrift, Changed: changed})
+	ops := `[{"method":"PATCH","path":"/v1/pools/` + pool + `","body":{"ranges":[{"low":"10.0.0.201","high":"10.0.0.210"}]}}]`
+	code, _, body := f.batch(t, tag, ops)
+	if code != 409 || problemCode(t, string(body)) != "drift_overlap" {
+		t.Fatalf("batch: %d %s (sub %s)", code, body, sub)
+	}
+}
+
+func mustDraft(t *testing.T, f *fixture) store.Draft {
+	t.Helper()
+	d, err := f.srv.store.Draft(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
 }

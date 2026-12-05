@@ -71,15 +71,6 @@ func TestReconcileRebasesDraft(t *testing.T) {
 func TestReconcileRebaseOverlap(t *testing.T) {
 	e := newMergeEnv(t, mergeBase)
 	steps := e.withPoolChange(t)
-	// The drift diff names the pool's subnet (the pool's range is part of
-	// its path), so the step targets that entity.
-	sub := e.subnet40(t)
-	inner := steps
-	steps = func() ([]MergeStep, []MergeStep, error) {
-		ds, bs, err := inner()
-		ds[0].Entity = sub
-		return ds, bs, err
-	}
 	live := strings.Replace(mergeBase, "192.168.40.253", "192.168.40.250", 1)
 	_, _, err := e.p.Reconcile(context.Background(), ETag(e.d.HeadID), readOf(live), steps)
 	var oe *OverlapError
@@ -130,17 +121,25 @@ func TestDriftChangesPublic(t *testing.T) {
 	}
 }
 
-func (e *mergeEnv) subnet40(t *testing.T) string {
-	t.Helper()
-	m, _, err := e.p.Revision(context.Background(), e.d.BaseID)
+func TestDriftChangesPoolRange(t *testing.T) {
+	e := newMergeEnv(t, mergeBase)
+	bm, _, err := e.p.Revision(context.Background(), e.d.BaseID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, b := range m.Global.Body {
-		if s, ok := b.(*model.Subnet); ok && s.Network.String() == "192.168.40.0" {
-			return s.ID
+	lm, _, err := model.FromFile(strings.Replace(mergeBase, "192.168.40.151", "192.168.40.112", 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lm.CarryIDs(bm, nil)
+	cs, err := DriftChanges(bm, lm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cs {
+		if c.EntityID == e.pool && c.Field == "" {
+			return
 		}
 	}
-	t.Fatal("no subnet")
-	return ""
+	t.Fatalf("no entity entry for the pool %s in %+v", e.pool, cs)
 }
