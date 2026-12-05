@@ -73,6 +73,14 @@ export async function handEdit(
 	renameOver(cur + append);
 }
 
+// handEditReplace rewrites one piece of the live file the same way (rename-over).
+export async function handEditReplace(from: string, to: string): Promise<void> {
+	const cur = readFileSync(liveFile(), 'utf8');
+	if (!cur.includes(from)) throw new Error('handEditReplace: text not found in the live file');
+	if (original === null) original = cur;
+	renameOver(cur.replace(from, to));
+}
+
 // restoreLive puts the live file back as it was before the first handEdit.
 export async function restoreLive(): Promise<void> {
 	if (original === null) return;

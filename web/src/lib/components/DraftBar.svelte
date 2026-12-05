@@ -37,9 +37,11 @@
 		display: flex;
 		gap: 12px;
 		align-items: center;
+		flex-wrap: wrap;
 	}
 	.driftband .overlap {
 		margin: 0;
+		flex-basis: 100%;
 	}
 	.driftband a {
 		color: var(--on-primary);
