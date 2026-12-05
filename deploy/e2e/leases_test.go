@@ -279,7 +279,7 @@ func TestLeasesEndToEnd(t *testing.T) {
 	t.Run("ended binding", func(t *testing.T) {
 		m, _ := list()
 		if id61 == "" || m["172.31.250.61"] != id61 {
-			t.Skipf(".61 id %q not stable across dhcpd's start (now %q)", id61, m["172.31.250.61"])
+			t.Fatalf(".61 id %q not kept across dhcpd's start (now %q): per-binding identity broken", id61, m["172.31.250.61"])
 		}
 		appendLease(leaseEntry("172.31.250.61", "02:00:00:00:00:61", "e2e-b", "free"))
 		waitGone("172.31.250.61", 10*time.Second)
