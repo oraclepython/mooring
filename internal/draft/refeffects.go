@@ -2,6 +2,7 @@ package draft
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
@@ -114,7 +115,11 @@ func holders(m *model.Model) []holderRef {
 // different name, one Effect per holder in head that names the new name
 // (a zone's key, an omapi-key statement, a subclass's class, a pool's
 // permit, a pool's or shared network's failover peer), with Old and New the
-// names. A model with no rename has none.
+// names. Only a holder that followed the rename is one: head's holder must
+// also be in base (same holder id and kind) naming the old name (keys
+// compared case-folded). Holders of entities created in the draft and
+// references added to an existing holder are ordinary changes, not
+// reference effects. A model with no rename has none.
 func ReferenceEffects(base, head *model.Model) []Effect {
 	was, now := namedEntities(base), namedEntities(head)
 	newToOld := map[named]string{}
@@ -136,6 +141,12 @@ func ReferenceEffects(base, head *model.Model) []Effect {
 	for subj, t := range collect(head) {
 		pools[t.ptr] = subj
 	}
+	type heldKey struct{ id, kind string }
+	inBase := map[heldKey][]holderRef{}
+	for _, b := range holders(base) {
+		k := heldKey{holderID(b), b.kind}
+		inBase[k] = append(inBase[k], b)
+	}
 	var out []Effect
 	for _, h := range holders(head) {
 		var old string
@@ -146,6 +157,12 @@ func ReferenceEffects(base, head *model.Model) []Effect {
 			}
 		}
 		if !ok {
+			continue
+		}
+		followed := slices.ContainsFunc(inBase[heldKey{holderID(h), h.kind}], func(b holderRef) bool {
+			return b.name == old || h.fold && foldKey(b.name) == foldKey(old)
+		})
+		if !followed {
 			continue
 		}
 		out = append(out, Effect{ID: holderID(h), Subject: holderSubject(head, h, pools), Key: h.kind, Old: old, New: h.name, Kind: EffectReference})

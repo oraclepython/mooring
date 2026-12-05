@@ -74,6 +74,9 @@ func TestReferenceEffects(t *testing.T) {
 func rewrite(head *model.Model) {
 	to := map[string]string{"k1": "k2", "c": "c2", "fp": "fp2"}
 	for _, h := range holders(head) {
+		if _, ok := to[h.name]; !ok {
+			continue
+		}
 		switch n := h.item.(type) {
 		case *model.Zone:
 			for _, zi := range n.Body {
@@ -89,4 +92,97 @@ func rewrite(head *model.Model) {
 			n.Args = []model.Value{model.Text(to[h.name])}
 		}
 	}
+}
+
+// twinPlus is twin with extra source appended to head's; the entities of
+// base keep their ids in head, the extra ones have fresh ids.
+func twinPlus(t *testing.T, extra string) (base, head *model.Model) {
+	t.Helper()
+	var ms [2]*model.Model
+	for i, src := range []string{refEffSrc, refEffSrc + extra} {
+		m, _, err := model.FromFileNoSemantic(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ms[i] = m
+	}
+	a, b := model.MooringIDs(ms[0]), model.MooringIDs(ms[1])
+	for i := range a {
+		*b[i].ID = *a[i].ID
+	}
+	return ms[0], ms[1]
+}
+
+// renameClass renames the class c of m to c2.
+func renameClass(m *model.Model) {
+	for _, x := range model.MooringIDs(m) {
+		if n, ok := x.Item.(*model.Class); ok {
+			n.Name = "c2"
+		}
+	}
+}
+
+func refKinds(effs []Effect) []string {
+	var out []string
+	for _, e := range effs {
+		out = append(out, e.Key+"|"+e.Old+"|"+e.New)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// A reference added in the draft that names the new name is not a reference
+// effect: only holders that named the old name in base follow it.
+func TestReferenceEffectsFollowedOnly(t *testing.T) {
+	newSub := "subclass \"c2\" \"y\";\n"
+	newPool := "subnet 10.1.0.0 netmask 255.255.255.0 { pool { allow members of \"c2\"; range 10.1.0.100 10.1.0.150; } }\n"
+	for _, c := range []struct {
+		name, extra string
+		follow      bool
+		want        []string
+	}{
+		{"new subclass of the new name", newSub, true, []string{"class|c|c2", "permit|c|c2"}},
+		{"new pool permitting the new name", newPool, true, []string{"class|c|c2", "permit|c|c2"}},
+		{"new pool alone", newPool, false, nil},
+		{"new subclass alone", newSub, false, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			base, head := twinPlus(t, c.extra)
+			renameClass(head)
+			if c.follow {
+				rewrite(head)
+			}
+			if got := refKinds(ReferenceEffects(base, head)); !slices.Equal(got, c.want) {
+				t.Errorf("effects %v, want %v", got, c.want)
+			}
+		})
+	}
+	t.Run("key rename keeps its zone, in any case", func(t *testing.T) {
+		for _, nk := range []string{"k2", "K1"} {
+			base, head := twinPlus(t, "")
+			for _, x := range model.MooringIDs(head) {
+				if n, ok := x.Item.(*model.Key); ok {
+					n.Name = nk
+				}
+			}
+			for _, h := range holders(head) {
+				if z, ok := h.item.(*model.Zone); ok {
+					for _, zi := range z.Body {
+						if p, ok := zi.(*model.Param); ok && p.Name == "key" {
+							p.Args = []model.Value{model.Text(nk)}
+						}
+					}
+				}
+			}
+			n := 0
+			for _, e := range ReferenceEffects(base, head) {
+				if e.Key == "key" && e.Old == "k1" && e.New == nk {
+					n++
+				}
+			}
+			if n != 1 {
+				t.Errorf("%s: %d zone effects", nk, n)
+			}
+		}
+	})
 }
