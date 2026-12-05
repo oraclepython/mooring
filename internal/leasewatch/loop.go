@@ -309,7 +309,7 @@ func (l *loop) sync(ctx context.Context) ReadNowResult {
 	res.Leases = len(file.Leases)
 
 	healthy := herr == nil && st.Running && st.Ready && !l.inLoop
-	if !healthy && stat != l.lastPushed {
+	if !healthy && l.lastPushed != (fstat{}) && stat != l.lastPushed {
 		l.edited = true
 	}
 	snap := leases.Snapshot{

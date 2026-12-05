@@ -172,18 +172,33 @@ func TestDebounceCoalesces(t *testing.T) {
 
 func TestNoPushWhileStopped(t *testing.T) {
 	h := newHarness(t, goodLeases)
-	h.helper.set(helperproto.TargetStatus{})
 	h.start()
+	h.wait() // an earlier push, so an edit while stopped counts
+	h.helper.set(helperproto.TargetStatus{})
 	h.write(moreLeases)
 	h.evs <- event{}
-	h.none(400 * time.Millisecond)
-	h.helper.set(helperproto.TargetStatus{Running: true, Ready: true, StartedAt: startA})
+	h.none(400 * time.Millisecond) // also outlasts the loop window
+	h.helper.set(helperproto.TargetStatus{Running: true, Ready: true, StartedAt: startB})
 	s := h.wait()
 	if !slices.Contains(s.Notes, leases.NoteEditedWhileStopped) || len(s.Leases) != 2 {
 		t.Fatalf("notes %v leases %d", s.Notes, len(s.Leases))
 	}
-	if s.Source.DhcpdStartedAt == nil || s.Source.DhcpdStartedAt.Format(time.RFC3339) != startA || s.Source.ReadAt == nil {
+	if s.Source.DhcpdStartedAt == nil || s.Source.DhcpdStartedAt.Format(time.RFC3339) != startB || s.Source.ReadAt == nil {
 		t.Fatalf("source %+v", s.Source)
+	}
+	h.none(300 * time.Millisecond)
+}
+
+func TestNoEditedNoteWithoutEarlierPush(t *testing.T) {
+	h := newHarness(t, goodLeases)
+	h.helper.set(helperproto.TargetStatus{})
+	h.start()
+	h.evs <- event{}
+	h.none(300 * time.Millisecond)
+	h.helper.set(helperproto.TargetStatus{Running: true, Ready: true, StartedAt: startA})
+	s := h.wait()
+	if slices.Contains(s.Notes, leases.NoteEditedWhileStopped) {
+		t.Fatalf("false note: %v", s.Notes)
 	}
 	h.none(300 * time.Millisecond)
 }
