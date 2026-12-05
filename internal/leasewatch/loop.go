@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/oraclepython/mooring/internal/filewatch"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -85,10 +86,21 @@ func (c Config) withDefaults() Config {
 // set up. readNow may be nil.
 func Run(ctx context.Context, c Config, readNow <-chan ReadNowRequest) error {
 	c = c.withDefaults()
-	evs, err := watch(ctx, c.Dir, c.File, c.Log)
+	src, err := filewatch.Watch(ctx, c.Dir, c.File, c.Log)
 	if err != nil {
 		return err
 	}
+	evs := make(chan event, 64)
+	go func() {
+		defer close(evs)
+		for e := range src {
+			select {
+			case evs <- event{rearm: e.Rearm}:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
 	return run(ctx, c, evs, readNow)
 }
 
