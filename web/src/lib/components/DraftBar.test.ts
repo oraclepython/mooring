@@ -20,7 +20,7 @@ it('no changes: Deploy and Test disabled', () => {
 	expect(screen.getByRole('button', { name: 'Diff' })).toBeEnabled();
 });
 
-import { drift } from '../stores/drift';
+import { dhcpdLoad, drift } from '../stores/drift';
 it('drift: red band with time and Diff/Reconcile links', () => {
 	draft.set({ changes: 0, warnings: 0 });
 	drift.set({ id: 'a', kind: 'drift', detected_at: '2026-12-05T10:07:00Z', summary: 's' });
@@ -60,4 +60,23 @@ it('unparseable: no overlap line', () => {
 	drift.set({ id: 'a', kind: 'unparseable', detected_at: 'x', parse_error: 'e', draft_overlap: [{ index: 0, reason: 'r' }] });
 	const { container } = render(DraftBar);
 	expect(container.querySelector('.overlap')).toBeNull();
+});
+
+it('dhcpd stale with drift clear: band shown', () => {
+	drift.set({ id: 'a', kind: 'clear', detected_at: 'x' });
+	dhcpdLoad.set({ state: 'stale', started_at: '2026-12-05T09:00:00Z', file_changed_at: '2026-12-05T10:00:00Z' });
+	const { container } = render(DraftBar);
+	const el = container.querySelector('.driftband.dhcpd');
+	expect(el?.textContent).toContain('has not been restarted');
+	expect(el?.textContent).toContain(new Date('2026-12-05T10:00:00Z').toLocaleString());
+});
+it('dhcpd not_running: band shown', () => {
+	dhcpdLoad.set({ state: 'not_running', started_at: '', file_changed_at: '' });
+	const { container } = render(DraftBar);
+	expect(container.querySelector('.dhcpd')?.textContent).toContain('dhcpd (isc-dhcpd) is not running.');
+});
+it.each(['loaded', 'unknown'])('dhcpd %s: no band', (state) => {
+	dhcpdLoad.set({ state, started_at: '', file_changed_at: '' });
+	const { container } = render(DraftBar);
+	expect(container.querySelector('.dhcpd')).toBeNull();
 });

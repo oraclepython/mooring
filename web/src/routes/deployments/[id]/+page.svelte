@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { api, problemOf, type Problem } from '../../../lib/api/client';
+	import { refreshDrift } from '../../../lib/stores/drift';
 	import { draftEtag } from '../../../lib/api/etag';
 	import type { components } from '../../../lib/api/schema';
 	import Confirm from '../../../lib/components/Confirm.svelte';
@@ -42,7 +43,10 @@
 			const { data, response, error } = await api.POST('/v1/deployments/{id}/restore', {
 				params: { path: { id }, header: { 'If-Match': etag } }
 			});
-			if (data && response.status === 201) result = data;
+			if (data && response.status === 201) {
+				result = data;
+				void refreshDrift();
+			}
 			else failure = problemOf(response, error);
 		} catch {
 			lost = true; // answer lost: the restore may have run; stay locked

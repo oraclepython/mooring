@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const GET = vi.fn();
 vi.mock('../api/client', () => ({ api: { GET: (...a: unknown[]) => GET(...a) } }));
-import { connectDrift, drift, onDrift } from './drift';
+import { connectDrift, dhcpdLoad, drift, onDrift } from './drift';
 
 class FakeES {
 	static made: FakeES[] = [];
@@ -72,6 +72,17 @@ it('a drift event triggers exactly one GET /v1/drift and its draft_overlap lands
 	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
 	FakeES.made[0].fire('drift', { id: 'b', kind: 'drift', detected_at: 'x', summary: 's', changed_count: 1 });
 	await vi.waitFor(() => expect(get(drift)?.draft_overlap).toEqual(overlap));
+	expect(GET).toHaveBeenCalledTimes(1);
+	close();
+});
+
+it('a dhcpd event reads GET /v1/drift once and sets dhcpdLoad', async () => {
+	const d = { state: 'stale', started_at: 's', file_changed_at: 'f' };
+	GET.mockResolvedValue({ data: { current: cur, dhcpd: d } });
+	dhcpdLoad.set(null);
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	FakeES.made[0].fire('dhcpd', {});
+	await vi.waitFor(() => expect(get(dhcpdLoad)).toEqual(d));
 	expect(GET).toHaveBeenCalledTimes(1);
 	close();
 });

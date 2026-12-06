@@ -9054,7 +9054,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Server-Sent Events stream for the web UI: event `drift` with {id, kind, detected_at, summary, changed_count} whenever the backend's drift check changes state; `: heartbeat` comments every 25 s */
+        /** Server-Sent Events stream for the web UI: event `drift` with {id, kind, detected_at, summary, changed_count} whenever the backend's drift check changes state; event `dhcpd` with {} after a deployment or restore (dhcpd may have restarted: re-read GET /v1/drift); `: heartbeat` comments every 25 s */
         get: {
             parameters: {
                 query?: never;
@@ -15181,6 +15181,15 @@ export interface components {
             findings: components["schemas"]["Finding"][];
         };
         Drift: {
+            /** @description Whether dhcpd has loaded the live file: stale when the file's inode change time is later than dhcpd's start (for example after a hand edit and reconcile; a restart loads it), loaded, not_running, or unknown (no helper, no answer, or a time that cannot be read) */
+            dhcpd: {
+                /** @enum {string} */
+                state: "loaded" | "stale" | "not_running" | "unknown";
+                /** @description dhcpd's start, RFC3339Nano UTC; empty when unknown */
+                started_at: string;
+                /** @description The live file's ctime, RFC3339Nano UTC; empty when unknown */
+                file_changed_at: string;
+            };
             drift: boolean;
             /** @description The live file is the deployed revision's rendering byte for byte */
             rendered_equal: boolean;

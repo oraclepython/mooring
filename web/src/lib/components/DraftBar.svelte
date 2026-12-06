@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { draft } from '../stores/draft';
-	import { drift } from '../stores/drift';
+	import { dhcpdLoad, drift } from '../stores/drift';
 	const hhmm = (t: string) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 </script>
 
@@ -18,6 +18,15 @@
 	<div class="driftband" role="alert">
 		<span>dhcpd.conf does not parse: {$drift.parse_error || $drift.summary}</span>
 		<a href="/drift">Diff</a>
+	</div>
+{/if}
+{#if $dhcpdLoad?.state === 'stale'}
+	<div class="driftband dhcpd" role="alert">
+		<span>dhcpd has not been restarted since dhcpd.conf changed ({new Date($dhcpdLoad.file_changed_at).toLocaleString()}); it still serves the previous file. Restart isc-dhcpd to load it.</span>
+	</div>
+{:else if $dhcpdLoad?.state === 'not_running'}
+	<div class="driftband dhcpd" role="alert">
+		<span>dhcpd (isc-dhcpd) is not running.</span>
 	</div>
 {/if}
 <div class="draftbar">
