@@ -14,6 +14,7 @@ import (
 	"github.com/oraclepython/mooring/internal/conf/render"
 	"github.com/oraclepython/mooring/internal/deploy"
 	"github.com/oraclepython/mooring/internal/draft"
+	"github.com/oraclepython/mooring/internal/events"
 	"github.com/oraclepython/mooring/internal/helperproto"
 	"github.com/oraclepython/mooring/internal/live"
 	"github.com/oraclepython/mooring/internal/store"
@@ -150,6 +151,14 @@ func (s *Server) extendDeadline(w http.ResponseWriter) {
 	}
 }
 
+// publishDhcpd tells the GUI stream that dhcpd may have restarted or the
+// live file changed: it re-reads GET /v1/drift.
+func (s *Server) publishDhcpd() {
+	if s.hub != nil {
+		s.hub.Publish(events.Event{Name: "dhcpd", Data: map[string]string{}})
+	}
+}
+
 // handleDeploy is POST /v1/deployments (If-Match: the draft head).
 func (s *Server) handleDeploy(w http.ResponseWriter, r *http.Request) {
 	tag, err := ifMatch(r)
@@ -162,6 +171,7 @@ func (s *Server) handleDeploy(w http.ResponseWriter, r *http.Request) {
 		s.failDeployer(w, r, err)
 		return
 	}
+	defer s.publishDhcpd()
 	s.extendDeadline(w)
 	row, err := s.pipeline.Deploy(r.Context(), tag, d)
 	if err != nil {
@@ -187,6 +197,7 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		s.failDeployer(w, r, err)
 		return
 	}
+	defer s.publishDhcpd()
 	s.extendDeadline(w)
 	row, err := s.pipeline.Restore(r.Context(), tag, r.PathValue("id"), d)
 	if err != nil {
@@ -420,6 +431,8 @@ type driftView struct {
 	IDCounts   map[string]int   `json:"id_counts"`
 	// Current is the automatic check's current record; null when none.
 	Current *driftCurrentView `json:"current"`
+	// Dhcpd says whether dhcpd has loaded the live file.
+	Dhcpd dhcpdLoadView `json:"dhcpd"`
 }
 
 // liveFromFile imports the live file for GET /v1/drift; tests count its
@@ -500,7 +513,8 @@ func (s *Server) handleDrift(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sum := sha256.Sum256(b)
-	v := driftView{Current: cur, Drift: !eq, RenderedEqual: same, SemanticDiff: []map[string]string{}, LiveSHA256: hex.EncodeToString(sum[:]), DeployedSHA256: rev.RenderedSHA256,
+	changed, cerr := fileChangedAt(s.cfg.LiveFile)
+	v := driftView{Dhcpd: dhcpdLoad(s.dhcpdStatus(r.Context()), changed, cerr), Current: cur, Drift: !eq, RenderedEqual: same, SemanticDiff: []map[string]string{}, LiveSHA256: hex.EncodeToString(sum[:]), DeployedSHA256: rev.RenderedSHA256,
 		IDFindings: idFindingViews(idf), IDCounts: map[string]int{}}
 	for _, f := range idf {
 		v.IDCounts[f.Code]++

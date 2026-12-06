@@ -463,6 +463,13 @@ and the next one writes the file in Mooring's layout again, with the same
 content. Deployments and restores refuse a drifted file (409 `drift`,
 §8, §8a).
 
+**Has dhcpd loaded the file?** `GET /v1/drift` also carries `dhcpd.state`:
+`stale` when the live file changed after dhcpd last started (its inode change
+time is later than dhcpd's start), for example after a hand edit and
+reconcile, which adopt the file without a restart; `loaded` when it did not;
+`not_running` or `unknown` otherwise. When it is `stale`, `docker restart
+isc-dhcpd` loads the file (Dan's step).
+
 **Reconcile: keep a hand edit.** When someone edited the live file on ns10
 and Dan wants to keep the edit, record it in Mooring as the new base. It
 installs nothing and does not restart dhcpd.

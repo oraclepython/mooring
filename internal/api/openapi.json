@@ -11209,7 +11209,7 @@
   },
   "/v1/events": {
    "get": {
-    "summary": "Server-Sent Events stream for the web UI: event `drift` with {id, kind, detected_at, summary, changed_count} whenever the backend's drift check changes state; `: heartbeat` comments every 25 s",
+    "summary": "Server-Sent Events stream for the web UI: event `drift` with {id, kind, detected_at, summary, changed_count} whenever the backend's drift check changes state; event `dhcpd` with {} after a deployment or restore (dhcpd may have restarted: re-read GET /v1/drift); `: heartbeat` comments every 25 s",
     "responses": {
      "200": {
       "description": "The event stream",
@@ -19646,9 +19646,38 @@
      "live_sha256",
      "deployed_sha256",
      "id_findings",
-     "id_counts"
+     "id_counts",
+     "dhcpd"
     ],
     "properties": {
+     "dhcpd": {
+      "type": "object",
+      "required": [
+       "state",
+       "started_at",
+       "file_changed_at"
+      ],
+      "description": "Whether dhcpd has loaded the live file: stale when the file's inode change time is later than dhcpd's start (for example after a hand edit and reconcile; a restart loads it), loaded, not_running, or unknown (no helper, no answer, or a time that cannot be read)",
+      "properties": {
+       "state": {
+        "type": "string",
+        "enum": [
+         "loaded",
+         "stale",
+         "not_running",
+         "unknown"
+        ]
+       },
+       "started_at": {
+        "type": "string",
+        "description": "dhcpd's start, RFC3339Nano UTC; empty when unknown"
+       },
+       "file_changed_at": {
+        "type": "string",
+        "description": "The live file's ctime, RFC3339Nano UTC; empty when unknown"
+       }
+      }
+     },
      "drift": {
       "type": "boolean"
      },

@@ -236,3 +236,59 @@ collect:
 		t.Errorf("step 8: current.kind = %q: %s", k, b)
 	}
 }
+
+// dhcpdState is dhcpd.state of GET /v1/drift.
+func (e *e2eEnv) dhcpdState() string {
+	e.t.Helper()
+	code, _, b := e.call("GET", "/v1/drift", "", "")
+	var v struct {
+		Dhcpd struct {
+			State string `json:"state"`
+		} `json:"dhcpd"`
+	}
+	if code != 200 || json.Unmarshal(b, &v) != nil {
+		e.t.Fatalf("GET /v1/drift = %d %s", code, e.scrub(string(b)))
+	}
+	return v.Dhcpd.State
+}
+
+// waitDhcpd waits up to 30 s for dhcpd.state to be want.
+func (e *e2eEnv) waitDhcpd(step, want string) {
+	e.t.Helper()
+	var got string
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(time.Second) {
+		if got = e.dhcpdState(); got == want {
+			return
+		}
+	}
+	e.t.Fatalf("%s: dhcpd.state = %q, want %q", step, got, want)
+}
+
+// TestEndToEndDhcpdLoaded: a deployment restarts dhcpd (loaded), a hand edit
+// makes the file newer than dhcpd (stale), a container restart loads it.
+func TestEndToEndDhcpdLoaded(t *testing.T) {
+	m, _, err := model.FromFile(string(e2eFixture(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rendered, err := render.SelfCheck(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, _, _, _ := startE2E(t, rendered, e2eDeployMode, "MOORING_TARGET_STOP_S=2")
+	if code, _, b := e.call("POST", "/v1/import/live", "", ""); code != 201 {
+		t.Fatalf("setup: POST /v1/import/live = %d %s", code, e.scrub(string(b)))
+	}
+	e.addReservation("setup", "e2e-host", "02:00:00:00:e2:01", "192.168.30.201")
+	e.deploy("setup", "/v1/deployments")
+	good, err := os.ReadFile(filepath.Join(e.configDir, "dhcpd.conf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.waitDhcpd("step 1", "loaded")
+	e.renameOver(append([]byte("# hand edit\n"), good...))
+	e.waitDhcpd("step 2", "stale")
+	e.sh(e.configDir, `docker restart `+e2eDhcpd+` >/dev/null`)
+	e.waitDhcpd("step 3", "loaded")
+	e.renameOver(good)
+}
