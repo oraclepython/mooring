@@ -67,6 +67,13 @@ Fix rounds: T6 1, final wave 2 rounds; others 0. No sonnet shortfall. f669bfb ca
 - Leg 10d no longer carries "site profile (ranges)".
 - dhcpd load check (#37) limits: an identical rewrite or a chmod of the live file reads `stale` until a restart; a hand `docker restart` sends no `dhcpd` event (the next drift read or event shows it); a hand edit within 10 s of a dhcpd start is not flagged (backlog B-123, B-124).
 
+### Open questions for Dan (2026-12-06)
+
+1. Accept 010cfbc on ns10? Then the edf73bd images and `data.bak-edf73bd`, `.env.edf73bd` can be removed (with Dan's go).
+2. A restart button in the web (B-124)?
+3. A backlog item so the ns10-C3 refusal names the subnet and the addresses?
+4. Merge this checkpoint branch (`docs/14b-postdeploy-checkpoint`) into main?
+
 ## 7. Decision log
 
 1. 2026-12-05, Dan (spec §9, notes §7): one panel, Stage only, Stage is a backend call with the step's own values plus the drift trial merge; overlap at batch test; built after 14a.
