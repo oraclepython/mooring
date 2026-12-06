@@ -52,12 +52,20 @@ Built by sonnet implementers (12 dispatches + 2 fix resumes, 0 opus), each task 
 
 Fix rounds: T6 1, final wave 2 rounds; others 0. No sonnet shortfall. f669bfb carries the amended content of the Task 8 commit (the pre-amend commit had been pushed; force push not used).
 
+### After the merge (2026-12-05/06, each merged and deployed with Dan's go)
+
+| Item | Commits | What |
+| --- | --- | --- |
+| Deploy | merge edf73bd (PR #36) | ns10 0de9560 → edf73bd |
+| #37 | af68ec7, 43e3224, ab1968b, ca157af, merge 010cfbc (PR #38) | Dan: after a hand edit and a reconcile (or a record-only deployment) nothing said whether the running dhcpd had loaded the file. `GET /v1/drift` gains `dhcpd {state, started_at, file_changed_at}`: `stale` when the live file's ctime is later than isc-dhcpd's StartedAt + 10 s, else `loaded`; `not_running`, `unknown`. SSE event `dhcpd` after every deploy and restore; the web draft bar shows an alert band for `stale` and `not_running`. README §8b; e2e `TestEndToEndDhcpdLoaded`. ns10 edf73bd → 010cfbc (backups `data.bak-edf73bd`, `.env.edf73bd`); after the upgrade: drift false, dhcpd `loaded` |
+
 ## 6. Notes for later legs
 
 - Stage is the gate for every queued step in the web; a stale bad step in the batch blocks further Stage until fixed or removed (ruling 14b-4).
 - Open minors: B-118 (Stage skips the base-id check), B-119 (412 after planning), B-120 (steps after a replaced one not edited at Stage), B-121 (panel not refreshed on drift/draft change), B-122 (overlapping loads; a thrown Stage).
 - dhcpd accepts host names in address options, so Stage accepts e.g. `routers not-an-address` (no defect).
 - Leg 10d no longer carries "site profile (ranges)".
+- dhcpd load check (#37) limits: an identical rewrite or a chmod of the live file reads `stale` until a restart; a hand `docker restart` sends no `dhcpd` event (the next drift read or event shows it); a hand edit within 10 s of a dhcpd start is not flagged (backlog B-123, B-124).
 
 ## 7. Decision log
 
@@ -65,3 +73,6 @@ Fix rounds: T6 1, final wave 2 rounds; others 0. No sonnet shortfall. f669bfb ca
 2. 2026-12-05, Dan: plan approved; B-117 and B-112 join the leg; the Stage check goes behind every queue action of the web in this leg ("so it becomes solved once and for all").
 3. 2026-12-05, Claude: rulings while executing (ledger R1–R7): shared-network pool case dropped (R1); Stage re-marshals operations for `planBatch` (R2); Stage audited like any request (R3); Task 5 runs the web e2e (R4); `draft_overlap` index is the stored-op index, so the band shows the reason, not "change N" — corrects ruling 14b-13's wording (R5); e2e ns10 via a per-test stack, no probe — replaces 14b-11's probe/fallback (R6); final review: fix I1, M1, M2, M5, backlog M3, M4, M6, M7 (R7).
 4. 2026-12-05, Dan: "open pr, merge and deploy as needed".
+5. 2026-12-05, Dan: #37 is a ticket fixed now, not a backlog item ("create a ticket and tackle it now").
+6. 2026-12-05, Claude: #37 detection compares the live file's ctime with isc-dhcpd's StartedAt from the helper's read-only status (no new privilege, no stored state); no restart button (a restart stays Dan's step, detect and report meets the silent-failure rule; asked Dan). The wastrachan/dhcpd entrypoint runs `chown -R /config` at each start (ctime moves 70–140 ms after StartedAt), so `stale` needs ctime > StartedAt + 10 s; cost: an edit within 10 s of a start is not flagged.
+7. 2026-12-06, Dan: "merge deploy": PR #38 merged (010cfbc), ns10 upgraded edf73bd → 010cfbc. The edf73bd images and backups stay until Dan accepts 010cfbc.
