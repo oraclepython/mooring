@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Subject from '../../lib/components/Subject.svelte';
 	import { api, problemOf, type Problem } from '../../lib/api/client';
+	import { refreshDrift } from '../../lib/stores/drift';
 	import { draftEtag } from '../../lib/api/etag';
 	import type { components } from '../../lib/api/schema';
 	import DiffView from '../../lib/components/DiffView.svelte';
@@ -65,7 +66,10 @@
 		}
 		try {
 			const { data, response, error } = await api.POST('/v1/deployments', { params: { header: { 'If-Match': etag } } });
-			if (data && response.status === 201) deployment = data;
+			if (data && response.status === 201) {
+				deployment = data;
+				void refreshDrift();
+			}
 			else failure = problemOf(response, error);
 		} catch {
 			// The answer was lost: the deployment may have run. Stay locked.

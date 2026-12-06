@@ -12,13 +12,19 @@ export type DriftState = {
 
 export const drift = writable<DriftState>(null);
 
+export type DhcpdLoad = { state: string; started_at: string; file_changed_at: string } | null;
+export const dhcpdLoad = writable<DhcpdLoad>(null);
+
 let es: EventSource | null = null;
 const listeners = new Set<(s: DriftState) => void>();
 
 /** refreshDrift reads GET /v1/drift once and sets the store. */
 export async function refreshDrift(): Promise<void> {
 	const { data } = await api.GET('/v1/drift');
-	if (data) drift.set((data.current as DriftState) ?? null);
+	if (data) {
+		drift.set((data.current as DriftState) ?? null);
+		dhcpdLoad.set((data.dhcpd as DhcpdLoad) ?? null);
+	}
 }
 
 /** connect opens the one EventSource (idempotent); returns the close function. */
@@ -38,6 +44,7 @@ export function connectDrift(open: (url: string) => EventSource = (u) => new Eve
 			for (const f of listeners) f(s);
 			void refreshDrift();
 		});
+		src.addEventListener('dhcpd', () => void refreshDrift());
 	}
 	return () => {
 		es?.close();
