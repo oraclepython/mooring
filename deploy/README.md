@@ -468,7 +468,8 @@ content. Deployments and restores refuse a drifted file (409 `drift`,
 time is later than dhcpd's start), for example after a hand edit and
 reconcile, which adopt the file without a restart; `loaded` when it did not;
 `not_running` or `unknown` otherwise. When it is `stale`, `docker restart
-isc-dhcpd` loads the file (Dan's step).
+isc-dhcpd` loads the file (Dan's step). An edit within 10 s after dhcpd
+starts is not flagged (the image's start-up chown changes the file's ctime).
 
 **Reconcile: keep a hand edit.** When someone edited the live file on ns10
 and Dan wants to keep the edit, record it in Mooring as the new base. It

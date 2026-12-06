@@ -30,6 +30,9 @@ func TestDhcpdLoad(t *testing.T) {
 		{"missing started", run(""), started, nil, "unknown"},
 		{"changed before start", run(sf), started.Add(-time.Minute), nil, "loaded"},
 		{"changed after start", run(sf), started.Add(time.Minute), nil, "stale"},
+		{"entrypoint chown 136ms", run(sf), started.Add(136 * time.Millisecond), nil, "loaded"},
+		{"inside grace 9s", run(sf), started.Add(9 * time.Second), nil, "loaded"},
+		{"outside grace 11s", run(sf), started.Add(11 * time.Second), nil, "stale"},
 		{"ctime error", run(sf), started, os.ErrNotExist, "unknown"},
 	}
 	for _, c := range cases {

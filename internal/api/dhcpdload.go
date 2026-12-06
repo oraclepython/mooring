@@ -15,6 +15,9 @@ type dhcpdLoadView struct {
 	FileChangedAt string `json:"file_changed_at"`
 }
 
+// dhcpdStartGrace: the wastrachan/dhcpd entrypoint runs chown -R /config on each start, which bumps the file's ctime just after StartedAt.
+const dhcpdStartGrace = 10 * time.Second
+
 func dhcpdLoad(st *helperproto.TargetStatus, changed time.Time, changedErr error) dhcpdLoadView {
 	v := dhcpdLoadView{State: "unknown"}
 	if changedErr == nil {
@@ -31,7 +34,7 @@ func dhcpdLoad(st *helperproto.TargetStatus, changed time.Time, changedErr error
 	case !st.Running:
 		v.State = "not_running"
 	case perr != nil || changedErr != nil:
-	case changed.After(started):
+	case changed.After(started.Add(dhcpdStartGrace)):
 		v.State = "stale"
 	default:
 		v.State = "loaded"
