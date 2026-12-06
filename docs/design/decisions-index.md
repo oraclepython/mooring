@@ -409,3 +409,4 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 14b-R7 | Final review: fix I1 (panel loads all-or-nothing, load-time ETag), M1, M2, M5; M3/M4/M6/M7 to backlog (B-118..B-121) | Claude's call | [leg-14b §7](leg-14b-ranges-panel.md#7-decision-log) |
 | 14b-deploy | Merge and deploy 14b (edf73bd) and #37 (010cfbc), each on Dan's go | Dan | [leg-14b §7](leg-14b-ranges-panel.md#7-decision-log) |
 | 14b-#37 | `GET /v1/drift` says whether dhcpd loaded the live file: ctime vs isc-dhcpd StartedAt + 10 s grace (entrypoint chown); `dhcpd` SSE event after deploy/restore; band in the web; no restart button | Dan (ticket now) / Claude's call (rule, grace) | [leg-14b §7](leg-14b-ranges-panel.md#7-decision-log) |
+| 14b-answers | Accept 010cfbc (edf73bd pruned on ns10); restart button wanted later (B-124); C3 message names subnet + addresses (B-125) | Dan | [leg-14b §7](leg-14b-ranges-panel.md#7-decision-log) |

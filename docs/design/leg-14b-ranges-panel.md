@@ -74,6 +74,8 @@ Fix rounds: T6 1, final wave 2 rounds; others 0. No sonnet shortfall. f669bfb ca
 3. A backlog item so the ns10-C3 refusal names the subnet and the addresses?
 4. Merge this checkpoint branch (`docs/14b-postdeploy-checkpoint`) into main?
 
+Answers (Dan, 2026-12-06): 1. accepted; the edf73bd images and `data.bak-edf73bd`, `.env.edf73bd` were removed from ns10 the same day (Dan's go). 2. yes, plan it (B-124 stays open as a planned item). 3. yes: B-125. 4. yes: PR and merge.
+
 ## 7. Decision log
 
 1. 2026-12-05, Dan (spec §9, notes §7): one panel, Stage only, Stage is a backend call with the step's own values plus the drift trial merge; overlap at batch test; built after 14a.
@@ -83,3 +85,4 @@ Fix rounds: T6 1, final wave 2 rounds; others 0. No sonnet shortfall. f669bfb ca
 5. 2026-12-05, Dan: #37 is a ticket fixed now, not a backlog item ("create a ticket and tackle it now").
 6. 2026-12-05, Claude: #37 detection compares the live file's ctime with isc-dhcpd's StartedAt from the helper's read-only status (no new privilege, no stored state); no restart button (a restart stays Dan's step, detect and report meets the silent-failure rule; asked Dan). The wastrachan/dhcpd entrypoint runs `chown -R /config` at each start (ctime moves 70–140 ms after StartedAt), so `stale` needs ctime > StartedAt + 10 s; cost: an edit within 10 s of a start is not flagged.
 7. 2026-12-06, Dan: "merge deploy": PR #38 merged (010cfbc), ns10 upgraded edf73bd → 010cfbc. The edf73bd images and backups stay until Dan accepts 010cfbc.
+8. 2026-12-06, Dan: 010cfbc accepted, edf73bd images and backups pruned on ns10; restart button wanted later (B-124 planned); C3 message to name subnet and addresses (B-125); merge this checkpoint.

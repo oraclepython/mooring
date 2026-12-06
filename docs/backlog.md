@@ -152,7 +152,8 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 | B-121 | Ranges panel does not refresh on drift or draft change | The panel reads its data once; after a drift event or another tab's write it shows old values until reload (Stage then answers 412 via the load-time ETag). Reload it on `drift` events and draft changes. | leg-14b final review M7 | open |
 | B-122 | Ranges panel: overlapping loads and a thrown Stage | Two overlapping `load()` calls have no stale guard (the later answer may lose to the earlier); a network error thrown inside a row's Stage is an unhandled rejection (no message on the row). | leg-14b fix-wave re-review | open |
 | B-123 | dhcpd load check: false `stale` and a missed edit | An identical rewrite or a chmod of the live file reads `stale` (ctime moves, content does not); a hand edit within 10 s of a dhcpd start is not flagged (grace for the entrypoint's `chown -R /config`). A content hash taken at dhcpd start would close both. | #37; leg-14b §6 | open |
-| B-124 | Restart dhcpd from the web | #37 reports `stale`/`not_running` but the restart stays a hand step; a hand `docker restart` sends no `dhcpd` event. Ask Dan whether he wants a restart button (helper restart op, audited). | #37; leg-14b §7.6 | open (ask Dan) |
+| B-124 | Restart dhcpd from the web | #37 reports `stale`/`not_running` but the restart stays a hand step; a hand `docker restart` sends no `dhcpd` event. Dan (2026-12-06): yes, plan it — a restart button (helper restart op, audited, behind a confirm) for a later leg. | #37; leg-14b §7.6 | open (planned) |
+| B-125 | ns10-C3 refusal does not say where | The `ns10-C3` finding (range overlap) does not name the subnet or the overlapping addresses, so the user has to find them by hand. Name the subnet and the first and last overlapping address in the message (and in the Stage/batch-test answer). | Dan, leg-14b §6 (2026-12-06) | open |
 
 ## Process
 
