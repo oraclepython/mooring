@@ -286,6 +286,7 @@ func TestEndToEndDhcpdLoaded(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.waitDhcpd("step 1", "loaded")
+	time.Sleep(11 * time.Second) // an edit within 10 s of the start is not flagged
 	e.renameOver(append([]byte("# hand edit\n"), good...))
 	e.waitDhcpd("step 2", "stale")
 	e.sh(e.configDir, `docker restart `+e2eDhcpd+` >/dev/null`)
