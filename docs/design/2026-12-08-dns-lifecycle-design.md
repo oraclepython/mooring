@@ -46,7 +46,10 @@ wrong is fixed or reported.
   dynamic device can never take a reserved name (§8). Dan: "looks good".
 
 Claude's proposals recorded as part of the design (Dan did not object):
-- Dynamic-lease mismatches are **reported only**; dhcpd owns those records.
+- Dynamic leases (Dan, 2026-12-08: far shorter, stricter thresholds than
+  reservations): while a lease is active dhcpd owns its records and Mooring
+  only checks them (mismatch reported); once the lease has ended, leftovers
+  are removed by Mooring after a short grace period (§5.4).
 - A dynamic device claiming a reserved name: the reservation wins; Mooring
   restores the reservation's records and reports the MAC. (D7 makes this
   rare.)
@@ -125,6 +128,8 @@ host or IP, Dan):
   uses)
 - `ddns-update`: dhcpd's own successful DNS update lines (used to verify
   what dhcpd wrote, §6.4)
+- `dhcprelease`: `DHCPRELEASE of <ip> from <mac>` (starts the dynamic-lease
+  grace period, §5.4)
 - `decline` (DHCPDECLINE, address conflict), `abandoned`, `no-free-leases`
   (pool exhausted: correlated to subnet/pool) and similar: record + notify.
 
@@ -227,6 +232,8 @@ after).
 | `stale_after_days` | `14` | days without a DHCPACK before stale (Windows scavenging default 7 + 7) | integer 1–365 |
 | `delete_enabled` | `true` | automatic deletion on | bool; needs `stale_enabled` |
 | `delete_after_days` | `90` | days without a DHCPACK before automatic deletion (Dan: 3 months) | integer, > `stale_after_days`, ≤ 3650 |
+| `dynamic_cleanup_enabled` | `true` | remove a dynamic lease's leftover A/PTR after the lease ended (§5.4) | bool |
+| `dynamic_grace_minutes` | `60` | minutes after a dynamic lease ended (expiry or release) before leftovers are removed | integer 5–1440 |
 
 API (singleton resource, no name in the path):
 - `GET /v1/settings/lifecycle` → the object + ETag.
@@ -264,6 +271,7 @@ Lifecycle
 │ [x] Track new reservations (last seen)                              │
 │ [x] Mark stale after [ 14 ] days without DHCPACK  (DNS removed)     │
 │ [x] Delete after     [ 90 ] days without DHCPACK                    │
+│ [x] Remove dynamic leftovers [ 60 ] minutes after the lease ended   │
 │ Preview: 2 become stale now, 1 eligible for deletion  [Save]        │
 └─────────────────────────────────────────────────────────────────────┘
 Reservations   [All ▾ Active | Stale | Not tracked | Never seen]  search[  ]
@@ -283,6 +291,33 @@ Reservations   [All ▾ Active | Stale | Not tracked | Never seen]  search[  ]
 - Stale rows are the "review" list Dan asked for. Each stale row carries a
   hint: "Apple device? Check that Private Wi-Fi Address is Fixed or Off for
   this network." (§5.3)
+
+### 5.4 Dynamic leases (Dan, 2026-12-08)
+
+Dynamic leases get far shorter and stricter thresholds than reservations.
+They have a natural end (the lease; ns10 lease time 24 h), so no last-seen
+clock, no 14/90 days and no deletion step (there is no reservation).
+
+- dhcpd keeps lease state and normally removes a dynamic lease's A and PTR on
+  expiry or release. It fails silently when the removal fails (no retry),
+  when dhcpd is down at lease end, or for abandoned addresses.
+- **While the lease is active:** dhcpd owns its records; Mooring checks them
+  and reports a mismatch.
+- **When the lease ends:** expiry (the lease's end time, from the lease file
+  Mooring already watches via `mooring-leases`) or release (`dhcprelease`
+  event) starts a grace timer, default **60 minutes**
+  (`dynamic_grace_minutes`, §5.1).
+- **After the grace period:** any A or PTR still pointing at that address or
+  its `dyn-…` name is a leftover; Mooring removes it with a conditional write
+  (only if it still points there) and records it in the change history with
+  the reason. The grace period lets dhcpd's own removal go first, so the two
+  do not collide. A new lease for the same address or name before the timer
+  ends cancels it.
+- `dyn-…` records (D7) without an active lease behind them are leftovers by
+  definition; the full sweep (§6.2) finds them too.
+- Same safety rule as §5: time while Mooring is not watching does not count.
+- Lifecycle UI (§5.2): the settings form gains "Remove dynamic leftovers
+  [x] after [ 60 ] minutes"; the event list shows each removal.
 
 ### 5.3 Rotating private MAC addresses (Dan, 2026-12-08)
 
@@ -336,7 +371,8 @@ Triggers (each produces DNS work, run when the gate is open):
 | Active reservation: A or PTR missing | write it |
 | Active reservation: A points at another IP, PTR at another name (D6) | overwrite |
 | Old name / old address left by rename, renumbering, delete, stale | remove |
-| Dynamic lease record mismatch | report only (dhcpd owns it) |
+| Dynamic lease active: record mismatch | report only (dhcpd owns it) |
+| Dynamic lease ended, grace period over: record left | remove (§5.4) |
 | Dynamic device holds a reserved name | restore reservation's records, report the MAC |
 | Record in the DHCP zones attributable to nothing | report only |
 
