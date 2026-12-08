@@ -189,7 +189,7 @@ it('create shows the client id hint', async () => {
 	mock(() => undefined);
 	render(New);
 	expect(screen.getByText(/Mooring adds the leading \\000/)).toBeInTheDocument();
-	expect(screen.getByLabelText('Client ID')).toHaveAttribute('placeholder', 'adciphone16promax');
+	expect(screen.getByLabelText('Client ID')).not.toHaveAttribute('placeholder');
 });
 
 it('create: Add to batch queues the POST with the id the page got, then opens the new page', async () => {
