@@ -195,7 +195,8 @@ event (another device using a reserved address).
   `update-optimization off`), Mooring verifies, clock resets.
 - **Auto-delete after 90 days** without a DHCPACK (Dan: "3 months"; Claude
   read it as a fixed 90 days). UI shows "deleted in N days" from day 14.
-- Both thresholds are settings (env, defaults 14 and 90).
+- Both thresholds, and tracking itself, are **settings managed through the
+  API and the web UI** (§5.1, §5.2; Dan, 2026-12-08), not env variables.
 - **Delete reaches ns10 by approach (A)** (Dan): Mooring deploys by itself, an
   automatic deployment containing only the deletions, with its own cause
   (e.g. `lifecycle`) and `who = mooring`. If a draft is open (deployments need
@@ -208,6 +209,67 @@ event (another device using a reserved address).
   - Existing reservations start their clock on the day this ships; a new
     reservation starts at creation.
   - Untracked hosts (no `dhcpack` watch) never go stale.
+
+### 5.1 Lifecycle settings (API; Dan: configurable via API calls)
+
+One settings object, stored in the store (not env), versioned with an ETag
+like the draft. Every change is a change-history entry (§7: who, before,
+after).
+
+| Setting | Default | Meaning | Validation |
+|---|---|---|---|
+| `tracking_new_reservations` | `true` | a new reservation gets a `dhcpack` watch automatically (last seen) | bool |
+| `stale_enabled` | `true` | stale handling on (records removed at the threshold) | bool |
+| `stale_after_days` | `14` | days without a DHCPACK before stale (Windows scavenging default 7 + 7) | integer 1–365 |
+| `delete_enabled` | `true` | automatic deletion on | bool; needs `stale_enabled` |
+| `delete_after_days` | `90` | days without a DHCPACK before automatic deletion (Dan: 3 months) | integer, > `stale_after_days`, ≤ 3650 |
+
+API (singleton resource, no name in the path):
+- `GET /v1/settings/lifecycle` → the object + ETag.
+- `PATCH /v1/settings/lifecycle` (`If-Match`) → 200 with the new object;
+  422 per field on validation errors (e.g. `delete_after_days` not greater
+  than `stale_after_days`).
+- `PATCH …?dry_run=1` → no change; returns the **effect**: which reservations
+  would become stale now and which would be deleted now under the new values
+  (ids + names + last seen). Same idea as the batch dry run.
+- Lowering a threshold never acts instantly on many hosts without notice:
+  hosts that the new values make delete-eligible get the normal "deleted in
+  N days" notice period counted from the change, minimum 7 days (Claude's
+  safety call; protects against a typo such as 9 instead of 90).
+- Per reservation: `GET /v1/reservations/{id}` gains read-only `lifecycle`:
+  `{tracked, last_seen, state: active|stale|not_tracked|never_seen,
+  stale_at, delete_at}`. Tracking a single host on/off is its `dhcpack`
+  watch (§4.4): `POST/DELETE /v1/watches`, offered as a button.
+- `GET /v1/lifecycle` → the list for the UI: every reservation with the
+  fields above, filterable by `state`, sortable by `last_seen` / `delete_at`.
+
+### 5.2 Web UI: new "Lifecycle" section (Dan)
+
+A new entry in the main navigation, "Lifecycle", with two parts:
+
+```
+Lifecycle
+┌ Settings ───────────────────────────────────────────────────────────┐
+│ [x] Track new reservations (last seen)                              │
+│ [x] Mark stale after [ 14 ] days without DHCPACK  (DNS removed)     │
+│ [x] Delete after     [ 90 ] days without DHCPACK                    │
+│ Preview: 2 reservations become stale now, 0 deleted   [Save]        │
+└─────────────────────────────────────────────────────────────────────┘
+Reservations   [All ▾ Active | Stale | Not tracked | Never seen]  search[  ]
+ Name          IP             Last seen          State     Deleted in  
+ dcdell        192.168.30.10  2026-12-08 14:02   active    —          [Untrack]
+ xboxs         192.168.40.5   2026-11-20 09:11   stale     72 days    [Untrack]
+ oldprinter    192.168.30.15  never (since ship) never_seen —         [Track]
+```
+
+- Settings form: changing a value runs the dry run first and shows the
+  preview; Save is the PATCH. Validation errors shown per field.
+- The table updates live from the SSE stream (a DHCPACK moves a host back to
+  active without reload).
+- Each row links to the reservation; the reservation page shows the same
+  lifecycle block (last seen, state, dates, Track/Untrack) and its History
+  tab (§7).
+- Stale rows are the "review" list Dan asked for.
 
 ## 6. DNS reconciliation
 
@@ -328,7 +390,8 @@ that can ride along.
 4. **15d DNS reconciliation:** AXFR probe first, miekg/dns client,
    desired state, triggers, conditional writes, repair table, history entries.
 5. **15e Watches and lifecycle:** watches CRUD + auto `dhcpack` watch,
-   last-seen, stale (14) / delete (90), automatic deployment (A), UI.
+   last-seen, stale (14) / delete (90), automatic deployment (A), lifecycle
+   settings API (§5.1) and the web "Lifecycle" section (§5.2).
 
 Each leg: notes + plan in `docs/design/leg-15x-*.md`, `docs/plans/…`, Dan's
 plan approval, sonnet subagents, gate green, Dan's go for merge and every ns10
