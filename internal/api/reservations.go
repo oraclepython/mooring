@@ -190,6 +190,11 @@ func hostView(mm *model.Model, defs []model.GlobalItem, h hostAt) (map[string]an
 			val := strings.TrimSpace(strings.TrimPrefix(line, string(n.Op)+" "+optionName(n.Space, n.Name)))
 			if isClientID(n) {
 				v["client_id"] = val
+				if len(n.Values) == 1 {
+					if t, ok := n.Values[0].(model.Text); ok && len(t) > 1 && t[0] == 0 && validate.IsPlainName(string(t[1:])) {
+						v["client_id"] = string(t[1:])
+					}
+				}
 				continue
 			}
 			opts = append(opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: val})

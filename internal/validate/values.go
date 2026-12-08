@@ -128,8 +128,23 @@ func validLabel(l string) bool {
 	return true
 }
 
+// IsPlainName reports whether s is a plain client name: non-empty, every
+// byte printable ASCII 0x21-0x7e except '"' and '\\', and no ':'.
+func IsPlainName(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := range len(s) {
+		if c := s[i]; c < 0x21 || c > 0x7e || c == '"' || c == '\\' || c == ':' {
+			return false
+		}
+	}
+	return true
+}
+
 // ParseClientID parses a DHCP client identifier: double-quoted text, which
-// returns model.Text, or colon-separated hex octets such as 01:aa:bb, which
+// returns model.Text, a plain name (Mooring adds the leading NUL, so myphone
+// is the text "\000myphone"), or colon-separated hex octets such as 01:aa:bb, which
 // returns model.HexData. These are the forms import produces for
 // dhcp-client-identifier, so the identifier compares equal by raw bytes.
 // Quoted text takes dhcpd's escapes (\000, \xHH, \", \\, \t ...), so the
@@ -138,7 +153,7 @@ func validLabel(l string) bool {
 func ParseClientID(path, s string) (model.Value, Errors) {
 	bad := func() (model.Value, Errors) {
 		return nil, fieldErr(path, CodeInvalidClientID,
-			`must be non-empty "quoted text" or hex octets such as 01:aa:bb:cc`)
+			`must be a plain name such as myphone, "quoted text" or hex octets such as 01:aa:bb:cc`)
 	}
 	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
 		if !quotedWellFormed(s[1 : len(s)-1]) {
@@ -149,6 +164,9 @@ func ParseClientID(path, s string) (model.Value, Errors) {
 			return bad()
 		}
 		return model.Text(b), nil
+	}
+	if IsPlainName(s) {
+		return model.Text("\x00" + s), nil
 	}
 	var h model.HexData
 	if s == "" || h.UnmarshalText([]byte(s)) != nil || len(h) == 0 {
