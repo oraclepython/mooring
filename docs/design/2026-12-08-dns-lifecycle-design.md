@@ -80,7 +80,7 @@ Anti-goals (a failure even if it works):
 
 Mooring gets an event publisher–consumer architecture.
 
-### 4.1 Publisher: `mooring-helper events`
+### 4.1 Publisher: `mooring-helper publish-events`
 
 - A separate process in the helper container (approach 1, Dan: "inside the
   helper, as a separate process"). Same binary, own mode.
@@ -92,7 +92,7 @@ Mooring gets an event publisher–consumer architecture.
 - Keeps a **cursor** (timestamp of the last line read, persisted). On
   reconnect it resumes from the cursor; if it cannot (log rotated, container
   recreated, cursor older than what Docker still has), it publishes an
-  explicit **gap** event (start, end). A restart of the `events` process is
+  explicit **gap** event (start, end). A restart of the `publish-events` process is
   itself a gap.
 - Matches each line against the event types (§4.3) and active watches (§4.4);
   publishes matches to the API over the helper's existing socket path
@@ -106,15 +106,15 @@ Mooring gets an event publisher–consumer architecture.
 | Command | Does |
 |---|---|
 | `mooring-helper serve` | today's default behaviour: deployment socket (deploy, validate, `ddns-log`), status socket, deployment lock |
-| `mooring-helper events` | log + Docker event follower and publisher (§4.1) |
-| `mooring-helper run` | container entry point: starts `serve` and `events` as child processes, restarts a failed child with back-off, forwards signals and stops both cleanly, health covers both (a dead `events` = unhealthy helper, not silent) |
+| `mooring-helper publish-events` | log + Docker event follower and publisher (§4.1) |
+| `mooring-helper run` | container entry point: starts `serve` and `publish-events` as child processes, restarts a failed child with back-off, forwards signals and stops both cleanly, health covers both (a dead `publish-events` = unhealthy helper, not silent) |
 | `mooring-helper version` | unchanged |
 
 No argument: print usage, exit 2. Nothing runs by default. Dockerfile CMD and
 `deploy/compose.yml` call `run` explicitly (upgrade step in deploy/README §11).
-Watching and publishing stay one mode (`events`): splitting them adds a
-hand-over between processes with no isolation gain. Dan may still rename
-`events` (e.g. `publish-events`).
+Watching and publishing stay one mode (`publish-events`): splitting them adds a
+hand-over between processes with no isolation gain. Name (Dan): `publish-events`, because this mode only produces/publishes
+events; consumers are elsewhere.
 
 ### 4.3 Event types
 
@@ -214,7 +214,7 @@ after checking the iPhone private-address case, §5.3).
   private MAC** (§5.3).
 - Safety (Claude's rules, part of the design):
   - The clock only counts time while Mooring is watching: `gap` intervals,
-    `events` down, Mooring down, dhcpd down do not count toward 14 or 90.
+    `publish-events` down, Mooring down, dhcpd down do not count toward 14 or 90.
   - Existing reservations start their clock on the day this ships; a new
     reservation starts at creation.
   - Untracked hosts (no `dhcpack` watch) never go stale.
@@ -343,9 +343,10 @@ Support 102509 and HT211949.
   Mooring's store; never printed. No Technitium API (not "yet").
 - Go library: `github.com/miekg/dns` (TSIG, AXFR, update prerequisites).
   Claude's call.
-- Dan believes Technitium allows zone transfers for that key. **First build
-  step is a read-only AXFR probe of the four zones with the key**; if refused,
-  stop and Dan changes the Technitium setting.
+- Dan believes Technitium allows zone transfers for that key. A read-only AXFR
+  probe of the four zones with the key runs early, but **does not hold up
+  development** (Dan): if refused, Dan changes the Technitium setting while
+  building continues.
 - DNS work lives in the API (it has the store, the key, the history).
 
 ### 6.2 Desired state and triggers
@@ -438,7 +439,7 @@ Unchanged and relied on: `ddns-update-style standard`,
 `update-conflict-detection off`, `update-optimization off`,
 `update-static-leases on`, `use-host-decl-names on`.
 
-## 9. Proposed leg order (replaces the planned leg 15; Dan to confirm)
+## 9. Leg order (replaces the planned leg 15; Dan confirmed 2026-12-08)
 
 The planned leg 15 (B-116, B-121, B-124, B-123, B-125) folds in: B-123 and
 B-124 are built on the event generator; B-116, B-121, B-125 stay small items
@@ -478,8 +479,11 @@ retention defaults; exact log regexes (tested against the pinned image);
 back-off values in `run`; web layout of History, stale list, events view;
 how notifications appear in the UI; OpenAPI shapes and error codes.
 
-## 12. Open for Dan
+## 12. Settled with Dan (2026-12-08)
 
-- Confirm the leg order (§9) and that leg 15 is replaced by it.
-- Name of the `events` mode (Dan suggested `publish-events` as an option).
-- Event retention period (proposal: same as lease history).
+- C1: the AXFR probe does not hold up development (§6.1).
+- C2: leg order 15a–15e confirmed; replaces the planned leg 15 (§9).
+- C3: the mode is `publish-events` (it only produces events).
+- C4: event retention = the lease-history retention (or the same threshold
+  as the other histories; one setting).
+- C5: builder check dispatched 2026-12-08.
