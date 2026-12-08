@@ -447,7 +447,7 @@ that can ride along.
 
 1. **15a Config prep:** `deny client-updates`, `dyn-` names, required
    `ddns-hostname` (check + default + web). Dan deploys the config.
-2. **15b Event generator:** helper modes (`serve`, `events`, `run`), log +
+2. **15b Event generator:** helper modes (`serve`, `publish-events`, `run`), log +
    Docker follower, cursor + gap, server events, event store + SSE, the gate;
    B-123 replaced, B-124 restart button, B-051 push.
 3. **15c Change history:** entries for every change, search API, web page,
