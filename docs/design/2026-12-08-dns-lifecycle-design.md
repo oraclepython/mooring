@@ -232,10 +232,17 @@ API (singleton resource, no name in the path):
 - `PATCH …?dry_run=1` → no change; returns the **effect**: which reservations
   would become stale now and which would be deleted now under the new values
   (ids + names + last seen). Same idea as the batch dry run.
-- Lowering a threshold never acts instantly on many hosts without notice:
-  hosts that the new values make delete-eligible get the normal "deleted in
-  N days" notice period counted from the change, minimum 7 days (Claude's
-  safety call; protects against a typo such as 9 instead of 90).
+- Lowering a threshold applies **as configured** (Dan, 2026-12-08: no grace
+  period): hosts the new values make stale or delete-eligible are handled at
+  once by the normal lifecycle (stale: records removed; delete: the automatic
+  deployment, §5). Instead, Mooring **displays a notification**:
+  - the PATCH answer carries `effect` (as the dry run: ids, names, last seen
+    of the reservations made stale and made delete-eligible by this change);
+  - a `lifecycle-settings-changed` event (SSE + stored) with that list, shown
+    as a notification in the web UI to every open session, and kept in the
+    change history with the settings before/after;
+  - the settings form shows the dry-run preview before Save, so the effect is
+    visible before it happens.
 - Per reservation: `GET /v1/reservations/{id}` gains read-only `lifecycle`:
   `{tracked, last_seen, state: active|stale|not_tracked|never_seen,
   stale_at, delete_at}`. Tracking a single host on/off is its `dhcpack`
@@ -253,7 +260,7 @@ Lifecycle
 │ [x] Track new reservations (last seen)                              │
 │ [x] Mark stale after [ 14 ] days without DHCPACK  (DNS removed)     │
 │ [x] Delete after     [ 90 ] days without DHCPACK                    │
-│ Preview: 2 reservations become stale now, 0 deleted   [Save]        │
+│ Preview: 2 become stale now, 1 eligible for deletion  [Save]        │
 └─────────────────────────────────────────────────────────────────────┘
 Reservations   [All ▾ Active | Stale | Not tracked | Never seen]  search[  ]
  Name          IP             Last seen          State     Deleted in  
