@@ -230,7 +230,7 @@ after).
 | `tracking_new_reservations` | `true` | a new reservation gets a `dhcpack` watch automatically (last seen) | bool |
 | `stale_enabled` | `true` | stale handling on (records removed at the threshold) | bool |
 | `stale_after_days` | `14` | days without a DHCPACK before stale (Windows scavenging default 7 + 7) | integer 1–365 |
-| `delete_enabled` | `true` | automatic deletion on | bool; needs `stale_enabled` |
+| `delete_enabled` | `false` | automatic deletion on | bool; needs `stale_enabled` |
 | `delete_after_days` | `90` | days without a DHCPACK before automatic deletion (Dan: 3 months) | integer, > `stale_after_days`, ≤ 3650 |
 | `dynamic_cleanup_enabled` | `true` | remove a dynamic lease's leftover A/PTR after the lease ended (§5.4) | bool |
 | `dynamic_grace_minutes` | `60` | minutes after a dynamic lease ended (expiry or release) before leftovers are removed | integer 5–1440 |
@@ -511,20 +511,23 @@ From the sonnet builder check (`.superpowers/sdd/dns-lifecycle/builder-check.md`
   Several addresses: A + PTR per address.
 - #10 An automatic deployment waiting on an open draft: daily reminder
   notification, no other limit.
-- #11 Client-id hosts: matched by IP only; MAC differences not reported.
+- #11 (Dan) Client-id hosts: the client ID identifies the device and
+  overrides a changed MAC. The device keeps its `ddns-hostname`, IP and
+  A/PTR records; its DHCPACKs count for last seen. A MAC change is neither
+  an error nor a mismatch report for these hosts.
 - #12 Restore-as-draft runs normal validation; conflicts appear as
   validation errors. Before/after kept for every entity kind.
 - #13 Lease end times come from the lease-history tables (leg 9b), so the
   60-minute grace survives restarts.
-- #14 One retention setting: events = lease history. The change history is
-  never pruned (like revisions and deployments).
+- #14 One retention setting: events = lease history. (Dan) The change
+  history is pruned at **6 months** (180 days); restore-from-history works
+  within that window.
 
-## 14. Open for Dan (from the builder check)
+## 14. Settled with Dan (builder check, 2026-12-08)
 
-1. Standing go: is enabling automatic deletion (`delete_enabled`) your
-   standing go for Mooring's automatic deployments, and should it default to
-   off until you switch it on?
-2. Existing leftovers (e.g. from the 2026-12-06 renames): a "remove" button /
-   API on reported records, or a one-off cleanup?
-3. Notification when no UI is open: stored list shown at next open only, or
-   an external channel (e-mail, push, webhook)?
+1. Enabling automatic deletion (`delete_enabled`) is Dan's standing go for
+   Mooring's automatic deletion deployments. It **starts off** for now.
+2. Existing leftovers: a **Remove** action (button + API) on each reported
+   record, recorded in the change history; no one-off cleanup.
+3. Notifications: a stored list shown at the next UI open. E-mail, SMS or
+   other channels are not a development priority now.
