@@ -487,3 +487,44 @@ how notifications appear in the UI; OpenAPI shapes and error codes.
 - C4: event retention = the lease-history retention (or the same threshold
   as the other histories; one setting).
 - C5: builder check dispatched 2026-12-08.
+
+## 13. Builder check (2026-12-08): Claude's calls
+
+From the sonnet builder check (`.superpowers/sdd/dns-lifecycle/builder-check.md`,
+14 questions). Settled here as Claude's calls; Dan's three (#1, #4, #8) are in §14.
+
+- #2 Last seen is stored per reservation, independent of event retention.
+  The publisher buffers and re-sends; only events it could not deliver or
+  never saw make a gap. A Mooring outage with full replay is not a gap.
+- #3 Fallback if Technitium refuses AXFR or update prerequisites: per-name
+  DNS queries (A, PTR) instead of zone transfers, and unconditional writes
+  followed by an immediate re-query; reported as degraded mode.
+- #5 Gate at start: open if the dhcpd container is running, started after
+  the applied deployment was installed, and the helper's check of the live
+  file equals the applied revision; otherwise closed until `dhcpd-started`.
+- #6 `ddns-hostname` defaults to the reservation name and follows a rename
+  when it equalled the old name; a deliberately different value stays.
+- #7 Helper → API channel (direction, auth): builder's choice, internal
+  socket, no new external port.
+- #9 Reservations with no fixed address, several addresses, or in a subnet
+  without `ddns-domainname` / DDNS off: not tracked for DNS, reported once.
+  Several addresses: A + PTR per address.
+- #10 An automatic deployment waiting on an open draft: daily reminder
+  notification, no other limit.
+- #11 Client-id hosts: matched by IP only; MAC differences not reported.
+- #12 Restore-as-draft runs normal validation; conflicts appear as
+  validation errors. Before/after kept for every entity kind.
+- #13 Lease end times come from the lease-history tables (leg 9b), so the
+  60-minute grace survives restarts.
+- #14 One retention setting: events = lease history. The change history is
+  never pruned (like revisions and deployments).
+
+## 14. Open for Dan (from the builder check)
+
+1. Standing go: is enabling automatic deletion (`delete_enabled`) your
+   standing go for Mooring's automatic deployments, and should it default to
+   off until you switch it on?
+2. Existing leftovers (e.g. from the 2026-12-06 renames): a "remove" button /
+   API on reported records, or a one-off cleanup?
+3. Notification when no UI is open: stored list shown at next open only, or
+   an external channel (e-mail, push, webhook)?
