@@ -62,7 +62,7 @@ func TestParseClientID(t *testing.T) {
 	if h, ok := v.(model.HexData); errs != nil || !ok || h.Canonical() != "01:aa:0b:0c" {
 		t.Errorf("hex: %#v %v", v, errs)
 	}
-	for _, in := range []string{"", `"abc`, `abc"`, `""`, "01:zz", "01::02", "abc", "01:aaa", "\"a\nb\"", "\"a\x00b\""} {
+	for _, in := range []string{"", `"abc`, `abc"`, `""`, "01:zz", "01::02", "01:aaa", "\"a\nb\"", "\"a\x00b\""} {
 		if _, errs := ParseClientID("c", in); len(errs) != 1 {
 			t.Errorf("ParseClientID(%q) accepted", in)
 		}
@@ -87,7 +87,7 @@ func TestParseClientIDEscapes(t *testing.T) {
 			t.Errorf("round trip %q via %s: %#v %v", s, tx.Canonical(), v, errs)
 		}
 	}
-	for _, in := range []string{`""`, `"\"`, `"\01"`, `"a"b"`, "\"a\tb\"", "abc"} {
+	for _, in := range []string{`""`, `"\"`, `"\01"`, `"a"b"`, "\"a\tb\""} {
 		if _, errs := ParseClientID("c", in); len(errs) != 1 {
 			t.Errorf("ParseClientID(%q) accepted", in)
 		}
@@ -154,6 +154,29 @@ func TestParseParity(t *testing.T) {
 	for i, p := range [][2]model.Value{{mac, gotMAC}, {ip, gotIP}, {name, gotName}, {c1, gotC1}, {c2, gotC2}} {
 		if p[1] == nil || !p[0].Equal(p[1]) {
 			t.Errorf("parity %d: parser %#v vs import %#v", i, p[0], p[1])
+		}
+	}
+}
+
+func TestParseClientIDPlainName(t *testing.T) {
+	for in, want := range map[string]string{
+		"myphone": "\x00myphone",
+		`"\000x"`: "\x00x",
+		"ab":      "\x00ab",
+		"abc":     "\x00abc",
+	} {
+		v, errs := ParseClientID("c", in)
+		if errs != nil || v != model.Value(model.Text(want)) {
+			t.Errorf("ParseClientID(%q) = %#v %v; want %q", in, v, errs, want)
+		}
+	}
+	v, errs := ParseClientID("c", "01:aa")
+	if h, ok := v.(model.HexData); errs != nil || !ok || h.Canonical() != "01:aa" {
+		t.Errorf("hex: %#v %v", v, errs)
+	}
+	for _, in := range []string{"my phone", `a"b`, `a\b`, "", "a\x7fb", "caf\xc3\xa9"} {
+		if _, errs := ParseClientID("c", in); len(errs) != 1 {
+			t.Errorf("ParseClientID(%q) accepted", in)
 		}
 	}
 }

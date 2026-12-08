@@ -504,7 +504,7 @@ func TestReservationClientIDEscapedRoundTrip(t *testing.T) {
 	if code != 201 {
 		t.Fatal(code, m)
 	}
-	const shown = `"\000examplehost"`
+	const shown = "examplehost" // NUL + plain name reads back bare
 	if m["client_id"] != shown {
 		t.Errorf("POST view client_id %v", m["client_id"])
 	}
@@ -518,6 +518,34 @@ func TestReservationClientIDEscapedRoundTrip(t *testing.T) {
 	code, m = f.write(t, "PATCH", "/v1/reservations/esc1", f.etagNow(t), `{"fixed_addresses":["192.168.30.41"]}`)
 	if code != 200 || m["client_id"] != shown {
 		t.Errorf("PATCH unrelated: %d %v", code, m["client_id"])
+	}
+}
+
+func TestReservationClientIDPlainName(t *testing.T) {
+	f, tag := hostFixture(t, "")
+	code, m := f.write(t, "POST", "/v1/reservations", tag, `{"name":"pl1","mac":"02:00:00:00:00:a2","client_id":"adciphone16promax","fixed_addresses":["192.168.30.42"]}`)
+	if code != 201 {
+		t.Fatal(code, m)
+	}
+	if m["client_id"] != "adciphone16promax" {
+		t.Errorf("POST view client_id %v", m["client_id"])
+	}
+	if got := decodeObject(t, f.do("GET", "/v1/reservations/pl1", f.authHdr(), ""))["client_id"]; got != "adciphone16promax" {
+		t.Errorf("GET client_id %v", got)
+	}
+	w := f.do("GET", "/v1/draft/diff", f.authHdr(), "")
+	if !strings.Contains(w.Body.String(), `option dhcp-client-identifier \"\\000adciphone16promax\";`) {
+		t.Errorf("rendered line missing: %s", w.Body.String())
+	}
+	code, m = f.write(t, "PATCH", "/v1/reservations/pl1", f.etagNow(t), `{"client_id":"adciphone16promax","fixed_addresses":["192.168.30.43"]}`)
+	if code != 200 || m["client_id"] != "adciphone16promax" {
+		t.Errorf("PATCH same: %d %v", code, m["client_id"])
+	}
+	for in, want := range map[string]string{`\"\\001abc\"`: `"\001abc"`, `\"\\000my phone\"`: `"\000my phone"`, "01:aa:bb": "01:aa:bb"} {
+		code, m = f.write(t, "PATCH", "/v1/reservations/pl1", f.etagNow(t), `{"client_id":"`+in+`"}`)
+		if code != 200 || m["client_id"] != want {
+			t.Errorf("PATCH %s: %d %v; want %s", in, code, m["client_id"], want)
+		}
 	}
 }
 

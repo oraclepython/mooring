@@ -37,3 +37,8 @@ it('pool, key, zone, space and definition: create bodies round trip', () => {
 	const d = { space: 'dhcp', name: 'custom', code: 224, format: 'text' };
 	expect(defCreateBody(defFormOfBody(d, defFormOf(null)))).toEqual(d);
 });
+
+it('reservation: a bare client_id name is sent as typed', () => {
+	const b = { name: 'h9', mac: 'aa:bb:cc:00:00:09', client_id: 'adciphone16promax' };
+	expect(rt(b)).toEqual(b);
+});

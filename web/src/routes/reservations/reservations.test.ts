@@ -188,8 +188,8 @@ it('create POSTs the filled fields without an id and navigates to the answer id'
 it('create shows the client id hint', async () => {
 	mock(() => undefined);
 	render(New);
-	expect(screen.getByText(/escapes such as \\000 allowed/)).toBeInTheDocument();
-	expect(screen.getByLabelText('Client ID')).toHaveAttribute('placeholder', '"\\000hostname"');
+	expect(screen.getByText(/Mooring adds the leading \\000/)).toBeInTheDocument();
+	expect(screen.getByLabelText('Client ID')).toHaveAttribute('placeholder', 'adciphone16promax');
 });
 
 it('create: Add to batch queues the POST with the id the page got, then opens the new page', async () => {

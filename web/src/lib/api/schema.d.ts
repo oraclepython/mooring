@@ -14833,7 +14833,7 @@ export interface components {
                 /** @description 1 to 16 colon-separated hex octets */
                 address?: string;
             } | null;
-            /** @description Quoted text (dhcpd escapes such as \000, \xHH, \" and \\ are decoded; the form shown writes back unchanged) or colon-separated hex octets */
+            /** @description Write: a plain name such as myphone (printable ASCII without quote, backslash or colon; Mooring adds the leading \000), "quoted text" (dhcpd escapes such as \000, \xHH, \" and \\ are decoded) or colon-separated hex octets. Read: the bare name when the stored text is a NUL followed by a plain name, otherwise the quoted text or hex octets; the value shown writes back unchanged. */
             client_id?: string | null;
             /** @description IPv4 only (6b) */
             fixed_addresses?: string[];
