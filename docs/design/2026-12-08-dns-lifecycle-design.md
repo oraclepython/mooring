@@ -141,7 +141,9 @@ whose behaviour is in code (Dan agreed).
 
 Matching a host event to a host: IP first (a reservation's fixed address,
 else a lease), then MAC checked. IP and MAC disagreeing is its own reported
-event (another device using a reserved address).
+event (another device using a reserved address). It is **report only**: it
+never blocks or delays dhcpd's DNS writes or Mooring's own (Dan, 2026-12-08,
+after checking the iPhone private-address case, §5.3).
 
 ### 4.4 Watches (Dan's CRUD)
 
@@ -203,6 +205,8 @@ event (another device using a reserved address).
   an empty draft), it waits until Dan's draft is deployed or reset. Its DNS
   records are already gone (day 14).
 - **Manual delete** of a reservation: A and PTR removed at once (§6).
+- A reserved device that seems to have disappeared may have a **rotating
+  private MAC** (§5.3).
 - Safety (Claude's rules, part of the design):
   - The clock only counts time while Mooring is watching: `gap` intervals,
     `events` down, Mooring down, dhcpd down do not count toward 14 or 90.
@@ -276,7 +280,24 @@ Reservations   [All ▾ Active | Stale | Not tracked | Never seen]  search[  ]
 - Each row links to the reservation; the reservation page shows the same
   lifecycle block (last seen, state, dates, Track/Untrack) and its History
   tab (§7).
-- Stale rows are the "review" list Dan asked for.
+- Stale rows are the "review" list Dan asked for. Each stale row carries a
+  hint: "Apple device? Check that Private Wi-Fi Address is Fixed or Off for
+  this network." (§5.3)
+
+### 5.3 Rotating private MAC addresses (Dan, 2026-12-08)
+
+Reservations on ns10 match by MAC (`hardware ethernet`). Apple devices have
+three settings per network: **Off** (hardware MAC), **Fixed** (a private MAC
+that never rotates) and **Rotating** (changes about every two weeks). Default:
+Fixed on WPA2/WPA3 networks, Rotating on open or weak ones. With a private
+address the device sends a generic DHCP hostname, and its client identifier
+is believed (unverified) to follow the current MAC. So with Rotating the
+device sends nothing stable: dhcpd stops recognising it, it gets a dynamic
+lease and a `dyn-…` name, its reservation sees no DHCPACK, goes stale at day
+14 and is deleted at day 90. No DHCP server can follow it; the fix is on the
+device (Fixed or Off). B4 does not fire in this case (the new IP is not a
+reserved one). Mooring's part: the hint on stale rows (§5.2). Sources: Apple
+Support 102509 and HT211949.
 
 ## 6. DNS reconciliation
 
