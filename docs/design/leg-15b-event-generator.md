@@ -14,6 +14,11 @@ PR and deploy (Dan's go for each merge and every ns10 step):
 Plans: `docs/plans/leg-15b1-helper-events.md` (15b-2 and 15b-3 written when
 their part starts).
 
+15b-1 built 2026-12-10 on `leg/15b1-helper-events` (b757915..a2101fd), task
+reviews and the whole-branch review clean; awaits PR, merge and the ns10
+upgrade (README §11 "Upgrade to leg 15b-1"), each with Dan's go.
+Subagents: sonnet 13, opus 0. No sonnet shortfall.
+
 ## 1. Scope (15b-1)
 
 `mooring-helper` gets modes (`serve`, `publish-events`, `run`,
@@ -76,7 +81,7 @@ socket yet (15b-2).
   (Docker `die`, with exit code), `gap`. Other lines are not events.
   `DHCPNAK` and `uid lease … is duplicate` (frequent on ns10) are not in the
   design's list and stay out (backlog if wanted).
-- 15b-10: **Test lines.** `internal/helperproto/testdata/ns10-dhcpd.log`:
+- 15b-10: **Test lines.** `internal/dhcpevent/testdata/ns10-dhcpd.log` (corrected from `internal/helperproto/testdata/`, §7 entry 8):
   137 real lines from ns10's isc-dhcpd log (2026-12-08..10), anonymised by the
   controller (MACs `02:00:00:00:xx:xx`, names `hostNNN.example.org`, foreign
   addresses replaced; only 192.168.x kept). Types with no real line this week
@@ -90,10 +95,66 @@ None in 15b-1 (the events socket is internal; documented in
 
 ## 4. Progress
 
-Ledger (scratch): `.superpowers/sdd/leg-15b1-helper-events/progress.md`.
+15b-1 done (§5). 15b-2 and 15b-3 not started.
+
+## 5. Results (15b-1)
+
+| Task | What | Commits | Review |
+| --- | --- | --- | --- |
+| 1 | `dhcpevent.Parse`: dhcpd log line to event (types §2 15b-9), `ID`, masking, cut to 512 bytes; anonymised ns10 fixture | b757915, fix cf88d91 | 3 Important fixed in round 1 |
+| 2 | On-disk spool (segments, 7 d / 100 000 events, ID dedupe window) and `cursor.json` | 49d24b6 | clean |
+| 3 | `Follower`: dhcpd log and Docker start/die events, resume rule, gaps; `dhcpd-died` from Inspect when the die was missed | c42409e, fix 332031d | 2 Important fixed in round 1 |
+| 4 | Events socket server (`events.sock`, 0660, peer check, replay then live, heartbeats) and `Subscribe` client | 6a39120, fix ae4577f | 4 Important fixed in round 1 |
+| 5 | Helper modes `serve`, `publish-events`, `run` (supervisor), `healthcheck`, `events`; Dockerfile `CMD ["run"]` + HEALTHCHECK; compose `helper-state`; README §1, §11 | 66971f8 | clean (7 Minor) |
+| Final | Whole-branch review: no timer re-stream while dhcpd is stopped (no polling); `events` idle-stop summary on stderr; supervisor logs every exit with signal; first-run baseline race; README recovery steps | a2101fd | 2 Important fixed, re-review clean |
+
+Skipped: an e2e for "publisher dies, helper turns unhealthy" (B-136);
+the `TestServerBusy` race (Task 4 test) was fixed in Task 5 with a bounded
+wait.
+
+## 6. Notes for later legs
+
+- **Contract drift 15b-2 must accept** (the plan's Global constraints are
+  narrower than the code):
+  - gap reason `spool-reset` (the API asked for a `seq` the spool no longer
+    knows, e.g. after the volume was recreated); its `detail.end` is the
+    oldest spooled event's time, or now when the spool is empty;
+  - extra gap detail keys `after` and `first_seq`;
+  - `dhcpd-died.detail` may carry `"from_inspect":true` (built from
+    `docker inspect` because Docker's die event was missed); a late Docker
+    die can then report the same death twice (over-report, never silent).
+- `events` without `--follow` stops after 2 s idle and writes
+  `events: stopped after 2s idle, N printed, last seq S …` to stderr, exit 0.
+- A dhcpd start before the publisher's first run is not replayed: the first
+  run gives a `no-cursor` gap.
+- Healthcheck proves only that both sockets accept; a wedged follower stays
+  healthy, and Docker does not restart an unhealthy container (B-135). 15b-2's
+  API watchdog is the place to detect staleness.
+- A corrupt `cursor.json` or spool segment crash-loops `publish-events`
+  (logged, helper unhealthy); recovery steps are in README §11 (B-137).
+- Backlog from reviews: B-132..B-138.
+- The ns10 upgrade needs the new `compose.yml` (command `run`, two env
+  settings, volume `helper-state`), README §11.
 
 ## 7. Decision log
 
 1. Planning, 2026-12-10, Dan: split 15b into 15b-1/2/3, sonnet builds,
    code review per part.
 2. Planning, 2026-12-10, Claude: rulings 15b-1..15b-10 (§2).
+3. Task 1, 2026-12-10, Claude: `dhcpevent` depends on `helperproto`
+   (Mask, IsDDNSFailure, Docker); the `Subscribe` client lives in
+   `dhcpevent`, no import cycle.
+4. Task 3 review, 2026-12-10, Claude: when Docker's die event was missed,
+   build `dhcpd-died` from Inspect (`FinishedAt`, `ExitCode`) with
+   `"from_inspect":true` — real information beats a gap.
+5. Task 4 fix, 2026-12-10, Claude: the per-event `seq != last+1` check
+   replaces the initial overflow check on subscribe (same gap, no double
+   send); adds gap reason `spool-reset`.
+6. Final review, 2026-12-10, Claude: `events` without `--follow` ends on
+   2 s idle with a stderr summary and exit 0 (an `--after` past the end
+   rightly prints nothing); connection errors exit 1.
+7. Final review, 2026-12-10, Claude: a stopped dhcpd is not re-streamed on
+   a timer; the follower waits for Docker's start event (Dan's no-polling
+   rule); the back-off stays for stream errors.
+8. Checkpoint, 2026-12-10, Claude: ruling 15b-10's fixture path corrected
+   to `internal/dhcpevent/testdata/`.

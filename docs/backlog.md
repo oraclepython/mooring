@@ -9,7 +9,7 @@ closed). Decisions are indexed in
 
 Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 **done in leg-NN** (or "done", with a date), **dropped**. Last swept
-2026-12-10 (also leg 15a; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
+2026-12-10 (also legs 15a and 15b-1; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
 architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
 ## API
@@ -99,6 +99,13 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 | B-051 | DDNS feedback is pull only | `GET /v1/ddns` and `ddns_failures` on the latest applied deployment; no push alerting. A client or a later leg can poll. | leg-08c §2, §6 | parked |
 | B-065 | Confirm: first hand install no longer required before the first deployment | 8c made drift semantic, so a hand-written live file is not drift; README §8 dropped the "first install by hand" requirement (the empty-draft layout install stays recommended). Logged in leg-08c §7.7 for Dan to confirm. On ns10 moot (its file already renders byte-identical). | leg-08c §7.7 | done (confirmed by Dan 2026-12-01) |
 | B-052 | Reconciled hand layout stays on ns10 until the next deployment | After a reconcile `rendered_equal` stays false until the next deployment rewrites the file in Mooring's layout, content kept. Informational. | leg-08c §6 | parked |
+| B-132 | dhcpd log parsing edges | Hardware other than 6 bytes gives no event; octets >255 and upper-case `IN-ADDR.ARPA` unvalidated; the MDL `file.c(N): ` prefix shape is unconfirmed against the binary; check whether dhcpd escapes a client hostname with an embedded newline (a forged log line). | leg-15b1 reviews | open |
+| B-133 | Spool edges | A failed `syncDir` at rollover leaves an empty segment and Appends fail until restart (loud, self-heals on restart); a torn tail is truncated without a log line; doc that `After` skips dropped segments and `Notify` must precede `After`. | leg-15b1 reviews | open |
+| B-134 | Follower edges | A Docker die arriving after the 5 s wait reports the death twice (inspect-built and streamed, different ids); the real-Docker test skips on a daemon stall (logged). | leg-15b1 reviews | open |
+| B-135 | Helper health beyond sockets | Healthcheck proves only that both sockets accept: a wedged follower stays healthy, and `restart: unless-stopped` does not restart an unhealthy container. Have the follower stamp its last progress and report staleness (15b-2's API watchdog). | leg-15b1 reviews | open |
+| B-136 | Event publisher test gaps | No e2e for "publisher dies, helper turns unhealthy" (run the image read-only without a state volume); no test that the events server stays silent on connect-and-close; no test for the first-run baseline race fix; `events` summary line's idle wording (trivial). | leg-15b1 reviews | open |
+| B-137 | Corrupt cursor or spool crash-loops the publisher | `publish-events` exits on every start, restarted every 60 s (logged, unhealthy), never self-heals. Manual recovery is in README §11; consider an automatic reset with a `spool-reset`/`no-cursor` gap. | leg-15b1 reviews | open |
+| B-138 | dhcpd NAK and uid-duplicate lines as events | `DHCPNAK` and `uid lease … is duplicate` (frequent on ns10) are not events (ruling 15b-9). Add if wanted. | leg-15b1 reviews | open |
 
 ## ns10
 

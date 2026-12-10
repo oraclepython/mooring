@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-10 (leg 15a), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
+2026-12-10 (legs 15a, 15b-1), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
 
 ## Architecture (Dan's decisions only)
 
@@ -423,3 +423,23 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 15a-5 | Object `ddns_hostname` is 400 `read_only` (corrects R-e's 422) | Claude's call | [leg-15a §7](leg-15a-config-prep.md#7-decision-log) |
 | 15a-6 | Shared-network pools get `ns10-dyn-name-missing`; host check only with global DDNS on; inherited name silences the pool check | Claude's call | [leg-15a §7](leg-15a-config-prep.md#7-decision-log) |
 | 15a-7 | Computed values: `S-computed-param` Warning per subnet, decided per host, only when the value matters | Claude's call | [leg-15a §7](leg-15a-config-prep.md#7-decision-log) |
+
+## Leg 15b: event generator (2026-12-10)
+
+| ID | Decision | Who | Where |
+| --- | --- | --- | --- |
+| 15b-0 | Split 15b into 15b-1 helper, 15b-2 API, 15b-3 web; sonnet builds, review per part | Dan | [leg-15b §7](leg-15b-event-generator.md#7-decision-log) |
+| 15b-1 | The API subscribes over `/run/mooring/events.sock` in `helper-run`; replay after `seq`, then live | Claude's call | [leg-15b §2](leg-15b-event-generator.md#2-rulings-claudes-calls-design-11-left-to-the-builder) |
+| 15b-2 | Events use their own socket, not `helper.sock` | Claude's call | [leg-15b §2](leg-15b-event-generator.md#2-rulings-claudes-calls-design-11-left-to-the-builder) |
+| 15b-3 | Spool: JSON-lines segments in volume `helper-state`, 7 days or 100 000 events | Claude's call | [leg-15b §2](leg-15b-event-generator.md#2-rulings-claudes-calls-design-11-left-to-the-builder) |
+| 15b-4 | Cursor: `cursor.json`, written atomically | Claude's call | [leg-15b §2](leg-15b-event-generator.md#2-rulings-claudes-calls-design-11-left-to-the-builder) |
+| 15b-5 | Resume rule: what cannot be replayed becomes a `gap` event with a reason | Claude's call | [leg-15b §2](leg-15b-event-generator.md#2-rulings-claudes-calls-design-11-left-to-the-builder) |
+| 15b-6 | Event id `<RFC3339Nano>-<16 hex sha256>` | Claude's call | [leg-15b §2](leg-15b-event-generator.md#2-rulings-claudes-calls-design-11-left-to-the-builder) |
+| 15b-7 | Lines masked and cut to 512 bytes before they enter an event | Claude's call | [leg-15b §2](leg-15b-event-generator.md#2-rulings-claudes-calls-design-11-left-to-the-builder) |
+| 15b-8 | `run` supervises `serve` and `publish-events` (back-off 1 s to 60 s); healthcheck dials both sockets | Claude's call | [leg-15b §2](leg-15b-event-generator.md#2-rulings-claudes-calls-design-11-left-to-the-builder) |
+| 15b-9 | Event types per design §4.3; NAK and uid-duplicate lines are not events | Claude's call | [leg-15b §2](leg-15b-event-generator.md#2-rulings-claudes-calls-design-11-left-to-the-builder) |
+| 15b-10 | Tests use anonymised real ns10 log lines (`internal/dhcpevent/testdata/`) | Claude's call | [leg-15b §2](leg-15b-event-generator.md#2-rulings-claudes-calls-design-11-left-to-the-builder) |
+| 15b-§7.4 | Missed Docker die: `dhcpd-died` built from Inspect, `from_inspect:true` | Claude's call | [leg-15b §7](leg-15b-event-generator.md#7-decision-log) |
+| 15b-§7.5 | Per-event `seq` gap check; gap reason `spool-reset` | Claude's call | [leg-15b §7](leg-15b-event-generator.md#7-decision-log) |
+| 15b-§7.6 | `events` idle stop: stderr summary, exit 0 | Claude's call | [leg-15b §7](leg-15b-event-generator.md#7-decision-log) |
+| 15b-§7.7 | No timer re-stream while dhcpd is stopped; wait for Docker's start event | Claude's call | [leg-15b §7](leg-15b-event-generator.md#7-decision-log) |
