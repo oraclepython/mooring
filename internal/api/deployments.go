@@ -514,7 +514,8 @@ func (s *Server) handleDrift(w http.ResponseWriter, r *http.Request) {
 	}
 	sum := sha256.Sum256(b)
 	changed, cerr := fileChangedAt(s.cfg.LiveFile)
-	v := driftView{Dhcpd: dhcpdLoad(s.dhcpdStatus(r.Context()), changed, cerr), Current: cur, Drift: !eq, RenderedEqual: same, SemanticDiff: []map[string]string{}, LiveSHA256: hex.EncodeToString(sum[:]), DeployedSHA256: rev.RenderedSHA256,
+	hst := s.dhcpdStatus(r.Context())
+	v := driftView{Dhcpd: dhcpdLoad(hst, changed, cerr, s.dhcpdLoadedAt(r.Context(), hst), s.gate()), Current: cur, Drift: !eq, RenderedEqual: same, SemanticDiff: []map[string]string{}, LiveSHA256: hex.EncodeToString(sum[:]), DeployedSHA256: rev.RenderedSHA256,
 		IDFindings: idFindingViews(idf), IDCounts: map[string]int{}}
 	for _, f := range idf {
 		v.IDCounts[f.Code]++

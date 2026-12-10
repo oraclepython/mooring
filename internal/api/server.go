@@ -10,6 +10,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/oraclepython/mooring/internal/dhcpgate"
+	"github.com/oraclepython/mooring/internal/dhcpsub"
 	"io"
 	"log"
 	"log/slog"
@@ -66,6 +68,9 @@ type Config struct {
 	// Empty means no helper: deployments and validate answer 503
 	// helper_unavailable.
 	HelperSocket string
+	// HelperEventsSocket is the helper's events socket
+	// (MOORING_HELPER_EVENTS_SOCKET). Empty means the subscriber is off.
+	HelperEventsSocket string
 	// RestartWait is how long a deployment waits for dhcpd's start marker
 	// (MOORING_RESTART_WAIT_S); 0 means deploy.DefaultRestartWait.
 	RestartWait time.Duration
@@ -109,6 +114,7 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 	}
 	c.LiveFile = getenv("MOORING_CONFIG")
 	c.HelperSocket = getenv("MOORING_HELPER_SOCKET")
+	c.HelperEventsSocket = getenv("MOORING_HELPER_EVENTS_SOCKET")
 	c.LeasesSocket = DefaultLeasesSocket
 	if v := getenv("MOORING_LEASES_SOCKET"); v != "" {
 		c.LeasesSocket = v
@@ -232,6 +238,11 @@ type Server struct {
 
 	// unauth aggregates the unauthenticated requests (see FlushAudit).
 	unauth unauthAgg
+
+	// gateState and subStatus are the dhcpd-ready gate and the event
+	// subscriber (SetEventSources); nil without an events socket.
+	gateState func() dhcpgate.State
+	subStatus func() dhcpsub.Status
 
 	// leaseMu serialises the writers of the leases table.
 	leaseMu sync.Mutex
