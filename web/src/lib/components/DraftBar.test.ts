@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 import DraftBar from './DraftBar.svelte';
@@ -20,7 +20,7 @@ it('no changes: Deploy and Test disabled', () => {
 	expect(screen.getByRole('button', { name: 'Diff' })).toBeEnabled();
 });
 
-import { dhcpdLoad, drift } from '../stores/drift';
+import { dhcpdLoad, drift, lastRestart } from '../stores/drift';
 it('drift: red band with time and Diff/Reconcile links', () => {
 	draft.set({ changes: 0, warnings: 0 });
 	drift.set({ id: 'a', kind: 'drift', detected_at: '2026-12-05T10:07:00Z', summary: 's' });
@@ -76,7 +76,103 @@ it('dhcpd not_running: band shown', () => {
 	expect(container.querySelector('.dhcpd')?.textContent).toContain('dhcpd (isc-dhcpd) is not running.');
 });
 it.each(['loaded', 'unknown'])('dhcpd %s: no band', (state) => {
-	dhcpdLoad.set({ state, started_at: '', file_changed_at: '' });
+	dhcpdLoad.set({ state: state as 'loaded' | 'unknown', started_at: '', file_changed_at: '', loaded_at: '' });
 	const { container } = render(DraftBar);
 	expect(container.querySelector('.dhcpd')).toBeNull();
+});
+
+const dh = (state: string, reason: string, open = false) => ({
+	state,
+	started_at: '',
+	file_changed_at: '2026-12-05T10:00:00Z',
+	loaded_at: '',
+	gate: { open, reason, since: '' }
+});
+const gateBand = (c: HTMLElement) => c.querySelector('.driftband.gate');
+it.each([
+	['dhcpd-died', 'dhcpd died'],
+	['dhcpd-config-error', 'dhcpd refused its configuration'],
+	['not-running', 'dhcpd is not running'],
+	['unknown', 'its state cannot be read']
+])('gate closed (%s): band with the reason in words and the button', (reason, words) => {
+	drift.set({ id: 'a', kind: 'clear', detected_at: 'x' });
+	dhcpdLoad.set(dh('unknown', reason) as never);
+	const { container } = render(DraftBar);
+	expect(gateBand(container)?.textContent).toContain(`dhcpd is not ready: ${words}`);
+	expect(screen.getByRole('button', { name: 'Restart dhcpd' })).toBeInTheDocument();
+});
+it.each(['deploying', 'drift'])('gate closed (%s): no gate band', (reason) => {
+	drift.set({ id: 'a', kind: 'clear', detected_at: 'x' });
+	dhcpdLoad.set(dh('unknown', reason) as never);
+	const { container } = render(DraftBar);
+	expect(gateBand(container)).toBeNull();
+	expect(screen.queryByRole('button', { name: 'Restart dhcpd' })).toBeNull();
+});
+it('gate closed (events-unavailable): its own band, no restart button', () => {
+	drift.set({ id: 'a', kind: 'clear', detected_at: 'x' });
+	dhcpdLoad.set(dh('unknown', 'events-unavailable') as never);
+	const { container } = render(DraftBar);
+	expect(container.querySelector('.driftband.events')?.textContent).toContain("Mooring cannot see dhcpd's events (helper events socket); the gate is closed.");
+	expect(gateBand(container)).toBeNull();
+	expect(screen.queryByRole('button', { name: 'Restart dhcpd' })).toBeNull();
+});
+it('gate open: no gate band', () => {
+	dhcpdLoad.set(dh('loaded', '', true) as never);
+	const { container } = render(DraftBar);
+	expect(gateBand(container)).toBeNull();
+});
+it('stale and not_running bands carry the Restart dhcpd button', () => {
+	dhcpdLoad.set(dh('stale', '', true) as never);
+	const a = render(DraftBar);
+	expect(screen.getByRole('button', { name: 'Restart dhcpd' })).toBeInTheDocument();
+	a.unmount();
+	dhcpdLoad.set(dh('not_running', '', true) as never);
+	render(DraftBar);
+	expect(screen.getByRole('button', { name: 'Restart dhcpd' })).toBeInTheDocument();
+});
+it('a closed gate with a stale file shows both texts and one button', () => {
+	dhcpdLoad.set(dh('stale', 'dhcpd-config-error') as never);
+	const { container } = render(DraftBar);
+	expect(container.querySelector('.driftband.gate')?.textContent).toContain('dhcpd is not ready: dhcpd refused its configuration');
+	expect(container.textContent).toContain('has not been restarted');
+	expect(screen.getAllByRole('button', { name: 'Restart dhcpd' })).toHaveLength(1);
+});
+it('a closed gate with not_running shows both texts and one button', () => {
+	dhcpdLoad.set(dh('not_running', 'not-running') as never);
+	const { container } = render(DraftBar);
+	expect(container.textContent).toContain('dhcpd is not ready: dhcpd is not running');
+	expect(container.textContent).toContain('dhcpd (isc-dhcpd) is not running.');
+	expect(screen.getAllByRole('button', { name: 'Restart dhcpd' })).toHaveLength(1);
+});
+it('the restart result outlives the band until dismissed', async () => {
+	vi.stubGlobal('fetch', async (req: Request) => (req.method === 'POST' ? Response.json({ result: 'loaded', restarted_at: 'x' }) : Response.json({})));
+	dhcpdLoad.set(dh('stale', '', true) as never);
+	render(DraftBar);
+	await fireEvent.click(screen.getByRole('button', { name: 'Restart dhcpd' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+	await screen.findByText('dhcpd restarted and loaded the config.');
+	dhcpdLoad.set(dh('loaded', '', true) as never); // the band unmounts
+	await waitFor(() => expect(screen.queryByRole('button', { name: 'Restart dhcpd' })).toBeNull());
+	expect(screen.getByText('dhcpd restarted and loaded the config.')).toBeInTheDocument();
+	await fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+	expect(screen.queryByText('dhcpd restarted and loaded the config.')).toBeNull();
+	vi.unstubAllGlobals();
+	lastRestart.set(null);
+});
+
+import { dismissDdns, onDhcpEvent, resetEvents } from '../stores/events';
+const failure = (n: number) => ({ seq: n, id: `f${n}`, type: 'ddns-failure', time: `2026-12-10T10:0${n}:00Z`, source: 'log' as const, ip: '10.0.0.' + n, mac: '', name: n === 5 ? 'web5' : '', line: '', detail: {}, received_at: '' });
+it('ddns: a burst of 5 gives one band with the count; Dismiss clears until the next failure', async () => {
+	resetEvents();
+	render(DraftBar);
+	expect(screen.queryByText(/DNS update failed/)).toBeNull();
+	for (let i = 1; i <= 5; i++) onDhcpEvent(failure(i));
+	const hhmm = new Date('2026-12-10T10:05:00Z').toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+	expect(await screen.findAllByText(`DNS update failed for web5 at ${hhmm} (5 failures)`)).toHaveLength(1);
+	expect(screen.getByRole('link', { name: 'Events' })).toHaveAttribute('href', '/events');
+	await fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+	expect(screen.queryByText(/DNS update failed/)).toBeNull();
+	onDhcpEvent(failure(6));
+	expect(await screen.findByText(/for 10\.0\.0\.6 at .* \(1 failure\)/)).toBeInTheDocument();
+	dismissDdns();
 });

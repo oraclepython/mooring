@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-10 (legs 15a, 15b-1, 15b-2), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
+2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
 
 ## Architecture (Dan's decisions only)
 
@@ -456,3 +456,10 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 15b-§7.11 | Gate operations serialised | Claude's call | [leg-15b §7](leg-15b-event-generator.md#7-decision-log) |
 | 15b-§7.12 | `dhcpd.state` independent of drift; ctime error → unknown | Claude's call | [leg-15b §7](leg-15b-event-generator.md#7-decision-log) |
 | 15b-§7.13 | Gate requires dhcpd Ready | Claude's call | [leg-15b §7](leg-15b-event-generator.md#7-decision-log) |
+| 15b-20 | Restart is a pipeline operation, exclusive with deployments, reuses helper restart + wait-ready | Claude's call | [leg-15b §2c](leg-15b-event-generator.md#2c-rulings-for-15b-3-claudes-calls-plan-2026-12-10-dan-write-plan-implement-it) |
+| 15b-21 | `POST /v1/dhcpd/restart` answers (200, 502 not ready with problems, 409, 503, 504); audited; moor.sh `--go` | Claude's call | [leg-15b §2c](leg-15b-event-generator.md#2c-rulings-for-15b-3-claudes-calls-plan-2026-12-10-dan-write-plan-implement-it) |
+| 15b-22 | Web: gate bands, restart behind a confirm, events page, DDNS band from live events | Claude's call | [leg-15b §2c](leg-15b-event-generator.md#2c-rulings-for-15b-3-claudes-calls-plan-2026-12-10-dan-write-plan-implement-it) |
+| 15b-23 | Ranges panel reloads on drift and draft changes, deferred while staging (B-121) | Claude's call | [leg-15b §2c](leg-15b-event-generator.md#2c-rulings-for-15b-3-claudes-calls-plan-2026-12-10-dan-write-plan-implement-it) |
+| 15b-§7.14 | Restart result kept in a store, shown once until dismissed | Claude's call | [leg-15b §7](leg-15b-event-generator.md#7-decision-log) |
+| 15b-§7.15 | Wait failure after restart is 502 with `restarted_at` | Claude's call | [leg-15b §7](leg-15b-event-generator.md#7-decision-log) |
+| 15b-§7.16 | `Rearmed` reports success; failure retried by the poll | Claude's call | [leg-15b §7](leg-15b-event-generator.md#7-decision-log) |

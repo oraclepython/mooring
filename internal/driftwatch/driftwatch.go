@@ -197,7 +197,7 @@ type Watcher struct {
 func (w *Watcher) Changed(ctx context.Context, _ filewatch.Stat) bool { return w.run(ctx) }
 
 // Rearmed checks the file again after the watch was re-established.
-func (w *Watcher) Rearmed(ctx context.Context) { _ = w.run(ctx) }
+func (w *Watcher) Rearmed(ctx context.Context) bool { return w.run(ctx) }
 
 func (w *Watcher) run(ctx context.Context) bool {
 	if w.C.Pipeline.Deploying() {

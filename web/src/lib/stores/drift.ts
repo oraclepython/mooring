@@ -1,5 +1,7 @@
 import { writable } from 'svelte/store';
-import { api } from '../api/client';
+import { api, type Problem } from '../api/client';
+import type { components } from '../api/schema';
+import { eventsDropped, onDhcpEvent, reloadEvents, type DhcpEvent } from './events';
 
 export type DriftState = {
 	id: string;
@@ -12,8 +14,29 @@ export type DriftState = {
 
 export const drift = writable<DriftState>(null);
 
-export type DhcpdLoad = { state: string; started_at: string; file_changed_at: string } | null;
+type DhcpdSchema = components['schemas']['Drift']['dhcpd'];
+/** The generated shape; loaded_at and gate stay optional so an older answer still reads. */
+export type DhcpdLoad = (Omit<DhcpdSchema, 'loaded_at' | 'gate'> & Partial<Pick<DhcpdSchema, 'loaded_at' | 'gate'>>) | null;
 export const dhcpdLoad = writable<DhcpdLoad>(null);
+
+/** The reason a closed gate gives, in words (the bands and the drift page share it). */
+export const gateWords: Record<string, string> = {
+	'dhcpd-died': 'dhcpd died',
+	'dhcpd-config-error': 'dhcpd refused its configuration',
+	'not-running': 'dhcpd is not running',
+	deploying: 'a deployment or restart is running',
+	drift: 'dhcpd.conf was changed outside Mooring',
+	'events-unavailable': "Mooring cannot see dhcpd's events",
+	unknown: 'its state cannot be read'
+};
+
+/** The last restart's result; it outlives the band that started it until dismissed or the next attempt. */
+export type RestartOutcome =
+	| { kind: 'loaded' }
+	| { kind: 'not_ready'; restarted_at?: string; problems: string[] }
+	| { kind: 'error'; problem: Problem }
+	| null;
+export const lastRestart = writable<RestartOutcome>(null);
 
 let es: EventSource | null = null;
 const listeners = new Set<(s: DriftState) => void>();
@@ -32,7 +55,10 @@ export function connectDrift(open: (url: string) => EventSource = (u) => new Eve
 	if (!es) {
 		const src = open('/v1/events');
 		es = src;
-		src.onopen = () => void refreshDrift();
+		src.onopen = () => {
+			void refreshDrift();
+			void reloadEvents();
+		};
 		src.addEventListener('drift', (e) => {
 			let s: DriftState;
 			try {
@@ -44,7 +70,19 @@ export function connectDrift(open: (url: string) => EventSource = (u) => new Eve
 			for (const f of listeners) f(s);
 			void refreshDrift();
 		});
+		src.addEventListener('dhcp-event', (e) => {
+			let ev: DhcpEvent | undefined;
+			try {
+				ev = JSON.parse((e as MessageEvent).data) as DhcpEvent;
+				onDhcpEvent(ev);
+			} catch (err) {
+				// the payload is never logged: only what failed and, when it parsed, which event
+				console.warn('dhcp-event dropped', { error: err instanceof Error ? err.name : 'error', type: ev?.type, id: ev?.id });
+				eventsDropped.update((n) => n + 1);
+			}
+		});
 		src.addEventListener('dhcpd', () => void refreshDrift());
+		src.addEventListener('dhcpd-gate', () => void refreshDrift());
 	}
 	return () => {
 		es?.close();

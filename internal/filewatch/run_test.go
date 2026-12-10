@@ -21,8 +21,13 @@ func (r *rec) Changed(context.Context, Stat) bool {
 	r.mu.Unlock()
 	return true
 }
-func (r *rec) Rearmed(context.Context) { r.mu.Lock(); r.rearmed++; r.mu.Unlock() }
-func (r *rec) get() (int, int)         { r.mu.Lock(); defer r.mu.Unlock(); return r.changed, r.rearmed }
+func (r *rec) Rearmed(context.Context) bool {
+	r.mu.Lock()
+	r.rearmed++
+	r.mu.Unlock()
+	return true
+}
+func (r *rec) get() (int, int) { r.mu.Lock(); defer r.mu.Unlock(); return r.changed, r.rearmed }
 
 func start(t *testing.T, content string, evs <-chan Event, opt Options) (*rec, string, func()) {
 	t.Helper()
@@ -150,8 +155,8 @@ func (r *retry) Changed(context.Context, Stat) bool {
 	r.calls++
 	return r.calls > 1
 }
-func (r *retry) Rearmed(context.Context) {}
-func (r *retry) n() int                  { r.mu.Lock(); defer r.mu.Unlock(); return r.calls }
+func (r *retry) Rearmed(context.Context) bool { return true }
+func (r *retry) n() int                       { r.mu.Lock(); defer r.mu.Unlock(); return r.calls }
 
 func TestRunRetriesAfterFalse(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "f")
@@ -243,4 +248,44 @@ func TestRunOnStartTrueNoChanged(t *testing.T) {
 			t.Fatalf("Changed calls=%d, want 0", h.n()-1)
 		}
 	})
+}
+
+func TestRearmRefreshesLast(t *testing.T) {
+	evs := make(chan Event)
+	r, path, stop := start(t, "a", evs, Options{Debounce: 20 * time.Millisecond, SafetyPoll: 40 * time.Millisecond})
+	defer stop()
+	time.Sleep(10 * time.Millisecond)
+	os.WriteFile(path, []byte("changed content"), 0o644)
+	evs <- Event{Rearm: true}
+	time.Sleep(250 * time.Millisecond) // re-arm fires, then several poll ticks
+	if c, a := r.get(); c != 0 || a != 1 {
+		t.Fatalf("changed=%d rearmed=%d, want 0 and 1", c, a)
+	}
+}
+
+// failRearm: Rearmed fails; Changed counts calls.
+type failRearm struct{ rec }
+
+func (f *failRearm) Rearmed(ctx context.Context) bool { f.rec.Rearmed(ctx); return false }
+
+func TestRearmFailureRetries(t *testing.T) {
+	evs := make(chan Event)
+	path := filepath.Join(t.TempDir(), "f")
+	os.WriteFile(path, []byte("a"), 0o644)
+	h := &failRearm{}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, path, evs, h, Options{Debounce: 20 * time.Millisecond, SafetyPoll: 40 * time.Millisecond})
+	}()
+	defer func() { cancel(); <-done }()
+	evs <- Event{Rearm: true}
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		if c, _ := h.get(); c >= 1 {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("Changed never called after a failed Rearmed")
 }

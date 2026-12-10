@@ -9,8 +9,9 @@
 #   bash moor.sh etag                          current draft head ETag
 #
 # Writes that touch dhcpd or the store's history (deploy, restore,
-# reconcile, adopt, import, leases snapshot) are refused unless --go is
-# the first argument: pass it only after Dan's explicit go for that step.
+# reconcile, adopt, import, leases snapshot, dhcpd restart) are refused
+# unless --go is the first argument: pass it only after Dan's explicit go
+# for that step.
 #
 # Status line goes to stderr; exit 1 on HTTP >= 400, 2 on usage errors.
 # Env: MOORING_URL, MOORING_AUTH (header file), MOORING_PIN_FILE.
@@ -66,7 +67,8 @@ gated() { # METHOD PATH -> 0 when the route needs Dan's go
 	case "$m $p" in
 	"POST /v1/deployments" | "POST /v1/deployments/"*/restore | \
 		"POST /v1/reconcile" | "POST /v1/live/adopt" | \
-		"POST /v1/import" | "POST /v1/import/live" | "PUT /v1/leases") return 0 ;;
+		"POST /v1/import" | "POST /v1/import/live" | "PUT /v1/leases" | \
+		"POST /v1/dhcpd/restart") return 0 ;;
 	esac
 	return 1
 }

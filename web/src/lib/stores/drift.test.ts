@@ -86,3 +86,48 @@ it('a dhcpd event reads GET /v1/drift once and sets dhcpdLoad', async () => {
 	expect(GET).toHaveBeenCalledTimes(1);
 	close();
 });
+
+it('a dhcpd-gate event reads GET /v1/drift once and sets dhcpdLoad', async () => {
+	const d = { state: 'unknown', started_at: '', file_changed_at: '', loaded_at: '', gate: { open: false, reason: 'dhcpd-died', since: 's' } };
+	GET.mockResolvedValue({ data: { current: cur, dhcpd: d } });
+	dhcpdLoad.set(null);
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	FakeES.made[0].fire('dhcpd-gate', { open: false, reason: 'dhcpd-died', since: 's' });
+	await vi.waitFor(() => expect(get(dhcpdLoad)).toEqual(d));
+	expect(GET).toHaveBeenCalledTimes(1);
+	close();
+});
+
+it('a dhcp-event goes to the events store; reconnect re-reads the events once', async () => {
+	const ev = await import('./events');
+	GET.mockReset();
+	GET.mockResolvedValue({ data: { items: [], next: '', subscriber: {} }, response: { ok: true } });
+	ev.resetEvents();
+	await ev.loadEvents({ types: [], ip: '', mac: '' });
+	GET.mockClear();
+	GET.mockResolvedValue({ data: { current: cur, items: [], next: '', subscriber: {} }, response: { ok: true } });
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	const es = FakeES.made[0];
+	es.fire('dhcp-event', { id: 'x1', type: 'ddns-failure', time: '2026-12-10T10:00:00Z', ip: '', mac: '', name: '', line: '', detail: {} });
+	expect(get(ev.ddns)?.count).toBe(1);
+	expect(get(ev.events).map((e) => e.id)).toEqual(['x1']);
+	es.onopen?.();
+	await vi.waitFor(() => expect(GET).toHaveBeenCalledWith('/v1/dhcp-events', expect.anything()));
+	expect(GET.mock.calls.filter((c) => c[0] === '/v1/dhcp-events')).toHaveLength(1);
+	close();
+});
+
+it('a malformed dhcp-event is dropped with a warning and counted', async () => {
+	const ev = await import('./events');
+	ev.resetEvents();
+	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	const es = FakeES.made[0];
+	for (const f of es.listeners['dhcp-event']) f({ data: '{"secret": not json' });
+	expect(warn).toHaveBeenCalledTimes(1);
+	expect(warn.mock.calls[0][0]).toBe('dhcp-event dropped');
+	expect(JSON.stringify(warn.mock.calls[0])).not.toContain('secret');
+	expect(get(ev.eventsDropped)).toBe(1);
+	warn.mockRestore();
+	close();
+});

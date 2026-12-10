@@ -9450,6 +9450,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/dhcpd/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restart dhcpd through the helper and wait for its start marker (no body, no If-Match). One at a time with deployments and restores. Audited like every write. When dhcpd does not come up, the answer is 502 dhcpd_not_ready with the secret-masked output (at most 20 lines) of dhcpd -t on the live file */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description dhcpd restarted and logged its start marker */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RestartResult"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no_live_file: no live file is configured */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description deployment_running: a deployment, restore or another restart is running; helper_busy: the helper runs another request */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["DeployProblem"];
+                    };
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description dhcpd_not_ready: dhcpd was restarted but did not log its start marker (result not_ready, restarted_at, problems); dhcpd_restart_failed: the helper refused the restart (masked reason) */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["DeployProblem"];
+                    };
+                };
+                /** @description helper_unavailable: no helper is configured, or its socket is missing */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["DeployProblem"];
+                    };
+                };
+                /** @description helper_timeout: the helper did not answer in time */
+                504: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["DeployProblem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/classes": {
         parameters: {
             query?: never;
@@ -15423,7 +15520,23 @@ export interface components {
                 [key: string]: string;
             }[];
             deployment?: components["schemas"]["Deployment"];
+            /** @description not_ready on 502 dhcpd_not_ready (POST /v1/dhcpd/restart) */
+            result?: string;
+            /**
+             * Format: date-time
+             * @description The helper's time just before a restart (POST /v1/dhcpd/restart)
+             */
+            restarted_at?: string;
         } & components["schemas"]["Problem"];
+        RestartResult: {
+            /** @enum {string} */
+            result: "loaded";
+            /**
+             * Format: date-time
+             * @description The helper's time just before the restart
+             */
+            restarted_at: string;
+        };
         DDNSFailures: {
             /**
              * Format: date-time

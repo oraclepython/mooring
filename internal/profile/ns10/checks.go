@@ -235,6 +235,18 @@ func (r Range) overlaps(o Range) bool {
 	return r.First.Compare(o.Last) <= 0 && o.First.Compare(r.Last) <= 0
 }
 
+// ovSpan is the overlap of two overlapping ranges: the larger first, the smaller last.
+func ovSpan(a, b Range) (netip.Addr, netip.Addr) {
+	lo, hi := a.First, a.Last
+	if b.First.Compare(lo) > 0 {
+		lo = b.First
+	}
+	if b.Last.Compare(hi) < 0 {
+		hi = b.Last
+	}
+	return lo, hi
+}
+
 func (r Range) valid() bool { return r.First.Compare(r.Last) <= 0 }
 
 // ownOption returns the host's own option name directly in its body.
@@ -359,12 +371,18 @@ func Check(m *model.Model) ([]model.SemanticFinding, error) {
 			}
 			for _, rp := range ranges {
 				if model.InSubnet(rp.Low, s.Subnet) && p.r.overlaps(Range{rp.Low, rp.High}) {
-					f.add(CheckC3, model.SeverityError, rp.Path, rp.ID+" "+p.kind, "pool or subnet range overlaps the "+p.kind+" range", srcC3)
+					lo, hi := ovSpan(*p.r, Range{rp.Low, rp.High})
+					f.add(CheckC3, model.SeverityError, rp.Path, rp.ID+" "+p.kind, fmt.Sprintf(
+						"pool or subnet range %s\u2013%s overlaps the %s range %s\u2013%s of subnet %s at %s\u2013%s",
+						rp.Low, rp.High, p.kind, p.r.First, p.r.Last, key, lo, hi), srcC3)
 				}
 			}
 		}
 		if rs.Static != nil && rs.Reservation != nil && rs.Static.valid() && rs.Reservation.valid() && rs.Static.overlaps(*rs.Reservation) {
-			f.add(CheckC3, model.SeverityError, "Global", key+" static-reservation", "static and reservation ranges overlap", srcC3)
+			lo, hi := ovSpan(*rs.Static, *rs.Reservation)
+			f.add(CheckC3, model.SeverityError, "Global", key+" static-reservation", fmt.Sprintf(
+				"static range %s\u2013%s and reservation range %s\u2013%s of subnet %s overlap at %s\u2013%s",
+				rs.Static.First, rs.Static.Last, rs.Reservation.First, rs.Reservation.Last, key, lo, hi), srcC3)
 		}
 	}
 

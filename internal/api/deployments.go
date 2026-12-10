@@ -38,6 +38,7 @@ func (s *Server) RegisterDeployments(h deploy.Helper) {
 	s.HandleFunc("GET /v1/events", s.handleEvents)
 	s.HandleFunc("POST /v1/reconcile", s.handleReconcile)
 	s.HandleFunc("GET /v1/ddns", s.handleDDNS)
+	s.HandleFunc("POST /v1/dhcpd/restart", s.handleDhcpdRestart)
 }
 
 // deployer is the Deployer for the configured live file and helper, or the
@@ -116,6 +117,8 @@ type deployProblem struct {
 	Problems     []string            `json:"problems,omitempty"`
 	SemanticDiff []map[string]string `json:"semantic_diff,omitempty"`
 	Deployment   *deploymentView     `json:"deployment,omitempty"`
+	Result       string              `json:"result,omitempty"`
+	RestartedAt  *time.Time          `json:"restarted_at,omitempty"`
 }
 
 func newDeployProblem(status int, code, msg string) deployProblem {

@@ -9,12 +9,14 @@ import (
 )
 
 // Handler is told when the watched file settled after a change, or when the
-// watch was lost and re-armed (state unknown: re-check). Changed returns true
+// watch was lost and re-armed (state unknown: re-check). Rearmed returns true
+// when its work succeeded; false clears the remembered stat so the next poll
+// tick calls Changed. Changed returns true
 // when the change was handled; false asks for a retry: the next poll tick
 // (with SafetyPoll off: the next event) calls Changed again.
 type Handler interface {
 	Changed(ctx context.Context, st Stat) bool
-	Rearmed(ctx context.Context)
+	Rearmed(ctx context.Context) bool
 }
 
 // Options: zero Debounce = 2s; SafetyPoll 0 = off.
@@ -90,7 +92,12 @@ func run(ctx context.Context, path string, evs <-chan Event, h Handler, opt Opti
 			pending = false
 			if rearm {
 				rearm = false
-				h.Rearmed(ctx)
+				fi, serr := os.Stat(path) // before Rearmed: a change during it is seen later
+				if h.Rearmed(ctx) && serr == nil {
+					last = StatOf(fi)
+				} else {
+					last = Stat{}
+				}
 				continue
 			}
 			fi, err := os.Stat(path)

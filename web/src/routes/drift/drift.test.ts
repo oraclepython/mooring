@@ -76,3 +76,57 @@ it('shows the dhcpd server DUID in the Leases block when the sync has one', asyn
 	render(Page);
 	expect(await screen.findByText('dhcpd server DUID 00:01:00:01:32:a6')).toBeInTheDocument();
 });
+
+it('dhcpd section: state, loaded_at, gate and the restart button', async () => {
+	const dhcpd = { state: 'stale', started_at: '', file_changed_at: '', loaded_at: '2026-12-10T09:00:00Z', gate: { open: false, reason: 'dhcpd-died', since: '' } };
+	vi.stubGlobal('fetch', async () => Response.json({ ...base, drift: false, dhcpd }));
+	const { container } = render(Page);
+	await screen.findByText('No drift');
+	const sec = await vi.waitFor(() => {
+		const s = container.querySelector('section.dhcpd');
+		if (!s) throw new Error('no dhcpd section');
+		return s;
+	});
+	expect(sec.textContent).toContain('State: stale');
+	expect(sec.textContent).toContain(`Loaded at ${new Date('2026-12-10T09:00:00Z').toLocaleString()}`);
+	expect(sec.textContent).toContain('Gate: closed (dhcpd died)');
+	expect(screen.getByRole('button', { name: 'Restart dhcpd' })).toBeInTheDocument();
+});
+it('dhcpd section: gate open', async () => {
+	const dhcpd = { state: 'loaded', started_at: '', file_changed_at: '', loaded_at: '', gate: { open: true, reason: '', since: '' } };
+	vi.stubGlobal('fetch', async () => Response.json({ ...base, drift: false, dhcpd }));
+	const { container } = render(Page);
+	await vi.waitFor(() => expect(container.querySelector('section.dhcpd')?.textContent).toContain('Gate: open'));
+	expect(container.querySelector('section.dhcpd')?.textContent).toContain('Loaded at: not known');
+});
+
+it('dhcpd section follows the dhcpdLoad store (SSE refreshed)', async () => {
+	const { dhcpdLoad } = await import('../../lib/stores/drift');
+	const mk = (state: string, open: boolean, reason: string) => ({ state, started_at: '', file_changed_at: '', loaded_at: '', gate: { open, reason, since: '' } });
+	vi.stubGlobal('fetch', async () => Response.json({ ...base, drift: false, dhcpd: mk('stale', false, 'dhcpd-died') }));
+	const { container } = render(Page);
+	await vi.waitFor(() => expect(container.querySelector('section.dhcpd')?.textContent).toContain('State: stale'));
+	expect(container.querySelector('section.dhcpd')?.textContent).toContain('Gate: closed (dhcpd died)');
+	dhcpdLoad.set(mk('loaded', true, '') as never);
+	await vi.waitFor(() => expect(container.querySelector('section.dhcpd')?.textContent).toContain('State: loaded'));
+	expect(container.querySelector('section.dhcpd')?.textContent).toContain('Gate: open');
+});
+
+it('an unrecognised gate reason is shown in words, never raw', async () => {
+	const dhcpd = { state: 'stale', started_at: '', file_changed_at: '', loaded_at: '', gate: { open: false, reason: 'RAW-REASON-xyz', since: '' } };
+	vi.stubGlobal('fetch', async () => Response.json({ ...base, drift: false, dhcpd }));
+	const { container } = render(Page);
+	await vi.waitFor(() => expect(container.querySelector('section.dhcpd')?.textContent).toContain('Gate: closed (its state cannot be read)'));
+	expect(container.querySelector('section.dhcpd')?.textContent).not.toContain('RAW-REASON');
+});
+
+it.each([
+	['deploying', 'a deployment or restart is running'],
+	['drift', 'dhcpd.conf was changed outside Mooring'],
+	['events-unavailable', "Mooring cannot see dhcpd's events"]
+])('gate reason %s is shown as %s', async (reason, words) => {
+	const dhcpd = { state: 'stale', started_at: '', file_changed_at: '', loaded_at: '', gate: { open: false, reason, since: '' } };
+	vi.stubGlobal('fetch', async () => Response.json({ ...base, drift: false, dhcpd }));
+	const { container } = render(Page);
+	await vi.waitFor(() => expect(container.querySelector('section.dhcpd')?.textContent).toContain(`Gate: closed (${words})`));
+});

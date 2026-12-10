@@ -3,6 +3,8 @@
 	import { draftEtag } from '../../lib/api/etag';
 	import type { components } from '../../lib/api/schema';
 	import Confirm from '../../lib/components/Confirm.svelte';
+	import { dhcpdLoad, gateWords } from '../../lib/stores/drift';
+	import RestartDhcpd from '../../lib/components/RestartDhcpd.svelte';
 	import ProblemList from '../../lib/components/ProblemList.svelte';
 
 	let mirror = $state<components['schemas']['LeasesMirror'] | null>(null);
@@ -14,7 +16,10 @@
 
 	$effect(() => {
 		void api.GET('/v1/drift').then(({ data, response, error }) => {
-			if (data) drift = data;
+			if (data) {
+				drift = data;
+				dhcpdLoad.set(data.dhcpd);
+			}
 			else problem = problemOf(response, error);
 		});
 	});
@@ -77,6 +82,15 @@
 		<dt>Live SHA-256</dt><dd><code>{drift.live_sha256}</code></dd>
 		<dt>Deployed SHA-256</dt><dd><code>{drift.deployed_sha256}</code></dd>
 	</dl>
+{/if}
+{#if $dhcpdLoad}
+	<section class="dhcpd">
+		<h2>dhcpd</h2>
+		<p>State: {$dhcpdLoad.state}</p>
+		<p>{$dhcpdLoad.loaded_at ? `Loaded at ${new Date($dhcpdLoad.loaded_at).toLocaleString()}` : 'Loaded at: not known'}</p>
+		<p>{$dhcpdLoad.gate?.open ? 'Gate: open' : `Gate: closed (${gateWords[$dhcpdLoad.gate?.reason ?? ''] ?? gateWords.unknown})`}</p>
+		<RestartDhcpd />
+	</section>
 {/if}
 {#if mirror}
 	<section>

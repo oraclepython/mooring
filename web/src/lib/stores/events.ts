@@ -1,0 +1,143 @@
+import { get, writable } from 'svelte/store';
+import { api, problemOf, type Problem } from '../api/client';
+import type { components } from '../api/schema';
+
+export type DhcpEvent = components['schemas']['DhcpEvent'];
+export type EventFilter = { types: string[]; ip: string; mac: string };
+
+export const eventTypes = ['dhcpack', 'dhcprelease', 'decline', 'abandoned', 'no-free-leases', 'ddns-update', 'ddns-failure', 'dhcpd-started', 'dhcpd-config-error', 'dhcpd-died', 'gap'] as const;
+
+const LIMIT = 100;
+const noFilter: EventFilter = { types: [], ip: '', mac: '' };
+
+/** The loaded rows, newest first, unique by id. */
+export const events = writable<DhcpEvent[]>([]);
+export const nextCursor = writable('');
+export const eventsError = writable<Problem | null>(null);
+/** Live ddns-failure events since the last dismiss; driven only by SSE, never by a page read. */
+/** Set when a reconnect read suggests events were missed; cleared by the next loadEvents. */
+export const gapNotice = writable(false);
+/** Live events that could not be read (malformed payload or a handler error) since the page was reset. */
+export const eventsDropped = writable(0);
+export const ddns = writable<{ count: number; latest: DhcpEvent } | null>(null);
+
+let filter: EventFilter = noFilter;
+let loaded = false;
+/** Bumped by every loadEvents; an answer to an older request is dropped. */
+let gen = 0;
+let counted = new Set<string>();
+
+export function resetEvents(): void {
+	events.set([]);
+	nextCursor.set('');
+	eventsError.set(null);
+	ddns.set(null);
+	filter = noFilter;
+	loaded = false;
+	gen++;
+	gapNotice.set(false);
+	eventsDropped.set(0);
+	counted = new Set();
+}
+
+function query(f: EventFilter, cursor?: string) {
+	const q: { type?: components['schemas']['DhcpEventType'][]; ip?: string; mac?: string; limit: number; before?: string } = { limit: LIMIT };
+	if (f.types.length) q.type = f.types as components['schemas']['DhcpEventType'][];
+	if (f.ip) q.ip = f.ip;
+	if (f.mac) q.mac = f.mac;
+	if (cursor) q.before = cursor;
+	return { params: { query: q } };
+}
+
+const readFailure: Problem = { status: 0, title: 'The events could not be read', detail: 'The request failed; check the connection and reload.' };
+
+/** getPage reads one page; a thrown fetch error becomes a failed answer instead of a rejection. */
+async function getPage(f: EventFilter, cursor?: string) {
+	try {
+		return await api.GET('/v1/dhcp-events', query(f, cursor));
+	} catch {
+		return null;
+	}
+}
+
+const newest = (a: DhcpEvent, b: DhcpEvent) => Date.parse(b.time) - Date.parse(a.time) || b.seq - a.seq;
+
+function merge(have: DhcpEvent[], add: DhcpEvent[]): DhcpEvent[] {
+	const ids = new Set(have.map((e) => e.id));
+	const fresh = add.filter((e) => !ids.has(e.id));
+	return fresh.length ? [...have, ...fresh].sort(newest) : have;
+}
+
+/** loadEvents reads the first page for a filter and replaces the rows. */
+export async function loadEvents(f: EventFilter): Promise<void> {
+	filter = f;
+	loaded = true;
+	const my = ++gen;
+	const r = await getPage(f);
+	if (my !== gen) return;
+	gapNotice.set(false);
+	if (!r?.data) {
+		eventsError.set(r ? problemOf(r.response, r.error) : readFailure);
+		return;
+	}
+	const data = r.data;
+	eventsError.set(null);
+	events.set([...data.items].sort(newest));
+	nextCursor.set(data.next);
+}
+
+/** loadMore appends the page after the cursor. */
+export async function loadMore(): Promise<void> {
+	const cursor = get(nextCursor);
+	if (!cursor) return;
+	const my = gen;
+	const r = await getPage(filter, cursor);
+	if (my !== gen) return;
+	if (!r?.data) {
+		eventsError.set(r ? problemOf(r.response, r.error) : readFailure);
+		return;
+	}
+	const data = r.data;
+	eventsError.set(null);
+	events.update((l) => merge(l, data.items));
+	nextCursor.set(data.next);
+}
+
+/** reloadEvents re-reads the first page and merges by id (on SSE reconnect); a no-op until a page was loaded. */
+export async function reloadEvents(): Promise<void> {
+	if (!loaded) return;
+	const my = gen;
+	const r = await getPage(filter);
+	if (my !== gen) return;
+	if (!r?.data) {
+		eventsError.set(r ? problemOf(r.response, r.error) : readFailure);
+		return;
+	}
+	const data = r.data;
+	eventsError.set(null);
+	const held = get(events);
+	// every event on the first page is newer than all we hold: some in between may be missing
+	if (held.length && data.items.length && Date.parse(data.items[data.items.length - 1].time) > Date.parse(held[0].time)) gapNotice.set(true);
+	events.update((l) => merge(l, data.items));
+}
+
+function matches(f: EventFilter, e: DhcpEvent): boolean {
+	if (f.types.length && !f.types.includes(e.type)) return false;
+	if (f.ip && e.ip !== f.ip) return false;
+	if (f.mac && e.mac !== f.mac) return false;
+	return true;
+}
+
+/** onDhcpEvent takes one live SSE event: the DDNS counter, and the rows when it matches the filter. */
+export function onDhcpEvent(e: DhcpEvent): void {
+	if (e.type === 'ddns-failure' && !counted.has(e.id)) {
+		counted.add(e.id);
+		ddns.update((d) => ({ count: (d?.count ?? 0) + 1, latest: e }));
+	}
+	if (loaded && matches(filter, e)) events.update((l) => merge(l, [e]));
+}
+
+/** dismissDdns clears the band until the next new failure. */
+export function dismissDdns(): void {
+	ddns.set(null);
+}

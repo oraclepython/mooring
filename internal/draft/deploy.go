@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
@@ -188,6 +189,84 @@ func (p *Pipeline) install(ctx context.Context, d *deploy.Deployer, pr prepared,
 		return row, maskedErr{err: ierr, msg: deploy.Mask(ierr.Error(), pr.secrets)}
 	}
 	return row, finish(ctx, &row)
+}
+
+// RestartResult is how Restart ended.
+type RestartResult struct {
+	// RestartedAt is the helper's time just before the restart.
+	RestartedAt time.Time
+	// Ready is true when dhcpd came up and logged its start marker.
+	Ready bool
+	// Problems, when not Ready, are at most 20 secret-masked lines: dhcpd -t
+	// on the live file, or the reason the wait failed.
+	Problems []string
+}
+
+// maxRestartProblems caps RestartResult.Problems.
+const maxRestartProblems = 20
+
+// Restart restarts dhcpd through d.Helper and waits for its start marker,
+// one at a time with deployments: it takes Deploy's deploying flag
+// (ErrDeploymentRunning when that fails), runs the start hooks, and the
+// end hooks run when it returns. It needs no draft lock and no If-Match.
+// A failed Helper.Restart is returned as the error. Any failure of the
+// wait (dhcpd was restarted already) is a result with Ready false and, as
+// Problems, the masked reason of the wait first, then the masked dhcpd -t
+// output of the live file (or a note that it accepts the file).
+func (p *Pipeline) Restart(ctx context.Context, d *deploy.Deployer) (RestartResult, error) {
+	if !p.deploying.CompareAndSwap(false, true) {
+		return RestartResult{}, ErrDeploymentRunning
+	}
+	defer p.endDeploy()
+	p.startDeploy()
+	since, err := d.Helper.Restart(ctx)
+	if err != nil {
+		return RestartResult{}, err
+	}
+	res := RestartResult{RestartedAt: since}
+	wait := d.RestartWait
+	if wait <= 0 {
+		wait = deploy.DefaultRestartWait
+	}
+	werr := d.Helper.WaitReady(ctx, since, wait)
+	if werr == nil {
+		res.Ready = true
+		return res, nil
+	}
+	secrets := p.restartSecrets(ctx)
+	lines := []string{"dhcpd did not report ready after the restart: " + werr.Error()}
+	if resp, terr := d.Helper.Test(ctx, d.LiveName); terr != nil {
+		lines = append(lines, terr.Error())
+	} else if resp.RC != 0 {
+		if out := strings.TrimSpace(resp.Output); out != "" {
+			lines = append(lines, strings.Split(out, "\n")...)
+		}
+	} else {
+		lines = append(lines, "dhcpd -t accepts the live file; see dhcpd's log or the events page")
+	}
+	for _, l := range lines {
+		if len(res.Problems) == maxRestartProblems {
+			break
+		}
+		res.Problems = append(res.Problems, deploy.Mask(l, secrets))
+	}
+	return res, nil
+}
+
+// restartSecrets are the key secrets of the draft's base and head, for
+// masking; what cannot be read is skipped (deploy.Mask still applies).
+func (p *Pipeline) restartSecrets(ctx context.Context) []string {
+	dr, err := p.Store.Draft(ctx)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, id := range []string{dr.BaseID, dr.HeadID} {
+		if m, _, err := p.Revision(ctx, id); err == nil {
+			out = append(out, slices.Collect(maps.Values(live.KeySecrets(m)))...)
+		}
+	}
+	return out
 }
 
 // OnDeployEnd registers f to run, in its own goroutine, whenever the base
