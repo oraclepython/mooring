@@ -12,7 +12,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -101,7 +103,7 @@ func healthcheck(ctx context.Context, getenv func(string) string) error {
 var eventsIdle = 2 * time.Second
 
 // eventsCmd prints the events socket's events as JSON lines.
-func eventsCmd(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error {
+func eventsCmd(ctx context.Context, args []string, getenv func(string) string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("events", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	after := fs.Uint64("after", 0, "")
@@ -116,18 +118,27 @@ func eventsCmd(ctx context.Context, args []string, getenv func(string) string, s
 	sctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var idle *time.Timer
+	var idled atomic.Bool
 	if !*follow {
-		idle = time.AfterFunc(eventsIdle, cancel)
+		idle = time.AfterFunc(eventsIdle, func() { idled.Store(true); cancel() })
 		defer idle.Stop()
 	}
 	enc := json.NewEncoder(stdout)
+	printed, last := 0, "none"
 	err = dhcpevent.Subscribe(sctx, c.eventsSocket, *after, func(e dhcpevent.Event) error {
 		if idle != nil {
 			idle.Reset(eventsIdle)
 		}
+		printed++
+		if e.Seq != 0 { // a gap has no seq
+			last = strconv.FormatUint(e.Seq, 10)
+		}
 		return enc.Encode(e)
 	})
 	if errors.Is(err, context.Canceled) && (ctx.Err() != nil || !*follow) {
+		if idled.Load() && ctx.Err() == nil {
+			fmt.Fprintf(stderr, "events: stopped after %s idle, %d printed, last seq %s (use --follow to keep reading)\n", eventsIdle, printed, last)
+		}
 		return nil
 	}
 	return err
@@ -180,24 +191,32 @@ func (s *supervisor) keep(ctx context.Context, name string) {
 				defer close(fwd)
 				select {
 				case <-ctx.Done():
-					p.Signal(syscall.SIGTERM)
+					if err := p.Signal(syscall.SIGTERM); err != nil {
+						s.log.Error("signal to child failed", "child", name, "error", err.Error())
+					}
 				case <-exited:
 				}
 			}()
 			werr := p.Wait()
 			close(exited)
 			<-fwd
-			if ctx.Err() != nil {
-				return
-			}
 			code := -1
+			attrs := []any{"child", name}
 			var ee *exec.ExitError
 			if werr == nil {
 				code = 0
 			} else if errors.As(werr, &ee) {
 				code = ee.ExitCode()
+				if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+					attrs = append(attrs, "signal", ws.Signal().String())
+				}
 			}
-			s.log.Error("child exited", "child", name, "exit_code", code)
+			attrs = append(attrs, "exit_code", code)
+			if ctx.Err() != nil {
+				s.log.Info("child exited", attrs...)
+				return
+			}
+			s.log.Error("child exited", attrs...)
 		}
 		if s.now().Sub(began) >= backoffRun {
 			back = backoffMin

@@ -279,12 +279,25 @@ func (f *Follower) logsLoop(ctx context.Context) error {
 		}
 		if err != nil {
 			f.logf("log stream failed, reconnecting", "err", err)
+		} else if st, ok := f.inspect(ctx, "logs"); !ok {
+			return nil
+		} else if !st.Running {
+			// A stopped container is never re-streamed on a timer: only a
+			// Docker start event (or ctx) ends the wait. A start missed
+			// meanwhile is replayed when the events stream reconnects.
+			f.logf("dhcpd not running, waiting for a Docker start event")
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-f.wake:
+			}
+			attempt = 0
+			continue
 		} else {
 			f.logf("log stream ended, reconnecting")
 		}
-		// A stopped container is not re-streamed on a timer: the back-off
-		// grows while nothing new arrives, and a Docker start event cuts
-		// it short.
+		// A stream error or an end while running backs off, growing while
+		// nothing new arrives; a Docker start event cuts it short.
 		if !f.sleep(ctx, attempt, f.wake) {
 			return nil
 		}
@@ -346,7 +359,11 @@ func (f *Follower) eventsLoop(ctx context.Context) error {
 		}
 		if since.IsZero() {
 			since = f.now()
-			if err := f.update(true, func(c *Cursor) { c.EventTime = since }); err != nil {
+			if err := f.update(true, func(c *Cursor) {
+				if c.EventTime.IsZero() { // the log loop may have set a baseline
+					c.EventTime = since
+				}
+			}); err != nil {
 				return err
 			}
 		}

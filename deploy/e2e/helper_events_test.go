@@ -29,7 +29,10 @@ func TestHelperEventsEndToEnd(t *testing.T) {
 	}
 
 	events := func() string {
-		so, _, _ := e.compose("exec", "-T", "mooring-helper", "/mooring-helper", "events", "--after", "0")
+		so, se, err := e.compose("exec", "-T", "mooring-helper", "/mooring-helper", "events", "--after", "0")
+		if err != nil {
+			t.Logf("events exec: %v\n%s\n%s", err, e.scrub(so), e.scrub(se))
+		}
 		return so
 	}
 	var out string

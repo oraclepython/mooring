@@ -22,6 +22,7 @@ type logScript struct {
 type evScript struct {
 	events []helperproto.DockerEvent
 	hold   chan struct{}
+	wait   chan struct{} // when set, events are delivered only after it is closed
 }
 
 type fakeDocker struct {
@@ -33,11 +34,21 @@ type fakeDocker struct {
 	logSince    []time.Time
 	evScripts   []evScript
 	evSince     []time.Time
+	inspects    int
+}
+
+type callCounts struct{ inspects, logs int }
+
+func (f *fakeDocker) counts() callCounts {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return callCounts{f.inspects, len(f.logSince)}
 }
 
 func (f *fakeDocker) Inspect(ctx context.Context, c string) (helperproto.State, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.inspects++
 	if f.inspectFail > 0 {
 		f.inspectFail--
 		return helperproto.State{}, errors.New("docker down")
@@ -87,6 +98,13 @@ func (f *fakeDocker) Events(ctx context.Context, c string, since time.Time, fn f
 	sc := f.evScripts[0]
 	f.evScripts = f.evScripts[1:]
 	f.mu.Unlock()
+	if sc.wait != nil {
+		select {
+		case <-sc.wait:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 	for _, e := range sc.events {
 		if !fn(e) {
 			return nil
@@ -516,35 +534,23 @@ func TestDiedReplayedNotDuplicated(t *testing.T) {
 	}
 }
 
-func TestStoppedContainerBoundedReconnects(t *testing.T) {
+func TestStoppedContainerWaitsForStartEvent(t *testing.T) {
 	r := newRig(t, helperproto.State{ID: "c1", Running: false, StartedAt: t0})
 	r.saveCursor(Cursor{ContainerID: "c1", LogTime: t0.Add(10 * time.Second), LogHash: lineHash(ackMsg), EventTime: t0})
 	r.d.repeatLog = &logScript{lines: []string{ln(10, ackMsg)}} // ends at once, only the cursor line
-	var mu sync.Mutex
-	var attempts []int
-	r.f.Backoff = func(n int) time.Duration {
-		mu.Lock()
-		attempts = append(attempts, n)
-		mu.Unlock()
-		return 0
-	}
+	r.f.Backoff = func(int) time.Duration { return 5 * time.Millisecond }
+	gate := make(chan struct{})
+	start := helperproto.DockerEvent{Action: "start", Time: t0.Add(time.Minute), ContainerID: "c1"}
+	r.d.evScripts = []evScript{{wait: gate, events: []helperproto.DockerEvent{start}, hold: make(chan struct{})}}
 	stop := r.run()
-	r.waitFor("reconnects", func() bool {
-		mu.Lock()
-		defer mu.Unlock()
-		return len(attempts) >= 8
-	})
-	stop()
-	mu.Lock()
-	defer mu.Unlock()
-	last := -1
-	for _, n := range attempts {
-		if n != last+1 && n != 0 {
-			t.Fatalf("attempts not growing: %v", attempts[:min(len(attempts), 20)])
-		}
-		last = n
+	defer stop()
+	r.waitFor("first stream", func() bool { return r.d.counts().logs >= 1 })
+	time.Sleep(100 * time.Millisecond)
+	before := r.d.counts()
+	time.Sleep(400 * time.Millisecond) // many back-off steps
+	if after := r.d.counts(); after != before || after.logs != 1 {
+		t.Fatalf("polled while stopped: before %+v after %+v", before, after)
 	}
-	if last < 5 {
-		t.Errorf("back-off never grew: %v", attempts[:min(len(attempts), 20)])
-	}
+	close(gate)
+	r.waitFor("re-stream after the start event", func() bool { return r.d.counts().logs >= 2 })
 }

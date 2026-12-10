@@ -17,13 +17,17 @@ read-only root filesystem, all capabilities dropped and `no-new-privileges`:
   read-only at `/run/mooring` (it only connects to the helper's socket). It
   has no Docker socket. It listens on 8443 inside; the
   host port and address come from `.env`.
-- `mooring-helper` has no network and mounts only `/var/run/docker.sock` and
-  `helper-run`. It accepts four fixed requests (test a config file, restart
-  the target, wait for it to be ready, read the newest 200 of the target's
-  DDNS failure log lines of the last 7 days, masked, with their count;
-  this read never queues ahead of a deployment; a read that started just
-  before one can delay its first step (the test) by at most 10 s)
-  and nothing else. Access to `docker.sock` is root-equivalent on the host,
+- `mooring-helper` has no network and mounts `/var/run/docker.sock`,
+  `helper-run` (`helper.sock` and `events.sock`), `helper-status` (the
+  status-only socket) and `helper-state` (the event spool and cursor). It
+  has two roles. On `helper.sock` it accepts four fixed requests (test a
+  config file, restart the target, wait for it to be ready, read the newest
+  200 of the target's DDNS failure log lines of the last 7 days, masked,
+  with their count; this read never queues ahead of a deployment; a read
+  that started just before one can delay its first step (the test) by at
+  most 10 s) and nothing else. On `events.sock` it publishes the target's
+  events (the event publisher, below).
+  Access to `docker.sock` is root-equivalent on the host,
   so the helper is the one container to keep minimal. The binary has modes
   (the image runs `run`):
   - `serve`: the request server above;
@@ -784,12 +788,29 @@ the helper. Needs Dan's go at each step.
 4. Check: `docker compose ps` shows the helper `(healthy)` (allow up to a
    minute). `docker compose exec mooring-helper /mooring-helper events --after 0`
    prints a `no-cursor` gap and, after the next dhcpd start, `dhcpd-started`.
-   A dhcpd start before the publisher's first run is not replayed.
+   A dhcpd start before the publisher's first run is not replayed. Without
+   `--follow` the command stops after 2 s without an event and prints one
+   summary line on stderr: `events: stopped after 2s idle, N printed, last
+   seq S (use --follow to keep reading)`.
 
 Rollback: as above (old compose.yml, old `MOORING_VERSION`,
 `docker compose up -d`). Removing the new volume is optional, the old helper
 ignores it: `docker volume rm mooring_helper-state` (after `docker compose
 down`).
+
+Troubleshooting: if the helper crash-loops (`docker compose logs
+mooring-helper` shows `child exited` for `publish-events`) with a cursor or
+spool error, the state in `helper-state` is damaged:
+
+1. `docker compose stop mooring-helper`
+2. Remove `cursor.json` from the volume `mooring_helper-state` with a
+   throwaway container, for example `docker run --rm -v
+   mooring_helper-state:/s busybox rm /s/cursor.json`. If the spool error
+   persists, also remove the segment files (`/s/spool/seg-*.jsonl`).
+3. `docker compose start mooring-helper`
+
+The result is a `no-cursor` gap (cursor removed) or a `spool-reset` gap
+(spool removed) in the events.
 
 ## 12. Uninstall (needs Dan's go)
 

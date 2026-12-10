@@ -115,7 +115,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout 
 	case mode == "healthcheck" && len(rest) == 0:
 		return healthcheck(ctx, getenv)
 	case mode == "events":
-		return eventsCmd(ctx, rest, getenv, stdout)
+		return eventsCmd(ctx, rest, getenv, stdout, os.Stderr)
 	}
 	return errUsage
 }

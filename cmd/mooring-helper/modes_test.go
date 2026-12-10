@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -337,9 +338,19 @@ func TestPublishEventsAndEventsCmd(t *testing.T) {
 	go func() { done <- publishEvents(ctx, env, &lockedBuf{&mu, &logs}) }()
 	waitFor(t, "socket", func() bool { _, err := os.Stat(sock); return err == nil })
 
-	var out bytes.Buffer
-	if err := run(context.Background(), []string{"events", "--after", "0"}, env, &out); err != nil {
+	var out, serr bytes.Buffer
+	if err := eventsCmd(context.Background(), []string{"--after", "0"}, env, &out, &serr); err != nil {
 		t.Fatalf("events: %v", err)
+	}
+	if want := "events: stopped after 300ms idle, 1 printed, last seq 1 (use --follow to keep reading)\n"; serr.String() != want {
+		t.Fatalf("summary %q, want %q", serr.String(), want)
+	}
+	serr.Reset()
+	if err := eventsCmd(context.Background(), []string{"--after", "1"}, env, io.Discard, &serr); err != nil {
+		t.Fatalf("events: %v", err)
+	}
+	if want := "events: stopped after 300ms idle, 0 printed, last seq none (use --follow to keep reading)\n"; serr.String() != want {
+		t.Fatalf("summary %q, want %q", serr.String(), want)
 	}
 	if !strings.Contains(out.String(), `"id":"pre-1"`) || !strings.Contains(out.String(), `"seq":1`) {
 		t.Fatalf("events output: %q", out.String())
@@ -371,7 +382,47 @@ func TestEventsFollowStopsOnCancel(t *testing.T) {
 	env := envOf(map[string]string{"MOORING_TARGET": "x", "MOORING_HELPER_EVENTS_SOCKET": sock})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := eventsCmd(ctx, []string{"--follow"}, env, io.Discard); err != nil {
+	if err := eventsCmd(ctx, []string{"--follow"}, env, io.Discard, io.Discard); err != nil {
 		t.Fatalf("cancelled follow: %v", err)
+	}
+}
+
+func TestSupervisorLogsSignalExitAndShutdownExit(t *testing.T) {
+	cmd := exec.Command("sleep", "30")
+	if err := cmd.Start(); err != nil {
+		t.Skip("no sleep binary")
+	}
+	cmd.Process.Kill()
+	werr := cmd.Wait()
+	r := newRig(func(string, int) (bool, time.Duration, bool) { return false, 0, true })
+	r.sup.start = func(name string) (proc, error) {
+		p := &fakeProc{exit: make(chan error, 1), sigs: make(chan os.Signal, 4)}
+		p.exit <- werr
+		return p, nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { r.sup.run(ctx, "a"); close(done) }()
+	waitFor(t, "exit logged", func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return strings.Contains(r.logs.String(), `"signal":"killed"`)
+	})
+	cancel()
+	<-done
+}
+
+func TestSupervisorLogsExitDuringShutdown(t *testing.T) {
+	r := newRig(func(string, int) (bool, time.Duration, bool) { return false, 0, true })
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { r.sup.run(ctx, "a"); close(done) }()
+	waitFor(t, "started", func() bool { return r.count("a") == 1 })
+	cancel()
+	<-done
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !strings.Contains(r.logs.String(), `"child exited"`) || !strings.Contains(r.logs.String(), `"child":"a"`) {
+		t.Fatalf("shutdown exit not logged: %s", r.logs.String())
 	}
 }
