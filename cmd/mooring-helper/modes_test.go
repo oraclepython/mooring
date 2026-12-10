@@ -1,0 +1,377 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/oraclepython/mooring/internal/dhcpevent"
+	"github.com/oraclepython/mooring/internal/helperproto"
+)
+
+func envOf(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+
+func TestUsageExitsTwo(t *testing.T) {
+	for _, args := range [][]string{nil, {"bogus"}, {"serve", "x"}, {"version", "x"}, {"run", "x"}, {"events", "--bad"}, {"events", "extra"}, {"healthcheck", "x"}} {
+		err := run(context.Background(), args, envOf(nil), io.Discard)
+		var buf bytes.Buffer
+		if code := exitCode(err, &buf); code != 2 || !strings.HasPrefix(buf.String(), "usage: mooring-helper") {
+			t.Fatalf("%v: code %d, stderr %q, err %v", args, code, buf.String(), err)
+		}
+	}
+	var buf bytes.Buffer
+	if code := exitCode(errors.New("boom"), &buf); code != 1 || !strings.Contains(buf.String(), "boom") {
+		t.Fatalf("failure: code %d %q", code, buf.String())
+	}
+	if exitCode(nil, &buf) != 0 {
+		t.Fatal("nil is not 0")
+	}
+}
+
+func TestModesDispatch(t *testing.T) {
+	// Modes that load the config refuse an empty environment with a plain
+	// failure (exit 1), proving they were reached and are not usage errors.
+	for _, m := range []string{"serve", "publish-events", "healthcheck"} {
+		err := run(context.Background(), []string{m}, envOf(nil), io.Discard)
+		if err == nil || errors.Is(err, errUsage) || !strings.Contains(err.Error(), "MOORING_TARGET") {
+			t.Fatalf("%s: %v", m, err)
+		}
+	}
+	err := run(context.Background(), []string{"events"}, envOf(nil), io.Discard)
+	if err == nil || errors.Is(err, errUsage) {
+		t.Fatalf("events: %v", err)
+	}
+}
+
+func TestEventsConfig(t *testing.T) {
+	base := map[string]string{"MOORING_TARGET": "isc-dhcpd"}
+	with := func(kv ...string) func(string) string {
+		m := map[string]string{}
+		for k, v := range base {
+			m[k] = v
+		}
+		for i := 0; i < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return envOf(m)
+	}
+	c, err := loadConfig(with())
+	if err != nil || c.eventsSocket != "/run/mooring/events.sock" || c.stateDir != "/var/lib/mooring-helper" {
+		t.Fatalf("defaults: %+v %v", c, err)
+	}
+	c, err = loadConfig(with("MOORING_HELPER_EVENTS_SOCKET", "/x/e.sock", "MOORING_HELPER_STATE_DIR", "/x/state"))
+	if err != nil || c.eventsSocket != "/x/e.sock" || c.stateDir != "/x/state" {
+		t.Fatalf("set: %+v %v", c, err)
+	}
+	for _, kv := range [][]string{
+		{"MOORING_HELPER_EVENTS_SOCKET", "rel.sock"},
+		{"MOORING_HELPER_EVENTS_SOCKET", "/run/mooring/helper.sock"},
+		{"MOORING_HELPER_EVENTS_SOCKET", "/run/mooring-status/status.sock"},
+		{"MOORING_HELPER_STATE_DIR", "state"},
+		{"MOORING_HELPER_STATE_DIR", "/a/../b"},
+		{"MOORING_HELPER_STATE_DIR", "/a/b/"},
+	} {
+		if _, err := loadConfig(with(kv...)); err == nil {
+			t.Fatalf("%v accepted", kv)
+		}
+	}
+}
+
+// Supervisor.
+
+type fakeProc struct {
+	name   string
+	exit   chan error
+	sigs   chan os.Signal
+	onWait func()
+	obey   bool // exit when signalled
+}
+
+func (p *fakeProc) Wait() error {
+	err := <-p.exit
+	if p.onWait != nil {
+		p.onWait()
+	}
+	return err
+}
+
+func (p *fakeProc) Signal(s os.Signal) error {
+	p.sigs <- s
+	if p.obey {
+		p.exit <- nil
+	}
+	return nil
+}
+
+type rig struct {
+	mu     sync.Mutex
+	clock  time.Time
+	sleeps []time.Duration
+	procs  map[string][]*fakeProc
+	// script decides how a started child behaves: quick exit (true) after
+	// running for the returned duration, or blocks until signalled.
+	script func(name string, n int) (quick bool, ran time.Duration, obey bool)
+	logs   bytes.Buffer
+	sup    *supervisor
+}
+
+func newRig(script func(string, int) (bool, time.Duration, bool)) *rig {
+	r := &rig{clock: time.Unix(1000, 0), procs: map[string][]*fakeProc{}, script: script}
+	r.sup = &supervisor{
+		now: func() time.Time { r.mu.Lock(); defer r.mu.Unlock(); return r.clock },
+		sleep: func(ctx context.Context, d time.Duration) {
+			r.mu.Lock()
+			r.sleeps = append(r.sleeps, d)
+			r.mu.Unlock()
+		},
+		log: slog.New(slog.NewJSONHandler(&lockedBuf{&r.mu, &r.logs}, nil)),
+		start: func(name string) (proc, error) {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			n := len(r.procs[name])
+			quick, ran, obey := script(name, n)
+			p := &fakeProc{name: name, exit: make(chan error, 1), sigs: make(chan os.Signal, 4), obey: obey}
+			if quick {
+				p.onWait = func() { r.mu.Lock(); r.clock = r.clock.Add(ran); r.mu.Unlock() }
+				p.exit <- errors.New("exit status 1")
+			}
+			r.procs[name] = append(r.procs[name], p)
+			return p, nil
+		},
+	}
+	return r
+}
+
+type lockedBuf struct {
+	mu *sync.Mutex
+	b  *bytes.Buffer
+}
+
+func (w *lockedBuf) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.b.Write(p)
+}
+
+func (r *rig) count(name string) int { r.mu.Lock(); defer r.mu.Unlock(); return len(r.procs[name]) }
+
+func waitFor(t *testing.T, what string, f func() bool) {
+	t.Helper()
+	for i := 0; i < 500; i++ {
+		if f() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timeout: %s", what)
+}
+
+func TestSuperviseBackoffDoublesCapsAndResets(t *testing.T) {
+	// "a" exits at once 9 times (0..8), then runs 6 minutes and exits (9),
+	// then exits at once (10), then blocks (11+).
+	r := newRig(func(name string, n int) (bool, time.Duration, bool) {
+		switch {
+		case n <= 8:
+			return true, 0, true
+		case n == 9:
+			return true, 6 * time.Minute, true
+		case n == 10:
+			return true, 0, true
+		}
+		return false, 0, true
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { r.sup.run(ctx, "a"); close(done) }()
+	waitFor(t, "12 starts", func() bool { return r.count("a") >= 12 })
+	cancel()
+	<-done
+	s := time.Second
+	want := []time.Duration{1 * s, 2 * s, 4 * s, 8 * s, 16 * s, 32 * s, 60 * s, 60 * s, 60 * s, 1 * s, 2 * s}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.sleeps) != len(want) {
+		t.Fatalf("sleeps %v", r.sleeps)
+	}
+	for i := range want {
+		if r.sleeps[i] != want[i] {
+			t.Fatalf("sleeps %v, want %v", r.sleeps, want)
+		}
+	}
+	if !strings.Contains(r.logs.String(), `"child":"a"`) || !strings.Contains(r.logs.String(), `"exit_code":-1`) {
+		t.Fatalf("log: %s", r.logs.String())
+	}
+}
+
+func TestSuperviseTermForwardedAndWaits(t *testing.T) {
+	r := newRig(func(name string, n int) (bool, time.Duration, bool) { return false, 0, name == "a" })
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { r.sup.run(ctx, "a", "b"); close(done) }()
+	waitFor(t, "both started", func() bool { return r.count("a") == 1 && r.count("b") == 1 })
+	cancel()
+	for _, n := range []string{"a", "b"} {
+		select {
+		case s := <-r.procs[n][0].sigs:
+			if s != syscall.SIGTERM {
+				t.Fatalf("%s got %v", n, s)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("%s not signalled", n)
+		}
+	}
+	// "b" does not stop: run keeps waiting.
+	select {
+	case <-done:
+		t.Fatal("run returned while a child still runs")
+	case <-time.After(200 * time.Millisecond):
+	}
+	r.procs["b"][0].exit <- nil
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("run did not return after both exited")
+	}
+	if r.count("a") != 1 || r.count("b") != 1 {
+		t.Fatal("a child was restarted while stopping")
+	}
+}
+
+// Health, events, publisher.
+
+func listenT(t *testing.T, path string) net.Listener {
+	t.Helper()
+	l, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			c.Close()
+		}
+	}()
+	return l
+}
+
+func TestHealthcheck(t *testing.T) {
+	dir := t.TempDir()
+	st, ev := filepath.Join(dir, "st.sock"), filepath.Join(dir, "ev.sock")
+	env := envOf(map[string]string{"MOORING_TARGET": "x", "MOORING_HELPER_STATUS_SOCKET": st, "MOORING_HELPER_EVENTS_SOCKET": ev})
+	if err := healthcheck(context.Background(), env); err == nil {
+		t.Fatal("no sockets: healthy")
+	}
+	listenT(t, st)
+	if err := healthcheck(context.Background(), env); err == nil {
+		t.Fatal("events socket missing: healthy")
+	}
+	l := listenT(t, ev)
+	if err := healthcheck(context.Background(), env); err != nil {
+		t.Fatalf("both up: %v", err)
+	}
+	l.Close()
+	if err := healthcheck(context.Background(), env); err == nil {
+		t.Fatal("events socket closed: healthy")
+	}
+	if code := exitCode(healthcheck(context.Background(), env), io.Discard); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+}
+
+type noDocker struct{}
+
+func (noDocker) Inspect(context.Context, string) (helperproto.State, error) {
+	return helperproto.State{}, errors.New("no docker in test")
+}
+func (noDocker) FollowLogs(context.Context, string, time.Time, func(string) bool) error {
+	return errors.New("no docker in test")
+}
+func (noDocker) Events(context.Context, string, time.Time, func(helperproto.DockerEvent) bool) error {
+	return errors.New("no docker in test")
+}
+
+func TestPublishEventsAndEventsCmd(t *testing.T) {
+	old := newDocker
+	newDocker = func(string) dhcpevent.DockerAPI { return noDocker{} }
+	t.Cleanup(func() { newDocker = old })
+	oldIdle := eventsIdle
+	eventsIdle = 300 * time.Millisecond
+	t.Cleanup(func() { eventsIdle = oldIdle })
+
+	dir := t.TempDir()
+	state := filepath.Join(dir, "state")
+	sp, err := dhcpevent.OpenSpool(filepath.Join(state, "spool"), dhcpevent.SpoolOptions{KeepAge: time.Hour, KeepMax: 10, SegmentMax: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := sp.Append(dhcpevent.Event{ID: "pre-1", Type: dhcpevent.Started, Time: time.Now().UTC(), Source: dhcpevent.SourceDocker}); err != nil {
+		t.Fatal(err)
+	}
+	sp.Close()
+
+	sock := filepath.Join(dir, "ev.sock")
+	env := envOf(map[string]string{
+		"MOORING_TARGET": "x", "MOORING_HELPER_EVENTS_SOCKET": sock,
+		"MOORING_HELPER_STATUS_SOCKET": filepath.Join(dir, "st.sock"),
+		"MOORING_HELPER_SOCKET":        filepath.Join(dir, "h.sock"),
+		"MOORING_HELPER_STATE_DIR":     state,
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	var logs bytes.Buffer
+	var mu sync.Mutex
+	go func() { done <- publishEvents(ctx, env, &lockedBuf{&mu, &logs}) }()
+	waitFor(t, "socket", func() bool { _, err := os.Stat(sock); return err == nil })
+
+	var out bytes.Buffer
+	if err := run(context.Background(), []string{"events", "--after", "0"}, env, &out); err != nil {
+		t.Fatalf("events: %v", err)
+	}
+	if !strings.Contains(out.String(), `"id":"pre-1"`) || !strings.Contains(out.String(), `"seq":1`) {
+		t.Fatalf("events output: %q", out.String())
+	}
+	if err := healthcheck(context.Background(), env); err == nil {
+		t.Fatal("status socket missing, healthcheck passed")
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("publish-events: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("publish-events did not stop")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !strings.Contains(logs.String(), "publisher starting") {
+		t.Fatalf("no start log: %s", logs.String())
+	}
+}
+
+func TestEventsFollowStopsOnCancel(t *testing.T) {
+	dir := t.TempDir()
+	sock := filepath.Join(dir, "ev.sock")
+	l := listenT(t, sock) // accepts and closes: Subscribe errors out
+	_ = l
+	env := envOf(map[string]string{"MOORING_TARGET": "x", "MOORING_HELPER_EVENTS_SOCKET": sock})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := eventsCmd(ctx, []string{"--follow"}, env, io.Discard); err != nil {
+		t.Fatalf("cancelled follow: %v", err)
+	}
+}

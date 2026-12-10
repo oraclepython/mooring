@@ -206,6 +206,23 @@ func TestServerReset(t *testing.T) {
 	}
 }
 
+func TestServerResetEndIsOldestEventTime(t *testing.T) {
+	r := newSrv(t, opts(), 0)
+	fill(t, r.sp, 3)
+	var first Event
+	r.sp.After(0, func(e Event) bool { first = e; return false })
+	got := r.collect(t, 100, 4)
+	var d struct {
+		End time.Time `json:"end"`
+	}
+	if err := json.Unmarshal(got[0].Detail, &d); err != nil {
+		t.Fatal(err)
+	}
+	if !d.End.Equal(first.Time) {
+		t.Fatalf("end %v, want oldest event time %v", d.End, first.Time)
+	}
+}
+
 func rawExchange(t *testing.T, sock, req string) string {
 	t.Helper()
 	c, err := net.Dial("unix", sock)
@@ -267,6 +284,9 @@ func TestServerBusy(t *testing.T) {
 	for _, c := range held {
 		c.Close()
 	}
+	// The server frees the closed slots asynchronously: let it, or some of
+	// the next 8 connections would be refused and the server not be full.
+	time.Sleep(300 * time.Millisecond)
 	// Subscribe reports the server's error text.
 	var busy []net.Conn
 	for i := 0; i < 8; i++ {
@@ -279,7 +299,9 @@ func TestServerBusy(t *testing.T) {
 		}
 	}()
 	time.Sleep(100 * time.Millisecond)
-	err := Subscribe(context.Background(), r.sock, 0, func(Event) error { return nil })
+	bctx, bcancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer bcancel()
+	err := Subscribe(bctx, r.sock, 0, func(Event) error { return nil })
 	if err == nil || !strings.Contains(err.Error(), "busy") {
 		t.Fatalf("err %v", err)
 	}

@@ -428,7 +428,9 @@ func (f *Follower) streamEvents(ctx context.Context, st helperproto.State, since
 				}
 			}
 			if chk.died && !sawDie {
-				// Same ID as a streamed die, so a late replay dedupes.
+				// This ID can differ from a streamed die's (other time, other source),
+				// so a late Docker die may report the death twice: an over-report,
+				// never a silent miss.
 				code := strconv.Itoa(st.ExitCode)
 				ev := Event{Type: Died, Time: st.FinishedAt, Source: SourceDocker,
 					ID:     ID(st.FinishedAt, "docker die "+st.ID+" "+code),

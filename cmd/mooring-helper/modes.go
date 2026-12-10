@@ -1,0 +1,243 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/oraclepython/mooring/internal/dhcpevent"
+	"github.com/oraclepython/mooring/internal/helperproto"
+)
+
+// newDocker builds the follower's Docker client; tests replace it.
+var newDocker = func(path string) dhcpevent.DockerAPI { return helperproto.NewDocker(path) }
+
+// Spool bounds of the publisher (leg 15b-1).
+const (
+	spoolKeepAge    = 7 * 24 * time.Hour
+	spoolKeepMax    = 100000
+	spoolSegmentMax = 10000
+)
+
+// publishEvents follows the target into the spool and serves it on the
+// events socket until ctx is done. A follower error is returned (the
+// supervisor restarts the process).
+func publishEvents(ctx context.Context, getenv func(string) string, stdout io.Writer) error {
+	c, err := loadConfig(getenv)
+	if err != nil {
+		return err
+	}
+	log := slog.New(slog.NewJSONHandler(stdout, nil))
+	sp, err := dhcpevent.OpenSpool(filepath.Join(c.stateDir, "spool"), dhcpevent.SpoolOptions{
+		KeepAge: spoolKeepAge, KeepMax: spoolKeepMax, SegmentMax: spoolSegmentMax,
+	})
+	if err != nil {
+		return err
+	}
+	defer sp.Close()
+	l, err := listen(c.eventsSocket)
+	if err != nil {
+		return err
+	}
+	fol := &dhcpevent.Follower{
+		Docker:     newDocker(dockerSocket),
+		Target:     c.target,
+		Marker:     c.marker,
+		Spool:      sp,
+		CursorPath: filepath.Join(c.stateDir, "cursor.json"),
+		Log:        log,
+	}
+	srv := &dhcpevent.Server{Spool: sp, PeerUID: os.Getuid(), PeerGID: os.Getgid(), Log: log}
+	log.Info("publisher starting", "events_socket", c.eventsSocket, "state_dir", c.stateDir, "target", c.target, "version", version)
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() { <-ctx.Done(); l.Close() }()
+	serveErr := make(chan error, 1)
+	go func() {
+		e := srv.Serve(l)
+		cancel() // a dead server must not leave a running follower
+		serveErr <- e
+	}()
+	ferr := fol.Run(ctx)
+	cancel()
+	l.Close()
+	if e := <-serveErr; ferr == nil {
+		ferr = e
+	}
+	return ferr
+}
+
+// healthcheck succeeds when the status and events sockets accept a
+// connection (closed at once).
+func healthcheck(ctx context.Context, getenv func(string) string) error {
+	c, err := loadConfig(getenv)
+	if err != nil {
+		return err
+	}
+	for _, p := range []string{c.statusSocket, c.eventsSocket} {
+		d := net.Dialer{Timeout: 2 * time.Second}
+		conn, err := d.DialContext(ctx, "unix", p)
+		if err != nil {
+			return fmt.Errorf("unhealthy: %w", err)
+		}
+		conn.Close()
+	}
+	return nil
+}
+
+// eventsIdle ends a non-following events run after this long without an event.
+var eventsIdle = 2 * time.Second
+
+// eventsCmd prints the events socket's events as JSON lines.
+func eventsCmd(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("events", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	after := fs.Uint64("after", 0, "")
+	follow := fs.Bool("follow", false, "")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
+		return errUsage
+	}
+	c, err := loadConfig(getenv)
+	if err != nil {
+		return err
+	}
+	sctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var idle *time.Timer
+	if !*follow {
+		idle = time.AfterFunc(eventsIdle, cancel)
+		defer idle.Stop()
+	}
+	enc := json.NewEncoder(stdout)
+	err = dhcpevent.Subscribe(sctx, c.eventsSocket, *after, func(e dhcpevent.Event) error {
+		if idle != nil {
+			idle.Reset(eventsIdle)
+		}
+		return enc.Encode(e)
+	})
+	if errors.Is(err, context.Canceled) && (ctx.Err() != nil || !*follow) {
+		return nil
+	}
+	return err
+}
+
+// Supervisor.
+
+const (
+	backoffMin = time.Second
+	backoffMax = 60 * time.Second
+	backoffRun = 5 * time.Minute // a child that ran this long resets the back-off
+)
+
+// proc is a started child.
+type proc interface {
+	Wait() error
+	Signal(os.Signal) error
+}
+
+// supervisor runs named children and restarts any that exits.
+type supervisor struct {
+	start func(name string) (proc, error)
+	sleep func(ctx context.Context, d time.Duration) // returns early when ctx is done
+	now   func() time.Time
+	log   *slog.Logger
+}
+
+// run starts every child and returns, after ctx is done, once all have
+// exited. ctx's end is forwarded to them as SIGTERM.
+func (s *supervisor) run(ctx context.Context, names ...string) {
+	var wg sync.WaitGroup
+	for _, n := range names {
+		wg.Add(1)
+		go func() { defer wg.Done(); s.keep(ctx, n) }()
+	}
+	wg.Wait()
+}
+
+func (s *supervisor) keep(ctx context.Context, name string) {
+	back := backoffMin
+	for ctx.Err() == nil {
+		began := s.now()
+		p, err := s.start(name)
+		if err != nil {
+			s.log.Error("child not started", "child", name, "error", err.Error())
+		} else {
+			exited := make(chan struct{})
+			fwd := make(chan struct{})
+			go func() {
+				defer close(fwd)
+				select {
+				case <-ctx.Done():
+					p.Signal(syscall.SIGTERM)
+				case <-exited:
+				}
+			}()
+			werr := p.Wait()
+			close(exited)
+			<-fwd
+			if ctx.Err() != nil {
+				return
+			}
+			code := -1
+			var ee *exec.ExitError
+			if werr == nil {
+				code = 0
+			} else if errors.As(werr, &ee) {
+				code = ee.ExitCode()
+			}
+			s.log.Error("child exited", "child", name, "exit_code", code)
+		}
+		if s.now().Sub(began) >= backoffRun {
+			back = backoffMin
+		}
+		s.sleep(ctx, back)
+		back = min(back*2, backoffMax)
+	}
+}
+
+type osProc struct{ cmd *exec.Cmd }
+
+func (p osProc) Wait() error                { return p.cmd.Wait() }
+func (p osProc) Signal(sig os.Signal) error { return p.cmd.Process.Signal(sig) }
+
+// superviseSelf runs this binary's serve and publish-events modes.
+func superviseSelf(ctx context.Context, stdout io.Writer) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	s := &supervisor{
+		start: func(name string) (proc, error) {
+			cmd := exec.Command(exe, name)
+			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+			if err := cmd.Start(); err != nil {
+				return nil, err
+			}
+			return osProc{cmd}, nil
+		},
+		sleep: func(ctx context.Context, d time.Duration) {
+			t := time.NewTimer(d)
+			defer t.Stop()
+			select {
+			case <-t.C:
+			case <-ctx.Done():
+			}
+		},
+		now: time.Now,
+		log: slog.New(slog.NewJSONHandler(stdout, nil)),
+	}
+	s.run(ctx, "serve", "publish-events")
+	return nil
+}

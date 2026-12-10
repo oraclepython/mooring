@@ -24,7 +24,18 @@ read-only root filesystem, all capabilities dropped and `no-new-privileges`:
   this read never queues ahead of a deployment; a read that started just
   before one can delay its first step (the test) by at most 10 s)
   and nothing else. Access to `docker.sock` is root-equivalent on the host,
-  so the helper is the one container to keep minimal.
+  so the helper is the one container to keep minimal. The binary has modes
+  (the image runs `run`):
+  - `serve`: the request server above;
+  - `publish-events`: follows dhcpd's log and Docker's start/die events into
+    a spool (volume `helper-state`, `/var/lib/mooring-helper`) and serves it on
+    `events.sock` in `helper-run`;
+  - `run`: supervises the two, restarting a child that exits (back-off 1 s
+    doubling to 60 s) and logging each exit;
+  - `healthcheck`: exit 0 when the status and events sockets accept a
+    connection (the container's Docker healthcheck);
+  - `events [--after N] [--follow]`: prints the events as JSON lines;
+  - `version`. Any other invocation prints the usage and exits 2.
 - `mooring-leases` watches `dhcpd.leases` and pushes snapshots to the API.
   It mounts the config folder read-only at `/config`, the helper's
   status-only socket (`helper-status`, read-only: it can only ask whether
@@ -757,6 +768,28 @@ Rolling back the data drops any adopts recorded under the new version;
 hold the secret (the database): keep them in the 0700 project directory.
 
 Keep the old image until the upgrade is accepted.
+
+### Upgrade to leg 15b-1 (event publisher)
+
+The helper image gains the event publisher; `docker compose up -d` recreates
+the helper. Needs Dan's go at each step.
+
+1. Copy the new `deploy/compose.yml` and keep the old one as above: it
+   changes the helper's `command` (`run`), adds the environment settings
+   `MOORING_HELPER_EVENTS_SOCKET` and `MOORING_HELPER_STATE_DIR`, and the
+   volume `helper-state` (compose creates it).
+2. No `.env` change.
+3. Deliver and compare the images (§3), set the new `MOORING_VERSION`,
+   `docker compose up -d`.
+4. Check: `docker compose ps` shows the helper `(healthy)` (allow up to a
+   minute). `docker compose exec mooring-helper /mooring-helper events --after 0`
+   prints a `no-cursor` gap and, after the next dhcpd start, `dhcpd-started`.
+   A dhcpd start before the publisher's first run is not replayed.
+
+Rollback: as above (old compose.yml, old `MOORING_VERSION`,
+`docker compose up -d`). Removing the new volume is optional, the old helper
+ignores it: `docker volume rm mooring_helper-state` (after `docker compose
+down`).
 
 ## 12. Uninstall (needs Dan's go)
 

@@ -230,7 +230,9 @@ func (s *Server) stream(c net.Conn, after uint64, done, gone <-chan struct{}) er
 		if first == 0 {
 			first = sp.Last() + 1
 		}
-		if err := writeLine(c, s.gap(after, "spool-reset", first, s.now().UTC())); err != nil {
+		end := s.now().UTC() // an empty spool: now
+		sp.After(first-1, func(e Event) bool { end = e.Time; return false })
+		if err := writeLine(c, s.gap(after, "spool-reset", first, end)); err != nil {
 			return err
 		}
 		last = first - 1

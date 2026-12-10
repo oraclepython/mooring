@@ -24,6 +24,7 @@ func docker(t *testing.T, args ...string) ([]byte, error) {
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput()
 	if ctx.Err() != nil {
+		t.Logf("docker stalled: %q: %v", args[0], ctx.Err())
 		t.Skipf("docker daemon stalled on %q (not a follower fault)", args[0])
 	}
 	return out, err

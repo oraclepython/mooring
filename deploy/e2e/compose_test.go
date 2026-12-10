@@ -127,6 +127,7 @@ type cfgDoc struct {
 		Networks        map[string]any    `json:"networks"`
 		SecurityOpt     []string          `json:"security_opt"`
 		Environment     map[string]string `json:"environment"`
+		Command         []string          `json:"command"`
 		Ports           []any             `json:"ports"`
 		Volumes         []struct {
 			Type     string `json:"type"`
@@ -234,13 +235,18 @@ func TestComposeHelperHardened(t *testing.T) {
 	for _, v := range h.Volumes {
 		got[v.Source+" -> "+v.Target] = true
 	}
-	if len(h.Volumes) != 3 || !got["/var/run/docker.sock -> /var/run/docker.sock"] {
-		t.Errorf("helper volumes = %+v, want only docker.sock, helper-run and helper-status", h.Volumes)
+	if len(h.Volumes) != 4 || !got["/var/run/docker.sock -> /var/run/docker.sock"] || !got["helper-state -> /var/lib/mooring-helper"] {
+		t.Errorf("helper volumes = %+v, want only docker.sock, helper-run, helper-status and helper-state", h.Volumes)
 	}
 	for _, v := range h.Volumes {
 		if v.Target == "/run/mooring" && (v.Type != "volume" || v.ReadOnly) {
 			t.Errorf("helper /run/mooring = %+v, want a read-write named volume", v)
 		}
+	}
+	if len(h.Command) != 1 || h.Command[0] != "run" ||
+		h.Environment["MOORING_HELPER_EVENTS_SOCKET"] != "/run/mooring/events.sock" ||
+		h.Environment["MOORING_HELPER_STATE_DIR"] != "/var/lib/mooring-helper" {
+		t.Errorf("command = %v, environment = %v; want run and the events settings", h.Command, h.Environment)
 	}
 	if h.Environment["MOORING_TARGET"] != "isc-dhcpd" || h.Environment["MOORING_HELPER_SOCKET"] != "/run/mooring/helper.sock" {
 		t.Errorf("environment = %v", h.Environment)

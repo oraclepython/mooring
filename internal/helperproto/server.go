@@ -176,6 +176,11 @@ func (s *Server) serveConn(c net.Conn, statusOnly bool) {
 	br := bufio.NewReaderSize(c, maxRequest)
 	line, err := br.ReadSlice('\n')
 	if err != nil {
+		if len(line) == 0 && errors.Is(err, io.EOF) {
+			// Closed before any byte (a health probe): nothing to log or answer.
+			c.Close()
+			return
+		}
 		s.answer(c, s.logged("invalid", time.Now(), refuse("request is not one JSON line of at most 4 KiB")))
 		return
 	}

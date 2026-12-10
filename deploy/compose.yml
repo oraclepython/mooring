@@ -22,6 +22,11 @@ services:
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
+    # "run" supervises the request server and the event publisher
+    # (publish-events). The publisher follows dhcpd's log and Docker events
+    # into a spool in helper-state and serves them on events.sock (leg
+    # 15b-1); the API subscribes there instead of reading Docker itself.
+    command: ["run"]
     # On stop the helper finishes the request it runs: at most its timeout
     # (60) + settle (2) + the target's stop (10) = 72 s, plus slack.
     stop_grace_period: 80s
@@ -29,6 +34,8 @@ services:
       MOORING_HELPER_SOCKET: /run/mooring/helper.sock
       # Status-only socket for the leases service; never mounted in mooring-api.
       MOORING_HELPER_STATUS_SOCKET: /run/mooring-status/status.sock
+      MOORING_HELPER_EVENTS_SOCKET: /run/mooring/events.sock
+      MOORING_HELPER_STATE_DIR: /var/lib/mooring-helper
       MOORING_TARGET: ${MOORING_TARGET:?set MOORING_TARGET to the dhcpd container name}
       MOORING_TARGET_CONF_DIR: /config
       MOORING_START_MARKER: Server starting service.
@@ -39,6 +46,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - helper-run:/run/mooring
       - helper-status:/run/mooring-status
+      - helper-state:/var/lib/mooring-helper
     logging:
       driver: json-file
       options:
@@ -123,4 +131,5 @@ services:
 volumes:
   helper-run:
   helper-status:
+  helper-state:
   leases-run:
