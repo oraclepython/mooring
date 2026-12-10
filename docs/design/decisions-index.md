@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-10 (legs 15a, 15b-1), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
+2026-12-10 (legs 15a, 15b-1, 15b-2), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
 
 ## Architecture (Dan's decisions only)
 
@@ -443,3 +443,16 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 15b-§7.5 | Per-event `seq` gap check; gap reason `spool-reset` | Claude's call | [leg-15b §7](leg-15b-event-generator.md#7-decision-log) |
 | 15b-§7.6 | `events` idle stop: stderr summary, exit 0 | Claude's call | [leg-15b §7](leg-15b-event-generator.md#7-decision-log) |
 | 15b-§7.7 | No timer re-stream while dhcpd is stopped; wait for Docker's start event | Claude's call | [leg-15b §7](leg-15b-event-generator.md#7-decision-log) |
+| 15b-11 | Events stored by publisher id (duplicates ignored); cursor = last seq > 0, same transaction; lines re-masked | Claude's call | [leg-15b §2b](leg-15b-event-generator.md#2b-rulings-for-15b-2-claudes-calls-plan-2026-12-10) |
+| 15b-12 | Event retention = `MOORING_LEASE_HISTORY_DAYS` | Claude's call | [leg-15b §2b](leg-15b-event-generator.md#2b-rulings-for-15b-2-claudes-calls-plan-2026-12-10) |
+| 15b-13 | API subscriber `internal/dhcpsub`, back-off 1–60 s, `MOORING_HELPER_EVENTS_SOCKET` | Claude's call | [leg-15b §2b](leg-15b-event-generator.md#2b-rulings-for-15b-2-claudes-calls-plan-2026-12-10) |
+| 15b-14 | Replayed events stored, not published live, do not move the gate | Claude's call | [leg-15b §2b](leg-15b-event-generator.md#2b-rulings-for-15b-2-claudes-calls-plan-2026-12-10) |
+| 15b-15 | dhcpd-ready gate: conditions and reasons; re-check only on events, deploy start/end, drift record, reconnect | Claude's call | [leg-15b §2b](leg-15b-event-generator.md#2b-rulings-for-15b-2-claudes-calls-plan-2026-12-10) |
+| 15b-16 | B-123: `stale` only after a stored `dhcpd-started`; no grace (state rule corrected by §7.12) | Claude's call | [leg-15b §2b](leg-15b-event-generator.md#2b-rulings-for-15b-2-claudes-calls-plan-2026-12-10) |
+| 15b-17 | `GET /v1/dhcp-events`, `/{id}`; SSE `dhcp-event`, `dhcpd-gate` | Claude's call | [leg-15b §2b](leg-15b-event-generator.md#2b-rulings-for-15b-2-claudes-calls-plan-2026-12-10) |
+| 15b-18 | Stored work queue moves to 15d | Claude → Dan | [leg-15b §2b](leg-15b-event-generator.md#2b-rulings-for-15b-2-claudes-calls-plan-2026-12-10) |
+| 15b-19 | B-124 restart button in 15b-3 (helper op + API + web) | Claude's call | [leg-15b §2b](leg-15b-event-generator.md#2b-rulings-for-15b-2-claudes-calls-plan-2026-12-10) |
+| 15b-§7.10 | Subscriber connected on first line or 1 s grace; busy never connects | Claude's call | [leg-15b §7](leg-15b-event-generator.md#7-decision-log) |
+| 15b-§7.11 | Gate operations serialised | Claude's call | [leg-15b §7](leg-15b-event-generator.md#7-decision-log) |
+| 15b-§7.12 | `dhcpd.state` independent of drift; ctime error → unknown | Claude's call | [leg-15b §7](leg-15b-event-generator.md#7-decision-log) |
+| 15b-§7.13 | Gate requires dhcpd Ready | Claude's call | [leg-15b §7](leg-15b-event-generator.md#7-decision-log) |

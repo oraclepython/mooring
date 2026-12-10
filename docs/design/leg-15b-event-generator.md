@@ -138,7 +138,7 @@ None in 15b-1 (the events socket is internal; documented in
 
 ## 4. Progress
 
-15b-1 done and deployed (PR #46, main 81d7b1e, ns10 2026-12-10). 15b-2 planned on `leg/15b2-api-events` (awaiting Dan's plan review). 15b-3 not started.
+15b-1 done and deployed (PR #46, main 81d7b1e, ns10 2026-12-10). 15b-2 built 2026-12-10 on `leg/15b2-api-events` (8bb151a..4aca0cc), task reviews and the whole-branch review clean after one fix wave; awaits PR, merge and the ns10 upgrade (README §11 "Upgrade to leg 15b-2"). 15b-3 not started.
 
 ## 5. Results (15b-1)
 
@@ -179,6 +179,27 @@ wait.
 - The ns10 upgrade needs the new `compose.yml` (command `run`, two env
   settings, volume `helper-state`), README §11.
 
+## 5b. Results (15b-2)
+
+| Task | What | Commits | Review |
+| --- | --- | --- | --- |
+| 1 | Tables `dhcp_events`, `event_cursors` (migration 0011); store methods record (idempotent, cursor in the same tx), list/page, get, latest, prune | 8bb151a | clean |
+| 2 | `internal/dhcpsub`: subscribe, re-mask, store, publish live events (SSE `dhcp-event`), feed the gate; back-off 1–60 s; `dhcpevent.SubscribeNotify` | 08534c7, fix d42bd58 | 2 Important fixed (duplicate publish; gate flap on a busy refusal) |
+| 3 | `internal/dhcpgate`: the dhcpd-ready gate; `Pipeline.OnDeployStart`; `driftwatch.Checker.OnRecord` | d116494, fix 1ca3506 | 1 Critical fixed (a check racing a died event reopened the gate): every gate operation serialised |
+| 4 | `GET /v1/dhcp-events`, `GET /v1/dhcp-events/{id}`, the gate-based `dhcpd` block (B-123), SSE `dhcpd-gate`, retention, OpenAPI | dc01231 | clean (8 Minor) |
+| 5 | Wiring in `mooring-api`, compose `MOORING_HELPER_EVENTS_SOCKET`, README §1/§11, e2e `TestAPIEventsEndToEnd` | c31dc34, fix 462bd4b | plan defect fixed: `dhcpd.state` independent of drift |
+| Final | Store failures back off; gate requires dhcpd `Ready`; shutdown waits for the subscriber and rechecks; ctime error → `unknown`; README upgrade/rollback with data backup; `TestContainerRecreatedGap` made deterministic | 4aca0cc | 5 Important fixed, re-review clean |
+
+Not built (ruling 15b-18): the stored work queue, in 15d.
+
+## 6b. Notes for later legs (from 15b-2)
+
+- The gate (`dhcpgate.Gate`) offers `State()` and `OnChange`; 15d's queue listens there. `OnChange` runs under the gate's operation mutex: it must not call gate operations.
+- `dhcpd.state` = whether dhcpd loaded the live file (`loaded_at` = the latest stored `dhcpd-started` of the current run); drift shows in `gate.reason`. On ns10 `loaded_at` stays empty until dhcpd's next start after the upgrade.
+- 15b-3 web: show the gate (`dhcpd.gate`), the events list (`/v1/dhcp-events`) and live `dhcp-event` / `dhcpd-gate`; B-124 restart needs a helper `restart` op + API route (ruling 15b-19).
+- A spool reset in the helper that grows past the API's cursor before the API reconnects skips events silently (B-139): needs a spool epoch in the events protocol.
+- Backlog from reviews: B-139..B-145.
+
 ## 7. Decision log
 
 1. Planning, 2026-12-10, Dan: split 15b into 15b-1/2/3, sonnet builds,
@@ -201,3 +222,17 @@ wait.
    rule); the back-off stays for stream errors.
 8. Checkpoint, 2026-12-10, Claude: ruling 15b-10's fixture path corrected
    to `internal/dhcpevent/testdata/`.
+9. 15b-2 planning, 2026-12-10, Dan: plan approved ("approved, continue"),
+   including the stored queue moving to 15d (ruling 15b-18).
+10. 15b-2 Task 2 review, 2026-12-10, Claude: the subscriber counts as
+    connected on the server's first line or after 1 s open with no line; a
+    busy refusal never connects.
+11. 15b-2 Task 3 review, 2026-12-10, Claude: every gate operation is
+    serialised under one mutex held across its checks and `OnChange` (a
+    died event waits at most one check, about 3 s).
+12. 15b-2 Task 5, 2026-12-10, Claude: `dhcpd.state` keeps its meaning
+    (dhcpd loaded the live file), independent of drift; corrects 15b-16's
+    "loaded = gate open"; a ctime error gives `unknown` when the gate is
+    closed (with the gate open it stays `loaded`, final re-review, B-145).
+13. 15b-2 final review, 2026-12-10, Claude: the gate also requires dhcpd
+    `Ready` (start marker seen), not only Running.
