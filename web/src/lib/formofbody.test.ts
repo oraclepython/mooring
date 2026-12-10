@@ -11,7 +11,8 @@ it('reservation: createBody(formOfBody(b)) == b', () => {
 		{ name: 'h1', mac: 'aa:bb:cc:00:00:01' },
 		{ name: 'h2', mac: 'aa:bb:cc:00:00:02', client_id: '"\\000host"', fixed_addresses: ['192.0.2.1', '192.0.2.2'], parent: 'subnet:192.0.2.0_24' },
 		{ name: 'h3', hardware: { type: 'token-ring', address: '00:11:22:33:44:55' } },
-		{ name: 'h4' }
+		{ name: 'h4' },
+		{ name: 'n', ddns_hostname: 'd' }
 	])
 		expect(rt(b)).toEqual(b);
 });
