@@ -239,9 +239,11 @@ func hostView(mm *model.Model, defs []model.GlobalItem, h hostAt) (map[string]an
 			if p, ok := n.(*model.Param); ok {
 				kw = p.Name
 				if p.Expr != nil && p.Name == ddnsHostnameParam {
-					if e, err := expr.Format(p.Expr, expr.Data); err == nil {
-						v["ddns_hostname"] = map[string]any{"expression": e}
+					e, err := expr.Format(p.Expr, expr.Data)
+					if err != nil {
+						return nil, err
 					}
+					v["ddns_hostname"] = map[string]any{"expression": e}
 				}
 			} else {
 				kw = n.(*model.Permit).Keyword
@@ -414,7 +416,7 @@ func parseHost(body []byte, post bool) (hostFields, error) {
 			errs = append(errs, e...)
 		}
 	}
-	var perr, ddnsErrs validate.Errors // ddnsErrs are 422 (Ruling R-d, R-e)
+	var perr, ddnsErrs validate.Errors // ddnsErrs are 422 (R-e)
 	p.parent, perr = parseParent(req.Parent)
 	errs = append(errs, perr...)
 	if post {
@@ -465,7 +467,7 @@ func parseHost(body []byte, post bool) (hostFields, error) {
 	if d := req.DDNSHostname; d.Set {
 		switch {
 		case d.Obj:
-			ddnsErrs = append(ddnsErrs, readOnly("ddns_hostname"))
+			errs = append(errs, readOnly("ddns_hostname"))
 		case d.Null:
 			p.ddnsSet = true
 		case d.Value == "":
@@ -676,6 +678,10 @@ func (p hostFields) apply(h *model.Host) error {
 		h.Body = replaceItems(h.Body, isHostOption, p.opts, atEndAfter(isHostOption))
 	}
 	if p.stmtsSet {
+		// An expression ddns-hostname replaces the text one.
+		if slices.ContainsFunc(p.stmts, isDDNSHostname) {
+			h.Body = slices.DeleteFunc(h.Body, isTextDDNSHostname)
+		}
 		h.Body = replaceItems(h.Body, isHostStatement, p.stmts, atEndAfter(isHostStatement))
 	}
 	if p.ddnsSet {
