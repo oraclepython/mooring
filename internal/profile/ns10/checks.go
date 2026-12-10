@@ -560,30 +560,84 @@ func dnsLifecycle(m *model.Model, f *finder, subnets []semantic.SubnetPlace, hos
 			f.add(CheckClientUpdates, model.SeverityWarning, "Global", "global", "dhcpd lets clients write their own A record; use deny client-updates", srcDNSLifecycle)
 		}
 	}
+	pool := func(p *model.Pool, extra []bool, trustEff bool, path, id, where string, i int) error {
+		peff, err := semantic.Effective(m, p)
+		if err != nil {
+			return err
+		}
+		if !ddnsUpdatesOn(peff) {
+			return nil
+		}
+		_, inherited := peff["ddns-hostname"]
+		if !(inherited && trustEff) && !hasDDNSHostname(p.Body) && !slices.Contains(extra, true) {
+			f.add(CheckDynNameMissing, model.SeverityWarning, fmt.Sprintf("%s/Pool#%d", path, i), fmt.Sprintf("%s pool#%d", id, i),
+				"a pool in "+where+" has no ddns-hostname; dynamic leases get the client's own name", srcDNSLifecycle)
+		}
+		return nil
+	}
 	for _, s := range subnets {
 		i := 0
 		for _, it := range s.Subnet.Body {
-			pool, ok := it.(*model.Pool)
-			if !ok {
-				continue
-			}
-			peff, err := semantic.Effective(m, pool)
-			if err != nil {
-				return err
-			}
-			if !ddnsUpdatesOn(peff) {
+			if p, ok := it.(*model.Pool); ok {
+				if err := pool(p, []bool{hasDDNSHostname(s.Subnet.Body)}, true, s.Path, s.ID, "subnet "+model.SubnetKey(s.Subnet), i); err != nil {
+					return err
+				}
 				i++
-				continue
 			}
-			_, inherited := peff["ddns-hostname"]
-			if !inherited && !hasDDNSHostname(pool.Body) && !hasDDNSHostname(s.Subnet.Body) {
-				f.add(CheckDynNameMissing, model.SeverityWarning, fmt.Sprintf("%s/Pool#%d", s.Path, i), fmt.Sprintf("%s pool#%d", s.ID, i),
-					"a pool in subnet "+model.SubnetKey(s.Subnet)+" has no ddns-hostname; dynamic leases get the client's own name", srcDNSLifecycle)
-			}
-			i++
 		}
 	}
-	return nil
+	// Pools directly in a shared-network body. Effective(pool) there also
+	// sees the sibling subnets' statements, so its ddns-hostname is not
+	// trusted; only the pool's and the shared network's bodies count.
+	return walk0(m, pool)
+}
+
+// walk0 finds the shared networks of m (at the top level or inside groups)
+// and calls pool for each pool directly in one. IDs follow semantic's walk:
+// a shared network is named, so it anchors the ids below it.
+func walk0(m *model.Model, pool func(p *model.Pool, extra []bool, trustEff bool, path, id, where string, i int) error) error {
+	var visit func(body []any, path, anchorID string, seen map[string]int) error
+	visit = func(body []any, path, anchorID string, seen map[string]int) error {
+		segSeen := map[string]int{}
+		for _, it := range body {
+			seg := model.Segment(it)
+			p := fmt.Sprintf("%s/%s#%d", path, seg, segSeen[seg])
+			segSeen[seg]++
+			switch n := it.(type) {
+			case *model.SharedNetwork:
+				id := fmt.Sprintf("%s/%s#%d", anchorID, seg, seen[seg])
+				seen[seg]++
+				i := 0
+				for _, sit := range n.Body {
+					if pl, ok := sit.(*model.Pool); ok {
+						if err := pool(pl, []bool{hasDDNSHostname(n.Body)}, false, p, id, "shared-network "+n.Name, i); err != nil {
+							return err
+						}
+						i++
+					}
+				}
+			case *model.Group:
+				aid, as := anchorID, seen
+				if n.Name != "" {
+					aid, as = fmt.Sprintf("%s/%s#%d", anchorID, seg, seen[seg]), map[string]int{}
+					seen[seg]++
+				}
+				items := make([]any, len(n.Body))
+				for k, g := range n.Body {
+					items[k] = g
+				}
+				if err := visit(items, p, aid, as); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	items := make([]any, len(m.Global.Body))
+	for k, g := range m.Global.Body {
+		items[k] = g
+	}
+	return visit(items, "Global", "Global", map[string]int{})
 }
 
 func inAnyRange(ranges []semantic.RangePlace, a netip.Addr) bool {

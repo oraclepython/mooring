@@ -331,6 +331,11 @@ func TestNS10DNSLifecycle(t *testing.T) {
 			"subnet 192.168.30.0 netmask 255.255.255.0 { " + subnetExtra + "\n  pool { " + poolExtra + " range 192.168.30.151 192.168.30.253; } }\n" + hosts
 	}
 	deny := "deny client-updates;"
+	mkSN := func(global, poolExtra string) string {
+		return "ddns-updates on; ddns-update-style standard;\n" + global + "\n" +
+			"shared-network sn { pool { " + poolExtra + " range 192.168.40.151 192.168.40.253; }\n" +
+			"  subnet 192.168.40.0 netmask 255.255.255.0 { ddns-hostname \"x\"; } }\n"
+	}
 	hostNoFix := "host n { hardware ethernet 02:00:00:00:00:09; }\n"
 	cases := []struct {
 		name, conf string
@@ -348,6 +353,8 @@ func TestNS10DNSLifecycle(t *testing.T) {
 		{"pool without", mk(deny, "", "", ""), []string{"ns10-dyn-name-missing:Global/Subnet(192.168.30.0 255.255.255.0)#0 pool#0"}},
 		{"pool with", mk(deny, "", poolHN, ""), nil},
 		{"subnet with", mk(deny, poolHN, "", ""), nil},
+		{"shared-network pool without", mkSN(deny, ""), []string{"ns10-dyn-name-missing:Global/SharedNetwork(sn)#0 pool#0"}},
+		{"shared-network pool with", mkSN(deny, poolHN), nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -395,8 +402,8 @@ func TestNS10DNSLifecycleAnon(t *testing.T) {
 		n[f.Check]++
 	}
 	t.Logf("counts: %v", n)
-	for id, want := range map[model.CheckID]int{CheckDDNSHostnameMissing: -1, CheckClientUpdates: 1, CheckDynNameMissing: 2} {
-		if want >= 0 && n[id] != want {
+	for id, want := range map[model.CheckID]int{CheckDDNSHostnameMissing: 0, CheckClientUpdates: 1, CheckDynNameMissing: 2} {
+		if n[id] != want {
 			t.Errorf("%s: %d, want %d", id, n[id], want)
 		}
 	}
