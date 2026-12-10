@@ -3,7 +3,6 @@
 	import { draftEtag } from '../../lib/api/etag';
 	import type { components } from '../../lib/api/schema';
 	import Confirm from '../../lib/components/Confirm.svelte';
-	import RestartResult from '../../lib/components/RestartResult.svelte';
 	import { dhcpdLoad, gateWords } from '../../lib/stores/drift';
 	import RestartDhcpd from '../../lib/components/RestartDhcpd.svelte';
 	import ProblemList from '../../lib/components/ProblemList.svelte';
@@ -91,7 +90,6 @@
 		<p>{$dhcpdLoad.loaded_at ? `Loaded at ${new Date($dhcpdLoad.loaded_at).toLocaleString()}` : 'Loaded at: not known'}</p>
 		<p>{$dhcpdLoad.gate?.open ? 'Gate: open' : `Gate: closed (${gateWords[$dhcpdLoad.gate?.reason ?? ''] ?? ($dhcpdLoad.gate?.reason || 'unknown')})`}</p>
 		<RestartDhcpd />
-		<RestartResult />
 	</section>
 {/if}
 {#if mirror}
