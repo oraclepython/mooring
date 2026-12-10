@@ -79,7 +79,9 @@ Subagents: sonnet 11, opus 0. No sonnet shortfall.
 4. Task 2 review, 2026-12-10, Claude: an expression `ddns-hostname` sent in
    `statements` replaces the host's text one (the statement is the explicit
    edit; dhcpd would silently take one of two). Cost if wrong: a client that
-   meant both gets one.
+   meant both gets one. Dan, 2026-12-10: keep it for now and see how it
+   works in practice (the `dyn-` expression is meant for pools; on a host
+   it is an edge case).
 5. Task 2 review, 2026-12-10, Claude: an object `ddns_hostname` is 400
    `read_only`, like every other `read_only` (corrects R-e's 422).
 6. Task 3 review, 2026-12-10, Claude: shared-network pools get

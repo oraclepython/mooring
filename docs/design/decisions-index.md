@@ -419,7 +419,7 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 15a-2 | B-116, B-121, B-125 move to 15b | Claude's call | [leg-15a §2](leg-15a-config-prep.md#2-rulings-claudes-calls) |
 | 15a-3 | An expression `ddns-hostname` is read-only through the reservation field | Claude's call | [leg-15a §2](leg-15a-config-prep.md#2-rulings-claudes-calls) |
 | 15a-R-a..R-j | `ddns_hostname`: text pulled out of `statements`; expression stays a statement; `null` = the name; `""` refused 422; rename follows only an exact equal value | Claude's call | [leg-15a §7](leg-15a-config-prep.md#7-decision-log) |
-| 15a-4 | An expression `ddns-hostname` in `statements` replaces the host's text one | Claude's call | [leg-15a §7](leg-15a-config-prep.md#7-decision-log) |
+| 15a-4 | An expression `ddns-hostname` in `statements` replaces the host's text one; kept for now to see in practice | Claude → Dan | [leg-15a §7](leg-15a-config-prep.md#7-decision-log) |
 | 15a-5 | Object `ddns_hostname` is 400 `read_only` (corrects R-e's 422) | Claude's call | [leg-15a §7](leg-15a-config-prep.md#7-decision-log) |
 | 15a-6 | Shared-network pools get `ns10-dyn-name-missing`; host check only with global DDNS on; inherited name silences the pool check | Claude's call | [leg-15a §7](leg-15a-config-prep.md#7-decision-log) |
 | 15a-7 | Computed values: `S-computed-param` Warning per subnet, decided per host, only when the value matters | Claude's call | [leg-15a §7](leg-15a-config-prep.md#7-decision-log) |
