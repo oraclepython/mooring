@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -164,4 +165,42 @@ func TestRestartAudited(t *testing.T) {
 		}
 	}
 	t.Errorf("no audit row: %+v", d.audit.entries)
+}
+
+// TestRestartMasksLiveFileSecret: a key secret only the live file holds
+// (a hand edit) is masked in problems.
+func TestRestartMasksLiveFileSecret(t *testing.T) {
+	d := newDepFixture(t)
+	const hand = "HandEditedOnlyInLive0123456789abcdefQQ=="
+	live := readFile(t, d.path) + "\nkey \"handkey\" { algorithm hmac-sha256; secret \"" + hand + "\"; };\n"
+	if err := os.WriteFile(d.path, []byte(live), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	d.h.WaitErrs = []error{errors.New("no start marker")}
+	d.h.TestResp = helperproto.Response{RC: 1, Output: "bad value " + hand + " here\n"}
+	code, b := d.restartReq()
+	if code != 502 || strings.Contains(string(b), hand) {
+		t.Errorf("%d %s", code, b)
+	}
+}
+
+// TestRestartWaitFailureKeepsRestartedAt: a wait that fails after the
+// restart (deadline, busy, dial) is still dhcpd_not_ready with
+// restarted_at, never a 504 or 503 that hides the restart.
+func TestRestartWaitFailureKeepsRestartedAt(t *testing.T) {
+	d := newDepFixture(t)
+	d.h.WaitErrs = []error{context.DeadlineExceeded, &net.OpError{Op: "dial", Err: errors.New("gone")}}
+	for range 2 {
+		code, b := d.restartReq()
+		if code != 502 || problemCode(t, string(b)) != "dhcpd_not_ready" {
+			t.Fatalf("%d %s", code, b)
+		}
+		var v struct {
+			RestartedAt string   `json:"restarted_at"`
+			Problems    []string `json:"problems"`
+		}
+		if err := json.Unmarshal(b, &v); err != nil || v.RestartedAt == "" || len(v.Problems) == 0 {
+			t.Errorf("body %s", b)
+		}
+	}
 }

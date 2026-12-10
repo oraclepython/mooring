@@ -9,8 +9,9 @@
 #   bash moor.sh etag                          current draft head ETag
 #
 # Writes that touch dhcpd or the store's history (deploy, restore,
-# reconcile, adopt, import, leases snapshot, dhcpd restart) are refused unless --go is
-# the first argument: pass it only after Dan's explicit go for that step.
+# reconcile, adopt, import, leases snapshot, dhcpd restart) are refused
+# unless --go is the first argument: pass it only after Dan's explicit go
+# for that step.
 #
 # Status line goes to stderr; exit 1 on HTTP >= 400, 2 on usage errors.
 # Env: MOORING_URL, MOORING_AUTH (header file), MOORING_PIN_FILE.

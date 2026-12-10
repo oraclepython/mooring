@@ -38,7 +38,7 @@ func (s *Server) handleDhcpdRestart(w http.ResponseWriter, r *http.Request) {
 	if !res.Ready {
 		p := newDeployProblem(http.StatusBadGateway, "dhcpd_not_ready",
 			"dhcpd was restarted but did not come up; the live file's dhcpd -t output is in problems")
-		p.Result, p.RestartedAt, p.Problems = "not_ready", &at, maskLines(res.Problems)
+		p.Result, p.RestartedAt, p.Problems = "not_ready", &at, s.maskRestartLines(r.Context(), res.Problems)
 		s.writeDeployProblem(w, r, p)
 		return
 	}
@@ -69,4 +69,15 @@ func (s *Server) failRestart(w http.ResponseWriter, r *http.Request, res draft.R
 		}
 		s.writeDeployProblem(w, r, p)
 	}
+}
+
+// maskRestartLines masks lines with every secret the API knows, the live
+// file's included, on top of the pipeline's masking.
+func (s *Server) maskRestartLines(ctx context.Context, in []string) []string {
+	secrets := s.knownSecrets(ctx)
+	out := make([]string, 0, len(in))
+	for _, l := range in {
+		out = append(out, deploy.Mask(l, secrets))
+	}
+	return out
 }

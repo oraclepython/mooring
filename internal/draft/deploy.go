@@ -209,9 +209,10 @@ const maxRestartProblems = 20
 // one at a time with deployments: it takes Deploy's deploying flag
 // (ErrDeploymentRunning when that fails), runs the start hooks, and the
 // end hooks run when it returns. It needs no draft lock and no If-Match.
-// A failed Helper.Restart, or a wait that ended by ctx, is returned as
-// the error. A wait that failed otherwise is a result with Ready false and
-// the masked dhcpd -t output of the live file as Problems.
+// A failed Helper.Restart is returned as the error. Any failure of the
+// wait (dhcpd was restarted already) is a result with Ready false and, as
+// Problems, the masked dhcpd -t output of the live file or the masked
+// reason of the wait.
 func (p *Pipeline) Restart(ctx context.Context, d *deploy.Deployer) (RestartResult, error) {
 	if !p.deploying.CompareAndSwap(false, true) {
 		return RestartResult{}, ErrDeploymentRunning
@@ -231,9 +232,6 @@ func (p *Pipeline) Restart(ctx context.Context, d *deploy.Deployer) (RestartResu
 	if werr == nil {
 		res.Ready = true
 		return res, nil
-	}
-	if errors.Is(werr, context.DeadlineExceeded) || errors.Is(werr, context.Canceled) {
-		return res, werr
 	}
 	secrets := p.restartSecrets(ctx)
 	var lines []string
