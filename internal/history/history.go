@@ -144,7 +144,7 @@ func snapshot(in Input, m *model.Model, kind model.Kind, id string, item any) (j
 		if raw, err = in.Snapshot(m, id); err != nil {
 			return nil, fmt.Errorf("history: snapshot %s: %w", id, err)
 		}
-	} else if raw, err = json.Marshal(item); err != nil {
+	} else if raw, err = model.MarshalItemMasked(item); err != nil {
 		return nil, fmt.Errorf("history: snapshot %s: %w", id, err)
 	}
 	return json.RawMessage(deploy.Mask(string(raw), in.Secrets)), nil
@@ -196,10 +196,9 @@ func describe(it any) (name string, ips []string, mac string) {
 	return name, ips, mac
 }
 
-// withFields adds, for a host whose identity changed (a Removed change at
-// its Before anchor and an Added one at its After anchor: a rename or a move
+// withFields adds, for a host whose anchor path changed (a rename or a move
 // between parents), the host's field changes, since equiv reports such a
-// host only as removed and added. The two models are the host alone, the
+// host only as removed and added, or not at all inside a new group. The two models are the host alone, the
 // after copy under the before name, so Diff sees the same item.
 func withFields(in Input, id string, cs []store.HistoryChange, was, now *model.IDAt) ([]store.HistoryChange, error) {
 	bh, ok1 := was.Item.(*model.Host)
@@ -207,12 +206,7 @@ func withFields(in Input, id string, cs []store.HistoryChange, was, now *model.I
 	if !ok1 || !ok2 {
 		return cs, nil
 	}
-	var removed, added bool
-	for _, c := range cs {
-		removed = removed || (c.Kind == equiv.Removed.String() && c.Path == was.Path)
-		added = added || (c.Kind == equiv.Added.String() && c.Path == now.Path)
-	}
-	if !removed || !added {
+	if was.Path == now.Path {
 		return cs, nil
 	}
 	b, err := single(in.Before, bh, bh.Name)

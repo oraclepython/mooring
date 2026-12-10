@@ -300,3 +300,55 @@ func TestDeterministic(t *testing.T) {
 		t.Fatalf("not deterministic: %v %v", err1, err2)
 	}
 }
+
+func TestHostMovedIntoNewGroupReIP(t *testing.T) {
+	b := `default-lease-time 600;
+subnet 10.0.0.0 netmask 255.255.255.0 {
+  option routers 10.0.0.1;
+  group g1 {
+    host web01 { hardware ethernet aa:bb:cc:00:00:01; fixed-address 10.0.0.7; }
+  }
+  host db01 { hardware ethernet aa:bb:cc:00:00:02; fixed-address 10.0.0.6; }
+}
+`
+	es := compute(t, base, b)
+	for _, e := range es {
+		if e.Kind != "host" || e.Name != "web01" {
+			continue
+		}
+		for _, c := range e.Changes {
+			if c.Kind == "changed" && strings.Contains(c.Before, "10.0.0.5") && strings.Contains(c.After, "10.0.0.7") {
+				return
+			}
+		}
+		t.Fatalf("no re-IP field change: %+v", e.Changes)
+	}
+	t.Fatalf("no web01 entry: %+v", es)
+}
+
+func TestHostMovedIntoExistingGroup(t *testing.T) {
+	a := `subnet 10.0.0.0 netmask 255.255.255.0 {
+  group g1 { option routers 10.0.0.1; }
+  host web01 { hardware ethernet aa:bb:cc:00:00:01; fixed-address 10.0.0.5; }
+}
+`
+	b := `subnet 10.0.0.0 netmask 255.255.255.0 {
+  group g1 { option routers 10.0.0.1;
+    host web01 { hardware ethernet aa:bb:cc:00:00:01; fixed-address 10.0.0.5; }
+  }
+}
+`
+	es := compute(t, a, b)
+	var changed bool
+	for _, e := range es {
+		if e.Name == "web01" {
+			if e.Action != "changed" {
+				t.Errorf("web01 action = %s", e.Action)
+			}
+			changed = true
+		}
+	}
+	if !changed {
+		t.Fatalf("no web01 entry: %+v", es)
+	}
+}
