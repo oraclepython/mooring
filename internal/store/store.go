@@ -187,6 +187,29 @@ type TokenInfo struct {
 	Scope string
 }
 
+// DhcpEvent is one event received from the helper's stream. Seq is 0 for an
+// event the server synthesised (a gap).
+type DhcpEvent struct {
+	ID                          string
+	Seq                         uint64
+	Type                        string
+	Time                        time.Time
+	Source, IP, MAC, Name, Line string
+	Detail                      json.RawMessage
+	ReceivedAt                  time.Time
+}
+
+// DhcpEventQuery filters DhcpEvents. Zero values mean unbounded.
+type DhcpEventQuery struct {
+	Types      []string
+	IP, MAC    string
+	Since      time.Time // inclusive
+	Until      time.Time // exclusive
+	BeforeTime time.Time // page cursor: rows strictly older than (BeforeTime, BeforeID)
+	BeforeID   string
+	Limit      int // 1..1000
+}
+
 // LeaseRow is one lease binding, current or (with EndedAt) ended.
 type LeaseRow struct {
 	ID, Address, ClientKey, SubnetID string
@@ -338,6 +361,24 @@ type Store interface {
 	// LeasesSetSubnets updates subnet_id of the named leases rows, in one
 	// transaction.
 	LeasesSetSubnets(ctx context.Context, subnetByLease map[string]string) error
+	// DhcpEventRecord stores a helper event unless its id exists (then
+	// stored is false). When e.Seq > 0 the cursor becomes e.Seq in the same
+	// transaction, also for a duplicate.
+	DhcpEventRecord(ctx context.Context, e DhcpEvent) (stored bool, err error)
+	// DhcpEventCursor returns the seq of the last event stored with seq > 0,
+	// 0 when none.
+	DhcpEventCursor(ctx context.Context) (uint64, error)
+	// DhcpEvents lists events newest first (time DESC, id DESC); Limit must
+	// be 1..1000.
+	DhcpEvents(ctx context.Context, q DhcpEventQuery) ([]DhcpEvent, error)
+	// DhcpEventGet returns one event by id; ErrNotFound if none.
+	DhcpEventGet(ctx context.Context, id string) (DhcpEvent, error)
+	// DhcpEventLatest returns the newest event of a type with time >=
+	// notBefore (zero = any); false when there is none.
+	DhcpEventLatest(ctx context.Context, typ string, notBefore time.Time) (DhcpEvent, bool, error)
+	// DhcpEventsPrune deletes events with time before before; the cursor is
+	// untouched.
+	DhcpEventsPrune(ctx context.Context, before time.Time) (int, error)
 	// TokenCheck reports whether plaintext is a stored token, and its ID.
 	TokenCheck(ctx context.Context, plaintext string) (id string, ok bool, err error)
 	// TokenList lists the tokens oldest first: IDs and creation times,

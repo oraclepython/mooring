@@ -1,0 +1,142 @@
+package store
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/oraclepython/mooring/internal/store/ent"
+	"github.com/oraclepython/mooring/internal/store/ent/dhcpevent"
+	"github.com/oraclepython/mooring/internal/store/ent/eventcursor"
+	"github.com/oraclepython/mooring/internal/store/ent/predicate"
+)
+
+const helperCursorID = "helper"
+
+func fromDhcpEvent(r *ent.DhcpEvent) DhcpEvent {
+	return DhcpEvent{ID: r.ID, Seq: r.Seq, Type: r.Type, Time: r.Time.UTC(), Source: r.Source,
+		IP: r.IP, MAC: r.MAC, Name: r.Name, Line: r.Line, Detail: r.Detail, ReceivedAt: r.ReceivedAt.UTC()}
+}
+
+// DhcpEventRecord stores e unless its id exists, and moves the cursor to
+// e.Seq when that is > 0, in one transaction.
+func (s *SQLite) DhcpEventRecord(ctx context.Context, e DhcpEvent) (bool, error) {
+	var stored bool
+	err := s.tx(ctx, func(tx *ent.Tx) error {
+		exists, err := tx.DhcpEvent.Query().Where(dhcpevent.ID(e.ID)).Exist(ctx)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			c := tx.DhcpEvent.Create().SetID(e.ID).SetSeq(e.Seq).SetType(e.Type).SetTime(e.Time.UTC()).
+				SetSource(e.Source).SetIP(e.IP).SetMAC(e.MAC).SetName(e.Name).SetLine(e.Line).
+				SetReceivedAt(time.Now().UTC())
+			if len(e.Detail) > 0 {
+				c.SetDetail(e.Detail)
+			}
+			if _, err := c.Save(ctx); err != nil {
+				return err
+			}
+			stored = true
+		}
+		if e.Seq == 0 {
+			return nil
+		}
+		now := time.Now().UTC()
+		n, err := tx.EventCursor.Update().Where(eventcursor.ID(helperCursorID)).SetAfter(e.Seq).SetUpdatedAt(now).Save(ctx)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			_, err = tx.EventCursor.Create().SetID(helperCursorID).SetAfter(e.Seq).SetUpdatedAt(now).Save(ctx)
+		}
+		return err
+	})
+	if err != nil {
+		return false, err
+	}
+	return stored, nil
+}
+
+// DhcpEventCursor returns the stored cursor, 0 when none.
+func (s *SQLite) DhcpEventCursor(ctx context.Context) (uint64, error) {
+	c, err := s.client.EventCursor.Get(ctx, helperCursorID)
+	if ent.IsNotFound(err) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return c.After, nil
+}
+
+// DhcpEvents lists events newest first.
+func (s *SQLite) DhcpEvents(ctx context.Context, q DhcpEventQuery) ([]DhcpEvent, error) {
+	if q.Limit < 1 || q.Limit > 1000 {
+		return nil, fmt.Errorf("store: event limit %d outside 1..1000", q.Limit)
+	}
+	var ps []predicate.DhcpEvent
+	if len(q.Types) > 0 {
+		ps = append(ps, dhcpevent.TypeIn(q.Types...))
+	}
+	if q.IP != "" {
+		ps = append(ps, dhcpevent.IP(q.IP))
+	}
+	if q.MAC != "" {
+		ps = append(ps, dhcpevent.MAC(q.MAC))
+	}
+	if !q.Since.IsZero() {
+		ps = append(ps, dhcpevent.TimeGTE(q.Since.UTC()))
+	}
+	if !q.Until.IsZero() {
+		ps = append(ps, dhcpevent.TimeLT(q.Until.UTC()))
+	}
+	if !q.BeforeTime.IsZero() {
+		bt := q.BeforeTime.UTC()
+		ps = append(ps, dhcpevent.Or(dhcpevent.TimeLT(bt), dhcpevent.And(dhcpevent.TimeEQ(bt), dhcpevent.IDLT(q.BeforeID))))
+	}
+	rows, err := s.client.DhcpEvent.Query().Where(ps...).
+		Order(ent.Desc(dhcpevent.FieldTime), ent.Desc(dhcpevent.FieldID)).Limit(q.Limit).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]DhcpEvent, len(rows))
+	for i, r := range rows {
+		out[i] = fromDhcpEvent(r)
+	}
+	return out, nil
+}
+
+// DhcpEventGet returns one event by id.
+func (s *SQLite) DhcpEventGet(ctx context.Context, id string) (DhcpEvent, error) {
+	r, err := s.client.DhcpEvent.Get(ctx, id)
+	if ent.IsNotFound(err) {
+		return DhcpEvent{}, ErrNotFound
+	}
+	if err != nil {
+		return DhcpEvent{}, err
+	}
+	return fromDhcpEvent(r), nil
+}
+
+// DhcpEventLatest returns the newest event of typ with time >= notBefore.
+func (s *SQLite) DhcpEventLatest(ctx context.Context, typ string, notBefore time.Time) (DhcpEvent, bool, error) {
+	ps := []predicate.DhcpEvent{dhcpevent.Type(typ)}
+	if !notBefore.IsZero() {
+		ps = append(ps, dhcpevent.TimeGTE(notBefore.UTC()))
+	}
+	r, err := s.client.DhcpEvent.Query().Where(ps...).
+		Order(ent.Desc(dhcpevent.FieldTime), ent.Desc(dhcpevent.FieldID)).First(ctx)
+	if ent.IsNotFound(err) {
+		return DhcpEvent{}, false, nil
+	}
+	if err != nil {
+		return DhcpEvent{}, false, err
+	}
+	return fromDhcpEvent(r), true, nil
+}
+
+// DhcpEventsPrune deletes events with time before before.
+func (s *SQLite) DhcpEventsPrune(ctx context.Context, before time.Time) (int, error) {
+	return s.client.DhcpEvent.Delete().Where(dhcpevent.TimeLT(before.UTC())).Exec(ctx)
+}

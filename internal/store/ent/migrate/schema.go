@@ -60,6 +60,43 @@ var (
 			},
 		},
 	}
+	// DhcpEventsColumns holds the columns for the "dhcp_events" table.
+	DhcpEventsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "seq", Type: field.TypeUint64},
+		{Name: "type", Type: field.TypeString},
+		{Name: "time", Type: field.TypeTime},
+		{Name: "source", Type: field.TypeString, Default: ""},
+		{Name: "ip", Type: field.TypeString, Default: ""},
+		{Name: "mac", Type: field.TypeString, Default: ""},
+		{Name: "name", Type: field.TypeString, Default: ""},
+		{Name: "line", Type: field.TypeString, Default: ""},
+		{Name: "detail", Type: field.TypeJSON, Nullable: true},
+		{Name: "received_at", Type: field.TypeTime},
+	}
+	// DhcpEventsTable holds the schema information for the "dhcp_events" table.
+	DhcpEventsTable = &schema.Table{
+		Name:       "dhcp_events",
+		Columns:    DhcpEventsColumns,
+		PrimaryKey: []*schema.Column{DhcpEventsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "dhcpevent_time_id",
+				Unique:  false,
+				Columns: []*schema.Column{DhcpEventsColumns[3], DhcpEventsColumns[0]},
+			},
+			{
+				Name:    "dhcpevent_type_time",
+				Unique:  false,
+				Columns: []*schema.Column{DhcpEventsColumns[2], DhcpEventsColumns[3]},
+			},
+			{
+				Name:    "dhcpevent_ip",
+				Unique:  false,
+				Columns: []*schema.Column{DhcpEventsColumns[5]},
+			},
+		},
+	}
 	// DraftsColumns holds the columns for the "drafts" table.
 	DraftsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
@@ -139,6 +176,18 @@ var (
 				Columns: []*schema.Column{DriftEventsColumns[1]},
 			},
 		},
+	}
+	// EventCursorsColumns holds the columns for the "event_cursors" table.
+	EventCursorsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "after", Type: field.TypeUint64},
+		{Name: "updated_at", Type: field.TypeTime},
+	}
+	// EventCursorsTable holds the schema information for the "event_cursors" table.
+	EventCursorsTable = &schema.Table{
+		Name:       "event_cursors",
+		Columns:    EventCursorsColumns,
+		PrimaryKey: []*schema.Column{EventCursorsColumns[0]},
 	}
 	// LeasesColumns holds the columns for the "leases" table.
 	LeasesColumns = []*schema.Column{
@@ -298,9 +347,11 @@ var (
 	Tables = []*schema.Table{
 		AuditLogTable,
 		DeploymentsTable,
+		DhcpEventsTable,
 		DraftsTable,
 		DraftChangesTable,
 		DriftEventsTable,
+		EventCursorsTable,
 		LeasesTable,
 		LeaseHistoryTable,
 		LeaseSyncTable,
@@ -314,11 +365,17 @@ func init() {
 	AuditLogTable.Annotation = &entsql.Annotation{
 		Table: "audit_log",
 	}
+	DhcpEventsTable.Annotation = &entsql.Annotation{
+		Table: "dhcp_events",
+	}
 	DraftsTable.ForeignKeys[0].RefTable = RevisionsTable
 	DraftsTable.ForeignKeys[1].RefTable = RevisionsTable
 	DraftChangesTable.ForeignKeys[0].RefTable = RevisionsTable
 	DriftEventsTable.Annotation = &entsql.Annotation{
 		Table: "drift_events",
+	}
+	EventCursorsTable.Annotation = &entsql.Annotation{
+		Table: "event_cursors",
 	}
 	LeaseHistoryTable.Annotation = &entsql.Annotation{
 		Table: "lease_history",

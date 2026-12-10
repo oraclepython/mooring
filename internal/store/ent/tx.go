@@ -16,12 +16,16 @@ type Tx struct {
 	AuditLog *AuditLogClient
 	// Deployment is the client for interacting with the Deployment builders.
 	Deployment *DeploymentClient
+	// DhcpEvent is the client for interacting with the DhcpEvent builders.
+	DhcpEvent *DhcpEventClient
 	// Draft is the client for interacting with the Draft builders.
 	Draft *DraftClient
 	// DraftChange is the client for interacting with the DraftChange builders.
 	DraftChange *DraftChangeClient
 	// DriftEvent is the client for interacting with the DriftEvent builders.
 	DriftEvent *DriftEventClient
+	// EventCursor is the client for interacting with the EventCursor builders.
+	EventCursor *EventCursorClient
 	// Lease is the client for interacting with the Lease builders.
 	Lease *LeaseClient
 	// LeaseHistory is the client for interacting with the LeaseHistory builders.
@@ -167,9 +171,11 @@ func (tx *Tx) Client() *Client {
 func (tx *Tx) init() {
 	tx.AuditLog = NewAuditLogClient(tx.config)
 	tx.Deployment = NewDeploymentClient(tx.config)
+	tx.DhcpEvent = NewDhcpEventClient(tx.config)
 	tx.Draft = NewDraftClient(tx.config)
 	tx.DraftChange = NewDraftChangeClient(tx.config)
 	tx.DriftEvent = NewDriftEventClient(tx.config)
+	tx.EventCursor = NewEventCursorClient(tx.config)
 	tx.Lease = NewLeaseClient(tx.config)
 	tx.LeaseHistory = NewLeaseHistoryClient(tx.config)
 	tx.LeaseSync = NewLeaseSyncClient(tx.config)

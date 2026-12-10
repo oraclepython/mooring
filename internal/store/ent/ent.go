@@ -14,9 +14,11 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/oraclepython/mooring/internal/store/ent/auditlog"
 	"github.com/oraclepython/mooring/internal/store/ent/deployment"
+	"github.com/oraclepython/mooring/internal/store/ent/dhcpevent"
 	"github.com/oraclepython/mooring/internal/store/ent/draft"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
 	"github.com/oraclepython/mooring/internal/store/ent/driftevent"
+	"github.com/oraclepython/mooring/internal/store/ent/eventcursor"
 	"github.com/oraclepython/mooring/internal/store/ent/lease"
 	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
 	"github.com/oraclepython/mooring/internal/store/ent/leasesync"
@@ -85,9 +87,11 @@ func checkColumn(t, c string) error {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
 			auditlog.Table:     auditlog.ValidColumn,
 			deployment.Table:   deployment.ValidColumn,
+			dhcpevent.Table:    dhcpevent.ValidColumn,
 			draft.Table:        draft.ValidColumn,
 			draftchange.Table:  draftchange.ValidColumn,
 			driftevent.Table:   driftevent.ValidColumn,
+			eventcursor.Table:  eventcursor.ValidColumn,
 			lease.Table:        lease.ValidColumn,
 			leasehistory.Table: leasehistory.ValidColumn,
 			leasesync.Table:    leasesync.ValidColumn,

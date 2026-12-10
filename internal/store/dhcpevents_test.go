@@ -1,0 +1,200 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+)
+
+var evT0 = time.Date(2026, 12, 9, 8, 0, 0, 0, time.UTC)
+
+func ev(id string, seq uint64, typ string, at time.Time) DhcpEvent {
+	return DhcpEvent{ID: id, Seq: seq, Type: typ, Time: at, Source: "log", IP: "192.168.30.5",
+		MAC: "aa:bb:cc:dd:ee:ff", Name: "h", Line: "l", Detail: json.RawMessage(`{"k":1}`)}
+}
+
+func mustRecord(t *testing.T, s *SQLite, e DhcpEvent) bool {
+	t.Helper()
+	ok, err := s.DhcpEventRecord(context.Background(), e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ok
+}
+
+func mustCursor(t *testing.T, s *SQLite) uint64 {
+	t.Helper()
+	c, err := s.DhcpEventCursor(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func evIDs(es []DhcpEvent) []string {
+	var out []string
+	for _, e := range es {
+		out = append(out, e.ID)
+	}
+	return out
+}
+
+func TestDhcpEventRecordDuplicate(t *testing.T) {
+	s, _ := openTest(t)
+	if !mustRecord(t, s, ev("a", 1, "dhcpack", evT0)) {
+		t.Fatal("first: want stored")
+	}
+	if mustRecord(t, s, ev("a", 1, "dhcpack", evT0)) {
+		t.Fatal("second: want not stored")
+	}
+	es, err := s.DhcpEvents(context.Background(), DhcpEventQuery{Limit: 10})
+	if err != nil || len(es) != 1 {
+		t.Fatalf("rows = %d, err %v", len(es), err)
+	}
+	g := es[0]
+	if g.Seq != 1 || g.Source != "log" || g.IP != "192.168.30.5" || string(g.Detail) != `{"k":1}` || g.ReceivedAt.IsZero() || !g.Time.Equal(evT0) {
+		t.Fatalf("round trip: %+v", g)
+	}
+}
+
+func TestDhcpEventCursorFollowsSeq(t *testing.T) {
+	s, _ := openTest(t)
+	if c := mustCursor(t, s); c != 0 {
+		t.Fatalf("empty cursor = %d", c)
+	}
+	mustRecord(t, s, ev("a", 5, "dhcpack", evT0))
+	mustRecord(t, s, ev("b", 6, "dhcpack", evT0))
+	mustRecord(t, s, ev("g", 0, "gap", evT0))
+	if c := mustCursor(t, s); c != 6 {
+		t.Fatalf("after gap cursor = %d, want 6", c)
+	}
+	mustRecord(t, s, ev("c", 1, "dhcpack", evT0))
+	if c := mustCursor(t, s); c != 1 {
+		t.Fatalf("after reset cursor = %d, want 1", c)
+	}
+}
+
+func TestDhcpEventCursorOnDuplicate(t *testing.T) {
+	s, _ := openTest(t)
+	mustRecord(t, s, ev("a", 3, "dhcpack", evT0))
+	if mustRecord(t, s, ev("a", 9, "dhcpack", evT0)) {
+		t.Fatal("duplicate stored")
+	}
+	if c := mustCursor(t, s); c != 9 {
+		t.Fatalf("cursor = %d, want 9", c)
+	}
+}
+
+func TestDhcpEventsQuery(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	at := func(m int) time.Time { return evT0.Add(time.Duration(m) * time.Minute) }
+	mustRecord(t, s, ev("e1", 1, "dhcpack", at(1)))
+	mustRecord(t, s, ev("e2", 2, "decline", at(2)))
+	x := ev("e3", 3, "dhcpack", at(3))
+	x.IP, x.MAC = "192.168.30.6", "11:22:33:44:55:66"
+	mustRecord(t, s, x)
+	mustRecord(t, s, ev("e4a", 4, "abandoned", at(4)))
+	mustRecord(t, s, ev("e4b", 5, "abandoned", at(4)))
+	mustRecord(t, s, ev("e5", 6, "dhcpack", at(5)))
+
+	q := func(q DhcpEventQuery) []string {
+		t.Helper()
+		if q.Limit == 0 {
+			q.Limit = 100
+		}
+		es, err := s.DhcpEvents(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return evIDs(es)
+	}
+	check := func(name string, got, want []string) {
+		t.Helper()
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s = %v, want %v", name, got, want)
+		}
+	}
+	check("all", q(DhcpEventQuery{}), []string{"e5", "e4b", "e4a", "e3", "e2", "e1"})
+	check("types", q(DhcpEventQuery{Types: []string{"decline", "abandoned"}}), []string{"e4b", "e4a", "e2"})
+	check("ip", q(DhcpEventQuery{IP: "192.168.30.6"}), []string{"e3"})
+	check("mac", q(DhcpEventQuery{MAC: "11:22:33:44:55:66"}), []string{"e3"})
+	check("since/until", q(DhcpEventQuery{Since: at(2), Until: at(4)}), []string{"e3", "e2"})
+	check("limit", q(DhcpEventQuery{Limit: 2}), []string{"e5", "e4b"})
+
+	var all []string
+	var bt time.Time
+	var bid string
+	for p := 0; p < 3; p++ {
+		es, err := s.DhcpEvents(ctx, DhcpEventQuery{Limit: 2, BeforeTime: bt, BeforeID: bid})
+		if err != nil || len(es) != 2 {
+			t.Fatalf("page %d: %d rows, err %v", p, len(es), err)
+		}
+		all = append(all, evIDs(es)...)
+		bt, bid = es[1].Time, es[1].ID
+	}
+	check("paged", all, []string{"e5", "e4b", "e4a", "e3", "e2", "e1"})
+
+	for _, l := range []int{0, 1001, -1} {
+		if _, err := s.DhcpEvents(ctx, DhcpEventQuery{Limit: l}); err == nil {
+			t.Fatalf("limit %d: want error", l)
+		}
+	}
+}
+
+func TestDhcpEventGet(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	mustRecord(t, s, ev("a", 1, "dhcpack", evT0))
+	if g, err := s.DhcpEventGet(ctx, "a"); err != nil || g.ID != "a" {
+		t.Fatalf("get: %+v %v", g, err)
+	}
+	if _, err := s.DhcpEventGet(ctx, "zz"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestDhcpEventLatest(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	mustRecord(t, s, ev("a", 1, "dhcpd-started", evT0))
+	mustRecord(t, s, ev("b", 2, "dhcpd-started", evT0.Add(time.Hour)))
+	mustRecord(t, s, ev("c", 3, "dhcpd-died", evT0.Add(2*time.Hour)))
+	g, ok, err := s.DhcpEventLatest(ctx, "dhcpd-started", evT0.Add(time.Minute))
+	if err != nil || !ok || g.ID != "b" {
+		t.Fatalf("latest: %+v %v %v", g, ok, err)
+	}
+	g, ok, err = s.DhcpEventLatest(ctx, "dhcpd-started", evT0.Add(time.Hour))
+	if err != nil || !ok || g.ID != "b" {
+		t.Fatalf("inclusive: %+v %v %v", g, ok, err)
+	}
+	if _, ok, err = s.DhcpEventLatest(ctx, "dhcpd-started", evT0.Add(90*time.Minute)); err != nil || ok {
+		t.Fatalf("too new: ok %v err %v", ok, err)
+	}
+	if _, ok, err = s.DhcpEventLatest(ctx, "nope", time.Time{}); err != nil || ok {
+		t.Fatalf("no type: ok %v err %v", ok, err)
+	}
+}
+
+func TestDhcpEventsPrune(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	for i := range 4 {
+		mustRecord(t, s, ev(fmt.Sprintf("e%d", i), uint64(i+1), "dhcpack", evT0.Add(time.Duration(i)*time.Hour)))
+	}
+	n, err := s.DhcpEventsPrune(ctx, evT0.Add(2*time.Hour))
+	if err != nil || n != 2 {
+		t.Fatalf("pruned %d, err %v", n, err)
+	}
+	es, _ := s.DhcpEvents(ctx, DhcpEventQuery{Limit: 10})
+	if !slices.Equal(evIDs(es), []string{"e3", "e2"}) {
+		t.Fatalf("left %v", evIDs(es))
+	}
+	if c := mustCursor(t, s); c != 4 {
+		t.Fatalf("cursor = %d", c)
+	}
+}
