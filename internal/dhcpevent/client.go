@@ -24,6 +24,12 @@ const maxEventLine = 1 << 20
 // for 3 × heartbeat (45 s) (returned as an error). Events are decoded
 // strictly; a line over 1 MiB is an error.
 func Subscribe(ctx context.Context, socket string, after uint64, fn func(Event) error) error {
+	return SubscribeNotify(ctx, socket, after, nil, fn)
+}
+
+// SubscribeNotify is Subscribe, and calls connected (when not nil) once the
+// subscribe line has been written without error.
+func SubscribeNotify(ctx context.Context, socket string, after uint64, connected func(), fn func(Event) error) error {
 	var d net.Dialer
 	c, err := d.DialContext(ctx, "unix", socket)
 	if err != nil {
@@ -33,19 +39,22 @@ func Subscribe(ctx context.Context, socket string, after uint64, fn func(Event) 
 	stop := context.AfterFunc(ctx, func() { c.Close() })
 	defer stop()
 
-	err = subscribe(c, after, fn)
+	err = subscribe(c, after, connected, fn)
 	if cerr := ctx.Err(); cerr != nil {
 		return cerr
 	}
 	return err
 }
 
-func subscribe(c net.Conn, after uint64, fn func(Event) error) error {
+func subscribe(c net.Conn, after uint64, connected func(), fn func(Event) error) error {
 	req, _ := json.Marshal(subRequest{Op: "subscribe", After: after})
 	c.SetWriteDeadline(time.Now().Add(writeTimeout))
 	// A write error is held back: a server that refuses (busy) closes
 	// without reading, and its answer is still worth reading.
 	_, werr := c.Write(append(req, '\n'))
+	if werr == nil && connected != nil {
+		connected()
+	}
 	sc := bufio.NewScanner(c)
 	sc.Buffer(make([]byte, 0, 64<<10), maxEventLine)
 	for {

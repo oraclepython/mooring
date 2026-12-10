@@ -1,0 +1,156 @@
+// Package dhcpsub subscribes to the helper's DHCP event stream, stores every
+// event and streams the fresh ones on to the GUI hub.
+package dhcpsub
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/oraclepython/mooring/internal/dhcpevent"
+	"github.com/oraclepython/mooring/internal/events"
+	"github.com/oraclepython/mooring/internal/helperproto"
+	"github.com/oraclepython/mooring/internal/store"
+)
+
+// Back-off between connection attempts; package vars so tests can shorten them.
+var (
+	backoffMin = time.Second
+	backoffMax = 60 * time.Second
+)
+
+// stableAfter is how long a connection must stay up to reset the back-off.
+const stableAfter = 5 * time.Minute
+
+// Recorder is the store side. Both methods are idempotent per event id.
+type Recorder interface {
+	DhcpEventRecord(context.Context, store.DhcpEvent) (bool, error)
+	DhcpEventCursor(context.Context) (uint64, error)
+}
+
+// Gate is told about the connection and about each event.
+type Gate interface {
+	Connected(ctx context.Context, at time.Time)
+	Disconnected()
+	Event(ctx context.Context, e dhcpevent.Event)
+}
+
+// Status is the subscriber's connection state.
+type Status struct {
+	Connected   bool
+	Since       time.Time
+	LastEventAt time.Time
+	LastError   string
+}
+
+// Subscriber consumes the helper's event socket.
+type Subscriber struct {
+	Socket string
+	Store  Recorder
+	Gate   Gate
+	Hub    *events.Hub
+	Log    *slog.Logger
+	Now    func() time.Time // nil: time.Now
+
+	mu sync.Mutex
+	st Status
+}
+
+func (s *Subscriber) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+// Status returns a snapshot of the connection state.
+func (s *Subscriber) Status() Status {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.st
+}
+
+func (s *Subscriber) update(f func(*Status)) {
+	s.mu.Lock()
+	f(&s.st)
+	s.mu.Unlock()
+}
+
+// Run subscribes until ctx is done, reconnecting with back-off; it returns
+// nil then.
+func (s *Subscriber) Run(ctx context.Context) error {
+	delay := backoffMin
+	for ctx.Err() == nil {
+		start := s.now()
+		delivered, err := s.once(ctx)
+		if ctx.Err() != nil {
+			break
+		}
+		s.Gate.Disconnected()
+		s.update(func(st *Status) { st.Connected = false; st.LastError = err.Error() })
+		s.Log.Warn("helper events: disconnected", "err", err, "retry_in", delay)
+		if delivered || s.now().Sub(start) >= stableAfter {
+			delay = backoffMin
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(delay):
+		}
+		delay = min(delay*2, backoffMax)
+	}
+	s.Gate.Disconnected()
+	s.update(func(st *Status) { st.Connected = false })
+	return nil
+}
+
+// once makes one connection; it always returns a non-nil error.
+func (s *Subscriber) once(ctx context.Context) (delivered bool, err error) {
+	after, err := s.Store.DhcpEventCursor(ctx)
+	if err != nil {
+		s.Log.Error("helper events: read cursor", "err", err)
+		return false, err
+	}
+	var basis time.Time
+	connected := func() {
+		basis = s.now()
+		s.update(func(st *Status) { st.Connected = true; st.Since = basis; st.LastError = "" })
+		s.Gate.Connected(ctx, basis)
+	}
+	err = dhcpevent.SubscribeNotify(ctx, s.Socket, after, connected, func(e dhcpevent.Event) error {
+		delivered = true
+		return s.handle(ctx, basis, e)
+	})
+	return delivered, err
+}
+
+func (s *Subscriber) handle(ctx context.Context, basis time.Time, e dhcpevent.Event) error {
+	e.Line = helperproto.Mask(e.Line)
+	e.Name = helperproto.Mask(e.Name)
+	received := s.now().UTC()
+	_, err := s.Store.DhcpEventRecord(ctx, store.DhcpEvent{
+		ID: e.ID, Seq: e.Seq, Type: e.Type, Time: e.Time, Source: e.Source,
+		IP: e.IP, MAC: e.MAC, Name: e.Name, Line: e.Line, Detail: e.Detail,
+		ReceivedAt: received,
+	})
+	if err != nil {
+		s.Log.Error("helper events: store event", "id", e.ID, "seq", e.Seq, "err", err)
+		return err
+	}
+	s.update(func(st *Status) { st.LastEventAt = received })
+	if !e.Time.Before(basis) && s.Hub != nil {
+		s.Hub.Publish(events.Event{Name: "dhcp-event", Data: view(e, received)})
+	}
+	s.Gate.Event(ctx, e)
+	return nil
+}
+
+// view is the event JSON plus received_at.
+func view(e dhcpevent.Event, received time.Time) map[string]any {
+	b, _ := json.Marshal(e)
+	m := map[string]any{}
+	json.Unmarshal(b, &m)
+	m["received_at"] = received.Format(time.RFC3339Nano)
+	return m
+}
