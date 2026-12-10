@@ -173,7 +173,7 @@ func (g *Gate) evaluate(ctx context.Context) (bool, Reason) {
 		g.in.Log.Warn("dhcpd gate: status failed", "err", err)
 		return false, Unknown
 	}
-	if !ts.Running {
+	if !ts.Running || !ts.Ready { // Ready: the start marker was seen since StartedAt
 		return false, NotRunning
 	}
 	kind, have, err := g.in.DriftKind(ctx)

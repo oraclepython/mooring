@@ -9194,7 +9194,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Server-Sent Events stream for the web UI: event `drift` with {id, kind, detected_at, summary, changed_count} whenever the backend's drift check changes state; event `dhcpd` with {} after a deployment or restore (dhcpd may have restarted: re-read GET /v1/drift); `: heartbeat` comments every 25 s */
+        /** Server-Sent Events stream for the web UI: event `drift` with {id, kind, detected_at, summary, changed_count} whenever the backend's drift check changes state; event `dhcpd` with {} after a deployment or restore (dhcpd may have restarted: re-read GET /v1/drift); event `dhcp-event` with a stored DHCP event (as GET /v1/dhcp-events/{id}, plus received_at) for each new event from the helper; event `dhcpd-gate` with {open, reason, since} whenever the dhcpd-ready gate changes; `: heartbeat` comments every 25 s */
         get: {
             parameters: {
                 query?: never;

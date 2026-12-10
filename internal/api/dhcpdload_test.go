@@ -38,7 +38,7 @@ func TestDhcpdLoad(t *testing.T) {
 		{"changed before load", run(sf), started, nil, loaded, open, "loaded"},
 		{"changed after load", run(sf), loaded.Add(time.Second), nil, loaded, open, "stale"},
 		{"stale beats closed gate", run(sf), loaded.Add(time.Second), nil, loaded, closed, "stale"},
-		{"ctime error", run(sf), started, os.ErrNotExist, loaded, closed, "loaded"},
+		{"ctime error", run(sf), started, os.ErrNotExist, loaded, closed, "unknown"},
 	}
 	for _, c := range cases {
 		if got := dhcpdLoad(c.st, c.changed, c.err, c.loaded, c.gate); got.State != c.want {

@@ -128,8 +128,11 @@ func (s *Subscriber) once(ctx context.Context) (delivered bool, err error) {
 		s.Gate.Connected(ctx, basis)
 	}
 	err = dhcpevent.SubscribeNotify(ctx, s.Socket, after, connected, func(e dhcpevent.Event) error {
+		if err := s.handle(ctx, basis, e); err != nil {
+			return err // a store failure is not a delivery: the back-off grows
+		}
 		delivered = true
-		return s.handle(ctx, basis, e)
+		return nil
 	})
 	return delivered, err
 }

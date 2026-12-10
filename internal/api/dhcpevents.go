@@ -182,7 +182,11 @@ func (s *Server) pruneDhcpEvents(ctx context.Context, before time.Time) {
 		s.log.Error("dhcp events retention failed", "err_type", errType(err))
 		return
 	}
-	s.log.Info("dhcp events pruned", "deleted", n, "retention_days", s.cfg.LeaseHistoryDays)
+	if n > 0 {
+		s.log.Info("dhcp events pruned", "deleted", n, "retention_days", s.cfg.LeaseHistoryDays)
+		return
+	}
+	s.log.Debug("dhcp events pruned", "deleted", n, "retention_days", s.cfg.LeaseHistoryDays)
 }
 
 // dhcpdLoadedAt is the time of the latest stored dhcpd-started event at or

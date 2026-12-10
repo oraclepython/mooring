@@ -1014,3 +1014,29 @@ func TestNoEventsSocketWarns(t *testing.T) {
 		t.Errorf("%d events-socket warnings, want 1: %s", n, out.String())
 	}
 }
+
+// TestBgTasksStopWaits: stop waits for a running task and refuses new ones.
+func TestBgTasksStopWaits(t *testing.T) {
+	var b bgTasks
+	release := make(chan struct{})
+	var finished atomic.Bool
+	b.run(func() { <-release; finished.Store(true) })
+	stopped := make(chan struct{})
+	go func() { b.stop(); close(stopped) }()
+	select {
+	case <-stopped:
+		t.Fatal("stop returned while a task ran")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(release)
+	<-stopped
+	if !finished.Load() {
+		t.Error("task did not finish before stop returned")
+	}
+	ran := false
+	b.run(func() { ran = true })
+	b.stop()
+	if ran {
+		t.Error("task started after stop")
+	}
+}

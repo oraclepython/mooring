@@ -816,15 +816,23 @@ The result is a `no-cursor` gap (cursor removed) or a `spool-reset` gap
 
 ### Upgrade to leg 15b-2 (API reads the events)
 
-The API subscribes to `events.sock`, stores the events (`GET /v1/dhcp-events`)
-and derives the dhcpd-ready gate from them. `docker compose up -d` recreates
-the API. Needs Dan's go at each step.
+Needs leg 15b-1 (the helper's events socket) installed first. The API
+subscribes to `events.sock`, stores the events (`GET /v1/dhcp-events`) and
+derives the dhcpd-ready gate from them. Migration 0011 adds the events table.
+Needs Dan's go at each step.
 
-1. Copy the new `deploy/compose.yml` and keep the old one as above: it adds
+1. Stop and keep a copy of the data, as in the generic upgrade above:
+
+       docker compose stop
+       rm -f /dockerdata/mooring/data/staged/dhcpd.conf
+       cp -a /dockerdata/mooring/data "/dockerdata/mooring/data.bak-<old version>"
+
+2. Keep the old files: `cp -p compose.yml compose.yml.<old version>` and
+   `cp -p .env .env.<old version>`. Copy the new `deploy/compose.yml` from the
+   laptop (§10 step 5): it adds
    `MOORING_HELPER_EVENTS_SOCKET: /run/mooring/events.sock` to `mooring-api`.
-2. No `.env` change.
-3. Deliver and compare the images (§3), set the new `MOORING_VERSION`,
-   `docker compose up -d`.
+3. No `.env` change besides the new `MOORING_VERSION`. Deliver and compare the
+   images (§3), then `docker compose up -d` and `docker compose ps` (healthy).
 4. Check:
    - `GET /v1/dhcp-events?limit=5` lists the helper's events.
    - `GET /v1/drift`: `dhcpd.gate.open` is true while dhcpd runs, drift is
@@ -835,8 +843,13 @@ the API. Needs Dan's go at each step.
 Without `MOORING_HELPER_EVENTS_SOCKET` the API logs a warning at start and the
 gate stays closed with reason `events-unavailable`.
 
-Rollback: as above (old compose.yml, old `MOORING_VERSION`,
-`docker compose up -d`).
+Rollback: as in this section's rollback above, with the data restore.
+Migration 0011 makes the old build refuse the new database, so the data folder
+must be restored from `data.bak-<old version>` (move the new one aside, copy
+the backup back), put back `compose.yml.<old version>` and `.env.<old
+version>`, then `docker compose up -d`. The events stored since the upgrade
+are lost; the helper keeps its spool, so the next upgrade replays what it
+still holds.
 
 ## 12. Uninstall (needs Dan's go)
 

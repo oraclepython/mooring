@@ -296,3 +296,13 @@ func TestDeployStartedWhileDisconnected(t *testing.T) {
 	f.g.DeployStarted()
 	f.want(t, false, dhcpgate.EventsUnavailable)
 }
+
+func TestRunningNotReadyStaysClosed(t *testing.T) {
+	f := newFx()
+	f.status.Ready = false
+	f.g.Connected(ctx, t0)
+	f.want(t, false, dhcpgate.NotRunning)
+	f.status.Ready = true
+	f.g.Recheck(ctx)
+	f.want(t, true, "")
+}

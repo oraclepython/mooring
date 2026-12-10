@@ -22,6 +22,7 @@ type fakeRec struct {
 	cursor   uint64
 	failLeft int
 	cursors  []uint64
+	curTimes []time.Time
 	got      []store.DhcpEvent
 	seen     map[string]bool
 }
@@ -29,8 +30,10 @@ type fakeRec struct {
 func (f *fakeRec) DhcpEventRecord(_ context.Context, e store.DhcpEvent) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.failLeft > 0 {
-		f.failLeft--
+	if f.failLeft != 0 { // negative: always fail
+		if f.failLeft > 0 {
+			f.failLeft--
+		}
 		return false, os.ErrInvalid
 	}
 	if f.seen == nil {
@@ -50,6 +53,7 @@ func (f *fakeRec) DhcpEventCursor(context.Context) (uint64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.cursors = append(f.cursors, f.cursor)
+	f.curTimes = append(f.curTimes, time.Now())
 	return f.cursor, nil
 }
 func (f *fakeRec) count() int  { f.mu.Lock(); defer f.mu.Unlock(); return len(f.got) }
@@ -329,5 +333,28 @@ func TestBackoffDoublesCapsResets(t *testing.T) {
 	}
 	if w := pause(d, false, stableAfter); w != backoffMin {
 		t.Fatalf("after stable: %v", w)
+	}
+}
+
+// TestStoreFailureBacksOff: a connection whose only outcome is a store
+// failure is not "delivered", so the retry waits grow.
+func TestStoreFailureBacksOff(t *testing.T) {
+	r := newRig(t, true)
+	backoffMin, backoffMax = 40*time.Millisecond, 320*time.Millisecond
+	r.add(t, "a", time.Now())
+	r.rec.failLeft = -1
+	stop := r.run(t)
+	defer stop()
+	waitFor(t, "four attempts", func() bool {
+		r.rec.mu.Lock()
+		defer r.rec.mu.Unlock()
+		return len(r.rec.curTimes) >= 4
+	})
+	r.rec.mu.Lock()
+	ts := append([]time.Time(nil), r.rec.curTimes...)
+	r.rec.mu.Unlock()
+	g1, g2, g3 := ts[1].Sub(ts[0]), ts[2].Sub(ts[1]), ts[3].Sub(ts[2])
+	if g2 < 70*time.Millisecond || g3 < 150*time.Millisecond {
+		t.Fatalf("waits do not grow: %v %v %v", g1, g2, g3)
 	}
 }

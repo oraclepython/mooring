@@ -55,6 +55,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -500,16 +501,22 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	// its final flush (on stop, after drain returns) includes the 401s of
 	// the drain.
 	handler.StartLeases(ctx)
-	gate, sub := wireEvents(ctx, cfg, st, pipe, hub, handler, log)
-	var subDone chan struct{}
+	var bg bgTasks
+	gate, sub := wireEvents(ctx, cfg, st, pipe, hub, handler, log, &bg)
 	if sub != nil {
-		subDone = make(chan struct{})
+		// Its own context, stopped and waited for on every return path; the
+		// defer runs before the store's Close (registered earlier).
+		subCtx, cancelSub := context.WithCancel(ctx)
+		subDone := make(chan struct{})
 		go func() {
 			defer close(subDone)
-			if err := sub.Run(ctx); err != nil && ctx.Err() == nil {
+			if err := sub.Run(subCtx); err != nil && subCtx.Err() == nil {
 				log.Error("dhcp events subscriber stopped", "err", err)
 			}
 		}()
+		defer func() { cancelSub(); <-subDone; bg.stop() }()
+	} else {
+		defer bg.stop()
 	}
 	if cfg.LiveFile != "" {
 		checker := &driftwatch.Checker{Store: st, Pipeline: pipe, Hub: hub, Log: log,
@@ -518,7 +525,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		if gate != nil {
 			// A goroutine: OnRecord runs under the checker's lock, and the
 			// drift check never waits on the gate.
-			checker.OnRecord = func(store.DriftEvent) { go recheck(ctx, gate) }
+			checker.OnRecord = func(store.DriftEvent) { bg.run(func() { recheck(ctx, gate) }) }
 		}
 		go func() {
 			err := driftwatch.Start(ctx, checker, filepath.Dir(cfg.LiveFile), filepath.Base(cfg.LiveFile),
@@ -560,11 +567,34 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
-	if subDone != nil {
-		<-subDone // the context is cancelled: the subscriber ends before the store closes
-	}
 	log.Info("stopped")
 	return nil
+}
+
+// bgTasks tracks short background goroutines so shutdown can wait for them
+// before the store closes; once stopped it starts no more.
+type bgTasks struct {
+	mu     sync.Mutex
+	wg     sync.WaitGroup
+	closed bool
+}
+
+func (b *bgTasks) run(f func()) {
+	b.mu.Lock()
+	if b.closed {
+		b.mu.Unlock()
+		return
+	}
+	b.wg.Add(1)
+	b.mu.Unlock()
+	go func() { defer b.wg.Done(); f() }()
+}
+
+func (b *bgTasks) stop() {
+	b.mu.Lock()
+	b.closed = true
+	b.mu.Unlock()
+	b.wg.Wait()
 }
 
 // recheck runs one gate check bounded at 5 s.
@@ -579,7 +609,7 @@ func recheck(ctx context.Context, g *dhcpgate.Gate) {
 // socket it warns, the gate stays closed (events-unavailable) and the
 // returned gate and subscriber are nil.
 func wireEvents(ctx context.Context, cfg api.Config, st store.Store, pipe *draft.Pipeline, hub *events.Hub,
-	handler *api.Server, log *slog.Logger) (*dhcpgate.Gate, *dhcpsub.Subscriber) {
+	handler *api.Server, log *slog.Logger, bg *bgTasks) (*dhcpgate.Gate, *dhcpsub.Subscriber) {
 	if cfg.HelperEventsSocket == "" {
 		log.Warn("no events socket configured (MOORING_HELPER_EVENTS_SOCKET): the dhcpd gate stays closed (events-unavailable)")
 		handler.SetEventSources(nil, nil)
@@ -628,7 +658,7 @@ func wireEvents(ctx context.Context, cfg api.Config, st store.Store, pipe *draft
 		Log:       log,
 	})
 	pipe.OnDeployStart(g.DeployStarted)
-	pipe.OnDeployEnd(func(string) { recheck(ctx, g) })
+	pipe.OnDeployEnd(func(string) { bg.run(func() { recheck(ctx, g) }) })
 	sub := &dhcpsub.Subscriber{Socket: cfg.HelperEventsSocket, Store: st, Gate: g, Hub: hub, Log: log}
 	handler.SetEventSources(g, sub)
 	return g, sub
