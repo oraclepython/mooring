@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
@@ -133,4 +134,57 @@ func TestNS10Unique(t *testing.T) {
 		t.Fatal(err)
 	}
 	eq(t, uniq(t, string(b)), nil)
+}
+
+// A value dhcpd computes at run time cannot be judged (common/parse.c:4903-4918):
+// S-ddns-zone reports that it cannot decide, once per subnet, instead of a
+// finding of its own.
+func TestDDNSZonesComputed(t *testing.T) {
+	const sub = "Global/Subnet(10.0.0.0 255.255.255.0)#0"
+	const e = `concat("dyn-", binary-to-ascii(10, 8, "-", leased-address))`
+	for _, name := range []string{"ddns-hostname", "ddns-domainname", "ddns-rev-domainname", "update-static-leases", "ddns-updates"} {
+		t.Run(name, func(t *testing.T) {
+			base := ddnsBase
+			if name == "update-static-leases" {
+				base = strings.Replace(base, "update-static-leases on;\n", "", 1)
+			}
+			got := uniq(t, base+name+" = "+e+";\n"+ddnsSub)
+			eq(t, got, []string{"S-computed-param warning S-computed-param:" + sub + "/S-ddns-zone"})
+		})
+	}
+	t.Run("message", func(t *testing.T) {
+		m := load(t, ddnsBase+"ddns-hostname = "+e+";\n"+ddnsSub)
+		fs := DDNSZones(m)
+		if len(fs) != 1 || fs[0].Msg != "S-ddns-zone cannot decide: ddns-hostname is set by an expression that dhcpd computes at run time" || fs[0].Source == "" {
+			t.Fatalf("%+v", fs)
+		}
+	})
+}
+
+// Only a computed value the outcome depends on is reported, and only for the
+// host it affects: other hosts keep their own findings.
+func TestDDNSZonesComputedPerHost(t *testing.T) {
+	const sub = "Global/Subnet(10.0.0.0 255.255.255.0)#0"
+	const e = `concat("dyn-", binary-to-ascii(10, 8, "-", leased-address))`
+	const warn = "S-computed-param warning S-computed-param:" + sub + "/S-ddns-zone"
+	hostA := "host a { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.5; }\n"
+	hostB := "host b { hardware ethernet 00:11:22:33:44:56; fixed-address 10.0.0.6; ddns-hostname = " + e + "; }\n"
+	subnet := func(body string) string {
+		return "subnet 10.0.0.0 netmask 255.255.255.0 { option domain-name \"example.org\"; " + body + " }\n"
+	}
+	cases := []struct {
+		name, src string
+		want      []string
+	}{
+		{"decidable error kept beside warning", "ddns-update-style standard;\nupdate-static-leases on;\nzone 0.0.10.in-addr.arpa. { primary 127.0.0.1; }\n" + subnet(hostA+hostB),
+			[]string{"S-ddns-zone error S-ddns-zone:" + sub + "/forward", warn}},
+		{"option domain-name computed", ddnsBase + "subnet 10.0.0.0 netmask 255.255.255.0 { option domain-name = " + e + "; " + hostA + " }\n", []string{warn}},
+		{"ddns-updates off literal", "ddns-update-style standard;\nupdate-static-leases on;\nddns-updates off;\nddns-hostname = " + e + ";\n" + ddnsSub, nil},
+		{"no update-static-leases", "ddns-update-style standard;\nddns-hostname = " + e + ";\n" + ddnsSub, nil},
+		{"host literal overrides computed", ddnsBase + "ddns-hostname = " + e + ";\n" +
+			subnet("host a { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.5; ddns-hostname \"a\"; }"), nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { eq(t, uniq(t, c.src), c.want) })
+	}
 }

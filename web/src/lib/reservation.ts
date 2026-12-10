@@ -3,7 +3,7 @@ import type { components } from './api/schema';
 type Reservation = components['schemas']['Reservation'];
 
 /** ResForm is what the reservation form edits: plain strings, as typed. */
-export type ResForm = { name: string; mac: string; hwType: string; hwAddress: string; clientId: string; fixed: string; parent: string };
+export type ResForm = { name: string; mac: string; hwType: string; hwAddress: string; clientId: string; ddns: string; ddnsExpr: string; fixed: string; parent: string };
 
 /** The form shows MAC for ethernet or no hardware; another type shows type + address. */
 export const macMode = (r: Reservation | null): boolean => !r?.hardware || r.hardware.type === 'ethernet';
@@ -15,6 +15,8 @@ export function formOf(r: Reservation | null): ResForm {
 		hwType: r?.hardware?.type ?? 'ethernet',
 		hwAddress: r?.hardware?.address ?? '',
 		clientId: r?.client_id ?? '',
+		ddns: typeof r?.ddns_hostname === 'string' ? r.ddns_hostname : '',
+		ddnsExpr: typeof r?.ddns_hostname === 'object' && r.ddns_hostname ? (r.ddns_hostname.expression ?? '') : '',
 		fixed: (r?.fixed_addresses ?? []).join(', '),
 		parent: r?.parent ?? ''
 	};
@@ -32,6 +34,7 @@ export function createBody(f: ResForm, mac: boolean): Body {
 		if (f.mac.trim()) b.mac = f.mac.trim();
 	} else if (f.hwAddress.trim()) b.hardware = { type: f.hwType, address: f.hwAddress.trim() };
 	if (f.clientId.trim()) b.client_id = f.clientId.trim();
+	if (f.ddns.trim()) b.ddns_hostname = f.ddns.trim();
 	const fx = splitAddresses(f.fixed);
 	if (fx.length) b.fixed_addresses = fx;
 	if (f.parent.trim()) b.parent = f.parent.trim();
@@ -51,6 +54,7 @@ export function patchBody(orig: Reservation, f: ResForm, mac: boolean = macMode(
 		b.hardware = f.hwAddress.trim() ? { type: f.hwType, address: f.hwAddress.trim() } : null;
 	}
 	if (f.clientId.trim() !== was.clientId) b.client_id = f.clientId.trim() || null;
+	if (!was.ddnsExpr && f.ddns.trim() !== was.ddns) b.ddns_hostname = f.ddns.trim() || null;
 	const fx = splitAddresses(f.fixed);
 	if (fx.join(',') !== (orig.fixed_addresses ?? []).join(',')) b.fixed_addresses = fx;
 	if (f.parent.trim() && f.parent.trim() !== was.parent) b.parent = f.parent.trim();
@@ -72,6 +76,7 @@ export function formOfBody(b: Body, base: ResForm = formOf(null)): ResForm {
 		f.hwAddress = str(hw?.address);
 	}
 	if ('client_id' in b) f.clientId = str(b.client_id);
+	if ('ddns_hostname' in b) f.ddns = str(b.ddns_hostname);
 	if ('fixed_addresses' in b) f.fixed = strs(b.fixed_addresses).join(', ');
 	if ('parent' in b) f.parent = str(b.parent);
 	return f;

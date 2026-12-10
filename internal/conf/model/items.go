@@ -95,6 +95,7 @@ type (
 type Param struct {
 	Name     string
 	Args     []Value
+	Expr     expr.Node
 	Comments []Comment
 }
 

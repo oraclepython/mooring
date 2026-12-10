@@ -54,11 +54,56 @@ var (
 
 // param builds a parameter entry for the server_options row at the given
 // stables.c line.
+//
+// The entry is Expr: besides its plain arguments it takes "= <data-expression>".
+// Its keyword has no case of its own in parse_statement (server/confpars.c:
+// 379-823) or parse_executable_statement (common/parse.c:2119-2712), so the
+// default case finds it in config_universe, the server option space, and
+// calls parse_option_statement (common/parse.c:2714-2727). That reads "="
+// followed by a data expression, whatever the option's format
+// (common/parse.c:4903-4918). This holds for the numeric formats too:
+// "default-lease-time = encode-int(600, 32);" passes dhcpd -t and
+// "default-lease-time = 600;" fails, because a number is not a data expression
+// (corpus fixtures pexpr:default-lease-time and pexpr:numeric-expression).
+// The Checker checks the expression's syntax and type only, not the width or
+// value it computes.
+// authoritative, the only row with its own parse_statement case
+// (server/confpars.c:695-702), is built without param and is not Expr.
 func param(row int, kw string, args Grammar, sample, meaning string) *Entry {
-	return &Entry{
-		Keyword: kw, Form: Statement, Kind: Parameter, Args: args,
+	e := &Entry{
+		Keyword: kw, Form: Statement, Kind: Parameter, Args: args, Expr: true,
 		Sample: sample, Meaning: meaning, Source: "server/stables.c:" + strconv.Itoa(row),
 	}
+	if line, ok := startupChecked[kw]; ok {
+		e.ExprUnsupported = "set by an expression: dhcpd -t computes it at startup and exits when it has the wrong length or is invalid (server/dhcpd.c:" + strconv.Itoa(line) + ")"
+	}
+	return e
+}
+
+// startupChecked maps each parameter whose value postconf_initialization
+// (server/dhcpd.c:1087) evaluates at startup, in a way that can fail, to the
+// line of its log_fatal: a wrong data length, an unknown OMAPI key (:1201),
+// ddns-update-style ad-hoc (:1266). dhcpd -t runs that code, so a computed
+// value that fails makes it refuse the file. Mooring does not evaluate
+// expressions, so it refuses "= expression" for these parameters (Controller
+// Ruling F1; corpus fixtures pexpr:<keyword> and pexpr:<keyword>:bad-value).
+// The set was probed with a 3-byte value on every Expr parameter. Other
+// startup lookups only take the value (file names, flags) or ignore a wrong
+// length (ddns-local-address4 and -6, :1271-1290); local-address6 (:1159)
+// is evaluated only in DHCPv6 mode.
+var startupChecked = map[string]int{
+	"omapi-key":                 1201,
+	"omapi-port":                1184,
+	"local-port":                1212,
+	"remote-port":               1223,
+	"limited-broadcast-address": 1235,
+	"local-address":             1246,
+	"ddns-update-style":         1257,
+	"log-facility":              1341,
+	"delayed-ack":               1354,
+	"max-ack-delay":             1377,
+	"prefix-length-mode":        1411,
+	"abandon-lease-time":        1426,
 }
 
 // startup marks e as read once from the global scope at the given sites.

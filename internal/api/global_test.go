@@ -154,6 +154,23 @@ func TestGlobalStatementRoundTrip(t *testing.T) {
 	}
 }
 
+func TestGlobalStatementExpr(t *testing.T) {
+	const st = `ddns-hostname = concat("dyn-", binary-to-ascii(10, 8, "-", leased-address))`
+	f, tag := globalFixture(t)
+	code, m := f.write(t, "POST", "/v1/global/statements", tag, `{"statement":"ddns-hostname = concat(\"dyn-\", binary-to-ascii(10, 8, \"-\", leased-address))"}`)
+	if code != 200 || !hasStatement(m, st) {
+		t.Fatalf("add: %d %v", code, m)
+	}
+	if g := decodeObject(t, f.do("GET", "/v1/global", f.authHdr(), "")); !hasStatement(g, st) {
+		t.Errorf("GET: %v", g["statements"])
+	}
+	tag = m["etag"].(string)
+	// A different expression is a different statement: delete must not match it.
+	if code, _ = f.write(t, "DELETE", "/v1/global/statements", tag, `{"statement":"ddns-hostname = \"other\""}`); code != 404 {
+		t.Errorf("delete other expression: %d", code)
+	}
+}
+
 func TestGlobalPatch(t *testing.T) {
 	f, tag := globalFixture(t)
 	body := `{"options":[{"name":"ntp-servers","op":"option","value":"192.168.10.2"}],"statements":[{"text":"authoritative"},{"text":"default-lease-time 600"}]}`

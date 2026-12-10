@@ -59,30 +59,76 @@ func DDNSZones(m *model.Model) []Finding {
 	if !globalDDNS(m) {
 		return nil
 	}
-	bad := map[*model.Subnet][3]bool{} // forward, reverse missing, no domain
+	computed := map[*model.Subnet]string{} // subnet -> first computed parameter its hosts read
+	bad := map[*model.Subnet][3]bool{}     // forward, reverse missing, no domain
 	for _, f := range facts(m) {
 		sub, ok := HostSubnet(m, f.h)
 		if !ok || len(f.addrs) == 0 {
 			continue
 		}
 		eff, err := Effective(m, f.h)
-		if err != nil || !ddnsOn(eff) || !isTrue(eff["update-static-leases"]) {
+		if err != nil {
+			continue
+		}
+		// A computed value is reported only when the outcome depends on it:
+		// the gates first, then the forward and reverse names.
+		var comp string
+		note := func(k string) {
+			if comp == "" {
+				comp = k
+			}
+		}
+		for _, k := range []string{"ddns-updates", "update-static-leases"} {
+			if eff[k].Computed {
+				note(k)
+			}
+		}
+		if comp != "" {
+			computed[sub] = firstNonEmpty(computed[sub], comp)
+			continue
+		}
+		if !ddnsOn(eff) || !isTrue(eff["update-static-leases"]) {
 			continue
 		}
 		b := bad[sub]
+		fwdKnown := true
 		dom := dnsName(eff["ddns-domainname"].Value)
-		if dom == "" {
+		switch {
+		case eff["ddns-domainname"].Computed:
+			note("ddns-domainname")
+			fwdKnown = false
+		case dom == "" && eff["dhcp.domain-name"].Computed:
+			note("dhcp.domain-name")
+			fwdKnown = false
+		case dom == "":
 			dom = dnsName(eff["dhcp.domain-name"].Value)
 		}
-		name := dom
-		if h := strings.Trim(eff["ddns-hostname"].Value, `"`); h != "" && dom != "" {
-			name = dnsName(h + "." + dom)
+		if fwdKnown && eff["ddns-hostname"].Computed && dom != "" {
+			note("ddns-hostname")
+			fwdKnown = false
 		}
-		switch {
-		case dom == "":
-			b[2] = true
-		case !covered(name):
-			b[0] = true
+		if fwdKnown {
+			name := dom
+			if h := strings.Trim(eff["ddns-hostname"].Value, `"`); h != "" && dom != "" {
+				name = dnsName(h + "." + dom)
+			}
+			switch {
+			case dom == "":
+				b[2] = true
+			case !covered(name):
+				b[0] = true
+			}
+		}
+		revKnown := !eff["ddns-rev-domainname"].Computed
+		if !revKnown {
+			note("ddns-rev-domainname")
+		}
+		if comp != "" {
+			computed[sub] = firstNonEmpty(computed[sub], comp)
+		}
+		if !revKnown {
+			bad[sub] = b
+			continue
 		}
 		rev := dnsName(eff["ddns-rev-domainname"].Value)
 		if eff["ddns-rev-domainname"].Value == "" {
@@ -116,8 +162,20 @@ func DDNSZones(m *model.Model) []Finding {
 			out = append(out, Finding{ID: string(CheckDDNSZone) + ":" + subID[s] + "/reverse", Check: CheckDDNSZone, Severity: Error,
 				Path: subPath[s], Msg: "DDNS is on but a reserved host's reverse name falls under no declared zone", Source: srcDDNSRev})
 		}
+		if name, ok := computed[s]; ok {
+			out = append(out, Finding{ID: string(CheckComputedParam) + ":" + subID[s] + "/" + string(CheckDDNSZone), Check: CheckComputedParam, Severity: Warning,
+				Path: subPath[s], Msg: string(CheckDDNSZone) + " cannot decide: " + name + " is set by an expression that dhcpd computes at run time", Source: srcComputed})
+		}
 	}
 	return out
+}
+
+// firstNonEmpty returns a, or b when a is empty.
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }
 
 // globalDDNS reports whether ddns-update-style, read from the global

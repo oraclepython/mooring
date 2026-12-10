@@ -229,3 +229,46 @@ func TestEverySourceCited(t *testing.T) {
 		}
 	}
 }
+
+// TestParameterExpressions checks "keyword = <data-expression>;" on
+// parameters: every server_options row except authoritative is reached
+// through parse_option_statement (common/parse.c:2714-2727, :4903-4918) and
+// takes a data expression, also for a numeric format; authoritative has its
+// own parse_statement case (server/confpars.c:695-702) and takes none.
+func TestParameterExpressions(t *testing.T) {
+	for kw, e := range parameters() {
+		if e.Expr != (kw != "authoritative") {
+			t.Errorf("%s: Expr = %v", kw, e.Expr)
+		}
+	}
+	const dlt = "default-lease-time"
+	runCases(t, []checkerCase{
+		{"text", `ddns-hostname = concat("h-", binary-to-ascii(16, 8, "-", substring(hardware, 1, 6)));`, nil},
+		{"numeric format", dlt + " = encode-int(600, 32);", nil},
+		{"in subnet", "subnet 192.0.2.0 netmask 255.255.255.0 { " + dlt + ` = concat("a", "b"); }`, nil},
+		{"numeric expression", dlt + " = 600;", []string{"1:22 L4-syntax " + dlt + " in global: invalid hex byte"}},
+		{"no expression", dlt + " =;", []string{"1:20 L4-syntax " + dlt + " in global: expression expected"}},
+		{"trailing", dlt + ` = "a" "b";`, []string{"1:26 L4-syntax " + dlt + " in global: semicolon expected"}},
+		{"repeat", dlt + " 60; " + dlt + ` = "a";`, []string{"1:24 L2-repeat " + dlt + " in global: may appear only once per scope"}},
+		{"authoritative", `authoritative = "a";`, []string{"1:1 L2-args authoritative in global: unexpected arguments"}},
+		{"startup-checked", "log-facility = encode-int(0, 8);", []string{"1:1 L2-unsupported log-facility in global: " + startupMsg("1341")}},
+		{"startup-checked plain", "log-facility local7;", nil},
+		{"startup-checked option", "option server.log-facility = encode-int(0, 8);", []string{"1:1 L3-unsupported option server.log-facility in global: " + startupMsg("1341")}},
+		{"startup-checked in body", "if exists user-class { log-facility = encode-int(0, 8); }", []string{"1:24 L3-unsupported supersede server.log-facility in global: " + startupMsg("1341")}},
+	})
+	// The parameters whose computed value dhcpd -t evaluates at startup and
+	// exits on when it has the wrong length or is invalid (server/dhcpd.c
+	// postconf_initialization; probed with a 3-byte value on every Expr row).
+	want := map[string]bool{"abandon-lease-time": true, "ddns-update-style": true, "delayed-ack": true,
+		"limited-broadcast-address": true, "local-address": true, "local-port": true, "log-facility": true,
+		"max-ack-delay": true, "omapi-key": true, "omapi-port": true, "prefix-length-mode": true, "remote-port": true}
+	for kw, e := range parameters() {
+		if (e.ExprUnsupported != "") != want[kw] {
+			t.Errorf("%s: ExprUnsupported = %q", kw, e.ExprUnsupported)
+		}
+	}
+}
+
+func startupMsg(line string) string {
+	return "set by an expression: dhcpd -t computes it at startup and exits when it has the wrong length or is invalid (server/dhcpd.c:" + line + ")"
+}

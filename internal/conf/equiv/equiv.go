@@ -663,7 +663,7 @@ func canon(it reflect.Value) string {
 	case *model.FreeComment:
 		return strings.Join(x.Lines, "\n")
 	case *model.Param:
-		return join(x.Name, values(x.Args))
+		return join(x.Name, values(x.Args), exprText(x.Expr))
 	case *model.Permit:
 		return join(x.Keyword, values(x.Args))
 	case *model.Option:

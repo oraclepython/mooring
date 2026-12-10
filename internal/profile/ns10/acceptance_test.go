@@ -60,6 +60,9 @@ func TestNS10Acceptance(t *testing.T) {
 		"ns10-pair ads-dns":  1,
 		"ns10-twin-alone":    1,
 		"ns10-dns vlan":      12,
+		// DNS lifecycle warnings (leg 15a): keys are check + last word of the id.
+		"ns10-client-updates ns10-client-updates:global": 1,
+		"ns10-dyn-name-missing pool#0":                   2,
 	}
 	for k, n := range want {
 		if got[k] != n {

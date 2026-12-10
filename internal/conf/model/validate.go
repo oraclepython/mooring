@@ -116,6 +116,9 @@ func check(v reflect.Value, path string) error {
 		}
 		return nil
 	case t.Kind() == reflect.Struct:
+		if p, ok := v.Interface().(Param); ok && p.Expr != nil && len(p.Args) > 0 {
+			return fmt.Errorf("model: %s: arguments and expression both set", path)
+		}
 		for _, name := range required[t] {
 			if v.FieldByName(name).IsZero() {
 				return fmt.Errorf("model: %s: %s missing", path, jsonFieldName(t, name))

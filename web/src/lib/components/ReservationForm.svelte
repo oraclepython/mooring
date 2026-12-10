@@ -56,7 +56,7 @@
 		busy = false;
 	}
 	// A 422 whose paths name none of the fields is shown once, at the top.
-	const paths = ['name', 'mac', 'hardware', 'client_id', 'fixed_addresses', 'parent'];
+	const paths = ['name', 'mac', 'hardware', 'client_id', 'ddns_hostname', 'fixed_addresses', 'parent'];
 	let loose = $derived(problem && !(problem.errors ?? []).some((e) => paths.some((p) => e.path === p || e.path?.startsWith(p + '.') || e.path?.startsWith(p + '['))) ? problem : null);
 	const own = (p: string) => (problem && problem.status !== 412 ? { ...problem, errors: (problem.errors ?? []).filter((e) => e.path === p || e.path?.startsWith(p + '.') || e.path?.startsWith(p + '[')) } : null);
 	const mine = (p: string) => { const x = own(p); return x && x.errors.length ? x : null; };
@@ -64,6 +64,15 @@
 
 <form class="grid" onsubmit={(e) => { e.preventDefault(); void apply(); }}>
 	<div class="field"><label for="r-name">Name</label><input id="r-name" bind:value={f.name} /><FieldError problem={mine('name')} path="name" /></div>
+	<div class="field">
+		<label for="r-ddns">DNS hostname</label>
+		{#if f.ddnsExpr}
+			<code id="r-ddns">{f.ddnsExpr}</code><small class="hint">set by an expression; edit it as a statement</small>
+		{:else}
+			<input id="r-ddns" class="mono" bind:value={f.ddns} /><small class="hint">defaults to the name</small>
+		{/if}
+		<FieldError problem={mine('ddns_hostname')} path="ddns_hostname" />
+	</div>
 	<div class="field" role="radiogroup" aria-label="Hardware kind">
 		<label><input type="radio" name="r-kind" checked={mac} onchange={() => (mac = true)} /> MAC</label>
 		<label><input type="radio" name="r-kind" checked={!mac} onchange={() => (mac = false)} /> Other hardware</label>

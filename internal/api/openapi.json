@@ -1793,7 +1793,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body; invalid_id or wrong_kind (the id sent is malformed or of another kind)",
+      "description": "Field error (L1) or malformed body; invalid_id or wrong_kind (the id sent is malformed or of another kind); read_only (ddns_hostname sent as an object: the read form is read-only)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -1813,7 +1813,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); invalid_ddns_hostname (ddns_hostname is \"\": send null to use the name); wrong_kind (ddns_hostname set on a host whose ddns-hostname is an expression: edit the statement; or a text ddns-hostname statement: it is the ddns_hostname field)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -2012,7 +2012,7 @@
       }
      },
      "400": {
-      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind)",
+      "description": "Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind); read_only (ddns_hostname sent as an object: the read form is read-only)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -2032,7 +2032,7 @@
       }
      },
      "422": {
-      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message)",
+      "description": "Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); invalid_ddns_hostname (ddns_hostname is \"\": send null to use the name); wrong_kind (ddns_hostname set on a host whose ddns-hostname is an expression: edit the statement; or a text ddns-hostname statement: it is the ddns_hostname field)",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -18524,6 +18524,19 @@
        "null"
       ],
       "description": "Write: a plain name such as myphone (printable ASCII without quote, backslash or colon; Mooring adds the leading \\000), \"quoted text\" (dhcpd escapes such as \\000, \\xHH, \\\" and \\\\ are decoded) or colon-separated hex octets. Read: the bare name when the stored text is a NUL followed by a plain name, otherwise the quoted text or hex octets; the value shown writes back unchanged."
+     },
+     "ddns_hostname": {
+      "type": [
+       "string",
+       "object",
+       "null"
+      ],
+      "properties": {
+       "expression": {
+        "type": "string"
+       }
+      },
+      "description": "DNS host name dhcpd registers for this reservation (ddns-hostname). Defaults to name on create; follows a rename when it equals the old name. null on POST or PATCH sets it to the name; \"\" is a 422 invalid_ddns_hostname. Read as {\"expression\": text} when set by an expression: read-only here, edited as a statement."
      },
      "fixed_addresses": {
       "type": "array",

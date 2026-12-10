@@ -47,3 +47,59 @@ it('edit fddi to MAC sends mac and no hardware', async () => {
 	expect(b.mac).toBe('aa:bb:cc:dd:ee:ff');
 	expect('hardware' in b).toBe(false);
 });
+
+const addBatch = async () => {
+	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
+	return get(batch)[0].body as any;
+};
+
+it('create: DNS hostname is empty with a hint and sent only when typed', async () => {
+	render(ReservationForm, { initial: null, onapply: async () => null, onqueue });
+	expect((screen.getByLabelText('DNS hostname') as HTMLInputElement).value).toBe('');
+	expect(screen.getByText('defaults to the name')).toBeTruthy();
+	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'n1' } });
+	await fireEvent.input(screen.getByLabelText('MAC address'), { target: { value: 'aa:bb:cc:dd:ee:01' } });
+	expect('ddns_hostname' in (await addBatch())).toBe(false);
+});
+
+it('create: a typed DNS hostname is sent', async () => {
+	render(ReservationForm, { initial: null, onapply: async () => null, onqueue });
+	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'n1' } });
+	await fireEvent.input(screen.getByLabelText('DNS hostname'), { target: { value: 'dns1' } });
+	expect((await addBatch()).ddns_hostname).toBe('dns1');
+});
+
+const dinit = { name: 'h', mac: 'aa:bb:cc:dd:ee:ff', parent: 'global', ddns_hostname: 'h' } as any;
+
+it('edit: renaming only sends no ddns_hostname', async () => {
+	render(ReservationForm, { initial: dinit, onapply: async () => null, onqueue });
+	expect((screen.getByLabelText('DNS hostname') as HTMLInputElement).value).toBe('h');
+	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'h2' } });
+	const b = await addBatch();
+	expect(b.name).toBe('h2');
+	expect('ddns_hostname' in b).toBe(false);
+});
+
+it('edit: changing and clearing the DNS hostname', async () => {
+	render(ReservationForm, { initial: dinit, onapply: async () => null, onqueue });
+	await fireEvent.input(screen.getByLabelText('DNS hostname'), { target: { value: 'x' } });
+	expect((await addBatch()).ddns_hostname).toBe('x');
+});
+
+it('edit: clearing the DNS hostname sends null', async () => {
+	render(ReservationForm, { initial: dinit, onapply: async () => null, onqueue });
+	await fireEvent.input(screen.getByLabelText('DNS hostname'), { target: { value: '' } });
+	expect((await addBatch()).ddns_hostname).toBeNull();
+});
+
+it('edit: an expression hostname is read-only text and never sent', async () => {
+	const initial = { ...dinit, ddns_hostname: { expression: 'concat("a", "b")' } };
+	render(ReservationForm, { initial, onapply: async () => null, onqueue });
+	expect(screen.queryByRole('textbox', { name: 'DNS hostname' })).toBeNull();
+	expect(screen.getByText('concat("a", "b")')).toBeTruthy();
+	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'h2' } });
+	const b = await addBatch();
+	expect(b.name).toBe('h2');
+	expect('ddns_hostname' in b).toBe(false);
+});

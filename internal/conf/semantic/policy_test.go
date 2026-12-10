@@ -3,6 +3,8 @@ package semantic
 import (
 	"os"
 	"testing"
+
+	"github.com/oraclepython/mooring/internal/conf/model"
 )
 
 func pol(t *testing.T, src string) []string {
@@ -188,4 +190,30 @@ func TestFeaturesPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	eq(t, pol(t, string(b)), nil)
+}
+
+// ddns-local-address4 and -6 take a value of the wrong length without a
+// message (server/dhcpd.c:1271-1290); set by an expression it is unknowable.
+func TestPolicyDDNSLocalAddressExpr(t *testing.T) {
+	// Import refuses these startup-checked parameters, so the expression is
+	// put in after import, as an API edit could (and in a subnet too).
+	src := load(t, `ddns-hostname = concat("a", "b");`)
+	node := src.Global.Body[0].(*model.Param).Expr
+	for _, n := range []string{"ddns-local-address4", "ddns-local-address6"} {
+		m := load(t, polSub)
+		m.Global.Body = append(m.Global.Body, &model.Param{Name: n, Expr: node})
+		sub := m.Global.Body[0].(*model.Subnet)
+		sub.Body = append(sub.Body, &model.Param{Name: n, Expr: node})
+		ms := Policy(m)
+		if len(ms) != 2 {
+			t.Fatalf("%s: %+v", n, ms)
+		}
+		for _, f := range ms {
+			if f.Check != CheckComputedParam || f.Severity != Warning ||
+				f.Msg != n+" set by an expression: dhcpd ignores a value of the wrong length without a message" ||
+				f.Source != "server/dhcpd.c:1271-1290" {
+				t.Fatalf("%s: %+v", n, f)
+			}
+		}
+	}
 }
