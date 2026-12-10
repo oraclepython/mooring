@@ -12,7 +12,7 @@ function stub(pages: Record<string, unknown>) {
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const u = new URL(req.url, 'http://x');
 		urls.push(u);
-		const key = u.searchParams.get('cursor') ?? '';
+		const key = u.searchParams.get('before') ?? '';
 		if (key === 'boom') return Response.json({ title: 'Bad things', status: 500 }, { status: 500 });
 		return Response.json(pages[key] ?? { items: [], next: '', subscriber: {} });
 	});
@@ -67,4 +67,15 @@ it('shows an error', async () => {
 	render(Page);
 	await fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
 	expect(await screen.findByText(/Bad things/)).toBeInTheDocument();
+});
+
+it('the gap notice has a Reload button that reads the list again', async () => {
+	stub({ '': { items: [ev(1)], next: '' } });
+	render(Page);
+	await screen.findByText('host1');
+	const { gapNotice } = await import('../../lib/stores/events');
+	gapNotice.set(true);
+	expect(await screen.findByText('Some events may be missing from this list after the connection dropped — reload')).toBeInTheDocument();
+	await fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+	await vi.waitFor(() => expect(urls).toHaveLength(2));
 });

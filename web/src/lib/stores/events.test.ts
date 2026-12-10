@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const GET = vi.fn();
 vi.mock('../api/client', () => ({ api: { GET: (...a: unknown[]) => GET(...a) }, problemOf: () => ({ title: 'bad' }) }));
-import { dismissDdns, ddns, events, loadEvents, loadMore, nextCursor, onDhcpEvent, reloadEvents, resetEvents } from './events';
+import { dismissDdns, ddns, events, gapNotice, loadEvents, loadMore, nextCursor, onDhcpEvent, reloadEvents, resetEvents } from './events';
 
 const ev = (n: number, over: Record<string, unknown> = {}) => ({
 	seq: n,
@@ -45,7 +45,7 @@ it('loadMore uses next and appends; no next, no call', async () => {
 	expect(get(nextCursor)).toBe('cur1');
 	GET.mockResolvedValueOnce(page([ev(1)]));
 	await loadMore();
-	expect(GET).toHaveBeenLastCalledWith('/v1/dhcp-events', { params: { query: { limit: 100, cursor: 'cur1' } } });
+	expect(GET).toHaveBeenLastCalledWith('/v1/dhcp-events', { params: { query: { limit: 100, before: 'cur1' } } });
 	expect(get(events).map((e) => e.id)).toEqual(['e3', 'e2', 'e1']);
 	expect(get(nextCursor)).toBe('');
 	await loadMore();
@@ -75,6 +75,8 @@ it('reloadEvents does nothing until a page was loaded', async () => {
 it('live events the filter excludes are not added', async () => {
 	GET.mockResolvedValue(page([]));
 	await loadEvents({ types: ['decline'], ip: '10.0.0.9', mac: '' });
+	onDhcpEvent(ev(4, { type: 'decline', ip: '10.0.0.99' }) as never);
+	expect(get(events)).toEqual([]);
 	onDhcpEvent(ev(1) as never);
 	onDhcpEvent(ev(2, { type: 'decline', ip: '10.0.0.8' }) as never);
 	expect(get(events)).toEqual([]);
@@ -105,4 +107,58 @@ it('loading a page does not raise the ddns band', async () => {
 	GET.mockResolvedValue(page([ev(1, { type: 'ddns-failure' })]));
 	await loadEvents({ types: [], ip: '', mac: '' });
 	expect(get(ddns)).toBeNull();
+});
+
+it('mac filter is exact, as on the server: a partial mac does not match', async () => {
+	GET.mockResolvedValue(page([]));
+	await loadEvents({ types: [], ip: '', mac: 'aa:bb' });
+	onDhcpEvent(ev(1) as never);
+	expect(get(events)).toEqual([]);
+	await loadEvents({ types: [], ip: '', mac: 'aa:bb:cc:dd:ee:02' });
+	onDhcpEvent(ev(2) as never);
+	expect(get(events).map((e) => e.id)).toEqual(['e2']);
+});
+
+it('a response to an older loadEvents is ignored', async () => {
+	let first!: (v: unknown) => void;
+	GET.mockReturnValueOnce(new Promise((r) => (first = r)));
+	const a = loadEvents({ types: ['decline'], ip: '', mac: '' });
+	GET.mockResolvedValueOnce(page([ev(2)]));
+	await loadEvents({ types: [], ip: '', mac: '' });
+	first(page([ev(1)], 'stale'));
+	await a;
+	expect(get(events).map((e) => e.id)).toEqual(['e2']);
+	expect(get(nextCursor)).toBe('');
+});
+
+it('a loadMore answer for an older filter is ignored', async () => {
+	GET.mockResolvedValueOnce(page([ev(3)], 'c'));
+	await loadEvents({ types: [], ip: '', mac: '' });
+	let more!: (v: unknown) => void;
+	GET.mockReturnValueOnce(new Promise((r) => (more = r)));
+	const m = loadMore();
+	GET.mockResolvedValueOnce(page([ev(9)]));
+	await loadEvents({ types: ['decline'], ip: '', mac: '' });
+	more(page([ev(1)], 'x'));
+	await m;
+	expect(get(events).map((e) => e.id)).toEqual(['e9']);
+});
+
+it('reconnect with a page entirely newer than what is held shows the gap notice; reload clears it', async () => {
+	GET.mockResolvedValueOnce(page([ev(2), ev(1)]));
+	await loadEvents({ types: [], ip: '', mac: '' });
+	GET.mockResolvedValueOnce(page([ev(5), ev(4), ev(3)]));
+	await reloadEvents();
+	expect(get(gapNotice)).toBe(true);
+	GET.mockResolvedValueOnce(page([ev(5), ev(4)]));
+	await loadEvents({ types: [], ip: '', mac: '' });
+	expect(get(gapNotice)).toBe(false);
+});
+
+it('reconnect with an overlapping page shows no notice', async () => {
+	GET.mockResolvedValueOnce(page([ev(2), ev(1)]));
+	await loadEvents({ types: [], ip: '', mac: '' });
+	GET.mockResolvedValueOnce(page([ev(3), ev(2)]));
+	await reloadEvents();
+	expect(get(gapNotice)).toBe(false);
 });

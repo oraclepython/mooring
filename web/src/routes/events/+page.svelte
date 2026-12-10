@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import ProblemList from '../../lib/components/ProblemList.svelte';
-	import { eventTypes, events, eventsError, loadEvents, loadMore, nextCursor } from '../../lib/stores/events';
+	import { eventTypes, events, eventsError, gapNotice, loadEvents, loadMore, nextCursor } from '../../lib/stores/events';
 
 	let types = $state<string[]>([]);
 	let ip = $state('');
@@ -26,6 +26,9 @@
 	<button type="submit">Apply</button>
 </form>
 <ProblemList problem={$eventsError} />
+{#if $gapNotice}
+	<p class="notice" role="alert">Some events may be missing from this list after the connection dropped — reload <button onclick={apply}>Reload</button></p>
+{/if}
 <table>
 	<thead><tr><th>Time</th><th>Type</th><th>IP</th><th>MAC</th><th>Name</th><th>Line</th></tr></thead>
 	<tbody>

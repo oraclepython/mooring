@@ -15,10 +15,14 @@ export const events = writable<DhcpEvent[]>([]);
 export const nextCursor = writable('');
 export const eventsError = writable<Problem | null>(null);
 /** Live ddns-failure events since the last dismiss; driven only by SSE, never by a page read. */
+/** Set when a reconnect read suggests events were missed; cleared by the next loadEvents. */
+export const gapNotice = writable(false);
 export const ddns = writable<{ count: number; latest: DhcpEvent } | null>(null);
 
 let filter: EventFilter = noFilter;
 let loaded = false;
+/** Bumped by every loadEvents; an answer to an older request is dropped. */
+let gen = 0;
 let counted = new Set<string>();
 
 export function resetEvents(): void {
@@ -28,15 +32,17 @@ export function resetEvents(): void {
 	ddns.set(null);
 	filter = noFilter;
 	loaded = false;
+	gen++;
+	gapNotice.set(false);
 	counted = new Set();
 }
 
 function query(f: EventFilter, cursor?: string) {
-	const q: { type?: components['schemas']['DhcpEventType'][]; ip?: string; mac?: string; limit: number; cursor?: string } = { limit: LIMIT };
+	const q: { type?: components['schemas']['DhcpEventType'][]; ip?: string; mac?: string; limit: number; before?: string } = { limit: LIMIT };
 	if (f.types.length) q.type = f.types as components['schemas']['DhcpEventType'][];
 	if (f.ip) q.ip = f.ip;
 	if (f.mac) q.mac = f.mac;
-	if (cursor) q.cursor = cursor;
+	if (cursor) q.before = cursor;
 	return { params: { query: q } };
 }
 
@@ -52,7 +58,10 @@ function merge(have: DhcpEvent[], add: DhcpEvent[]): DhcpEvent[] {
 export async function loadEvents(f: EventFilter): Promise<void> {
 	filter = f;
 	loaded = true;
+	const my = ++gen;
 	const { data, response, error } = await api.GET('/v1/dhcp-events', query(f));
+	if (my !== gen) return;
+	gapNotice.set(false);
 	if (!data) {
 		eventsError.set(problemOf(response, error));
 		return;
@@ -66,7 +75,9 @@ export async function loadEvents(f: EventFilter): Promise<void> {
 export async function loadMore(): Promise<void> {
 	const cursor = get(nextCursor);
 	if (!cursor) return;
+	const my = gen;
 	const { data, response, error } = await api.GET('/v1/dhcp-events', query(filter, cursor));
+	if (my !== gen) return;
 	if (!data) {
 		eventsError.set(problemOf(response, error));
 		return;
@@ -79,21 +90,24 @@ export async function loadMore(): Promise<void> {
 /** reloadEvents re-reads the first page and merges by id (on SSE reconnect); a no-op until a page was loaded. */
 export async function reloadEvents(): Promise<void> {
 	if (!loaded) return;
-	const f = filter;
-	const { data, response, error } = await api.GET('/v1/dhcp-events', query(f));
-	if (f !== filter) return;
+	const my = gen;
+	const { data, response, error } = await api.GET('/v1/dhcp-events', query(filter));
+	if (my !== gen) return;
 	if (!data) {
 		eventsError.set(problemOf(response, error));
 		return;
 	}
 	eventsError.set(null);
+	const held = get(events);
+	// every event on the first page is newer than all we hold: some in between may be missing
+	if (held.length && data.items.length && Date.parse(data.items[data.items.length - 1].time) > Date.parse(held[0].time)) gapNotice.set(true);
 	events.update((l) => merge(l, data.items));
 }
 
 function matches(f: EventFilter, e: DhcpEvent): boolean {
 	if (f.types.length && !f.types.includes(e.type)) return false;
 	if (f.ip && e.ip !== f.ip) return false;
-	if (f.mac && !e.mac.toLowerCase().includes(f.mac.toLowerCase())) return false;
+	if (f.mac && e.mac !== f.mac) return false;
 	return true;
 }
 
