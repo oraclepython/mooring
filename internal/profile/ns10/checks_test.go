@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -320,5 +321,83 @@ func TestDecodeKeyConflict(t *testing.T) {
 	d2, _ := Decode(m)
 	if len(d2.Conflicts) != 1 {
 		t.Errorf("round trip: %+v", d2)
+	}
+}
+
+func TestNS10DNSLifecycle(t *testing.T) {
+	const poolHN = `ddns-hostname = concat("dyn-", binary-to-ascii(10, 8, "-", leased-address));`
+	mk := func(global, subnetExtra, poolExtra, hosts string) string {
+		return "ddns-updates on; ddns-update-style standard;\n" + global + "\n" +
+			"subnet 192.168.30.0 netmask 255.255.255.0 { " + subnetExtra + "\n  pool { " + poolExtra + " range 192.168.30.151 192.168.30.253; } }\n" + hosts
+	}
+	deny := "deny client-updates;"
+	hostNoFix := "host n { hardware ethernet 02:00:00:00:00:09; }\n"
+	cases := []struct {
+		name, conf string
+		want       []string
+	}{
+		{"host with hostname", mk(deny, poolHN, "", host("h", 1, "192.168.30.30", `ddns-hostname "h";`)), nil},
+		{"host without", mk(deny, poolHN, "", host("h", 1, "192.168.30.30", "")), []string{"ns10-ddns-hostname-missing:Host(h)"}},
+		{"host expression", mk(deny, poolHN, "", host("h", 1, "192.168.30.30", `ddns-hostname = concat("a", "b");`)), nil},
+		{"host no fixed", mk(deny, poolHN, "", hostNoFix), nil},
+		{"allow client-updates", mk("allow client-updates;", poolHN, "", ""), []string{"ns10-client-updates:global"}},
+		{"no client-updates", mk("", poolHN, "", ""), []string{"ns10-client-updates:global"}},
+		{"deny", mk(deny, poolHN, "", ""), nil},
+		{"ignore", mk("ignore client-updates;", poolHN, "", ""), nil},
+		{"style none", strings.Replace(mk("", "", "", host("h", 1, "192.168.30.30", "")), "standard", "none", 1), nil},
+		{"pool without", mk(deny, "", "", ""), []string{"ns10-dyn-name-missing:Global/Subnet(192.168.30.0 255.255.255.0)#0 pool#0"}},
+		{"pool with", mk(deny, "", poolHN, ""), nil},
+		{"subnet with", mk(deny, poolHN, "", ""), nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			m, _, err := model.FromFileNoSemantic(c.conf)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fs, err := Check(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, f := range fs {
+				switch f.Check {
+				case CheckDDNSHostnameMissing, CheckClientUpdates, CheckDynNameMissing:
+					got = append(got, f.ID)
+					if f.Severity != model.SeverityWarning || f.Source != srcDNSLifecycle {
+						t.Errorf("%s: severity %v source %q", f.ID, f.Severity, f.Source)
+					}
+				}
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, c.want) {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestNS10DNSLifecycleAnon(t *testing.T) {
+	b, err := os.ReadFile("../../../testdata/conf/ns10-anon.conf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _, err := model.FromFileNoSemantic(string(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, err := Check(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := map[model.CheckID]int{}
+	for _, f := range fs {
+		n[f.Check]++
+	}
+	t.Logf("counts: %v", n)
+	for id, want := range map[model.CheckID]int{CheckDDNSHostnameMissing: -1, CheckClientUpdates: 1, CheckDynNameMissing: 2} {
+		if want >= 0 && n[id] != want {
+			t.Errorf("%s: %d, want %d", id, n[id], want)
+		}
 	}
 }

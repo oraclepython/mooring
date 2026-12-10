@@ -185,6 +185,10 @@ const (
 	CheckDNS      model.CheckID = "ns10-dns"
 	// CheckConflict: old-key and id entries of one subnet differ (#31).
 	CheckConflict model.CheckID = "ns10-profile-conflict"
+
+	CheckDDNSHostnameMissing model.CheckID = "ns10-ddns-hostname-missing"
+	CheckClientUpdates       model.CheckID = "ns10-client-updates"
+	CheckDynNameMissing      model.CheckID = "ns10-dyn-name-missing"
 )
 
 // msgC2 and msgPair are the fixed message of each finding kind: no values.
@@ -212,6 +216,8 @@ const (
 	srcRange = "ns10 profile: ranges lie strictly inside their subnet"
 	srcPair  = "dhcpres pair convention (ns10 profile)"
 	srcDNS   = "dhcpres DNS rule (ns10 profile)"
+
+	srcDNSLifecycle = "DNS lifecycle design §8 (ns10 profile)"
 )
 
 type finder struct{ out []model.SemanticFinding }
@@ -486,7 +492,98 @@ func Check(m *model.Model) ([]model.SemanticFinding, error) {
 			f.add(CheckDNS, model.SeverityWarning, hp.Path, hp.ID+" vlan", "client-VLAN host is not offered exactly AdGuard", srcDNS)
 		}
 	}
+	if err := dnsLifecycle(m, f, subnets, hosts); err != nil {
+		return nil, err
+	}
 	return f.out, nil
+}
+
+// globalDDNS reports whether the global ddns-update-style is set and not
+// none (a local equivalent of semantic's unexported helper).
+func globalDDNS(m *model.Model) bool {
+	st := ""
+	for _, it := range m.Global.Body {
+		if p, ok := it.(*model.Param); ok && p.Name == "ddns-update-style" && len(p.Args) > 0 {
+			st = p.Args[0].Canonical()
+		}
+	}
+	return st != "" && st != "none"
+}
+
+// ddnsUpdatesOn reports whether eff leaves ddns-updates on (the default).
+func ddnsUpdatesOn(eff map[string]semantic.Value) bool {
+	v, ok := eff["ddns-updates"]
+	return !ok || v.Value == "on" || v.Value == "true"
+}
+
+func hasDDNSHostname[T any](body []T) bool {
+	for _, it := range body {
+		if p, ok := any(it).(*model.Param); ok && p.Name == "ddns-hostname" {
+			return true
+		}
+	}
+	return false
+}
+
+// dnsLifecycle adds the three DNS lifecycle warnings (design §8).
+func dnsLifecycle(m *model.Model, f *finder, subnets []semantic.SubnetPlace, hosts []semantic.HostPlace) error {
+	if !globalDDNS(m) {
+		return nil
+	}
+	for _, hp := range hosts {
+		fixed := false
+		for _, it := range hp.Host.Body {
+			if fa, ok := it.(*model.FixedAddress); ok && len(fa.Addrs) > 0 {
+				fixed = true
+			}
+		}
+		if fixed && !hasDDNSHostname(hp.Host.Body) {
+			f.add(CheckDDNSHostnameMissing, model.SeverityWarning, hp.Path, hp.ID,
+				"host "+hp.Host.Name+" has no ddns-hostname; dhcpd would register the client's own name", srcDNSLifecycle)
+		}
+	}
+	globalOn := true
+	for _, it := range m.Global.Body {
+		if p, ok := it.(*model.Param); ok && p.Name == "ddns-updates" && len(p.Args) > 0 {
+			v := p.Args[0].Canonical()
+			globalOn = v == "on" || v == "true"
+		}
+	}
+	if globalOn {
+		handled := false
+		for _, it := range m.Global.Body {
+			if p, ok := it.(*model.Permit); ok && (p.Keyword == "deny client-updates" || p.Keyword == "ignore client-updates") {
+				handled = true
+			}
+		}
+		if !handled {
+			f.add(CheckClientUpdates, model.SeverityWarning, "Global", "global", "dhcpd lets clients write their own A record; use deny client-updates", srcDNSLifecycle)
+		}
+	}
+	for _, s := range subnets {
+		i := 0
+		for _, it := range s.Subnet.Body {
+			pool, ok := it.(*model.Pool)
+			if !ok {
+				continue
+			}
+			peff, err := semantic.Effective(m, pool)
+			if err != nil {
+				return err
+			}
+			if !ddnsUpdatesOn(peff) {
+				i++
+				continue
+			}
+			_, inherited := peff["ddns-hostname"]
+			if !inherited && !hasDDNSHostname(pool.Body) && !hasDDNSHostname(s.Subnet.Body) {
+				f.add(CheckDynNameMissing, model.SeverityWarning, fmt.Sprintf("%s/Pool#%d", s.Path, i), fmt.Sprintf("%s pool#%d", s.ID, i),
+					"a pool in subnet "+model.SubnetKey(s.Subnet)+" has no ddns-hostname; dynamic leases get the client's own name", srcDNSLifecycle)
+			}
+			i++
+		}
+	}
+	return nil
 }
 
 func inAnyRange(ranges []semantic.RangePlace, a netip.Addr) bool {
