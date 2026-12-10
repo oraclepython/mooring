@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -42,6 +43,11 @@ func (s *syncBuf) String() string {
 
 func newSrv(t *testing.T, o SpoolOptions, hb time.Duration) *srvRig {
 	t.Helper()
+	return newSrvHook(t, o, hb, nil)
+}
+
+func newSrvHook(t *testing.T, o SpoolOptions, hb time.Duration, hook func(string)) *srvRig {
+	t.Helper()
 	sp := openT(t, t.TempDir(), o)
 	sock := filepath.Join(t.TempDir(), "ev.sock")
 	l, err := net.Listen("unix", sock)
@@ -50,7 +56,7 @@ func newSrv(t *testing.T, o SpoolOptions, hb time.Duration) *srvRig {
 	}
 	logs := &syncBuf{}
 	s := &Server{Spool: sp, PeerUID: os.Getuid(), PeerGID: os.Getgid(),
-		Log: slog.New(slog.NewTextHandler(logs, nil)), Heartbeat: hb}
+		Log: slog.New(slog.NewTextHandler(logs, nil)), Heartbeat: hb, hook: hook}
 	r := &srvRig{sp: sp, sock: sock, l: l, logs: logs, done: make(chan error, 1)}
 	go func() { r.done <- s.Serve(l) }()
 	t.Cleanup(func() { l.Close(); <-r.done })
@@ -352,4 +358,253 @@ func TestSubscribeCancelAndClose(t *testing.T) {
 		t.Fatal("Subscribe still running after listener close")
 	}
 	r.done <- nil // for cleanup
+}
+
+// appendN appends n events; safe from any goroutine.
+func appendN(t *testing.T, sp *Spool, n int) {
+	for i := 0; i < n; i++ {
+		if _, added, err := sp.Append(ev("a-" + time.Now().Format(time.RFC3339Nano) + "-" + itoa(i) + "-" + itoa(int(sp.Last())+1))); err != nil || !added {
+			t.Errorf("append: added=%v err=%v", added, err)
+			return
+		}
+	}
+}
+
+func itoa(n int) string { return strconv.Itoa(n) }
+
+// parkHook reports "wait" points on parked and blocks "read" points while
+// block is set.
+type parkHook struct {
+	parked chan struct{}
+	mu     sync.Mutex
+	gate   chan struct{}
+	hit    chan struct{}
+}
+
+func newParkHook() *parkHook {
+	return &parkHook{parked: make(chan struct{}, 100), hit: make(chan struct{}, 100)}
+}
+
+func (h *parkHook) fn(point string) {
+	switch point {
+	case "wait":
+		select {
+		case h.parked <- struct{}{}:
+		default:
+		}
+	case "read":
+		h.mu.Lock()
+		g := h.gate
+		h.mu.Unlock()
+		if g != nil {
+			h.hit <- struct{}{}
+			<-g
+		}
+	}
+}
+
+func (h *parkHook) block() chan struct{} {
+	g := make(chan struct{})
+	h.mu.Lock()
+	h.gate = g
+	h.mu.Unlock()
+	return g
+}
+
+func (h *parkHook) unblock(g chan struct{}) {
+	h.mu.Lock()
+	h.gate = nil
+	h.mu.Unlock()
+	close(g)
+}
+
+func waitCh(t *testing.T, ch <-chan struct{}, what string) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timeout waiting for " + what)
+	}
+}
+
+func TestServerHoleMidStream(t *testing.T) {
+	o := opts()
+	o.KeepMax, o.SegmentMax = 3, 2
+	h := newParkHook()
+	r := newSrvHook(t, o, time.Hour, h.fn)
+	fill(t, r.sp, 3)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ch := make(chan Event, 100)
+	go Subscribe(ctx, r.sock, 3, func(e Event) error { ch <- e; return nil })
+	waitCh(t, h.parked, "parked")
+	g := h.block()
+	appendN(t, r.sp, 1)
+	waitCh(t, h.hit, "blocked read")
+	appendN(t, r.sp, 9) // retention drops segments past the subscriber
+	oldest, last := r.sp.Oldest(), r.sp.Last()
+	if oldest <= 5 {
+		t.Fatalf("no hole: oldest %d", oldest)
+	}
+	h.unblock(g)
+	var got []Event
+	for len(got) < 1+int(last-oldest+1) {
+		select {
+		case e := <-ch:
+			got = append(got, e)
+		case <-time.After(3 * time.Second):
+			t.Fatalf("got only %d events", len(got))
+		}
+	}
+	if got[0].Type != Gap || got[0].Seq != 0 {
+		t.Fatalf("first %+v", got[0])
+	}
+	d := string(got[0].Detail)
+	if !strings.Contains(d, `"spool-overflow"`) || !strings.Contains(d, `"after":3`) ||
+		!strings.Contains(d, `"first_seq":`+itoa(int(oldest))+`,`) {
+		t.Fatalf("detail %s (oldest %d)", d, oldest)
+	}
+	if got[1].Seq != oldest {
+		t.Fatalf("next %d", got[1].Seq)
+	}
+}
+
+func TestServerNoGapAtBoundary(t *testing.T) {
+	o := opts()
+	o.KeepMax, o.SegmentMax = 3, 2
+	r := newSrv(t, o, 0)
+	fill(t, r.sp, 8)
+	oldest := r.sp.Oldest()
+	got := r.collect(t, oldest-1, 1)
+	if got[0].Type == Gap || got[0].Seq != oldest {
+		t.Fatalf("got %+v", got[0])
+	}
+	// after == Last: nothing until a new event
+	r2 := newSrv(t, opts(), 0)
+	fill(t, r2.sp, 2)
+	ch := make(chan Event, 4)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go Subscribe(ctx, r2.sock, 2, func(e Event) error { ch <- e; return nil })
+	select {
+	case e := <-ch:
+		t.Fatalf("unexpected %+v", e)
+	case <-time.After(150 * time.Millisecond):
+	}
+}
+
+func TestServerWakeUpDeterministic(t *testing.T) {
+	h := newParkHook()
+	r := newSrvHook(t, opts(), time.Hour, h.fn)
+	fill(t, r.sp, 2)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ch := make(chan Event, 10)
+	go Subscribe(ctx, r.sock, 2, func(e Event) error { ch <- e; return nil })
+	waitCh(t, h.parked, "parked")
+	fill(t, r.sp, 1)
+	select {
+	case e := <-ch:
+		if e.Seq != 3 {
+			t.Fatalf("seq %d", e.Seq)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("wake-up lost")
+	}
+}
+
+func TestServerTightAppendLoop(t *testing.T) {
+	o := opts()
+	o.KeepMax = 5000
+	r := newSrv(t, o, time.Hour)
+	fill(t, r.sp, 3)
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() { defer wg.Done(); appendN(t, r.sp, 1000) }()
+	got := seqList(r.collect(t, 3, 1000))
+	wg.Wait()
+	for i, s := range got {
+		if s != uint64(i+4) {
+			t.Fatalf("position %d has seq %d", i, s)
+		}
+	}
+}
+
+func TestServerStrictRequests(t *testing.T) {
+	old := requestTimeout
+	t.Cleanup(func() { requestTimeout = old })
+	requestTimeout = 150 * time.Millisecond
+	r := newSrv(t, opts(), 0)
+	for name, req := range map[string]string{
+		"trailing garbage": `{"op":"subscribe","after":0} x` + "\n",
+		"over 1 KiB":       `{"op":"subscribe","pad":"` + strings.Repeat("a", 2000) + `"}` + "\n",
+		"no newline":       `{"op":"subscribe"`,
+	} {
+		if line := rawExchange(t, r.sock, req); !strings.HasPrefix(line, `{"error":"bad request`) {
+			t.Fatalf("%s: %q", name, line)
+		}
+	}
+}
+
+func TestServerMissingAfterIsZero(t *testing.T) {
+	r := newSrv(t, opts(), 0)
+	fill(t, r.sp, 2)
+	c, _ := net.Dial("unix", r.sock)
+	defer c.Close()
+	c.Write([]byte(`{"op":"subscribe"}` + "\n"))
+	c.SetReadDeadline(time.Now().Add(2 * time.Second))
+	line, err := bufio.NewReader(c).ReadString('\n')
+	if err != nil || !strings.Contains(line, `"seq":1`) {
+		t.Fatalf("%q %v", line, err)
+	}
+}
+
+// fakeServer accepts connections and runs fn on each.
+func fakeServer(t *testing.T, fn func(net.Conn)) string {
+	t.Helper()
+	sock := filepath.Join(t.TempDir(), "f.sock")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() { defer c.Close(); fn(c) }()
+		}
+	}()
+	return sock
+}
+
+func TestSubscribeStrictEventLines(t *testing.T) {
+	good := `"id":"x","type":"dhcpack","time":"2026-12-10T00:00:00Z","source":"log"`
+	for name, line := range map[string]string{
+		"unknown field": `{"seq":1,` + good + `,"bogus":1}`,
+		"over 1 MiB":    `{"seq":1,` + good + `,"line":"` + strings.Repeat("a", 1<<20) + `"}`,
+	} {
+		sock := fakeServer(t, func(c net.Conn) {
+			bufio.NewReader(c).ReadString('\n')
+			c.Write([]byte(line + "\n"))
+			time.Sleep(500 * time.Millisecond)
+		})
+		called := false
+		err := Subscribe(context.Background(), sock, 0, func(Event) error { called = true; return nil })
+		if err == nil || called {
+			t.Fatalf("%s: err %v called %v", name, err, called)
+		}
+	}
+}
+
+func TestSubscribeBusyAlways(t *testing.T) {
+	sock := fakeServer(t, func(c net.Conn) { c.Write([]byte("{\"error\":\"busy\"}\n")) })
+	for i := 0; i < 50; i++ {
+		err := Subscribe(context.Background(), sock, 0, func(Event) error { return nil })
+		if err == nil || !strings.Contains(err.Error(), "busy") {
+			t.Fatalf("round %d: %v", i, err)
+		}
+	}
 }

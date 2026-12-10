@@ -3,6 +3,7 @@ package dhcpevent
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,17 +16,23 @@ import (
 	"github.com/oraclepython/mooring/internal/helperproto"
 )
 
+// requestTimeout is how long a connection may take to send its request line;
+// a var so tests can shorten it.
+var requestTimeout = 5 * time.Second
+
 const (
 	maxEventConns   = 8
 	maxSubRequest   = 1024
-	requestTimeout  = 5 * time.Second
 	writeTimeout    = 10 * time.Second
 	defaultHeartbit = 15 * time.Second
 )
 
 // Server serves the helper's events socket: a subscriber sends one
 // {"op":"subscribe","after":N} line and receives the spool's events after N,
-// then live ones, as JSON lines, with heartbeats while idle.
+// then live ones, as JSON lines, with heartbeats while idle. A missing
+// "after" is 0. Whenever the next event's seq is not last+1 (retention
+// dropped events, or the spool was reset) a stored-nowhere gap event
+// (seq 0) precedes it.
 type Server struct {
 	Spool     *Spool
 	PeerUID   int
@@ -33,6 +40,8 @@ type Server struct {
 	Log       *slog.Logger
 	Heartbeat time.Duration // 15 s when 0
 	Now       func() time.Time
+
+	hook func(point string) // tests: "read" before each spool read, "wait" before parking
 }
 
 type subRequest struct {
@@ -168,7 +177,7 @@ func (s *Server) serveConn(c net.Conn, done <-chan struct{}) {
 	}
 	c.SetReadDeadline(time.Time{})
 
-	// gone is closed when the client closes its side or sends more.
+	// gone is closed when the client closes its side or has sent 1 MiB more.
 	gone := make(chan struct{})
 	go func() {
 		io.Copy(io.Discard, io.LimitReader(br, 1<<20))
@@ -179,22 +188,20 @@ func (s *Server) serveConn(c net.Conn, done <-chan struct{}) {
 		select {
 		case <-done:
 		default:
-			s.logger().Warn("events subscriber dropped", "error", err.Error())
+			lvl := slog.LevelWarn
+			if errors.Is(err, errClientGone) {
+				lvl = slog.LevelInfo
+			}
+			s.logger().Log(context.Background(), lvl, "events subscriber dropped", "error", err.Error())
 		}
 	}
 }
 
 var errClientGone = errors.New("client gone")
 
-func (s *Server) gap(after uint64, reason string, first uint64) Event {
+// gap builds a gap event that is not stored (seq 0).
+func (s *Server) gap(after uint64, reason string, first uint64, end time.Time) Event {
 	now := s.now().UTC()
-	end := now
-	if o := s.Spool.Oldest(); o > 0 {
-		s.Spool.After(o-1, func(e Event) bool {
-			end = e.Time
-			return false
-		})
-	}
 	detail, _ := json.Marshal(map[string]any{
 		"start": nil, "end": end, "reason": reason, "after": after, "first_seq": first,
 	})
@@ -207,32 +214,41 @@ func (s *Server) gap(after uint64, reason string, first uint64) Event {
 	}
 }
 
+func (s *Server) hooked(point string) {
+	if s.hook != nil {
+		s.hook(point)
+	}
+}
+
 func (s *Server) stream(c net.Conn, after uint64, done, gone <-chan struct{}) error {
 	sp := s.Spool
-	oldest := sp.Oldest()
-	switch {
-	case after > sp.Last():
-		first := oldest
+	last := after
+	if after > sp.Last() {
+		// The spool was reset, or the subscriber's state is newer: tell it,
+		// then replay what there is.
+		first := sp.Oldest()
 		if first == 0 {
 			first = sp.Last() + 1
 		}
-		if err := writeLine(c, s.gap(after, "spool-reset", first)); err != nil {
+		if err := writeLine(c, s.gap(after, "spool-reset", first, s.now().UTC())); err != nil {
 			return err
 		}
-		after = 0
-	case oldest > 0 && after+1 < oldest:
-		if err := writeLine(c, s.gap(after, "spool-overflow", oldest)); err != nil {
-			return err
-		}
+		last = first - 1
 	}
-	last := after
 	hb := s.heartbeat()
 	for {
 		wake := sp.Notify() // before reading, so no append slips by
+		s.hooked("read")
 		var werr error
 		err := sp.After(last, func(e Event) bool {
 			if e.Seq <= last {
 				return true
+			}
+			if e.Seq != last+1 {
+				// Retention dropped last+1..e.Seq-1 before we read them.
+				if werr = writeLine(c, s.gap(last, "spool-overflow", e.Seq, e.Time)); werr != nil {
+					return false
+				}
 			}
 			if werr = writeLine(c, e); werr != nil {
 				return false
@@ -247,6 +263,7 @@ func (s *Server) stream(c net.Conn, after uint64, done, gone <-chan struct{}) er
 			return err
 		}
 		t := time.NewTimer(hb)
+		s.hooked("wait")
 		select {
 		case <-wake:
 			t.Stop()
