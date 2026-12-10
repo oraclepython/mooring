@@ -701,6 +701,10 @@ func (im *importer) statement(w []lexer.Token, ctx catalogue.Context) (Item, err
 		return subclass(rest, p)
 	}
 	if shape, ok := ParamShape(e.Keyword); ok {
+		if len(rest) > 0 && rest[0].Kind == lexer.Equals {
+			x, err := whole(rest[1:], expr.Data, p)
+			return &Param{Name: e.Keyword, Expr: x}, err
+		}
 		args, err := shapeArgs(shape, rest, p)
 		if err == nil && e.Keyword == "split" && len(args) == 1 && args[0].(Integer) > 256 {
 			// server/confpars.c:1107: dhcpd warns, and refuses the file.

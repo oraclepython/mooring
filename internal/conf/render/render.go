@@ -364,6 +364,10 @@ func (r *renderer) item(ind int, it model.Item) {
 			r.line(ind, l)
 		}
 	case *model.Param:
+		if n.Expr != nil {
+			r.stmtK(ind, n.Name, n.Name+" = "+r.format(n.Expr, expr.Data, n)+";", n.Comments)
+			break
+		}
 		shape, _ := model.ParamShape(n.Name)
 		r.stmtK(ind, n.Name, words(n.Name, r.args(n.Args, shape == model.ShapeAddrOrHostList))+";", n.Comments)
 	case *model.Permit:

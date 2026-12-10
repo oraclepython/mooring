@@ -698,7 +698,7 @@ func TestParamExprJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), `"expr":{"kind":"call"`) {
+	if !strings.Contains(string(b), `"expr":{"args":`) {
 		t.Errorf("no expr key: %s", b)
 	}
 	var back Model
