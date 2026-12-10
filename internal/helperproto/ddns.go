@@ -108,7 +108,7 @@ func (s *Server) ddnsLog(ctx context.Context, since time.Time) Response {
 	ring := make([]LogLine, 0, MaxDDNSLines)
 	total := 0
 	err := s.Docker.LogLines(ctx, s.Target, since, func(l string) bool {
-		stamp, text := splitStamp(l)
+		stamp, text := SplitStamp(l)
 		if !ddnsFailure.MatchString(text) {
 			return true
 		}
@@ -138,8 +138,8 @@ func (s *Server) ddnsLog(ctx context.Context, since time.Time) Response {
 	return Response{OK: true, Lines: lines, Total: total, Truncated: cut}
 }
 
-// splitStamp splits Docker's timestamp (timestamps=1) off a log line.
-func splitStamp(l string) (stamp, text string) {
+// SplitStamp splits Docker's timestamp (timestamps=1) off a log line.
+func SplitStamp(l string) (stamp, text string) {
 	l = strings.TrimRight(l, "\r\n")
 	if t, rest, ok := strings.Cut(l, " "); ok {
 		if _, err := time.Parse(time.RFC3339Nano, t); err == nil {

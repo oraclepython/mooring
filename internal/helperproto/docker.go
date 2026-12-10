@@ -47,6 +47,8 @@ type State struct {
 	RestartCount        int
 	// StartedAt is when the container last started; zero when never.
 	StartedAt time.Time
+	// ID is the container's full ID (inspect's top-level Id).
+	ID string
 }
 
 // do sends one request; body, when not nil, is sent as JSON. The response
@@ -152,6 +154,7 @@ func (d *Docker) Restart(ctx context.Context, container string, stopS int) error
 // Inspect returns container's run state and restart count.
 func (d *Docker) Inspect(ctx context.Context, container string) (State, error) {
 	var v struct {
+		Id           string
 		RestartCount int
 		State        struct {
 			Running, Restarting bool
@@ -161,7 +164,7 @@ func (d *Docker) Inspect(ctx context.Context, container string) (State, error) {
 	if err := d.doJSON(ctx, http.MethodGet, "/containers/"+url.PathEscape(container)+"/json", nil, http.StatusOK, &v); err != nil {
 		return State{}, err
 	}
-	st := State{Running: v.State.Running, Restarting: v.State.Restarting, RestartCount: v.RestartCount}
+	st := State{ID: v.Id, Running: v.State.Running, Restarting: v.State.Restarting, RestartCount: v.RestartCount}
 	if t, err := time.Parse(time.RFC3339Nano, v.State.StartedAt); err == nil && !t.IsZero() && t.Year() > 1 {
 		st.StartedAt = t.UTC()
 	}
@@ -196,8 +199,28 @@ var ErrLogRequest = errors.New("docker logs request")
 // maxLogLine bytes, newline removed) until the log ends or fn returns
 // false. Nothing is kept beyond the line at hand.
 func (d *Docker) LogLines(ctx context.Context, container string, since time.Time, fn func(line string) bool) error {
-	q := url.Values{"stdout": {"1"}, "stderr": {"1"}, "timestamps": {"1"},
-		"since": {fmt.Sprintf("%d.%09d", since.Unix(), since.Nanosecond())}}
+	return d.streamLogs(ctx, container, since, false, fn)
+}
+
+// FollowLogs is LogLines with follow=1: it keeps streaming new lines until
+// the container stops (nil), fn returns false (nil) or ctx ends (ctx's
+// error). A zero since streams the whole log.
+func (d *Docker) FollowLogs(ctx context.Context, container string, since time.Time, fn func(line string) bool) error {
+	err := d.streamLogs(ctx, container, since, true, fn)
+	if err != nil && ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return err
+}
+
+func (d *Docker) streamLogs(ctx context.Context, container string, since time.Time, follow bool, fn func(line string) bool) error {
+	q := url.Values{"stdout": {"1"}, "stderr": {"1"}, "timestamps": {"1"}}
+	if !follow || !since.IsZero() {
+		q.Set("since", fmt.Sprintf("%d.%09d", since.Unix(), since.Nanosecond()))
+	}
+	if follow {
+		q.Set("follow", "1")
+	}
 	resp, err := d.do(ctx, http.MethodGet, "/containers/"+url.PathEscape(container)+"/logs?"+q.Encode(), nil, http.StatusOK)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrLogRequest, err)
@@ -288,4 +311,62 @@ func demux(r io.Reader, limit int) (string, error) {
 		out.WriteString("\n[output truncated]\n")
 	}
 	return out.String(), nil
+}
+
+// DockerEvent is a container start or die event from Docker.
+type DockerEvent struct {
+	Action      string // "start" or "die"
+	Time        time.Time
+	ContainerID string
+	ExitCode    int
+	HasExit     bool // ExitCode was reported
+}
+
+// Events streams start and die events of container since since (zero: from
+// now) and calls fn with each until fn returns false (nil), the stream ends
+// (nil) or ctx ends (ctx's error).
+func (d *Docker) Events(ctx context.Context, container string, since time.Time, fn func(DockerEvent) bool) error {
+	filters, err := json.Marshal(map[string][]string{
+		"type": {"container"}, "container": {container}, "event": {"start", "die"}})
+	if err != nil {
+		return err
+	}
+	q := url.Values{"filters": {string(filters)}}
+	if !since.IsZero() {
+		q.Set("since", fmt.Sprintf("%d.%09d", since.Unix(), since.Nanosecond()))
+	}
+	resp, err := d.do(ctx, http.MethodGet, "/events?"+q.Encode(), nil, http.StatusOK)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	dec := json.NewDecoder(resp.Body)
+	for {
+		var v struct {
+			Action   string
+			TimeNano int64 `json:"timeNano"`
+			Actor    struct {
+				ID         string
+				Attributes map[string]string
+			}
+		}
+		if err := dec.Decode(&v); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if err == io.EOF {
+				return nil
+			}
+			return fmt.Errorf("docker events: %w", err)
+		}
+		ev := DockerEvent{Action: v.Action, Time: time.Unix(0, v.TimeNano).UTC(), ContainerID: v.Actor.ID}
+		if s, ok := v.Actor.Attributes["exitCode"]; ok {
+			if n, err := strconv.Atoi(s); err == nil {
+				ev.ExitCode, ev.HasExit = n, true
+			}
+		}
+		if !fn(ev) {
+			return nil
+		}
+	}
 }

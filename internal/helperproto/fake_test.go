@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sync"
@@ -44,6 +45,10 @@ type fakeEngine struct {
 	logsTS       []string      // each /logs request's timestamps parameter
 	logDelay     time.Duration // a pause after each of logFrames
 	logHang      bool          // /logs sends no headers until the request ends
+	logsFollow   []string      // each /logs request's follow parameter
+	containerID  string        // inspect's Id
+	eventsQ      []url.Values  // each /events request's query
+	eventsOut    string        // body of /events
 }
 
 func newFakeEngine(t *testing.T) *fakeEngine {
@@ -109,6 +114,7 @@ func newFakeEngine(t *testing.T) *fakeEngine {
 		}
 		f.mu.Unlock()
 		json.NewEncoder(w).Encode(map[string]any{
+			"Id":           f.containerID,
 			"RestartCount": s.RestartCount,
 			"State":        map[string]any{"Running": s.Running, "Restarting": s.Restarting, "StartedAt": s.StartedAt},
 		})
@@ -117,6 +123,7 @@ func newFakeEngine(t *testing.T) *fakeEngine {
 		f.mu.Lock()
 		f.logsSince = append(f.logsSince, r.URL.Query().Get("since"))
 		f.logsTS = append(f.logsTS, r.URL.Query().Get("timestamps"))
+		f.logsFollow = append(f.logsFollow, r.URL.Query().Get("follow"))
 		logs, frames := f.logs, f.logFrames
 		f.mu.Unlock()
 		if r.URL.Query().Get("stdout") != "1" || r.URL.Query().Get("stderr") != "1" {
@@ -143,6 +150,13 @@ func newFakeEngine(t *testing.T) *fakeEngine {
 			return
 		}
 		writeFrame(w, 2, []byte(logs))
+	})
+	mux.HandleFunc("GET /v1.43/events", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		f.eventsQ = append(f.eventsQ, r.URL.Query())
+		out := f.eventsOut
+		f.mu.Unlock()
+		io.WriteString(w, out)
 	})
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()

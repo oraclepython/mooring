@@ -1,0 +1,453 @@
+package dhcpevent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/oraclepython/mooring/internal/helperproto"
+)
+
+type logScript struct {
+	lines []string
+	hold  chan struct{} // when set, the stream stays open until closed
+}
+
+type evScript struct {
+	events []helperproto.DockerEvent
+	hold   chan struct{}
+}
+
+type fakeDocker struct {
+	mu          sync.Mutex
+	state       helperproto.State
+	inspectFail int // fail this many Inspect calls
+	logScripts  []logScript
+	logSince    []time.Time
+	evScripts   []evScript
+	evSince     []time.Time
+}
+
+func (f *fakeDocker) Inspect(ctx context.Context, c string) (helperproto.State, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.inspectFail > 0 {
+		f.inspectFail--
+		return helperproto.State{}, errors.New("docker down")
+	}
+	return f.state, nil
+}
+
+func (f *fakeDocker) FollowLogs(ctx context.Context, c string, since time.Time, fn func(string) bool) error {
+	f.mu.Lock()
+	f.logSince = append(f.logSince, since)
+	if len(f.logScripts) == 0 {
+		f.mu.Unlock()
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	sc := f.logScripts[0]
+	f.logScripts = f.logScripts[1:]
+	f.mu.Unlock()
+	for _, l := range sc.lines {
+		if !fn(l) {
+			return nil
+		}
+	}
+	if sc.hold != nil {
+		select {
+		case <-sc.hold:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return nil
+}
+
+func (f *fakeDocker) Events(ctx context.Context, c string, since time.Time, fn func(helperproto.DockerEvent) bool) error {
+	f.mu.Lock()
+	f.evSince = append(f.evSince, since)
+	if len(f.evScripts) == 0 {
+		f.mu.Unlock()
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	sc := f.evScripts[0]
+	f.evScripts = f.evScripts[1:]
+	f.mu.Unlock()
+	for _, e := range sc.events {
+		if !fn(e) {
+			return nil
+		}
+	}
+	if sc.hold != nil {
+		select {
+		case <-sc.hold:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return nil
+}
+
+var t0 = time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+
+const (
+	ackMsg  = "DHCPACK on 192.168.40.5 to aa:bb:cc:dd:ee:ff (laptop) via eth0"
+	ackMsg2 = "DHCPACK on 192.168.40.6 to aa:bb:cc:dd:ee:01 (phone) via eth0"
+	ackMsg3 = "DHCPACK on 192.168.40.7 to aa:bb:cc:dd:ee:02 (tv) via eth0"
+)
+
+func ln(sec int, msg string) string {
+	return t0.Add(time.Duration(sec)*time.Second).Format(time.RFC3339Nano) + " " + msg
+}
+
+type rig struct {
+	t      *testing.T
+	d      *fakeDocker
+	spool  *Spool
+	cursor string
+	f      *Follower
+}
+
+func newRig(t *testing.T, st helperproto.State) *rig {
+	t.Helper()
+	dir := t.TempDir()
+	sp, err := OpenSpool(filepath.Join(dir, "spool"), SpoolOptions{SegmentMax: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { sp.Close() })
+	d := &fakeDocker{state: st}
+	r := &rig{t: t, d: d, spool: sp, cursor: filepath.Join(dir, "cursor.json")}
+	r.f = &Follower{
+		Docker: d, Target: "dhcpd", Marker: "Server starting service.", Spool: sp, CursorPath: r.cursor,
+		Now:        func() time.Time { return t0.Add(time.Hour) },
+		Log:        slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Backoff:    func(int) time.Duration { return 0 },
+		ReplayWait: 50 * time.Millisecond,
+	}
+	return r
+}
+
+// run starts the follower; stop cancels it and returns Run's error.
+func (r *rig) run() (stop func() error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- r.f.Run(ctx) }()
+	return func() error {
+		cancel()
+		select {
+		case err := <-done:
+			return err
+		case <-time.After(5 * time.Second):
+			r.t.Fatal("Run did not return")
+			return nil
+		}
+	}
+}
+
+func (r *rig) events() []Event {
+	var out []Event
+	r.spool.After(0, func(e Event) bool { out = append(out, e); return true })
+	return out
+}
+
+func (r *rig) types() []string {
+	var out []string
+	for _, e := range r.events() {
+		out = append(out, e.Type)
+	}
+	return out
+}
+
+func (r *rig) waitFor(what string, cond func() bool) {
+	r.t.Helper()
+	for i := 0; i < 500; i++ {
+		if cond() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	r.t.Fatalf("timeout waiting for %s; events: %v", what, r.types())
+}
+
+func (r *rig) waitTypes(n int) {
+	r.t.Helper()
+	r.waitFor("events", func() bool { return len(r.events()) >= n })
+}
+
+func (r *rig) gaps() []gapDetail {
+	var out []gapDetail
+	for _, e := range r.events() {
+		if e.Type == Gap {
+			var g gapDetail
+			if err := json.Unmarshal(e.Detail, &g); err != nil {
+				r.t.Fatal(err)
+			}
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+type gapDetail struct {
+	Start  *time.Time `json:"start"`
+	End    time.Time  `json:"end"`
+	Reason string     `json:"reason"`
+}
+
+func (r *rig) count(typ string) int {
+	n := 0
+	for _, e := range r.events() {
+		if e.Type == typ {
+			n++
+		}
+	}
+	return n
+}
+
+func (r *rig) saveCursor(c Cursor) {
+	r.t.Helper()
+	if err := SaveCursor(r.cursor, c); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func (r *rig) loadCursor() Cursor {
+	r.t.Helper()
+	c, ok, err := LoadCursor(r.cursor)
+	if err != nil || !ok {
+		r.t.Fatalf("cursor: ok=%v err=%v", ok, err)
+	}
+	return c
+}
+
+func TestFirstRunNoCursorGap(t *testing.T) {
+	r := newRig(t, helperproto.State{ID: "c1", Running: true, StartedAt: t0})
+	hold := make(chan struct{})
+	r.d.logScripts = []logScript{{lines: []string{ln(3601, ackMsg)}, hold: hold}}
+	stop := r.run()
+	r.waitTypes(2)
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.types(); len(got) != 2 || got[0] != Gap || got[1] != DHCPAck {
+		t.Fatalf("types = %v", got)
+	}
+	g := r.gaps()
+	if len(g) != 1 || g[0].Reason != "no-cursor" || g[0].Start != nil || !g[0].End.Equal(t0.Add(time.Hour)) {
+		t.Errorf("gap = %+v", g)
+	}
+	if !r.d.logSince[0].Equal(t0.Add(time.Hour)) {
+		t.Errorf("since = %v, want now", r.d.logSince[0])
+	}
+	if ev := r.events()[0]; ev.Source != SourcePublisher || ev.ID == "" {
+		t.Errorf("gap event = %+v", ev)
+	}
+}
+
+func TestRestartSameContainerNoGapNoDuplicates(t *testing.T) {
+	r := newRig(t, helperproto.State{ID: "c1", Running: true, StartedAt: t0})
+	r.d.logScripts = []logScript{{lines: []string{ln(10, ackMsg), ln(20, ackMsg2)}, hold: make(chan struct{})}}
+	r.saveCursor(Cursor{ContainerID: "c1"}) // so the first run is not "no cursor"
+	r.f.Now = func() time.Time { return t0.Add(time.Hour) }
+	stop := r.run()
+	r.waitTypes(2)
+	stop()
+	c := r.loadCursor()
+	if c.ContainerID != "c1" || !c.LogTime.Equal(t0.Add(20*time.Second)) {
+		t.Fatalf("cursor = %+v", c)
+	}
+	// Restart: the log still holds both lines, plus a new one.
+	r.d.logScripts = []logScript{{lines: []string{ln(10, ackMsg), ln(20, ackMsg2), ln(30, ackMsg3)}, hold: make(chan struct{})}}
+	r.d.logSince = nil
+	stop = r.run()
+	r.waitTypes(3)
+	stop()
+	if got := r.types(); len(got) != 3 {
+		t.Fatalf("types = %v", got)
+	}
+	if len(r.gaps()) != 0 {
+		t.Errorf("gaps = %+v", r.gaps())
+	}
+	if want := t0.Add(19 * time.Second); !r.d.logSince[0].Equal(want) {
+		t.Errorf("since = %v, want cursor-1s %v", r.d.logSince[0], want)
+	}
+}
+
+func TestLogRotatedGap(t *testing.T) {
+	r := newRig(t, helperproto.State{ID: "c1", Running: true, StartedAt: t0})
+	r.saveCursor(Cursor{ContainerID: "c1", LogTime: t0.Add(20 * time.Second), LogHash: "0123456789abcdef"})
+	r.d.logScripts = []logScript{{lines: []string{ln(50, ackMsg)}, hold: make(chan struct{})}}
+	stop := r.run()
+	r.waitTypes(2)
+	stop()
+	if got := r.types(); got[0] != Gap || got[1] != DHCPAck {
+		t.Fatalf("types = %v", got)
+	}
+	g := r.gaps()
+	if len(g) != 1 || g[0].Reason != "log-rotated" || g[0].Start == nil || !g[0].Start.Equal(t0.Add(20*time.Second)) || !g[0].End.Equal(t0.Add(50*time.Second)) {
+		t.Errorf("gap = %+v", g)
+	}
+}
+
+func TestContainerRecreatedGap(t *testing.T) {
+	started := t0.Add(5 * time.Minute)
+	r := newRig(t, helperproto.State{ID: "new", Running: true, StartedAt: started})
+	r.saveCursor(Cursor{ContainerID: "old", LogTime: t0.Add(20 * time.Second), LogHash: "0123456789abcdef"})
+	r.d.logScripts = []logScript{{lines: []string{ln(301, ackMsg), ln(302, ackMsg2)}, hold: make(chan struct{})}}
+	stop := r.run()
+	r.waitTypes(3)
+	stop()
+	g := r.gaps()
+	if len(g) != 1 || g[0].Reason != "container-recreated" || !g[0].Start.Equal(t0.Add(20*time.Second)) || !g[0].End.Equal(started) {
+		t.Errorf("gap = %+v", g)
+	}
+	if !r.d.logSince[0].IsZero() {
+		t.Errorf("since = %v, want zero", r.d.logSince[0])
+	}
+	if c := r.loadCursor(); c.ContainerID != "new" {
+		t.Errorf("cursor = %+v", c)
+	}
+}
+
+func TestStreamEndReconnectNoGapNoDuplicates(t *testing.T) {
+	r := newRig(t, helperproto.State{ID: "c1", Running: true, StartedAt: t0})
+	r.saveCursor(Cursor{ContainerID: "c1"})
+	r.d.logScripts = []logScript{
+		{lines: []string{ln(10, ackMsg)}},                                             // ends at once
+		{lines: []string{ln(10, ackMsg), ln(20, ackMsg2)}, hold: make(chan struct{})}, // reconnect re-sends
+	}
+	stop := r.run()
+	r.waitTypes(2)
+	time.Sleep(50 * time.Millisecond)
+	stop()
+	if got := r.types(); len(got) != 2 {
+		t.Fatalf("types = %v", got)
+	}
+	if len(r.gaps()) != 0 {
+		t.Errorf("gaps = %+v", r.gaps())
+	}
+}
+
+func TestDockerDieAndReplay(t *testing.T) {
+	r := newRig(t, helperproto.State{ID: "c1", Running: true, StartedAt: t0})
+	r.saveCursor(Cursor{ContainerID: "c1", EventTime: t0})
+	die := helperproto.DockerEvent{Action: "die", Time: t0.Add(time.Minute), ContainerID: "c1", ExitCode: 137, HasExit: true}
+	r.d.evScripts = []evScript{{events: []helperproto.DockerEvent{die}, hold: make(chan struct{})}}
+	stop := r.run()
+	r.waitFor("died", func() bool { return r.count(Died) == 1 })
+	stop()
+	var ev Event
+	for _, e := range r.events() {
+		if e.Type == Died {
+			ev = e
+		}
+	}
+	if ev.Source != SourceDocker || !ev.Time.Equal(die.Time) || string(ev.Detail) != `{"exit_code":137}` {
+		t.Errorf("died = %+v detail %s", ev, ev.Detail)
+	}
+	if c := r.loadCursor(); !c.EventTime.Equal(die.Time) {
+		t.Errorf("cursor event time = %v", c.EventTime)
+	}
+	// Restart: Docker replays the same die.
+	r.d.evScripts = []evScript{{events: []helperproto.DockerEvent{die}, hold: make(chan struct{})}}
+	r.d.evSince = nil
+	stop = r.run()
+	r.waitFor("replay read", func() bool { r.d.mu.Lock(); defer r.d.mu.Unlock(); return len(r.d.evScripts) == 0 })
+	time.Sleep(50 * time.Millisecond)
+	stop()
+	if n := r.count(Died); n != 1 {
+		t.Errorf("died events = %d, want 1", n)
+	}
+	if !r.d.evSince[0].Equal(die.Time) {
+		t.Errorf("events since = %v", r.d.evSince[0])
+	}
+}
+
+func TestDieWithoutExitCode(t *testing.T) {
+	r := newRig(t, helperproto.State{ID: "c1", Running: true, StartedAt: t0})
+	r.saveCursor(Cursor{ContainerID: "c1", EventTime: t0})
+	r.d.evScripts = []evScript{{events: []helperproto.DockerEvent{{Action: "die", Time: t0.Add(time.Minute), ContainerID: "c1"}}, hold: make(chan struct{})}}
+	stop := r.run()
+	r.waitFor("died", func() bool { return r.count(Died) == 1 })
+	stop()
+	for _, e := range r.events() {
+		if e.Type == Died && len(e.Detail) != 0 && string(e.Detail) != `{}` {
+			t.Errorf("detail = %s", e.Detail)
+		}
+	}
+}
+
+func TestStartedWhileUnwatchedGap(t *testing.T) {
+	started := t0.Add(10 * time.Minute)
+	r := newRig(t, helperproto.State{ID: "c1", Running: true, StartedAt: started})
+	r.saveCursor(Cursor{ContainerID: "c1", EventTime: t0})
+	r.d.evScripts = []evScript{{hold: make(chan struct{})}} // nothing replayed
+	stop := r.run()
+	r.waitFor("gap", func() bool { return r.count(Gap) == 1 })
+	stop()
+	g := r.gaps()
+	if g[0].Reason != "docker-events" || !g[0].Start.Equal(t0) || !g[0].End.Equal(started) {
+		t.Errorf("gap = %+v", g[0])
+	}
+}
+
+func TestStartedReplayedNoGap(t *testing.T) {
+	started := t0.Add(10 * time.Minute)
+	r := newRig(t, helperproto.State{ID: "c1", Running: true, StartedAt: started})
+	r.saveCursor(Cursor{ContainerID: "c1", EventTime: t0})
+	r.d.evScripts = []evScript{{events: []helperproto.DockerEvent{{Action: "start", Time: started.Add(time.Millisecond), ContainerID: "c1"}}, hold: make(chan struct{})}}
+	stop := r.run()
+	time.Sleep(300 * time.Millisecond) // well past ReplayWait
+	stop()
+	if n := r.count(Gap); n != 0 {
+		t.Errorf("gaps = %+v", r.gaps())
+	}
+}
+
+func TestCursorSaved(t *testing.T) {
+	r := newRig(t, helperproto.State{ID: "c1", Running: true, StartedAt: t0})
+	r.saveCursor(Cursor{ContainerID: "c1"})
+	r.d.logScripts = []logScript{{lines: []string{ln(10, ackMsg), ln(11, "some noise line")}, hold: make(chan struct{})}}
+	stop := r.run()
+	r.waitFor("noise line", func() bool { return r.f.snapshot().LogTime.Equal(t0.Add(11 * time.Second)) })
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	c := r.loadCursor()
+	if c.ContainerID != "c1" || !c.LogTime.Equal(t0.Add(11*time.Second)) || len(c.LogHash) != 16 {
+		t.Errorf("cursor = %+v", c)
+	}
+}
+
+func TestSpoolErrorIsReturned(t *testing.T) {
+	r := newRig(t, helperproto.State{ID: "c1", Running: true, StartedAt: t0})
+	r.saveCursor(Cursor{ContainerID: "c1"})
+	r.spool.Close()
+	r.d.logScripts = []logScript{{lines: []string{ln(10, ackMsg)}, hold: make(chan struct{})}}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := r.f.Run(ctx); err == nil || ctx.Err() != nil {
+		t.Fatalf("Run err = %v (ctx %v), want a spool error", err, ctx.Err())
+	}
+}
+
+func TestDockerErrorsRetried(t *testing.T) {
+	r := newRig(t, helperproto.State{ID: "c1", Running: true, StartedAt: t0})
+	r.saveCursor(Cursor{ContainerID: "c1"})
+	r.d.inspectFail = 3
+	r.d.logScripts = []logScript{{lines: []string{ln(10, ackMsg)}, hold: make(chan struct{})}}
+	stop := r.run()
+	r.waitTypes(1)
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+}
