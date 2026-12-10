@@ -88,7 +88,7 @@
 		<h2>dhcpd</h2>
 		<p>State: {$dhcpdLoad.state}</p>
 		<p>{$dhcpdLoad.loaded_at ? `Loaded at ${new Date($dhcpdLoad.loaded_at).toLocaleString()}` : 'Loaded at: not known'}</p>
-		<p>{$dhcpdLoad.gate?.open ? 'Gate: open' : `Gate: closed (${gateWords[$dhcpdLoad.gate?.reason ?? ''] ?? ($dhcpdLoad.gate?.reason || 'unknown')})`}</p>
+		<p>{$dhcpdLoad.gate?.open ? 'Gate: open' : `Gate: closed (${gateWords[$dhcpdLoad.gate?.reason ?? ''] ?? gateWords.unknown})`}</p>
 		<RestartDhcpd />
 	</section>
 {/if}

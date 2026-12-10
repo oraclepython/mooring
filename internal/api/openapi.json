@@ -11649,6 +11649,16 @@
      "401": {
       "description": "Missing or wrong bearer token (no details)"
      },
+     "404": {
+      "description": "no_live_file: no live file is configured",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
      "409": {
       "description": "deployment_running: a deployment, restore or another restart is running; helper_busy: the helper runs another request",
       "content": {

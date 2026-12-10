@@ -116,3 +116,18 @@ it('a dhcp-event goes to the events store; reconnect re-reads the events once', 
 	expect(GET.mock.calls.filter((c) => c[0] === '/v1/dhcp-events')).toHaveLength(1);
 	close();
 });
+
+it('a malformed dhcp-event is dropped with a warning and counted', async () => {
+	const ev = await import('./events');
+	ev.resetEvents();
+	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	const es = FakeES.made[0];
+	for (const f of es.listeners['dhcp-event']) f({ data: '{"secret": not json' });
+	expect(warn).toHaveBeenCalledTimes(1);
+	expect(warn.mock.calls[0][0]).toBe('dhcp-event dropped');
+	expect(JSON.stringify(warn.mock.calls[0])).not.toContain('secret');
+	expect(get(ev.eventsDropped)).toBe(1);
+	warn.mockRestore();
+	close();
+});

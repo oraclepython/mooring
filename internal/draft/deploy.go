@@ -211,8 +211,8 @@ const maxRestartProblems = 20
 // end hooks run when it returns. It needs no draft lock and no If-Match.
 // A failed Helper.Restart is returned as the error. Any failure of the
 // wait (dhcpd was restarted already) is a result with Ready false and, as
-// Problems, the masked dhcpd -t output of the live file or the masked
-// reason of the wait.
+// Problems, the masked reason of the wait first, then the masked dhcpd -t
+// output of the live file (or a note that it accepts the file).
 func (p *Pipeline) Restart(ctx context.Context, d *deploy.Deployer) (RestartResult, error) {
 	if !p.deploying.CompareAndSwap(false, true) {
 		return RestartResult{}, ErrDeploymentRunning
@@ -234,11 +234,15 @@ func (p *Pipeline) Restart(ctx context.Context, d *deploy.Deployer) (RestartResu
 		return res, nil
 	}
 	secrets := p.restartSecrets(ctx)
-	var lines []string
+	lines := []string{"dhcpd did not report ready after the restart: " + werr.Error()}
 	if resp, terr := d.Helper.Test(ctx, d.LiveName); terr != nil {
-		lines = append(lines, werr.Error(), terr.Error())
-	} else if lines = strings.Split(strings.TrimSpace(resp.Output), "\n"); strings.TrimSpace(resp.Output) == "" {
-		lines = []string{werr.Error()}
+		lines = append(lines, terr.Error())
+	} else if resp.RC != 0 {
+		if out := strings.TrimSpace(resp.Output); out != "" {
+			lines = append(lines, strings.Split(out, "\n")...)
+		}
+	} else {
+		lines = append(lines, "dhcpd -t accepts the live file; see dhcpd's log or the events page")
 	}
 	for _, l := range lines {
 		if len(res.Problems) == maxRestartProblems {

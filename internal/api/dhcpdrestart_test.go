@@ -65,7 +65,7 @@ func TestRestartNotReadyProblems(t *testing.T) {
 	if v.Result != "not_ready" || v.RestartedAt == "" || len(v.Problems) != 20 {
 		t.Errorf("body %s", b)
 	}
-	if strings.Contains(string(b), fixtureSecret) || !strings.Contains(v.Problems[0], "[REDACTED]") {
+	if strings.Contains(string(b), fixtureSecret) || !strings.Contains(v.Problems[1], "[REDACTED]") {
 		t.Errorf("not masked: %s", b)
 	}
 	if got := strings.Join(d.h.CallList(), ","); !strings.Contains(got, "test dhcpd.conf") {
@@ -202,5 +202,45 @@ func TestRestartWaitFailureKeepsRestartedAt(t *testing.T) {
 		if err := json.Unmarshal(b, &v); err != nil || v.RestartedAt == "" || len(v.Problems) == 0 {
 			t.Errorf("body %s", b)
 		}
+	}
+}
+
+func restartProblems(t *testing.T, b []byte) []string {
+	t.Helper()
+	var v struct {
+		Problems []string `json:"problems"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	return v.Problems
+}
+
+// TestRestartNotReadyRC0KeepsReason: the wait failed but dhcpd -t accepts the
+// live file: the wait reason leads, with a pointer instead of the banner.
+func TestRestartNotReadyRC0KeepsReason(t *testing.T) {
+	d := newDepFixture(t)
+	d.h.WaitErrs = []error{errors.New("no start marker")}
+	d.h.TestResp = helperproto.Response{OK: true, RC: 0, Output: "Internet Systems Consortium DHCP Server 4.4.3\n"}
+	code, b := d.restartReq()
+	if code != 502 {
+		t.Fatalf("%d %s", code, b)
+	}
+	p := restartProblems(t, b)
+	if len(p) != 2 || !strings.Contains(p[0], "dhcpd did not report ready after the restart: no start marker") ||
+		p[1] != "dhcpd -t accepts the live file; see dhcpd's log or the events page" || strings.Contains(string(b), "Internet Systems") {
+		t.Errorf("problems %q", p)
+	}
+}
+
+// TestRestartNotReadyRC1ReasonFirst: the wait reason, then the -t lines.
+func TestRestartNotReadyRC1ReasonFirst(t *testing.T) {
+	d := newDepFixture(t)
+	d.h.WaitErrs = []error{errors.New("no start marker")}
+	d.h.TestResp = helperproto.Response{RC: 1, Output: "line 3: bad\n"}
+	_, b := d.restartReq()
+	p := restartProblems(t, b)
+	if len(p) != 2 || !strings.Contains(p[0], "dhcpd did not report ready after the restart: no start marker") || p[1] != "line 3: bad" {
+		t.Errorf("problems %q", p)
 	}
 }

@@ -31,7 +31,7 @@ func (s *Server) handleDhcpdRestart(w http.ResponseWriter, r *http.Request) {
 	s.extendDeadline(w)
 	res, err := s.pipeline.Restart(r.Context(), d)
 	if err != nil {
-		s.failRestart(w, r, res, err)
+		s.failRestart(w, r, err)
 		return
 	}
 	at := res.RestartedAt.UTC()
@@ -46,7 +46,7 @@ func (s *Server) handleDhcpdRestart(w http.ResponseWriter, r *http.Request) {
 }
 
 // failRestart answers a failed Pipeline.Restart.
-func (s *Server) failRestart(w http.ResponseWriter, r *http.Request, res draft.RestartResult, err error) {
+func (s *Server) failRestart(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, draft.ErrDeploymentRunning):
 		s.writeDeployProblem(w, r, newDeployProblem(http.StatusConflict, "deployment_running",
@@ -61,13 +61,8 @@ func (s *Server) failRestart(w http.ResponseWriter, r *http.Request, res draft.R
 		s.writeDeployProblem(w, r, newDeployProblem(http.StatusGatewayTimeout, "helper_timeout",
 			"the helper did not answer in time"))
 	default:
-		p := newDeployProblem(http.StatusBadGateway, "dhcpd_restart_failed",
-			"restarting dhcpd failed: "+deploy.Mask(err.Error(), s.knownSecrets(r.Context())))
-		if !res.RestartedAt.IsZero() {
-			at := res.RestartedAt.UTC()
-			p.RestartedAt = &at
-		}
-		s.writeDeployProblem(w, r, p)
+		s.writeDeployProblem(w, r, newDeployProblem(http.StatusBadGateway, "dhcpd_restart_failed",
+			"restarting dhcpd failed: "+deploy.Mask(err.Error(), s.knownSecrets(r.Context()))))
 	}
 }
 

@@ -17,6 +17,8 @@ export const eventsError = writable<Problem | null>(null);
 /** Live ddns-failure events since the last dismiss; driven only by SSE, never by a page read. */
 /** Set when a reconnect read suggests events were missed; cleared by the next loadEvents. */
 export const gapNotice = writable(false);
+/** Live events that could not be read (malformed payload or a handler error) since the page was reset. */
+export const eventsDropped = writable(0);
 export const ddns = writable<{ count: number; latest: DhcpEvent } | null>(null);
 
 let filter: EventFilter = noFilter;
@@ -34,6 +36,7 @@ export function resetEvents(): void {
 	loaded = false;
 	gen++;
 	gapNotice.set(false);
+	eventsDropped.set(0);
 	counted = new Set();
 }
 
@@ -44,6 +47,17 @@ function query(f: EventFilter, cursor?: string) {
 	if (f.mac) q.mac = f.mac;
 	if (cursor) q.before = cursor;
 	return { params: { query: q } };
+}
+
+const readFailure: Problem = { status: 0, title: 'The events could not be read', detail: 'The request failed; check the connection and reload.' };
+
+/** getPage reads one page; a thrown fetch error becomes a failed answer instead of a rejection. */
+async function getPage(f: EventFilter, cursor?: string) {
+	try {
+		return await api.GET('/v1/dhcp-events', query(f, cursor));
+	} catch {
+		return null;
+	}
 }
 
 const newest = (a: DhcpEvent, b: DhcpEvent) => Date.parse(b.time) - Date.parse(a.time) || b.seq - a.seq;
@@ -59,13 +73,14 @@ export async function loadEvents(f: EventFilter): Promise<void> {
 	filter = f;
 	loaded = true;
 	const my = ++gen;
-	const { data, response, error } = await api.GET('/v1/dhcp-events', query(f));
+	const r = await getPage(f);
 	if (my !== gen) return;
 	gapNotice.set(false);
-	if (!data) {
-		eventsError.set(problemOf(response, error));
+	if (!r?.data) {
+		eventsError.set(r ? problemOf(r.response, r.error) : readFailure);
 		return;
 	}
+	const data = r.data;
 	eventsError.set(null);
 	events.set([...data.items].sort(newest));
 	nextCursor.set(data.next);
@@ -76,12 +91,13 @@ export async function loadMore(): Promise<void> {
 	const cursor = get(nextCursor);
 	if (!cursor) return;
 	const my = gen;
-	const { data, response, error } = await api.GET('/v1/dhcp-events', query(filter, cursor));
+	const r = await getPage(filter, cursor);
 	if (my !== gen) return;
-	if (!data) {
-		eventsError.set(problemOf(response, error));
+	if (!r?.data) {
+		eventsError.set(r ? problemOf(r.response, r.error) : readFailure);
 		return;
 	}
+	const data = r.data;
 	eventsError.set(null);
 	events.update((l) => merge(l, data.items));
 	nextCursor.set(data.next);
@@ -91,12 +107,13 @@ export async function loadMore(): Promise<void> {
 export async function reloadEvents(): Promise<void> {
 	if (!loaded) return;
 	const my = gen;
-	const { data, response, error } = await api.GET('/v1/dhcp-events', query(filter));
+	const r = await getPage(filter);
 	if (my !== gen) return;
-	if (!data) {
-		eventsError.set(problemOf(response, error));
+	if (!r?.data) {
+		eventsError.set(r ? problemOf(r.response, r.error) : readFailure);
 		return;
 	}
+	const data = r.data;
 	eventsError.set(null);
 	const held = get(events);
 	// every event on the first page is newer than all we hold: some in between may be missing

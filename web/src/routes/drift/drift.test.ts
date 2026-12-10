@@ -111,3 +111,11 @@ it('dhcpd section follows the dhcpdLoad store (SSE refreshed)', async () => {
 	await vi.waitFor(() => expect(container.querySelector('section.dhcpd')?.textContent).toContain('State: loaded'));
 	expect(container.querySelector('section.dhcpd')?.textContent).toContain('Gate: open');
 });
+
+it('an unrecognised gate reason is shown in words, never raw', async () => {
+	const dhcpd = { state: 'stale', started_at: '', file_changed_at: '', loaded_at: '', gate: { open: false, reason: 'RAW-REASON-xyz', since: '' } };
+	vi.stubGlobal('fetch', async () => Response.json({ ...base, drift: false, dhcpd }));
+	const { container } = render(Page);
+	await vi.waitFor(() => expect(container.querySelector('section.dhcpd')?.textContent).toContain('Gate: closed (its state cannot be read)'));
+	expect(container.querySelector('section.dhcpd')?.textContent).not.toContain('RAW-REASON');
+});

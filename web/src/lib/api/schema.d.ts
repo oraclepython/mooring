@@ -9485,6 +9485,15 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description no_live_file: no live file is configured */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description deployment_running: a deployment, restore or another restart is running; helper_busy: the helper runs another request */
                 409: {
                     headers: {

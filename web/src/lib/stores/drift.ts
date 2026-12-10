@@ -1,7 +1,7 @@
 import { writable } from 'svelte/store';
 import { api, type Problem } from '../api/client';
 import type { components } from '../api/schema';
-import { onDhcpEvent, reloadEvents, type DhcpEvent } from './events';
+import { eventsDropped, onDhcpEvent, reloadEvents, type DhcpEvent } from './events';
 
 export type DriftState = {
 	id: string;
@@ -68,10 +68,14 @@ export function connectDrift(open: (url: string) => EventSource = (u) => new Eve
 			void refreshDrift();
 		});
 		src.addEventListener('dhcp-event', (e) => {
+			let ev: DhcpEvent | undefined;
 			try {
-				onDhcpEvent(JSON.parse((e as MessageEvent).data) as DhcpEvent);
-			} catch {
-				return;
+				ev = JSON.parse((e as MessageEvent).data) as DhcpEvent;
+				onDhcpEvent(ev);
+			} catch (err) {
+				// the payload is never logged: only what failed and, when it parsed, which event
+				console.warn('dhcp-event dropped', { error: err instanceof Error ? err.name : 'error', type: ev?.type, id: ev?.id });
+				eventsDropped.update((n) => n + 1);
 			}
 		});
 		src.addEventListener('dhcpd', () => void refreshDrift());

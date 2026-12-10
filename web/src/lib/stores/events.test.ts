@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const GET = vi.fn();
 vi.mock('../api/client', () => ({ api: { GET: (...a: unknown[]) => GET(...a) }, problemOf: () => ({ title: 'bad' }) }));
-import { dismissDdns, ddns, events, gapNotice, loadEvents, loadMore, nextCursor, onDhcpEvent, reloadEvents, resetEvents } from './events';
+import { dismissDdns, ddns, events, eventsError, gapNotice, loadEvents, loadMore, nextCursor, onDhcpEvent, reloadEvents, resetEvents } from './events';
 
 const ev = (n: number, over: Record<string, unknown> = {}) => ({
 	seq: n,
@@ -161,4 +161,31 @@ it('reconnect with an overlapping page shows no notice', async () => {
 	GET.mockResolvedValueOnce(page([ev(3), ev(2)]));
 	await reloadEvents();
 	expect(get(gapNotice)).toBe(false);
+});
+
+it('a network failure sets eventsError, in all three reads, with no unhandled rejection', async () => {
+	GET.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+	await loadEvents({ types: [], ip: '', mac: '' });
+	expect(get(eventsError)?.title).toBeTruthy();
+	GET.mockResolvedValueOnce(page([ev(3)], 'cur1'));
+	await loadEvents({ types: [], ip: '', mac: '' });
+	expect(get(eventsError)).toBeNull();
+	GET.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+	await loadMore();
+	expect(get(eventsError)?.title).toBeTruthy();
+	eventsError.set(null);
+	GET.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+	await reloadEvents();
+	expect(get(eventsError)?.title).toBeTruthy();
+});
+
+it('a stale network failure does not set eventsError', async () => {
+	let fail: (e: unknown) => void = () => {};
+	GET.mockReturnValueOnce(new Promise((_, rej) => (fail = rej)));
+	const first = loadEvents({ types: [], ip: '', mac: '' });
+	GET.mockResolvedValueOnce(page([ev(1)]));
+	await loadEvents({ types: ['decline'], ip: '', mac: '' });
+	fail(new TypeError('Failed to fetch'));
+	await first;
+	expect(get(eventsError)).toBeNull();
 });
