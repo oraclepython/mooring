@@ -17,7 +17,7 @@ their part starts).
 15b-1 built 2026-12-10 on `leg/15b1-helper-events` (b757915..a2101fd), task
 reviews and the whole-branch review clean; awaits PR, merge and the ns10
 upgrade (README §11 "Upgrade to leg 15b-1"), each with Dan's go.
-Subagents: sonnet 13, opus 0. No sonnet shortfall.
+Subagents: sonnet 12 dispatches plus fix-round resumes, opus 0. No sonnet shortfall.
 
 ## 1. Scope (15b-1)
 
