@@ -11632,6 +11632,84 @@
     ]
    }
   },
+  "/v1/dhcpd/restart": {
+   "post": {
+    "summary": "Restart dhcpd through the helper and wait for its start marker (no body, no If-Match). One at a time with deployments and restores. Audited like every write. When dhcpd does not come up, the answer is 502 dhcpd_not_ready with the secret-masked output (at most 20 lines) of dhcpd -t on the live file",
+    "responses": {
+     "200": {
+      "description": "dhcpd restarted and logged its start marker",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RestartResult"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "409": {
+      "description": "deployment_running: a deployment, restore or another restart is running; helper_busy: the helper runs another request",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "dhcpd_not_ready: dhcpd was restarted but did not log its start marker (result not_ready, restarted_at, problems); dhcpd_restart_failed: the helper refused the restart (masked reason)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "helper_unavailable: no helper is configured, or its socket is missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     },
+     "504": {
+      "description": "helper_timeout: the helper did not answer in time",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
   "/v1/classes": {
    "get": {
     "summary": "List classes",
@@ -20143,6 +20221,35 @@
      },
      "deployment": {
       "$ref": "#/components/schemas/Deployment"
+     },
+     "result": {
+      "type": "string",
+      "description": "not_ready on 502 dhcpd_not_ready (POST /v1/dhcpd/restart)"
+     },
+     "restarted_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "The helper's time just before a restart (POST /v1/dhcpd/restart)"
+     }
+    }
+   },
+   "RestartResult": {
+    "type": "object",
+    "required": [
+     "result",
+     "restarted_at"
+    ],
+    "properties": {
+     "result": {
+      "type": "string",
+      "enum": [
+       "loaded"
+      ]
+     },
+     "restarted_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "The helper's time just before the restart"
      }
     }
    },
