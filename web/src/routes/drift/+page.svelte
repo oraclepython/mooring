@@ -3,6 +3,7 @@
 	import { draftEtag } from '../../lib/api/etag';
 	import type { components } from '../../lib/api/schema';
 	import Confirm from '../../lib/components/Confirm.svelte';
+	import RestartDhcpd from '../../lib/components/RestartDhcpd.svelte';
 	import ProblemList from '../../lib/components/ProblemList.svelte';
 
 	let mirror = $state<components['schemas']['LeasesMirror'] | null>(null);
@@ -77,6 +78,15 @@
 		<dt>Live SHA-256</dt><dd><code>{drift.live_sha256}</code></dd>
 		<dt>Deployed SHA-256</dt><dd><code>{drift.deployed_sha256}</code></dd>
 	</dl>
+{/if}
+{#if drift?.dhcpd}
+	<section class="dhcpd">
+		<h2>dhcpd</h2>
+		<p>State: {drift.dhcpd.state}</p>
+		<p>{drift.dhcpd.loaded_at ? `Loaded at ${new Date(drift.dhcpd.loaded_at).toLocaleString()}` : 'Loaded at: not known'}</p>
+		<p>{drift.dhcpd.gate?.open ? 'Gate: open' : `Gate: closed (${drift.dhcpd.gate?.reason || 'unknown'})`}</p>
+		<RestartDhcpd />
+	</section>
 {/if}
 {#if mirror}
 	<section>

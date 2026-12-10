@@ -86,3 +86,14 @@ it('a dhcpd event reads GET /v1/drift once and sets dhcpdLoad', async () => {
 	expect(GET).toHaveBeenCalledTimes(1);
 	close();
 });
+
+it('a dhcpd-gate event reads GET /v1/drift once and sets dhcpdLoad', async () => {
+	const d = { state: 'unknown', started_at: '', file_changed_at: '', loaded_at: '', gate: { open: false, reason: 'dhcpd-died', since: 's' } };
+	GET.mockResolvedValue({ data: { current: cur, dhcpd: d } });
+	dhcpdLoad.set(null);
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	FakeES.made[0].fire('dhcpd-gate', { open: false, reason: 'dhcpd-died', since: 's' });
+	await vi.waitFor(() => expect(get(dhcpdLoad)).toEqual(d));
+	expect(GET).toHaveBeenCalledTimes(1);
+	close();
+});

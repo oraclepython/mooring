@@ -1,5 +1,6 @@
 import { writable } from 'svelte/store';
 import { api } from '../api/client';
+import type { components } from '../api/schema';
 
 export type DriftState = {
 	id: string;
@@ -12,7 +13,9 @@ export type DriftState = {
 
 export const drift = writable<DriftState>(null);
 
-export type DhcpdLoad = { state: string; started_at: string; file_changed_at: string } | null;
+type DhcpdSchema = components['schemas']['Drift']['dhcpd'];
+/** The generated shape; loaded_at and gate stay optional so an older answer still reads. */
+export type DhcpdLoad = (Omit<DhcpdSchema, 'loaded_at' | 'gate'> & Partial<Pick<DhcpdSchema, 'loaded_at' | 'gate'>>) | null;
 export const dhcpdLoad = writable<DhcpdLoad>(null);
 
 let es: EventSource | null = null;
@@ -45,6 +48,7 @@ export function connectDrift(open: (url: string) => EventSource = (u) => new Eve
 			void refreshDrift();
 		});
 		src.addEventListener('dhcpd', () => void refreshDrift());
+		src.addEventListener('dhcpd-gate', () => void refreshDrift());
 	}
 	return () => {
 		es?.close();

@@ -2,7 +2,17 @@
 	import { goto } from '$app/navigation';
 	import { draft } from '../stores/draft';
 	import { dhcpdLoad, drift } from '../stores/drift';
+	import RestartDhcpd from './RestartDhcpd.svelte';
 	const hhmm = (t: string) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+	const words: Record<string, string> = {
+		'dhcpd-died': 'dhcpd died',
+		'dhcpd-config-error': 'dhcpd refused its configuration',
+		'not-running': 'dhcpd is not running',
+		unknown: 'its state cannot be read'
+	};
+	// deploying and drift have their own bands; events-unavailable is shown below.
+	const gateReason = $derived($dhcpdLoad?.gate && !$dhcpdLoad.gate.open ? $dhcpdLoad.gate.reason : '');
+	const notReady = $derived(gateReason !== '' && !['deploying', 'drift', 'events-unavailable'].includes(gateReason));
 </script>
 
 {#if $drift?.kind === 'drift'}
@@ -20,13 +30,25 @@
 		<a href="/drift">Diff</a>
 	</div>
 {/if}
-{#if $dhcpdLoad?.state === 'stale'}
+{#if gateReason === 'events-unavailable'}
+	<div class="driftband events" role="alert">
+		<span>Mooring cannot see dhcpd's events (helper events socket); the gate is closed.</span>
+	</div>
+{/if}
+{#if notReady}
+	<div class="driftband dhcpd gate" role="alert">
+		<span>dhcpd is not ready: {words[gateReason] ?? gateReason}.</span>
+		<RestartDhcpd />
+	</div>
+{:else if $dhcpdLoad?.state === 'stale'}
 	<div class="driftband dhcpd" role="alert">
 		<span>dhcpd has not been restarted since dhcpd.conf changed ({new Date($dhcpdLoad.file_changed_at).toLocaleString()}); it still serves the previous file. Restart isc-dhcpd to load it.</span>
+		<RestartDhcpd />
 	</div>
 {:else if $dhcpdLoad?.state === 'not_running'}
 	<div class="driftband dhcpd" role="alert">
 		<span>dhcpd (isc-dhcpd) is not running.</span>
+		<RestartDhcpd />
 	</div>
 {/if}
 <div class="draftbar">
