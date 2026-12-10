@@ -160,3 +160,11 @@ func cutLine(l string) string {
 	}
 	return l[:n] + cutMarker
 }
+
+// IsDDNSFailure reports whether the dhcpd log message s is one of the DDNS
+// failure messages ddnsFailure matches.
+func IsDDNSFailure(s string) bool { return ddnsFailure.MatchString(s) }
+
+// CutLine cuts l to the DDNS line limit (512 bytes) on a rune boundary,
+// ending a cut line in "...[cut]".
+func CutLine(l string) string { return cutLine(l) }
