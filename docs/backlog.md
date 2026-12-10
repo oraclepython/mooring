@@ -9,7 +9,7 @@ closed). Decisions are indexed in
 
 Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 **done in leg-NN** (or "done", with a date), **dropped**. Last swept
-2026-12-05 (also legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
+2026-12-10 (also leg 15a; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
 architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
 ## API
@@ -63,12 +63,15 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 | B-098 | Effect and anchor label polish | `Effect.kind` has no OpenAPI enum; the omapi-key reference effect subject uses the parent label (id), not a name path; `anchor_label` keeps the `block:<id>` form for blocks. | leg-13b §6 (Tasks 5b, 6) | open |
 | B-099 | `added` effects of creates without an id get a fresh id per run | Dry run and apply then differ in those ids (the web always sends ids). | leg-13b §6 (Task 6) | open |
 | B-100 | Reference effects for holders with no entity id | After #27, a holder in the global scope or a branch is still matched by kind and name, so a new reference there can be labelled as following a rename. Labels only. | leg-13b §6 (#27) | open |
+| B-129 | `wrong_kind` / `read_only` codes are mixed | `wrong_kind` is 400 for an id of another kind but 422 for the `ddns_hostname` refusals; a non-single-text `ddns-hostname` is called "set by expression"; a number/array `ddns_hostname` gives a generic decode 400, untested. | leg-15a reviews | open |
+| B-130 | Case-only rename leaves `ddns-hostname` in the old case | Rename follows only an exactly equal value, so `Host1` → `host1` keeps `Host1` as the DNS name. | leg-15a final review | open |
+| B-131 | `ddns_hostname` test gaps | The POST `/statements` duplicate test passes on any refusal; POST with explicit text plus an expression statement is untested. | leg-15a Task 2 review | open |
 
 ## Conf and semantics
 
 | ID | Title | Context | Source | Status |
 | --- | --- | --- | --- | --- |
-| B-033 | Branch `fix/param-expressions`: server-parameter `= expression` form | dhcpd accepts it, import refuses it (confirmed with `dhcpd -t`). Task 1 done; Task 2 stopped at RED. Resume from `docs/design/fix-param-expressions.md` §4 on that branch, if the file exists there (it is not on this branch). | leg-06a §7; leg-08c §6; session 2026-11-30 | parked (by Dan) |
+| B-033 | Branch `fix/param-expressions`: server-parameter `= expression` form | dhcpd accepts it, import refuses it (confirmed with `dhcpd -t`). Task 1 done; Task 2 stopped at RED. Resume from `docs/design/fix-param-expressions.md` §4 on that branch, if the file exists there (it is not on this branch). | leg-06a §7; leg-08c §6; session 2026-11-30 | done in leg-15a (2026-12-10) |
 | B-034 | `ddns-txt` DNS test and the import decision | ns10's 34 `ddns-txt = "…";` lines do nothing. Dan: test in local containers (dhcpd plus throwaway DNS, a reserved host with and without the line) before choosing (a) remove by hand, (b) import accepts and drops them, (c) carry through. Scheduled first for leg 6, then moved to leg 8. **No leg note records that the test ran.** Today they stay `Verbatim`, listed as a warning on import; a hand edit of one is drift (8c). Open question for Dan. | leg-02 §7.1; leg-05a §3.2; leg-06a §1.5, §7; leg-08c §5 | parked (open question) |
 | B-035 | `};` after a block | Check with the dhcpd -t container whether dhcpd accepts `};` after a block; Mooring rejects it as an empty statement. | leg-01 §9 | parked |
 | B-036 | Neutral package for `Pos`/`Error` | Parser errors reuse `*lexer.Error`; consider `internal/conf/pos`. Not confirmed done in later legs. | leg-01 §9 | done in leg-02 (`internal/conf/pos`) |
@@ -81,6 +84,8 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 | B-043 | `vendor-option-space` / `site-option-space` declared-space check | Dan's ruling 2026-11-29: left as is. | leg-06b §6 | dropped |
 | B-044 | L3 reference check for `omapi-key` | Dan 2026-11-29: kept as is. Delete of a named key is refused (D7); an `omapi-key` naming an undeclared key can still be written or imported, and `dhcpd -t` refuses such a file. | leg-06b §6 | dropped |
 | B-045 | Zone with no servers on import | Dan 2026-11-29: kept as is (D8); the API refuses it at write (422 `zone_no_server`), import accepts it. | leg-06b §6 | dropped |
+| B-126 | `Effective(pool)` for a shared-network pool sees sibling subnets | For a pool directly in a shared-network body, `semantic.Effective` also takes statements of the sibling subnets. Check against dhcpd's scope chain (the leased address's subnet group may legitimately apply) and fix or document. The ns10 dyn check works around it. | leg-15a Task 3 | open |
+| B-127 | `S-computed-param` noise | A computed gate that a literal gate already decides still warns. | leg-15a Task 1b re-review | open |
 
 ## Deploy and ops
 
@@ -107,6 +112,7 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 | B-057 | Leg 11: cut-over | Largely done in practice: Mooring runs on ns10, import and the first deployment happened 2026-11-29/30, and dhcpres is no longer used for writes. **No leg note says so**; the architecture's leg 11 and §11 step 4 (dhcpres stops being used for writes, `template/` kept as an archive) are not marked done. Open question: record leg 11 as done (or re-scope it to the remaining ns10 steps B-046 to B-048, B-053) at the next review. | arch §11, §13; session 2026-11-29/30 | done (recorded in leg 12, Dan; arch §11) |
 | B-101 | Prune ns10 backups and old images | `data.bak-*` and `.env.*` back to c1eb1ae (each data backup holds the TSIG secret) and the old mooring images. With Dan's go. | leg-13b §6 | done 2026-12-05 (kept data.bak-d7fe883, .env.d7fe883, d7fe883 images) |
 | B-103 | Retire the pair-era ns10 checks | `ns10-pair`, `ns10-twin-alone`, `ns10-dns` describe the dropped pair/twin approach and make most of ns10's warnings (B-073). Dan 2026-12-05: retire them, as a separate item outside leg 9b. | session 2026-12-05 | open |
+| B-128 | ns10 DNS-lifecycle checks: edges | Shared-network pool check ignores a global/group `ddns-hostname` (possible false Warning); host check ignores `ddns-updates off` and gives nothing for a computed `ddns-updates`; `walk0` copies semantic's id/path rules (group-nested path untested). | leg-15a reviews | open |
 
 ## Client and UI
 
