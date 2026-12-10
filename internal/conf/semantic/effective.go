@@ -41,6 +41,10 @@ type Value struct {
 	From        string
 	Conditional bool
 	Op          string
+	// Computed is true for a parameter set by "= expression": dhcpd
+	// computes its value at run time (common/parse.c:4903-4918), so Value
+	// is the expression text, not a value a check can judge.
+	Computed bool
 }
 
 // Effective returns the value of every parameter and option that dhcpd
@@ -167,6 +171,18 @@ func (e *evaluator) body(path string, its []any, cond, pool bool) {
 		case *model.Param:
 			en, k, ok := catalogue.Lookup(strings.Fields(n.Name), false)
 			if !ok || en.Kind != catalogue.Parameter || k != len(strings.Fields(n.Name)) || n.Name == "authoritative" {
+				continue
+			}
+			if n.Expr != nil {
+				s, err := expr.Format(n.Expr, expr.Data)
+				if err != nil {
+					if e.err == nil {
+						e.err = err
+					}
+					continue
+				}
+				e.apply(n.Name, model.OpSupersede, s, nil, p, true)
+				e.out[n.Name].Computed = true
 				continue
 			}
 			v := "true"

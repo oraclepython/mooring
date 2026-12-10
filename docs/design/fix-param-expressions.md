@@ -60,48 +60,29 @@ The leg 6a notes are corrected.
    same catalogue, so `POST /v1/global/statements {"statement": "ddns-hostname = concat(…)"}`
    works.
 
-## 4. Parked: where to resume (2026-11-21)
+## 4. Resumed and built in leg 15a (2026-12-10)
 
-Dan parked this branch to put the time into the path to ns10. ns10 does not
-use the form, and a file that does is refused loudly at import, so nothing
-depends on this fix.
-
-- **Task 1 (catalogue and corpus): done and reviewed.** Commits `f4d89c5`
-  and `2fa163a`:
-  - 102 parameters accept `= <data-expression>`: every server option except
-    `authoritative`.
-  - 12 parameters that dhcpd evaluates at startup refuse the form as
-    Unsupported (Ruling F1, cited to `server/dhcpd.c`).
-  - The `pexpr:` corpus has 118 cases, all agreeing with `dhcpd -t`; no
-    earlier verdict changed.
-- **Task 2 (model, import, render, equiv): stopped at RED.** The WIP commit
-  on this branch holds:
-  - the failing tests: the `Param.Expr` round trip in global, subnet, host
-    and class scope (`internal/conf/render/param_expr_test.go`), the
-    Args↔Expr diff (`equiv_test.go`), JSON and the old-JSON decode
-    (`json_test.go`), and import (`import_test.go`);
-  - golden files captured from `main` *before* any change:
-    `testdata/conf/{ns10-anon,features}.{model.golden.json,render.golden}`.
-    They prove that ns10's and `features.conf`'s model JSON and rendered
-    bytes stay identical.
-
-  **Next step:** add `Param.Expr` (Args XOR Expr, mirroring `model.Option`),
-  then JSON with an optional `expr` key, `Validate`, import from the CST,
-  render via `expr.Format` (data context) and `equiv` via `expr.Equal`.
-  Delete the `pexpr:` tripwire branch in `TestImportCorpus`, make the RED
-  tests pass, and check the views in `internal/api` and `internal/draft`
-  that render a `Param`.
-- **Task 3 (semantics, API check, close-out): not started.** The plan is
-  unchanged, plus these carries:
-  - `ddns-local-address4/6` set by an expression gets a Warning, because
-    dhcpd silently ignores a value of the wrong length
-    (`server/dhcpd.c:1271-1290`);
-  - the notes record that F1 over-refuses inside `if` bodies and non-root
-    scopes, which is acceptable under Unsupported;
-  - correct the leg 6a notes §7 duplicate-hardware line (not a gap).
-- **On resume:** rebase onto `main` first. Later legs (6b, 7) add code that
-  reads `Param`, and each place needs the `Expr` case. Grep for
-  `*model.Param` and `.Args`.
-- The ledger with every ruling is
-  `.superpowers/sdd/fix-param-expressions/progress.md`. It is gitignored and
-  local to this machine; this section is the durable copy.
+- **`Param.Expr` (1a, `1beec54`):** model, JSON, validate, import, render
+  (`name = <expr>;`) and equiv carry the expression; Args XOR Expr.
+- **Effective values:** a parameter set by `= expression` is applied with
+  the expression text, `Conditional = true` and the new `Value.Computed`
+  (dhcpd computes it at run time, `common/parse.c:4903-4918`).
+- **`S-computed-param` (Warning):** raised instead of a finding of the
+  check itself when a value the check needs is computed. Covered:
+  `S-ddns-zone` (reads ddns-updates, update-static-leases,
+  ddns-domainname, ddns-hostname, ddns-rev-domainname, dhcp.domain-name;
+  one finding per subnet). The other checks read only names or literal
+  arguments (name-only: S-global-only, S-group-hosts-noeffect,
+  S-authoritative-group, S-contradiction; the failover, key-algorithm and
+  group-ref readers use `Args` of parameters that never take an
+  expression).
+- **`ddns-local-address4/6` by expression:** `S-computed-param` Warning,
+  because dhcpd ignores a value of the wrong length without a message
+  (`server/dhcpd.c:1271-1290`). Import refuses these (startup-checked), so
+  it shows only for a model edited after import.
+- **API:** `POST /v1/global/statements` accepts and returns
+  `ddns-hostname = concat(...)` (`TestGlobalStatementExpr`); the statement
+  match used by replace and delete now compares the expression, so a
+  different expression is no longer taken for the same statement.
+- **F1** over-refuses inside `if` bodies and non-root scopes: acceptable
+  under Unsupported, cited.

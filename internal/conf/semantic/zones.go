@@ -59,14 +59,24 @@ func DDNSZones(m *model.Model) []Finding {
 	if !globalDDNS(m) {
 		return nil
 	}
-	bad := map[*model.Subnet][3]bool{} // forward, reverse missing, no domain
+	computed := map[*model.Subnet]string{} // subnet -> first computed parameter its hosts read
+	bad := map[*model.Subnet][3]bool{}     // forward, reverse missing, no domain
 	for _, f := range facts(m) {
 		sub, ok := HostSubnet(m, f.h)
 		if !ok || len(f.addrs) == 0 {
 			continue
 		}
 		eff, err := Effective(m, f.h)
-		if err != nil || !ddnsOn(eff) || !isTrue(eff["update-static-leases"]) {
+		if err != nil {
+			continue
+		}
+		if name := computedRead(eff); name != "" {
+			if _, ok := computed[sub]; !ok {
+				computed[sub] = name
+			}
+			continue
+		}
+		if !ddnsOn(eff) || !isTrue(eff["update-static-leases"]) {
 			continue
 		}
 		b := bad[sub]
@@ -103,6 +113,11 @@ func DDNSZones(m *model.Model) []Finding {
 	}
 	var out []Finding
 	for _, s := range subs {
+		if name, ok := computed[s]; ok {
+			out = append(out, Finding{ID: string(CheckComputedParam) + ":" + subID[s] + "/" + string(CheckDDNSZone), Check: CheckComputedParam, Severity: Warning,
+				Path: subPath[s], Msg: string(CheckDDNSZone) + " cannot decide: " + name + " is set by an expression that dhcpd computes at run time", Source: srcComputed})
+			continue
+		}
 		b := bad[s]
 		if b[2] {
 			out = append(out, Finding{ID: string(CheckDDNSZone) + ":" + subID[s] + "/domain", Check: CheckDDNSZone, Severity: Error,
@@ -118,6 +133,17 @@ func DDNSZones(m *model.Model) []Finding {
 		}
 	}
 	return out
+}
+
+// computedRead returns the first parameter S-ddns-zone reads from eff
+// whose value dhcpd computes at run time ("" when none).
+func computedRead(eff map[string]Value) string {
+	for _, k := range []string{"ddns-updates", "update-static-leases", "ddns-domainname", "ddns-hostname", "ddns-rev-domainname", "dhcp.domain-name"} {
+		if eff[k].Computed {
+			return k
+		}
+	}
+	return ""
 }
 
 // globalDDNS reports whether ddns-update-style, read from the global

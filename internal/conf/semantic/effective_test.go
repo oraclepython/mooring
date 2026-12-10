@@ -289,3 +289,16 @@ host h {
 	}
 	want(t, v, "dhcp.ntp-servers", Value{Value: "10.0.1.3", From: "Global/Host(h)#0/On#0/Option(ntp-servers)#0", Op: "option", Conditional: true})
 }
+
+// A parameter set by "= expression" has a value dhcpd computes at run
+// time (common/parse.c:4903-4918): reported as a conditional, computed
+// candidate.
+func TestEffectiveParamExpr(t *testing.T) {
+	const e = `concat("dyn-", binary-to-ascii(10, 8, "-", leased-address))`
+	m := load(t, "ddns-hostname = "+e+";\nsubnet 10.0.0.0 netmask 255.255.255.0 { host h { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.5; } }\n")
+	got := effective(t, m, hosts(m)["h"])
+	v := got["ddns-hostname"]
+	if v.Value != e || !v.Conditional || !v.Computed {
+		t.Fatalf("ddns-hostname = %+v", v)
+	}
+}

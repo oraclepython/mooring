@@ -134,3 +134,28 @@ func TestNS10Unique(t *testing.T) {
 	}
 	eq(t, uniq(t, string(b)), nil)
 }
+
+// A value dhcpd computes at run time cannot be judged (common/parse.c:4903-4918):
+// S-ddns-zone reports that it cannot decide, once per subnet, instead of a
+// finding of its own.
+func TestDDNSZonesComputed(t *testing.T) {
+	const sub = "Global/Subnet(10.0.0.0 255.255.255.0)#0"
+	const e = `concat("dyn-", binary-to-ascii(10, 8, "-", leased-address))`
+	for _, name := range []string{"ddns-hostname", "ddns-domainname", "ddns-rev-domainname", "update-static-leases", "ddns-updates"} {
+		t.Run(name, func(t *testing.T) {
+			pre := "update-static-leases on;\n"
+			if name == "update-static-leases" {
+				pre = ""
+			}
+			got := uniq(t, "ddns-update-style standard;\n"+pre+name+" = "+e+";\n"+ddnsSub)
+			eq(t, got, []string{"S-computed-param warning S-computed-param:" + sub + "/S-ddns-zone"})
+		})
+	}
+	t.Run("message", func(t *testing.T) {
+		m := load(t, "ddns-update-style standard;\nupdate-static-leases on;\nddns-hostname = "+e+";\n"+ddnsSub)
+		fs := DDNSZones(m)
+		if len(fs) != 1 || fs[0].Msg != "S-ddns-zone cannot decide: ddns-hostname is set by an expression that dhcpd computes at run time" || fs[0].Source == "" {
+			t.Fatalf("%+v", fs)
+		}
+	})
+}

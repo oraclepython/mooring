@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/catalogue"
+	"github.com/oraclepython/mooring/internal/conf/expr"
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
 	"github.com/oraclepython/mooring/internal/draft"
@@ -543,7 +544,7 @@ func sameStatement(a, b any) bool {
 	switch x := a.(type) {
 	case *model.Param:
 		y, ok := b.(*model.Param)
-		return ok && x.Name == y.Name && sameArgs(x.Args, y.Args)
+		return ok && x.Name == y.Name && sameArgs(x.Args, y.Args) && sameExpr(x.Expr, y.Expr)
 	case *model.Permit:
 		y, ok := b.(*model.Permit)
 		return ok && x.Keyword == y.Keyword && sameArgs(x.Args, y.Args)
@@ -552,6 +553,17 @@ func sameStatement(a, b any) bool {
 		return ok && x.Keyword == y.Keyword && classExprText(x) != "" && classExprText(x) == classExprText(y)
 	}
 	return false
+}
+
+// sameExpr reports whether two "= expression" values are the same: both
+// absent, or both present and written alike.
+func sameExpr(a, b expr.Node) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	x, errX := expr.Format(a, expr.Data)
+	y, errY := expr.Format(b, expr.Data)
+	return errX == nil && errY == nil && x == y
 }
 
 func sameArgs(a, b []model.Value) bool {

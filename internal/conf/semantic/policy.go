@@ -20,6 +20,7 @@ const (
 	CheckHarmfulOption      CheckID = "S-harmful-option"
 	CheckSubnetGroupShare   CheckID = "S-subnet-group-sharednet"
 	CheckDupGroupName       CheckID = "S-dup-group-name"
+	CheckComputedParam      CheckID = "S-computed-param"
 )
 
 // The cites of the policy checks.
@@ -35,6 +36,12 @@ const (
 	srcDupGroup      = "common/memory.c:83-100, :58-61 (supersede_group deletes the registered group, dropping its scope), :115 (and does not register the new one); server/confpars.c:2031-2034 (a later host naming it: \"unknown group\", dhcpd refuses the file); a further declaration is registered again (common/memory.c:100-104, :115-118)"
 	srcSubnetShare   = "common/memory.c:131-147 (clone_group gives a group no shared network); server/confpars.c:449-475 (a subnet whose group has no shared network gets an implicit one); server/dhcpd.c:1601-1605 (an interface on both is fatal at startup)"
 )
+
+// srcDDNSLocal cites the length check on the DDNS source addresses.
+const srcDDNSLocal = "server/dhcpd.c:1271-1290"
+
+// srcComputed cites the parse of a parameter set by an expression.
+const srcComputed = "common/parse.c:4903-4918"
 
 // The fixed messages of S-harmful-option, by option.
 const (
@@ -114,6 +121,9 @@ func Policy(m *model.Model) []Finding {
 		kids[v.up] = append(kids[v.up], v)
 		switch it := v.it.(type) {
 		case *model.Param:
+			if it.Expr != nil && (it.Name == "ddns-local-address4" || it.Name == "ddns-local-address6") {
+				add(CheckComputedParam, Warning, v, it.Name+" set by an expression: dhcpd ignores a value of the wrong length without a message", srcDDNSLocal)
+			}
 			switch it.Name {
 			case "lease-id-format", "db-time-format":
 				if !isA[*model.Global](v.up) {

@@ -24,7 +24,7 @@ var checkOrder = []CheckID{
 	CheckKeyAlgorithm,
 	CheckDDNSZone,
 	CheckGlobalOnly, CheckContradiction, CheckGroupHostsNoEffect, CheckAuthoritativeGroup, CheckHarmfulOption,
-	CheckSubnetGroupShare, CheckDupGroupName,
+	CheckSubnetGroupShare, CheckDupGroupName, CheckComputedParam,
 }
 
 // dhcpdRefused are the checks whose findings dhcpd itself refuses the file
