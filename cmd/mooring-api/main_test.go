@@ -974,3 +974,43 @@ func TestTokenCreateScopeRefused(t *testing.T) {
 		}
 	}
 }
+
+// TestNoEventsSocketWarns: without MOORING_HELPER_EVENTS_SOCKET serve warns
+// once that the gate stays closed.
+func TestNoEventsSocketWarns(t *testing.T) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	out := &syncBuffer{}
+	done := make(chan error, 1)
+	env := func(k string) string {
+		if k == "MOORING_DATA" {
+			return dir
+		}
+		return ""
+	}
+	go func() {
+		done <- run(ctx, []string{"serve", "-listen", "127.0.0.1:0"}, env, out, io.Discard)
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for !strings.Contains(out.String(), `"listening"`) {
+		if time.Now().After(deadline) {
+			cancel()
+			t.Fatalf("no listen line: %s", out.String())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Errorf("serve: %v", err)
+	}
+	n := 0
+	for l := range strings.SplitSeq(out.String(), "\n") {
+		if strings.Contains(l, "MOORING_HELPER_EVENTS_SOCKET") && strings.Contains(l, `"WARN"`) &&
+			strings.Contains(l, "events-unavailable") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("%d events-socket warnings, want 1: %s", n, out.String())
+	}
+}

@@ -14,8 +14,10 @@ read-only root filesystem, all capabilities dropped and `no-new-privileges`:
 - `mooring-api` mounts the config folder read-write at `/config` (the live
   `dhcpd.conf`; the API installs into it), the data folder at `/data`
   (database, certificate, staged file) and the shared volume `helper-run`
-  read-only at `/run/mooring` (it only connects to the helper's socket). It
-  has no Docker socket. It listens on 8443 inside; the
+  read-only at `/run/mooring` (it only connects to the helper's sockets: it
+  asks on `helper.sock` and, since leg 15b-2, reads the target's events from
+  `events.sock`, stores them and opens or closes the dhcpd-ready gate from
+  them). It has no Docker socket. It listens on 8443 inside; the
   host port and address come from `.env`.
 - `mooring-helper` has no network and mounts `/var/run/docker.sock`,
   `helper-run` (`helper.sock` and `events.sock`), `helper-status` (the
@@ -811,6 +813,30 @@ spool error, the state in `helper-state` is damaged:
 
 The result is a `no-cursor` gap (cursor removed) or a `spool-reset` gap
 (spool removed) in the events.
+
+### Upgrade to leg 15b-2 (API reads the events)
+
+The API subscribes to `events.sock`, stores the events (`GET /v1/dhcp-events`)
+and derives the dhcpd-ready gate from them. `docker compose up -d` recreates
+the API. Needs Dan's go at each step.
+
+1. Copy the new `deploy/compose.yml` and keep the old one as above: it adds
+   `MOORING_HELPER_EVENTS_SOCKET: /run/mooring/events.sock` to `mooring-api`.
+2. No `.env` change.
+3. Deliver and compare the images (§3), set the new `MOORING_VERSION`,
+   `docker compose up -d`.
+4. Check:
+   - `GET /v1/dhcp-events?limit=5` lists the helper's events.
+   - `GET /v1/drift`: `dhcpd.gate.open` is true while dhcpd runs, drift is
+     false and no deployment is running.
+   - `dhcpd.state` may stay `loaded` with an empty `loaded_at` until dhcpd's
+     next start.
+
+Without `MOORING_HELPER_EVENTS_SOCKET` the API logs a warning at start and the
+gate stays closed with reason `events-unavailable`.
+
+Rollback: as above (old compose.yml, old `MOORING_VERSION`,
+`docker compose up -d`).
 
 ## 12. Uninstall (needs Dan's go)
 

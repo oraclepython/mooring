@@ -264,6 +264,34 @@ func (e *e2eEnv) waitDhcpd(step, want string) {
 	e.t.Fatalf("%s: dhcpd.state = %q, want %q", step, got, want)
 }
 
+// waitGate waits up to 30 s for dhcpd.gate to be closed with reason, and
+// loaded_at to be set.
+func (e *e2eEnv) waitGate(step, reason string) {
+	e.t.Helper()
+	var got, loadedAt string
+	var open bool
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(time.Second) {
+		code, _, b := e.call("GET", "/v1/drift", "", "")
+		var v struct {
+			Dhcpd struct {
+				LoadedAt string `json:"loaded_at"`
+				Gate     struct {
+					Open   bool   `json:"open"`
+					Reason string `json:"reason"`
+				} `json:"gate"`
+			} `json:"dhcpd"`
+		}
+		if code != 200 || json.Unmarshal(b, &v) != nil {
+			e.t.Fatalf("GET /v1/drift = %d %s", code, e.scrub(string(b)))
+		}
+		open, got, loadedAt = v.Dhcpd.Gate.Open, v.Dhcpd.Gate.Reason, v.Dhcpd.LoadedAt
+		if !open && got == reason && loadedAt != "" {
+			return
+		}
+	}
+	e.t.Fatalf("%s: gate open=%v reason=%q loaded_at=%q, want closed %q with loaded_at set", step, open, got, loadedAt, reason)
+}
+
 // TestEndToEndDhcpdLoaded: a deployment restarts dhcpd (loaded), a hand edit
 // makes the file newer than dhcpd (stale), a container restart loads it.
 func TestEndToEndDhcpdLoaded(t *testing.T) {
@@ -286,10 +314,11 @@ func TestEndToEndDhcpdLoaded(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.waitDhcpd("step 1", "loaded")
-	time.Sleep(11 * time.Second) // an edit within 10 s of the start is not flagged
 	e.renameOver(append([]byte("# hand edit\n"), good...))
 	e.waitDhcpd("step 2", "stale")
 	e.sh(e.configDir, `docker restart `+e2eDhcpd+` >/dev/null`)
-	e.waitDhcpd("step 3", "loaded")
+	// The hand edit is drift, so the gate (15b-2) stays closed with reason
+	// drift and the state is not "loaded"; dhcpd's start is still recorded.
+	e.waitGate("step 3", "drift")
 	e.renameOver(good)
 }
