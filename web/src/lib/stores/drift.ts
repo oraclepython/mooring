@@ -1,5 +1,5 @@
 import { writable } from 'svelte/store';
-import { api } from '../api/client';
+import { api, type Problem } from '../api/client';
 import type { components } from '../api/schema';
 
 export type DriftState = {
@@ -17,6 +17,22 @@ type DhcpdSchema = components['schemas']['Drift']['dhcpd'];
 /** The generated shape; loaded_at and gate stay optional so an older answer still reads. */
 export type DhcpdLoad = (Omit<DhcpdSchema, 'loaded_at' | 'gate'> & Partial<Pick<DhcpdSchema, 'loaded_at' | 'gate'>>) | null;
 export const dhcpdLoad = writable<DhcpdLoad>(null);
+
+/** The reason a closed gate gives, in words (the bands and the drift page share it). */
+export const gateWords: Record<string, string> = {
+	'dhcpd-died': 'dhcpd died',
+	'dhcpd-config-error': 'dhcpd refused its configuration',
+	'not-running': 'dhcpd is not running',
+	unknown: 'its state cannot be read'
+};
+
+/** The last restart's result; it outlives the band that started it until dismissed or the next attempt. */
+export type RestartOutcome =
+	| { kind: 'loaded' }
+	| { kind: 'not_ready'; restarted_at?: string; problems: string[] }
+	| { kind: 'error'; problem: Problem }
+	| null;
+export const lastRestart = writable<RestartOutcome>(null);
 
 let es: EventSource | null = null;
 const listeners = new Set<(s: DriftState) => void>();

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 import DraftBar from './DraftBar.svelte';
@@ -20,7 +20,7 @@ it('no changes: Deploy and Test disabled', () => {
 	expect(screen.getByRole('button', { name: 'Diff' })).toBeEnabled();
 });
 
-import { dhcpdLoad, drift } from '../stores/drift';
+import { dhcpdLoad, drift, lastRestart } from '../stores/drift';
 it('drift: red band with time and Diff/Reconcile links', () => {
 	draft.set({ changes: 0, warnings: 0 });
 	drift.set({ id: 'a', kind: 'drift', detected_at: '2026-12-05T10:07:00Z', summary: 's' });
@@ -130,9 +130,32 @@ it('stale and not_running bands carry the Restart dhcpd button', () => {
 	render(DraftBar);
 	expect(screen.getByRole('button', { name: 'Restart dhcpd' })).toBeInTheDocument();
 });
-it('a closed gate with a stale file shows one band, the gate one, with one button', () => {
+it('a closed gate with a stale file shows both texts and one button', () => {
 	dhcpdLoad.set(dh('stale', 'dhcpd-config-error') as never);
 	const { container } = render(DraftBar);
-	expect(container.querySelectorAll('.driftband.dhcpd')).toHaveLength(1);
+	expect(container.querySelector('.driftband.gate')?.textContent).toContain('dhcpd is not ready: dhcpd refused its configuration');
+	expect(container.textContent).toContain('has not been restarted');
 	expect(screen.getAllByRole('button', { name: 'Restart dhcpd' })).toHaveLength(1);
+});
+it('a closed gate with not_running shows both texts and one button', () => {
+	dhcpdLoad.set(dh('not_running', 'not-running') as never);
+	const { container } = render(DraftBar);
+	expect(container.textContent).toContain('dhcpd is not ready: dhcpd is not running');
+	expect(container.textContent).toContain('dhcpd (isc-dhcpd) is not running.');
+	expect(screen.getAllByRole('button', { name: 'Restart dhcpd' })).toHaveLength(1);
+});
+it('the restart result outlives the band until dismissed', async () => {
+	vi.stubGlobal('fetch', async (req: Request) => (req.method === 'POST' ? Response.json({ result: 'loaded', restarted_at: 'x' }) : Response.json({})));
+	dhcpdLoad.set(dh('stale', '', true) as never);
+	render(DraftBar);
+	await fireEvent.click(screen.getByRole('button', { name: 'Restart dhcpd' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+	await screen.findByText('dhcpd restarted and loaded the config.');
+	dhcpdLoad.set(dh('loaded', '', true) as never); // the band unmounts
+	await waitFor(() => expect(screen.queryByRole('button', { name: 'Restart dhcpd' })).toBeNull());
+	expect(screen.getByText('dhcpd restarted and loaded the config.')).toBeInTheDocument();
+	await fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+	expect(screen.queryByText('dhcpd restarted and loaded the config.')).toBeNull();
+	vi.unstubAllGlobals();
+	lastRestart.set(null);
 });

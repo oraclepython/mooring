@@ -1,15 +1,10 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { draft } from '../stores/draft';
-	import { dhcpdLoad, drift } from '../stores/drift';
+	import { dhcpdLoad, drift, gateWords } from '../stores/drift';
 	import RestartDhcpd from './RestartDhcpd.svelte';
+	import RestartResult from './RestartResult.svelte';
 	const hhmm = (t: string) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-	const words: Record<string, string> = {
-		'dhcpd-died': 'dhcpd died',
-		'dhcpd-config-error': 'dhcpd refused its configuration',
-		'not-running': 'dhcpd is not running',
-		unknown: 'its state cannot be read'
-	};
 	// deploying and drift have their own bands; events-unavailable is shown below.
 	const gateReason = $derived($dhcpdLoad?.gate && !$dhcpdLoad.gate.open ? $dhcpdLoad.gate.reason : '');
 	const notReady = $derived(gateReason !== '' && !['deploying', 'drift', 'events-unavailable'].includes(gateReason));
@@ -37,10 +32,11 @@
 {/if}
 {#if notReady}
 	<div class="driftband dhcpd gate" role="alert">
-		<span>dhcpd is not ready: {words[gateReason] ?? gateReason}.</span>
-		<RestartDhcpd />
+		<span>dhcpd is not ready: {gateWords[gateReason] ?? gateReason}.</span>
+		{#if $dhcpdLoad?.state !== 'stale' && $dhcpdLoad?.state !== 'not_running'}<RestartDhcpd />{/if}
 	</div>
-{:else if $dhcpdLoad?.state === 'stale'}
+{/if}
+{#if $dhcpdLoad?.state === 'stale'}
 	<div class="driftband dhcpd" role="alert">
 		<span>dhcpd has not been restarted since dhcpd.conf changed ({new Date($dhcpdLoad.file_changed_at).toLocaleString()}); it still serves the previous file. Restart isc-dhcpd to load it.</span>
 		<RestartDhcpd />
@@ -51,6 +47,7 @@
 		<RestartDhcpd />
 	</div>
 {/if}
+<RestartResult />
 <div class="draftbar">
 	<span>
 		{#if $draft.changes === 0}No changes{:else}Draft: {$draft.changes} {$draft.changes === 1 ? 'change' : 'changes'} · {$draft.warnings} {$draft.warnings === 1 ? 'warning' : 'warnings'}{/if}

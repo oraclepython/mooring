@@ -89,7 +89,7 @@ it('dhcpd section: state, loaded_at, gate and the restart button', async () => {
 	});
 	expect(sec.textContent).toContain('State: stale');
 	expect(sec.textContent).toContain(`Loaded at ${new Date('2026-12-10T09:00:00Z').toLocaleString()}`);
-	expect(sec.textContent).toContain('Gate: closed (dhcpd-died)');
+	expect(sec.textContent).toContain('Gate: closed (dhcpd died)');
 	expect(screen.getByRole('button', { name: 'Restart dhcpd' })).toBeInTheDocument();
 });
 it('dhcpd section: gate open', async () => {
@@ -98,4 +98,16 @@ it('dhcpd section: gate open', async () => {
 	const { container } = render(Page);
 	await vi.waitFor(() => expect(container.querySelector('section.dhcpd')?.textContent).toContain('Gate: open'));
 	expect(container.querySelector('section.dhcpd')?.textContent).toContain('Loaded at: not known');
+});
+
+it('dhcpd section follows the dhcpdLoad store (SSE refreshed)', async () => {
+	const { dhcpdLoad } = await import('../../lib/stores/drift');
+	const mk = (state: string, open: boolean, reason: string) => ({ state, started_at: '', file_changed_at: '', loaded_at: '', gate: { open, reason, since: '' } });
+	vi.stubGlobal('fetch', async () => Response.json({ ...base, drift: false, dhcpd: mk('stale', false, 'dhcpd-died') }));
+	const { container } = render(Page);
+	await vi.waitFor(() => expect(container.querySelector('section.dhcpd')?.textContent).toContain('State: stale'));
+	expect(container.querySelector('section.dhcpd')?.textContent).toContain('Gate: closed (dhcpd died)');
+	dhcpdLoad.set(mk('loaded', true, '') as never);
+	await vi.waitFor(() => expect(container.querySelector('section.dhcpd')?.textContent).toContain('State: loaded'));
+	expect(container.querySelector('section.dhcpd')?.textContent).toContain('Gate: open');
 });
