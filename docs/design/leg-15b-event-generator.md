@@ -11,8 +11,7 @@ PR and deploy (Dan's go for each merge and every ns10 step):
 | 15b-2 | `leg/15b2-api-events` (stacked on 15b-1) | API: subscriber, event store + retention, SSE, dhcpd-ready gate + stored queue, `GET /v1/drift` reads the gate (B-123), OpenAPI |
 | 15b-3 | `leg/15b3-web-events` (stacked on 15b-2) | web: events view, live DDNS failures (B-051), restart button (B-124), ranges panel refresh (B-121); B-116, B-125 |
 
-Plans: `docs/plans/leg-15b1-helper-events.md`, `docs/plans/leg-15b2-api-events.md`
-(15b-3 written when it starts).
+Plans: `docs/plans/leg-15b1-helper-events.md`, `docs/plans/leg-15b2-api-events.md`, `docs/plans/leg-15b3-web-events.md`.
 
 15b-1 built 2026-12-10 on `leg/15b1-helper-events` (b757915..a2101fd), task
 reviews and the whole-branch review clean; awaits PR, merge and the ns10
@@ -131,6 +130,24 @@ socket yet (15b-2).
   helper and the API too. Other event types are record + notify only until
   watches (15e).
 
+## 2c. Rulings for 15b-3 (Claude's calls, plan 2026-12-10; Dan: "write plan, implement it")
+
+- 15b-20: **Restart is a pipeline operation** (`Pipeline.Restart`), exclusive
+  with deployments through the same `deploying` flag and hooks, so the gate
+  closes (`deploying`) and re-checks after. It reuses the helper's existing
+  `restart` and `wait-ready` ops; no helper change. On "not ready" it runs
+  `dhcpd -t` on the live file and returns up to 20 masked lines.
+- 15b-21: `POST /v1/dhcpd/restart`: 200 loaded, 502 `dhcpd_not_ready` with
+  problems, 409 `deployment_running`, 503 `helper_unavailable`, 504
+  `helper_timeout`; audited; `moor.sh` needs `--go` for it.
+- 15b-22: **Web:** the gate shows in the draft-bar bands (each closed reason
+  except `deploying` and `drift`, which have their own signals) and on the
+  drift page; restart behind a confirm; an events page (filters, paging,
+  live rows); a DDNS-failure band driven by live `ddns-failure` events only,
+  one band with a count, dismissable (B-051).
+- 15b-23: **B-121:** the ranges panel reloads on drift events and draft
+  changes, deferred while a Stage runs.
+
 ## 3. Endpoints
 
 None in 15b-1 (the events socket is internal; documented in
@@ -138,7 +155,7 @@ None in 15b-1 (the events socket is internal; documented in
 
 ## 4. Progress
 
-15b-1 done and deployed (PR #46, main 81d7b1e, ns10 2026-12-10). 15b-2 built 2026-12-10 on `leg/15b2-api-events` (8bb151a..4aca0cc), task reviews and the whole-branch review clean after one fix wave; awaits PR, merge and the ns10 upgrade (README §11 "Upgrade to leg 15b-2"). 15b-3 not started.
+15b-1 done and deployed (PR #46, main 81d7b1e, ns10 2026-12-10). 15b-2 built 2026-12-10 on `leg/15b2-api-events` (8bb151a..4aca0cc), task reviews and the whole-branch review clean after one fix wave; awaits PR, merge and the ns10 upgrade (README §11 "Upgrade to leg 15b-2"). 15b-3 building on `leg/15b3-web-events` (Dan: "write plan, implement it").
 
 ## 5. Results (15b-1)
 
