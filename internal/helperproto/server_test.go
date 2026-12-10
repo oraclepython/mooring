@@ -698,3 +698,42 @@ func TestStatusSocketOnlyStatus(t *testing.T) {
 		t.Fatalf("Docker called by refused ops: %v", f.callList()[before:])
 	}
 }
+
+// A health probe connects and closes at once: neither socket logs or answers.
+func TestConnectAndCloseIsSilent(t *testing.T) {
+	f := newFakeEngine(t)
+	s := newTestServer(f)
+	var logs bytes.Buffer
+	var mu sync.Mutex
+	s.Log = slog.New(slog.NewTextHandler(&lockedWriter{&mu, &logs}, nil))
+	for name, serve := range map[string]func(net.Listener) error{"main": s.Serve, "status": s.ServeStatus} {
+		l, err := net.Listen("unix", filepath.Join(t.TempDir(), name+".sock"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		go serve(l)
+		t.Cleanup(func() { l.Close() })
+		c, err := net.Dial("unix", l.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Close()
+	}
+	time.Sleep(300 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	if logs.Len() != 0 {
+		t.Fatalf("connect-and-close logged: %s", logs.String())
+	}
+}
+
+type lockedWriter struct {
+	mu *sync.Mutex
+	b  *bytes.Buffer
+}
+
+func (w *lockedWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.b.Write(p)
+}

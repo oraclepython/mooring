@@ -1,0 +1,137 @@
+2026-12-08T16:46:56.245273000Z Internet Systems Consortium DHCP Server 4.4.3-P1
+2026-12-08T16:46:56.245393000Z Copyright 2004-2022 Internet Systems Consortium.
+2026-12-08T16:46:56.260473000Z Wrote 0 deleted host decls to leases file.
+2026-12-08T16:46:56.260505000Z Wrote 0 new dynamic host decls to leases file.
+2026-12-08T16:46:56.261276000Z Wrote 61 leases to leases file.
+2026-12-08T16:46:56.273029000Z Server starting service.
+2026-12-08T16:48:41.576868000Z Internet Systems Consortium DHCP Server 4.4.3-P1
+2026-12-08T16:48:41.576934000Z Copyright 2004-2022 Internet Systems Consortium.
+2026-12-08T16:48:41.584709000Z Wrote 0 deleted host decls to leases file.
+2026-12-08T16:48:41.584741000Z Wrote 0 new dynamic host decls to leases file.
+2026-12-08T16:48:41.585504000Z Wrote 61 leases to leases file.
+2026-12-08T16:48:41.598954000Z Server starting service.
+2026-12-08T16:49:56.883826000Z Internet Systems Consortium DHCP Server 4.4.3-P1
+2026-12-08T16:49:56.883923000Z Copyright 2004-2022 Internet Systems Consortium.
+2026-12-08T16:49:56.891777000Z Wrote 0 deleted host decls to leases file.
+2026-12-08T16:49:56.891901000Z Wrote 0 new dynamic host decls to leases file.
+2026-12-08T16:49:56.892678000Z Wrote 61 leases to leases file.
+2026-12-08T16:49:56.905276000Z Server starting service.
+2026-12-08T17:08:02.595110000Z DHCPREQUEST for 192.168.40.205 from 02:00:00:00:00:01 via 192.168.40.1: lease 192.168.40.205 unavailable.
+2026-12-08T17:08:02.595410000Z DHCPNAK on 192.168.40.205 to 02:00:00:00:00:01 via 192.168.40.1
+2026-12-08T17:08:02.827154000Z uid lease 192.168.40.205 for client 02:00:00:00:00:01 is duplicate on 192.168.40.0/24
+2026-12-08T17:08:02.827244000Z DHCPDISCOVER from 02:00:00:00:00:01 via 192.168.40.1
+2026-12-08T17:08:02.827272000Z DHCPOFFER on 192.168.40.47 to 02:00:00:00:00:01 via 192.168.40.1
+2026-12-08T17:08:02.836864000Z uid lease 192.168.40.205 for client 02:00:00:00:00:01 is duplicate on 192.168.40.0/24
+2026-12-08T17:08:02.837316000Z DHCPREQUEST for 192.168.40.47 (192.168.10.10) from 02:00:00:00:00:01 via 192.168.40.1
+2026-12-08T17:08:02.837356000Z DHCPACK on 192.168.40.47 to 02:00:00:00:00:01 via 192.168.40.1
+2026-12-08T17:08:02.838068000Z Added new forward map from host002.example.org to 192.168.40.47
+2026-12-08T17:08:02.838219000Z Added reverse map from 47.40.168.192.in-addr.arpa. to host002.example.org
+2026-12-08T17:13:31.312978000Z DHCPREQUEST for 192.168.40.53 from 02:00:00:00:00:02 via 192.168.40.1: lease 192.168.40.53 unavailable.
+2026-12-08T17:13:31.313292000Z DHCPNAK on 192.168.40.53 to 02:00:00:00:00:02 via 192.168.40.1
+2026-12-08T17:13:31.322871000Z DHCPDISCOVER from 02:00:00:00:00:02 via 192.168.40.1
+2026-12-08T17:13:31.322938000Z DHCPOFFER on 192.168.40.31 to 02:00:00:00:00:02 via 192.168.40.1
+2026-12-08T17:13:31.330516000Z DHCPREQUEST for 192.168.40.31 (192.168.10.10) from 02:00:00:00:00:02 via 192.168.40.1
+2026-12-08T17:13:31.330605000Z DHCPACK on 192.168.40.31 to 02:00:00:00:00:02 via 192.168.40.1
+2026-12-08T17:13:31.331471000Z Added new forward map from host003.example.org to 192.168.40.31
+2026-12-08T17:13:31.332185000Z Added reverse map from 31.40.168.192.in-addr.arpa. to host003.example.org
+2026-12-08T17:37:20.422863000Z DHCPREQUEST for 192.168.40.59 from 02:00:00:00:00:03 via ens33: lease 192.168.40.59 unavailable.
+2026-12-08T17:37:20.423158000Z DHCPNAK on 192.168.40.59 to 02:00:00:00:00:03 via ens33
+2026-12-08T17:37:20.923184000Z DHCPREQUEST for 192.168.40.59 from 02:00:00:00:00:03 via ens33: lease 192.168.40.59 unavailable.
+2026-12-08T17:37:20.923295000Z DHCPNAK on 192.168.40.59 to 02:00:00:00:00:03 via ens33
+2026-12-08T17:37:21.504138000Z DHCPREQUEST for 192.168.40.59 from 02:00:00:00:00:03 via ens33: lease 192.168.40.59 unavailable.
+2026-12-08T17:37:21.504416000Z DHCPNAK on 192.168.40.59 to 02:00:00:00:00:03 via ens33
+2026-12-08T18:43:45.042855000Z DHCPREQUEST for 192.168.30.4 from 02:00:00:00:00:04 via ens33
+2026-12-08T18:43:45.043255000Z DHCPACK on 192.168.30.4 to 02:00:00:00:00:04 via ens33
+2026-12-08T18:43:45.043822000Z Added new forward map from host004.example.org to 192.168.30.4
+2026-12-08T18:43:45.044214000Z Added reverse map from 4.30.168.192.in-addr.arpa. to host004.example.org
+2026-12-08T18:59:56.908750000Z DHCPREQUEST for 192.168.40.31 from 02:00:00:00:00:02 via 192.168.40.1
+2026-12-08T18:59:56.909004000Z DHCPACK on 192.168.40.31 to 02:00:00:00:00:02 via 192.168.40.1
+2026-12-08T18:59:56.910426000Z Added new forward map from host003.example.org to 192.168.40.31
+2026-12-08T18:59:56.910774000Z Added reverse map from 31.40.168.192.in-addr.arpa. to host003.example.org
+2026-12-08T18:59:58.700749000Z DHCPREQUEST for 192.168.40.31 from 02:00:00:00:00:02 via 192.168.40.1
+2026-12-08T18:59:58.702189000Z Added new forward map from host003.example.org to 192.168.40.31
+2026-12-08T18:59:58.702239000Z Added reverse map from 31.40.168.192.in-addr.arpa. to host003.example.org
+2026-12-08T19:00:21.084024000Z DHCPREQUEST for 192.168.40.31 from 02:00:00:00:00:02 via 192.168.40.1
+2026-12-08T20:31:30.924119000Z uid lease 192.168.40.192 for client 02:00:00:00:00:05 is duplicate on 192.168.40.0/24
+2026-12-08T20:31:30.924451000Z DHCPREQUEST for 192.168.40.20 from 02:00:00:00:00:05 via ens33
+2026-12-08T20:31:30.924487000Z DHCPACK on 192.168.40.20 to 02:00:00:00:00:05 via ens33
+2026-12-08T20:31:30.925566000Z Added new forward map from host005.example.org to 192.168.40.20
+2026-12-08T20:31:30.926269000Z Added reverse map from 20.40.168.192.in-addr.arpa. to host005.example.org
+2026-12-08T20:58:27.484847000Z DHCPDISCOVER from 02:00:00:00:00:06 via 192.168.40.1
+2026-12-08T20:58:27.485164000Z DHCPOFFER on 192.168.40.28 to 02:00:00:00:00:06 via 192.168.40.1
+2026-12-08T20:58:52.740899000Z DHCPREQUEST for 192.168.40.28 (192.168.10.10) from 02:00:00:00:00:06 via 192.168.40.1
+2026-12-08T20:58:52.741474000Z Added reverse map from 28.40.168.192.in-addr.arpa. to host006.example.org
+2026-12-08T20:58:57.092550000Z Added reverse map from 28.40.168.192.in-addr.arpa. to host006.example.org
+2026-12-08T20:59:10.462715000Z Added reverse map from 28.40.168.192.in-addr.arpa. to host006.example.org
+2026-12-08T21:01:22.076253000Z DHCPREQUEST for 192.168.40.37 from 02:00:00:00:00:07 via 192.168.40.1: lease 192.168.40.37 unavailable.
+2026-12-08T21:01:22.076517000Z DHCPNAK on 192.168.40.37 to 02:00:00:00:00:07 via 192.168.40.1
+2026-12-08T21:01:35.630066000Z Added new forward map from host007.example.org to 192.168.40.35
+2026-12-08T21:01:35.630635000Z Added reverse map from 35.40.168.192.in-addr.arpa. to host007.example.org
+2026-12-08T21:07:50.215066000Z Added new forward map from host008.example.org to 192.168.40.32
+2026-12-08T21:07:50.215300000Z Added reverse map from 32.40.168.192.in-addr.arpa. to host008.example.org
+2026-12-08T21:12:09.650323000Z Added new forward map from host007.example.org to 192.168.40.33
+2026-12-08T21:12:09.650599000Z Added reverse map from 33.40.168.192.in-addr.arpa. to host007.example.org
+2026-12-08T21:14:56.842315000Z Added new forward map from host007.example.org to 192.168.40.35
+2026-12-08T21:14:56.842462000Z Added reverse map from 35.40.168.192.in-addr.arpa. to host007.example.org
+2026-12-09T00:37:52.143220000Z Added new forward map from host008.example.org to 192.168.40.32
+2026-12-09T00:37:52.143572000Z Added reverse map from 32.40.168.192.in-addr.arpa. to host008.example.org
+2026-12-09T00:38:14.032045000Z Added new forward map from host008.example.org to 192.168.40.32
+2026-12-09T00:38:14.032136000Z Added reverse map from 32.40.168.192.in-addr.arpa. to host008.example.org
+2026-12-09T00:40:49.303737000Z Added new forward map from host009.example.org to 192.168.30.2
+2026-12-09T00:40:49.303923000Z Added reverse map from 2.30.168.192.in-addr.arpa. to host009.example.org
+2026-12-09T01:22:41.030884000Z DHCPREQUEST for 192.168.40.21 from 02:00:00:00:00:08 via ens33: unknown lease 192.168.40.21.
+2026-12-09T01:22:42.028424000Z DHCPREQUEST for 192.168.40.21 from 02:00:00:00:00:08 via ens33: unknown lease 192.168.40.21.
+2026-12-09T01:22:44.170237000Z DHCPREQUEST for 192.168.40.21 from 02:00:00:00:00:08 via ens33: unknown lease 192.168.40.21.
+2026-12-09T01:52:23.573865000Z Added new forward map from host010.example.org to 192.168.40.25
+2026-12-09T01:52:23.574303000Z Added reverse map from 25.40.168.192.in-addr.arpa. to host010.example.org
+2026-12-09T01:52:51.362863000Z Added new forward map from host010.example.org to 192.168.40.25
+2026-12-09T01:52:51.363374000Z Added reverse map from 25.40.168.192.in-addr.arpa. to host010.example.org
+2026-12-09T02:33:10.255710000Z Added new forward map from host010.example.org to 192.168.40.25
+2026-12-09T02:33:10.256170000Z Added reverse map from 25.40.168.192.in-addr.arpa. to host010.example.org
+2026-12-09T02:37:26.545938000Z Added new forward map from host011.example.org to 192.168.40.29
+2026-12-09T02:37:26.546143000Z Added reverse map from 29.40.168.192.in-addr.arpa. to host011.example.org
+2026-12-09T05:08:02.674291000Z DHCPREQUEST for 192.168.40.47 from 02:00:00:00:00:01 via ens33
+2026-12-09T05:08:02.674364000Z DHCPACK on 192.168.40.47 to 02:00:00:00:00:01 via ens33
+2026-12-09T05:08:02.674920000Z Added new forward map from host002.example.org to 192.168.40.47
+2026-12-09T05:08:02.675559000Z Added reverse map from 47.40.168.192.in-addr.arpa. to host002.example.org
+2026-12-09T05:46:26.729867000Z Added new forward map from host012.example.org to 192.168.40.34
+2026-12-09T05:46:26.730180000Z Added reverse map from 34.40.168.192.in-addr.arpa. to host012.example.org
+2026-12-09T06:43:45.102417000Z Added new forward map from host004.example.org to 192.168.30.4
+2026-12-09T06:43:45.102885000Z Added reverse map from 4.30.168.192.in-addr.arpa. to host004.example.org
+2026-12-09T07:02:44.788947000Z Added new forward map from host013.example.org to 192.168.40.16
+2026-12-09T07:02:44.789241000Z Added reverse map from 16.40.168.192.in-addr.arpa. to host013.example.org
+2026-12-09T07:18:05.510902000Z Added new forward map from host014.example.org to 192.168.40.18
+2026-12-09T07:18:05.511226000Z Added reverse map from 18.40.168.192.in-addr.arpa. to host014.example.org
+2026-12-09T08:31:30.734037000Z Added new forward map from host005.example.org to 192.168.40.20
+2026-12-09T08:31:30.734815000Z Added reverse map from 20.40.168.192.in-addr.arpa. to host005.example.org
+2026-12-09T10:02:46.334526000Z Added new forward map from host013.example.org to 192.168.40.16
+2026-12-09T10:02:46.334830000Z Added reverse map from 16.40.168.192.in-addr.arpa. to host013.example.org
+2026-12-09T10:22:41.406473000Z DHCPREQUEST for 192.168.40.21 from 02:00:00:00:00:08 via 192.168.40.1: unknown lease 192.168.40.21.
+2026-12-09T10:22:44.662340000Z DHCPREQUEST for 192.168.40.21 from 02:00:00:00:00:08 via 192.168.40.1: unknown lease 192.168.40.21.
+2026-12-09T10:22:44.735374000Z DHCPREQUEST for 192.168.40.21 from 02:00:00:00:00:08 via 192.168.40.1: unknown lease 192.168.40.21.
+2026-12-09T13:33:38.129175000Z Added new forward map from host015.example.org to 192.168.30.10
+2026-12-09T13:33:38.129383000Z Added reverse map from 10.30.168.192.in-addr.arpa. to host015.example.org
+2026-12-09T14:37:26.246808000Z Added new forward map from host011.example.org to 192.168.40.29
+2026-12-09T14:37:26.247105000Z Added reverse map from 29.40.168.192.in-addr.arpa. to host011.example.org
+2026-12-09T17:08:02.821607000Z Added new forward map from host002.example.org to 192.168.40.47
+2026-12-09T17:08:02.822057000Z Added reverse map from 47.40.168.192.in-addr.arpa. to host002.example.org
+2026-12-09T18:01:37.841683000Z Added new forward map from host012.example.org to 192.168.40.34
+2026-12-09T18:01:37.842181000Z Added reverse map from 34.40.168.192.in-addr.arpa. to host012.example.org
+2026-12-09T18:43:45.152697000Z Added new forward map from host004.example.org to 192.168.30.4
+2026-12-09T18:43:45.153141000Z Added reverse map from 4.30.168.192.in-addr.arpa. to host004.example.org
+2026-12-09T19:17:48.106999000Z Added new forward map from host014.example.org to 192.168.40.18
+2026-12-09T19:17:48.107450000Z Added reverse map from 18.40.168.192.in-addr.arpa. to host014.example.org
+2026-12-09T20:31:30.512642000Z Added new forward map from host005.example.org to 192.168.40.20
+2026-12-09T20:31:30.513011000Z Added reverse map from 20.40.168.192.in-addr.arpa. to host005.example.org
+2026-12-09T22:02:44.802289000Z Added new forward map from host013.example.org to 192.168.40.16
+2026-12-09T22:02:44.802509000Z Added reverse map from 16.40.168.192.in-addr.arpa. to host013.example.org
+2026-12-09T22:39:26.386464000Z Added new forward map from host014.example.org to 192.168.40.18
+2026-12-09T22:39:26.386695000Z Added reverse map from 18.40.168.192.in-addr.arpa. to host014.example.org
+2026-12-10T00:21:46.112217000Z Added new forward map from host009.example.org to 192.168.30.2
+2026-12-10T00:21:46.112474000Z Added reverse map from 2.30.168.192.in-addr.arpa. to host009.example.org
+2026-12-10T02:37:25.957954000Z Added new forward map from host011.example.org to 192.168.40.29
+2026-12-10T02:37:25.958197000Z Added reverse map from 29.40.168.192.in-addr.arpa. to host011.example.org
+2026-12-10T06:03:10.312706000Z Added new forward map from host012.example.org to 192.168.40.34
+2026-12-10T06:03:10.313047000Z Added reverse map from 34.40.168.192.in-addr.arpa. to host012.example.org
+2026-12-10T13:35:49.434789000Z Added new forward map from host015.example.org to 192.168.30.10
+2026-12-10T13:35:49.434838000Z Added reverse map from 10.30.168.192.in-addr.arpa. to host015.example.org

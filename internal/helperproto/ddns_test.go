@@ -3,9 +3,11 @@ package helperproto
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -256,5 +258,77 @@ func TestDDNSPatternsFromDhcpd(t *testing.T) {
 		if ddnsFailure.MatchString(l) {
 			t.Errorf("matched: %q", l)
 		}
+	}
+}
+
+func TestFollowLogsSendsFollowAndSince(t *testing.T) {
+	f := newFakeEngine(t)
+	f.logs = "2026-12-10T10:00:00.000000001Z hello\n"
+	since := time.Unix(1700000000, 5)
+	var got []string
+	err := newTestServer(f).Docker.FollowLogs(context.Background(), "t", since, func(l string) bool { got = append(got, l); return true })
+	if err != nil || len(got) != 1 {
+		t.Fatalf("err=%v lines=%v", err, got)
+	}
+	if f.logsFollow[0] != "1" || f.logsSince[0] != "1700000000.000000005" {
+		t.Errorf("follow=%v since=%v", f.logsFollow, f.logsSince)
+	}
+	if err := newTestServer(f).Docker.FollowLogs(context.Background(), "t", time.Time{}, func(string) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if f.logsSince[1] != "" {
+		t.Errorf("zero since sent %q", f.logsSince[1])
+	}
+}
+
+func TestEventsFilterAndDecode(t *testing.T) {
+	f := newFakeEngine(t)
+	f.containerID = "abc123"
+	f.eventsOut = `{"Type":"container","Action":"die","Actor":{"ID":"abc123","Attributes":{"exitCode":"137","name":"t"}},"timeNano":1700000000000000007}` + "\n" +
+		`{"Type":"container","Action":"start","Actor":{"ID":"abc123","Attributes":{}},"timeNano":1700000001000000000}` + "\n"
+	var got []DockerEvent
+	err := newTestServer(f).Docker.Events(context.Background(), "t", time.Unix(1700000000, 1), func(e DockerEvent) bool { got = append(got, e); return true })
+	if err != nil || len(got) != 2 {
+		t.Fatalf("err=%v got=%v", err, got)
+	}
+	q := f.eventsQ[0]
+	if q.Get("since") != "1700000000.000000001" {
+		t.Errorf("since = %q", q.Get("since"))
+	}
+	var flt map[string][]string
+	if err := json.Unmarshal([]byte(q.Get("filters")), &flt); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(flt, map[string][]string{"type": {"container"}, "container": {"t"}, "event": {"start", "die"}}) {
+		t.Errorf("filters = %v", flt)
+	}
+	d := got[0]
+	if d.Action != "die" || !d.HasExit || d.ExitCode != 137 || d.ContainerID != "abc123" || d.Time.UnixNano() != 1700000000000000007 {
+		t.Errorf("die = %+v", d)
+	}
+	if got[1].HasExit {
+		t.Errorf("start has exit: %+v", got[1])
+	}
+}
+
+func TestInspectReturnsID(t *testing.T) {
+	f := newFakeEngine(t)
+	f.containerID = "deadbeef"
+	st, err := newTestServer(f).Docker.Inspect(context.Background(), "t")
+	if err != nil || st.ID != "deadbeef" {
+		t.Fatalf("st=%+v err=%v", st, err)
+	}
+}
+
+func TestInspectFinished(t *testing.T) {
+	f := newFakeEngine(t)
+	f.states = []fakeState{{StartedAt: "2026-12-10T10:00:00Z", FinishedAt: "2026-12-10T10:05:00.5Z", ExitCode: 137}}
+	st, err := newTestServer(f).Docker.Inspect(context.Background(), "t")
+	if err != nil || st.ExitCode != 137 || st.FinishedAt.UnixNano() != time.Date(2026, 12, 10, 10, 5, 0, 5e8, time.UTC).UnixNano() {
+		t.Fatalf("st=%+v err=%v", st, err)
+	}
+	f.states = []fakeState{{FinishedAt: "0001-01-01T00:00:00Z"}}
+	if st, _ := newTestServer(f).Docker.Inspect(context.Background(), "t"); !st.FinishedAt.IsZero() {
+		t.Errorf("zero FinishedAt = %v", st.FinishedAt)
 	}
 }

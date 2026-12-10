@@ -5,6 +5,7 @@ package e2e
 import (
 	"archive/tar"
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -265,9 +266,20 @@ func TestHelperImage(t *testing.T) {
 	if want := strings.TrimPrefix(tag, "mooring-helper:"); out != want {
 		t.Errorf("version = %q, want %q", out, want)
 	}
+	// No mode: usage on stderr and exit 2 (--entrypoint drops the image's CMD).
+	cmd := exec.Command("docker", "run", "--rm", "--entrypoint", "/mooring-helper", tag)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	var ee *exec.ExitError
+	if err := cmd.Run(); !errors.As(err, &ee) || ee.ExitCode() != 2 || !strings.Contains(stderr.String(), "usage: mooring-helper") {
+		t.Errorf("no-arg helper: %v, stderr %q; want exit 2 with usage", err, stderr.String())
+	}
 	user, err := docker(t, "image", "inspect", "-f", "{{.Config.User}}", tag)
 	if err != nil || user != "1000:1000" {
 		t.Errorf("user = %q, %v; want 1000:1000", user, err)
+	}
+	if hc, _ := docker(t, "image", "inspect", "-f", "{{.Config.Healthcheck.Test}}", tag); !strings.Contains(hc, "healthcheck") {
+		t.Errorf("healthcheck = %q", hc)
 	}
 	if out, err := docker(t, "run", "--rm", "--entrypoint", "/bin/sh", tag); err == nil {
 		t.Errorf("shell ran in the helper image:\n%s", out)
@@ -280,10 +292,13 @@ func TestHelperImage(t *testing.T) {
 	vol2 := "mooring-e2e-helper-status"
 	docker(t, "volume", "rm", "-f", vol2)
 	t.Cleanup(func() { docker(t, "volume", "rm", "-f", vol2) })
+	vol3 := "mooring-e2e-helper-state"
+	docker(t, "volume", "rm", "-f", vol3)
+	t.Cleanup(func() { docker(t, "volume", "rm", "-f", vol3) })
 	name := "mooring-e2e-helper-sock"
 	docker(t, "rm", "-f", name)
 	if out, err := docker(t, "run", "-d", "--name", name, "--network", "none", "--read-only", "--cap-drop", "ALL",
-		"-v", vol+":/run/mooring", "-v", vol2+":/run/mooring-status", "-e", "MOORING_TARGET=none-such", tag); err != nil {
+		"-v", vol+":/run/mooring", "-v", vol2+":/run/mooring-status", "-v", vol3+":/var/lib/mooring-helper", "-e", "MOORING_TARGET=none-such", tag); err != nil {
 		t.Fatalf("run helper: %v\n%s", err, out)
 	}
 	t.Cleanup(func() { docker(t, "rm", "-f", name) })

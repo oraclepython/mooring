@@ -1,8 +1,9 @@
 # Leg 15a: config prep — notes
 
 Status: plan written 2026-12-08; Dan approved writing it ("write, approved").
-Built 2026-12-10 ("15a plan approved, build it"), Tasks 1–4; Task 5 (ns10
-config) waits for merge, deploy and Dan's go.
+Built 2026-12-10 ("15a plan approved, build it"), Tasks 1–4; merged (PR #45,
+main 8c9dac4) and deployed to ns10 2026-12-10. Task 5 (ns10 config) done
+2026-12-10 with Dan's go: deployment `01a260b7`, dhcpd reloaded, drift false.
 Branch `leg/15a-config-prep` from main a7ae16d. Plan:
 `docs/plans/leg-15a-config-prep.md`. Design:
 `docs/design/2026-12-08-dns-lifecycle-design.md` (§8, §9).
@@ -59,9 +60,9 @@ Subagents: sonnet 11, opus 0. No sonnet shortfall.
 
 ## 6. Notes for later legs
 
-- Task 5 is still to do on ns10 (each step Dan's go): deploy the branch,
-  then a draft with `deny client-updates;` and the dyn- expression in both
-  pools; the two ns10 warnings then clear.
+- Task 5 done 2026-12-10 (deployment `01a260b7`): `deny client-updates;`
+  and the dyn- expression in both pools; the 15a ns10 warnings cleared, only
+  the 7 `ns10-dns` warnings remain (B-103).
 - `semantic.Effective(pool)` for a pool directly in a shared-network also
   sees sibling subnets' statements (B-126); the ns10 dyn check works around it.
 - Backlog from reviews: B-126..B-131.
@@ -91,3 +92,5 @@ Subagents: sonnet 11, opus 0. No sonnet shortfall.
    a group-level name may hide a pool Dan wanted explicit.
 7. Final review, 2026-12-10, Claude: merge-ready after the OpenAPI fix
    (b6179ad); all other minors to backlog.
+8. Checkpoint, 2026-12-10, Claude: Task 5 recorded as done (it was
+   deployed 2026-12-10 with Dan's go; the notes still said pending).
