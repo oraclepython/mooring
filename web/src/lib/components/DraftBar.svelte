@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { draft } from '../stores/draft';
 	import { dhcpdLoad, drift, gateWords } from '../stores/drift';
+	import { ddns, dismissDdns } from '../stores/events';
 	import RestartDhcpd from './RestartDhcpd.svelte';
 	import RestartResult from './RestartResult.svelte';
 	const hhmm = (t: string) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -45,6 +46,13 @@
 	<div class="driftband dhcpd" role="alert">
 		<span>dhcpd (isc-dhcpd) is not running.</span>
 		<RestartDhcpd />
+	</div>
+{/if}
+{#if $ddns}
+	<div class="driftband ddns" role="alert">
+		<span>DNS update failed for {$ddns.latest.name || $ddns.latest.ip} at {hhmm($ddns.latest.time)} ({$ddns.count} {$ddns.count === 1 ? 'failure' : 'failures'})</span>
+		<a href="/events">Events</a>
+		<button onclick={dismissDdns}>Dismiss</button>
 	</div>
 {/if}
 <RestartResult />

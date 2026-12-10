@@ -22,3 +22,10 @@ it('Batch shows the queue length', async () => {
 	expect(screen.getByRole('link', { name: 'Batch (1)' })).toBeInTheDocument();
 	clear();
 });
+
+it('Events follows Drift', () => {
+	render(Sidebar);
+	const links = screen.getAllByRole('link').map((a) => a.textContent);
+	expect(links.indexOf('Events')).toBe(links.indexOf('Drift') + 1);
+	expect(screen.getByRole('link', { name: 'Events' })).toHaveAttribute('href', '/events');
+});

@@ -159,3 +159,20 @@ it('the restart result outlives the band until dismissed', async () => {
 	vi.unstubAllGlobals();
 	lastRestart.set(null);
 });
+
+import { dismissDdns, onDhcpEvent, resetEvents } from '../stores/events';
+const failure = (n: number) => ({ seq: n, id: `f${n}`, type: 'ddns-failure', time: `2026-12-10T10:0${n}:00Z`, source: 'log' as const, ip: '10.0.0.' + n, mac: '', name: n === 5 ? 'web5' : '', line: '', detail: {}, received_at: '' });
+it('ddns: a burst of 5 gives one band with the count; Dismiss clears until the next failure', async () => {
+	resetEvents();
+	render(DraftBar);
+	expect(screen.queryByText(/DNS update failed/)).toBeNull();
+	for (let i = 1; i <= 5; i++) onDhcpEvent(failure(i));
+	const hhmm = new Date('2026-12-10T10:05:00Z').toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+	expect(await screen.findAllByText(`DNS update failed for web5 at ${hhmm} (5 failures)`)).toHaveLength(1);
+	expect(screen.getByRole('link', { name: 'Events' })).toHaveAttribute('href', '/events');
+	await fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+	expect(screen.queryByText(/DNS update failed/)).toBeNull();
+	onDhcpEvent(failure(6));
+	expect(await screen.findByText(/for 10\.0\.0\.6 at .* \(1 failure\)/)).toBeInTheDocument();
+	dismissDdns();
+});

@@ -1,6 +1,7 @@
 import { writable } from 'svelte/store';
 import { api, type Problem } from '../api/client';
 import type { components } from '../api/schema';
+import { onDhcpEvent, reloadEvents, type DhcpEvent } from './events';
 
 export type DriftState = {
 	id: string;
@@ -51,7 +52,10 @@ export function connectDrift(open: (url: string) => EventSource = (u) => new Eve
 	if (!es) {
 		const src = open('/v1/events');
 		es = src;
-		src.onopen = () => void refreshDrift();
+		src.onopen = () => {
+			void refreshDrift();
+			void reloadEvents();
+		};
 		src.addEventListener('drift', (e) => {
 			let s: DriftState;
 			try {
@@ -62,6 +66,13 @@ export function connectDrift(open: (url: string) => EventSource = (u) => new Eve
 			drift.set(s);
 			for (const f of listeners) f(s);
 			void refreshDrift();
+		});
+		src.addEventListener('dhcp-event', (e) => {
+			try {
+				onDhcpEvent(JSON.parse((e as MessageEvent).data) as DhcpEvent);
+			} catch {
+				return;
+			}
 		});
 		src.addEventListener('dhcpd', () => void refreshDrift());
 		src.addEventListener('dhcpd-gate', () => void refreshDrift());
