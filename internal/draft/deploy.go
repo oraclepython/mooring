@@ -80,6 +80,7 @@ func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deploye
 		return store.Deployment{}, ErrDeploymentRunning
 	}
 	defer p.endDeploy()
+	p.startDeploy()
 	pr, err := p.prepareDeploy(ctx, ifMatch, d)
 	if err != nil {
 		return store.Deployment{}, err
@@ -122,6 +123,7 @@ func (p *Pipeline) Restore(ctx context.Context, ifMatch, id string, d *deploy.De
 		return store.Deployment{}, ErrDeploymentRunning
 	}
 	defer p.endDeploy()
+	p.startDeploy()
 	pr, err := p.prepareRestore(ctx, ifMatch, id, d)
 	if err != nil {
 		return store.Deployment{}, err
@@ -195,6 +197,19 @@ func (p *Pipeline) install(ctx context.Context, d *deploy.Deployer, pr prepared,
 // Register before serving: it is not safe to call concurrently with Deploy,
 // Restore or Reconcile.
 func (p *Pipeline) OnDeployEnd(f func(reason string)) { p.deployEnd = append(p.deployEnd, f) }
+
+// OnDeployStart registers f to run, synchronously, right after a Deploy or
+// Restore took the deploying flag (before any work, so before a refusal
+// that happens later). Register before serving: it is not safe to call
+// concurrently with Deploy or Restore.
+func (p *Pipeline) OnDeployStart(f func()) { p.deployStart = append(p.deployStart, f) }
+
+// startDeploy calls each registered start hook.
+func (p *Pipeline) startDeploy() {
+	for _, f := range p.deployStart {
+		f()
+	}
+}
 
 // baseChanged starts each registered hook in its own goroutine.
 func (p *Pipeline) baseChanged(reason string) {

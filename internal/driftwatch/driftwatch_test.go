@@ -369,3 +369,18 @@ func TestStartRetriesFailedFirstCheck(t *testing.T) {
 	}
 	t.Fatal("failed first check was not retried on the poll")
 }
+
+func TestOnRecordCalled(t *testing.T) {
+	f := newFx(t, true)
+	ctx := context.Background()
+	var got []store.DriftEvent
+	f.c.OnRecord = func(e store.DriftEvent) { got = append(got, e) }
+	f.set(strings.Replace(f.base, "192.168.1.10", "192.168.1.99", 1))
+	e1, _ := f.c.Check(ctx)
+	if len(got) != 1 || got[0].ID != e1.ID {
+		t.Fatalf("OnRecord calls %+v", got)
+	}
+	if _, err := f.c.Check(ctx); err != nil || len(got) != 1 {
+		t.Fatalf("OnRecord called for an unchanged check: %d %v", len(got), err)
+	}
+}

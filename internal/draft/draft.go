@@ -123,11 +123,12 @@ type Pipeline struct {
 	CommentPlaces func(*model.Model) []CommentPlace
 	// Profile is the site profile whose checks and effects join the core's;
 	// nil: no site profile.
-	Profile   profile.Profile
-	mu        sync.Mutex
-	deployEnd []func(string)       // OnDeployEnd hooks
-	deploying atomic.Bool          // a Deploy is running
-	snaps     map[string]*snapshot // decoded revisions by ID
+	Profile     profile.Profile
+	mu          sync.Mutex
+	deployEnd   []func(string)       // OnDeployEnd hooks
+	deployStart []func()             // OnDeployStart hooks
+	deploying   atomic.Bool          // a Deploy is running
+	snaps       map[string]*snapshot // decoded revisions by ID
 }
 
 // analyze runs the core semantic checks and the site profile's: core is
