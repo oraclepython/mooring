@@ -21,6 +21,7 @@ type fakeRec struct {
 	mu       sync.Mutex
 	cursor   uint64
 	failLeft int
+	cursors  []uint64
 	got      []store.DhcpEvent
 	seen     map[string]bool
 }
@@ -48,6 +49,7 @@ func (f *fakeRec) DhcpEventRecord(_ context.Context, e store.DhcpEvent) (bool, e
 func (f *fakeRec) DhcpEventCursor(context.Context) (uint64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.cursors = append(f.cursors, f.cursor)
 	return f.cursor, nil
 }
 func (f *fakeRec) count() int  { f.mu.Lock(); defer f.mu.Unlock(); return len(f.got) }
@@ -232,6 +234,12 @@ func TestStoreErrorRetries(t *testing.T) {
 	if r.rec.cur() != 1 {
 		t.Fatalf("cursor %d", r.rec.cur())
 	}
+	r.rec.mu.Lock()
+	cs := append([]uint64(nil), r.rec.cursors...)
+	r.rec.mu.Unlock()
+	if len(cs) < 2 || cs[0] != 0 || cs[1] != 0 {
+		t.Fatalf("cursor moved between failure and retry: %v", cs)
+	}
 	if !strings.Contains(r.logs.String(), "level=ERROR") {
 		t.Fatalf("no error log: %s", r.logs.String())
 	}
@@ -252,4 +260,74 @@ func TestHelperDown(t *testing.T) {
 		t.Fatalf("retries not logged: %s", r.logs.String())
 	}
 	stop()
+}
+
+func TestDuplicateNotPublished(t *testing.T) {
+	r := newRig(t, true)
+	r.rec.seen = map[string]bool{"dup": true}
+	ch, cancel := r.hub.Subscribe()
+	defer cancel()
+	stop := r.run(t)
+	defer stop()
+	waitFor(t, "connected", func() bool { return r.sub.Status().Connected })
+	r.add(t, "dup", time.Now().Add(time.Second))
+	waitFor(t, "gate event", func() bool { return len(r.gate.list()) == 2 })
+	select {
+	case e := <-ch:
+		t.Fatalf("duplicate published: %+v", e)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func TestBusyNoConnected(t *testing.T) {
+	r := newRig(t, false)
+	l, err := net.Listen("unix", r.sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			c.Write([]byte("{\"error\":\"busy\"}\n"))
+			c.Close()
+		}
+	}()
+	stop := r.run(t)
+	waitFor(t, "disconnects", func() bool { return r.gate.disconnects() >= 3 })
+	stop()
+	for _, c := range r.gate.list() {
+		if c == "connected" {
+			t.Fatalf("Gate.Connected called on a busy refusal")
+		}
+	}
+	if r.sub.Status().Connected {
+		t.Fatal("status connected")
+	}
+}
+
+func TestBackoffDoublesCapsResets(t *testing.T) {
+	backoffMin, backoffMax = time.Second, 8*time.Second
+	d := backoffMin
+	var seq []time.Duration
+	for i := 0; i < 6; i++ {
+		w := pause(d, false, 0)
+		seq = append(seq, w)
+		d = min(w*2, backoffMax)
+	}
+	want := []time.Duration{1, 2, 4, 8, 8, 8}
+	for i, w := range want {
+		if seq[i] != w*time.Second {
+			t.Fatalf("waits %v", seq)
+		}
+	}
+	if w := pause(d, true, 0); w != backoffMin {
+		t.Fatalf("after event: %v", w)
+	}
+	if w := pause(d, false, stableAfter); w != backoffMin {
+		t.Fatalf("after stable: %v", w)
+	}
 }

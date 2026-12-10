@@ -8,12 +8,17 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"time"
 )
 
 // clientIdle is how long Subscribe tolerates silence: 3 heartbeats.
 // A package var so tests can shorten it.
 var clientIdle = 45 * time.Second
+
+// connectGrace is how long SubscribeNotify waits for a first server line
+// before it counts the connection as up. A package var so tests can shorten it.
+var connectGrace = time.Second
 
 const maxEventLine = 1 << 20
 
@@ -52,10 +57,19 @@ func subscribe(c net.Conn, after uint64, connected func(), fn func(Event) error)
 	// A write error is held back: a server that refuses (busy) closes
 	// without reading, and its answer is still worth reading.
 	_, werr := c.Write(append(req, '\n'))
-	if werr == nil && connected != nil {
-		connected()
+	br := bufio.NewReader(c)
+	// connected fires on the first non-error line, or after connectGrace
+	// of silence on an open connection; a refusal ({"error":…}) never
+	// counts as connected.
+	pending := werr == nil && connected != nil
+	if pending {
+		c.SetReadDeadline(time.Now().Add(connectGrace))
+		if _, err := br.Peek(1); errors.Is(err, os.ErrDeadlineExceeded) {
+			pending = false
+			connected()
+		}
 	}
-	sc := bufio.NewScanner(c)
+	sc := bufio.NewScanner(br)
 	sc.Buffer(make([]byte, 0, 64<<10), maxEventLine)
 	for {
 		c.SetReadDeadline(time.Now().Add(clientIdle))
@@ -77,6 +91,10 @@ func subscribe(c net.Conn, after uint64, connected func(), fn func(Event) error)
 			var msg string
 			json.Unmarshal(raw, &msg)
 			return fmt.Errorf("events: server: %s", msg)
+		}
+		if pending {
+			pending = false
+			connected()
 		}
 		if _, ok := probe["heartbeat"]; ok {
 			continue
