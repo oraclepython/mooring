@@ -53,6 +53,7 @@ type Follower struct {
 	cur       Cursor
 	lastSaved time.Time
 	dirty     bool
+	wake      chan struct{} // a Docker start event: reconnect the log now
 }
 
 func (f *Follower) now() time.Time {
@@ -79,16 +80,21 @@ func (f *Follower) logf(msg string, args ...any) {
 	}
 }
 
-// sleep waits the back-off for attempt; false when ctx ended.
-func (f *Follower) sleep(ctx context.Context, attempt int) bool {
+// sleep waits the back-off for attempt, or until wake fires (when given);
+// false when ctx ended.
+func (f *Follower) sleep(ctx context.Context, attempt int, wake <-chan struct{}) bool {
 	d := f.backoff(attempt)
 	if d <= 0 {
 		return ctx.Err() == nil
 	}
+	t := time.NewTimer(d)
+	defer t.Stop()
 	select {
 	case <-ctx.Done():
 		return false
-	case <-time.After(d):
+	case <-wake:
+		return true
+	case <-t.C:
 		return true
 	}
 }
@@ -100,8 +106,15 @@ func (f *Follower) Run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("follow: %w", err)
 	}
+	dirty := false
+	if c.EventTime.IsZero() && !c.LogTime.IsZero() {
+		// A crash between the loops' first saves: the log position is the
+		// best baseline for what Docker events may have been missed.
+		c.EventTime, dirty = c.LogTime, true
+	}
 	f.mu.Lock()
-	f.cur, f.lastSaved, f.dirty = c, time.Now(), false
+	f.cur, f.lastSaved, f.dirty = c, time.Now(), dirty
+	f.wake = make(chan struct{}, 1)
 	f.mu.Unlock()
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -193,7 +206,7 @@ func (f *Follower) inspect(ctx context.Context, what string) (helperproto.State,
 		if attempt == 0 {
 			f.logf("docker inspect failed, retrying", "loop", what, "err", err)
 		}
-		if !f.sleep(ctx, attempt) {
+		if !f.sleep(ctx, attempt, nil) {
 			return st, false
 		}
 	}
@@ -224,7 +237,6 @@ func (f *Follower) logsLoop(ctx context.Context) error {
 				return ctx.Err() == nil
 			}
 			ts = ts.UTC()
-			progressed = true
 			c := f.snapshot()
 			if first {
 				first = false
@@ -239,7 +251,12 @@ func (f *Follower) logsLoop(ctx context.Context) error {
 			if ts.Before(c.LogTime) || (ts.Equal(c.LogTime) && h == c.LogHash) {
 				return ctx.Err() == nil
 			}
-			saved := false
+			// Lines at the cursor's own timestamp are re-read and
+			// re-processed; that is harmless only because the spool
+			// dedupes events by ID (a window of recent IDs), so two
+			// byte-identical lines at one nanosecond collapse to one.
+			progressed = true
+			saved := c.LogHash == "" // first line after a synthetic cursor
 			if ev, isEv := Parse(ts, msg, f.Marker); isEv {
 				if ferr = f.appendEvent(ev); ferr != nil {
 					return false
@@ -265,7 +282,10 @@ func (f *Follower) logsLoop(ctx context.Context) error {
 		} else {
 			f.logf("log stream ended, reconnecting")
 		}
-		if !f.sleep(ctx, attempt) {
+		// A stopped container is not re-streamed on a timer: the back-off
+		// grows while nothing new arrives, and a Docker start event cuts
+		// it short.
+		if !f.sleep(ctx, attempt, f.wake) {
 			return nil
 		}
 		attempt++
@@ -284,7 +304,12 @@ func (f *Follower) planLogs(st helperproto.State) (since time.Time, check bool, 
 		if err := f.gap(nil, now, GapNoCursor); err != nil {
 			return since, false, err
 		}
-		err := f.update(true, func(c *Cursor) { c.ContainerID, c.LogTime, c.LogHash = st.ID, now, "" })
+		err := f.update(true, func(c *Cursor) {
+			c.ContainerID, c.LogTime, c.LogHash = st.ID, now, ""
+			if c.EventTime.IsZero() {
+				c.EventTime = now // one saved baseline for both loops
+			}
+		})
 		return now, false, err
 	case c.ContainerID != st.ID:
 		start := c.LogTime
@@ -313,14 +338,19 @@ func (f *Follower) eventsLoop(ctx context.Context) error {
 		}
 		c := f.snapshot()
 		since := c.EventTime
-		check := !since.IsZero() && st.StartedAt.After(since)
+		// Replay check: a start or a stop after the baseline must show up
+		// in Docker's replay, else it is reported from inspect.
+		chk := replayCheck{
+			start: !since.IsZero() && st.StartedAt.After(since),
+			died:  !since.IsZero() && st.FinishedAt.After(since),
+		}
 		if since.IsZero() {
 			since = f.now()
 			if err := f.update(true, func(c *Cursor) { c.EventTime = since }); err != nil {
 				return err
 			}
 		}
-		progressed, err := f.streamEvents(ctx, st, since, check)
+		progressed, err := f.streamEvents(ctx, st, since, chk)
 		if err != nil {
 			return err
 		}
@@ -330,8 +360,7 @@ func (f *Follower) eventsLoop(ctx context.Context) error {
 		if progressed {
 			attempt = 0
 		}
-		f.logf("docker event stream ended, reconnecting")
-		if !f.sleep(ctx, attempt) {
+		if !f.sleep(ctx, attempt, nil) {
 			return nil
 		}
 		attempt++
@@ -339,8 +368,12 @@ func (f *Follower) eventsLoop(ctx context.Context) error {
 	return nil
 }
 
+// replayCheck says which downtime facts inspect shows that the replayed
+// Docker events must confirm.
+type replayCheck struct{ start, died bool }
+
 // streamEvents runs one Events connection. It returns a fatal error only.
-func (f *Follower) streamEvents(ctx context.Context, st helperproto.State, since time.Time, check bool) (progressed bool, err error) {
+func (f *Follower) streamEvents(ctx context.Context, st helperproto.State, since time.Time, chk replayCheck) (progressed bool, err error) {
 	sctx, cancel := context.WithCancel(ctx)
 	ch := make(chan helperproto.DockerEvent)
 	done := make(chan error, 1)
@@ -363,7 +396,7 @@ func (f *Follower) streamEvents(ctx context.Context, st helperproto.State, since
 	}()
 
 	var timer <-chan time.Time
-	if check {
+	if chk.start || chk.died {
 		w := f.ReplayWait
 		if w <= 0 {
 			w = defaultReplay
@@ -372,34 +405,55 @@ func (f *Follower) streamEvents(ctx context.Context, st helperproto.State, since
 		defer t.Stop()
 		timer = t.C
 	}
-	sawStart := false
+	sawStart, sawDie := false, false
 	for {
 		select {
 		case e := <-ch:
-			progressed = true
+			progressed = progressed || e.Time.After(since) // a replayed old event is no progress
 			if e.Action == "start" && !e.Time.Before(st.StartedAt) {
 				sawStart = true
+			}
+			if e.Action == "die" && !e.Time.Before(st.FinishedAt) {
+				sawDie = true
 			}
 			if err := f.handleDockerEvent(e); err != nil {
 				return progressed, err
 			}
 		case <-timer:
 			timer = nil
-			if !sawStart {
+			if chk.start && !sawStart {
 				start := since
 				if err := f.gap(&start, st.StartedAt, GapDockerEvents); err != nil {
 					return progressed, err
 				}
-				if err := f.update(true, func(c *Cursor) {
-					if st.StartedAt.After(c.EventTime) {
-						c.EventTime = st.StartedAt
-					}
-				}); err != nil {
+			}
+			if chk.died && !sawDie {
+				// Same ID as a streamed die, so a late replay dedupes.
+				code := strconv.Itoa(st.ExitCode)
+				ev := Event{Type: Died, Time: st.FinishedAt, Source: SourceDocker,
+					ID:     ID(st.FinishedAt, "docker die "+st.ID+" "+code),
+					Detail: json.RawMessage(`{"exit_code":` + code + `,"from_inspect":true}`)}
+				if err := f.appendEvent(ev); err != nil {
 					return progressed, err
 				}
+				f.logf("died event from inspect")
 			}
-		case <-done:
+			if err := f.update(true, func(c *Cursor) {
+				for _, t := range []time.Time{st.StartedAt, st.FinishedAt} {
+					if t.After(c.EventTime) {
+						c.EventTime = t
+					}
+				}
+			}); err != nil {
+				return progressed, err
+			}
+		case derr := <-done:
 			finished = true
+			if derr != nil && ctx.Err() == nil {
+				f.logf("docker event stream failed, reconnecting", "err", derr)
+			} else {
+				f.logf("docker event stream ended, reconnecting")
+			}
 			return progressed, nil
 		case <-ctx.Done():
 			return progressed, nil
@@ -422,6 +476,12 @@ func (f *Follower) handleDockerEvent(e helperproto.DockerEvent) error {
 			return err
 		}
 		save = true
+	}
+	if e.Action == "start" {
+		select { // a start cuts the log loop's back-off short
+		case f.wake <- struct{}{}:
+		default:
+		}
 	}
 	return f.update(save, func(c *Cursor) {
 		if t.After(c.EventTime) {

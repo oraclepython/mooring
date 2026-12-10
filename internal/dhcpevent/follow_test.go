@@ -29,6 +29,7 @@ type fakeDocker struct {
 	state       helperproto.State
 	inspectFail int // fail this many Inspect calls
 	logScripts  []logScript
+	repeatLog   *logScript // when logScripts is empty, every call replays this one
 	logSince    []time.Time
 	evScripts   []evScript
 	evSince     []time.Time
@@ -47,13 +48,18 @@ func (f *fakeDocker) Inspect(ctx context.Context, c string) (helperproto.State, 
 func (f *fakeDocker) FollowLogs(ctx context.Context, c string, since time.Time, fn func(string) bool) error {
 	f.mu.Lock()
 	f.logSince = append(f.logSince, since)
-	if len(f.logScripts) == 0 {
+	var sc logScript
+	switch {
+	case len(f.logScripts) > 0:
+		sc = f.logScripts[0]
+		f.logScripts = f.logScripts[1:]
+	case f.repeatLog != nil:
+		sc = *f.repeatLog
+	default:
 		f.mu.Unlock()
 		<-ctx.Done()
 		return ctx.Err()
 	}
-	sc := f.logScripts[0]
-	f.logScripts = f.logScripts[1:]
 	f.mu.Unlock()
 	for _, l := range sc.lines {
 		if !fn(l) {
@@ -449,5 +455,96 @@ func TestDockerErrorsRetried(t *testing.T) {
 	r.waitTypes(1)
 	if err := stop(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestReplayBaselineFromLogTime(t *testing.T) {
+	started := t0.Add(10 * time.Minute)
+	r := newRig(t, helperproto.State{ID: "c1", Running: true, StartedAt: started})
+	// A crash left a cursor with the log position but no EventTime.
+	r.saveCursor(Cursor{ContainerID: "c1", LogTime: t0.Add(time.Minute), LogHash: "0123456789abcdef"})
+	r.d.evScripts = []evScript{{hold: make(chan struct{})}}
+	stop := r.run()
+	r.waitFor("gap", func() bool { return r.count(Gap) >= 1 })
+	stop()
+	g := r.gaps()
+	if len(g) < 1 || g[0].Reason != "docker-events" || !g[0].Start.Equal(t0.Add(time.Minute)) || !g[0].End.Equal(started) {
+		t.Errorf("gaps = %+v", g)
+	}
+	if !r.d.evSince[0].Equal(t0.Add(time.Minute)) {
+		t.Errorf("events since = %v", r.d.evSince[0])
+	}
+}
+
+func TestDiedFromInspect(t *testing.T) {
+	fin := t0.Add(5 * time.Minute)
+	st := helperproto.State{ID: "c1", Running: false, StartedAt: t0, FinishedAt: fin, ExitCode: 137}
+	r := newRig(t, st)
+	r.saveCursor(Cursor{ContainerID: "c1", EventTime: t0.Add(time.Minute)})
+	r.d.evScripts = []evScript{{hold: make(chan struct{})}}
+	stop := r.run()
+	r.waitFor("died", func() bool { return r.count(Died) == 1 })
+	stop()
+	for _, e := range r.events() {
+		if e.Type == Died {
+			if !e.Time.Equal(fin) || e.Source != SourceDocker || string(e.Detail) != `{"exit_code":137,"from_inspect":true}` ||
+				e.ID != ID(fin, "docker die c1 137") {
+				t.Errorf("died = %+v detail %s", e, e.Detail)
+			}
+		}
+	}
+	if len(r.gaps()) != 0 {
+		t.Errorf("gaps = %+v", r.gaps())
+	}
+	if c := r.loadCursor(); !c.EventTime.Equal(fin) {
+		t.Errorf("event time = %v", c.EventTime)
+	}
+}
+
+func TestDiedReplayedNotDuplicated(t *testing.T) {
+	fin := t0.Add(5 * time.Minute)
+	r := newRig(t, helperproto.State{ID: "c1", Running: false, StartedAt: t0, FinishedAt: fin, ExitCode: 137})
+	r.saveCursor(Cursor{ContainerID: "c1", EventTime: t0.Add(time.Minute)})
+	die := helperproto.DockerEvent{Action: "die", Time: fin.Add(time.Millisecond), ContainerID: "c1", ExitCode: 137, HasExit: true}
+	r.d.evScripts = []evScript{{events: []helperproto.DockerEvent{die}, hold: make(chan struct{})}}
+	stop := r.run()
+	r.waitFor("died", func() bool { return r.count(Died) == 1 })
+	time.Sleep(300 * time.Millisecond) // well past ReplayWait
+	stop()
+	if n := r.count(Died); n != 1 {
+		t.Errorf("died events = %d, want 1", n)
+	}
+}
+
+func TestStoppedContainerBoundedReconnects(t *testing.T) {
+	r := newRig(t, helperproto.State{ID: "c1", Running: false, StartedAt: t0})
+	r.saveCursor(Cursor{ContainerID: "c1", LogTime: t0.Add(10 * time.Second), LogHash: lineHash(ackMsg), EventTime: t0})
+	r.d.repeatLog = &logScript{lines: []string{ln(10, ackMsg)}} // ends at once, only the cursor line
+	var mu sync.Mutex
+	var attempts []int
+	r.f.Backoff = func(n int) time.Duration {
+		mu.Lock()
+		attempts = append(attempts, n)
+		mu.Unlock()
+		return 0
+	}
+	stop := r.run()
+	r.waitFor("reconnects", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(attempts) >= 8
+	})
+	stop()
+	mu.Lock()
+	defer mu.Unlock()
+	last := -1
+	for _, n := range attempts {
+		if n != last+1 && n != 0 {
+			t.Fatalf("attempts not growing: %v", attempts[:min(len(attempts), 20)])
+		}
+		last = n
+	}
+	if last < 5 {
+		t.Errorf("back-off never grew: %v", attempts[:min(len(attempts), 20)])
 	}
 }

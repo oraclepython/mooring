@@ -49,6 +49,10 @@ type State struct {
 	StartedAt time.Time
 	// ID is the container's full ID (inspect's top-level Id).
 	ID string
+	// FinishedAt is when the container last stopped, ExitCode how; zero
+	// FinishedAt when it never stopped.
+	FinishedAt time.Time
+	ExitCode   int
 }
 
 // do sends one request; body, when not nil, is sent as JSON. The response
@@ -159,6 +163,8 @@ func (d *Docker) Inspect(ctx context.Context, container string) (State, error) {
 		State        struct {
 			Running, Restarting bool
 			StartedAt           string
+			FinishedAt          string
+			ExitCode            int
 		}
 	}
 	if err := d.doJSON(ctx, http.MethodGet, "/containers/"+url.PathEscape(container)+"/json", nil, http.StatusOK, &v); err != nil {
@@ -167,6 +173,10 @@ func (d *Docker) Inspect(ctx context.Context, container string) (State, error) {
 	st := State{ID: v.Id, Running: v.State.Running, Restarting: v.State.Restarting, RestartCount: v.RestartCount}
 	if t, err := time.Parse(time.RFC3339Nano, v.State.StartedAt); err == nil && !t.IsZero() && t.Year() > 1 {
 		st.StartedAt = t.UTC()
+	}
+	if t, err := time.Parse(time.RFC3339Nano, v.State.FinishedAt); err == nil && !t.IsZero() && t.Year() > 1 {
+		st.FinishedAt = t.UTC()
+		st.ExitCode = v.State.ExitCode
 	}
 	return st, nil
 }

@@ -6,7 +6,8 @@
 #                            internal/dhcpevent) when internal/conf,
 #                            internal/dhcpevent, internal/helperproto or
 #                            testdata/corpus differ from main or the tree
-#   scripts/gate.sh --dhcpd  always run the pinned-dhcpd conf run
+#   scripts/gate.sh --dhcpd  always run the pinned-dhcpd step (conf run and
+#                            the real-Docker follower test; needs the socket)
 #   scripts/gate.sh --no-dhcpd  never run it
 #   scripts/gate.sh --web    always run the web step (npm ci, gen:api drift,
 #                            check, test, build); auto when web/ or

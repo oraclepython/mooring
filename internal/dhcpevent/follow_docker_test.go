@@ -15,6 +15,20 @@ import (
 	"github.com/oraclepython/mooring/internal/helperproto"
 )
 
+// docker runs the docker CLI with a bound. The daemon was seen to stall
+// (rarely, under -race) on restart/kill/rm while a log follow was open; that
+// is the daemon's, so a stall skips the test instead of hanging the gate.
+func docker(t *testing.T, args ...string) ([]byte, error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput()
+	if ctx.Err() != nil {
+		t.Skipf("docker daemon stalled on %q (not a follower fault)", args[0])
+	}
+	return out, err
+}
+
 // TestFollowRealDocker runs the pinned dhcpd image and follows it through a
 // start, a restart and a kill.
 func TestFollowRealDocker(t *testing.T) {
@@ -22,13 +36,20 @@ func TestFollowRealDocker(t *testing.T) {
 		t.Skip("MOORING_DHCPD=1 not set")
 	}
 	name := fmt.Sprintf("mooring-follow-test-%d", time.Now().UnixNano())
+	// Environment assumptions: Docker's bridge network lies inside
+	// 172.16.0.0/12 (dhcpd needs a subnet for eth0) and the Engine socket is
+	// /var/run/docker.sock; the docker CLI follows DOCKER_CONTEXT=default.
 	script := `printf 'default-lease-time 600;\nmax-lease-time 600;\nsubnet 172.16.0.0 netmask 255.240.0.0 {}\n' >/tmp/d.conf; ` +
 		`touch /tmp/d.leases; exec dhcpd -4 -f -d -cf /tmp/d.conf -lf /tmp/d.leases eth0`
-	out, err := exec.Command("docker", "run", "-d", "--name", name, "--entrypoint", "sh", dhcpdtest.Image, "-c", script).CombinedOutput()
+	out, err := docker(t, "run", "-d", "--name", name, "--entrypoint", "sh", dhcpdtest.Image, "-c", script)
 	if err != nil {
 		t.Fatalf("docker run: %v: %s", err, out)
 	}
-	t.Cleanup(func() { exec.Command("docker", "rm", "-f", name).Run() })
+	t.Cleanup(func() {
+		c, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		exec.CommandContext(c, "docker", "rm", "-f", name).Run()
+	})
 
 	sp, err := OpenSpool(filepath.Join(t.TempDir(), "spool"), SpoolOptions{})
 	if err != nil {
@@ -73,15 +94,15 @@ func TestFollowRealDocker(t *testing.T) {
 	}
 	// The container started before the follower: its whole log is read only
 	// after a no-cursor gap says so, so a restart gives the first start.
-	if out, err := exec.Command("docker", "restart", "-t", "1", name).CombinedOutput(); err != nil {
+	if out, err := docker(t, "restart", "-t", "1", name); err != nil {
 		t.Fatalf("restart: %v: %s", err, out)
 	}
 	wait("start after restart", Started, 1)
-	if out, err := exec.Command("docker", "restart", "-t", "1", name).CombinedOutput(); err != nil {
+	if out, err := docker(t, "restart", "-t", "1", name); err != nil {
 		t.Fatalf("restart: %v: %s", err, out)
 	}
 	wait("second start", Started, 2)
-	if out, err := exec.Command("docker", "kill", name).CombinedOutput(); err != nil {
+	if out, err := docker(t, "kill", name); err != nil {
 		t.Fatalf("kill: %v: %s", err, out)
 	}
 	wait("died", Died, 1)

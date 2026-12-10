@@ -319,3 +319,16 @@ func TestInspectReturnsID(t *testing.T) {
 		t.Fatalf("st=%+v err=%v", st, err)
 	}
 }
+
+func TestInspectFinished(t *testing.T) {
+	f := newFakeEngine(t)
+	f.states = []fakeState{{StartedAt: "2026-12-10T10:00:00Z", FinishedAt: "2026-12-10T10:05:00.5Z", ExitCode: 137}}
+	st, err := newTestServer(f).Docker.Inspect(context.Background(), "t")
+	if err != nil || st.ExitCode != 137 || st.FinishedAt.UnixNano() != time.Date(2026, 12, 10, 10, 5, 0, 5e8, time.UTC).UnixNano() {
+		t.Fatalf("st=%+v err=%v", st, err)
+	}
+	f.states = []fakeState{{FinishedAt: "0001-01-01T00:00:00Z"}}
+	if st, _ := newTestServer(f).Docker.Inspect(context.Background(), "t"); !st.FinishedAt.IsZero() {
+		t.Errorf("zero FinishedAt = %v", st.FinishedAt)
+	}
+}
