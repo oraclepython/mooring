@@ -51,8 +51,13 @@ type Inputs struct {
 
 // Gate is the dhcpd-ready gate.
 type Gate struct {
-	in        Inputs
-	mu        sync.Mutex
+	in Inputs
+	// opMu serialises every operation (Connected, Disconnected, Event,
+	// DeployStarted, Recheck) for its whole run, Inputs and OnChange calls
+	// included, so results land and are reported in order. OnChange must
+	// not call back into the gate's operations; State is fine.
+	opMu      sync.Mutex
+	mu        sync.Mutex // guards the fields below; never held across Inputs or OnChange
 	connected bool
 	basis     time.Time
 	st        State
@@ -82,6 +87,8 @@ func (g *Gate) State() State {
 // Connected records the event stream as up, with at as the basis for
 // ignoring older events, and checks.
 func (g *Gate) Connected(ctx context.Context, at time.Time) {
+	g.opMu.Lock()
+	defer g.opMu.Unlock()
 	g.mu.Lock()
 	g.connected = true
 	g.basis = at
@@ -91,6 +98,8 @@ func (g *Gate) Connected(ctx context.Context, at time.Time) {
 
 // Disconnected closes the gate, events-unavailable.
 func (g *Gate) Disconnected() {
+	g.opMu.Lock()
+	defer g.opMu.Unlock()
 	g.mu.Lock()
 	g.connected = false
 	g.mu.Unlock()
@@ -100,6 +109,8 @@ func (g *Gate) Disconnected() {
 // Event moves the gate for dhcpd-started, -died, -config-error and gap;
 // events older than the connection basis and other types are ignored.
 func (g *Gate) Event(ctx context.Context, e dhcpevent.Event) {
+	g.opMu.Lock()
+	defer g.opMu.Unlock()
 	switch e.Type {
 	case dhcpevent.Started, dhcpevent.Died, dhcpevent.ConfigError, dhcpevent.Gap:
 	default:
@@ -123,6 +134,8 @@ func (g *Gate) Event(ctx context.Context, e dhcpevent.Event) {
 
 // DeployStarted closes the gate, deploying.
 func (g *Gate) DeployStarted() {
+	g.opMu.Lock()
+	defer g.opMu.Unlock()
 	g.mu.Lock()
 	connected := g.connected
 	g.mu.Unlock()
@@ -133,7 +146,11 @@ func (g *Gate) DeployStarted() {
 }
 
 // Recheck re-evaluates the gate (deployment end, drift record).
-func (g *Gate) Recheck(ctx context.Context) { g.check(ctx, "recheck") }
+func (g *Gate) Recheck(ctx context.Context) {
+	g.opMu.Lock()
+	defer g.opMu.Unlock()
+	g.check(ctx, "recheck")
+}
 
 func (g *Gate) check(ctx context.Context, cause string) {
 	g.mu.Lock()
@@ -182,7 +199,7 @@ func (g *Gate) evaluate(ctx context.Context) (bool, Reason) {
 }
 
 // set stores the result; on an Open/Reason change it logs and calls OnChange
-// outside the lock.
+// (callers hold opMu, not mu).
 func (g *Gate) set(open bool, reason Reason, cause string) {
 	now := g.in.Now().UTC()
 	g.mu.Lock()

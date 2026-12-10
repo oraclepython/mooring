@@ -33,6 +33,8 @@ type fx struct {
 	changes   []dhcpgate.State
 	logs      strings.Builder
 	g         *dhcpgate.Gate
+	hold      chan struct{} // when set, Status waits for it to close
+	entered   chan struct{} // closed when Status starts waiting
 }
 
 func newFx() *fx {
@@ -45,6 +47,13 @@ func newFx() *fx {
 	}
 	f.g = dhcpgate.New(dhcpgate.Inputs{
 		Status: func(context.Context) (*helperproto.TargetStatus, error) {
+			f.mu.Lock()
+			hold, entered := f.hold, f.entered
+			f.mu.Unlock()
+			if hold != nil {
+				close(entered)
+				<-hold
+			}
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			if f.statusErr != nil {
@@ -65,7 +74,7 @@ func newFx() *fx {
 		},
 		Deploying: func() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.deploying },
 		Now:       func() time.Time { return t0.Add(2 * time.Minute) },
-		OnChange:  func(s dhcpgate.State) { f.changes = append(f.changes, s) },
+		OnChange:  func(s dhcpgate.State) { f.mu.Lock(); f.changes = append(f.changes, s); f.mu.Unlock() },
 		Log:       slog.New(slog.NewTextHandler(&f.logs, nil)),
 	})
 	return f
@@ -183,4 +192,107 @@ func TestOnChangeOnlyOnChange(t *testing.T) {
 	if len(f.changes) != 1 || !f.changes[0].Open {
 		t.Fatalf("changes %+v", f.changes)
 	}
+}
+
+// duringCheck holds a Recheck (dhcpd running) mid-check, runs op from
+// another goroutine, releases the check and waits for both.
+func duringCheck(t *testing.T, f *fx, op func()) {
+	t.Helper()
+	f.g.Connected(ctx, t0)
+	f.mu.Lock()
+	f.hold, f.entered = make(chan struct{}), make(chan struct{})
+	hold, entered := f.hold, f.entered
+	f.mu.Unlock()
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); f.g.Recheck(ctx) }()
+	<-entered
+	go func() { defer wg.Done(); op() }()
+	time.Sleep(20 * time.Millisecond) // let op reach the gate
+	f.mu.Lock()
+	f.hold = nil
+	f.mu.Unlock()
+	close(hold)
+	wg.Wait()
+}
+
+func TestDiedDuringCheckStaysClosed(t *testing.T) {
+	f := newFx()
+	duringCheck(t, f, func() {
+		f.g.Event(ctx, dhcpevent.Event{Type: dhcpevent.Died, Time: t0.Add(time.Second)})
+	})
+	f.want(t, false, dhcpgate.Died)
+}
+
+func TestDisconnectedDuringCheck(t *testing.T) {
+	f := newFx()
+	duringCheck(t, f, f.g.Disconnected)
+	f.want(t, false, dhcpgate.EventsUnavailable)
+}
+
+func TestConfigErrorDuringCheck(t *testing.T) {
+	f := newFx()
+	duringCheck(t, f, func() {
+		f.g.Event(ctx, dhcpevent.Event{Type: dhcpevent.ConfigError, Time: t0.Add(time.Second)})
+	})
+	f.want(t, false, dhcpgate.ConfigError)
+}
+
+func TestOnChangeOrdered(t *testing.T) {
+	f := newFx()
+	f.g.Connected(ctx, t0)
+	var wg sync.WaitGroup
+	for i := 0; i < 40; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			switch i % 4 {
+			case 0:
+				f.g.Event(ctx, dhcpevent.Event{Type: dhcpevent.Died, Time: t0.Add(time.Second)})
+			case 1:
+				f.g.Event(ctx, dhcpevent.Event{Type: dhcpevent.Started, Time: t0.Add(time.Second)})
+			case 2:
+				f.g.Recheck(ctx)
+			default:
+				f.g.DeployStarted()
+			}
+		}()
+	}
+	wg.Wait()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	last := f.g.State()
+	if n := len(f.changes); n == 0 || f.changes[n-1].Open != last.Open || f.changes[n-1].Reason != last.Reason {
+		t.Fatalf("last change %+v, state %+v", f.changes, last)
+	}
+	for i := 1; i < len(f.changes); i++ {
+		a, b := f.changes[i-1], f.changes[i]
+		if a.Open == b.Open && a.Reason == b.Reason {
+			t.Fatalf("consecutive equal changes at %d: %+v", i, f.changes)
+		}
+	}
+}
+
+func TestUnknownEventIgnored(t *testing.T) {
+	f := newFx()
+	f.g.Connected(ctx, t0)
+	f.g.Event(ctx, dhcpevent.Event{Type: dhcpevent.DHCPAck, Time: t0.Add(time.Second)})
+	f.g.Event(ctx, dhcpevent.Event{Type: "future-type", Time: t0.Add(time.Second)})
+	f.want(t, true, "")
+}
+
+func TestGapChecks(t *testing.T) {
+	f := newFx()
+	f.g.Connected(ctx, t0)
+	f.mu.Lock()
+	f.status.Running = false
+	f.mu.Unlock()
+	f.g.Event(ctx, dhcpevent.Event{Type: dhcpevent.Gap, Time: t0.Add(time.Second)})
+	f.want(t, false, dhcpgate.NotRunning)
+}
+
+func TestDeployStartedWhileDisconnected(t *testing.T) {
+	f := newFx()
+	f.g.DeployStarted()
+	f.want(t, false, dhcpgate.EventsUnavailable)
 }
