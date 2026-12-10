@@ -155,7 +155,7 @@ None in 15b-1 (the events socket is internal; documented in
 
 ## 4. Progress
 
-15b-1 done and deployed (PR #46, main 81d7b1e, ns10 2026-12-10). 15b-2 built 2026-12-10 on `leg/15b2-api-events` (8bb151a..4aca0cc), task reviews and the whole-branch review clean after one fix wave; awaits PR, merge and the ns10 upgrade (README §11 "Upgrade to leg 15b-2"). 15b-3 building on `leg/15b3-web-events` (Dan: "write plan, implement it").
+15b-1 done and deployed (PR #46, main 81d7b1e, ns10 2026-12-10). 15b-2 built 2026-12-10 on `leg/15b2-api-events` (8bb151a..4aca0cc), task reviews and the whole-branch review clean after one fix wave; awaits PR, merge and the ns10 upgrade (README §11 "Upgrade to leg 15b-2"). 15b-2 merged (PR #47, main a48602a) and deployed to ns10 2026-12-10. 15b-3 built 2026-12-10 on `leg/15b3-web-events` (3d3cefc..d8de3fb), task reviews and the whole-branch review clean after one fix wave; awaits PR, merge and the ns10 upgrade.
 
 ## 5. Results (15b-1)
 
@@ -217,6 +217,24 @@ Not built (ruling 15b-18): the stored work queue, in 15d.
 - A spool reset in the helper that grows past the API's cursor before the API reconnects skips events silently (B-139): needs a spool epoch in the events protocol.
 - Backlog from reviews: B-139..B-145.
 
+## 5c. Results (15b-3)
+
+| Task | What | Commits | Review |
+| --- | --- | --- | --- |
+| 1 | B-125: `ns10-C3` names both ranges, the subnet and the overlap; B-116: re-arm refreshes `last` | ff96469 | controller-verified; B-116 reworked in the final wave |
+| 2 | `POST /v1/dhcpd/restart`: `Pipeline.Restart` (exclusive with deployments, gate hooks), helper restart + wait-ready, `dhcpd -t` problems masked, OpenAPI, moor.sh `--go` | 004424a, fix eec52a4 | 1 Important fixed (live-file-only secrets unmasked); wait failures keep `restarted_at` |
+| 3 | Web: gate bands, `RestartDhcpd` behind a confirm, `lastRestart` + `RestartResult`, drift page dhcpd section | 9045d7a, fixes ae8475d, 37ac83f | 2 Important fixed (gate band hid stale text; result vanished with the band; drift page one-shot) |
+| 4 | Web: events page (filters, paging, live rows, reconnect gap notice), DDNS-failure band (B-051), sidebar | b83f140, fix 43cf6bb | 1 Important fixed (live MAC filter); paging sent `cursor` instead of `before` (fixed) |
+| 5 | Web: RangesPanel reloads on drift and draft changes, deferred while staging (B-121); e2e `TestAPIRestartEndToEnd` | c8c456d, fix bc06d4d | 1 Important fixed (overlapping loads: generation counter) |
+| Final | Not-ready keeps the wait reason first (no `dhcpd -t` banner on RC 0); `Rearmed` returns bool, stat before, failure retries; events read failures and malformed SSE payloads shown; OpenAPI 404; gate words | 9a63471, d8de3fb | 3 Important fixed, re-review clean |
+
+## 6c. Notes for later legs (from 15b-3)
+
+- `filewatch.Handler.Rearmed` now returns bool (false = retry on the next poll tick).
+- The restart is a pipeline operation: it takes the `deploying` flag, so the audit and the gate see it as a deployment (reason `deploying`); a restart-specific reason is in B-147.
+- The web holds one EventSource (`stores/drift.ts`) dispatching `drift`, `dhcpd`, `dhcpd-gate`, `dhcp-event`; new live features add listeners there.
+- Backlog from reviews: B-146..B-148; B-122 half done (overlapping loads fixed).
+
 ## 7. Decision log
 
 1. Planning, 2026-12-10, Dan: split 15b into 15b-1/2/3, sonnet builds,
@@ -253,3 +271,12 @@ Not built (ruling 15b-18): the stored work queue, in 15d.
     closed (with the gate open it stays `loaded`, final re-review, B-145).
 13. 15b-2 final review, 2026-12-10, Claude: the gate also requires dhcpd
     `Ready` (start marker seen), not only Running.
+14. 15b-3 Task 3 review, 2026-12-10, Claude: the restart result lives in a
+    store (`lastRestart`) shown once at the DraftBar root until dismissed;
+    gate and stale bands show together with one Restart button.
+15. 15b-3 Task 2 review, 2026-12-10, Claude: a wait failure after a
+    successful restart is 502 `dhcpd_not_ready` with `restarted_at`; 504/503/
+    409 `helper_busy` only for the restart call itself.
+16. 15b-3 final review, 2026-12-10, Claude: `Rearmed` reports success; a
+    failed re-arm check is retried by the safety poll (corrects B-116 as
+    first built in Task 1).
