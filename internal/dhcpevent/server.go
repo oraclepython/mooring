@@ -1,0 +1,267 @@
+package dhcpevent
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/oraclepython/mooring/internal/helperproto"
+)
+
+const (
+	maxEventConns   = 8
+	maxSubRequest   = 1024
+	requestTimeout  = 5 * time.Second
+	writeTimeout    = 10 * time.Second
+	defaultHeartbit = 15 * time.Second
+)
+
+// Server serves the helper's events socket: a subscriber sends one
+// {"op":"subscribe","after":N} line and receives the spool's events after N,
+// then live ones, as JSON lines, with heartbeats while idle.
+type Server struct {
+	Spool     *Spool
+	PeerUID   int
+	PeerGID   int
+	Log       *slog.Logger
+	Heartbeat time.Duration // 15 s when 0
+	Now       func() time.Time
+}
+
+type subRequest struct {
+	Op    string `json:"op"`
+	After uint64 `json:"after"`
+}
+
+func (s *Server) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+func (s *Server) logger() *slog.Logger {
+	if s.Log != nil {
+		return s.Log
+	}
+	return slog.New(slog.NewTextHandler(io.Discard, nil))
+}
+
+func (s *Server) heartbeat() time.Duration {
+	if s.Heartbeat > 0 {
+		return s.Heartbeat
+	}
+	return defaultHeartbit
+}
+
+// Serve accepts connections on l until l is closed (then it ends every
+// connection and returns nil).
+func (s *Server) Serve(l net.Listener) error {
+	var (
+		wg   sync.WaitGroup
+		mu   sync.Mutex
+		open = map[net.Conn]struct{}{}
+		done = make(chan struct{})
+	)
+	defer func() {
+		close(done)
+		mu.Lock()
+		for c := range open {
+			c.Close()
+		}
+		mu.Unlock()
+		wg.Wait()
+	}()
+	for {
+		c, err := l.Accept()
+		if err != nil {
+			if errors.Is(err, net.ErrClosed) {
+				return nil
+			}
+			return err
+		}
+		if !helperproto.PeerAllowed(c, uint32(s.PeerUID), uint32(s.PeerGID)) {
+			s.logger().Warn("events peer refused")
+			c.Close()
+			continue
+		}
+		mu.Lock()
+		if len(open) >= maxEventConns {
+			mu.Unlock()
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				defer c.Close()
+				c.SetWriteDeadline(time.Now().Add(writeTimeout))
+				c.Write([]byte("{\"error\":\"busy\"}\n"))
+			}()
+			continue
+		}
+		open[c] = struct{}{}
+		mu.Unlock()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() {
+				mu.Lock()
+				delete(open, c)
+				mu.Unlock()
+				c.Close()
+			}()
+			s.serveConn(c, done)
+		}()
+	}
+}
+
+func writeLine(c net.Conn, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	c.SetWriteDeadline(time.Now().Add(writeTimeout))
+	_, err = c.Write(append(b, '\n'))
+	return err
+}
+
+func badRequest(c net.Conn, reason string) {
+	writeLine(c, map[string]string{"error": "bad request: " + reason})
+}
+
+func (s *Server) serveConn(c net.Conn, done <-chan struct{}) {
+	c.SetReadDeadline(time.Now().Add(requestTimeout))
+	br := bufio.NewReaderSize(c, maxSubRequest)
+	line, err := br.ReadSlice('\n')
+	if err != nil {
+		switch {
+		case errors.Is(err, io.EOF) && len(line) == 0:
+			// closed before any byte: a health check; silent
+		case errors.Is(err, bufio.ErrBufferFull):
+			badRequest(c, "request longer than 1 KiB")
+		case errors.Is(err, io.EOF):
+			badRequest(c, "request is not one line")
+		default:
+			badRequest(c, "no request within 5 s")
+		}
+		return
+	}
+	var req subRequest
+	dec := json.NewDecoder(bytes.NewReader(line))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		badRequest(c, err.Error())
+		return
+	}
+	if len(bytes.TrimSpace(line[dec.InputOffset():])) != 0 {
+		badRequest(c, "trailing data")
+		return
+	}
+	if req.Op != "subscribe" {
+		badRequest(c, "unknown op")
+		return
+	}
+	c.SetReadDeadline(time.Time{})
+
+	// gone is closed when the client closes its side or sends more.
+	gone := make(chan struct{})
+	go func() {
+		io.Copy(io.Discard, io.LimitReader(br, 1<<20))
+		close(gone)
+	}()
+
+	if err := s.stream(c, req.After, done, gone); err != nil {
+		select {
+		case <-done:
+		default:
+			s.logger().Warn("events subscriber dropped", "error", err.Error())
+		}
+	}
+}
+
+var errClientGone = errors.New("client gone")
+
+func (s *Server) gap(after uint64, reason string, first uint64) Event {
+	now := s.now().UTC()
+	end := now
+	if o := s.Spool.Oldest(); o > 0 {
+		s.Spool.After(o-1, func(e Event) bool {
+			end = e.Time
+			return false
+		})
+	}
+	detail, _ := json.Marshal(map[string]any{
+		"start": nil, "end": end, "reason": reason, "after": after, "first_seq": first,
+	})
+	return Event{
+		ID:     ID(now, "gap "+reason+" "+strconv.FormatUint(after, 10)),
+		Type:   Gap,
+		Time:   now,
+		Source: SourcePublisher,
+		Detail: detail,
+	}
+}
+
+func (s *Server) stream(c net.Conn, after uint64, done, gone <-chan struct{}) error {
+	sp := s.Spool
+	oldest := sp.Oldest()
+	switch {
+	case after > sp.Last():
+		first := oldest
+		if first == 0 {
+			first = sp.Last() + 1
+		}
+		if err := writeLine(c, s.gap(after, "spool-reset", first)); err != nil {
+			return err
+		}
+		after = 0
+	case oldest > 0 && after+1 < oldest:
+		if err := writeLine(c, s.gap(after, "spool-overflow", oldest)); err != nil {
+			return err
+		}
+	}
+	last := after
+	hb := s.heartbeat()
+	for {
+		wake := sp.Notify() // before reading, so no append slips by
+		var werr error
+		err := sp.After(last, func(e Event) bool {
+			if e.Seq <= last {
+				return true
+			}
+			if werr = writeLine(c, e); werr != nil {
+				return false
+			}
+			last = e.Seq
+			return true
+		})
+		if werr != nil {
+			return werr
+		}
+		if err != nil {
+			return err
+		}
+		t := time.NewTimer(hb)
+		select {
+		case <-wake:
+			t.Stop()
+		case <-t.C:
+			if err := writeLine(c, map[string]any{
+				"heartbeat": s.now().UTC().Format(time.RFC3339Nano), "last": last,
+			}); err != nil {
+				return err
+			}
+		case <-done:
+			t.Stop()
+			return nil
+		case <-gone:
+			t.Stop()
+			return errClientGone
+		}
+	}
+}
