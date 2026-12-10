@@ -23,7 +23,9 @@
 	let loadedEtag = $state('');
 
 	// load assigns the new state only after every GET has answered; a failed read never leaves partial data to stage from.
+	let gen = 0;
 	async function load() {
+		const my = ++gen;
 		loaded = 'loading';
 		try {
 			const etag = await draftEtag();
@@ -39,13 +41,14 @@
 			}
 			const p = await api.GET('/v1/pools', { params: { query: { subnet: subnetId } } });
 			if (!p.response.ok) throw new Error('pools');
+			if (my !== gen) return;
 			ns10 = isNs10;
 			drafts = d;
 			pools = ((p.data?.pools ?? []) as unknown as Pool[]).map((x) => ({ id: x.id, key: x.key, ranges: x.ranges ?? [] }));
 			loadedEtag = etag;
 			loaded = 'ok';
 		} catch {
-			loaded = 'error';
+			if (my === gen) loaded = 'error';
 		}
 	}
 	$effect(() => {

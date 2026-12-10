@@ -291,3 +291,39 @@ it('no reload after the panel is destroyed', async () => {
 	expect(n.v).toBe(1);
 	expect(driftListeners.size).toBe(0);
 });
+
+it('overlapping loads answered out of order keep the newer data and etag', async () => {
+	let calls = 0;
+	let releaseOld!: () => void;
+	const oldGate = new Promise<void>((r) => (releaseOld = r));
+	let ifMatch = '';
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url, 'http://x');
+		const key = `${req.method} ${decodeURIComponent(u.pathname)}`;
+		if (key === 'GET /v1/draft') {
+			const mine = ++calls;
+			if (mine === 1) await oldGate;
+			return Response.json({}, { headers: { ETag: mine === 1 ? '"old"' : '"new"' } });
+		}
+		if (key === 'GET /v1/profile') return Response.json({ name: 'ns10' });
+		if (key === 'GET ' + PROFILE) return Response.json({ subnet: SN, static_range: '192.168.40.2-192.168.40.19', reservation_range: '192.168.40.20-192.168.40.99' });
+		if (key === 'GET /v1/pools') {
+			const k = calls === 1 ? 'OLDPOOL' : 'NEWPOOL';
+			return Response.json({ pools: [{ id: PL, key: k, ranges: [{ low: '192.168.40.151', high: '192.168.40.200' }] }] });
+		}
+		if (key === 'POST /v1/draft/batch/check') {
+			ifMatch = req.headers.get('If-Match') ?? '';
+			return Response.json({ step: 1, warnings: [] });
+		}
+		return new Response(null, { status: 500 });
+	});
+	render(RangesPanel, props);
+	await waitFor(() => expect(calls).toBe(1));
+	emitDrift();
+	expect(await screen.findByText('Pool NEWPOOL · range #0')).toBeInTheDocument();
+	releaseOld();
+	await new Promise((r) => setTimeout(r, 50));
+	expect(screen.queryByText('Pool OLDPOOL · range #0')).toBeNull();
+	await stageBtn('Static');
+	await waitFor(() => expect(ifMatch).toBe('"new"'));
+});
