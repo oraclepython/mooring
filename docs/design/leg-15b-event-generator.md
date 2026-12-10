@@ -11,8 +11,8 @@ PR and deploy (Dan's go for each merge and every ns10 step):
 | 15b-2 | `leg/15b2-api-events` (stacked on 15b-1) | API: subscriber, event store + retention, SSE, dhcpd-ready gate + stored queue, `GET /v1/drift` reads the gate (B-123), OpenAPI |
 | 15b-3 | `leg/15b3-web-events` (stacked on 15b-2) | web: events view, live DDNS failures (B-051), restart button (B-124), ranges panel refresh (B-121); B-116, B-125 |
 
-Plans: `docs/plans/leg-15b1-helper-events.md` (15b-2 and 15b-3 written when
-their part starts).
+Plans: `docs/plans/leg-15b1-helper-events.md`, `docs/plans/leg-15b2-api-events.md`
+(15b-3 written when it starts).
 
 15b-1 built 2026-12-10 on `leg/15b1-helper-events` (b757915..a2101fd), task
 reviews and the whole-branch review clean; awaits PR, merge and the ns10
@@ -88,6 +88,49 @@ socket yet (15b-2).
   (release, decline, abandon, no free leases, failures, config error) are
   tested with lines built from the format strings.
 
+## 2b. Rulings for 15b-2 (Claude's calls, plan 2026-12-10)
+
+- 15b-11: **Storage.** Table `dhcp_events`, primary key = the publisher's
+  event id (a duplicate is ignored: idempotent consumer); `event_cursors`
+  holds `after` = the seq of the last stored event with seq > 0, written in
+  the same transaction. After a spool reset the cursor follows the smaller
+  seqs. Lines and names are masked again before storing.
+- 15b-12: **Retention** = `MOORING_LEASE_HISTORY_DAYS` (design C4), pruned
+  with the lease history, by event time.
+- 15b-13: **Subscriber** (`internal/dhcpsub`) in the API: reconnect back-off
+  1 s doubling to 60 s (reset after 5 min up or an event), every disconnect
+  logged; `MOORING_HELPER_EVENTS_SOCKET` (compose: `/run/mooring/events.sock`);
+  empty = off, logged, gate `events-unavailable`.
+- 15b-14: **Live vs replay.** Events whose source time is before the
+  connection's start (replay after an API outage) are stored but not
+  published on SSE and do not move the gate; the gate's check at
+  connection covers that period from the helper's live status.
+- 15b-15: **Gate** (`internal/dhcpgate`): open iff connected, no deployment
+  running, dhcpd running, drift none/clear/reformatted, and dhcpd started
+  after the last applied (installed) deployment started (design §13 #5).
+  Closed reasons: `deploying`, `dhcpd-died`, `dhcpd-config-error`,
+  `not-running`, `drift`, `events-unavailable`, `unknown`. It re-checks only
+  on `dhcpd-started`, `gap`, deployment end, a drift record or a
+  (re)connection; `dhcpd-died` / `dhcpd-config-error` / deployment start
+  close it directly. One helper status call per re-check, no timer.
+- 15b-16: **B-123.** `GET /v1/drift` `dhcpd.state` = `stale` only when the
+  file changed after the latest stored `dhcpd-started` event of the current
+  dhcpd run (`loaded_at`; the log line comes after the entrypoint's chown,
+  so no grace); with no such event, the state comes from the gate.
+  `dhcpdStartGrace` goes. New keys `loaded_at`, `gate`.
+- 15b-17: **API.** `GET /v1/dhcp-events` (filters type, ip, mac, since,
+  until; newest first; limit 1..1000, default 100; opaque `next` cursor) and
+  `GET /v1/dhcp-events/{id}`; SSE names `dhcp-event` and `dhcpd-gate`.
+  (`/v1/events` is already the SSE stream.)
+- 15b-18: **The stored work queue (design §4.6) moves to 15d**, where the
+  first queued work (DNS writes) exists; 15b-2 gives the gate's state and
+  `OnChange`, which the queue will listen to. A queue with no work kinds
+  cannot be tested. (For Dan's plan review.)
+- 15b-19: **B-124 (restart button)** needs a helper `restart` op, an API
+  route and the web button; it stays in 15b-3, which therefore touches the
+  helper and the API too. Other event types are record + notify only until
+  watches (15e).
+
 ## 3. Endpoints
 
 None in 15b-1 (the events socket is internal; documented in
@@ -95,7 +138,7 @@ None in 15b-1 (the events socket is internal; documented in
 
 ## 4. Progress
 
-15b-1 done (§5). 15b-2 and 15b-3 not started.
+15b-1 done and deployed (PR #46, main 81d7b1e, ns10 2026-12-10). 15b-2 planned on `leg/15b2-api-events` (awaiting Dan's plan review). 15b-3 not started.
 
 ## 5. Results (15b-1)
 
