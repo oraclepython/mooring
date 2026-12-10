@@ -91,18 +91,50 @@ func TestHostRenameReIP(t *testing.T) {
 	for _, c := range e.Changes {
 		all.WriteString(c.Path + "|" + c.Before + "|" + c.After + "\n")
 	}
-	// equiv emits the rename as removed Host(web01) + added Host(web02), with
-	// texts "host web01" / "host web02"; the addresses are in the snapshots.
-	for _, w := range []string{"web01", "web02"} {
-		if !strings.Contains(all.String(), w) {
-			t.Errorf("changes do not mention %s:\n%s", w, all.String())
+	// the rename is a removed Host(web01) + added Host(web02) (texts "host
+	// web01" / "host web02"), then the field changes under the After anchor.
+	if len(e.Changes) < 3 || e.Changes[0].Kind != "removed" || e.Changes[1].Kind != "added" {
+		t.Fatalf("changes = %+v", e.Changes)
+	}
+	var field bool
+	for _, c := range e.Changes[2:] {
+		if c.Kind == "changed" && strings.Contains(c.Before, "10.0.0.5") && strings.Contains(c.After, "10.0.0.7") &&
+			strings.HasPrefix(c.Path, e.Changes[1].Path+"/") {
+			field = true
 		}
 	}
-	if len(e.Changes) != 2 || e.Changes[0].Kind != "removed" || e.Changes[1].Kind != "added" {
-		t.Errorf("changes = %+v", e.Changes)
+	if !field {
+		t.Errorf("no re-IP field change: %+v", e.Changes)
 	}
-	if !strings.Contains(string(e.Before), "10.0.0.5") || !strings.Contains(string(e.After), "10.0.0.7") {
-		t.Errorf("snapshots lack the addresses: %s / %s", e.Before, e.After)
+	if !strings.Contains(all.String(), "web01") || !strings.Contains(all.String(), "web02") {
+		t.Errorf("rename not mentioned:\n%s", all.String())
+	}
+}
+
+func TestHostRenameMACChange(t *testing.T) {
+	b := strings.NewReplacer("web01", "web02", "aa:bb:cc:00:00:01", "aa:bb:cc:00:00:09").Replace(base)
+	before, after := pair(t, base, b)
+	for _, x := range model.MooringIDs(before) {
+		if h, ok := x.Item.(*model.Host); ok && h.Name == "web01" {
+			for _, y := range model.MooringIDs(after) {
+				if g, ok := y.Item.(*model.Host); ok && g.Name == "web02" {
+					*y.ID = *x.ID
+				}
+			}
+		}
+	}
+	es, err := history.Compute(history.Input{Before: before, After: after})
+	if err != nil || len(es) != 1 {
+		t.Fatalf("%v %+v", err, es)
+	}
+	var ok bool
+	for _, c := range es[0].Changes {
+		if c.Kind == "changed" && strings.Contains(c.Before, "aa:bb:cc:00:00:01") && strings.Contains(c.After, "aa:bb:cc:00:00:09") {
+			ok = true
+		}
+	}
+	if !ok {
+		t.Fatalf("no MAC field change: %+v", es[0].Changes)
 	}
 }
 
@@ -159,6 +191,12 @@ subnet 10.0.0.0 netmask 255.255.255.0 {
 	}
 	if web == nil || web.Action != "changed" {
 		t.Fatalf("web01 entry = %+v", web)
+	}
+	// into a new group, equiv reports the group as added (not the host inside
+	// it), so the host has only the removed change; a pure move adds no field
+	// changes.
+	if len(web.Changes) != 1 || web.Changes[0].Kind != "removed" {
+		t.Fatalf("a pure move must add no field changes: %+v", web.Changes)
 	}
 	if group == nil || group.Action != "created" {
 		t.Fatalf("group entry = %+v", group)

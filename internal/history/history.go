@@ -71,7 +71,10 @@ func Compute(in Input) ([]store.HistoryEntry, error) {
 			if err != nil {
 				return nil, err
 			}
-			e.Changes = cs
+			e.Changes, err = withFields(in, id, cs, bByID[id], &x)
+			if err != nil {
+				return nil, err
+			}
 			out = append(out, e)
 		}
 	}
@@ -191,4 +194,60 @@ func describe(it any) (name string, ips []string, mac string) {
 		name = space + "." + v.Name
 	}
 	return name, ips, mac
+}
+
+// withFields adds, for a host whose identity changed (a Removed change at
+// its Before anchor and an Added one at its After anchor: a rename or a move
+// between parents), the host's field changes, since equiv reports such a
+// host only as removed and added. The two models are the host alone, the
+// after copy under the before name, so Diff sees the same item.
+func withFields(in Input, id string, cs []store.HistoryChange, was, now *model.IDAt) ([]store.HistoryChange, error) {
+	bh, ok1 := was.Item.(*model.Host)
+	ah, ok2 := now.Item.(*model.Host)
+	if !ok1 || !ok2 {
+		return cs, nil
+	}
+	var removed, added bool
+	for _, c := range cs {
+		removed = removed || (c.Kind == equiv.Removed.String() && c.Path == was.Path)
+		added = added || (c.Kind == equiv.Added.String() && c.Path == now.Path)
+	}
+	if !removed || !added {
+		return cs, nil
+	}
+	b, err := single(in.Before, bh, bh.Name)
+	if err != nil {
+		return nil, fmt.Errorf("history: diff %s: %w", id, err)
+	}
+	a, err := single(in.Before, ah, bh.Name)
+	if err != nil {
+		return nil, fmt.Errorf("history: diff %s: %w", id, err)
+	}
+	fields, err := equiv.Diff(b, a)
+	if err != nil {
+		return nil, fmt.Errorf("history: diff %s: %w", id, err)
+	}
+	prefix := "Global/Host(" + bh.Name + ")#0"
+	for _, c := range fields {
+		if c.Path != prefix && !strings.HasPrefix(c.Path, prefix+"/") {
+			continue
+		}
+		cs = append(cs, store.HistoryChange{Path: now.Path + strings.TrimPrefix(c.Path, prefix),
+			Kind: c.Kind.String(), Before: deploy.Mask(c.Old, in.Secrets), After: deploy.Mask(c.New, in.Secrets)})
+	}
+	return cs, nil
+}
+
+// single returns a model holding only a deep copy of host h under name.
+func single(base *model.Model, h *model.Host, name string) (*model.Model, error) {
+	raw, err := model.MarshalItem(h)
+	if err != nil {
+		return nil, err
+	}
+	var c *model.Host
+	if err := model.UnmarshalItem(raw, &c); err != nil {
+		return nil, err
+	}
+	c.Name = name
+	return &model.Model{Version: base.Version, Global: &model.Global{Body: []model.GlobalItem{c}}}, nil
 }
