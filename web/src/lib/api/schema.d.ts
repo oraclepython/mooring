@@ -1618,7 +1618,7 @@ export interface paths {
                         "application/json": components["schemas"]["Reservation"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body; invalid_id or wrong_kind (the id sent is malformed or of another kind) */
+                /** @description Field error (L1) or malformed body; invalid_id or wrong_kind (the id sent is malformed or of another kind); read_only (ddns_hostname sent as an object: the read form is read-only) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1661,7 +1661,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message) */
+                /** @description Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); invalid_ddns_hostname (ddns_hostname is "": send null to use the name); wrong_kind (ddns_hostname set on a host whose ddns-hostname is an expression: edit the statement; or a text ddns-hostname statement: it is the ddns_hostname field) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -1897,7 +1897,7 @@ export interface paths {
                         "application/json": components["schemas"]["Reservation"] & components["schemas"]["WriteResult"];
                     };
                 };
-                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
+                /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind); read_only (ddns_hostname sent as an object: the read form is read-only) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1949,7 +1949,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message) */
+                /** @description Grammar or semantic refusal (findings/errors); anchor_moved (a comment would re-read at another anchor or position, named in the message); invalid_ddns_hostname (ddns_hostname is "": send null to use the name); wrong_kind (ddns_hostname set on a host whose ddns-hostname is an expression: edit the statement; or a text ddns-hostname statement: it is the ddns_hostname field) */
                 422: {
                     headers: {
                         [name: string]: unknown;
