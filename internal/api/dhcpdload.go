@@ -29,7 +29,10 @@ type dhcpdGateBlock struct {
 // dhcpd-started event since the container started (zero: none). Stale needs
 // that event: without it the file's change time is compared to nothing (the
 // entrypoint's chown bumps it just after the container starts), so there is
-// no false stale.
+// no false stale. The state says whether dhcpd loaded the live file,
+// whatever the drift: not_running; stale (a start event and the file changed
+// after it); loaded (a start event, or no event and an open gate); else
+// unknown. Drift shows in the gate (reason drift) and the drift block.
 func dhcpdLoad(st *helperproto.TargetStatus, changed time.Time, changedErr error, loaded time.Time, gate dhcpgate.State) dhcpdLoadView {
 	v := dhcpdLoadView{State: "unknown", LoadedAt: fmtTime(loaded),
 		Gate: dhcpdGateBlock{Open: gate.Open, Reason: string(gate.Reason), Since: fmtTime(gate.Since)}}
@@ -47,7 +50,7 @@ func dhcpdLoad(st *helperproto.TargetStatus, changed time.Time, changedErr error
 		v.State = "not_running"
 	case !loaded.IsZero() && changedErr == nil && changed.After(loaded):
 		v.State = "stale"
-	case gate.Open:
+	case !loaded.IsZero(), gate.Open:
 		v.State = "loaded"
 	}
 	return v

@@ -264,17 +264,18 @@ func (e *e2eEnv) waitDhcpd(step, want string) {
 	e.t.Fatalf("%s: dhcpd.state = %q, want %q", step, got, want)
 }
 
-// waitGate waits up to 30 s for dhcpd.gate to be closed with reason, and
-// loaded_at to be set.
+// waitGate waits up to 30 s for dhcpd.gate to be closed with reason,
+// loaded_at to be set and dhcpd.state to be loaded.
 func (e *e2eEnv) waitGate(step, reason string) {
 	e.t.Helper()
-	var got, loadedAt string
+	var got, loadedAt, state string
 	var open bool
 	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(time.Second) {
 		code, _, b := e.call("GET", "/v1/drift", "", "")
 		var v struct {
 			Dhcpd struct {
 				LoadedAt string `json:"loaded_at"`
+				State    string `json:"state"`
 				Gate     struct {
 					Open   bool   `json:"open"`
 					Reason string `json:"reason"`
@@ -284,12 +285,12 @@ func (e *e2eEnv) waitGate(step, reason string) {
 		if code != 200 || json.Unmarshal(b, &v) != nil {
 			e.t.Fatalf("GET /v1/drift = %d %s", code, e.scrub(string(b)))
 		}
-		open, got, loadedAt = v.Dhcpd.Gate.Open, v.Dhcpd.Gate.Reason, v.Dhcpd.LoadedAt
-		if !open && got == reason && loadedAt != "" {
+		open, got, loadedAt, state = v.Dhcpd.Gate.Open, v.Dhcpd.Gate.Reason, v.Dhcpd.LoadedAt, v.Dhcpd.State
+		if !open && got == reason && loadedAt != "" && v.Dhcpd.State == "loaded" {
 			return
 		}
 	}
-	e.t.Fatalf("%s: gate open=%v reason=%q loaded_at=%q, want closed %q with loaded_at set", step, open, got, loadedAt, reason)
+	e.t.Fatalf("%s: gate open=%v reason=%q loaded_at=%q state=%q, want closed %q, loaded_at set, state loaded", step, open, got, loadedAt, state, reason)
 }
 
 // TestEndToEndDhcpdLoaded: a deployment restarts dhcpd (loaded), a hand edit
@@ -317,8 +318,8 @@ func TestEndToEndDhcpdLoaded(t *testing.T) {
 	e.renameOver(append([]byte("# hand edit\n"), good...))
 	e.waitDhcpd("step 2", "stale")
 	e.sh(e.configDir, `docker restart `+e2eDhcpd+` >/dev/null`)
-	// The hand edit is drift, so the gate (15b-2) stays closed with reason
-	// drift and the state is not "loaded"; dhcpd's start is still recorded.
+	// The hand edit is drift: the gate stays closed with reason drift, but
+	// dhcpd runs the live file, so the state is loaded.
 	e.waitGate("step 3", "drift")
 	e.renameOver(good)
 }

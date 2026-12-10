@@ -38,7 +38,7 @@ func TestDhcpdLoad(t *testing.T) {
 		{"changed before load", run(sf), started, nil, loaded, open, "loaded"},
 		{"changed after load", run(sf), loaded.Add(time.Second), nil, loaded, open, "stale"},
 		{"stale beats closed gate", run(sf), loaded.Add(time.Second), nil, loaded, closed, "stale"},
-		{"ctime error", run(sf), started, os.ErrNotExist, loaded, closed, "unknown"},
+		{"ctime error", run(sf), started, os.ErrNotExist, loaded, closed, "loaded"},
 	}
 	for _, c := range cases {
 		if got := dhcpdLoad(c.st, c.changed, c.err, c.loaded, c.gate); got.State != c.want {
@@ -166,5 +166,13 @@ func TestDeployPublishesDhcpdEvent(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("no dhcpd event")
+	}
+}
+
+func TestDhcpdBlockLoadedWhileDrift(t *testing.T) {
+	d := newDepFixture(t)
+	v := dhcpdBlock(t, d, time.Now().Add(-time.Hour), time.Now().Add(time.Minute), dhcpgate.State{Reason: dhcpgate.Drift})
+	if v["state"] != "loaded" || v["gate"].(map[string]any)["reason"] != "drift" {
+		t.Errorf("%v", v)
 	}
 }
