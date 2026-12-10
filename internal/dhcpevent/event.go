@@ -84,23 +84,40 @@ func ID(t time.Time, raw string) string {
 const (
 	ipRE   = `(\d{1,3}(?:\.\d{1,3}){3})`
 	macRE  = `([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})`
-	nameRE = `(?: \(([^)]*)\))?`
+	nameRE = `(?: \((.*?)\))?`
 )
 
 var (
 	reAck      = regexp.MustCompile(`^DHCPACK on ` + ipRE + ` to ` + macRE + nameRE + ` via \S+`)
 	reInform   = regexp.MustCompile(`^DHCPACK to ` + ipRE + ` \(` + macRE + `\) via \S+`)
 	reRelease  = regexp.MustCompile(`^DHCPRELEASE of ` + ipRE + ` from ` + macRE + nameRE + ` via \S+ \((?:not )?found\)`)
-	reDecline  = regexp.MustCompile(`^DHCPDECLINE of ` + ipRE + ` from ` + macRE + nameRE + ` via [^\s:]+(?::|$)`)
+	reDecline  = regexp.MustCompile(`^DHCPDECLINE of ` + ipRE + ` from ` + macRE + nameRE + ` via \S+`)
 	reAbandon  = regexp.MustCompile(`^Abandoning IP address ` + ipRE + `:`)
-	reNoFree   = regexp.MustCompile(`^DHCPDISCOVER from ` + macRE + nameRE + ` via [^\s:]+: (?:network (.+?): no free leases|(?:network (.+?): )?peer holds all free leases)`)
+	reNoFree   = regexp.MustCompile(`^DHCPDISCOVER from ` + macRE + nameRE + ` via .*?(?:: network (.+?): no free leases|: (?:network (.+?): )?peer holds all free leases)`)
 	reAddFwd   = regexp.MustCompile(`^Added new forward map from (\S+) to ` + ipRE + `$`)
 	reAddRev   = regexp.MustCompile(`^Added reverse map from (\S+) to (\S+)$`)
 	reRemFwd   = regexp.MustCompile(`^Removed forward map from (\S+) to ` + ipRE + `$`)
 	reRemRev   = regexp.MustCompile(`^Removed reverse map on (\S+)$`)
 	reFirstIP  = regexp.MustCompile(`\b\d{1,3}(?:\.\d{1,3}){3}\b`)
-	rePTR      = regexp.MustCompile(`^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.in-addr\.arpa\.?$`)
-	configErrs = "Configuration file errors encountered"
+	reArpaName = regexp.MustCompile(`\S*in-addr\.arpa\.?`)
+	reFwdTo    = regexp.MustCompile(`^(?:Unable to add forward map|Forward map) from \S+ to ` + ipRE)
+	// reFailStart anchors the failure text at the start of the message, after
+	// the optional "<file>(<line>): " prefix dhcpd's log macros print.
+	reFailPrefix = regexp.MustCompile(`^[\w./-]+\(\d+\): `)
+	reFailStart  = regexp.MustCompile(`^(?:Unable to add (?:forward|reverse) map from |` +
+		`Forward map from |Can't remove reverse map on |` +
+		`DDNS: (?:bad zone information|Failed to retry)|` +
+		`Failed to properly update internal lease structure with DDNS|` +
+		`ddns_update_lease_ptr failed|` +
+		`Failed to update (?:internal lease structure|lease database)|` +
+		`ddns_(?:update|modify_fwd): |find_zone_(?:start|ns): |` +
+		`Unable to perform DDNS update|` +
+		`Unable to set resolver from resolv\.conf; |` +
+		`dns_client_setservers failed)`)
+	reClientVerb = regexp.MustCompile(`^(?:DHCP|BOOTREQUEST|BOOTREPLY|uid lease|reuse_lease)`)
+	reClientName = regexp.MustCompile(`\(.*\) via `)
+	rePTR        = regexp.MustCompile(`^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.in-addr\.arpa\.?$`)
+	configErrs   = "Configuration file errors encountered"
 )
 
 func ptrToIP(ptr string) string {
@@ -121,11 +138,14 @@ func op(name string) json.RawMessage {
 // ("Server starting service." by default, configurable in the helper).
 // ok is false for every line that is not an event.
 func Parse(ts time.Time, msg, marker string) (Event, bool) {
-	ev, ok := classify(msg, marker)
+	raw := msg
+	msg = strings.TrimRight(msg, " \t\r\n")
+	ev, ok := classify(msg, strings.TrimSpace(marker))
 	if !ok {
 		return Event{}, false
 	}
-	ev.ID = ID(ts, msg)
+	ev.Name = cutName(helperproto.Mask(ev.Name))
+	ev.ID = ID(ts, raw)
 	ev.Time = ts.UTC()
 	ev.Source = SourceLog
 	ev.MAC = strings.ToLower(ev.MAC)
@@ -172,14 +192,56 @@ func classify(msg, marker string) (Event, bool) {
 	if m := reRemRev.FindStringSubmatch(msg); m != nil {
 		return Event{Type: DDNSUpdate, IP: ptrToIP(m[1]), Detail: op("remove-reverse")}, true
 	}
-	if helperproto.IsDDNSFailure(msg) {
-		return Event{Type: DDNSFailure, IP: reFirstIP.FindString(msg)}, true
+	if isFailure(msg) {
+		return Event{Type: DDNSFailure, IP: failureIP(msg)}, true
 	}
-	if strings.TrimSpace(msg) == marker {
+	if marker != "" && strings.TrimSpace(msg) == marker {
 		return Event{Type: Started}, true
 	}
 	if strings.HasPrefix(msg, configErrs) {
 		return Event{Type: ConfigError}, true
 	}
 	return Event{}, false
+}
+
+// maxName caps Event.Name (a DNS name is at most 253 bytes).
+const maxName = 253
+
+func cutName(n string) string {
+	if len(n) <= maxName {
+		return n
+	}
+	i := maxName
+	for i > 0 && n[i]&0xC0 == 0x80 {
+		i--
+	}
+	return n[:i]
+}
+
+// isFailure reports a DDNS failure line. Lines that echo a client (DHCP or
+// BOOTP verbs, a "(client name) via" part) are refused, and the failure
+// text must start the message or follow dhcpd's "<file>(<line>): " prefix,
+// so a client name cannot forge a failure.
+func isFailure(msg string) bool {
+	if reClientVerb.MatchString(msg) || reClientName.MatchString(msg) {
+		return false
+	}
+	rest := reFailPrefix.ReplaceAllString(msg, "")
+	return reFailStart.MatchString(rest) && helperproto.IsDDNSFailure(msg)
+}
+
+// failureIP picks the address a failure is about: a reverse name decoded,
+// else a forward line's "to <ip>", else the first IPv4 outside any
+// in-addr.arpa name.
+func failureIP(msg string) string {
+	rest := reFailPrefix.ReplaceAllString(msg, "")
+	if a := reArpaName.FindString(rest); a != "" {
+		if ip := ptrToIP(strings.TrimRight(a, ":")); ip != "" {
+			return ip
+		}
+	}
+	if m := reFwdTo.FindStringSubmatch(rest); m != nil {
+		return m[1]
+	}
+	return reFirstIP.FindString(reArpaName.ReplaceAllString(rest, ""))
 }

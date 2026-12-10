@@ -61,7 +61,7 @@ func TestParseFixture(t *testing.T) {
 	if fwd == nil || fwd.Name != "host002.example.org" || fwd.IP != "192.168.40.47" || string(fwd.Detail) != `{"op":"add-forward"}` {
 		t.Errorf("fwd = %+v", fwd)
 	}
-	if rev == nil || rev.IP == "" || !strings.HasSuffix(rev.Name, ".example.org") || string(rev.Detail) != `{"op":"add-reverse"}` {
+	if rev == nil || rev.IP != "192.168.40.47" || !strings.HasSuffix(rev.Name, ".example.org") || string(rev.Detail) != `{"op":"add-reverse"}` {
 		t.Errorf("rev = %+v", rev)
 	}
 }
@@ -93,6 +93,29 @@ func TestParseBuilt(t *testing.T) {
 		{"Removed reverse map on 9.40.168.192.in-addr.arpa.", DDNSUpdate, "192.168.40.9", "", "", `{"op":"remove-reverse"}`},
 		{"Unable to add forward map from a.example.org to 192.168.40.9: timed out", DDNSFailure, "192.168.40.9", "", "", ""},
 		{"Unable to perform DDNS update, address family not supported", DDNSFailure, "", "", "", ""},
+		{"Unable to add reverse map from 9.40.168.192.in-addr.arpa. to a.example.org: timed out", DDNSFailure, "192.168.40.9", "", "", ""},
+		{"Can't remove reverse map on 9.40.168.192.in-addr.arpa.: not found", DDNSFailure, "192.168.40.9", "", "", ""},
+		{"Forward map from a.example.org to 192.168.40.9 FAILED: timed out", DDNSFailure, "192.168.40.9", "", "", ""},
+		{"ddns.c(123): ddns_update_lease_ptr failed", DDNSFailure, "", "", "", ""},
+		{"DDNS: bad zone information, repudiating zone example.org", DDNSFailure, "", "", "", ""},
+		{"DDNS: Failed to retry after zone failure", DDNSFailure, "", "", "", ""},
+		{"Failed to properly update internal lease structure with DDNS", DDNSFailure, "", "", "", ""},
+		{"dhcp.c(9): Failed to update lease database with DDNS info", DDNSFailure, "", "", "", ""},
+		{"ddns_update: bad", DDNSFailure, "", "", "", ""},
+		{"ddns_modify_fwd: Invalid state: 3", DDNSFailure, "", "", "", ""},
+		{"find_zone_start: x", DDNSFailure, "", "", "", ""},
+		{"find_zone_ns: x", DDNSFailure, "", "", "", ""},
+		{"dns_client_setservers failed: 5.", DDNSFailure, "", "", "", ""},
+		{"Unable to set resolver from resolv.conf; startup continuing but DDNS support may be affected: result 1", DDNSFailure, "", "", "", ""},
+		{"DHCPDISCOVER from aa:bb:cc:dd:ee:ff (Unable to perform DDNS update) via eth0", "", "", "", "", ""},
+		{"DHCPREQUEST for 192.168.40.5 from aa:bb:cc:dd:ee:ff (ddns_update: x) via eth0", "", "", "", "", ""},
+		{"Wrote x (Unable to perform DDNS update) via y", "", "", "", "", ""},
+		{"DHCPACK on 192.168.40.5 to aa:bb:cc:dd:ee:ff (pc (2)) via eth0", DHCPAck, "192.168.40.5", "aa:bb:cc:dd:ee:ff", "pc (2)", ""},
+		{"DHCPACK on 192.168.40.5 to aa:bb:cc:dd:ee:ff (secret abc) via eth0", DHCPAck, "192.168.40.5", "aa:bb:cc:dd:ee:ff", "secret [REDACTED]", ""},
+		{"DHCPDECLINE of 192.168.40.5 from aa:bb:cc:dd:ee:ff via eth0 relay 1.2.3.4", Decline, "192.168.40.5", "aa:bb:cc:dd:ee:ff", "", ""},
+		{"DHCPDISCOVER from aa:bb:cc:dd:ee:ff via eth0 relay x: network lan: no free leases", NoFreeLeases, "", "aa:bb:cc:dd:ee:ff", "", `{"network":"lan"}`},
+		{"Added new forward map from a.example.org to 192.168.40.9 \t", DDNSUpdate, "192.168.40.9", "", "a.example.org", `{"op":"add-forward"}`},
+		{marker + " ", Started, "", "", "", ""},
 		{marker, Started, "", "", "", ""},
 		{"  " + marker + " ", Started, "", "", "", ""},
 		{"Configuration file errors encountered -- exiting", ConfigError, "", "", "", ""},
@@ -149,5 +172,21 @@ func TestEventJSON(t *testing.T) {
 		if strings.Contains(string(b), `"`+k+`"`) {
 			t.Errorf("%s not omitted: %s", k, b)
 		}
+	}
+}
+
+func TestParseNameCut(t *testing.T) {
+	ev, ok := Parse(ts0, "DHCPACK on 192.168.40.5 to aa:bb:cc:dd:ee:ff ("+strings.Repeat("é", 300)+") via eth0", marker)
+	if !ok || len(ev.Name) > 253 || !strings.HasPrefix(ev.Name, "é") {
+		t.Errorf("name len %d ok=%v", len(ev.Name), ok)
+	}
+}
+
+func TestParseEmptyMarker(t *testing.T) {
+	if ev, ok := Parse(ts0, "", ""); ok {
+		t.Errorf("empty marker matched: %+v", ev)
+	}
+	if _, ok := Parse(ts0, marker, marker+" "); !ok {
+		t.Error("marker with trailing space did not match")
 	}
 }
