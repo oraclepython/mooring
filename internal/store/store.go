@@ -210,6 +210,33 @@ type DhcpEventQuery struct {
 	Limit      int // 1..1000
 }
 
+// HistoryChange is one field change of a history entry, masked.
+type HistoryChange struct {
+	Path   string `json:"path"`
+	Kind   string `json:"kind"`
+	Before string `json:"before"`
+	After  string `json:"after"`
+}
+
+// HistoryEntry is one entity's change in one applied change (design §7).
+type HistoryEntry struct {
+	ID, DeploymentID, RevisionID, Cause, By, Actor, Via, Entity, Kind, Name, MAC, Action, Reason string
+	Time                                                                                         time.Time
+	IPs                                                                                          []string
+	Changes                                                                                      []HistoryChange
+	Before, After                                                                                json.RawMessage // nil = null
+}
+
+// HistoryQuery filters ListHistory. Zero values mean unbounded.
+type HistoryQuery struct {
+	Q, Entity, By, Cause, DeploymentID string
+	Since                              time.Time // inclusive
+	Until                              time.Time // exclusive
+	BeforeTime                         time.Time // page cursor: rows strictly older than (BeforeTime, BeforeID)
+	BeforeID                           string
+	Limit                              int // 1..1000
+}
+
 // LeaseRow is one lease binding, current or (with EndedAt) ended.
 type LeaseRow struct {
 	ID, Address, ClientKey, SubnetID string
@@ -379,6 +406,18 @@ type Store interface {
 	// DhcpEventsPrune deletes events with time before before; the cursor is
 	// untouched.
 	DhcpEventsPrune(ctx context.Context, before time.Time) (int, error)
+	// RecordHistory stores history entries in one transaction, all or
+	// nothing; an empty slice is a no-op.
+	RecordHistory(ctx context.Context, es []HistoryEntry) error
+	// ListHistory lists entries newest first (time DESC, id DESC); Limit
+	// must be 1..1000.
+	ListHistory(ctx context.Context, q HistoryQuery) ([]HistoryEntry, error)
+	// GetHistory returns one entry by id; ErrNotFound if none.
+	GetHistory(ctx context.Context, id string) (HistoryEntry, error)
+	// PruneHistory deletes entries with time before before.
+	PruneHistory(ctx context.Context, before time.Time) (int, error)
+	// HistoryEmpty reports whether there are no history entries.
+	HistoryEmpty(ctx context.Context) (bool, error)
 	// TokenCheck reports whether plaintext is a stored token, and its ID.
 	TokenCheck(ctx context.Context, plaintext string) (id string, ok bool, err error)
 	// TokenList lists the tokens oldest first: IDs and creation times,

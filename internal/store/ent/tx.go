@@ -26,6 +26,8 @@ type Tx struct {
 	DriftEvent *DriftEventClient
 	// EventCursor is the client for interacting with the EventCursor builders.
 	EventCursor *EventCursorClient
+	// HistoryEntry is the client for interacting with the HistoryEntry builders.
+	HistoryEntry *HistoryEntryClient
 	// Lease is the client for interacting with the Lease builders.
 	Lease *LeaseClient
 	// LeaseHistory is the client for interacting with the LeaseHistory builders.
@@ -176,6 +178,7 @@ func (tx *Tx) init() {
 	tx.DraftChange = NewDraftChangeClient(tx.config)
 	tx.DriftEvent = NewDriftEventClient(tx.config)
 	tx.EventCursor = NewEventCursorClient(tx.config)
+	tx.HistoryEntry = NewHistoryEntryClient(tx.config)
 	tx.Lease = NewLeaseClient(tx.config)
 	tx.LeaseHistory = NewLeaseHistoryClient(tx.config)
 	tx.LeaseSync = NewLeaseSyncClient(tx.config)
