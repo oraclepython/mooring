@@ -119,3 +119,14 @@ it('an unrecognised gate reason is shown in words, never raw', async () => {
 	await vi.waitFor(() => expect(container.querySelector('section.dhcpd')?.textContent).toContain('Gate: closed (its state cannot be read)'));
 	expect(container.querySelector('section.dhcpd')?.textContent).not.toContain('RAW-REASON');
 });
+
+it.each([
+	['deploying', 'a deployment or restart is running'],
+	['drift', 'dhcpd.conf was changed outside Mooring'],
+	['events-unavailable', "Mooring cannot see dhcpd's events"]
+])('gate reason %s is shown as %s', async (reason, words) => {
+	const dhcpd = { state: 'stale', started_at: '', file_changed_at: '', loaded_at: '', gate: { open: false, reason, since: '' } };
+	vi.stubGlobal('fetch', async () => Response.json({ ...base, drift: false, dhcpd }));
+	const { container } = render(Page);
+	await vi.waitFor(() => expect(container.querySelector('section.dhcpd')?.textContent).toContain(`Gate: closed (${words})`));
+});

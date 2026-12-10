@@ -24,6 +24,9 @@ export const gateWords: Record<string, string> = {
 	'dhcpd-died': 'dhcpd died',
 	'dhcpd-config-error': 'dhcpd refused its configuration',
 	'not-running': 'dhcpd is not running',
+	deploying: 'a deployment or restart is running',
+	drift: 'dhcpd.conf was changed outside Mooring',
+	'events-unavailable': "Mooring cannot see dhcpd's events",
 	unknown: 'its state cannot be read'
 };
 
