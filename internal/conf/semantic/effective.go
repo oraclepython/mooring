@@ -181,22 +181,21 @@ func (e *evaluator) body(path string, its []any, cond, pool bool) {
 					}
 					continue
 				}
-				e.apply(n.Name, model.OpSupersede, s, nil, p, true)
-				e.out[n.Name].Computed = true
+				e.apply(n.Name, model.OpSupersede, s, nil, p, true, true)
 				continue
 			}
 			v := "true"
 			if len(n.Args) > 0 {
 				v = joinValues("", n.Args)
 			}
-			e.apply(n.Name, model.OpSupersede, v, nil, p, cond)
+			e.apply(n.Name, model.OpSupersede, v, nil, p, cond, false)
 		case *model.Permit:
 			en, _, ok := catalogue.Lookup(strings.Fields(n.Keyword), false)
 			if !ok || en.ServerOption == "" || pool {
 				continue
 			}
 			verb, _, _ := strings.Cut(n.Keyword, " ")
-			e.apply(en.ServerOption, model.OpSupersede, verb, nil, p, cond)
+			e.apply(en.ServerOption, model.OpSupersede, verb, nil, p, cond, false)
 		case *model.If:
 			e.body(p, items(n.Body), true, false)
 			for i, ei := range n.Elsifs {
@@ -232,7 +231,7 @@ func (e *evaluator) option(o *model.Option, path string, cond bool) {
 			}
 			return
 		}
-		e.apply(key, o.Op, s, nil, path, cond)
+		e.apply(key, o.Op, s, nil, path, cond, true)
 		return
 	}
 	format := e.format(o.Space, o.Name)
@@ -240,14 +239,14 @@ func (e *evaluator) option(o *model.Option, path string, cond bool) {
 	if isList(format) {
 		vals = o.Values
 	}
-	e.apply(key, o.Op, joinValues(format, o.Values), vals, path, cond)
+	e.apply(key, o.Op, joinValues(format, o.Values), vals, path, cond, false)
 }
 
 // apply runs set_option (common/options.c:2364-2450) for key: text is the
 // new value's canonical text, vals its values when it is a list.
-func (e *evaluator) apply(key string, op model.OptionOp, text string, vals []model.Value, path string, cond bool) {
+func (e *evaluator) apply(key string, op model.OptionOp, text string, vals []model.Value, path string, cond, computed bool) {
 	old, set := e.out[key]
-	nv := &slot{Value: Value{Value: text, From: path, Conditional: cond, Op: string(op)}, vals: vals}
+	nv := &slot{Value: Value{Value: text, From: path, Conditional: cond, Op: string(op), Computed: computed}, vals: vals}
 	switch op {
 	case model.OpDefault:
 		if set {
@@ -263,6 +262,7 @@ func (e *evaluator) apply(key string, op model.OptionOp, text string, vals []mod
 		}
 		nv.From = first.From + " + " + second.From
 		nv.Conditional = cond || old.Conditional
+		nv.Computed = computed || old.Computed
 		if first.vals != nil && second.vals != nil {
 			nv.vals = slices.Concat(first.vals, second.vals)
 			nv.Value.Value = first.Value.Value + ", " + second.Value.Value

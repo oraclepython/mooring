@@ -302,3 +302,17 @@ func TestEffectiveParamExpr(t *testing.T) {
 		t.Fatalf("ddns-hostname = %+v", v)
 	}
 }
+
+// An option set by "= expression" is computed too, and stays computed when
+// a prepend or append joins it to an earlier value.
+func TestEffectiveOptionExprComputed(t *testing.T) {
+	const e = `concat("a", "b")`
+	m := load(t, "option domain-name = "+e+";\nsubnet 10.0.0.0 netmask 255.255.255.0 { host h { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.5; } }\n")
+	if v := effective(t, m, hosts(m)["h"])["dhcp.domain-name"]; !v.Computed || v.Value != e {
+		t.Fatalf("domain-name = %+v", v)
+	}
+	m = load(t, "option domain-name \"x\";\nappend domain-name = "+e+";\nsubnet 10.0.0.0 netmask 255.255.255.0 { host h { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.5; } }\n")
+	if v := effective(t, m, hosts(m)["h"])["dhcp.domain-name"]; !v.Computed {
+		t.Fatalf("appended = %+v", v)
+	}
+}
