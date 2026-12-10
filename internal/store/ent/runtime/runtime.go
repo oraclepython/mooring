@@ -5,9 +5,11 @@ package runtime
 import (
 	"github.com/oraclepython/mooring/internal/store/ent/auditlog"
 	"github.com/oraclepython/mooring/internal/store/ent/deployment"
+	"github.com/oraclepython/mooring/internal/store/ent/dhcpevent"
 	"github.com/oraclepython/mooring/internal/store/ent/draft"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
 	"github.com/oraclepython/mooring/internal/store/ent/driftevent"
+	"github.com/oraclepython/mooring/internal/store/ent/eventcursor"
 	"github.com/oraclepython/mooring/internal/store/ent/lease"
 	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
 	"github.com/oraclepython/mooring/internal/store/ent/leasesync"
@@ -61,6 +63,32 @@ func init() {
 	deploymentDescID := deploymentFields[0].Descriptor()
 	// deployment.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	deployment.IDValidator = deploymentDescID.Validators[0].(func(string) error)
+	dhcpeventFields := schema.DhcpEvent{}.Fields()
+	_ = dhcpeventFields
+	// dhcpeventDescSource is the schema descriptor for source field.
+	dhcpeventDescSource := dhcpeventFields[4].Descriptor()
+	// dhcpevent.DefaultSource holds the default value on creation for the source field.
+	dhcpevent.DefaultSource = dhcpeventDescSource.Default.(string)
+	// dhcpeventDescIP is the schema descriptor for ip field.
+	dhcpeventDescIP := dhcpeventFields[5].Descriptor()
+	// dhcpevent.DefaultIP holds the default value on creation for the ip field.
+	dhcpevent.DefaultIP = dhcpeventDescIP.Default.(string)
+	// dhcpeventDescMAC is the schema descriptor for mac field.
+	dhcpeventDescMAC := dhcpeventFields[6].Descriptor()
+	// dhcpevent.DefaultMAC holds the default value on creation for the mac field.
+	dhcpevent.DefaultMAC = dhcpeventDescMAC.Default.(string)
+	// dhcpeventDescName is the schema descriptor for name field.
+	dhcpeventDescName := dhcpeventFields[7].Descriptor()
+	// dhcpevent.DefaultName holds the default value on creation for the name field.
+	dhcpevent.DefaultName = dhcpeventDescName.Default.(string)
+	// dhcpeventDescLine is the schema descriptor for line field.
+	dhcpeventDescLine := dhcpeventFields[8].Descriptor()
+	// dhcpevent.DefaultLine holds the default value on creation for the line field.
+	dhcpevent.DefaultLine = dhcpeventDescLine.Default.(string)
+	// dhcpeventDescID is the schema descriptor for id field.
+	dhcpeventDescID := dhcpeventFields[0].Descriptor()
+	// dhcpevent.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	dhcpevent.IDValidator = dhcpeventDescID.Validators[0].(func(string) error)
 	draftFields := schema.Draft{}.Fields()
 	_ = draftFields
 	// draftDescID is the schema descriptor for id field.
@@ -91,6 +119,12 @@ func init() {
 	drifteventDescID := drifteventFields[0].Descriptor()
 	// driftevent.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	driftevent.IDValidator = drifteventDescID.Validators[0].(func(string) error)
+	eventcursorFields := schema.EventCursor{}.Fields()
+	_ = eventcursorFields
+	// eventcursorDescID is the schema descriptor for id field.
+	eventcursorDescID := eventcursorFields[0].Descriptor()
+	// eventcursor.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	eventcursor.IDValidator = eventcursorDescID.Validators[0].(func(string) error)
 	leaseFields := schema.Lease{}.Fields()
 	_ = leaseFields
 	// leaseDescSubnetID is the schema descriptor for subnet_id field.

@@ -12,6 +12,9 @@ type AuditLog func(*sql.Selector)
 // Deployment is the predicate function for deployment builders.
 type Deployment func(*sql.Selector)
 
+// DhcpEvent is the predicate function for dhcpevent builders.
+type DhcpEvent func(*sql.Selector)
+
 // Draft is the predicate function for draft builders.
 type Draft func(*sql.Selector)
 
@@ -20,6 +23,9 @@ type DraftChange func(*sql.Selector)
 
 // DriftEvent is the predicate function for driftevent builders.
 type DriftEvent func(*sql.Selector)
+
+// EventCursor is the predicate function for eventcursor builders.
+type EventCursor func(*sql.Selector)
 
 // Lease is the predicate function for lease builders.
 type Lease func(*sql.Selector)

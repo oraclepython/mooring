@@ -325,6 +325,7 @@ func TestLogRotatedGap(t *testing.T) {
 func TestContainerRecreatedGap(t *testing.T) {
 	started := t0.Add(5 * time.Minute)
 	r := newRig(t, helperproto.State{ID: "new", Running: true, StartedAt: started})
+	r.f.ReplayWait = time.Hour // no replayed start is scripted: the replay timer must not add a docker-events gap
 	r.saveCursor(Cursor{ContainerID: "old", LogTime: t0.Add(20 * time.Second), LogHash: "0123456789abcdef"})
 	r.d.logScripts = []logScript{{lines: []string{ln(301, ackMsg), ln(302, ackMsg2)}, hold: make(chan struct{})}}
 	stop := r.run()

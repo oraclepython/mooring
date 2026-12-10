@@ -31,6 +31,7 @@ func TestOpenAPIMatchesRoutes(t *testing.T) {
 	s.RegisterProfile()
 	s.RegisterDeployments(nil)
 	s.RegisterLeases()
+	s.RegisterDhcpEvents()
 	s.RegisterSession()
 	s.RegisterOpenAPI()
 
@@ -79,6 +80,7 @@ func TestOpenAPIListSchemasMatchResponses(t *testing.T) {
 	f.srv.RegisterBlocks()
 	f.srv.RegisterDeployments(nil)
 	f.srv.RegisterLeases()
+	f.srv.RegisterDhcpEvents()
 	var doc struct {
 		Paths map[string]map[string]struct {
 			Responses map[string]struct {
@@ -494,6 +496,25 @@ func TestOpenAPIWritesDeclareIfMatch(t *testing.T) {
 		}
 		if !has(op.Parameters) && !has(item["parameters"]) {
 			t.Errorf("%s %s does not declare the If-Match header", r.method, r.pattern)
+		}
+	}
+}
+
+// TestOpenAPIEventsNamesDhcpEvents: the /v1/events description lists every
+// event name the hub publishes.
+func TestOpenAPIEventsNamesDhcpEvents(t *testing.T) {
+	var doc struct {
+		Paths map[string]map[string]struct {
+			Summary string `json:"summary"`
+		} `json:"paths"`
+	}
+	if err := json.Unmarshal(openAPISpec, &doc); err != nil {
+		t.Fatal(err)
+	}
+	sum := doc.Paths["/v1/events"]["get"].Summary
+	for _, n := range []string{"drift", "dhcpd", "dhcp-event", "dhcpd-gate"} {
+		if !strings.Contains(sum, "`"+n+"`") {
+			t.Errorf("/v1/events description does not name %q: %s", n, sum)
 		}
 	}
 }

@@ -184,6 +184,9 @@ func (s *Server) handleLeasesPut(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, r, err)
 		return
 	}
+	if !pruneBefore.IsZero() {
+		s.pruneDhcpEvents(ctx, pruneBefore)
+	}
 	latest, _, err := s.store.LeaseSyncLatest(ctx)
 	if err != nil {
 		s.failStore(w, r, err)
@@ -458,8 +461,16 @@ func (s *Server) PruneLeaseHistory(ctx context.Context) {
 	s.log.Info("lease history pruned", "deleted", n, "retention_days", s.cfg.LeaseHistoryDays)
 }
 
-// StartLeases recomputes the lease subnets and prunes the history, once.
+// pruneAll is the start-time retention: lease history and DHCP events, one cut.
+func (s *Server) pruneAll(ctx context.Context) {
+	s.PruneLeaseHistory(ctx)
+	if s.cfg.LeaseHistoryDays > 0 {
+		s.pruneDhcpEvents(ctx, time.Now().AddDate(0, 0, -s.cfg.LeaseHistoryDays))
+	}
+}
+
+// StartLeases recomputes the lease subnets and prunes the history and the DHCP events, once.
 func (s *Server) StartLeases(ctx context.Context) {
 	s.recomputeLeaseSubnets(ctx)
-	s.PruneLeaseHistory(ctx)
+	s.pruneAll(ctx)
 }

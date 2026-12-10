@@ -76,6 +76,7 @@ services:
       MOORING_DATA: /data
       MOORING_CONFIG: /config/dhcpd.conf
       MOORING_HELPER_SOCKET: /run/mooring/helper.sock
+      MOORING_HELPER_EVENTS_SOCKET: /run/mooring/events.sock
       MOORING_TARGET_STOP_S: ${MOORING_TARGET_STOP_S:-}
       MOORING_AUDIT_RETENTION_DAYS: ${MOORING_AUDIT_RETENTION_DAYS:-}
       MOORING_PROFILE: ${MOORING_PROFILE:-}

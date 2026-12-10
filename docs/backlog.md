@@ -9,7 +9,7 @@ closed). Decisions are indexed in
 
 Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 **done in leg-NN** (or "done", with a date), **dropped**. Last swept
-2026-12-10 (also legs 15a and 15b-1; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
+2026-12-10 (also legs 15a, 15b-1 and 15b-2; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
 architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
 ## API
@@ -106,6 +106,13 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 | B-136 | Event publisher test gaps | No e2e for "publisher dies, helper turns unhealthy" (run the image read-only without a state volume); no test that the events server stays silent on connect-and-close; no test for the first-run baseline race fix; `events` summary line's idle wording (trivial). | leg-15b1 reviews | open |
 | B-137 | Corrupt cursor or spool crash-loops the publisher | `publish-events` exits on every start, restarted every 60 s (logged, unhealthy), never self-heals. Manual recovery is in README §11; consider an automatic reset with a `spool-reset`/`no-cursor` gap. | leg-15b1 reviews | open |
 | B-138 | dhcpd NAK and uid-duplicate lines as events | `DHCPNAK` and `uid lease … is duplicate` (frequent on ns10) are not events (ruling 15b-9). Add if wanted. | leg-15b1 reviews | open |
+| B-139 | Helper spool reset past the API cursor skips events silently | If the helper's `helper-state` volume is recreated and the new spool grows beyond the API's stored cursor before the API reconnects, `after=N` skips the new 1..N with no gap. Fix: a spool epoch/id in the events protocol and cursor. Dan's silent-failure rule. | leg-15b2 reviews | open |
+| B-140 | Flaky dhcpevent timing tests | `TestServerTightAppendLoop` (895/1000 under load) failed once in a gate run; earlier `TestContainerRecreatedGap` (fixed in 15b-2). Make them load-independent. | leg-15b2 reviews | open |
+| B-141 | Recreated container: two overlapping gaps | With no Docker start replayed, the follower adds a `docker-events` gap beside `container-recreated` for the same period (over-report). | leg-15b2 reviews | open |
+| B-142 | Event store edges | `ReceivedAt` from the caller ignored; BeforeID ignored without BeforeTime; uint64 seq vs SQLite int64; no guard on zero event time; retention can drop the only `dhcpd-started` of a dhcpd running > 90 days (then `loaded_at` empty). | leg-15b2 reviews | open |
+| B-143 | Gate and subscriber edges | Replay basis taken at the first line, not the dial; `LastDeployment` loads the whole deployments table per check; no overall bound on a check; SSE `dhcpd` not sent when only `loaded_at` changes; live `dhcp-event` volume can evict slow SSE clients; gate OnDeployEnd hook runs before the drift check's (self-corrects). | leg-15b2 reviews | open |
+| B-144 | 15b-2 test gaps | Empty last page of `/v1/dhcp-events`; 404 code; `invalid_cursor` variants; failed prune does not fail a lease sync; tests restore package vars (t.Cleanup); `serve` defer order has no seam; `retry_in` dropped from the reconnect log. | leg-15b2 reviews | open |
+| B-145 | 15b-2 residuals | While the store keeps failing, each subscriber retry opens the gate briefly (at 1, 2, 4 … 60 s); dhcpd running but not Ready shows reason `not-running`; a ctime read error with `loaded_at` set and the gate open shows `loaded`, not `unknown` (ruled acceptable). | leg-15b2 final re-review | open |
 
 ## ns10
 

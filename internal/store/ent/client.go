@@ -17,9 +17,11 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/oraclepython/mooring/internal/store/ent/auditlog"
 	"github.com/oraclepython/mooring/internal/store/ent/deployment"
+	"github.com/oraclepython/mooring/internal/store/ent/dhcpevent"
 	"github.com/oraclepython/mooring/internal/store/ent/draft"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
 	"github.com/oraclepython/mooring/internal/store/ent/driftevent"
+	"github.com/oraclepython/mooring/internal/store/ent/eventcursor"
 	"github.com/oraclepython/mooring/internal/store/ent/lease"
 	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
 	"github.com/oraclepython/mooring/internal/store/ent/leasesync"
@@ -37,12 +39,16 @@ type Client struct {
 	AuditLog *AuditLogClient
 	// Deployment is the client for interacting with the Deployment builders.
 	Deployment *DeploymentClient
+	// DhcpEvent is the client for interacting with the DhcpEvent builders.
+	DhcpEvent *DhcpEventClient
 	// Draft is the client for interacting with the Draft builders.
 	Draft *DraftClient
 	// DraftChange is the client for interacting with the DraftChange builders.
 	DraftChange *DraftChangeClient
 	// DriftEvent is the client for interacting with the DriftEvent builders.
 	DriftEvent *DriftEventClient
+	// EventCursor is the client for interacting with the EventCursor builders.
+	EventCursor *EventCursorClient
 	// Lease is the client for interacting with the Lease builders.
 	Lease *LeaseClient
 	// LeaseHistory is the client for interacting with the LeaseHistory builders.
@@ -68,9 +74,11 @@ func (c *Client) init() {
 	c.Schema = migrate.NewSchema(c.driver)
 	c.AuditLog = NewAuditLogClient(c.config)
 	c.Deployment = NewDeploymentClient(c.config)
+	c.DhcpEvent = NewDhcpEventClient(c.config)
 	c.Draft = NewDraftClient(c.config)
 	c.DraftChange = NewDraftChangeClient(c.config)
 	c.DriftEvent = NewDriftEventClient(c.config)
+	c.EventCursor = NewEventCursorClient(c.config)
 	c.Lease = NewLeaseClient(c.config)
 	c.LeaseHistory = NewLeaseHistoryClient(c.config)
 	c.LeaseSync = NewLeaseSyncClient(c.config)
@@ -171,9 +179,11 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		config:       cfg,
 		AuditLog:     NewAuditLogClient(cfg),
 		Deployment:   NewDeploymentClient(cfg),
+		DhcpEvent:    NewDhcpEventClient(cfg),
 		Draft:        NewDraftClient(cfg),
 		DraftChange:  NewDraftChangeClient(cfg),
 		DriftEvent:   NewDriftEventClient(cfg),
+		EventCursor:  NewEventCursorClient(cfg),
 		Lease:        NewLeaseClient(cfg),
 		LeaseHistory: NewLeaseHistoryClient(cfg),
 		LeaseSync:    NewLeaseSyncClient(cfg),
@@ -201,9 +211,11 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		config:       cfg,
 		AuditLog:     NewAuditLogClient(cfg),
 		Deployment:   NewDeploymentClient(cfg),
+		DhcpEvent:    NewDhcpEventClient(cfg),
 		Draft:        NewDraftClient(cfg),
 		DraftChange:  NewDraftChangeClient(cfg),
 		DriftEvent:   NewDriftEventClient(cfg),
+		EventCursor:  NewEventCursorClient(cfg),
 		Lease:        NewLeaseClient(cfg),
 		LeaseHistory: NewLeaseHistoryClient(cfg),
 		LeaseSync:    NewLeaseSyncClient(cfg),
@@ -239,8 +251,9 @@ func (c *Client) Close() error {
 // In order to add hooks to a specific client, call: `client.Node.Use(...)`.
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
-		c.AuditLog, c.Deployment, c.Draft, c.DraftChange, c.DriftEvent, c.Lease,
-		c.LeaseHistory, c.LeaseSync, c.Revision, c.Session, c.Token,
+		c.AuditLog, c.Deployment, c.DhcpEvent, c.Draft, c.DraftChange, c.DriftEvent,
+		c.EventCursor, c.Lease, c.LeaseHistory, c.LeaseSync, c.Revision, c.Session,
+		c.Token,
 	} {
 		n.Use(hooks...)
 	}
@@ -250,8 +263,9 @@ func (c *Client) Use(hooks ...Hook) {
 // In order to add interceptors to a specific client, call: `client.Node.Intercept(...)`.
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
-		c.AuditLog, c.Deployment, c.Draft, c.DraftChange, c.DriftEvent, c.Lease,
-		c.LeaseHistory, c.LeaseSync, c.Revision, c.Session, c.Token,
+		c.AuditLog, c.Deployment, c.DhcpEvent, c.Draft, c.DraftChange, c.DriftEvent,
+		c.EventCursor, c.Lease, c.LeaseHistory, c.LeaseSync, c.Revision, c.Session,
+		c.Token,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -264,12 +278,16 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.AuditLog.mutate(ctx, m)
 	case *DeploymentMutation:
 		return c.Deployment.mutate(ctx, m)
+	case *DhcpEventMutation:
+		return c.DhcpEvent.mutate(ctx, m)
 	case *DraftMutation:
 		return c.Draft.mutate(ctx, m)
 	case *DraftChangeMutation:
 		return c.DraftChange.mutate(ctx, m)
 	case *DriftEventMutation:
 		return c.DriftEvent.mutate(ctx, m)
+	case *EventCursorMutation:
+		return c.EventCursor.mutate(ctx, m)
 	case *LeaseMutation:
 		return c.Lease.mutate(ctx, m)
 	case *LeaseHistoryMutation:
@@ -550,6 +568,139 @@ func (c *DeploymentClient) mutate(ctx context.Context, m *DeploymentMutation) (V
 		return (&DeploymentDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown Deployment mutation op: %q", m.Op())
+	}
+}
+
+// DhcpEventClient is a client for the DhcpEvent schema.
+type DhcpEventClient struct {
+	config
+}
+
+// NewDhcpEventClient returns a client for the DhcpEvent from the given config.
+func NewDhcpEventClient(c config) *DhcpEventClient {
+	return &DhcpEventClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `dhcpevent.Hooks(f(g(h())))`.
+func (c *DhcpEventClient) Use(hooks ...Hook) {
+	c.hooks.DhcpEvent = append(c.hooks.DhcpEvent, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `dhcpevent.Intercept(f(g(h())))`.
+func (c *DhcpEventClient) Intercept(interceptors ...Interceptor) {
+	c.inters.DhcpEvent = append(c.inters.DhcpEvent, interceptors...)
+}
+
+// Create returns a builder for creating a DhcpEvent entity.
+func (c *DhcpEventClient) Create() *DhcpEventCreate {
+	mutation := newDhcpEventMutation(c.config, OpCreate)
+	return &DhcpEventCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of DhcpEvent entities.
+func (c *DhcpEventClient) CreateBulk(builders ...*DhcpEventCreate) *DhcpEventCreateBulk {
+	return &DhcpEventCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *DhcpEventClient) MapCreateBulk(slice any, setFunc func(*DhcpEventCreate, int)) *DhcpEventCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &DhcpEventCreateBulk{err: fmt.Errorf("calling to DhcpEventClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*DhcpEventCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &DhcpEventCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for DhcpEvent.
+func (c *DhcpEventClient) Update() *DhcpEventUpdate {
+	mutation := newDhcpEventMutation(c.config, OpUpdate)
+	return &DhcpEventUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *DhcpEventClient) UpdateOne(_m *DhcpEvent) *DhcpEventUpdateOne {
+	mutation := newDhcpEventMutation(c.config, OpUpdateOne, withDhcpEvent(_m))
+	return &DhcpEventUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *DhcpEventClient) UpdateOneID(id string) *DhcpEventUpdateOne {
+	mutation := newDhcpEventMutation(c.config, OpUpdateOne, withDhcpEventID(id))
+	return &DhcpEventUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for DhcpEvent.
+func (c *DhcpEventClient) Delete() *DhcpEventDelete {
+	mutation := newDhcpEventMutation(c.config, OpDelete)
+	return &DhcpEventDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *DhcpEventClient) DeleteOne(_m *DhcpEvent) *DhcpEventDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *DhcpEventClient) DeleteOneID(id string) *DhcpEventDeleteOne {
+	builder := c.Delete().Where(dhcpevent.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &DhcpEventDeleteOne{builder}
+}
+
+// Query returns a query builder for DhcpEvent.
+func (c *DhcpEventClient) Query() *DhcpEventQuery {
+	return &DhcpEventQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeDhcpEvent},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a DhcpEvent entity by its id.
+func (c *DhcpEventClient) Get(ctx context.Context, id string) (*DhcpEvent, error) {
+	return c.Query().Where(dhcpevent.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *DhcpEventClient) GetX(ctx context.Context, id string) *DhcpEvent {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *DhcpEventClient) Hooks() []Hook {
+	return c.hooks.DhcpEvent
+}
+
+// Interceptors returns the client interceptors.
+func (c *DhcpEventClient) Interceptors() []Interceptor {
+	return c.inters.DhcpEvent
+}
+
+func (c *DhcpEventClient) mutate(ctx context.Context, m *DhcpEventMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&DhcpEventCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&DhcpEventUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&DhcpEventUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&DhcpEventDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown DhcpEvent mutation op: %q", m.Op())
 	}
 }
 
@@ -997,6 +1148,139 @@ func (c *DriftEventClient) mutate(ctx context.Context, m *DriftEventMutation) (V
 		return (&DriftEventDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown DriftEvent mutation op: %q", m.Op())
+	}
+}
+
+// EventCursorClient is a client for the EventCursor schema.
+type EventCursorClient struct {
+	config
+}
+
+// NewEventCursorClient returns a client for the EventCursor from the given config.
+func NewEventCursorClient(c config) *EventCursorClient {
+	return &EventCursorClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `eventcursor.Hooks(f(g(h())))`.
+func (c *EventCursorClient) Use(hooks ...Hook) {
+	c.hooks.EventCursor = append(c.hooks.EventCursor, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `eventcursor.Intercept(f(g(h())))`.
+func (c *EventCursorClient) Intercept(interceptors ...Interceptor) {
+	c.inters.EventCursor = append(c.inters.EventCursor, interceptors...)
+}
+
+// Create returns a builder for creating a EventCursor entity.
+func (c *EventCursorClient) Create() *EventCursorCreate {
+	mutation := newEventCursorMutation(c.config, OpCreate)
+	return &EventCursorCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of EventCursor entities.
+func (c *EventCursorClient) CreateBulk(builders ...*EventCursorCreate) *EventCursorCreateBulk {
+	return &EventCursorCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *EventCursorClient) MapCreateBulk(slice any, setFunc func(*EventCursorCreate, int)) *EventCursorCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &EventCursorCreateBulk{err: fmt.Errorf("calling to EventCursorClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*EventCursorCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &EventCursorCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for EventCursor.
+func (c *EventCursorClient) Update() *EventCursorUpdate {
+	mutation := newEventCursorMutation(c.config, OpUpdate)
+	return &EventCursorUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *EventCursorClient) UpdateOne(_m *EventCursor) *EventCursorUpdateOne {
+	mutation := newEventCursorMutation(c.config, OpUpdateOne, withEventCursor(_m))
+	return &EventCursorUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *EventCursorClient) UpdateOneID(id string) *EventCursorUpdateOne {
+	mutation := newEventCursorMutation(c.config, OpUpdateOne, withEventCursorID(id))
+	return &EventCursorUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for EventCursor.
+func (c *EventCursorClient) Delete() *EventCursorDelete {
+	mutation := newEventCursorMutation(c.config, OpDelete)
+	return &EventCursorDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *EventCursorClient) DeleteOne(_m *EventCursor) *EventCursorDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *EventCursorClient) DeleteOneID(id string) *EventCursorDeleteOne {
+	builder := c.Delete().Where(eventcursor.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &EventCursorDeleteOne{builder}
+}
+
+// Query returns a query builder for EventCursor.
+func (c *EventCursorClient) Query() *EventCursorQuery {
+	return &EventCursorQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeEventCursor},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a EventCursor entity by its id.
+func (c *EventCursorClient) Get(ctx context.Context, id string) (*EventCursor, error) {
+	return c.Query().Where(eventcursor.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *EventCursorClient) GetX(ctx context.Context, id string) *EventCursor {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *EventCursorClient) Hooks() []Hook {
+	return c.hooks.EventCursor
+}
+
+// Interceptors returns the client interceptors.
+func (c *EventCursorClient) Interceptors() []Interceptor {
+	return c.inters.EventCursor
+}
+
+func (c *EventCursorClient) mutate(ctx context.Context, m *EventCursorMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&EventCursorCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&EventCursorUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&EventCursorUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&EventCursorDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown EventCursor mutation op: %q", m.Op())
 	}
 }
 
@@ -1802,11 +2086,11 @@ func (c *TokenClient) mutate(ctx context.Context, m *TokenMutation) (Value, erro
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		AuditLog, Deployment, Draft, DraftChange, DriftEvent, Lease, LeaseHistory,
-		LeaseSync, Revision, Session, Token []ent.Hook
+		AuditLog, Deployment, DhcpEvent, Draft, DraftChange, DriftEvent, EventCursor,
+		Lease, LeaseHistory, LeaseSync, Revision, Session, Token []ent.Hook
 	}
 	inters struct {
-		AuditLog, Deployment, Draft, DraftChange, DriftEvent, Lease, LeaseHistory,
-		LeaseSync, Revision, Session, Token []ent.Interceptor
+		AuditLog, Deployment, DhcpEvent, Draft, DraftChange, DriftEvent, EventCursor,
+		Lease, LeaseHistory, LeaseSync, Revision, Session, Token []ent.Interceptor
 	}
 )

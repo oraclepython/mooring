@@ -4,6 +4,146 @@
  */
 
 export interface paths {
+    "/v1/dhcp-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** DHCP events from the helper's stream, newest first */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Only these event types (repeatable) */
+                    type?: components["schemas"]["DhcpEventType"][];
+                    /** @description Only events of this address */
+                    ip?: string;
+                    /** @description Only events of this MAC */
+                    mac?: string;
+                    /** @description Only events at or after this time */
+                    since?: string;
+                    /** @description Only events before this time */
+                    until?: string;
+                    /** @description Page size */
+                    limit?: number;
+                    /** @description The next cursor of the previous page (opaque) */
+                    before?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DhcpEventPage"];
+                    };
+                };
+                /** @description invalid_type, invalid_since, invalid_until, invalid_range (limit outside 1..1000) or invalid_cursor */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description scope_denied: a leases-scoped token */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dhcp-events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One DHCP event */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The event id (<RFC3339Nano>-<16 hex>) */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DhcpEvent"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description scope_denied: a leases-scoped token */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such event */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/health": {
         parameters: {
             query?: never;
@@ -9054,7 +9194,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Server-Sent Events stream for the web UI: event `drift` with {id, kind, detected_at, summary, changed_count} whenever the backend's drift check changes state; event `dhcpd` with {} after a deployment or restore (dhcpd may have restarted: re-read GET /v1/drift); `: heartbeat` comments every 25 s */
+        /** Server-Sent Events stream for the web UI: event `drift` with {id, kind, detected_at, summary, changed_count} whenever the backend's drift check changes state; event `dhcpd` with {} after a deployment or restore (dhcpd may have restarted: re-read GET /v1/drift); event `dhcp-event` with a stored DHCP event (as GET /v1/dhcp-events/{id}, plus received_at) for each new event from the helper; event `dhcpd-gate` with {open, reason, since} whenever the dhcpd-ready gate changes; `: heartbeat` comments every 25 s */
         get: {
             parameters: {
                 query?: never;
@@ -14767,6 +14907,37 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        DhcpEventType: "dhcpack" | "dhcprelease" | "decline" | "abandoned" | "no-free-leases" | "ddns-update" | "ddns-failure" | "dhcpd-started" | "dhcpd-config-error" | "dhcpd-died" | "gap";
+        /** @description One event from the helper's stream. seq is 0 for a gap the server synthesised; type may be a value not listed (forward compatible). */
+        DhcpEvent: {
+            seq: number;
+            id: string;
+            type: string;
+            /** Format: date-time */
+            time: string;
+            /** @enum {string} */
+            source: "log" | "docker" | "publisher";
+            ip: string;
+            mac: string;
+            name: string;
+            /** @description The masked log line, at most 512 bytes */
+            line: string;
+            detail: Record<string, never>;
+            /** Format: date-time */
+            received_at: string;
+        };
+        DhcpEventPage: {
+            items: components["schemas"]["DhcpEvent"][];
+            /** @description Cursor for the next page (pass as before); empty when the page was not full */
+            next: string;
+            subscriber: {
+                connected: boolean;
+                since: string;
+                last_event_at: string;
+                last_error: string;
+            };
+        };
         /** @description RFC 9457 application/problem+json. A token with a scope (leases) may only call PUT /v1/leases; any other call, and a session login with such a token, is 403 with error code scope_denied. leases_unavailable (503) also carries last_sync (the latest sync's read_at or null). */
         Problem: {
             type: string;
@@ -15185,7 +15356,7 @@ export interface components {
             findings: components["schemas"]["Finding"][];
         };
         Drift: {
-            /** @description Whether dhcpd has loaded the live file: stale when the file's inode change time is later than dhcpd's start (for example after a hand edit and reconcile; a restart loads it), loaded, not_running, or unknown (no helper, no answer, or a time that cannot be read) */
+            /** @description Whether dhcpd has loaded the live file: stale when the file's inode change time is later than dhcpd's own dhcpd-started event (loaded_at; with no such event it is never stale), loaded when the dhcpd-ready gate is open, not_running, or unknown (no helper, no answer, the gate closed, or a time that cannot be read) */
             dhcpd: {
                 /** @enum {string} */
                 state: "loaded" | "stale" | "not_running" | "unknown";
@@ -15193,6 +15364,19 @@ export interface components {
                 started_at: string;
                 /** @description The live file's ctime, RFC3339Nano UTC; empty when unknown */
                 file_changed_at: string;
+                /** @description Time of the latest stored dhcpd-started event at or after the container's start, RFC3339Nano UTC; empty when there is none */
+                loaded_at: string;
+                /** @description The dhcpd-ready gate */
+                gate: {
+                    open: boolean;
+                    /**
+                     * @description Why the gate is closed; empty when open
+                     * @enum {string}
+                     */
+                    reason: "" | "deploying" | "dhcpd-died" | "dhcpd-config-error" | "not-running" | "drift" | "events-unavailable" | "unknown";
+                    /** @description When the gate took its current state, RFC3339Nano UTC; empty when unknown */
+                    since: string;
+                };
             };
             drift: boolean;
             /** @description The live file is the deployed revision's rendering byte for byte */

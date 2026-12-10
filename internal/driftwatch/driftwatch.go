@@ -35,6 +35,9 @@ type Checker struct {
 	Pipeline *draft.Pipeline // Revision(ctx, id), Deploying()
 	ReadLive func() ([]byte, error)
 	Hub      *events.Hub // nil: nothing is published
+	// OnRecord, when set, is called with each stored record (after the
+	// resolve, before the hub publish); not for an unchanged check.
+	OnRecord func(store.DriftEvent)
 	Log      *slog.Logger
 	Now      func() time.Time // nil: time.Now
 	// Path is the live file, for the inode in the record; Start sets it
@@ -120,6 +123,9 @@ func (c *Checker) check(ctx context.Context, reason string) (store.DriftEvent, e
 		if _, err := c.Store.DriftResolve(ctx, reason); err != nil {
 			return rec, fmt.Errorf("drift check: resolve: %w", err)
 		}
+	}
+	if c.OnRecord != nil {
+		c.OnRecord(rec)
 	}
 	if c.Hub != nil {
 		c.Hub.Publish(events.Event{Name: "drift", Data: eventData(rec)})

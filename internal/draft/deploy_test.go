@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -680,5 +681,50 @@ func TestOnDeployEndHook(t *testing.T) {
 	case <-called:
 		t.Fatal("hook called twice")
 	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+func TestOnDeployStartCalled(t *testing.T) {
+	st := open(t)
+	p, d := setup(t, st)
+	var n atomic.Int32
+	p.OnDeployStart(func() {
+		if !p.Deploying() {
+			t.Error("start hook ran while not Deploying()")
+		}
+		n.Add(1)
+	})
+	if _, err := p.Deploy(context.Background(), ETag(d.HeadID), nil); !errors.Is(err, ErrEmptyDraft) {
+		t.Fatal(err)
+	}
+	if n.Load() != 1 {
+		t.Fatalf("start hook calls %d, want 1", n.Load())
+	}
+	p.SetDeployingForTest(true)
+	if _, err := p.Deploy(context.Background(), ETag(d.HeadID), nil); !errors.Is(err, ErrDeploymentRunning) {
+		t.Fatal(err)
+	}
+	p.SetDeployingForTest(false)
+	if n.Load() != 1 {
+		t.Fatalf("start hook called for a refused deploy: %d", n.Load())
+	}
+}
+
+func TestOnDeployStartCalledByRestore(t *testing.T) {
+	st := open(t)
+	p, d := setup(t, st)
+	var n atomic.Int32
+	p.OnDeployStart(func() { n.Add(1) })
+	_, _ = p.Restore(context.Background(), ETag(d.HeadID), "no-such-revision", nil)
+	if n.Load() != 1 {
+		t.Fatalf("start hook calls %d, want 1", n.Load())
+	}
+	p.SetDeployingForTest(true)
+	if _, err := p.Restore(context.Background(), ETag(d.HeadID), "no-such-revision", nil); !errors.Is(err, ErrDeploymentRunning) {
+		t.Fatal(err)
+	}
+	p.SetDeployingForTest(false)
+	if n.Load() != 1 {
+		t.Fatalf("start hook called for a refused restore: %d", n.Load())
 	}
 }

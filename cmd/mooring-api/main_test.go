@@ -974,3 +974,69 @@ func TestTokenCreateScopeRefused(t *testing.T) {
 		}
 	}
 }
+
+// TestNoEventsSocketWarns: without MOORING_HELPER_EVENTS_SOCKET serve warns
+// once that the gate stays closed.
+func TestNoEventsSocketWarns(t *testing.T) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	out := &syncBuffer{}
+	done := make(chan error, 1)
+	env := func(k string) string {
+		if k == "MOORING_DATA" {
+			return dir
+		}
+		return ""
+	}
+	go func() {
+		done <- run(ctx, []string{"serve", "-listen", "127.0.0.1:0"}, env, out, io.Discard)
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for !strings.Contains(out.String(), `"listening"`) {
+		if time.Now().After(deadline) {
+			cancel()
+			t.Fatalf("no listen line: %s", out.String())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Errorf("serve: %v", err)
+	}
+	n := 0
+	for l := range strings.SplitSeq(out.String(), "\n") {
+		if strings.Contains(l, "MOORING_HELPER_EVENTS_SOCKET") && strings.Contains(l, `"WARN"`) &&
+			strings.Contains(l, "events-unavailable") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("%d events-socket warnings, want 1: %s", n, out.String())
+	}
+}
+
+// TestBgTasksStopWaits: stop waits for a running task and refuses new ones.
+func TestBgTasksStopWaits(t *testing.T) {
+	var b bgTasks
+	release := make(chan struct{})
+	var finished atomic.Bool
+	b.run(func() { <-release; finished.Store(true) })
+	stopped := make(chan struct{})
+	go func() { b.stop(); close(stopped) }()
+	select {
+	case <-stopped:
+		t.Fatal("stop returned while a task ran")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(release)
+	<-stopped
+	if !finished.Load() {
+		t.Error("task did not finish before stop returned")
+	}
+	ran := false
+	b.run(func() { ran = true })
+	b.stop()
+	if ran {
+		t.Error("task started after stop")
+	}
+}

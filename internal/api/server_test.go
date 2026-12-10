@@ -772,3 +772,18 @@ func TestLoadConfigProfile(t *testing.T) {
 		t.Errorf("empty: %+v, %v", c.Profile, err)
 	}
 }
+
+// TestLoadConfigEventsSocket: the events socket is read from its variable.
+func TestLoadConfigEventsSocket(t *testing.T) {
+	env := map[string]string{}
+	getenv := func(k string) string { return env[k] }
+	c, err := LoadConfig(nil, getenv)
+	if err != nil || c.HelperEventsSocket != "" {
+		t.Fatalf("default %+v %v", c, err)
+	}
+	env["MOORING_HELPER_EVENTS_SOCKET"] = "/run/mooring/events.sock"
+	c, err = LoadConfig(nil, getenv)
+	if err != nil || c.HelperEventsSocket != "/run/mooring/events.sock" {
+		t.Fatalf("set %+v %v", c, err)
+	}
+}

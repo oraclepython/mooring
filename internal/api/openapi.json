@@ -6,6 +6,170 @@
   "description": "Manages dhcpd.conf. All routes except GET /v1/health and POST /v1/session need a bearer token or the session cookie that POST /v1/session sets (a Bearer header, if sent, decides alone). Writes need If-Match with the strong ETag of the current head: missing 428, stale 412 (exact match only). 400 is a field error (L1), 422 a grammar/semantic refusal; 409 duplicates, ambiguity or non-empty store; 413 body too large."
  },
  "paths": {
+  "/v1/dhcp-events": {
+   "get": {
+    "summary": "DHCP events from the helper's stream, newest first",
+    "parameters": [
+     {
+      "name": "type",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "$ref": "#/components/schemas/DhcpEventType"
+       }
+      },
+      "description": "Only these event types (repeatable)"
+     },
+     {
+      "name": "ip",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only events of this address"
+     },
+     {
+      "name": "mac",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only events of this MAC"
+     },
+     {
+      "name": "since",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "format": "date-time"
+      },
+      "description": "Only events at or after this time"
+     },
+     {
+      "name": "until",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "format": "date-time"
+      },
+      "description": "Only events before this time"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 1000,
+       "default": 100
+      },
+      "description": "Page size"
+     },
+     {
+      "name": "before",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The next cursor of the previous page (opaque)"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DhcpEventPage"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_type, invalid_since, invalid_until, invalid_range (limit outside 1..1000) or invalid_cursor",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "403": {
+      "description": "scope_denied: a leases-scoped token",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/dhcp-events/{id}": {
+   "get": {
+    "summary": "One DHCP event",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The event id (<RFC3339Nano>-<16 hex>)"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DhcpEvent"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "403": {
+      "description": "scope_denied: a leases-scoped token",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such event",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/v1/health": {
    "get": {
     "summary": "Liveness; the only route without authentication",
@@ -11209,7 +11373,7 @@
   },
   "/v1/events": {
    "get": {
-    "summary": "Server-Sent Events stream for the web UI: event `drift` with {id, kind, detected_at, summary, changed_count} whenever the backend's drift check changes state; event `dhcpd` with {} after a deployment or restore (dhcpd may have restarted: re-read GET /v1/drift); `: heartbeat` comments every 25 s",
+    "summary": "Server-Sent Events stream for the web UI: event `drift` with {id, kind, detected_at, summary, changed_count} whenever the backend's drift check changes state; event `dhcpd` with {} after a deployment or restore (dhcpd may have restarted: re-read GET /v1/drift); event `dhcp-event` with a stored DHCP event (as GET /v1/dhcp-events/{id}, plus received_at) for each new event from the helper; event `dhcpd-gate` with {open, reason, since} whenever the dhcpd-ready gate changes; `: heartbeat` comments every 25 s",
     "responses": {
      "200": {
       "description": "The event stream",
@@ -18300,6 +18464,125 @@
    }
   },
   "schemas": {
+   "DhcpEventType": {
+    "type": "string",
+    "enum": [
+     "dhcpack",
+     "dhcprelease",
+     "decline",
+     "abandoned",
+     "no-free-leases",
+     "ddns-update",
+     "ddns-failure",
+     "dhcpd-started",
+     "dhcpd-config-error",
+     "dhcpd-died",
+     "gap"
+    ]
+   },
+   "DhcpEvent": {
+    "type": "object",
+    "description": "One event from the helper's stream. seq is 0 for a gap the server synthesised; type may be a value not listed (forward compatible).",
+    "required": [
+     "seq",
+     "id",
+     "type",
+     "time",
+     "source",
+     "ip",
+     "mac",
+     "name",
+     "line",
+     "detail",
+     "received_at"
+    ],
+    "properties": {
+     "seq": {
+      "type": "integer"
+     },
+     "id": {
+      "type": "string"
+     },
+     "type": {
+      "type": "string"
+     },
+     "time": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "source": {
+      "type": "string",
+      "enum": [
+       "log",
+       "docker",
+       "publisher"
+      ]
+     },
+     "ip": {
+      "type": "string"
+     },
+     "mac": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "line": {
+      "type": "string",
+      "description": "The masked log line, at most 512 bytes"
+     },
+     "detail": {
+      "type": "object"
+     },
+     "received_at": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "DhcpEventPage": {
+    "type": "object",
+    "required": [
+     "items",
+     "next",
+     "subscriber"
+    ],
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/DhcpEvent"
+      }
+     },
+     "next": {
+      "type": "string",
+      "description": "Cursor for the next page (pass as before); empty when the page was not full"
+     },
+     "subscriber": {
+      "type": "object",
+      "required": [
+       "connected",
+       "since",
+       "last_event_at",
+       "last_error"
+      ],
+      "properties": {
+       "connected": {
+        "type": "boolean"
+       },
+       "since": {
+        "type": "string"
+       },
+       "last_event_at": {
+        "type": "string"
+       },
+       "last_error": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   },
    "Problem": {
     "type": "object",
     "description": "RFC 9457 application/problem+json. A token with a scope (leases) may only call PUT /v1/leases; any other call, and a session login with such a token, is 403 with error code scope_denied. leases_unavailable (503) also carries last_sync (the latest sync's read_at or null).",
@@ -19668,9 +19951,11 @@
       "required": [
        "state",
        "started_at",
-       "file_changed_at"
+       "file_changed_at",
+       "loaded_at",
+       "gate"
       ],
-      "description": "Whether dhcpd has loaded the live file: stale when the file's inode change time is later than dhcpd's start (for example after a hand edit and reconcile; a restart loads it), loaded, not_running, or unknown (no helper, no answer, or a time that cannot be read)",
+      "description": "Whether dhcpd has loaded the live file: stale when the file's inode change time is later than dhcpd's own dhcpd-started event (loaded_at; with no such event it is never stale), loaded when the dhcpd-ready gate is open, not_running, or unknown (no helper, no answer, the gate closed, or a time that cannot be read)",
       "properties": {
        "state": {
         "type": "string",
@@ -19688,6 +19973,42 @@
        "file_changed_at": {
         "type": "string",
         "description": "The live file's ctime, RFC3339Nano UTC; empty when unknown"
+       },
+       "loaded_at": {
+        "type": "string",
+        "description": "Time of the latest stored dhcpd-started event at or after the container's start, RFC3339Nano UTC; empty when there is none"
+       },
+       "gate": {
+        "type": "object",
+        "required": [
+         "open",
+         "reason",
+         "since"
+        ],
+        "description": "The dhcpd-ready gate",
+        "properties": {
+         "open": {
+          "type": "boolean"
+         },
+         "reason": {
+          "type": "string",
+          "enum": [
+           "",
+           "deploying",
+           "dhcpd-died",
+           "dhcpd-config-error",
+           "not-running",
+           "drift",
+           "events-unavailable",
+           "unknown"
+          ],
+          "description": "Why the gate is closed; empty when open"
+         },
+         "since": {
+          "type": "string",
+          "description": "When the gate took its current state, RFC3339Nano UTC; empty when unknown"
+         }
+        }
        }
       }
      },
