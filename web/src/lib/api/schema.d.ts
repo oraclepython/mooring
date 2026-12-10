@@ -14835,6 +14835,10 @@ export interface components {
             } | null;
             /** @description Write: a plain name such as myphone (printable ASCII without quote, backslash or colon; Mooring adds the leading \000), "quoted text" (dhcpd escapes such as \000, \xHH, \" and \\ are decoded) or colon-separated hex octets. Read: the bare name when the stored text is a NUL followed by a plain name, otherwise the quoted text or hex octets; the value shown writes back unchanged. */
             client_id?: string | null;
+            /** @description DNS host name dhcpd registers for this reservation (ddns-hostname). Defaults to name on create; follows a rename when it equals the old name. null on POST or PATCH sets it to the name; "" is a 422 invalid_ddns_hostname. Read as {"expression": text} when set by an expression: read-only here, edited as a statement. */
+            ddns_hostname?: string | {
+                expression?: string;
+            } | null;
             /** @description IPv4 only (6b) */
             fixed_addresses?: string[];
             options?: components["schemas"]["Option"][];

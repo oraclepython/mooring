@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/oraclepython/mooring/internal/conf/expr"
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
 	"github.com/oraclepython/mooring/internal/conf/semantic"
@@ -133,6 +134,32 @@ func isClientID(x model.HostItem) bool {
 // isHostOption is an option other than the client identifier.
 func isHostOption(x model.HostItem) bool { return isOption(x) && !isClientID(x) }
 
+// ddnsHostnameParam is the keyword of the host's DNS name statement.
+const ddnsHostnameParam = "ddns-hostname"
+
+// CodeInvalidDDNSHostname is the 422 for an empty ddns_hostname.
+const CodeInvalidDDNSHostname = "invalid_ddns_hostname"
+
+// isDDNSHostname is any ddns-hostname statement of a host.
+func isDDNSHostname(x model.HostItem) bool {
+	p, ok := x.(*model.Param)
+	return ok && p.Name == ddnsHostnameParam
+}
+
+// isTextDDNSHostname is a ddns-hostname with one text value: the
+// ddns_hostname field. An expression-valued one stays a statement.
+func isTextDDNSHostname(x model.HostItem) bool {
+	p, ok := x.(*model.Param)
+	if !ok || p.Name != ddnsHostnameParam || p.Expr != nil || len(p.Args) != 1 {
+		return false
+	}
+	_, ok = p.Args[0].(model.Text)
+	return ok
+}
+
+// isHostStatement is a statement shown in the view's statements.
+func isHostStatement(x model.HostItem) bool { return isStatement(x) && !isTextDDNSHostname(x) }
+
 func isHardware(x model.HostItem) bool { _, ok := x.(*model.Hardware); return ok }
 func isFixed(x model.HostItem) bool    { _, ok := x.(*model.FixedAddress); return ok }
 
@@ -167,6 +194,7 @@ func hostView(mm *model.Model, defs []model.GlobalItem, h hostAt) (map[string]an
 		v["subnet"] = sn.ID
 		v["subnet_label"] = model.SubnetKey(sn)
 	}
+	v["ddns_hostname"] = nil
 	fixed := []string{}
 	opts := []globalOption{}
 	stmts := []globalStatement{}
@@ -199,6 +227,10 @@ func hostView(mm *model.Model, defs []model.GlobalItem, h hostAt) (map[string]an
 			}
 			opts = append(opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: val})
 		case *model.Param, *model.Permit:
+			if isTextDDNSHostname(n) {
+				v["ddns_hostname"] = string(n.(*model.Param).Args[0].(model.Text))
+				continue
+			}
 			line, err := text(n)
 			if err != nil {
 				return nil, err
@@ -206,6 +238,11 @@ func hostView(mm *model.Model, defs []model.GlobalItem, h hostAt) (map[string]an
 			kw := ""
 			if p, ok := n.(*model.Param); ok {
 				kw = p.Name
+				if p.Expr != nil && p.Name == ddnsHostnameParam {
+					if e, err := expr.Format(p.Expr, expr.Data); err == nil {
+						v["ddns_hostname"] = map[string]any{"expression": e}
+					}
+				}
 			} else {
 				kw = n.(*model.Permit).Keyword
 			}
@@ -273,6 +310,27 @@ func (o *optString) UnmarshalJSON(b []byte) error {
 	return json.Unmarshal(b, &o.Value)
 }
 
+// ddnsField is the ddns_hostname request field: omitted, null, a string, or
+// an object (the read form, refused).
+type ddnsField struct {
+	Set, Null, Obj bool
+	Value          string
+}
+
+// UnmarshalJSON records what was sent.
+func (o *ddnsField) UnmarshalJSON(b []byte) error {
+	o.Set = true
+	switch {
+	case string(b) == "null":
+		o.Null = true
+		return nil
+	case len(b) > 0 && b[0] == '{':
+		o.Obj = true
+		return nil
+	}
+	return json.Unmarshal(b, &o.Value)
+}
+
 // hardwareBody is the JSON form of a hardware statement.
 type hardwareBody struct {
 	Type    string `json:"type"`
@@ -303,6 +361,8 @@ type hostRequest struct {
 	// shortcut and the two cannot be sent together.
 	Hardware optHardware `json:"hardware"`
 	ClientID optString   `json:"client_id"`
+	// DDNSHostname is the ddns-hostname text; null means the name.
+	DDNSHostname ddnsField `json:"ddns_hostname"`
 	// FixedAddresses takes IPv4 addresses only, not host names.
 	FixedAddresses *[]string          `json:"fixed_addresses"`
 	Options        *[]globalOption    `json:"options"`
@@ -326,6 +386,9 @@ type hostFields struct {
 	macSet            bool
 	cid               *model.Option
 	cidSet            bool
+	ddnsSet           bool   // set the ddns-hostname text to ddns
+	ddns              string // "" for the host's name
+	ddnsImplicit      bool   // POST default: skipped when an expression sets it
 	fixed             *model.FixedAddress
 	fixedSet          bool
 	opts, stmts       []model.HostItem
@@ -351,7 +414,7 @@ func parseHost(body []byte, post bool) (hostFields, error) {
 			errs = append(errs, e...)
 		}
 	}
-	var perr validate.Errors
+	var perr, ddnsErrs validate.Errors // ddnsErrs are 422 (Ruling R-d, R-e)
 	p.parent, perr = parseParent(req.Parent)
 	errs = append(errs, perr...)
 	if post {
@@ -397,6 +460,20 @@ func parseHost(body []byte, post bool) (hostFields, error) {
 				errs = append(errs, m...)
 			}
 			p.cid = &o
+		}
+	}
+	if d := req.DDNSHostname; d.Set {
+		switch {
+		case d.Obj:
+			ddnsErrs = append(ddnsErrs, readOnly("ddns_hostname"))
+		case d.Null:
+			p.ddnsSet = true
+		case d.Value == "":
+			ddnsErrs = append(ddnsErrs, validate.FieldError{Path: "ddns_hostname", Code: CodeInvalidDDNSHostname, Message: "ddns_hostname cannot be empty; send null to use the name"})
+		default:
+			n, e := validate.ParseHostName("ddns_hostname", d.Value)
+			errs = append(errs, e...)
+			p.ddnsSet, p.ddns = true, string(n)
 		}
 	}
 	if req.FixedAddresses != nil {
@@ -447,6 +524,9 @@ func parseHost(body []byte, post bool) (hostFields, error) {
 	if len(errs) > 0 {
 		return p, errs
 	}
+	if len(ddnsErrs) > 0 {
+		return p, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: ddnsErrs}
+	}
 	if dups := repeated(p.opts, "options"); len(dups) > 0 {
 		return p, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: dups}
 	}
@@ -480,6 +560,9 @@ func parseHostStatement(path, text string) (model.HostItem, error) {
 	var msg string
 	switch n := it.(type) {
 	case *model.Param:
+		if isTextDDNSHostname(n) {
+			return nil, validate.Errors{{Path: path, Code: validate.CodeWrongKind, Message: "ddns-hostname is the ddns_hostname field"}}
+		}
 		if errs := validate.RefuseMasked(path, n); len(errs) > 0 {
 			return nil, errs
 		}
@@ -593,12 +676,49 @@ func (p hostFields) apply(h *model.Host) error {
 		h.Body = replaceItems(h.Body, isHostOption, p.opts, atEndAfter(isHostOption))
 	}
 	if p.stmtsSet {
-		h.Body = replaceItems(h.Body, isStatement[model.HostItem], p.stmts, atEndAfter(isStatement[model.HostItem]))
+		h.Body = replaceItems(h.Body, isHostStatement, p.stmts, atEndAfter(isHostStatement))
+	}
+	if p.ddnsSet {
+		if err := p.applyDDNS(h); err != nil {
+			return err
+		}
 	}
 	if p.commentsSet {
 		h.Comments = p.comments
 	}
 	return nil
+}
+
+// applyDDNS sets the text ddns-hostname of h, after the statements of the
+// request: an expression-valued one is edited as a statement only (422),
+// except for the implicit default of a POST, which yields to it.
+func (p hostFields) applyDDNS(h *model.Host) error {
+	for _, x := range h.Body {
+		if isDDNSHostname(x) && !isTextDDNSHostname(x) {
+			if p.ddnsImplicit {
+				return nil
+			}
+			return &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "ddns_hostname", Code: validate.CodeWrongKind, Message: "set by expression; edit the statement"}}}
+		}
+	}
+	val := p.ddns
+	if val == "" {
+		val = h.Name
+	}
+	it := &model.Param{Name: ddnsHostnameParam, Args: []model.Value{model.Text(val)}}
+	var err error
+	h.Body, err = setOne(h.Body, isDDNSHostname, it, atEndAfter(isStatement[model.HostItem]), "ddns_hostname")
+	return err
+}
+
+// followRename moves the text ddns-hostname of h along with a rename of the
+// host from old to its current name, when it equals old.
+func followRename(h *model.Host, old string) {
+	for _, x := range h.Body {
+		if p, ok := x.(*model.Param); ok && isTextDDNSHostname(x) && string(p.Args[0].(model.Text)) == old {
+			p.Args = []model.Value{model.Text(h.Name)}
+		}
+	}
 }
 
 // placeHost inserts h at the top level after the host with the nearest
@@ -677,6 +797,9 @@ func hostPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, string, 
 			return hostExists()
 		}
 		h := &model.Host{Name: p.name, ID: p.id}
+		if !p.ddnsSet || p.ddns == "" {
+			p.ddnsSet, p.ddnsImplicit = true, true
+		}
 		if err := p.late.resolve(m); err != nil {
 			return err
 		}
@@ -733,7 +856,9 @@ func editHostPatch(id string, body []byte) (func(*model.Model) error, draft.Chan
 			if _, ok := findHost(m, p.name); ok {
 				return hostExists()
 			}
+			old := h.host.Name
 			h.host.Name = p.name
+			followRename(h.host, old)
 		}
 		if err := p.late.resolve(m); err != nil {
 			return err
