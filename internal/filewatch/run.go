@@ -91,6 +91,9 @@ func run(ctx context.Context, path string, evs <-chan Event, h Handler, opt Opti
 			if rearm {
 				rearm = false
 				h.Rearmed(ctx)
+				if fi, err := os.Stat(path); err == nil {
+					last = StatOf(fi)
+				}
 				continue
 			}
 			fi, err := os.Stat(path)

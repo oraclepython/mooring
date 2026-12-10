@@ -244,3 +244,16 @@ func TestRunOnStartTrueNoChanged(t *testing.T) {
 		}
 	})
 }
+
+func TestRearmRefreshesLast(t *testing.T) {
+	evs := make(chan Event)
+	r, path, stop := start(t, "a", evs, Options{Debounce: 20 * time.Millisecond, SafetyPoll: 40 * time.Millisecond})
+	defer stop()
+	time.Sleep(10 * time.Millisecond)
+	os.WriteFile(path, []byte("changed content"), 0o644)
+	evs <- Event{Rearm: true}
+	time.Sleep(250 * time.Millisecond) // re-arm fires, then several poll ticks
+	if c, a := r.get(); c != 0 || a != 1 {
+		t.Fatalf("changed=%d rearmed=%d, want 0 and 1", c, a)
+	}
+}

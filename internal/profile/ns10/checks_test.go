@@ -46,22 +46,19 @@ func run(t *testing.T, hosts, doc string) []model.SemanticFinding {
 
 // wantMsg is the expected fixed message per check and kind.
 var wantMsg = map[string]string{
-	"ns10-C2 network":            "fixed address is the subnet's network address",
-	"ns10-C2 broadcast":          "fixed address is the subnet's broadcast address",
-	"ns10-C2 gateway":            "fixed address is the subnet's gateway (routers)",
-	"ns10-C2 static":             "fixed address lies in the static range, outside the reservation range",
-	"ns10-C2 pool":               "fixed address lies in a pool range, outside the reservation range",
-	"ns10-C2 outside-range":      "fixed address lies outside the reservation range",
-	"ns10-pair ip":               "pair addresses are not an odd address and the next one",
-	"ns10-pair mac":              "the pair's base host has no hardware address",
-	"ns10-pair cid":              "the pair's ads host has no dhcp-client-identifier",
-	"ns10-pair base-dns":         "the pair's base host sets domain-name-servers (it should inherit)",
-	"ns10-pair ads-dns":          "the pair's ads host does not set domain-name-servers 192.168.10.10",
-	"ns10-dns nonstandard":       "host is offered a DNS server other than AdGuard or Technitium",
-	"ns10-dns vlan":              "client-VLAN host is not offered exactly AdGuard",
-	"ns10-C3 static":             "pool or subnet range overlaps the static range",
-	"ns10-C3 reservation":        "pool or subnet range overlaps the reservation range",
-	"ns10-C3 static-reservation": "static and reservation ranges overlap",
+	"ns10-C2 network":       "fixed address is the subnet's network address",
+	"ns10-C2 broadcast":     "fixed address is the subnet's broadcast address",
+	"ns10-C2 gateway":       "fixed address is the subnet's gateway (routers)",
+	"ns10-C2 static":        "fixed address lies in the static range, outside the reservation range",
+	"ns10-C2 pool":          "fixed address lies in a pool range, outside the reservation range",
+	"ns10-C2 outside-range": "fixed address lies outside the reservation range",
+	"ns10-pair ip":          "pair addresses are not an odd address and the next one",
+	"ns10-pair mac":         "the pair's base host has no hardware address",
+	"ns10-pair cid":         "the pair's ads host has no dhcp-client-identifier",
+	"ns10-pair base-dns":    "the pair's base host sets domain-name-servers (it should inherit)",
+	"ns10-pair ads-dns":     "the pair's ads host does not set domain-name-servers 192.168.10.10",
+	"ns10-dns nonstandard":  "host is offered a DNS server other than AdGuard or Technitium",
+	"ns10-dns vlan":         "client-VLAN host is not offered exactly AdGuard",
 }
 
 func TestNS10Checks(t *testing.T) {
@@ -133,6 +130,9 @@ func TestNS10Checks(t *testing.T) {
 				kind := f.ID[strings.LastIndex(f.ID, " ")+1:]
 				if f.Check == "ns10-range" && (f.Msg == "range is reversed (first after last)" || f.Msg == "range is not strictly inside its subnet") {
 					continue
+				}
+				if f.Check == "ns10-C3" {
+					continue // exact text: TestC3NamesOverlap
 				}
 				if want, ok := wantMsg[string(f.Check)+" "+kind]; ok && f.Msg != want {
 					t.Errorf("%s: msg %q, want %q", f.ID, f.Msg, want)
@@ -406,5 +406,27 @@ func TestNS10DNSLifecycleAnon(t *testing.T) {
 		if n[id] != want {
 			t.Errorf("%s: %d, want %d", id, n[id], want)
 		}
+	}
+}
+
+func TestC3NamesOverlap(t *testing.T) {
+	msgs := func(doc string) map[string]string {
+		out := map[string]string{}
+		for _, f := range run(t, "", doc) {
+			if f.Check == "ns10-C3" {
+				out[f.ID] = f.Msg
+			}
+		}
+		return out
+	}
+	got := msgs(`{"subnets":{"192.168.30.0_24":{"static_range":"192.168.30.2-192.168.30.19","reservation_range":"192.168.30.20-192.168.30.160"}}}`)
+	want := "pool or subnet range 192.168.30.151\u2013192.168.30.253 overlaps the reservation range 192.168.30.20\u2013192.168.30.160 of subnet 192.168.30.0_24 at 192.168.30.151\u2013192.168.30.160"
+	if got["ns10-C3:"+rng0+" reservation"] != want {
+		t.Errorf("pool form: %q\nwant %q", got, want)
+	}
+	got = msgs(`{"subnets":{"192.168.30.0_24":{"static_range":"192.168.30.2-192.168.30.19","reservation_range":"192.168.30.0-192.168.30.10"}}}`)
+	want = "static range 192.168.30.2\u2013192.168.30.19 and reservation range 192.168.30.0\u2013192.168.30.10 of subnet 192.168.30.0_24 overlap at 192.168.30.2\u2013192.168.30.10"
+	if got["ns10-C3:192.168.30.0_24 static-reservation"] != want {
+		t.Errorf("static form: %q\nwant %q", got, want)
 	}
 }
