@@ -3,6 +3,16 @@ import { get } from 'svelte/store';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import RangesPanel from './RangesPanel.svelte';
 import { batch, clear, queue } from '../stores/batch';
+import { draft } from '../stores/draft';
+
+const driftListeners = new Set<(s: unknown) => void>();
+vi.mock('../stores/drift', () => ({
+	onDrift: (f: (s: unknown) => void) => {
+		driftListeners.add(f);
+		return () => driftListeners.delete(f);
+	}
+}));
+const emitDrift = () => driftListeners.forEach((f) => f(null));
 
 const SN = 'subnet=01a2421f-1f6d-7173-ac8f-e711a9bf8310';
 const PL = 'pool=01a2421f-1f6d-7173-ac8f-e711a9bf8311';
@@ -211,4 +221,73 @@ it('while a Stage is in flight every Stage button is disabled; then both values 
 	await waitFor(() => expect((get(batch)[0].body as any).reservation_range).toBe('192.168.40.20-192.168.40.111'));
 	expect(get(batch)).toHaveLength(1);
 	expect(get(batch)[0].body).toEqual({ static_range: '192.168.40.2-192.168.40.30', reservation_range: '192.168.40.20-192.168.40.111' });
+});
+
+const rangeGets = (n: { v: number }) => {
+	const orig = globalThis.fetch;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		if (req.method === 'GET' && new URL(req.url, 'http://x').pathname === '/v1/pools') n.v++;
+		return orig(req);
+	});
+};
+
+it('a drift event reloads the panel', async () => {
+	mock();
+	const n = { v: 0 };
+	rangeGets(n);
+	render(RangesPanel, props);
+	await waitFor(() => expect(n.v).toBe(1));
+	emitDrift();
+	await waitFor(() => expect(n.v).toBe(2));
+});
+
+it('a change of the draft numbers reloads the panel', async () => {
+	mock();
+	const n = { v: 0 };
+	rangeGets(n);
+	draft.set({ changes: 0, warnings: 0 });
+	render(RangesPanel, props);
+	await waitFor(() => expect(n.v).toBe(1));
+	draft.set({ changes: 1, warnings: 0 });
+	await waitFor(() => expect(n.v).toBe(2));
+});
+
+it('a drift event during staging waits for the stage, then reloads once', async () => {
+	let release!: () => void;
+	const gate = new Promise<void>((r) => (release = r));
+	mock({ check: () => Response.json({ step: 1, warnings: [] }) });
+	const base = globalThis.fetch;
+	const n = { v: 0 };
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url, 'http://x');
+		if (req.method === 'GET' && u.pathname === '/v1/pools') n.v++;
+		if (u.pathname === '/v1/draft/batch/check') await gate;
+		return base(req);
+	});
+	render(RangesPanel, props);
+	await waitFor(() => expect(screen.getByLabelText('Static low')).toHaveValue('192.168.40.2'));
+	expect(n.v).toBe(1);
+	await stageBtn('Static');
+	emitDrift();
+	emitDrift();
+	await new Promise((r) => setTimeout(r, 30));
+	expect(n.v).toBe(1);
+	release();
+	await waitFor(() => expect(n.v).toBe(2));
+	await new Promise((r) => setTimeout(r, 30));
+	expect(n.v).toBe(2);
+});
+
+it('no reload after the panel is destroyed', async () => {
+	mock();
+	const n = { v: 0 };
+	rangeGets(n);
+	const { unmount } = render(RangesPanel, props);
+	await waitFor(() => expect(n.v).toBe(1));
+	unmount();
+	emitDrift();
+	draft.set({ changes: 9, warnings: 9 });
+	await new Promise((r) => setTimeout(r, 30));
+	expect(n.v).toBe(1);
+	expect(driftListeners.size).toBe(0);
 });

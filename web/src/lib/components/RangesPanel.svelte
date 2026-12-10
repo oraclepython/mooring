@@ -7,6 +7,8 @@
 	import type { components } from '../api/schema';
 	import { stage, candidate, stepErrors } from '../stage';
 	import { batch, type BatchOp } from '../stores/batch';
+	import { onDrift } from '../stores/drift';
+	import { draft } from '../stores/draft';
 	import RangeStrip from './RangeStrip.svelte';
 
 	type Finding = components['schemas']['Finding'];
@@ -49,6 +51,26 @@
 	$effect(() => {
 		void subnetId;
 		void load();
+	});
+
+	// B-121: a drift event or a change of the draft numbers re-reads the panel; never while a Stage runs, then once after it.
+	let pendingReload = false;
+	function refresh() {
+		if (staging) pendingReload = true;
+		else void load();
+	}
+	$effect(() => {
+		const off = onDrift(() => refresh());
+		let last: string | null = null;
+		const offDraft = draft.subscribe((d) => {
+			const k = `${d.changes}/${d.warnings}`;
+			if (last !== null && k !== last) refresh();
+			last = k;
+		});
+		return () => {
+			off();
+			offDraft();
+		};
 	});
 
 	const profilePath = $derived('/v1/profile/subnets/' + idPath(subnetId));
@@ -130,6 +152,10 @@
 			if (a.ok) delete seen[r.key];
 		} finally {
 			staging = false;
+			if (pendingReload) {
+				pendingReload = false;
+				void load();
+			}
 		}
 	}
 
