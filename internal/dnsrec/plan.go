@@ -36,6 +36,7 @@ type PlanInput struct {
 	Now      time.Time
 	Grace    time.Duration // 60 min (ruling 15d-6)
 	PerName  bool          // degraded: never emit unattributed
+	Reserved []string      // every reserved (fixed) address of the applied model, all zones; filled by the runner
 }
 
 // Action is one planned step.
@@ -163,7 +164,7 @@ func Plan(in PlanInput) []Action {
 			out = append(out, Action{Kind: KindRemove, Reason: ReasonLeftover, HostID: host, Old: rp(r)})
 			continue
 		}
-		if addr, ok := dynAddress(r, in.Leases); ok {
+		if addr, ok := dynAddress(r, in.Leases); ok && !slices.Contains(in.Reserved, addr) {
 			if _, act := activeBy[addr]; act {
 				if matchesDyn(r, addr) {
 					continue

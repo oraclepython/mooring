@@ -91,6 +91,22 @@ func TestPlan(t *testing.T) {
 		{"16 extra second A", PlanInput{Desired: dA, Observed: []dnsclient.Record{a5, rec(h5A, "A", "192.168.30.9")}}, []Action{
 			{Kind: KindRemove, Reason: ReasonWrong, HostID: "h5", Old: rp(rec(h5A, "A", "192.168.30.9"))},
 		}},
+		{"17 reserved stray with ended lease", PlanInput{Reserved: []string{"192.168.30.5"}, Leases: []Lease{{Address: "192.168.30.5", EndedAt: now.Add(-3 * time.Hour)}},
+			Observed: []dnsclient.Record{rec("old.wired.example.", "A", "192.168.30.5")}}, []Action{
+			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(rec("old.wired.example.", "A", "192.168.30.5"))},
+		}},
+		{"18 reserved dyn-named A no lease", PlanInput{Reserved: []string{"192.168.30.5"},
+			Observed: []dnsclient.Record{rec("dyn-192-168-30-5.wired.example.", "A", "192.168.30.5")}}, []Action{
+			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(rec("dyn-192-168-30-5.wired.example.", "A", "192.168.30.5"))},
+		}},
+		{"19 reserved PTR with ended lease", PlanInput{Reserved: []string{"192.168.30.5"}, Leases: []Lease{{Address: "192.168.30.5", EndedAt: now.Add(-3 * time.Hour)}},
+			Observed: []dnsclient.Record{rec(h5PTR, "PTR", "old.wired.example.")}}, []Action{
+			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(rec(h5PTR, "PTR", "old.wired.example."))},
+		}},
+		{"20 PTR with 3 numeric labels not dynamic", PlanInput{
+			Observed: []dnsclient.Record{rec("30.168.192.in-addr.arpa.", "PTR", dyn77A)}}, []Action{
+			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(rec("30.168.192.in-addr.arpa.", "PTR", dyn77A))},
+		}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
