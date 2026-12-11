@@ -228,7 +228,9 @@ func (s *Server) ServeDNS(w dns.ResponseWriter, r *dns.Msg) {
 	m := new(dns.Msg)
 	if r.IsTsig() != nil && w.TsigStatus() != nil {
 		m.SetRcode(r, dns.RcodeNotAuth)
+		s.mu.Lock()
 		s.reply(w, r, m)
+		s.mu.Unlock()
 		return
 	}
 	s.mu.Lock()
@@ -308,18 +310,33 @@ func (s *Server) update(w dns.ResponseWriter, r *dns.Msg) {
 					return
 				}
 			}
-		case dns.ClassINET: // value dependent
-			found := false
-			for _, rr := range rrs {
-				if same(rr, p) {
-					found = true
-				}
+		}
+	}
+	// Value dependent: per name+type, the prerequisite RRs must equal the
+	// whole RRset (as sets of values, TTL ignored).
+	type nt struct {
+		name  string
+		typ   uint16
+		class uint16
+	}
+	want := map[nt][]dns.RR{}
+	for _, p := range r.Answer {
+		if h := p.Header(); h.Class == dns.ClassINET {
+			k := nt{strings.ToLower(h.Name), h.Rrtype, h.Class}
+			want[k] = append(want[k], p)
+		}
+	}
+	for k, ps := range want {
+		var have []dns.RR
+		for _, rr := range rrs {
+			if strings.EqualFold(rr.Header().Name, k.name) && rr.Header().Rrtype == k.typ {
+				have = append(have, rr)
 			}
-			if !found {
-				m.Rcode = dns.RcodeNXRrset
-				s.reply(w, r, m)
-				return
-			}
+		}
+		if !sameSet(have, ps) {
+			m.Rcode = dns.RcodeNXRrset
+			s.reply(w, r, m)
+			return
 		}
 	}
 	for _, u := range r.Ns {
@@ -338,4 +355,27 @@ func (s *Server) update(w dns.ResponseWriter, r *dns.Msg) {
 	}
 	s.zones[z] = rrs
 	s.reply(w, r, m)
+}
+
+// sameSet reports whether a and b hold the same RDATA values, ignoring TTL.
+func sameSet(a, b []dns.RR) bool {
+	in := func(x dns.RR, set []dns.RR) bool {
+		for _, y := range set {
+			if same(x, y) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, x := range a {
+		if !in(x, b) {
+			return false
+		}
+	}
+	for _, y := range b {
+		if !in(y, a) {
+			return false
+		}
+	}
+	return true
 }

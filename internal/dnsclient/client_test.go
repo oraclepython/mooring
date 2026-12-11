@@ -255,3 +255,20 @@ func TestUnsignedAnswerRejected(t *testing.T) {
 		t.Fatalf("update: %v", err)
 	}
 }
+
+// RFC 2136 §2.4.2: a value-dependent prerequisite names the whole RRset.
+func TestUpdatePrereqWholeRRset(t *testing.T) {
+	f := newFake(t)
+	f.AddRR("h1.example.test. 300 IN A 192.0.2.50")
+	c := f.client()
+	one := dnsclient.Record{Name: "h1.example.test.", Type: "A", Value: "192.0.2.10", TTL: 1}
+	two := dnsclient.Record{Name: "h1.example.test.", Type: "A", Value: "192.0.2.50", TTL: 2}
+	add := dnsclient.Record{Name: "h3.example.test.", Type: "A", Value: "192.0.2.77", TTL: 60}
+	err := c.Update(context.Background(), dnsclient.Change{Zone: testZone, Present: []dnsclient.Record{one}, Add: []dnsclient.Record{add}})
+	if !errors.Is(err, dnsclient.ErrPrereq) {
+		t.Fatalf("partial RRset must fail NXRRSET: %v", err)
+	}
+	if err := c.Update(context.Background(), dnsclient.Change{Zone: testZone, Present: []dnsclient.Record{two, one}, Add: []dnsclient.Record{add}}); err != nil {
+		t.Fatalf("full RRset (TTL ignored): %v", err)
+	}
+}
