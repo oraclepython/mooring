@@ -111,8 +111,14 @@ func TestSettingsDryRunStoresNothing(t *testing.T) {
 	}
 	m := decodeBytes(t, b)
 	eff := m["effect"].(map[string]any)
-	if m["dry_run"] != true || m["stale_after_days"] != float64(3) || eff["stale"] == nil || eff["delete"] == nil {
+	if m["settings"].(map[string]any)["stale_after_days"] != float64(3) || eff["stale"] == nil || eff["delete"] == nil || len(m) != 2 {
 		t.Errorf("%v", m)
+	}
+	if c, b, _ := f.patchSettings(`"0"`, `{"stale_after_days":3}`, "?dry_run=1"); c != 200 || decodeBytes(t, b)["settings"] == nil {
+		t.Errorf("dry_run=1 %d %s", c, b)
+	}
+	if c, _, _ := f.patchSettings(`"0"`, `{"stale_after_days":3}`, "?dry_run=maybe"); c != 400 {
+		t.Errorf("dry_run=maybe %d", c)
 	}
 	set, err := f.srv.store.LifecycleSettingsGet(t.Context())
 	if err != nil || set.Version != 0 || set.StaleAfterDays != 14 {
@@ -141,12 +147,20 @@ func TestSettingsPatchEffectAndHistory(t *testing.T) {
 	if c != 200 {
 		t.Fatalf("%d %s", c, b)
 	}
-	eff := decodeBytes(t, b)["effect"].(map[string]any)
+	env := decodeBytes(t, b)
+	if env["settings"].(map[string]any)["stale_after_days"] != float64(3) || env["version"] != nil {
+		t.Errorf("envelope %v", env)
+	}
+	eff := env["effect"].(map[string]any)
 	if got := idsOf(eff["stale"]); !slices.Equal(got, []string{h2}) {
 		t.Errorf("stale %v, want [%s]", got, h2)
 	}
 	if got := idsOf(eff["delete"]); !slices.Equal(got, []string{h1}) {
 		t.Errorf("delete %v, want [%s]", got, h1)
+	}
+	it := eff["stale"].([]any)[0].(map[string]any)
+	if it["name"] != "h2" || it["state"] != "stale" || len(it["ips"].([]any)) != 1 || it["ips"].([]any)[0] != "10.0.1.6" || it["last_seen"] == nil {
+		t.Errorf("item %v", it)
 	}
 	hs, err := f.srv.store.ListHistory(t.Context(), store.HistoryQuery{Cause: "lifecycle", Limit: 10})
 	if err != nil || len(hs) != 1 {

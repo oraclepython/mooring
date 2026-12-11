@@ -1447,7 +1447,7 @@
     ]
    },
    "patch": {
-    "summary": "Change the host-lifecycle settings (stale/delete thresholds, new-reservation tracking, DNS dynamic grace and clean-up). Needs If-Match with the settings ETag. dry_run=true stores nothing and answers with the effect. A stored change records one history entry (cause lifecycle), a lifecycle-settings-changed notification and the SSE event lifecycle-settings",
+    "summary": "Change the host-lifecycle settings (stale/delete thresholds, new-reservation tracking, DNS dynamic grace and clean-up). Needs If-Match with the settings ETag. dry_run=true or 1 stores nothing and answers with the effect. A stored change records one history entry (cause lifecycle), a lifecycle-settings-changed notification and the SSE event lifecycle-settings",
     "parameters": [
      {
       "name": "If-Match",
@@ -1484,7 +1484,7 @@
     },
     "responses": {
      "200": {
-      "description": "The new settings with the effect",
+      "description": "{settings, effect}; the ETag is the new settings version (unchanged on a dry run)",
       "content": {
        "application/json": {
         "schema": {
@@ -19585,8 +19585,7 @@
      "delete_enabled",
      "delete_after_days",
      "dynamic_cleanup_enabled",
-     "dynamic_grace_minutes",
-     "version"
+     "dynamic_grace_minutes"
     ],
     "properties": {
      "tracking_new_reservations": {
@@ -19616,13 +19615,85 @@
       "type": "integer",
       "minimum": 5,
       "maximum": 1440
+     }
+    }
+   },
+   "LifecycleEffectItem": {
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "ips",
+     "last_seen",
+     "state"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
      },
-     "version": {
-      "type": "integer"
+     "name": {
+      "type": "string"
      },
-     "updated_at": {
-      "type": "string",
+     "ips": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "last_seen": {
+      "type": [
+       "string",
+       "null"
+      ],
       "format": "date-time"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "active",
+       "stale",
+       "not_tracked",
+       "never_seen"
+      ],
+      "description": "State under the new settings"
+     }
+    }
+   },
+   "LifecycleEffect": {
+    "type": "object",
+    "required": [
+     "stale",
+     "delete"
+    ],
+    "properties": {
+     "stale": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/LifecycleEffectItem"
+      },
+      "description": "Hosts that become stale"
+     },
+     "delete": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/LifecycleEffectItem"
+      },
+      "description": "Hosts that become delete-eligible"
+     }
+    }
+   },
+   "LifecycleSettingsResult": {
+    "type": "object",
+    "required": [
+     "settings",
+     "effect"
+    ],
+    "properties": {
+     "settings": {
+      "$ref": "#/components/schemas/LifecycleSettings"
+     },
+     "effect": {
+      "$ref": "#/components/schemas/LifecycleEffect"
      }
     }
    },
@@ -19657,86 +19728,6 @@
       "type": "integer",
       "minimum": 5,
       "maximum": 1440
-     }
-    }
-   },
-   "LifecycleEffect": {
-    "type": "object",
-    "required": [
-     "stale",
-     "delete"
-    ],
-    "properties": {
-     "stale": {
-      "type": "array",
-      "items": {
-       "type": "string"
-      },
-      "description": "Host ids that become stale"
-     },
-     "delete": {
-      "type": "array",
-      "items": {
-       "type": "string"
-      },
-      "description": "Host ids that become delete-eligible"
-     }
-    }
-   },
-   "LifecycleSettingsResult": {
-    "type": "object",
-    "required": [
-     "tracking_new_reservations",
-     "stale_enabled",
-     "stale_after_days",
-     "delete_enabled",
-     "delete_after_days",
-     "dynamic_cleanup_enabled",
-     "dynamic_grace_minutes",
-     "version",
-     "effect"
-    ],
-    "properties": {
-     "tracking_new_reservations": {
-      "type": "boolean"
-     },
-     "stale_enabled": {
-      "type": "boolean"
-     },
-     "stale_after_days": {
-      "type": "integer",
-      "minimum": 1,
-      "maximum": 365
-     },
-     "delete_enabled": {
-      "type": "boolean"
-     },
-     "delete_after_days": {
-      "type": "integer",
-      "maximum": 3650,
-      "description": "Greater than stale_after_days"
-     },
-     "dynamic_cleanup_enabled": {
-      "type": "boolean",
-      "description": "false: a past-grace dyn- DNS record is reported (dynamic_leftover), not removed"
-     },
-     "dynamic_grace_minutes": {
-      "type": "integer",
-      "minimum": 5,
-      "maximum": 1440
-     },
-     "version": {
-      "type": "integer"
-     },
-     "updated_at": {
-      "type": "string",
-      "format": "date-time"
-     },
-     "effect": {
-      "$ref": "#/components/schemas/LifecycleEffect"
-     },
-     "dry_run": {
-      "type": "boolean"
      }
     }
    },

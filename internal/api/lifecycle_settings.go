@@ -1,11 +1,13 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -36,11 +38,21 @@ func (s *Server) lifecycleSettings(ctx context.Context) (store.LifecycleSettings
 	return s.store.LifecycleSettingsGet(ctx)
 }
 
-// Effect is what a settings change does to the hosts: the ids that become
-// stale and the ids that become delete-eligible.
+// EffectItem is one host a settings change affects; State is its state under
+// the new settings.
+type EffectItem struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	IPs      []string `json:"ips"`
+	LastSeen *string  `json:"last_seen"`
+	State    string   `json:"state"`
+}
+
+// Effect is what a settings change does to the hosts: the hosts that become
+// stale and the hosts that become delete-eligible.
 type Effect struct {
-	Stale  []string `json:"stale"`
-	Delete []string `json:"delete"`
+	Stale  []EffectItem `json:"stale"`
+	Delete []EffectItem `json:"delete"`
 }
 
 // lifecycleHosts is the applied model's reservations joined with the
@@ -100,14 +112,32 @@ func (s *Server) lifecycleEffect(ctx context.Context, before, after store.Lifecy
 	if err != nil {
 		return Effect{}, err
 	}
-	st, del := lifecycle.Effect(hosts, lifecycle.FromStore(before), lifecycle.FromStore(after), outs, time.Now())
-	if st == nil {
-		st = []string{}
+	now := time.Now()
+	st, del := lifecycle.Effect(hosts, lifecycle.FromStore(before), lifecycle.FromStore(after), outs, now)
+	byID := make(map[string]lifecycle.Host, len(hosts))
+	for _, h := range hosts {
+		byID[h.ID] = h
 	}
-	if del == nil {
-		del = []string{}
+	items := func(ids []string) []EffectItem {
+		out := []EffectItem{}
+		for _, id := range ids {
+			h := byID[id]
+			it := EffectItem{ID: id, Name: h.Name, IPs: h.IPs, State: lifecycle.Evaluate(h, lifecycle.FromStore(after), outs, now).State}
+			if it.IPs == nil {
+				it.IPs = []string{}
+			}
+			if h.LastSeen != nil {
+				ls := h.LastSeen.UTC().Format(time.RFC3339)
+				it.LastSeen = &ls
+			}
+			out = append(out, it)
+		}
+		slices.SortFunc(out, func(a, b EffectItem) int {
+			return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.ID, b.ID))
+		})
+		return out
 	}
-	return Effect{Stale: st, Delete: del}, nil
+	return Effect{Stale: items(st), Delete: items(del)}, nil
 }
 
 // lifecycleSettingsView is the seven API fields.
@@ -132,10 +162,6 @@ func (s *Server) handleLifecycleSettingsGet(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	m := lifecycleSettingsView(set)
-	m["version"] = set.Version
-	if !set.UpdatedAt.IsZero() {
-		m["updated_at"] = fmtTime(set.UpdatedAt)
-	}
 	w.Header().Set("ETag", lifecycleSettingsETag(set.Version))
 	writeJSON(w, http.StatusOK, m)
 }
@@ -221,11 +247,11 @@ func (s *Server) handleLifecycleSettingsPatch(w http.ResponseWriter, r *http.Req
 	}
 	dry := false
 	switch r.URL.Query().Get("dry_run") {
-	case "", "false":
-	case "true":
+	case "", "false", "0":
+	case "true", "1":
 		dry = true
 	default:
-		s.fail(w, r, validate.Errors{{Path: "dry_run", Code: "invalid_value", Message: "dry_run is true or false"}})
+		s.fail(w, r, validate.Errors{{Path: "dry_run", Code: "invalid_value", Message: "dry_run is true, 1, false or 0"}})
 		return
 	}
 	before, err := s.lifecycleSettings(ctx)
@@ -258,15 +284,7 @@ func (s *Server) handleLifecycleSettingsPatch(w http.ResponseWriter, r *http.Req
 		}
 		s.lifecycleSettingsChanged(r, before, saved, eff)
 	}
-	out := lifecycleSettingsView(saved)
-	out["version"] = saved.Version
-	if !saved.UpdatedAt.IsZero() {
-		out["updated_at"] = fmtTime(saved.UpdatedAt)
-	}
-	out["effect"] = eff
-	if dry {
-		out["dry_run"] = true
-	}
+	out := map[string]any{"settings": lifecycleSettingsView(saved), "effect": eff}
 	w.Header().Set("ETag", lifecycleSettingsETag(saved.Version))
 	writeJSON(w, http.StatusOK, out)
 }

@@ -1462,7 +1462,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Change the host-lifecycle settings (stale/delete thresholds, new-reservation tracking, DNS dynamic grace and clean-up). Needs If-Match with the settings ETag. dry_run=true stores nothing and answers with the effect. A stored change records one history entry (cause lifecycle), a lifecycle-settings-changed notification and the SSE event lifecycle-settings */
+        /** Change the host-lifecycle settings (stale/delete thresholds, new-reservation tracking, DNS dynamic grace and clean-up). Needs If-Match with the settings ETag. dry_run=true or 1 stores nothing and answers with the effect. A stored change records one history entry (cause lifecycle), a lifecycle-settings-changed notification and the SSE event lifecycle-settings */
         patch: {
             parameters: {
                 query?: {
@@ -1482,7 +1482,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description The new settings with the effect */
+                /** @description {settings, effect}; the ETag is the new settings version (unchanged on a dry run) */
                 200: {
                     headers: {
                         ETag?: string;
@@ -15802,9 +15802,28 @@ export interface components {
             /** @description false: a past-grace dyn- DNS record is reported (dynamic_leftover), not removed */
             dynamic_cleanup_enabled: boolean;
             dynamic_grace_minutes: number;
-            version: number;
+        };
+        LifecycleEffectItem: {
+            id: string;
+            name: string;
+            ips: string[];
             /** Format: date-time */
-            updated_at?: string;
+            last_seen: string | null;
+            /**
+             * @description State under the new settings
+             * @enum {string}
+             */
+            state: "active" | "stale" | "not_tracked" | "never_seen";
+        };
+        LifecycleEffect: {
+            /** @description Hosts that become stale */
+            stale: components["schemas"]["LifecycleEffectItem"][];
+            /** @description Hosts that become delete-eligible */
+            delete: components["schemas"]["LifecycleEffectItem"][];
+        };
+        LifecycleSettingsResult: {
+            settings: components["schemas"]["LifecycleSettings"];
+            effect: components["schemas"]["LifecycleEffect"];
         };
         LifecycleSettingsPatch: {
             tracking_new_reservations?: boolean;
@@ -15816,28 +15835,6 @@ export interface components {
             /** @description false: a past-grace dyn- DNS record is reported (dynamic_leftover), not removed */
             dynamic_cleanup_enabled?: boolean;
             dynamic_grace_minutes?: number;
-        };
-        LifecycleEffect: {
-            /** @description Host ids that become stale */
-            stale: string[];
-            /** @description Host ids that become delete-eligible */
-            delete: string[];
-        };
-        LifecycleSettingsResult: {
-            tracking_new_reservations: boolean;
-            stale_enabled: boolean;
-            stale_after_days: number;
-            delete_enabled: boolean;
-            /** @description Greater than stale_after_days */
-            delete_after_days: number;
-            /** @description false: a past-grace dyn- DNS record is reported (dynamic_leftover), not removed */
-            dynamic_cleanup_enabled: boolean;
-            dynamic_grace_minutes: number;
-            version: number;
-            /** Format: date-time */
-            updated_at?: string;
-            effect: components["schemas"]["LifecycleEffect"];
-            dry_run?: boolean;
         };
         DnsJobAccepted: {
             job_id: string;

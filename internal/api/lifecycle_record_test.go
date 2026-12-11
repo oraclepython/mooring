@@ -334,7 +334,7 @@ func decodeBytes(t *testing.T, s string) map[string]any {
 func idsOf(v any) []string {
 	var out []string
 	for _, x := range v.([]any) {
-		out = append(out, x.(string))
+		out = append(out, x.(map[string]any)["id"].(string))
 	}
 	return out
 }
