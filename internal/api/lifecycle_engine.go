@@ -211,12 +211,6 @@ func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, ho
 // after the settings changed is not braked: a deliberate change applies.
 func (e *Engine) brake(ctx context.Context, rows []LifecycleRow, now time.Time) map[string]bool {
 	s := e.s
-	set, err := s.store.LifecycleSettingsGet(ctx)
-	if err != nil {
-		return nil
-	}
-	changed := e.seen && set.Version != e.ver
-	e.ver, e.seen = set.Version, true
 	var ids, names []string
 	tracked := 0
 	for _, r := range rows {
@@ -227,6 +221,17 @@ func (e *Engine) brake(ctx context.Context, rows []LifecycleRow, now time.Time) 
 			ids, names = append(ids, r.Host.ID), append(names, r.Host.Name)
 		}
 	}
+	set, err := s.store.LifecycleSettingsGet(ctx)
+	if err != nil { // fail closed: without the settings Version the brake cannot be skipped
+		s.log.Error("lifecycle stale brake: settings unreadable, newly stale hosts held", "err_type", errType(err), "count", len(ids))
+		held := make(map[string]bool, len(ids))
+		for _, id := range ids {
+			held[id] = true
+		}
+		return held
+	}
+	changed := e.seen && set.Version != e.ver
+	e.ver, e.seen = set.Version, true
 	n := len(ids)
 	if changed || n <= 3 || n <= tracked/2 {
 		return nil

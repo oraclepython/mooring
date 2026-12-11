@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -255,4 +256,32 @@ func TestEngineStaleBrakeSkippedAfterSettingsChange(t *testing.T) {
 	if len(notes(t, f.srv.store, "lifecycle-stale-held")) != 0 {
 		t.Fatal("brake fired")
 	}
+}
+
+// settingsFailStore fails LifecycleSettingsGet from its second call on, so
+// a pass computes its rows and then fails inside the brake.
+type settingsFailStore struct {
+	store.Store
+	calls int
+}
+
+func (w *settingsFailStore) LifecycleSettingsGet(ctx context.Context) (store.LifecycleSettings, error) {
+	w.calls++
+	if w.calls >= 2 {
+		return store.LifecycleSettings{}, errors.New("settings unreadable")
+	}
+	return w.Store.LifecycleSettingsGet(ctx)
+}
+
+func TestEngineStaleBrakeSettingsErrorHolds(t *testing.T) {
+	f, e, fd, ids := brakeFx(t, 1)
+	f.srv.store = &settingsFailStore{Store: f.srv.store}
+	e.pass(t.Context())
+	if s := staleSet(t, f); len(s) != 0 {
+		t.Fatalf("marked %v", s)
+	}
+	if len(fd.list()) != 0 || len(notes(t, f.srv.store, "host-stale")) != 0 {
+		t.Fatal("work done for a held host")
+	}
+	_ = ids
 }
