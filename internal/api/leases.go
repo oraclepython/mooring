@@ -58,9 +58,8 @@ func (s *Server) deployedModel(ctx context.Context) (*model.Model, error) {
 	return m, err
 }
 
-// subnetFunc returns the id of the subnet of m containing an address, "" if
-// none.
-func subnetFunc(m *model.Model) func(netip.Addr) string {
+// subnetPrefixes lists the IPv4 subnets of m: prefixes and ids, in order.
+func subnetPrefixes(m *model.Model) ([]netip.Prefix, []string) {
 	var prefixes []netip.Prefix
 	var ids []string
 	if m != nil {
@@ -80,10 +79,30 @@ func subnetFunc(m *model.Model) func(netip.Addr) string {
 			ids = append(ids, n.ID)
 		}
 	}
+	return prefixes, ids
+}
+
+// subnetFunc returns the id of the subnet of m containing an address, "" if
+// none.
+func subnetFunc(m *model.Model) func(netip.Addr) string {
+	prefixes, ids := subnetPrefixes(m)
 	return func(a netip.Addr) string {
 		for i, p := range prefixes {
 			if p.Contains(a) {
 				return ids[i]
+			}
+		}
+		return ""
+	}
+}
+
+// subnetCIDRFunc returns the "<network>/<bits>" of the subnet of m with an id, "" if none.
+func subnetCIDRFunc(m *model.Model) func(string) string {
+	prefixes, ids := subnetPrefixes(m)
+	return func(id string) string {
+		for i, x := range ids {
+			if x == id {
+				return prefixes[i].String()
 			}
 		}
 		return ""
@@ -466,7 +485,9 @@ func (s *Server) PruneLeaseHistory(ctx context.Context) {
 func (s *Server) pruneAll(ctx context.Context) {
 	s.PruneLeaseHistory(ctx)
 	if s.cfg.LeaseHistoryDays > 0 {
-		s.pruneDhcpEvents(ctx, time.Now().AddDate(0, 0, -s.cfg.LeaseHistoryDays))
+		cut := time.Now().AddDate(0, 0, -s.cfg.LeaseHistoryDays)
+		s.pruneDhcpEvents(ctx, cut)
+		s.pruneLifecycle(ctx, cut)
 	}
 	s.pruneHistory(ctx)
 }

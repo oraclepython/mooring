@@ -136,6 +136,19 @@ func (s *SQLite) DhcpEventLatest(ctx context.Context, typ string, notBefore time
 	return fromDhcpEvent(r), true, nil
 }
 
+// DhcpEventBefore returns the event with the newest received_at strictly before receivedAt.
+func (s *SQLite) DhcpEventBefore(ctx context.Context, receivedAt time.Time) (DhcpEvent, bool, error) {
+	r, err := s.client.DhcpEvent.Query().Where(dhcpevent.ReceivedAtLT(receivedAt.UTC())).
+		Order(ent.Desc(dhcpevent.FieldReceivedAt), ent.Desc(dhcpevent.FieldID)).First(ctx)
+	if ent.IsNotFound(err) {
+		return DhcpEvent{}, false, nil
+	}
+	if err != nil {
+		return DhcpEvent{}, false, err
+	}
+	return fromDhcpEvent(r), true, nil
+}
+
 // DhcpEventsPrune deletes events with time before before.
 func (s *SQLite) DhcpEventsPrune(ctx context.Context, before time.Time) (int, error) {
 	return s.client.DhcpEvent.Delete().Where(dhcpevent.TimeLT(before.UTC())).Exec(ctx)

@@ -64,6 +64,7 @@ import (
 	"github.com/oraclepython/mooring/internal/conf/render"
 	_ "github.com/oraclepython/mooring/internal/conf/semantic" // registers the import analyzer
 	"github.com/oraclepython/mooring/internal/deploy"
+	"github.com/oraclepython/mooring/internal/dhcpevent"
 	"github.com/oraclepython/mooring/internal/dhcpgate"
 	"github.com/oraclepython/mooring/internal/dhcpsub"
 	"github.com/oraclepython/mooring/internal/dnsrec"
@@ -549,6 +550,9 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 			}
 		}
 	})
+	if err := handler.LifecycleStart(ctx); err != nil {
+		log.Error("lifecycle start failed", "err", err)
+	}
 	if sub != nil {
 		// Its own context, stopped and waited for on every return path; the
 		// defer runs before the store's Close (registered earlier).
@@ -722,7 +726,7 @@ func wireEvents(ctx context.Context, cfg api.Config, st store.Store, pipe *draft
 	})
 	pipe.OnDeployStart(g.DeployStarted)
 	pipe.OnDeployEnd(func(string) { bg.run(func() { recheck(ctx, g) }) })
-	sub := &dhcpsub.Subscriber{Socket: cfg.HelperEventsSocket, Store: st, Gate: g, Hub: hub, Log: log, OnEvent: handler.DNSEvent}
+	sub := &dhcpsub.Subscriber{Socket: cfg.HelperEventsSocket, Store: st, Gate: g, Hub: hub, Log: log, OnEvent: func(e dhcpevent.Event) { handler.LifecycleEvent(e); handler.DNSEvent(e) }}
 	handler.SetEventSources(g, sub)
 	return g, sub
 }

@@ -283,6 +283,9 @@ type Server struct {
 	gateState func() dhcpgate.State
 	subStatus func() dhcpsub.Status
 
+	// kickFn wakes the lifecycle engine (SetLifecycleKick); nil: no-op.
+	kickFn func()
+
 	// leaseMu serialises the writers of the leases table.
 	leaseMu sync.Mutex
 }
