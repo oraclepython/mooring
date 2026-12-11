@@ -172,21 +172,28 @@ func Plan(in PlanInput) []Action {
 				out = append(out, Action{Kind: KindReport, Reason: ReasonDynMismatch, Old: rp(r)})
 				continue
 			}
-			var latest time.Time
-			seen := false
-			for _, l := range in.Leases {
-				if l.Address == addr {
-					seen = true
-					if l.EndedAt.After(latest) {
-						latest = l.EndedAt
+			// Only records named dyn-<address> are removal candidates; any
+			// other record on a lease address is reported, never removed.
+			if matchesDyn(r, addr) {
+				var latest time.Time
+				seen := false
+				for _, l := range in.Leases {
+					if l.Address == addr {
+						seen = true
+						if l.EndedAt.After(latest) {
+							latest = l.EndedAt
+						}
 					}
 				}
+				if seen && latest.Add(in.Grace).After(in.Now) {
+					continue
+				}
+				// No lease data at all: never remove on absence of evidence.
+				if seen || len(in.Leases) > 0 {
+					out = append(out, Action{Kind: KindRemove, Reason: ReasonDynLeftover, Old: rp(r)})
+					continue
+				}
 			}
-			if seen && latest.Add(in.Grace).After(in.Now) {
-				continue
-			}
-			out = append(out, Action{Kind: KindRemove, Reason: ReasonDynLeftover, Old: rp(r)})
-			continue
 		}
 		if !in.PerName {
 			out = append(out, Action{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(r)})

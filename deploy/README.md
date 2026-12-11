@@ -551,14 +551,14 @@ outcomes only, never a record or a secret. It talks to port 53 of each
 primary; `MOORING_DNS_PORT` overrides the port.
 
 ```
-docker compose exec mooring-api mooring-api dns-probe
+docker compose exec mooring-api /mooring-api dns-probe
 ```
 
 One line per zone, sorted by name:
 
 ```
-zone wired.example. server 192.0.2.1: ok, 12 A, 0 PTR
 zone 0.10.in-addr.arpa. server 192.0.2.1: <reason it failed>
+zone wired.example. server 192.0.2.1: ok, 12 A, 0 PTR
 no zone blocks in the applied config
 ```
 
@@ -939,7 +939,7 @@ Needs Dan's go at each step.
 5. `docker compose up -d`, then `docker compose ps`.
 6. Probe the zones (needs Dan's go, read-only, §8c):
 
-       docker compose exec mooring-api mooring-api dns-probe
+       docker compose exec mooring-api /mooring-api dns-probe
 
 7. Read `GET /v1/dns` (writes `off`, zones listed) and `GET /v1/dns/findings`
    and review what Mooring would write or remove.

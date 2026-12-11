@@ -76,7 +76,7 @@ func TestPlan(t *testing.T) {
 			{Kind: KindRemove, Reason: ReasonDynLeftover, Old: rp(dynA)},
 		}},
 		{"10 newer active lease", PlanInput{Leases: append(ended(2*time.Hour), active...), Observed: []dnsclient.Record{dynA, dynP}}, nil},
-		{"11 dyn no lease", PlanInput{Observed: []dnsclient.Record{dynA}}, []Action{
+		{"11 dyn no lease row, other lease present", PlanInput{Leases: []Lease{{Address: "192.168.30.99", EndedAt: now.Add(-3 * time.Hour)}}, Observed: []dnsclient.Record{dynA}}, []Action{
 			{Kind: KindRemove, Reason: ReasonDynLeftover, Old: rp(dynA)},
 		}},
 		{"12 reserved name holds active lease addr", PlanInput{Desired: dA, Leases: []Lease{{Address: "192.168.30.9", Active: true, MAC: "aa:bb:cc:dd:ee:ff"}},
@@ -106,6 +106,22 @@ func TestPlan(t *testing.T) {
 		{"20 PTR with 3 numeric labels not dynamic", PlanInput{
 			Observed: []dnsclient.Record{rec("30.168.192.in-addr.arpa.", "PTR", dyn77A)}}, []Action{
 			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(rec("30.168.192.in-addr.arpa.", "PTR", dyn77A))},
+		}},
+		{"21 non-dyn A on ended lease addr", PlanInput{Leases: ended(2 * time.Hour), Observed: []dnsclient.Record{rec("printer.wired.example.", "A", "192.168.30.77")}}, []Action{
+			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(rec("printer.wired.example.", "A", "192.168.30.77"))},
+		}},
+		{"22 non-dyn PTR on ended lease addr", PlanInput{Leases: ended(2 * time.Hour), Observed: []dnsclient.Record{rec(dyn77P, "PTR", "printer.wired.example.")}}, []Action{
+			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(rec(dyn77P, "PTR", "printer.wired.example."))},
+		}},
+		{"23 dyn-less lease data empty", PlanInput{Observed: []dnsclient.Record{dynA, dynP}}, []Action{
+			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(dynP)},
+			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(dynA)},
+		}},
+		{"24 dyn no lease row but other lease data", PlanInput{Leases: []Lease{{Address: "192.168.30.99", EndedAt: now.Add(-3 * time.Hour)}}, Observed: []dnsclient.Record{dynA}}, []Action{
+			{Kind: KindRemove, Reason: ReasonDynLeftover, Old: rp(dynA)},
+		}},
+		{"25 untracked host fixed addr reserved", PlanInput{Reserved: []string{"192.168.30.77"}, Leases: ended(2 * time.Hour), Observed: []dnsclient.Record{rec("u.wired.example.", "A", "192.168.30.77")}}, []Action{
+			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(rec("u.wired.example.", "A", "192.168.30.77"))},
 		}},
 	}
 	for _, tc := range tests {

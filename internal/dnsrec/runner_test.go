@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -44,6 +46,7 @@ type fakeDNS struct {
 	xfers   int
 	updErrs []error // popped one per Update call; nil entry: proceed
 	queries []string
+	onXfer  func() // called by Transfer, outside the lock
 }
 
 func newFake() *fakeDNS { return &fakeDNS{recs: map[string][]dnsclient.Record{}} }
@@ -65,6 +68,9 @@ func (f *fakeDNS) all() []dnsclient.Record {
 }
 
 func (f *fakeDNS) Transfer(_ context.Context, zone string) ([]dnsclient.Record, error) {
+	if f.onXfer != nil {
+		f.onXfer()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.xfers++
@@ -105,14 +111,6 @@ func (f *fakeDNS) Update(_ context.Context, ch dnsclient.Change) error {
 		}
 	}
 	rs := f.recs[ch.Zone]
-	has := func(r dnsclient.Record) bool {
-		for _, x := range rs {
-			if same(x, r) {
-				return true
-			}
-		}
-		return false
-	}
 	for _, a := range ch.Absent {
 		for _, x := range rs {
 			if x.Name == a.Name && x.Type == a.Type {
@@ -120,9 +118,29 @@ func (f *fakeDNS) Update(_ context.Context, ch dnsclient.Change) error {
 			}
 		}
 	}
+	// RFC 2136 §2.4.2: Present names the whole RRset at its name+type.
+	want := map[[2]string]map[string]bool{}
 	for _, p := range ch.Present {
-		if !has(p) {
+		k := [2]string{p.Name, p.Type}
+		if want[k] == nil {
+			want[k] = map[string]bool{}
+		}
+		want[k][p.Value] = true
+	}
+	for k, vals := range want {
+		got := map[string]bool{}
+		for _, x := range rs {
+			if x.Name == k[0] && x.Type == k[1] {
+				got[x.Value] = true
+			}
+		}
+		if len(got) != len(vals) {
 			return dnsclient.ErrPrereq
+		}
+		for v := range vals {
+			if !got[v] {
+				return dnsclient.ErrPrereq
+			}
 		}
 	}
 	for _, d := range ch.Delete {
@@ -450,7 +468,7 @@ func TestStatus(t *testing.T) {
 
 type doneFails struct{ store.Store }
 
-func (doneFails) DNSJobDone(context.Context, string) error { return errors.New("disk full") }
+func (doneFails) DNSJobDone(context.Context, string, int) error { return errors.New("disk full") }
 
 func TestNoHotLoopOnStoreError(t *testing.T) {
 	g := newRig(t, rConf, false)
@@ -687,5 +705,128 @@ func TestRemoveJobAlreadyGone(t *testing.T) {
 	}
 	if len(g.history(t)) != 0 {
 		t.Fatal("history written")
+	}
+}
+
+const multiConf = "ddns-update-style standard;\nupdate-static-leases on;\n" +
+	"key rk { algorithm hmac-sha256; secret \"" + rSecret + "\"; }\n" +
+	"zone wired.example. { primary 192.0.2.1; key rk; }\n" +
+	"zone 30.168.192.in-addr.arpa. { primary 192.0.2.1; key rk; }\n" +
+	"subnet 192.168.30.0 netmask 255.255.255.0 { ddns-domainname \"wired.example\"; ddns-hostname \"h1\"; " +
+	"host h1 { hardware ethernet 00:11:22:33:44:55; fixed-address 192.168.30.10, 192.168.30.11, 192.168.30.12; } }\n"
+
+func values(g *rig, name, typ string) []string {
+	var out []string
+	for _, r := range g.fake.all() {
+		if r.Name == name && r.Type == typ {
+			out = append(out, r.Value)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestSweepWholeRRsetSequential(t *testing.T) {
+	g := newRig(t, multiConf, true)
+	g.fake.put(zFwd, rec1("h1.wired.example.", "A", "192.168.30.10"))
+	g.fake.put(zFwd, rec1("h1.wired.example.", "A", "192.168.30.99"))
+	g.runOne(t)
+	got := values(g, "h1.wired.example.", "A")
+	if !slices.Equal(got, []string{"192.168.30.10", "192.168.30.11", "192.168.30.12"}) {
+		t.Fatalf("A set %v", got)
+	}
+	for _, f := range g.findings(t) {
+		if f.Kind == FindingChangedMeanwhile {
+			t.Fatalf("changed_meanwhile: %+v", f)
+		}
+	}
+}
+
+func rec1(n, ty, v string) dnsclient.Record {
+	return dnsclient.Record{Name: n, Type: ty, Value: v, TTL: 60}
+}
+
+func TestRemoveJobSiblingValue(t *testing.T) {
+	g, f := removeRig(t)
+	g.fake.put(zFwd, dnsclient.Record{Name: f.Name, Type: "A", Value: f.Value, TTL: 60})
+	g.fake.put(zFwd, dnsclient.Record{Name: f.Name, Type: "A", Value: "192.168.30.98", TTL: 60})
+	g.runJob(t, JobRemove, f.ID, "tok-1")
+	if got := values(g, f.Name, "A"); !slices.Equal(got, []string{"192.168.30.98"}) {
+		t.Fatalf("A set %v", got)
+	}
+	if got, _ := g.st.DNSFindingGet(context.Background(), f.ID); got.ResolvedAt == nil {
+		t.Fatal("finding open")
+	}
+}
+
+const noDDNSConf = "update-static-leases on;\n" +
+	"key rk { algorithm hmac-sha256; secret \"" + rSecret + "\"; }\n" +
+	"zone wired.example. { primary 192.0.2.1; key rk; }\n" +
+	"subnet 192.168.30.0 netmask 255.255.255.0 { " +
+	"host h1 { hardware ethernet 00:11:22:33:44:55; fixed-address 192.168.30.10; } }\n"
+
+func TestMassRemovalGuard(t *testing.T) {
+	g := newRig(t, noDDNSConf, true)
+	a := rec1("h1.wired.example.", "A", "192.168.30.10")
+	g.fake.put(zFwd, a)
+	if err := g.st.DNSOwnedSet(context.Background(), zFwd, []store.DNSOwned{{Zone: zFwd, Name: a.Name, Type: "A", Value: a.Value, HostID: "x"}}); err != nil {
+		t.Fatal(err)
+	}
+	g.runOne(t)
+	if g.fake.updates != 0 || !hasRec(g, a.Name, "A") {
+		t.Fatalf("updates %d recs %v", g.fake.updates, g.fake.all())
+	}
+	fs := g.findings(t)
+	if len(fs) != 1 || fs[0].Kind != FindingWouldRemove || fs[0].Detail != "not removed: the applied config yields no DNS records (DDNS off or no zones?)" {
+		t.Fatalf("findings %+v", fs)
+	}
+	if !strings.Contains(g.logText(), "level=WARN") {
+		t.Fatal("no WARN")
+	}
+}
+
+func TestUpdateNetworkErrorRetries(t *testing.T) {
+	g := newRig(t, rConf, true)
+	g.fake.updErrs = []error{&net.OpError{Op: "write", Err: errors.New("i/o timeout")}}
+	g.runOne(t)
+	js, _ := g.st.DNSJobs(context.Background())
+	if len(js) != 1 || js[0].Attempts != 1 || js[0].LastError == "" {
+		t.Fatalf("jobs %+v", js)
+	}
+	for _, f := range g.findings(t) {
+		if f.Kind == FindingUpdateRefused {
+			t.Fatalf("update_refused: %+v", f)
+		}
+	}
+}
+
+func TestTriggerDuringJobNotLost(t *testing.T) {
+	g := newRig(t, rConf, false)
+	g.r.Now = time.Now // the store makes a re-run job due at the real now
+	var once sync.Once
+	g.fake.onXfer = func() {
+		once.Do(func() { _, _ = g.r.Enqueue(context.Background(), JobSweep, "", "", rNow) })
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { g.r.Run(ctx); close(done) }()
+	defer func() { cancel(); <-done }()
+	if _, err := g.r.Enqueue(ctx, JobSweep, "", "", rNow); err != nil {
+		t.Fatal(err)
+	}
+	// the merged trigger must run a second sweep (2 zones x 2 sweeps)
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		g.fake.mu.Lock()
+		n := g.fake.xfers
+		g.fake.mu.Unlock()
+		js, _ := g.st.DNSJobs(context.Background())
+		if n >= 4 && len(js) == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("xfers %d jobs %+v", n, js)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

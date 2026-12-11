@@ -185,3 +185,22 @@ func DNSZones(m *model.Model) []ZoneConf {
 	slices.SortFunc(out, func(a, b ZoneConf) int { return cmp.Compare(a.Name, b.Name) })
 	return out
 }
+
+// FixedAddresses is every IPv4 literal fixed address of every host in m,
+// tracked by DNSDesired or not; sorted and unique.
+func FixedAddresses(m *model.Model) []string {
+	set := map[string]bool{}
+	for _, f := range facts(m) {
+		for _, a := range f.addrs {
+			if strings.Contains(a, ".") {
+				set[a] = true
+			}
+		}
+	}
+	out := make([]string, 0, len(set))
+	for a := range set {
+		out = append(out, a)
+	}
+	slices.Sort(out)
+	return out
+}

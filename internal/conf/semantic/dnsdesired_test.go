@@ -136,3 +136,11 @@ func TestDNSZones(t *testing.T) {
 		t.Fatalf("%v", z)
 	}
 }
+
+func TestFixedAddresses(t *testing.T) {
+	// DDNS off and a name-fixed host: still every IPv4 literal, sorted, unique.
+	src := "subnet 10.0.0.0 netmask 255.255.0.0 { }\n" +
+		hostBlock("h2", "fixed-address 10.0.1.6, 10.0.1.5;") +
+		"host h3 { hardware ethernet 00:11:22:33:44:66; fixed-address 10.0.1.5, example.org; }\n"
+	eq(t, FixedAddresses(load(t, src)), []string{"10.0.1.5", "10.0.1.6"})
+}

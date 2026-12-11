@@ -218,7 +218,10 @@ func (r *Runner) guardWait(ctx context.Context) {
 	r.wait(ctx, time.Minute)
 }
 
-type outcome struct{ actions, findings int }
+type outcome struct {
+	actions, findings int
+	guarded           bool // the mass-removal guard held back removals
+}
 
 // execute runs one job; it returns false when the job could not be marked.
 func (r *Runner) execute(ctx context.Context, job store.DNSJob) bool {
@@ -244,7 +247,7 @@ func (r *Runner) execute(ctx context.Context, job store.DNSJob) bool {
 	now := r.now()
 	marked := true
 	if err == nil {
-		if e := r.Store.DNSJobDone(bctx, job.ID); e != nil {
+		if e := r.Store.DNSJobDone(bctx, job.ID, job.Rev); e != nil {
 			marked = false
 			r.log().Error("dns job done not stored", "job", job.ID, "error", e.Error())
 		}
@@ -261,17 +264,6 @@ func (r *Runner) execute(ctx context.Context, job store.DNSJob) bool {
 		r.Hub.Publish(events.Event{Name: "dns", Data: map[string]any{"zone": job.Target, "actions": out.actions, "findings": out.findings}})
 	}
 	return marked
-}
-
-// reservedA is every desired A value of the applied model.
-func reservedA(desired []semantic.DesiredRecord) []string {
-	var out []string
-	for _, d := range desired {
-		if d.Record.Type == "A" && !slices.Contains(out, d.Record.Value) {
-			out = append(out, d.Record.Value)
-		}
-	}
-	return out
 }
 
 func (r *Runner) loadLeases(ctx context.Context, now time.Time) ([]Lease, error) {
@@ -347,13 +339,15 @@ func (r *Runner) sweepJob(ctx context.Context, target string) (outcome, error) {
 	if err != nil {
 		return out, err
 	}
-	reserved := reservedA(desired)
+	reserved := semantic.FixedAddresses(m)
 	var failed []string
+	guarded := false
 	for _, z := range semantic.DNSZones(m) {
 		if target != "" && z.Name != target {
 			continue
 		}
 		o, zerr := r.sweepZone(ctx, m, z, desired, reserved, ls, now)
+		guarded = guarded || o.guarded
 		out.actions += o.actions
 		out.findings += o.findings
 		if zerr != nil {
@@ -362,6 +356,9 @@ func (r *Runner) sweepJob(ctx context.Context, target string) (outcome, error) {
 		if ctx.Err() != nil {
 			return out, ctx.Err()
 		}
+	}
+	if guarded {
+		r.log().Warn("dns sweep: no removals executed, the applied config yields no DNS records")
 	}
 	if target == "" {
 		var keep []string
@@ -498,6 +495,8 @@ func (r *Runner) sweepZone(ctx context.Context, m *model.Model, z semantic.ZoneC
 		owned[i] = Owned(o)
 	}
 	zr := &zrun{c: c, zone: z.Name, in: PlanInput{Zone: z.Name, Desired: desired, Owned: owned, Observed: obs, Leases: ls, Now: now, Grace: Grace, Reserved: reserved, PerName: perName}}
+	zr.noRemove = len(all) == 0 && len(stored) > 0
+	out.guarded = zr.noRemove
 	actions := Plan(zr.in)
 	out.actions = len(actions)
 	for _, a := range actions {
@@ -573,7 +572,7 @@ func (r *Runner) hostJob(ctx context.Context, target string) (outcome, error) {
 	if err != nil {
 		return out, err
 	}
-	reserved := reservedA(desired)
+	reserved := semantic.FixedAddresses(m)
 	var failed []string
 	for _, z := range semantic.DNSZones(m) {
 		var zd []semantic.DesiredRecord
@@ -702,7 +701,17 @@ func (r *Runner) removeJob(ctx context.Context, job store.DNSJob) (outcome, erro
 		}
 		return !slices.ContainsFunc(rs, func(x dnsclient.Record) bool { return x.Value == rec.Value }), nil
 	}
-	err = r.update(ctx, c, f.Zone, dnsclient.Change{Zone: f.Zone, Present: []dnsclient.Record{rec}, Delete: []dnsclient.Record{rec}}, absent)
+	// RFC 2136 section 2.4.2: the prerequisite is the whole RRset as it is now.
+	cur, err := c.Query(ctx, rec.Name, rec.Type)
+	if err != nil {
+		return out, err
+	}
+	if !slices.ContainsFunc(cur, func(x dnsclient.Record) bool { return x.Value == rec.Value }) {
+		bctx, cancel := bookkeeping(ctx)
+		defer cancel()
+		return out, r.Store.DNSFindingResolve(bctx, f.ID, r.now())
+	}
+	err = r.update(ctx, c, f.Zone, dnsclient.Change{Zone: f.Zone, Present: cur, Delete: []dnsclient.Record{rec}}, absent)
 	bctx, cancel := bookkeeping(ctx)
 	defer cancel()
 	now := r.now()
@@ -740,9 +749,45 @@ func changedDetail(rec dnsclient.Record) string {
 
 // zrun is one zone's client and the inputs its plan was made from.
 type zrun struct {
-	c    DNS
-	zone string
-	in   PlanInput
+	c        DNS
+	zone     string
+	in       PlanInput // in.Observed is the zone view, kept current after every update
+	noRemove bool      // mass-removal guard: execute no remove action
+}
+
+// rrset is the view's RRset at name+type, one entry per value.
+func (zr *zrun) rrset(name, typ string) []dnsclient.Record {
+	var out []dnsclient.Record
+	for _, o := range zr.in.Observed {
+		if o.Name == name && o.Type == typ && !slices.ContainsFunc(out, func(x dnsclient.Record) bool { return x.Value == o.Value }) {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// prereq sets the prerequisite of ch for rec's name+type from the view,
+// computed at execution time (RFC 2136 section 2.4.2: a value-dependent
+// prerequisite names the whole RRset): Absent when the view has none, else
+// Present with every value.
+func (zr *zrun) prereq(ch *dnsclient.Change, rec dnsclient.Record) {
+	ch.Absent, ch.Present = nil, nil
+	if set := zr.rrset(rec.Name, rec.Type); len(set) > 0 {
+		ch.Present = set
+	} else {
+		ch.Absent = []dnsclient.Record{rec}
+	}
+}
+
+// apply folds an accepted change into the view.
+func (zr *zrun) apply(ch dnsclient.Change) {
+	var kept []dnsclient.Record
+	for _, o := range zr.in.Observed {
+		if !slices.ContainsFunc(ch.Delete, func(d dnsclient.Record) bool { return d.Name == o.Name && d.Type == o.Type && d.Value == o.Value }) {
+			kept = append(kept, o)
+		}
+	}
+	zr.in.Observed = append(kept, ch.Add...)
 }
 
 // tally collects what a zone's actions left behind.
@@ -811,10 +856,13 @@ func (r *Runner) act(ctx context.Context, zr *zrun, a Action, now time.Time, ret
 		_, err := save(f)
 		return err
 	}
-	if !r.Writes {
+	if !r.Writes || (zr.noRemove && a.Kind == KindRemove) {
 		switch a.Kind {
 		case KindRemove:
 			f.Kind, f.Detail = FindingWouldRemove, "would remove "+desc(*a.Old)
+			if zr.noRemove {
+				f.Detail = "not removed: the applied config yields no DNS records (DDNS off or no zones?)"
+			}
 		default:
 			f.Kind, f.Detail = FindingWouldWrite, "would write "+desc(*a.New)
 			f.Name, f.Type, f.Value = a.New.Name, a.New.Type, a.New.Value
@@ -830,19 +878,19 @@ func (r *Runner) act(ctx context.Context, zr *zrun, a Action, now time.Time, ret
 	switch a.Kind {
 	case KindWrite:
 		ch.Add = []dnsclient.Record{*a.New}
-		if len(a.Present) == 0 {
-			ch.Absent = []dnsclient.Record{*a.New}
-		} else {
-			ch.Present = a.Present
-		}
+		// a.Present is not used for the prerequisite: it is computed from
+		// the zone view at execution time (zrun.prereq).
+		zr.prereq(&ch, *a.New)
 		f.Name, f.Type, f.Value = a.New.Name, a.New.Type, a.New.Value
 		f.Detail = "wrote " + desc(*a.New)
 	case KindOverwrite:
-		ch.Present, ch.Delete, ch.Add = []dnsclient.Record{*a.Old}, []dnsclient.Record{*a.Old}, []dnsclient.Record{*a.New}
+		ch.Delete, ch.Add = []dnsclient.Record{*a.Old}, []dnsclient.Record{*a.New}
+		zr.prereq(&ch, *a.Old)
 		f.Name, f.Type, f.Value = a.New.Name, a.New.Type, a.New.Value
 		f.Detail = "overwrote " + desc(*a.New) + " (was " + a.Old.Value + ")"
 	case KindRemove:
-		ch.Present, ch.Delete = []dnsclient.Record{*a.Old}, []dnsclient.Record{*a.Old}
+		ch.Delete = []dnsclient.Record{*a.Old}
+		zr.prereq(&ch, *a.Old)
 		f.Detail = "removed " + desc(*a.Old)
 	default:
 		return fmt.Errorf("unknown action kind %q", a.Kind)
@@ -881,12 +929,17 @@ func (r *Runner) act(ctx context.Context, zr *zrun, a Action, now time.Time, ret
 		_, e := save(f)
 		return e
 	}
+	if err != nil && !errors.Is(err, dnsclient.ErrUnsupported) && !errors.Is(err, dnsclient.ErrUpdateRefused) &&
+		!errors.Is(err, dnsclient.ErrTSIG) && !errors.Is(err, errNoEffect) {
+		return err // network or timeout: the zone stops and the job retries with back-off
+	}
 	if err != nil {
 		r.log().Warn("dns update refused", "zone", zone, "record", desc(*rec), "error", err.Error())
 		f.Kind, f.Detail = FindingUpdateRefused, err.Error()
 		_, e := save(f)
 		return e
 	}
+	zr.apply(ch)
 	s, err := save(f)
 	if err != nil {
 		return err
