@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
+2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
 
 ## Architecture (Dan's decisions only)
 
@@ -463,3 +463,26 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 15b-§7.14 | Restart result kept in a store, shown once until dismissed | Claude's call | [leg-15b §7](leg-15b-event-generator.md#7-decision-log) |
 | 15b-§7.15 | Wait failure after restart is 502 with `restarted_at` | Claude's call | [leg-15b §7](leg-15b-event-generator.md#7-decision-log) |
 | 15b-§7.16 | `Rearmed` reports success; failure retried by the poll | Claude's call | [leg-15b §7](leg-15b-event-generator.md#7-decision-log) |
+
+## Leg 15c: change history (2026-12-10)
+
+| ID | Decision | Who | Where |
+| --- | --- | --- | --- |
+| 15c-0 | Plan approved; build by sonnet subagents, review per task | Dan | [leg-15c §7](leg-15c-change-history.md#7-decision-log) |
+| 15c-1 | History entries from the previous and new applied models per Mooring id; field changes = `equiv.Diff` by longest anchor prefix | Claude's call | [leg-15c §2](leg-15c-change-history.md#2-rulings-claudes-calls-plan-2026-12-10) |
+| 15c-2 | Host snapshot = reservation view; others = masked item JSON | Claude's call | [leg-15c §2](leg-15c-change-history.md#2-rulings-claudes-calls-plan-2026-12-10) |
+| 15c-3 | Recorded only when a revision becomes applied (deploy, restore, reconcile); import, adopt, failed rows record nothing | Claude's call | [leg-15c §2](leg-15c-change-history.md#2-rulings-claudes-calls-plan-2026-12-10) |
+| 15c-4 | Actor = token id and `via` from the request context; `mooring` for automatic actions | Claude's call | [leg-15c §2](leg-15c-change-history.md#2-rulings-claudes-calls-plan-2026-12-10) |
+| 15c-5 | A failed history write never fails a deployment: ERROR log + problem line | Claude's call | [leg-15c §2](leg-15c-change-history.md#2-rulings-claudes-calls-plan-2026-12-10) |
+| 15c-6 | Restore-as-draft for hosts only; deleted re-created (same id, else new), changed gets before values | Claude's call | [leg-15c §2](leg-15c-change-history.md#2-rulings-claudes-calls-plan-2026-12-10) |
+| 15c-7 | Backfill of past applied changes on first start, reason "(backfill)" | Claude's call | [leg-15c §2](leg-15c-change-history.md#2-rulings-claudes-calls-plan-2026-12-10) |
+| 15c-8 | Retention 180 days, `MOORING_HISTORY_DAYS` 30..3650 | Dan | [leg-15c §2](leg-15c-change-history.md#2-rulings-claudes-calls-plan-2026-12-10) |
+| 15c-9 | `q` matches name, any IP or MAC; `by` absent = all | Dan | [leg-15c §2](leg-15c-change-history.md#2-rulings-claudes-calls-plan-2026-12-10) |
+| 15c-R5 | Renamed or moved host gets field changes (diff of the two hosts under one name) | Claude's call | [leg-15c §7](leg-15c-change-history.md#7-decision-log) |
+| 15c-R9 | A panicking history hook is a hook error, never a crash | Claude's call | [leg-15c §7](leg-15c-change-history.md#7-decision-log) |
+| 15c-R10 | Backfill decided before serving; covers only changes before that moment | Claude's call | [leg-15c §7](leg-15c-change-history.md#7-decision-log) |
+| 15c-R12 | `next` is "" at the end, as `/v1/dhcp-events` | Claude's call | [leg-15c §7](leg-15c-change-history.md#7-decision-log) |
+| 15c-R13 | Restore never sends comments (reservation writes refuse them) | Claude's call | [leg-15c §7](leg-15c-change-history.md#7-decision-log) |
+| 15c-R14 | Restore refuses masked values and unnameable block parents (`restore_unsupported`) | Claude's call | [leg-15c §7](leg-15c-change-history.md#7-decision-log) |
+| 15c-R15 | Final whole-branch review on sonnet (CLAUDE.md) | Claude's call | [leg-15c §7](leg-15c-change-history.md#7-decision-log) |
+| 15c-R16 | Backfill computes only steps inside the retention window | Claude's call | [leg-15c §7](leg-15c-change-history.md#7-decision-log) |
