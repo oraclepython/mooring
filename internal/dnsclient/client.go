@@ -96,7 +96,13 @@ func (c *Client) addr() string {
 }
 
 func (c *Client) provider() dns.TsigProvider {
-	return tsigProvider{fqdn(c.Key.Name): c.Key.Secret}
+	return NewTSIGProvider(c.Key.Name, c.Key.Secret)
+}
+
+// NewTSIGProvider is a TSIG provider for one key (base64 secret), which
+// signs and verifies hmac-md5 as well as the SHA family.
+func NewTSIGProvider(keyName, secret string) dns.TsigProvider {
+	return tsigProvider{fqdn(keyName): secret}
 }
 
 // tsigProvider maps fqdn key names to base64 secrets. miekg/dns dropped

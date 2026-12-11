@@ -75,7 +75,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store"
 )
 
-const usage = "usage: mooring-api serve [flags] | mooring-api token create [flags] [-scope leases] | mooring-api token list [flags] | mooring-api token delete [flags] ID | mooring-api render [-data dir] [-out path] | mooring-api healthcheck [-listen addr] | mooring-api version"
+const usage = "usage: mooring-api serve [flags] | mooring-api token create [flags] [-scope leases] | mooring-api token list [flags] | mooring-api token delete [flags] ID | mooring-api render [-data dir] [-out path] | mooring-api dns-probe [-data dir] | mooring-api healthcheck [-listen addr] | mooring-api version"
 
 // shutdownGrace is how long a stop waits for requests other than a
 // running deployment.
@@ -104,6 +104,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		return err
 	case len(args) >= 1 && args[0] == "healthcheck":
 		return healthcheck(ctx, args[1:], getenv)
+	case len(args) >= 1 && args[0] == "dns-probe":
+		return dnsProbe(ctx, args[1:], getenv, stdout)
 	case len(args) >= 1 && args[0] == "render":
 		return renderStaged(ctx, args[1:], getenv, stdout, stderr)
 	case len(args) >= 2 && args[0] == "token" && args[1] == "create":

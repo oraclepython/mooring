@@ -537,6 +537,32 @@ daily. Revisions, deployments and backups are never pruned.
 `MOORING_PROFILE` (optional, in `.env`; `ns10` enables the ns10 checks) is
 passed to the API by `compose.yml`.
 
+## 8c. DNS probe (needs Dan's go)
+
+Read-only. For every `zone` block of the applied config the probe does an
+AXFR (zone transfer) from the zone's `primary`, signed with the zone's TSIG
+key, to learn whether Technitium allows it. It changes nothing and prints
+outcomes only, never a record or a secret. It talks to port 53 of each
+primary; `MOORING_DNS_PORT` overrides the port.
+
+```
+docker compose exec mooring-api mooring-api dns-probe
+```
+
+One line per zone, sorted by name:
+
+```
+zone wired.example. server 192.0.2.1: ok, 12 A, 0 PTR
+zone 0.10.in-addr.arpa. server 192.0.2.1: <reason it failed>
+no zone blocks in the applied config
+```
+
+Exit code 0 when every zone transferred (or there are no zones), 1 with
+`dns-probe: <k> of <n> zones failed` otherwise.
+
+If a zone says REFUSED: allow zone transfer for that key in Technitium for
+that zone; the build does not wait for it.
+
 ## 9. Manual install, when the helper is unavailable (each install on ns10 needs Dan's go)
 
 1. Edit the draft through the API.
