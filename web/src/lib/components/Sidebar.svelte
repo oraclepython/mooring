@@ -19,7 +19,8 @@
 		{ label: 'Batch', href: '/batch', ready: true },
 		{ label: 'Deployments', href: '/deployments', ready: true },
 		{ label: 'Drift', href: '/drift', ready: true },
-		{ label: 'Events', href: '/events', ready: true }
+		{ label: 'Events', href: '/events', ready: true },
+		{ label: 'History', href: '/history', ready: true }
 	];
 </script>
 

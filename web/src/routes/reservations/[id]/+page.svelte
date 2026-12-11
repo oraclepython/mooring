@@ -15,6 +15,7 @@
 	import { batch, type BatchOp } from '../../../lib/stores/batch';
 	import { bodyOf, entityStep, rowStep, stepState } from '../../../lib/stepedit';
 	import StepBanner from '../../../lib/components/StepBanner.svelte';
+	import HistoryList from '../../../lib/components/HistoryList.svelte';
 	import BatchOnly from '../../../lib/components/BatchOnly.svelte';
 
 	type Reservation = components['schemas']['Reservation'];
@@ -29,6 +30,7 @@
 	let result = $state<{ effects: Effect[]; warnings: Finding[] } | null>(null);
 	let reloads = $state(0);
 	let confirming = $state(false);
+	let tab = $state<'details' | 'history'>('details');
 	let deleteProblem = $state<Problem | null>(null);
 
 	async function load() {
@@ -120,6 +122,15 @@
 
 <nav class="crumb"><a href="/reservations">Reservations</a> › <span>{res?.name ?? id}</span></nav>
 <h1>{res?.name ?? id}</h1>
+<div role="tablist" class="tabs">
+	<button type="button" role="tab" aria-selected={tab === 'details'} onclick={() => (tab = 'details')}>Details</button>
+	<button type="button" role="tab" aria-selected={tab === 'history'} onclick={() => (tab = 'history')}>History</button>
+</div>
+{#if tab === 'history'}
+	{#key id}<HistoryList entity={id} />{/key}
+{/if}
+<!-- The details stay mounted (only hidden) so unsaved edits survive a look at History. -->
+<div hidden={tab !== 'details'}>
 <StepBanner {st} />
 <!-- A PATCH step on a host that exists only in the batch: the GET is a 404, the form is filled from the queued body. -->
 <ProblemList problem={st.kind === 'edit' && loadProblem?.status === 404 ? null : loadProblem} />
@@ -174,8 +185,11 @@
 {#if confirming}
 	<Confirm message={`Delete reservation ${res?.name ?? id}?`} confirmLabel="Delete" onconfirm={remove} oncancel={() => (confirming = false)} />
 {/if}
+</div>
 
 <style>
+	.tabs { display: flex; gap: 0.4rem; margin-bottom: 0.6rem; }
+	.tabs [aria-selected='true'] { font-weight: bold; }
 	.warn { color: var(--warn-text); background: var(--warn-bg); }
 	.crumb, .muted { color: var(--muted); }
 	.rows { list-style: none; padding: 0; }

@@ -467,6 +467,7 @@ func (s *Server) pruneAll(ctx context.Context) {
 	if s.cfg.LeaseHistoryDays > 0 {
 		s.pruneDhcpEvents(ctx, time.Now().AddDate(0, 0, -s.cfg.LeaseHistoryDays))
 	}
+	s.pruneHistory(ctx)
 }
 
 // StartLeases recomputes the lease subnets and prunes the history and the DHCP events, once.

@@ -15000,6 +15000,267 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Change history, newest first */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Only entries whose name, an address or the MAC contains this text */
+                    q?: string;
+                    /** @description Only this entity: a Mooring id, e.g. host=… */
+                    entity?: string;
+                    /** @description Only manual or automatic changes */
+                    by?: "manual" | "automatic";
+                    /** @description Only this cause */
+                    cause?: "deploy" | "restore" | "reconcile";
+                    /** @description Only entries of this deployment id */
+                    deployment?: string;
+                    /** @description Only entries at or after this time */
+                    since?: string;
+                    /** @description Only entries before this time */
+                    until?: string;
+                    /** @description Page size */
+                    limit?: number;
+                    /** @description The next cursor of the previous page (opaque) */
+                    before?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HistoryPage"];
+                    };
+                };
+                /** @description invalid_by, invalid_cause, invalid_since, invalid_until, invalid_range (limit outside 1..500) or invalid_cursor */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description scope_denied: a leases-scoped token */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/history/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One change-history entry */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The entry id */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HistoryEntry"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description scope_denied: a leases-scoped token */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description not_found: no such history entry */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/history/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore a deleted or changed reservation from the history as a draft change. A deleted reservation is created again (POST /v1/reservations, with its old id unless an entity has it now: then a new id and new_id true); a changed one gets its earlier values back (PATCH /v1/reservations/{id}). Hosts only; normal validation applies and nothing is staged on a refusal. The draft change stored is the delegated reservation write */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Strong ETag of the current head, exact match only (no *, no weak tags, one tag). */
+                    "If-Match": string;
+                };
+                path: {
+                    /** @description The history entry id */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description A changed reservation was restored (the answer of PATCH /v1/reservations/{id}) */
+                200: {
+                    headers: {
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Reservation"] & components["schemas"]["WriteResult"];
+                    };
+                };
+                /** @description A deleted reservation was created again (the answer of POST /v1/reservations); new_id is true when it got a new id because an entity already has the old one */
+                201: {
+                    headers: {
+                        Location?: string;
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Reservation"] & components["schemas"]["WriteResult"] & {
+                            new_id?: boolean;
+                        };
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description scope_denied: a leases-scoped token */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description not_found: no such history entry */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description entity_gone: the changed reservation no longer exists in the draft; id_taken, name or address already used, deployment_running and the drift codes as the reservation writes */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description If-Match stale (not the current head) */
+                412: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description restore_unsupported (not a deleted or changed reservation, no earlier values, statements Mooring cannot write back, nothing to change), or the validation refusal of the reservation write */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description If-Match missing */
+                428: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -15764,6 +16025,8 @@ export interface components {
             id_findings?: components["schemas"]["IDFinding"][];
             /** @description One entry per entity of a recorded reconcile; empty when nothing was recorded. */
             identities?: components["schemas"]["Identity"][];
+            /** @description Masked problem lines of a recorded reconcile, e.g. that the change history could not be recorded; always present, usually empty. */
+            problems?: string[];
         };
         Effect: {
             /** @description The id of the entity the effect is about (host, pool, zone or subclass holding a reference, key, subnet); absent when none holds it */
@@ -16028,6 +16291,41 @@ export interface components {
         StageResult: {
             step: number;
             warnings: components["schemas"]["Finding"][];
+        };
+        HistoryChange: {
+            path: string;
+            kind: string;
+            before: string;
+            after: string;
+        };
+        /** @description One recorded change of one item. */
+        HistoryEntry: {
+            id: string;
+            deployment_id: string;
+            revision_id: string;
+            cause: string;
+            by: string;
+            actor: string;
+            via: string;
+            entity: string;
+            kind: string;
+            name: string;
+            mac: string;
+            action: string;
+            reason: string;
+            /** Format: date-time */
+            time: string;
+            ips: string[];
+            changes: components["schemas"]["HistoryChange"][];
+            /** @description The item as a JSON object; null when it did not exist on that side */
+            before: Record<string, never> | null;
+            /** @description The item as a JSON object; null when it did not exist on that side */
+            after: Record<string, never> | null;
+        };
+        HistoryPage: {
+            items: components["schemas"]["HistoryEntry"][];
+            /** @description Cursor for the next page (pass as before); empty when the page was not full */
+            next: string;
         };
     };
     responses: never;

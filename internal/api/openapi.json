@@ -18536,6 +18536,353 @@
      }
     }
    }
+  },
+  "/v1/history": {
+   "get": {
+    "summary": "Change history, newest first",
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only entries whose name, an address or the MAC contains this text"
+     },
+     {
+      "name": "entity",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only this entity: a Mooring id, e.g. host=\u2026"
+     },
+     {
+      "name": "by",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "manual",
+        "automatic"
+       ]
+      },
+      "description": "Only manual or automatic changes"
+     },
+     {
+      "name": "cause",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "deploy",
+        "restore",
+        "reconcile"
+       ]
+      },
+      "description": "Only this cause"
+     },
+     {
+      "name": "deployment",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only entries of this deployment id"
+     },
+     {
+      "name": "since",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "format": "date-time"
+      },
+      "description": "Only entries at or after this time"
+     },
+     {
+      "name": "until",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "format": "date-time"
+      },
+      "description": "Only entries before this time"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 500,
+       "default": 100
+      },
+      "description": "Page size"
+     },
+     {
+      "name": "before",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The next cursor of the previous page (opaque)"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HistoryPage"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_by, invalid_cause, invalid_since, invalid_until, invalid_range (limit outside 1..500) or invalid_cursor",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "403": {
+      "description": "scope_denied: a leases-scoped token",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/history/{id}": {
+   "get": {
+    "summary": "One change-history entry",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The entry id"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HistoryEntry"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "403": {
+      "description": "scope_denied: a leases-scoped token",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "not_found: no such history entry",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/history/{id}/restore": {
+   "post": {
+    "summary": "Restore a deleted or changed reservation from the history as a draft change. A deleted reservation is created again (POST /v1/reservations, with its old id unless an entity has it now: then a new id and new_id true); a changed one gets its earlier values back (PATCH /v1/reservations/{id}). Hosts only; normal validation applies and nothing is staged on a refusal. The draft change stored is the delegated reservation write",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The history entry id"
+     },
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "description": "Strong ETag of the current head, exact match only (no *, no weak tags, one tag).",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "A changed reservation was restored (the answer of PATCH /v1/reservations/{id})",
+      "content": {
+       "application/json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Reservation"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "201": {
+      "description": "A deleted reservation was created again (the answer of POST /v1/reservations); new_id is true when it got a new id because an entity already has the old one",
+      "content": {
+       "application/json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Reservation"
+          },
+          {
+           "$ref": "#/components/schemas/WriteResult"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "new_id": {
+             "type": "boolean"
+            }
+           }
+          }
+         ]
+        }
+       }
+      },
+      "headers": {
+       "Location": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "403": {
+      "description": "scope_denied: a leases-scoped token",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "not_found: no such history entry",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "entity_gone: the changed reservation no longer exists in the draft; id_taken, name or address already used, deployment_running and the drift codes as the reservation writes",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "412": {
+      "description": "If-Match stale (not the current head)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "restore_unsupported (not a deleted or changed reservation, no earlier values, statements Mooring cannot write back, nothing to change), or the validation refusal of the reservation write",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "If-Match missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
   }
  },
  "components": {
@@ -21001,6 +21348,13 @@
          "$ref": "#/components/schemas/Identity"
         },
         "description": "One entry per entity of a recorded reconcile; empty when nothing was recorded."
+       },
+       "problems": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "description": "Masked problem lines of a recorded reconcile, e.g. that the change history could not be recorded; always present, usually empty."
        }
       }
      }
@@ -21914,6 +22268,143 @@
       "items": {
        "$ref": "#/components/schemas/Finding"
       }
+     }
+    }
+   },
+   "HistoryChange": {
+    "type": "object",
+    "required": [
+     "path",
+     "kind",
+     "before",
+     "after"
+    ],
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "before": {
+      "type": "string"
+     },
+     "after": {
+      "type": "string"
+     }
+    }
+   },
+   "HistoryEntry": {
+    "type": "object",
+    "description": "One recorded change of one item.",
+    "required": [
+     "id",
+     "deployment_id",
+     "revision_id",
+     "cause",
+     "by",
+     "actor",
+     "via",
+     "entity",
+     "kind",
+     "name",
+     "mac",
+     "action",
+     "reason",
+     "time",
+     "ips",
+     "changes",
+     "before",
+     "after"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "deployment_id": {
+      "type": "string"
+     },
+     "revision_id": {
+      "type": "string"
+     },
+     "cause": {
+      "type": "string"
+     },
+     "by": {
+      "type": "string"
+     },
+     "actor": {
+      "type": "string"
+     },
+     "via": {
+      "type": "string"
+     },
+     "entity": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "mac": {
+      "type": "string"
+     },
+     "action": {
+      "type": "string"
+     },
+     "reason": {
+      "type": "string"
+     },
+     "time": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "ips": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "changes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/HistoryChange"
+      }
+     },
+     "before": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "The item as a JSON object; null when it did not exist on that side"
+     },
+     "after": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "The item as a JSON object; null when it did not exist on that side"
+     }
+    }
+   },
+   "HistoryPage": {
+    "type": "object",
+    "required": [
+     "items",
+     "next"
+    ],
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/HistoryEntry"
+      }
+     },
+     "next": {
+      "type": "string",
+      "description": "Cursor for the next page (pass as before); empty when the page was not full"
      }
     }
    }

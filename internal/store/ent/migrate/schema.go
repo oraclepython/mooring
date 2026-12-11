@@ -189,6 +189,50 @@ var (
 		Columns:    EventCursorsColumns,
 		PrimaryKey: []*schema.Column{EventCursorsColumns[0]},
 	}
+	// HistoryEntriesColumns holds the columns for the "history_entries" table.
+	HistoryEntriesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "time", Type: field.TypeTime},
+		{Name: "deployment_id", Type: field.TypeString, Default: ""},
+		{Name: "revision_id", Type: field.TypeString, Default: ""},
+		{Name: "cause", Type: field.TypeString},
+		{Name: "by", Type: field.TypeString},
+		{Name: "actor", Type: field.TypeString, Default: ""},
+		{Name: "via", Type: field.TypeString, Default: ""},
+		{Name: "entity", Type: field.TypeString},
+		{Name: "kind", Type: field.TypeString},
+		{Name: "name", Type: field.TypeString, Default: ""},
+		{Name: "ips", Type: field.TypeJSON},
+		{Name: "mac", Type: field.TypeString, Default: ""},
+		{Name: "action", Type: field.TypeString},
+		{Name: "changes", Type: field.TypeJSON},
+		{Name: "before", Type: field.TypeJSON, Nullable: true},
+		{Name: "after", Type: field.TypeJSON, Nullable: true},
+		{Name: "reason", Type: field.TypeString, Default: ""},
+	}
+	// HistoryEntriesTable holds the schema information for the "history_entries" table.
+	HistoryEntriesTable = &schema.Table{
+		Name:       "history_entries",
+		Columns:    HistoryEntriesColumns,
+		PrimaryKey: []*schema.Column{HistoryEntriesColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "historyentry_time_id",
+				Unique:  false,
+				Columns: []*schema.Column{HistoryEntriesColumns[1], HistoryEntriesColumns[0]},
+			},
+			{
+				Name:    "historyentry_entity",
+				Unique:  false,
+				Columns: []*schema.Column{HistoryEntriesColumns[8]},
+			},
+			{
+				Name:    "historyentry_deployment_id",
+				Unique:  false,
+				Columns: []*schema.Column{HistoryEntriesColumns[2]},
+			},
+		},
+	}
 	// LeasesColumns holds the columns for the "leases" table.
 	LeasesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeString},
@@ -352,6 +396,7 @@ var (
 		DraftChangesTable,
 		DriftEventsTable,
 		EventCursorsTable,
+		HistoryEntriesTable,
 		LeasesTable,
 		LeaseHistoryTable,
 		LeaseSyncTable,
@@ -376,6 +421,9 @@ func init() {
 	}
 	EventCursorsTable.Annotation = &entsql.Annotation{
 		Table: "event_cursors",
+	}
+	HistoryEntriesTable.Annotation = &entsql.Annotation{
+		Table: "history_entries",
 	}
 	LeaseHistoryTable.Annotation = &entsql.Annotation{
 		Table: "lease_history",

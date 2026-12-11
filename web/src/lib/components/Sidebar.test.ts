@@ -29,3 +29,10 @@ it('Events follows Drift', () => {
 	expect(links.indexOf('Events')).toBe(links.indexOf('Drift') + 1);
 	expect(screen.getByRole('link', { name: 'Events' })).toHaveAttribute('href', '/events');
 });
+
+it('History follows Events', () => {
+	render(Sidebar);
+	const links = screen.getAllByRole('link').map((a) => a.textContent);
+	expect(links.indexOf('History')).toBe(links.indexOf('Events') + 1);
+	expect(screen.getByRole('link', { name: 'History' })).toHaveAttribute('href', '/history');
+});

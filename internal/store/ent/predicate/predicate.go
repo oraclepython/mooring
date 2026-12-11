@@ -27,6 +27,9 @@ type DriftEvent func(*sql.Selector)
 // EventCursor is the predicate function for eventcursor builders.
 type EventCursor func(*sql.Selector)
 
+// HistoryEntry is the predicate function for historyentry builders.
+type HistoryEntry func(*sql.Selector)
+
 // Lease is the predicate function for lease builders.
 type Lease func(*sql.Selector)
 

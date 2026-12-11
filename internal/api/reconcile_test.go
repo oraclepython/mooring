@@ -143,8 +143,12 @@ func TestReconcileNoDrift(t *testing.T) {
 	tag := d.emptyDraft(t)
 	n := len(d.revisions(t))
 	w := d.reconcile(tag)
-	if m := body(t, w, 200); m["changed"] != false || w.Header().Get("ETag") != tag {
+	m := body(t, w, 200)
+	if m["changed"] != false || w.Header().Get("ETag") != tag {
 		t.Fatalf("body %v, ETag %s", m, w.Header().Get("ETag"))
+	}
+	if p, ok := m["problems"].([]any); !ok || len(p) != 0 {
+		t.Fatalf("problems %#v", m["problems"])
 	}
 	if len(d.revisions(t)) != n {
 		t.Error("a revision was recorded")

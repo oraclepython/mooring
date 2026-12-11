@@ -10,6 +10,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
 	"github.com/oraclepython/mooring/internal/store/ent/driftevent"
 	"github.com/oraclepython/mooring/internal/store/ent/eventcursor"
+	"github.com/oraclepython/mooring/internal/store/ent/historyentry"
 	"github.com/oraclepython/mooring/internal/store/ent/lease"
 	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
 	"github.com/oraclepython/mooring/internal/store/ent/leasesync"
@@ -125,6 +126,40 @@ func init() {
 	eventcursorDescID := eventcursorFields[0].Descriptor()
 	// eventcursor.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	eventcursor.IDValidator = eventcursorDescID.Validators[0].(func(string) error)
+	historyentryFields := schema.HistoryEntry{}.Fields()
+	_ = historyentryFields
+	// historyentryDescDeploymentID is the schema descriptor for deployment_id field.
+	historyentryDescDeploymentID := historyentryFields[2].Descriptor()
+	// historyentry.DefaultDeploymentID holds the default value on creation for the deployment_id field.
+	historyentry.DefaultDeploymentID = historyentryDescDeploymentID.Default.(string)
+	// historyentryDescRevisionID is the schema descriptor for revision_id field.
+	historyentryDescRevisionID := historyentryFields[3].Descriptor()
+	// historyentry.DefaultRevisionID holds the default value on creation for the revision_id field.
+	historyentry.DefaultRevisionID = historyentryDescRevisionID.Default.(string)
+	// historyentryDescActor is the schema descriptor for actor field.
+	historyentryDescActor := historyentryFields[6].Descriptor()
+	// historyentry.DefaultActor holds the default value on creation for the actor field.
+	historyentry.DefaultActor = historyentryDescActor.Default.(string)
+	// historyentryDescVia is the schema descriptor for via field.
+	historyentryDescVia := historyentryFields[7].Descriptor()
+	// historyentry.DefaultVia holds the default value on creation for the via field.
+	historyentry.DefaultVia = historyentryDescVia.Default.(string)
+	// historyentryDescName is the schema descriptor for name field.
+	historyentryDescName := historyentryFields[10].Descriptor()
+	// historyentry.DefaultName holds the default value on creation for the name field.
+	historyentry.DefaultName = historyentryDescName.Default.(string)
+	// historyentryDescMAC is the schema descriptor for mac field.
+	historyentryDescMAC := historyentryFields[12].Descriptor()
+	// historyentry.DefaultMAC holds the default value on creation for the mac field.
+	historyentry.DefaultMAC = historyentryDescMAC.Default.(string)
+	// historyentryDescReason is the schema descriptor for reason field.
+	historyentryDescReason := historyentryFields[17].Descriptor()
+	// historyentry.DefaultReason holds the default value on creation for the reason field.
+	historyentry.DefaultReason = historyentryDescReason.Default.(string)
+	// historyentryDescID is the schema descriptor for id field.
+	historyentryDescID := historyentryFields[0].Descriptor()
+	// historyentry.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	historyentry.IDValidator = historyentryDescID.Validators[0].(func(string) error)
 	leaseFields := schema.Lease{}.Fields()
 	_ = leaseFields
 	// leaseDescSubnetID is the schema descriptor for subnet_id field.

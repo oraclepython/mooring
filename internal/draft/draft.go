@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -111,6 +112,9 @@ type Result struct {
 	// NoChange is set when the result equalled the head (Ruling R16):
 	// nothing was stored and Draft and ETag are the unchanged head's.
 	NoChange bool
+	// Problems are the masked problem lines of a recorded reconcile, e.g.
+	// HistoryProblem.
+	Problems []string
 }
 
 // Pipeline runs writes against Store one at a time. The zero value with a
@@ -123,12 +127,16 @@ type Pipeline struct {
 	CommentPlaces func(*model.Model) []CommentPlace
 	// Profile is the site profile whose checks and effects join the core's;
 	// nil: no site profile.
-	Profile     profile.Profile
+	Profile profile.Profile
+	// Log logs history failures; nil uses slog.Default().
+	Log         *slog.Logger
 	mu          sync.Mutex
-	deployEnd   []func(string)       // OnDeployEnd hooks
-	deployStart []func()             // OnDeployStart hooks
-	deploying   atomic.Bool          // a Deploy is running
-	snaps       map[string]*snapshot // decoded revisions by ID
+	hookMu      sync.Mutex                             // guards applied (runApplied runs under mu in a reconcile)
+	deployEnd   []func(string)                         // OnDeployEnd hooks
+	deployStart []func()                               // OnDeployStart hooks
+	applied     []func(context.Context, Applied) error // OnApplied hooks
+	deploying   atomic.Bool                            // a Deploy is running
+	snaps       map[string]*snapshot                   // decoded revisions by ID
 }
 
 // analyze runs the core semantic checks and the site profile's: core is

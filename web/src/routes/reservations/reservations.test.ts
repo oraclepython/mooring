@@ -342,3 +342,33 @@ it('Add to batch on an edited statement queues the in-place swap', async () => {
 	expect(get(batch)).toEqual([{ method: 'POST', path: `/v1/reservations/${NAS}/statements`, body: { statement: 'ddns-hostname "nas2";', replace: 'ddns-hostname "nas";' }, form: `/reservations/${NAS}?edit=statement` }]);
 	expect(calls.some((c) => c.method === 'POST')).toBe(false);
 });
+
+it('the History tab lists the entries of this reservation', async () => {
+	mock((c) => {
+		if (c.method === 'GET' && c.path === '/v1/history') {
+			return Response.json({ items: [], next: '' });
+		}
+	});
+	const urls: string[] = [];
+	const inner = globalThis.fetch;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		urls.push(req.url);
+		return inner(req);
+	});
+	render(Entity);
+	await screen.findByLabelText('Name');
+	expect(screen.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
+	await fireEvent.click(screen.getByRole('tab', { name: 'History' }));
+	expect(screen.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true');
+	await vi.waitFor(() => expect(urls.some((u) => u.includes('/v1/history') && decodeURIComponent(u).includes(`entity=${NAS}`))).toBe(true));
+});
+
+it('switching to History and back keeps unsaved edits', async () => {
+	mock((c) => (c.method === 'GET' && c.path === '/v1/history' ? Response.json({ items: [], next: '' }) : undefined));
+	render(Entity);
+	const name = (await screen.findByLabelText('Name')) as HTMLInputElement;
+	await fireEvent.input(name, { target: { value: 'edited-name' } });
+	await fireEvent.click(screen.getByRole('tab', { name: 'History' }));
+	await fireEvent.click(screen.getByRole('tab', { name: 'Details' }));
+	expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('edited-name');
+});
