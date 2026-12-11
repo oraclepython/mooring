@@ -21,13 +21,14 @@ const (
 )
 
 type fake struct {
-	mu          sync.Mutex
-	rrs         []dns.RR
-	refuseAXFR  bool
-	updateRcode int // forced rcode for UPDATE when non-zero
-	addr        string
-	port        int
-	udp, tcp    *dns.Server
+	mu                            sync.Mutex
+	rrs                           []dns.RR
+	refuseAXFR                    bool
+	updateRcode                   int // forced rcode for UPDATE when non-zero
+	addr                          string
+	port                          int
+	truncUDP, unsigned, tcpSigned bool
+	udp, tcp                      *dns.Server
 }
 
 func mustRR(s string) dns.RR {
@@ -110,7 +111,11 @@ func (f *fake) has(name, typ, val string) bool {
 	return false
 }
 
-func reply(w dns.ResponseWriter, r *dns.Msg, m *dns.Msg) {
+func (f *fake) reply(w dns.ResponseWriter, r *dns.Msg, m *dns.Msg) {
+	if f.unsigned {
+		w.WriteMsg(m)
+		return
+	}
 	if ts := r.IsTsig(); ts != nil {
 		m.SetTsig(ts.Hdr.Name, ts.Algorithm, 300, time.Now().Unix())
 	}
@@ -121,11 +126,20 @@ func (f *fake) ServeDNS(w dns.ResponseWriter, r *dns.Msg) {
 	m := new(dns.Msg)
 	if r.IsTsig() != nil && w.TsigStatus() != nil {
 		m.SetRcode(r, dns.RcodeNotAuth)
-		reply(w, r, m)
+		f.reply(w, r, m)
 		return
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if w.RemoteAddr().Network() == "tcp" && r.IsTsig() != nil {
+		f.tcpSigned = true
+	}
+	if w.RemoteAddr().Network() == "udp" && f.truncUDP {
+		m.SetReply(r)
+		m.Truncated = true
+		f.reply(w, r, m)
+		return
+	}
 	if r.Opcode == dns.OpcodeUpdate {
 		f.update(w, r)
 		return
@@ -134,7 +148,7 @@ func (f *fake) ServeDNS(w dns.ResponseWriter, r *dns.Msg) {
 	if q.Qtype == dns.TypeAXFR {
 		if f.refuseAXFR {
 			m.SetRcode(r, dns.RcodeRefused)
-			reply(w, r, m)
+			f.reply(w, r, m)
 			return
 		}
 		ch := make(chan *dns.Envelope, 1)
@@ -161,7 +175,7 @@ func (f *fake) ServeDNS(w dns.ResponseWriter, r *dns.Msg) {
 	if !found {
 		m.Rcode = dns.RcodeNameError
 	}
-	reply(w, r, m)
+	f.reply(w, r, m)
 }
 
 func (f *fake) update(w dns.ResponseWriter, r *dns.Msg) {
@@ -169,7 +183,7 @@ func (f *fake) update(w dns.ResponseWriter, r *dns.Msg) {
 	m.SetReply(r)
 	if f.updateRcode != 0 {
 		m.Rcode = f.updateRcode
-		reply(w, r, m)
+		f.reply(w, r, m)
 		return
 	}
 	for _, p := range r.Answer {
@@ -179,7 +193,7 @@ func (f *fake) update(w dns.ResponseWriter, r *dns.Msg) {
 			for _, rr := range f.rrs {
 				if strings.EqualFold(rr.Header().Name, h.Name) && rr.Header().Rrtype == h.Rrtype {
 					m.Rcode = dns.RcodeYXRrset
-					reply(w, r, m)
+					f.reply(w, r, m)
 					return
 				}
 			}
@@ -192,7 +206,7 @@ func (f *fake) update(w dns.ResponseWriter, r *dns.Msg) {
 			}
 			if !ok {
 				m.Rcode = dns.RcodeNXRrset
-				reply(w, r, m)
+				f.reply(w, r, m)
 				return
 			}
 		}
@@ -211,7 +225,7 @@ func (f *fake) update(w dns.ResponseWriter, r *dns.Msg) {
 			f.rrs = append(f.rrs, u)
 		}
 	}
-	reply(w, r, m)
+	f.reply(w, r, m)
 }
 
 func TestTransfer(t *testing.T) {
@@ -389,5 +403,37 @@ func TestTimeout(t *testing.T) {
 	var ne net.Error
 	if !errors.Is(err, context.DeadlineExceeded) && !(errors.As(err, &ne) && ne.Timeout()) {
 		t.Fatalf("not a timeout: %v", err)
+	}
+}
+
+func TestTruncatedRetrySigned(t *testing.T) {
+	f := newFake(t)
+	f.truncUDP = true
+	got, err := f.client().Query(context.Background(), "h1.example.test.", "A")
+	if err != nil || len(got) != 1 {
+		t.Fatalf("query: %v %v", got, err)
+	}
+	if !f.tcpSigned {
+		t.Fatal("TCP retry was not signed")
+	}
+	f.tcpSigned = false
+	rec := Record{Name: "h4.example.test.", Type: "A", Value: "192.0.2.14", TTL: 60}
+	if err := f.client().Update(context.Background(), Change{Zone: testZone, Add: []Record{rec}}); err != nil {
+		t.Fatal(err)
+	}
+	if !f.tcpSigned || !f.has("h4.example.test.", "A", "192.0.2.14") {
+		t.Fatal("update TCP retry not signed or not applied")
+	}
+}
+
+func TestUnsignedAnswerRejected(t *testing.T) {
+	f := newFake(t)
+	f.unsigned = true
+	if _, err := f.client().Query(context.Background(), "h1.example.test.", "A"); !errors.Is(err, ErrTSIG) {
+		t.Fatalf("query: %v", err)
+	}
+	rec := Record{Name: "h4.example.test.", Type: "A", Value: "192.0.2.14", TTL: 60}
+	if err := f.client().Update(context.Background(), Change{Zone: testZone, Add: []Record{rec}}); !errors.Is(err, ErrTSIG) {
+		t.Fatalf("update: %v", err)
 	}
 }

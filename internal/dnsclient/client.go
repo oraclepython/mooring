@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"hash"
 	"net"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -164,11 +165,13 @@ func isTSIGErr(err error) bool {
 
 // exchange sends m signed, over UDP with TCP fallback on truncation.
 func (c *Client) exchange(ctx context.Context, op string, m *dns.Msg) (*dns.Msg, error) {
-	if err := c.sign(m); err != nil {
-		return nil, err
-	}
 	var in *dns.Msg
 	for _, network := range []string{"udp", "tcp"} {
+		// miekg removes the TSIG RR from m on write: sign every attempt, once.
+		m.Extra = slices.DeleteFunc(m.Extra, func(rr dns.RR) bool { return rr.Header().Rrtype == dns.TypeTSIG })
+		if err := c.sign(m); err != nil {
+			return nil, err
+		}
 		cl := &dns.Client{Net: network, Timeout: c.timeout(), TsigProvider: c.provider()}
 		r, _, err := cl.ExchangeContext(ctx, m, c.addr())
 		if err != nil {
@@ -182,7 +185,11 @@ func (c *Client) exchange(ctx context.Context, op string, m *dns.Msg) (*dns.Msg,
 			break
 		}
 	}
-	if ts := in.IsTsig(); ts != nil && ts.Error != 0 {
+	ts := in.IsTsig()
+	if ts == nil && in.Rcode == dns.RcodeSuccess {
+		return nil, fmt.Errorf("%w: response not signed (%s)", ErrTSIG, op)
+	}
+	if ts != nil && ts.Error != 0 {
 		return nil, fmt.Errorf("%w: %s (%s)", ErrTSIG, dns.RcodeToString[int(ts.Error)], op)
 	}
 	return in, nil
