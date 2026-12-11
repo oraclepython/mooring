@@ -517,3 +517,80 @@ func TestRestoreNotFound(t *testing.T) {
 		t.Fatalf("%d %s", r.Code, r.Body.String())
 	}
 }
+
+func (d *depFixture) seedHost(t *testing.T, id, action, before string) {
+	t.Helper()
+	if err := d.srv.store.RecordHistory(t.Context(), []store.HistoryEntry{{
+		ID: id, Time: time.Now(), Entity: d.hostIDs()["web01"], Kind: "host", Name: "web01", Action: action, Before: json.RawMessage(before)}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRestoreMaskedRefused(t *testing.T) {
+	d := newRestoreFx(t)
+	d.deployedHost(t)
+	tag := d.headTag(t)
+	for _, act := range []string{"deleted", "changed"} {
+		d.seedHost(t, "h-m-"+act, act, `{"id":"x","name":"web01","options":[{"name":"x","op":"option","value":"[REDACTED]"}]}`)
+		r := d.restoreHist("h-m-"+act, tag)
+		if r.Code != 422 || histProblemCode(t, r) != "restore_unsupported" {
+			t.Fatalf("%s: %d %s", act, r.Code, r.Body.String())
+		}
+		if got := d.headTag(t); got != tag {
+			t.Fatalf("%s: draft moved", act)
+		}
+	}
+}
+
+func TestRestoreBlockParentRefused(t *testing.T) {
+	d := newRestoreFx(t)
+	d.deployedHost(t)
+	tag := d.headTag(t)
+	d.seedHost(t, "h-b-del", "deleted", `{"id":"x","name":"web01","parent":"block:abc/else","fixed_addresses":["192.168.30.77"]}`)
+	d.seedHost(t, "h-b-chg", "changed", `{"name":"web01","parent":"block:abc/else"}`)
+	for _, id := range []string{"h-b-del", "h-b-chg"} {
+		r := d.restoreHist(id, tag)
+		if r.Code != 422 || histProblemCode(t, r) != "restore_unsupported" || !strings.Contains(r.Body.String(), "block") {
+			t.Fatalf("%s: %d %s", id, r.Code, r.Body.String())
+		}
+	}
+}
+
+func TestRestoreChangedOptionsStatementsParent(t *testing.T) {
+	d := newRestoreFx(t)
+	d.srv.RegisterGroups()
+	tag := d.addHost(t, d.tag, "web01", "02:00:00:00:00:c1", "192.168.30.51")
+	g := d.do("POST", "/v1/groups", d.authHdr(), `{"name":"g1"}`, "If-Match", tag, "Content-Type", "application/json")
+	if g.Code != 201 {
+		t.Fatalf("group: %d %s", g.Code, g.Body.String())
+	}
+	gid := decodeObject(t, g)["id"].(string)
+	id := d.hostIDs()["web01"]
+	p := d.do("PATCH", "/v1/reservations/"+id, d.authHdr(),
+		`{"options":[{"name":"routers","op":"option","value":"192.168.30.1"}],"statements":[{"text":"default-lease-time 300"}]}`,
+		"If-Match", g.Header().Get("ETag"), "Content-Type", "application/json")
+	if p.Code != 200 {
+		t.Fatalf("patch1: %d %s", p.Code, p.Body.String())
+	}
+	w := d.deploy(p.Header().Get("ETag"))
+	body(t, w, 201)
+	p = d.do("PATCH", "/v1/reservations/"+id, d.authHdr(),
+		`{"options":[{"name":"routers","op":"option","value":"192.168.30.2"}],"statements":[{"text":"default-lease-time 600"}],"parent":"`+gid+`"}`,
+		"If-Match", w.Header().Get("ETag"), "Content-Type", "application/json")
+	if p.Code != 200 {
+		t.Fatalf("patch2: %d %s", p.Code, p.Body.String())
+	}
+	w = d.deploy(p.Header().Get("ETag"))
+	body(t, w, 201)
+	var e store.HistoryEntry
+	for _, h := range d.history(t) {
+		if h.Entity == id && h.Action == "changed" && e.ID == "" {
+			e = h
+		}
+	}
+	m := body(t, d.restoreHist(e.ID, w.Header().Get("ETag")), 200)
+	s := fmt.Sprint(m["options"], m["statements"], m["parent"])
+	if !strings.Contains(s, "192.168.30.1") || !strings.Contains(s, "default-lease-time 300") || m["parent"] != "global" {
+		t.Fatalf("answer %v", m)
+	}
+}

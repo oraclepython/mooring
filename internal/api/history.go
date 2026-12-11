@@ -191,6 +191,19 @@ func (s *Server) handleHistoryRestore(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, restoreRefusal(http.StatusUnprocessableEntity, "restore_unsupported", "the entry holds no earlier values"))
 		return
 	}
+	if bytes.Contains(e.Before, []byte(model.Redacted)) {
+		s.fail(w, r, restoreRefusal(http.StatusUnprocessableEntity, "restore_unsupported", "the reservation holds a masked value that a restore cannot write back"))
+		return
+	}
+	badParent := func() bool {
+		pv, ok := before["parent"]
+		if !ok {
+			return false
+		}
+		_, errs := parseParent(pv)
+		return len(errs) > 0
+	}
+	const blockMsg = "the reservation was in a block a restore cannot name; move it by hand"
 	d, err := s.store.Draft(r.Context())
 	if err != nil {
 		s.failStore(w, r, err)
@@ -210,6 +223,10 @@ func (s *Server) handleHistoryRestore(w http.ResponseWriter, r *http.Request) {
 		method, path = http.MethodPost, "/v1/reservations"
 		if o, ok := before["other"]; ok && string(o) != "null" && string(o) != "[]" {
 			s.fail(w, r, restoreRefusal(http.StatusUnprocessableEntity, "restore_unsupported", "the reservation holds statements Mooring cannot write back"))
+			return
+		}
+		if badParent() {
+			s.fail(w, r, restoreRefusal(http.StatusUnprocessableEntity, "restore_unsupported", blockMsg))
 			return
 		}
 		for _, k := range restoreWritable {
@@ -244,6 +261,10 @@ func (s *Server) handleHistoryRestore(w http.ResponseWriter, r *http.Request) {
 			if ok && !jsonEqual(bv, cur[k]) {
 				out[k] = bv
 			}
+		}
+		if _, ok := out["parent"]; ok && badParent() {
+			s.fail(w, r, restoreRefusal(http.StatusUnprocessableEntity, "restore_unsupported", blockMsg))
+			return
 		}
 		if len(out) == 0 {
 			s.fail(w, r, restoreRefusal(http.StatusUnprocessableEntity, "restore_unsupported", "the reservation already has these values"))
