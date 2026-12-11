@@ -80,6 +80,20 @@ func (_c *DNSJobCreate) SetNillableAttempts(v *int) *DNSJobCreate {
 	return _c
 }
 
+// SetRev sets the "rev" field.
+func (_c *DNSJobCreate) SetRev(v int) *DNSJobCreate {
+	_c.mutation.SetRev(v)
+	return _c
+}
+
+// SetNillableRev sets the "rev" field if the given value is not nil.
+func (_c *DNSJobCreate) SetNillableRev(v *int) *DNSJobCreate {
+	if v != nil {
+		_c.SetRev(*v)
+	}
+	return _c
+}
+
 // SetLastError sets the "last_error" field.
 func (_c *DNSJobCreate) SetLastError(v string) *DNSJobCreate {
 	_c.mutation.SetLastError(v)
@@ -147,6 +161,10 @@ func (_c *DNSJobCreate) defaults() {
 		v := dnsjob.DefaultAttempts
 		_c.mutation.SetAttempts(v)
 	}
+	if _, ok := _c.mutation.Rev(); !ok {
+		v := dnsjob.DefaultRev
+		_c.mutation.SetRev(v)
+	}
 	if _, ok := _c.mutation.LastError(); !ok {
 		v := dnsjob.DefaultLastError
 		_c.mutation.SetLastError(v)
@@ -172,6 +190,9 @@ func (_c *DNSJobCreate) check() error {
 	}
 	if _, ok := _c.mutation.Attempts(); !ok {
 		return &ValidationError{Name: "attempts", err: errors.New(`ent: missing required field "DNSJob.attempts"`)}
+	}
+	if _, ok := _c.mutation.Rev(); !ok {
+		return &ValidationError{Name: "rev", err: errors.New(`ent: missing required field "DNSJob.rev"`)}
 	}
 	if _, ok := _c.mutation.LastError(); !ok {
 		return &ValidationError{Name: "last_error", err: errors.New(`ent: missing required field "DNSJob.last_error"`)}
@@ -239,6 +260,10 @@ func (_c *DNSJobCreate) createSpec() (*DNSJob, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Attempts(); ok {
 		_spec.SetField(dnsjob.FieldAttempts, field.TypeInt, value)
 		_node.Attempts = value
+	}
+	if value, ok := _c.mutation.Rev(); ok {
+		_spec.SetField(dnsjob.FieldRev, field.TypeInt, value)
+		_node.Rev = value
 	}
 	if value, ok := _c.mutation.LastError(); ok {
 		_spec.SetField(dnsjob.FieldLastError, field.TypeString, value)

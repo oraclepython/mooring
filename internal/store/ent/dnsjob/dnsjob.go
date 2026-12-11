@@ -23,6 +23,8 @@ const (
 	FieldCreated = "created"
 	// FieldAttempts holds the string denoting the attempts field in the database.
 	FieldAttempts = "attempts"
+	// FieldRev holds the string denoting the rev field in the database.
+	FieldRev = "rev"
 	// FieldLastError holds the string denoting the last_error field in the database.
 	FieldLastError = "last_error"
 	// Table holds the table name of the dnsjob in the database.
@@ -38,6 +40,7 @@ var Columns = []string{
 	FieldNotBefore,
 	FieldCreated,
 	FieldAttempts,
+	FieldRev,
 	FieldLastError,
 }
 
@@ -58,6 +61,8 @@ var (
 	DefaultActor string
 	// DefaultAttempts holds the default value on creation for the "attempts" field.
 	DefaultAttempts int
+	// DefaultRev holds the default value on creation for the "rev" field.
+	DefaultRev int
 	// DefaultLastError holds the default value on creation for the "last_error" field.
 	DefaultLastError string
 	// IDValidator is a validator for the "id" field. It is called by the builders before save.
@@ -100,6 +105,11 @@ func ByCreated(opts ...sql.OrderTermOption) OrderOption {
 // ByAttempts orders the results by the attempts field.
 func ByAttempts(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAttempts, opts...).ToFunc()
+}
+
+// ByRev orders the results by the rev field.
+func ByRev(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRev, opts...).ToFunc()
 }
 
 // ByLastError orders the results by the last_error field.

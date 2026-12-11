@@ -49,10 +49,10 @@ func TestDNSJobNext(t *testing.T) {
 	if err != nil || !ok || j.ID != first.ID {
 		t.Fatalf("Next(90s) = %+v %v %v", j, ok, err)
 	}
-	if err := s.DNSJobDone(ctx, j.ID); err != nil {
+	if err := s.DNSJobDone(ctx, j.ID, j.Rev); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DNSJobDone(ctx, j.ID); !errors.Is(err, ErrNotFound) {
+	if err := s.DNSJobDone(ctx, j.ID, j.Rev); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("second Done = %v", err)
 	}
 	j, ok, err = s.DNSJobNext(ctx, dnsT0.Add(3*time.Minute))
@@ -251,5 +251,32 @@ func TestDNSFindingResolve(t *testing.T) {
 	}
 	if err := s.DNSFindingResolve(ctx, "dns-finding=nope", at); err != nil {
 		t.Fatalf("unknown id: %v", err)
+	}
+}
+
+func TestDNSJobDoneRev(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := context.Background()
+	a, err := s.DNSJobEnqueue(ctx, DNSJob{Kind: "sweep", Target: "z", NotBefore: dnsT0.Add(time.Hour)})
+	if err != nil || a.Rev != 0 {
+		t.Fatalf("enqueue: %+v %v", a, err)
+	}
+	b, err := s.DNSJobEnqueue(ctx, DNSJob{Kind: "sweep", Target: "z", NotBefore: dnsT0.Add(2 * time.Hour)})
+	if err != nil || b.Rev != 1 || b.ID != a.ID {
+		t.Fatalf("merge: %+v %v", b, err)
+	}
+	// a trigger merged while the job ran: Done with the old rev keeps the row, due now
+	if err := s.DNSJobDone(ctx, a.ID, a.Rev); err != nil {
+		t.Fatal(err)
+	}
+	js, _ := s.DNSJobs(ctx)
+	if len(js) != 1 || js[0].NotBefore.After(time.Now()) {
+		t.Fatalf("row should stay and be due: %+v", js)
+	}
+	if err := s.DNSJobDone(ctx, b.ID, b.Rev); err != nil {
+		t.Fatal(err)
+	}
+	if js, _ := s.DNSJobs(ctx); len(js) != 0 {
+		t.Fatalf("row should be gone: %+v", js)
 	}
 }

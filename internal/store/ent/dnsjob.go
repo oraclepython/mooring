@@ -29,6 +29,8 @@ type DNSJob struct {
 	Created time.Time `json:"created,omitempty"`
 	// Attempts holds the value of the "attempts" field.
 	Attempts int `json:"attempts,omitempty"`
+	// Rev holds the value of the "rev" field.
+	Rev int `json:"rev,omitempty"`
 	// LastError holds the value of the "last_error" field.
 	LastError    string `json:"last_error,omitempty"`
 	selectValues sql.SelectValues
@@ -39,7 +41,7 @@ func (*DNSJob) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case dnsjob.FieldAttempts:
+		case dnsjob.FieldAttempts, dnsjob.FieldRev:
 			values[i] = new(sql.NullInt64)
 		case dnsjob.FieldID, dnsjob.FieldKind, dnsjob.FieldTarget, dnsjob.FieldActor, dnsjob.FieldLastError:
 			values[i] = new(sql.NullString)
@@ -102,6 +104,12 @@ func (_m *DNSJob) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.Attempts = int(value.Int64)
 			}
+		case dnsjob.FieldRev:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field rev", values[i])
+			} else if value.Valid {
+				_m.Rev = int(value.Int64)
+			}
 		case dnsjob.FieldLastError:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field last_error", values[i])
@@ -161,6 +169,9 @@ func (_m *DNSJob) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("attempts=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Attempts))
+	builder.WriteString(", ")
+	builder.WriteString("rev=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Rev))
 	builder.WriteString(", ")
 	builder.WriteString("last_error=")
 	builder.WriteString(_m.LastError)

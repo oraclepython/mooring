@@ -1774,6 +1774,8 @@ type DNSJobMutation struct {
 	created       *time.Time
 	attempts      *int
 	addattempts   *int
+	rev           *int
+	addrev        *int
 	last_error    *string
 	clearedFields map[string]struct{}
 	done          bool
@@ -2121,6 +2123,62 @@ func (m *DNSJobMutation) ResetAttempts() {
 	m.addattempts = nil
 }
 
+// SetRev sets the "rev" field.
+func (m *DNSJobMutation) SetRev(i int) {
+	m.rev = &i
+	m.addrev = nil
+}
+
+// Rev returns the value of the "rev" field in the mutation.
+func (m *DNSJobMutation) Rev() (r int, exists bool) {
+	v := m.rev
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRev returns the old "rev" field's value of the DNSJob entity.
+// If the DNSJob object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DNSJobMutation) OldRev(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRev is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRev requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRev: %w", err)
+	}
+	return oldValue.Rev, nil
+}
+
+// AddRev adds i to the "rev" field.
+func (m *DNSJobMutation) AddRev(i int) {
+	if m.addrev != nil {
+		*m.addrev += i
+	} else {
+		m.addrev = &i
+	}
+}
+
+// AddedRev returns the value that was added to the "rev" field in this mutation.
+func (m *DNSJobMutation) AddedRev() (r int, exists bool) {
+	v := m.addrev
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRev resets all changes to the "rev" field.
+func (m *DNSJobMutation) ResetRev() {
+	m.rev = nil
+	m.addrev = nil
+}
+
 // SetLastError sets the "last_error" field.
 func (m *DNSJobMutation) SetLastError(s string) {
 	m.last_error = &s
@@ -2191,7 +2249,7 @@ func (m *DNSJobMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DNSJobMutation) Fields() []string {
-	fields := make([]string, 0, 7)
+	fields := make([]string, 0, 8)
 	if m.kind != nil {
 		fields = append(fields, dnsjob.FieldKind)
 	}
@@ -2209,6 +2267,9 @@ func (m *DNSJobMutation) Fields() []string {
 	}
 	if m.attempts != nil {
 		fields = append(fields, dnsjob.FieldAttempts)
+	}
+	if m.rev != nil {
+		fields = append(fields, dnsjob.FieldRev)
 	}
 	if m.last_error != nil {
 		fields = append(fields, dnsjob.FieldLastError)
@@ -2233,6 +2294,8 @@ func (m *DNSJobMutation) Field(name string) (ent.Value, bool) {
 		return m.Created()
 	case dnsjob.FieldAttempts:
 		return m.Attempts()
+	case dnsjob.FieldRev:
+		return m.Rev()
 	case dnsjob.FieldLastError:
 		return m.LastError()
 	}
@@ -2256,6 +2319,8 @@ func (m *DNSJobMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldCreated(ctx)
 	case dnsjob.FieldAttempts:
 		return m.OldAttempts(ctx)
+	case dnsjob.FieldRev:
+		return m.OldRev(ctx)
 	case dnsjob.FieldLastError:
 		return m.OldLastError(ctx)
 	}
@@ -2309,6 +2374,13 @@ func (m *DNSJobMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetAttempts(v)
 		return nil
+	case dnsjob.FieldRev:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRev(v)
+		return nil
 	case dnsjob.FieldLastError:
 		v, ok := value.(string)
 		if !ok {
@@ -2327,6 +2399,9 @@ func (m *DNSJobMutation) AddedFields() []string {
 	if m.addattempts != nil {
 		fields = append(fields, dnsjob.FieldAttempts)
 	}
+	if m.addrev != nil {
+		fields = append(fields, dnsjob.FieldRev)
+	}
 	return fields
 }
 
@@ -2337,6 +2412,8 @@ func (m *DNSJobMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
 	case dnsjob.FieldAttempts:
 		return m.AddedAttempts()
+	case dnsjob.FieldRev:
+		return m.AddedRev()
 	}
 	return nil, false
 }
@@ -2352,6 +2429,13 @@ func (m *DNSJobMutation) AddField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddAttempts(v)
+		return nil
+	case dnsjob.FieldRev:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRev(v)
 		return nil
 	}
 	return fmt.Errorf("unknown DNSJob numeric field %s", name)
@@ -2397,6 +2481,9 @@ func (m *DNSJobMutation) ResetField(name string) error {
 		return nil
 	case dnsjob.FieldAttempts:
 		m.ResetAttempts()
+		return nil
+	case dnsjob.FieldRev:
+		m.ResetRev()
 		return nil
 	case dnsjob.FieldLastError:
 		m.ResetLastError()

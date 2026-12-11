@@ -15,7 +15,7 @@ import (
 
 func fromDNSJob(r *ent.DNSJob) DNSJob {
 	return DNSJob{ID: r.ID, Kind: r.Kind, Target: r.Target, Actor: r.Actor, LastError: r.LastError,
-		NotBefore: r.NotBefore.UTC(), Created: r.Created.UTC(), Attempts: r.Attempts}
+		NotBefore: r.NotBefore.UTC(), Created: r.Created.UTC(), Attempts: r.Attempts, Rev: r.Rev}
 }
 
 func fromDNSFinding(r *ent.DNSFinding) DNSFinding {
@@ -36,10 +36,12 @@ func (s *SQLite) DNSJobEnqueue(ctx context.Context, j DNSJob) (DNSJob, error) {
 		r, err := tx.DNSJob.Query().Where(dnsjob.Kind(j.Kind), dnsjob.Target(j.Target)).Only(ctx)
 		switch {
 		case err == nil:
+			u := r.Update().AddRev(1)
 			if nb.Before(r.NotBefore) {
-				if r, err = r.Update().SetNotBefore(nb).Save(ctx); err != nil {
-					return err
-				}
+				u = u.SetNotBefore(nb)
+			}
+			if r, err = u.Save(ctx); err != nil {
+				return err
 			}
 		case ent.IsNotFound(err):
 			id, e := newID()
@@ -73,9 +75,17 @@ func (s *SQLite) DNSJobNext(ctx context.Context, now time.Time) (DNSJob, bool, e
 	return fromDNSJob(r), true, nil
 }
 
-// DNSJobDone deletes the job.
-func (s *SQLite) DNSJobDone(ctx context.Context, id string) error {
-	n, err := s.client.DNSJob.Delete().Where(dnsjob.ID(id)).Exec(ctx)
+// DNSJobDone deletes the job if no newer trigger merged since it was read
+// (rev); otherwise the row stays and is made due now.
+func (s *SQLite) DNSJobDone(ctx context.Context, id string, rev int) error {
+	n, err := s.client.DNSJob.Delete().Where(dnsjob.ID(id), dnsjob.Rev(rev)).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+	n, err = s.client.DNSJob.Update().Where(dnsjob.ID(id)).SetNotBefore(time.Now().UTC()).Save(ctx)
 	if err != nil {
 		return err
 	}

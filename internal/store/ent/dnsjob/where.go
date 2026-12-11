@@ -94,6 +94,11 @@ func Attempts(v int) predicate.DNSJob {
 	return predicate.DNSJob(sql.FieldEQ(FieldAttempts, v))
 }
 
+// Rev applies equality check predicate on the "rev" field. It's identical to RevEQ.
+func Rev(v int) predicate.DNSJob {
+	return predicate.DNSJob(sql.FieldEQ(FieldRev, v))
+}
+
 // LastError applies equality check predicate on the "last_error" field. It's identical to LastErrorEQ.
 func LastError(v string) predicate.DNSJob {
 	return predicate.DNSJob(sql.FieldEQ(FieldLastError, v))
@@ -412,6 +417,46 @@ func AttemptsLT(v int) predicate.DNSJob {
 // AttemptsLTE applies the LTE predicate on the "attempts" field.
 func AttemptsLTE(v int) predicate.DNSJob {
 	return predicate.DNSJob(sql.FieldLTE(FieldAttempts, v))
+}
+
+// RevEQ applies the EQ predicate on the "rev" field.
+func RevEQ(v int) predicate.DNSJob {
+	return predicate.DNSJob(sql.FieldEQ(FieldRev, v))
+}
+
+// RevNEQ applies the NEQ predicate on the "rev" field.
+func RevNEQ(v int) predicate.DNSJob {
+	return predicate.DNSJob(sql.FieldNEQ(FieldRev, v))
+}
+
+// RevIn applies the In predicate on the "rev" field.
+func RevIn(vs ...int) predicate.DNSJob {
+	return predicate.DNSJob(sql.FieldIn(FieldRev, vs...))
+}
+
+// RevNotIn applies the NotIn predicate on the "rev" field.
+func RevNotIn(vs ...int) predicate.DNSJob {
+	return predicate.DNSJob(sql.FieldNotIn(FieldRev, vs...))
+}
+
+// RevGT applies the GT predicate on the "rev" field.
+func RevGT(v int) predicate.DNSJob {
+	return predicate.DNSJob(sql.FieldGT(FieldRev, v))
+}
+
+// RevGTE applies the GTE predicate on the "rev" field.
+func RevGTE(v int) predicate.DNSJob {
+	return predicate.DNSJob(sql.FieldGTE(FieldRev, v))
+}
+
+// RevLT applies the LT predicate on the "rev" field.
+func RevLT(v int) predicate.DNSJob {
+	return predicate.DNSJob(sql.FieldLT(FieldRev, v))
+}
+
+// RevLTE applies the LTE predicate on the "rev" field.
+func RevLTE(v int) predicate.DNSJob {
+	return predicate.DNSJob(sql.FieldLTE(FieldRev, v))
 }
 
 // LastErrorEQ applies the EQ predicate on the "last_error" field.

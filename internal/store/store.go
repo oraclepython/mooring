@@ -204,6 +204,7 @@ type DNSJob struct {
 	ID, Kind, Target, Actor, LastError string // Actor: token id of a manual remove, "" otherwise
 	NotBefore, Created                 time.Time
 	Attempts                           int
+	Rev                                int // bumped by every merged enqueue; DNSJobDone only deletes the rev it ran
 }
 
 // DNSFinding is one thing DNS reconciliation found wrong.
@@ -437,8 +438,9 @@ type Store interface {
 	DNSJobEnqueue(ctx context.Context, j DNSJob) (DNSJob, error)
 	// DNSJobNext returns the due job (NotBefore <= now) with the smallest NotBefore.
 	DNSJobNext(ctx context.Context, now time.Time) (DNSJob, bool, error)
-	// DNSJobDone deletes the job; ErrNotFound when unknown.
-	DNSJobDone(ctx context.Context, id string) error
+	// DNSJobDone deletes the job when its Rev is still rev; when a newer
+	// trigger merged meanwhile the row stays, due now. ErrNotFound when unknown.
+	DNSJobDone(ctx context.Context, id string, rev int) error
 	// DNSJobFailed counts an attempt, stores lastErr and moves NotBefore to retryAt.
 	DNSJobFailed(ctx context.Context, id, lastErr string, retryAt time.Time) error
 	// DNSJobs lists all jobs by NotBefore, Created.

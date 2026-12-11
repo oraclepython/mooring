@@ -86,6 +86,7 @@ var (
 		{Name: "not_before", Type: field.TypeTime},
 		{Name: "created", Type: field.TypeTime},
 		{Name: "attempts", Type: field.TypeInt, Default: 0},
+		{Name: "rev", Type: field.TypeInt, Default: 0},
 		{Name: "last_error", Type: field.TypeString, Default: ""},
 	}
 	// DNSJobsTable holds the schema information for the "dns_jobs" table.

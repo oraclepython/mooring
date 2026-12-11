@@ -119,6 +119,27 @@ func (_u *DNSJobUpdate) AddAttempts(v int) *DNSJobUpdate {
 	return _u
 }
 
+// SetRev sets the "rev" field.
+func (_u *DNSJobUpdate) SetRev(v int) *DNSJobUpdate {
+	_u.mutation.ResetRev()
+	_u.mutation.SetRev(v)
+	return _u
+}
+
+// SetNillableRev sets the "rev" field if the given value is not nil.
+func (_u *DNSJobUpdate) SetNillableRev(v *int) *DNSJobUpdate {
+	if v != nil {
+		_u.SetRev(*v)
+	}
+	return _u
+}
+
+// AddRev adds value to the "rev" field.
+func (_u *DNSJobUpdate) AddRev(v int) *DNSJobUpdate {
+	_u.mutation.AddRev(v)
+	return _u
+}
+
 // SetLastError sets the "last_error" field.
 func (_u *DNSJobUpdate) SetLastError(v string) *DNSJobUpdate {
 	_u.mutation.SetLastError(v)
@@ -194,6 +215,12 @@ func (_u *DNSJobUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.AddedAttempts(); ok {
 		_spec.AddField(dnsjob.FieldAttempts, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.Rev(); ok {
+		_spec.SetField(dnsjob.FieldRev, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedRev(); ok {
+		_spec.AddField(dnsjob.FieldRev, field.TypeInt, value)
 	}
 	if value, ok := _u.mutation.LastError(); ok {
 		_spec.SetField(dnsjob.FieldLastError, field.TypeString, value)
@@ -309,6 +336,27 @@ func (_u *DNSJobUpdateOne) AddAttempts(v int) *DNSJobUpdateOne {
 	return _u
 }
 
+// SetRev sets the "rev" field.
+func (_u *DNSJobUpdateOne) SetRev(v int) *DNSJobUpdateOne {
+	_u.mutation.ResetRev()
+	_u.mutation.SetRev(v)
+	return _u
+}
+
+// SetNillableRev sets the "rev" field if the given value is not nil.
+func (_u *DNSJobUpdateOne) SetNillableRev(v *int) *DNSJobUpdateOne {
+	if v != nil {
+		_u.SetRev(*v)
+	}
+	return _u
+}
+
+// AddRev adds value to the "rev" field.
+func (_u *DNSJobUpdateOne) AddRev(v int) *DNSJobUpdateOne {
+	_u.mutation.AddRev(v)
+	return _u
+}
+
 // SetLastError sets the "last_error" field.
 func (_u *DNSJobUpdateOne) SetLastError(v string) *DNSJobUpdateOne {
 	_u.mutation.SetLastError(v)
@@ -414,6 +462,12 @@ func (_u *DNSJobUpdateOne) sqlSave(ctx context.Context) (_node *DNSJob, err erro
 	}
 	if value, ok := _u.mutation.AddedAttempts(); ok {
 		_spec.AddField(dnsjob.FieldAttempts, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.Rev(); ok {
+		_spec.SetField(dnsjob.FieldRev, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedRev(); ok {
+		_spec.AddField(dnsjob.FieldRev, field.TypeInt, value)
 	}
 	if value, ok := _u.mutation.LastError(); ok {
 		_spec.SetField(dnsjob.FieldLastError, field.TypeString, value)

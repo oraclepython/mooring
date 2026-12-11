@@ -9,7 +9,7 @@ CREATE INDEX `dnsfinding_kind` ON `dns_findings` (`kind`);
 -- create index "dnsfinding_resolved_at" to table: "dns_findings"
 CREATE INDEX `dnsfinding_resolved_at` ON `dns_findings` (`resolved_at`);
 -- create "dns_jobs" table
-CREATE TABLE `dns_jobs` (`id` text NOT NULL, `kind` text NOT NULL, `target` text NOT NULL DEFAULT (''), `actor` text NOT NULL DEFAULT (''), `not_before` datetime NOT NULL, `created` datetime NOT NULL, `attempts` integer NOT NULL DEFAULT (0), `last_error` text NOT NULL DEFAULT (''), PRIMARY KEY (`id`));
+CREATE TABLE `dns_jobs` (`id` text NOT NULL, `kind` text NOT NULL, `target` text NOT NULL DEFAULT (''), `actor` text NOT NULL DEFAULT (''), `not_before` datetime NOT NULL, `created` datetime NOT NULL, `attempts` integer NOT NULL DEFAULT (0), `rev` integer NOT NULL DEFAULT (0), `last_error` text NOT NULL DEFAULT (''), PRIMARY KEY (`id`));
 -- create index "dnsjob_not_before" to table: "dns_jobs"
 CREATE INDEX `dnsjob_not_before` ON `dns_jobs` (`not_before`);
 -- create index "dnsjob_kind_target" to table: "dns_jobs"

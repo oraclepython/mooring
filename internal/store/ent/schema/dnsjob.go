@@ -29,6 +29,7 @@ func (DNSJob) Fields() []ent.Field {
 		field.Time("not_before"),
 		field.Time("created"),
 		field.Int("attempts").Default(0),
+		field.Int("rev").Default(0),
 		field.String("last_error").Default(""),
 	}
 }

@@ -77,8 +77,12 @@ func init() {
 	dnsjobDescAttempts := dnsjobFields[6].Descriptor()
 	// dnsjob.DefaultAttempts holds the default value on creation for the attempts field.
 	dnsjob.DefaultAttempts = dnsjobDescAttempts.Default.(int)
+	// dnsjobDescRev is the schema descriptor for rev field.
+	dnsjobDescRev := dnsjobFields[7].Descriptor()
+	// dnsjob.DefaultRev holds the default value on creation for the rev field.
+	dnsjob.DefaultRev = dnsjobDescRev.Default.(int)
 	// dnsjobDescLastError is the schema descriptor for last_error field.
-	dnsjobDescLastError := dnsjobFields[7].Descriptor()
+	dnsjobDescLastError := dnsjobFields[8].Descriptor()
 	// dnsjob.DefaultLastError holds the default value on creation for the last_error field.
 	dnsjob.DefaultLastError = dnsjobDescLastError.Default.(string)
 	// dnsjobDescID is the schema descriptor for id field.
