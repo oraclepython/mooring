@@ -701,6 +701,27 @@ func TestRemoveJob(t *testing.T) {
 	}
 }
 
+func TestRemoveJobRefusesGlue(t *testing.T) {
+	g := newRig(t, rConf, true)
+	f, err := g.st.DNSFindingUpsert(context.Background(), store.DNSFinding{Zone: zFwd, Name: "ns.example.",
+		Type: "A", Value: "192.0.2.53", Kind: ReasonUnattributed, FirstSeen: rNow, LastSeen: rNow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.fake.put(zFwd, dnsclient.Record{Name: f.Name, Type: "A", Value: f.Value, TTL: 60})
+	g.runJob(t, JobRemove, f.ID, "tok-1")
+	if !hasRec(g, f.Name, "A") {
+		t.Fatal("glue record removed")
+	}
+	got, _ := g.st.DNSFindingGet(context.Background(), f.ID)
+	if got.ResolvedAt != nil {
+		t.Fatal("finding resolved")
+	}
+	if len(g.history(t)) != 0 {
+		t.Fatal("history written")
+	}
+}
+
 func TestRemoveJobAlreadyGone(t *testing.T) {
 	g, f := removeRig(t)
 	g.fake.updErrs = []error{dnsclient.ErrPrereq}

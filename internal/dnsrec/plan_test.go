@@ -52,10 +52,10 @@ func TestPlan(t *testing.T) {
 		{"2 A wrong ip", PlanInput{Desired: dA, Observed: []dnsclient.Record{rec(h5A, "A", "192.168.30.9")}}, []Action{
 			{Kind: KindOverwrite, Reason: ReasonWrong, HostID: "h5", Old: rp(rec(h5A, "A", "192.168.30.9")), New: rp(a5)},
 		}},
-		{"3 PTR wrong name", PlanInput{Desired: []semantic.DesiredRecord{des("h5", p5)}, Observed: []dnsclient.Record{rec(h5PTR, "PTR", "other.wired.example.")}}, []Action{
+		{"3 PTR wrong name", PlanInput{Zone: ".", Desired: []semantic.DesiredRecord{des("h5", p5)}, Observed: []dnsclient.Record{rec(h5PTR, "PTR", "other.wired.example.")}}, []Action{
 			{Kind: KindOverwrite, Reason: ReasonWrong, HostID: "h5", Old: rp(rec(h5PTR, "PTR", "other.wired.example.")), New: rp(p5)},
 		}},
-		{"4 equal", PlanInput{Desired: dBoth, Observed: []dnsclient.Record{a5, p5}}, nil},
+		{"4 equal", PlanInput{Zone: ".", Desired: dBoth, Observed: []dnsclient.Record{a5, p5}}, nil},
 		{"5 renamed host", PlanInput{
 			Desired:  []semantic.DesiredRecord{des("h5", rec("new.wired.example.", "A", "192.168.30.5"))},
 			Owned:    []Owned{{Zone: "wired.example.", Name: "old.wired.example.", Type: "A", Value: "192.168.30.5", HostID: "h5"}},
@@ -71,7 +71,7 @@ func TestPlan(t *testing.T) {
 			{Kind: KindReport, Reason: ReasonDynMismatch, Old: rp(rec("other.wired.example.", "A", "192.168.30.77"))},
 		}},
 		{"8 ended within grace", PlanInput{Leases: ended(30 * time.Minute), Observed: []dnsclient.Record{dynA, dynP}}, nil},
-		{"9 ended past grace", PlanInput{Leases: ended(2 * time.Hour), Observed: []dnsclient.Record{dynA, dynP}}, []Action{
+		{"9 ended past grace", PlanInput{Zone: ".", Leases: ended(2 * time.Hour), Observed: []dnsclient.Record{dynA, dynP}}, []Action{
 			{Kind: KindRemove, Reason: ReasonDynLeftover, Old: rp(dynP)},
 			{Kind: KindRemove, Reason: ReasonDynLeftover, Old: rp(dynA)},
 		}},
@@ -99,21 +99,21 @@ func TestPlan(t *testing.T) {
 			Observed: []dnsclient.Record{rec("dyn-192-168-30-5.wired.example.", "A", "192.168.30.5")}}, []Action{
 			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(rec("dyn-192-168-30-5.wired.example.", "A", "192.168.30.5"))},
 		}},
-		{"19 reserved PTR with ended lease", PlanInput{Reserved: []string{"192.168.30.5"}, Leases: []Lease{{Address: "192.168.30.5", EndedAt: now.Add(-3 * time.Hour)}},
+		{"19 reserved PTR with ended lease", PlanInput{Zone: ".", Reserved: []string{"192.168.30.5"}, Leases: []Lease{{Address: "192.168.30.5", EndedAt: now.Add(-3 * time.Hour)}},
 			Observed: []dnsclient.Record{rec(h5PTR, "PTR", "old.wired.example.")}}, []Action{
 			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(rec(h5PTR, "PTR", "old.wired.example."))},
 		}},
-		{"20 PTR with 3 numeric labels not dynamic", PlanInput{
+		{"20 PTR with 3 numeric labels not dynamic", PlanInput{Zone: ".",
 			Observed: []dnsclient.Record{rec("30.168.192.in-addr.arpa.", "PTR", dyn77A)}}, []Action{
 			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(rec("30.168.192.in-addr.arpa.", "PTR", dyn77A))},
 		}},
 		{"21 non-dyn A on ended lease addr", PlanInput{Leases: ended(2 * time.Hour), Observed: []dnsclient.Record{rec("printer.wired.example.", "A", "192.168.30.77")}}, []Action{
 			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(rec("printer.wired.example.", "A", "192.168.30.77"))},
 		}},
-		{"22 non-dyn PTR on ended lease addr", PlanInput{Leases: ended(2 * time.Hour), Observed: []dnsclient.Record{rec(dyn77P, "PTR", "printer.wired.example.")}}, []Action{
+		{"22 non-dyn PTR on ended lease addr", PlanInput{Zone: ".", Leases: ended(2 * time.Hour), Observed: []dnsclient.Record{rec(dyn77P, "PTR", "printer.wired.example.")}}, []Action{
 			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(rec(dyn77P, "PTR", "printer.wired.example."))},
 		}},
-		{"23 dyn-less lease data empty", PlanInput{Observed: []dnsclient.Record{dynA, dynP}}, []Action{
+		{"23 dyn-less lease data empty", PlanInput{Zone: ".", Observed: []dnsclient.Record{dynA, dynP}}, []Action{
 			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(dynP)},
 			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(dynA)},
 		}},
@@ -123,11 +123,22 @@ func TestPlan(t *testing.T) {
 		{"25 untracked host fixed addr reserved", PlanInput{Reserved: []string{"192.168.30.77"}, Leases: ended(2 * time.Hour), Observed: []dnsclient.Record{rec("u.wired.example.", "A", "192.168.30.77")}}, []Action{
 			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(rec("u.wired.example.", "A", "192.168.30.77"))},
 		}},
+		{"26 glue outside zone ignored", PlanInput{Observed: []dnsclient.Record{rec("ns.example.", "A", "192.0.2.53")}}, nil},
+		{"27 apex A ignored", PlanInput{Observed: []dnsclient.Record{rec("wired.example.", "A", "192.0.2.1")}}, nil},
+		{"28 dns-sd PTR ignored", PlanInput{Observed: []dnsclient.Record{rec("b._dns-sd._udp.wired.example.", "PTR", "printer.example.")}}, nil},
+		{"29 stale host still unattributed", PlanInput{Observed: []dnsclient.Record{
+			rec("ns.example.", "A", "192.0.2.53"), rec("wired.example.", "A", "192.0.2.1"),
+			rec("b._dns-sd._udp.wired.example.", "PTR", "printer.example."), rec("old.wired.example.", "A", "192.168.30.99")}}, []Action{
+			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(rec("old.wired.example.", "A", "192.168.30.99"))},
+		}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			in := tc.in
-			in.Zone, in.Now, in.Grace = "wired.example.", now, grace
+			in.Now, in.Grace = now, grace
+			if in.Zone == "" {
+				in.Zone = "wired.example."
+			}
 			got := Plan(in)
 			if len(got) == 0 && len(tc.want) == 0 {
 				return
@@ -171,6 +182,27 @@ func TestPlanDeterministic(t *testing.T) {
 		r.Shuffle(len(c.Leases), func(i, j int) { c.Leases[i], c.Leases[j] = c.Leases[j], c.Leases[i] })
 		if got := Plan(c); !reflect.DeepEqual(got, want) {
 			t.Fatalf("run %d differs:\n%+v\n%+v", i, got, want)
+		}
+	}
+}
+
+func TestHostRecord(t *testing.T) {
+	for _, c := range []struct {
+		zone, name string
+		want       bool
+	}{
+		{"wired.example.", "h5.wired.example.", true},
+		{"wired.example.", "H5.Wired.Example.", true},
+		{"wired.example", "h5.wired.example", true},
+		{"wired.example.", "wired.example.", false},
+		{"wired.example.", "ns.example.", false},
+		{"wired.example.", "h5.wifi.example.", false},
+		{"wired.example.", "b._dns-sd._udp.wired.example.", false},
+		{"30.168.192.in-addr.arpa.", "5.30.168.192.in-addr.arpa.", true},
+		{"30.168.192.in-addr.arpa.", "lb._dns-sd._udp.0.30.168.192.in-addr.arpa.", false},
+	} {
+		if got := HostRecord(c.zone, c.name); got != c.want {
+			t.Errorf("HostRecord(%q, %q) = %v, want %v", c.zone, c.name, got, c.want)
 		}
 	}
 }

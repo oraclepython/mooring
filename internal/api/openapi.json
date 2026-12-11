@@ -200,7 +200,7 @@
   },
   "/v1/dns/findings/{id}/remove": {
    "post": {
-    "summary": "Queue the removal of the record of an open unattributed or dynamic_mismatch finding (the runner re-checks before it deletes)",
+    "summary": "Queue the removal of the record of an open unattributed or dynamic_mismatch finding of a host record (the runner re-checks before it deletes)",
     "parameters": [
      {
       "name": "id",
@@ -19388,7 +19388,7 @@
      },
      "removable": {
       "type": "boolean",
-      "description": "true for an open unattributed or dynamic_mismatch finding"
+      "description": "true for an open unattributed or dynamic_mismatch finding of a host record (below the zone apex, no _ label)"
      }
     }
    },

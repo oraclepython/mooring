@@ -686,8 +686,8 @@ func (r *Runner) removeJob(ctx context.Context, job store.DNSJob) (outcome, erro
 	if err != nil {
 		return out, err
 	}
-	if f.Kind != ReasonUnattributed && f.Kind != ReasonDynMismatch {
-		r.log().Warn("dns remove: finding kind not removable", "finding", f.ID, "kind", f.Kind)
+	if (f.Kind != ReasonUnattributed && f.Kind != ReasonDynMismatch) || !HostRecord(f.Zone, f.Name) {
+		r.log().Warn("dns remove: finding not removable", "finding", f.ID, "kind", f.Kind, "name", f.Name)
 		return out, nil
 	}
 	if !r.Writes {

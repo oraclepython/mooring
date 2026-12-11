@@ -201,7 +201,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Queue the removal of the record of an open unattributed or dynamic_mismatch finding (the runner re-checks before it deletes) */
+        /** Queue the removal of the record of an open unattributed or dynamic_mismatch finding of a host record (the runner re-checks before it deletes) */
         post: {
             parameters: {
                 query?: never;
@@ -15648,7 +15648,7 @@ export interface components {
             last_seen: string;
             /** Format: date-time */
             resolved_at: string | null;
-            /** @description true for an open unattributed or dynamic_mismatch finding */
+            /** @description true for an open unattributed or dynamic_mismatch finding of a host record (below the zone apex, no _ label) */
             removable: boolean;
         };
         DnsFindingPage: {

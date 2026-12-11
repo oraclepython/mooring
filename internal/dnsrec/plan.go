@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/miekg/dns"
+
 	"github.com/oraclepython/mooring/internal/conf/semantic"
 	"github.com/oraclepython/mooring/internal/dnsclient"
 )
@@ -77,7 +79,7 @@ type nt struct{ name, typ string }
 func Plan(in PlanInput) []Action {
 	var obs []dnsclient.Record
 	for _, r := range in.Observed {
-		if r.Type == "A" || r.Type == "PTR" {
+		if (r.Type == "A" || r.Type == "PTR") && HostRecord(in.Zone, r.Name) {
 			obs = append(obs, r)
 		}
 	}
@@ -219,6 +221,20 @@ func rp(r dnsclient.Record) *dnsclient.Record { return &r }
 
 // dynLabel returns the dyn-a-b-c-d label for an address.
 func dynLabel(addr string) string { return "dyn-" + strings.ReplaceAll(addr, ".", "-") }
+
+// HostRecord reports whether name is a host record Mooring may manage in zone: strictly below the zone apex, with no "_" label (DNS-SD, SRV).
+func HostRecord(zone, name string) bool {
+	z, n := dns.Fqdn(zone), dns.Fqdn(name)
+	if !dns.IsSubDomain(z, n) || dns.CountLabel(n) <= dns.CountLabel(z) {
+		return false
+	}
+	for _, l := range dns.SplitDomainName(n) {
+		if strings.HasPrefix(l, "_") {
+			return false
+		}
+	}
+	return true
+}
 
 func firstLabel(s string) string {
 	l, _, _ := strings.Cut(s, ".")
