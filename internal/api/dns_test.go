@@ -30,7 +30,7 @@ func newDNSFx(t *testing.T) (*leaseFx, *statusDNS) {
 
 func (f *leaseFx) putFinding(t *testing.T, id, zone, kind string, seen time.Time, resolved *time.Time) string {
 	t.Helper()
-	fd, err := f.srv.store.DNSFindingUpsert(t.Context(), store.DNSFinding{ID: id, Zone: zone, Name: "h" + id[len(id)-3:], Type: "A", Value: "10.0.0.1", Kind: kind, Detail: "d", FirstSeen: seen, LastSeen: seen})
+	fd, err := f.srv.store.DNSFindingUpsert(t.Context(), store.DNSFinding{ID: id, Zone: zone, Name: "h" + id[len(id)-3:] + "." + zone, Type: "A", Value: "10.0.0.1", Kind: kind, Detail: "d", FirstSeen: seen, LastSeen: seen})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,6 +159,11 @@ func TestDNSRemove(t *testing.T) {
 	un := f.putFinding(t, "dns-finding=0190a000-0000-7000-8000-000000000001", "z.", "unattributed", t0, nil)
 	mw := f.putFinding(t, "dns-finding=0190a000-0000-7000-8000-000000000002", "z.", "missing_written", t0, nil)
 	rs := f.putFinding(t, "dns-finding=0190a000-0000-7000-8000-000000000003", "z.", "unattributed", t0, &res)
+	sdf, err := f.srv.store.DNSFindingUpsert(t.Context(), store.DNSFinding{ID: "dns-finding=0190a000-0000-7000-8000-000000000009", Zone: "z.", Name: "_dns-sd._udp.z.", Type: "PTR", Value: "x.z.", Kind: "unattributed", Detail: "d", FirstSeen: t0, LastSeen: t0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sd := sdf.ID
 	post := func(id string) (int, string) {
 		w := f.do("POST", "/v1/dns/findings/"+url.PathEscape(id)+"/remove", f.authHdr(), "")
 		return w.Code, w.Body.String()
@@ -167,7 +172,10 @@ func TestDNSRemove(t *testing.T) {
 	if c, b := post("nope"); c != 404 || problemCode(t, b) != "not_found" {
 		t.Errorf("unknown %d %s", c, b)
 	}
-	for _, id := range []string{mw, rs} {
+	if w := f.do("GET", "/v1/dns/findings/"+url.PathEscape(sd), f.authHdr(), ""); !strings.Contains(w.Body.String(), `"removable":false`) && !strings.Contains(w.Body.String(), `"removable": false`) {
+		t.Errorf("removable %s", w.Body.String())
+	}
+	for _, id := range []string{mw, rs, sd} {
 		if c, b := post(id); c != 422 || problemCode(t, b) != "remove_unsupported" {
 			t.Errorf("%s %d %s", id, c, b)
 		}
