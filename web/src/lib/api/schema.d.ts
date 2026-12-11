@@ -15144,6 +15144,123 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/history/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore a deleted or changed reservation from the history as a draft change. A deleted reservation is created again (POST /v1/reservations, with its old id unless an entity has it now: then a new id and new_id true); a changed one gets its earlier values back (PATCH /v1/reservations/{id}). Hosts only; normal validation applies and nothing is staged on a refusal. The draft change stored is the delegated reservation write */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Strong ETag of the current head, exact match only (no *, no weak tags, one tag). */
+                    "If-Match": string;
+                };
+                path: {
+                    /** @description The history entry id */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description A changed reservation was restored (the answer of PATCH /v1/reservations/{id}) */
+                200: {
+                    headers: {
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Reservation"] & components["schemas"]["WriteResult"];
+                    };
+                };
+                /** @description A deleted reservation was created again (the answer of POST /v1/reservations); new_id is true when it got a new id because an entity already has the old one */
+                201: {
+                    headers: {
+                        Location?: string;
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Reservation"] & components["schemas"]["WriteResult"] & {
+                            new_id?: boolean;
+                        };
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description scope_denied: a leases-scoped token */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description not_found: no such history entry */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description entity_gone: the changed reservation no longer exists in the draft; id_taken, name or address already used, deployment_running and the drift codes as the reservation writes */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description If-Match stale (not the current head) */
+                412: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description restore_unsupported (not a deleted or changed reservation, no earlier values, statements Mooring cannot write back, nothing to change), or the validation refusal of the reservation write */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description If-Match missing */
+                428: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {

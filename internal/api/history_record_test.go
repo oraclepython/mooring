@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -269,5 +271,249 @@ func TestBackfillCutoffAndReconcile(t *testing.T) {
 	}
 	if !rec {
 		t.Fatalf("no reconcile entry: %+v", d.history(t))
+	}
+}
+
+// restoreFx is a deploy fixture with the history routes.
+func newRestoreFx(t *testing.T) *depFixture {
+	t.Helper()
+	d := newDepFixture(t)
+	d.srv.RegisterHistory()
+	return d
+}
+
+func (d *depFixture) entry(t *testing.T, name, action string) store.HistoryEntry {
+	t.Helper()
+	for _, e := range d.history(t) {
+		if e.Kind == "host" && e.Name == name && e.Action == action {
+			return e
+		}
+	}
+	t.Fatalf("no %s entry for %s in %+v", action, name, d.history(t))
+	return store.HistoryEntry{}
+}
+
+func (d *depFixture) headTag(t *testing.T) string {
+	t.Helper()
+	w := d.do("GET", "/v1/draft", d.authHdr(), "")
+	if w.Code != 200 || w.Header().Get("ETag") == "" {
+		t.Fatalf("draft: %d %s", w.Code, w.Body.String())
+	}
+	return w.Header().Get("ETag")
+}
+
+func (d *depFixture) restoreHist(id, tag string) *httptest.ResponseRecorder {
+	hdr := []string{}
+	if tag != "" {
+		hdr = append(hdr, "If-Match", tag)
+	}
+	return d.do("POST", "/v1/history/"+id+"/restore", d.authHdr(), "", hdr...)
+}
+
+// deployedHost adds web01 and deploys it; returns the new head tag.
+func (d *depFixture) deployedHost(t *testing.T) string {
+	t.Helper()
+	tag := d.addHost(t, d.tag, "web01", "02:00:00:00:00:c1", "192.168.30.51")
+	w := d.deploy(tag)
+	body(t, w, 201)
+	return w.Header().Get("ETag")
+}
+
+func (d *depFixture) deleteHost(t *testing.T, id, tag string) string {
+	t.Helper()
+	w := d.do("DELETE", "/v1/reservations/"+id, d.authHdr(), "", "If-Match", tag)
+	if w.Code != 200 {
+		t.Fatalf("delete: %d %s", w.Code, w.Body.String())
+	}
+	return w.Header().Get("ETag")
+}
+
+func TestRestoreDeletedHost(t *testing.T) {
+	d := newRestoreFx(t)
+	tag := d.deployedHost(t)
+	id := d.hostIDs()["web01"]
+	tag = d.deleteHost(t, id, tag)
+	w := d.deploy(tag)
+	body(t, w, 201)
+	tag = w.Header().Get("ETag")
+	e := d.entry(t, "web01", "deleted")
+	r := d.restoreHist(e.ID, tag)
+	m := body(t, r, 201)
+	if _, has := m["new_id"]; has {
+		t.Fatalf("new_id in %v", m)
+	}
+	if g := d.do("GET", "/v1/draft/diff", d.authHdr(), ""); g.Code != 200 || !strings.Contains(g.Body.String(), "web01") {
+		t.Fatalf("diff: %d %s", g.Code, g.Body.String())
+	}
+	g := body(t, d.do("GET", "/v1/reservations/"+id, d.authHdr(), ""), 200)
+	if g["name"] != "web01" || !strings.Contains(fmt.Sprint(g["fixed_addresses"]), "192.168.30.51") {
+		t.Fatalf("host %v", g)
+	}
+}
+
+func TestRestoreDeletedIDTaken(t *testing.T) {
+	d := newRestoreFx(t)
+	tag := d.deployedHost(t)
+	id := d.hostIDs()["web01"]
+	tag = d.deleteHost(t, id, tag)
+	w := d.deploy(tag)
+	body(t, w, 201)
+	tag = w.Header().Get("ETag")
+	p := d.do("POST", "/v1/reservations", d.authHdr(), `{"id":"`+id+`","name":"other","mac":"02:00:00:00:00:c2","fixed_addresses":["192.168.30.52"]}`,
+		"If-Match", tag, "Content-Type", "application/json")
+	if p.Code != 201 {
+		t.Fatalf("recreate: %d %s", p.Code, p.Body.String())
+	}
+	e := d.entry(t, "web01", "deleted")
+	m := body(t, d.restoreHist(e.ID, p.Header().Get("ETag")), 201)
+	if m["new_id"] != true || m["id"] == id {
+		t.Fatalf("answer %v", m)
+	}
+}
+
+func TestRestoreChangedHost(t *testing.T) {
+	d := newRestoreFx(t)
+	tag := d.deployedHost(t)
+	id := d.hostIDs()["web01"]
+	p := d.do("PATCH", "/v1/reservations/"+id, d.authHdr(), `{"name":"web02","fixed_addresses":["192.168.30.56"]}`,
+		"If-Match", tag, "Content-Type", "application/json")
+	if p.Code != 200 {
+		t.Fatalf("patch: %d %s", p.Code, p.Body.String())
+	}
+	w := d.deploy(p.Header().Get("ETag"))
+	body(t, w, 201)
+	tag = w.Header().Get("ETag")
+	var e store.HistoryEntry
+	for _, h := range d.history(t) {
+		if h.Entity == id && h.Action == "changed" {
+			e = h
+		}
+	}
+	if e.ID == "" {
+		t.Fatalf("no changed entry: %+v", d.history(t))
+	}
+	m := body(t, d.restoreHist(e.ID, tag), 200)
+	if m["name"] != "web01" || !strings.Contains(fmt.Sprint(m["fixed_addresses"]), "192.168.30.51") {
+		t.Fatalf("answer %v", m)
+	}
+	dr := d.do("GET", "/v1/draft", d.authHdr(), "")
+	if strings.Contains(dr.Body.String(), `"mac"`) {
+		t.Fatalf("stored change carries mac: %s", dr.Body.String())
+	}
+	// A second restore finds nothing to change.
+	r := d.restoreHist(e.ID, d.headTag(t))
+	if r.Code != 422 || !strings.Contains(r.Body.String(), "restore_unsupported") {
+		t.Fatalf("again: %d %s", r.Code, r.Body.String())
+	}
+}
+
+func TestRestoreUnsupported(t *testing.T) {
+	d := newRestoreFx(t)
+	tag := d.deployedHost(t)
+	c := d.entry(t, "web01", "created")
+	r := d.restoreHist(c.ID, tag)
+	if r.Code != 422 || !strings.Contains(r.Body.String(), "restore_unsupported") {
+		t.Fatalf("created: %d %s", r.Code, r.Body.String())
+	}
+	if err := d.srv.store.RecordHistory(t.Context(), []store.HistoryEntry{{
+		ID: "h-sub", Time: time.Now(), Entity: "x", Kind: "subnet", Name: "n", Action: "deleted", Before: json.RawMessage(`{"id":"x"}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	r = d.restoreHist("h-sub", tag)
+	if r.Code != 422 || !strings.Contains(r.Body.String(), "restore_unsupported") {
+		t.Fatalf("subnet: %d %s", r.Code, r.Body.String())
+	}
+}
+
+func TestRestoreEntityGone(t *testing.T) {
+	d := newRestoreFx(t)
+	tag := d.deployedHost(t)
+	id := d.hostIDs()["web01"]
+	p := d.do("PATCH", "/v1/reservations/"+id, d.authHdr(), `{"name":"web02"}`, "If-Match", tag, "Content-Type", "application/json")
+	w := d.deploy(p.Header().Get("ETag"))
+	body(t, w, 201)
+	var e store.HistoryEntry
+	for _, h := range d.history(t) {
+		if h.Entity == id && h.Action == "changed" {
+			e = h
+		}
+	}
+	tag = d.deleteHost(t, id, w.Header().Get("ETag"))
+	r := d.restoreHist(e.ID, tag)
+	if r.Code != 409 || !strings.Contains(r.Body.String(), "entity_gone") {
+		t.Fatalf("%d %s", r.Code, r.Body.String())
+	}
+}
+
+func TestRestoreIPConflict(t *testing.T) {
+	d := newRestoreFx(t)
+	tag := d.deployedHost(t)
+	id := d.hostIDs()["web01"]
+	tag = d.deleteHost(t, id, tag)
+	w := d.deploy(tag)
+	body(t, w, 201)
+	tag = d.addHost(t, w.Header().Get("ETag"), "db02", "02:00:00:00:00:c3", "192.168.30.51")
+	direct := d.do("POST", "/v1/reservations", d.authHdr(), `{"name":"web01","mac":"02:00:00:00:00:c1","fixed_addresses":["192.168.30.51"]}`,
+		"If-Match", tag, "Content-Type", "application/json")
+	if direct.Code < 400 {
+		t.Fatalf("direct post accepted: %d", direct.Code)
+	}
+	e := d.entry(t, "web01", "deleted")
+	r := d.restoreHist(e.ID, tag)
+	if r.Code != direct.Code {
+		t.Fatalf("restore %d %s, direct %d %s", r.Code, r.Body.String(), direct.Code, direct.Body.String())
+	}
+	if dc, rc := histProblemCode(t, direct), histProblemCode(t, r); dc != rc {
+		t.Fatalf("codes %q vs %q", rc, dc)
+	}
+	if got := d.headTag(t); got != tag {
+		t.Fatalf("draft moved: %s -> %s", tag, got)
+	}
+}
+
+func histProblemCode(t *testing.T, w *httptest.ResponseRecorder) string {
+	t.Helper()
+	var p struct {
+		Errors []struct {
+			Code string `json:"code"`
+		} `json:"errors"`
+		Findings []struct {
+			Check string `json:"check"`
+		} `json:"findings"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil {
+		t.Fatalf("problem %s: %v", w.Body.String(), err)
+	}
+	if len(p.Errors) > 0 {
+		return p.Errors[0].Code
+	}
+	if len(p.Findings) > 0 {
+		return p.Findings[0].Check
+	}
+	t.Fatalf("no code in %s", w.Body.String())
+	return ""
+}
+
+func TestRestorePreconditions(t *testing.T) {
+	d := newRestoreFx(t)
+	tag := d.deployedHost(t)
+	id := d.hostIDs()["web01"]
+	tag2 := d.deleteHost(t, id, tag)
+	w := d.deploy(tag2)
+	body(t, w, 201)
+	e := d.entry(t, "web01", "deleted")
+	if r := d.restoreHist(e.ID, ""); r.Code != 428 {
+		t.Fatalf("no If-Match: %d %s", r.Code, r.Body.String())
+	}
+	if r := d.restoreHist(e.ID, tag); r.Code != 412 {
+		t.Fatalf("stale: %d %s", r.Code, r.Body.String())
+	}
+}
+
+func TestRestoreNotFound(t *testing.T) {
+	d := newRestoreFx(t)
+	r := d.restoreHist("nope", d.tag)
+	if r.Code != 404 || !strings.Contains(r.Body.String(), "not_found") {
+		t.Fatalf("%d %s", r.Code, r.Body.String())
 	}
 }
