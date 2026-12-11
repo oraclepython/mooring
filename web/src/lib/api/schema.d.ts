@@ -15000,6 +15000,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Change history, newest first */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Only entries whose name, an address or the MAC contains this text */
+                    q?: string;
+                    /** @description Only this entity (for example reservation, subnet) */
+                    entity?: string;
+                    /** @description Only manual or automatic changes */
+                    by?: "manual" | "automatic";
+                    /** @description Only this cause */
+                    cause?: "deploy" | "restore" | "reconcile";
+                    /** @description Only entries of this deployment id */
+                    deployment?: string;
+                    /** @description Only entries at or after this time */
+                    since?: string;
+                    /** @description Only entries before this time */
+                    until?: string;
+                    /** @description Page size */
+                    limit?: number;
+                    /** @description The next cursor of the previous page (opaque) */
+                    before?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HistoryPage"];
+                    };
+                };
+                /** @description invalid_by, invalid_cause, invalid_since, invalid_until, invalid_range (limit outside 1..500) or invalid_cursor */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description scope_denied: a leases-scoped token */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/history/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One change-history entry */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The entry id */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HistoryEntry"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description scope_denied: a leases-scoped token */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description No such entry */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -16030,6 +16174,41 @@ export interface components {
         StageResult: {
             step: number;
             warnings: components["schemas"]["Finding"][];
+        };
+        HistoryChange: {
+            path: string;
+            kind: string;
+            before: string;
+            after: string;
+        };
+        /** @description One recorded change of one item. */
+        HistoryEntry: {
+            id: string;
+            deployment_id: string;
+            revision_id: string;
+            cause: string;
+            by: string;
+            actor: string;
+            via: string;
+            entity: string;
+            kind: string;
+            name: string;
+            mac: string;
+            action: string;
+            reason: string;
+            /** Format: date-time */
+            time: string;
+            ips: string[];
+            changes: components["schemas"]["HistoryChange"][];
+            /** @description The item as a JSON object; null when it did not exist on that side */
+            before: Record<string, never> | null;
+            /** @description The item as a JSON object; null when it did not exist on that side */
+            after: Record<string, never> | null;
+        };
+        HistoryPage: {
+            items: components["schemas"]["HistoryEntry"][];
+            /** @description Cursor for the next page (pass as before); null when the page was not full */
+            next: string | null;
         };
     };
     responses: never;

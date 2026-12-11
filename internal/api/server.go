@@ -85,6 +85,8 @@ type Config struct {
 	// LeaseHistoryDays (MOORING_LEASE_HISTORY_DAYS, default 90) is how long
 	// ended leases are kept; 0 keeps them all.
 	LeaseHistoryDays int
+	// HistoryDays (MOORING_HISTORY_DAYS, default 180, 30..3650) is how long the change history is kept (design §13 #14).
+	HistoryDays int
 	// DriftSafetyPoll (MOORING_DRIFT_SAFETY_POLL on|off, default on, and
 	// MOORING_DRIFT_SAFETY_POLL_S, default 60, accepted 60 to 120) is how
 	// often the drift watcher re-checks the live file besides inotify; 0 is
@@ -105,7 +107,7 @@ type Config struct {
 // MOORING_CONFIG and MOORING_TLS_HOSTS variables from getenv, then to the
 // defaults ":8443" and "/data". Host lists are comma-separated.
 func LoadConfig(args []string, getenv func(string) string) (Config, error) {
-	c := Config{Listen: ":8443", DataDir: "/data", MaxBody: DefaultMaxBody, AuditRetentionDays: 365, LeaseHistoryDays: 90, DriftSafetyPoll: 60 * time.Second}
+	c := Config{Listen: ":8443", DataDir: "/data", MaxBody: DefaultMaxBody, AuditRetentionDays: 365, LeaseHistoryDays: 90, HistoryDays: 180, DriftSafetyPoll: 60 * time.Second}
 	if v := getenv("MOORING_LISTEN"); v != "" {
 		c.Listen = v
 	}
@@ -147,6 +149,13 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("MOORING_LEASE_HISTORY_DAYS must be a whole number of days (0 keeps everything), got %q", v)
 		}
 		c.LeaseHistoryDays = n
+	}
+	if v := getenv("MOORING_HISTORY_DAYS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 30 || n > 3650 {
+			return Config{}, fmt.Errorf("MOORING_HISTORY_DAYS must be a whole number of days from 30 to 3650, got %q", v)
+		}
+		c.HistoryDays = n
 	}
 	poll := time.Duration(60) * time.Second
 	if v := getenv("MOORING_DRIFT_SAFETY_POLL_S"); v != "" {

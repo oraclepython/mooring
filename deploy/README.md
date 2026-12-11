@@ -108,7 +108,9 @@ On ns10:
    holds host addresses; never commit it. Also set `MOORING_API_PIN`: compose
    refuses an empty value, so write any placeholder (such as `pending`) now
    and replace it in step 8. `MOORING_LEASE_HISTORY_DAYS` is optional (days
-   of lease history kept, default 90, 0 keeps everything). So are
+   of lease history kept, default 90, 0 keeps everything).
+   `MOORING_HISTORY_DAYS` is optional (days of change history kept, default
+   180, accepted 30 to 3650). So are
    `MOORING_DRIFT_SAFETY_POLL` (`on` by default, `off` disables the poll) and
    `MOORING_DRIFT_SAFETY_POLL_S` (seconds between safety re-checks of
    `dhcpd.conf`, default 60, accepted 60 to 120). A drift check that fails (at start-up or after a change) is retried at the next safety-poll tick; with `MOORING_DRIFT_SAFETY_POLL=off` it is retried only at the next change of the file or the end of the next deployment.
@@ -850,6 +852,37 @@ the backup back), put back `compose.yml.<old version>` and `.env.<old
 version>`, then `docker compose up -d`. The events stored since the upgrade
 are lost; the helper keeps its spool, so the next upgrade replays what it
 still holds.
+
+### Upgrade to leg 15c (change history)
+
+The API records every applied change in a searchable history
+(`GET /v1/history`). Migration 0012 adds the history table, so a rollback
+needs the data backup. Needs Dan's go at each step.
+
+1. Stop and keep a copy of the data:
+
+       docker compose stop
+       rm -f /dockerdata/mooring/data/staged/dhcpd.conf
+       cp -a /dockerdata/mooring/data "/dockerdata/mooring/data.bak-<old version>"
+
+2. Keep the old files: `cp -p compose.yml compose.yml.<old version>` and
+   `cp -p .env .env.<old version>`.
+3. Deliver and load the new images (§3) and compare them.
+4. Copy the new `deploy/compose.yml` from the laptop (§10 step 5): it passes
+   `MOORING_HISTORY_DAYS` (optional in `.env`; days kept, default 180,
+   accepted 30 to 3650). Set the new `MOORING_VERSION` in `.env`.
+5. `docker compose up -d`, then `docker compose ps`.
+6. Check:
+   - All three containers are up and healthy.
+   - `GET /v1/history?limit=5` answers 200 and, once the background backfill
+     has run, lists past deployments with the reason "recorded before the
+     change history existed (backfill)".
+
+Rollback: stop, move the new data folder aside and copy
+`data.bak-<old version>` back (migration 0012 makes the old build refuse the
+new database), put back `compose.yml.<old version>` and `.env.<old
+version>` and the old images, then `docker compose up -d`. The history
+recorded since the upgrade is lost.
 
 ## 12. Uninstall (needs Dan's go)
 

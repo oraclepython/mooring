@@ -143,9 +143,13 @@ func (s *Server) handleDhcpEventsList(w http.ResponseWriter, r *http.Request) {
 	next := ""
 	if len(rows) == q.Limit {
 		last := rows[len(rows)-1]
-		next = base64.RawURLEncoding.EncodeToString([]byte(last.Time.UTC().Format(time.RFC3339Nano) + "|" + last.ID))
+		next = encodeDhcpCursor(last.Time, last.ID)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next": next, "subscriber": s.subscriberView()})
+}
+
+func encodeDhcpCursor(t time.Time, id string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(t.UTC().Format(time.RFC3339Nano) + "|" + id))
 }
 
 func decodeDhcpCursor(c string) (time.Time, string, error) {
