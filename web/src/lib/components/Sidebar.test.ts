@@ -43,3 +43,10 @@ it('DNS follows History', () => {
 	expect(links.indexOf('DNS')).toBe(links.indexOf('History') + 1);
 	expect(screen.getByRole('link', { name: 'DNS' })).toHaveAttribute('href', '/dns');
 });
+
+it('Lifecycle follows DNS', () => {
+	render(Sidebar);
+	const links = screen.getAllByRole('link').map((a) => a.textContent);
+	expect(links.indexOf('Lifecycle')).toBe(links.indexOf('DNS') + 1);
+	expect(screen.getByRole('link', { name: 'Lifecycle' })).toHaveAttribute('href', '/lifecycle');
+});

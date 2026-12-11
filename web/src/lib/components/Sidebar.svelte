@@ -21,7 +21,8 @@
 		{ label: 'Drift', href: '/drift', ready: true },
 		{ label: 'Events', href: '/events', ready: true },
 		{ label: 'History', href: '/history', ready: true },
-		{ label: 'DNS', href: '/dns', ready: true }
+		{ label: 'DNS', href: '/dns', ready: true },
+		{ label: 'Lifecycle', href: '/lifecycle', ready: true }
 	];
 </script>
 

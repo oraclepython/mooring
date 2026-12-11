@@ -16,6 +16,8 @@
 	import { bodyOf, entityStep, rowStep, stepState } from '../../../lib/stepedit';
 	import StepBanner from '../../../lib/components/StepBanner.svelte';
 	import HistoryList from '../../../lib/components/HistoryList.svelte';
+	import LifecycleBlock from '../../../lib/components/LifecycleBlock.svelte';
+	import type { LifecycleStatus } from '../../../lib/stores/lifecycle';
 	import BatchOnly from '../../../lib/components/BatchOnly.svelte';
 
 	type Reservation = components['schemas']['Reservation'];
@@ -26,6 +28,7 @@
 	const id = $derived(page.params.id ?? '');
 	const base = $derived(`/v1/reservations/${idPath(id)}`);
 	let res = $state<Reservation | null>(null);
+	let lifecycle = $state<LifecycleStatus | null>(null);
 	let loadProblem = $state<Problem | null>(null);
 	let result = $state<{ effects: Effect[]; warnings: Finding[] } | null>(null);
 	let reloads = $state(0);
@@ -36,7 +39,10 @@
 	async function load() {
 		const { data, response, error } = await api.GET('/v1/reservations/{id}', { params: { path: { id } } });
 		loadProblem = problemOf(response, error);
-		if (data) res = data;
+		if (data) {
+			res = data;
+			lifecycle = data.lifecycle ?? null;
+		}
 	}
 	$effect(() => {
 		void id;
@@ -143,6 +149,7 @@
 	<ReservationForm initial={null} seed={created.body} onapply={apply} onqueue={patchOp} />
 {/if}
 {#if res}
+	{#if lifecycle}<LifecycleBlock hostId={id} name={res.name ?? id} status={lifecycle} onchange={() => void load()} />{/if}
 	{#key reloads}
 		{#if !row}
 		<ReservationForm step={own} initial={res} onapply={apply} onqueue={patchOp} onreload={reload}>

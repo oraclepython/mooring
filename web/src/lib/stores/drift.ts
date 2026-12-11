@@ -41,6 +41,8 @@ export const lastRestart = writable<RestartOutcome>(null);
 let es: EventSource | null = null;
 const listeners = new Set<(s: DriftState) => void>();
 const dnsListeners = new Set<() => void>();
+const lifecycleListeners = new Set<() => void>();
+const notificationListeners = new Set<(n: components['schemas']['Notification']) => void>();
 
 /** refreshDrift reads GET /v1/drift once and sets the store. */
 export async function refreshDrift(): Promise<void> {
@@ -85,6 +87,20 @@ export function connectDrift(open: (url: string) => EventSource = (u) => new Eve
 		src.addEventListener('dns', () => {
 			for (const f of dnsListeners) f();
 		});
+		const lifecycle = () => {
+			for (const f of lifecycleListeners) f();
+		};
+		src.addEventListener('lifecycle', lifecycle);
+		src.addEventListener('lifecycle-settings', lifecycle);
+		src.addEventListener('notification', (e) => {
+			let n: components['schemas']['Notification'];
+			try {
+				n = JSON.parse((e as MessageEvent).data);
+			} catch {
+				return;
+			}
+			for (const f of notificationListeners) f(n);
+		});
 		src.addEventListener('dhcpd', () => void refreshDrift());
 		src.addEventListener('dhcpd-gate', () => void refreshDrift());
 	}
@@ -104,4 +120,16 @@ export function onDrift(f: (s: DriftState) => void): () => void {
 export function onDns(f: () => void): () => void {
 	dnsListeners.add(f);
 	return () => dnsListeners.delete(f);
+}
+
+/** onLifecycle registers a listener for the lifecycle and lifecycle-settings events; returns an unsubscribe. */
+export function onLifecycle(f: () => void): () => void {
+	lifecycleListeners.add(f);
+	return () => lifecycleListeners.delete(f);
+}
+
+/** onNotification registers a listener for every notification event; returns an unsubscribe. */
+export function onNotification(f: (n: components['schemas']['Notification']) => void): () => void {
+	notificationListeners.add(f);
+	return () => notificationListeners.delete(f);
 }
