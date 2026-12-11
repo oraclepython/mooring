@@ -35,6 +35,7 @@ func (s *Server) LifecycleGate(st dhcpgate.State) {
 	var err error
 	if st.Open {
 		err = s.store.OutageClose(ctx, time.Now())
+		s.kick()
 	} else {
 		err = s.store.OutageOpen(ctx, time.Now(), string(st.Reason))
 	}

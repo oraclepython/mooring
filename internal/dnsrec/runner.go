@@ -57,6 +57,8 @@ type Runner struct {
 	Now      func() time.Time // nil: time.Now
 	// Settings reads the lifecycle settings (dynamic grace and clean-up); nil: the defaults.
 	Settings func(ctx context.Context) (store.LifecycleSettings, error)
+	// Exclude returns the ids of hosts whose records are not desired (stale hosts); nil: none.
+	Exclude func(ctx context.Context) (map[string]bool, error)
 
 	once   sync.Once
 	wakeCh chan struct{}
@@ -358,6 +360,11 @@ func (r *Runner) sweepJob(ctx context.Context, target string) (outcome, error) {
 	if err != nil {
 		return out, err
 	}
+	// The mass-removal guard looks at the model, not at what stale hosts leave.
+	modelEmpty := len(desired) == 0
+	if desired, err = r.withoutExcluded(ctx, desired); err != nil {
+		return out, err
+	}
 	now := r.now()
 	ls, err := r.loadLeases(ctx, now)
 	if err != nil {
@@ -375,7 +382,7 @@ func (r *Runner) sweepJob(ctx context.Context, target string) (outcome, error) {
 		if target != "" && z.Name != target {
 			continue
 		}
-		o, zerr := r.sweepZone(ctx, m, z, desired, reserved, ls, now)
+		o, zerr := r.sweepZone(ctx, m, z, desired, modelEmpty, reserved, ls, now)
 		guarded = guarded || o.guarded
 		out.actions += o.actions
 		out.findings += o.findings
@@ -488,7 +495,7 @@ func (r *Runner) zonePairs(desired []semantic.DesiredRecord, owned []store.DNSOw
 	return ps
 }
 
-func (r *Runner) sweepZone(ctx context.Context, m *model.Model, z semantic.ZoneConf, all []semantic.DesiredRecord, reserved []string, ls []Lease, now time.Time) (outcome, error) {
+func (r *Runner) sweepZone(ctx context.Context, m *model.Model, z semantic.ZoneConf, all []semantic.DesiredRecord, modelEmpty bool, reserved []string, ls []Lease, now time.Time) (outcome, error) {
 	var out outcome
 	c, err := r.client(m, z)
 	if err != nil {
@@ -532,7 +539,7 @@ func (r *Runner) sweepZone(ctx context.Context, m *model.Model, z semantic.ZoneC
 		return out, err
 	}
 	zr := &zrun{c: c, zone: z.Name, in: PlanInput{Zone: z.Name, Desired: desired, Owned: owned, Observed: obs, Leases: ls, Now: now, Grace: grace, DynamicCleanup: cleanup, Reserved: reserved, PerName: perName}}
-	zr.noRemove = len(all) == 0 && len(stored) > 0
+	zr.noRemove = modelEmpty && len(stored) > 0
 	out.guarded = zr.noRemove
 	actions := Plan(zr.in)
 	out.actions = len(actions)
@@ -585,6 +592,9 @@ func (r *Runner) hostJob(ctx context.Context, target string) (outcome, error) {
 	}
 	desired, untracked, err := semantic.DNSDesired(m)
 	if err != nil {
+		return out, err
+	}
+	if desired, err = r.withoutExcluded(ctx, desired); err != nil {
 		return out, err
 	}
 	now := r.now()
@@ -1066,4 +1076,22 @@ func (r *Runner) history(ctx context.Context, a Action, f store.DNSFinding, now 
 func recJSON(r dnsclient.Record) json.RawMessage {
 	b, _ := json.Marshal(map[string]any{"name": r.Name, "type": r.Type, "value": r.Value, "ttl": r.TTL})
 	return b
+}
+
+// withoutExcluded drops the desired records of excluded (stale) hosts.
+func (r *Runner) withoutExcluded(ctx context.Context, desired []semantic.DesiredRecord) ([]semantic.DesiredRecord, error) {
+	if r.Exclude == nil {
+		return desired, nil
+	}
+	ex, err := r.Exclude(ctx)
+	if err != nil || len(ex) == 0 {
+		return desired, err
+	}
+	out := make([]semantic.DesiredRecord, 0, len(desired))
+	for _, d := range desired {
+		if !ex[d.HostID] {
+			out = append(out, d)
+		}
+	}
+	return out, nil
 }

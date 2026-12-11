@@ -285,6 +285,8 @@ type Server struct {
 
 	// kickFn wakes the lifecycle engine (SetLifecycleKick); nil: no-op.
 	kickFn func()
+	// nowFn is the lifecycle engine's clock; nil: time.Now (tests set it).
+	nowFn func() time.Time
 
 	// leaseMu serialises the writers of the leases table.
 	leaseMu sync.Mutex

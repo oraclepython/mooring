@@ -50,7 +50,6 @@ func (s *Server) lifecycleApplied(ctx context.Context, a draft.Applied) error {
 	}
 	is := map[string]bool{}
 	var errs []error
-	changed := false
 	for _, r := range semantic.Reservations(a.After) {
 		is[r.ID] = true
 		if was[r.ID] {
@@ -59,7 +58,6 @@ func (s *Server) lifecycleApplied(ctx context.Context, a draft.Applied) error {
 		if err := s.autoTrack(ctx, r.ID, now, set.TrackingNewReservations); err != nil {
 			errs = append(errs, err)
 		}
-		changed = true
 	}
 	for id := range was {
 		if is[id] {
@@ -74,11 +72,8 @@ func (s *Server) lifecycleApplied(ctx context.Context, a draft.Applied) error {
 			}
 			errs = append(errs, s.watchHistory(ctx, w, "deleted", by, autoActor))
 		}
-		changed = true
 	}
-	if changed {
-		s.kick()
-	}
+	s.kick()
 	return errors.Join(errs...)
 }
 

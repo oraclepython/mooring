@@ -521,8 +521,11 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 			return am, err
 		},
 		Settings: st.LifecycleSettingsGet,
+		Exclude:  handler.StaleHosts,
 		GateOpen: func() bool { return gate != nil && gate.State().Open }}
 	handler.SetDNS(runner)
+	engine := handler.NewLifecycleEngine()
+	handler.SetLifecycleKick(engine.Kick)
 	var sub *dhcpsub.Subscriber
 	gate, sub = wireEvents(ctx, cfg, st, pipe, hub, handler, log, &bg)
 	if gate == nil {
@@ -533,6 +536,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	// Stopped before bg.stop waits for it (defers run last-in first).
 	dnsCtx, cancelDNS := context.WithCancel(ctx)
 	bg.run(func() { runner.Run(dnsCtx) })
+	bg.run(func() { engine.Run(dnsCtx) })
 	enqueueSweep := func() {
 		c, cancel := context.WithTimeout(dnsCtx, 5*time.Second)
 		defer cancel()

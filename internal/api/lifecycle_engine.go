@@ -1,0 +1,200 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/oraclepython/mooring/internal/conf/semantic"
+	"github.com/oraclepython/mooring/internal/dnsrec"
+	"github.com/oraclepython/mooring/internal/events"
+	"github.com/oraclepython/mooring/internal/lifecycle"
+)
+
+// LifecycleRow is one reservation with its evaluated lifecycle state and
+// the stale mark the engine stored for it.
+type LifecycleRow struct {
+	Host        lifecycle.Host
+	Status      lifecycle.Status
+	StaleMarked *time.Time
+}
+
+// clock is the engine's time; tests set nowFn.
+func (s *Server) clock() time.Time {
+	if s.nowFn != nil {
+		return s.nowFn()
+	}
+	return time.Now()
+}
+
+// lifecycleRows evaluates every reservation of the applied model now.
+func (s *Server) lifecycleRows(ctx context.Context) ([]LifecycleRow, error) {
+	hosts, outs, set, err := s.lifecycleHosts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.store.HostLifecycles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	marks := make(map[string]*time.Time, len(rows))
+	for _, r := range rows {
+		marks[r.HostID] = r.StaleMarked
+	}
+	now, cfg := s.clock(), lifecycle.FromStore(set)
+	out := make([]LifecycleRow, len(hosts))
+	for i, h := range hosts {
+		out[i] = LifecycleRow{Host: h, Status: lifecycle.Evaluate(h, cfg, outs, now), StaleMarked: marks[h.ID]}
+	}
+	return out, nil
+}
+
+// StaleHosts is the set of host ids marked stale; the DNS runner leaves
+// their records out of the desired set.
+func (s *Server) StaleHosts(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.store.HostLifecycles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, r := range rows {
+		if r.StaleMarked != nil {
+			out[r.HostID] = true
+		}
+	}
+	return out, nil
+}
+
+// Engine marks hosts stale or active again, notifies, and queues DNS sweeps.
+type Engine struct {
+	s    *Server
+	kick chan struct{}
+	mu   sync.Mutex // one pass at a time
+}
+
+// NewLifecycleEngine builds the engine; start it with Run.
+func (s *Server) NewLifecycleEngine() *Engine {
+	return &Engine{s: s, kick: make(chan struct{}, 1)}
+}
+
+// Kick wakes the engine; it never blocks and coalesces.
+func (e *Engine) Kick() {
+	select {
+	case e.kick <- struct{}{}:
+	default:
+	}
+}
+
+// Run evaluates, then waits for a kick or the next due time, until ctx ends.
+func (e *Engine) Run(ctx context.Context) {
+	for {
+		wait := e.pass(ctx)
+		t := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return
+		case <-e.kick:
+			t.Stop()
+		case <-t.C:
+		}
+	}
+}
+
+// pass is one evaluation; it returns the time to the next one.
+func (e *Engine) pass(ctx context.Context) time.Duration {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	s := e.s
+	if s.store == nil || !s.gate().Open {
+		return lifecycle.NextDue(nil, s.clock()) // not watching: nothing is computed
+	}
+	rows, err := s.lifecycleRows(ctx)
+	if err != nil {
+		s.log.Error("lifecycle pass failed", "err_type", errType(err))
+		return 10 * time.Minute
+	}
+	now := s.clock()
+	var changed []string
+	sts := make([]lifecycle.Status, len(rows))
+	hosts := make([]lifecycle.Host, len(rows))
+	for i, r := range rows {
+		sts[i], hosts[i] = r.Status, r.Host
+		var ok bool
+		switch {
+		case r.Status.State == lifecycle.Stale && r.StaleMarked == nil:
+			ok = s.markStale(ctx, r, now)
+		case r.StaleMarked != nil && r.Status.State != lifecycle.Stale:
+			ok = s.markActive(ctx, r)
+		}
+		if ok {
+			changed = append(changed, r.Host.ID)
+		}
+	}
+	if len(changed) > 0 && s.hub != nil {
+		s.hub.Publish(events.Event{Name: "lifecycle", Data: map[string]any{"ids": changed}})
+	}
+	s.lifecycleDelete(ctx, sts, hosts)
+	return lifecycle.NextDue(sts, now)
+}
+
+func (s *Server) markStale(ctx context.Context, r LifecycleRow, now time.Time) bool {
+	if err := s.store.HostMarkStale(ctx, r.Host.ID, &now); err != nil {
+		s.log.Error("host not marked stale", "err_type", errType(err))
+		return false
+	}
+	days := int(r.Status.Age / (24 * time.Hour))
+	s.Notify(ctx, "host-stale", "warning",
+		fmt.Sprintf("%s not seen for %d days: DNS records removed", r.Host.Name, days), r.Host.ID,
+		map[string]any{"host_id": r.Host.ID, "host": r.Host.Name, "days": days, "reason": lifecycle.Reason(r.Host, days)})
+	s.sweepHostZones(ctx, r.Host.ID)
+	return true
+}
+
+func (s *Server) markActive(ctx context.Context, r LifecycleRow) bool {
+	if err := s.store.HostMarkStale(ctx, r.Host.ID, nil); err != nil {
+		s.log.Error("stale mark not cleared", "err_type", errType(err))
+		return false
+	}
+	if r.Status.State == lifecycle.Active {
+		s.Notify(ctx, "host-active-again", "info", r.Host.Name+" is active again: DNS records restored", r.Host.ID,
+			map[string]any{"host_id": r.Host.ID, "host": r.Host.Name})
+	}
+	s.sweepHostZones(ctx, r.Host.ID)
+	return true
+}
+
+// sweepHostZones queues a DNS sweep of every zone that holds records of the
+// host (the zones that change when the host joins or leaves the desired set).
+func (s *Server) sweepHostZones(ctx context.Context, id string) {
+	if s.dns == nil {
+		return
+	}
+	m, err := s.appliedModel(ctx)
+	if err != nil {
+		s.log.Error("dns sweep not queued", "err_type", errType(err))
+		return
+	}
+	desired, _, err := semantic.DNSDesired(m)
+	if err != nil {
+		s.log.Error("dns sweep not queued", "err_type", errType(err))
+		return
+	}
+	var without []semantic.DesiredRecord
+	for _, d := range desired {
+		if d.HostID != id {
+			without = append(without, d)
+		}
+	}
+	zones := dnsrec.ZonesChanged(desired, without)
+	for _, z := range zones {
+		if _, err := s.dns.Enqueue(ctx, dnsrec.JobSweep, z, "mooring", s.clock()); err != nil {
+			s.log.Error("dns sweep not queued", "err_type", errType(err))
+		}
+	}
+}
+
+// lifecycleDelete is the deletion step at the end of a pass (Task 7).
+func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, hosts []lifecycle.Host) {
+}
