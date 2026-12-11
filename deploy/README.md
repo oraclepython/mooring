@@ -975,6 +975,38 @@ version>` and the old images, then `docker compose up -d`. Findings recorded
 since the upgrade are lost; DNS records Mooring already wrote stay in the
 zones.
 
+### Upgrade to leg 15e (watches and lifecycle)
+
+The API tracks when each reserved host last got a DHCPACK, marks hosts stale
+and can delete long-gone reservations (`GET /v1/lifecycle`,
+`/v1/watches`, `/v1/settings/lifecycle`, `/v1/notifications`). Migration 0014
+adds the watch, lifecycle and notification tables, so a rollback needs the
+data backup taken before the upgrade. Needs Dan's go at each step.
+
+1. Stop and keep a copy of the data:
+
+       docker compose stop
+       rm -f /dockerdata/mooring/data/staged/dhcpd.conf
+       cp -a /dockerdata/mooring/data "/dockerdata/mooring/data.bak-<old version>"
+
+2. Keep the old files: `cp -p compose.yml compose.yml.<old version>` and
+   `cp -p .env .env.<old version>`.
+3. Deliver and load the new images (section 3) and compare them.
+4. Copy the new `deploy/compose.yml` from the laptop (section 10 step 5).
+   There are no new environment variables; set the new `MOORING_VERSION`
+   in `.env`.
+5. `docker compose up -d`, then `docker compose ps`.
+6. The first start seeds tracking for every reservation: `GET /v1/lifecycle`
+   lists them as `never_seen` until the next DHCPACK of each host.
+7. Automatic deletion stays off (`delete_enabled` is false). Turning it on
+   (`PATCH /v1/settings/lifecycle`) needs Dan's go.
+
+Rollback: stop, move the new data folder aside and copy
+`data.bak-<old version>` back (migration 0014 makes the old build refuse the
+new database), put back `compose.yml.<old version>` and `.env.<old
+version>` and the old images, then `docker compose up -d`. Last-seen data,
+watches and notifications recorded since the upgrade are lost.
+
 ## 12. Uninstall (needs Dan's go)
 
 `docker compose down`. The data folder (`/dockerdata/mooring/data`) is kept;
