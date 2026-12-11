@@ -63,6 +63,7 @@ type Runner struct {
 	mu     sync.Mutex
 	zones  map[string]ZoneStatus
 	sweep  time.Time
+	uncond map[string]bool // zones whose server refuses prerequisites
 }
 
 // ZoneStatus is what the last check of one zone found.
@@ -228,6 +229,10 @@ func (r *Runner) execute(ctx context.Context, job store.DNSJob) bool {
 		out, err = r.sweepJob(ctx, job.Target)
 	case JobDynamic:
 		out, err = r.sweepJob(ctx, "")
+	case JobHost:
+		out, err = r.hostJob(ctx, job.Target)
+	case JobRemove:
+		out, err = r.removeJob(ctx, job)
 	default:
 		err = errors.New("not implemented")
 	}
@@ -390,20 +395,72 @@ func (r *Runner) zoneFail(ctx context.Context, z semantic.ZoneConf, kind string,
 	}
 }
 
-func (r *Runner) sweepZone(ctx context.Context, m *model.Model, z semantic.ZoneConf, all []semantic.DesiredRecord, reserved []string, ls []Lease, now time.Time) (outcome, error) {
-	var out outcome
+// client returns the DNS client for a zone.
+func (r *Runner) client(m *model.Model, z semantic.ZoneConf) (DNS, error) {
 	key, err := ZoneKey(m, z.KeyName)
 	if err != nil {
-		r.zoneFail(ctx, z, FindingZoneUnreachable, err, now)
-		return out, err
+		return nil, err
 	}
-	var c DNS
 	if r.Client != nil {
-		c = r.Client(z, key)
-	} else {
-		c = &dnsclient.Client{Server: z.Primary, Port: r.Port, Key: key, Timeout: 10 * time.Second}
+		return r.Client(z, key), nil
 	}
-	obs, err := c.Transfer(ctx, z.Name)
+	return &dnsclient.Client{Server: z.Primary, Port: r.Port, Key: key, Timeout: 10 * time.Second}, nil
+}
+
+func (r *Runner) isUncond(zone string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.uncond[zone]
+}
+
+func (r *Runner) setUncond(zone string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.uncond == nil {
+		r.uncond = map[string]bool{}
+	}
+	r.uncond[zone] = true
+}
+
+func (r *Runner) updatesMode(zone string) string {
+	if r.isUncond(zone) {
+		return "unconditional"
+	}
+	return "conditional"
+}
+
+// queryNames is the union of Query answers for the given names and types.
+func queryNames(ctx context.Context, c DNS, pairs []nt) ([]dnsclient.Record, error) {
+	var out []dnsclient.Record
+	seen := map[nt]bool{}
+	for _, p := range pairs {
+		if seen[p] {
+			continue
+		}
+		seen[p] = true
+		rs, err := c.Query(ctx, p.name, p.typ)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rs...)
+	}
+	return out, nil
+}
+
+func (r *Runner) zonePairs(desired []semantic.DesiredRecord, owned []store.DNSOwned) []nt {
+	var ps []nt
+	for _, d := range desired {
+		ps = append(ps, nt{d.Record.Name, d.Record.Type})
+	}
+	for _, o := range owned {
+		ps = append(ps, nt{o.Name, o.Type})
+	}
+	return ps
+}
+
+func (r *Runner) sweepZone(ctx context.Context, m *model.Model, z semantic.ZoneConf, all []semantic.DesiredRecord, reserved []string, ls []Lease, now time.Time) (outcome, error) {
+	var out outcome
+	c, err := r.client(m, z)
 	if err != nil {
 		r.zoneFail(ctx, z, FindingZoneUnreachable, err, now)
 		return out, err
@@ -418,30 +475,41 @@ func (r *Runner) sweepZone(ctx context.Context, m *model.Model, z semantic.ZoneC
 	if err != nil {
 		return out, err
 	}
+	t := &tally{removed: map[string]bool{}}
+	perName := false
+	obs, err := c.Transfer(ctx, z.Name)
+	if errors.Is(err, dnsclient.ErrTransferRefused) {
+		perName = true
+		f, e := r.Store.DNSFindingUpsert(ctx, store.DNSFinding{Zone: z.Name, Name: z.Name, Kind: FindingTransferRefused,
+			Detail: "zone transfer refused; checking per name", FirstSeen: now, LastSeen: now})
+		if e != nil {
+			return out, e
+		}
+		t.keep = append(t.keep, f.ID)
+		t.findings++
+		obs, err = queryNames(ctx, c, r.zonePairs(desired, stored))
+	}
+	if err != nil {
+		r.zoneFail(ctx, z, FindingZoneUnreachable, err, now)
+		return out, err
+	}
 	owned := make([]Owned, len(stored))
 	for i, o := range stored {
 		owned[i] = Owned(o)
 	}
-	actions := Plan(PlanInput{Zone: z.Name, Desired: desired, Owned: owned, Observed: obs, Leases: ls, Now: now, Grace: Grace, Reserved: reserved})
+	zr := &zrun{c: c, zone: z.Name, in: PlanInput{Zone: z.Name, Desired: desired, Owned: owned, Observed: obs, Leases: ls, Now: now, Grace: Grace, Reserved: reserved, PerName: perName}}
+	actions := Plan(zr.in)
 	out.actions = len(actions)
-	var keep []string
-	removed := map[string]bool{}
 	for _, a := range actions {
-		id, ok, err := r.act(ctx, c, z.Name, a, now)
-		if err != nil {
+		if err := r.act(ctx, zr, a, now, false, t); err != nil {
+			out.findings += t.findings
 			return out, err
 		}
-		if id != "" {
-			keep = append(keep, id)
-			out.findings++
-		}
-		if ok && a.Kind == KindRemove && a.Old != nil {
-			removed[recKey(*a.Old)] = true
-		}
 	}
+	out.findings += t.findings
 	bctx, cancel := bookkeeping(ctx)
 	defer cancel()
-	if err := r.Store.DNSFindingsResolveExcept(bctx, z.Name, keep, now); err != nil {
+	if err := r.Store.DNSFindingsResolveExcept(bctx, z.Name, t.keep, now); err != nil {
 		return out, err
 	}
 	var set []store.DNSOwned
@@ -457,24 +525,268 @@ func (r *Runner) sweepZone(ctx context.Context, m *model.Model, z semantic.ZoneC
 	for _, o := range stored {
 		k := recKey(dnsclient.Record{Name: o.Name, Type: o.Type, Value: o.Value})
 		// a record no longer in the zone needs no further tracking
-		if !have[k] && !removed[k] && seen[k] {
+		if !have[k] && !t.removed[k] && seen[k] {
 			set = append(set, o)
 		}
 	}
 	if err := r.Store.DNSOwnedSet(bctx, z.Name, set); err != nil {
 		return out, err
 	}
-	r.setZone(ZoneStatus{Name: z.Name, Server: z.Primary, Mode: "transfer", Updates: "conditional", LastCheck: now})
+	mode := "transfer"
+	if perName {
+		mode = "per-name"
+	}
+	r.setZone(ZoneStatus{Name: z.Name, Server: z.Primary, Mode: mode, Updates: r.updatesMode(z.Name), LastCheck: now})
 	return out, nil
+}
+
+// hostJob re-checks one host's names only; it never shrinks a zone's sets.
+func (r *Runner) hostJob(ctx context.Context, target string) (outcome, error) {
+	var out outcome
+	m, err := r.Applied(ctx)
+	if err != nil {
+		return out, err
+	}
+	desired, untracked, err := semantic.DNSDesired(m)
+	if err != nil {
+		return out, err
+	}
+	now := r.now()
+	var mine []semantic.DesiredRecord
+	for _, d := range desired {
+		if d.HostID == target {
+			mine = append(mine, d)
+		}
+	}
+	if len(mine) == 0 {
+		for _, u := range untracked {
+			if u.HostID == target {
+				if _, err := r.Store.DNSFindingUpsert(ctx, store.DNSFinding{Name: u.Name, Kind: FindingUntracked, Detail: u.Reason, HostID: u.HostID, FirstSeen: now, LastSeen: now}); err != nil {
+					return out, err
+				}
+				out.findings++
+			}
+		}
+		return out, nil
+	}
+	ls, err := r.loadLeases(ctx, now)
+	if err != nil {
+		return out, err
+	}
+	reserved := reservedA(desired)
+	var failed []string
+	for _, z := range semantic.DNSZones(m) {
+		var zd []semantic.DesiredRecord
+		for _, d := range mine {
+			if d.Zone == z.Name {
+				zd = append(zd, d)
+			}
+		}
+		if len(zd) == 0 {
+			continue
+		}
+		o, zerr := r.hostZone(ctx, m, z, zd, target, reserved, ls, now)
+		out.actions += o.actions
+		out.findings += o.findings
+		if zerr != nil {
+			failed = append(failed, z.Name+": "+zerr.Error())
+		}
+		if ctx.Err() != nil {
+			return out, ctx.Err()
+		}
+	}
+	if len(failed) > 0 {
+		return out, fmt.Errorf("%d zone(s) failed: %s", len(failed), strings.Join(failed, "; "))
+	}
+	return out, nil
+}
+
+func (r *Runner) hostZone(ctx context.Context, m *model.Model, z semantic.ZoneConf, zd []semantic.DesiredRecord, target string, reserved []string, ls []Lease, now time.Time) (outcome, error) {
+	var out outcome
+	c, err := r.client(m, z)
+	if err != nil {
+		return out, err
+	}
+	stored, err := r.Store.DNSOwned(ctx, z.Name)
+	if err != nil {
+		return out, err
+	}
+	var owned []Owned
+	var mineOwned []store.DNSOwned
+	for _, o := range stored {
+		if o.HostID == target {
+			owned = append(owned, Owned(o))
+			mineOwned = append(mineOwned, o)
+		}
+	}
+	pairs := r.zonePairs(zd, mineOwned)
+	obs, err := queryNames(ctx, c, pairs)
+	if err != nil {
+		return out, err
+	}
+	zr := &zrun{c: c, zone: z.Name, in: PlanInput{Zone: z.Name, Desired: zd, Owned: owned, Observed: obs, Leases: ls, Now: now, Grace: Grace, Reserved: reserved, PerName: true}}
+	actions := Plan(zr.in)
+	out.actions = len(actions)
+	t := &tally{removed: map[string]bool{}}
+	for _, a := range actions {
+		if err := r.act(ctx, zr, a, now, false, t); err != nil {
+			out.findings += t.findings
+			return out, err
+		}
+	}
+	out.findings += t.findings
+	bctx, cancel := bookkeeping(ctx)
+	defer cancel()
+	open, err := r.Store.DNSFindings(bctx, store.DNSFindingQuery{Zone: z.Name, Open: true, Limit: 1000})
+	if err != nil {
+		return out, err
+	}
+	checked := map[nt]bool{}
+	for _, p := range pairs {
+		checked[p] = true
+	}
+	for _, f := range open {
+		if f.HostID == target && checked[nt{f.Name, f.Type}] && !slices.Contains(t.keep, f.ID) {
+			if err := r.Store.DNSFindingResolve(bctx, f.ID, now); err != nil {
+				return out, err
+			}
+		}
+	}
+	return out, nil
+}
+
+// removeJob deletes the record of an unattributed / dynamic_mismatch finding
+// on Dan's request.
+func (r *Runner) removeJob(ctx context.Context, job store.DNSJob) (outcome, error) {
+	var out outcome
+	f, err := r.Store.DNSFindingGet(ctx, job.Target)
+	if errors.Is(err, store.ErrNotFound) {
+		r.log().Warn("dns remove: finding gone", "job", job.ID, "finding", job.Target)
+		return out, nil
+	}
+	if err != nil {
+		return out, err
+	}
+	if f.Kind != ReasonUnattributed && f.Kind != ReasonDynMismatch {
+		r.log().Warn("dns remove: finding kind not removable", "finding", f.ID, "kind", f.Kind)
+		return out, nil
+	}
+	if !r.Writes {
+		r.log().Warn("dns remove: writes are off", "finding", f.ID)
+		return out, nil
+	}
+	m, err := r.Applied(ctx)
+	if err != nil {
+		return out, err
+	}
+	var zc *semantic.ZoneConf
+	for _, z := range semantic.DNSZones(m) {
+		if z.Name == f.Zone {
+			zc = &z
+		}
+	}
+	if zc == nil {
+		r.log().Warn("dns remove: zone no longer configured", "finding", f.ID, "zone", f.Zone)
+		return out, nil
+	}
+	c, err := r.client(m, *zc)
+	if err != nil {
+		return out, err
+	}
+	out.actions = 1
+	rec := dnsclient.Record{Name: f.Name, Type: f.Type, Value: f.Value}
+	absent := func(ctx context.Context) (bool, error) {
+		rs, err := c.Query(ctx, rec.Name, rec.Type)
+		if err != nil {
+			return false, err
+		}
+		return !slices.ContainsFunc(rs, func(x dnsclient.Record) bool { return x.Value == rec.Value }), nil
+	}
+	err = r.update(ctx, c, f.Zone, dnsclient.Change{Zone: f.Zone, Present: []dnsclient.Record{rec}, Delete: []dnsclient.Record{rec}}, absent)
+	bctx, cancel := bookkeeping(ctx)
+	defer cancel()
+	now := r.now()
+	switch {
+	case err == nil:
+		if err := r.Store.DNSFindingResolve(bctx, f.ID, now); err != nil {
+			return out, err
+		}
+		a := Action{Kind: KindRemove, Reason: "removed_by_user", Old: &rec}
+		if err := r.history(bctx, a, f, now, "manual", job.Actor); err != nil {
+			r.log().Error("dns history not recorded", "finding", f.ID, "error", err.Error())
+		}
+	case errors.Is(err, dnsclient.ErrPrereq):
+		gone, e := absent(ctx)
+		if e != nil {
+			return out, e
+		}
+		if gone {
+			return out, r.Store.DNSFindingResolve(bctx, f.ID, now)
+		}
+		r.log().Warn("dns record changed meanwhile", "zone", f.Zone, "record", desc(rec))
+		_, e = r.Store.DNSFindingUpsert(bctx, store.DNSFinding{Zone: f.Zone, Name: rec.Name, Type: rec.Type, Value: rec.Value, HostID: f.HostID,
+			Kind: FindingChangedMeanwhile, Detail: changedDetail(rec), FirstSeen: now, LastSeen: now})
+		out.findings++
+		return out, e
+	default:
+		return out, err
+	}
+	return out, nil
+}
+
+func changedDetail(rec dnsclient.Record) string {
+	return "dhcpd or someone changed " + rec.Type + " " + rec.Name + " meanwhile; not overwritten"
+}
+
+// zrun is one zone's client and the inputs its plan was made from.
+type zrun struct {
+	c    DNS
+	zone string
+	in   PlanInput
+}
+
+// tally collects what a zone's actions left behind.
+type tally struct {
+	keep     []string
+	findings int
+	removed  map[string]bool
+}
+
+var errNoEffect = errors.New("unconditional update did not take effect")
+
+// update sends ch. When the server does not support prerequisites it retries
+// without them and checks with verify that the change took effect; the zone
+// then stays unconditional.
+func (r *Runner) update(ctx context.Context, c DNS, zone string, ch dnsclient.Change, verify func(context.Context) (bool, error)) error {
+	if !r.isUncond(zone) {
+		err := c.Update(ctx, ch)
+		if !errors.Is(err, dnsclient.ErrUnsupported) {
+			return err
+		}
+		r.setUncond(zone)
+	}
+	ch.Absent, ch.Present = nil, nil
+	if err := c.Update(ctx, ch); err != nil {
+		return err
+	}
+	ok, err := verify(ctx)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errNoEffect
+	}
+	return nil
 }
 
 func recKey(r dnsclient.Record) string { return r.Name + "|" + r.Type + "|" + r.Value }
 
 func desc(r dnsclient.Record) string { return r.Type + " " + r.Name + " → " + r.Value }
 
-// act executes one action; it returns the id of the finding to keep ("" when
-// none) and whether a DNS write succeeded. A store error is returned.
-func (r *Runner) act(ctx context.Context, c DNS, zone string, a Action, now time.Time) (string, bool, error) {
+// act executes one action and records its findings in t. A store error (or a
+// failed re-query after a refused prerequisite) is returned.
+func (r *Runner) act(ctx context.Context, zr *zrun, a Action, now time.Time, retried bool, t *tally) error {
+	zone := zr.zone
 	f := store.DNSFinding{Zone: zone, HostID: a.HostID, Kind: a.Reason, FirstSeen: now, LastSeen: now}
 	rec := a.Old
 	if rec == nil {
@@ -485,12 +797,19 @@ func (r *Runner) act(ctx context.Context, c DNS, zone string, a Action, now time
 	if a.Reason == ReasonReservedName && a.MAC != "" {
 		mac = " (MAC " + a.MAC + ")"
 	}
-	save := func(f store.DNSFinding) (store.DNSFinding, error) { return r.Store.DNSFindingUpsert(ctx, f) }
+	save := func(f store.DNSFinding) (store.DNSFinding, error) {
+		s, err := r.Store.DNSFindingUpsert(ctx, f)
+		if err == nil {
+			t.keep = append(t.keep, s.ID)
+			t.findings++
+		}
+		return s, err
+	}
 
 	if a.Kind == KindReport {
 		f.Detail = a.Reason + ": " + desc(*a.Old) + mac
-		s, err := save(f)
-		return s.ID, false, err
+		_, err := save(f)
+		return err
 	}
 	if !r.Writes {
 		switch a.Kind {
@@ -503,8 +822,8 @@ func (r *Runner) act(ctx context.Context, c DNS, zone string, a Action, now time
 				f.Detail += " (now " + a.Old.Value + ")"
 			}
 		}
-		s, err := save(f)
-		return s.ID, false, err
+		_, err := save(f)
+		return err
 	}
 
 	ch := dnsclient.Change{Zone: zone}
@@ -526,34 +845,96 @@ func (r *Runner) act(ctx context.Context, c DNS, zone string, a Action, now time
 		ch.Present, ch.Delete = []dnsclient.Record{*a.Old}, []dnsclient.Record{*a.Old}
 		f.Detail = "removed " + desc(*a.Old)
 	default:
-		return "", false, fmt.Errorf("unknown action kind %q", a.Kind)
+		return fmt.Errorf("unknown action kind %q", a.Kind)
 	}
 	f.Detail += mac
-	err := c.Update(ctx, ch)
+	verify := func(ctx context.Context) (bool, error) {
+		rs, err := zr.c.Query(ctx, rec.Name, rec.Type)
+		if err != nil {
+			return false, err
+		}
+		has := func(v string) bool {
+			return slices.ContainsFunc(rs, func(x dnsclient.Record) bool { return x.Value == v })
+		}
+		if a.Kind == KindRemove {
+			return !has(a.Old.Value), nil
+		}
+		return has(a.New.Value), nil
+	}
+	err := r.update(ctx, zr.c, zone, ch, verify)
 	bctx, cancel := bookkeeping(ctx)
 	defer cancel()
-	save = func(f store.DNSFinding) (store.DNSFinding, error) { return r.Store.DNSFindingUpsert(bctx, f) }
+	save = func(f store.DNSFinding) (store.DNSFinding, error) {
+		s, err := r.Store.DNSFindingUpsert(bctx, f)
+		if err == nil {
+			t.keep = append(t.keep, s.ID)
+			t.findings++
+		}
+		return s, err
+	}
+	if errors.Is(err, dnsclient.ErrPrereq) {
+		if !retried {
+			return r.retryPrereq(ctx, zr, a, rec, now, t)
+		}
+		r.log().Warn("dns record changed meanwhile", "zone", zone, "record", desc(*rec))
+		f.Kind, f.Detail = FindingChangedMeanwhile, changedDetail(*rec)
+		_, e := save(f)
+		return e
+	}
 	if err != nil {
 		r.log().Warn("dns update refused", "zone", zone, "record", desc(*rec), "error", err.Error())
 		f.Kind, f.Detail = FindingUpdateRefused, err.Error()
-		s, e := save(f)
-		return s.ID, false, e
+		_, e := save(f)
+		return e
 	}
 	s, err := save(f)
 	if err != nil {
-		return "", true, err
+		return err
 	}
-	if err := r.history(bctx, a, s, now); err != nil {
+	if a.Kind == KindRemove && a.Old != nil {
+		t.removed[recKey(*a.Old)] = true
+	}
+	if err := r.history(bctx, a, s, now, "automatic", "mooring"); err != nil {
 		r.log().Error("dns history not recorded", "zone", zone, "record", desc(*rec), "error", err.Error())
 		s.Detail += "; history not recorded: " + err.Error()
-		if s2, e := save(s); e == nil {
-			s = s2
-		}
+		_, _ = r.Store.DNSFindingUpsert(bctx, s)
 	}
-	return s.ID, true, nil
+	return nil
 }
 
-func (r *Runner) history(ctx context.Context, a Action, f store.DNSFinding, now time.Time) error {
+// retryPrereq re-reads the names of a refused action, plans the zone again and
+// executes, once, the new actions for those names. Never a blind overwrite.
+func (r *Runner) retryPrereq(ctx context.Context, zr *zrun, a Action, rec *dnsclient.Record, now time.Time, t *tally) error {
+	pairs := []nt{{rec.Name, rec.Type}}
+	if a.Old != nil {
+		pairs = append(pairs, nt{a.Old.Name, a.Old.Type})
+	}
+	fresh, err := queryNames(ctx, zr.c, pairs)
+	if err != nil {
+		return err
+	}
+	kept := zr.in.Observed[:0:0]
+	for _, o := range zr.in.Observed {
+		if !slices.Contains(pairs, nt{o.Name, o.Type}) {
+			kept = append(kept, o)
+		}
+	}
+	zr.in.Observed = append(kept, fresh...)
+	for _, na := range Plan(zr.in) {
+		n := na.New
+		if n == nil {
+			n = na.Old
+		}
+		if n.Name == rec.Name && n.Type == rec.Type {
+			if err := r.act(ctx, zr, na, now, true, t); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (r *Runner) history(ctx context.Context, a Action, f store.DNSFinding, now time.Time, by, actor string) error {
 	id, err := uuid.NewV7()
 	if err != nil {
 		return err
@@ -566,7 +947,7 @@ func (r *Runner) history(ctx context.Context, a Action, f store.DNSFinding, now 
 	case KindRemove:
 		action, rec = "deleted", a.Old
 	}
-	e := store.HistoryEntry{ID: id.String(), Time: now, Cause: "dns", By: "automatic", Actor: "mooring",
+	e := store.HistoryEntry{ID: id.String(), Time: now, Cause: "dns", By: by, Actor: actor,
 		Entity: a.HostID, Kind: "dns-a", Name: rec.Name, Action: action, Reason: a.Reason}
 	if e.Entity == "" {
 		e.Entity = f.ID

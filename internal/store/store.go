@@ -447,6 +447,8 @@ type Store interface {
 	DNSFindingUpsert(ctx context.Context, f DNSFinding) (DNSFinding, error)
 	// DNSFindingsResolveExcept resolves the zone's open findings whose id is not in keep.
 	DNSFindingsResolveExcept(ctx context.Context, zone string, keep []string, at time.Time) error
+	// DNSFindingResolve resolves one finding; an unknown id is not an error.
+	DNSFindingResolve(ctx context.Context, id string, at time.Time) error
 	// DNSFindings lists findings newest first.
 	DNSFindings(ctx context.Context, q DNSFindingQuery) ([]DNSFinding, error)
 	// DNSFindingGet returns one finding; ErrNotFound when unknown.

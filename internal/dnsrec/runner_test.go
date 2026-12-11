@@ -42,6 +42,8 @@ type fakeDNS struct {
 	updates int
 	xferErr error
 	xfers   int
+	updErrs []error // popped one per Update call; nil entry: proceed
+	queries []string
 }
 
 func newFake() *fakeDNS { return &fakeDNS{recs: map[string][]dnsclient.Record{}} }
@@ -72,8 +74,19 @@ func (f *fakeDNS) Transfer(_ context.Context, zone string) ([]dnsclient.Record, 
 	return append([]dnsclient.Record(nil), f.recs[zone]...), nil
 }
 
-func (f *fakeDNS) Query(context.Context, string, string) ([]dnsclient.Record, error) {
-	return nil, errors.New("unused")
+func (f *fakeDNS) Query(_ context.Context, name, typ string) ([]dnsclient.Record, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.queries = append(f.queries, name+"|"+typ)
+	var out []dnsclient.Record
+	for _, rs := range f.recs {
+		for _, x := range rs {
+			if x.Name == name && x.Type == typ {
+				out = append(out, x)
+			}
+		}
+	}
+	return out, nil
 }
 
 func same(a, b dnsclient.Record) bool {
@@ -84,6 +97,13 @@ func (f *fakeDNS) Update(_ context.Context, ch dnsclient.Change) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.updates++
+	if len(f.updErrs) > 0 {
+		e := f.updErrs[0]
+		f.updErrs = f.updErrs[1:]
+		if e != nil {
+			return e
+		}
+	}
 	rs := f.recs[ch.Zone]
 	has := func(r dnsclient.Record) bool {
 		for _, x := range rs {
@@ -126,6 +146,7 @@ type rig struct {
 	gate atomic.Bool
 	logs *bytes.Buffer
 	hub  *events.Hub
+	m    *model.Model
 }
 
 func newRig(t *testing.T, conf string, writes bool) *rig {
@@ -140,7 +161,7 @@ func newRig(t *testing.T, conf string, writes bool) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := &rig{st: st, fake: newFake(), logs: &bytes.Buffer{}, hub: events.NewHub()}
+	g := &rig{m: m, st: st, fake: newFake(), logs: &bytes.Buffer{}, hub: events.NewHub()}
 	g.gate.Store(true)
 	g.r = &Runner{
 		Store:    st,
@@ -173,7 +194,9 @@ func (g *rig) logText() string {
 
 // runOne enqueues a full sweep and runs the worker until the queue holds no
 // due job and the sweep ran.
-func (g *rig) runOne(t *testing.T) {
+func (g *rig) runOne(t *testing.T) { g.runJob(t, JobSweep, "", "") }
+
+func (g *rig) runJob(t *testing.T, kind, target, actor string) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -181,7 +204,7 @@ func (g *rig) runOne(t *testing.T) {
 	defer func() { cancel(); <-done }()
 	sub, unsub := g.hub.Subscribe()
 	defer unsub()
-	if _, err := g.r.Enqueue(ctx, JobSweep, "", "", rNow); err != nil {
+	if _, err := g.r.Enqueue(ctx, kind, target, actor, rNow); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -478,5 +501,191 @@ func TestBookkeepingSurvivesCancel(t *testing.T) {
 	}
 	if fs := g.findings(t); len(fs) == 0 || fs[0].Kind != ReasonMissing {
 		t.Fatalf("findings %s", kinds(fs))
+	}
+}
+
+var rPTR = dnsclient.Record{Name: pTR, Type: "PTR", Value: "h1.wired.example.", TTL: 3600}
+
+func hasRec(g *rig, name, typ string) bool {
+	for _, r := range g.fake.all() {
+		if r.Name == name && r.Type == typ {
+			return true
+		}
+	}
+	return false
+}
+
+func zoneStatus(g *rig, name string) ZoneStatus {
+	for _, z := range g.r.Status().Zones {
+		if z.Name == name {
+			return z
+		}
+	}
+	return ZoneStatus{}
+}
+
+func TestPrereqRetrySucceeds(t *testing.T) {
+	g := newRig(t, rConf, true)
+	g.fake.put(zRev, rPTR)
+	g.fake.updErrs = []error{dnsclient.ErrPrereq}
+	g.runOne(t)
+	if !hasRec(g, "h1.wired.example.", "A") || g.fake.updates != 2 {
+		t.Fatalf("recs %v updates %d", g.fake.all(), g.fake.updates)
+	}
+	if hs := g.history(t); len(hs) != 1 {
+		t.Fatalf("history %d", len(hs))
+	}
+	for _, f := range g.findings(t) {
+		if f.Kind == FindingChangedMeanwhile {
+			t.Fatal("changed_meanwhile")
+		}
+	}
+}
+
+func TestPrereqTwiceChangedMeanwhile(t *testing.T) {
+	g := newRig(t, rConf, true)
+	g.fake.put(zRev, rPTR)
+	g.fake.updErrs = []error{dnsclient.ErrPrereq, dnsclient.ErrPrereq}
+	g.runOne(t)
+	if g.fake.updates != 2 {
+		t.Fatalf("updates %d", g.fake.updates)
+	}
+	fs := g.findings(t)
+	if len(fs) != 1 || fs[0].Kind != FindingChangedMeanwhile ||
+		fs[0].Detail != "dhcpd or someone changed A h1.wired.example. meanwhile; not overwritten" {
+		t.Fatalf("findings %+v", fs)
+	}
+	if len(g.history(t)) != 0 {
+		t.Fatal("history written")
+	}
+	if !strings.Contains(g.logText(), "level=WARN") {
+		t.Fatal("no WARN")
+	}
+}
+
+func TestTransferRefusedPerName(t *testing.T) {
+	g := newRig(t, rConf, true)
+	g.fake.xferErr = dnsclient.ErrTransferRefused
+	g.fake.put(zFwd, dnsclient.Record{Name: "stray.wired.example.", Type: "A", Value: "192.168.30.99", TTL: 60})
+	g.runOne(t)
+	if len(g.fake.queries) == 0 || !hasRec(g, "h1.wired.example.", "A") || !hasRec(g, pTR, "PTR") {
+		t.Fatalf("queries %v recs %v", g.fake.queries, g.fake.all())
+	}
+	var tr int
+	for _, f := range g.findings(t) {
+		switch f.Kind {
+		case FindingTransferRefused:
+			tr++
+		case ReasonUnattributed:
+			t.Fatal("unattributed in per-name mode")
+		}
+	}
+	if tr != 2 {
+		t.Fatalf("transfer_refused %d", tr)
+	}
+	if z := zoneStatus(g, zFwd); z.Mode != "per-name" {
+		t.Fatalf("status %+v", z)
+	}
+	if js, _ := g.st.DNSJobs(context.Background()); len(js) != 0 {
+		t.Fatalf("jobs %v", js)
+	}
+}
+
+func TestUnsupportedUnconditional(t *testing.T) {
+	g := newRig(t, rConf, true)
+	g.fake.put(zRev, rPTR)
+	g.fake.updErrs = []error{dnsclient.ErrUnsupported}
+	g.runOne(t)
+	if !hasRec(g, "h1.wired.example.", "A") {
+		t.Fatalf("recs %v", g.fake.all())
+	}
+	if z := zoneStatus(g, zFwd); z.Updates != "unconditional" {
+		t.Fatalf("status %+v", z)
+	}
+	if len(g.history(t)) != 1 {
+		t.Fatalf("history %d", len(g.history(t)))
+	}
+}
+
+func TestHostJob(t *testing.T) {
+	conf := strings.Replace(rConf, "} }\n", "}\n host h2 { hardware ethernet 00:11:22:33:44:66; fixed-address 192.168.30.11; ddns-hostname \"h2\"; } }\n", 1)
+	g := newRig(t, conf, true)
+	ds, _, err := semantic.DNSDesired(g.m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var h1 string
+	for _, d := range ds {
+		if d.Record.Name == "h1.wired.example." {
+			h1 = d.HostID
+		}
+	}
+	if h1 == "" || len(ds) != 4 {
+		t.Fatalf("desired %v", ds)
+	}
+	ctx := context.Background()
+	pre := []store.DNSOwned{{Zone: zFwd, Name: "h2.wired.example.", Type: "A", Value: "192.168.30.11", HostID: "other"}}
+	if err := g.st.DNSOwnedSet(ctx, zFwd, pre); err != nil {
+		t.Fatal(err)
+	}
+	g.runJob(t, JobHost, h1, "")
+	if !hasRec(g, "h1.wired.example.", "A") || !hasRec(g, pTR, "PTR") || hasRec(g, "h2.wired.example.", "A") {
+		t.Fatalf("recs %v", g.fake.all())
+	}
+	for _, q := range g.fake.queries {
+		if strings.Contains(q, "h2") || strings.HasPrefix(q, "11.") {
+			t.Fatalf("queried %s", q)
+		}
+	}
+	if len(g.fake.queries) == 0 {
+		t.Fatal("no queries")
+	}
+	got, _ := g.st.DNSOwned(ctx, zFwd)
+	if len(got) != 1 || got[0] != pre[0] {
+		t.Fatalf("owned %v", got)
+	}
+	if g.fake.xfers != 0 {
+		t.Fatal("transfer in host job")
+	}
+}
+
+func removeRig(t *testing.T) (*rig, store.DNSFinding) {
+	g := newRig(t, rConf, true)
+	f, err := g.st.DNSFindingUpsert(context.Background(), store.DNSFinding{Zone: zFwd, Name: "stray.wired.example.",
+		Type: "A", Value: "192.168.30.99", Kind: ReasonUnattributed, FirstSeen: rNow, LastSeen: rNow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g, f
+}
+
+func TestRemoveJob(t *testing.T) {
+	g, f := removeRig(t)
+	g.fake.put(zFwd, dnsclient.Record{Name: f.Name, Type: "A", Value: f.Value, TTL: 60})
+	g.runJob(t, JobRemove, f.ID, "tok-1")
+	if hasRec(g, f.Name, "A") {
+		t.Fatal("record still there")
+	}
+	got, _ := g.st.DNSFindingGet(context.Background(), f.ID)
+	if got.ResolvedAt == nil {
+		t.Fatal("finding open")
+	}
+	hs := g.history(t)
+	if len(hs) != 1 || hs[0].By != "manual" || hs[0].Actor != "tok-1" || hs[0].Action != "deleted" ||
+		hs[0].Reason != "removed_by_user" || hs[0].Entity != f.ID {
+		t.Fatalf("history %+v", hs)
+	}
+}
+
+func TestRemoveJobAlreadyGone(t *testing.T) {
+	g, f := removeRig(t)
+	g.fake.updErrs = []error{dnsclient.ErrPrereq}
+	g.runJob(t, JobRemove, f.ID, "tok-1")
+	got, _ := g.st.DNSFindingGet(context.Background(), f.ID)
+	if got.ResolvedAt == nil {
+		t.Fatal("finding open")
+	}
+	if len(g.history(t)) != 0 {
+		t.Fatal("history written")
 	}
 }

@@ -158,6 +158,11 @@ func (s *SQLite) DNSFindingsResolveExcept(ctx context.Context, zone string, keep
 	return s.client.DNSFinding.Update().Where(ps...).SetResolvedAt(at.UTC()).Exec(ctx)
 }
 
+// DNSFindingResolve resolves one finding; an unknown id is not an error.
+func (s *SQLite) DNSFindingResolve(ctx context.Context, id string, at time.Time) error {
+	return s.client.DNSFinding.Update().Where(dnsfinding.ID(id), dnsfinding.ResolvedAtIsNil()).SetResolvedAt(at.UTC()).Exec(ctx)
+}
+
 // DNSFindings lists findings newest first.
 func (s *SQLite) DNSFindings(ctx context.Context, q DNSFindingQuery) ([]DNSFinding, error) {
 	if q.Limit < 1 || q.Limit > 1000 {

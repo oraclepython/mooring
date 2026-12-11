@@ -231,3 +231,25 @@ func TestDNSOwnedSetReplaces(t *testing.T) {
 		t.Fatalf("b = %+v", b)
 	}
 }
+
+func TestDNSFindingResolve(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := context.Background()
+	f, _ := s.DNSFindingUpsert(ctx, dnsF("a", "k", dnsT0))
+	other, _ := s.DNSFindingUpsert(ctx, dnsF("b", "k", dnsT0))
+	at := dnsT0.Add(time.Hour)
+	if err := s.DNSFindingResolve(ctx, f.ID, at); err != nil {
+		t.Fatal(err)
+	}
+	g, _ := s.DNSFindingGet(ctx, f.ID)
+	if g.ResolvedAt == nil || !g.ResolvedAt.Equal(at) {
+		t.Fatalf("resolved = %+v", g)
+	}
+	o, _ := s.DNSFindingGet(ctx, other.ID)
+	if o.ResolvedAt != nil {
+		t.Fatal("other touched")
+	}
+	if err := s.DNSFindingResolve(ctx, "dns-finding=nope", at); err != nil {
+		t.Fatalf("unknown id: %v", err)
+	}
+}
