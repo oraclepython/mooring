@@ -1,0 +1,426 @@
+package dnsrec
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/conf/semantic"
+	"github.com/oraclepython/mooring/internal/dnsclient"
+	"github.com/oraclepython/mooring/internal/events"
+	"github.com/oraclepython/mooring/internal/store"
+)
+
+const rSecret = "cnVubmVyLXNlY3JldC1ydW5uZXItc2VjcmV0"
+
+const rConf = "ddns-update-style standard;\nupdate-static-leases on;\n" +
+	"key rk { algorithm hmac-sha256; secret \"" + rSecret + "\"; }\n" +
+	"zone wired.example. { primary 192.0.2.1; key rk; }\n" +
+	"zone 30.168.192.in-addr.arpa. { primary 192.0.2.1; key rk; }\n" +
+	"subnet 192.168.30.0 netmask 255.255.255.0 { ddns-domainname \"wired.example\"; ddns-hostname \"h1\"; " +
+	"host h1 { hardware ethernet 00:11:22:33:44:55; fixed-address 192.168.30.10; } }\n"
+
+const (
+	zFwd = "wired.example."
+	zRev = "30.168.192.in-addr.arpa."
+	pTR  = "10.30.168.192.in-addr.arpa."
+)
+
+var rNow = time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+
+type fakeDNS struct {
+	mu      sync.Mutex
+	recs    map[string][]dnsclient.Record // zone -> records
+	updates int
+	xferErr error
+	xfers   int
+}
+
+func newFake() *fakeDNS { return &fakeDNS{recs: map[string][]dnsclient.Record{}} }
+
+func (f *fakeDNS) put(zone string, r dnsclient.Record) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.recs[zone] = append(f.recs[zone], r)
+}
+
+func (f *fakeDNS) all() []dnsclient.Record {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []dnsclient.Record
+	for _, rs := range f.recs {
+		out = append(out, rs...)
+	}
+	return out
+}
+
+func (f *fakeDNS) Transfer(_ context.Context, zone string) ([]dnsclient.Record, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.xfers++
+	if f.xferErr != nil {
+		return nil, f.xferErr
+	}
+	return append([]dnsclient.Record(nil), f.recs[zone]...), nil
+}
+
+func (f *fakeDNS) Query(context.Context, string, string) ([]dnsclient.Record, error) {
+	return nil, errors.New("unused")
+}
+
+func same(a, b dnsclient.Record) bool {
+	return a.Name == b.Name && a.Type == b.Type && a.Value == b.Value
+}
+
+func (f *fakeDNS) Update(_ context.Context, ch dnsclient.Change) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.updates++
+	rs := f.recs[ch.Zone]
+	has := func(r dnsclient.Record) bool {
+		for _, x := range rs {
+			if same(x, r) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, a := range ch.Absent {
+		for _, x := range rs {
+			if x.Name == a.Name && x.Type == a.Type {
+				return dnsclient.ErrPrereq
+			}
+		}
+	}
+	for _, p := range ch.Present {
+		if !has(p) {
+			return dnsclient.ErrPrereq
+		}
+	}
+	for _, d := range ch.Delete {
+		var keep []dnsclient.Record
+		for _, x := range rs {
+			if !same(x, d) {
+				keep = append(keep, x)
+			}
+		}
+		rs = keep
+	}
+	rs = append(rs, ch.Add...)
+	f.recs[ch.Zone] = rs
+	return nil
+}
+
+type rig struct {
+	st   store.Store
+	fake *fakeDNS
+	r    *Runner
+	gate atomic.Bool
+	logs *bytes.Buffer
+	hub  *events.Hub
+}
+
+func newRig(t *testing.T, conf string, writes bool) *rig {
+	t.Helper()
+	ctx := context.Background()
+	st, err := store.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	m, _, err := model.FromFile(conf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := &rig{st: st, fake: newFake(), logs: &bytes.Buffer{}, hub: events.NewHub()}
+	g.gate.Store(true)
+	g.r = &Runner{
+		Store:    st,
+		Applied:  func(context.Context) (*model.Model, error) { return m, nil },
+		GateOpen: g.gate.Load,
+		Client:   func(semantic.ZoneConf, dnsclient.Key) DNS { return g.fake },
+		Writes:   writes,
+		Hub:      g.hub,
+		Log:      slog.New(slog.NewTextHandler(&lockedBuf{b: g.logs}, &slog.HandlerOptions{Level: slog.LevelDebug})),
+		Now:      func() time.Time { return rNow },
+	}
+	return g
+}
+
+type lockedBuf struct{ b *bytes.Buffer }
+
+var logMu sync.Mutex
+
+func (l *lockedBuf) Write(p []byte) (int, error) {
+	logMu.Lock()
+	defer logMu.Unlock()
+	return l.b.Write(p)
+}
+
+func (g *rig) logText() string {
+	logMu.Lock()
+	defer logMu.Unlock()
+	return g.logs.String()
+}
+
+// runOne enqueues a full sweep and runs the worker until the queue holds no
+// due job and the sweep ran.
+func (g *rig) runOne(t *testing.T) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { g.r.Run(ctx); close(done) }()
+	defer func() { cancel(); <-done }()
+	sub, unsub := g.hub.Subscribe()
+	defer unsub()
+	if _, err := g.r.Enqueue(ctx, JobSweep, "", "", rNow); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-sub:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no dns event")
+	}
+	time.Sleep(20 * time.Millisecond)
+}
+
+func (g *rig) findings(t *testing.T) []store.DNSFinding {
+	t.Helper()
+	fs, err := g.st.DNSFindings(context.Background(), store.DNSFindingQuery{Limit: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fs
+}
+
+func (g *rig) history(t *testing.T) []store.HistoryEntry {
+	t.Helper()
+	hs, err := g.st.ListHistory(context.Background(), store.HistoryQuery{Limit: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return hs
+}
+
+func kinds(fs []store.DNSFinding) string {
+	var s []string
+	for _, f := range fs {
+		s = append(s, f.Kind)
+	}
+	return strings.Join(s, ",")
+}
+
+func TestSweepWritesMissing(t *testing.T) {
+	g := newRig(t, rConf, true)
+	g.runOne(t)
+	if n := len(g.fake.all()); n != 2 {
+		t.Fatalf("fake holds %d records: %v", n, g.fake.all())
+	}
+	hs := g.history(t)
+	if len(hs) != 2 {
+		t.Fatalf("history %d", len(hs))
+	}
+	kk := map[string]bool{}
+	for _, h := range hs {
+		if h.By != "automatic" || h.Actor != "mooring" || h.Cause != "dns" || h.Action != "created" || h.Reason != ReasonMissing {
+			t.Fatalf("entry %+v", h)
+		}
+		if h.Entity == "" || len(h.IPs) != 1 || h.IPs[0] != "192.168.30.10" || len(h.After) == 0 {
+			t.Fatalf("entry %+v", h)
+		}
+		kk[h.Kind] = true
+	}
+	if !kk["dns-a"] || !kk["dns-ptr"] {
+		t.Fatalf("kinds %v", kk)
+	}
+	fs := g.findings(t)
+	if len(fs) != 2 || fs[0].Kind != ReasonMissing || fs[1].Kind != ReasonMissing {
+		t.Fatalf("findings %s", kinds(fs))
+	}
+	own := 0
+	for _, z := range []string{zFwd, zRev} {
+		o, _ := g.st.DNSOwned(context.Background(), z)
+		own += len(o)
+	}
+	if own != 2 {
+		t.Fatalf("owned %d", own)
+	}
+	if js, _ := g.st.DNSJobs(context.Background()); len(js) != 0 {
+		t.Fatalf("jobs %v", js)
+	}
+}
+
+func TestSweepWritesOff(t *testing.T) {
+	g := newRig(t, rConf, false)
+	g.runOne(t)
+	if g.fake.updates != 0 {
+		t.Fatalf("updates %d", g.fake.updates)
+	}
+	fs := g.findings(t)
+	if len(fs) != 2 || fs[0].Kind != FindingWouldWrite || fs[1].Kind != FindingWouldWrite {
+		t.Fatalf("findings %s", kinds(fs))
+	}
+	if !strings.Contains(fs[0].Detail+fs[1].Detail, "would write A h1.wired.example. → 192.168.30.10") {
+		t.Fatalf("detail %q %q", fs[0].Detail, fs[1].Detail)
+	}
+	if len(g.history(t)) != 0 {
+		t.Fatal("history written")
+	}
+}
+
+func TestGateClosed(t *testing.T) {
+	g := newRig(t, rConf, true)
+	g.gate.Store(false)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { g.r.Run(ctx); close(done) }()
+	defer func() { cancel(); <-done }()
+	if _, err := g.r.Enqueue(ctx, JobSweep, "", "", rNow); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if js, _ := g.st.DNSJobs(ctx); len(js) != 1 {
+		t.Fatalf("jobs %d", len(js))
+	}
+	if g.fake.xfers != 0 {
+		t.Fatal("transfer with gate closed")
+	}
+	g.gate.Store(true)
+	g.r.GateChanged(true)
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if js, _ := g.st.DNSJobs(ctx); len(js) == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("job not done after gate opened")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestUnreachable(t *testing.T) {
+	g := newRig(t, rConf, true)
+	g.fake.xferErr = errors.New("dial tcp 192.0.2.1:53: i/o timeout")
+	g.runOne(t)
+	js, _ := g.st.DNSJobs(context.Background())
+	if len(js) != 1 || js[0].Attempts != 1 || js[0].LastError == "" || !js[0].NotBefore.Equal(rNow.Add(time.Minute)) {
+		t.Fatalf("jobs %+v", js)
+	}
+	fs := g.findings(t)
+	if len(fs) == 0 || fs[0].Kind != FindingZoneUnreachable || !strings.Contains(fs[0].Detail, "i/o timeout") {
+		t.Fatalf("findings %s", kinds(fs))
+	}
+	if !strings.Contains(g.logText(), "level=WARN") || !strings.Contains(g.logText(), "dns job failed") {
+		t.Fatalf("no WARN: %s", g.logText())
+	}
+}
+
+func TestRename(t *testing.T) {
+	g := newRig(t, rConf, true)
+	ctx := context.Background()
+	a := dnsclient.Record{Name: "old.wired.example.", Type: "A", Value: "192.168.30.10", TTL: 3600}
+	p := dnsclient.Record{Name: pTR, Type: "PTR", Value: "old.wired.example.", TTL: 3600}
+	g.fake.put(zFwd, a)
+	g.fake.put(zRev, p)
+	if err := g.st.DNSOwnedSet(ctx, zFwd, []store.DNSOwned{{Zone: zFwd, Name: a.Name, Type: "A", Value: a.Value}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.st.DNSOwnedSet(ctx, zRev, []store.DNSOwned{{Zone: zRev, Name: p.Name, Type: "PTR", Value: p.Value}}); err != nil {
+		t.Fatal(err)
+	}
+	g.runOne(t)
+	got := map[string]bool{}
+	for _, r := range g.fake.all() {
+		got[r.Type+" "+r.Name+" "+r.Value] = true
+	}
+	if len(got) != 2 || !got["A h1.wired.example. 192.168.30.10"] || !got["PTR "+pTR+" h1.wired.example."] {
+		t.Fatalf("fake %v", got)
+	}
+	deleted := false
+	for _, h := range g.history(t) {
+		if h.Action == "deleted" && h.Name == "old.wired.example." && h.Kind == "dns-a" && h.Reason == ReasonLeftover {
+			deleted = true
+		}
+	}
+	if !deleted {
+		t.Fatalf("no deleted entry: %+v", g.history(t))
+	}
+}
+
+func TestSecretNeverLeaks(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		writes bool
+		err    error
+	}{{"on", true, nil}, {"off", false, nil}, {"unreachable", true, errors.New("boom")}} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newRig(t, rConf, tc.writes)
+			g.fake.xferErr = tc.err
+			sub, unsub := g.hub.Subscribe()
+			defer unsub()
+			var evs []string
+			g.runOne(t)
+		drain:
+			for {
+				select {
+				case e := <-sub:
+					evs = append(evs, fmt.Sprintf("%v", e))
+				default:
+					break drain
+				}
+			}
+			all := g.logText() + strings.Join(evs, "\n")
+			for _, f := range g.findings(t) {
+				all += fmt.Sprintf("%+v", f)
+			}
+			for _, h := range g.history(t) {
+				all += fmt.Sprintf("%+v %s %s", h, h.Before, h.After)
+			}
+			js, _ := g.st.DNSJobs(context.Background())
+			all += fmt.Sprintf("%+v", js)
+			if strings.Contains(all, rSecret) || strings.Contains(all, "cnVubmVy") {
+				t.Fatal("secret leaked")
+			}
+		})
+	}
+}
+
+func TestRunStopsOnCancel(t *testing.T) {
+	g := newRig(t, rConf, true)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { g.r.Run(ctx); close(done) }()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("Run did not return")
+	}
+}
+
+func TestStatus(t *testing.T) {
+	g := newRig(t, rConf, true)
+	g.runOne(t)
+	st := g.r.Status()
+	if len(st.Zones) != 2 || st.Zones[0].Name != zRev && st.Zones[0].Name != zFwd {
+		t.Fatalf("status %+v", st)
+	}
+	for _, z := range st.Zones {
+		if z.Mode != "transfer" || z.Updates != "conditional" || !z.LastCheck.Equal(rNow) || z.LastError != "" {
+			t.Fatalf("zone %+v", z)
+		}
+	}
+	if !st.LastSweep.Equal(rNow) {
+		t.Fatalf("last sweep %v", st.LastSweep)
+	}
+}
