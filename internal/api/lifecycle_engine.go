@@ -201,10 +201,6 @@ func (s *Server) sweepHostZones(ctx context.Context, id string) {
 	}
 }
 
-// lifecycleDelete is the deletion step at the end of a pass (Task 7).
-func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, hosts []lifecycle.Host) {
-}
-
 // brake is the stale brake (ruling 15e-16): when more than half of the
 // tracked hosts, and more than three, would go stale in this pass, none do
 // and an error notification (at most one a day) says so. The first pass

@@ -16,15 +16,18 @@ import (
 // previously applied model and the new one, why, and who.
 type Applied struct {
 	Before, After            *model.Model
-	DeploymentID, RevisionID string // DeploymentID "" for a reconcile
-	Cause                    string // CauseDeploy, CauseRestore or CauseReconcile
-	Actor, Via               string // from WithActor; "" when none
+	DeploymentID, RevisionID string            // DeploymentID "" for a reconcile
+	Cause                    string            // CauseDeploy, CauseRestore or CauseReconcile
+	Actor, Via               string            // from WithActor; "" when none
+	Automatic                bool              // from WithAutomatic: Mooring's own deployment
+	Reasons                  map[string]string // from WithAutomatic: entity id → reason
 }
 
 const (
 	CauseDeploy    = "deploy"
 	CauseRestore   = "restore"
 	CauseReconcile = "reconcile"
+	CauseLifecycle = "lifecycle"
 )
 
 // HistoryProblem is the problem line a failed OnApplied hook adds.
@@ -52,6 +55,25 @@ func WithActor(ctx context.Context, actor, via string) context.Context {
 func ActorOf(ctx context.Context) (actor, via string) {
 	v, _ := ctx.Value(actorKey{}).(actorVal)
 	return v.actor, v.via
+}
+
+type automaticKey struct{}
+
+type automaticVal struct {
+	cause   string
+	reasons map[string]string
+}
+
+// WithAutomatic marks a deployment as Mooring's own: its cause is cause
+// (CauseLifecycle) and reasons gives the history reason per host id.
+func WithAutomatic(ctx context.Context, cause string, reasons map[string]string) context.Context {
+	return context.WithValue(ctx, automaticKey{}, automaticVal{cause, reasons})
+}
+
+// automaticOf returns what WithAutomatic stored.
+func automaticOf(ctx context.Context) (cause string, reasons map[string]string, ok bool) {
+	v, ok := ctx.Value(automaticKey{}).(automaticVal)
+	return v.cause, v.reasons, ok
 }
 
 // runApplied calls every OnApplied hook and reports whether any failed;

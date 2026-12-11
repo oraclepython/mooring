@@ -75,6 +75,12 @@ func (s *Server) recordHistory(ctx context.Context, a draft.Applied) error {
 	now := time.Now().UTC()
 	if err := stamp(es, func(e *store.HistoryEntry) {
 		e.Time, e.DeploymentID, e.RevisionID, e.Cause, e.Actor, e.Via = now, a.DeploymentID, a.RevisionID, a.Cause, a.Actor, a.Via
+		if a.Automatic {
+			e.By = "automatic"
+			if r, ok := a.Reasons[e.Entity]; ok {
+				e.Reason = r
+			}
+		}
 	}); err != nil {
 		return err
 	}
