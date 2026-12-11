@@ -15764,6 +15764,8 @@ export interface components {
             id_findings?: components["schemas"]["IDFinding"][];
             /** @description One entry per entity of a recorded reconcile; empty when nothing was recorded. */
             identities?: components["schemas"]["Identity"][];
+            /** @description Masked problem lines of a recorded reconcile, e.g. that the change history could not be recorded; always present, usually empty. */
+            problems?: string[];
         };
         Effect: {
             /** @description The id of the entity the effect is about (host, pool, zone or subclass holding a reference, key, subnet); absent when none holds it */

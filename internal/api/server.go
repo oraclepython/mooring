@@ -440,7 +440,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeProblem(sw, http.StatusRequestEntityTooLarge, "", nil, nil)
 	default:
 		tokenID, via = id, how
-		r = r.WithContext(context.WithValue(r.Context(), authInfoKey{}, &authInfo{via: how, expires: expires}))
+		r = r.WithContext(draft.WithActor(context.WithValue(r.Context(), authInfoKey{}, &authInfo{via: how, expires: expires}), id, how))
 		r.Body = http.MaxBytesReader(sw, r.Body, s.bodyLimit(r))
 		s.route(sw, r)
 	}

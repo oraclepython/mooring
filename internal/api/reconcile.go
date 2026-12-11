@@ -85,6 +85,7 @@ func (s *Server) handleReconcile(w http.ResponseWriter, r *http.Request) {
 		idents = append(idents, map[string]any{"id": id.ID, "kind": string(id.Kind), "outcome": id.Outcome, "subject": id.Path})
 	}
 	v["identities"] = idents
+	v["problems"] = append([]string{}, res.Problems...)
 	w.Header().Set("ETag", res.ETag)
 	if res.NoChange {
 		writeJSON(w, http.StatusOK, v)

@@ -200,7 +200,8 @@ func (p *Pipeline) reconcileRebase(ctx context.Context, d store.Draft, live []by
 			pre = append(pre, f)
 		}
 	}
-	return Result{Draft: nd, ETag: ETag(nd.HeadID), Warnings: warn, PreExisting: pre, Identities: ids, IDFindings: rep.IDs}, nil
+	return Result{Draft: nd, ETag: ETag(nd.HeadID), Warnings: warn, PreExisting: pre, Identities: ids, IDFindings: rep.IDs,
+		Problems: p.appliedReconcile(ctx, base.model, m, nd.BaseID)}, nil
 }
 
 // reconcile is Reconcile after the preconditions and the read, under the
@@ -249,7 +250,8 @@ func (p *Pipeline) reconcile(ctx context.Context, d store.Draft, live []byte) (R
 			pre = append(pre, f)
 		}
 	}
-	return Result{Draft: nd, ETag: ETag(rev.ID), Warnings: warn, PreExisting: pre, Identities: ids, IDFindings: rep.IDs}, nil
+	return Result{Draft: nd, ETag: ETag(rev.ID), Warnings: warn, PreExisting: pre, Identities: ids, IDFindings: rep.IDs,
+		Problems: p.appliedReconcile(ctx, base.model, m, rev.ID)}, nil
 }
 
 // importLive imports live as reconcile does: parsed, the base's profile data

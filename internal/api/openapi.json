@@ -21001,6 +21001,13 @@
          "$ref": "#/components/schemas/Identity"
         },
         "description": "One entry per entity of a recorded reconcile; empty when nothing was recorded."
+       },
+       "problems": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "description": "Masked problem lines of a recorded reconcile, e.g. that the change history could not be recorded; always present, usually empty."
        }
       }
      }

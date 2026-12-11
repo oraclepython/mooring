@@ -171,6 +171,17 @@ func (p *Pipeline) install(ctx context.Context, d *deploy.Deployer, pr prepared,
 		if err := p.Store.DeploymentUpdate(ctx, row); err != nil {
 			derr = errors.Join(derr, fmt.Errorf("%w: deployment %s as %s: %w", ErrRowNotRecorded, row.ID, row.Status, err))
 		}
+		if v == nil && row.Status == store.DeploymentApplied {
+			actor, via := ActorOf(ctx)
+			a := Applied{Before: pr.before, After: pr.after, DeploymentID: row.ID, RevisionID: row.RevisionID,
+				Cause: pr.cause, Actor: actor, Via: via}
+			if p.runApplied(ctx, a, pr.secrets) {
+				row.Problems = append(row.Problems, HistoryProblem)
+				if err := p.Store.DeploymentUpdate(ctx, row); err != nil {
+					derr = errors.Join(derr, fmt.Errorf("%w: deployment %s as %s: %w", ErrRowNotRecorded, row.ID, row.Status, err))
+				}
+			}
+		}
 		out = row
 		if v != nil {
 			panic(v)
@@ -338,8 +349,11 @@ type prepared struct {
 	rev        store.Revision
 	model      []byte // the restored model as a current-version document
 	recordOnly bool   // the target renders like the base: nothing is installed
-	expectHead string
-	what       string
+	// The models before and after, and why (CauseDeploy or CauseRestore).
+	before, after *model.Model
+	cause         string
+	expectHead    string
+	what          string
 }
 
 // prepareDeploy is Deploy's step 1, under the pipeline's lock.
@@ -367,7 +381,9 @@ func (p *Pipeline) prepareDeploy(ctx context.Context, ifMatch string, d *deploy.
 	if err != nil {
 		return prepared{}, err
 	}
-	return p.begin(ctx, d, base, head, dr.BaseID, dr.HeadID)
+	pr, err := p.begin(ctx, d, base, head, dr.BaseID, dr.HeadID)
+	pr.cause = CauseDeploy
+	return pr, err
 }
 
 // prepareRestore is Restore's first step, under the pipeline's lock.
@@ -444,6 +460,7 @@ func (p *Pipeline) prepareRestore(ctx context.Context, ifMatch, id string, d *de
 		return prepared{}, err
 	}
 	pr.model = mj
+	pr.cause = CauseRestore
 	pr.expectHead, pr.what = dr.HeadID, what
 	return pr, nil
 }
@@ -487,7 +504,8 @@ func (p *Pipeline) begin(ctx context.Context, d *deploy.Deployer, base, target *
 	ls := sha256.Sum256(b)
 	secrets := slices.Collect(maps.Values(live.KeySecrets(base.model)))
 	secrets = append(secrets, slices.Collect(maps.Values(live.KeySecrets(target.model)))...)
-	return prepared{row: row, rendered: rendered, liveSHA: hex.EncodeToString(ls[:]), secrets: secrets, rev: rev, recordOnly: recordOnly}, nil
+	return prepared{row: row, rendered: rendered, liveSHA: hex.EncodeToString(ls[:]), secrets: secrets, rev: rev, recordOnly: recordOnly,
+		before: base.model, after: target.model}, nil
 }
 
 // maskedErr keeps err's chain (errors.Is, errors.As) with a masked text.
