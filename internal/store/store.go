@@ -20,6 +20,8 @@ var (
 	ErrNotFound = errors.New("store: not found")
 	// ErrDraftNotEmpty means a rollback was attempted with pending changes.
 	ErrDraftNotEmpty = errors.New("store: the draft has changes")
+	// ErrDuplicate means a row with the same unique key already exists.
+	ErrDuplicate = errors.New("store: duplicate")
 	// ErrModelVersion means a revision carries a model version this build
 	// does not know.
 	ErrModelVersion = errors.New("store: unknown model version")
@@ -501,4 +503,57 @@ type Store interface {
 	DeploymentGet(ctx context.Context, id string) (Deployment, error)
 	// DeploymentList lists the deployments newest first.
 	DeploymentList(ctx context.Context) ([]Deployment, error)
+	// WatchCreate stores w with a new ID and Created; ErrDuplicate on type+target_kind+target.
+	WatchCreate(ctx context.Context, w Watch) (Watch, error)
+	// WatchGet returns one watch; ErrNotFound if absent.
+	WatchGet(ctx context.Context, id string) (Watch, error)
+	// WatchList lists the matching watches, Created asc then ID asc ("" = any).
+	WatchList(ctx context.Context, q WatchQuery) ([]Watch, error)
+	// WatchUpdate stores w's Type, TargetKind, Target and Notify; ErrNotFound, ErrDuplicate.
+	WatchUpdate(ctx context.Context, w Watch) (Watch, error)
+	// WatchDelete deletes one watch; ErrNotFound if absent.
+	WatchDelete(ctx context.Context, id string) error
+	// WatchDeleteTarget deletes every watch on the target and returns the deleted.
+	WatchDeleteTarget(ctx context.Context, kind, target string) ([]Watch, error)
+	// HostLifecycleEnsure inserts the host's row if absent; an existing row is returned unchanged.
+	HostLifecycleEnsure(ctx context.Context, hostID string, since time.Time) (HostLifecycle, error)
+	// HostLifecycleRetrack sets TrackedSince = since and clears LastSeen and StaleMarked.
+	HostLifecycleRetrack(ctx context.Context, hostID string, since time.Time) error
+	// HostSeen records a sighting (creating the row with TrackedSince = at); LastSeen and LastMAC
+	// only move forward, moved reports whether they did.
+	HostSeen(ctx context.Context, hostID string, at time.Time, mac string) (moved bool, err error)
+	// HostMarkStale sets the stale mark; nil clears it.
+	HostMarkStale(ctx context.Context, hostID string, at *time.Time) error
+	// HostLifecycles lists every tracked host by id.
+	HostLifecycles(ctx context.Context) ([]HostLifecycle, error)
+	// HostLifecycleDelete removes the host's row; no error if absent.
+	HostLifecycleDelete(ctx context.Context, hostID string) error
+	// OutageOpen opens an outage; a no-op while one is open.
+	OutageOpen(ctx context.Context, start time.Time, reason string) error
+	// OutageClose closes the open outage with End = max(end, Start); a no-op if none.
+	OutageClose(ctx context.Context, end time.Time) error
+	// OutageAdd stores a closed outage; end <= start stores nothing.
+	OutageAdd(ctx context.Context, start, end time.Time, reason string) error
+	// Outages lists the outages with End nil or End > since, Start asc.
+	Outages(ctx context.Context, since time.Time) ([]Outage, error)
+	// LastWatched is max(newest dhcp_events.received_at, newest outage End); false when neither exists.
+	LastWatched(ctx context.Context) (time.Time, bool, error)
+	// OutagePrune deletes the closed outages with End < before.
+	OutagePrune(ctx context.Context, before time.Time) (int, error)
+	// LifecycleSettingsGet returns the settings, the defaults when none are stored.
+	LifecycleSettingsGet(ctx context.Context) (LifecycleSettings, error)
+	// LifecycleSettingsPut stores s as Version ifVersion+1; ErrStale unless the stored Version is ifVersion.
+	LifecycleSettingsPut(ctx context.Context, s LifecycleSettings, ifVersion int64) (LifecycleSettings, error)
+	// NotificationAdd stores n with a new ID; Time = now when zero.
+	NotificationAdd(ctx context.Context, n Notification) (Notification, error)
+	// Notifications lists newest first (Time desc, ID desc) with the next cursor ("" at the end) and the unread total.
+	Notifications(ctx context.Context, q NotificationQuery) (items []Notification, next string, unread int, err error)
+	// NotificationRead marks one read; ErrNotFound if absent, an already read one is unchanged.
+	NotificationRead(ctx context.Context, id string, at time.Time) error
+	// NotificationReadAll marks every unread notification read and returns how many.
+	NotificationReadAll(ctx context.Context, at time.Time) (int, error)
+	// NotificationLatest returns the newest notification of typ.
+	NotificationLatest(ctx context.Context, typ string) (Notification, bool, error)
+	// NotificationPrune deletes the notifications older than before.
+	NotificationPrune(ctx context.Context, before time.Time) (int, error)
 }

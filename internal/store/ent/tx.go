@@ -34,18 +34,28 @@ type Tx struct {
 	EventCursor *EventCursorClient
 	// HistoryEntry is the client for interacting with the HistoryEntry builders.
 	HistoryEntry *HistoryEntryClient
+	// HostLifecycle is the client for interacting with the HostLifecycle builders.
+	HostLifecycle *HostLifecycleClient
 	// Lease is the client for interacting with the Lease builders.
 	Lease *LeaseClient
 	// LeaseHistory is the client for interacting with the LeaseHistory builders.
 	LeaseHistory *LeaseHistoryClient
 	// LeaseSync is the client for interacting with the LeaseSync builders.
 	LeaseSync *LeaseSyncClient
+	// LifecycleSetting is the client for interacting with the LifecycleSetting builders.
+	LifecycleSetting *LifecycleSettingClient
+	// Notification is the client for interacting with the Notification builders.
+	Notification *NotificationClient
+	// Outage is the client for interacting with the Outage builders.
+	Outage *OutageClient
 	// Revision is the client for interacting with the Revision builders.
 	Revision *RevisionClient
 	// Session is the client for interacting with the Session builders.
 	Session *SessionClient
 	// Token is the client for interacting with the Token builders.
 	Token *TokenClient
+	// Watch is the client for interacting with the Watch builders.
+	Watch *WatchClient
 
 	// lazily loaded.
 	client     *Client
@@ -188,12 +198,17 @@ func (tx *Tx) init() {
 	tx.DriftEvent = NewDriftEventClient(tx.config)
 	tx.EventCursor = NewEventCursorClient(tx.config)
 	tx.HistoryEntry = NewHistoryEntryClient(tx.config)
+	tx.HostLifecycle = NewHostLifecycleClient(tx.config)
 	tx.Lease = NewLeaseClient(tx.config)
 	tx.LeaseHistory = NewLeaseHistoryClient(tx.config)
 	tx.LeaseSync = NewLeaseSyncClient(tx.config)
+	tx.LifecycleSetting = NewLifecycleSettingClient(tx.config)
+	tx.Notification = NewNotificationClient(tx.config)
+	tx.Outage = NewOutageClient(tx.config)
 	tx.Revision = NewRevisionClient(tx.config)
 	tx.Session = NewSessionClient(tx.config)
 	tx.Token = NewTokenClient(tx.config)
+	tx.Watch = NewWatchClient(tx.config)
 }
 
 // txDriver wraps the given dialect.Tx with a nop dialect.Driver implementation.

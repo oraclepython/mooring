@@ -14,13 +14,18 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/driftevent"
 	"github.com/oraclepython/mooring/internal/store/ent/eventcursor"
 	"github.com/oraclepython/mooring/internal/store/ent/historyentry"
+	"github.com/oraclepython/mooring/internal/store/ent/hostlifecycle"
 	"github.com/oraclepython/mooring/internal/store/ent/lease"
 	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
 	"github.com/oraclepython/mooring/internal/store/ent/leasesync"
+	"github.com/oraclepython/mooring/internal/store/ent/lifecyclesetting"
+	"github.com/oraclepython/mooring/internal/store/ent/notification"
+	"github.com/oraclepython/mooring/internal/store/ent/outage"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
 	"github.com/oraclepython/mooring/internal/store/ent/schema"
 	"github.com/oraclepython/mooring/internal/store/ent/session"
 	"github.com/oraclepython/mooring/internal/store/ent/token"
+	"github.com/oraclepython/mooring/internal/store/ent/watch"
 )
 
 // The init function reads all schema descriptors with runtime code
@@ -213,6 +218,16 @@ func init() {
 	historyentryDescID := historyentryFields[0].Descriptor()
 	// historyentry.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	historyentry.IDValidator = historyentryDescID.Validators[0].(func(string) error)
+	hostlifecycleFields := schema.HostLifecycle{}.Fields()
+	_ = hostlifecycleFields
+	// hostlifecycleDescLastMAC is the schema descriptor for last_mac field.
+	hostlifecycleDescLastMAC := hostlifecycleFields[3].Descriptor()
+	// hostlifecycle.DefaultLastMAC holds the default value on creation for the last_mac field.
+	hostlifecycle.DefaultLastMAC = hostlifecycleDescLastMAC.Default.(string)
+	// hostlifecycleDescID is the schema descriptor for id field.
+	hostlifecycleDescID := hostlifecycleFields[0].Descriptor()
+	// hostlifecycle.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	hostlifecycle.IDValidator = hostlifecycleDescID.Validators[0].(func(string) error)
 	leaseFields := schema.Lease{}.Fields()
 	_ = leaseFields
 	// leaseDescSubnetID is the schema descriptor for subnet_id field.
@@ -243,6 +258,72 @@ func init() {
 	leasesyncDescServerDuid := leasesyncFields[7].Descriptor()
 	// leasesync.DefaultServerDuid holds the default value on creation for the server_duid field.
 	leasesync.DefaultServerDuid = leasesyncDescServerDuid.Default.(string)
+	lifecyclesettingFields := schema.LifecycleSetting{}.Fields()
+	_ = lifecyclesettingFields
+	// lifecyclesettingDescTrackingNewReservations is the schema descriptor for tracking_new_reservations field.
+	lifecyclesettingDescTrackingNewReservations := lifecyclesettingFields[1].Descriptor()
+	// lifecyclesetting.DefaultTrackingNewReservations holds the default value on creation for the tracking_new_reservations field.
+	lifecyclesetting.DefaultTrackingNewReservations = lifecyclesettingDescTrackingNewReservations.Default.(bool)
+	// lifecyclesettingDescStaleEnabled is the schema descriptor for stale_enabled field.
+	lifecyclesettingDescStaleEnabled := lifecyclesettingFields[2].Descriptor()
+	// lifecyclesetting.DefaultStaleEnabled holds the default value on creation for the stale_enabled field.
+	lifecyclesetting.DefaultStaleEnabled = lifecyclesettingDescStaleEnabled.Default.(bool)
+	// lifecyclesettingDescStaleAfterDays is the schema descriptor for stale_after_days field.
+	lifecyclesettingDescStaleAfterDays := lifecyclesettingFields[3].Descriptor()
+	// lifecyclesetting.DefaultStaleAfterDays holds the default value on creation for the stale_after_days field.
+	lifecyclesetting.DefaultStaleAfterDays = lifecyclesettingDescStaleAfterDays.Default.(int)
+	// lifecyclesettingDescDeleteEnabled is the schema descriptor for delete_enabled field.
+	lifecyclesettingDescDeleteEnabled := lifecyclesettingFields[4].Descriptor()
+	// lifecyclesetting.DefaultDeleteEnabled holds the default value on creation for the delete_enabled field.
+	lifecyclesetting.DefaultDeleteEnabled = lifecyclesettingDescDeleteEnabled.Default.(bool)
+	// lifecyclesettingDescDeleteAfterDays is the schema descriptor for delete_after_days field.
+	lifecyclesettingDescDeleteAfterDays := lifecyclesettingFields[5].Descriptor()
+	// lifecyclesetting.DefaultDeleteAfterDays holds the default value on creation for the delete_after_days field.
+	lifecyclesetting.DefaultDeleteAfterDays = lifecyclesettingDescDeleteAfterDays.Default.(int)
+	// lifecyclesettingDescDynamicCleanupEnabled is the schema descriptor for dynamic_cleanup_enabled field.
+	lifecyclesettingDescDynamicCleanupEnabled := lifecyclesettingFields[6].Descriptor()
+	// lifecyclesetting.DefaultDynamicCleanupEnabled holds the default value on creation for the dynamic_cleanup_enabled field.
+	lifecyclesetting.DefaultDynamicCleanupEnabled = lifecyclesettingDescDynamicCleanupEnabled.Default.(bool)
+	// lifecyclesettingDescDynamicGraceMinutes is the schema descriptor for dynamic_grace_minutes field.
+	lifecyclesettingDescDynamicGraceMinutes := lifecyclesettingFields[7].Descriptor()
+	// lifecyclesetting.DefaultDynamicGraceMinutes holds the default value on creation for the dynamic_grace_minutes field.
+	lifecyclesetting.DefaultDynamicGraceMinutes = lifecyclesettingDescDynamicGraceMinutes.Default.(int)
+	// lifecyclesettingDescSeeded is the schema descriptor for seeded field.
+	lifecyclesettingDescSeeded := lifecyclesettingFields[8].Descriptor()
+	// lifecyclesetting.DefaultSeeded holds the default value on creation for the seeded field.
+	lifecyclesetting.DefaultSeeded = lifecyclesettingDescSeeded.Default.(bool)
+	// lifecyclesettingDescVersion is the schema descriptor for version field.
+	lifecyclesettingDescVersion := lifecyclesettingFields[9].Descriptor()
+	// lifecyclesetting.DefaultVersion holds the default value on creation for the version field.
+	lifecyclesetting.DefaultVersion = lifecyclesettingDescVersion.Default.(int64)
+	// lifecyclesettingDescID is the schema descriptor for id field.
+	lifecyclesettingDescID := lifecyclesettingFields[0].Descriptor()
+	// lifecyclesetting.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	lifecyclesetting.IDValidator = lifecyclesettingDescID.Validators[0].(func(string) error)
+	notificationFields := schema.Notification{}.Fields()
+	_ = notificationFields
+	// notificationDescSeverity is the schema descriptor for severity field.
+	notificationDescSeverity := notificationFields[2].Descriptor()
+	// notification.DefaultSeverity holds the default value on creation for the severity field.
+	notification.DefaultSeverity = notificationDescSeverity.Default.(string)
+	// notificationDescEntity is the schema descriptor for entity field.
+	notificationDescEntity := notificationFields[4].Descriptor()
+	// notification.DefaultEntity holds the default value on creation for the entity field.
+	notification.DefaultEntity = notificationDescEntity.Default.(string)
+	// notificationDescID is the schema descriptor for id field.
+	notificationDescID := notificationFields[0].Descriptor()
+	// notification.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	notification.IDValidator = notificationDescID.Validators[0].(func(string) error)
+	outageFields := schema.Outage{}.Fields()
+	_ = outageFields
+	// outageDescReason is the schema descriptor for reason field.
+	outageDescReason := outageFields[3].Descriptor()
+	// outage.DefaultReason holds the default value on creation for the reason field.
+	outage.DefaultReason = outageDescReason.Default.(string)
+	// outageDescID is the schema descriptor for id field.
+	outageDescID := outageFields[0].Descriptor()
+	// outage.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	outage.IDValidator = outageDescID.Validators[0].(func(string) error)
 	revisionHooks := schema.Revision{}.Hooks()
 	revision.Hooks[0] = revisionHooks[0]
 	revisionFields := schema.Revision{}.Fields()
@@ -283,6 +364,20 @@ func init() {
 	tokenDescID := tokenFields[0].Descriptor()
 	// token.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	token.IDValidator = tokenDescID.Validators[0].(func(string) error)
+	watchFields := schema.Watch{}.Fields()
+	_ = watchFields
+	// watchDescNotify is the schema descriptor for notify field.
+	watchDescNotify := watchFields[4].Descriptor()
+	// watch.DefaultNotify holds the default value on creation for the notify field.
+	watch.DefaultNotify = watchDescNotify.Default.(bool)
+	// watchDescAuto is the schema descriptor for auto field.
+	watchDescAuto := watchFields[5].Descriptor()
+	// watch.DefaultAuto holds the default value on creation for the auto field.
+	watch.DefaultAuto = watchDescAuto.Default.(bool)
+	// watchDescID is the schema descriptor for id field.
+	watchDescID := watchFields[0].Descriptor()
+	// watch.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	watch.IDValidator = watchDescID.Validators[0].(func(string) error)
 }
 
 const (

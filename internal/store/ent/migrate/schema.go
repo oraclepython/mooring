@@ -327,6 +327,20 @@ var (
 			},
 		},
 	}
+	// HostLifecycleColumns holds the columns for the "host_lifecycle" table.
+	HostLifecycleColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "tracked_since", Type: field.TypeTime},
+		{Name: "last_seen", Type: field.TypeTime, Nullable: true},
+		{Name: "last_mac", Type: field.TypeString, Default: ""},
+		{Name: "stale_marked", Type: field.TypeTime, Nullable: true},
+	}
+	// HostLifecycleTable holds the schema information for the "host_lifecycle" table.
+	HostLifecycleTable = &schema.Table{
+		Name:       "host_lifecycle",
+		Columns:    HostLifecycleColumns,
+		PrimaryKey: []*schema.Column{HostLifecycleColumns[0]},
+	}
 	// LeasesColumns holds the columns for the "leases" table.
 	LeasesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeString},
@@ -423,6 +437,85 @@ var (
 			},
 		},
 	}
+	// LifecycleSettingsColumns holds the columns for the "lifecycle_settings" table.
+	LifecycleSettingsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "tracking_new_reservations", Type: field.TypeBool, Default: true},
+		{Name: "stale_enabled", Type: field.TypeBool, Default: true},
+		{Name: "stale_after_days", Type: field.TypeInt, Default: 14},
+		{Name: "delete_enabled", Type: field.TypeBool, Default: false},
+		{Name: "delete_after_days", Type: field.TypeInt, Default: 90},
+		{Name: "dynamic_cleanup_enabled", Type: field.TypeBool, Default: true},
+		{Name: "dynamic_grace_minutes", Type: field.TypeInt, Default: 60},
+		{Name: "seeded", Type: field.TypeBool, Default: false},
+		{Name: "version", Type: field.TypeInt64, Default: 0},
+		{Name: "updated_at", Type: field.TypeTime},
+	}
+	// LifecycleSettingsTable holds the schema information for the "lifecycle_settings" table.
+	LifecycleSettingsTable = &schema.Table{
+		Name:       "lifecycle_settings",
+		Columns:    LifecycleSettingsColumns,
+		PrimaryKey: []*schema.Column{LifecycleSettingsColumns[0]},
+	}
+	// NotificationsColumns holds the columns for the "notifications" table.
+	NotificationsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "type", Type: field.TypeString},
+		{Name: "severity", Type: field.TypeString, Default: "info"},
+		{Name: "title", Type: field.TypeString},
+		{Name: "entity", Type: field.TypeString, Default: ""},
+		{Name: "detail", Type: field.TypeJSON, Nullable: true},
+		{Name: "time", Type: field.TypeTime},
+		{Name: "read_at", Type: field.TypeTime, Nullable: true},
+	}
+	// NotificationsTable holds the schema information for the "notifications" table.
+	NotificationsTable = &schema.Table{
+		Name:       "notifications",
+		Columns:    NotificationsColumns,
+		PrimaryKey: []*schema.Column{NotificationsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "notification_time_id",
+				Unique:  false,
+				Columns: []*schema.Column{NotificationsColumns[6], NotificationsColumns[0]},
+			},
+			{
+				Name:    "notification_type_time",
+				Unique:  false,
+				Columns: []*schema.Column{NotificationsColumns[1], NotificationsColumns[6]},
+			},
+			{
+				Name:    "notification_read_at",
+				Unique:  false,
+				Columns: []*schema.Column{NotificationsColumns[7]},
+			},
+		},
+	}
+	// OutagesColumns holds the columns for the "outages" table.
+	OutagesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "start", Type: field.TypeTime},
+		{Name: "end", Type: field.TypeTime, Nullable: true},
+		{Name: "reason", Type: field.TypeString, Default: ""},
+	}
+	// OutagesTable holds the schema information for the "outages" table.
+	OutagesTable = &schema.Table{
+		Name:       "outages",
+		Columns:    OutagesColumns,
+		PrimaryKey: []*schema.Column{OutagesColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "outage_start",
+				Unique:  false,
+				Columns: []*schema.Column{OutagesColumns[1]},
+			},
+			{
+				Name:    "outage_end",
+				Unique:  false,
+				Columns: []*schema.Column{OutagesColumns[2]},
+			},
+		},
+	}
 	// RevisionsColumns holds the columns for the "revisions" table.
 	RevisionsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeString},
@@ -481,6 +574,34 @@ var (
 		Columns:    TokensColumns,
 		PrimaryKey: []*schema.Column{TokensColumns[0]},
 	}
+	// WatchesColumns holds the columns for the "watches" table.
+	WatchesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "type", Type: field.TypeString},
+		{Name: "target_kind", Type: field.TypeString},
+		{Name: "target", Type: field.TypeString},
+		{Name: "notify", Type: field.TypeBool, Default: true},
+		{Name: "auto", Type: field.TypeBool, Default: false},
+		{Name: "created", Type: field.TypeTime},
+	}
+	// WatchesTable holds the schema information for the "watches" table.
+	WatchesTable = &schema.Table{
+		Name:       "watches",
+		Columns:    WatchesColumns,
+		PrimaryKey: []*schema.Column{WatchesColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "watch_type_target_kind_target",
+				Unique:  true,
+				Columns: []*schema.Column{WatchesColumns[1], WatchesColumns[2], WatchesColumns[3]},
+			},
+			{
+				Name:    "watch_target_kind_target",
+				Unique:  false,
+				Columns: []*schema.Column{WatchesColumns[2], WatchesColumns[3]},
+			},
+		},
+	}
 	// Tables holds all the tables in the schema.
 	Tables = []*schema.Table{
 		AuditLogTable,
@@ -494,12 +615,17 @@ var (
 		DriftEventsTable,
 		EventCursorsTable,
 		HistoryEntriesTable,
+		HostLifecycleTable,
 		LeasesTable,
 		LeaseHistoryTable,
 		LeaseSyncTable,
+		LifecycleSettingsTable,
+		NotificationsTable,
+		OutagesTable,
 		RevisionsTable,
 		SessionsTable,
 		TokensTable,
+		WatchesTable,
 	}
 )
 
@@ -531,10 +657,25 @@ func init() {
 	HistoryEntriesTable.Annotation = &entsql.Annotation{
 		Table: "history_entries",
 	}
+	HostLifecycleTable.Annotation = &entsql.Annotation{
+		Table: "host_lifecycle",
+	}
 	LeaseHistoryTable.Annotation = &entsql.Annotation{
 		Table: "lease_history",
 	}
 	LeaseSyncTable.Annotation = &entsql.Annotation{
 		Table: "lease_sync",
+	}
+	LifecycleSettingsTable.Annotation = &entsql.Annotation{
+		Table: "lifecycle_settings",
+	}
+	NotificationsTable.Annotation = &entsql.Annotation{
+		Table: "notifications",
+	}
+	OutagesTable.Annotation = &entsql.Annotation{
+		Table: "outages",
+	}
+	WatchesTable.Annotation = &entsql.Annotation{
+		Table: "watches",
 	}
 }
