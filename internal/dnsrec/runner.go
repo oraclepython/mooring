@@ -142,6 +142,17 @@ func (r *Runner) setZone(z ZoneStatus) {
 	r.zones[z.Name] = z
 }
 
+// pruneZones forgets the status of every zone not in keep.
+func (r *Runner) pruneZones(keep []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for n := range r.zones {
+		if !slices.Contains(keep, n) {
+			delete(r.zones, n)
+		}
+	}
+}
+
 // wait blocks until a wake, ctx done, or d elapses (d <= 0: no timer).
 func (r *Runner) wait(ctx context.Context, d time.Duration) {
 	r.init()
@@ -342,7 +353,12 @@ func (r *Runner) sweepJob(ctx context.Context, target string) (outcome, error) {
 	reserved := semantic.FixedAddresses(m)
 	var failed []string
 	guarded := false
-	for _, z := range semantic.DNSZones(m) {
+	zones := semantic.DNSZones(m)
+	names := []string{}
+	for _, z := range zones {
+		names = append(names, z.Name)
+	}
+	for _, z := range zones {
 		if target != "" && z.Name != target {
 			continue
 		}
@@ -361,6 +377,10 @@ func (r *Runner) sweepJob(ctx context.Context, target string) (outcome, error) {
 		r.log().Warn("dns sweep: no removals executed, the applied config yields no DNS records")
 	}
 	if target == "" {
+		if err := r.Store.DNSFindingsResolveZonesExcept(ctx, names, now); err != nil {
+			return out, err
+		}
+		r.pruneZones(names)
 		var keep []string
 		for _, u := range untracked {
 			f, err := r.Store.DNSFindingUpsert(ctx, store.DNSFinding{Name: u.Name, Kind: FindingUntracked, Detail: u.Reason, HostID: u.HostID, FirstSeen: now, LastSeen: now})

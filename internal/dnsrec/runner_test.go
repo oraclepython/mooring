@@ -30,6 +30,12 @@ const rConf = "ddns-update-style standard;\nupdate-static-leases on;\n" +
 	"subnet 192.168.30.0 netmask 255.255.255.0 { ddns-domainname \"wired.example\"; ddns-hostname \"h1\"; " +
 	"host h1 { hardware ethernet 00:11:22:33:44:55; fixed-address 192.168.30.10; } }\n"
 
+const rConfNoRev = "ddns-update-style standard;\nupdate-static-leases on;\n" +
+	"key rk { algorithm hmac-sha256; secret \"" + rSecret + "\"; }\n" +
+	"zone wired.example. { primary 192.0.2.1; key rk; }\n" +
+	"subnet 192.168.30.0 netmask 255.255.255.0 { ddns-domainname \"wired.example\"; ddns-hostname \"h1\"; " +
+	"host h1 { hardware ethernet 00:11:22:33:44:55; fixed-address 192.168.30.10; } }\n"
+
 const (
 	zFwd = "wired.example."
 	zRev = "30.168.192.in-addr.arpa."
@@ -828,5 +834,55 @@ func TestTriggerDuringJobNotLost(t *testing.T) {
 			t.Fatalf("xfers %d jobs %+v", n, js)
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func openFor(g *rig, zone string) (n, open int) {
+	fs, _ := g.st.DNSFindings(context.Background(), store.DNSFindingQuery{Limit: 100})
+	for _, f := range fs {
+		if f.Zone == zone {
+			n++
+			if f.ResolvedAt == nil {
+				open++
+			}
+		}
+	}
+	return
+}
+
+func TestSweepForgetsRemovedZone(t *testing.T) {
+	g := newRig(t, rConf, true)
+	g.fake.xferErr = dnsclient.ErrTransferRefused
+	g.runOne(t)
+	if n, open := openFor(g, zRev); n == 0 || open == 0 || zoneStatus(g, zRev).Name != zRev {
+		t.Fatalf("setup: n=%d open=%d", n, open)
+	}
+	m2, _, err := model.FromFile(rConfNoRev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.r.Applied = func(context.Context) (*model.Model, error) { return m2, nil }
+	g.runOne(t)
+	if n, open := openFor(g, zRev); n == 0 || open != 0 {
+		t.Fatalf("rev findings n=%d open=%d", n, open)
+	}
+	if zs := zoneStatus(g, zRev); zs != (ZoneStatus{}) {
+		t.Fatalf("rev status kept: %+v", zs)
+	}
+	if zoneStatus(g, zFwd).Name != zFwd {
+		t.Fatal("fwd status gone")
+	}
+	if _, open := openFor(g, zFwd); open == 0 {
+		t.Fatal("fwd finding resolved")
+	}
+}
+
+func TestTargetedSweepKeepsOtherZones(t *testing.T) {
+	g := newRig(t, rConf, true)
+	g.fake.xferErr = dnsclient.ErrTransferRefused
+	g.runOne(t)
+	g.runJob(t, JobSweep, zFwd, "")
+	if _, open := openFor(g, zRev); open == 0 || zoneStatus(g, zRev).Name != zRev {
+		t.Fatal("targeted sweep pruned rev")
 	}
 }

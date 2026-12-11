@@ -168,6 +168,15 @@ func (s *SQLite) DNSFindingsResolveExcept(ctx context.Context, zone string, keep
 	return s.client.DNSFinding.Update().Where(ps...).SetResolvedAt(at.UTC()).Exec(ctx)
 }
 
+// DNSFindingsResolveZonesExcept resolves open findings of zones not in zones (zone "" is never touched).
+func (s *SQLite) DNSFindingsResolveZonesExcept(ctx context.Context, zones []string, at time.Time) error {
+	ps := []predicate.DNSFinding{dnsfinding.ZoneNEQ(""), dnsfinding.ResolvedAtIsNil()}
+	if len(zones) > 0 {
+		ps = append(ps, dnsfinding.ZoneNotIn(zones...))
+	}
+	return s.client.DNSFinding.Update().Where(ps...).SetResolvedAt(at.UTC()).Exec(ctx)
+}
+
 // DNSFindingResolve resolves one finding; an unknown id is not an error.
 func (s *SQLite) DNSFindingResolve(ctx context.Context, id string, at time.Time) error {
 	return s.client.DNSFinding.Update().Where(dnsfinding.ID(id), dnsfinding.ResolvedAtIsNil()).SetResolvedAt(at.UTC()).Exec(ctx)
