@@ -127,7 +127,7 @@ func TestHistoryPaging(t *testing.T) {
 	for range 10 {
 		p := body(t, f.do("GET", "/v1/history"+q, f.authHdr(), ""), 200)
 		all = append(all, evIDs(p)...)
-		if p["next"] == nil {
+		if p["next"] == "" {
 			break
 		}
 		q = "?limit=2&before=" + url.QueryEscape(p["next"].(string))
@@ -142,7 +142,7 @@ func TestHistoryPaging(t *testing.T) {
 		}
 		seen[id] = true
 	}
-	if p := body(t, f.do("GET", "/v1/history?limit=10", f.authHdr(), ""), 200); p["next"] != nil {
+	if p := body(t, f.do("GET", "/v1/history?limit=10", f.authHdr(), ""), 200); p["next"] != "" {
 		t.Errorf("next on a short page: %v", p["next"])
 	}
 }
@@ -155,7 +155,7 @@ func TestHistoryGet(t *testing.T) {
 		t.Errorf("%v", m)
 	}
 	w := f.do("GET", "/v1/history/nope", f.authHdr(), "")
-	if w.Code != 404 || !strings.Contains(w.Body.String(), `"status":404`) {
+	if w.Code != 404 || problemCode(t, w.Body.String()) != "not_found" {
 		t.Errorf("%d %s", w.Code, w.Body.String())
 	}
 }

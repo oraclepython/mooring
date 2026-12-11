@@ -15125,7 +15125,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description No such entry */
+                /** @description not_found: no such history entry */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -16207,8 +16207,8 @@ export interface components {
         };
         HistoryPage: {
             items: components["schemas"]["HistoryEntry"][];
-            /** @description Cursor for the next page (pass as before); null when the page was not full */
-            next: string | null;
+            /** @description Cursor for the next page (pass as before); empty when the page was not full */
+            next: string;
         };
     };
     responses: never;

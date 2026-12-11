@@ -7,7 +7,9 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/store"
+	"github.com/oraclepython/mooring/internal/validate"
 )
 
 // RegisterHistory registers the change-history routes.
@@ -95,7 +97,7 @@ func (s *Server) handleHistoryList(w http.ResponseWriter, r *http.Request) {
 	for i, e := range rows {
 		items[i] = historyView(e)
 	}
-	var next any
+	next := ""
 	if len(rows) == q.Limit {
 		last := rows[len(rows)-1]
 		next = encodeDhcpCursor(last.Time, last.ID)
@@ -106,7 +108,8 @@ func (s *Server) handleHistoryList(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleHistoryGet(w http.ResponseWriter, r *http.Request) {
 	e, err := s.store.GetHistory(r.Context(), r.PathValue("id"))
 	if errors.Is(err, store.ErrNotFound) {
-		s.fail(w, r, notFound())
+		s.fail(w, r, &draft.Refusal{Status: http.StatusNotFound,
+			Errors: validate.Errors{{Code: "not_found", Message: "no such history entry"}}})
 		return
 	}
 	if err != nil {

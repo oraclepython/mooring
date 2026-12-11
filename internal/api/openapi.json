@@ -18713,7 +18713,7 @@
       }
      },
      "404": {
-      "description": "No such entry",
+      "description": "not_found: no such history entry",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -22244,11 +22244,8 @@
       }
      },
      "next": {
-      "type": [
-       "string",
-       "null"
-      ],
-      "description": "Cursor for the next page (pass as before); null when the page was not full"
+      "type": "string",
+      "description": "Cursor for the next page (pass as before); empty when the page was not full"
      }
     }
    }
