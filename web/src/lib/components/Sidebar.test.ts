@@ -36,3 +36,10 @@ it('History follows Events', () => {
 	expect(links.indexOf('History')).toBe(links.indexOf('Events') + 1);
 	expect(screen.getByRole('link', { name: 'History' })).toHaveAttribute('href', '/history');
 });
+
+it('DNS follows History', () => {
+	render(Sidebar);
+	const links = screen.getAllByRole('link').map((a) => a.textContent);
+	expect(links.indexOf('DNS')).toBe(links.indexOf('History') + 1);
+	expect(screen.getByRole('link', { name: 'DNS' })).toHaveAttribute('href', '/dns');
+});

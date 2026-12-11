@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const GET = vi.fn();
 vi.mock('../api/client', () => ({ api: { GET: (...a: unknown[]) => GET(...a) } }));
-import { connectDrift, dhcpdLoad, drift, onDrift } from './drift';
+import { connectDrift, dhcpdLoad, drift, onDns, onDrift } from './drift';
 
 class FakeES {
 	static made: FakeES[] = [];
@@ -129,5 +129,17 @@ it('a malformed dhcp-event is dropped with a warning and counted', async () => {
 	expect(JSON.stringify(warn.mock.calls[0])).not.toContain('secret');
 	expect(get(ev.eventsDropped)).toBe(1);
 	warn.mockRestore();
+	close();
+});
+
+it('a dns event calls the onDns listeners until they unsubscribe', () => {
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	const f = vi.fn();
+	const off = onDns(f);
+	FakeES.made[0].fire('dns', {});
+	expect(f).toHaveBeenCalledTimes(1);
+	off();
+	FakeES.made[0].fire('dns', {});
+	expect(f).toHaveBeenCalledTimes(1);
 	close();
 });

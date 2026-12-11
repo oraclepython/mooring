@@ -40,6 +40,7 @@ export const lastRestart = writable<RestartOutcome>(null);
 
 let es: EventSource | null = null;
 const listeners = new Set<(s: DriftState) => void>();
+const dnsListeners = new Set<() => void>();
 
 /** refreshDrift reads GET /v1/drift once and sets the store. */
 export async function refreshDrift(): Promise<void> {
@@ -81,6 +82,9 @@ export function connectDrift(open: (url: string) => EventSource = (u) => new Eve
 				eventsDropped.update((n) => n + 1);
 			}
 		});
+		src.addEventListener('dns', () => {
+			for (const f of dnsListeners) f();
+		});
 		src.addEventListener('dhcpd', () => void refreshDrift());
 		src.addEventListener('dhcpd-gate', () => void refreshDrift());
 	}
@@ -94,4 +98,10 @@ export function connectDrift(open: (url: string) => EventSource = (u) => new Eve
 export function onDrift(f: (s: DriftState) => void): () => void {
 	listeners.add(f);
 	return () => listeners.delete(f);
+}
+
+/** onDns registers a listener for every dns event; returns an unsubscribe. */
+export function onDns(f: () => void): () => void {
+	dnsListeners.add(f);
+	return () => dnsListeners.delete(f);
 }
