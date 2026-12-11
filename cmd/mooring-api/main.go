@@ -518,11 +518,6 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	} else {
 		defer bg.stop()
 	}
-	bg.run(func() {
-		if err := handler.BackfillHistory(ctx); err != nil {
-			log.Error("change history backfill failed", "err", deploy.Mask(err.Error(), nil))
-		}
-	})
 	if cfg.LiveFile != "" {
 		checker := &driftwatch.Checker{Store: st, Pipeline: pipe, Hub: hub, Log: log,
 			Path: cfg.LiveFile, ReadLive: func() ([]byte, error) { return api.ReadLiveFile(cfg) }}
@@ -554,9 +549,25 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	}
 	// Shutdown does not cancel request contexts: end the event streams.
 	srv.RegisterOnShutdown(hub.Close)
+	// Decided before serving, so the cutoff precedes every change the hook records.
+	backfill, err := handler.HistoryBackfill(ctx)
+	if err != nil {
+		log.Error("change history backfill not started", "err", deploy.Mask(err.Error(), nil))
+	}
 	ln, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
 		return err
+	}
+	if backfill != nil {
+		bg.run(func() {
+			if err := backfill(ctx); err != nil {
+				if ctx.Err() != nil {
+					log.Info("change history backfill stopped")
+					return
+				}
+				log.Error("change history backfill failed", "err", deploy.Mask(err.Error(), nil))
+			}
+		})
 	}
 	log.Info("listening", "addr", ln.Addr().String(), "fingerprint", fingerprint)
 	errc := make(chan error, 1)

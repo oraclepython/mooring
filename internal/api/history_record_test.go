@@ -175,7 +175,11 @@ func TestBackfill(t *testing.T) {
 		t.Fatalf("history not empty: %+v", es)
 	}
 	ctx := context.Background()
-	if err := d.srv.BackfillHistory(ctx); err != nil {
+	run, err := d.srv.HistoryBackfill(ctx)
+	if err != nil || run == nil {
+		t.Fatal(run != nil, err)
+	}
+	if err := run(ctx); err != nil {
 		t.Fatal(err)
 	}
 	es := d.history(t)
@@ -195,8 +199,8 @@ func TestBackfill(t *testing.T) {
 		t.Fatalf("causes %v in %+v", causes, es)
 	}
 	n := len(es)
-	if err := d.srv.BackfillHistory(ctx); err != nil || len(d.history(t)) != n {
-		t.Fatalf("second backfill changed the count: %v", err)
+	if run, err := d.srv.HistoryBackfill(ctx); err != nil || run != nil || len(d.history(t)) != n {
+		t.Fatalf("second backfill: %v %v", run != nil, err)
 	}
 }
 
@@ -229,5 +233,41 @@ func TestSecretsNeverStored(t *testing.T) {
 		if strings.Contains(string(b), s) {
 			t.Fatalf("secret %s stored: %s", s, b)
 		}
+	}
+}
+
+// TestBackfillCutoffAndReconcile: a reconcile before the decision is
+// backfilled (cause reconcile, no deployment); a deployment finished after
+// the decision is not.
+func TestBackfillCutoffAndReconcile(t *testing.T) {
+	d := newDepFixture(t)
+	real := d.srv.store
+	d.srv.store = dropHistory{real}
+	tag := d.emptyDraft(t)
+	d.setLive(t, d.liveNow(t)+"host recon2 { hardware ethernet 02:00:00:00:00:c2; fixed-address 192.168.30.52; }\n")
+	w := d.reconcile(tag)
+	body(t, w, 201)
+	ctx := context.Background()
+	run, err := d.srv.HistoryBackfill(ctx)
+	if err != nil || run == nil {
+		t.Fatal(run != nil, err)
+	}
+	w2 := d.deploy(d.addHost(t, w.Header().Get("ETag"), "late1", "02:00:00:00:00:e1", "192.168.30.71"))
+	late := body(t, w2, 201)["id"]
+	d.srv.store = real
+	if err := run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var rec bool
+	for _, e := range d.history(t) {
+		if e.DeploymentID == late || e.Name == "late1" {
+			t.Fatalf("a change after the cutoff was backfilled: %+v", e)
+		}
+		if e.Name == "recon2" && e.Cause == draft.CauseReconcile && e.DeploymentID == "" && e.Reason == backfillReason {
+			rec = true
+		}
+	}
+	if !rec {
+		t.Fatalf("no reconcile entry: %+v", d.history(t))
 	}
 }

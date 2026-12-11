@@ -1,11 +1,13 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -88,15 +90,23 @@ type step struct {
 	cause        string // "" for an import baseline
 }
 
-// BackfillHistory records the history of the deployments and reconciles that
-// predate the change history, once: nothing is done when there are entries.
-// All entries are stored in one call, so a failure leaves the table empty and
-// the next start retries.
-func (s *Server) BackfillHistory(ctx context.Context) error {
+// HistoryBackfill decides whether the history needs a backfill: it returns
+// nil when there are entries. Otherwise it returns the function that records
+// the deployments and reconciles that predate the change history, once; call
+// this before serving, and run the function afterwards. The function skips
+// every step at or after the moment of this decision (those are recorded by
+// the hook). All entries are stored in one call, so a failure leaves the
+// table empty and the next start retries.
+func (s *Server) HistoryBackfill(ctx context.Context) (func(context.Context) error, error) {
 	empty, err := s.store.HistoryEmpty(ctx)
 	if err != nil || !empty {
-		return err
+		return nil, err
 	}
+	cutoff := time.Now()
+	return func(ctx context.Context) error { return s.backfillBefore(ctx, cutoff) }, nil
+}
+
+func (s *Server) backfillBefore(ctx context.Context, cutoff time.Time) error {
 	revs, err := s.store.Revisions(ctx)
 	if err != nil {
 		return err
@@ -128,7 +138,10 @@ func (s *Server) BackfillHistory(ctx context.Context) error {
 		if c := a.time.Compare(b.time); c != 0 {
 			return c
 		}
-		return a.rank - b.rank
+		if c := a.rank - b.rank; c != 0 {
+			return c
+		}
+		return strings.Compare(cmp.Or(a.deploymentID, a.revID), cmp.Or(b.deploymentID, b.revID))
 	})
 	seen := map[string]bool{}
 	for id := range imports {
@@ -137,6 +150,9 @@ func (s *Server) BackfillHistory(ctx context.Context) error {
 	var all []store.HistoryEntry
 	var prev *model.Model
 	for _, st := range steps {
+		if !st.time.Before(cutoff) {
+			continue // recorded by the hook
+		}
 		if prev == nil && st.cause != "" {
 			continue // before the first import
 		}

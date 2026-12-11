@@ -9,6 +9,7 @@ package history
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/equiv"
@@ -153,7 +154,14 @@ func snapshot(in Input, m *model.Model, kind model.Kind, id string, item any) (j
 // maskJSON replaces every literal secret in a JSON text. deploy.Mask is for
 // config text: its keyword pattern would break the JSON around a masked key.
 func maskJSON(s string, secrets []string) string {
-	for _, v := range secrets {
+	vs := slices.Clone(secrets)
+	slices.SortFunc(vs, func(a, b string) int {
+		if c := len(b) - len(a); c != 0 {
+			return c
+		}
+		return strings.Compare(a, b)
+	})
+	for _, v := range vs {
 		if v == "" {
 			continue
 		}
