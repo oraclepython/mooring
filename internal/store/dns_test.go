@@ -280,3 +280,50 @@ func TestDNSJobDoneRev(t *testing.T) {
 		t.Fatalf("row should be gone: %+v", js)
 	}
 }
+
+func TestDNSFindingsResolveZonesExcept(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := context.Background()
+	mk := func(zone, name string) DNSFinding {
+		f := dnsF(name, "k", dnsT0)
+		f.Zone = zone
+		f, err := s.DNSFindingUpsert(ctx, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	fa, fb, fn, fd := mk("a.", "x"), mk("b.", "x"), mk("", "x"), mk("b.", "done")
+	if err := s.DNSFindingResolve(ctx, fd.ID, dnsT0); err != nil {
+		t.Fatal(err)
+	}
+	at := dnsT0.Add(time.Hour)
+	if err := s.DNSFindingsResolveZonesExcept(ctx, []string{"a."}, at); err != nil {
+		t.Fatal(err)
+	}
+	get := func(id string) DNSFinding {
+		g, err := s.DNSFindingGet(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return g
+	}
+	if g := get(fb.ID); g.ResolvedAt == nil || !g.ResolvedAt.Equal(at) {
+		t.Fatalf("b = %+v", g)
+	}
+	if get(fa.ID).ResolvedAt != nil || get(fn.ID).ResolvedAt != nil {
+		t.Fatal("a or zone-less touched")
+	}
+	if g := get(fd.ID); g.ResolvedAt == nil || !g.ResolvedAt.Equal(dnsT0) {
+		t.Fatalf("already resolved changed: %+v", g)
+	}
+	if err := s.DNSFindingsResolveZonesExcept(ctx, nil, at); err != nil {
+		t.Fatal(err)
+	}
+	if get(fa.ID).ResolvedAt == nil {
+		t.Fatal("a still open")
+	}
+	if get(fn.ID).ResolvedAt != nil {
+		t.Fatal("zone-less touched")
+	}
+}
