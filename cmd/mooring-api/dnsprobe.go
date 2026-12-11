@@ -6,9 +6,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"strconv"
 	"time"
 
+	"github.com/oraclepython/mooring/internal/api"
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/semantic"
 	"github.com/oraclepython/mooring/internal/dnsclient"
@@ -33,14 +33,16 @@ func dnsProbe(ctx context.Context, args []string, getenv func(string) string, st
 	if fs.NArg() > 0 {
 		return errors.New("unexpected argument " + fs.Arg(0))
 	}
-	port := 53
-	if v := getenv("MOORING_DNS_PORT"); v != "" {
-		p, err := strconv.Atoi(v)
-		if err != nil || p < 1 || p > 65535 {
-			return errors.New("MOORING_DNS_PORT must be an integer 1-65535")
+	pc, err := api.LoadConfig(nil, func(k string) string {
+		if k == "MOORING_DNS_PORT" {
+			return getenv(k)
 		}
-		port = p
+		return ""
+	})
+	if err != nil {
+		return err
 	}
+	port := pc.DNSPort
 	st, err := store.Open(ctx, data)
 	if err != nil {
 		return err

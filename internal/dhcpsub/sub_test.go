@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -356,5 +357,24 @@ func TestStoreFailureBacksOff(t *testing.T) {
 	g1, g2, g3 := ts[1].Sub(ts[0]), ts[2].Sub(ts[1]), ts[3].Sub(ts[2])
 	if g2 < 70*time.Millisecond || g3 < 150*time.Millisecond {
 		t.Fatalf("waits do not grow: %v %v %v", g1, g2, g3)
+	}
+}
+
+func TestOnEventOncePerStoredEvent(t *testing.T) {
+	r := newRig(t, true)
+	r.rec.seen = map[string]bool{"dup": true}
+	var mu sync.Mutex
+	var got []string
+	r.sub.OnEvent = func(e dhcpevent.Event) { mu.Lock(); got = append(got, e.ID); mu.Unlock() }
+	stop := r.run(t)
+	defer stop()
+	waitFor(t, "connected", func() bool { return r.sub.Status().Connected })
+	r.add(t, "dup", time.Now().Add(time.Second))
+	r.add(t, "new", time.Now().Add(2*time.Second))
+	waitFor(t, "gate events", func() bool { return len(r.gate.list()) >= 3 })
+	mu.Lock()
+	defer mu.Unlock()
+	if !reflect.DeepEqual(got, []string{"new"}) {
+		t.Fatalf("OnEvent calls: %q", got)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -123,7 +124,7 @@ func TestDNSProbeNoZones(t *testing.T) {
 func TestDNSProbeBadPort(t *testing.T) {
 	dir, _ := probeSetup(t, probeConf)
 	for _, p := range []string{"0", "65536", "x"} {
-		if _, err := probe(dir, p); err == nil || err.Error() != "MOORING_DNS_PORT must be an integer 1-65535" {
+		if _, err := probe(dir, p); err == nil || err.Error() != fmt.Sprintf("MOORING_DNS_PORT must be a whole number from 1 to 65535, got %q", p) {
 			t.Errorf("port %q: %v", p, err)
 		}
 	}

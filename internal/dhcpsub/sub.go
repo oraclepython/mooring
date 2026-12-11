@@ -53,6 +53,8 @@ type Subscriber struct {
 	Hub    *events.Hub
 	Log    *slog.Logger
 	Now    func() time.Time // nil: time.Now
+	// OnEvent, when set, is called once for each newly stored event.
+	OnEvent func(dhcpevent.Event)
 
 	mu sync.Mutex
 	st Status
@@ -153,6 +155,9 @@ func (s *Subscriber) handle(ctx context.Context, basis time.Time, e dhcpevent.Ev
 	s.update(func(st *Status) { st.LastEventAt = received })
 	if stored && !e.Time.Before(basis) && s.Hub != nil {
 		s.Hub.Publish(events.Event{Name: "dhcp-event", Data: s.view(e, received)})
+	}
+	if stored && s.OnEvent != nil {
+		s.OnEvent(e)
 	}
 	s.Gate.Event(ctx, e)
 	return nil
