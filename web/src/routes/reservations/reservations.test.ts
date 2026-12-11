@@ -342,3 +342,25 @@ it('Add to batch on an edited statement queues the in-place swap', async () => {
 	expect(get(batch)).toEqual([{ method: 'POST', path: `/v1/reservations/${NAS}/statements`, body: { statement: 'ddns-hostname "nas2";', replace: 'ddns-hostname "nas";' }, form: `/reservations/${NAS}?edit=statement` }]);
 	expect(calls.some((c) => c.method === 'POST')).toBe(false);
 });
+
+it('the History tab lists the entries of this reservation', async () => {
+	const seen: string[] = [];
+	mock((c) => {
+		if (c.method === 'GET' && c.path === '/v1/history') {
+			seen.push(c.path);
+			return Response.json({ items: [], next: '' });
+		}
+	});
+	const urls: string[] = [];
+	const inner = globalThis.fetch;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		urls.push(req.url);
+		return inner(req);
+	});
+	render(Entity);
+	await screen.findByLabelText('Name');
+	expect(screen.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
+	await fireEvent.click(screen.getByRole('tab', { name: 'History' }));
+	expect(screen.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true');
+	await vi.waitFor(() => expect(urls.some((u) => u.includes('/v1/history') && decodeURIComponent(u).includes(`entity=${NAS}`))).toBe(true));
+});
