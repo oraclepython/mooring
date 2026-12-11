@@ -1,6 +1,6 @@
 # Leg 15d: DNS reconciliation — notes
 
-Status: plan written 2026-12-11 (Dan: "plan leg 15d"); awaits Dan's approval.
+Status: plan approved by Dan 2026-12-10 ("approve 15d implement it"); in build.
 Design: `docs/design/2026-12-08-dns-lifecycle-design.md` §2 (D1–D7), §4.6,
 §5.4, §6, §7, §13 #3/#9/#11/#13, §14 #2/#3.
 Plan: `docs/plans/leg-15d-dns-reconciliation.md`. Branch
