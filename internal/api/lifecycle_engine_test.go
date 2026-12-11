@@ -170,3 +170,89 @@ func TestEngineRunKickAndStop(t *testing.T) {
 	cancel()
 	<-done
 }
+
+// brakeFx has six tracked hosts; the first n were last seen 20 days ago, the
+// rest 1 day ago.
+func brakeFx(t *testing.T, n int) (*leaseFx, *Engine, *fakeDNS, []string) {
+	t.Helper()
+	f, _, _ := watchFx(t)
+	src := dnsWireHead + "subnet 10.0.0.0 netmask 255.255.0.0 { ddns-domainname \"wired.example\"; ddns-hostname \"h1\"; "
+	for i := 1; i <= 6; i++ {
+		src += "host h" + string(rune('0'+i)) + " { hardware ethernet 00:11:22:33:44:5" + string(rune('0'+i)) + "; fixed-address 10.0.1." + string(rune('0'+i)) + "; } "
+	}
+	src += "}\n"
+	m, _, err := model.FromFileNoSemantic(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.srv.appliedFn = func(context.Context) (*model.Model, error) { return m, nil }
+	fd := &fakeDNS{}
+	f.srv.SetDNS(fd)
+	f.srv.gateState = func() dhcpgate.State { return dhcpgate.State{Open: true} }
+	now := time.Now()
+	f.srv.nowFn = func() time.Time { return now }
+	var ids []string
+	for i := 1; i <= 6; i++ {
+		id := resv(t, m, "h"+string(rune('0'+i))).ID
+		ids = append(ids, id)
+		ago := 1 * day
+		if i <= n {
+			ago = 20 * day
+		}
+		seedLC(t, f, id, ago)
+	}
+	return f, f.srv.NewLifecycleEngine(), fd, ids
+}
+
+func TestEngineStaleBrakeHolds(t *testing.T) {
+	f, e, fd, _ := brakeFx(t, 4)
+	e.pass(t.Context())
+	e.pass(t.Context())
+	if s := staleSet(t, f); len(s) != 0 {
+		t.Fatalf("marked %v", s)
+	}
+	ns := notes(t, f.srv.store, "lifecycle-stale-held")
+	if len(ns) != 1 || ns[0].Severity != "error" || !strings.HasPrefix(ns[0].Title, "4 of 6 reservations would go stale at once: held") {
+		t.Fatalf("notes %+v", ns)
+	}
+	if len(fd.list()) != 0 || len(notes(t, f.srv.store, "host-stale")) != 0 {
+		t.Fatal("work done for held hosts")
+	}
+}
+
+func TestEngineStaleBrakeBelowThreshold(t *testing.T) {
+	f, e, _, _ := brakeFx(t, 3)
+	e.pass(t.Context())
+	if s := staleSet(t, f); len(s) != 3 {
+		t.Fatalf("marked %v", s)
+	}
+	if len(notes(t, f.srv.store, "lifecycle-stale-held")) != 0 {
+		t.Fatal("brake fired")
+	}
+}
+
+func TestEngineStaleBrakeSkippedAfterSettingsChange(t *testing.T) {
+	f, e, _, _ := brakeFx(t, 4)
+	set := store.DefaultLifecycleSettings()
+	set.StaleAfterDays = 30 // nothing stale yet
+	cur, _ := f.srv.store.LifecycleSettingsGet(t.Context())
+	if _, err := f.srv.store.LifecycleSettingsPut(t.Context(), set, cur.Version); err != nil {
+		t.Fatal(err)
+	}
+	e.pass(t.Context())
+	if len(staleSet(t, f)) != 0 {
+		t.Fatal("stale at 30 days")
+	}
+	cur, _ = f.srv.store.LifecycleSettingsGet(t.Context())
+	set.StaleAfterDays = 14
+	if _, err := f.srv.store.LifecycleSettingsPut(t.Context(), set, cur.Version); err != nil {
+		t.Fatal(err)
+	}
+	e.pass(t.Context())
+	if s := staleSet(t, f); len(s) != 4 {
+		t.Fatalf("marked %v", s)
+	}
+	if len(notes(t, f.srv.store, "lifecycle-stale-held")) != 0 {
+		t.Fatal("brake fired")
+	}
+}

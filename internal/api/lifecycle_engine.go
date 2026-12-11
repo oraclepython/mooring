@@ -71,6 +71,8 @@ type Engine struct {
 	s    *Server
 	kick chan struct{}
 	mu   sync.Mutex // one pass at a time
+	ver  int64      // settings Version seen by the previous pass
+	seen bool       // ver is set
 }
 
 // NewLifecycleEngine builds the engine; start it with Run.
@@ -116,6 +118,7 @@ func (e *Engine) pass(ctx context.Context) time.Duration {
 		return 10 * time.Minute
 	}
 	now := s.clock()
+	held := e.brake(ctx, rows, now)
 	var changed []string
 	sts := make([]lifecycle.Status, len(rows))
 	hosts := make([]lifecycle.Host, len(rows))
@@ -124,6 +127,9 @@ func (e *Engine) pass(ctx context.Context) time.Duration {
 		var ok bool
 		switch {
 		case r.Status.State == lifecycle.Stale && r.StaleMarked == nil:
+			if held[r.Host.ID] {
+				continue
+			}
 			ok = s.markStale(ctx, r, now)
 		case r.StaleMarked != nil && r.Status.State != lifecycle.Stale:
 			ok = s.markActive(ctx, r)
@@ -197,4 +203,42 @@ func (s *Server) sweepHostZones(ctx context.Context, id string) {
 
 // lifecycleDelete is the deletion step at the end of a pass (Task 7).
 func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, hosts []lifecycle.Host) {
+}
+
+// brake is the stale brake (ruling 15e-16): when more than half of the
+// tracked hosts, and more than three, would go stale in this pass, none do
+// and an error notification (at most one a day) says so. The first pass
+// after the settings changed is not braked: a deliberate change applies.
+func (e *Engine) brake(ctx context.Context, rows []LifecycleRow, now time.Time) map[string]bool {
+	s := e.s
+	set, err := s.store.LifecycleSettingsGet(ctx)
+	if err != nil {
+		return nil
+	}
+	changed := e.seen && set.Version != e.ver
+	e.ver, e.seen = set.Version, true
+	var ids, names []string
+	tracked := 0
+	for _, r := range rows {
+		if r.Host.Tracked {
+			tracked++
+		}
+		if r.Status.State == lifecycle.Stale && r.StaleMarked == nil {
+			ids, names = append(ids, r.Host.ID), append(names, r.Host.Name)
+		}
+	}
+	n := len(ids)
+	if changed || n <= 3 || n <= tracked/2 {
+		return nil
+	}
+	title := fmt.Sprintf("%d of %d reservations would go stale at once: held, check the clock and last-seen data", n, tracked)
+	s.log.Warn("lifecycle stale brake: hosts held", "count", n, "tracked", tracked)
+	if last, ok, err := s.store.NotificationLatest(ctx, "lifecycle-stale-held"); err == nil && (!ok || now.Sub(last.Time) >= 24*time.Hour) {
+		s.Notify(ctx, "lifecycle-stale-held", "error", title, "", map[string]any{"ids": ids, "names": names})
+	}
+	held := make(map[string]bool, n)
+	for _, id := range ids {
+		held[id] = true
+	}
+	return held
 }
