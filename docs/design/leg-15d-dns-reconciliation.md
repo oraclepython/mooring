@@ -1,6 +1,6 @@
 # Leg 15d: DNS reconciliation — notes
 
-Status: built 2026-12-11 (plan approved by Dan 2026-12-10); merge and deploy with writes off per Dan.
+Status: merged 2026-12-11 (PR #50, main 32f370e) and deployed to ns10 with DNS writes off (Dan: "open pr, merge and deploy").
 Design: `docs/design/2026-12-08-dns-lifecycle-design.md` §2 (D1–D7), §4.6,
 §5.4, §6, §7, §13 #3/#9/#11/#13, §14 #2/#3.
 Plan: `docs/plans/leg-15d-dns-reconciliation.md`. Branch
@@ -130,6 +130,25 @@ green, `go test -race` on the DNS packages, e2e `TestDNSEndToEnd` and
 
 Dispatches: sonnet 26, opus 0. Fix rounds: T1 1, T3 1, T6a 1, T9a 1, final
 wave 1, others 0. Sonnet never fell short twice on a task.
+
+### Deployment (2026-12-11)
+
+ns10 upgraded 8d32463 → 32f370e by README §11 "Upgrade to leg 15d" (Dan's
+go). Images api `sha256:a81a65ae…8324`, helper `sha256:f36d56b2…3b79`,
+leases `sha256:ebc9aff0…cff38`, equal on ns10. Backups `data.bak-8d32463`,
+`compose.yml.8d32463`, `.env.8d32463` (migration 0013: rollback needs the
+data backup). Three containers healthy, no WARN/ERROR, drift false, last
+deployment applied with no problems. `MOORING_DNS_WRITES` unset (off).
+
+- `dns-probe`: AXFR **REFUSED** on all five zones (`10/30/40.168.192.in-addr.arpa.`,
+  `wifi.homelab.org.`, `wired.homelab.org.`) → the runner works per name
+  (`transfer_refused` ×5); unattributed records cannot be seen until
+  Technitium allows zone transfer for `rndc-key`.
+- Start sweep: 43 `would_write` — 42 missing (17 A wifi, 3 A wired, 18 PTR
+  40.168.192, 4 PTR 30.168.192) and 1 overwrite (`xboxswired.wired` A .25 →
+  .5); 0 untracked. Spot-checked with `dig` against ns10: matches.
+- Next (Dan): allow AXFR in Technitium; B-155 one supervised real add +
+  delete; then `MOORING_DNS_WRITES=on`.
 
 ## 6. Notes for later legs
 
