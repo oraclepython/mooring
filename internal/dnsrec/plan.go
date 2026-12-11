@@ -36,9 +36,12 @@ type PlanInput struct {
 	Observed []dnsclient.Record       // AXFR result, or per-name results in degraded mode
 	Leases   []Lease
 	Now      time.Time
-	Grace    time.Duration // 60 min (ruling 15d-6)
-	PerName  bool          // degraded: never emit unattributed
-	Reserved []string      // every reserved (fixed) address of the applied model, all zones; filled by the runner
+	Grace    time.Duration // the stored dynamic_grace_minutes
+	// DynamicCleanup is the stored dynamic_cleanup_enabled: false reports a
+	// past-grace dyn- record (dynamic_leftover) instead of removing it.
+	DynamicCleanup bool
+	PerName        bool     // degraded: never emit unattributed
+	Reserved       []string // every reserved (fixed) address of the applied model, all zones; filled by the runner
 }
 
 // Action is one planned step.
@@ -64,13 +67,15 @@ const (
 
 // Reasons used by Plan (finding kinds).
 const (
-	ReasonMissing      = "missing_written"
-	ReasonWrong        = "wrong_overwritten"
-	ReasonLeftover     = "leftover_removed"
-	ReasonDynMismatch  = "dynamic_mismatch"
-	ReasonDynLeftover  = "dynamic_leftover_removed"
-	ReasonReservedName = "reserved_name_conflict"
-	ReasonUnattributed = "unattributed"
+	ReasonMissing     = "missing_written"
+	ReasonWrong       = "wrong_overwritten"
+	ReasonLeftover    = "leftover_removed"
+	ReasonDynMismatch = "dynamic_mismatch"
+	ReasonDynLeftover = "dynamic_leftover_removed"
+	// ReasonDynLeftoverKept is the report of a leftover while the clean-up is off.
+	ReasonDynLeftoverKept = "dynamic_leftover"
+	ReasonReservedName    = "reserved_name_conflict"
+	ReasonUnattributed    = "unattributed"
 )
 
 type nt struct{ name, typ string }
@@ -192,6 +197,10 @@ func Plan(in PlanInput) []Action {
 				}
 				// No lease data at all: never remove on absence of evidence.
 				if seen || len(in.Leases) > 0 {
+					if !in.DynamicCleanup {
+						out = append(out, Action{Kind: KindReport, Reason: ReasonDynLeftoverKept, Old: rp(r)})
+						continue
+					}
 					out = append(out, Action{Kind: KindRemove, Reason: ReasonDynLeftover, Old: rp(r)})
 					continue
 				}

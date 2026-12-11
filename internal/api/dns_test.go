@@ -221,7 +221,7 @@ func TestDNSHistoryCause(t *testing.T) {
 	f, _ := newDNSFx(t)
 	body(t, f.do("GET", "/v1/history?cause=dns", f.authHdr(), ""), 200)
 	w := f.do("GET", "/v1/history?cause=bogus", f.authHdr(), "")
-	if w.Code != 400 || !strings.Contains(w.Body.String(), "cause must be deploy, restore, reconcile or dns") {
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "cause must be deploy, restore, reconcile, dns or lifecycle") {
 		t.Errorf("%d %s", w.Code, w.Body.String())
 	}
 }

@@ -34,8 +34,6 @@ const (
 	JobDynamic = "dynamic"
 	JobRemove  = "remove"
 
-	Grace = 60 * time.Minute
-
 	// Finding kinds the runner adds to Plan's reasons.
 	FindingWouldWrite       = "would_write"
 	FindingWouldRemove      = "would_remove"
@@ -57,6 +55,8 @@ type Runner struct {
 	Hub      *events.Hub // may be nil
 	Log      *slog.Logger
 	Now      func() time.Time // nil: time.Now
+	// Settings reads the lifecycle settings (dynamic grace and clean-up); nil: the defaults.
+	Settings func(ctx context.Context) (store.LifecycleSettings, error)
 
 	once   sync.Once
 	wakeCh chan struct{}
@@ -82,6 +82,19 @@ type Status struct {
 }
 
 func (r *Runner) init() { r.once.Do(func() { r.wakeCh = make(chan struct{}, 1) }) }
+
+// dynSettings is the dynamic grace and clean-up switch, read from the stored
+// lifecycle settings (the defaults when Settings is nil).
+func (r *Runner) dynSettings(ctx context.Context) (time.Duration, bool, error) {
+	s := store.DefaultLifecycleSettings()
+	if r.Settings != nil {
+		var err error
+		if s, err = r.Settings(ctx); err != nil {
+			return 0, false, err
+		}
+	}
+	return time.Duration(s.DynamicGraceMinutes) * time.Minute, s.DynamicCleanupEnabled, nil
+}
 
 func (r *Runner) now() time.Time {
 	if r.Now != nil {
@@ -514,7 +527,11 @@ func (r *Runner) sweepZone(ctx context.Context, m *model.Model, z semantic.ZoneC
 	for i, o := range stored {
 		owned[i] = Owned(o)
 	}
-	zr := &zrun{c: c, zone: z.Name, in: PlanInput{Zone: z.Name, Desired: desired, Owned: owned, Observed: obs, Leases: ls, Now: now, Grace: Grace, Reserved: reserved, PerName: perName}}
+	grace, cleanup, err := r.dynSettings(ctx)
+	if err != nil {
+		return out, err
+	}
+	zr := &zrun{c: c, zone: z.Name, in: PlanInput{Zone: z.Name, Desired: desired, Owned: owned, Observed: obs, Leases: ls, Now: now, Grace: grace, DynamicCleanup: cleanup, Reserved: reserved, PerName: perName}}
 	zr.noRemove = len(all) == 0 && len(stored) > 0
 	out.guarded = zr.noRemove
 	actions := Plan(zr.in)
@@ -643,7 +660,11 @@ func (r *Runner) hostZone(ctx context.Context, m *model.Model, z semantic.ZoneCo
 	if err != nil {
 		return out, err
 	}
-	zr := &zrun{c: c, zone: z.Name, in: PlanInput{Zone: z.Name, Desired: zd, Owned: owned, Observed: obs, Leases: ls, Now: now, Grace: Grace, Reserved: reserved, PerName: true}}
+	grace, cleanup, err := r.dynSettings(ctx)
+	if err != nil {
+		return out, err
+	}
+	zr := &zrun{c: c, zone: z.Name, in: PlanInput{Zone: z.Name, Desired: zd, Owned: owned, Observed: obs, Leases: ls, Now: now, Grace: grace, DynamicCleanup: cleanup, Reserved: reserved, PerName: true}}
 	actions := Plan(zr.in)
 	out.actions = len(actions)
 	t := &tally{removed: map[string]bool{}}
@@ -674,7 +695,7 @@ func (r *Runner) hostZone(ctx context.Context, m *model.Model, z semantic.ZoneCo
 	return out, nil
 }
 
-// removeJob deletes the record of an unattributed / dynamic_mismatch finding
+// removeJob deletes the record of an unattributed / dynamic_mismatch / dynamic_leftover finding
 // on Dan's request.
 func (r *Runner) removeJob(ctx context.Context, job store.DNSJob) (outcome, error) {
 	var out outcome
@@ -686,7 +707,7 @@ func (r *Runner) removeJob(ctx context.Context, job store.DNSJob) (outcome, erro
 	if err != nil {
 		return out, err
 	}
-	if (f.Kind != ReasonUnattributed && f.Kind != ReasonDynMismatch) || !HostRecord(f.Zone, f.Name) {
+	if (f.Kind != ReasonUnattributed && f.Kind != ReasonDynMismatch && f.Kind != ReasonDynLeftoverKept) || !HostRecord(f.Zone, f.Name) {
 		r.log().Warn("dns remove: finding not removable", "finding", f.ID, "kind", f.Kind, "name", f.Name)
 		return out, nil
 	}

@@ -501,6 +501,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.RegisterDhcpEvents()
 	handler.RegisterHistory()
 	handler.RegisterDNS()
+	handler.RegisterLifecycleSettings()
 	handler.RegisterSession()
 	handler.RegisterOpenAPI()
 	// Not tied to the signal context: the audit runs through the drain, so
@@ -518,6 +519,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 			am, _, err := pipe.Revision(c, d.BaseID)
 			return am, err
 		},
+		Settings: st.LifecycleSettingsGet,
 		GateOpen: func() bool { return gate != nil && gate.State().Open }}
 	handler.SetDNS(runner)
 	var sub *dhcpsub.Subscriber

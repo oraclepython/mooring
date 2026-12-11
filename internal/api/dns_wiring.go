@@ -97,11 +97,17 @@ func (s *Server) dnsLeasesEnded(ctx context.Context, ended []store.LeaseRow) {
 	if s.dns == nil {
 		return
 	}
+	set, err := s.lifecycleSettings(ctx)
+	if err != nil {
+		s.log.Warn("dns: lifecycle settings unreadable", "err_type", errType(err))
+		return
+	}
+	grace := time.Duration(set.DynamicGraceMinutes) * time.Minute
 	for _, r := range ended {
 		if r.EndedAt == nil {
 			continue
 		}
-		if _, err := s.dns.Enqueue(ctx, dnsrec.JobDynamic, r.Address, "", r.EndedAt.Add(dnsrec.Grace)); err != nil {
+		if _, err := s.dns.Enqueue(ctx, dnsrec.JobDynamic, r.Address, "", r.EndedAt.Add(grace)); err != nil {
 			s.log.Warn("dns: enqueue after lease end", "address", r.Address, "err", err)
 		}
 	}

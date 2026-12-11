@@ -296,3 +296,45 @@ func TestNotifyStoreErrorLogs(t *testing.T) {
 		t.Fatalf("log %q", logs.String())
 	}
 }
+
+func mustLcModel(t *testing.T) *model.Model {
+	t.Helper()
+	m, _, err := model.FromFileNoSemantic(lcSrc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// seedLC makes the host tracked, first tracked 30 days ago and last seen ago ago.
+func seedLC(t *testing.T, f *leaseFx, id string, ago time.Duration) {
+	t.Helper()
+	ctx := t.Context()
+	now := time.Now()
+	if _, err := f.srv.store.WatchCreate(ctx, store.Watch{Type: "dhcpack", TargetKind: "host", Target: id, Notify: false, Auto: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.srv.store.HostLifecycleEnsure(ctx, id, now.Add(-30*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.srv.store.HostSeen(ctx, id, now.Add(-ago), "00:11:22:33:44:55"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func decodeBytes(t *testing.T, s string) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal([]byte(s), &m); err != nil {
+		t.Fatalf("%v: %s", err, s)
+	}
+	return m
+}
+
+func idsOf(v any) []string {
+	var out []string
+	for _, x := range v.([]any) {
+		out = append(out, x.(string))
+	}
+	return out
+}

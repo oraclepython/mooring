@@ -116,7 +116,7 @@ func TestDNSLeasesEnded(t *testing.T) {
 	end := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	s.dnsLeasesEnded(context.Background(), []store.LeaseRow{{Address: "10.0.2.15", EndedAt: &end}, {Address: "10.0.2.16"}})
 	c := f.list()
-	if len(c) != 1 || c[0].Kind != dnsrec.JobDynamic || c[0].Target != "10.0.2.15" || !c[0].NotBefore.Equal(end.Add(dnsrec.Grace)) {
+	if len(c) != 1 || c[0].Kind != dnsrec.JobDynamic || c[0].Target != "10.0.2.15" || !c[0].NotBefore.Equal(end.Add(time.Hour)) {
 		t.Fatalf("got %+v", c)
 	}
 }

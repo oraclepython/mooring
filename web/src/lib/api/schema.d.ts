@@ -68,7 +68,7 @@ export interface paths {
             parameters: {
                 query?: {
                     /** @description Only this kind */
-                    kind?: "missing_written" | "wrong_overwritten" | "leftover_removed" | "would_write" | "would_remove" | "dynamic_mismatch" | "dynamic_leftover_removed" | "reserved_name_conflict" | "unattributed" | "untracked" | "changed_meanwhile" | "zone_unreachable" | "transfer_refused" | "update_refused";
+                    kind?: "missing_written" | "wrong_overwritten" | "leftover_removed" | "would_write" | "would_remove" | "dynamic_mismatch" | "dynamic_leftover" | "dynamic_leftover_removed" | "reserved_name_conflict" | "unattributed" | "untracked" | "changed_meanwhile" | "zone_unreachable" | "transfer_refused" | "update_refused";
                     /** @description Only this zone */
                     zone?: string;
                     /** @description true: only unresolved findings; false: all */
@@ -201,7 +201,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Queue the removal of the record of an open unattributed or dynamic_mismatch finding of a host record (the runner re-checks before it deletes) */
+        /** Queue the removal of the record of an open unattributed, dynamic_mismatch or dynamic_leftover finding of a host record (the runner re-checks before it deletes) */
         post: {
             parameters: {
                 query?: never;
@@ -1410,6 +1410,142 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/settings/lifecycle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Host-lifecycle settings (ETag is the settings version) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LifecycleSettings"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change the host-lifecycle settings (stale/delete thresholds, new-reservation tracking, DNS dynamic grace and clean-up). Needs If-Match with the settings ETag. dry_run=true stores nothing and answers with the effect. A stored change records one history entry (cause lifecycle), a lifecycle-settings-changed notification and the SSE event lifecycle-settings */
+        patch: {
+            parameters: {
+                query?: {
+                    /** @description true: validate and report the effect, store nothing */
+                    dry_run?: "true" | "false";
+                };
+                header: {
+                    /** @description The settings ETag */
+                    "If-Match": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LifecycleSettingsPatch"];
+                };
+            };
+            responses: {
+                /** @description The new settings with the effect */
+                200: {
+                    headers: {
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LifecycleSettingsResult"];
+                    };
+                };
+                /** @description invalid_body (unknown field or malformed JSON) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description If-Match is not the current settings ETag */
+                412: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description invalid_setting: one error per bad field (path names the field) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description If-Match is missing */
+                428: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/v1/global": {
@@ -15358,7 +15494,7 @@ export interface paths {
                     /** @description Only manual or automatic changes */
                     by?: "manual" | "automatic";
                     /** @description Only this cause */
-                    cause?: "deploy" | "restore" | "reconcile" | "dns";
+                    cause?: "deploy" | "restore" | "reconcile" | "dns" | "lifecycle";
                     /** @description Only entries of this deployment id */
                     deployment?: string;
                     /** @description Only entries at or after this time */
@@ -15639,7 +15775,7 @@ export interface components {
             type: string;
             value: string;
             /** @enum {string} */
-            kind: "missing_written" | "wrong_overwritten" | "leftover_removed" | "would_write" | "would_remove" | "dynamic_mismatch" | "dynamic_leftover_removed" | "reserved_name_conflict" | "unattributed" | "untracked" | "changed_meanwhile" | "zone_unreachable" | "transfer_refused" | "update_refused";
+            kind: "missing_written" | "wrong_overwritten" | "leftover_removed" | "would_write" | "would_remove" | "dynamic_mismatch" | "dynamic_leftover" | "dynamic_leftover_removed" | "reserved_name_conflict" | "unattributed" | "untracked" | "changed_meanwhile" | "zone_unreachable" | "transfer_refused" | "update_refused";
             detail: string;
             host_id: string;
             /** Format: date-time */
@@ -15648,13 +15784,60 @@ export interface components {
             last_seen: string;
             /** Format: date-time */
             resolved_at: string | null;
-            /** @description true for an open unattributed or dynamic_mismatch finding of a host record (below the zone apex, no _ label) */
+            /** @description true for an open unattributed, dynamic_mismatch or dynamic_leftover finding of a host record (below the zone apex, no _ label) */
             removable: boolean;
         };
         DnsFindingPage: {
             items: components["schemas"]["DnsFinding"][];
             /** @description Cursor for the next page (pass as before); empty when the page was not full */
             next: string;
+        };
+        LifecycleSettings: {
+            tracking_new_reservations: boolean;
+            stale_enabled: boolean;
+            stale_after_days: number;
+            delete_enabled: boolean;
+            /** @description Greater than stale_after_days */
+            delete_after_days: number;
+            /** @description false: a past-grace dyn- DNS record is reported (dynamic_leftover), not removed */
+            dynamic_cleanup_enabled: boolean;
+            dynamic_grace_minutes: number;
+            version: number;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        LifecycleSettingsPatch: {
+            tracking_new_reservations?: boolean;
+            stale_enabled?: boolean;
+            stale_after_days?: number;
+            delete_enabled?: boolean;
+            /** @description Greater than stale_after_days */
+            delete_after_days?: number;
+            /** @description false: a past-grace dyn- DNS record is reported (dynamic_leftover), not removed */
+            dynamic_cleanup_enabled?: boolean;
+            dynamic_grace_minutes?: number;
+        };
+        LifecycleEffect: {
+            /** @description Host ids that become stale */
+            stale: string[];
+            /** @description Host ids that become delete-eligible */
+            delete: string[];
+        };
+        LifecycleSettingsResult: {
+            tracking_new_reservations: boolean;
+            stale_enabled: boolean;
+            stale_after_days: number;
+            delete_enabled: boolean;
+            /** @description Greater than stale_after_days */
+            delete_after_days: number;
+            /** @description false: a past-grace dyn- DNS record is reported (dynamic_leftover), not removed */
+            dynamic_cleanup_enabled: boolean;
+            dynamic_grace_minutes: number;
+            version: number;
+            /** Format: date-time */
+            updated_at?: string;
+            effect: components["schemas"]["LifecycleEffect"];
+            dry_run?: boolean;
         };
         DnsJobAccepted: {
             job_id: string;

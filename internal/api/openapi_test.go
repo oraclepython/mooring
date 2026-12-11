@@ -34,6 +34,7 @@ func TestOpenAPIMatchesRoutes(t *testing.T) {
 	s.RegisterDhcpEvents()
 	s.RegisterHistory()
 	s.RegisterDNS()
+	s.RegisterLifecycleSettings()
 	s.RegisterSession()
 	s.RegisterOpenAPI()
 
