@@ -14,6 +14,12 @@ type Tx struct {
 	config
 	// AuditLog is the client for interacting with the AuditLog builders.
 	AuditLog *AuditLogClient
+	// DNSFinding is the client for interacting with the DNSFinding builders.
+	DNSFinding *DNSFindingClient
+	// DNSJob is the client for interacting with the DNSJob builders.
+	DNSJob *DNSJobClient
+	// DNSOwned is the client for interacting with the DNSOwned builders.
+	DNSOwned *DNSOwnedClient
 	// Deployment is the client for interacting with the Deployment builders.
 	Deployment *DeploymentClient
 	// DhcpEvent is the client for interacting with the DhcpEvent builders.
@@ -172,6 +178,9 @@ func (tx *Tx) Client() *Client {
 
 func (tx *Tx) init() {
 	tx.AuditLog = NewAuditLogClient(tx.config)
+	tx.DNSFinding = NewDNSFindingClient(tx.config)
+	tx.DNSJob = NewDNSJobClient(tx.config)
+	tx.DNSOwned = NewDNSOwnedClient(tx.config)
 	tx.Deployment = NewDeploymentClient(tx.config)
 	tx.DhcpEvent = NewDhcpEventClient(tx.config)
 	tx.Draft = NewDraftClient(tx.config)

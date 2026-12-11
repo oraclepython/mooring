@@ -6,6 +6,9 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/auditlog"
 	"github.com/oraclepython/mooring/internal/store/ent/deployment"
 	"github.com/oraclepython/mooring/internal/store/ent/dhcpevent"
+	"github.com/oraclepython/mooring/internal/store/ent/dnsfinding"
+	"github.com/oraclepython/mooring/internal/store/ent/dnsjob"
+	"github.com/oraclepython/mooring/internal/store/ent/dnsowned"
 	"github.com/oraclepython/mooring/internal/store/ent/draft"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
 	"github.com/oraclepython/mooring/internal/store/ent/driftevent"
@@ -46,6 +49,56 @@ func init() {
 	auditlogDescVia := auditlogFields[8].Descriptor()
 	// auditlog.DefaultVia holds the default value on creation for the via field.
 	auditlog.DefaultVia = auditlogDescVia.Default.(string)
+	dnsfindingFields := schema.DNSFinding{}.Fields()
+	_ = dnsfindingFields
+	// dnsfindingDescDetail is the schema descriptor for detail field.
+	dnsfindingDescDetail := dnsfindingFields[6].Descriptor()
+	// dnsfinding.DefaultDetail holds the default value on creation for the detail field.
+	dnsfinding.DefaultDetail = dnsfindingDescDetail.Default.(string)
+	// dnsfindingDescHostID is the schema descriptor for host_id field.
+	dnsfindingDescHostID := dnsfindingFields[7].Descriptor()
+	// dnsfinding.DefaultHostID holds the default value on creation for the host_id field.
+	dnsfinding.DefaultHostID = dnsfindingDescHostID.Default.(string)
+	// dnsfindingDescID is the schema descriptor for id field.
+	dnsfindingDescID := dnsfindingFields[0].Descriptor()
+	// dnsfinding.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	dnsfinding.IDValidator = dnsfindingDescID.Validators[0].(func(string) error)
+	dnsjobFields := schema.DNSJob{}.Fields()
+	_ = dnsjobFields
+	// dnsjobDescTarget is the schema descriptor for target field.
+	dnsjobDescTarget := dnsjobFields[2].Descriptor()
+	// dnsjob.DefaultTarget holds the default value on creation for the target field.
+	dnsjob.DefaultTarget = dnsjobDescTarget.Default.(string)
+	// dnsjobDescActor is the schema descriptor for actor field.
+	dnsjobDescActor := dnsjobFields[3].Descriptor()
+	// dnsjob.DefaultActor holds the default value on creation for the actor field.
+	dnsjob.DefaultActor = dnsjobDescActor.Default.(string)
+	// dnsjobDescAttempts is the schema descriptor for attempts field.
+	dnsjobDescAttempts := dnsjobFields[6].Descriptor()
+	// dnsjob.DefaultAttempts holds the default value on creation for the attempts field.
+	dnsjob.DefaultAttempts = dnsjobDescAttempts.Default.(int)
+	// dnsjobDescRev is the schema descriptor for rev field.
+	dnsjobDescRev := dnsjobFields[7].Descriptor()
+	// dnsjob.DefaultRev holds the default value on creation for the rev field.
+	dnsjob.DefaultRev = dnsjobDescRev.Default.(int)
+	// dnsjobDescLastError is the schema descriptor for last_error field.
+	dnsjobDescLastError := dnsjobFields[8].Descriptor()
+	// dnsjob.DefaultLastError holds the default value on creation for the last_error field.
+	dnsjob.DefaultLastError = dnsjobDescLastError.Default.(string)
+	// dnsjobDescID is the schema descriptor for id field.
+	dnsjobDescID := dnsjobFields[0].Descriptor()
+	// dnsjob.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	dnsjob.IDValidator = dnsjobDescID.Validators[0].(func(string) error)
+	dnsownedFields := schema.DNSOwned{}.Fields()
+	_ = dnsownedFields
+	// dnsownedDescHostID is the schema descriptor for host_id field.
+	dnsownedDescHostID := dnsownedFields[5].Descriptor()
+	// dnsowned.DefaultHostID holds the default value on creation for the host_id field.
+	dnsowned.DefaultHostID = dnsownedDescHostID.Default.(string)
+	// dnsownedDescID is the schema descriptor for id field.
+	dnsownedDescID := dnsownedFields[0].Descriptor()
+	// dnsowned.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	dnsowned.IDValidator = dnsownedDescID.Validators[0].(func(string) error)
 	deploymentFields := schema.Deployment{}.Fields()
 	_ = deploymentFields
 	// deploymentDescRevisionID is the schema descriptor for revision_id field.

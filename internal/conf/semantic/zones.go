@@ -1,8 +1,6 @@
 package semantic
 
 import (
-	"net/netip"
-	"strconv"
 	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
@@ -43,19 +41,7 @@ func DDNSZones(m *model.Model) []Finding {
 			subs = append(subs, it)
 		}
 	}, func(*visit) {})
-	covered := func(name string) bool {
-		for n := name; n != ""; {
-			if zones[n] {
-				return true
-			}
-			_, rest, ok := strings.Cut(n, ".")
-			if !ok {
-				return false
-			}
-			n = rest
-		}
-		return false
-	}
+	covered := func(name string) bool { _, ok := coveringZone(zones, name); return ok }
 	if !globalDDNS(m) {
 		return nil
 	}
@@ -70,77 +56,24 @@ func DDNSZones(m *model.Model) []Finding {
 		if err != nil {
 			continue
 		}
-		// A computed value is reported only when the outcome depends on it:
-		// the gates first, then the forward and reverse names.
-		var comp string
-		note := func(k string) {
-			if comp == "" {
-				comp = k
-			}
+		// A computed value is reported only when the outcome depends on it.
+		d := hostDDNSOf(f, eff)
+		if d.computed != "" {
+			computed[sub] = firstNonEmpty(computed[sub], d.computed)
 		}
-		for _, k := range []string{"ddns-updates", "update-static-leases"} {
-			if eff[k].Computed {
-				note(k)
-			}
-		}
-		if comp != "" {
-			computed[sub] = firstNonEmpty(computed[sub], comp)
-			continue
-		}
-		if !ddnsOn(eff) || !isTrue(eff["update-static-leases"]) {
+		if d.stop {
 			continue
 		}
 		b := bad[sub]
-		fwdKnown := true
-		dom := dnsName(eff["ddns-domainname"].Value)
-		switch {
-		case eff["ddns-domainname"].Computed:
-			note("ddns-domainname")
-			fwdKnown = false
-		case dom == "" && eff["dhcp.domain-name"].Computed:
-			note("dhcp.domain-name")
-			fwdKnown = false
-		case dom == "":
-			dom = dnsName(eff["dhcp.domain-name"].Value)
-		}
-		if fwdKnown && eff["ddns-hostname"].Computed && dom != "" {
-			note("ddns-hostname")
-			fwdKnown = false
-		}
-		if fwdKnown {
-			name := dom
-			if h := strings.Trim(eff["ddns-hostname"].Value, `"`); h != "" && dom != "" {
-				name = dnsName(h + "." + dom)
-			}
+		if d.fwdKnown {
 			switch {
-			case dom == "":
+			case d.domain == "":
 				b[2] = true
-			case !covered(name):
+			case !covered(d.fwd):
 				b[0] = true
 			}
 		}
-		revKnown := !eff["ddns-rev-domainname"].Computed
-		if !revKnown {
-			note("ddns-rev-domainname")
-		}
-		if comp != "" {
-			computed[sub] = firstNonEmpty(computed[sub], comp)
-		}
-		if !revKnown {
-			bad[sub] = b
-			continue
-		}
-		rev := dnsName(eff["ddns-rev-domainname"].Value)
-		if eff["ddns-rev-domainname"].Value == "" {
-			rev = "in-addr.arpa"
-		}
-		for _, a := range f.addrs {
-			ip, err := netip.ParseAddr(a)
-			if err != nil || !ip.Is4() {
-				continue
-			}
-			o := ip.As4()
-			n := strings.Join([]string{strconv.Itoa(int(o[3])), strconv.Itoa(int(o[2])), strconv.Itoa(int(o[1])), strconv.Itoa(int(o[0])), rev}, ".")
+		for _, n := range d.revs {
 			if !covered(n) {
 				b[1] = true
 			}

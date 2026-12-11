@@ -1,4 +1,4 @@
-h1:oXnoENIMjJ35Y0Tj90A3UIm49SuGQ6uxmEXUqYcPMx4=
+h1:k+kfAkPtLCRJ8PxvoTnRT3T5JRKyRG0yCq+M0yCIXSc=
 0001_schema.sql h1:y2/KY3jxidn8EhT9IrtiUPrzwttd7paPvYWVkBSxtCs=
 0002_renames.sql h1:Ai8jClHeScS9JdPyP51IHdXDl0zYu8yNdCR+GkUnJ/Q=
 0003_live_sha256.sql h1:KPhG9UZjUMH/2FTZgRo/YWuQj25mcmhNHmIAi2KUtSQ=
@@ -11,3 +11,4 @@ h1:oXnoENIMjJ35Y0Tj90A3UIm49SuGQ6uxmEXUqYcPMx4=
 0010_drift_ops.sql h1:o+EaGrnuZsg3soHbVAs7/dpthrOUMGmZpvbaq33jhuo=
 0011_dhcp_events.sql h1:IyIsw4578Bs6TOPtUnDaYyJpCIrbA/ZL5zFCBUr6Dh0=
 0012_history.sql h1:JktuQwFIZ97QpKGzfEW3q3MSWEpM3QsWQ9ypHyuexu0=
+0013_dns.sql h1:dWHba5evPo+fx1nuTHRNKF2AZOX1mGyEKReTdoGqhqw=

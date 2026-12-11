@@ -59,8 +59,8 @@ func (s *Server) handleHistoryList(w http.ResponseWriter, r *http.Request) {
 		q.By = v
 	}
 	if v := qv.Get("cause"); v != "" {
-		if v != "deploy" && v != "restore" && v != "reconcile" {
-			s.fail(w, r, badRequest("cause", "invalid_cause", "cause must be deploy, restore or reconcile"))
+		if v != "deploy" && v != "restore" && v != "reconcile" && v != "dns" {
+			s.fail(w, r, badRequest("cause", "invalid_cause", "cause must be deploy, restore, reconcile or dns"))
 			return
 		}
 		q.Cause = v

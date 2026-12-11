@@ -199,6 +199,33 @@ type DhcpEvent struct {
 	ReceivedAt                  time.Time
 }
 
+// DNSJob is one queued unit of DNS work; one row per Kind and Target.
+type DNSJob struct {
+	ID, Kind, Target, Actor, LastError string // Actor: token id of a manual remove, "" otherwise
+	NotBefore, Created                 time.Time
+	Attempts                           int
+	Rev                                int // bumped by every merged enqueue; DNSJobDone only deletes the rev it ran
+}
+
+// DNSFinding is one thing DNS reconciliation found wrong.
+type DNSFinding struct {
+	ID, Zone, Name, Type, Value, Kind, Detail, HostID string
+	FirstSeen, LastSeen                               time.Time
+	ResolvedAt                                        *time.Time
+}
+
+// DNSFindingQuery filters and pages DNSFindings (LastSeen desc, ID desc).
+type DNSFindingQuery struct {
+	Kind, Zone string
+	Open       bool      // true: only ResolvedAt == nil
+	BeforeTime time.Time // page cursor: rows strictly older than (BeforeTime, BeforeID) by LastSeen
+	BeforeID   string
+	Limit      int // 1..1000
+}
+
+// DNSOwned is a DNS record Mooring manages.
+type DNSOwned struct{ Zone, Name, Type, Value, HostID string }
+
 // DhcpEventQuery filters DhcpEvents. Zero values mean unbounded.
 type DhcpEventQuery struct {
 	Types      []string
@@ -406,6 +433,32 @@ type Store interface {
 	// DhcpEventsPrune deletes events with time before before; the cursor is
 	// untouched.
 	DhcpEventsPrune(ctx context.Context, before time.Time) (int, error)
+	// DNSJobEnqueue stores j, merging into an existing job of the same Kind
+	// and Target (earlier NotBefore wins); it returns the stored job.
+	DNSJobEnqueue(ctx context.Context, j DNSJob) (DNSJob, error)
+	// DNSJobNext returns the due job (NotBefore <= now) with the smallest NotBefore.
+	DNSJobNext(ctx context.Context, now time.Time) (DNSJob, bool, error)
+	// DNSJobDone deletes the job when its Rev is still rev; when a newer
+	// trigger merged meanwhile the row stays, due now. ErrNotFound when unknown.
+	DNSJobDone(ctx context.Context, id string, rev int) error
+	// DNSJobFailed counts an attempt, stores lastErr and moves NotBefore to retryAt.
+	DNSJobFailed(ctx context.Context, id, lastErr string, retryAt time.Time) error
+	// DNSJobs lists all jobs by NotBefore, Created.
+	DNSJobs(ctx context.Context) ([]DNSJob, error)
+	// DNSFindingUpsert stores f by (Zone, Name, Type, Value, Kind), reopening a resolved one.
+	DNSFindingUpsert(ctx context.Context, f DNSFinding) (DNSFinding, error)
+	// DNSFindingsResolveExcept resolves the zone's open findings whose id is not in keep.
+	DNSFindingsResolveExcept(ctx context.Context, zone string, keep []string, at time.Time) error
+	// DNSFindingResolve resolves one finding; an unknown id is not an error.
+	DNSFindingResolve(ctx context.Context, id string, at time.Time) error
+	// DNSFindings lists findings newest first.
+	DNSFindings(ctx context.Context, q DNSFindingQuery) ([]DNSFinding, error)
+	// DNSFindingGet returns one finding; ErrNotFound when unknown.
+	DNSFindingGet(ctx context.Context, id string) (DNSFinding, error)
+	// DNSOwnedSet replaces the zone's owned records with rs.
+	DNSOwnedSet(ctx context.Context, zone string, rs []DNSOwned) error
+	// DNSOwned lists the zone's owned records by Name, Type, Value.
+	DNSOwned(ctx context.Context, zone string) ([]DNSOwned, error)
 	// RecordHistory stores history entries in one transaction, all or
 	// nothing; an empty slice is a no-op.
 	RecordHistory(ctx context.Context, es []HistoryEntry) error

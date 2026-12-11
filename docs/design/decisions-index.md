@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
+2026-12-11 (leg 15d), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
 
 ## Architecture (Dan's decisions only)
 
@@ -486,3 +486,28 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 15c-R14 | Restore refuses masked values and unnameable block parents (`restore_unsupported`) | Claude's call | [leg-15c §7](leg-15c-change-history.md#7-decision-log) |
 | 15c-R15 | Final whole-branch review on sonnet (CLAUDE.md) | Claude's call | [leg-15c §7](leg-15c-change-history.md#7-decision-log) |
 | 15c-R16 | Backfill computes only steps inside the retention window | Claude's call | [leg-15c §7](leg-15c-change-history.md#7-decision-log) |
+
+## Leg 15d: DNS reconciliation (2026-12-11)
+
+| ID | Decision | Who | Where |
+| --- | --- | --- | --- |
+| 15d-0 | Plan approved; build by sonnet subagents, review per task | Dan | [leg-15d §7](leg-15d-dns-reconciliation.md#7-decision-log) |
+| 15d-1 | DNS writes start off (`MOORING_DNS_WRITES` off/on); off = report-only findings | Claude's call | [leg-15d §2](leg-15d-dns-reconciliation.md#2-rulings-claudes-calls-plan-2026-12-11) |
+| 15d-2 | Owned records: Mooring removes only leftovers it owned; never-owned unmatched records are reported | Claude's call | [leg-15d §2](leg-15d-dns-reconciliation.md#2-rulings-claudes-calls-plan-2026-12-11) |
+| 15d-3 | A and PTR only; DHCID/TXT ignored; SOA/NS never touched | Claude's call | [leg-15d §2](leg-15d-dns-reconciliation.md#2-rulings-claudes-calls-plan-2026-12-11) |
+| 15d-4 | TTL = literal ddns-ttl, else min(default-lease-time/2, 3600) (dhcpd 4.4.3-P1) | Claude's call | [leg-15d §7](leg-15d-dns-reconciliation.md#7-decision-log) |
+| 15d-5 | One A and one PTR per fixed address; untracked hosts reported (5 reasons) | Claude's call | [leg-15d §2](leg-15d-dns-reconciliation.md#2-rulings-claudes-calls-plan-2026-12-11) |
+| 15d-6 | Dynamic leftovers removed after 60 min grace from ended_at; only records named dyn-<addr> | Claude's call | [leg-15d §7](leg-15d-dns-reconciliation.md#7-decision-log) |
+| 15d-7 | Dynamic device on a reserved name: reservation records written back, MAC reported | Claude's call | [leg-15d §2](leg-15d-dns-reconciliation.md#2-rulings-claudes-calls-plan-2026-12-11) |
+| 15d-8 | Prerequisite refused: re-read and re-plan once, then changed_meanwhile; never blind overwrite | Claude's call | [leg-15d §2](leg-15d-dns-reconciliation.md#2-rulings-claudes-calls-plan-2026-12-11) |
+| 15d-9 | AXFR refused → per-name mode; prerequisites unsupported → unconditional + re-query | Claude's call | [leg-15d §2](leg-15d-dns-reconciliation.md#2-rulings-claudes-calls-plan-2026-12-11) |
+| 15d-10 | Triggers: applied deployment, dhcpack/ddns events, lease end, start, daily (1–168 h) | Claude's call | [leg-15d §2](leg-15d-dns-reconciliation.md#2-rulings-claudes-calls-plan-2026-12-11) |
+| 15d-11 | Stored job queue, merge per kind+target, back-off 1..60 min, rev keeps a trigger during a run | Claude's call | [leg-15d §7](leg-15d-dns-reconciliation.md#7-decision-log) |
+| 15d-12 | History per DNS write: kind dns-a/dns-ptr, cause dns, by automatic/manual | Claude's call | [leg-15d §2](leg-15d-dns-reconciliation.md#2-rulings-claudes-calls-plan-2026-12-11) |
+| 15d-13 | Channel: zone primary, port 53 (`MOORING_DNS_PORT` for tests), TSIG from the zone key; unsigned answers refused | Claude's call | [leg-15d §7](leg-15d-dns-reconciliation.md#7-decision-log) |
+| 15d-14 | `mooring-api dns-probe`: read-only AXFR per zone, no record data or secret printed | Claude's call | [leg-15d §2](leg-15d-dns-reconciliation.md#2-rulings-claudes-calls-plan-2026-12-11) |
+| 15d-15 | Notifications: DNS page, findings, SSE `dns`; generic list is 15e | Claude's call | [leg-15d §2](leg-15d-dns-reconciliation.md#2-rulings-claudes-calls-plan-2026-12-11) |
+| 15d-R16 | Prerequisites = full RRset from the runner's current zone view (RFC 2136 §2.4.2) | Claude's call | [leg-15d §7](leg-15d-dns-reconciliation.md#7-decision-log) |
+| 15d-R17 | Reserved = every fixed address, tracked or not; no lease data → no dyn- removal | Claude's call | [leg-15d §7](leg-15d-dns-reconciliation.md#7-decision-log) |
+| 15d-R19 | Mass-removal guard: config with zero desired records removes nothing | Claude's call | [leg-15d §7](leg-15d-dns-reconciliation.md#7-decision-log) |
+| 15d-R22 | Merge and deploy with writes off | Dan | [leg-15d §7](leg-15d-dns-reconciliation.md#7-decision-log) |

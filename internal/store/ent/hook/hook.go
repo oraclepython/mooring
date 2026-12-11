@@ -21,6 +21,42 @@ func (f AuditLogFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, er
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.AuditLogMutation", m)
 }
 
+// The DNSFindingFunc type is an adapter to allow the use of ordinary
+// function as DNSFinding mutator.
+type DNSFindingFunc func(context.Context, *ent.DNSFindingMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f DNSFindingFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.DNSFindingMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.DNSFindingMutation", m)
+}
+
+// The DNSJobFunc type is an adapter to allow the use of ordinary
+// function as DNSJob mutator.
+type DNSJobFunc func(context.Context, *ent.DNSJobMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f DNSJobFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.DNSJobMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.DNSJobMutation", m)
+}
+
+// The DNSOwnedFunc type is an adapter to allow the use of ordinary
+// function as DNSOwned mutator.
+type DNSOwnedFunc func(context.Context, *ent.DNSOwnedMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f DNSOwnedFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.DNSOwnedMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.DNSOwnedMutation", m)
+}
+
 // The DeploymentFunc type is an adapter to allow the use of ordinary
 // function as Deployment mutator.
 type DeploymentFunc func(context.Context, *ent.DeploymentMutation) (ent.Value, error)

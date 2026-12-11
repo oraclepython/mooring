@@ -9,6 +9,15 @@ import (
 // AuditLog is the predicate function for auditlog builders.
 type AuditLog func(*sql.Selector)
 
+// DNSFinding is the predicate function for dnsfinding builders.
+type DNSFinding func(*sql.Selector)
+
+// DNSJob is the predicate function for dnsjob builders.
+type DNSJob func(*sql.Selector)
+
+// DNSOwned is the predicate function for dnsowned builders.
+type DNSOwned func(*sql.Selector)
+
 // Deployment is the predicate function for deployment builders.
 type Deployment func(*sql.Selector)
 

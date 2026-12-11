@@ -10,6 +10,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/dhcpgate"
 	"github.com/oraclepython/mooring/internal/dhcpsub"
 	"io"
@@ -87,6 +88,12 @@ type Config struct {
 	LeaseHistoryDays int
 	// HistoryDays (MOORING_HISTORY_DAYS, default 180, 30..3650) is how long the change history is kept (design §13 #14).
 	HistoryDays int
+	// DNSWrites (MOORING_DNS_WRITES on|off, default off) lets the DNS runner write; DNSSweepHours
+	// (MOORING_DNS_SWEEP_HOURS, 1..168, default 24) is the safety-net sweep interval; DNSPort
+	// (MOORING_DNS_PORT, 1..65535, default 53) is the zone primaries' port.
+	DNSWrites     bool
+	DNSSweepHours int
+	DNSPort       int
 	// DriftSafetyPoll (MOORING_DRIFT_SAFETY_POLL on|off, default on, and
 	// MOORING_DRIFT_SAFETY_POLL_S, default 60, accepted 60 to 120) is how
 	// often the drift watcher re-checks the live file besides inotify; 0 is
@@ -107,7 +114,7 @@ type Config struct {
 // MOORING_CONFIG and MOORING_TLS_HOSTS variables from getenv, then to the
 // defaults ":8443" and "/data". Host lists are comma-separated.
 func LoadConfig(args []string, getenv func(string) string) (Config, error) {
-	c := Config{Listen: ":8443", DataDir: "/data", MaxBody: DefaultMaxBody, AuditRetentionDays: 365, LeaseHistoryDays: 90, HistoryDays: 180, DriftSafetyPoll: 60 * time.Second}
+	c := Config{Listen: ":8443", DataDir: "/data", MaxBody: DefaultMaxBody, AuditRetentionDays: 365, LeaseHistoryDays: 90, HistoryDays: 180, DNSSweepHours: 24, DNSPort: 53, DriftSafetyPoll: 60 * time.Second}
 	if v := getenv("MOORING_LISTEN"); v != "" {
 		c.Listen = v
 	}
@@ -156,6 +163,27 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("MOORING_HISTORY_DAYS must be a whole number of days from 30 to 3650, got %q", v)
 		}
 		c.HistoryDays = n
+	}
+	switch v := getenv("MOORING_DNS_WRITES"); v {
+	case "", "off":
+	case "on":
+		c.DNSWrites = true
+	default:
+		return Config{}, fmt.Errorf("MOORING_DNS_WRITES must be on or off, got %q", v)
+	}
+	if v := getenv("MOORING_DNS_SWEEP_HOURS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 168 {
+			return Config{}, fmt.Errorf("MOORING_DNS_SWEEP_HOURS must be a whole number of hours from 1 to 168, got %q", v)
+		}
+		c.DNSSweepHours = n
+	}
+	if v := getenv("MOORING_DNS_PORT"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 65535 {
+			return Config{}, fmt.Errorf("MOORING_DNS_PORT must be a whole number from 1 to 65535, got %q", v)
+		}
+		c.DNSPort = n
 	}
 	poll := time.Duration(60) * time.Second
 	if v := getenv("MOORING_DRIFT_SAFETY_POLL_S"); v != "" {
@@ -229,16 +257,18 @@ func splitHosts(v string) []string {
 // routes cannot be probed. Every request is logged as one JSON line; every
 // request except the health check is written to the audit log.
 type Server struct {
-	ui       http.Handler // the embedded web UI, served outside /v1
-	cfg      Config
-	store    store.Store
-	pipeline *draft.Pipeline
-	helper   deploy.Helper // nil: no helper configured
-	log      *slog.Logger
-	hub      *events.Hub // server events for the GUI stream; may be nil
-	mux      *http.ServeMux
-	routes   []string
-	writes   []writeRoute // the core write routes and the profile's
+	dns       DNSRunner                                       // nil: DNS reconciliation off (SetDNS)
+	appliedFn func(ctx context.Context) (*model.Model, error) // nil: the applied revision via the pipeline
+	ui        http.Handler                                    // the embedded web UI, served outside /v1
+	cfg       Config
+	store     store.Store
+	pipeline  *draft.Pipeline
+	helper    deploy.Helper // nil: no helper configured
+	log       *slog.Logger
+	hub       *events.Hub // server events for the GUI stream; may be nil
+	mux       *http.ServeMux
+	routes    []string
+	writes    []writeRoute // the core write routes and the profile's
 
 	// auditFailures counts audit rows that could not be written. Known gap:
 	// it is exposed nowhere yet (no metrics endpoint), only through
@@ -311,6 +341,7 @@ func NewServer(cfg Config, st store.Store, p *draft.Pipeline, log *slog.Logger) 
 	s := &Server{cfg: cfg, store: st, pipeline: p, log: log, mux: http.NewServeMux(), writes: writeTable(cfg.Profile), ui: webui.Handler()}
 	if p != nil {
 		p.OnApplied(s.recordHistory)
+		p.OnApplied(s.dnsApplied)
 	}
 	s.routes = append(s.routes, "GET "+healthPath)
 	s.mux.HandleFunc("GET "+healthPath, func(w http.ResponseWriter, _ *http.Request) {

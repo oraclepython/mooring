@@ -18,6 +18,9 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/auditlog"
 	"github.com/oraclepython/mooring/internal/store/ent/deployment"
 	"github.com/oraclepython/mooring/internal/store/ent/dhcpevent"
+	"github.com/oraclepython/mooring/internal/store/ent/dnsfinding"
+	"github.com/oraclepython/mooring/internal/store/ent/dnsjob"
+	"github.com/oraclepython/mooring/internal/store/ent/dnsowned"
 	"github.com/oraclepython/mooring/internal/store/ent/draft"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
 	"github.com/oraclepython/mooring/internal/store/ent/driftevent"
@@ -38,6 +41,12 @@ type Client struct {
 	Schema *migrate.Schema
 	// AuditLog is the client for interacting with the AuditLog builders.
 	AuditLog *AuditLogClient
+	// DNSFinding is the client for interacting with the DNSFinding builders.
+	DNSFinding *DNSFindingClient
+	// DNSJob is the client for interacting with the DNSJob builders.
+	DNSJob *DNSJobClient
+	// DNSOwned is the client for interacting with the DNSOwned builders.
+	DNSOwned *DNSOwnedClient
 	// Deployment is the client for interacting with the Deployment builders.
 	Deployment *DeploymentClient
 	// DhcpEvent is the client for interacting with the DhcpEvent builders.
@@ -76,6 +85,9 @@ func NewClient(opts ...Option) *Client {
 func (c *Client) init() {
 	c.Schema = migrate.NewSchema(c.driver)
 	c.AuditLog = NewAuditLogClient(c.config)
+	c.DNSFinding = NewDNSFindingClient(c.config)
+	c.DNSJob = NewDNSJobClient(c.config)
+	c.DNSOwned = NewDNSOwnedClient(c.config)
 	c.Deployment = NewDeploymentClient(c.config)
 	c.DhcpEvent = NewDhcpEventClient(c.config)
 	c.Draft = NewDraftClient(c.config)
@@ -182,6 +194,9 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		ctx:          ctx,
 		config:       cfg,
 		AuditLog:     NewAuditLogClient(cfg),
+		DNSFinding:   NewDNSFindingClient(cfg),
+		DNSJob:       NewDNSJobClient(cfg),
+		DNSOwned:     NewDNSOwnedClient(cfg),
 		Deployment:   NewDeploymentClient(cfg),
 		DhcpEvent:    NewDhcpEventClient(cfg),
 		Draft:        NewDraftClient(cfg),
@@ -215,6 +230,9 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		ctx:          ctx,
 		config:       cfg,
 		AuditLog:     NewAuditLogClient(cfg),
+		DNSFinding:   NewDNSFindingClient(cfg),
+		DNSJob:       NewDNSJobClient(cfg),
+		DNSOwned:     NewDNSOwnedClient(cfg),
 		Deployment:   NewDeploymentClient(cfg),
 		DhcpEvent:    NewDhcpEventClient(cfg),
 		Draft:        NewDraftClient(cfg),
@@ -257,9 +275,9 @@ func (c *Client) Close() error {
 // In order to add hooks to a specific client, call: `client.Node.Use(...)`.
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
-		c.AuditLog, c.Deployment, c.DhcpEvent, c.Draft, c.DraftChange, c.DriftEvent,
-		c.EventCursor, c.HistoryEntry, c.Lease, c.LeaseHistory, c.LeaseSync,
-		c.Revision, c.Session, c.Token,
+		c.AuditLog, c.DNSFinding, c.DNSJob, c.DNSOwned, c.Deployment, c.DhcpEvent,
+		c.Draft, c.DraftChange, c.DriftEvent, c.EventCursor, c.HistoryEntry, c.Lease,
+		c.LeaseHistory, c.LeaseSync, c.Revision, c.Session, c.Token,
 	} {
 		n.Use(hooks...)
 	}
@@ -269,9 +287,9 @@ func (c *Client) Use(hooks ...Hook) {
 // In order to add interceptors to a specific client, call: `client.Node.Intercept(...)`.
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
-		c.AuditLog, c.Deployment, c.DhcpEvent, c.Draft, c.DraftChange, c.DriftEvent,
-		c.EventCursor, c.HistoryEntry, c.Lease, c.LeaseHistory, c.LeaseSync,
-		c.Revision, c.Session, c.Token,
+		c.AuditLog, c.DNSFinding, c.DNSJob, c.DNSOwned, c.Deployment, c.DhcpEvent,
+		c.Draft, c.DraftChange, c.DriftEvent, c.EventCursor, c.HistoryEntry, c.Lease,
+		c.LeaseHistory, c.LeaseSync, c.Revision, c.Session, c.Token,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -282,6 +300,12 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 	switch m := m.(type) {
 	case *AuditLogMutation:
 		return c.AuditLog.mutate(ctx, m)
+	case *DNSFindingMutation:
+		return c.DNSFinding.mutate(ctx, m)
+	case *DNSJobMutation:
+		return c.DNSJob.mutate(ctx, m)
+	case *DNSOwnedMutation:
+		return c.DNSOwned.mutate(ctx, m)
 	case *DeploymentMutation:
 		return c.Deployment.mutate(ctx, m)
 	case *DhcpEventMutation:
@@ -443,6 +467,405 @@ func (c *AuditLogClient) mutate(ctx context.Context, m *AuditLogMutation) (Value
 		return (&AuditLogDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown AuditLog mutation op: %q", m.Op())
+	}
+}
+
+// DNSFindingClient is a client for the DNSFinding schema.
+type DNSFindingClient struct {
+	config
+}
+
+// NewDNSFindingClient returns a client for the DNSFinding from the given config.
+func NewDNSFindingClient(c config) *DNSFindingClient {
+	return &DNSFindingClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `dnsfinding.Hooks(f(g(h())))`.
+func (c *DNSFindingClient) Use(hooks ...Hook) {
+	c.hooks.DNSFinding = append(c.hooks.DNSFinding, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `dnsfinding.Intercept(f(g(h())))`.
+func (c *DNSFindingClient) Intercept(interceptors ...Interceptor) {
+	c.inters.DNSFinding = append(c.inters.DNSFinding, interceptors...)
+}
+
+// Create returns a builder for creating a DNSFinding entity.
+func (c *DNSFindingClient) Create() *DNSFindingCreate {
+	mutation := newDNSFindingMutation(c.config, OpCreate)
+	return &DNSFindingCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of DNSFinding entities.
+func (c *DNSFindingClient) CreateBulk(builders ...*DNSFindingCreate) *DNSFindingCreateBulk {
+	return &DNSFindingCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *DNSFindingClient) MapCreateBulk(slice any, setFunc func(*DNSFindingCreate, int)) *DNSFindingCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &DNSFindingCreateBulk{err: fmt.Errorf("calling to DNSFindingClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*DNSFindingCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &DNSFindingCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for DNSFinding.
+func (c *DNSFindingClient) Update() *DNSFindingUpdate {
+	mutation := newDNSFindingMutation(c.config, OpUpdate)
+	return &DNSFindingUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *DNSFindingClient) UpdateOne(_m *DNSFinding) *DNSFindingUpdateOne {
+	mutation := newDNSFindingMutation(c.config, OpUpdateOne, withDNSFinding(_m))
+	return &DNSFindingUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *DNSFindingClient) UpdateOneID(id string) *DNSFindingUpdateOne {
+	mutation := newDNSFindingMutation(c.config, OpUpdateOne, withDNSFindingID(id))
+	return &DNSFindingUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for DNSFinding.
+func (c *DNSFindingClient) Delete() *DNSFindingDelete {
+	mutation := newDNSFindingMutation(c.config, OpDelete)
+	return &DNSFindingDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *DNSFindingClient) DeleteOne(_m *DNSFinding) *DNSFindingDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *DNSFindingClient) DeleteOneID(id string) *DNSFindingDeleteOne {
+	builder := c.Delete().Where(dnsfinding.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &DNSFindingDeleteOne{builder}
+}
+
+// Query returns a query builder for DNSFinding.
+func (c *DNSFindingClient) Query() *DNSFindingQuery {
+	return &DNSFindingQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeDNSFinding},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a DNSFinding entity by its id.
+func (c *DNSFindingClient) Get(ctx context.Context, id string) (*DNSFinding, error) {
+	return c.Query().Where(dnsfinding.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *DNSFindingClient) GetX(ctx context.Context, id string) *DNSFinding {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *DNSFindingClient) Hooks() []Hook {
+	return c.hooks.DNSFinding
+}
+
+// Interceptors returns the client interceptors.
+func (c *DNSFindingClient) Interceptors() []Interceptor {
+	return c.inters.DNSFinding
+}
+
+func (c *DNSFindingClient) mutate(ctx context.Context, m *DNSFindingMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&DNSFindingCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&DNSFindingUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&DNSFindingUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&DNSFindingDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown DNSFinding mutation op: %q", m.Op())
+	}
+}
+
+// DNSJobClient is a client for the DNSJob schema.
+type DNSJobClient struct {
+	config
+}
+
+// NewDNSJobClient returns a client for the DNSJob from the given config.
+func NewDNSJobClient(c config) *DNSJobClient {
+	return &DNSJobClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `dnsjob.Hooks(f(g(h())))`.
+func (c *DNSJobClient) Use(hooks ...Hook) {
+	c.hooks.DNSJob = append(c.hooks.DNSJob, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `dnsjob.Intercept(f(g(h())))`.
+func (c *DNSJobClient) Intercept(interceptors ...Interceptor) {
+	c.inters.DNSJob = append(c.inters.DNSJob, interceptors...)
+}
+
+// Create returns a builder for creating a DNSJob entity.
+func (c *DNSJobClient) Create() *DNSJobCreate {
+	mutation := newDNSJobMutation(c.config, OpCreate)
+	return &DNSJobCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of DNSJob entities.
+func (c *DNSJobClient) CreateBulk(builders ...*DNSJobCreate) *DNSJobCreateBulk {
+	return &DNSJobCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *DNSJobClient) MapCreateBulk(slice any, setFunc func(*DNSJobCreate, int)) *DNSJobCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &DNSJobCreateBulk{err: fmt.Errorf("calling to DNSJobClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*DNSJobCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &DNSJobCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for DNSJob.
+func (c *DNSJobClient) Update() *DNSJobUpdate {
+	mutation := newDNSJobMutation(c.config, OpUpdate)
+	return &DNSJobUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *DNSJobClient) UpdateOne(_m *DNSJob) *DNSJobUpdateOne {
+	mutation := newDNSJobMutation(c.config, OpUpdateOne, withDNSJob(_m))
+	return &DNSJobUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *DNSJobClient) UpdateOneID(id string) *DNSJobUpdateOne {
+	mutation := newDNSJobMutation(c.config, OpUpdateOne, withDNSJobID(id))
+	return &DNSJobUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for DNSJob.
+func (c *DNSJobClient) Delete() *DNSJobDelete {
+	mutation := newDNSJobMutation(c.config, OpDelete)
+	return &DNSJobDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *DNSJobClient) DeleteOne(_m *DNSJob) *DNSJobDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *DNSJobClient) DeleteOneID(id string) *DNSJobDeleteOne {
+	builder := c.Delete().Where(dnsjob.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &DNSJobDeleteOne{builder}
+}
+
+// Query returns a query builder for DNSJob.
+func (c *DNSJobClient) Query() *DNSJobQuery {
+	return &DNSJobQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeDNSJob},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a DNSJob entity by its id.
+func (c *DNSJobClient) Get(ctx context.Context, id string) (*DNSJob, error) {
+	return c.Query().Where(dnsjob.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *DNSJobClient) GetX(ctx context.Context, id string) *DNSJob {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *DNSJobClient) Hooks() []Hook {
+	return c.hooks.DNSJob
+}
+
+// Interceptors returns the client interceptors.
+func (c *DNSJobClient) Interceptors() []Interceptor {
+	return c.inters.DNSJob
+}
+
+func (c *DNSJobClient) mutate(ctx context.Context, m *DNSJobMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&DNSJobCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&DNSJobUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&DNSJobUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&DNSJobDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown DNSJob mutation op: %q", m.Op())
+	}
+}
+
+// DNSOwnedClient is a client for the DNSOwned schema.
+type DNSOwnedClient struct {
+	config
+}
+
+// NewDNSOwnedClient returns a client for the DNSOwned from the given config.
+func NewDNSOwnedClient(c config) *DNSOwnedClient {
+	return &DNSOwnedClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `dnsowned.Hooks(f(g(h())))`.
+func (c *DNSOwnedClient) Use(hooks ...Hook) {
+	c.hooks.DNSOwned = append(c.hooks.DNSOwned, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `dnsowned.Intercept(f(g(h())))`.
+func (c *DNSOwnedClient) Intercept(interceptors ...Interceptor) {
+	c.inters.DNSOwned = append(c.inters.DNSOwned, interceptors...)
+}
+
+// Create returns a builder for creating a DNSOwned entity.
+func (c *DNSOwnedClient) Create() *DNSOwnedCreate {
+	mutation := newDNSOwnedMutation(c.config, OpCreate)
+	return &DNSOwnedCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of DNSOwned entities.
+func (c *DNSOwnedClient) CreateBulk(builders ...*DNSOwnedCreate) *DNSOwnedCreateBulk {
+	return &DNSOwnedCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *DNSOwnedClient) MapCreateBulk(slice any, setFunc func(*DNSOwnedCreate, int)) *DNSOwnedCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &DNSOwnedCreateBulk{err: fmt.Errorf("calling to DNSOwnedClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*DNSOwnedCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &DNSOwnedCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for DNSOwned.
+func (c *DNSOwnedClient) Update() *DNSOwnedUpdate {
+	mutation := newDNSOwnedMutation(c.config, OpUpdate)
+	return &DNSOwnedUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *DNSOwnedClient) UpdateOne(_m *DNSOwned) *DNSOwnedUpdateOne {
+	mutation := newDNSOwnedMutation(c.config, OpUpdateOne, withDNSOwned(_m))
+	return &DNSOwnedUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *DNSOwnedClient) UpdateOneID(id string) *DNSOwnedUpdateOne {
+	mutation := newDNSOwnedMutation(c.config, OpUpdateOne, withDNSOwnedID(id))
+	return &DNSOwnedUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for DNSOwned.
+func (c *DNSOwnedClient) Delete() *DNSOwnedDelete {
+	mutation := newDNSOwnedMutation(c.config, OpDelete)
+	return &DNSOwnedDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *DNSOwnedClient) DeleteOne(_m *DNSOwned) *DNSOwnedDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *DNSOwnedClient) DeleteOneID(id string) *DNSOwnedDeleteOne {
+	builder := c.Delete().Where(dnsowned.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &DNSOwnedDeleteOne{builder}
+}
+
+// Query returns a query builder for DNSOwned.
+func (c *DNSOwnedClient) Query() *DNSOwnedQuery {
+	return &DNSOwnedQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeDNSOwned},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a DNSOwned entity by its id.
+func (c *DNSOwnedClient) Get(ctx context.Context, id string) (*DNSOwned, error) {
+	return c.Query().Where(dnsowned.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *DNSOwnedClient) GetX(ctx context.Context, id string) *DNSOwned {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *DNSOwnedClient) Hooks() []Hook {
+	return c.hooks.DNSOwned
+}
+
+// Interceptors returns the client interceptors.
+func (c *DNSOwnedClient) Interceptors() []Interceptor {
+	return c.inters.DNSOwned
+}
+
+func (c *DNSOwnedClient) mutate(ctx context.Context, m *DNSOwnedMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&DNSOwnedCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&DNSOwnedUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&DNSOwnedUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&DNSOwnedDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown DNSOwned mutation op: %q", m.Op())
 	}
 }
 
@@ -2227,13 +2650,13 @@ func (c *TokenClient) mutate(ctx context.Context, m *TokenMutation) (Value, erro
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		AuditLog, Deployment, DhcpEvent, Draft, DraftChange, DriftEvent, EventCursor,
-		HistoryEntry, Lease, LeaseHistory, LeaseSync, Revision, Session,
-		Token []ent.Hook
+		AuditLog, DNSFinding, DNSJob, DNSOwned, Deployment, DhcpEvent, Draft,
+		DraftChange, DriftEvent, EventCursor, HistoryEntry, Lease, LeaseHistory,
+		LeaseSync, Revision, Session, Token []ent.Hook
 	}
 	inters struct {
-		AuditLog, Deployment, DhcpEvent, Draft, DraftChange, DriftEvent, EventCursor,
-		HistoryEntry, Lease, LeaseHistory, LeaseSync, Revision, Session,
-		Token []ent.Interceptor
+		AuditLog, DNSFinding, DNSJob, DNSOwned, Deployment, DhcpEvent, Draft,
+		DraftChange, DriftEvent, EventCursor, HistoryEntry, Lease, LeaseHistory,
+		LeaseSync, Revision, Session, Token []ent.Interceptor
 	}
 )

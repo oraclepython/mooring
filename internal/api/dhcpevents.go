@@ -50,6 +50,9 @@ func (s *Server) SetEventSources(g *dhcpgate.Gate, sub *dhcpsub.Subscriber) {
 // stream and tells it to re-read the drift view. It runs under the gate's
 // operation lock and so calls no gate operation.
 func (s *Server) GateChanged(st dhcpgate.State) {
+	if s.dns != nil {
+		s.dns.GateChanged(st.Open)
+	}
 	if s.hub != nil {
 		s.hub.Publish(events.Event{Name: "dhcpd-gate", Data: map[string]any{
 			"open": st.Open, "reason": string(st.Reason), "since": fmtTime(st.Since)}})

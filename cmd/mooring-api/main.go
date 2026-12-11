@@ -66,6 +66,7 @@ import (
 	"github.com/oraclepython/mooring/internal/deploy"
 	"github.com/oraclepython/mooring/internal/dhcpgate"
 	"github.com/oraclepython/mooring/internal/dhcpsub"
+	"github.com/oraclepython/mooring/internal/dnsrec"
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/driftwatch"
 	"github.com/oraclepython/mooring/internal/events"
@@ -75,7 +76,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store"
 )
 
-const usage = "usage: mooring-api serve [flags] | mooring-api token create [flags] [-scope leases] | mooring-api token list [flags] | mooring-api token delete [flags] ID | mooring-api render [-data dir] [-out path] | mooring-api healthcheck [-listen addr] | mooring-api version"
+const usage = "usage: mooring-api serve [flags] | mooring-api token create [flags] [-scope leases] | mooring-api token list [flags] | mooring-api token delete [flags] ID | mooring-api render [-data dir] [-out path] | mooring-api dns-probe [-data dir] | mooring-api healthcheck [-listen addr] | mooring-api version"
 
 // shutdownGrace is how long a stop waits for requests other than a
 // running deployment.
@@ -104,6 +105,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		return err
 	case len(args) >= 1 && args[0] == "healthcheck":
 		return healthcheck(ctx, args[1:], getenv)
+	case len(args) >= 1 && args[0] == "dns-probe":
+		return dnsProbe(ctx, args[1:], getenv, stdout)
 	case len(args) >= 1 && args[0] == "render":
 		return renderStaged(ctx, args[1:], getenv, stdout, stderr)
 	case len(args) >= 2 && args[0] == "token" && args[1] == "create":
@@ -496,6 +499,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.RegisterLeases()
 	handler.RegisterDhcpEvents()
 	handler.RegisterHistory()
+	handler.RegisterDNS()
 	handler.RegisterSession()
 	handler.RegisterOpenAPI()
 	// Not tied to the signal context: the audit runs through the drain, so
@@ -503,7 +507,48 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	// the drain.
 	handler.StartLeases(ctx)
 	var bg bgTasks
-	gate, sub := wireEvents(ctx, cfg, st, pipe, hub, handler, log, &bg)
+	var gate *dhcpgate.Gate
+	runner := &dnsrec.Runner{Store: st, Writes: cfg.DNSWrites, Port: cfg.DNSPort, Hub: hub, Log: log,
+		Applied: func(c context.Context) (*model.Model, error) {
+			d, err := st.Draft(c)
+			if err != nil {
+				return nil, err
+			}
+			am, _, err := pipe.Revision(c, d.BaseID)
+			return am, err
+		},
+		GateOpen: func() bool { return gate != nil && gate.State().Open }}
+	handler.SetDNS(runner)
+	var sub *dhcpsub.Subscriber
+	gate, sub = wireEvents(ctx, cfg, st, pipe, hub, handler, log, &bg)
+	if gate == nil {
+		log.Warn("dns: no dhcpd gate (no events socket); DNS jobs wait")
+	}
+	log.Info("dns reconciliation", "writes", map[bool]string{true: "on", false: "off"}[cfg.DNSWrites],
+		"sweep_hours", cfg.DNSSweepHours, "port", cfg.DNSPort)
+	// Stopped before bg.stop waits for it (defers run last-in first).
+	dnsCtx, cancelDNS := context.WithCancel(ctx)
+	bg.run(func() { runner.Run(dnsCtx) })
+	enqueueSweep := func() {
+		c, cancel := context.WithTimeout(dnsCtx, 5*time.Second)
+		defer cancel()
+		if _, err := runner.Enqueue(c, dnsrec.JobSweep, "", "", time.Now()); err != nil && dnsCtx.Err() == nil {
+			log.Warn("dns: enqueue sweep", "err", err)
+		}
+	}
+	bg.run(enqueueSweep)
+	bg.run(func() {
+		tick := time.NewTicker(time.Duration(cfg.DNSSweepHours) * time.Hour)
+		defer tick.Stop()
+		for {
+			select {
+			case <-dnsCtx.Done():
+				return
+			case <-tick.C:
+				enqueueSweep()
+			}
+		}
+	})
 	if sub != nil {
 		// Its own context, stopped and waited for on every return path; the
 		// defer runs before the store's Close (registered earlier).
@@ -519,6 +564,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	} else {
 		defer bg.stop()
 	}
+	defer cancelDNS()
 	if cfg.LiveFile != "" {
 		checker := &driftwatch.Checker{Store: st, Pipeline: pipe, Hub: hub, Log: log,
 			Path: cfg.LiveFile, ReadLive: func() ([]byte, error) { return api.ReadLiveFile(cfg) }}
@@ -676,7 +722,7 @@ func wireEvents(ctx context.Context, cfg api.Config, st store.Store, pipe *draft
 	})
 	pipe.OnDeployStart(g.DeployStarted)
 	pipe.OnDeployEnd(func(string) { bg.run(func() { recheck(ctx, g) }) })
-	sub := &dhcpsub.Subscriber{Socket: cfg.HelperEventsSocket, Store: st, Gate: g, Hub: hub, Log: log}
+	sub := &dhcpsub.Subscriber{Socket: cfg.HelperEventsSocket, Store: st, Gate: g, Hub: hub, Log: log, OnEvent: handler.DNSEvent}
 	handler.SetEventSources(g, sub)
 	return g, sub
 }

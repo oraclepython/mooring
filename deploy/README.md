@@ -114,6 +114,11 @@ On ns10:
    `MOORING_DRIFT_SAFETY_POLL` (`on` by default, `off` disables the poll) and
    `MOORING_DRIFT_SAFETY_POLL_S` (seconds between safety re-checks of
    `dhcpd.conf`, default 60, accepted 60 to 120). A drift check that fails (at start-up or after a change) is retried at the next safety-poll tick; with `MOORING_DRIFT_SAFETY_POLL=off` it is retried only at the next change of the file or the end of the next deployment.
+   DNS reconciliation (leg 15d) has three optional variables:
+   `MOORING_DNS_WRITES` (`on` lets Mooring write DNS records; default `off`),
+   `MOORING_DNS_SWEEP_HOURS` (hours between safety-net sweeps, 1 to 168,
+   default 24) and `MOORING_DNS_PORT` (the zone primaries' port, default 53;
+   for tests only).
 4. Confirm the container name with `docker ps` (this guide says
    `isc-dhcpd`), then check that it mounts the config FOLDER, not the file:
 
@@ -537,6 +542,32 @@ daily. Revisions, deployments and backups are never pruned.
 `MOORING_PROFILE` (optional, in `.env`; `ns10` enables the ns10 checks) is
 passed to the API by `compose.yml`.
 
+## 8c. DNS probe (needs Dan's go)
+
+Read-only. For every `zone` block of the applied config the probe does an
+AXFR (zone transfer) from the zone's `primary`, signed with the zone's TSIG
+key, to learn whether Technitium allows it. It changes nothing and prints
+outcomes only, never a record or a secret. It talks to port 53 of each
+primary; `MOORING_DNS_PORT` overrides the port.
+
+```
+docker compose exec mooring-api /mooring-api dns-probe
+```
+
+One line per zone, sorted by name:
+
+```
+zone 0.10.in-addr.arpa. server 192.0.2.1: <reason it failed>
+zone wired.example. server 192.0.2.1: ok, 12 A, 0 PTR
+no zone blocks in the applied config
+```
+
+Exit code 0 when every zone transferred (or there are no zones), 1 with
+`dns-probe: <k> of <n> zones failed` otherwise.
+
+If a zone says REFUSED: allow zone transfer for that key in Technitium for
+that zone; the build does not wait for it.
+
 ## 9. Manual install, when the helper is unavailable (each install on ns10 needs Dan's go)
 
 1. Edit the draft through the API.
@@ -883,6 +914,44 @@ Rollback: stop, move the new data folder aside and copy
 new database), put back `compose.yml.<old version>` and `.env.<old
 version>` and the old images, then `docker compose up -d`. The history
 recorded since the upgrade is lost.
+
+### Upgrade to leg 15d (DNS reconciliation)
+
+The API checks the DNS records of reserved hosts against the zone primaries
+(`GET /v1/dns`, `GET /v1/dns/findings`). Migration 0013 adds the DNS tables, so
+a rollback needs the data backup taken before the upgrade. Writes stay off
+after the upgrade: Mooring only reads and reports until Dan turns them on.
+Needs Dan's go at each step.
+
+1. Stop and keep a copy of the data:
+
+       docker compose stop
+       rm -f /dockerdata/mooring/data/staged/dhcpd.conf
+       cp -a /dockerdata/mooring/data "/dockerdata/mooring/data.bak-<old version>"
+
+2. Keep the old files: `cp -p compose.yml compose.yml.<old version>` and
+   `cp -p .env .env.<old version>`.
+3. Deliver and load the new images (§3) and compare them.
+4. Copy the new `deploy/compose.yml` from the laptop (§10 step 5): it passes
+   `MOORING_DNS_WRITES`, `MOORING_DNS_SWEEP_HOURS` and `MOORING_DNS_PORT`
+   (all optional in `.env`, see §4 step 3). Set the new `MOORING_VERSION`
+   in `.env`; leave `MOORING_DNS_WRITES` unset (off).
+5. `docker compose up -d`, then `docker compose ps`.
+6. Probe the zones (needs Dan's go, read-only, §8c):
+
+       docker compose exec mooring-api /mooring-api dns-probe
+
+7. Read `GET /v1/dns` (writes `off`, zones listed) and `GET /v1/dns/findings`
+   and review what Mooring would write or remove.
+8. When Dan agrees (needs Dan's go): set `MOORING_DNS_WRITES=on` in `.env` and
+   restart the API: `docker compose up -d mooring-api`.
+
+Rollback: stop, move the new data folder aside and copy
+`data.bak-<old version>` back (migration 0013 makes the old build refuse the
+new database), put back `compose.yml.<old version>` and `.env.<old
+version>` and the old images, then `docker compose up -d`. Findings recorded
+since the upgrade are lost; DNS records Mooring already wrote stay in the
+zones.
 
 ## 12. Uninstall (needs Dan's go)
 

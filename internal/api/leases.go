@@ -184,6 +184,7 @@ func (s *Server) handleLeasesPut(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, r, err)
 		return
 	}
+	s.dnsLeasesEnded(ctx, ended)
 	if !pruneBefore.IsZero() {
 		s.pruneDhcpEvents(ctx, pruneBefore)
 	}
