@@ -9,7 +9,7 @@ closed). Decisions are indexed in
 
 Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 **done in leg-NN** (or "done", with a date), **dropped**. Last swept
-2026-12-10 (also legs 15a, 15b-1, 15b-2, 15b-3 and 15c; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
+2026-12-11 (leg 15d), 2026-12-10 (also legs 15a, 15b-1, 15b-2, 15b-3 and 15c; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
 architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
 ## API
@@ -118,12 +118,15 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 | B-149 | Restore-as-draft brings no comments back | Reservation writes refuse `comments` (read_only), so a restored host loses its comments and a comments-only change restores nothing (15c R13). Route comments through the restore (via `/v1/comments` steps) or say so in the answer. | leg-15c T4b | open |
 | B-150 | History gaps are only logged | A failed backfill is logged at ERROR and retries stop once a live entry exists; a crash between a row becoming applied and the hook leaves a gap. Nothing in the API or page says history is incomplete. Add a flag or a catch-up. | leg-15c final review F2/F3 | open |
 | B-151 | 15c minors | `q` also matches the ips JSON punctuation; no store cursor test across different times; restore's delegated body bypasses MaxBody (server-built); retention cutoff is days×24 h, not calendar days; no tests for interrupted / ErrNotAdopted / failing second DeploymentUpdate hook paths; thin backfill coverage; a backfill in progress shows an empty history without a hint; prune runs only at start. | leg-15c reviews | open |
+| B-152 | 15d minors (core) | dnsclient: AXFR NOTAUTH maps to ErrTransferRefused, not ErrTSIG; miekg's "bad xfr rcode" text parsed with Sscanf; unsigned AXFR accepted. semantic: unparsable literal ddns-ttl falls back silently; two IPv4 tests. planner: duplicate observed rows give duplicate actions; no negative PTR-label tests. runner: a store error in sweepZone leaves zone LastError empty; gate checked only between jobs; transfer_refused upsert uses the cancellable ctx; history-failure re-upsert error discarded; errNoEffect (unconditional verify) reports update_refused, no retry; host jobs are outside the mass-removal guard; DNSJobDone's rev-mismatch path uses the real clock; thin tests for update_refused, sticky unconditional, host job without desired records. | leg-15d reviews | open |
+| B-153 | 15d minors (store, API, web, e2e) | DNSOwnedSet drops duplicate ids silently; large keep lists could hit SQLite's variable limit (home scale fine); dnsApplied has no timeout; no tests for DNSEvent store error / nil model, probe with draft head ≠ base, actor equality on remove; e2e fake DNS binds 0.0.0.0 (test secret); e2e history assertions don't pin type/value. | leg-15d reviews | open |
 | B-145 | 15b-2 residuals | While the store keeps failing, each subscriber retry opens the gate briefly (at 1, 2, 4 … 60 s); dhcpd running but not Ready shows reason `not-running`; a ctime read error with `loaded_at` set and the gate open shows `loaded`, not `unknown` (ruled acceptable). | leg-15b2 final re-review | open |
 
 ## ns10
 
 | ID | Title | Context | Source | Status |
 | --- | --- | --- | --- | --- |
+| B-155 | First real DNS write before turning writes on | Only the in-process fake has exercised RFC 2136 prerequisites (whole-RRset value-dependent, NXRRSET). Before `MOORING_DNS_WRITES=on` on ns10: one supervised add + delete of a test record against Technitium, then read `/v1/dns/findings`. | leg-15d §6 | open |
 | B-053 | Test host `mooring-test-imaginary` on ns10 | MAC 02:00:00:6d:6f:01, 192.168.40.140, deployed on ns10 as a test (first deployment). Remove it with Dan's go. | session 2026-11-29/30 | open |
 | B-076 | Deploy leg 9a to ns10 and set the ranges | README §10 upgrade (migration 0006; binary rollback after the first v2 revision needs the data backup); optionally `MOORING_PROFILE=ns10`; then a draft setting VLAN 30/40 ranges (static .2–.19, reservation .20–.150) and its record-only deployment. Each step Dan's go. | leg-09a §6 | done (2026-12-03: ns10 on c066f02, MOORING_PROFILE=ns10, ranges deployed record-only) |
 | B-054 | `dhcpd.conf` permissions on ns10 | `dhcpd.conf` and its backups chmodded 640 on 2026-11-29. The leases files stay 644. For history. | session 2026-11-29 | done (2026-11-29) |
@@ -192,3 +195,4 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 | B-064 | The name | "Mooring" is a working name (alternatives Lessor, Leash, Dibs, Quartermaster). | arch §15 | parked |
 | B-095 | Legacy API tests run through a name→id path translation | `fixture.do` translates name paths for ~230 older tests; it could hide a regression. Move them to explicit ids over time. | leg-13b §6 (Task 4) | open |
 | B-102 | Subagent habits to correct in briefs | Implementers write a Sonnet co-author trailer (the controller amends to the session attribution); test-first order slipped in 13b Tasks 2, 3 and #25. Consider stating both in the `mooring-brief` template. | leg-13b §6 | open |
+| B-154 | Flaky `TestServerTightAppendLoop` | `internal/dhcpevent` failed several times under gate load during leg 15d (e.g. 711 of 1000 events before the deadline) and passed on rerun. Raise the deadline or make the loop independent of machine load. | leg-15d | open |

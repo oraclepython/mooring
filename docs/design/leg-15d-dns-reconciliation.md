@@ -1,6 +1,6 @@
 # Leg 15d: DNS reconciliation — notes
 
-Status: plan approved by Dan 2026-12-10 ("approve 15d implement it"); in build.
+Status: built 2026-12-11 (plan approved by Dan 2026-12-10); merge and deploy with writes off per Dan.
 Design: `docs/design/2026-12-08-dns-lifecycle-design.md` §2 (D1–D7), §4.6,
 §5.4, §6, §7, §13 #3/#9/#11/#13, §14 #2/#3.
 Plan: `docs/plans/leg-15d-dns-reconciliation.md`. Branch
@@ -105,8 +105,66 @@ constraints).
 
 ## 4. Progress
 
-Plan written; not started.
+Built 2026-12-11; see §5. SDD ledger (scratch) deleted after the checkpoint.
+
+## 5. Results
+
+All on `leg/15d-dns-reconciliation`, every task reviewed by a sonnet seat; gate
+green, `go test -race` on the DNS packages, e2e `TestDNSEndToEnd` and
+`TestDNSEndToEndWritesOff` green.
+
+| Task | What | Commits | Review |
+| --- | --- | --- | --- |
+| 1 | `internal/dnsclient`: AXFR, query, conditional UPDATE, TSIG (own `TsigProvider`: miekg/dns 1.1.74 dropped hmac-md5) | 2ddcb50, 85b2c71 | 1 fix round: TCP retry unsigned; unsigned NOERROR refused |
+| 2 | `semantic.DNSDesired`, `DNSZones`, shared `hostDDNS` with `DDNSZones` | cc93151 | clean |
+| 3 | `dnsrec.Plan` (pure) | d147890, 1c71834 | 1 fix round: reserved address never dynamic |
+| 4 | `dnstest` fake server, `dnsrec.ZoneKey`, `mooring-api dns-probe`, README §8c | 733908f | clean |
+| 5 | Store: `dns_jobs`, `dns_findings`, `dns_owned`, migration 0013 | b1de337 | clean |
+| 6a | Runner core: stored queue, gate, back-off, sweep, writes on/off, findings, history, owned set | a50c019, c0498b3 | 1 fix round: hot loop on store error; bookkeeping survives shutdown |
+| 6b | Prereq retry, per-name and unconditional modes, host and remove jobs | ab1d73f | clean |
+| 7 | Triggers (applied deployment, dhcpack/ddns events, lease end, start, daily) and wiring; env | 99bb760 | clean |
+| 8 | `/v1/dns`, findings, remove, sweep; history `cause=dns`; OpenAPI; compose; README §1/§11 | 90f0e97 | clean |
+| 9a | Web DNS page, sidebar, SSE `dns` | a9802ea, ccfff60 | 1 fix round: status stale guard, separate errors, filter source |
+| 9b | e2e: rename/re-IP, unattributed kept, writes off = zero UPDATEs | ad82a1d | clean |
+| Final | Whole-RRset prerequisites; dyn-only removal, Reserved = every fixed address; no lease data → no dyn removal; mass-removal guard; network errors retry; job `rev` (trigger during a run kept); probe command; dnstest race | ec99c33, e45026e, c9f5fc4 | re-review: all addressed |
+
+Dispatches: sonnet 26, opus 0. Fix rounds: T1 1, T3 1, T6a 1, T9a 1, final
+wave 1, others 0. Sonnet never fell short twice on a task.
+
+## 6. Notes for later legs
+
+- Writes ship **off**. Before Dan turns them on: one real add + delete
+  against Technitium (the value-dependent prerequisite is whole-RRset per
+  RFC 2136 §2.4.2; only the fake server has exercised it), then read the
+  findings.
+- The probe on ns10 (§8c) answers whether Technitium allows AXFR with
+  `rndc-key`; if refused, the runner works per name (degraded) and cannot
+  see unattributed records.
+- 15e takes the grace (60 min fixed here) and sweep hours into the
+  lifecycle settings, and stale/deleted reservations into DNS removals.
+- Open minors: backlog B-152..B-155 (B-155: first real write before writes on).
 
 ## 7. Decision log
 
 1. Plan, 2026-12-11, Claude: rulings 15d-1..15 above.
+2. Plan approval, 2026-12-10, Dan: "approve 15d implement it".
+3. Build, 2026-12-10, Claude: TTL of a Mooring write = literal `ddns-ttl`, else min(`default-lease-time`/2, 3600), else 3600 (dhcpd 4.4.3-P1 `server/ddns.c:397-421`, `includes/dhcpd.h:865-869`).
+4. Build, Claude: `ddns-hostname` unset or computed → untracked `computed at run time`.
+5. Build, Claude: `ErrUnsupported` (NOTIMP/FORMERR) enters 15d-9's unconditional mode.
+6. Build, Claude: at a desired name+type, wrong values pair with missing ones as overwrites; extra values are removed (D6 "and only that"), owned or not.
+7. Build, Claude: applied model = revision `Draft().BaseID` (what drift compares with).
+8. Build, Claude: ids `dns-job=<uuid>`, `dns-finding=<uuid>`; jobs carry `actor` (manual Remove → `by: manual`).
+9. Build, Claude: a `dynamic` job runs a full sweep; leases = current + 7 days of history.
+10. Build, Claude: owned set = desired ∪ owned records still observed whose removal did not happen.
+11. Build, Claude: zone status adds `updates: conditional|unconditional`.
+12. Build, Claude: no events socket → gate nil → DNS jobs wait, WARN at start.
+13. Build, Claude: findings paging exactly as `/v1/dhcp-events` (limit 1..1000; the plan's "1..500" was a slip).
+14. Build, Claude: unsigned NOERROR answers are refused (`ErrTSIG`).
+15. Build, Claude: bookkeeping after a DNS call uses a non-cancellable 10 s context.
+16. Final review, Claude: prerequisites computed from the runner's current view of the full RRset (supersedes the planner-carried `Present`, entry 6's mechanics).
+17. Final review, Claude: dynamic-leftover removal only for records named `dyn-<a-b-c-d>` of their address; Reserved = every fixed address (tracked or not). Supersedes the earlier "any lease address is dynamic".
+18. Final review, Claude: a `dyn-` record with no lease row is removed only when lease data exists; with none it is reported. Supersedes "no lease at all → removed".
+19. Final review, Claude: mass-removal guard — zero desired records in total → removals become `would_remove` + WARN.
+20. Final review, Claude: a network error on UPDATE fails the job (back-off) instead of a finding.
+21. Final review, Claude: job `rev`; `DNSJobDone(id, rev)` re-queues when a trigger merged meanwhile.
+22. Merge and deploy, 2026-12-11, Dan: "when done with the entire leg of work, open pr, merge and deploy" (writes stay off).
