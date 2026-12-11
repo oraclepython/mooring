@@ -262,6 +262,7 @@ func TestLiveUnparseable(t *testing.T) {
 func adoptFixture(t *testing.T) (*fixture, string, string) {
 	t.Helper()
 	f, path := liveFixture(t, readFixture(t))
+	f.srv.noAutoSeed = true // fixtures start unseeded (the seeding has its own tests)
 	w := f.do("POST", "/v1/import/live", f.authHdr(), "")
 	if w.Code != 201 {
 		t.Fatalf("import: %d %s", w.Code, w.Body.String())

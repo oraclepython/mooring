@@ -31,7 +31,8 @@ func (s *Server) LifecycleGate(st dhcpgate.State) {
 	if s.store == nil {
 		return
 	}
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 	var err error
 	if st.Open {
 		err = s.store.OutageClose(ctx, time.Now())
@@ -40,6 +41,7 @@ func (s *Server) LifecycleGate(st dhcpgate.State) {
 		err = s.store.OutageOpen(ctx, time.Now(), string(st.Reason))
 	}
 	if err != nil {
+		s.watchBroken.Store(true)
 		s.log.Error("outage not recorded", "err_type", errType(err))
 	}
 }
@@ -47,6 +49,24 @@ func (s *Server) LifecycleGate(st dhcpgate.State) {
 // LifecycleStart records the time Mooring was down as an outage, and opens
 // one while the gate is not open. It runs before the subscriber starts.
 func (s *Server) LifecycleStart(ctx context.Context) error {
+	err := s.lifecycleStart(ctx)
+	if err != nil {
+		s.watchBroken.Store(true)
+		return err
+	}
+	s.watchBroken.Store(false)
+	return nil
+}
+
+// StartWatch is the start-up order that matters: the watch record is read
+// (LifecycleStart) before the start-time retention can prune its evidence.
+func (s *Server) StartWatch(ctx context.Context) error {
+	err := s.LifecycleStart(ctx)
+	s.StartLeases(ctx)
+	return err
+}
+
+func (s *Server) lifecycleStart(ctx context.Context) error {
 	now := time.Now()
 	last, ok, err := s.store.LastWatched(ctx)
 	if err != nil {
@@ -172,6 +192,7 @@ func (s *Server) lifecycleGap(ctx context.Context, e dhcpevent.Event) {
 		return
 	}
 	if err := s.store.OutageAdd(ctx, start, end, "gap"); err != nil {
+		s.watchBroken.Store(true)
 		s.log.Error("gap outage not recorded", "err_type", errType(err))
 	}
 }
@@ -220,7 +241,22 @@ func (s *Server) pruneLifecycle(ctx context.Context, cut time.Time) {
 	} else if n > 0 {
 		s.log.Info("notifications pruned", "deleted", n)
 	}
-	if n, err := s.store.OutagePrune(ctx, cut); err != nil {
+	ocut := cut
+	if rows, err := s.store.HostLifecycles(ctx); err != nil {
+		s.log.Error("outage retention skipped", "err_type", errType(err))
+		return
+	} else {
+		for _, r := range rows {
+			since := r.TrackedSince
+			if r.LastSeen != nil && r.LastSeen.After(since) {
+				since = *r.LastSeen
+			}
+			if since.Before(ocut) {
+				ocut = since
+			}
+		}
+	}
+	if n, err := s.store.OutagePrune(ctx, ocut); err != nil {
 		s.log.Error("outage retention failed", "err_type", errType(err))
 	} else if n > 0 {
 		s.log.Info("outages pruned", "deleted", n)

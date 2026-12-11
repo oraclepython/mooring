@@ -163,12 +163,13 @@ func TestAppliedNewHostTracked(t *testing.T) {
 			t.Errorf("watch with tracking off: %+v", ws)
 		}
 	}
-	// Before nil: nothing happens.
+	// Before nil: the first import is seeded (leg 15e fix wave).
 	f, _, _ := watchFx(t)
+	f.srv.noAutoSeed = false
 	if err := f.srv.lifecycleApplied(t.Context(), draft.Applied{After: mustLcModel(t)}); err != nil {
 		t.Fatal(err)
 	}
-	if rows, _ := f.srv.store.HostLifecycles(t.Context()); len(rows) != 0 {
+	if rows, _ := f.srv.store.HostLifecycles(t.Context()); len(rows) != 2 {
 		t.Errorf("rows with nil Before: %d", len(rows))
 	}
 }

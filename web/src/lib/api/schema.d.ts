@@ -1734,8 +1734,8 @@ export interface paths {
         patch: {
             parameters: {
                 query?: {
-                    /** @description true: validate and report the effect, store nothing */
-                    dry_run?: "true" | "false";
+                    /** @description true or 1: validate and report the effect, store nothing */
+                    dry_run?: "true" | "1" | "false" | "0";
                 };
                 header: {
                     /** @description The settings ETag */

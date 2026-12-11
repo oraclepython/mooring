@@ -212,7 +212,14 @@ func (s *SQLite) HostMarkStale(ctx context.Context, hostID string, at *time.Time
 	} else {
 		u = u.SetStaleMarked(at.UTC())
 	}
-	return u.Exec(ctx)
+	n, err := u.Save(ctx)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // HostLifecycles lists every tracked host by id.

@@ -10,6 +10,7 @@ type Call = { method: string; path: string; search: string; ifMatch: string | nu
 let calls: Call[] = [];
 let rows: unknown[] = [];
 let patchAnswer: () => Response;
+let stored: Record<string, unknown> = settings;
 const effect = { stale: [{ id: 'h1', name: 'host1', ips: [], last_seen: null, state: 'stale' }, { id: 'h2', name: 'host2', ips: [], last_seen: null, state: 'stale' }], delete: [{ id: 'h3', name: 'host3', ips: [], last_seen: null, state: 'stale' }] };
 class FakeES {
 	static made: FakeES[] = [];
@@ -30,11 +31,12 @@ beforeEach(() => {
 	calls = [];
 	rows = [row(1), row(2, { state: 'stale', delete_at: new Date(Date.now() + 72 * 86400000 + 3600000).toISOString() }), row(3, { tracked: false, state: 'not_tracked', watch_id: null, last_seen: null, delete_at: null })];
 	patchAnswer = () => Response.json({ settings, effect }, { headers: { ETag: '"4"' } });
+	stored = settings;
 	resetLifecycle();
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const u = new URL(req.url, 'http://x');
 		calls.push({ method: req.method, path: u.pathname, search: u.search, ifMatch: req.headers.get('If-Match'), body: await req.text() });
-		if (u.pathname === '/v1/settings/lifecycle' && req.method === 'GET') return Response.json(settings, { headers: { ETag: '"3"' } });
+		if (u.pathname === '/v1/settings/lifecycle' && req.method === 'GET') return Response.json(stored, { headers: { ETag: '"3"' } });
 		if (u.pathname === '/v1/settings/lifecycle') return patchAnswer();
 		if (u.pathname === '/v1/lifecycle') return Response.json({ items: rows, counts: { active: 1, stale: 1, not_tracked: 1, never_seen: 0 } });
 		if (u.pathname === '/v1/watches' && req.method === 'POST') return Response.json({ id: 'w9' }, { status: 201 });
@@ -63,6 +65,18 @@ it('Save sends If-Match with the settings ETag', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 	await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH' && !c.search.includes('dry_run'))).toHaveLength(1));
 	expect(calls.filter((c) => c.method === 'PATCH').pop()!.ifMatch).toBe('"3"');
+});
+
+it('turning deletion on with eligible reservations asks before the PATCH', async () => {
+	stored = { ...settings, delete_enabled: false };
+	render(Page);
+	await fireEvent.click(await screen.findByLabelText('Enable deletion'));
+	await screen.findByText(/Preview:/);
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	await screen.findByText('Delete 1 reservation(s) now? They are removed by an automatic deployment.');
+	expect(calls.filter((c) => c.method === 'PATCH' && !c.search.includes('dry_run'))).toHaveLength(0);
+	await fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+	await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH' && !c.search.includes('dry_run'))).toHaveLength(1));
 });
 
 it('a 412 says the settings changed elsewhere', async () => {

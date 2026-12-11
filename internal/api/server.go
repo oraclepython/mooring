@@ -292,6 +292,14 @@ type Server struct {
 	lcStaged   *stagedDelete
 	afterApply func()
 
+	// noAutoSeed is a test seam: the import and the applied hook do not seed.
+	noAutoSeed bool
+
+	// watchBroken is set when the watch record (outages) could not be written:
+	// the engine then marks and deletes nothing. Cleared by a successful
+	// LifecycleStart only.
+	watchBroken atomic.Bool
+
 	// leaseMu serialises the writers of the leases table.
 	leaseMu sync.Mutex
 }

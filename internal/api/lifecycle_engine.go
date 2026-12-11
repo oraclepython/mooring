@@ -6,10 +6,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/oraclepython/mooring/internal/conf/semantic"
 	"github.com/oraclepython/mooring/internal/dnsrec"
 	"github.com/oraclepython/mooring/internal/events"
 	"github.com/oraclepython/mooring/internal/lifecycle"
+	"github.com/oraclepython/mooring/internal/store"
 )
 
 // LifecycleRow is one reservation with its evaluated lifecycle state and
@@ -118,6 +120,10 @@ func (e *Engine) pass(ctx context.Context) time.Duration {
 		return 10 * time.Minute
 	}
 	now := s.clock()
+	broken := s.watchBroken.Load()
+	if broken {
+		e.notifyHeld(ctx, now)
+	}
 	held := e.brake(ctx, rows, now)
 	var changed []string
 	sts := make([]lifecycle.Status, len(rows))
@@ -127,7 +133,7 @@ func (e *Engine) pass(ctx context.Context) time.Duration {
 		var ok bool
 		switch {
 		case r.Status.State == lifecycle.Stale && r.StaleMarked == nil:
-			if held[r.Host.ID] {
+			if broken || held[r.Host.ID] {
 				continue
 			}
 			ok = s.markStale(ctx, r, now)
@@ -141,16 +147,49 @@ func (e *Engine) pass(ctx context.Context) time.Duration {
 	if len(changed) > 0 && s.hub != nil {
 		s.hub.Publish(events.Event{Name: "lifecycle", Data: map[string]any{"ids": changed}})
 	}
+	if broken { // no deletion on an unreliable watch record; only re-arm
+		return lifecycle.NextDue(nil, now)
+	}
 	s.lifecycleDelete(ctx, sts, hosts)
 	return lifecycle.NextDue(sts, now)
 }
 
+// notifyHeld says (at most once a day) that the watch record is broken and
+// nothing goes stale or is deleted until a restart fixes it.
+func (e *Engine) notifyHeld(ctx context.Context, now time.Time) {
+	s := e.s
+	if last, ok, err := s.store.NotificationLatest(ctx, "lifecycle-held"); err != nil || (ok && now.Sub(last.Time) < 24*time.Hour) {
+		return
+	}
+	s.Notify(ctx, "lifecycle-held", "error",
+		"lifecycle held: Mooring could not record when it was not watching; restart Mooring after fixing the store", "", nil)
+}
+
+// hostHistory writes the history entry of a stale mark or its clearing.
+func (s *Server) hostHistory(ctx context.Context, h lifecycle.Host, reason string) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		s.log.Error("lifecycle history not recorded", "err_type", errType(err))
+		return
+	}
+	if err := s.store.RecordHistory(ctx, []store.HistoryEntry{{ID: id.String(), Cause: "lifecycle", By: "automatic", Actor: autoActor,
+		Entity: h.ID, Kind: "reservation", Name: h.Name, IPs: h.IPs, MAC: h.MAC, Action: "changed", Reason: reason,
+		Time: s.clock().UTC()}}); err != nil {
+		s.log.Error("lifecycle history not recorded", "err_type", errType(err))
+	}
+}
+
 func (s *Server) markStale(ctx context.Context, r LifecycleRow, now time.Time) bool {
+	if _, err := s.store.HostLifecycleEnsure(ctx, r.Host.ID, r.Host.TrackedSince); err != nil {
+		s.log.Error("host not marked stale", "err_type", errType(err))
+		return false
+	}
 	if err := s.store.HostMarkStale(ctx, r.Host.ID, &now); err != nil {
 		s.log.Error("host not marked stale", "err_type", errType(err))
 		return false
 	}
 	days := int(r.Status.Age / (24 * time.Hour))
+	s.hostHistory(ctx, r.Host, fmt.Sprintf("stale: not seen for %d days — DNS records removed", days))
 	s.Notify(ctx, "host-stale", "warning",
 		fmt.Sprintf("%s not seen for %d days: DNS records removed", r.Host.Name, days), r.Host.ID,
 		map[string]any{"host_id": r.Host.ID, "host": r.Host.Name, "days": days, "reason": lifecycle.Reason(r.Host, days)})
@@ -164,8 +203,12 @@ func (s *Server) markActive(ctx context.Context, r LifecycleRow) bool {
 		return false
 	}
 	if r.Status.State == lifecycle.Active {
+		s.hostHistory(ctx, r.Host, "seen again — DNS records restored")
 		s.Notify(ctx, "host-active-again", "info", r.Host.Name+" is active again: DNS records restored", r.Host.ID,
 			map[string]any{"host_id": r.Host.ID, "host": r.Host.Name})
+	}
+	if r.Status.State != lifecycle.Active {
+		s.hostHistory(ctx, r.Host, "untracked — DNS records restored")
 	}
 	s.sweepHostZones(ctx, r.Host.ID)
 	return true

@@ -525,7 +525,7 @@ type Store interface {
 	// HostSeen records a sighting (creating the row with TrackedSince = at); LastSeen and LastMAC
 	// only move forward, moved reports whether they did.
 	HostSeen(ctx context.Context, hostID string, at time.Time, mac string) (moved bool, err error)
-	// HostMarkStale sets the stale mark; nil clears it.
+	// HostMarkStale sets the stale mark; nil clears it. ErrNotFound when the host has no row.
 	HostMarkStale(ctx context.Context, hostID string, at *time.Time) error
 	// HostLifecycles lists every tracked host by id.
 	HostLifecycles(ctx context.Context) ([]HostLifecycle, error)

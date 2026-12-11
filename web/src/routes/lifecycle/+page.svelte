@@ -13,6 +13,8 @@
 	let saveProblem = $state<Problem | null>(null);
 	let settingsError = $state<Problem | null>(null);
 	let saved = $state(false);
+	let storedDelete = false;
+	let confirmDelete = $state(false);
 	let previewGen = 0;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -35,6 +37,7 @@
 			const r = await api.GET('/v1/settings/lifecycle');
 			if (r.data) {
 				form = { ...r.data };
+				storedDelete = r.data.delete_enabled;
 				etag = r.response.headers.get('ETag') ?? '';
 				settingsError = null;
 			} else settingsError = problemOf(r.response, r.error);
@@ -68,6 +71,11 @@
 		clearTimeout(timer);
 		timer = setTimeout(() => void preview(), 300);
 	}
+	// Turning deletion on with reservations already eligible deletes them at once: ask first.
+	function trySave() {
+		if (form?.delete_enabled && !storedDelete && effect && effect.delete.length > 0) confirmDelete = true;
+		else void save();
+	}
 	async function save() {
 		if (!form) return;
 		clearTimeout(timer);
@@ -77,6 +85,7 @@
 			const r = await api.PATCH('/v1/settings/lifecycle', { params: { header: { 'If-Match': etag } }, body: body() });
 			if (r.data) {
 				form = { ...r.data.settings };
+				storedDelete = r.data.settings.delete_enabled;
 				effect = r.data.effect;
 				etag = r.response.headers.get('ETag') ?? etag;
 				saveProblem = null;
@@ -127,7 +136,7 @@
 <h2>Settings</h2>
 <ProblemList problem={settingsError} />
 {#if form}
-	<form class="settings" onsubmit={(e) => { e.preventDefault(); void save(); }} oninput={changed} onchange={changed}>
+	<form class="settings" onsubmit={(e) => { e.preventDefault(); trySave(); }} oninput={changed} onchange={changed}>
 		<div><label><input type="checkbox" bind:checked={form.tracking_new_reservations} /> Track new reservations (last seen)</label><FieldError problem={hasPath('tracking_new_reservations') ? saveProblem : null} path="tracking_new_reservations" /></div>
 		<div>
 			<input type="checkbox" aria-label="Enable marking stale" bind:checked={form.stale_enabled} />
@@ -181,6 +190,9 @@
 		{/each}
 	</tbody>
 </table>
+{#if confirmDelete && effect}
+	<Confirm message={`Delete ${effect.delete.length} reservation(s) now? They are removed by an automatic deployment.`} confirmLabel="Yes, delete" onconfirm={() => { confirmDelete = false; void save(); }} oncancel={() => (confirmDelete = false)} />
+{/if}
 {#if target}
 	<Confirm message={`Untrack ${target.name}? Its last-seen date is cleared.`} confirmLabel="Yes, untrack" onconfirm={() => void untrack()} oncancel={() => (target = null)} />
 {/if}

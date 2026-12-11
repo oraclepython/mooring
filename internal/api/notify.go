@@ -29,8 +29,6 @@ func (s *Server) Notify(ctx context.Context, typ, severity, title, entity string
 		return
 	}
 	if s.hub != nil {
-		s.hub.Publish(events.Event{Name: "notification", Data: map[string]any{
-			"id": got.ID, "type": got.Type, "severity": got.Severity, "title": got.Title,
-			"entity": got.Entity, "time": fmtTime(got.Time)}})
+		s.hub.Publish(events.Event{Name: "notification", Data: notificationView(got)})
 	}
 }

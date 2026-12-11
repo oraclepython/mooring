@@ -1769,10 +1769,12 @@
        "type": "string",
        "enum": [
         "true",
-        "false"
+        "1",
+        "false",
+        "0"
        ]
       },
-      "description": "true: validate and report the effect, store nothing"
+      "description": "true or 1: validate and report the effect, store nothing"
      }
     ],
     "requestBody": {

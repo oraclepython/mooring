@@ -116,6 +116,9 @@ func (s *Server) importText(w http.ResponseWriter, r *http.Request, src string) 
 		s.failStore(w, r, err)
 		return
 	}
+	if err := s.autoSeed(r.Context()); err != nil {
+		s.log.Error("lifecycle seeding failed", "err_type", errType(err))
+	}
 	verb := []posView{}
 	warns := []map[string]any{}
 	for _, p := range rep.Verbatim {

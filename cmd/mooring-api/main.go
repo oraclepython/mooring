@@ -509,7 +509,6 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	// Not tied to the signal context: the audit runs through the drain, so
 	// its final flush (on stop, after drain returns) includes the 401s of
 	// the drain.
-	handler.StartLeases(ctx)
 	var bg bgTasks
 	var gate *dhcpgate.Gate
 	runner := &dnsrec.Runner{Store: st, Writes: cfg.DNSWrites, Port: cfg.DNSPort, Hub: hub, Log: log,
@@ -558,7 +557,8 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 			}
 		}
 	})
-	if err := handler.LifecycleStart(ctx); err != nil {
+	// The watch record is read before the start-time retention prunes it.
+	if err := handler.StartWatch(ctx); err != nil {
 		log.Error("lifecycle start failed", "err", err)
 	}
 	if err := handler.LifecycleSeed(ctx); err != nil {

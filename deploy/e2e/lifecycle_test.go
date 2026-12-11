@@ -3,7 +3,6 @@ package e2e
 import (
 	"bytes"
 	"encoding/json"
-	"net/http"
 	"strings"
 	"testing"
 
@@ -52,20 +51,8 @@ func TestLifecycleEndToEnd(t *testing.T) {
 		t.Fatalf("POST /v1/import/live = %d %s", code, e.scrub(string(b)))
 	}
 
-	// 1. Seeding: it runs at API start on the applied model, and the import
-	// came after the first start, so restart the API. The reservation is
-	// then tracked, never seen, with a watch.
-	e.mustCompose("restart", "mooring-api")
-	waitFor(t, "API answering after restart", func() bool {
-		req, _ := http.NewRequest("GET", e.base+"/v1/lifecycle", nil)
-		req.Header.Set("Authorization", "Bearer "+e.token)
-		resp, err := e.client.Do(req)
-		if err != nil {
-			return false
-		}
-		resp.Body.Close()
-		return resp.StatusCode == 200
-	})
+	// 1. Seeding: the import seeds by itself (no API restart). The
+	// reservation is tracked, never seen, with a watch.
 	var it lifecycleItem
 	waitFor(t, "dns01 tracked and never_seen", func() bool {
 		it = e.lifecycleOf("step 1")
