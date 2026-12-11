@@ -186,8 +186,16 @@ func (r *Runner) Run(ctx context.Context) {
 			r.wait(ctx, d)
 			continue
 		}
-		r.execute(ctx, job)
+		if !r.execute(ctx, job) {
+			r.guardWait(ctx) // store error: guard against a hot loop
+		}
 	}
+}
+
+// bookkeeping returns a context that outlives shutdown, for the stores that
+// must follow a DNS call that already happened.
+func bookkeeping(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 }
 
 func (r *Runner) guard(ctx context.Context, err error) {
@@ -195,12 +203,24 @@ func (r *Runner) guard(ctx context.Context, err error) {
 		return
 	}
 	r.log().Error("dns runner store error", "error", err.Error())
+	r.guardWait(ctx)
+}
+
+// guardWait waits for a wake, ctx or one minute; a wake already pending
+// (it predates the failure) is dropped first.
+func (r *Runner) guardWait(ctx context.Context) {
+	r.init()
+	select {
+	case <-r.wakeCh:
+	default:
+	}
 	r.wait(ctx, time.Minute)
 }
 
 type outcome struct{ actions, findings int }
 
-func (r *Runner) execute(ctx context.Context, job store.DNSJob) {
+// execute runs one job; it returns false when the job could not be marked.
+func (r *Runner) execute(ctx context.Context, job store.DNSJob) bool {
 	var out outcome
 	var err error
 	switch job.Kind {
@@ -211,25 +231,31 @@ func (r *Runner) execute(ctx context.Context, job store.DNSJob) {
 	default:
 		err = errors.New("not implemented")
 	}
-	if ctx.Err() != nil {
-		return // shutting down: the job stays queued
+	if err != nil && ctx.Err() != nil {
+		return true // shutting down: the job stays queued
 	}
+	bctx, cancel := bookkeeping(ctx)
+	defer cancel()
 	now := r.now()
+	marked := true
 	if err == nil {
-		if e := r.Store.DNSJobDone(ctx, job.ID); e != nil {
+		if e := r.Store.DNSJobDone(bctx, job.ID); e != nil {
+			marked = false
 			r.log().Error("dns job done not stored", "job", job.ID, "error", e.Error())
 		}
 	} else {
 		backoff := time.Duration(1<<min(job.Attempts, 6)) * time.Minute
 		backoff = min(backoff, 60*time.Minute)
 		r.log().Warn("dns job failed", "job", job.ID, "kind", job.Kind, "target", job.Target, "attempt", job.Attempts+1, "error", err.Error())
-		if e := r.Store.DNSJobFailed(ctx, job.ID, err.Error(), now.Add(backoff)); e != nil {
+		if e := r.Store.DNSJobFailed(bctx, job.ID, err.Error(), now.Add(backoff)); e != nil {
+			marked = false
 			r.log().Error("dns job failure not stored", "job", job.ID, "error", e.Error())
 		}
 	}
 	if r.Hub != nil {
 		r.Hub.Publish(events.Event{Name: "dns", Data: map[string]any{"zone": job.Target, "actions": out.actions, "findings": out.findings}})
 	}
+	return marked
 }
 
 // reservedA is every desired A value of the applied model.
@@ -413,7 +439,9 @@ func (r *Runner) sweepZone(ctx context.Context, m *model.Model, z semantic.ZoneC
 			removed[recKey(*a.Old)] = true
 		}
 	}
-	if err := r.Store.DNSFindingsResolveExcept(ctx, z.Name, keep, now); err != nil {
+	bctx, cancel := bookkeeping(ctx)
+	defer cancel()
+	if err := r.Store.DNSFindingsResolveExcept(bctx, z.Name, keep, now); err != nil {
 		return out, err
 	}
 	var set []store.DNSOwned
@@ -433,7 +461,7 @@ func (r *Runner) sweepZone(ctx context.Context, m *model.Model, z semantic.ZoneC
 			set = append(set, o)
 		}
 	}
-	if err := r.Store.DNSOwnedSet(ctx, z.Name, set); err != nil {
+	if err := r.Store.DNSOwnedSet(bctx, z.Name, set); err != nil {
 		return out, err
 	}
 	r.setZone(ZoneStatus{Name: z.Name, Server: z.Primary, Mode: "transfer", Updates: "conditional", LastCheck: now})
@@ -501,7 +529,11 @@ func (r *Runner) act(ctx context.Context, c DNS, zone string, a Action, now time
 		return "", false, fmt.Errorf("unknown action kind %q", a.Kind)
 	}
 	f.Detail += mac
-	if err := c.Update(ctx, ch); err != nil {
+	err := c.Update(ctx, ch)
+	bctx, cancel := bookkeeping(ctx)
+	defer cancel()
+	save = func(f store.DNSFinding) (store.DNSFinding, error) { return r.Store.DNSFindingUpsert(bctx, f) }
+	if err != nil {
 		r.log().Warn("dns update refused", "zone", zone, "record", desc(*rec), "error", err.Error())
 		f.Kind, f.Detail = FindingUpdateRefused, err.Error()
 		s, e := save(f)
@@ -511,7 +543,7 @@ func (r *Runner) act(ctx context.Context, c DNS, zone string, a Action, now time
 	if err != nil {
 		return "", true, err
 	}
-	if err := r.history(ctx, a, s, now); err != nil {
+	if err := r.history(bctx, a, s, now); err != nil {
 		r.log().Error("dns history not recorded", "zone", zone, "record", desc(*rec), "error", err.Error())
 		s.Detail += "; history not recorded: " + err.Error()
 		if s2, e := save(s); e == nil {

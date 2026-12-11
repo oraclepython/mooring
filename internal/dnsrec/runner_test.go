@@ -424,3 +424,59 @@ func TestStatus(t *testing.T) {
 		t.Fatalf("last sweep %v", st.LastSweep)
 	}
 }
+
+type doneFails struct{ store.Store }
+
+func (doneFails) DNSJobDone(context.Context, string) error { return errors.New("disk full") }
+
+func TestNoHotLoopOnStoreError(t *testing.T) {
+	g := newRig(t, rConf, false)
+	g.r.Store = doneFails{g.st}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { g.r.Run(ctx); close(done) }()
+	defer func() { cancel(); <-done }()
+	if _, err := g.r.Enqueue(ctx, JobSweep, "", "", rNow); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	g.fake.mu.Lock()
+	n := g.fake.xfers
+	g.fake.mu.Unlock()
+	if n != 2 { // one sweep = one transfer per zone, exactly once
+		t.Fatalf("transfers = %d, want 2", n)
+	}
+}
+
+type cancelOnUpdate struct {
+	*fakeDNS
+	cancel context.CancelFunc
+}
+
+func (c cancelOnUpdate) Update(ctx context.Context, ch dnsclient.Change) error {
+	err := c.fakeDNS.Update(ctx, ch)
+	c.cancel()
+	return err
+}
+
+func TestBookkeepingSurvivesCancel(t *testing.T) {
+	g := newRig(t, rConf, true)
+	ctx, cancel := context.WithCancel(context.Background())
+	g.r.Client = func(semantic.ZoneConf, dnsclient.Key) DNS { return cancelOnUpdate{g.fake, cancel} }
+	done := make(chan struct{})
+	go func() { g.r.Run(ctx); close(done) }()
+	if _, err := g.r.Enqueue(ctx, JobSweep, "", "", rNow); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not stop")
+	}
+	if len(g.history(t)) == 0 {
+		t.Fatal("history lost")
+	}
+	if fs := g.findings(t); len(fs) == 0 || fs[0].Kind != ReasonMissing {
+		t.Fatalf("findings %s", kinds(fs))
+	}
+}
