@@ -594,3 +594,43 @@ func TestRestoreChangedOptionsStatementsParent(t *testing.T) {
 		t.Fatalf("answer %v", m)
 	}
 }
+
+// TestBackfillHonoursRetention: steps older than HistoryDays are not stored,
+// but the newest of them is the "previous" model of the first step inside the
+// window.
+func TestBackfillHonoursRetention(t *testing.T) {
+	d := newDepFixture(t)
+	real := d.srv.store
+	d.srv.store = dropHistory{real}
+	d.srv.cfg.HistoryDays = 180
+	w1 := d.deploy(d.addHost(t, d.tag, "old1", "02:00:00:00:00:f1", "192.168.30.81"))
+	body(t, w1, 201)
+	time.Sleep(20 * time.Millisecond)
+	mid := time.Now()
+	time.Sleep(20 * time.Millisecond)
+	w2 := d.deploy(d.addHost(t, w1.Header().Get("ETag"), "new1", "02:00:00:00:00:f2", "192.168.30.82"))
+	body(t, w2, 201)
+	d.srv.store = real
+	ctx := context.Background()
+	day := 24 * time.Hour
+	// everything older than the window: nothing stored
+	if err := d.srv.backfillBefore(ctx, time.Now().Add(400*day)); err != nil {
+		t.Fatal(err)
+	}
+	if es := d.history(t); len(es) != 0 {
+		t.Fatalf("entries older than the retention stored: %+v", es)
+	}
+	// window starts between the two deployments
+	if err := d.srv.backfillBefore(ctx, mid.Add(180*day)); err != nil {
+		t.Fatal(err)
+	}
+	es := d.history(t)
+	if len(es) == 0 {
+		t.Fatal("no entries in the window")
+	}
+	for _, e := range es {
+		if e.Name != "new1" {
+			t.Fatalf("entry outside the window or computed against nothing: %+v", e)
+		}
+	}
+}

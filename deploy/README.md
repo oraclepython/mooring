@@ -110,7 +110,7 @@ On ns10:
    and replace it in step 8. `MOORING_LEASE_HISTORY_DAYS` is optional (days
    of lease history kept, default 90, 0 keeps everything).
    `MOORING_HISTORY_DAYS` is optional (days of change history kept, default
-   180, accepted 30 to 3650). So are
+   180, accepted 30 to 3650). Also optional are
    `MOORING_DRIFT_SAFETY_POLL` (`on` by default, `off` disables the poll) and
    `MOORING_DRIFT_SAFETY_POLL_S` (seconds between safety re-checks of
    `dhcpd.conf`, default 60, accepted 60 to 120). A drift check that fails (at start-up or after a change) is retried at the next safety-poll tick; with `MOORING_DRIFT_SAFETY_POLL=off` it is retried only at the next change of the file or the end of the next deployment.

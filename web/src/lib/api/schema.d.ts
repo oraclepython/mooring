@@ -15013,7 +15013,7 @@ export interface paths {
                 query?: {
                     /** @description Only entries whose name, an address or the MAC contains this text */
                     q?: string;
-                    /** @description Only this entity (for example reservation, subnet) */
+                    /** @description Only this entity: a Mooring id, e.g. host=… */
                     entity?: string;
                     /** @description Only manual or automatic changes */
                     by?: "manual" | "automatic";

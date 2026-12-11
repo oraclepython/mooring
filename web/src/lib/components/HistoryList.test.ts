@@ -151,3 +151,36 @@ it('a restore problem is shown under the row', async () => {
 	expect(await screen.findByText(/Entity gone/)).toBeInTheDocument();
 	expect(refresh).not.toHaveBeenCalled();
 });
+
+it('restore: a network failure shows a problem under the row', async () => {
+	stub((c) => {
+		if (c.method === 'POST') throw new TypeError('network down');
+		return Response.json({ items: [entry(1, { action: 'deleted' })], next: '' });
+	});
+	render(HistoryList);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Restore as draft' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+	expect(await screen.findByText(/The restore request failed/)).toBeInTheDocument();
+	expect(screen.queryByRole('link', { name: 'Review the draft diff' })).toBeNull();
+});
+
+it('Load more pages with the applied query, not the edited one', async () => {
+	stub((c) => (c.url.searchParams.get('before') ? Response.json({ items: [entry(1)], next: '' }) : Response.json({ items: [entry(2)], next: 'c1' })));
+	render(HistoryList);
+	await screen.findByText('name2');
+	await fireEvent.input(screen.getByLabelText('Search name, IP or MAC'), { target: { value: 'nas' } });
+	await fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+	await vi.waitFor(() => expect(lists()).toHaveLength(2));
+	expect(lists()[1].url.searchParams.get('before')).toBe('c1');
+	expect(lists()[1].url.searchParams.has('q')).toBe(false);
+});
+
+it('a failed reload clears the stale rows', async () => {
+	let n = 0;
+	stub(() => (++n === 1 ? Response.json({ items: [entry(1)], next: '' }) : Response.json({ title: 'Bad things', status: 500 }, { status: 500 })));
+	render(HistoryList);
+	await screen.findByText('name1');
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+	expect(await screen.findByText(/Bad things/)).toBeInTheDocument();
+	expect(screen.queryByText('name1')).toBeNull();
+});

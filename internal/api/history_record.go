@@ -147,24 +147,43 @@ func (s *Server) backfillBefore(ctx context.Context, cutoff time.Time) error {
 	for id := range imports {
 		seen[id] = true
 	}
+	// Steps older than the retention window are walked only to classify the
+	// later ones; the model is loaded for the last of them (the "previous" of
+	// the first step in the window) and for the steps inside it.
+	var windowStart time.Time
+	if days := s.cfg.HistoryDays; days > 0 {
+		windowStart = cutoff.Add(-time.Duration(days) * 24 * time.Hour)
+	}
 	var all []store.HistoryEntry
 	var prev *model.Model
+	started := false
+	lastOld := ""
 	for _, st := range steps {
 		if !st.time.Before(cutoff) {
 			continue // recorded by the hook
 		}
-		if prev == nil && st.cause != "" {
+		if !started && st.cause != "" {
 			continue // before the first import
 		}
-		m, _, err := s.pipeline.Revision(ctx, st.revID)
-		if err != nil {
-			return fmt.Errorf("history backfill: revision %s: %w", st.revID, err)
-		}
+		started = true
 		if st.rank == 2 && (seen[st.revID] || rollback[st.revID]) {
 			st.cause = draft.CauseRestore
 		}
 		if st.rank == 2 {
 			seen[st.revID] = true
+		}
+		if st.time.Before(windowStart) {
+			lastOld = st.revID
+			continue
+		}
+		if prev == nil && lastOld != "" {
+			if prev, _, err = s.pipeline.Revision(ctx, lastOld); err != nil {
+				return fmt.Errorf("history backfill: revision %s: %w", lastOld, err)
+			}
+		}
+		m, _, err := s.pipeline.Revision(ctx, st.revID)
+		if err != nil {
+			return fmt.Errorf("history backfill: revision %s: %w", st.revID, err)
 		}
 		if prev != nil && st.cause != "" {
 			es, err := computeEntries(prev, m)

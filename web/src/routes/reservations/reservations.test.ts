@@ -344,10 +344,8 @@ it('Add to batch on an edited statement queues the in-place swap', async () => {
 });
 
 it('the History tab lists the entries of this reservation', async () => {
-	const seen: string[] = [];
 	mock((c) => {
 		if (c.method === 'GET' && c.path === '/v1/history') {
-			seen.push(c.path);
 			return Response.json({ items: [], next: '' });
 		}
 	});
@@ -363,4 +361,14 @@ it('the History tab lists the entries of this reservation', async () => {
 	await fireEvent.click(screen.getByRole('tab', { name: 'History' }));
 	expect(screen.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true');
 	await vi.waitFor(() => expect(urls.some((u) => u.includes('/v1/history') && decodeURIComponent(u).includes(`entity=${NAS}`))).toBe(true));
+});
+
+it('switching to History and back keeps unsaved edits', async () => {
+	mock((c) => (c.method === 'GET' && c.path === '/v1/history' ? Response.json({ items: [], next: '' }) : undefined));
+	render(Entity);
+	const name = (await screen.findByLabelText('Name')) as HTMLInputElement;
+	await fireEvent.input(name, { target: { value: 'edited-name' } });
+	await fireEvent.click(screen.getByRole('tab', { name: 'History' }));
+	await fireEvent.click(screen.getByRole('tab', { name: 'Details' }));
+	expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('edited-name');
 });

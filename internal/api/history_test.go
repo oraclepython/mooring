@@ -50,10 +50,10 @@ func TestHistoryList(t *testing.T) {
 	f := newHistoryFx(t)
 	t0 := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
 	f.putHistory(t,
-		store.HistoryEntry{ID: "h0", DeploymentID: "d1", Cause: "deploy", By: "manual", Actor: "dan", Entity: "reservation", Kind: "host", Name: "alpha", MAC: "aa:bb:cc:dd:ee:01", IPs: []string{"192.168.30.10"}, Action: "created", Time: t0,
+		store.HistoryEntry{ID: "h0", DeploymentID: "d1", Cause: "deploy", By: "manual", Actor: "dan", Entity: "host=0190a000-0000-7000-8000-000000000001", Kind: "host", Name: "alpha", MAC: "aa:bb:cc:dd:ee:01", IPs: []string{"192.168.30.10"}, Action: "created", Time: t0,
 			After: []byte(`{"name":"alpha"}`), Changes: []store.HistoryChange{{Path: "name", Kind: "added", After: "alpha"}}},
-		store.HistoryEntry{ID: "h1", DeploymentID: "d1", Cause: "deploy", By: "manual", Entity: "subnet", Kind: "subnet", Name: "192.168.30.0/24", Action: "modified", Time: t0.Add(time.Minute)},
-		store.HistoryEntry{ID: "h2", DeploymentID: "d2", Cause: "reconcile", By: "automatic", Entity: "reservation", Kind: "host", Name: "beta", MAC: "aa:bb:cc:dd:ee:02", IPs: []string{"192.168.30.11"}, Action: "deleted", Time: t0.Add(2 * time.Minute),
+		store.HistoryEntry{ID: "h1", DeploymentID: "d1", Cause: "deploy", By: "manual", Entity: "subnet", Kind: "subnet", Name: "192.168.30.0/24", Action: "changed", Time: t0.Add(time.Minute)},
+		store.HistoryEntry{ID: "h2", DeploymentID: "d2", Cause: "reconcile", By: "automatic", Entity: "host=0190a000-0000-7000-8000-000000000001", Kind: "host", Name: "beta", MAC: "aa:bb:cc:dd:ee:02", IPs: []string{"192.168.30.11"}, Action: "deleted", Time: t0.Add(2 * time.Minute),
 			Before: []byte(`{"name":"beta"}`)},
 	)
 	list := func(q string) map[string]any { return body(t, f.do("GET", "/v1/history"+q, f.authHdr(), ""), 200) }
@@ -64,12 +64,12 @@ func TestHistoryList(t *testing.T) {
 		"?q=alpha":             "[h0]",
 		"?q=192.168.30.11":     "[h2]",
 		"?q=aa:bb:cc:dd:ee:01": "[h0]",
-		"?entity=reservation":  "[h2 h0]",
-		"?by=automatic":        "[h2]",
-		"?by=manual":           "[h1 h0]",
-		"?cause=reconcile":     "[h2]",
-		"?cause=deploy":        "[h1 h0]",
-		"?deployment=d1":       "[h1 h0]",
+		"?entity=host=0190a000-0000-7000-8000-000000000001": "[h2 h0]",
+		"?by=automatic":    "[h2]",
+		"?by=manual":       "[h1 h0]",
+		"?cause=reconcile": "[h2]",
+		"?cause=deploy":    "[h1 h0]",
+		"?deployment=d1":   "[h1 h0]",
 		"?since=" + url.QueryEscape(t0.Add(time.Minute).Format(time.RFC3339)): "[h2 h1]",
 		"?until=" + url.QueryEscape(t0.Add(time.Minute).Format(time.RFC3339)): "[h0]",
 	} {
@@ -120,7 +120,7 @@ func TestHistoryPaging(t *testing.T) {
 	f := newHistoryFx(t)
 	t0 := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
 	for i := range 5 {
-		f.putHistory(t, store.HistoryEntry{ID: fmt.Sprintf("p%d", i), Cause: "deploy", By: "manual", Entity: "subnet", Name: "n", Action: "modified", Time: t0})
+		f.putHistory(t, store.HistoryEntry{ID: fmt.Sprintf("p%d", i), Cause: "deploy", By: "manual", Entity: "subnet", Name: "n", Action: "changed", Time: t0})
 	}
 	var all []string
 	q := "?limit=2"

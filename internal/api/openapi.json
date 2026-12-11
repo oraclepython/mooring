@@ -18557,7 +18557,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Only this entity (for example reservation, subnet)"
+      "description": "Only this entity: a Mooring id, e.g. host=\u2026"
      },
      {
       "name": "by",
@@ -20530,7 +20530,7 @@
        },
        "draft_overlap": {
         "type": "array",
-        "description": "While dhcpd.conf has drifted: the draft's own stored changes the hand edit overlaps (index into the draft's stored operations, −1 when no single change is to blame). Empty otherwise. Exits: discard the draft, or edit dhcpd.conf back.",
+        "description": "While dhcpd.conf has drifted: the draft's own stored changes the hand edit overlaps (index into the draft's stored operations, \u22121 when no single change is to blame). Empty otherwise. Exits: discard the draft, or edit dhcpd.conf back.",
         "items": {
          "type": "object",
          "properties": {

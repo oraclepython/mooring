@@ -61,14 +61,14 @@ func Compute(in Input) ([]store.HistoryEntry, error) {
 	for _, x := range after {
 		id := *x.ID
 		if _, was := bByID[id]; !was {
-			e, err := entry(in, "created", x, nil, in.After)
+			e, err := entry(in, "created", x, nil)
 			if err != nil {
 				return nil, err
 			}
 			e.Changes = attributed[id]
 			out = append(out, e)
 		} else if cs := attributed[id]; len(cs) > 0 {
-			e, err := entry(in, "changed", x, bByID[id], in.After)
+			e, err := entry(in, "changed", x, bByID[id])
 			if err != nil {
 				return nil, err
 			}
@@ -84,7 +84,7 @@ func Compute(in Input) ([]store.HistoryEntry, error) {
 		if _, is := aByID[id]; is {
 			continue
 		}
-		e, err := entry(in, "deleted", x, &x, in.Before)
+		e, err := entry(in, "deleted", x, &x)
 		if err != nil {
 			return nil, err
 		}
@@ -119,7 +119,7 @@ func owner(anchors []model.IDAt, path string) (string, bool) {
 
 // entry builds the entry for x (the item the name, IPs and MAC come from).
 // Before and After snapshots: created has none before, deleted none after.
-func entry(in Input, action string, x model.IDAt, prev *model.IDAt, _ *model.Model) (store.HistoryEntry, error) {
+func entry(in Input, action string, x model.IDAt, prev *model.IDAt) (store.HistoryEntry, error) {
 	kind, _ := model.KindOf(x.Item)
 	e := store.HistoryEntry{Entity: *x.ID, Kind: string(kind), Action: action, IPs: []string{}}
 	e.Name, e.IPs, e.MAC = describe(x.Item)
@@ -217,10 +217,11 @@ func describe(it any) (name string, ips []string, mac string) {
 	return name, ips, mac
 }
 
-// withFields adds, for a host whose anchor path changed (a rename or a move
-// between parents), the host's field changes, since equiv reports such a
-// host only as removed and added, or not at all inside a new group. The two models are the host alone, the
-// after copy under the before name, so Diff sees the same item.
+// withFields adds the host's field changes for a host whose anchor path
+// changed (a rename or a move between parents): equiv reports such a host
+// only as removed and added, or not at all inside a new group. The two models
+// are the host alone, the after copy renamed to the before name, so Diff sees
+// the same item.
 func withFields(in Input, id string, cs []store.HistoryChange, was, now *model.IDAt) ([]store.HistoryChange, error) {
 	bh, ok1 := was.Item.(*model.Host)
 	ah, ok2 := now.Item.(*model.Host)

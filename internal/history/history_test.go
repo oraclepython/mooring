@@ -352,3 +352,32 @@ func TestHostMovedIntoExistingGroup(t *testing.T) {
 		t.Fatalf("no web01 entry: %+v", es)
 	}
 }
+
+// TestSnapshotFuncSecretMasked: a secret in the Snapshot func's output is
+// masked and the stored snapshot is still valid JSON.
+func TestSnapshotFuncSecretMasked(t *testing.T) {
+	const sec = "c2VjcmV0MQ=="
+	b := strings.Replace(base, "10.0.0.5", "10.0.0.7", 1)
+	before, after := pair(t, base, b)
+	es, err := history.Compute(history.Input{Before: before, After: after, Secrets: []string{sec}, Snapshot: func(_ *model.Model, id string) (json.RawMessage, error) {
+		return json.RawMessage(`{"id":"` + id + `","key":{"secret":"` + sec + `"}}`), nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, e := range es {
+		if e.Kind != "host" {
+			continue
+		}
+		for _, raw := range []json.RawMessage{e.Before, e.After} {
+			n++
+			if strings.Contains(string(raw), sec) || !json.Valid(raw) {
+				t.Fatalf("snapshot %s", raw)
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("no host snapshots")
+	}
+}

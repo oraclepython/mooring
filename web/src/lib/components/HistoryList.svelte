@@ -18,6 +18,8 @@
 	let until = $state('');
 	let items = $state<Entry[]>([]);
 	let next = $state('');
+	// The query of the last Apply; Load more pages with it, not with edited inputs.
+	let applied: ReturnType<typeof build> = { limit: LIMIT };
 	let problem = $state<Problem | null>(null);
 	let open = $state<Record<string, boolean>>({});
 	let confirming = $state<Entry | null>(null);
@@ -30,7 +32,7 @@
 		const [y, m, d] = s.split('-').map(Number);
 		return new Date(y, m - 1, d + plus).toISOString();
 	};
-	function query(before?: string) {
+	function build() {
 		const p: { q?: string; entity?: string; by?: 'manual' | 'automatic'; cause?: 'deploy' | 'restore' | 'reconcile'; since?: string; until?: string; before?: string; limit: number } = { limit: LIMIT };
 		if (entity) p.entity = entity;
 		else if (q.trim()) p.q = q.trim();
@@ -38,21 +40,27 @@
 		if (cause) p.cause = cause as 'deploy' | 'restore' | 'reconcile';
 		if (since) p.since = day(since, 0);
 		if (until) p.until = day(until, 1);
-		if (before) p.before = before;
-		return { params: { query: p } };
+		return p;
 	}
 	async function load(before?: string) {
 		const mine = ++gen;
+		if (!before) applied = build();
 		let r;
 		try {
-			r = await api.GET('/v1/history', query(before));
+			r = await api.GET('/v1/history', { params: { query: before ? { ...applied, before } : applied } });
 		} catch {
-			if (mine === gen) problem = { status: 0, title: 'The history could not be read', detail: 'The request failed; check the connection and reload.' };
+			if (mine === gen) {
+				problem = { status: 0, title: 'The history could not be read', detail: 'The request failed; check the connection and reload.' };
+				if (!before) { items = []; next = ''; }
+			}
 			return;
 		}
 		if (mine !== gen) return;
 		problem = problemOf(r.response, r.error);
-		if (!r.data) return;
+		if (!r.data) {
+			if (!before) { items = []; next = ''; }
+			return;
+		}
 		items = before ? [...items, ...r.data.items] : r.data.items;
 		next = r.data.next;
 	}
@@ -71,7 +79,13 @@
 			restoreProblem[e.id] = { status: 0, title: 'The draft ETag could not be read; reload the page' };
 			return;
 		}
-		const r = await api.POST('/v1/history/{id}/restore', { params: { path: { id: e.id }, header: { 'If-Match': etag } } });
+		let r;
+		try {
+			r = await api.POST('/v1/history/{id}/restore', { params: { path: { id: e.id }, header: { 'If-Match': etag } } });
+		} catch {
+			restoreProblem[e.id] = { status: 0, title: 'The restore request failed', detail: 'The request failed; check the connection and try again.' };
+			return;
+		}
 		const p = problemOf(r.response, r.error);
 		if (p || !r.data) {
 			restoreProblem[e.id] = p ?? { status: 0, title: 'The restore failed' };

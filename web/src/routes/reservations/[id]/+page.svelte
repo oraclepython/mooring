@@ -128,7 +128,9 @@
 </div>
 {#if tab === 'history'}
 	{#key id}<HistoryList entity={id} />{/key}
-{:else}
+{/if}
+<!-- The details stay mounted (only hidden) so unsaved edits survive a look at History. -->
+<div hidden={tab !== 'details'}>
 <StepBanner {st} />
 <!-- A PATCH step on a host that exists only in the batch: the GET is a 404, the form is filled from the queued body. -->
 <ProblemList problem={st.kind === 'edit' && loadProblem?.status === 404 ? null : loadProblem} />
@@ -183,7 +185,7 @@
 {#if confirming}
 	<Confirm message={`Delete reservation ${res?.name ?? id}?`} confirmLabel="Delete" onconfirm={remove} oncancel={() => (confirming = false)} />
 {/if}
-{/if}
+</div>
 
 <style>
 	.tabs { display: flex; gap: 0.4rem; margin-bottom: 0.6rem; }
