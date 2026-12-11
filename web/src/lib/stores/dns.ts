@@ -15,20 +15,30 @@ const defaultFilter: DnsFilter = { kind: '', zone: '', open: true };
 export const dnsStatus = writable<DnsStatus | null>(null);
 export const findings = writable<DnsFinding[]>([]);
 export const nextCursor = writable('');
-export const dnsError = writable<Problem | null>(null);
+/** Each error is cleared only by the next success of its own request. */
+export const statusError = writable<Problem | null>(null);
+export const findingsError = writable<Problem | null>(null);
+export const actionError = writable<Problem | null>(null);
 export const dnsNotice = writable('');
 
 let filter: DnsFilter = defaultFilter;
 let loaded = false;
 /** Bumped by every loadFindings; an answer to an older request is dropped. */
 let gen = 0;
+let statusGen = 0;
+
+/** currentFilter is the filter the store last loaded with; the page shows it in its controls. */
+export const currentFilter = (): DnsFilter => filter;
 
 export function resetDns(): void {
 	dnsStatus.set(null);
 	findings.set([]);
 	nextCursor.set('');
-	dnsError.set(null);
+	statusError.set(null);
+	findingsError.set(null);
+	actionError.set(null);
 	dnsNotice.set('');
+	statusGen++;
 	filter = defaultFilter;
 	loaded = false;
 	gen++;
@@ -54,12 +64,16 @@ async function getPage(f: DnsFilter, cursor?: string) {
 
 /** loadStatus reads GET /v1/dns. */
 export async function loadStatus(): Promise<void> {
+	const my = ++statusGen;
 	try {
 		const r = await api.GET('/v1/dns');
-		if (r.data) dnsStatus.set(r.data);
-		else dnsError.set(problemOf(r.response, r.error));
+		if (my !== statusGen) return;
+		if (r.data) {
+			dnsStatus.set(r.data);
+			statusError.set(null);
+		} else statusError.set(problemOf(r.response, r.error));
 	} catch {
-		dnsError.set(readFailure);
+		if (my === statusGen) statusError.set(readFailure);
 	}
 }
 
@@ -71,10 +85,10 @@ export async function loadFindings(f: DnsFilter): Promise<void> {
 	const r = await getPage(f);
 	if (my !== gen) return;
 	if (!r?.data) {
-		dnsError.set(r ? problemOf(r.response, r.error) : readFailure);
+		findingsError.set(r ? problemOf(r.response, r.error) : readFailure);
 		return;
 	}
-	dnsError.set(null);
+	findingsError.set(null);
 	findings.set(r.data.items);
 	nextCursor.set(r.data.next);
 }
@@ -87,11 +101,11 @@ export async function loadMore(): Promise<void> {
 	const r = await getPage(filter, cursor);
 	if (my !== gen) return;
 	if (!r?.data) {
-		dnsError.set(r ? problemOf(r.response, r.error) : readFailure);
+		findingsError.set(r ? problemOf(r.response, r.error) : readFailure);
 		return;
 	}
 	const data = r.data;
-	dnsError.set(null);
+	findingsError.set(null);
 	findings.update((l) => {
 		const ids = new Set(l.map((x) => x.id));
 		return [...l, ...data.items.filter((x) => !ids.has(x.id))];
@@ -110,11 +124,11 @@ export async function checkNow(): Promise<void> {
 	try {
 		const r = await api.POST('/v1/dns/sweep');
 		if (r.response.status === 202) {
-			dnsError.set(null);
+			actionError.set(null);
 			dnsNotice.set('Check queued.');
-		} else dnsError.set(problemOf(r.response, r.error));
+		} else actionError.set(problemOf(r.response, r.error));
 	} catch {
-		dnsError.set(readFailure);
+		actionError.set(readFailure);
 	}
 }
 
@@ -124,11 +138,11 @@ export async function removeFinding(id: string): Promise<void> {
 	try {
 		const r = await api.POST('/v1/dns/findings/{id}/remove', { params: { path: { id } } });
 		if (r.response.status === 202) {
-			dnsError.set(null);
+			actionError.set(null);
 			dnsNotice.set('Removal queued.');
 			await refreshDns();
-		} else dnsError.set(problemOf(r.response, r.error));
+		} else actionError.set(problemOf(r.response, r.error));
 	} catch {
-		dnsError.set(readFailure);
+		actionError.set(readFailure);
 	}
 }

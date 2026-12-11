@@ -152,3 +152,53 @@ it('an SSE dns event reloads status and findings', async () => {
 	expect(calls.filter((c) => c.u.pathname === '/v1/dns')).toHaveLength(2);
 	close();
 });
+
+it('a later status answer is not overwritten by an earlier one resolving last', async () => {
+	const { loadStatus, dnsStatus } = await import('../../lib/stores/dns');
+	const { get } = await import('svelte/store');
+	let release!: () => void;
+	const gate = new Promise<void>((r) => (release = r));
+	let n = 0;
+	vi.stubGlobal('fetch', async () => {
+		const mine = ++n;
+		if (mine === 1) await gate;
+		return Response.json({ ...status(mine === 1 ? 'off' : 'on') });
+	});
+	const first = loadStatus();
+	await loadStatus();
+	release();
+	await first;
+	expect(get(dnsStatus)?.writes).toBe('on');
+});
+
+it('a remove 409 survives an SSE-triggered findings reload', async () => {
+	writes = 'on';
+	pages = { '': { items: [fnd(1, { removable: true })], next: '' } };
+	removeAnswer = () => Response.json({ title: 'Finding is not open', status: 409, code: 'conflict' }, { status: 409 });
+	const listeners: Record<string, (() => void)[]> = {};
+	const es = { addEventListener: (n: string, f: () => void) => (listeners[n] ??= []).push(f), close() {} } as unknown as EventSource;
+	const close = connectDrift(() => es);
+	render(Page);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+	await screen.findByText('Finding is not open');
+	const n = findingCalls().length;
+	for (const f of listeners['dns']) f();
+	await vi.waitFor(() => expect(findingCalls().length).toBeGreaterThan(n));
+	await new Promise((r) => setTimeout(r, 20));
+	expect(screen.getByText('Finding is not open')).toBeInTheDocument();
+	close();
+});
+
+it('a remount shows the store filter in the controls and loads with it', async () => {
+	const first = render(Page);
+	await vi.waitFor(() => expect(findingCalls()).toHaveLength(1));
+	await fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'untracked' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+	await vi.waitFor(() => expect(findingCalls()).toHaveLength(2));
+	first.unmount();
+	render(Page);
+	expect((screen.getByLabelText('Kind') as HTMLSelectElement).value).toBe('untracked');
+	await vi.waitFor(() => expect(findingCalls()).toHaveLength(3));
+	expect(findingCalls()[2].u.searchParams.get('kind')).toBe('untracked');
+});

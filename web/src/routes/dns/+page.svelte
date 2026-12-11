@@ -3,11 +3,12 @@
 	import Confirm from '../../lib/components/Confirm.svelte';
 	import ProblemList from '../../lib/components/ProblemList.svelte';
 	import { onDns } from '../../lib/stores/drift';
-	import { checkNow, dnsError, dnsKinds, dnsNotice, dnsStatus, findings, loadFindings, loadMore, nextCursor, refreshDns, removeFinding, type DnsFinding, type DnsKind } from '../../lib/stores/dns';
+	import { checkNow, actionError, currentFilter, dnsKinds, dnsNotice, dnsStatus, findings, findingsError, loadFindings, loadMore, nextCursor, refreshDns, removeFinding, statusError, type DnsFinding, type DnsKind } from '../../lib/stores/dns';
 
-	let kind = $state<DnsKind | ''>('');
-	let zone = $state('');
-	let open = $state(true);
+	const start = currentFilter();
+	let kind = $state<DnsKind | ''>(start.kind);
+	let zone = $state(start.zone);
+	let open = $state(start.open);
 	let target = $state<DnsFinding | null>(null);
 
 	const apply = () => void loadFindings({ kind, zone: zone.trim(), open });
@@ -47,7 +48,8 @@
 {/if}
 <button onclick={() => void checkNow()}>Check now</button>
 {#if $dnsNotice}<p class="ok-line" role="status">{$dnsNotice}</p>{/if}
-<ProblemList problem={$dnsError} />
+<ProblemList problem={$statusError} />
+<ProblemList problem={$actionError} />
 
 <h2>Findings</h2>
 <form class="filters" onsubmit={(e) => { e.preventDefault(); apply(); }}>
@@ -61,6 +63,7 @@
 	<label><input type="checkbox" bind:checked={open} /> Open only</label>
 	<button type="submit">Apply</button>
 </form>
+<ProblemList problem={$findingsError} />
 <table>
 	<thead><tr><th>Kind</th><th>Zone</th><th>Name</th><th>Type</th><th>Value</th><th>First seen</th><th>Last seen</th><th>Detail</th><th></th></tr></thead>
 	<tbody>
