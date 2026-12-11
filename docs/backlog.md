@@ -9,7 +9,7 @@ closed). Decisions are indexed in
 
 Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 **done in leg-NN** (or "done", with a date), **dropped**. Last swept
-2026-12-11 (leg 15d), 2026-12-10 (also legs 15a, 15b-1, 15b-2, 15b-3 and 15c; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
+2026-12-11 (leg 15d; again after the live DNS session and fixes #52/#53), 2026-12-10 (also legs 15a, 15b-1, 15b-2, 15b-3 and 15c; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
 architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
 ## API
@@ -126,7 +126,9 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
 | ID | Title | Context | Source | Status |
 | --- | --- | --- | --- | --- |
-| B-155 | First real DNS write before turning writes on | Only the in-process fake has exercised RFC 2136 prerequisites (whole-RRset value-dependent, NXRRSET). Before `MOORING_DNS_WRITES=on` on ns10: one supervised add + delete of a test record against Technitium, then read `/v1/dns/findings`. | leg-15d §6 | open |
+| B-155 | First real DNS write before turning writes on | Only the in-process fake has exercised RFC 2136 prerequisites (whole-RRset value-dependent, NXRRSET). Before `MOORING_DNS_WRITES=on` on ns10: one supervised add + delete of a test record against Technitium, then read `/v1/dns/findings`. | leg-15d §6 | done (2026-12-11: writes on; the live sweep wrote 42 records and overwrote `xboxswired` .25 → .5 against Technitium; leg-15d §5) |
+| B-156 | Review 15 unattributed DNS leftovers on ns10 | Seen once AXFR worked (2026-12-11): wired A dcasus .30.2, dcasusz790e .30.35, dcfiretvcube4k .30.4; PTR 30.168.192 .22/.31 → dcdell, .25 → xboxswired (old address), .35 → dcasus, .37 → dcfiretvcube4k; wifi A adcfiretvhd11, dcevolveip, eaciphone16promax, qingdaodevice2, watch, xboxwifi; PTR 40.168.192 .46 → unknowndevice2. All `removable`. Dan decides per record (Remove in the DNS page). | session 2026-12-11 | open |
+| B-158 | Technitium settings for Mooring | Per zone: `mooring-key` allowed; Dynamic Updates from `172.20.0.0/16` (the API container's bridge network, 172.20.0.2); security policy `mooring-key` for `<zone>` **and** `*.<zone>`; zone transfer for the same address and key. If the compose network changes, the address changes with it. README §8c. | session 2026-12-11 | done (2026-12-11, Dan) |
 | B-053 | Test host `mooring-test-imaginary` on ns10 | MAC 02:00:00:6d:6f:01, 192.168.40.140, deployed on ns10 as a test (first deployment). Remove it with Dan's go. | session 2026-11-29/30 | open |
 | B-076 | Deploy leg 9a to ns10 and set the ranges | README §10 upgrade (migration 0006; binary rollback after the first v2 revision needs the data backup); optionally `MOORING_PROFILE=ns10`; then a draft setting VLAN 30/40 ranges (static .2–.19, reservation .20–.150) and its record-only deployment. Each step Dan's go. | leg-09a §6 | done (2026-12-03: ns10 on c066f02, MOORING_PROFILE=ns10, ranges deployed record-only) |
 | B-054 | `dhcpd.conf` permissions on ns10 | `dhcpd.conf` and its backups chmodded 640 on 2026-11-29. The leases files stay 644. For history. | session 2026-11-29 | done (2026-11-29) |
@@ -195,4 +197,5 @@ architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 | B-064 | The name | "Mooring" is a working name (alternatives Lessor, Leash, Dibs, Quartermaster). | arch §15 | parked |
 | B-095 | Legacy API tests run through a name→id path translation | `fixture.do` translates name paths for ~230 older tests; it could hide a regression. Move them to explicit ids over time. | leg-13b §6 (Task 4) | open |
 | B-102 | Subagent habits to correct in briefs | Implementers write a Sonnet co-author trailer (the controller amends to the session attribution); test-first order slipped in 13b Tasks 2, 3 and #25. Consider stating both in the `mooring-brief` template. | leg-13b §6 | open |
-| B-154 | Flaky `TestServerTightAppendLoop` | `internal/dhcpevent` failed several times under gate load during leg 15d (e.g. 711 of 1000 events before the deadline) and passed on rerun. Raise the deadline or make the loop independent of machine load. | leg-15d | open |
+| B-154 | Flaky `TestServerTightAppendLoop` | `internal/dhcpevent` failed several times under gate load during leg 15d (e.g. 711 of 1000 events before the deadline) and passed on rerun. Raise the deadline or make the loop independent of machine load. Again 2026-12-11 (440 of 1000, fails on base 4e8cb98 too) while two gates ran in parallel: run gates one at a time until fixed. | leg-15d; fixes #52/#53 | open |
+| B-157 | #53 minors | `TestPlan` rows 3, 4, 9, 19, 20, 22, 23 mix `in-addr.arpa` PTR names into the `wired.example.` zone and now run with `Zone: "."`; give them the reverse zone. The sonnet implementer did not watch `TestRemoveJobRefusesGlue` fail first. | fix #53 review | open |

@@ -150,18 +150,66 @@ deployment applied with no problems. `MOORING_DNS_WRITES` unset (off).
 - Next (Dan): allow AXFR in Technitium; B-155 one supervised real add +
   delete; then `MOORING_DNS_WRITES=on`.
 
+### Writes on, Technitium enabled (2026-12-11)
+
+Dan set `MOORING_DNS_WRITES=on` (seen on by 14:06Z). Every update was then
+refused; found and fixed step by step (Technitium changes by Dan, reads via
+its API with a read-only session token in `~/.technitium-token`):
+
+1. **Key per zone.** `30.168.192.in-addr.arpa.`, `wifi.homelab.org.` and
+   `10.168.192.in-addr.arpa` still used `rndc-key`; they were switched to
+   `mooring-key` in Mooring and deployed (two revisions, 14:30Z). All zones now use
+   `mooring-key`.
+2. **Source address.** Technitium's log: "request IP address is not
+   allowed by the zone". Mooring's API container sends from its Docker
+   bridge address **172.20.0.2**, not 192.168.10.10. Dan added
+   `172.20.0.0/16` to each zone's Dynamic Updates network list.
+3. **Security policy.** Log: "refused … due to Dynamic Updates Security
+   Policy". The policy for `mooring-key` named only the zone itself
+   (`wired.homelab.org`); Technitium matches that name exactly. Dan added
+   `*.<zone>` entries.
+4. **Zone transfer.** "Allow only zone name servers" refused AXFR from
+   172.20.0.2; Dan allowed the address with `mooring-key`. The four zones
+   now sweep in `transfer` mode.
+
+How to tell Technitium's answers apart (tested with no-op prerequisite-only
+updates): wrong secret or unknown key → **NOTAUTH** (Mooring reports a TSIG
+error); unsigned, or a signed request refused by zone policy → **REFUSED**
+(Mooring reports `update_refused`). REFUSED with a good key = zone ACL or
+policy; read Technitium's log for the reason.
+
+Result (sweep 15:38:58Z): all 4 wired A + 4 PTR (30.168.192) and 17 wifi A
++ 18 PTR (40.168.192) written, incl. the overwrite `xboxswired` .25 → .5
+(the whole-RRset prerequisite on a real server): **B-155 done**. dhcpd's own
+DDNS: 0 failures. Dan then removed the zone `10.168.192.in-addr.arpa` from
+the config (not needed for reservations or dynamic leasing; deployed 15:43Z).
+
+AXFR exposed 27 `unattributed` findings, of which 12 were glue
+(`ns.homelab.org. A`) and DNS-SD printer PTRs offered for removal, and the
+removed zone's `transfer_refused` finding stayed open forever. Issues
+**#52** (removed zone keeps status row and open findings) and **#53**
+(non-host records reported and removable) fixed on `fix/52-…`/`fix/53-…`
+(PR #54, #55; sonnet implementers, controller gate green), merged
+(`main` f61f08f) and deployed: ns10 32f370e → f61f08f at 16:29Z by README
+§11 (Dan's go; images api `3faf306e…`, helper `64978e6d…`, leases
+`d406c0d0…`, equal on ns10; backups `data.bak-32f370e`,
+`compose.yml.32f370e`, `.env.32f370e`; no migration). Healthy, no
+WARN/ERROR, drift false. First sweep: the 10.168 finding and all 12
+glue/DNS-SD findings resolved. 15 `unattributed` host leftovers remain for
+Dan (B-156).
+
 ## 6. Notes for later legs
 
-- Writes ship **off**. Before Dan turns them on: one real add + delete
-  against Technitium (the value-dependent prerequisite is whole-RRset per
-  RFC 2136 §2.4.2; only the fake server has exercised it), then read the
-  findings.
-- The probe on ns10 (§8c) answers whether Technitium allows AXFR with
-  `rndc-key`; if refused, the runner works per name (degraded) and cannot
-  see unattributed records.
+- Writes are **on** on ns10 and work against Technitium (§5 above). A new
+  zone needs, in Technitium: `mooring-key` allowed, Dynamic Updates from
+  `172.20.0.0/16`, a security-policy entry for `*.<zone>` (not only the
+  zone name), and zone transfer for the same address and key (README §8c).
+- Mooring manages host records only (#53): records outside the zone, at the
+  apex or with a `_` label give no finding and cannot be removed.
+- A full sweep forgets zones removed from the config (#52).
 - 15e takes the grace (60 min fixed here) and sweep hours into the
   lifecycle settings, and stale/deleted reservations into DNS removals.
-- Open minors: backlog B-152..B-155 (B-155: first real write before writes on).
+- Open minors: backlog B-152..B-154, B-156, B-157.
 
 ## 7. Decision log
 
@@ -187,3 +235,8 @@ deployment applied with no problems. `MOORING_DNS_WRITES` unset (off).
 20. Final review, Claude: a network error on UPDATE fails the job (back-off) instead of a finding.
 21. Final review, Claude: job `rev`; `DNSJobDone(id, rev)` re-queues when a trigger merged meanwhile.
 22. Merge and deploy, 2026-12-11, Dan: "when done with the entire leg of work, open pr, merge and deploy" (writes stay off).
+23. ns10, 2026-12-11, Dan: `MOORING_DNS_WRITES=on`; every zone uses `mooring-key`; Technitium allows updates and AXFR from the Mooring container's network (`172.20.0.0/16`) with policy `*.<zone>`. Supersedes "writes ship off" and the B-155 precondition (done by the live sweep).
+24. ns10, 2026-12-11, Dan: zone `10.168.192.in-addr.arpa` removed from the config: not needed for any Mooring operation, reservations or dynamic leasing.
+25. Fix #52, 2026-12-11, Claude: a full sweep resolves open findings of zones not in the applied model and drops their status rows, even when another zone failed; a targeted sweep does not.
+26. Fix #53, 2026-12-11, Claude: Mooring manages host records only — observed records outside the zone (glue), at the apex or with a `_` label (DNS-SD/SRV) give no action and no finding; Remove refuses them in the API and the runner. Refines 15d-3 and entry 6.
+27. Fixes, 2026-12-11, Dan: "push merge deploy" — PR #54, #55 merged, ns10 → f61f08f.
