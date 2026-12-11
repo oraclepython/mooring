@@ -300,6 +300,9 @@ func NewServer(cfg Config, st store.Store, p *draft.Pipeline, log *slog.Logger) 
 		p.CommentPlaces = commentPlaces // refusals name comments by API anchor
 	}
 	s := &Server{cfg: cfg, store: st, pipeline: p, log: log, mux: http.NewServeMux(), writes: writeTable(cfg.Profile), ui: webui.Handler()}
+	if p != nil {
+		p.OnApplied(s.recordHistory)
+	}
 	s.routes = append(s.routes, "GET "+healthPath)
 	s.mux.HandleFunc("GET "+healthPath, func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})

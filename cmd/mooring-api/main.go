@@ -474,7 +474,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		helper = &deploy.SocketHelper{Socket: cfg.HelperSocket, HelperTimeout: cfg.HelperTimeout,
 			Settle: cfg.ReadySettle, StopTimeout: cfg.TargetStop}
 	}
-	pipe := &draft.Pipeline{Store: st, Profile: cfg.Profile}
+	pipe := &draft.Pipeline{Store: st, Profile: cfg.Profile, Log: log}
 	hub := events.NewHub()
 	handler := api.NewServer(cfg, st, pipe, log)
 	handler.SetHub(hub)
@@ -518,6 +518,11 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	} else {
 		defer bg.stop()
 	}
+	bg.run(func() {
+		if err := handler.BackfillHistory(ctx); err != nil {
+			log.Error("change history backfill failed", "err", deploy.Mask(err.Error(), nil))
+		}
+	})
 	if cfg.LiveFile != "" {
 		checker := &driftwatch.Checker{Store: st, Pipeline: pipe, Hub: hub, Log: log,
 			Path: cfg.LiveFile, ReadLive: func() ([]byte, error) { return api.ReadLiveFile(cfg) }}

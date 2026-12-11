@@ -2,6 +2,7 @@ package draft
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
@@ -64,13 +65,24 @@ func (p *Pipeline) runApplied(ctx context.Context, a Applied, secrets []string) 
 	hooks := slices.Clone(p.applied)
 	p.hookMu.Unlock()
 	for _, f := range hooks {
-		if err := f(ctx, a); err != nil {
+		if err := callHook(ctx, f, a); err != nil {
 			problem = true
 			log.Error("change history not recorded", "deployment", a.DeploymentID, "revision", a.RevisionID,
 				"cause", a.Cause, "err", deploy.Mask(err.Error(), secrets))
 		}
 	}
 	return problem
+}
+
+// callHook runs one hook; a panic is that hook's error, so a history
+// failure never fails or crashes a deployment whose change is live.
+func callHook(ctx context.Context, f func(context.Context, Applied) error, a Applied) (err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			err = fmt.Errorf("panic in history hook: %v", v)
+		}
+	}()
+	return f(ctx, a)
 }
 
 // appliedReconcile runs the hooks for a recorded reconcile and returns the

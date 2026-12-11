@@ -147,7 +147,20 @@ func snapshot(in Input, m *model.Model, kind model.Kind, id string, item any) (j
 	} else if raw, err = model.MarshalItemMasked(item); err != nil {
 		return nil, fmt.Errorf("history: snapshot %s: %w", id, err)
 	}
-	return json.RawMessage(deploy.Mask(string(raw), in.Secrets)), nil
+	return json.RawMessage(maskJSON(string(raw), in.Secrets)), nil
+}
+
+// maskJSON replaces every literal secret in a JSON text. deploy.Mask is for
+// config text: its keyword pattern would break the JSON around a masked key.
+func maskJSON(s string, secrets []string) string {
+	for _, v := range secrets {
+		if v == "" {
+			continue
+		}
+		q, _ := json.Marshal(v)
+		s = strings.ReplaceAll(s, string(q[1:len(q)-1]), "[REDACTED]")
+	}
+	return s
 }
 
 // describe returns the name, fixed addresses and ethernet MAC of an entity.

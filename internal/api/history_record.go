@@ -1,0 +1,171 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/draft"
+	"github.com/oraclepython/mooring/internal/history"
+	"github.com/oraclepython/mooring/internal/live"
+	"github.com/oraclepython/mooring/internal/store"
+)
+
+// backfillReason is the reason of every entry the start-up backfill writes.
+const backfillReason = "recorded before the change history existed (backfill)"
+
+// hostSnapshot is the stored snapshot of host id in m: the reservation
+// body, masked.
+func hostSnapshot(m *model.Model, id string) (json.RawMessage, error) {
+	v, err := hostResource(id)(m)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(v)
+}
+
+// secretsOf is the key secrets of the models (nil ones skipped).
+func secretsOf(ms ...*model.Model) []string {
+	var out []string
+	for _, m := range ms {
+		if m != nil {
+			out = append(out, slices.Collect(maps.Values(live.KeySecrets(m)))...)
+		}
+	}
+	return out
+}
+
+// computeEntries is the entries from before to after, ids not yet set.
+func computeEntries(before, after *model.Model) ([]store.HistoryEntry, error) {
+	return history.Compute(history.Input{Before: before, After: after, Snapshot: hostSnapshot, Secrets: secretsOf(before, after)})
+}
+
+// stamp gives each entry an id and sets the fields common to the batch.
+func stamp(es []store.HistoryEntry, f func(*store.HistoryEntry)) error {
+	for i := range es {
+		id, err := uuid.NewV7()
+		if err != nil {
+			return err
+		}
+		es[i].ID = id.String()
+		es[i].By = "manual"
+		f(&es[i])
+	}
+	return nil
+}
+
+// recordHistory is the pipeline's OnApplied hook: it computes the entries
+// from a.Before to a.After and stores them in one transaction.
+func (s *Server) recordHistory(ctx context.Context, a draft.Applied) error {
+	es, err := computeEntries(a.Before, a.After)
+	if err != nil {
+		return err
+	}
+	if len(es) == 0 {
+		return nil
+	}
+	now := time.Now().UTC()
+	if err := stamp(es, func(e *store.HistoryEntry) {
+		e.Time, e.DeploymentID, e.RevisionID, e.Cause, e.Actor, e.Via = now, a.DeploymentID, a.RevisionID, a.Cause, a.Actor, a.Via
+	}); err != nil {
+		return err
+	}
+	return s.store.RecordHistory(ctx, es)
+}
+
+// step is one applied state on the backfill timeline.
+type step struct {
+	time         time.Time
+	rank         int // tie order: import, reconcile, deployment
+	revID        string
+	deploymentID string
+	cause        string // "" for an import baseline
+}
+
+// BackfillHistory records the history of the deployments and reconciles that
+// predate the change history, once: nothing is done when there are entries.
+// All entries are stored in one call, so a failure leaves the table empty and
+// the next start retries.
+func (s *Server) BackfillHistory(ctx context.Context) error {
+	empty, err := s.store.HistoryEmpty(ctx)
+	if err != nil || !empty {
+		return err
+	}
+	revs, err := s.store.Revisions(ctx)
+	if err != nil {
+		return err
+	}
+	deps, err := s.store.DeploymentList(ctx)
+	if err != nil {
+		return err
+	}
+	var steps []step
+	imports := map[string]bool{}
+	rollback := map[string]bool{}
+	for _, r := range revs {
+		switch r.Cause {
+		case store.CauseImport:
+			imports[r.ID] = true
+			steps = append(steps, step{time: r.CreatedAt, rank: 0, revID: r.ID})
+		case store.CauseReconcile:
+			steps = append(steps, step{time: r.CreatedAt, rank: 1, revID: r.ID, cause: draft.CauseReconcile})
+		case store.CauseRollback:
+			rollback[r.ID] = true
+		}
+	}
+	for _, d := range deps {
+		if d.Status == store.DeploymentApplied {
+			steps = append(steps, step{time: d.Finished, rank: 2, revID: d.RevisionID, deploymentID: d.ID, cause: draft.CauseDeploy})
+		}
+	}
+	slices.SortStableFunc(steps, func(a, b step) int {
+		if c := a.time.Compare(b.time); c != 0 {
+			return c
+		}
+		return a.rank - b.rank
+	})
+	seen := map[string]bool{}
+	for id := range imports {
+		seen[id] = true
+	}
+	var all []store.HistoryEntry
+	var prev *model.Model
+	for _, st := range steps {
+		if prev == nil && st.cause != "" {
+			continue // before the first import
+		}
+		m, _, err := s.pipeline.Revision(ctx, st.revID)
+		if err != nil {
+			return fmt.Errorf("history backfill: revision %s: %w", st.revID, err)
+		}
+		if st.rank == 2 && (seen[st.revID] || rollback[st.revID]) {
+			st.cause = draft.CauseRestore
+		}
+		if st.rank == 2 {
+			seen[st.revID] = true
+		}
+		if prev != nil && st.cause != "" {
+			es, err := computeEntries(prev, m)
+			if err != nil {
+				return err
+			}
+			if err := stamp(es, func(e *store.HistoryEntry) {
+				e.Time, e.DeploymentID, e.RevisionID, e.Cause, e.Reason = st.time, st.deploymentID, st.revID, st.cause, backfillReason
+			}); err != nil {
+				return err
+			}
+			all = append(all, es...)
+		}
+		prev = m
+	}
+	if len(all) == 0 {
+		return nil
+	}
+	return s.store.RecordHistory(ctx, all)
+}

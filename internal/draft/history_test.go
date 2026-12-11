@@ -190,15 +190,36 @@ func TestAppliedHookFailureProblemLine(t *testing.T) {
 func TestAppliedHookFailureReconcile(t *testing.T) {
 	ctx := context.Background()
 	f := setupDeploy(t)
-	f.p.Log = slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))
+	var buf bytes.Buffer
+	f.p.Log = slog.New(slog.NewTextHandler(&buf, nil))
 	d, err := f.p.Reset(ctx, f.tag)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.p.OnApplied(func(context.Context, Applied) error { return errors.New("boom") })
+	f.p.OnApplied(func(context.Context, Applied) error { return errors.New("boom " + ns10Secret) })
 	edited := strings.Replace(f.old, "default-lease-time", "min-lease-time 77;\ndefault-lease-time", 1)
 	res, _, err := f.p.Reconcile(ctx, ETag(d.HeadID), readOf(edited), nil)
 	if err != nil || len(res.Problems) != 1 || res.Problems[0] != HistoryProblem {
 		t.Fatalf("%+v %v", res, err)
+	}
+	if s := buf.String(); !strings.Contains(s, "level=ERROR") || strings.Contains(s, ns10Secret) {
+		t.Fatalf("log %q", s)
+	}
+}
+
+func TestAppliedHookPanicIsProblem(t *testing.T) {
+	f := setupDeploy(t)
+	var buf bytes.Buffer
+	f.p.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	f.p.OnApplied(func(context.Context, Applied) error { panic("kaboom " + ns10Secret) })
+	row, err := f.p.Deploy(context.Background(), f.tag, f.d)
+	if err != nil || row.Status != store.DeploymentApplied {
+		t.Fatalf("%+v %v", row, err)
+	}
+	if len(row.Problems) != 1 || row.Problems[0] != HistoryProblem {
+		t.Fatalf("problems %q", row.Problems)
+	}
+	if s := buf.String(); !strings.Contains(s, "level=ERROR") || !strings.Contains(s, "panic in history hook") || strings.Contains(s, ns10Secret) {
+		t.Fatalf("log %q", s)
 	}
 }
