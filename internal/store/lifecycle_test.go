@@ -321,3 +321,20 @@ func TestNotificationsPaging(t *testing.T) {
 		t.Fatalf("after prune = %d", len(items))
 	}
 }
+
+func TestNotificationsDefaultPage(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := context.Background()
+	for i := range 101 {
+		if _, err := s.NotificationAdd(ctx, Notification{Type: "t", Title: fmt.Sprint(i), Time: lcT0.Add(time.Duration(i) * time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	items, next, _, err := s.Notifications(ctx, NotificationQuery{})
+	if err != nil || len(items) != 100 || next == "" {
+		t.Fatalf("default page = %d items, next %q, %v", len(items), next, err)
+	}
+	if _, _, _, err := s.Notifications(ctx, NotificationQuery{Limit: 1001}); err == nil {
+		t.Fatal("limit 1001 accepted")
+	}
+}

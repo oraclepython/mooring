@@ -484,11 +484,11 @@ func decodeNotificationCursor(c string) (time.Time, string, error) {
 // following page, "" at the end; unread counts every unread notification.
 func (s *SQLite) Notifications(ctx context.Context, q NotificationQuery) ([]Notification, string, int, error) {
 	limit := q.Limit
-	if limit < 1 {
-		limit = 50
+	if limit == 0 {
+		limit = 100
 	}
-	if limit > 1000 {
-		limit = 1000
+	if limit < 1 || limit > 1000 {
+		return nil, "", 0, fmt.Errorf("store: notification limit %d outside 1..1000", q.Limit)
 	}
 	var ps []predicate.Notification
 	if q.Unread {
