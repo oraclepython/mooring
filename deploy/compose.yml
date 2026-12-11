@@ -1,7 +1,8 @@
 # Mooring API, helper and leases containers. Install as <project dir>/compose.yml
 # with a .env beside it (see .env.example). Every variable except
 # MOORING_TARGET_STOP_S, MOORING_AUDIT_RETENTION_DAYS, MOORING_PROFILE,
-# MOORING_LEASE_HISTORY_DAYS and MOORING_HISTORY_DAYS is required: compose
+# MOORING_LEASE_HISTORY_DAYS, MOORING_HISTORY_DAYS, MOORING_DNS_WRITES,
+# MOORING_DNS_SWEEP_HOURS and MOORING_DNS_PORT is required: compose
 # refuses to start with one unset, so the certificate always carries the host
 # address. The leases token is not a variable here: it lives in .env.leases
 # beside this file (optional; without it mooring-leases idles).
@@ -86,6 +87,9 @@ services:
       MOORING_HISTORY_DAYS: ${MOORING_HISTORY_DAYS:-}
       MOORING_DRIFT_SAFETY_POLL: ${MOORING_DRIFT_SAFETY_POLL:-}
       MOORING_DRIFT_SAFETY_POLL_S: ${MOORING_DRIFT_SAFETY_POLL_S:-}
+      MOORING_DNS_WRITES: ${MOORING_DNS_WRITES:-}
+      MOORING_DNS_SWEEP_HOURS: ${MOORING_DNS_SWEEP_HOURS:-}
+      MOORING_DNS_PORT: ${MOORING_DNS_PORT:-}
     volumes:
       - ${MOORING_CONFIG_DIR:?set MOORING_CONFIG_DIR to the folder holding dhcpd.conf}:/config
       - ${MOORING_DATA_DIR:?set MOORING_DATA_DIR to the data folder (1000:1000, mode 700)}:/data

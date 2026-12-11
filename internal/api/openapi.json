@@ -6,6 +6,319 @@
   "description": "Manages dhcpd.conf. All routes except GET /v1/health and POST /v1/session need a bearer token or the session cookie that POST /v1/session sets (a Bearer header, if sent, decides alone). Writes need If-Match with the strong ETag of the current head: missing 428, stale 412 (exact match only). 400 is a field error (L1), 422 a grammar/semantic refusal; 409 duplicates, ambiguity or non-empty store; 413 body too large."
  },
  "paths": {
+  "/v1/dns": {
+   "get": {
+    "summary": "DNS reconciliation status: writes switch, dhcpd-ready gate, zones, job queue, last full sweep",
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DnsStatus"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "403": {
+      "description": "scope_denied: a leases-scoped token",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/dns/findings": {
+   "get": {
+    "summary": "DNS findings, newest first (open ones by default)",
+    "parameters": [
+     {
+      "name": "kind",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "missing_written",
+        "wrong_overwritten",
+        "leftover_removed",
+        "would_write",
+        "would_remove",
+        "dynamic_mismatch",
+        "dynamic_leftover_removed",
+        "reserved_name_conflict",
+        "unattributed",
+        "untracked",
+        "changed_meanwhile",
+        "zone_unreachable",
+        "transfer_refused",
+        "update_refused"
+       ]
+      },
+      "description": "Only this kind"
+     },
+     {
+      "name": "zone",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only this zone"
+     },
+     {
+      "name": "open",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "true",
+        "false"
+       ],
+       "default": "true"
+      },
+      "description": "true: only unresolved findings; false: all"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 1000,
+       "default": 100
+      },
+      "description": "Page size"
+     },
+     {
+      "name": "before",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The next cursor of the previous page (opaque)"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DnsFindingPage"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_kind, invalid_open, invalid_range (limit outside 1..1000) or invalid_cursor",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "403": {
+      "description": "scope_denied: a leases-scoped token",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/dns/findings/{id}": {
+   "get": {
+    "summary": "One DNS finding",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The finding id (dns-finding=<uuid>)"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DnsFinding"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "403": {
+      "description": "scope_denied: a leases-scoped token",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "not_found: no such finding",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/dns/findings/{id}/remove": {
+   "post": {
+    "summary": "Queue the removal of the record of an open unattributed or dynamic_mismatch finding (the runner re-checks before it deletes)",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The finding id (dns-finding=<uuid>)"
+     }
+    ],
+    "responses": {
+     "202": {
+      "description": "Queued",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DnsJobAccepted"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "403": {
+      "description": "scope_denied: a leases-scoped token",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "not_found: no such finding",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "writes_off: MOORING_DNS_WRITES is off",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "remove_unsupported: the finding's kind cannot be removed, or it is resolved",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "dns_unavailable: no DNS runner",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/dns/sweep": {
+   "post": {
+    "summary": "Check now: queue a sweep of every zone",
+    "responses": {
+     "202": {
+      "description": "Queued",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DnsJobAccepted"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "403": {
+      "description": "scope_denied: a leases-scoped token",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "dns_unavailable: no DNS runner",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/v1/dhcp-events": {
    "get": {
     "summary": "DHCP events from the helper's stream, newest first",
@@ -18581,7 +18894,8 @@
        "enum": [
         "deploy",
         "restore",
-        "reconcile"
+        "reconcile",
+        "dns"
        ]
       },
       "description": "Only this cause"
@@ -18899,6 +19213,215 @@
    }
   },
   "schemas": {
+   "DnsStatus": {
+    "type": "object",
+    "required": [
+     "writes",
+     "gate",
+     "zones",
+     "queue",
+     "last_sweep"
+    ],
+    "properties": {
+     "writes": {
+      "type": "string",
+      "enum": [
+       "on",
+       "off"
+      ]
+     },
+     "gate": {
+      "type": "object",
+      "required": [
+       "open",
+       "reason"
+      ],
+      "properties": {
+       "open": {
+        "type": "boolean"
+       },
+       "reason": {
+        "type": "string"
+       }
+      }
+     },
+     "zones": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "name",
+        "server",
+        "mode",
+        "updates",
+        "last_check",
+        "last_error"
+       ],
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "server": {
+         "type": "string"
+        },
+        "mode": {
+         "type": "string",
+         "enum": [
+          "transfer",
+          "per-name"
+         ]
+        },
+        "updates": {
+         "type": "string",
+         "enum": [
+          "conditional",
+          "unconditional"
+         ]
+        },
+        "last_check": {
+         "type": "string",
+         "description": "RFC 3339, or empty if never checked"
+        },
+        "last_error": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "queue": {
+      "type": "object",
+      "required": [
+       "pending",
+       "failing",
+       "next_due"
+      ],
+      "properties": {
+       "pending": {
+        "type": "integer"
+       },
+       "failing": {
+        "type": "integer"
+       },
+       "next_due": {
+        "type": "string",
+        "description": "RFC 3339, or empty if the queue is empty"
+       }
+      }
+     },
+     "last_sweep": {
+      "type": "string",
+      "description": "RFC 3339, or empty if no sweep has completed"
+     }
+    }
+   },
+   "DnsFinding": {
+    "type": "object",
+    "required": [
+     "id",
+     "zone",
+     "name",
+     "type",
+     "value",
+     "kind",
+     "detail",
+     "host_id",
+     "first_seen",
+     "last_seen",
+     "resolved_at",
+     "removable"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "zone": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "type": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "missing_written",
+       "wrong_overwritten",
+       "leftover_removed",
+       "would_write",
+       "would_remove",
+       "dynamic_mismatch",
+       "dynamic_leftover_removed",
+       "reserved_name_conflict",
+       "unattributed",
+       "untracked",
+       "changed_meanwhile",
+       "zone_unreachable",
+       "transfer_refused",
+       "update_refused"
+      ]
+     },
+     "detail": {
+      "type": "string"
+     },
+     "host_id": {
+      "type": "string"
+     },
+     "first_seen": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "last_seen": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "resolved_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "removable": {
+      "type": "boolean",
+      "description": "true for an open unattributed or dynamic_mismatch finding"
+     }
+    }
+   },
+   "DnsFindingPage": {
+    "type": "object",
+    "required": [
+     "items",
+     "next"
+    ],
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/DnsFinding"
+      }
+     },
+     "next": {
+      "type": "string",
+      "description": "Cursor for the next page (pass as before); empty when the page was not full"
+     }
+    }
+   },
+   "DnsJobAccepted": {
+    "type": "object",
+    "required": [
+     "job_id"
+    ],
+    "properties": {
+     "job_id": {
+      "type": "string"
+     }
+    }
+   },
    "DhcpEventType": {
     "type": "string",
     "enum": [

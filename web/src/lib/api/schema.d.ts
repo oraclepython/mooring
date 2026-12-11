@@ -4,6 +4,346 @@
  */
 
 export interface paths {
+    "/v1/dns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** DNS reconciliation status: writes switch, dhcpd-ready gate, zones, job queue, last full sweep */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DnsStatus"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description scope_denied: a leases-scoped token */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dns/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** DNS findings, newest first (open ones by default) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Only this kind */
+                    kind?: "missing_written" | "wrong_overwritten" | "leftover_removed" | "would_write" | "would_remove" | "dynamic_mismatch" | "dynamic_leftover_removed" | "reserved_name_conflict" | "unattributed" | "untracked" | "changed_meanwhile" | "zone_unreachable" | "transfer_refused" | "update_refused";
+                    /** @description Only this zone */
+                    zone?: string;
+                    /** @description true: only unresolved findings; false: all */
+                    open?: "true" | "false";
+                    /** @description Page size */
+                    limit?: number;
+                    /** @description The next cursor of the previous page (opaque) */
+                    before?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DnsFindingPage"];
+                    };
+                };
+                /** @description invalid_kind, invalid_open, invalid_range (limit outside 1..1000) or invalid_cursor */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description scope_denied: a leases-scoped token */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dns/findings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One DNS finding */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The finding id (dns-finding=<uuid>) */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DnsFinding"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description scope_denied: a leases-scoped token */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description not_found: no such finding */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dns/findings/{id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queue the removal of the record of an open unattributed or dynamic_mismatch finding (the runner re-checks before it deletes) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The finding id (dns-finding=<uuid>) */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Queued */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DnsJobAccepted"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description scope_denied: a leases-scoped token */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description not_found: no such finding */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description writes_off: MOORING_DNS_WRITES is off */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description remove_unsupported: the finding's kind cannot be removed, or it is resolved */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description dns_unavailable: no DNS runner */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dns/sweep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check now: queue a sweep of every zone */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Queued */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DnsJobAccepted"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description scope_denied: a leases-scoped token */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description dns_unavailable: no DNS runner */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/dhcp-events": {
         parameters: {
             query?: never;
@@ -15018,7 +15358,7 @@ export interface paths {
                     /** @description Only manual or automatic changes */
                     by?: "manual" | "automatic";
                     /** @description Only this cause */
-                    cause?: "deploy" | "restore" | "reconcile";
+                    cause?: "deploy" | "restore" | "reconcile" | "dns";
                     /** @description Only entries of this deployment id */
                     deployment?: string;
                     /** @description Only entries at or after this time */
@@ -15265,6 +15605,60 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        DnsStatus: {
+            /** @enum {string} */
+            writes: "on" | "off";
+            gate: {
+                open: boolean;
+                reason: string;
+            };
+            zones: {
+                name: string;
+                server: string;
+                /** @enum {string} */
+                mode: "transfer" | "per-name";
+                /** @enum {string} */
+                updates: "conditional" | "unconditional";
+                /** @description RFC 3339, or empty if never checked */
+                last_check: string;
+                last_error: string;
+            }[];
+            queue: {
+                pending: number;
+                failing: number;
+                /** @description RFC 3339, or empty if the queue is empty */
+                next_due: string;
+            };
+            /** @description RFC 3339, or empty if no sweep has completed */
+            last_sweep: string;
+        };
+        DnsFinding: {
+            id: string;
+            zone: string;
+            name: string;
+            type: string;
+            value: string;
+            /** @enum {string} */
+            kind: "missing_written" | "wrong_overwritten" | "leftover_removed" | "would_write" | "would_remove" | "dynamic_mismatch" | "dynamic_leftover_removed" | "reserved_name_conflict" | "unattributed" | "untracked" | "changed_meanwhile" | "zone_unreachable" | "transfer_refused" | "update_refused";
+            detail: string;
+            host_id: string;
+            /** Format: date-time */
+            first_seen: string;
+            /** Format: date-time */
+            last_seen: string;
+            /** Format: date-time */
+            resolved_at: string | null;
+            /** @description true for an open unattributed or dynamic_mismatch finding */
+            removable: boolean;
+        };
+        DnsFindingPage: {
+            items: components["schemas"]["DnsFinding"][];
+            /** @description Cursor for the next page (pass as before); empty when the page was not full */
+            next: string;
+        };
+        DnsJobAccepted: {
+            job_id: string;
+        };
         /** @enum {string} */
         DhcpEventType: "dhcpack" | "dhcprelease" | "decline" | "abandoned" | "no-free-leases" | "ddns-update" | "ddns-failure" | "dhcpd-started" | "dhcpd-config-error" | "dhcpd-died" | "gap";
         /** @description One event from the helper's stream. seq is 0 for a gap the server synthesised; type may be a value not listed (forward compatible). */

@@ -499,6 +499,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.RegisterLeases()
 	handler.RegisterDhcpEvents()
 	handler.RegisterHistory()
+	handler.RegisterDNS()
 	handler.RegisterSession()
 	handler.RegisterOpenAPI()
 	// Not tied to the signal context: the audit runs through the drain, so
