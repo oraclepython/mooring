@@ -70,6 +70,8 @@ func hasHost(t *testing.T, f *leaseFx, id string) bool {
 
 func TestLifecycleDeleteDeploys(t *testing.T) {
 	f, sts, hosts := delFx(t, true, 2)
+	seen := time.Date(2026, 8, 1, 10, 30, 0, 0, time.UTC)
+	hosts[0].LastSeen, hosts[0].LastMAC = &seen, "00:11:22:33:44:55" // hosts[1] was never seen
 	f.srv.lifecycleDelete(t.Context(), sts, hosts)
 	deps, err := f.srv.store.DeploymentList(t.Context())
 	if err != nil || len(deps) != 2 { // the fixture's deployment and this one
@@ -85,9 +87,13 @@ func TestLifecycleDeleteDeploys(t *testing.T) {
 		}
 		e := es[0]
 		if e.Action != "deleted" || e.By != "automatic" || e.Actor != "mooring" || e.Cause != "lifecycle" ||
-			!strings.HasPrefix(e.Reason, "deleted automatically: stale: never seen") {
+			e.Reason != lifecycle.Reason(hosts[i], 100) {
 			t.Fatalf("entry %+v", e)
 		}
+	}
+	if r := lifecycle.Reason(hosts[0], 100); !strings.HasPrefix(r, "stale: not seen for 100 days (last DHCPACK 2026-08-01 10:30 from 00:11") ||
+		!strings.HasPrefix(lifecycle.Reason(hosts[1], 100), "stale: never seen since tracking began ") {
+		t.Fatalf("reason forms changed: %q", r)
 	}
 	ns := notes(t, f.srv.store, "lifecycle-deleted")
 	if len(ns) != 1 || ns[0].Severity != "info" || !strings.Contains(ns[0].Title, hosts[0].Name) || !strings.Contains(ns[0].Title, hosts[1].Name) {
@@ -168,5 +174,27 @@ func TestLifecycleDeleteDeployFails(t *testing.T) {
 	f.srv.lifecycleDelete(t.Context(), sts, hosts) // draft not empty: waiting, no retry
 	if len(notes(t, f.srv.store, "lifecycle-delete-waiting")) != 1 {
 		t.Fatal("no waiting note on the retry")
+	}
+}
+
+func TestLifecycleDeleteRetriesAfterDeploymentRunning(t *testing.T) {
+	f, sts, hosts := delFx(t, true, 2)
+	f.srv.afterApply = func() { f.srv.pipeline.SetDeployingForTest(true) }
+	f.srv.lifecycleDelete(t.Context(), sts, hosts) // staged; Deploy sees a running deployment
+	f.srv.afterApply = nil
+	f.srv.pipeline.SetDeployingForTest(false)
+	if draftEmpty(t, f) || !hasHost(t, f, hosts[0].ID) {
+		t.Fatal("the deletion should be staged, not deployed")
+	}
+	f.srv.lifecycleDelete(t.Context(), sts, hosts)
+	if !draftEmpty(t, f) || hasHost(t, f, hosts[0].ID) || hasHost(t, f, hosts[1].ID) {
+		t.Fatal("the staged deletion was not deployed")
+	}
+	es, err := f.srv.store.ListHistory(t.Context(), store.HistoryQuery{Entity: hosts[0].ID, Limit: 10})
+	if err != nil || len(es) == 0 || es[0].By != "automatic" || es[0].Actor != "mooring" || es[0].Cause != "lifecycle" {
+		t.Fatalf("history %+v %v", es, err)
+	}
+	if len(notes(t, f.srv.store, "lifecycle-delete-waiting")) != 0 || len(notes(t, f.srv.store, "lifecycle-deleted")) != 1 {
+		t.Fatal("waiting note, or no deleted note")
 	}
 }

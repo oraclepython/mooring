@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/deploy"
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/helperproto"
 	"github.com/oraclepython/mooring/internal/lifecycle"
@@ -28,7 +29,26 @@ func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, ho
 		return
 	}
 	if !set.DeleteEnabled {
+		s.lcStaged = nil
 		return
+	}
+	if st := s.lcStaged; st != nil {
+		d, err := s.store.Draft(ctx)
+		if err != nil {
+			s.log.Error("lifecycle delete: draft unreadable", "err_type", errType(err))
+			return
+		}
+		if draft.ETag(d.HeadID) == st.etag {
+			dep, err := s.deployer()
+			if err != nil {
+				s.lcStaged = nil
+				s.lifecycleDeleteFailed(ctx, s.clock(), st.ids, st.names, err, nil)
+				return
+			}
+			s.lifecycleDeploy(ctx, dep, st)
+			return
+		}
+		s.lcStaged = nil // the draft changed: the normal logic decides
 	}
 	var ids, names []string
 	reasons := map[string]string{}
@@ -41,7 +61,7 @@ func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, ho
 			continue
 		}
 		ids, names = append(ids, h.ID), append(names, h.Name)
-		reasons[h.ID] = fmt.Sprintf("deleted automatically: %s", lifecycle.Reason(h, int(sts[i].Age/(24*time.Hour))))
+		reasons[h.ID] = lifecycle.Reason(h, int(sts[i].Age/(24*time.Hour)))
 	}
 	n := len(ids)
 	if n == 0 {
@@ -95,19 +115,39 @@ func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, ho
 	if res.NoChange {
 		return
 	}
-	defer s.publishDhcpd()
-	row, err := s.pipeline.Deploy(ctx, res.ETag, dep)
-	if errors.Is(err, draft.ErrDeploymentRunning) {
-		return
+	s.lcStaged = &stagedDelete{etag: res.ETag, ids: ids, names: names, reasons: reasons, days: days}
+	if s.afterApply != nil {
+		s.afterApply()
 	}
+	s.lifecycleDeploy(ctx, dep, s.lcStaged)
+}
+
+// stagedDelete is a deletion staged in the draft whose deployment has not
+// run yet (a deployment was running): the next pass deploys it again.
+type stagedDelete struct {
+	etag       string
+	ids, names []string
+	reasons    map[string]string
+	days       int
+}
+
+// lifecycleDeploy deploys the staged deletion as "mooring"/lifecycle.
+func (s *Server) lifecycleDeploy(ctx context.Context, dep *deploy.Deployer, st *stagedDelete) {
+	ctx = draft.WithAutomatic(draft.WithActor(ctx, "mooring", "lifecycle"), draft.CauseLifecycle, st.reasons)
+	defer s.publishDhcpd()
+	row, err := s.pipeline.Deploy(ctx, st.etag, dep)
+	if errors.Is(err, draft.ErrDeploymentRunning) {
+		return // stays remembered: the next pass retries
+	}
+	s.lcStaged = nil
 	if err != nil {
-		s.lifecycleDeleteFailed(ctx, now, ids, names, err, row.Problems)
+		s.lifecycleDeleteFailed(ctx, s.clock(), st.ids, st.names, err, row.Problems)
 		return
 	}
 	s.recomputeLeaseSubnets(ctx)
 	s.Notify(ctx, "lifecycle-deleted", "info",
-		fmt.Sprintf("deleted %d reservation(s) not seen for %d days: %s", n, days, strings.Join(names, ", ")), "",
-		map[string]any{"ids": ids, "names": names, "deployment": row.ID})
+		fmt.Sprintf("deleted %d reservation(s) not seen for %d days: %s", len(st.ids), st.days, strings.Join(st.names, ", ")), "",
+		map[string]any{"ids": st.ids, "names": st.names, "deployment": row.ID})
 }
 
 // lifecycleDeleteFailed logs and notifies a refused or failed deletion; the

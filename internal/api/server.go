@@ -287,6 +287,10 @@ type Server struct {
 	kickFn func()
 	// nowFn is the lifecycle engine's clock; nil: time.Now (tests set it).
 	nowFn func() time.Time
+	// lcStaged is a lifecycle deletion staged but not yet deployed (guarded
+	// by the engine's pass serialisation); afterApply is a test seam.
+	lcStaged   *stagedDelete
+	afterApply func()
 
 	// leaseMu serialises the writers of the leases table.
 	leaseMu sync.Mutex
