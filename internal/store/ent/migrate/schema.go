@@ -35,6 +35,99 @@ var (
 			},
 		},
 	}
+	// DNSFindingsColumns holds the columns for the "dns_findings" table.
+	DNSFindingsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "zone", Type: field.TypeString},
+		{Name: "name", Type: field.TypeString},
+		{Name: "type", Type: field.TypeString},
+		{Name: "value", Type: field.TypeString},
+		{Name: "kind", Type: field.TypeString},
+		{Name: "detail", Type: field.TypeString, Default: ""},
+		{Name: "host_id", Type: field.TypeString, Default: ""},
+		{Name: "first_seen", Type: field.TypeTime},
+		{Name: "last_seen", Type: field.TypeTime},
+		{Name: "resolved_at", Type: field.TypeTime, Nullable: true},
+	}
+	// DNSFindingsTable holds the schema information for the "dns_findings" table.
+	DNSFindingsTable = &schema.Table{
+		Name:       "dns_findings",
+		Columns:    DNSFindingsColumns,
+		PrimaryKey: []*schema.Column{DNSFindingsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "dnsfinding_zone_name_type_value_kind",
+				Unique:  true,
+				Columns: []*schema.Column{DNSFindingsColumns[1], DNSFindingsColumns[2], DNSFindingsColumns[3], DNSFindingsColumns[4], DNSFindingsColumns[5]},
+			},
+			{
+				Name:    "dnsfinding_last_seen_id",
+				Unique:  false,
+				Columns: []*schema.Column{DNSFindingsColumns[9], DNSFindingsColumns[0]},
+			},
+			{
+				Name:    "dnsfinding_kind",
+				Unique:  false,
+				Columns: []*schema.Column{DNSFindingsColumns[5]},
+			},
+			{
+				Name:    "dnsfinding_resolved_at",
+				Unique:  false,
+				Columns: []*schema.Column{DNSFindingsColumns[10]},
+			},
+		},
+	}
+	// DNSJobsColumns holds the columns for the "dns_jobs" table.
+	DNSJobsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "kind", Type: field.TypeString},
+		{Name: "target", Type: field.TypeString, Default: ""},
+		{Name: "actor", Type: field.TypeString, Default: ""},
+		{Name: "not_before", Type: field.TypeTime},
+		{Name: "created", Type: field.TypeTime},
+		{Name: "attempts", Type: field.TypeInt, Default: 0},
+		{Name: "last_error", Type: field.TypeString, Default: ""},
+	}
+	// DNSJobsTable holds the schema information for the "dns_jobs" table.
+	DNSJobsTable = &schema.Table{
+		Name:       "dns_jobs",
+		Columns:    DNSJobsColumns,
+		PrimaryKey: []*schema.Column{DNSJobsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "dnsjob_not_before",
+				Unique:  false,
+				Columns: []*schema.Column{DNSJobsColumns[4]},
+			},
+			{
+				Name:    "dnsjob_kind_target",
+				Unique:  true,
+				Columns: []*schema.Column{DNSJobsColumns[1], DNSJobsColumns[2]},
+			},
+		},
+	}
+	// DNSOwnedColumns holds the columns for the "dns_owned" table.
+	DNSOwnedColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "zone", Type: field.TypeString},
+		{Name: "name", Type: field.TypeString},
+		{Name: "type", Type: field.TypeString},
+		{Name: "value", Type: field.TypeString},
+		{Name: "host_id", Type: field.TypeString, Default: ""},
+	}
+	// DNSOwnedTable holds the schema information for the "dns_owned" table.
+	DNSOwnedTable = &schema.Table{
+		Name:       "dns_owned",
+		Columns:    DNSOwnedColumns,
+		PrimaryKey: []*schema.Column{DNSOwnedColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "dnsowned_zone",
+				Unique:  false,
+				Columns: []*schema.Column{DNSOwnedColumns[1]},
+			},
+		},
+	}
 	// DeploymentsColumns holds the columns for the "deployments" table.
 	DeploymentsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeString},
@@ -390,6 +483,9 @@ var (
 	// Tables holds all the tables in the schema.
 	Tables = []*schema.Table{
 		AuditLogTable,
+		DNSFindingsTable,
+		DNSJobsTable,
+		DNSOwnedTable,
 		DeploymentsTable,
 		DhcpEventsTable,
 		DraftsTable,
@@ -409,6 +505,15 @@ var (
 func init() {
 	AuditLogTable.Annotation = &entsql.Annotation{
 		Table: "audit_log",
+	}
+	DNSFindingsTable.Annotation = &entsql.Annotation{
+		Table: "dns_findings",
+	}
+	DNSJobsTable.Annotation = &entsql.Annotation{
+		Table: "dns_jobs",
+	}
+	DNSOwnedTable.Annotation = &entsql.Annotation{
+		Table: "dns_owned",
 	}
 	DhcpEventsTable.Annotation = &entsql.Annotation{
 		Table: "dhcp_events",

@@ -15,6 +15,9 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/auditlog"
 	"github.com/oraclepython/mooring/internal/store/ent/deployment"
 	"github.com/oraclepython/mooring/internal/store/ent/dhcpevent"
+	"github.com/oraclepython/mooring/internal/store/ent/dnsfinding"
+	"github.com/oraclepython/mooring/internal/store/ent/dnsjob"
+	"github.com/oraclepython/mooring/internal/store/ent/dnsowned"
 	"github.com/oraclepython/mooring/internal/store/ent/draft"
 	"github.com/oraclepython/mooring/internal/store/ent/draftchange"
 	"github.com/oraclepython/mooring/internal/store/ent/driftevent"
@@ -87,6 +90,9 @@ func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
 			auditlog.Table:     auditlog.ValidColumn,
+			dnsfinding.Table:   dnsfinding.ValidColumn,
+			dnsjob.Table:       dnsjob.ValidColumn,
+			dnsowned.Table:     dnsowned.ValidColumn,
 			deployment.Table:   deployment.ValidColumn,
 			dhcpevent.Table:    dhcpevent.ValidColumn,
 			draft.Table:        draft.ValidColumn,
