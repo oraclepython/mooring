@@ -564,3 +564,9 @@ func (s *SQLite) NotificationLatest(ctx context.Context, typ string) (Notificati
 func (s *SQLite) NotificationPrune(ctx context.Context, before time.Time) (int, error) {
 	return s.client.Notification.Delete().Where(notification.TimeLT(before.UTC())).Exec(ctx)
 }
+
+// ValidNotificationCursor reports whether c is a cursor Notifications returned as next.
+func ValidNotificationCursor(c string) bool {
+	_, _, err := decodeNotificationCursor(c)
+	return err == nil
+}

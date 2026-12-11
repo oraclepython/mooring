@@ -2603,14 +2603,14 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Success */
+                /** @description Success. GET adds the read-only lifecycle (null for a host the applied model does not have yet) */
                 200: {
                     headers: {
                         ETag?: string;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Reservation"];
+                        "application/json": components["schemas"]["ReservationRead"];
                     };
                 };
                 /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
@@ -16005,6 +16005,258 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/lifecycle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lifecycle state of every reservation of the applied model, with counts. Rows sort ascending, nulls last, ties by name */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Only hosts in this state */
+                    state?: "active" | "stale" | "not_tracked" | "never_seen";
+                    /** @description Case-insensitive substring of name, IP or MAC */
+                    q?: string;
+                    /** @description Default name */
+                    sort?: "name" | "last_seen" | "delete_at";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LifecycleResult"];
+                    };
+                };
+                /** @description invalid_state or invalid_sort */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Notifications, newest first */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description 1 or true: only unread */
+                    unread?: string;
+                    /** @description Only this notification type */
+                    type?: string;
+                    /** @description 1..1000, default 100 */
+                    limit?: number;
+                    /** @description The cursor a previous page answered as next */
+                    next?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationPage"];
+                    };
+                };
+                /** @description invalid_range (limit) or invalid_cursor (next) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark every unread notification read */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationsRead"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark one notification read (an already read one is unchanged) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The notification id */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Marked read */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found: no such notification */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -17204,6 +17456,73 @@ export interface components {
             items: components["schemas"]["HistoryEntry"][];
             /** @description Cursor for the next page (pass as before); empty when the page was not full */
             next: string;
+        };
+        LifecycleStatus: {
+            /** @description A dhcpack host watch tracks this reservation */
+            tracked: boolean;
+            /**
+             * Format: date-time
+             * @description Last DHCPACK seen for the host
+             */
+            last_seen: string | null;
+            /** @description MAC of the last DHCPACK */
+            last_mac: string | null;
+            /** @enum {string} */
+            state: "active" | "stale" | "not_tracked" | "never_seen";
+            /**
+             * Format: date-time
+             * @description When the host goes stale (projection); the stored marked time once stale
+             */
+            stale_at: string | null;
+            /**
+             * Format: date-time
+             * @description When the reservation is deleted automatically; null unless delete_enabled
+             */
+            delete_at: string | null;
+            /** @description The tracking watch's id, or null */
+            watch_id: string | null;
+        };
+        LifecycleRow: components["schemas"]["LifecycleStatus"] & {
+            id: string;
+            name: string;
+            ips: string[];
+            mac: string;
+        };
+        LifecycleResult: {
+            items: components["schemas"]["LifecycleRow"][];
+            /** @description Hosts per state after the q filter, before the state filter */
+            counts: {
+                active: number;
+                stale: number;
+                not_tracked: number;
+                never_seen: number;
+            };
+        };
+        Notification: {
+            id: string;
+            type: string;
+            severity: string;
+            title: string;
+            entity: string;
+            /** @description Type-specific JSON, or null */
+            detail: unknown;
+            /** Format: date-time */
+            time: string;
+            /** Format: date-time */
+            read_at: string | null;
+        };
+        NotificationPage: {
+            items: components["schemas"]["Notification"][];
+            /** @description Cursor for the next page (pass as next); empty at the end */
+            next: string;
+            /** @description All unread notifications, whatever the filters */
+            unread: number;
+        };
+        NotificationsRead: {
+            marked: number;
+        };
+        ReservationRead: components["schemas"]["Reservation"] & {
+            lifecycle: components["schemas"]["LifecycleStatus"] | null;
         };
     };
     responses: never;

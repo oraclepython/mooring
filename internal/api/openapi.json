@@ -2832,11 +2832,11 @@
     "summary": "One reservation",
     "responses": {
      "200": {
-      "description": "Success",
+      "description": "Success. GET adds the read-only lifecycle (null for a host the applied model does not have yet)",
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Reservation"
+         "$ref": "#/components/schemas/ReservationRead"
         }
        }
       },
@@ -19664,6 +19664,272 @@
      }
     ]
    }
+  },
+  "/v1/lifecycle": {
+   "get": {
+    "summary": "Lifecycle state of every reservation of the applied model, with counts. Rows sort ascending, nulls last, ties by name",
+    "parameters": [
+     {
+      "name": "state",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "active",
+        "stale",
+        "not_tracked",
+        "never_seen"
+       ]
+      },
+      "description": "Only hosts in this state"
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Case-insensitive substring of name, IP or MAC"
+     },
+     {
+      "name": "sort",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "name",
+        "last_seen",
+        "delete_at"
+       ]
+      },
+      "description": "Default name"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LifecycleResult"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_state or invalid_sort",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/notifications": {
+   "get": {
+    "summary": "Notifications, newest first",
+    "parameters": [
+     {
+      "name": "unread",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "1 or true: only unread"
+     },
+     {
+      "name": "type",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only this notification type"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 1000
+      },
+      "description": "1..1000, default 100"
+     },
+     {
+      "name": "next",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The cursor a previous page answered as next"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NotificationPage"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_range (limit) or invalid_cursor (next)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/notifications/read": {
+   "post": {
+    "summary": "Mark every unread notification read",
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NotificationsRead"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/notifications/{id}/read": {
+   "post": {
+    "summary": "Mark one notification read (an already read one is unchanged)",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The notification id"
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Marked read"
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "not_found: no such notification",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
   }
  },
  "components": {
@@ -23696,6 +23962,247 @@
       "description": "Cursor for the next page (pass as before); empty when the page was not full"
      }
     }
+   },
+   "LifecycleStatus": {
+    "type": "object",
+    "required": [
+     "tracked",
+     "last_seen",
+     "last_mac",
+     "state",
+     "stale_at",
+     "delete_at",
+     "watch_id"
+    ],
+    "properties": {
+     "tracked": {
+      "type": "boolean",
+      "description": "A dhcpack host watch tracks this reservation"
+     },
+     "last_seen": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time",
+      "description": "Last DHCPACK seen for the host"
+     },
+     "last_mac": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "MAC of the last DHCPACK"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "active",
+       "stale",
+       "not_tracked",
+       "never_seen"
+      ]
+     },
+     "stale_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time",
+      "description": "When the host goes stale (projection); the stored marked time once stale"
+     },
+     "delete_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time",
+      "description": "When the reservation is deleted automatically; null unless delete_enabled"
+     },
+     "watch_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "The tracking watch's id, or null"
+     }
+    }
+   },
+   "LifecycleRow": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/LifecycleStatus"
+     },
+     {
+      "type": "object",
+      "required": [
+       "id",
+       "name",
+       "ips",
+       "mac"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "ips": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "mac": {
+        "type": "string"
+       }
+      }
+     }
+    ]
+   },
+   "LifecycleResult": {
+    "type": "object",
+    "required": [
+     "items",
+     "counts"
+    ],
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/LifecycleRow"
+      }
+     },
+     "counts": {
+      "type": "object",
+      "required": [
+       "active",
+       "stale",
+       "not_tracked",
+       "never_seen"
+      ],
+      "description": "Hosts per state after the q filter, before the state filter",
+      "properties": {
+       "active": {
+        "type": "integer"
+       },
+       "stale": {
+        "type": "integer"
+       },
+       "not_tracked": {
+        "type": "integer"
+       },
+       "never_seen": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   "Notification": {
+    "type": "object",
+    "required": [
+     "id",
+     "type",
+     "severity",
+     "title",
+     "entity",
+     "detail",
+     "time",
+     "read_at"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "type": {
+      "type": "string"
+     },
+     "severity": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "entity": {
+      "type": "string"
+     },
+     "detail": {
+      "description": "Type-specific JSON, or null"
+     },
+     "time": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "read_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     }
+    }
+   },
+   "NotificationPage": {
+    "type": "object",
+    "required": [
+     "items",
+     "next",
+     "unread"
+    ],
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Notification"
+      }
+     },
+     "next": {
+      "type": "string",
+      "description": "Cursor for the next page (pass as next); empty at the end"
+     },
+     "unread": {
+      "type": "integer",
+      "description": "All unread notifications, whatever the filters"
+     }
+    }
+   },
+   "NotificationsRead": {
+    "type": "object",
+    "required": [
+     "marked"
+    ],
+    "properties": {
+     "marked": {
+      "type": "integer"
+     }
+    }
+   },
+   "ReservationRead": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/Reservation"
+     },
+     {
+      "type": "object",
+      "required": [
+       "lifecycle"
+      ],
+      "properties": {
+       "lifecycle": {
+        "oneOf": [
+         {
+          "$ref": "#/components/schemas/LifecycleStatus"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      }
+     }
+    ]
    }
   }
  }
