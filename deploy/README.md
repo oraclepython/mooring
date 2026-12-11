@@ -568,6 +568,28 @@ Exit code 0 when every zone transferred (or there are no zones), 1 with
 If a zone says REFUSED: allow zone transfer for that key in Technitium for
 that zone; the build does not wait for it.
 
+### Technitium settings for Mooring
+
+Per zone, in Technitium (found on ns10, 2026-12-11):
+
+- **Key:** the zone's `key` in `dhcpd.conf` (`mooring-key` on ns10) exists in
+  Technitium with the same name and secret.
+- **Dynamic Updates:** allowed from the API container's address. Mooring
+  sends from its Docker bridge network (on ns10 `172.20.0.2`), not from the
+  host's address: allow `172.20.0.0/16`.
+- **Security policy:** `mooring-key` for the zone name **and** for
+  `*.<zone>` (e.g. `*.wired.homelab.org`, `*.30.168.192.in-addr.arpa`).
+  Technitium matches the policy name exactly, so the zone name alone refuses
+  every host record.
+- **Zone transfer:** allowed for the same address with `mooring-key`;
+  otherwise Mooring works per name and cannot see records it didn't write.
+
+Reading the answers: a wrong secret or unknown key gives **NOTAUTH** (Mooring
+reports a TSIG error); a signed update refused by the zone's address list or
+policy gives **REFUSED** (`update_refused`). Technitium's log names the
+reason ("request IP address is not allowed", "due to Dynamic Updates
+Security Policy").
+
 ## 9. Manual install, when the helper is unavailable (each install on ns10 needs Dan's go)
 
 1. Edit the draft through the API.
