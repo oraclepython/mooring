@@ -502,6 +502,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.RegisterHistory()
 	handler.RegisterDNS()
 	handler.RegisterLifecycleSettings()
+	handler.RegisterWatches()
 	handler.RegisterSession()
 	handler.RegisterOpenAPI()
 	// Not tied to the signal context: the audit runs through the drain, so
@@ -554,6 +555,9 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	})
 	if err := handler.LifecycleStart(ctx); err != nil {
 		log.Error("lifecycle start failed", "err", err)
+	}
+	if err := handler.LifecycleSeed(ctx); err != nil {
+		log.Error("lifecycle seeding failed", "err", err)
 	}
 	if sub != nil {
 		// Its own context, stopped and waited for on every return path; the

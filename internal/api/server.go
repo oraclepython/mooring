@@ -345,6 +345,7 @@ func NewServer(cfg Config, st store.Store, p *draft.Pipeline, log *slog.Logger) 
 	if p != nil {
 		p.OnApplied(s.recordHistory)
 		p.OnApplied(s.dnsApplied)
+		p.OnApplied(s.lifecycleApplied)
 	}
 	s.routes = append(s.routes, "GET "+healthPath)
 	s.mux.HandleFunc("GET "+healthPath, func(w http.ResponseWriter, _ *http.Request) {

@@ -35,6 +35,7 @@ func TestOpenAPIMatchesRoutes(t *testing.T) {
 	s.RegisterHistory()
 	s.RegisterDNS()
 	s.RegisterLifecycleSettings()
+	s.RegisterWatches()
 	s.RegisterSession()
 	s.RegisterOpenAPI()
 
@@ -86,6 +87,7 @@ func TestOpenAPIListSchemasMatchResponses(t *testing.T) {
 	f.srv.RegisterDhcpEvents()
 	f.srv.RegisterHistory()
 	f.srv.RegisterDNS()
+	f.srv.RegisterWatches()
 	var doc struct {
 		Paths map[string]map[string]struct {
 			Responses map[string]struct {

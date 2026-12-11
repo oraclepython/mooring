@@ -1402,6 +1402,309 @@
     ]
    }
   },
+  "/v1/watches": {
+   "get": {
+    "summary": "List watches, oldest first",
+    "parameters": [
+     {
+      "name": "type",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "target_kind",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "target",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "{items: [Watch]}",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WatchList"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Create a watch. A dhcpack watch on a host that was not tracked restarts its tracking clock (last seen is cleared). Records a history entry (cause lifecycle)",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WatchCreate"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Created; Location is the watch",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Watch"
+        }
+       }
+      },
+      "headers": {
+       "Location": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "409": {
+      "description": "duplicate_watch: type, target_kind and target exist already",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "server_event (gap and dhcpd-* are always on), invalid_type, invalid_target_kind, unknown_target (host or subnet id not in the applied configuration), invalid_target (bad IP or MAC, or a target with all)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/watches/{id}": {
+   "get": {
+    "summary": "One watch",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The watch id (watch=<uuid>)"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Watch"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "not_found: no such watch",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   },
+   "patch": {
+    "summary": "Change a watch (notify, or retarget). A change of type, kind or target records a history entry; a notify change does not",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The watch id (watch=<uuid>)"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WatchPatch"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The changed watch",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Watch"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "not_found: no such watch",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "duplicate_watch",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "server_event (gap and dhcpd-* are always on), invalid_type, invalid_target_kind, unknown_target (host or subnet id not in the applied configuration), invalid_target (bad IP or MAC, or a target with all)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   },
+   "delete": {
+    "summary": "Delete a watch (removing a dhcpack host watch untracks the host; nothing else is deleted). Records a history entry (cause lifecycle)",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The watch id (watch=<uuid>)"
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Deleted"
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "not_found: no such watch",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
   "/v1/settings/lifecycle": {
    "get": {
     "summary": "Host-lifecycle settings (ETag is the settings version)",
@@ -19575,6 +19878,149 @@
       "description": "Cursor for the next page (pass as before); empty when the page was not full"
      }
     }
+   },
+   "Watch": {
+    "type": "object",
+    "required": [
+     "id",
+     "type",
+     "target_kind",
+     "target",
+     "notify",
+     "auto",
+     "created"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "type": {
+      "type": "string",
+      "enum": [
+       "dhcpack",
+       "dhcprelease",
+       "decline",
+       "abandoned",
+       "no-free-leases",
+       "ddns-update",
+       "ddns-failure"
+      ]
+     },
+     "target_kind": {
+      "type": "string",
+      "enum": [
+       "host",
+       "ip",
+       "mac",
+       "subnet",
+       "all"
+      ]
+     },
+     "target": {
+      "type": "string",
+      "description": "host or subnet: the entity id; ip: dotted quad; mac: lower-case colon form (- and upper case are accepted); all: empty"
+     },
+     "notify": {
+      "type": "boolean"
+     },
+     "auto": {
+      "type": "boolean",
+      "description": "true for the automatic tracking watch"
+     },
+     "created": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "WatchList": {
+    "type": "object",
+    "required": [
+     "items"
+    ],
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Watch"
+      }
+     }
+    }
+   },
+   "WatchCreate": {
+    "type": "object",
+    "required": [
+     "type",
+     "target_kind"
+    ],
+    "properties": {
+     "type": {
+      "type": "string",
+      "enum": [
+       "dhcpack",
+       "dhcprelease",
+       "decline",
+       "abandoned",
+       "no-free-leases",
+       "ddns-update",
+       "ddns-failure"
+      ]
+     },
+     "target_kind": {
+      "type": "string",
+      "enum": [
+       "host",
+       "ip",
+       "mac",
+       "subnet",
+       "all"
+      ]
+     },
+     "target": {
+      "type": "string",
+      "description": "host or subnet: the entity id; ip: dotted quad; mac: lower-case colon form (- and upper case are accepted); all: empty"
+     },
+     "notify": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false,
+    "description": "notify defaults to true"
+   },
+   "WatchPatch": {
+    "type": "object",
+    "properties": {
+     "type": {
+      "type": "string",
+      "enum": [
+       "dhcpack",
+       "dhcprelease",
+       "decline",
+       "abandoned",
+       "no-free-leases",
+       "ddns-update",
+       "ddns-failure"
+      ]
+     },
+     "target_kind": {
+      "type": "string",
+      "enum": [
+       "host",
+       "ip",
+       "mac",
+       "subnet",
+       "all"
+      ]
+     },
+     "target": {
+      "type": "string",
+      "description": "host or subnet: the entity id; ip: dotted quad; mac: lower-case colon form (- and upper case are accepted); all: empty"
+     },
+     "notify": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
    },
    "LifecycleSettings": {
     "type": "object",
