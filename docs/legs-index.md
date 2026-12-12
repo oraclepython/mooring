@@ -50,7 +50,7 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| [N11](02.legs-index/N11-ui-redesign.md) | UI redesign, leg 17: 17a Foundation done 2026-12-12 (PR #74, on ns10 at 99023d5); **17b–17e wait for Dan** |
+| [N11](02.legs-index/N11-ui-redesign.md) | UI redesign, leg 17: 17a Foundation done 2026-12-12 (PR #74, on ns10 at 99023d5); **17b entity pages in progress** (approved 2026-12-12); 17b2–17e wait for Dan |
 
 ## Next (not approved; Dan chooses)
 
