@@ -1,6 +1,6 @@
 # Leg 16b: No status polling in mooring-leases — notes
 
-Status: plan approved by Dan 2026-12-12 ("yes, proceed"); building.
+Status: done. Plan approved by Dan 2026-12-12 ("yes, proceed"). Merged as PR #65 (main 09f9e43), deployed to ns10 2026-12-12 17:20Z (backup data.bak-d5ea554, compose.yml/.env.d5ea554). After the deploy: the API logged `leases nudge` (cause gate-open, stored) and mooring-leases `leases pushed` (62); validate ok, 0 findings; drift false, gate open. Review minors deferred to the backlog at the checkpoint: a failed nudge is not retried (one warning per streak); read-now `error` logged at Info; replayed old `dhcpd-started` events cause one extra read.
 Backlog: B-111. Candidate N3 in `legs-index.md`. Dan's rule: events and
 signals first, a poll only as a configurable safety net.
 Plan: `docs/plans/leg-16b-leases-no-polling.md`. Branch
