@@ -36,8 +36,9 @@ page today), as large again as the rest. So:
    (`{"text"}` **or** `{"name","value"}`). Both forms in one item must agree (whitespace
    aside), so a GET item sent back unchanged passes; disagreeing → 400 `invalid_value`.
    The backend joins `name value` and parses as today; the UI never
-   splits or joins statement text (D1). Design §4.3 says `keyword`; `name` is used because
-   a permit's `keyword` is `allow` while the catalogue entry is `allow unknown-clients`.
+   splits or joins statement text (D1). Design §4.3 says `keyword`; `name` is a separate field
+   because `keyword` is not the catalogue entry for every statement (a permit's `keyword` is
+   its whole text, a pool permit's catalogue name is `allow members of` without the class).
 2. **Option items.** An option whose catalogue format is an array of one element type
    (`IA`, `Ia`, `SA`, `BA`, …) gains `items` (each element's text,
    in their canonical form, as in `value`). `PUT …/options/{name}` and `PATCH` `options`

@@ -20,17 +20,17 @@ summary here is the record. Gate: `scripts/gate.sh` → `gate: green` after ever
       Commit `catalogue: value types for parameters and option formats (leg 17b)`.
 
 ## Task 2 — catalogue endpoints (`internal/api`)
-- [ ] `GET /v1/catalogue/parameters`, `GET /v1/catalogue/options` (ruling 4), paged,
+- [x] `GET /v1/catalogue/parameters`, `GET /v1/catalogue/options` (ruling 4), paged,
       `scope` and `space` filters, draft definitions included.
-- [ ] OpenAPI; `npm run gen:api`. Commit `api: catalogue of parameters and options (leg 17b)`.
+- [x] OpenAPI; `npm run gen:api`. Commit `api: catalogue of parameters and options (leg 17b)`.
 
 ## Task 3 — structured statements and option items (`internal/api`)
-- [ ] `name`/`value` on every statement in every response (one helper, used by the 17
+- [x] `name`/`value` on every statement in every response (one helper, used by the 17
       places that build `globalStatement`).
-- [ ] `{name, value}` accepted by `POST`/`DELETE …/statements`, the batch step parser and
+- [x] `{name, value}` accepted by `POST`/`DELETE …/statements`, the batch step parser and
       every `PATCH` `statements` list (ruling 1).
-- [ ] `items` on options out and in (ruling 2).
-- [ ] OpenAPI; tests per scope kind. Commit `api: structured statements and option items (leg 17b)`.
+- [x] `items` on options out and in (ruling 2).
+- [x] OpenAPI; tests per scope kind. Commit `api: structured statements and option items (leg 17b)`.
 
 ## Task 4 — page object on the remaining lists, host filters, subnet usage, B-167 backend (`internal/api`, `internal/store`)
 Split into 4a (in-memory lists paged), 4b (cursor-list totals in the store, DNS findings by host), 4c (leases by host, subnet usage, B-167).
