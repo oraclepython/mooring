@@ -55,3 +55,5 @@ outside a numbered leg go here: `| Item | What was done | Date · PR/commit |`.
 | Item | What was done | Date · PR/commit |
 | --- | --- | --- |
 | Legs index | `legs-index.md` (what's next) and this page created | 2026-12-11 · PR #60 |
+| Legs index rule | `legs-done.md` split out; rule to track next work in the index (CLAUDE.md, checkpoint 4b) | 2026-12-11 · PR #61 |
+| Docs auto-merge | Docs-only PRs are opened and merged without asking (CLAUDE.md, checkpoint step 5) | 2026-12-11 · this PR |
