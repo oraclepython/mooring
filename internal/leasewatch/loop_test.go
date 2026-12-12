@@ -389,3 +389,39 @@ func TestReadNowStored(t *testing.T) {
 		t.Fatalf("leases %d", len(s.Leases))
 	}
 }
+
+func TestHelperErrorLoggedPerOutage(t *testing.T) {
+	h := newHarness(t, goodLeases)
+	var mu sync.Mutex
+	var down, up int
+	h.logFn = func(m string) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch m {
+		case "dhcpd status unavailable":
+			down++
+		case "dhcpd status available again":
+			up++
+		}
+	}
+	counts := func() (int, int) { mu.Lock(); defer mu.Unlock(); return down, up }
+	setErr := func(err error) { h.helper.mu.Lock(); h.helper.err = err; h.helper.mu.Unlock() }
+	check := func(wd, wu int) {
+		t.Helper()
+		if d, u := counts(); d != wd || u != wu {
+			t.Fatalf("unavailable %d available-again %d, want %d %d", d, u, wd, wu)
+		}
+	}
+	setErr(errors.New("helper down"))
+	h.start()
+	readNow(t, h)
+	check(1, 0)
+	readNow(t, h)
+	check(1, 0)
+	setErr(nil)
+	readNow(t, h)
+	check(1, 1)
+	setErr(errors.New("helper down again"))
+	readNow(t, h)
+	check(2, 1)
+}

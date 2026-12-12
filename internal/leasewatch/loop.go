@@ -286,6 +286,10 @@ func (l *loop) sync(ctx context.Context) ReadNowResult {
 	l.lastRead = stat
 	res.Leases = len(file.Leases)
 
+	if herr == nil && l.helperErrLogged {
+		l.c.Log.Info("dhcpd status available again")
+		l.helperErrLogged = false
+	}
 	healthy := herr == nil && st.Running && st.Ready
 	if healthy {
 		// Ask again now the file is read (the read may have waited for a
