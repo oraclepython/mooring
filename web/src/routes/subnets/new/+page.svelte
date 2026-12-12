@@ -44,7 +44,7 @@
 	};
 </script>
 
-<nav class="crumb"><a href="/subnets">Subnets</a> › <span>New</span></nav>
+<nav class="crumb"><a href="/network/subnets">Subnets</a> › <span>New</span></nav>
 <h1>New subnet</h1>
 <StepBanner {st} />
 <ProblemList problem={idProblem} />

@@ -5,6 +5,7 @@ const goto = vi.fn();
 vi.mock('$app/navigation', () => ({ goto: (...a: unknown[]) => goto(...a) }));
 const params = vi.hoisted(() => ({ id: 'zone=01a2421f-1f6d-7173-ac8f-e711a9bf8330' }));
 vi.mock('$app/state', () => ({ page: { params, url: new URL('http://x/zones') } }));
+import List from './+page.svelte';
 import New from './new/+page.svelte';
 import Entity from './[id]/+page.svelte';
 import { batch, clear, queue } from '../../lib/stores/batch';
@@ -30,6 +31,7 @@ function mock(handler: (c: Call) => Response | undefined) {
 		if (c.method === 'POST' && c.path === '/v1/draft/batch/check') return Response.json({ step: (c.body as { step: number }).step, warnings: [] });
 		calls.push(c);
 		if (c.method === 'GET' && c.path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
+		if (c.method === 'GET' && c.path === '/v1/zones') return Response.json({ zones: [zone] }, { headers: { ETag: '"d1"' } });
 		if (c.method === 'GET' && c.path === '/v1/keys') return Response.json({ keys }, { headers: { ETag: '"d1"' } });
 		if (c.method === 'GET' && c.path === ZP) return Response.json(zone, { headers: { ETag: '"d1"' } });
 		if (c.method === 'POST' && c.path === '/v1/ids') return Response.json({ id: NEWZID });
@@ -43,6 +45,15 @@ beforeEach(() => {
 	goto.mockReset();
 });
 afterEach(() => vi.unstubAllGlobals());
+
+it('list shows only zones, with create link and id links', async () => {
+	mock(() => undefined);
+	render(List);
+	expect(await screen.findByRole('link', { name: 'example.test.' })).toHaveAttribute('href', `/zones/${ZID}`);
+	expect(screen.getByRole('link', { name: '+ Zone' })).toHaveAttribute('href', '/zones/new');
+	expect(screen.queryByRole('link', { name: '+ Key' })).not.toBeInTheDocument();
+	expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Zones');
+});
 
 it('shows the fields and a key select from GET /v1/keys: value the key id, label the name', async () => {
 	mock(() => undefined);
@@ -139,12 +150,12 @@ it('a zone that exists only in the batch shows the batch-only state, with no App
 	expect(screen.queryByRole('button', { name: 'Apply to draft' })).not.toBeInTheDocument();
 });
 
-it('delete asks first, then goes to the keys page', async () => {
+it('delete asks first, then goes to the zones page', async () => {
 	const calls = mock((c) => (c.method === 'DELETE' ? Response.json(written) : undefined));
 	render(Entity);
 	await fireEvent.click(await screen.findByRole('button', { name: 'Delete…' }));
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/keys'));
+	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/zones'));
 	expect(calls.find((c) => c.method === 'DELETE')!.path).toBe(ZP);
 });
 

@@ -45,13 +45,14 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it('list shows both tables with create links and id links', async () => {
+it('list shows only keys, with create link and id links', async () => {
 	mock(() => undefined);
 	render(List);
 	expect(await screen.findByRole('link', { name: 'ddns-key' })).toHaveAttribute('href', `/keys/${KID}`);
-	expect(await screen.findByRole('link', { name: 'example.test.' })).toHaveAttribute('href', `/zones/${ZID}`);
 	expect(screen.getByRole('link', { name: '+ Key' })).toHaveAttribute('href', '/keys/new');
-	expect(screen.getByRole('link', { name: '+ Zone' })).toHaveAttribute('href', '/zones/new');
+	expect(screen.queryByRole('link', { name: '+ Zone' })).not.toBeInTheDocument();
+	expect(screen.queryByText('example.test.')).not.toBeInTheDocument();
+	expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Keys');
 	expect(screen.queryByText('[REDACTED]')).not.toBeInTheDocument();
 });
 

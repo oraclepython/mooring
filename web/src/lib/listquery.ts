@@ -7,7 +7,7 @@ const num = (v: string | null, def: number, min: number): number => {
 };
 
 /** readQuery reads the named filters, offset and limit from a URL; bad numbers fall back to offset 0 / limit 25. */
-export function readQuery(url: URL, names: string[]): ListQuery {
+export function readQuery(url: { searchParams: { get(name: string): string | null } }, names: string[]): ListQuery {
 	const filters: Record<string, string> = {};
 	for (const n of names) {
 		const v = url.searchParams.get(n);

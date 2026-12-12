@@ -1,1 +1,31 @@
-<h1>Reservations</h1>
+<script lang="ts">
+	import { api, problemOf } from '../../../lib/api/client';
+	import { idPath } from '../../../lib/api/paths';
+	import ListPage from '../../../lib/components/ListPage.svelte';
+	import { subnetOptions } from '../../../lib/subnetoptions';
+
+	let subnets = $state<{ value: string; label: string }[]>([]);
+	$effect(() => {
+		void subnetOptions().then((o) => (subnets = o));
+	});
+	const fields = $derived([
+		{ name: 'q', label: 'Name, MAC or address', kind: 'text' as const },
+		{ name: 'subnet', label: 'Subnet', kind: 'select' as const, options: subnets }
+	]);
+	const columns = [
+		{ key: 'name', label: 'Name' },
+		{ key: 'mac', label: 'MAC', mono: true },
+		{ key: 'fixed', label: 'Fixed addresses', mono: true },
+		{ key: 'subnet', label: 'Subnet', mono: true }
+	];
+	async function load(q: { filters: Record<string, string>; offset: number; limit: number }) {
+		const { data, response, error } = await api.GET('/v1/reservations', { params: { query: { ...q.filters, limit: q.limit, offset: q.offset } } });
+		return {
+			problem: problemOf(response, error),
+			total: data?.page?.total ?? 0,
+			rows: (data?.reservations ?? []).map((r) => ({ id: r.id, name: r.name, mac: r.mac ?? '', fixed: (r.fixed_addresses ?? []).join(', '), subnet: (r.subnet_label ?? '').replace('_', '/') }))
+		};
+	}
+</script>
+
+<ListPage title="Reservations" noun="reservations" {fields} {columns} {load} rowHref={(r) => `/reservations/${idPath(String(r.id))}`} newHref="/reservations/new" newLabel="+ Reservation" />

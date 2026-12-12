@@ -162,7 +162,7 @@ it('pool page: crumb is Subnets > subnet label > pool key; a changed first range
 	const calls = mock((c) => (c.method === 'PATCH' ? Response.json({ ...pool, key: '192.168.35.11-192.168.35.20', ...written }) : undefined));
 	render(Pool);
 	expect(await screen.findByRole('link', { name: '10.5.0.0_24' })).toHaveAttribute('href', `/subnets/${SN}`);
-	expect(screen.getByRole('link', { name: 'Subnets' })).toHaveAttribute('href', '/subnets');
+	expect(screen.getByRole('link', { name: 'Subnets' })).toHaveAttribute('href', '/network/subnets');
 	expect(screen.getByRole('heading', { name: '192.168.35.10-192.168.35.20' })).toBeInTheDocument();
 	await fireEvent.input(screen.getByDisplayValue('192.168.35.10'), { target: { value: '192.168.35.11' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));

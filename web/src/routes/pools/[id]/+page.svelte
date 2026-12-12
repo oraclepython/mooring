@@ -70,7 +70,7 @@
 		}
 		const r = await api.DELETE('/v1/pools/{id}', { params: { path: { id }, header: { 'If-Match': etag } } });
 		deleteProblem = problemOf(r.response, r.error);
-		if (!deleteProblem) await goto(pool?.subnet ? `/subnets/${idPath(pool.subnet)}` : '/subnets');
+		if (!deleteProblem) await goto(pool?.subnet ? `/subnets/${idPath(pool.subnet)}` : '/network/subnets');
 	}
 	async function setOption(name: string, value: string, op?: string) {
 		const etag = await draftEtag();
@@ -125,7 +125,7 @@
 	}
 </script>
 
-<nav class="crumb"><a href="/subnets">Subnets</a>{#if subnetId} › <a href={`/subnets/${idPath(subnetId)}`}>{subnetLabel}</a>{/if} › <span>{key}</span></nav>
+<nav class="crumb"><a href="/network/subnets">Subnets</a>{#if subnetId} › <a href={`/subnets/${idPath(subnetId)}`}>{subnetLabel}</a>{/if} › <span>{key}</span></nav>
 <h1>{key}</h1>
 <StepBanner {st} />
 <!-- A step on a pool that exists only in the batch: the GET is a 404, the form is filled from the queued body. -->

@@ -79,7 +79,7 @@
 		}
 		const r = await api.DELETE('/v1/reservations/{id}', { params: { path: { id }, header: { 'If-Match': etag } } });
 		deleteProblem = problemOf(r.response, r.error);
-		if (!deleteProblem) await goto('/reservations');
+		if (!deleteProblem) await goto('/network/reservations');
 	}
 	async function setOption(name: string, value: string, op?: string) {
 		const etag = await draftEtag();
@@ -126,7 +126,7 @@
 	}
 </script>
 
-<nav class="crumb"><a href="/reservations">Reservations</a> › <span>{res?.name ?? id}</span></nav>
+<nav class="crumb"><a href="/network/reservations">Reservations</a> › <span>{res?.name ?? id}</span></nav>
 <h1>{res?.name ?? id}</h1>
 <div role="tablist" class="tabs">
 	<button type="button" role="tab" aria-selected={tab === 'details'} onclick={() => (tab = 'details')}>Details</button>
