@@ -25,8 +25,6 @@ type Config struct {
 	Dir, File      string        // "/config", "dhcpd.leases"
 	Debounce       time.Duration // 2s
 	SafetyNet      time.Duration // 5m
-	StatusPoll     time.Duration // 10s: how often dhcpd's status is asked, to see starts
-	LoopWindow     time.Duration // 30s: a start time changing again within it is a start loop
 	TruncatedRetry time.Duration // 500ms
 	PushRetry      time.Duration // 30s: wait before a failed push is tried again
 	Helper         func(ctx context.Context) (helperproto.TargetStatus, error)
@@ -69,8 +67,6 @@ func (c Config) withDefaults() Config {
 	}
 	def(&c.Debounce, 2*time.Second)
 	def(&c.SafetyNet, 5*time.Minute)
-	def(&c.StatusPoll, 10*time.Second)
-	def(&c.LoopWindow, 30*time.Second)
 	def(&c.TruncatedRetry, 500*time.Millisecond)
 	def(&c.PushRetry, 30*time.Second)
 	if c.Now == nil {
@@ -119,12 +115,6 @@ type loop struct {
 
 	// notes collected since the last successful push
 	edited, rearmed, safety bool
-	unpushed                bool // read while dhcpd was not ready: owed a push
-
-	lastStart    string
-	lastChange   time.Time // when lastStart was first seen
-	inLoop       bool
-	pendingStart bool // a start seen and not yet synced
 
 	missingLogged, helperErrLogged bool
 
@@ -135,8 +125,6 @@ type loop struct {
 func run(ctx context.Context, c Config, evs events, readNow <-chan ReadNowRequest) error {
 	c = c.withDefaults()
 	l := &loop{c: c, path: filepath.Join(c.Dir, c.File)}
-	poll := time.NewTicker(c.StatusPoll)
-	defer poll.Stop()
 	net := time.NewTicker(c.SafetyNet)
 	defer net.Stop()
 	defer func() {
@@ -146,7 +134,7 @@ func run(ctx context.Context, c Config, evs events, readNow <-chan ReadNowReques
 			}
 		}
 	}()
-	l.poll(ctx)
+	l.sync(ctx)
 	for {
 		select {
 		case <-ctx.Done():
@@ -172,8 +160,6 @@ func run(ctx context.Context, c Config, evs events, readNow <-chan ReadNowReques
 		case <-l.retryC:
 			l.retryC = nil
 			l.sync(ctx)
-		case <-poll.C:
-			l.poll(ctx)
 		case <-net.C:
 			l.safetyNet(ctx)
 		case rq := <-readNow:
@@ -188,39 +174,6 @@ func toStat(fi fs.FileInfo) fstat {
 		s.ino = st.Ino
 	}
 	return s
-}
-
-// poll asks dhcpd's status, to see starts and to catch up a read that
-// waited for dhcpd.
-func (l *loop) poll(ctx context.Context) {
-	st, err := l.c.Helper(ctx)
-	if err != nil {
-		if !l.helperErrLogged {
-			l.c.Log.Warn("dhcpd status unavailable", "err", err)
-			l.helperErrLogged = true
-		}
-		return
-	}
-	l.helperErrLogged = false
-	now := l.c.Now()
-	if st.StartedAt != "" && st.StartedAt != l.lastStart {
-		if !l.lastChange.IsZero() && now.Sub(l.lastChange) < l.c.LoopWindow && !l.inLoop {
-			l.inLoop = true
-			l.c.Log.Warn("dhcpd start loop: waiting")
-		}
-		l.lastStart, l.lastChange, l.pendingStart = st.StartedAt, now, true
-	} else if l.inLoop && now.Sub(l.lastChange) >= l.c.LoopWindow {
-		l.inLoop = false
-		l.c.Log.Info("dhcpd start loop over")
-	}
-	ready := st.Running && st.Ready && !l.inLoop
-	switch {
-	case l.pendingStart && ready:
-		l.pendingStart = false
-		l.sync(ctx)
-	case l.unpushed && ready:
-		l.sync(ctx)
-	}
 }
 
 // safetyNet runs every SafetyNet period. A file that differs from what was
@@ -239,7 +192,7 @@ func (l *loop) safetyNet(ctx context.Context) {
 		l.sync(ctx)
 		return
 	}
-	if st, err := l.c.Helper(ctx); err == nil && st.Running && st.Ready && !l.inLoop {
+	if st, err := l.c.Helper(ctx); err == nil && st.Running && st.Ready {
 		l.sync(ctx)
 	}
 }
@@ -332,7 +285,11 @@ func (l *loop) sync(ctx context.Context) ReadNowResult {
 	l.lastRead = stat
 	res.Leases = len(file.Leases)
 
-	healthy := herr == nil && st.Running && st.Ready && !l.inLoop
+	if herr == nil && l.helperErrLogged {
+		l.c.Log.Info("dhcpd status available again")
+		l.helperErrLogged = false
+	}
+	healthy := herr == nil && st.Running && st.Ready
 	if healthy {
 		// Ask again now the file is read (the read may have waited for a
 		// truncated retry): a dhcpd stopped or restarted meanwhile makes it
@@ -368,7 +325,6 @@ func (l *loop) sync(ctx context.Context) ReadNowResult {
 		snap.Source.DhcpdStartedAt = &t
 	}
 	if !healthy {
-		l.unpushed = true
 		res.Preview = true
 		res.Snapshot = &snap
 		return res
@@ -377,7 +333,7 @@ func (l *loop) sync(ctx context.Context) ReadNowResult {
 	counts, err := l.c.Push(ctx, snap)
 	switch {
 	case err == nil || errors.Is(err, ErrStale):
-		l.edited, l.rearmed, l.safety, l.unpushed = false, false, false, false
+		l.edited, l.rearmed, l.safety = false, false, false
 		l.lastPushed = stat
 		if l.retry != nil {
 			l.retry.Stop()

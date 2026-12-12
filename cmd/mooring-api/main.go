@@ -737,7 +737,7 @@ func wireEvents(ctx context.Context, cfg api.Config, st store.Store, pipe *draft
 	})
 	pipe.OnDeployStart(g.DeployStarted)
 	pipe.OnDeployEnd(func(string) { bg.run(func() { recheck(ctx, g) }) })
-	sub := &dhcpsub.Subscriber{Socket: cfg.HelperEventsSocket, Store: st, Gate: g, Hub: hub, Log: log, OnEvent: func(e dhcpevent.Event) { handler.LifecycleEvent(e); handler.DNSEvent(e) }}
+	sub := &dhcpsub.Subscriber{Socket: cfg.HelperEventsSocket, Store: st, Gate: g, Hub: hub, Log: log, OnEvent: func(e dhcpevent.Event) { handler.LifecycleEvent(e); handler.DNSEvent(e); handler.LeasesEvent(e) }}
 	handler.SetEventSources(g, sub)
 	return g, sub
 }

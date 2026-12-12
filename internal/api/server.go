@@ -285,6 +285,11 @@ type Server struct {
 
 	// kickFn wakes the lifecycle engine (SetLifecycleKick); nil: no-op.
 	kickFn func()
+	// leasesNudge serialises the read-now nudges to mooring-leases (leg 16b).
+	leasesNudge struct {
+		mu                        sync.Mutex
+		running, pending, failing bool
+	}
 	// nowFn is the lifecycle engine's clock; nil: time.Now (tests set it).
 	nowFn func() time.Time
 	// lcStaged is a lifecycle deletion staged but not yet deployed (guarded

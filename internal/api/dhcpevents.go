@@ -48,7 +48,8 @@ func (s *Server) SetEventSources(g *dhcpgate.Gate, sub *dhcpsub.Subscriber) {
 
 // GateChanged is the gate's OnChange: it publishes the gate state to the GUI
 // stream and tells it to re-read the drift view. It runs under the gate's
-// operation lock and so calls no gate operation.
+// operation lock and so calls no gate operation. An opening gate also asks
+// mooring-leases to read.
 func (s *Server) GateChanged(st dhcpgate.State) {
 	s.LifecycleGate(st)
 	if s.dns != nil {
@@ -59,6 +60,9 @@ func (s *Server) GateChanged(st dhcpgate.State) {
 			"open": st.Open, "reason": string(st.Reason), "since": fmtTime(st.Since)}})
 	}
 	s.publishDhcpd()
+	if st.Open {
+		s.nudgeLeases("gate-open")
+	}
 }
 
 func fmtTime(t time.Time) string {

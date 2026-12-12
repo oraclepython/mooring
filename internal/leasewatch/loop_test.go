@@ -28,30 +28,25 @@ type fakeHelper struct {
 	mu    sync.Mutex
 	st    helperproto.TargetStatus
 	err   error
-	flap  bool
-	count int
+	calls int
 	queue []helperproto.TargetStatus // answered first, in order, before st
 }
 
 func (f *fakeHelper) set(st helperproto.TargetStatus) {
 	f.mu.Lock()
 	f.st = st
-	f.flap = false
 	f.mu.Unlock()
 }
-func (f *fakeHelper) setFlap(on bool)                        { f.mu.Lock(); f.flap = on; f.mu.Unlock() }
+func (f *fakeHelper) n() int                                 { f.mu.Lock(); defer f.mu.Unlock(); return f.calls }
 func (f *fakeHelper) setQueue(q ...helperproto.TargetStatus) { f.mu.Lock(); f.queue = q; f.mu.Unlock() }
 func (f *fakeHelper) get(context.Context) (helperproto.TargetStatus, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls++
 	if len(f.queue) > 0 {
 		st := f.queue[0]
 		f.queue = f.queue[1:]
 		return st, f.err
-	}
-	if f.flap {
-		f.count++
-		f.st.StartedAt = time.Date(2026, 12, 4, 11, 0, f.count, 0, time.UTC).Format(time.RFC3339)
 	}
 	return f.st, f.err
 }
@@ -111,8 +106,8 @@ func newHarness(t *testing.T, content string) *harness {
 		evs:    make(chan event, 100), reads: make(chan ReadNowRequest)}
 	h.write(content)
 	h.cfg = Config{Dir: dir, File: "dhcpd.leases", Debounce: 50 * time.Millisecond, SafetyNet: time.Hour,
-		StatusPoll: 20 * time.Millisecond, LoopWindow: 200 * time.Millisecond, TruncatedRetry: 50 * time.Millisecond,
-		PushRetry: 150 * time.Millisecond, Helper: h.helper.get, Push: h.push.push, Now: time.Now}
+		TruncatedRetry: 50 * time.Millisecond,
+		PushRetry:      150 * time.Millisecond, Helper: h.helper.get, Push: h.push.push, Now: time.Now}
 	return h
 }
 
@@ -184,8 +179,9 @@ func TestNoPushWhileStopped(t *testing.T) {
 	h.helper.set(helperproto.TargetStatus{})
 	h.write(moreLeases)
 	h.evs <- event{}
-	h.none(400 * time.Millisecond) // also outlasts the loop window
+	h.none(400 * time.Millisecond)
 	h.helper.set(helperproto.TargetStatus{Running: true, Ready: true, StartedAt: startB})
+	readNow(t, h) // no poll: the next read pushes the owed edit
 	s := h.wait()
 	if !slices.Contains(s.Notes, leases.NoteEditedWhileStopped) || len(s.Leases) != 2 {
 		t.Fatalf("notes %v leases %d", s.Notes, len(s.Leases))
@@ -203,6 +199,7 @@ func TestNoEditedNoteWithoutEarlierPush(t *testing.T) {
 	h.evs <- event{}
 	h.none(300 * time.Millisecond)
 	h.helper.set(helperproto.TargetStatus{Running: true, Ready: true, StartedAt: startA})
+	readNow(t, h)
 	s := h.wait()
 	if slices.Contains(s.Notes, leases.NoteEditedWhileStopped) {
 		t.Fatalf("false note: %v", s.Notes)
@@ -210,40 +207,32 @@ func TestNoEditedNoteWithoutEarlierPush(t *testing.T) {
 	h.none(300 * time.Millisecond)
 }
 
-func TestStartTriggersSync(t *testing.T) {
+func TestNoStatusCallsWhenIdle(t *testing.T) {
 	h := newHarness(t, goodLeases)
 	h.start()
 	h.wait()
-	time.Sleep(2 * h.cfg.LoopWindow) // the next start is not a loop
-	h.helper.set(helperproto.TargetStatus{Running: true, Ready: false, StartedAt: startB})
-	h.none(200 * time.Millisecond) // running, not ready: nothing yet
-	h.helper.set(helperproto.TargetStatus{Running: true, Ready: true, StartedAt: startB})
-	s := h.wait()
-	if s.Source.DhcpdStartedAt.Format(time.RFC3339) != startB {
-		t.Fatalf("started %v", s.Source.DhcpdStartedAt)
+	c := h.helper.n()
+	time.Sleep(300 * time.Millisecond)
+	if n := h.helper.n(); n != c {
+		t.Fatalf("status asked %d times while idle", n-c)
 	}
 }
 
-func TestStartLoopHoldsPushes(t *testing.T) {
+func TestReadNowPushesOwedRead(t *testing.T) {
 	h := newHarness(t, goodLeases)
+	h.helper.set(helperproto.TargetStatus{})
 	h.start()
-	h.wait()
-	h.helper.setFlap(true)
-	h.write(moreLeases)
-	h.evs <- event{}
-	h.none(2 * h.cfg.LoopWindow)
-	stable := time.Now()
-	h.helper.mu.Lock()
-	h.helper.flap = false
-	h.helper.mu.Unlock()
-	s := h.wait()
-	if d := time.Since(stable); d < h.cfg.LoopWindow-3*h.cfg.StatusPoll {
-		t.Fatalf("pushed %v after the loop stopped, want about LoopWindow", d)
+	h.none(200 * time.Millisecond)
+	h.helper.set(helperproto.TargetStatus{Running: true, Ready: true, StartedAt: startA})
+	h.none(200 * time.Millisecond) // no poll: nothing happens by itself
+	r := readNow(t, h)
+	if !r.Stored || r.Preview {
+		t.Fatalf("read-now %+v", r)
 	}
-	if len(s.Leases) != 2 {
+	s := h.wait()
+	if len(s.Leases) != 1 {
 		t.Fatalf("leases %d", len(s.Leases))
 	}
-	h.none(300 * time.Millisecond)
 }
 
 func TestSafetyNetCatchesMissedChange(t *testing.T) {
@@ -285,10 +274,9 @@ func TestSafetyNetNoHeartbeatWhileStopped(t *testing.T) {
 
 func TestStatusChangedAroundReadNoPush(t *testing.T) {
 	h := newHarness(t, goodLeases)
-	h.cfg.StatusPoll = time.Hour
 	h.helper.set(helperproto.TargetStatus{})
 	h.start()
-	if r := readNow(t, h); !r.Preview { // orders after the initial poll
+	if r := readNow(t, h); !r.Preview { // orders after the initial read
 		t.Fatalf("%+v", r)
 	}
 	ready := helperproto.TargetStatus{Running: true, Ready: true, StartedAt: startA}
@@ -400,4 +388,40 @@ func TestReadNowStored(t *testing.T) {
 	if s := h.wait(); len(s.Leases) != 2 {
 		t.Fatalf("leases %d", len(s.Leases))
 	}
+}
+
+func TestHelperErrorLoggedPerOutage(t *testing.T) {
+	h := newHarness(t, goodLeases)
+	var mu sync.Mutex
+	var down, up int
+	h.logFn = func(m string) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch m {
+		case "dhcpd status unavailable":
+			down++
+		case "dhcpd status available again":
+			up++
+		}
+	}
+	counts := func() (int, int) { mu.Lock(); defer mu.Unlock(); return down, up }
+	setErr := func(err error) { h.helper.mu.Lock(); h.helper.err = err; h.helper.mu.Unlock() }
+	check := func(wd, wu int) {
+		t.Helper()
+		if d, u := counts(); d != wd || u != wu {
+			t.Fatalf("unavailable %d available-again %d, want %d %d", d, u, wd, wu)
+		}
+	}
+	setErr(errors.New("helper down"))
+	h.start()
+	readNow(t, h)
+	check(1, 0)
+	readNow(t, h)
+	check(1, 0)
+	setErr(nil)
+	readNow(t, h)
+	check(1, 1)
+	setErr(errors.New("helper down again"))
+	readNow(t, h)
+	check(2, 1)
 }
