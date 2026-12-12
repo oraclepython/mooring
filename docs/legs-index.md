@@ -37,7 +37,7 @@ Work moves in one direction: backlog timeline → Next → Now → done.
   stays with its finished items struck out. Refill Next from the backlog
   timeline and re-estimate the timeline's dates.
 
-Last swept 2026-12-12: main 8de7978, code 09f9e43, the same code as on ns10.
+Last swept 2026-12-12: main 1dcde71, code 09f9e43, the same code as on ns10.
 
 **Each item is its own file** in [`02.legs-index/`](02.legs-index/)
 (`N<n>-<slug>.md` for candidates and legs, `HK-…` for housekeeping). This
@@ -48,7 +48,7 @@ finished item.
 
 ## Now
 
-Nothing in progress. Legs 16a and 16b were finished on 2026-12-12 (below).
+Nothing in progress. Legs 16a and 16b were finished on 2026-12-12 (see [`legs-done.md`](legs-done.md)).
 
 ## Next (not approved; Dan chooses)
 
@@ -56,13 +56,6 @@ Nothing in progress. Legs 16a and 16b were finished on 2026-12-12 (below).
 | --- | --- |
 | [N1](02.legs-index/N1-event-pipeline-reliability.md) | Event pipeline reliability |
 | [N4](02.legs-index/N4-lifecycle-and-dns-follow-ups.md) | Lifecycle and DNS follow-ups (must land before the first automatic deletion, about 2026-12-27) |
-
-## Done, waiting for the checkpoint
-
-| # | Item |
-| --- | --- |
-| [N2](02.legs-index/N2-retire-the-pair-era-ns10-checks.md) | Retire the pair-era ns10 checks ✅ done 2026-12-12 (PR #63, leg 16a, on ns10 d5ea554) |
-| [N3](02.legs-index/N3-no-status-polling-in-mooring-leases.md) | No status polling in `mooring-leases` ✅ done 2026-12-12 (PR #65, leg 16b, on ns10 09f9e43) |
 
 ## Housekeeping, not legs
 

@@ -95,7 +95,11 @@ index; each item is a file in `02.legs-index/` or `03.legs-done/`.
 4. `git push origin <branch>`, plus any other local branches with
    unpushed commits (push-on-break rule). On a leg or fix branch: no PR,
    no merge. On a docs-only `docs/*` branch: open the PR and merge it
-   without asking (Dan, 2026-12-11), then update local `main`.
+   without asking (Dan, 2026-12-11), then update local `main`. Tracking
+   records (the three index pages and their `01`–`03` folders) are
+   approved automatically (Dan, 2026-12-12): between checkpoints, keep
+   them current the same way, with `scripts/check-tracking.py` ok before
+   the merge.
 
 ## 6. Report to Dan
 
