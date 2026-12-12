@@ -115,7 +115,6 @@ type loop struct {
 
 	// notes collected since the last successful push
 	edited, rearmed, safety bool
-	unpushed                bool // read while dhcpd was not ready: owed a push
 
 	missingLogged, helperErrLogged bool
 
@@ -326,7 +325,6 @@ func (l *loop) sync(ctx context.Context) ReadNowResult {
 		snap.Source.DhcpdStartedAt = &t
 	}
 	if !healthy {
-		l.unpushed = true
 		res.Preview = true
 		res.Snapshot = &snap
 		return res
@@ -335,7 +333,7 @@ func (l *loop) sync(ctx context.Context) ReadNowResult {
 	counts, err := l.c.Push(ctx, snap)
 	switch {
 	case err == nil || errors.Is(err, ErrStale):
-		l.edited, l.rearmed, l.safety, l.unpushed = false, false, false, false
+		l.edited, l.rearmed, l.safety = false, false, false
 		l.lastPushed = stat
 		if l.retry != nil {
 			l.retry.Stop()
