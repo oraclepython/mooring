@@ -13,7 +13,7 @@ One sonnet implementer, brief
 `.superpowers/sdd/leg-16a/task-1-brief.md`. Test first: change the tests
 to expect no pair/twin/DNS finding, watch them fail, then remove the code.
 
-- [ ] `internal/profile/ns10/checks.go`
+- [x] `internal/profile/ns10/checks.go`
   - Delete the `// Pairs.` and `// DNS.` blocks of `Check`, about lines
     446–513.
   - Delete `byName`, about lines 389–394.
@@ -23,31 +23,31 @@ to expect no pair/twin/DNS finding, watch them fail, then remove the code.
     `Technitium`, `ClientVLANs`, `AdsSuffix`, `ownOption`, `hasHardware`,
     `exactly`, `u32`, `firstAddr`. Keep anything the compiler or
     staticcheck shows is still used.
-- [ ] `internal/profile/ns10/checks_test.go` `TestNS10Checks`
+- [x] `internal/profile/ns10/checks_test.go` `TestNS10Checks`
   - Every `pair *`, `twin alone` and `dns *` case expects `nil`.
   - Drop their `wantMsg` entries, the `case "ns10-pair", …` severity arm
     and the `ns10-twin-alone` exemption.
-- [ ] `internal/profile/ns10/acceptance_test.go`
+- [x] `internal/profile/ns10/acceptance_test.go`
   - Drop the five pair/twin/DNS counts from `want` and the
     `ns10-twin-alone` key special case.
   - Delete the pair-count block after `semantic.Places`, together with
     imports that become unused.
-- [ ] `internal/profile/ns10/local_test.go`: drop the `ns10-twin-alone`
+- [x] `internal/profile/ns10/local_test.go`: drop the `ns10-twin-alone`
   key special case.
-- [ ] `internal/api/profile_ns10_test.go`: rename `TestNS10PairWarnings` to
+- [x] `internal/api/profile_ns10_test.go`: rename `TestNS10PairWarnings` to
   `TestNS10NoPairWarnings`. It makes the same two writes, each expecting
   200 and no warning whose check is `ns10-pair`, `ns10-twin-alone` or
   `ns10-dns` (use `hasWarning`).
-- [ ] `.claude/skills/mooring-api/SKILL.md` line 61: give `ns10-C2` as the
+- [x] `.claude/skills/mooring-api/SKILL.md` line 61: give `ns10-C2` as the
   example instead of `ns10-dns`.
-- [ ] `scripts/gate.sh` prints `gate: green`. One commit:
+- [x] `scripts/gate.sh` prints `gate: green`. One commit:
   `ns10: retire the pair-era checks (leg 16a)`.
 
 ## Controller
 
-- [ ] Gate green. Run `grep -rn "ns10-pair\|twin-alone\|ns10-dns" internal cmd .claude`: it
+- [x] Gate green. Run `grep -rn "ns10-pair\|twin-alone\|ns10-dns" internal cmd .claude`: it
   finds nothing but the regression tests. Scan the diff.
-- [ ] Mark B-103 and B-073 done in `docs/backlog.md`. PR; ask Dan "merge PR #N?".
-- [ ] Deploy behind Dan's go (`mooring-deploy`). Then
+- [x] Mark B-103 and B-073 done in `docs/backlog.md`. PR; ask Dan "merge PR #N?".
+- [x] Deploy behind Dan's go (`mooring-deploy`). Then
   `POST /v1/draft/validate` must answer `ok: true` with none of the three checks.
-- [ ] `legs-index.md`: N2 `✅ done`.
+- [x] `legs-index.md`: N2 `✅ done`.

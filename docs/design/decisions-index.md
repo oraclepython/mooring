@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
+2026-12-12 (legs 16a, 16b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
 
 ## Architecture (Dan's decisions only)
 
@@ -538,3 +538,32 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 15e-F3 | Stale/active transitions write history entries | Claude's call | [leg-15e §7](leg-15e-watches-lifecycle.md#7-decision-log) |
 | 15e-M | Merge (fix wave first); deploy needs a separate go | Dan | [leg-15e §7](leg-15e-watches-lifecycle.md#7-decision-log) |
 | 15e-D | Deployed on ns10 (f9aee6b, 2026-12-12); deletion off | Dan | [leg-15e §7](leg-15e-watches-lifecycle.md#7-decision-log) |
+
+## Leg 16a: retire the pair-era ns10 checks (2026-12-12)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 16a-1 | Retire `ns10-pair`, `ns10-twin-alone` and `ns10-dns` (both kinds) completely; B-073 closes with them | Dan | [leg-16a §7](leg-16a-retire-pair-checks.md#7-decision-log) |
+| 16a-2 | Remove the helpers only they used; old test cases stay, expecting no finding | Claude's call | [leg-16a §7](leg-16a-retire-pair-checks.md#7-decision-log) |
+| 16a-D | Merged (PR #63) and deployed on ns10 (d5ea554) | Dan | [leg-16a §7](leg-16a-retire-pair-checks.md#7-decision-log) |
+
+## Leg 16b: no status polling in mooring-leases (2026-12-12)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 16b-1 | The API triggers `mooring-leases` reads on gate opening and `dhcpd-started`; no direct subscription to the helper's events socket | Dan | [leg-16b §7](leg-16b-leases-no-polling.md#7-decision-log) |
+| 16b-2 | Keep the 5-min safety net and its L-stale heartbeat | Dan | [leg-16b §7](leg-16b-leases-no-polling.md#7-decision-log) |
+| 16b-3 | Nudge on every `dhcpd-started`, even with the gate closed; `LeasesWait` as timeout; watcher's start-loop detection dropped | Claude's call | [leg-16b §7](leg-16b-leases-no-polling.md#7-decision-log) |
+| 16b-4 | Log each helper outage and its recovery; review minors 2, 3, 5 deferred (B-163–B-165) | Claude's call | [leg-16b §7](leg-16b-leases-no-polling.md#7-decision-log) |
+| 16b-D | Merged (PR #65) and deployed on ns10 (09f9e43) | Dan | [leg-16b §7](leg-16b-leases-no-polling.md#7-decision-log) |
+
+## Tracking and process (2026-12-11/12)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| proc-1 | Documentation-only PRs are opened and merged without asking | Dan, 2026-12-11 | [CLAUDE.md](../../CLAUDE.md) |
+| proc-2 | Three tracking pages: backlog = all planned work with an approximate timeline; legs index = now and next (read first); legs-done = merged **and** deployed (never-shipping work: merged) | Dan, 2026-12-11/12 | [legs index](../legs-index.md) |
+| proc-3 | One file per tracked item (`docs/01.legs-backlog/`, `02.legs-index/`, `03.legs-done/`); the three pages are indexes in `docs/` | Dan, 2026-12-12 | [legs index](../legs-index.md) |
+| proc-4 | `scripts/check-tracking.py` checks indexes against item files; the gate's first step | Claude → Dan (merged PR #69) | [backlog](../backlog.md) |
+| proc-5 | Tracking records are approved automatically and kept current between checkpoints; leg starts, plans, code merges and ns10 still need Dan | Dan, 2026-12-12 | [CLAUDE.md](../../CLAUDE.md) |
+| proc-6 | B-057 (leg-11 cut-over note) planned as a distant leg (timeline N10), not now | Dan, 2026-12-12 | [backlog](../backlog.md#timeline) |
