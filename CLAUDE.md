@@ -16,9 +16,13 @@ unless the Mooring design says otherwise.
   `.claude/skills/`) go on a `docs/*` branch; open the PR and merge it
   without asking (Dan, 2026-12-11). Any PR touching code, config, tests or
   `deploy/` still needs Dan's explicit "merge".
-- `docs/design/legs-index.md` tracks what's next. Once a point is done, mark
-  it done there; at the next checkpoint move it to
-  `docs/design/legs-done.md` (Dan, 2026-12-11).
+- Three pages track the work (Dan, 2026-12-11/12): `docs/backlog.md` =
+  all planned work, with an approximate timeline at the top;
+  `docs/design/legs-index.md` = work in progress now and the next two or
+  three items; `docs/design/legs-done.md` = done, i.e. merged into `main`
+  **and** deployed to ns10 (work that never ships to ns10 is done when
+  merged). Mark a point done in the index as soon as it is; at the next
+  checkpoint move it to `legs-done.md` and refill Next from the timeline.
 - Push only to `github.com/oraclepython/*`; never create anything on
   `*.ghe.com`. Before any push or `gh` write, check `git remote -v` and
   `gh auth status` (github.com, account oraclepython).
@@ -47,9 +51,11 @@ unless the Mooring design says otherwise.
 
 ## Fresh sessions
 
-- Read this file, `docs/design/2026-11-19-mooring-design.md`,
-  `docs/design/legs-index.md` (what's next),
-  `docs/design/decisions-index.md`, `docs/backlog.md`, for front-end work
+- Read this file, then **`docs/design/legs-index.md` first** (what is in
+  progress and what starts next; it links the rest), then
+  `docs/design/2026-11-19-mooring-design.md`,
+  `docs/design/decisions-index.md`, `docs/backlog.md` (its timeline at the
+  top; the area tables only for the items at hand), for front-end work
   `docs/design/2026-12-03-frontend-design.md`, and the current leg's
   notes and plan (`docs/design/leg-NN-*.md`, `docs/plans/leg-NN-*.md`) —
   nothing else unless the task needs it.

@@ -1,16 +1,44 @@
 # Mooring backlog
 
-Parked ideas, deferred items and cross-cutting open questions that do not
-belong to the current leg. One entry per idea. The leg notes in
-`docs/design/` stay the source of truth for what was decided; this file only
-tracks what is still loose (and, for history, what was loose and has since been
-closed). Decisions are indexed in
-[`docs/design/decisions-index.md`](design/decisions-index.md).
+**All planned work and todo** (Dan, 2026-12-12). The
+[timeline](#timeline) at the top orders it: groups of items in the order
+they are planned, each with an approximate date. Below the timeline the
+entries are kept by area (API, conf, deploy, ns10, client and UI,
+process), numbered `B-NNN` in the order they were raised, so the numbers
+read chronologically. One entry per idea.
+
+What is being worked on now, and what starts next, is in
+[`design/legs-index.md`](design/legs-index.md); what is merged and deployed
+is in [`design/legs-done.md`](design/legs-done.md). The leg notes in
+`docs/design/` stay the source of truth for what was decided; decisions are
+indexed in [`design/decisions-index.md`](design/decisions-index.md).
+Closed entries stay in the area tables, with their status, for history.
 
 Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 **done in leg-NN** (or "done", with a date), **dropped**. Last swept
 2026-12-11 (leg 15e; leg 15d; again after the live DNS session and fixes #52/#53), 2026-12-10 (also legs 15a, 15b-1, 15b-2, 15b-3 and 15c; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
 architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
+
+## Timeline
+
+Approximate: Claude's estimate, re-estimated at each checkpoint; Dan
+chooses what starts. Dates Dan has pinned are in **bold**. The first one
+or two groups are also listed as **Next** in the legs index.
+
+| # | When (approx.) | Group | Items | Why / size |
+| --- | --- | --- | --- | --- |
+| N1 | week of 2026-12-14 | **Event pipeline reliability** (Next) | B-139, B-137, B-135, B-140/B-154, B-141 | B-139 can skip events with no gap reported (silent-failure rule): a spool epoch in the events protocol and cursor. Self-healing spool/cursor, helper health beyond sockets, the load-dependent flaky tests. Medium. |
+| N4 | 2026-12-15 to 2026-12-19, **before the first automatic deletion, about 2026-12-27** | **Lifecycle and DNS follow-ups** (Next) | B-162, B-159, B-160, B-161, B-153, B-157 | A settings save with no changes still logs as a change (seen on ns10); outage table growth; 15d/15e residuals and minors. Medium. |
+| N5 | 2026-12-21 to 2026-12-23 | **Event and history edges** | B-142, B-143, B-144, B-145, B-146, B-147, B-148, B-149, B-150, B-151, B-132, B-133, B-134, B-136, B-138 | Leftovers from the 15b–15c reviews. Start with B-146 (MAC filter is case-sensitive), B-150 (history gaps only logged) and B-149 (restore drops comments). Medium, can be split. |
+| N8a | with N5 | **Session event stream (security)** | B-113 | The GUI event stream outlives its session. Small; split from N8 so it is not left until January. |
+| N6 | week of 2026-12-28 | **API refactor (structure only)** | B-095, B-106, B-115, B-118, B-119, B-120 | Move about 230 legacy tests off the name→id translation; split `internal/api/blocks.go` (about 1,900 lines); share one `listen()` helper; fix the Stage and batch order issues. No behaviour change apart from B-118–B-120. Medium. |
+| N7 | early January 2027 | **Conf and semantics edges** | B-100, B-126, B-127, B-128, B-129, B-130, B-131, B-123 | Scope chain for shared-network pools, case-only rename, `wrong_kind` codes, a content hash for the dhcpd load check. Small items, together. |
+| N8 | January 2027 | **UI polish** | B-107, B-108, B-122, B-080, B-081, B-082, B-083, B-084, B-085, B-086, B-087, B-094, B-097 | Grid, reserve-from-lease form, CSP, static assets, schema tests. Small items. |
+| N9 | when convenient, alongside a leg in the same area | **Small API, model and ops minors** | B-077, B-088, B-089, B-093, B-096, B-098, B-099, B-104, B-105, B-114, B-152 | Open items that had no group until 2026-12-12: session pruning, panics on unknown kinds, summary and effect wording, lease-sync bookkeeping, `drift_events` pruning, 15d minors. Small; take them with N5/N6/N7. |
+| — | no date | **Parked by Dan** (do not start without asking) | B-059 `moor` laptop client, B-039 DHCPv6, B-049 Postgres, B-050 clustering, B-018 named tokens, B-019 mTLS, B-020 several drafts, B-021 three-way merge, B-063 licence and public repo, B-064 the name | Ideas Dan keeps for later. |
+| — | no date | **Parked minors** (revisit when touching that area) | B-001, B-004, B-007, B-013, B-014, B-015, B-016, B-017, B-022, B-023, B-024, B-025, B-026, B-034, B-035, B-037, B-038, B-040, B-048, B-052, B-055, B-068, B-069, B-070, B-071, B-074, B-075, B-078 | Known and harmless today; each entry says why it was parked. |
+
+Housekeeping items (B-053, B-057, B-102) are in the legs index.
 
 ## API
 
