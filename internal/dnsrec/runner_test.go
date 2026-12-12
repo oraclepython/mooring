@@ -907,3 +907,77 @@ func TestTargetedSweepKeepsOtherZones(t *testing.T) {
 		t.Fatal("targeted sweep pruned rev")
 	}
 }
+
+func TestRunnerGraceFromSettings(t *testing.T) {
+	g := newRig(t, rConf, true)
+	dyn := dnsclient.Record{Name: "dyn-192-168-30-50.wired.example.", Type: "A", Value: "192.168.30.50", TTL: 60}
+	g.fake.put(zFwd, dyn)
+	ended := rNow.Add(-6 * time.Minute)
+	_, err := g.st.LeasesApply(context.Background(), store.LeaseSync{At: rNow, ReadAt: rNow, MTime: rNow},
+		nil, []store.LeaseRow{{ID: "l1", Address: "192.168.30.50", ClientKey: "k", Statements: []byte("[]"),
+			FirstSeen: ended.Add(-time.Hour), LastSeen: ended, EndedAt: &ended, EndState: "expired"}}, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Default grace (60 min): the lease ended 6 minutes ago, so the record stays.
+	g.runOne(t)
+	if !hasRec(g, dyn.Name, "A") {
+		t.Fatal("removed inside the default grace")
+	}
+	// Grace 5 minutes, clean-up on: removed.
+	g.r.Settings = func(context.Context) (store.LifecycleSettings, error) {
+		s := store.DefaultLifecycleSettings()
+		s.DynamicGraceMinutes, s.DynamicCleanupEnabled = 5, true
+		return s, nil
+	}
+	g.runOne(t)
+	if hasRec(g, dyn.Name, "A") {
+		t.Fatal("record kept past the stored grace")
+	}
+}
+
+func TestRunnerExcludeRemovesOwned(t *testing.T) {
+	for _, writes := range []bool{true, false} {
+		g := newRig(t, rConf, writes)
+		ctx := context.Background()
+		ds, _, err := semantic.DNSDesired(g.m)
+		if err != nil || len(ds) != 2 {
+			t.Fatalf("desired %v %v", ds, err)
+		}
+		h1 := ds[0].HostID
+		a := dnsclient.Record{Name: "h1.wired.example.", Type: "A", Value: "192.168.30.10", TTL: 3600}
+		p := dnsclient.Record{Name: pTR, Type: "PTR", Value: "h1.wired.example.", TTL: 3600}
+		g.fake.put(zFwd, a)
+		g.fake.put(zRev, p)
+		if err := g.st.DNSOwnedSet(ctx, zFwd, []store.DNSOwned{{Zone: zFwd, Name: a.Name, Type: "A", Value: a.Value, HostID: h1}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.st.DNSOwnedSet(ctx, zRev, []store.DNSOwned{{Zone: zRev, Name: p.Name, Type: "PTR", Value: p.Value, HostID: h1}}); err != nil {
+			t.Fatal(err)
+		}
+		g.r.Exclude = func(context.Context) (map[string]bool, error) { return map[string]bool{h1: true}, nil }
+		g.runOne(t)
+		if writes {
+			if n := len(g.fake.all()); n != 0 {
+				t.Fatalf("fake holds %v", g.fake.all())
+			}
+			removed := 0
+			for _, h := range g.history(t) {
+				if h.Action == "deleted" && h.Reason == ReasonLeftover {
+					removed++
+				}
+			}
+			if removed != 2 {
+				t.Fatalf("history %+v", g.history(t))
+			}
+		} else {
+			if n := len(g.fake.all()); n != 2 {
+				t.Fatalf("fake holds %v", g.fake.all())
+			}
+			fs := g.findings(t)
+			if len(fs) != 2 || fs[0].Kind != FindingWouldRemove || fs[1].Kind != FindingWouldRemove {
+				t.Fatalf("findings %s", kinds(fs))
+			}
+		}
+	}
+}

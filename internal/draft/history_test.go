@@ -223,3 +223,30 @@ func TestAppliedHookPanicIsProblem(t *testing.T) {
 		t.Fatalf("log %q", s)
 	}
 }
+
+// TestManualDeployStillManual: without WithAutomatic a deployment is a
+// plain deploy: cause deploy, not automatic, no reasons.
+func TestManualDeployStillManual(t *testing.T) {
+	f := setupDeploy(t)
+	got := appliedLog(f.p)
+	if _, err := f.p.Deploy(WithActor(context.Background(), "tok1", "bearer"), f.tag, f.d); err != nil {
+		t.Fatal(err)
+	}
+	a := (*got)[0]
+	if a.Cause != CauseDeploy || a.Automatic || a.Reasons != nil || a.Actor != "tok1" {
+		t.Fatalf("applied %+v", a)
+	}
+}
+
+func TestAppliedHookAutomatic(t *testing.T) {
+	f := setupDeploy(t)
+	got := appliedLog(f.p)
+	ctx := WithAutomatic(WithActor(context.Background(), "mooring", "lifecycle"), CauseLifecycle, map[string]string{"h": "why"})
+	if _, err := f.p.Deploy(ctx, f.tag, f.d); err != nil {
+		t.Fatal(err)
+	}
+	a := (*got)[0]
+	if a.Cause != CauseLifecycle || !a.Automatic || a.Reasons["h"] != "why" || a.Actor != "mooring" || a.Via != "lifecycle" {
+		t.Fatalf("applied %+v", a)
+	}
+}

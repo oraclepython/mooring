@@ -198,3 +198,20 @@ func TestDhcpEventsPrune(t *testing.T) {
 		t.Fatalf("cursor = %d", c)
 	}
 }
+
+func TestDhcpEventBefore(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	mustRecord(t, s, ev("a", 1, "dhcpack", evT0))
+	time.Sleep(5 * time.Millisecond)
+	mustRecord(t, s, ev("b", 2, "gap", evT0))
+	a, _ := s.DhcpEventGet(ctx, "a")
+	b, _ := s.DhcpEventGet(ctx, "b")
+	g, ok, err := s.DhcpEventBefore(ctx, b.ReceivedAt)
+	if err != nil || !ok || g.ID != "a" {
+		t.Fatalf("before b: %+v %v %v", g, ok, err)
+	}
+	if _, ok, err = s.DhcpEventBefore(ctx, a.ReceivedAt); err != nil || ok {
+		t.Fatalf("before a: ok %v err %v", ok, err)
+	}
+}

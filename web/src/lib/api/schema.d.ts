@@ -68,7 +68,7 @@ export interface paths {
             parameters: {
                 query?: {
                     /** @description Only this kind */
-                    kind?: "missing_written" | "wrong_overwritten" | "leftover_removed" | "would_write" | "would_remove" | "dynamic_mismatch" | "dynamic_leftover_removed" | "reserved_name_conflict" | "unattributed" | "untracked" | "changed_meanwhile" | "zone_unreachable" | "transfer_refused" | "update_refused";
+                    kind?: "missing_written" | "wrong_overwritten" | "leftover_removed" | "would_write" | "would_remove" | "dynamic_mismatch" | "dynamic_leftover" | "dynamic_leftover_removed" | "reserved_name_conflict" | "unattributed" | "untracked" | "changed_meanwhile" | "zone_unreachable" | "transfer_refused" | "update_refused";
                     /** @description Only this zone */
                     zone?: string;
                     /** @description true: only unresolved findings; false: all */
@@ -201,7 +201,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Queue the removal of the record of an open unattributed or dynamic_mismatch finding of a host record (the runner re-checks before it deletes) */
+        /** Queue the removal of the record of an open unattributed, dynamic_mismatch or dynamic_leftover finding of a host record (the runner re-checks before it deletes) */
         post: {
             parameters: {
                 query?: never;
@@ -1412,6 +1412,410 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/watches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List watches, oldest first */
+        get: {
+            parameters: {
+                query?: {
+                    type?: string;
+                    target_kind?: string;
+                    target?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description {items: [Watch]} */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WatchList"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create a watch. A dhcpack watch on a host that was not tracked restarts its tracking clock (last seen is cleared). Records a history entry (cause lifecycle) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WatchCreate"];
+                };
+            };
+            responses: {
+                /** @description Created; Location is the watch */
+                201: {
+                    headers: {
+                        Location?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Watch"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description duplicate_watch: type, target_kind and target exist already */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description server_event (gap and dhcpd-* are always on), invalid_type, invalid_target_kind, unknown_target (host or subnet id not in the applied configuration), invalid_target (bad IP or MAC, or a target with all) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/watches/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One watch */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The watch id (watch=<uuid>) */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Watch"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found: no such watch */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Delete a watch (removing a dhcpack host watch untracks the host; nothing else is deleted). Records a history entry (cause lifecycle) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The watch id (watch=<uuid>) */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found: no such watch */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Change a watch (notify, or retarget). A change of type, kind or target records a history entry; a notify change does not */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The watch id (watch=<uuid>) */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WatchPatch"];
+                };
+            };
+            responses: {
+                /** @description The changed watch */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Watch"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found: no such watch */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description duplicate_watch */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description server_event (gap and dhcpd-* are always on), invalid_type, invalid_target_kind, unknown_target (host or subnet id not in the applied configuration), invalid_target (bad IP or MAC, or a target with all) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/v1/settings/lifecycle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Host-lifecycle settings (ETag is the settings version) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LifecycleSettings"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change the host-lifecycle settings (stale/delete thresholds, new-reservation tracking, DNS dynamic grace and clean-up). Needs If-Match with the settings ETag. dry_run=true or 1 stores nothing and answers with the effect. A stored change records one history entry (cause lifecycle), a lifecycle-settings-changed notification and the SSE event lifecycle-settings */
+        patch: {
+            parameters: {
+                query?: {
+                    /** @description true or 1: validate and report the effect, store nothing */
+                    dry_run?: "true" | "1" | "false" | "0";
+                };
+                header: {
+                    /** @description The settings ETag */
+                    "If-Match": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LifecycleSettingsPatch"];
+                };
+            };
+            responses: {
+                /** @description {settings, effect}; the ETag is the new settings version (unchanged on a dry run) */
+                200: {
+                    headers: {
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LifecycleSettingsResult"];
+                    };
+                };
+                /** @description invalid_body (unknown field or malformed JSON) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description If-Match is not the current settings ETag */
+                412: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description invalid_setting: one error per bad field (path names the field) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description If-Match is missing */
+                428: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/v1/global": {
         parameters: {
             query?: never;
@@ -2199,14 +2603,14 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Success */
+                /** @description Success. GET adds the read-only lifecycle (null for a host the applied model does not have yet) */
                 200: {
                     headers: {
                         ETag?: string;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Reservation"];
+                        "application/json": components["schemas"]["ReservationRead"];
                     };
                 };
                 /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
@@ -15358,7 +15762,7 @@ export interface paths {
                     /** @description Only manual or automatic changes */
                     by?: "manual" | "automatic";
                     /** @description Only this cause */
-                    cause?: "deploy" | "restore" | "reconcile" | "dns";
+                    cause?: "deploy" | "restore" | "reconcile" | "dns" | "lifecycle";
                     /** @description Only entries of this deployment id */
                     deployment?: string;
                     /** @description Only entries at or after this time */
@@ -15601,6 +16005,258 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/lifecycle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lifecycle state of every reservation of the applied model, with counts. Rows sort ascending, nulls last, ties by name */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Only hosts in this state */
+                    state?: "active" | "stale" | "not_tracked" | "never_seen";
+                    /** @description Case-insensitive substring of name, IP or MAC */
+                    q?: string;
+                    /** @description Default name */
+                    sort?: "name" | "last_seen" | "delete_at";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LifecycleResult"];
+                    };
+                };
+                /** @description invalid_state or invalid_sort */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Notifications, newest first */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description 1 or true: only unread */
+                    unread?: string;
+                    /** @description Only this notification type */
+                    type?: string;
+                    /** @description 1..1000, default 100 */
+                    limit?: number;
+                    /** @description The cursor a previous page answered as next */
+                    next?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationPage"];
+                    };
+                };
+                /** @description invalid_range (limit) or invalid_cursor (next) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark every unread notification read */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationsRead"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark one notification read (an already read one is unchanged) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The notification id */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Marked read */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found: no such notification */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -15639,7 +16295,7 @@ export interface components {
             type: string;
             value: string;
             /** @enum {string} */
-            kind: "missing_written" | "wrong_overwritten" | "leftover_removed" | "would_write" | "would_remove" | "dynamic_mismatch" | "dynamic_leftover_removed" | "reserved_name_conflict" | "unattributed" | "untracked" | "changed_meanwhile" | "zone_unreachable" | "transfer_refused" | "update_refused";
+            kind: "missing_written" | "wrong_overwritten" | "leftover_removed" | "would_write" | "would_remove" | "dynamic_mismatch" | "dynamic_leftover" | "dynamic_leftover_removed" | "reserved_name_conflict" | "unattributed" | "untracked" | "changed_meanwhile" | "zone_unreachable" | "transfer_refused" | "update_refused";
             detail: string;
             host_id: string;
             /** Format: date-time */
@@ -15648,13 +16304,93 @@ export interface components {
             last_seen: string;
             /** Format: date-time */
             resolved_at: string | null;
-            /** @description true for an open unattributed or dynamic_mismatch finding of a host record (below the zone apex, no _ label) */
+            /** @description true for an open unattributed, dynamic_mismatch or dynamic_leftover finding of a host record (below the zone apex, no _ label) */
             removable: boolean;
         };
         DnsFindingPage: {
             items: components["schemas"]["DnsFinding"][];
             /** @description Cursor for the next page (pass as before); empty when the page was not full */
             next: string;
+        };
+        Watch: {
+            id: string;
+            /** @enum {string} */
+            type: "dhcpack" | "dhcprelease" | "decline" | "abandoned" | "no-free-leases" | "ddns-update" | "ddns-failure";
+            /** @enum {string} */
+            target_kind: "host" | "ip" | "mac" | "subnet" | "all";
+            /** @description host or subnet: the entity id; ip: dotted quad; mac: lower-case colon form (- and upper case are accepted); all: empty */
+            target: string;
+            notify: boolean;
+            /** @description true for the automatic tracking watch */
+            auto: boolean;
+            /** Format: date-time */
+            created: string;
+        };
+        WatchList: {
+            items: components["schemas"]["Watch"][];
+        };
+        /** @description notify defaults to true */
+        WatchCreate: {
+            /** @enum {string} */
+            type: "dhcpack" | "dhcprelease" | "decline" | "abandoned" | "no-free-leases" | "ddns-update" | "ddns-failure";
+            /** @enum {string} */
+            target_kind: "host" | "ip" | "mac" | "subnet" | "all";
+            /** @description host or subnet: the entity id; ip: dotted quad; mac: lower-case colon form (- and upper case are accepted); all: empty */
+            target?: string;
+            notify?: boolean;
+        };
+        WatchPatch: {
+            /** @enum {string} */
+            type?: "dhcpack" | "dhcprelease" | "decline" | "abandoned" | "no-free-leases" | "ddns-update" | "ddns-failure";
+            /** @enum {string} */
+            target_kind?: "host" | "ip" | "mac" | "subnet" | "all";
+            /** @description host or subnet: the entity id; ip: dotted quad; mac: lower-case colon form (- and upper case are accepted); all: empty */
+            target?: string;
+            notify?: boolean;
+        };
+        LifecycleSettings: {
+            tracking_new_reservations: boolean;
+            stale_enabled: boolean;
+            stale_after_days: number;
+            delete_enabled: boolean;
+            /** @description Greater than stale_after_days */
+            delete_after_days: number;
+            /** @description false: a past-grace dyn- DNS record is reported (dynamic_leftover), not removed */
+            dynamic_cleanup_enabled: boolean;
+            dynamic_grace_minutes: number;
+        };
+        LifecycleEffectItem: {
+            id: string;
+            name: string;
+            ips: string[];
+            /** Format: date-time */
+            last_seen: string | null;
+            /**
+             * @description State under the new settings
+             * @enum {string}
+             */
+            state: "active" | "stale" | "not_tracked" | "never_seen";
+        };
+        LifecycleEffect: {
+            /** @description Hosts that become stale */
+            stale: components["schemas"]["LifecycleEffectItem"][];
+            /** @description Hosts that become delete-eligible */
+            delete: components["schemas"]["LifecycleEffectItem"][];
+        };
+        LifecycleSettingsResult: {
+            settings: components["schemas"]["LifecycleSettings"];
+            effect: components["schemas"]["LifecycleEffect"];
+        };
+        LifecycleSettingsPatch: {
+            tracking_new_reservations?: boolean;
+            stale_enabled?: boolean;
+            stale_after_days?: number;
+            delete_enabled?: boolean;
+            /** @description Greater than stale_after_days */
+            delete_after_days?: number;
+            /** @description false: a past-grace dyn- DNS record is reported (dynamic_leftover), not removed */
+            dynamic_cleanup_enabled?: boolean;
+            dynamic_grace_minutes?: number;
         };
         DnsJobAccepted: {
             job_id: string;
@@ -16720,6 +17456,73 @@ export interface components {
             items: components["schemas"]["HistoryEntry"][];
             /** @description Cursor for the next page (pass as before); empty when the page was not full */
             next: string;
+        };
+        LifecycleStatus: {
+            /** @description A dhcpack host watch tracks this reservation */
+            tracked: boolean;
+            /**
+             * Format: date-time
+             * @description Last DHCPACK seen for the host
+             */
+            last_seen: string | null;
+            /** @description MAC of the last DHCPACK */
+            last_mac: string | null;
+            /** @enum {string} */
+            state: "active" | "stale" | "not_tracked" | "never_seen";
+            /**
+             * Format: date-time
+             * @description When the host goes stale (projection); the stored marked time once stale
+             */
+            stale_at: string | null;
+            /**
+             * Format: date-time
+             * @description When the reservation is deleted automatically; null unless delete_enabled
+             */
+            delete_at: string | null;
+            /** @description The tracking watch's id, or null */
+            watch_id: string | null;
+        };
+        LifecycleRow: components["schemas"]["LifecycleStatus"] & {
+            id: string;
+            name: string;
+            ips: string[];
+            mac: string;
+        };
+        LifecycleResult: {
+            items: components["schemas"]["LifecycleRow"][];
+            /** @description Hosts per state after the q filter, before the state filter */
+            counts: {
+                active: number;
+                stale: number;
+                not_tracked: number;
+                never_seen: number;
+            };
+        };
+        Notification: {
+            id: string;
+            type: string;
+            severity: string;
+            title: string;
+            entity: string;
+            /** @description Type-specific JSON, or null */
+            detail: unknown;
+            /** Format: date-time */
+            time: string;
+            /** Format: date-time */
+            read_at: string | null;
+        };
+        NotificationPage: {
+            items: components["schemas"]["Notification"][];
+            /** @description Cursor for the next page (pass as next); empty at the end */
+            next: string;
+            /** @description All unread notifications, whatever the filters */
+            unread: number;
+        };
+        NotificationsRead: {
+            marked: number;
+        };
+        ReservationRead: components["schemas"]["Reservation"] & {
+            lifecycle: components["schemas"]["LifecycleStatus"] | null;
         };
     };
     responses: never;

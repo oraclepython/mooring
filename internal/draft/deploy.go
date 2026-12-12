@@ -175,6 +175,9 @@ func (p *Pipeline) install(ctx context.Context, d *deploy.Deployer, pr prepared,
 			actor, via := ActorOf(ctx)
 			a := Applied{Before: pr.before, After: pr.after, DeploymentID: row.ID, RevisionID: row.RevisionID,
 				Cause: pr.cause, Actor: actor, Via: via}
+			if _, reasons, ok := automaticOf(ctx); ok && pr.cause == CauseLifecycle {
+				a.Automatic, a.Reasons = true, reasons
+			}
 			if p.runApplied(ctx, a, pr.secrets) {
 				row.Problems = append(row.Problems, HistoryProblem)
 				if err := p.Store.DeploymentUpdate(ctx, row); err != nil {
@@ -383,6 +386,9 @@ func (p *Pipeline) prepareDeploy(ctx context.Context, ifMatch string, d *deploy.
 	}
 	pr, err := p.begin(ctx, d, base, head, dr.BaseID, dr.HeadID)
 	pr.cause = CauseDeploy
+	if cause, _, ok := automaticOf(ctx); ok {
+		pr.cause = cause
+	}
 	return pr, err
 }
 

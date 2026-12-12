@@ -23,12 +23,17 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/driftevent"
 	"github.com/oraclepython/mooring/internal/store/ent/eventcursor"
 	"github.com/oraclepython/mooring/internal/store/ent/historyentry"
+	"github.com/oraclepython/mooring/internal/store/ent/hostlifecycle"
 	"github.com/oraclepython/mooring/internal/store/ent/lease"
 	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
 	"github.com/oraclepython/mooring/internal/store/ent/leasesync"
+	"github.com/oraclepython/mooring/internal/store/ent/lifecyclesetting"
+	"github.com/oraclepython/mooring/internal/store/ent/notification"
+	"github.com/oraclepython/mooring/internal/store/ent/outage"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
 	"github.com/oraclepython/mooring/internal/store/ent/session"
 	"github.com/oraclepython/mooring/internal/store/ent/token"
+	"github.com/oraclepython/mooring/internal/store/ent/watch"
 )
 
 // ent aliases to avoid import conflicts in user's code.
@@ -89,23 +94,28 @@ var (
 func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
-			auditlog.Table:     auditlog.ValidColumn,
-			dnsfinding.Table:   dnsfinding.ValidColumn,
-			dnsjob.Table:       dnsjob.ValidColumn,
-			dnsowned.Table:     dnsowned.ValidColumn,
-			deployment.Table:   deployment.ValidColumn,
-			dhcpevent.Table:    dhcpevent.ValidColumn,
-			draft.Table:        draft.ValidColumn,
-			draftchange.Table:  draftchange.ValidColumn,
-			driftevent.Table:   driftevent.ValidColumn,
-			eventcursor.Table:  eventcursor.ValidColumn,
-			historyentry.Table: historyentry.ValidColumn,
-			lease.Table:        lease.ValidColumn,
-			leasehistory.Table: leasehistory.ValidColumn,
-			leasesync.Table:    leasesync.ValidColumn,
-			revision.Table:     revision.ValidColumn,
-			session.Table:      session.ValidColumn,
-			token.Table:        token.ValidColumn,
+			auditlog.Table:         auditlog.ValidColumn,
+			dnsfinding.Table:       dnsfinding.ValidColumn,
+			dnsjob.Table:           dnsjob.ValidColumn,
+			dnsowned.Table:         dnsowned.ValidColumn,
+			deployment.Table:       deployment.ValidColumn,
+			dhcpevent.Table:        dhcpevent.ValidColumn,
+			draft.Table:            draft.ValidColumn,
+			draftchange.Table:      draftchange.ValidColumn,
+			driftevent.Table:       driftevent.ValidColumn,
+			eventcursor.Table:      eventcursor.ValidColumn,
+			historyentry.Table:     historyentry.ValidColumn,
+			hostlifecycle.Table:    hostlifecycle.ValidColumn,
+			lease.Table:            lease.ValidColumn,
+			leasehistory.Table:     leasehistory.ValidColumn,
+			leasesync.Table:        leasesync.ValidColumn,
+			lifecyclesetting.Table: lifecyclesetting.ValidColumn,
+			notification.Table:     notification.ValidColumn,
+			outage.Table:           outage.ValidColumn,
+			revision.Table:         revision.ValidColumn,
+			session.Table:          session.ValidColumn,
+			token.Table:            token.ValidColumn,
+			watch.Table:            watch.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

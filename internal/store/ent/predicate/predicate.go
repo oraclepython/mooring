@@ -39,6 +39,9 @@ type EventCursor func(*sql.Selector)
 // HistoryEntry is the predicate function for historyentry builders.
 type HistoryEntry func(*sql.Selector)
 
+// HostLifecycle is the predicate function for hostlifecycle builders.
+type HostLifecycle func(*sql.Selector)
+
 // Lease is the predicate function for lease builders.
 type Lease func(*sql.Selector)
 
@@ -48,6 +51,15 @@ type LeaseHistory func(*sql.Selector)
 // LeaseSync is the predicate function for leasesync builders.
 type LeaseSync func(*sql.Selector)
 
+// LifecycleSetting is the predicate function for lifecyclesetting builders.
+type LifecycleSetting func(*sql.Selector)
+
+// Notification is the predicate function for notification builders.
+type Notification func(*sql.Selector)
+
+// Outage is the predicate function for outage builders.
+type Outage func(*sql.Selector)
+
 // Revision is the predicate function for revision builders.
 type Revision func(*sql.Selector)
 
@@ -56,3 +68,6 @@ type Session func(*sql.Selector)
 
 // Token is the predicate function for token builders.
 type Token func(*sql.Selector)
+
+// Watch is the predicate function for watch builders.
+type Watch func(*sql.Selector)

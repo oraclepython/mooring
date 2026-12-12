@@ -135,7 +135,7 @@ func TestPlan(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			in := tc.in
-			in.Now, in.Grace = now, grace
+			in.Now, in.Grace, in.DynamicCleanup = now, grace, true
 			if in.Zone == "" {
 				in.Zone = "wired.example."
 			}
@@ -152,7 +152,7 @@ func TestPlan(t *testing.T) {
 
 func TestPlanDeterministic(t *testing.T) {
 	in := PlanInput{
-		Zone: "wired.example.", Now: now, Grace: time.Hour,
+		Zone: "wired.example.", Now: now, Grace: time.Hour, DynamicCleanup: true,
 		Desired: []semantic.DesiredRecord{
 			des("a", rec("a.wired.example.", "A", "192.168.30.1")),
 			des("a", rec("a.wired.example.", "A", "192.168.30.2")),
@@ -204,5 +204,23 @@ func TestHostRecord(t *testing.T) {
 		if got := HostRecord(c.zone, c.name); got != c.want {
 			t.Errorf("HostRecord(%q, %q) = %v, want %v", c.zone, c.name, got, c.want)
 		}
+	}
+}
+
+func TestPlanDynamicCleanupOff(t *testing.T) {
+	dynA := rec("dyn-192-168-30-99.wired.example.", "A", "192.168.30.99")
+	in := PlanInput{Zone: "wired.example.", Now: now, Grace: time.Hour, DynamicCleanup: false,
+		Leases:   []Lease{{Address: "192.168.30.99", EndedAt: now.Add(-3 * time.Hour)}},
+		Observed: []dnsclient.Record{dynA}}
+	got := Plan(in)
+	want := []Action{{Kind: KindReport, Reason: ReasonDynLeftoverKept, Old: rp(dynA)}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("off: got %+v want %+v", got, want)
+	}
+	in.DynamicCleanup = true
+	got = Plan(in)
+	want = []Action{{Kind: KindRemove, Reason: ReasonDynLeftover, Old: rp(dynA)}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("on: got %+v want %+v", got, want)
 	}
 }

@@ -26,12 +26,17 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/driftevent"
 	"github.com/oraclepython/mooring/internal/store/ent/eventcursor"
 	"github.com/oraclepython/mooring/internal/store/ent/historyentry"
+	"github.com/oraclepython/mooring/internal/store/ent/hostlifecycle"
 	"github.com/oraclepython/mooring/internal/store/ent/lease"
 	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
 	"github.com/oraclepython/mooring/internal/store/ent/leasesync"
+	"github.com/oraclepython/mooring/internal/store/ent/lifecyclesetting"
+	"github.com/oraclepython/mooring/internal/store/ent/notification"
+	"github.com/oraclepython/mooring/internal/store/ent/outage"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
 	"github.com/oraclepython/mooring/internal/store/ent/session"
 	"github.com/oraclepython/mooring/internal/store/ent/token"
+	"github.com/oraclepython/mooring/internal/store/ent/watch"
 )
 
 // Client is the client that holds all ent builders.
@@ -61,18 +66,28 @@ type Client struct {
 	EventCursor *EventCursorClient
 	// HistoryEntry is the client for interacting with the HistoryEntry builders.
 	HistoryEntry *HistoryEntryClient
+	// HostLifecycle is the client for interacting with the HostLifecycle builders.
+	HostLifecycle *HostLifecycleClient
 	// Lease is the client for interacting with the Lease builders.
 	Lease *LeaseClient
 	// LeaseHistory is the client for interacting with the LeaseHistory builders.
 	LeaseHistory *LeaseHistoryClient
 	// LeaseSync is the client for interacting with the LeaseSync builders.
 	LeaseSync *LeaseSyncClient
+	// LifecycleSetting is the client for interacting with the LifecycleSetting builders.
+	LifecycleSetting *LifecycleSettingClient
+	// Notification is the client for interacting with the Notification builders.
+	Notification *NotificationClient
+	// Outage is the client for interacting with the Outage builders.
+	Outage *OutageClient
 	// Revision is the client for interacting with the Revision builders.
 	Revision *RevisionClient
 	// Session is the client for interacting with the Session builders.
 	Session *SessionClient
 	// Token is the client for interacting with the Token builders.
 	Token *TokenClient
+	// Watch is the client for interacting with the Watch builders.
+	Watch *WatchClient
 }
 
 // NewClient creates a new client configured with the given options.
@@ -95,12 +110,17 @@ func (c *Client) init() {
 	c.DriftEvent = NewDriftEventClient(c.config)
 	c.EventCursor = NewEventCursorClient(c.config)
 	c.HistoryEntry = NewHistoryEntryClient(c.config)
+	c.HostLifecycle = NewHostLifecycleClient(c.config)
 	c.Lease = NewLeaseClient(c.config)
 	c.LeaseHistory = NewLeaseHistoryClient(c.config)
 	c.LeaseSync = NewLeaseSyncClient(c.config)
+	c.LifecycleSetting = NewLifecycleSettingClient(c.config)
+	c.Notification = NewNotificationClient(c.config)
+	c.Outage = NewOutageClient(c.config)
 	c.Revision = NewRevisionClient(c.config)
 	c.Session = NewSessionClient(c.config)
 	c.Token = NewTokenClient(c.config)
+	c.Watch = NewWatchClient(c.config)
 }
 
 type (
@@ -191,25 +211,30 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 	cfg := c.config
 	cfg.driver = tx
 	return &Tx{
-		ctx:          ctx,
-		config:       cfg,
-		AuditLog:     NewAuditLogClient(cfg),
-		DNSFinding:   NewDNSFindingClient(cfg),
-		DNSJob:       NewDNSJobClient(cfg),
-		DNSOwned:     NewDNSOwnedClient(cfg),
-		Deployment:   NewDeploymentClient(cfg),
-		DhcpEvent:    NewDhcpEventClient(cfg),
-		Draft:        NewDraftClient(cfg),
-		DraftChange:  NewDraftChangeClient(cfg),
-		DriftEvent:   NewDriftEventClient(cfg),
-		EventCursor:  NewEventCursorClient(cfg),
-		HistoryEntry: NewHistoryEntryClient(cfg),
-		Lease:        NewLeaseClient(cfg),
-		LeaseHistory: NewLeaseHistoryClient(cfg),
-		LeaseSync:    NewLeaseSyncClient(cfg),
-		Revision:     NewRevisionClient(cfg),
-		Session:      NewSessionClient(cfg),
-		Token:        NewTokenClient(cfg),
+		ctx:              ctx,
+		config:           cfg,
+		AuditLog:         NewAuditLogClient(cfg),
+		DNSFinding:       NewDNSFindingClient(cfg),
+		DNSJob:           NewDNSJobClient(cfg),
+		DNSOwned:         NewDNSOwnedClient(cfg),
+		Deployment:       NewDeploymentClient(cfg),
+		DhcpEvent:        NewDhcpEventClient(cfg),
+		Draft:            NewDraftClient(cfg),
+		DraftChange:      NewDraftChangeClient(cfg),
+		DriftEvent:       NewDriftEventClient(cfg),
+		EventCursor:      NewEventCursorClient(cfg),
+		HistoryEntry:     NewHistoryEntryClient(cfg),
+		HostLifecycle:    NewHostLifecycleClient(cfg),
+		Lease:            NewLeaseClient(cfg),
+		LeaseHistory:     NewLeaseHistoryClient(cfg),
+		LeaseSync:        NewLeaseSyncClient(cfg),
+		LifecycleSetting: NewLifecycleSettingClient(cfg),
+		Notification:     NewNotificationClient(cfg),
+		Outage:           NewOutageClient(cfg),
+		Revision:         NewRevisionClient(cfg),
+		Session:          NewSessionClient(cfg),
+		Token:            NewTokenClient(cfg),
+		Watch:            NewWatchClient(cfg),
 	}, nil
 }
 
@@ -227,25 +252,30 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 	cfg := c.config
 	cfg.driver = &txDriver{tx: tx, drv: c.driver}
 	return &Tx{
-		ctx:          ctx,
-		config:       cfg,
-		AuditLog:     NewAuditLogClient(cfg),
-		DNSFinding:   NewDNSFindingClient(cfg),
-		DNSJob:       NewDNSJobClient(cfg),
-		DNSOwned:     NewDNSOwnedClient(cfg),
-		Deployment:   NewDeploymentClient(cfg),
-		DhcpEvent:    NewDhcpEventClient(cfg),
-		Draft:        NewDraftClient(cfg),
-		DraftChange:  NewDraftChangeClient(cfg),
-		DriftEvent:   NewDriftEventClient(cfg),
-		EventCursor:  NewEventCursorClient(cfg),
-		HistoryEntry: NewHistoryEntryClient(cfg),
-		Lease:        NewLeaseClient(cfg),
-		LeaseHistory: NewLeaseHistoryClient(cfg),
-		LeaseSync:    NewLeaseSyncClient(cfg),
-		Revision:     NewRevisionClient(cfg),
-		Session:      NewSessionClient(cfg),
-		Token:        NewTokenClient(cfg),
+		ctx:              ctx,
+		config:           cfg,
+		AuditLog:         NewAuditLogClient(cfg),
+		DNSFinding:       NewDNSFindingClient(cfg),
+		DNSJob:           NewDNSJobClient(cfg),
+		DNSOwned:         NewDNSOwnedClient(cfg),
+		Deployment:       NewDeploymentClient(cfg),
+		DhcpEvent:        NewDhcpEventClient(cfg),
+		Draft:            NewDraftClient(cfg),
+		DraftChange:      NewDraftChangeClient(cfg),
+		DriftEvent:       NewDriftEventClient(cfg),
+		EventCursor:      NewEventCursorClient(cfg),
+		HistoryEntry:     NewHistoryEntryClient(cfg),
+		HostLifecycle:    NewHostLifecycleClient(cfg),
+		Lease:            NewLeaseClient(cfg),
+		LeaseHistory:     NewLeaseHistoryClient(cfg),
+		LeaseSync:        NewLeaseSyncClient(cfg),
+		LifecycleSetting: NewLifecycleSettingClient(cfg),
+		Notification:     NewNotificationClient(cfg),
+		Outage:           NewOutageClient(cfg),
+		Revision:         NewRevisionClient(cfg),
+		Session:          NewSessionClient(cfg),
+		Token:            NewTokenClient(cfg),
+		Watch:            NewWatchClient(cfg),
 	}, nil
 }
 
@@ -276,8 +306,9 @@ func (c *Client) Close() error {
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
 		c.AuditLog, c.DNSFinding, c.DNSJob, c.DNSOwned, c.Deployment, c.DhcpEvent,
-		c.Draft, c.DraftChange, c.DriftEvent, c.EventCursor, c.HistoryEntry, c.Lease,
-		c.LeaseHistory, c.LeaseSync, c.Revision, c.Session, c.Token,
+		c.Draft, c.DraftChange, c.DriftEvent, c.EventCursor, c.HistoryEntry,
+		c.HostLifecycle, c.Lease, c.LeaseHistory, c.LeaseSync, c.LifecycleSetting,
+		c.Notification, c.Outage, c.Revision, c.Session, c.Token, c.Watch,
 	} {
 		n.Use(hooks...)
 	}
@@ -288,8 +319,9 @@ func (c *Client) Use(hooks ...Hook) {
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
 		c.AuditLog, c.DNSFinding, c.DNSJob, c.DNSOwned, c.Deployment, c.DhcpEvent,
-		c.Draft, c.DraftChange, c.DriftEvent, c.EventCursor, c.HistoryEntry, c.Lease,
-		c.LeaseHistory, c.LeaseSync, c.Revision, c.Session, c.Token,
+		c.Draft, c.DraftChange, c.DriftEvent, c.EventCursor, c.HistoryEntry,
+		c.HostLifecycle, c.Lease, c.LeaseHistory, c.LeaseSync, c.LifecycleSetting,
+		c.Notification, c.Outage, c.Revision, c.Session, c.Token, c.Watch,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -320,18 +352,28 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.EventCursor.mutate(ctx, m)
 	case *HistoryEntryMutation:
 		return c.HistoryEntry.mutate(ctx, m)
+	case *HostLifecycleMutation:
+		return c.HostLifecycle.mutate(ctx, m)
 	case *LeaseMutation:
 		return c.Lease.mutate(ctx, m)
 	case *LeaseHistoryMutation:
 		return c.LeaseHistory.mutate(ctx, m)
 	case *LeaseSyncMutation:
 		return c.LeaseSync.mutate(ctx, m)
+	case *LifecycleSettingMutation:
+		return c.LifecycleSetting.mutate(ctx, m)
+	case *NotificationMutation:
+		return c.Notification.mutate(ctx, m)
+	case *OutageMutation:
+		return c.Outage.mutate(ctx, m)
 	case *RevisionMutation:
 		return c.Revision.mutate(ctx, m)
 	case *SessionMutation:
 		return c.Session.mutate(ctx, m)
 	case *TokenMutation:
 		return c.Token.mutate(ctx, m)
+	case *WatchMutation:
+		return c.Watch.mutate(ctx, m)
 	default:
 		return nil, fmt.Errorf("ent: unknown mutation type %T", m)
 	}
@@ -1848,6 +1890,139 @@ func (c *HistoryEntryClient) mutate(ctx context.Context, m *HistoryEntryMutation
 	}
 }
 
+// HostLifecycleClient is a client for the HostLifecycle schema.
+type HostLifecycleClient struct {
+	config
+}
+
+// NewHostLifecycleClient returns a client for the HostLifecycle from the given config.
+func NewHostLifecycleClient(c config) *HostLifecycleClient {
+	return &HostLifecycleClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `hostlifecycle.Hooks(f(g(h())))`.
+func (c *HostLifecycleClient) Use(hooks ...Hook) {
+	c.hooks.HostLifecycle = append(c.hooks.HostLifecycle, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `hostlifecycle.Intercept(f(g(h())))`.
+func (c *HostLifecycleClient) Intercept(interceptors ...Interceptor) {
+	c.inters.HostLifecycle = append(c.inters.HostLifecycle, interceptors...)
+}
+
+// Create returns a builder for creating a HostLifecycle entity.
+func (c *HostLifecycleClient) Create() *HostLifecycleCreate {
+	mutation := newHostLifecycleMutation(c.config, OpCreate)
+	return &HostLifecycleCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of HostLifecycle entities.
+func (c *HostLifecycleClient) CreateBulk(builders ...*HostLifecycleCreate) *HostLifecycleCreateBulk {
+	return &HostLifecycleCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *HostLifecycleClient) MapCreateBulk(slice any, setFunc func(*HostLifecycleCreate, int)) *HostLifecycleCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &HostLifecycleCreateBulk{err: fmt.Errorf("calling to HostLifecycleClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*HostLifecycleCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &HostLifecycleCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for HostLifecycle.
+func (c *HostLifecycleClient) Update() *HostLifecycleUpdate {
+	mutation := newHostLifecycleMutation(c.config, OpUpdate)
+	return &HostLifecycleUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *HostLifecycleClient) UpdateOne(_m *HostLifecycle) *HostLifecycleUpdateOne {
+	mutation := newHostLifecycleMutation(c.config, OpUpdateOne, withHostLifecycle(_m))
+	return &HostLifecycleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *HostLifecycleClient) UpdateOneID(id string) *HostLifecycleUpdateOne {
+	mutation := newHostLifecycleMutation(c.config, OpUpdateOne, withHostLifecycleID(id))
+	return &HostLifecycleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for HostLifecycle.
+func (c *HostLifecycleClient) Delete() *HostLifecycleDelete {
+	mutation := newHostLifecycleMutation(c.config, OpDelete)
+	return &HostLifecycleDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *HostLifecycleClient) DeleteOne(_m *HostLifecycle) *HostLifecycleDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *HostLifecycleClient) DeleteOneID(id string) *HostLifecycleDeleteOne {
+	builder := c.Delete().Where(hostlifecycle.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &HostLifecycleDeleteOne{builder}
+}
+
+// Query returns a query builder for HostLifecycle.
+func (c *HostLifecycleClient) Query() *HostLifecycleQuery {
+	return &HostLifecycleQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeHostLifecycle},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a HostLifecycle entity by its id.
+func (c *HostLifecycleClient) Get(ctx context.Context, id string) (*HostLifecycle, error) {
+	return c.Query().Where(hostlifecycle.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *HostLifecycleClient) GetX(ctx context.Context, id string) *HostLifecycle {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *HostLifecycleClient) Hooks() []Hook {
+	return c.hooks.HostLifecycle
+}
+
+// Interceptors returns the client interceptors.
+func (c *HostLifecycleClient) Interceptors() []Interceptor {
+	return c.inters.HostLifecycle
+}
+
+func (c *HostLifecycleClient) mutate(ctx context.Context, m *HostLifecycleMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&HostLifecycleCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&HostLifecycleUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&HostLifecycleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&HostLifecycleDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown HostLifecycle mutation op: %q", m.Op())
+	}
+}
+
 // LeaseClient is a client for the Lease schema.
 type LeaseClient struct {
 	config
@@ -2244,6 +2419,405 @@ func (c *LeaseSyncClient) mutate(ctx context.Context, m *LeaseSyncMutation) (Val
 		return (&LeaseSyncDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown LeaseSync mutation op: %q", m.Op())
+	}
+}
+
+// LifecycleSettingClient is a client for the LifecycleSetting schema.
+type LifecycleSettingClient struct {
+	config
+}
+
+// NewLifecycleSettingClient returns a client for the LifecycleSetting from the given config.
+func NewLifecycleSettingClient(c config) *LifecycleSettingClient {
+	return &LifecycleSettingClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `lifecyclesetting.Hooks(f(g(h())))`.
+func (c *LifecycleSettingClient) Use(hooks ...Hook) {
+	c.hooks.LifecycleSetting = append(c.hooks.LifecycleSetting, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `lifecyclesetting.Intercept(f(g(h())))`.
+func (c *LifecycleSettingClient) Intercept(interceptors ...Interceptor) {
+	c.inters.LifecycleSetting = append(c.inters.LifecycleSetting, interceptors...)
+}
+
+// Create returns a builder for creating a LifecycleSetting entity.
+func (c *LifecycleSettingClient) Create() *LifecycleSettingCreate {
+	mutation := newLifecycleSettingMutation(c.config, OpCreate)
+	return &LifecycleSettingCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of LifecycleSetting entities.
+func (c *LifecycleSettingClient) CreateBulk(builders ...*LifecycleSettingCreate) *LifecycleSettingCreateBulk {
+	return &LifecycleSettingCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *LifecycleSettingClient) MapCreateBulk(slice any, setFunc func(*LifecycleSettingCreate, int)) *LifecycleSettingCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &LifecycleSettingCreateBulk{err: fmt.Errorf("calling to LifecycleSettingClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*LifecycleSettingCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &LifecycleSettingCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for LifecycleSetting.
+func (c *LifecycleSettingClient) Update() *LifecycleSettingUpdate {
+	mutation := newLifecycleSettingMutation(c.config, OpUpdate)
+	return &LifecycleSettingUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *LifecycleSettingClient) UpdateOne(_m *LifecycleSetting) *LifecycleSettingUpdateOne {
+	mutation := newLifecycleSettingMutation(c.config, OpUpdateOne, withLifecycleSetting(_m))
+	return &LifecycleSettingUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *LifecycleSettingClient) UpdateOneID(id string) *LifecycleSettingUpdateOne {
+	mutation := newLifecycleSettingMutation(c.config, OpUpdateOne, withLifecycleSettingID(id))
+	return &LifecycleSettingUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for LifecycleSetting.
+func (c *LifecycleSettingClient) Delete() *LifecycleSettingDelete {
+	mutation := newLifecycleSettingMutation(c.config, OpDelete)
+	return &LifecycleSettingDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *LifecycleSettingClient) DeleteOne(_m *LifecycleSetting) *LifecycleSettingDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *LifecycleSettingClient) DeleteOneID(id string) *LifecycleSettingDeleteOne {
+	builder := c.Delete().Where(lifecyclesetting.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &LifecycleSettingDeleteOne{builder}
+}
+
+// Query returns a query builder for LifecycleSetting.
+func (c *LifecycleSettingClient) Query() *LifecycleSettingQuery {
+	return &LifecycleSettingQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeLifecycleSetting},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a LifecycleSetting entity by its id.
+func (c *LifecycleSettingClient) Get(ctx context.Context, id string) (*LifecycleSetting, error) {
+	return c.Query().Where(lifecyclesetting.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *LifecycleSettingClient) GetX(ctx context.Context, id string) *LifecycleSetting {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *LifecycleSettingClient) Hooks() []Hook {
+	return c.hooks.LifecycleSetting
+}
+
+// Interceptors returns the client interceptors.
+func (c *LifecycleSettingClient) Interceptors() []Interceptor {
+	return c.inters.LifecycleSetting
+}
+
+func (c *LifecycleSettingClient) mutate(ctx context.Context, m *LifecycleSettingMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&LifecycleSettingCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&LifecycleSettingUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&LifecycleSettingUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&LifecycleSettingDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown LifecycleSetting mutation op: %q", m.Op())
+	}
+}
+
+// NotificationClient is a client for the Notification schema.
+type NotificationClient struct {
+	config
+}
+
+// NewNotificationClient returns a client for the Notification from the given config.
+func NewNotificationClient(c config) *NotificationClient {
+	return &NotificationClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `notification.Hooks(f(g(h())))`.
+func (c *NotificationClient) Use(hooks ...Hook) {
+	c.hooks.Notification = append(c.hooks.Notification, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `notification.Intercept(f(g(h())))`.
+func (c *NotificationClient) Intercept(interceptors ...Interceptor) {
+	c.inters.Notification = append(c.inters.Notification, interceptors...)
+}
+
+// Create returns a builder for creating a Notification entity.
+func (c *NotificationClient) Create() *NotificationCreate {
+	mutation := newNotificationMutation(c.config, OpCreate)
+	return &NotificationCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of Notification entities.
+func (c *NotificationClient) CreateBulk(builders ...*NotificationCreate) *NotificationCreateBulk {
+	return &NotificationCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *NotificationClient) MapCreateBulk(slice any, setFunc func(*NotificationCreate, int)) *NotificationCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &NotificationCreateBulk{err: fmt.Errorf("calling to NotificationClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*NotificationCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &NotificationCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for Notification.
+func (c *NotificationClient) Update() *NotificationUpdate {
+	mutation := newNotificationMutation(c.config, OpUpdate)
+	return &NotificationUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *NotificationClient) UpdateOne(_m *Notification) *NotificationUpdateOne {
+	mutation := newNotificationMutation(c.config, OpUpdateOne, withNotification(_m))
+	return &NotificationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *NotificationClient) UpdateOneID(id string) *NotificationUpdateOne {
+	mutation := newNotificationMutation(c.config, OpUpdateOne, withNotificationID(id))
+	return &NotificationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for Notification.
+func (c *NotificationClient) Delete() *NotificationDelete {
+	mutation := newNotificationMutation(c.config, OpDelete)
+	return &NotificationDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *NotificationClient) DeleteOne(_m *Notification) *NotificationDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *NotificationClient) DeleteOneID(id string) *NotificationDeleteOne {
+	builder := c.Delete().Where(notification.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &NotificationDeleteOne{builder}
+}
+
+// Query returns a query builder for Notification.
+func (c *NotificationClient) Query() *NotificationQuery {
+	return &NotificationQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeNotification},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a Notification entity by its id.
+func (c *NotificationClient) Get(ctx context.Context, id string) (*Notification, error) {
+	return c.Query().Where(notification.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *NotificationClient) GetX(ctx context.Context, id string) *Notification {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *NotificationClient) Hooks() []Hook {
+	return c.hooks.Notification
+}
+
+// Interceptors returns the client interceptors.
+func (c *NotificationClient) Interceptors() []Interceptor {
+	return c.inters.Notification
+}
+
+func (c *NotificationClient) mutate(ctx context.Context, m *NotificationMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&NotificationCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&NotificationUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&NotificationUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&NotificationDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown Notification mutation op: %q", m.Op())
+	}
+}
+
+// OutageClient is a client for the Outage schema.
+type OutageClient struct {
+	config
+}
+
+// NewOutageClient returns a client for the Outage from the given config.
+func NewOutageClient(c config) *OutageClient {
+	return &OutageClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `outage.Hooks(f(g(h())))`.
+func (c *OutageClient) Use(hooks ...Hook) {
+	c.hooks.Outage = append(c.hooks.Outage, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `outage.Intercept(f(g(h())))`.
+func (c *OutageClient) Intercept(interceptors ...Interceptor) {
+	c.inters.Outage = append(c.inters.Outage, interceptors...)
+}
+
+// Create returns a builder for creating a Outage entity.
+func (c *OutageClient) Create() *OutageCreate {
+	mutation := newOutageMutation(c.config, OpCreate)
+	return &OutageCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of Outage entities.
+func (c *OutageClient) CreateBulk(builders ...*OutageCreate) *OutageCreateBulk {
+	return &OutageCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *OutageClient) MapCreateBulk(slice any, setFunc func(*OutageCreate, int)) *OutageCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &OutageCreateBulk{err: fmt.Errorf("calling to OutageClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*OutageCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &OutageCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for Outage.
+func (c *OutageClient) Update() *OutageUpdate {
+	mutation := newOutageMutation(c.config, OpUpdate)
+	return &OutageUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *OutageClient) UpdateOne(_m *Outage) *OutageUpdateOne {
+	mutation := newOutageMutation(c.config, OpUpdateOne, withOutage(_m))
+	return &OutageUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *OutageClient) UpdateOneID(id string) *OutageUpdateOne {
+	mutation := newOutageMutation(c.config, OpUpdateOne, withOutageID(id))
+	return &OutageUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for Outage.
+func (c *OutageClient) Delete() *OutageDelete {
+	mutation := newOutageMutation(c.config, OpDelete)
+	return &OutageDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *OutageClient) DeleteOne(_m *Outage) *OutageDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *OutageClient) DeleteOneID(id string) *OutageDeleteOne {
+	builder := c.Delete().Where(outage.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &OutageDeleteOne{builder}
+}
+
+// Query returns a query builder for Outage.
+func (c *OutageClient) Query() *OutageQuery {
+	return &OutageQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeOutage},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a Outage entity by its id.
+func (c *OutageClient) Get(ctx context.Context, id string) (*Outage, error) {
+	return c.Query().Where(outage.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *OutageClient) GetX(ctx context.Context, id string) *Outage {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *OutageClient) Hooks() []Hook {
+	return c.hooks.Outage
+}
+
+// Interceptors returns the client interceptors.
+func (c *OutageClient) Interceptors() []Interceptor {
+	return c.inters.Outage
+}
+
+func (c *OutageClient) mutate(ctx context.Context, m *OutageMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&OutageCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&OutageUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&OutageUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&OutageDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown Outage mutation op: %q", m.Op())
 	}
 }
 
@@ -2647,16 +3221,151 @@ func (c *TokenClient) mutate(ctx context.Context, m *TokenMutation) (Value, erro
 	}
 }
 
+// WatchClient is a client for the Watch schema.
+type WatchClient struct {
+	config
+}
+
+// NewWatchClient returns a client for the Watch from the given config.
+func NewWatchClient(c config) *WatchClient {
+	return &WatchClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `watch.Hooks(f(g(h())))`.
+func (c *WatchClient) Use(hooks ...Hook) {
+	c.hooks.Watch = append(c.hooks.Watch, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `watch.Intercept(f(g(h())))`.
+func (c *WatchClient) Intercept(interceptors ...Interceptor) {
+	c.inters.Watch = append(c.inters.Watch, interceptors...)
+}
+
+// Create returns a builder for creating a Watch entity.
+func (c *WatchClient) Create() *WatchCreate {
+	mutation := newWatchMutation(c.config, OpCreate)
+	return &WatchCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of Watch entities.
+func (c *WatchClient) CreateBulk(builders ...*WatchCreate) *WatchCreateBulk {
+	return &WatchCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *WatchClient) MapCreateBulk(slice any, setFunc func(*WatchCreate, int)) *WatchCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &WatchCreateBulk{err: fmt.Errorf("calling to WatchClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*WatchCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &WatchCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for Watch.
+func (c *WatchClient) Update() *WatchUpdate {
+	mutation := newWatchMutation(c.config, OpUpdate)
+	return &WatchUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *WatchClient) UpdateOne(_m *Watch) *WatchUpdateOne {
+	mutation := newWatchMutation(c.config, OpUpdateOne, withWatch(_m))
+	return &WatchUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *WatchClient) UpdateOneID(id string) *WatchUpdateOne {
+	mutation := newWatchMutation(c.config, OpUpdateOne, withWatchID(id))
+	return &WatchUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for Watch.
+func (c *WatchClient) Delete() *WatchDelete {
+	mutation := newWatchMutation(c.config, OpDelete)
+	return &WatchDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *WatchClient) DeleteOne(_m *Watch) *WatchDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *WatchClient) DeleteOneID(id string) *WatchDeleteOne {
+	builder := c.Delete().Where(watch.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &WatchDeleteOne{builder}
+}
+
+// Query returns a query builder for Watch.
+func (c *WatchClient) Query() *WatchQuery {
+	return &WatchQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeWatch},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a Watch entity by its id.
+func (c *WatchClient) Get(ctx context.Context, id string) (*Watch, error) {
+	return c.Query().Where(watch.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *WatchClient) GetX(ctx context.Context, id string) *Watch {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *WatchClient) Hooks() []Hook {
+	return c.hooks.Watch
+}
+
+// Interceptors returns the client interceptors.
+func (c *WatchClient) Interceptors() []Interceptor {
+	return c.inters.Watch
+}
+
+func (c *WatchClient) mutate(ctx context.Context, m *WatchMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&WatchCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&WatchUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&WatchUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&WatchDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown Watch mutation op: %q", m.Op())
+	}
+}
+
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
 		AuditLog, DNSFinding, DNSJob, DNSOwned, Deployment, DhcpEvent, Draft,
-		DraftChange, DriftEvent, EventCursor, HistoryEntry, Lease, LeaseHistory,
-		LeaseSync, Revision, Session, Token []ent.Hook
+		DraftChange, DriftEvent, EventCursor, HistoryEntry, HostLifecycle, Lease,
+		LeaseHistory, LeaseSync, LifecycleSetting, Notification, Outage, Revision,
+		Session, Token, Watch []ent.Hook
 	}
 	inters struct {
 		AuditLog, DNSFinding, DNSJob, DNSOwned, Deployment, DhcpEvent, Draft,
-		DraftChange, DriftEvent, EventCursor, HistoryEntry, Lease, LeaseHistory,
-		LeaseSync, Revision, Session, Token []ent.Interceptor
+		DraftChange, DriftEvent, EventCursor, HistoryEntry, HostLifecycle, Lease,
+		LeaseHistory, LeaseSync, LifecycleSetting, Notification, Outage, Revision,
+		Session, Token, Watch []ent.Interceptor
 	}
 )

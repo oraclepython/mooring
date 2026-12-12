@@ -64,6 +64,7 @@ import (
 	"github.com/oraclepython/mooring/internal/conf/render"
 	_ "github.com/oraclepython/mooring/internal/conf/semantic" // registers the import analyzer
 	"github.com/oraclepython/mooring/internal/deploy"
+	"github.com/oraclepython/mooring/internal/dhcpevent"
 	"github.com/oraclepython/mooring/internal/dhcpgate"
 	"github.com/oraclepython/mooring/internal/dhcpsub"
 	"github.com/oraclepython/mooring/internal/dnsrec"
@@ -500,12 +501,14 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.RegisterDhcpEvents()
 	handler.RegisterHistory()
 	handler.RegisterDNS()
+	handler.RegisterLifecycleSettings()
+	handler.RegisterWatches()
+	handler.RegisterLifecycle()
 	handler.RegisterSession()
 	handler.RegisterOpenAPI()
 	// Not tied to the signal context: the audit runs through the drain, so
 	// its final flush (on stop, after drain returns) includes the 401s of
 	// the drain.
-	handler.StartLeases(ctx)
 	var bg bgTasks
 	var gate *dhcpgate.Gate
 	runner := &dnsrec.Runner{Store: st, Writes: cfg.DNSWrites, Port: cfg.DNSPort, Hub: hub, Log: log,
@@ -517,8 +520,12 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 			am, _, err := pipe.Revision(c, d.BaseID)
 			return am, err
 		},
+		Settings: st.LifecycleSettingsGet,
+		Exclude:  handler.StaleHosts,
 		GateOpen: func() bool { return gate != nil && gate.State().Open }}
 	handler.SetDNS(runner)
+	engine := handler.NewLifecycleEngine()
+	handler.SetLifecycleKick(engine.Kick)
 	var sub *dhcpsub.Subscriber
 	gate, sub = wireEvents(ctx, cfg, st, pipe, hub, handler, log, &bg)
 	if gate == nil {
@@ -529,6 +536,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	// Stopped before bg.stop waits for it (defers run last-in first).
 	dnsCtx, cancelDNS := context.WithCancel(ctx)
 	bg.run(func() { runner.Run(dnsCtx) })
+	bg.run(func() { engine.Run(dnsCtx) })
 	enqueueSweep := func() {
 		c, cancel := context.WithTimeout(dnsCtx, 5*time.Second)
 		defer cancel()
@@ -549,6 +557,13 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 			}
 		}
 	})
+	// The watch record is read before the start-time retention prunes it.
+	if err := handler.StartWatch(ctx); err != nil {
+		log.Error("lifecycle start failed", "err", err)
+	}
+	if err := handler.LifecycleSeed(ctx); err != nil {
+		log.Error("lifecycle seeding failed", "err", err)
+	}
 	if sub != nil {
 		// Its own context, stopped and waited for on every return path; the
 		// defer runs before the store's Close (registered earlier).
@@ -722,7 +737,7 @@ func wireEvents(ctx context.Context, cfg api.Config, st store.Store, pipe *draft
 	})
 	pipe.OnDeployStart(g.DeployStarted)
 	pipe.OnDeployEnd(func(string) { bg.run(func() { recheck(ctx, g) }) })
-	sub := &dhcpsub.Subscriber{Socket: cfg.HelperEventsSocket, Store: st, Gate: g, Hub: hub, Log: log, OnEvent: handler.DNSEvent}
+	sub := &dhcpsub.Subscriber{Socket: cfg.HelperEventsSocket, Store: st, Gate: g, Hub: hub, Log: log, OnEvent: func(e dhcpevent.Event) { handler.LifecycleEvent(e); handler.DNSEvent(e) }}
 	handler.SetEventSources(g, sub)
 	return g, sub
 }

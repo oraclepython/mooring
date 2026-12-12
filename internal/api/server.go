@@ -283,6 +283,23 @@ type Server struct {
 	gateState func() dhcpgate.State
 	subStatus func() dhcpsub.Status
 
+	// kickFn wakes the lifecycle engine (SetLifecycleKick); nil: no-op.
+	kickFn func()
+	// nowFn is the lifecycle engine's clock; nil: time.Now (tests set it).
+	nowFn func() time.Time
+	// lcStaged is a lifecycle deletion staged but not yet deployed (guarded
+	// by the engine's pass serialisation); afterApply is a test seam.
+	lcStaged   *stagedDelete
+	afterApply func()
+
+	// noAutoSeed is a test seam: the import and the applied hook do not seed.
+	noAutoSeed bool
+
+	// watchBroken is set when the watch record (outages) could not be written:
+	// the engine then marks and deletes nothing. Cleared by a successful
+	// LifecycleStart only.
+	watchBroken atomic.Bool
+
 	// leaseMu serialises the writers of the leases table.
 	leaseMu sync.Mutex
 }
@@ -342,6 +359,7 @@ func NewServer(cfg Config, st store.Store, p *draft.Pipeline, log *slog.Logger) 
 	if p != nil {
 		p.OnApplied(s.recordHistory)
 		p.OnApplied(s.dnsApplied)
+		p.OnApplied(s.lifecycleApplied)
 	}
 	s.routes = append(s.routes, "GET "+healthPath)
 	s.mux.HandleFunc("GET "+healthPath, func(w http.ResponseWriter, _ *http.Request) {

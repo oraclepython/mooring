@@ -20,7 +20,7 @@ import (
 // dnsFindingKinds is the closed set of finding kinds.
 var dnsFindingKinds = []string{
 	"missing_written", "wrong_overwritten", "leftover_removed", "would_write", "would_remove",
-	"dynamic_mismatch", "dynamic_leftover_removed", "reserved_name_conflict", "unattributed", "untracked",
+	"dynamic_mismatch", "dynamic_leftover", "dynamic_leftover_removed", "reserved_name_conflict", "unattributed", "untracked",
 	"changed_meanwhile", "zone_unreachable", "transfer_refused", "update_refused",
 }
 
@@ -50,7 +50,7 @@ func dnsFindingView(f store.DNSFinding) map[string]any {
 }
 
 func dnsRemovable(f store.DNSFinding) bool {
-	return (f.Kind == "unattributed" || f.Kind == "dynamic_mismatch") && f.ResolvedAt == nil && dnsrec.HostRecord(f.Zone, f.Name)
+	return (f.Kind == "unattributed" || f.Kind == "dynamic_mismatch" || f.Kind == "dynamic_leftover") && f.ResolvedAt == nil && dnsrec.HostRecord(f.Zone, f.Name)
 }
 
 func (s *Server) handleDNSStatus(w http.ResponseWriter, r *http.Request) {
@@ -161,7 +161,7 @@ func (s *Server) handleDNSRemove(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case !dnsRemovable(f):
-		s.fail(w, r, dnsProblem(http.StatusUnprocessableEntity, "remove_unsupported", "only an open unattributed or dynamic_mismatch finding of a host record can be removed"))
+		s.fail(w, r, dnsProblem(http.StatusUnprocessableEntity, "remove_unsupported", "only an open unattributed, dynamic_mismatch or dynamic_leftover finding of a host record can be removed"))
 	case !s.cfg.DNSWrites:
 		s.fail(w, r, dnsProblem(http.StatusConflict, "writes_off", "DNS writes are off (MOORING_DNS_WRITES)"))
 	case s.dns == nil:

@@ -1004,6 +1004,12 @@ func (s *Server) handleHostGet(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	lc, err := s.hostLifecycle(r, r.PathValue("id"))
+	if err != nil { // the lifecycle is a side view: never fail the host for it
+		s.log.Warn("host lifecycle unavailable", "err_type", errType(err))
+		lc = nil
+	}
+	v["lifecycle"] = lc
 	w.Header().Set("ETag", tag)
 	writeJSON(w, http.StatusOK, v)
 }

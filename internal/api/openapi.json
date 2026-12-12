@@ -53,6 +53,7 @@
         "would_write",
         "would_remove",
         "dynamic_mismatch",
+        "dynamic_leftover",
         "dynamic_leftover_removed",
         "reserved_name_conflict",
         "unattributed",
@@ -200,7 +201,7 @@
   },
   "/v1/dns/findings/{id}/remove": {
    "post": {
-    "summary": "Queue the removal of the record of an open unattributed or dynamic_mismatch finding of a host record (the runner re-checks before it deletes)",
+    "summary": "Queue the removal of the record of an open unattributed, dynamic_mismatch or dynamic_leftover finding of a host record (the runner re-checks before it deletes)",
     "parameters": [
      {
       "name": "id",
@@ -1401,6 +1402,473 @@
     ]
    }
   },
+  "/v1/watches": {
+   "get": {
+    "summary": "List watches, oldest first",
+    "parameters": [
+     {
+      "name": "type",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "target_kind",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "target",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "{items: [Watch]}",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WatchList"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   },
+   "post": {
+    "summary": "Create a watch. A dhcpack watch on a host that was not tracked restarts its tracking clock (last seen is cleared). Records a history entry (cause lifecycle)",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WatchCreate"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Created; Location is the watch",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Watch"
+        }
+       }
+      },
+      "headers": {
+       "Location": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "409": {
+      "description": "duplicate_watch: type, target_kind and target exist already",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "server_event (gap and dhcpd-* are always on), invalid_type, invalid_target_kind, unknown_target (host or subnet id not in the applied configuration), invalid_target (bad IP or MAC, or a target with all)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/watches/{id}": {
+   "get": {
+    "summary": "One watch",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The watch id (watch=<uuid>)"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Watch"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "not_found: no such watch",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   },
+   "patch": {
+    "summary": "Change a watch (notify, or retarget). A change of type, kind or target records a history entry; a notify change does not",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The watch id (watch=<uuid>)"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WatchPatch"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The changed watch",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Watch"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "not_found: no such watch",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "duplicate_watch",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "server_event (gap and dhcpd-* are always on), invalid_type, invalid_target_kind, unknown_target (host or subnet id not in the applied configuration), invalid_target (bad IP or MAC, or a target with all)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   },
+   "delete": {
+    "summary": "Delete a watch (removing a dhcpack host watch untracks the host; nothing else is deleted). Records a history entry (cause lifecycle)",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The watch id (watch=<uuid>)"
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Deleted"
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "not_found: no such watch",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/settings/lifecycle": {
+   "get": {
+    "summary": "Host-lifecycle settings (ETag is the settings version)",
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LifecycleSettings"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   },
+   "patch": {
+    "summary": "Change the host-lifecycle settings (stale/delete thresholds, new-reservation tracking, DNS dynamic grace and clean-up). Needs If-Match with the settings ETag. dry_run=true or 1 stores nothing and answers with the effect. A stored change records one history entry (cause lifecycle), a lifecycle-settings-changed notification and the SSE event lifecycle-settings",
+    "parameters": [
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The settings ETag"
+     },
+     {
+      "name": "dry_run",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "true",
+        "1",
+        "false",
+        "0"
+       ]
+      },
+      "description": "true or 1: validate and report the effect, store nothing"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LifecycleSettingsPatch"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "{settings, effect}; the ETag is the new settings version (unchanged on a dry run)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LifecycleSettingsResult"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_body (unknown field or malformed JSON)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "412": {
+      "description": "If-Match is not the current settings ETag",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "invalid_setting: one error per bad field (path names the field)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "If-Match is missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
   "/v1/global": {
    "get": {
     "summary": "Global scope view (options, statements, read-only other)",
@@ -2366,11 +2834,11 @@
     "summary": "One reservation",
     "responses": {
      "200": {
-      "description": "Success",
+      "description": "Success. GET adds the read-only lifecycle (null for a host the applied model does not have yet)",
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Reservation"
+         "$ref": "#/components/schemas/ReservationRead"
         }
        }
       },
@@ -18895,7 +19363,8 @@
         "deploy",
         "restore",
         "reconcile",
-        "dns"
+        "dns",
+        "lifecycle"
        ]
       },
       "description": "Only this cause"
@@ -19197,6 +19666,272 @@
      }
     ]
    }
+  },
+  "/v1/lifecycle": {
+   "get": {
+    "summary": "Lifecycle state of every reservation of the applied model, with counts. Rows sort ascending, nulls last, ties by name",
+    "parameters": [
+     {
+      "name": "state",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "active",
+        "stale",
+        "not_tracked",
+        "never_seen"
+       ]
+      },
+      "description": "Only hosts in this state"
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Case-insensitive substring of name, IP or MAC"
+     },
+     {
+      "name": "sort",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "name",
+        "last_seen",
+        "delete_at"
+       ]
+      },
+      "description": "Default name"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LifecycleResult"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_state or invalid_sort",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/notifications": {
+   "get": {
+    "summary": "Notifications, newest first",
+    "parameters": [
+     {
+      "name": "unread",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "1 or true: only unread"
+     },
+     {
+      "name": "type",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only this notification type"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 1000
+      },
+      "description": "1..1000, default 100"
+     },
+     {
+      "name": "next",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The cursor a previous page answered as next"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NotificationPage"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_range (limit) or invalid_cursor (next)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/notifications/read": {
+   "post": {
+    "summary": "Mark every unread notification read",
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NotificationsRead"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/notifications/{id}/read": {
+   "post": {
+    "summary": "Mark one notification read (an already read one is unchanged)",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The notification id"
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Marked read"
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "not_found: no such notification",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
   }
  },
  "components": {
@@ -19355,6 +20090,7 @@
        "would_write",
        "would_remove",
        "dynamic_mismatch",
+       "dynamic_leftover",
        "dynamic_leftover_removed",
        "reserved_name_conflict",
        "unattributed",
@@ -19388,7 +20124,7 @@
      },
      "removable": {
       "type": "boolean",
-      "description": "true for an open unattributed or dynamic_mismatch finding of a host record (below the zone apex, no _ label)"
+      "description": "true for an open unattributed, dynamic_mismatch or dynamic_leftover finding of a host record (below the zone apex, no _ label)"
      }
     }
    },
@@ -19408,6 +20144,304 @@
      "next": {
       "type": "string",
       "description": "Cursor for the next page (pass as before); empty when the page was not full"
+     }
+    }
+   },
+   "Watch": {
+    "type": "object",
+    "required": [
+     "id",
+     "type",
+     "target_kind",
+     "target",
+     "notify",
+     "auto",
+     "created"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "type": {
+      "type": "string",
+      "enum": [
+       "dhcpack",
+       "dhcprelease",
+       "decline",
+       "abandoned",
+       "no-free-leases",
+       "ddns-update",
+       "ddns-failure"
+      ]
+     },
+     "target_kind": {
+      "type": "string",
+      "enum": [
+       "host",
+       "ip",
+       "mac",
+       "subnet",
+       "all"
+      ]
+     },
+     "target": {
+      "type": "string",
+      "description": "host or subnet: the entity id; ip: dotted quad; mac: lower-case colon form (- and upper case are accepted); all: empty"
+     },
+     "notify": {
+      "type": "boolean"
+     },
+     "auto": {
+      "type": "boolean",
+      "description": "true for the automatic tracking watch"
+     },
+     "created": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "WatchList": {
+    "type": "object",
+    "required": [
+     "items"
+    ],
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Watch"
+      }
+     }
+    }
+   },
+   "WatchCreate": {
+    "type": "object",
+    "required": [
+     "type",
+     "target_kind"
+    ],
+    "properties": {
+     "type": {
+      "type": "string",
+      "enum": [
+       "dhcpack",
+       "dhcprelease",
+       "decline",
+       "abandoned",
+       "no-free-leases",
+       "ddns-update",
+       "ddns-failure"
+      ]
+     },
+     "target_kind": {
+      "type": "string",
+      "enum": [
+       "host",
+       "ip",
+       "mac",
+       "subnet",
+       "all"
+      ]
+     },
+     "target": {
+      "type": "string",
+      "description": "host or subnet: the entity id; ip: dotted quad; mac: lower-case colon form (- and upper case are accepted); all: empty"
+     },
+     "notify": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false,
+    "description": "notify defaults to true"
+   },
+   "WatchPatch": {
+    "type": "object",
+    "properties": {
+     "type": {
+      "type": "string",
+      "enum": [
+       "dhcpack",
+       "dhcprelease",
+       "decline",
+       "abandoned",
+       "no-free-leases",
+       "ddns-update",
+       "ddns-failure"
+      ]
+     },
+     "target_kind": {
+      "type": "string",
+      "enum": [
+       "host",
+       "ip",
+       "mac",
+       "subnet",
+       "all"
+      ]
+     },
+     "target": {
+      "type": "string",
+      "description": "host or subnet: the entity id; ip: dotted quad; mac: lower-case colon form (- and upper case are accepted); all: empty"
+     },
+     "notify": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   },
+   "LifecycleSettings": {
+    "type": "object",
+    "required": [
+     "tracking_new_reservations",
+     "stale_enabled",
+     "stale_after_days",
+     "delete_enabled",
+     "delete_after_days",
+     "dynamic_cleanup_enabled",
+     "dynamic_grace_minutes"
+    ],
+    "properties": {
+     "tracking_new_reservations": {
+      "type": "boolean"
+     },
+     "stale_enabled": {
+      "type": "boolean"
+     },
+     "stale_after_days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 365
+     },
+     "delete_enabled": {
+      "type": "boolean"
+     },
+     "delete_after_days": {
+      "type": "integer",
+      "maximum": 3650,
+      "description": "Greater than stale_after_days"
+     },
+     "dynamic_cleanup_enabled": {
+      "type": "boolean",
+      "description": "false: a past-grace dyn- DNS record is reported (dynamic_leftover), not removed"
+     },
+     "dynamic_grace_minutes": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 1440
+     }
+    }
+   },
+   "LifecycleEffectItem": {
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "ips",
+     "last_seen",
+     "state"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "ips": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "last_seen": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "active",
+       "stale",
+       "not_tracked",
+       "never_seen"
+      ],
+      "description": "State under the new settings"
+     }
+    }
+   },
+   "LifecycleEffect": {
+    "type": "object",
+    "required": [
+     "stale",
+     "delete"
+    ],
+    "properties": {
+     "stale": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/LifecycleEffectItem"
+      },
+      "description": "Hosts that become stale"
+     },
+     "delete": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/LifecycleEffectItem"
+      },
+      "description": "Hosts that become delete-eligible"
+     }
+    }
+   },
+   "LifecycleSettingsResult": {
+    "type": "object",
+    "required": [
+     "settings",
+     "effect"
+    ],
+    "properties": {
+     "settings": {
+      "$ref": "#/components/schemas/LifecycleSettings"
+     },
+     "effect": {
+      "$ref": "#/components/schemas/LifecycleEffect"
+     }
+    }
+   },
+   "LifecycleSettingsPatch": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "tracking_new_reservations": {
+      "type": "boolean"
+     },
+     "stale_enabled": {
+      "type": "boolean"
+     },
+     "stale_after_days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 365
+     },
+     "delete_enabled": {
+      "type": "boolean"
+     },
+     "delete_after_days": {
+      "type": "integer",
+      "maximum": 3650,
+      "description": "Greater than stale_after_days"
+     },
+     "dynamic_cleanup_enabled": {
+      "type": "boolean",
+      "description": "false: a past-grace dyn- DNS record is reported (dynamic_leftover), not removed"
+     },
+     "dynamic_grace_minutes": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 1440
      }
     }
    },
@@ -22930,6 +23964,247 @@
       "description": "Cursor for the next page (pass as before); empty when the page was not full"
      }
     }
+   },
+   "LifecycleStatus": {
+    "type": "object",
+    "required": [
+     "tracked",
+     "last_seen",
+     "last_mac",
+     "state",
+     "stale_at",
+     "delete_at",
+     "watch_id"
+    ],
+    "properties": {
+     "tracked": {
+      "type": "boolean",
+      "description": "A dhcpack host watch tracks this reservation"
+     },
+     "last_seen": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time",
+      "description": "Last DHCPACK seen for the host"
+     },
+     "last_mac": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "MAC of the last DHCPACK"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "active",
+       "stale",
+       "not_tracked",
+       "never_seen"
+      ]
+     },
+     "stale_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time",
+      "description": "When the host goes stale (projection); the stored marked time once stale"
+     },
+     "delete_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time",
+      "description": "When the reservation is deleted automatically; null unless delete_enabled"
+     },
+     "watch_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "The tracking watch's id, or null"
+     }
+    }
+   },
+   "LifecycleRow": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/LifecycleStatus"
+     },
+     {
+      "type": "object",
+      "required": [
+       "id",
+       "name",
+       "ips",
+       "mac"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "ips": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "mac": {
+        "type": "string"
+       }
+      }
+     }
+    ]
+   },
+   "LifecycleResult": {
+    "type": "object",
+    "required": [
+     "items",
+     "counts"
+    ],
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/LifecycleRow"
+      }
+     },
+     "counts": {
+      "type": "object",
+      "required": [
+       "active",
+       "stale",
+       "not_tracked",
+       "never_seen"
+      ],
+      "description": "Hosts per state after the q filter, before the state filter",
+      "properties": {
+       "active": {
+        "type": "integer"
+       },
+       "stale": {
+        "type": "integer"
+       },
+       "not_tracked": {
+        "type": "integer"
+       },
+       "never_seen": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   "Notification": {
+    "type": "object",
+    "required": [
+     "id",
+     "type",
+     "severity",
+     "title",
+     "entity",
+     "detail",
+     "time",
+     "read_at"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "type": {
+      "type": "string"
+     },
+     "severity": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "entity": {
+      "type": "string"
+     },
+     "detail": {
+      "description": "Type-specific JSON, or null"
+     },
+     "time": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "read_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     }
+    }
+   },
+   "NotificationPage": {
+    "type": "object",
+    "required": [
+     "items",
+     "next",
+     "unread"
+    ],
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Notification"
+      }
+     },
+     "next": {
+      "type": "string",
+      "description": "Cursor for the next page (pass as next); empty at the end"
+     },
+     "unread": {
+      "type": "integer",
+      "description": "All unread notifications, whatever the filters"
+     }
+    }
+   },
+   "NotificationsRead": {
+    "type": "object",
+    "required": [
+     "marked"
+    ],
+    "properties": {
+     "marked": {
+      "type": "integer"
+     }
+    }
+   },
+   "ReservationRead": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/Reservation"
+     },
+     {
+      "type": "object",
+      "required": [
+       "lifecycle"
+      ],
+      "properties": {
+       "lifecycle": {
+        "oneOf": [
+         {
+          "$ref": "#/components/schemas/LifecycleStatus"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      }
+     }
+    ]
    }
   }
  }

@@ -29,6 +29,7 @@ func hostFixture(t *testing.T, src string) (*fixture, string) {
 	f.srv.RegisterRead()
 	f.srv.RegisterGlobal()
 	f.srv.RegisterReservations()
+	f.srv.noAutoSeed = true
 	if w := f.do("POST", "/v1/import", f.authHdr(), src, "Content-Type", "text/plain"); w.Code != http.StatusCreated {
 		t.Fatalf("import: %d %s", w.Code, w.Body.String())
 	}
