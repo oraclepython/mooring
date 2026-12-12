@@ -41,6 +41,7 @@ unless the Mooring design says otherwise.
 ## Fresh sessions
 
 - Read this file, `docs/design/2026-11-19-mooring-design.md`,
+  `docs/design/legs-index.md` (what's done, what's next),
   `docs/design/decisions-index.md`, `docs/backlog.md`, for front-end work
   `docs/design/2026-12-03-frontend-design.md`, and the current leg's
   notes and plan (`docs/design/leg-NN-*.md`, `docs/plans/leg-NN-*.md`) —
