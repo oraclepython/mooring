@@ -28,6 +28,14 @@ unless the Mooring design says otherwise.
   point done in the index and its file as soon as it is; at the next
   checkpoint move its file to `03.legs-done/` and refill Next from the
   timeline.
+- Tracking records are approved automatically (Dan, 2026-12-12): changes
+  confined to those three index pages and the `01.legs-backlog/`,
+  `02.legs-index/` and `03.legs-done/` folders need no question and no
+  checkpoint. Make them as soon as the state changes (an item done or
+  deployed, a new backlog entry, a done item moved, Next refilled) on a
+  `docs/*` branch: `scripts/check-tracking.py` must print `ok`, then open
+  the PR and merge it. This approves the records only: starting a leg,
+  approving a plan, merging code and anything on ns10 still need Dan.
 - Push only to `github.com/oraclepython/*`; never create anything on
   `*.ghe.com`. Before any push or `gh` write, check `git remote -v` and
   `gh auth status` (github.com, account oraclepython).

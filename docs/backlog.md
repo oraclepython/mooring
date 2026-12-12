@@ -22,7 +22,7 @@ number, a row in its area table here, and a place in a timeline group.
 
 Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 **done in leg-NN** (or "done", with a date), **dropped**. Last swept
-2026-12-11 (leg 15e; leg 15d; again after the live DNS session and fixes #52/#53), 2026-12-10 (also legs 15a, 15b-1, 15b-2, 15b-3 and 15c; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
+2026-12-12 (legs 16a, 16b), 2026-12-11 (leg 15e; leg 15d; again after the live DNS session and fixes #52/#53), 2026-12-10 (also legs 15a, 15b-1, 15b-2, 15b-3 and 15c; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
 architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
 ## Timeline
@@ -40,7 +40,7 @@ or two groups are also listed as **Next** in the legs index.
 | N6 | week of 2026-12-28 | **API refactor (structure only)** | B-095, B-106, B-115, B-118, B-119, B-120 | Move about 230 legacy tests off the name→id translation; split `internal/api/blocks.go` (about 1,900 lines); share one `listen()` helper; fix the Stage and batch order issues. No behaviour change apart from B-118–B-120. Medium. |
 | N7 | early January 2027 | **Conf and semantics edges** | B-100, B-126, B-127, B-128, B-129, B-130, B-131, B-123 | Scope chain for shared-network pools, case-only rename, `wrong_kind` codes, a content hash for the dhcpd load check. Small items, together. |
 | N8 | January 2027 | **UI polish** | B-107, B-108, B-122, B-080, B-081, B-082, B-083, B-084, B-085, B-086, B-087, B-094, B-097 | Grid, reserve-from-lease form, CSP, static assets, schema tests. Small items. |
-| N9 | when convenient, alongside a leg in the same area | **Small API, model and ops minors** | B-077, B-088, B-089, B-093, B-096, B-098, B-099, B-104, B-105, B-114, B-152 | Open items that had no group until 2026-12-12: session pruning, panics on unknown kinds, summary and effect wording, lease-sync bookkeeping, `drift_events` pruning, 15d minors. Small; take them with N5/N6/N7. |
+| N9 | when convenient, alongside a leg in the same area | **Small API, model and ops minors** | B-077, B-088, B-089, B-093, B-096, B-098, B-099, B-104, B-105, B-114, B-152, B-163, B-164, B-165 | Open items that had no group until 2026-12-12 (B-163–B-165: leg 16b review minors): session pruning, panics on unknown kinds, summary and effect wording, lease-sync bookkeeping, `drift_events` pruning, 15d minors. Small; take them with N5/N6/N7. |
 | N10 | distant: February 2027 or later; **not now** (Dan 2026-12-12) | **Leg 11: cut-over note** | B-057 | Write the leg-11 (cut-over from dhcpres) leg note: what the cut-over did on 2026-11-29/30, that dhcpres is no longer used for writes, `template/` kept as an archive. Leg 12 recorded leg 11 done in the architecture (§11, §13, c9462ba); this leg gives it its own note, linked from `legs-done.md`. Small. |
 | — | no date | **Parked by Dan** (do not start without asking) | B-059 `moor` laptop client, B-039 DHCPv6, B-049 Postgres, B-050 clustering, B-018 named tokens, B-019 mTLS, B-020 several drafts, B-021 three-way merge, B-063 licence and public repo, B-064 the name | Ideas Dan keeps for later. |
 | — | no date | **Parked minors** (revisit when touching that area) | B-001, B-004, B-007, B-013, B-014, B-015, B-016, B-017, B-022, B-023, B-024, B-025, B-026, B-034, B-035, B-037, B-038, B-040, B-048, B-052, B-055, B-068, B-069, B-070, B-071, B-074, B-075, B-078 | Known and harmless today; each entry says why it was parked. |
@@ -101,6 +101,9 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-129](01.legs-backlog/B-129-wrong-kind-read-only-codes-are.md) | `wrong_kind` / `read_only` codes are mixed | open |
 | [B-130](01.legs-backlog/B-130-case-only-rename-leaves-ddns-hostname.md) | Case-only rename leaves `ddns-hostname` in the old case | open |
 | [B-131](01.legs-backlog/B-131-ddns-hostname-test-gaps.md) | `ddns_hostname` test gaps | open |
+| [B-163](01.legs-backlog/B-163-a-failed-leases-nudge-is-not.md) | A failed leases nudge is not retried | open |
+| [B-164](01.legs-backlog/B-164-leases-nudge-logs-a-read-error.md) | Leases nudge logs a read error at Info | open |
+| [B-165](01.legs-backlog/B-165-replayed-dhcpd-started-events-nudge-mooring.md) | Replayed `dhcpd-started` events nudge mooring-leases | open |
 
 ## Conf and semantics
 

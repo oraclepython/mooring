@@ -18,7 +18,7 @@ after they are done; the plan of record for work not yet started is the
   were written while each leg was being built and are often out of date,
   so this page gives the final state.
 
-Last swept 2026-12-11: main 7cdcedb, code f9aee6b, the same code as on ns10.
+Last swept 2026-12-12: main 1dcde71, code 09f9e43, the same code as on ns10.
 
 ## Legs
 
@@ -56,6 +56,8 @@ Every row is merged into main and deployed on ns10.
 | [15d](03.legs-done/leg-15d-dns-reconciliation.md) | DNS reconciliation (AXFR probe, conditional writes, repair table) |
 | [15e](03.legs-done/leg-15e-watches-lifecycle.md) | Watches, last seen, stale and delete lifecycle, lifecycle settings and web section. Deployed 2026-12-12; delete turned on by Dan |
 | [fix](03.legs-done/fix-param-expressions.md) | `= expression` on server parameters: parked 2026-11-21, done in 15a (B-033) |
+| [16a](03.legs-done/leg-16a-retire-pair-checks.md) | Retired the pair-era ns10 checks (N2); PR #63, on ns10 d5ea554 |
+| [16b](03.legs-done/leg-16b-leases-no-polling.md) | No status polling in `mooring-leases`; the API triggers its reads (N3); PR #65, on ns10 09f9e43 |
 
 ## Other finished items
 
@@ -66,3 +68,8 @@ Finished outside a numbered leg; never shipped to ns10.
 | [Legs index](03.legs-done/item-2026-12-11-legs-index.md) | 2026-12-11 · PR #60 |
 | [Legs index rule](03.legs-done/item-2026-12-11-legs-index-rule.md) | 2026-12-11 · PR #61 |
 | [Docs auto-merge](03.legs-done/item-2026-12-11-docs-auto-merge.md) | 2026-12-11 · PR #62 |
+| [Tracking page roles](03.legs-done/item-2026-12-12-tracking-page-roles.md) | 2026-12-12 · PR #67 |
+| [One file per tracked item](03.legs-done/item-2026-12-12-one-file-per-item.md) | 2026-12-12 · PR #68 |
+| [Tracking check](03.legs-done/item-2026-12-12-check-tracking.md) | 2026-12-12 · PR #69 |
+| [B-057 as a distant leg](03.legs-done/item-2026-12-12-b057-distant-leg.md) | 2026-12-12 · PR #70 |
+| [Tracking records auto-approved](03.legs-done/item-2026-12-12-tracking-auto-approval.md) | 2026-12-12 · PR #71 |
