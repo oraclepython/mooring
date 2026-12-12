@@ -58,7 +58,7 @@ moor --go POST /v1/deployments          (gated routes, below)
    operation), `effects` and `diff` (`semantic`, `text`), the same diff
    `GET /v1/draft/diff` gives later. Show Dan that diff.
 3. Read `warnings` and `effects` in the answer. Warnings don't refuse a
-   write. Site checks (`ns10-dns`, …) also list other hosts, so report the
+   write. Site checks (`ns10-C2`, …) also list other hosts, so report the
    ones whose `id` you touched. A 4xx is a `Problem`: read
    its `errors[].code`/`path` and `findings[].check`, fix the cause and send
    it again. Don't retry the same request unchanged.

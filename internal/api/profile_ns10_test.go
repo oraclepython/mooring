@@ -249,15 +249,23 @@ func (f *fixture) batch2(t *testing.T, tag, ops string) (int, map[string]any, st
 	return c, m, string(b)
 }
 
-func TestNS10PairWarnings(t *testing.T) {
+func TestNS10NoPairWarnings(t *testing.T) {
+	none := func(m map[string]any) bool {
+		for _, id := range []string{"ns10-pair", "ns10-twin-alone", "ns10-dns"} {
+			if hasWarning(m, id) {
+				return false
+			}
+		}
+		return true
+	}
 	f, tag := ns10Fixture(t)
 	code, m, body := f.jsonOf(t, "DELETE", "/v1/reservations/p", "", tag)
-	if code != 200 || !hasWarning(m, "ns10-twin-alone") {
+	if code != 200 || !none(m) {
 		t.Fatalf("delete p: %d %s", code, body)
 	}
 	f, tag = ns10Fixture(t)
 	code, m, body = f.jsonOf(t, "DELETE", "/v1/reservations/pads/options/domain-name-servers", "", tag)
-	if code != 200 || !hasWarning(m, "ns10-pair") {
+	if code != 200 || !none(m) {
 		t.Fatalf("remove dns: %d %s", code, body)
 	}
 }

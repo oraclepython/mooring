@@ -47,10 +47,7 @@ func TestLocalLive(t *testing.T) {
 	}
 	got := map[string]int{}
 	for _, f := range fs {
-		k := string(f.Check)
-		if k != "ns10-twin-alone" {
-			k += " " + f.ID[strings.LastIndex(f.ID, " ")+1:]
-		}
+		k := string(f.Check) + " " + f.ID[strings.LastIndex(f.ID, " ")+1:]
 		got[k]++
 	}
 	for _, k := range slices.Sorted(func(y func(string) bool) {
