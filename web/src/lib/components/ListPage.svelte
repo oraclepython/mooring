@@ -30,10 +30,15 @@
 	const go = (filters: Record<string, string>, offset: number, limit: number) =>
 		goto(page.url.pathname + writeQuery(filters, offset, limit), { reset: false });
 
+	// Only the answer to the latest query is shown: an older, slower answer
+	// arriving after a newer one is dropped.
+	let seq = 0;
 	$effect(() => {
 		const q = query;
+		const mine = ++seq;
 		void (async () => {
 			const a = await load(q);
+			if (mine !== seq) return;
 			problem = a.problem;
 			if (!a.problem) {
 				rows = a.rows;

@@ -11,7 +11,8 @@
 	type DhcpEvent = components['schemas']['DhcpEvent'];
 	const failure = (e: unknown): Problem => ({ status: 0, title: 'The request failed', detail: e instanceof Error ? e.message : String(e) });
 
-	let findings = $state<number | null>(null);
+	type DnsFinding = components['schemas']['DnsFinding'];
+	let findings = $state<DnsFinding[] | null>(null);
 	let findingsProblem = $state<Problem | null>(null);
 	let stale = $state<number | null>(null);
 	let staleProblem = $state<Problem | null>(null);
@@ -23,8 +24,8 @@
 	$effect(() => {
 		void (async () => {
 			try {
-				const { data, response, error } = await api.GET('/v1/dns/findings', { params: { query: { open: 'true', limit: 100 } } });
-				if (data) findings = data.items.length;
+				const { data, response, error } = await api.GET('/v1/dns/findings', { params: { query: { open: 'true', limit: 5 } } });
+				if (data) findings = data.items;
 				else findingsProblem = problemOf(response, error);
 			} catch (e) {
 				findingsProblem = failure(e);
@@ -104,7 +105,12 @@
 		<ProblemList problem={findingsProblem} />
 		<ProblemList problem={staleProblem} />
 		{#if findings !== null}
-			<p><a href="/dns">Open DNS findings</a> <StatusChip tone={findings > 0 ? 'warn' : 'ok'}>{findings >= 100 ? '100+' : findings}</StatusChip></p>
+			<p><a href="/dns">Open DNS findings</a> {#if findings.length === 0}<StatusChip tone="ok">none</StatusChip>{/if}</p>
+			{#if findings.length > 0}
+				<ul class="findings">
+					{#each findings as f (f.id)}<li><StatusChip tone="warn">{f.kind}</StatusChip> <span class="mono">{f.name}</span></li>{/each}
+				</ul>
+			{/if}
 		{/if}
 		{#if stale !== null}
 			<p><a href="/lifecycle">Stale hosts</a> <StatusChip tone={stale > 0 ? 'warn' : 'ok'}>{stale}</StatusChip></p>
@@ -149,4 +155,6 @@
 	p { margin: 4px 0; }
 	table { width: 100%; }
 	td { padding: 3px 8px 3px 0; }
+	.findings { list-style: none; padding: 0; margin: 4px 0 0; }
+	.findings li { padding: 2px 0; }
 </style>

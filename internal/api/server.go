@@ -452,8 +452,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// /api/v1 is the preferred root; it is served exactly as /v1.
 		r = r.Clone(r.Context())
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/api")
-		if r.URL.RawPath != "" {
+		// RawPath keeps the prefix only when it was written plainly; an encoded
+		// one ("/api%2Fv1/...") is dropped so routing sees the same path as auth.
+		if strings.HasPrefix(r.URL.RawPath, "/api/") {
 			r.URL.RawPath = strings.TrimPrefix(r.URL.RawPath, "/api")
+		} else {
+			r.URL.RawPath = ""
 		}
 	} else if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
 		writeProblem(w, http.StatusNotFound, "", nil, nil)

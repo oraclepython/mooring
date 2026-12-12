@@ -12,7 +12,7 @@ function mock(fail: string[] = []) {
 		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		calls.push(u.pathname + u.search);
 		if (fail.includes(u.pathname)) return Response.json({ status: 500, title: 'Boom ' + u.pathname }, { status: 500, headers: { 'Content-Type': 'application/problem+json' } });
-		if (u.pathname === '/v1/dns/findings') return Response.json({ items: [{}, {}, {}], next: '' });
+		if (u.pathname === '/v1/dns/findings') return Response.json({ items: [{ id: 'f1', kind: 'dynamic_leftover', name: 'dyn-1.lan.', zone: 'lan.' }], next: '' });
 		if (u.pathname === '/v1/lifecycle') return Response.json({ items: [], counts: { active: 5, stale: 2, not_tracked: 0, never_seen: 0 } });
 		if (u.pathname === '/v1/deployments') return Response.json({ deployments: [1, 2, 3, 4, 5, 6, 7].map((n) => dep('d' + n, n === 2 ? 'failed' : 'applied')) });
 		if (u.pathname === '/v1/dhcp-events') return Response.json({ items: [ev(1), ev(2)], next: '', subscriber: { connected: true } });
@@ -40,6 +40,8 @@ it('renders the cards from stores and four GETs', async () => {
 	expect(screen.getByText('failed')).toBeInTheDocument();
 	expect(calls).toHaveLength(4);
 	expect(calls.find((c) => c.startsWith('/v1/dns/findings'))).toContain('open=true');
+	expect(calls.find((c) => c.startsWith('/v1/dns/findings'))).toContain('limit=5');
+	expect(await screen.findByText('dyn-1.lan.')).toBeInTheDocument();
 });
 it('a failing call shows its error in that card only', async () => {
 	mock(['/v1/deployments']);

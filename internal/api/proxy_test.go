@@ -92,3 +92,32 @@ func TestLoadConfigProxyOrigins(t *testing.T) {
 		t.Errorf("nope: %v", err)
 	}
 }
+
+// A forged X-Forwarded-Host from an untrusted peer must not let a foreign
+// Origin pass the CSRF check on a cookie write (end to end through ServeHTTP).
+func TestForgedForwardedHostRefused(t *testing.T) {
+	f, _ := sessionFixture(t)
+	f.srv.cfg.TrustedProxies = []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
+	cookie, _ := login(t, f)
+	tag := f.do("GET", "/v1/global", f.authHdr(), "").Header().Get("ETag")
+	w := f.do("PATCH", "/v1/global", "", `{"statements":[{"text":"authoritative"}]}`,
+		"Cookie", cookie, "If-Match", tag, "Origin", "https://evil.example",
+		"X-Forwarded-Host", "evil.example", "X-Forwarded-Proto", "https")
+	if w.Code != 403 || firstErrCode(t, w) != "csrf" {
+		t.Errorf("forged forwarded host: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// An encoded slash in the /api prefix must not leave RawPath disagreeing with
+// Path: the request is routed on the same path auth and audit saw.
+func TestAPIRootEncodedRawPath(t *testing.T) {
+	f, _ := globalFixture(t)
+	r := httptest.NewRequest("GET", "/api%2Fv1/global", nil)
+	r.Header.Set("Authorization", "Bearer "+f.token)
+	w := httptest.NewRecorder()
+	f.srv.ServeHTTP(w, r)
+	want := f.do("GET", "/v1/global", "Bearer "+f.token, "")
+	if w.Code != want.Code {
+		t.Errorf("/api%%2Fv1/global = %d, /v1/global = %d", w.Code, want.Code)
+	}
+}
