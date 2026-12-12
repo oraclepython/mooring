@@ -226,7 +226,7 @@ func hostView(mm *model.Model, defs []model.GlobalItem, h hostAt) (map[string]an
 				}
 				continue
 			}
-			opts = append(opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: val})
+			opts = append(opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: val, Items: optionItems(mm, n)})
 		case *model.Param, *model.Permit:
 			if isTextDDNSHostname(n) {
 				v["ddns_hostname"] = string(n.(*model.Param).Args[0].(model.Text))
@@ -249,7 +249,7 @@ func hostView(mm *model.Model, defs []model.GlobalItem, h hostAt) (map[string]an
 			} else {
 				kw = n.(*model.Permit).Keyword
 			}
-			stmts = append(stmts, globalStatement{Keyword: kw, Text: line})
+			stmts = append(stmts, newStatement(kw, line))
 		default:
 			line, err := text(n)
 			if err != nil {
@@ -495,7 +495,12 @@ func parseHost(body []byte, post bool) (hostFields, error) {
 		p.optsSet = true
 		for i, o := range *req.Options {
 			path := "options[" + strconv.Itoa(i) + "]"
-			it, err := parseHostOption(path, o.Op, optionName(o.Space, o.Name), o.Value, &p.late)
+			src, err := optionSource("options["+strconv.Itoa(i)+"]", o.Value, o.Items)
+			if err != nil {
+				collect(err)
+				continue
+			}
+			it, err := parseHostOption(path, o.Op, optionName(o.Space, o.Name), src, &p.late)
 			if err != nil {
 				collect(err)
 				continue
@@ -506,7 +511,12 @@ func parseHost(body []byte, post bool) (hostFields, error) {
 	if req.Statements != nil {
 		p.stmtsSet = true
 		for i, st := range *req.Statements {
-			it, err := parseHostStatement("statements["+strconv.Itoa(i)+"]", st.Text)
+			src, err := st.source("statements[" + strconv.Itoa(i) + "]")
+			if err != nil {
+				collect(err)
+				continue
+			}
+			it, err := parseHostStatement("statements["+strconv.Itoa(i)+"]", src)
 			if err != nil {
 				collect(err)
 				continue

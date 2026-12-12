@@ -20943,6 +20943,13 @@
      },
      "value": {
       "type": "string"
+     },
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Present for list options; send items or value."
      }
     }
    },
@@ -20957,6 +20964,14 @@
      },
      "text": {
       "type": "string"
+     },
+     "name": {
+      "type": "string",
+      "description": "The catalogue keyword of the statement, e.g. default-lease-time or allow unknown-clients."
+     },
+     "value": {
+      "type": "string",
+      "description": "The text after the name; empty when there is none. Send name and value, or text; both must agree."
      }
     }
    },
@@ -20984,6 +20999,13 @@
      },
      "op": {
       "type": "string"
+     },
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "For list options: one string per item; send items or value, both must agree."
      }
     },
     "description": "The string \"[REDACTED]\" is refused in any write body."
@@ -20996,8 +21018,15 @@
      },
      "replace": {
       "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
      }
-    }
+    },
+    "description": "Either statement, or name and value; if both are sent they must agree (400 invalid_value)."
    },
    "Global": {
     "type": "object",

@@ -154,7 +154,7 @@ func groupView(mm *model.Model, defs []model.GlobalItem, ga groupAt) (map[string
 				return nil, err
 			}
 			val := strings.TrimSpace(strings.TrimPrefix(line, string(n.Op)+" "+optionName(n.Space, n.Name)))
-			opts = append(opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: val})
+			opts = append(opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: val, Items: optionItems(mm, n)})
 		case *model.Param, *model.Permit:
 			line, err := text(n)
 			if err != nil {
@@ -166,7 +166,7 @@ func groupView(mm *model.Model, defs []model.GlobalItem, ga groupAt) (map[string
 			} else {
 				kw = n.(*model.Permit).Keyword
 			}
-			stmts = append(stmts, globalStatement{Keyword: kw, Text: line})
+			stmts = append(stmts, newStatement(kw, line))
 		default:
 			line, err := text(n)
 			if err != nil {
@@ -292,7 +292,12 @@ func parseGroup(body []byte, post bool) (groupFields, error) {
 	if req.Options != nil {
 		p.optsSet = true
 		for i, o := range *req.Options {
-			it, err := parseOptionIn(validate.Subnet, "options["+strconv.Itoa(i)+"]", o.Op, optionName(o.Space, o.Name), o.Value, &p.late)
+			src, err := optionSource("options["+strconv.Itoa(i)+"]", o.Value, o.Items)
+			if err != nil {
+				collect(err)
+				continue
+			}
+			it, err := parseOptionIn(validate.Subnet, "options["+strconv.Itoa(i)+"]", o.Op, optionName(o.Space, o.Name), src, &p.late)
 			if err != nil {
 				collect(err)
 				continue
@@ -303,7 +308,12 @@ func parseGroup(body []byte, post bool) (groupFields, error) {
 	if req.Statements != nil {
 		p.stmtsSet = true
 		for i, st := range *req.Statements {
-			it, err := parseGroupStatement("statements["+strconv.Itoa(i)+"]", st.Text)
+			src, err := st.source("statements[" + strconv.Itoa(i) + "]")
+			if err != nil {
+				collect(err)
+				continue
+			}
+			it, err := parseGroupStatement("statements["+strconv.Itoa(i)+"]", src)
 			if err != nil {
 				collect(err)
 				continue

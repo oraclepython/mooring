@@ -16659,10 +16659,16 @@ export interface components {
             name: string;
             op: string;
             value: string;
+            /** @description Present for list options; send items or value. */
+            items?: string[];
         };
         Statement: {
             keyword?: string;
             text: string;
+            /** @description The catalogue keyword of the statement, e.g. default-lease-time or allow unknown-clients. */
+            name?: string;
+            /** @description The text after the name; empty when there is none. Send name and value, or text; both must agree. */
+            value?: string;
         };
         /** @description Read-only items Mooring does not edit; a write naming it is 400 read_only. Masked. */
         Other: {
@@ -16673,10 +16679,15 @@ export interface components {
         OptionValue: {
             value?: string;
             op?: string;
+            /** @description For list options: one string per item; send items or value, both must agree. */
+            items?: string[];
         };
+        /** @description Either statement, or name and value; if both are sent they must agree (400 invalid_value). */
         StatementRequest: {
             statement?: string;
             replace?: string;
+            name?: string;
+            value?: string;
         };
         Global: {
             options?: components["schemas"]["Option"][];

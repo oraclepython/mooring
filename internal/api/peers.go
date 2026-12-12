@@ -86,7 +86,7 @@ func peerStatement(path, text string) (any, error) {
 // mm whose option definitions are defs.
 func peerView(mm *model.Model, defs []model.GlobalItem, pa peerAt) (map[string]any, error) {
 	p := pa.p
-	parts, err := bodyView(p.Body, func(it model.FailoverPeerItem) (string, error) {
+	parts, err := bodyView(mm, p.Body, func(it model.FailoverPeerItem) (string, error) {
 		return renderIn(mm, defs, &model.FailoverPeer{Name: classL2, Body: []model.FailoverPeerItem{bareItem(it).(model.FailoverPeerItem)}})
 	})
 	if err != nil {
@@ -180,7 +180,15 @@ func parsePeer(body []byte, post bool) (peerFields, error) {
 	if req.Statements != nil {
 		p.stmtsSet = true
 		for i, st := range *req.Statements {
-			it, err := peerStatement("statements["+strconv.Itoa(i)+"]", st.Text)
+			src, err := st.source("statements[" + strconv.Itoa(i) + "]")
+			if err != nil {
+				var e validate.Errors
+				if errors.As(err, &e) {
+					errs = append(errs, e...)
+				}
+				continue
+			}
+			it, err := peerStatement("statements["+strconv.Itoa(i)+"]", src)
 			var e validate.Errors
 			if errors.As(err, &e) {
 				errs = append(errs, e...)

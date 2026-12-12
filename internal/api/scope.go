@@ -38,8 +38,9 @@ type scope[T any] struct {
 
 // optionRequest is the body of PUT …/options/{name}.
 type optionRequest struct {
-	Value string `json:"value"`
-	Op    string `json:"op"`
+	Value string   `json:"value"`
+	Items []string `json:"items"`
+	Op    string   `json:"op"`
 }
 
 // optionPut is the edit of PUT …/options/{name}: replace the option in
@@ -56,7 +57,11 @@ func (sc scope[T]) optionPut(name string, body []byte, prevOp string) (func(*mod
 		req.Op = "option"
 	}
 	var late lateOptions
-	o, err := sc.parseOption("", req.Op, name, req.Value, &late)
+	val, err := optionSource("value", req.Value, req.Items)
+	if err != nil {
+		return nil, draft.ChangeDesc{}, err
+	}
+	o, err := sc.parseOption("", req.Op, name, val, &late)
 	if err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
@@ -86,15 +91,16 @@ func (sc scope[T]) optionDelete(name string) (func(*model.Model) error, draft.Ch
 // statementPost is the edit of POST …/statements: add the statement with
 // insStatement, or replace the named one in place.
 func (sc scope[T]) statementPost(body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-	var req struct {
-		Statement string `json:"statement"`
-		Replace   string `json:"replace"`
-	}
+	var req statementRequest
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
+	text, err := statementSource("statement", req.Statement, req.Name, req.Value)
+	if err != nil {
+		return nil, draft.ChangeDesc{}, err
+	}
 	var late lateExprs
-	st, err := sc.parseLate("statement", req.Statement, &late)
+	st, err := sc.parseLate("statement", text, &late)
 	if err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
@@ -115,14 +121,16 @@ func (sc scope[T]) statementPost(body []byte) (func(*model.Model) error, draft.C
 
 // statementDelete is the edit of DELETE …/statements.
 func (sc scope[T]) statementDelete(body []byte) (func(*model.Model) error, draft.ChangeDesc, error) {
-	var req struct {
-		Statement string `json:"statement"`
-	}
+	var req statementDeleteRequest
 	if err := decodeStrict(body, &req); err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
+	text, err := statementSource("statement", req.Statement, req.Name, req.Value)
+	if err != nil {
+		return nil, draft.ChangeDesc{}, err
+	}
 	var late lateExprs
-	st, err := sc.parseLate("statement", req.Statement, &late)
+	st, err := sc.parseLate("statement", text, &late)
 	if err != nil {
 		return nil, draft.ChangeDesc{}, err
 	}
