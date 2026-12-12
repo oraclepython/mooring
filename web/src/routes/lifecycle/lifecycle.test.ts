@@ -34,7 +34,7 @@ beforeEach(() => {
 	stored = settings;
 	resetLifecycle();
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		calls.push({ method: req.method, path: u.pathname, search: u.search, ifMatch: req.headers.get('If-Match'), body: await req.text() });
 		if (u.pathname === '/v1/settings/lifecycle' && req.method === 'GET') return Response.json(stored, { headers: { ETag: '"3"' } });
 		if (u.pathname === '/v1/settings/lifecycle') return patchAnswer();

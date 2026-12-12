@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"reflect"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -538,6 +539,11 @@ func editSubnetDelete(id string) (func(*model.Model) error, draft.ChangeDesc, er
 }
 
 func (s *Server) handleSubnetList(w http.ResponseWriter, r *http.Request) {
+	pg, err := parsePage(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	m, tag, ok := s.readModel(w, r)
 	if !ok {
 		return
@@ -556,8 +562,14 @@ func (s *Server) handleSubnetList(w http.ResponseWriter, r *http.Request) {
 		}
 		list = append(list, v)
 	}
+	q := r.URL.Query().Get("q")
+	list = slices.DeleteFunc(list, func(v map[string]any) bool { return !matchQ(q, strOf(v["network"])) })
+	sort.SliceStable(list, func(i, j int) bool {
+		return ipKey(strOf(list[i]["network"])).Compare(ipKey(strOf(list[j]["network"]))) < 0
+	})
+	list, page := applyPage(list, pg)
 	w.Header().Set("ETag", tag)
-	writeJSON(w, http.StatusOK, map[string]any{"subnets": list})
+	writeJSON(w, http.StatusOK, map[string]any{"subnets": list, "page": page})
 }
 
 func (s *Server) handleSubnetGet(w http.ResponseWriter, r *http.Request) {

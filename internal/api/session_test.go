@@ -257,3 +257,27 @@ func TestAuditViaRows(t *testing.T) {
 		t.Errorf("vias %v", vias)
 	}
 }
+
+func TestSessionAllowedOrigins(t *testing.T) {
+	f, _ := sessionFixture(t)
+	f.srv.cfg.AllowedOrigins = []string{"https://mooring.example.org"}
+	body := `{"token":"` + f.token + `"}`
+	w := f.do("POST", "/v1/session", "", body, "Origin", "https://mooring.example.org")
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("allowed origin: %d %s", w.Code, w.Body.String())
+	}
+	var cookie string
+	for _, c := range w.Result().Cookies() {
+		if c.Name == sessionCookie {
+			cookie = c.Name + "=" + c.Value
+		}
+	}
+	w = f.do("POST", "/v1/session", "", body, "Origin", "https://other.example.org")
+	if w.Code != 403 || firstErrCode(t, w) != "csrf" {
+		t.Errorf("other origin: %d %s", w.Code, w.Body.String())
+	}
+	w = f.do("PATCH", "/v1/global", "", `{}`, "Cookie", cookie, "Origin", "https://mooring.example.org")
+	if w.Code == 403 {
+		t.Errorf("cookie PATCH with allowed origin: 403 %s", w.Body.String())
+	}
+}

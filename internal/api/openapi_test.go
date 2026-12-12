@@ -129,10 +129,18 @@ func TestOpenAPIListSchemasMatchResponses(t *testing.T) {
 			continue
 		}
 		n++
-		if sch.Type != "object" || len(sch.Properties) != 1 {
+		// A paged list (leg 17a) adds a page object beside its one array.
+		_, paged := sch.Properties["page"]
+		if sch.Type != "object" || len(sch.Properties) != 1+btoi(paged) {
 			t.Errorf("%s: schema %s is not a one-property object", path, name)
 		}
 		for k := range sch.Properties {
+			if k == "page" {
+				if _, ok := got[k]; !ok {
+					t.Errorf("%s: response has no page: %s", path, w.Body.String())
+				}
+				continue
+			}
 			if v, ok := got[k]; !ok || !strings.HasPrefix(string(v), "[") {
 				t.Errorf("%s: response has no array %q: %s", path, k, w.Body.String())
 			}
@@ -526,4 +534,11 @@ func TestOpenAPIEventsNamesDhcpEvents(t *testing.T) {
 			t.Errorf("/v1/events description does not name %q: %s", n, sum)
 		}
 	}
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }

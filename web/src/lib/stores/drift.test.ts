@@ -35,7 +35,7 @@ beforeEach(() => {
 it('open reads GET /v1/drift once and holds current; reconnect reads again', async () => {
 	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
 	const es = FakeES.made[0];
-	expect(es.url).toBe('/v1/events');
+	expect(es.url).toBe('/api/v1/events');
 	es.onopen?.();
 	await vi.waitFor(() => expect(get(drift)?.kind).toBe('drift'));
 	expect(GET).toHaveBeenCalledTimes(1);

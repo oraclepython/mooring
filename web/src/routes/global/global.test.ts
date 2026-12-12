@@ -22,7 +22,7 @@ type Call = { method: string; path: string; ifMatch: string | null; body: unknow
 function mock(handler: (c: Call) => Response | undefined) {
 	const calls: Call[] = [];
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		const text = await req.text();
 		const c = { method: req.method, path: u.pathname, ifMatch: req.headers.get('If-Match'), body: text ? JSON.parse(text) : null };
 		if (c.method === 'POST' && c.path === '/v1/draft/batch/check') return Response.json({ step: (c.body as { step: number }).step, warnings: [] });
@@ -143,7 +143,7 @@ it('shows the write answer warnings and effects', async () => {
 it('412 offers Reload, which refetches and resets the page', async () => {
 	let gets = 0;
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (req.method === 'GET' && u.pathname === '/v1/global') {
 			gets++;
 			return Response.json(gets === 1 ? fixture : { ...fixture, options: [{ name: 'routers', op: 'option', value: '10.7.7.7' }] }, { headers: { ETag: `"g${gets}"` } });
@@ -162,7 +162,7 @@ it('412 offers Reload, which refetches and resets the page', async () => {
 it('a page without an ETag shows a problem and sends no write', async () => {
 	const puts: (string | null)[] = [];
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (req.method === 'GET' && u.pathname === '/v1/global') return Response.json(fixture);
 		if (req.method === 'PUT') puts.push(req.headers.get('If-Match'));
 		return new Response(null, { status: 500 });

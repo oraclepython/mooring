@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { token, routeDeploy, watchCsp, loginClean } from './helpers';
+import { token, routeDeploy, watchCsp, loginClean, openTab } from './helpers';
 
 // Fixture host: host001. 192.168.30.100 is free, outside the pool, and its reverse
 // and forward names are under declared zones (a 172.31.250.x address would trip
@@ -10,8 +10,9 @@ test('reservations: filter, edit fixed address, test, deploy', async ({ page }) 
 	const csp = watchCsp(page);
 	await loginClean(page);
 
-	await page.getByRole('link', { name: 'Reservations' }).click();
-	await page.getByLabel('Filter').fill('host001');
+	await openTab(page, 'Reservations');
+	await page.getByLabel('Name, MAC or address').fill('host001');
+	await page.getByRole('button', { name: 'Apply' }).click();
 	await expect(page.locator('tbody tr')).toHaveCount(1);
 	await page.getByRole('link', { name: 'host001', exact: true }).click();
 	await expect(page).toHaveURL(/\/reservations\/host=[0-9a-f-]+$/);

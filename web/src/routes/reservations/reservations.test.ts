@@ -12,7 +12,6 @@ const setPage = (path: string, id?: string) => {
 	st.page.params = id ? { id } : {};
 	st.page.url = new URL('http://x' + path);
 };
-import List from './+page.svelte';
 import New from './new/+page.svelte';
 import Entity from './[id]/+page.svelte';
 import { batch, clear } from '../../lib/stores/batch';
@@ -38,7 +37,7 @@ type Call = { method: string; path: string; ifMatch: string | null; body: any };
 function mock(handler: (c: Call) => Response | undefined) {
 	const calls: Call[] = [];
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		const text = await req.text();
 		const c = { method: req.method, path: decodeURIComponent(u.pathname), ifMatch: req.headers.get('If-Match'), body: text ? JSON.parse(text) : null };
 		if (c.method === 'POST' && c.path === '/v1/draft/batch/check') return Response.json({ step: (c.body as { step: number }).step, warnings: [] });
@@ -57,18 +56,6 @@ beforeEach(() => {
 	setPage(`/reservations/${NAS}`, NAS);
 });
 afterEach(() => vi.unstubAllGlobals());
-
-it('list renders hosts and filters by text', async () => {
-	mock(() => undefined);
-	render(List);
-	expect(await screen.findByText('nas-01')).toBeInTheDocument();
-	expect(screen.getByText('printer-office')).toBeInTheDocument();
-	expect(screen.getByText('192.0.2.20, 192.0.2.30')).toBeInTheDocument();
-	expect(screen.getByRole('link', { name: '+ Host' })).toHaveAttribute('href', '/reservations/new');
-	await fireEvent.input(screen.getByLabelText('Filter'), { target: { value: '0:02' } });
-	expect(screen.queryByText('nas-01')).not.toBeInTheDocument();
-	expect(screen.getByText('printer-office')).toBeInTheDocument();
-});
 
 it('PATCH sends only the changed fields, with the draft ETag, and never mac with hardware', async () => {
 	const calls = mock((c) => (c.method === 'PATCH' ? Response.json({ ...nas, fixed_addresses: ['192.0.2.99'], ...written }, { headers: { ETag: '"e2"' } }) : undefined));
@@ -149,7 +136,7 @@ it('delete happens only after the confirm', async () => {
 	const d = calls.find((c) => c.method === 'DELETE')!;
 	expect(d.path).toBe(`/v1/reservations/${NAS}`);
 	expect(d.ifMatch).toBe('"d1"');
-	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/reservations'));
+	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/network/reservations'));
 });
 
 it('options editor PUTs on the host', async () => {
@@ -205,7 +192,7 @@ it('create: Add to batch queues the POST with the id the page got, then opens th
 
 it('create: Add to batch stays off, with the problem shown, when no id can be had', async () => {
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (u.pathname === '/v1/ids') return Response.json({ title: 'no ids today', status: 500 }, { status: 500 });
 		return Response.json({}, { headers: { ETag: '"d1"' } });
 	});
@@ -227,7 +214,7 @@ it('editing a queued create keeps its id and asks for none', async () => {
 it('a reservation that exists only in the batch shows the note and queues a PATCH by id', async () => {
 	const calls = mock((c) => (c.method === 'GET' ? new Response(null, { status: 404 }) : undefined));
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		calls.push({ method: req.method, path: u.pathname, ifMatch: null, body: null });
 		if (req.method === 'POST' && u.pathname === '/v1/draft/batch/check') return Response.json({ step: (await req.json()).step, warnings: [] });
 		if (u.pathname === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
@@ -275,61 +262,6 @@ it('create with parent set sends it; empty omits it', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: /Added|Add to batch/ }));
 	await checked();
 	expect(get(batch)[1].body).toEqual({ name: 'a', parent: 'group:g1', id: NEWID });
-});
-
-const sid = (label: string | null) => (label ? `subnet=00000000-0000-7000-8000-${label.replace(/\D/g, '').padEnd(12, '0').slice(0, 12)}` : null);
-function host(name: string, subnet: string | null, addr: string) {
-	return { ...nas, id: `host=00000000-0000-7000-8000-${name.replace(/\D/g, '').padEnd(12, '0').slice(0, 12)}`, name, subnet: sid(subnet), subnet_label: subnet, mac: null, fixed_addresses: [addr], options: [], other: [] };
-}
-function stubList(rows: unknown[]) {
-	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
-		if (u.pathname === '/v1/reservations') return Response.json({ reservations: rows }, { headers: { ETag: '"d1"' } });
-		return new Response(null, { status: 500 });
-	});
-}
-const grouped = [
-	host('h-b1', '10.10.0.0_24', '10.10.0.5'),
-	host('h-u1', null, '172.31.0.9'),
-	host('h-a1', '10.9.0.0_24', '10.9.0.5'),
-	host('h-b2', '10.10.0.0_24', '10.10.0.6'),
-	host('h-c1', '192.168.1.0_24', '192.168.1.5'),
-	host('h-u2', null, ''),
-	host('h-b3', '10.10.0.0_24', '10.10.0.7')
-];
-
-it('list groups hosts per subnet in network order, unplaced last', async () => {
-	stubList(grouped);
-	render(List);
-	await screen.findByText('h-a1');
-	const heads = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent!.replace(/\s+/g, ' ').trim());
-	expect(heads).toEqual(['10.9.0.0/24 1 host', '10.10.0.0/24 3 hosts', '192.168.1.0/24 1 host', 'Not in a subnet 2 hosts']);
-	expect(screen.getByRole('link', { name: '10.10.0.0/24' })).toHaveAttribute('href', `/subnets/${sid('10.10.0.0_24')}`);
-	expect(screen.getAllByRole('table')).toHaveLength(4);
-});
-
-it('filter hides groups with no match and counts matching / total', async () => {
-	stubList(grouped);
-	render(List);
-	await screen.findByText('h-a1');
-	await fireEvent.input(screen.getByLabelText('Filter'), { target: { value: 'h-b2' } });
-	const heads = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent!.replace(/\s+/g, ' ').trim());
-	expect(heads).toEqual(['10.10.0.0/24 1 / 3 hosts']);
-	expect(screen.queryByText('h-a1')).not.toBeInTheDocument();
-	await fireEvent.input(screen.getByLabelText('Filter'), { target: { value: 'zzz-none' } });
-	expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0);
-});
-
-it('every subnet section table shares the hosts column layout', async () => {
-	mock(() => undefined);
-	const { container } = render(List);
-	await screen.findByText('nas-01');
-	const tables = container.querySelectorAll('table');
-	expect(tables.length).toBeGreaterThan(0);
-	for (const t of tables) {
-		expect(t.classList.contains('hosts')).toBe(true);
-		expect([...t.querySelectorAll('col')].map((c) => c.classList[0])).toEqual(['c-name', 'c-mac', 'c-fixed']);
-	}
 });
 
 it('Add to batch on an edited statement queues the in-place swap', async () => {

@@ -4,7 +4,9 @@
 	import { goto, afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import Header from '../lib/components/Header.svelte';
-	import Sidebar from '../lib/components/Sidebar.svelte';
+	import AreaBar from '../lib/components/AreaBar.svelte';
+	import AreaTabs from '../lib/components/AreaTabs.svelte';
+	import { areaOf } from '../lib/areas';
 	import LoginOverlay from '../lib/components/LoginOverlay.svelte';
 	import { initTheme } from '../lib/theme';
 	import { checkSession, installAuthGuard } from '../lib/stores/session';
@@ -14,6 +16,7 @@
 	let { children } = $props();
 	let ready = $state(false);
 	const onLogin = $derived(page.url.pathname.startsWith('/login'));
+	const onOverview = $derived(areaOf(page.url.pathname) === 'overview');
 
 	onMount(() => {
 		initTheme();
@@ -47,8 +50,11 @@
 	<div class="shell">
 		<Header />
 		<div class="body">
-			<Sidebar />
-			<main class="main">{@render children()}</main>
+			<AreaBar />
+			<main class="main">
+				{#if !onOverview}<AreaTabs />{/if}
+				{@render children()}
+			</main>
 		</div>
 	</div>
 	<LoginOverlay />

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/netip"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -721,6 +722,11 @@ func editPoolDelete(id string) (func(*model.Model) error, draft.ChangeDesc, erro
 // handlePoolList is GET /v1/pools: every pool declared directly in a
 // subnet, in model order; ?subnet=<id> keeps one subnet's.
 func (s *Server) handlePoolList(w http.ResponseWriter, r *http.Request) {
+	pg, err := parsePage(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	m, tag, ok := s.readModel(w, r)
 	if !ok {
 		return
@@ -754,8 +760,32 @@ func (s *Server) handlePoolList(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	q := r.URL.Query().Get("q")
+	list = slices.DeleteFunc(list, func(v map[string]any) bool {
+		fields := []string{strOf(v["subnet_label"])}
+		if rs, ok := v["ranges"].([]poolRange); ok {
+			for _, rg := range rs {
+				fields = append(fields, rg.Low, rg.High)
+			}
+		}
+		return !matchQ(q, fields...)
+	})
+	firstLow := func(v map[string]any) string {
+		if rs, ok := v["ranges"].([]poolRange); ok && len(rs) > 0 {
+			return rs[0].Low
+		}
+		return ""
+	}
+	sort.SliceStable(list, func(i, j int) bool {
+		a, b := list[i], list[j]
+		if c := ipKey(strOf(a["subnet_label"])).Compare(ipKey(strOf(b["subnet_label"]))); c != 0 {
+			return c < 0
+		}
+		return ipKey(firstLow(a)).Compare(ipKey(firstLow(b))) < 0
+	})
+	list, page := applyPage(list, pg)
 	w.Header().Set("ETag", tag)
-	writeJSON(w, http.StatusOK, map[string]any{"pools": list})
+	writeJSON(w, http.StatusOK, map[string]any{"pools": list, "page": page})
 }
 
 func (s *Server) handlePoolGet(w http.ResponseWriter, r *http.Request) {

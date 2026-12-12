@@ -1041,3 +1041,22 @@ When it expires a login overlay appears over the page and the page is kept.
 
 **Log out** with the button in the header; the session ends and the browser
 returns to the login page.
+
+## Behind a reverse proxy
+
+Mooring can sit behind a reverse proxy (Pangolin) on its own hostname(s).
+Not set on ns10 yet: Dan switches it on.
+
+- In `compose.yml` set
+  `MOORING_ALLOWED_ORIGINS=https://mooring.apps.homelab.org,https://mooring.dcrouter.org`
+  (the browser origins besides Mooring's own that may log in and write with
+  the session cookie) and `MOORING_TRUSTED_PROXIES=<the proxy's address or CIDR>`
+  (only that peer's `X-Forwarded-For`, `-Proto` and `-Host` are believed).
+- The proxy target is `https://<ns10>:18443` with Mooring's self-signed
+  certificate: trust it, or skip verification for that one target.
+- Set the proxy's read timeout for this route to at least 180 s (deploys
+  wait for dhcpd) and do not buffer `text/event-stream`.
+- Pangolin: protect the UI with its sign-in and add a rule that passes
+  `/api/*` through without it (bearer clients: mooring-leases, curl,
+  Postman). Mooring keeps its own token login. The API root is `/api/v1`
+  (`/v1` still works).

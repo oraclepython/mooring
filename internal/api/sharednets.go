@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -431,6 +432,11 @@ func editSharedNetDelete(id string) (func(*model.Model) error, draft.ChangeDesc)
 }
 
 func (s *Server) handleSharedNetList(w http.ResponseWriter, r *http.Request) {
+	pg, err := parsePage(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	m, tag, ok := s.readModel(w, r)
 	if !ok {
 		return
@@ -450,8 +456,12 @@ func (s *Server) handleSharedNetList(w http.ResponseWriter, r *http.Request) {
 		list = append(list, v)
 	}
 	list = filterByName(r, list, "name")
+	q := r.URL.Query().Get("q")
+	list = slices.DeleteFunc(list, func(v map[string]any) bool { return !matchQ(q, strOf(v["name"])) })
+	sort.SliceStable(list, func(i, j int) bool { return strOf(list[i]["name"]) < strOf(list[j]["name"]) })
+	list, page := applyPage(list, pg)
 	w.Header().Set("ETag", tag)
-	writeJSON(w, http.StatusOK, map[string]any{"shared_networks": list})
+	writeJSON(w, http.StatusOK, map[string]any{"shared_networks": list, "page": page})
 }
 
 func (s *Server) handleSharedNetGet(w http.ResponseWriter, r *http.Request) {

@@ -23,7 +23,7 @@ type Call = { method: string; path: string; ifMatch: string | null; body: any };
 function mock(handler: (c: Call) => Response | undefined, k: any = key) {
 	const calls: Call[] = [];
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		const text = await req.text();
 		// openapi-fetch percent-encodes the "=" of an id in a path value; the server decodes it.
 		const c = { method: req.method, path: decodeURIComponent(u.pathname), ifMatch: req.headers.get('If-Match'), body: text ? JSON.parse(text) : null };
@@ -45,13 +45,14 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it('list shows both tables with create links and id links', async () => {
+it('list shows only keys, with create link and id links', async () => {
 	mock(() => undefined);
 	render(List);
 	expect(await screen.findByRole('link', { name: 'ddns-key' })).toHaveAttribute('href', `/keys/${KID}`);
-	expect(await screen.findByRole('link', { name: 'example.test.' })).toHaveAttribute('href', `/zones/${ZID}`);
 	expect(screen.getByRole('link', { name: '+ Key' })).toHaveAttribute('href', '/keys/new');
-	expect(screen.getByRole('link', { name: '+ Zone' })).toHaveAttribute('href', '/zones/new');
+	expect(screen.queryByRole('link', { name: '+ Zone' })).not.toBeInTheDocument();
+	expect(screen.queryByText('example.test.')).not.toBeInTheDocument();
+	expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Keys');
 	expect(screen.queryByText('[REDACTED]')).not.toBeInTheDocument();
 });
 

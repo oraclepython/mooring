@@ -3,7 +3,11 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
+	"net/netip"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/oraclepython/mooring/internal/validate"
@@ -33,19 +37,85 @@ func requestAuth(ctx context.Context) *authInfo {
 	return a
 }
 
-// expectedOrigin is the Origin a same-origin browser request carries.
-func expectedOrigin(r *http.Request) string {
-	if r.TLS == nil {
-		return "http://" + r.Host
-	}
-	return "https://" + r.Host
+// firstItem is the first comma-separated item of a header value, trimmed.
+func firstItem(v string) string {
+	v, _, _ = strings.Cut(v, ",")
+	return strings.TrimSpace(v)
 }
 
-// originOK reports whether r carries exactly the expected Origin. A missing
-// Origin is not OK.
-func originOK(r *http.Request) bool {
+// expectedOrigin is the Origin a same-origin browser request carries. Behind
+// a trusted proxy the forwarded protocol and host count.
+func (s *Server) expectedOrigin(r *http.Request) string {
+	scheme, host := "http", r.Host
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	if s.trustedPeer(r) {
+		if p := strings.ToLower(firstItem(r.Header.Get("X-Forwarded-Proto"))); p == "http" || p == "https" {
+			scheme = p
+		}
+		if h := firstItem(r.Header.Get("X-Forwarded-Host")); h != "" {
+			host = h
+		}
+	}
+	return scheme + "://" + host
+}
+
+// originOK reports whether r carries the expected Origin or an allowed one.
+// A missing Origin is not OK.
+func (s *Server) originOK(r *http.Request) bool {
 	o := r.Header.Get("Origin")
-	return o != "" && o == expectedOrigin(r)
+	return o != "" && (o == s.expectedOrigin(r) || slices.Contains(s.cfg.AllowedOrigins, o))
+}
+
+func (s *Server) trusted(a netip.Addr) bool {
+	a = a.Unmap()
+	for _, p := range s.cfg.TrustedProxies {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
+}
+
+func peerHost(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// trustedPeer reports whether the TCP peer is a trusted proxy.
+func (s *Server) trustedPeer(r *http.Request) bool {
+	a, err := netip.ParseAddr(peerHost(r))
+	return err == nil && s.trusted(a)
+}
+
+// clientAddr is the client's address: the peer, or behind a trusted proxy
+// the first X-Forwarded-For address from the right that is not a proxy.
+func (s *Server) clientAddr(r *http.Request) string {
+	peer := peerHost(r)
+	xff := r.Header.Get("X-Forwarded-For")
+	if xff == "" || !s.trustedPeer(r) {
+		return peer
+	}
+	items := strings.Split(xff, ",")
+	leftmost := ""
+	for i := len(items) - 1; i >= 0; i-- {
+		a, err := netip.ParseAddr(strings.TrimSpace(items[i]))
+		if err != nil {
+			continue
+		}
+		leftmost = a.String()
+		if !s.trusted(a) {
+			return a.String()
+		}
+	}
+	if leftmost != "" {
+		return leftmost
+	}
+	return peer
 }
 
 // writeCSRF is the 403 for a cookie-authenticated write (or a login) from
@@ -96,7 +166,7 @@ func (s *Server) sessionLogin(w http.ResponseWriter, r *http.Request) {
 			note.unauth = true
 		}
 	}
-	if !originOK(r) {
+	if !s.originOK(r) {
 		refuse()
 		writeCSRF(w)
 		return

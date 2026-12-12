@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type Page } from '@playwright/test';
-import { token, loginClean, handEditReplace, restoreLive, addToBatch } from './helpers';
+import { token, loginClean, handEditReplace, restoreLive, addToBatch, openTab } from './helpers';
 
 const skip = token === '' || process.env.MOORING_E2E_PROFILE !== 'ns10';
 const REASON = 'needs MOORING_E2E_TOKEN and a stack started with MOORING_PROFILE=ns10 (MOORING_E2E_PROFILE=ns10)';
@@ -24,7 +24,7 @@ test.afterEach(async () => {
 });
 
 async function openSubnet(page: Page) {
-	await page.getByRole('link', { name: 'Subnets' }).first().click();
+	await openTab(page, 'Subnets');
 	await page.locator('a[href^="/subnets/"]').filter({ hasText: '192.168.40.0/24' }).first().click();
 	await expect(page.getByRole('heading', { name: /Ranges — 192\.168\.40\.0\/24/ })).toBeVisible();
 	// The rows load after the heading shows; wait for them before typing.
@@ -32,7 +32,7 @@ async function openSubnet(page: Page) {
 }
 
 async function testBatch(page: Page) {
-	await page.getByRole('link', { name: /^Batch/ }).click();
+	await openTab(page, 'Batch');
 	await expect(page).toHaveURL(/\/batch/);
 	await page.getByRole('button', { name: 'Test batch' }).click();
 }
@@ -77,7 +77,7 @@ test('ranges panel: Stage, the C3 refusal and its way out, broadcast, an option 
 	await page.getByLabel(/^Pool .* · range #0 high$/).fill('192.168.40.255');
 	await page.getByRole('button', { name: /^Stage Pool / }).click();
 	await expect(page.getByText("192.168.40.255 is the subnet's broadcast address")).toBeVisible();
-	await expect(page.getByRole('link', { name: /^Batch/ })).toContainText('2');
+	await expect(page.getByRole('navigation', { name: 'Areas' }).getByRole('link', { name: /^Operations/ })).toContainText('2');
 
 	// 7. An Add to batch refusal elsewhere on the page: an option value the backend refuses (a semicolon).
 	await page.reload();
@@ -98,7 +98,7 @@ test('ranges panel: Stage, the C3 refusal and its way out, broadcast, an option 
 	expect(await batchSize()).toBe(stepsBefore);
 
 	// 8. Leave the queue empty for the specs that share this stack.
-	await page.getByRole('link', { name: /^Batch/ }).click();
+	await openTab(page, 'Batch');
 	await page.getByRole('button', { name: 'Clear', exact: true }).click();
 	await page.getByRole('button', { name: 'Clear batch' }).click();
 });

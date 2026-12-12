@@ -9,7 +9,7 @@ const SN = 'subnet=01a2421f-1f6d-7173-ac8f-e711a9bf8001';
 const cell = (address: string, flags: string[]) => ({ address, state: 'unassigned', flags });
 function mock() {
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (u.pathname === '/v1/ids') return Response.json({ id: 'host=01a2421f-1f6d-7173-ac8f-e711a9bf8297' });
 		if (decodeURIComponent(u.pathname) === `/v1/subnets/${SN}/grid`)
 			return Response.json({
@@ -56,7 +56,7 @@ const LS = 'lease=01a2421f-1f6d-7173-ac8f-e711a9bf9001';
 const free = (a: string) => cell(a, ['reservation-range', 'clickable']);
 function mockLease(lease: Record<string, unknown>, cells: unknown[], reservation: string | null = '192.168.30.30-192.168.30.99') {
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		const p = decodeURIComponent(u.pathname);
 		if (p === '/v1/ids') return Response.json({ id: 'host=01a2421f-1f6d-7173-ac8f-e711a9bf8297' });
 		if (p === `/v1/leases/${LS}`) return Response.json({ id: LS, subnet_id: SN, address: '192.168.30.150', uid: '01:02', client_hostname: '', hardware: '', history: false, ...lease });
@@ -112,7 +112,7 @@ it('?lease= reports a failed lease fetch', async () => {
 	mockLease({}, gridCells);
 	const ok = globalThis.fetch;
 	vi.stubGlobal('fetch', async (req: Request) =>
-		decodeURIComponent(new URL(req.url, 'http://x').pathname) === `/v1/leases/${LS}`
+		decodeURIComponent(new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname) === `/v1/leases/${LS}`
 			? Response.json({ title: 'Not Found', detail: 'no such lease' }, { status: 404, headers: { 'content-type': 'application/problem+json' } })
 			: ok(req)
 	);

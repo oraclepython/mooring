@@ -76,7 +76,7 @@
 		}
 		const r = await api.DELETE('/v1/subnets/{id}', { params: { path: { id }, header: { 'If-Match': etag } } });
 		deleteProblem = problemOf(r.response, r.error);
-		if (!deleteProblem) await goto('/subnets');
+		if (!deleteProblem) await goto('/network/subnets');
 	}
 	async function setOption(name: string, value: string, op?: string) {
 		const etag = await draftEtag();
@@ -122,7 +122,7 @@
 	}
 </script>
 
-<nav class="crumb"><a href="/subnets">Subnets</a> › <span>{sub?.network ?? (created?.body.network as string | undefined) ?? id}</span></nav>
+<nav class="crumb"><a href="/network/subnets">Subnets</a> › <span>{sub?.network ?? (created?.body.network as string | undefined) ?? id}</span></nav>
 <h1>{sub?.network ?? (created?.body.network as string | undefined) ?? id}</h1>
 <StepBanner {st} />
 <!-- A step on a subnet that exists only in the batch: the GET is a 404, the form is filled from the queued body. -->

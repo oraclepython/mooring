@@ -5,7 +5,6 @@ const goto = vi.fn();
 const params = vi.hoisted(() => ({ id: 'subnet=01a2421f-1f6d-7173-ac8f-e711a9bf8310' }));
 vi.mock('$app/navigation', () => ({ goto: (...a: unknown[]) => goto(...a) }));
 vi.mock('$app/state', () => ({ page: { params, url: new URL('http://x/subnets') } }));
-import List from './+page.svelte';
 import New from './new/+page.svelte';
 import Entity from './[id]/+page.svelte';
 import { batch, clear, queue } from '../../lib/stores/batch';
@@ -22,7 +21,7 @@ type Call = { method: string; path: string; ifMatch: string | null; body: any };
 function mock(handler: (c: Call) => Response | undefined) {
 	const calls: Call[] = [];
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		const text = await req.text();
 		// openapi-fetch percent-encodes the "=" of an id in a path value; the server decodes it.
 		const c = { method: req.method, path: decodeURIComponent(u.pathname), ifMatch: req.headers.get('If-Match'), body: text ? JSON.parse(text) : null };
@@ -42,14 +41,6 @@ beforeEach(() => {
 	goto.mockReset();
 });
 afterEach(() => vi.unstubAllGlobals());
-
-it('list shows subnets linking by id, and + Subnet', async () => {
-	mock(() => undefined);
-	render(List);
-	const a = await screen.findByRole('link', { name: '10.5.0.0/24' });
-	expect(a).toHaveAttribute('href', `/subnets/${SN}`);
-	expect(screen.getByRole('link', { name: '+ Subnet' })).toHaveAttribute('href', '/subnets/new');
-});
 
 it('create posts network and parent without an id; success goes to the subnet page by its id', async () => {
 	const calls = mock((c) => (c.method === 'POST' && c.path === '/v1/subnets' ? Response.json({ ...sn, ...written }) : undefined));
@@ -118,7 +109,7 @@ it('subnet: queued patch, queued delete, confirmed delete', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 	const d = await sent(calls, 'DELETE');
 	expect(d.path).toBe(SP);
-	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/subnets'));
+	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/network/subnets'));
 });
 
 it('subnet options write goes to the subnet id path', async () => {
@@ -142,7 +133,7 @@ it('warnings and effects are shown after a subnet write', async () => {
 
 it('a queued subnet create with this id: the page says it exists only in the batch', async () => {
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+		const path = decodeURIComponent(new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname);
 		if (req.method === 'POST' && path === '/v1/draft/batch/check') return Response.json({ step: (await req.json()).step, warnings: [] });
 		if (path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
 		if (path === `/v1/subnets/${SN}`) return Response.json({ title: 'not found', status: 404 }, { status: 404, headers: { 'Content-Type': 'application/problem+json' } });

@@ -10,7 +10,7 @@ const ev = (n: number, over: Record<string, unknown> = {}) => ({
 let urls: URL[] = [];
 function stub(pages: Record<string, unknown>) {
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		urls.push(u);
 		const key = u.searchParams.get('before') ?? '';
 		if (key === 'boom') return Response.json({ title: 'Bad things', status: 500 }, { status: 500 });

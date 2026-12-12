@@ -13,7 +13,7 @@ type Call = { method: string; url: URL; ifMatch: string | null };
 let calls: Call[] = [];
 function stub(handler: (c: Call) => Response | Promise<Response> | undefined) {
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const url = new URL(req.url, 'http://x');
+		const url = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		const c = { method: req.method, url, ifMatch: req.headers.get('If-Match') };
 		calls.push(c);
 		if (c.method === 'GET' && url.pathname === '/v1/draft') return Response.json({ changes: [], warnings: [] }, { headers: { ETag: '"d1"' } });

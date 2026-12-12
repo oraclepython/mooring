@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
+	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -330,6 +332,16 @@ func derivedLeaseFindings(m *model.Model, rows []store.LeaseRow) []leaseFinding 
 }
 
 func (s *Server) handleLeasesList(w http.ResponseWriter, r *http.Request) {
+	pg, err := parsePage(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	state := r.URL.Query().Get("state")
+	if state != "" && state != "active" && state != "expired" {
+		s.fail(w, r, badRequest("state", "invalid_value", "state must be active or expired"))
+		return
+	}
 	subnet := r.URL.Query().Get("subnet")
 	if subnet != "" {
 		if err := checkID("subnet", subnet, model.KindSubnet); err != nil {
@@ -380,7 +392,20 @@ func (s *Server) handleLeasesList(w http.ResponseWriter, r *http.Request) {
 	}
 	st := s.dhcpdStatus(ctx)
 	findings = append(findings, staleFinding(st, latest, have, time.Now())...)
-	v := map[string]any{"as_of": nil, "sync": nil, "leases": leaseViews(rows), "findings": findings, "dhcpd": dhcpdView(st)}
+	shown := slices.DeleteFunc(leaseViews(rows), func(v map[string]any) bool {
+		if state != "" {
+			ends, _ := v["ends"].(*time.Time)
+			if (ends == nil || ends.After(time.Now())) != (state == "active") {
+				return true
+			}
+		}
+		return !matchQ(r.URL.Query().Get("q"), strOf(v["address"]), strOf(v["hardware"]), strOf(v["client_hostname"]))
+	})
+	sort.SliceStable(shown, func(i, j int) bool {
+		return ipKey(strOf(shown[i]["address"])).Compare(ipKey(strOf(shown[j]["address"]))) < 0
+	})
+	window, page := applyPage(shown, pg)
+	v := map[string]any{"as_of": nil, "sync": nil, "leases": window, "page": page, "findings": findings, "dhcpd": dhcpdView(st)}
 	if have {
 		v["as_of"], v["sync"] = latest.ReadAt, syncView(latest)
 	}

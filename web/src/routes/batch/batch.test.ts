@@ -10,7 +10,7 @@ type Call = { method: string; path: string; query: string; ifMatch: string | nul
 function mock(answer: (c: Call) => Response) {
 	const calls: Call[] = [];
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		const text = await req.text();
 		const c = { method: req.method, path: u.pathname, query: u.search, ifMatch: req.headers.get('If-Match'), body: text ? JSON.parse(text) : null };
 		if (c.method === 'POST' && c.path === '/v1/draft/batch/check') return Response.json({ step: (c.body as { step: number }).step, warnings: [] });
@@ -152,7 +152,7 @@ it('Stage removes only the ops that were sent, keeping one added in flight', asy
 	let release: () => void = () => {};
 	const gate = new Promise<void>((r) => (release = r));
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (req.method === 'GET') return Response.json({ head: 'h', base: 'b', changes: [], effects: [], warnings: [], pre_existing: [] }, { headers: { ETag: '"d1"' } });
 		expect(u.pathname).toBe('/v1/draft/batch');
 		await gate;

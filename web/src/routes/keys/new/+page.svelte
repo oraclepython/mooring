@@ -44,7 +44,7 @@
 	};
 </script>
 
-<nav class="crumb"><a href="/keys">Keys · Zones</a> › <span>New key</span></nav>
+<nav class="crumb"><a href="/keys">Keys</a> › <span>New key</span></nav>
 <h1>New key</h1>
 <StepBanner {st} />
 <ProblemList problem={idProblem} />

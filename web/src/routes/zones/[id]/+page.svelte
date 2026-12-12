@@ -64,7 +64,7 @@
 		}
 		const r = await api.DELETE('/v1/zones/{id}', { params: { path: { id }, header: { 'If-Match': etag } } });
 		deleteProblem = problemOf(r.response, r.error);
-		if (!deleteProblem) await goto('/keys');
+		if (!deleteProblem) await goto('/zones');
 	}
 	// A body holding a secret is never queued (the batch queue is persisted); the form withholds the button.
 	const st = stepState();
@@ -79,7 +79,7 @@
 	const patchOp = (body: Record<string, unknown>): BatchOp => ({ method: 'PATCH', path: base, body, form });
 </script>
 
-<nav class="crumb"><a href="/keys">Keys · Zones</a> › <span>{title}</span></nav>
+<nav class="crumb"><a href="/zones">Zones</a> › <span>{title}</span></nav>
 <h1>{title}</h1>
 <StepBanner {st} />
 <ProblemList problem={(own || created) && loadProblem?.status === 404 ? null : loadProblem} />

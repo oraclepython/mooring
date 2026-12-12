@@ -30,7 +30,7 @@ const fixtures = {
 function mock(handler: (path: string, method: string, search: string) => Response | undefined) {
 	const calls: string[] = [];
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		calls.push(`${req.method} ${u.pathname}${u.search}`);
 		return handler(u.pathname, req.method, u.search) ?? new Response(null, { status: 500 });
 	});
@@ -135,7 +135,7 @@ it('ignores a slower answer for the revision no longer asked for', async () => {
 	let releaseDraft!: () => void;
 	const draftGate = new Promise<void>((r) => (releaseDraft = r));
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (u.search.includes('revision=draft')) {
 			await draftGate;
 			return Response.json(grid(fixtures));

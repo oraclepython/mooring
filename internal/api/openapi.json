@@ -3,7 +3,7 @@
  "info": {
   "title": "Mooring API",
   "version": "6a",
-  "description": "Manages dhcpd.conf. All routes except GET /v1/health and POST /v1/session need a bearer token or the session cookie that POST /v1/session sets (a Bearer header, if sent, decides alone). Writes need If-Match with the strong ETag of the current head: missing 428, stale 412 (exact match only). 400 is a field error (L1), 422 a grammar/semantic refusal; 409 duplicates, ambiguity or non-empty store; 413 body too large."
+  "description": "Manages dhcpd.conf. All routes except GET /v1/health and POST /v1/session need a bearer token or the session cookie that POST /v1/session sets (a Bearer header, if sent, decides alone). Writes need If-Match with the strong ETag of the current head: missing 428, stale 412 (exact match only). 400 is a field error (L1), 422 a grammar/semantic refusal; 409 duplicates, ambiguity or non-empty store; 413 body too large. Every path is also served under /api (e.g. /api/v1/health); /api/v1 is the preferred root."
  },
  "paths": {
   "/v1/dns": {
@@ -2658,6 +2658,16 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "invalid_id or wrong_kind: ?subnet= is not a subnet id",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
@@ -2681,6 +2691,24 @@
        "type": "string"
       },
       "description": "Only the items whose host name equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "name": "subnet",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Keep one subnet's reservations: a subnet id (subnet=<uuid>); not an id is a 400 invalid_id, another kind 400 wrong_kind."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "security": [
@@ -3832,6 +3860,16 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "invalid_id or wrong_kind: ?subnet= is not a subnet id",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
@@ -3846,6 +3884,15 @@
        ]
       },
       "description": "deployed reads the base instead of the draft."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "security": [
@@ -5030,6 +5077,15 @@
        ]
       },
       "description": "deployed reads the base instead of the draft."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "security": [
@@ -6187,6 +6243,16 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "invalid_id or wrong_kind: ?subnet= is not a subnet id",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
@@ -6210,6 +6276,15 @@
        "type": "string"
       },
       "description": "Only the items whose shared network name equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "security": [
@@ -19002,6 +19077,27 @@
        "type": "string"
       },
       "description": "A subnet id (subnet=<uuid>): only its leases"
+     },
+     {
+      "name": "state",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "active",
+        "expired"
+       ]
+      },
+      "description": "active: no end or an end in the future; expired: ended. Another value is a 400 invalid_value."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "responses": {
@@ -20877,6 +20973,9 @@
       "items": {
        "$ref": "#/components/schemas/Reservation"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -21129,6 +21228,9 @@
       "items": {
        "$ref": "#/components/schemas/Subnet"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -21193,6 +21295,9 @@
       "items": {
        "$ref": "#/components/schemas/SharedNetwork"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -21440,6 +21545,9 @@
       "items": {
        "$ref": "#/components/schemas/Pool"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -23484,7 +23592,8 @@
      "sync",
      "leases",
      "findings",
-     "dhcpd"
+     "dhcpd",
+     "page"
     ],
     "properties": {
      "as_of": {
@@ -23542,6 +23651,9 @@
         "type": "null"
        }
       ]
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -24205,6 +24317,63 @@
       }
      }
     ]
+   },
+   "Page": {
+    "type": "object",
+    "required": [
+     "total",
+     "offset",
+     "limit"
+    ],
+    "properties": {
+     "total": {
+      "type": "integer",
+      "description": "Items after the filters, before the page window."
+     },
+     "offset": {
+      "type": "integer"
+     },
+     "limit": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "null when the request gave no limit."
+     }
+    }
+   }
+  },
+  "parameters": {
+   "Limit": {
+    "name": "limit",
+    "in": "query",
+    "required": false,
+    "schema": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 500
+    },
+    "description": "Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range."
+   },
+   "Offset": {
+    "name": "offset",
+    "in": "query",
+    "required": false,
+    "schema": {
+     "type": "integer",
+     "minimum": 0,
+     "default": 0
+    },
+    "description": "Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range."
+   },
+   "Q": {
+    "name": "q",
+    "in": "query",
+    "required": false,
+    "schema": {
+     "type": "string"
+    },
+    "description": "Case-insensitive substring filter over the list's search fields; empty means no filter."
    }
   }
  }

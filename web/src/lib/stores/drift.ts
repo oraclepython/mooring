@@ -56,7 +56,7 @@ export async function refreshDrift(): Promise<void> {
 /** connect opens the one EventSource (idempotent); returns the close function. */
 export function connectDrift(open: (url: string) => EventSource = (u) => new EventSource(u)): () => void {
 	if (!es) {
-		const src = open('/v1/events');
+		const src = open('/api/v1/events');
 		es = src;
 		src.onopen = () => {
 			void refreshDrift();

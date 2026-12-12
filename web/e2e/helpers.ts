@@ -32,18 +32,18 @@ export async function loginClean(page: Page) {
 	await expect(page).toHaveURL(/\/login/);
 	await page.getByLabel('API token').fill(token);
 	// The draft bar says "No changes" until GET /v1/draft has answered; wait for it.
-	const draftAnswer = page.waitForResponse((r) => new URL(r.url()).pathname === '/v1/draft' && r.request().method() === 'GET');
+	const draftAnswer = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/draft' && r.request().method() === 'GET');
 	await page.getByRole('button', { name: 'Log in' }).click();
-	await expect(page).toHaveURL(/\/global/);
+	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 	await draftAnswer;
 	await page.waitForTimeout(300);
-	if (!(await page.getByText('No changes').isVisible())) {
+	if (!(await page.getByText('No changes').first().isVisible())) {
 		await page.getByRole('button', { name: 'Diff' }).click();
 		await expect(page).toHaveURL(/\/draft\/diff/);
 		await page.getByRole('button', { name: 'Discard' }).click();
 		await page.getByRole('button', { name: 'Confirm' }).click();
-		await expect(page.getByText('No changes')).toBeVisible();
-		await page.getByRole('link', { name: 'Global' }).click();
+		await expect(page.getByText('No changes').first()).toBeVisible();
+		await page.goto('/');
 	}
 }
 
@@ -106,4 +106,14 @@ export async function addToBatch(page: Page): Promise<void> {
 			return false;
 		}
 	}, before);
+}
+
+const areaOf: Record<string, string> = { Subnets: 'Network', Pools: 'Network', Reservations: 'Network', Leases: 'Network', Draft: 'Operations', Batch: 'Operations', Deploy: 'Operations', Deployments: 'Operations', Drift: 'Operations' };
+
+/** openTab opens a tab by clicking it (client-side navigation, as a user would); when its tab row is not showing, the area bar goes first. */
+export async function openTab(page: Page, label: string): Promise<void> {
+	const tab = page.getByRole('navigation', { name: 'Tabs' }).getByRole('link', { name: label, exact: true });
+	if (!(await tab.isVisible())) await page.getByRole('navigation', { name: 'Areas' }).getByRole('link', { name: areaOf[label] }).click();
+	await tab.click();
+	await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
 }

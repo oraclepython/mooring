@@ -7,7 +7,7 @@ SvelteKit (static SPA, `adapter-static`, no SSR) in TypeScript. The build output
 
     cd web
     npm ci
-    npm run dev        # Vite dev server, /v1 proxied to a local API
+    npm run dev        # Vite dev server, /v1 and /api proxied to a local API
     npm run check      # svelte-check
     npm test           # vitest (jsdom)
     npm run build      # -> web/build
@@ -21,7 +21,7 @@ SvelteKit 3 reads its configuration from `vite.config.ts` (`svelte.config.js` is
 
 ## Pointing at a local API
 
-The dev server proxies `/v1` to `$MOORING_DEV_API`, default
+The dev server proxies `/v1` and `/api` to `$MOORING_DEV_API`, default
 `https://127.0.0.1:18443` (self-signed TLS accepted). The proxy sets `Origin`
 to the target so the API's origin check passes. Example:
 

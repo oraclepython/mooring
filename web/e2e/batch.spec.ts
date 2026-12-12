@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { token, watchCsp, loginClean, addToBatch } from './helpers';
+import { token, watchCsp, loginClean, addToBatch, openTab } from './helpers';
 
 // The fixture has DDNS on with static-lease updates, and S-ddns-zone is an error:
 // a host inside a new subnet with no reverse zone is refused. The queued hosts
@@ -11,25 +11,26 @@ test('batch: test, stage, refuse a duplicate MAC, clear', async ({ page }) => {
 	await loginClean(page);
 
 	// Queue 1: a subnet and a host in it.
-	await page.getByRole('link', { name: 'Subnets' }).click();
+	await openTab(page, 'Subnets');
 	await page.getByRole('link', { name: '+ Subnet' }).click();
 	await page.getByLabel('Network (CIDR)').fill('198.51.100.0/24');
 	await addToBatch(page);
-	await page.getByRole('link', { name: 'Reservations' }).click();
-	await page.getByRole('link', { name: '+ Host' }).click();
-	await page.getByLabel('Name').fill('e2e-batch');
+	await openTab(page, 'Reservations');
+	await page.getByRole('link', { name: '+ Reservation' }).click();
+	await page.getByLabel('Name', { exact: true }).fill('e2e-batch');
 	await page.getByLabel('MAC address').fill('02:00:00:00:e2:01');
 	await page.getByLabel('Fixed addresses').fill('192.168.30.101');
+	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('e2e-batch');
 	await addToBatch(page);
 
-	await page.getByRole('link', { name: /^Batch/ }).click();
+	await openTab(page, 'Batch');
 	await expect(page).toHaveURL(/\/batch/);
 	await expect(page.locator('table.steps tbody tr:not(.group)')).toHaveCount(2);
 	// Edit the host step through its own form: a new MAC, same position (#17).
 	await page.getByRole('link', { name: 'Edit step 2' }).click();
 	await expect(page).toHaveURL(/\/reservations\/new\?step=1/);
 	await expect(page.getByText('Editing batch step 2')).toBeVisible();
-	await expect(page.getByLabel('Name')).toHaveValue('e2e-batch');
+	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('e2e-batch');
 	await page.getByLabel('MAC address').fill('02:00:00:00:e2:02');
 	await page.getByRole('button', { name: 'Update step' }).click();
 	await expect(page).toHaveURL(/\/batch/);
@@ -45,7 +46,7 @@ test('batch: test, stage, refuse a duplicate MAC, clear', async ({ page }) => {
 	await expect(page.getByText('Draft: 1 change')).toBeVisible();
 
 	// A pool in the new subnet, applied straight to the draft.
-	await page.getByRole('link', { name: 'Subnets' }).click();
+	await openTab(page, 'Subnets');
 	await page.getByRole('link', { name: '198.51.100.0/24' }).click();
 	await expect(page).toHaveURL(/\/subnets\/subnet(=|%3D)/);
 	await page.getByRole('link', { name: '+ Pool' }).click();
@@ -54,18 +55,18 @@ test('batch: test, stage, refuse a duplicate MAC, clear', async ({ page }) => {
 	await page.getByRole('button', { name: 'Create in draft' }).click();
 	await expect(page).toHaveURL(/\/pools\/(?!new)/);
 	await expect(page.getByText('Draft: 2 changes')).toBeVisible();
-	await page.getByRole('link', { name: /^Subnets/ }).first().click();
+	await openTab(page, 'Subnets');
 	await page.getByRole('link', { name: '198.51.100.0/24' }).click();
 	await expect(page.getByRole('link', { name: /198\.51\.100\.10/ })).toBeVisible();
 
 	// Refusal: a MAC already in use.
-	await page.getByRole('link', { name: 'Reservations' }).click();
-	await page.getByRole('link', { name: '+ Host' }).click();
-	await page.getByLabel('Name').fill('e2e-dup');
+	await openTab(page, 'Reservations');
+	await page.getByRole('link', { name: '+ Reservation' }).click();
+	await page.getByLabel('Name', { exact: true }).fill('e2e-dup');
 	await page.getByLabel('MAC address').fill('02:00:00:00:00:03');
 	await page.getByLabel('Fixed addresses').fill('192.168.30.102');
 	await addToBatch(page);
-	await page.getByRole('link', { name: /^Batch/ }).click();
+	await openTab(page, 'Batch');
 	await expect(page.locator('table.steps tbody tr:not(.group)')).toHaveCount(1);
 	await page.getByRole('button', { name: 'Stage batch' }).click();
 	// The refusal is a finding (S-dup-mac) without a step index, so the page shows it

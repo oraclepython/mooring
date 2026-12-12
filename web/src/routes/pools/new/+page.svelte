@@ -61,7 +61,7 @@
 	};
 </script>
 
-<nav class="crumb"><a href="/subnets">Subnets</a>{#if subnet} › <a href={`/subnets/${idPath(subnet)}`}>{subnetLabel}</a>{/if} › <span>New pool</span></nav>
+<nav class="crumb"><a href="/network/subnets">Subnets</a>{#if subnet} › <a href={`/subnets/${idPath(subnet)}`}>{subnetLabel}</a>{/if} › <span>New pool</span></nav>
 <h1>New pool</h1>
 <StepBanner {st} />
 <ProblemList problem={idProblem} />

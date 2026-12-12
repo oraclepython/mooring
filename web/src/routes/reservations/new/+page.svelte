@@ -109,7 +109,7 @@
 	};
 </script>
 
-<nav class="crumb"><a href="/reservations">Reservations</a> › <span>New</span></nav>
+<nav class="crumb"><a href="/network/reservations">Reservations</a> › <span>New</span></nav>
 <h1>New reservation</h1>
 <StepBanner {st} />
 <ProblemList problem={idProblem} />

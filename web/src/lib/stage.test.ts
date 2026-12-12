@@ -45,7 +45,7 @@ it('candidate: other method or path appends', () => {
 type Seen = { body?: { operations: Record<string, unknown>[]; step: number }; ifMatch?: string | null };
 function mock(check: () => Response, seen: Seen = {}, etag: string | null = '"d1"') {
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const key = `${req.method} ${new URL(req.url, 'http://x').pathname}`;
+		const key = `${req.method} ${new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname}`;
 		if (key === 'GET /v1/draft') return Response.json({}, { headers: etag ? { ETag: etag } : {} });
 		if (key === 'POST /v1/draft/batch/check') {
 			seen.body = await req.json();
@@ -103,7 +103,7 @@ it('stage: a given If-Match is used and GET /v1/draft is not called', async () =
 	mock(() => Response.json({ step: 0, warnings: [] }), seen);
 	const inner = globalThis.fetch;
 	vi.stubGlobal('fetch', async (req: Request) => {
-		if (req.method === 'GET' && new URL(req.url, 'http://x').pathname === '/v1/draft') draftCalls++;
+		if (req.method === 'GET' && new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname === '/v1/draft') draftCalls++;
 		return inner(req);
 	});
 	const r = await stage({ method: 'POST', path: '/v1/b' }, undefined, '"mine"');
@@ -114,7 +114,7 @@ it('stage: a given If-Match is used and GET /v1/draft is not called', async () =
 it('stage: two calls on one profile path are serialised; the second replaces the first', async () => {
 	const bodies: { operations: unknown[] }[] = [];
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const key = `${req.method} ${new URL(req.url, 'http://x').pathname}`;
+		const key = `${req.method} ${new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname}`;
 		if (key === 'GET /v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
 		if (key === 'POST /v1/draft/batch/check') {
 			bodies.push(await req.json());

@@ -8,7 +8,7 @@ function stub(deployAnswer: () => Response) {
 	let release: () => void = () => {};
 	const gate = new Promise<void>((r) => (release = r));
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', semantic: [] });
 		if (u.pathname === '/v1/draft/validate') return Response.json({ ok: true, problems: [] });
 		if (u.pathname === '/v1/draft')
@@ -65,7 +65,7 @@ it('a failed-at-test problem shows the step and message, never Applied', async (
 
 function stubValidate(validate: () => Promise<Response>, deploy?: () => Promise<Response>) {
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', semantic: [] });
 		if (u.pathname === '/v1/draft/validate') return validate();
 		if (u.pathname === '/v1/draft')
@@ -130,7 +130,7 @@ it('a lost answer is reported and the button stays locked', async () => {
 it('a failed ETag read is a normal problem, not a lost answer', async () => {
 	let draftGets = 0;
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', semantic: [] });
 		if (u.pathname === '/v1/draft/validate') return Response.json({ ok: true, problems: [] });
 		if (u.pathname === '/v1/draft') {
@@ -151,7 +151,7 @@ it('a failed ETag read is a normal problem, not a lost answer', async () => {
 it('after a 412 a Back button returns to the confirmation with a fresh test', async () => {
 	let validates = 0;
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', semantic: [] });
 		if (u.pathname === '/v1/draft/validate') {
 			validates++;

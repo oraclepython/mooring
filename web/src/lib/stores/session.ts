@@ -14,7 +14,7 @@ export function installAuthGuard(): void {
 	api.use({
 		onResponse({ request, response }) {
 			const path = new URL(request.url, 'http://x').pathname;
-			if (path === '/v1/session') return undefined;
+			if (path === '/api/v1/session') return undefined;
 			if (response.status === 401) sessionExpired.set(true);
 			else if (request.method !== 'GET' && response.ok) void refreshDraft();
 			return undefined;

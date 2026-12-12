@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -42,10 +41,7 @@ type unauthAgg struct {
 
 // noteUnauthenticated counts r in the current window. It writes nothing.
 func (s *Server) noteUnauthenticated(r *http.Request) {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
+	host := s.clientAddr(r)
 	a := &s.unauth
 	a.mu.Lock()
 	defer a.mu.Unlock()
