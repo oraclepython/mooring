@@ -76,6 +76,10 @@ index; each item is a file in `02.legs-index/` or `03.legs-done/`.
   of the backlog timeline (a new `02.legs-index/N<n>-<slug>.md` per
   item; Dan picks; nothing starts without an approved plan). Update "Last
   swept" on all three pages.
+- Run `scripts/check-tracking.py` (also the gate's first step): it must
+  print `check-tracking: ok`. It lists every file whose status, title,
+  area, timeline group or done mark differs from its index row, and every
+  row or file without its partner.
 
 ## 5. Commit and push
 
