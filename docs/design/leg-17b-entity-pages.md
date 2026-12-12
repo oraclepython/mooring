@@ -33,15 +33,17 @@ page today), as large again as the rest. So:
    permit). Requests take `{"name", "value"}` wherever they take statement text today:
    `POST`/`DELETE …/statements` (`statement` **or** `name`+`value`; `replace` stays text,
    the UI has it from the GET) and the `statements` list of every `PATCH`
-   (`{"text"}` **or** `{"name","value"}`). Both forms in one item → 400 `invalid_value`
-   naming the field. The backend joins `name value;` and parses as today; the UI never
+   (`{"text"}` **or** `{"name","value"}`). Both forms in one item must agree (whitespace
+   aside), so a GET item sent back unchanged passes; disagreeing → 400 `invalid_value`.
+   The backend joins `name value` and parses as today; the UI never
    splits or joins statement text (D1). Design §4.3 says `keyword`; `name` is used because
    a permit's `keyword` is `allow` while the catalogue entry is `allow unknown-clients`.
 2. **Option items.** An option whose catalogue format is an array of one element type
-   (`IA`, `SA`, `BA`, `LA`, `tA`, …) gains `items` (each element's text, text elements
-   unquoted). `PUT …/options/{name}` and `PATCH` `options` accept `items` instead of
-   `value` (both → 400 `invalid_value`); the backend quotes text elements and joins with
-   `, `. Expression options and other formats have no `items`.
+   (`IA`, `Ia`, `SA`, `BA`, …) gains `items` (each element's text,
+   in their canonical form, as in `value`). `PUT …/options/{name}` and `PATCH` `options`
+   accept `items` instead of `value`; the backend joins them with `, `. Both sent must
+   agree, else 400 `invalid_value`. Expression options and other formats have no `items`.
+   (No built-in option is an array of text, so no quoting is needed.)
 3. **Value types.** The catalogue describes a value as
    `{"kind", "bits"?, "enum"?, "infinite"?, "format"?}` with kind one of `none`, `flag`,
    `uint`, `int`, `text`, `identifier`, `key-name`, `hex`, `ipv4`, `ipv4-or-host`,

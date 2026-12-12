@@ -12,10 +12,10 @@ Each task gets a full brief in `.superpowers/sdd/leg-17b/task-N-brief.md` (scrat
 summary here is the record. Gate: `scripts/gate.sh` → `gate: green` after every task.
 
 ## Task 1 — value types in the catalogue (`internal/conf/catalogue`)
-- [ ] `ValueType` (ruling 3); `Entry.Value`; `param(...)` takes a typed argument
+- [x] `ValueType` (ruling 3); `Entry.Value`; `param(...)` takes a typed argument
       (mechanical change of the 103 rows: `Flag()` → `tFlag()`, `LeaseTime()` →
       `tLeaseTime()`, …); permits `none` (pool permits: their argument type).
-- [ ] `OptionType(format string) ValueType` from dhcpd format strings, table-tested on every
+- [x] `OptionType(format string) ValueType` from dhcpd format strings, table-tested on every
       built-in option's format (no option ends up `record` unless it has several fields).
       Commit `catalogue: value types for parameters and option formats (leg 17b)`.
 
@@ -32,7 +32,8 @@ summary here is the record. Gate: `scripts/gate.sh` → `gate: green` after ever
 - [ ] `items` on options out and in (ruling 2).
 - [ ] OpenAPI; tests per scope kind. Commit `api: structured statements and option items (leg 17b)`.
 
-## Task 4 — page object on the remaining lists, host filters, subnet usage, B-167 backend (`internal/api`)
+## Task 4 — page object on the remaining lists, host filters, subnet usage, B-167 backend (`internal/api`, `internal/store`)
+Split into 4a (in-memory lists paged), 4b (cursor-list totals in the store, DNS findings by host), 4c (leases by host, subnet usage, B-167).
 - [ ] Rulings 5, 6, 7 on the lists named there.
 - [ ] B-167: forwarded headers read from the proxy's own entry, consistently;
       `Location` says `/api/v1/…` to `/api/v1` callers; empty `?subnet=` means no filter on
