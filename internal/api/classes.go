@@ -910,6 +910,10 @@ func editSubclassDelete(id string) (func(*model.Model) error, draft.ChangeDesc) 
 }
 
 func (s *Server) handleClassList(w http.ResponseWriter, r *http.Request) {
+	pg, ok := s.parsePageOrFail(w, r)
+	if !ok {
+		return
+	}
 	m, tag, ok := s.readModel(w, r)
 	if !ok {
 		return
@@ -929,8 +933,9 @@ func (s *Server) handleClassList(w http.ResponseWriter, r *http.Request) {
 		list = append(list, v)
 	}
 	list = filterByName(r, list, "name")
+	list, page := pageNamed(r, pg, list, "name", "name")
 	w.Header().Set("ETag", tag)
-	writeJSON(w, http.StatusOK, map[string]any{"classes": list})
+	writeJSON(w, http.StatusOK, map[string]any{"classes": list, "page": page})
 }
 
 func (s *Server) handleClassGet(w http.ResponseWriter, r *http.Request) {
@@ -961,6 +966,10 @@ func (s *Server) handleClassGet(w http.ResponseWriter, r *http.Request) {
 // of that class (an unknown class has none); ?name= keeps the subclasses
 // whose data text matches.
 func (s *Server) handleSubclassList(w http.ResponseWriter, r *http.Request) {
+	pg, ok := s.parsePageOrFail(w, r)
+	if !ok {
+		return
+	}
 	m, tag, ok := s.readModel(w, r)
 	if !ok {
 		return
@@ -992,8 +1001,9 @@ func (s *Server) handleSubclassList(w http.ResponseWriter, r *http.Request) {
 		list = append(list, v)
 	}
 	list = filterByName(r, list, "data")
+	list, page := pageNamed(r, pg, list, "data", "data", "class_name")
 	w.Header().Set("ETag", tag)
-	writeJSON(w, http.StatusOK, map[string]any{"subclasses": list})
+	writeJSON(w, http.StatusOK, map[string]any{"subclasses": list, "page": page})
 }
 
 // handleSubclassGet answers one subclass by its id.

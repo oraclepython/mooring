@@ -876,6 +876,14 @@
      {
       "cookieAuth": []
      }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
+     }
     ]
    }
   },
@@ -1429,6 +1437,12 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "responses": {
@@ -7547,6 +7561,15 @@
        "type": "string"
       },
       "description": "Only the items whose group name equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "security": [
@@ -8721,6 +8744,15 @@
        "type": "string"
       },
       "description": "Only the items whose space name equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "security": [
@@ -9294,6 +9326,15 @@
        "type": "string"
       },
       "description": "Only the items whose key (space.name, as shown) equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "security": [
@@ -9867,6 +9908,15 @@
        "type": "string"
       },
       "description": "Only the items whose key name equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "security": [
@@ -10440,6 +10490,15 @@
        "type": "string"
       },
       "description": "Only the items whose zone name equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "security": [
@@ -11013,6 +11072,12 @@
        ]
       },
       "description": "deployed reads the base instead of the draft."
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "security": [
@@ -11858,6 +11923,14 @@
      {
       "cookieAuth": []
      }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
+     }
     ]
    }
   },
@@ -12632,6 +12705,15 @@
        "type": "string"
       },
       "description": "Only the items whose class name equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "security": [
@@ -13825,6 +13907,15 @@
        "type": "string"
       },
       "description": "Only the items whose data text (the subclass key as shown) equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "security": [
@@ -15009,6 +15100,15 @@
        "type": "string"
       },
       "description": "Only the items whose peer name equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "security": [
@@ -19169,6 +19269,15 @@
        "format": "date-time"
       },
       "description": "Only leases ended at or after this time"
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "responses": {
@@ -19187,6 +19296,9 @@
            "items": {
             "$ref": "#/components/schemas/LeaseHistoryItem"
            }
+          },
+          "page": {
+           "$ref": "#/components/schemas/Page"
           }
          }
         }
@@ -19804,6 +19916,12 @@
        ]
       },
       "description": "Default name"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "responses": {
@@ -20478,6 +20596,9 @@
       "items": {
        "$ref": "#/components/schemas/Watch"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -21217,6 +21338,9 @@
       "items": {
        "$ref": "#/components/schemas/Revision"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -21585,6 +21709,9 @@
       "items": {
        "$ref": "#/components/schemas/Group"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -21792,6 +21919,9 @@
       "items": {
        "$ref": "#/components/schemas/OptionSpace"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -21850,6 +21980,9 @@
       "items": {
        "$ref": "#/components/schemas/OptionDefinition"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -21904,6 +22037,9 @@
       "items": {
        "$ref": "#/components/schemas/Key"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -21971,6 +22107,9 @@
       "items": {
        "$ref": "#/components/schemas/Zone"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -22040,6 +22179,9 @@
       "items": {
        "$ref": "#/components/schemas/Comment"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -22203,6 +22345,9 @@
       "items": {
        "$ref": "#/components/schemas/Deployment"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -22604,6 +22749,9 @@
       "items": {
        "$ref": "#/components/schemas/Class"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -22674,6 +22822,9 @@
       "items": {
        "$ref": "#/components/schemas/Subclass"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -22685,6 +22836,9 @@
       "items": {
        "$ref": "#/components/schemas/FailoverPeer"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -24410,6 +24564,9 @@
         "type": "integer"
        }
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },

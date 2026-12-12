@@ -96,6 +96,10 @@ func (s *Server) hostLifecycle(r *http.Request, id string) (any, error) {
 }
 
 func (s *Server) handleLifecycleList(w http.ResponseWriter, r *http.Request) {
+	pg, ok := s.parsePageOrFail(w, r)
+	if !ok {
+		return
+	}
 	qv := r.URL.Query()
 	state, q, sortBy := qv.Get("state"), strings.ToLower(qv.Get("q")), qv.Get("sort")
 	if state != "" && !slices.Contains(lifecycleStates, state) {
@@ -166,7 +170,8 @@ func (s *Server) handleLifecycleList(w http.ResponseWriter, r *http.Request) {
 		v["id"], v["name"], v["ips"], v["mac"] = row.Host.ID, row.Host.Name, ips, row.Host.MAC
 		items[i] = v
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "counts": counts})
+	items, page := applyPage(items, pg)
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "counts": counts, "page": page})
 }
 
 // parseLimit reads limit (1..1000); ok is false after answering 400.

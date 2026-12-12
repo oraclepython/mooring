@@ -119,6 +119,10 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRevisions(w http.ResponseWriter, r *http.Request) {
+	pg, ok := s.parsePageOrFail(w, r)
+	if !ok {
+		return
+	}
 	revs, err := s.store.Revisions(r.Context())
 	if err != nil {
 		s.failStore(w, r, err)
@@ -128,7 +132,8 @@ func (s *Server) handleRevisions(w http.ResponseWriter, r *http.Request) {
 	for _, rv := range revs {
 		out = append(out, metaOf(rv))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"revisions": out})
+	out, page := applyPage(out, pg)
+	writeJSON(w, http.StatusOK, map[string]any{"revisions": out, "page": page})
 }
 
 func (s *Server) handleRevision(w http.ResponseWriter, r *http.Request) {

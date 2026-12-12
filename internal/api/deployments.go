@@ -330,6 +330,10 @@ func (s *Server) deployErrorProblem(de *deploy.Error, err error) deployProblem {
 
 // handleDeployments is GET /v1/deployments, newest first.
 func (s *Server) handleDeployments(w http.ResponseWriter, r *http.Request) {
+	pg, ok := s.parsePageOrFail(w, r)
+	if !ok {
+		return
+	}
 	list, err := s.store.DeploymentList(r.Context())
 	if err != nil {
 		s.failStore(w, r, err)
@@ -339,7 +343,8 @@ func (s *Server) handleDeployments(w http.ResponseWriter, r *http.Request) {
 	for _, d := range list {
 		out = append(out, viewOfDeployment(d))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"deployments": out})
+	out, page := applyPage(out, pg)
+	writeJSON(w, http.StatusOK, map[string]any{"deployments": out, "page": page})
 }
 
 // handleDeployment is GET /v1/deployments/{id}. With ?ddns=1 it adds the

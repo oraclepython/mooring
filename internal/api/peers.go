@@ -292,6 +292,10 @@ func editPeerDelete(id string) (func(*model.Model) error, draft.ChangeDesc) {
 }
 
 func (s *Server) handlePeerList(w http.ResponseWriter, r *http.Request) {
+	pg, ok := s.parsePageOrFail(w, r)
+	if !ok {
+		return
+	}
 	m, tag, ok := s.readModel(w, r)
 	if !ok {
 		return
@@ -311,8 +315,9 @@ func (s *Server) handlePeerList(w http.ResponseWriter, r *http.Request) {
 		list = append(list, v)
 	}
 	list = filterByName(r, list, "name")
+	list, page := pageNamed(r, pg, list, "name", "name")
 	w.Header().Set("ETag", tag)
-	writeJSON(w, http.StatusOK, map[string]any{"failover_peers": list})
+	writeJSON(w, http.StatusOK, map[string]any{"failover_peers": list, "page": page})
 }
 
 func (s *Server) handlePeerGet(w http.ResponseWriter, r *http.Request) {

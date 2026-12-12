@@ -629,6 +629,10 @@ func entityTarget(entity string, fields ...string) opTarget {
 }
 
 func (s *Server) handleSpaceList(w http.ResponseWriter, r *http.Request) {
+	pg, ok := s.parsePageOrFail(w, r)
+	if !ok {
+		return
+	}
 	m, tag, ok := s.readModel(w, r)
 	if !ok {
 		return
@@ -640,8 +644,9 @@ func (s *Server) handleSpaceList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	list = filterByName(r, list, "name")
+	list, page := pageNamed(r, pg, list, "name", "name")
 	w.Header().Set("ETag", tag)
-	writeJSON(w, http.StatusOK, map[string]any{"option_spaces": list})
+	writeJSON(w, http.StatusOK, map[string]any{"option_spaces": list, "page": page})
 }
 
 func (s *Server) handleSpaceGet(w http.ResponseWriter, r *http.Request) {
@@ -659,6 +664,10 @@ func (s *Server) handleSpaceGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDefList(w http.ResponseWriter, r *http.Request) {
+	pg, ok := s.parsePageOrFail(w, r)
+	if !ok {
+		return
+	}
 	m, tag, ok := s.readModel(w, r)
 	if !ok {
 		return
@@ -675,8 +684,9 @@ func (s *Server) handleDefList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	list = filterByName(r, list, "key")
+	list, page := pageNamed(r, pg, list, "key", "key")
 	w.Header().Set("ETag", tag)
-	writeJSON(w, http.StatusOK, map[string]any{"option_definitions": list})
+	writeJSON(w, http.StatusOK, map[string]any{"option_definitions": list, "page": page})
 }
 
 func (s *Server) handleDefGet(w http.ResponseWriter, r *http.Request) {

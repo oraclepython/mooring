@@ -433,6 +433,10 @@ func (s *Server) handleLeaseGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleLeasesHistory(w http.ResponseWriter, r *http.Request) {
+	pg, ok := s.parsePageOrFail(w, r)
+	if !ok {
+		return
+	}
 	q := r.URL.Query()
 	subnet := q.Get("subnet")
 	if subnet != "" {
@@ -459,7 +463,11 @@ func (s *Server) handleLeasesHistory(w http.ResponseWriter, r *http.Request) {
 	for i, row := range rows {
 		out[i]["ended_at"], out[i]["end_state"] = row.EndedAt, row.EndState
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"leases": out})
+	out = slices.DeleteFunc(out, func(v map[string]any) bool {
+		return !matchQ(q.Get("q"), strOf(v["address"]), strOf(v["hardware"]), strOf(v["client_hostname"]))
+	})
+	out, page := applyPage(out, pg)
+	writeJSON(w, http.StatusOK, map[string]any{"leases": out, "page": page})
 }
 
 // recomputeLeaseSubnets sets the subnet id of every lease from the deployed

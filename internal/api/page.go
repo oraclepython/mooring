@@ -3,6 +3,8 @@ package api
 import (
 	"net/http"
 	"net/netip"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -86,4 +88,31 @@ func ipKey(s string) netip.Addr {
 func strOf(v any) string {
 	s, _ := v.(string)
 	return s
+}
+
+// pageNamed applies the request's q (matched against the given fields of each
+// view) and a stable order on sortField, then the window.
+func pageNamed(r *http.Request, pg pageReq, list []map[string]any, sortField string, qFields ...string) ([]map[string]any, map[string]any) {
+	q := r.URL.Query().Get("q")
+	list = slices.DeleteFunc(list, func(v map[string]any) bool {
+		fs := make([]string, len(qFields))
+		for i, f := range qFields {
+			fs[i] = strOf(v[f])
+		}
+		return !matchQ(q, fs...)
+	})
+	sort.SliceStable(list, func(i, j int) bool {
+		return strings.Compare(strOf(list[i][sortField]), strOf(list[j][sortField])) < 0
+	})
+	return applyPage(list, pg)
+}
+
+// parsePageOrFail reads the page request; on error it has answered.
+func (s *Server) parsePageOrFail(w http.ResponseWriter, r *http.Request) (pageReq, bool) {
+	pg, err := parsePage(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return pg, false
+	}
+	return pg, true
 }

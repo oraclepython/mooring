@@ -450,6 +450,10 @@ func editGroupDelete(id string) (func(*model.Model) error, draft.ChangeDesc) {
 }
 
 func (s *Server) handleGroupList(w http.ResponseWriter, r *http.Request) {
+	pg, ok := s.parsePageOrFail(w, r)
+	if !ok {
+		return
+	}
 	m, tag, ok := s.readModel(w, r)
 	if !ok {
 		return
@@ -469,8 +473,9 @@ func (s *Server) handleGroupList(w http.ResponseWriter, r *http.Request) {
 		list = append(list, v)
 	}
 	list = filterByName(r, list, "name")
+	list, page := pageNamed(r, pg, list, "name", "name")
 	w.Header().Set("ETag", tag)
-	writeJSON(w, http.StatusOK, map[string]any{"groups": list})
+	writeJSON(w, http.StatusOK, map[string]any{"groups": list, "page": page})
 }
 
 func (s *Server) handleGroupGet(w http.ResponseWriter, r *http.Request) {

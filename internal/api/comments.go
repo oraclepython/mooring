@@ -738,6 +738,10 @@ func editCommentDelete(id string) (func(*model.Model) error, draft.ChangeDesc) {
 // handleCommentList answers every comment of the draft (or the base) in
 // model order; ?anchor= keeps those at one anchor.
 func (s *Server) handleCommentList(w http.ResponseWriter, r *http.Request) {
+	pg, ok := s.parsePageOrFail(w, r)
+	if !ok {
+		return
+	}
 	m, tag, ok := s.readModel(w, r)
 	if !ok {
 		return
@@ -749,8 +753,9 @@ func (s *Server) handleCommentList(w http.ResponseWriter, r *http.Request) {
 			list = append(list, commentView(c))
 		}
 	}
+	list, page := applyPage(list, pg)
 	w.Header().Set("ETag", tag)
-	writeJSON(w, http.StatusOK, map[string]any{"comments": list})
+	writeJSON(w, http.StatusOK, map[string]any{"comments": list, "page": page})
 }
 
 // handleCommentGet answers one comment by id.

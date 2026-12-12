@@ -782,6 +782,10 @@ func (s *Server) handleZoneList(w http.ResponseWriter, r *http.Request) {
 
 // declList answers the key (key set) or zone list, in model order.
 func (s *Server) declList(w http.ResponseWriter, r *http.Request, key bool) {
+	pg, ok := s.parsePageOrFail(w, r)
+	if !ok {
+		return
+	}
 	m, tag, ok := s.readModel(w, r)
 	if !ok {
 		return
@@ -795,12 +799,13 @@ func (s *Server) declList(w http.ResponseWriter, r *http.Request, key bool) {
 		}
 	}
 	list = filterByName(r, list, "name")
+	list, page := pageNamed(r, pg, list, "name", "name")
 	w.Header().Set("ETag", tag)
 	field := "zones"
 	if key {
 		field = "keys"
 	}
-	writeJSON(w, http.StatusOK, map[string]any{field: list})
+	writeJSON(w, http.StatusOK, map[string]any{field: list, "page": page})
 }
 
 func (s *Server) handleKeyGet(w http.ResponseWriter, r *http.Request) {
