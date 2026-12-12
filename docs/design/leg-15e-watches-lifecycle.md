@@ -252,6 +252,20 @@ one fix wave (all reviews clean at the end). Gate green; e2e
 Skipped (to backlog B-159..B-161): engine start race (fail-safe), effect
 clock seam, shutdown notification noise, and the per-task minors.
 
+### Deployed on ns10 (2026-12-12)
+
+On Dan's go, README §11 "Upgrade to leg 15e": images f9aee6b built and
+delivered (IDs matched), data backed up to
+`/dockerdata/mooring/data.bak-f61f08f`, old `compose.yml` and `.env` kept as
+`*.f61f08f` (compose.yml unchanged), `MOORING_VERSION=f9aee6b`, started
+2026-12-12 00:15Z; all three services healthy, no ERROR log lines.
+
+After the start: 39 reservations tracked (38 `never_seen`, 1 `active`);
+settings stale 14 d, delete 90 d, `delete_enabled` false; no notifications;
+drift false, last deployment unchanged (2026-12-11 18:32Z); DNS writes on,
+4 zones, 14 findings (mostly B-156 leftovers). Turning deletion on needs
+Dan's go.
+
 ## 6. Notes for later legs
 
 - Deploy is a separate go: §11 "Upgrade to leg 15e" (migration 0014; take
@@ -271,3 +285,4 @@ clock seam, shutdown notification noise, and the per-task minors.
 3. Build, 2026-12-11, Claude: stale brake 15e-16 (Task 6 review); prune in the start-time `pruneAll`; unknown PATCH fields → 400 `invalid_body`; `dry_run` accepts true/false/1/0; `Reason` prints delete days.
 4. Final review, 2026-12-11, Claude: fix wave I1–I4 + M1–M6. Outage evidence is read before the prune; outages are kept while they can affect a host's age; a failed outage write holds the engine (`lifecycle-held`) until restart; seeding runs after import and first apply; stale/active transitions write history (cause `lifecycle`, by automatic). M7–M9 deferred.
 5. Merge, 2026-12-11, Dan: "merge" (held by Claude until the fix wave and its re-review were clean). No deploy go.
+6. Deploy, 2026-12-12, Dan: "deploy and upgrade to 15e on ns10" — deployed f9aee6b (see §5); deletion stays off.

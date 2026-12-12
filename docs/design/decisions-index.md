@@ -537,3 +537,4 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 15e-F2 | Failed outage write holds the engine (`lifecycle-held`) until restart | Claude's call | [leg-15e §7](leg-15e-watches-lifecycle.md#7-decision-log) |
 | 15e-F3 | Stale/active transitions write history entries | Claude's call | [leg-15e §7](leg-15e-watches-lifecycle.md#7-decision-log) |
 | 15e-M | Merge (fix wave first); deploy needs a separate go | Dan | [leg-15e §7](leg-15e-watches-lifecycle.md#7-decision-log) |
+| 15e-D | Deployed on ns10 (f9aee6b, 2026-12-12); deletion off | Dan | [leg-15e §7](leg-15e-watches-lifecycle.md#7-decision-log) |
