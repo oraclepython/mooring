@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { token, loginClean, handEdit, restoreLive, addToBatch } from './helpers';
+import { token, loginClean, handEdit, restoreLive, addToBatch, openTab } from './helpers';
 
 test.afterEach(async () => {
 	await restoreLive();
@@ -9,15 +9,15 @@ test('drift: a hand edit shows the red band and re-tests the batch', async ({ pa
 	test.skip(token === '', 'MOORING_E2E_TOKEN not set');
 	await loginClean(page);
 
-	await page.getByRole('link', { name: 'Subnets' }).click();
+	await openTab(page, 'Subnets');
 	await page.getByRole('link', { name: '+ Subnet' }).click();
 	await page.getByLabel('Network (CIDR)').fill('198.51.100.0/24');
 	await addToBatch(page);
-	await page.getByRole('link', { name: /^Batch/ }).click();
+	await openTab(page, 'Batch');
 	await expect(page).toHaveURL(/\/batch/);
 
 	const rerun = page.waitForResponse(
-		(r) => new URL(r.url()).pathname === '/v1/draft/batch' && r.url().includes('dry_run=true') && r.request().method() === 'POST',
+		(r) => new URL(r.url()).pathname === '/api/v1/draft/batch' && r.url().includes('dry_run=true') && r.request().method() === 'POST',
 		{ timeout: 10_000 }
 	);
 	await handEdit();
