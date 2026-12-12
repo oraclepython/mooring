@@ -8,7 +8,7 @@ let calls: { method: string; path: string; body: string }[] = [];
 beforeEach(() => {
 	calls = [];
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		calls.push({ method: req.method, path: u.pathname, body: await req.text() });
 		return req.method === 'DELETE' ? new Response(null, { status: 204 }) : Response.json({ id: 'w2' }, { status: 201 });
 	});

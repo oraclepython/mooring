@@ -18,7 +18,7 @@ it('list renders rows', async () => {
 it('Restore sends the POST only after confirming', async () => {
 	const posts: (string | null)[] = [];
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (u.pathname === '/v1/deployments/d1/restore') {
 			posts.push(req.headers.get('If-Match'));
 			return Response.json({ ...dep, id: 'd3', backup: 'bak-3' }, { status: 201 });
@@ -38,7 +38,7 @@ it('Restore sends the POST only after confirming', async () => {
 
 function stubRestore(post: () => Response, draftOk = true) {
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (u.pathname === '/v1/deployments/d1/restore') return post();
 		if (u.pathname === '/v1/deployments/d1') return Response.json(dep);
 		if (u.pathname === '/v1/draft') {

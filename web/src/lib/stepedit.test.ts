@@ -29,7 +29,7 @@ const nas = {
 };
 function mock(answers: Record<string, () => Response> = {}) {
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		const key = `${req.method} ${decodeURIComponent(u.pathname)}`;
 		if (answers[key]) return answers[key]();
 		if (key === 'GET /v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });

@@ -34,7 +34,7 @@
 		{/each}
 	</tbody>
 </table>
-<h2>Zones</h2>
+<h2 id="zones">Zones</h2>
 <p><a class="button" href="/zones/new">+ Zone</a></p>
 <table>
 	<thead><tr><th>Name</th><th>Primary</th><th>Secondary</th><th>Key</th></tr></thead>

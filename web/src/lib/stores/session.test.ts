@@ -16,7 +16,7 @@ it('safeNext keeps a same-origin path with query', () => {
 it('a successful DELETE /v1/draft refreshes the draft store', async () => {
 	let changes = 3;
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (u.pathname === '/v1/draft' && req.method === 'DELETE') {
 			changes = 0;
 			return new Response(null, { status: 204 });

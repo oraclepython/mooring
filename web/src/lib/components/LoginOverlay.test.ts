@@ -8,7 +8,7 @@ import { installAuthGuard } from '../stores/session';
 it('a 401 shows the overlay; after login the page keeps its typed text', async () => {
 	let draftStatus = 401;
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (u.pathname === '/v1/session') return new Response(null, { status: 204 });
 		if (u.pathname === '/v1/draft')
 			return draftStatus === 401

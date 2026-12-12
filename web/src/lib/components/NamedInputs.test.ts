@@ -9,7 +9,7 @@ import ZoneForm from './ZoneForm.svelte';
 beforeEach(() => {
 	clear();
 	vi.stubGlobal('fetch', async (req: Request) =>
-		req.method === 'POST' ? Response.json({ step: (await req.json()).step, warnings: [] }) : new URL(req.url, 'http://x').pathname === '/v1/draft' ? Response.json({}, { headers: { ETag: '"d1"' } }) : Response.json({ keys: [{ id: 'key=01a2421f-1f6d-7173-ac8f-e711a9bf8350', name: 'k1' }] }));
+		req.method === 'POST' ? Response.json({ step: (await req.json()).step, warnings: [] }) : new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname === '/v1/draft' ? Response.json({}, { headers: { ETag: '"d1"' } }) : Response.json({ keys: [{ id: 'key=01a2421f-1f6d-7173-ac8f-e711a9bf8350', name: 'k1' }] }));
 });
 afterEach(() => vi.unstubAllGlobals());
 

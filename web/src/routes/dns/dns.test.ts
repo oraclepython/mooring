@@ -23,7 +23,7 @@ let removeAnswer: () => Response;
 let delay: Record<string, Promise<void>> = {};
 function stub() {
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		calls.push({ method: req.method, u });
 		if (u.pathname === '/v1/dns') return Response.json(status(writes));
 		if (u.pathname === '/v1/dns/sweep') return Response.json({ job_id: 'j1' }, { status: 202 });

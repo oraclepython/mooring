@@ -23,7 +23,7 @@ type Call = { method: string; path: string; ifMatch: string | null; body: any };
 function mock(handler: (c: Call) => Response | undefined) {
 	const calls: Call[] = [];
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		const text = await req.text();
 		// openapi-fetch percent-encodes the "=" of an id in a path value; the server decodes it.
 		const c = { method: req.method, path: decodeURIComponent(u.pathname), ifMatch: req.headers.get('If-Match'), body: text ? JSON.parse(text) : null };
@@ -57,7 +57,7 @@ it('shows the fields and a key select from GET /v1/keys: value the key id, label
 
 it('a zone whose key is not declared shows the name it holds, with a note', async () => {
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		const h = { headers: { ETag: '"d1"' } };
 		if (u.pathname === '/v1/keys') return Response.json({ keys }, h);
 		return Response.json({ ...zone, key: null, key_name: 'ghost' }, h);

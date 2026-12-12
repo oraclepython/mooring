@@ -19,7 +19,7 @@ const CONFIRM = 'Restart isc-dhcpd on ns10? DHCP stops for a few seconds and dhc
 function stub(answer: () => Response | Promise<Response>) {
 	const posts: { method: string; path: string; ifMatch: string | null; body: string }[] = [];
 	vi.stubGlobal('fetch', async (req: Request) => {
-		if (req.method === 'POST') posts.push({ method: req.method, path: new URL(req.url, 'http://x').pathname, ifMatch: req.headers.get('If-Match'), body: await req.text() });
+		if (req.method === 'POST') posts.push({ method: req.method, path: new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname, ifMatch: req.headers.get('If-Match'), body: await req.text() });
 		return req.method === 'POST' ? answer() : Response.json({});
 	});
 	return posts;
@@ -114,7 +114,7 @@ it('a double click on Restart posts once', async () => {
 it('a restart refreshes the drift store: GET /v1/drift after the POST', async () => {
 	const paths: string[] = [];
 	vi.stubGlobal('fetch', async (req: Request) => {
-		paths.push(req.method + ' ' + new URL(req.url, 'http://x').pathname);
+		paths.push(req.method + ' ' + new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname);
 		if (req.method === 'GET') return Response.json({ dhcpd: { state: 'loaded', started_at: '', file_changed_at: '', loaded_at: '', gate: { open: true, reason: '', since: '' } } });
 		return Response.json({ result: 'loaded', restarted_at: 'x' });
 	});

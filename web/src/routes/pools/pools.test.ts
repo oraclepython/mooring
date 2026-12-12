@@ -40,7 +40,7 @@ type Call = { method: string; path: string; ifMatch: string | null; body: any };
 function mock(handler: (c: Call) => Response | undefined) {
 	const calls: Call[] = [];
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		const text = await req.text();
 		// openapi-fetch percent-encodes the "=" of an id in a path value; the server decodes it.
 		const c = { method: req.method, path: decodeURIComponent(u.pathname), ifMatch: req.headers.get('If-Match'), body: text ? JSON.parse(text) : null };
@@ -114,7 +114,7 @@ it('pool: a permit or peer whose name has no declaration shows its name with a n
 	mock(() => undefined);
 	const ghost = { ...pool, permits: [{ permit: 'allow', members_of: null, class_name: 'ghost' }, { permit: 'deny', text: 'unknown-clients' }], failover_peer: null, failover_peer_name: 'nope' };
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+		const path = decodeURIComponent(new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname);
 		if (req.method === 'POST' && path === '/v1/draft/batch/check') return Response.json({ step: (await req.json()).step, warnings: [] });
 		if (path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
 		if (path === PP) return Response.json(ghost);
@@ -202,7 +202,7 @@ it('new pool: Add to batch queues the create with the id and the subnet id, and 
 it('a queued pool create with this id: the page says it exists only in the batch', async () => {
 	at(`/pools/${NEWPL}`, { id: NEWPL });
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+		const path = decodeURIComponent(new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname);
 		if (req.method === 'POST' && path === '/v1/draft/batch/check') return Response.json({ step: (await req.json()).step, warnings: [] });
 		if (path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
 		if (path === `/v1/pools/${NEWPL}`) return Response.json({ title: 'not found', status: 404 }, { status: 404, headers: { 'Content-Type': 'application/problem+json' } });

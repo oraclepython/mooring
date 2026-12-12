@@ -6,7 +6,7 @@ import Page from './+page.svelte';
 it('renders + and - lines with add/remove classes; Discard needs the confirmation', async () => {
 	const calls: { method: string; path: string; ifMatch: string | null }[] = [];
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		calls.push({ method: req.method, path: u.pathname, ifMatch: req.headers.get('If-Match') });
 		if (u.pathname === '/v1/draft/diff')
 			return Response.json({ text: '@@ -1 +1 @@\n-old line\n+new line\n same', semantic: [{ path: 'subnet/10.0.0.0/24', kind: 'changed', old: 'a', new: 'b' }] });
@@ -35,7 +35,7 @@ it('renders + and - lines with add/remove classes; Discard needs the confirmatio
 
 function stubDiff(etag: string | null, del: () => Response) {
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', semantic: [] });
 		if (u.pathname === '/v1/draft' && req.method === 'GET')
 			return Response.json({ head: 'h', base: 'b', changes: [{}], effects: [], warnings: [], pre_existing: [] }, { headers: etag ? { ETag: etag } : {} });
@@ -73,7 +73,7 @@ it('Discard with a thrown fetch shows a problem', async () => {
 it('a successful discard re-reads GET /v1/drift', async () => {
 	let drifts = 0;
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (u.pathname === '/v1/drift') {
 			drifts++;
 			return Response.json({ current: null });

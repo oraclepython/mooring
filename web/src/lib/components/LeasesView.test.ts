@@ -20,7 +20,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 it('names the client by hostname, else MAC, else uid, else a dash, in both tables', async () => {
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const p = new URL(req.url, 'http://x').pathname;
+		const p = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname;
 		if (p === '/v1/leases')
 			return Response.json({
 				leases: [
@@ -50,7 +50,7 @@ it('names the client by hostname, else MAC, else uid, else a dash, in both table
 
 it('an active row links to Reserve device with the subnet and the lease; history rows do not', async () => {
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const p = new URL(req.url, 'http://x').pathname;
+		const p = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname;
 		if (p === '/v1/leases') return Response.json({ leases: [lease(5, { hardware: 'ethernet aa:bb:cc:00:00:05' })], findings: [] });
 		return Response.json({ leases: [lease(15, { ended_at: '2026-12-04T10:00:00Z' })] });
 	});

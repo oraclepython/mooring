@@ -1,0 +1,16 @@
+import { expect, it } from 'vitest';
+import { readQuery, writeQuery } from './listquery';
+
+it('reads filters with defaults', () => {
+	expect(readQuery(new URL('http://x/a'), ['q', 'subnet'])).toEqual({ filters: {}, offset: 0, limit: 25 });
+	expect(readQuery(new URL('http://x/a?q=foo&subnet=s1&other=1&offset=50&limit=100'), ['q', 'subnet'])).toEqual({ filters: { q: 'foo', subnet: 's1' }, offset: 50, limit: 100 });
+});
+it('ignores bad numbers', () => {
+	expect(readQuery(new URL('http://x/a?offset=-3&limit=abc'), [])).toEqual({ filters: {}, offset: 0, limit: 25 });
+	expect(readQuery(new URL('http://x/a?offset=1.5&limit=0'), [])).toEqual({ filters: {}, offset: 0, limit: 25 });
+});
+it('writes only what differs from the defaults', () => {
+	expect(writeQuery({}, 0, 25)).toBe('');
+	expect(writeQuery({ q: 'a b', subnet: '' }, 0, 25)).toBe('?q=a+b');
+	expect(writeQuery({ q: 'x' }, 50, 100)).toBe('?q=x&offset=50&limit=100');
+});

@@ -23,7 +23,7 @@ function mock(o: { profile?: boolean; rangesStatus?: number; poolsStatus?: numbe
 	const { profile = true, ranges = { static_range: '192.168.40.2-192.168.40.19', reservation_range: '192.168.40.20-192.168.40.99' }, pools } = o;
 	const pl = pools ?? [{ id: PL, key: '192.168.40.151', ranges: [{ low: '192.168.40.151', high: '192.168.40.200', dynamic_bootp: false }] }];
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		const key = `${req.method} ${decodeURIComponent(u.pathname)}`;
 		if (key === 'GET /v1/profile') return profile ? Response.json({ name: 'ns10' }) : new Response(null, { status: 404 });
 		if (key === 'GET ' + PROFILE && o.rangesStatus) return new Response(null, { status: o.rangesStatus });
@@ -188,7 +188,7 @@ it('renders no row before the GETs resolve', async () => {
 	let release!: () => void;
 	const gate = new Promise<void>((r) => (release = r));
 	vi.stubGlobal('fetch', async (req: Request) => {
-		if (new URL(req.url, 'http://x').pathname === '/v1/pools') await gate;
+		if (new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname === '/v1/pools') await gate;
 		return inner(req);
 	});
 	render(RangesPanel, props);
@@ -226,7 +226,7 @@ it('while a Stage is in flight every Stage button is disabled; then both values 
 const rangeGets = (n: { v: number }) => {
 	const orig = globalThis.fetch;
 	vi.stubGlobal('fetch', async (req: Request) => {
-		if (req.method === 'GET' && new URL(req.url, 'http://x').pathname === '/v1/pools') n.v++;
+		if (req.method === 'GET' && new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname === '/v1/pools') n.v++;
 		return orig(req);
 	});
 };
@@ -259,7 +259,7 @@ it('a drift event during staging waits for the stage, then reloads once', async 
 	const base = globalThis.fetch;
 	const n = { v: 0 };
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (req.method === 'GET' && u.pathname === '/v1/pools') n.v++;
 		if (u.pathname === '/v1/draft/batch/check') await gate;
 		return base(req);
@@ -298,7 +298,7 @@ it('overlapping loads answered out of order keep the newer data and etag', async
 	const oldGate = new Promise<void>((r) => (releaseOld = r));
 	let ifMatch = '';
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		const key = `${req.method} ${decodeURIComponent(u.pathname)}`;
 		if (key === 'GET /v1/draft') {
 			const mine = ++calls;

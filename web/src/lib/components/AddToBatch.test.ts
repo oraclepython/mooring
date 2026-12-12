@@ -6,7 +6,7 @@ import AddToBatch from './AddToBatch.svelte';
 
 function mock(refuse = false, warnings: unknown[] = []) {
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const key = `${req.method} ${new URL(req.url, 'http://x').pathname}`;
+		const key = `${req.method} ${new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname}`;
 		if (key === 'GET /v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
 		if (key === 'POST /v1/draft/batch/check') {
 			if (refuse) return Response.json({ status: 422, title: 'Refused', errors: [{ path: 'operations[0]', code: 'x', message: 'bad range' }] }, { status: 422, headers: { 'Content-Type': 'application/problem+json' } });

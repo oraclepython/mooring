@@ -38,7 +38,7 @@ type Call = { method: string; path: string; ifMatch: string | null; body: any };
 function mock(handler: (c: Call) => Response | undefined) {
 	const calls: Call[] = [];
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		const text = await req.text();
 		const c = { method: req.method, path: decodeURIComponent(u.pathname), ifMatch: req.headers.get('If-Match'), body: text ? JSON.parse(text) : null };
 		if (c.method === 'POST' && c.path === '/v1/draft/batch/check') return Response.json({ step: (c.body as { step: number }).step, warnings: [] });
@@ -205,7 +205,7 @@ it('create: Add to batch queues the POST with the id the page got, then opens th
 
 it('create: Add to batch stays off, with the problem shown, when no id can be had', async () => {
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (u.pathname === '/v1/ids') return Response.json({ title: 'no ids today', status: 500 }, { status: 500 });
 		return Response.json({}, { headers: { ETag: '"d1"' } });
 	});
@@ -227,7 +227,7 @@ it('editing a queued create keeps its id and asks for none', async () => {
 it('a reservation that exists only in the batch shows the note and queues a PATCH by id', async () => {
 	const calls = mock((c) => (c.method === 'GET' ? new Response(null, { status: 404 }) : undefined));
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		calls.push({ method: req.method, path: u.pathname, ifMatch: null, body: null });
 		if (req.method === 'POST' && u.pathname === '/v1/draft/batch/check') return Response.json({ step: (await req.json()).step, warnings: [] });
 		if (u.pathname === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
@@ -283,7 +283,7 @@ function host(name: string, subnet: string | null, addr: string) {
 }
 function stubList(rows: unknown[]) {
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (u.pathname === '/v1/reservations') return Response.json({ reservations: rows }, { headers: { ETag: '"d1"' } });
 		return new Response(null, { status: 500 });
 	});

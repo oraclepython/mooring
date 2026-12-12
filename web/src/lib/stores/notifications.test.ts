@@ -30,7 +30,7 @@ beforeEach(() => {
 	calls = [];
 	resetNotifications();
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		calls.push({ method: req.method, path: u.pathname, search: u.search });
 		if (u.pathname === '/v1/notifications' && req.method === 'GET') {
 			const items = u.searchParams.get('unread') ? [note(1)] : [note(1), note(2, { read_at: '2026-12-10T11:00:00Z' })];

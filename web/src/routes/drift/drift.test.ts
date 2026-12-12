@@ -15,7 +15,7 @@ it('no drift shows "No drift" and no Reconcile', async () => {
 it('drift shows the diff and both hashes; Reconcile needs the confirmation', async () => {
 	const posts: (string | null)[] = [];
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (u.pathname === '/v1/drift')
 			return Response.json({ ...base, drift: true, rendered_equal: false, semantic_diff: [{ subject: 'subnet 10.0.0.0/24', change: 'changed' }] });
 		if (u.pathname === '/v1/reconcile') {
@@ -54,7 +54,7 @@ it('shows the id_counts line and a list of the id findings', async () => {
 
 it('shows a Leases block: as_of, dhcpd status and the global lease findings', async () => {
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (u.pathname === '/v1/leases')
 			return Response.json({ as_of: '2026-12-05T10:00:00Z', sync: null, dhcpd: { running: true, started_at: 'x', ready: true }, leases: [], findings: [{ code: 'L-clash', message: 'lease 10.0.0.5 clashes with a reservation', address: '10.0.0.5' }] });
 		return Response.json({ ...base, drift: false });
@@ -68,7 +68,7 @@ it('shows a Leases block: as_of, dhcpd status and the global lease findings', as
 
 it('shows the dhcpd server DUID in the Leases block when the sync has one', async () => {
 	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url, 'http://x');
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (u.pathname === '/v1/leases')
 			return Response.json({ as_of: '2026-12-05T10:00:00Z', sync: { server_duid: '00:01:00:01:32:a6' }, dhcpd: { running: true, started_at: 'x', ready: true }, leases: [], findings: [] });
 		return Response.json({ ...base, drift: false });
