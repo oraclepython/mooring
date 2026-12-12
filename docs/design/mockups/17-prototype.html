@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Mooring — prototype v3 (export, FQDN)</title>
+<style>
+:root{--bg:#fff;--chrome:#f7f8fa;--bd:#e3e6ea;--tx:#1c2128;--mu:#6a737d;--pr:#2563eb;--prb:#e8effd;--okb:#e7f6ec;--okt:#1a7f37;--wb:#fff6d6;--wt:#7a5200;--eb:#fdecec;--et:#c62828;--code:#f3f5f7;--imp:#f3f6fb}
+.dark{--bg:#0f1419;--chrome:#161b22;--bd:#30363d;--tx:#c9d1d9;--mu:#8b949e;--pr:#4c8dff;--prb:#1c2a44;--okb:#0f2d1a;--okt:#3fb950;--wb:#3d2e00;--wt:#e3b341;--eb:#490202;--et:#ff7b72;--code:#1c2128;--imp:#17202e}
+*{box-sizing:border-box}body{margin:0;font:13px/1.45 system-ui,sans-serif;color:var(--tx);background:var(--bg)}
+a{color:var(--pr);text-decoration:none;cursor:pointer}a:hover{text-decoration:underline}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.top{display:flex;align-items:center;gap:14px;padding:8px 14px;border-bottom:1px solid var(--bd);background:var(--chrome);position:sticky;top:0;z-index:5}
+.logo{font-weight:700}.inst{color:var(--mu);font-size:12px;padding:1px 8px;border:1px solid var(--bd);border-radius:20px}
+.sp{flex:1}.pill{display:flex;gap:8px;align-items:center;background:var(--wb);color:var(--wt);padding:3px 4px 3px 10px;border-radius:20px;font-size:12px}
+.btn{border:1px solid var(--bd);background:var(--bg);border-radius:6px;padding:3px 10px;font-size:12px;color:var(--tx);display:inline-block;white-space:nowrap;cursor:pointer}
+.btn.p{background:var(--pr);color:#fff;border-color:var(--pr)}.btn.g{background:#1f883d;color:#fff;border-color:#1f883d}.btn.x{color:var(--et)}
+.shell{display:flex;min-height:calc(100vh - 41px)}
+.areas{width:96px;background:var(--chrome);border-right:1px solid var(--bd);display:flex;flex-direction:column;padding:8px 6px;gap:2px;position:sticky;top:41px;height:calc(100vh - 41px)}
+.areas a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 4px;border-radius:8px;color:var(--mu);font-size:11.5px;text-align:center;text-decoration:none;position:relative}
+.areas a b{font-size:18px;font-weight:400}.areas a.on{background:var(--prb);color:var(--pr);font-weight:600}.areas .bot{margin-top:auto}
+.areas .badge{position:absolute;top:4px;right:10px;background:var(--et);color:#fff;border-radius:8px;font-size:9.5px;padding:0 5px}
+.snav{width:190px;border-right:1px solid var(--bd);padding:12px 0;font-size:12.5px}
+.snav a{display:block;padding:5px 16px;color:var(--tx)}.snav a.on{font-weight:600;color:var(--pr);background:var(--prb);text-decoration:none}
+.snav .h{font-size:10.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--mu);padding:10px 16px 3px}
+.main{flex:1;padding:14px 22px;min-width:0}
+.crumb{color:var(--mu);font-size:12px;min-height:16px}
+h1{margin:2px 0 10px;font-size:19px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+h1 .sub{font-weight:400;color:var(--mu);font-size:12.5px}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--bd);margin-bottom:12px;flex-wrap:wrap}
+.tabs a{padding:7px 12px;font-size:12.5px;color:var(--mu);text-decoration:none}.tabs a.on{color:var(--tx);font-weight:600;border-bottom:2px solid var(--pr);margin-bottom:-1px}
+.tabs .c{font-size:10.5px;background:var(--code);border-radius:9px;padding:0 6px;margin-left:4px}
+.tabs.l2 a{padding:5px 10px;font-size:12px}
+.tool{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+input,select{border:1px solid var(--bd);border-radius:6px;padding:4px 8px;font:inherit;font-size:12px;background:var(--bg);color:var(--tx)}
+table{width:100%;border-collapse:collapse}th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:var(--mu);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--bd);background:var(--chrome)}
+td{padding:6px 8px;border-bottom:1px solid var(--bd);vertical-align:middle}tr.click{cursor:pointer}tr.click:hover td{background:var(--prb)}
+.chip{display:inline-block;font-size:11px;padding:0 7px;border-radius:10px;white-space:nowrap}
+.ok{background:var(--okb);color:var(--okt)}.w{background:var(--wb);color:var(--wt)}.e{background:var(--eb);color:var(--et)}.n{background:var(--code);color:var(--mu)}.i{background:var(--prb);color:var(--pr)}
+.hint{font-size:11px;color:var(--mu)}
+.pager{display:flex;justify-content:space-between;align-items:center;padding-top:8px;color:var(--mu);font-size:12px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
+.card{border:1px solid var(--bd);border-radius:8px;padding:10px 12px}.card .k{color:var(--mu);font-size:11px;text-transform:uppercase;letter-spacing:.5px}.card .v{font-size:19px;font-weight:600;margin-top:2px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.grid21{display:grid;grid-template-columns:1.4fr 1fr;gap:12px}
+.panel{border:1px solid var(--bd);border-radius:8px;padding:10px 12px;margin-bottom:12px}.panel .t{font-weight:600;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+.bar{height:8px;background:var(--code);border-radius:4px;overflow:hidden;display:flex;margin:3px 0 9px}.bar i{display:block;height:100%}
+.tok{display:inline-block;background:var(--code);border-radius:5px;padding:0 6px;margin:1px 3px 1px 0;font-family:ui-monospace,Menlo,monospace;font-size:11.5px}
+.impact{font-size:12px;background:var(--imp);border-left:3px solid var(--pr);border-radius:0 6px 6px 0;padding:6px 10px;line-height:1.5}
+.impact .k{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--pr);font-weight:700;display:block}
+.impact.warn{border-color:#d4a017}.impact.warn .k{color:var(--wt)}
+.item{display:grid;grid-template-columns:200px 220px 1fr;gap:14px;padding:11px 0;border-bottom:1px solid var(--bd);align-items:start}
+.item label{padding-top:4px}
+.sw{display:inline-block;width:30px;height:17px;border-radius:9px;background:#1f883d;position:relative;vertical-align:middle;cursor:pointer}.sw::after{content:'';position:absolute;right:2px;top:2px;width:13px;height:13px;background:#fff;border-radius:50%}
+.sw.off{background:#9aa1a8}.sw.off::after{left:2px;right:auto}
+.log{background:#0d1117;color:#c9d1d9;border-radius:8px;padding:10px 12px;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;line-height:1.6;min-height:200px;white-space:pre-wrap}
+.log .tm{color:#6e7681}.log .g{color:#3fb950}.log .y{color:#e3b341}.log .b{color:#79c0ff}.log .r{color:#ff7b72}
+.diff{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;line-height:1.55;white-space:pre}
+.diff .a{background:var(--okb);color:var(--okt);display:block}.diff .r{background:var(--eb);color:var(--et);display:block}.diff .c{color:var(--mu);display:block}
+.steps{display:flex;margin:6px 0 16px}
+.st{flex:1;text-align:center;font-size:11.5px;color:var(--mu);position:relative;padding-top:24px}
+.st::before{content:'';position:absolute;top:7px;left:0;right:0;height:3px;background:var(--bd)}
+.st i{position:absolute;top:0;left:50%;transform:translateX(-50%);width:17px;height:17px;border-radius:50%;background:var(--bd);font-style:normal;font-size:10px;line-height:17px;color:#fff;z-index:1}
+.st.d::before,.st.d i{background:#1f883d}.st.r i{background:var(--pr);box-shadow:0 0 0 4px var(--prb)}.st.d,.st.r{color:var(--tx)}
+.ipgrid{display:grid;grid-template-columns:repeat(32,1fr);gap:2px}.ipgrid i{height:14px;border-radius:2px;background:var(--code)}
+.ipgrid i.r{background:var(--pr)}.ipgrid i.l{background:#93c5fd}.ipgrid i.p{outline:1px dashed #93c5fd;outline-offset:-1px}.ipgrid i.x{background:var(--mu)}
+.kv{display:grid;grid-template-columns:170px 1fr;gap:7px 14px;align-items:center;max-width:720px}
+.kv label{color:var(--mu)}
+.band{background:var(--et);color:#fff;padding:6px 14px;display:flex;gap:12px;align-items:center}.band a{color:#fff;text-decoration:underline}
+.mark{font-size:10.5px;border:1px dashed var(--wt);color:var(--wt);border-radius:9px;padding:0 6px}
+.note{background:var(--wb);color:var(--wt);border-radius:6px;padding:6px 10px;font-size:12px;margin-bottom:10px}
+.dd{border:1px solid var(--bd);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.08);font-size:12px;background:var(--bg);width:320px;margin-top:4px}
+.dd div{padding:5px 10px;display:flex;justify-content:space-between}.dd div:first-child{background:var(--prb)}
+.proto{position:fixed;bottom:10px;right:12px;background:#111827;color:#fff;font-size:11px;padding:5px 10px;border-radius:6px;opacity:.85}
+</style></head>
+<body>
+<div id="band"></div>
+<div class="top"><span class="logo">⚓ Mooring</span><span class="inst" title="PTR of 192.168.10.2 at the authoritative server 192.168.10.2 · resolved 17:20">ns10.apps.homelab.org</span><span class="sp"></span>
+ <span class="pill">Draft · 3 changes · 1 warning <a class="btn" href="#ops/draft">Review</a><a class="btn g" href="#ops/deploy">Deploy…</a></span>
+ <span class="btn" onclick="document.body.classList.toggle('dark')">☾ / ☀</span><span class="btn">Log out</span></div>
+<div class="shell"><nav class="areas" id="areas"></nav><div id="snav"></div><main class="main" id="main"></main></div>
+<div class="proto">Clickable prototype · example data only</div>
+<script>
+const $=s=>document.querySelector(s);
+const chip=(t,c)=>`<span class="chip ${c}">${t}</span>`;
+const tbl=(h,rows,click)=>`<table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.map(r=>`<tr${click?` class="click" onclick="location.hash='${click(r)}'"`:''}>${r.slice(0,h.length).map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table>`;
+const pager=(a,b,t)=>`<div class="pager"><span>${a}–${b} of ${t}</span><span><span class="btn">‹ Prev</span> <span class="btn">Next ›</span> &nbsp;<select><option>25 / page</option><option>50 / page</option><option>100 / page</option></select></span></div>`;
+const tabs=(list,cur,base)=>`<div class="tabs">${list.map(([k,l,c])=>`<a class="${k===cur?'on':''}" href="#${base}/${k}">${l}${c!=null?`<span class="c">${c}</span>`:''}</a>`).join('')}</div>`;
+const m=s=>`<span class="mono">${s}</span>`;
+
+const AREAS=[
+ ['overview','⌂','Overview'],
+ ['net','⇄','Network'],
+ ['cfg','☰','DHCP config'],
+ ['ops','▶','Operations'],
+ ['mon','◉','Monitoring',3],
+ ['set','⚙','Settings']];
+const SUB={
+ net:[['subnets','Subnets',4],['pools','Pools',5],['reservations','Reservations',39],['leases','Leases',112],['shared','Shared networks',1],['grid','Address map']],
+ cfg:[['global','Global'],['classes','Classes',3],['groups','Groups',1],['optdefs','Option definitions',6],['keys','Keys',1],['zones','Zones',2],['peers','Failover peers',0]],
+ ops:[['draft','Draft',3],['batch','Batch',2],['deploy','Deploy'],['deployments','Deployments'],['revisions','Revisions'],['drift','Drift']],
+ mon:[['log','Live log'],['events','DHCP events'],['dns','DNS',3],['lifecycle','Lifecycle'],['history','History'],['notifications','Notifications',2]]};
+const SETNAV=[['h','DHCP server'],['behaviour','Server behaviour'],['leasetimes','Leases'],['ddns','Dynamic DNS'],['logging','Logging'],['other','Other global settings'],['h','Mooring'],['interface','Interface'],['sessions','Sessions'],['driftdeploy','Drift & deploy'],['lifecycle','Lifecycle & DNS clean-up'],['retention','Retention'],['hostmanaged','Host-managed (read-only)'],['h','Account'],['tokens','API tokens (read-only)']];
+
+const HOSTS=[['nas-01','a8:5e:45:12:9c:01','192.168.10.20','10.0/24','2 min ago','active'],['printer-hall','00:1b:a9:44:02:7e','192.168.10.31','10.0/24','3 h ago','active'],['pi-hole','b8:27:eb:5a:00:12','192.168.10.2','10.0/24','1 min ago','active'],['laptop-dan','3c:22:fb:8e:41:9a','192.168.10.50','10.0/24','5 min ago','active'],['cam-garage','7c:dd:90:0a:11:3f','192.168.30.12','30.0/24','19 days ago','stale'],['cam-porch','7c:dd:90:0a:11:40','192.168.30.13','30.0/24','never','new'],['tv-living','f4:7b:09:33:aa:10','192.168.30.40','30.0/24','1 day ago','active'],['thermostat','18:b4:30:77:21:aa','192.168.30.41','30.0/24','8 min ago','active']];
+const lc=s=>s==='active'?chip('active','ok'):s==='stale'?chip('stale','w'):s==='new'?chip('new · in draft','i'):chip(s,'n');
+
+function overview(){return `<div class="crumb"></div><h1>Overview <span class="sub">ns10 · isc-dhcpd 4.4.3-P1</span></h1>
+<div class="cards">
+ <div class="card"><div class="k">dhcpd</div><div class="v" style="color:var(--okt)">● Running</div><div class="hint">loaded 17:20 · serves the deployed file</div></div>
+ <div class="card"><div class="k">Drift</div><div class="v" style="color:var(--okt)">In sync</div><div class="hint">live file = deployed revision</div></div>
+ <div class="card"><div class="k">Draft</div><div class="v" style="color:var(--wt)">3 changes</div><div class="hint">1 warning · <a href="#ops/draft">review</a></div></div>
+ <div class="card"><div class="k">Attention</div><div class="v" style="color:var(--et)">3 DNS · 1 stale</div><div class="hint"><a href="#mon/dns">DNS findings</a> · <a href="#mon/lifecycle">lifecycle</a></div></div></div>
+<div class="grid21"><div class="panel"><div class="t">Subnet usage <a href="#net/subnets">All subnets →</a></div>
+ ${[['192.168.10.0/24 · LAN',22,41],['192.168.30.0/24 · IoT',10,63],['192.168.50.0/24 · Guest',0,18],['192.168.70.0/24 · Lab',4,6]].map(([n,a,b])=>`<div class="mono">${n} <span class="hint">${a}% reserved · ${b}% leased</span></div><div class="bar"><i style="width:${a}%;background:var(--pr)"></i><i style="width:${b}%;background:#93c5fd"></i></div>`).join('')}
+ <div class="hint">■ reserved ■ leased □ free</div></div>
+ <div><div class="panel"><div class="t">Recent deployments <a href="#ops/deployments">All →</a></div>${tbl(['When','Changes','Result'],[['17:20 today','2',chip('applied','ok')],['11:02 today','5',chip('applied','ok')],['yesterday 22:14','1',chip('failed at test · restored','e')]])}</div>
+ <div class="panel"><div class="t">Latest DHCP events <a href="#mon/events">All →</a></div><div class="mono" style="line-height:1.7">17:41 ACK 192.168.10.20 nas-01<br>17:40 ACK 192.168.30.41 thermostat<br>17:38 <span style="color:var(--et)">DNS update failed: cam-porch.lan</span></div></div></div></div>`}
+
+function subnets(){return `<h1>Subnets</h1><div class="tool"><input placeholder="Filter: network, name" style="width:220px"><span class="sp"></span><span class="btn p">+ Subnet</span></div>
+${tbl(['Network','Shared network','Pools','Reservations','Usage','Comment'],[[m('192.168.10.0/24'),'—','1','21','63%','LAN'],[m('192.168.30.0/24'),'—','2','14','73%','IoT'],[m('192.168.50.0/24'),'—','1','0','18%','Guest'],[m('192.168.70.0/24'),'lab','1','4','10%','Lab']],r=>'net/subnets/s1/general')}${pager(1,4,4)}`}
+
+function subnetDetail(tab){const t=[['general','General'],['pools','Pools',1],['map','Address map'],['options','Options',3],['statements','Statements',2],['blocks','Blocks',0],['reservations','Reservations',21],['history','History']];
+let b='';
+if(tab==='general')b=`<div class="kv"><label>Network</label>${m('192.168.10.0/24')}<label>Netmask</label>${m('255.255.255.0')}<label>Shared network</label><select><option>— none —</option><option>lab</option></select><label>Comment</label><input value="LAN" style="width:280px"></div><div style="margin-top:14px"><span class="btn p">Apply to draft</span> <span class="btn">Add to batch</span></div>`;
+else if(tab==='map')b=addrMap();
+else if(tab==='pools')b=tbl(['Range','Allow / deny','Failover','Leased'],[[m('192.168.10.100 – 192.168.10.199'),'allow unknown-clients','—','41 / 100']],r=>'net/pools/p1/general');
+else if(tab==='reservations')b=tbl(['Name','MAC','Address','Lifecycle'],HOSTS.slice(0,4).map(h=>[`<a>${h[0]}</a>`,m(h[1]),m(h[2]),lc(h[5])]),()=> 'net/reservations/h1/general')+pager(1,4,21);
+else if(tab==='options')b=optionsTable();
+else if(tab==='statements')b=statementsTable();
+else b=`<p class="hint">Nothing here yet.</p>`;
+return `<div class="crumb"><a href="#net/subnets">Network › Subnets</a> ›</div><h1>${m('192.168.10.0/24')} <span class="sub">LAN</span><span class="sp"></span><span class="btn">Add to batch</span><span class="btn x">Delete…</span></h1>${tabs(t,tab,'net/subnets/s1')}${b}`}
+
+function addrMap(){let c='';for(let i=0;i<256;i++){let k=i<1||i===255?'x':(i<60&&i%3===0)?'r':(i>=100&&i<200)?(i%5<2?'l':'p'):'';c+=`<i class="${k}" title="192.168.10.${i}"></i>`}
+return `<div class="tool"><select><option>192.168.10.0/24</option><option>192.168.30.0/24</option></select><span class="hint">■ reserved ■ leased ┆ pool, free □ free ■ network/broadcast</span><span class="sp"></span><span class="btn">Show first free</span></div><div class="ipgrid">${c}</div><p class="hint">Click an address to see its host or lease, or to reserve it.</p>`}
+
+function optionsTable(){return `<table><tr><th style="width:26%">Option</th><th style="width:13%">Applies as</th><th>Value</th><th style="width:22%"></th></tr>
+<tr><td class="mono">domain-name-servers</td><td>option</td><td><span class="tok">192.168.10.2</span><span class="tok">192.168.10.1</span></td><td><span class="btn">Edit</span> <span class="btn">⋯</span></td></tr>
+<tr><td class="mono">routers</td><td>option</td><td><span class="tok">192.168.10.1</span></td><td><span class="btn">Edit</span> <span class="btn">⋯</span></td></tr>
+<tr><td class="mono">domain-name</td><td>option</td><td><span class="tok">"lan"</span></td><td><span class="btn">Edit</span> <span class="btn">⋯</span></td></tr>
+<tr><td><input class="mono" value="ntp-ser" style="width:95%"><div class="dd"><div><span class="mono">ntp-servers</span><span class="hint">array of ip-address</span></div><div><span class="mono">netbios-name-servers</span><span class="hint">array of ip-address</span></div></div></td><td><select><option>option</option><option>supersede</option><option>default</option><option>prepend</option><option>append</option></select></td><td><input class="mono" value="192.168.10.1" style="width:110px"> <span class="btn">+ address</span><div class="hint">array of ip-address</div></td><td><span class="btn p">Apply to draft</span> <span class="btn">Add to batch</span></td></tr>
+</table><div style="margin-top:8px"><span class="btn">+ Option</span></div>`}
+function statementsTable(){return `<table><tr><th style="width:26%">Parameter</th><th>Value</th><th style="width:40%">Impact</th></tr>
+<tr><td class="mono">default-lease-time</td><td><input value="1" style="width:46px"> <select><option>days</option></select></td><td><div class="impact"><span class="k">Impact now</span>Leases in this subnet last <b>1 day</b>; overrides global (7 days). Pool 10.100–199 sets nothing, so it inherits this.</div></td></tr>
+<tr><td class="mono">ddns-updates</td><td><span class="sw"></span></td><td><div class="impact"><span class="k">Impact now</span>dhcpd updates DNS for leases here in zone <b>lan.</b> (key <b>ddns-key</b>).</div></td></tr>
+</table><div style="margin-top:8px"><span class="btn">+ Statement</span> <span class="hint">the name is picked from dhcpd's parameter list; only those allowed in a subnet are shown</span></div>`}
+
+function reservations(){return `<h1>Reservations</h1><div class="tool"><input placeholder="Filter: name, MAC, IP" style="width:220px"><select><option>All subnets</option><option>192.168.10.0/24</option><option>192.168.30.0/24</option></select><select><option>Any lifecycle</option><option>active</option><option>stale</option><option>new</option></select><select><option>Any origin</option><option>set by hand</option></select><span class="btn p">Apply</span><span class="btn">Reset</span><span class="hint">Enter in the text box also applies</span><span class="sp"></span><span class="btn" onclick="document.getElementById('exp').style.display='block'">Export ▾</span><span class="btn">+ Reservation</span></div><div class="tool" style="margin-top:-4px"><span class="hint">Showing:</span><span class="chip i">subnet 192.168.30.0/24 ✕</span><span class="chip i">lifecycle: stale ✕</span><span class="hint">· a changed but not yet applied filter is marked</span> <span class="chip w">origin: set by hand · not applied</span></div>
+${tbl(['Name','MAC','Address','Subnet','Last seen','Lifecycle'],HOSTS.map(h=>[`<a>${h[0]}</a>${h[0]==='printer-hall'?' <span class="mark">set by hand</span>':''}`,m(h[1]),m(h[2]),m(h[3]),h[4],lc(h[5])]),()=>'net/reservations/h1/general')}${pager(1,8,39)}<div id="exp" class="panel" style="display:none;margin-top:12px"><div class="t">Export the filtered selection (subnet 192.168.30.0/24 · stale: 1 host) <span><span class="btn">CSV</span> <span class="btn p">dhcpd.conf block</span> <span class="btn">Copy</span> <span class="btn">Download</span> <span class="btn" onclick="this.closest('.panel').style.display='none'">✕</span></span></div><div class="hint">Generated on demand by the backend from the current draft, secrets masked. The block holds exactly the hosts matching the applied filters, as Mooring would write them.</div><div class="log" style="background:var(--code);color:var(--tx);min-height:0;margin-top:8px"># Mooring export · draft r-41+3 · 2026-12-12 17:45 · filter: subnet=192.168.30.0/24 lifecycle=stale
+host cam-garage {
+  hardware ethernet 7c:dd:90:0a:11:3f;
+  fixed-address 192.168.30.12;
+  option host-name "cam-garage";
+}</div></div>`}
+
+function resDetail(tab){const t=[['general','General'],['options','Options',3],['statements','Statements',2],['blocks','Blocks',0],['leases','Leases',14],['dns','DNS'],['lifecycle','Lifecycle'],['history','History']];let b='';
+if(tab==='general')b=`<div class="kv"><label>Name</label><input value="nas-01" style="width:240px"><label>MAC address</label><input class="mono" value="a8:5e:45:12:9c:01" style="width:240px"><label>Fixed address(es)</label><span><span class="tok">192.168.10.20</span> <span class="btn">+ address</span> <span class="btn">Pick a free one…</span></span><label>Subnet</label><span>${m('192.168.10.0/24')} <span class="hint">(from the address)</span></span><label>Group</label><select><option>— none —</option><option>servers</option></select><label>Comment</label><input value="Synology, rack" style="width:240px"></div><div style="margin-top:14px"><span class="btn p">Apply to draft</span> <span class="btn">Add to batch</span></div>`;
+else if(tab==='options')b=optionsTable();else if(tab==='statements')b=statementsTable();
+else if(tab==='leases')b=tbl(['Address','Starts','Ends','State','Client'],[[m('192.168.10.20'),'today 17:31','tomorrow 17:31',chip('active','ok'),'nas-01'],[m('192.168.10.20'),'yesterday 17:30','today 17:30',chip('expired','n'),'nas-01'],[m('192.168.10.117'),'3 Dec 09:12','4 Dec 09:12',chip('expired','n'),'(before reservation)']])+pager(1,3,14);
+else if(tab==='dns')b=tbl(['Record','Value','Source','State'],[[m('nas-01.lan. A'),m('192.168.10.20'),'dhcpd (fixed)',chip('matches','ok')],[m('20.10.168.192.in-addr.arpa. PTR'),m('nas-01.lan.'),'dhcpd (fixed)',chip('matches','ok')]]);
+else if(tab==='lifecycle')b=`<div class="kv"><label>State</label>${chip('active','ok')}<label>Tracked since</label>2026-11-30<label>Last seen</label>2 min ago (DHCPACK)<label>Becomes stale</label>after 30 days unseen<label>Deletion</label>proposed after 90 days unseen<label>Watch</label><span><span class="sw"></span> notify on DHCPACK</span></div>`;
+else if(tab==='history')b=tbl(['When','Change','By','Revision'],[['today 11:02','set option domain-name-servers','dan (session)','r-41'],['30 Nov','created host nas-01','dan (session)','r-12']])+pager(1,2,2);
+else b='<p class="hint">No blocks. <span class="btn">+ if / on commit block</span></p>';
+return `<div class="crumb"><a href="#net/reservations">Network › Reservations</a> ›</div><h1>nas-01 ${chip('active','ok')}<span class="sub mono">a8:5e:45:12:9c:01 · 192.168.10.20</span><span class="sp"></span><span class="btn">Add to batch</span><span class="btn x">Delete…</span></h1>${tabs(t,tab,'net/reservations/h1')}${b}`}
+
+function leases(){return `<h1>Leases</h1><div class="tool"><input placeholder="Filter: IP, MAC, client name" style="width:220px"><select><option>Active</option><option>All</option><option>Expired</option><option>Abandoned</option></select><select><option>All subnets</option></select><span class="btn p">Apply</span><span class="btn">Reset</span><span class="sp"></span><span class="hint">from dhcpd.leases · updated 17:41 by event</span></div>
+${tbl(['Address','MAC','Client name','Ends','State',''],[[m('192.168.10.104'),m('9c:b6:d0:11:22:33'),'galaxy-s23','tomorrow 08:12',chip('active','ok'),'<span class="btn">Reserve…</span>'],[m('192.168.10.117'),m('ac:bc:32:aa:01:02'),'macbook-anna','tomorrow 09:40',chip('active','ok'),'<span class="btn">Reserve…</span>'],[m('192.168.30.105'),m('50:02:91:7e:00:aa'),'ESP_7E00AA','today 23:10',chip('active','ok'),'<span class="btn">Reserve…</span>'],[m('192.168.30.20'),m('7c:dd:90:0a:11:3f'),'cam-garage','19 days ago',chip('expired','n'),'reserved']])}${pager(1,4,112)}`}
+
+function pools(){return `<h1>Pools</h1><div class="tool"><input placeholder="Filter" style="width:200px"><span class="sp"></span><span class="btn p">+ Pool</span></div>${tbl(['Range','Subnet','Allow / deny','Leased'],[[m('192.168.10.100 – 199'),m('10.0/24'),'allow unknown-clients','41 / 100'],[m('192.168.30.100 – 149'),m('30.0/24'),'iot-dynamic','33 / 50'],[m('192.168.30.150 – 199'),m('30.0/24'),'deny unknown-clients','4 / 50'],[m('192.168.50.10 – 250'),m('50.0/24'),'—','44 / 241'],[m('192.168.70.100 – 120'),m('70.0/24'),'—','2 / 21']],()=>'net/subnets/s1/pools')}${pager(1,5,5)}`}
+
+function simpleList(title,h,rows,btn){return `<h1>${title}</h1><div class="tool"><input placeholder="Filter" style="width:200px"><span class="sp"></span>${btn?`<span class="btn p">${btn}</span>`:''}</div>${tbl(h,rows)}${pager(1,rows.length,rows.length)}`}
+
+function global(tab){const t=[['options','Options',4],['statements','Statements',9],['blocks','Blocks',1],['raw','As text']];let b='';
+if(tab==='options')b=optionsTable();else if(tab==='statements')b=statementsTable();else if(tab==='blocks')b=`<div class="panel"><div class="t">on commit <span class="btn">Edit</span></div><div class="diff">  set ClientIP = binary-to-ascii(10, 8, ".", leased-address);\n  log(concat("commit ", ClientIP));</div></div>`;
+else b=`<div class="note">Read-only: the global scope as Mooring renders it (secrets masked).</div><div class="log" style="background:var(--code);color:var(--tx)">authoritative;\ndefault-lease-time 604800;\nmax-lease-time 1209600;\nddns-update-style standard;\nddns-txt = "mooring";   <span style="color:var(--wt)"># unknown to dhcpd: kept verbatim, no effect</span>\noption domain-name "lan";</div>`;
+return `<div class="crumb">DHCP config ›</div><h1>Global <span class="sub">friendly view: <a href="#set/behaviour">Settings › DHCP server</a></span></h1>${tabs(t,tab,'cfg/global')}${b}`}
+
+function draft(tab){const t=[['changes','Changes',3],['diff','Diff vs deployed'],['test','Test']];let b='';
+if(tab==='changes')b=tbl(['#','Change','When','By'],[['1','add host cam-porch (192.168.30.13)','17:02','dan'],['2','set global option domain-name-servers','17:05','dan'],['3','set subnet 192.168.10.0/24 default-lease-time 1 day','17:09','dan']])+`<div style="margin-top:10px;display:flex;gap:8px"><a class="btn g" href="#ops/deploy">Deploy…</a><span class="btn x">Discard draft…</span></div>`;
+else if(tab==='diff')b=`<div class="diff panel"><span class="c">@@ global @@</span><span class="r">- option domain-name-servers 192.168.10.1;</span><span class="a">+ option domain-name-servers 192.168.10.2, 192.168.10.1;</span><span class="c">@@ subnet 192.168.30.0 netmask 255.255.255.0 @@</span><span class="a">+ host cam-porch {</span><span class="a">+   hardware ethernet 7c:dd:90:0a:11:40;</span><span class="a">+   fixed-address 192.168.30.13;</span><span class="a">+ }</span></div>`;
+else b=`<div class="panel"><div class="t">dhcpd -t ${chip('passed','ok')}</div><div class="hint">L1–L3 checks: 1 warning</div><div class="impact warn" style="margin-top:6px"><span class="k">Warning</span>subnet 192.168.10.0/24 sets default-lease-time 1 day, longer than its max-lease-time? No — max is 14 days (global). <i>(the backend's text goes here)</i></div><div style="margin-top:10px"><span class="btn p">Run test again</span></div></div>`;
+return `<div class="crumb">Operations ›</div><h1>Draft <span class="sub">based on revision r-41 (deployed 17:20)</span></h1>${tabs(t,tab,'ops/draft')}${b}`}
+
+function batch(){return `<h1>Batch <span class="sub">2 queued steps · kept in this browser until staged or cleared</span></h1>
+${tbl(['#','Step','Result',''],[['1','create subnet 192.168.80.0/24',chip('ok in test','ok'),'<span class="btn">↑</span> <span class="btn">↓</span> <span class="btn">Edit</span> <span class="btn x">✕</span>'],['2','create pool 192.168.80.100–199 in 192.168.80.0/24',chip('ok in test','ok'),'<span class="btn">↑</span> <span class="btn">↓</span> <span class="btn">Edit</span> <span class="btn x">✕</span>']])}
+<div style="margin-top:10px;display:flex;gap:8px"><span class="btn">Test batch</span><span class="btn p">Stage batch</span><span class="btn x">Clear</span></div>`}
+
+function deploy(){return `<div class="crumb">Operations ›</div><h1>Deploy <span class="chip i">running</span></h1>
+<div class="steps"><div class="st d"><i>✓</i>Test<br><span class="mono">dhcpd -t</span></div><div class="st d"><i>✓</i>Backup</div><div class="st d"><i>✓</i>Install</div><div class="st r"><i>4</i>Restart dhcpd</div><div class="st"><i>5</i>Start marker</div><div class="st"><i>6</i>Serving<br><span style="font-size:10.5px">(first ACK)</span></div></div>
+<div class="grid2"><div class="panel"><div class="t">What is being deployed <a href="#ops/draft/diff">Full diff</a></div><div class="diff"><span class="a">+ host cam-porch {</span><span class="a">+   hardware ethernet 7c:dd:90:0a:11:40;</span><span class="a">+   fixed-address 192.168.30.13;</span><span class="a">+ }</span><span class="r">- option domain-name-servers 192.168.10.1;</span><span class="a">+ option domain-name-servers 192.168.10.2, 192.168.10.1;</span></div><div class="hint" style="margin-top:8px">Backup: ${m('dhcpd.conf.bak-20261212-1731')}</div></div>
+<div class="panel"><div class="t">dhcpd log (masked) <span class="chip ok">● live</span></div><div class="log"><span class="tm">17:31:02</span> <span class="b">mooring</span> installed dhcpd.conf (sha 4f2a…)
+<span class="tm">17:31:02</span> <span class="b">mooring</span> restarting isc-dhcpd
+<span class="tm">17:31:03</span> Internet Systems Consortium DHCP Server 4.4.3-P1
+<span class="tm">17:31:03</span> Wrote 112 leases to leases file.
+<span class="tm">17:31:03</span> <span class="g">Server starting service.</span>
+<span class="tm">17:31:05</span> <span class="g">DHCPACK on 192.168.10.20 to a8:5e:45:12:9c:01 (nas-01) via eth0</span>
+<span class="tm">17:31:07</span> <span class="y">Added new forward map from cam-porch.lan to 192.168.30.13</span></div></div></div>`}
+
+function deployments(){return `<h1>Deployments</h1><div class="tool"><select><option>Any result</option><option>applied</option><option>failed</option></select><span class="sp"></span><span class="btn">Export current file</span></div>${tbl(['When','Revision','Changes','Result','By',''],[['17:20 today','r-41','2',chip('applied','ok'),'dan','<span class="btn">Restore…</span>'],['11:02 today','r-39','5',chip('applied','ok'),'dan','<span class="btn">Restore…</span>'],['yesterday 22:14','r-37','1',chip('failed at test · restored','e'),'dan','<span class="btn">Details</span>']])}${pager(1,3,58)}`}
+
+function drift(){return `<h1>Drift <span class="chip ok">in sync</span></h1><div class="note">Shown when dhcpd.conf changes on ns10 without Mooring. Example of the drifted state below.</div>
+<div class="panel"><div class="t">Live file vs deployed revision r-41 <span><span class="btn">Edit back (discard hand edit)</span> <span class="btn p">Reconcile: adopt hand edit</span></span></div><div class="diff"><span class="c">@@ global @@</span><span class="a">+ ping-check true;</span><span class="c">@@ subnet 192.168.10.0 @@</span><span class="a">+ host printer-hall { hardware ethernet 00:1b:a9:44:02:7e; fixed-address 192.168.10.31; }</span></div><div class="hint" style="margin-top:8px">After reconcile, these show in the UI with a "set by hand" marker linking to the reconcile revision.</div></div>`}
+
+function liveLog(){return `<h1>Live log <span class="chip ok">● following</span></h1><div class="tool"><input placeholder="Filter text, IP, MAC" style="width:220px"><select><option>All lines</option><option>Recognised events</option><option>Errors &amp; warnings</option></select><span class="btn">Pause</span><span class="sp"></span><span class="hint">secrets masked by the helper</span></div>
+<div class="log"><span class="tm">17:41:12</span> DHCPREQUEST for 192.168.10.20 from a8:5e:45:12:9c:01 via eth0
+<span class="tm">17:41:12</span> <span class="g">DHCPACK on 192.168.10.20 to a8:5e:45:12:9c:01 (nas-01) via eth0</span>
+<span class="tm">17:40:55</span> DHCPDISCOVER from 50:02:91:7e:00:aa (ESP_7E00AA) via eth0.30
+<span class="tm">17:40:55</span> DHCPOFFER on 192.168.30.105 to 50:02:91:7e:00:aa (ESP_7E00AA) via eth0.30
+<span class="tm">17:38:02</span> <span class="r">Unable to add forward map from cam-porch.lan to 192.168.30.13: timed out</span>
+<span class="tm">17:31:03</span> <span class="g">Server starting service.</span></div>`}
+
+function events(){return `<h1>DHCP events</h1><div class="tool"><input placeholder="IP or MAC" style="width:200px"><select><option>All types</option><option>ACK</option><option>RELEASE</option><option>DECLINE</option><option>no free leases</option><option>DNS</option></select><span class="sp"></span></div>${tbl(['Time','Type','Address','MAC','Name'],[['17:41:12',chip('ACK','ok'),m('192.168.10.20'),m('a8:5e:45:12:9c:01'),'nas-01'],['17:38:02',chip('DNS failed','e'),m('192.168.30.13'),'—','cam-porch.lan'],['17:31:07',chip('DNS added','i'),m('192.168.30.13'),'—','cam-porch.lan'],['16:58:40',chip('RELEASE','n'),m('192.168.10.117'),m('ac:bc:32:aa:01:02'),'macbook-anna']])}${pager(1,4,'many (cursor)')}`}
+
+function dns(tab){const t=[['findings','Findings',3],['records','Records'],['sweep','Sweep']];let b='';
+if(tab==='findings')b=tbl(['Name','Kind','Zone','Since',''],[[m('cam-garage.lan.'),chip('stale host','w'),'lan.','19 days','<span class="btn">Remove (dry run)…</span>'],[m('dyn-192-168-30-108.lan.'),chip('dynamic leftover','w'),'lan.','2 h','<span class="btn">Remove (dry run)…</span>'],[m('cam-porch.lan.'),chip('update failed','e'),'lan.','17:38','<a href="#mon/events">events</a>']])+pager(1,3,3);
+else b='<p class="hint">Records list and sweep controls (as today), paged.</p>';
+return `<div class="crumb">Monitoring ›</div><h1>DNS</h1>${tabs(t,tab,'mon/dns')}${b}`}
+
+function lifecycle(){return `<h1>Lifecycle</h1><div class="tool"><select><option>All tracked hosts</option><option>stale</option><option>proposed for deletion</option></select><span class="sp"></span><a href="#set/lifecycle">Settings →</a></div>${tbl(['Host','Last seen','State','Deletion'],[['cam-garage','19 days ago',chip('stale','w'),'in 71 days (if unseen)'],['old-tablet','88 days ago',chip('stale','w'),'in 2 days'],['nas-01','2 min ago',chip('active','ok'),'—']])}${pager(1,3,39)}`}
+
+function history(){return `<h1>History</h1><div class="tool"><input placeholder="Search" style="width:200px"><select><option>All causes</option><option>edit</option><option>deployment</option><option>reconcile</option><option>restore</option><option>lifecycle</option></select><select><option>All entities</option><option>hosts</option><option>subnets</option><option>global</option></select></div>${tbl(['When','Cause','Change','By'],[['17:20',chip('deployment','ok'),'deployed r-41 (2 changes)','dan'],['17:09',chip('edit','i'),'set subnet 192.168.10.0/24 default-lease-time','dan'],['16:44',chip('reconcile','w'),'adopted hand edit: + host printer-hall, + ping-check','dan'],['03:00',chip('lifecycle','n'),'old-tablet marked stale','mooring']])}${pager(1,4,812)}`}
+
+function notifications(){return `<h1>Notifications <span class="sub"><span class="btn">Mark all read</span></span></h1>${tbl(['When','What',''],[['17:38','<b>DNS update failed</b> for cam-porch.lan','<span class="btn">Read</span>'],['16:44','<b>Hand edit reconciled</b>: 2 changes adopted','<span class="btn">Read</span>'],['yesterday','Lifecycle settings changed','read']])}`}
+
+function settings(sec){const nav=`<div class="snav">${SETNAV.map(([k,l])=>k==='h'?`<div class="h">${l}</div>`:`<a class="${k===sec?'on':''}" href="#set/${k}">${l}</a>`).join('')}</div>`;
+const imp=(t,w)=>`<div class="impact${w?' warn':''}"><span class="k">Impact now${w?' · '+w:''}</span>${t}</div>`;
+const it=(n,ctl,t,w)=>`<div class="item"><label class="mono">${n}</label><span>${ctl}</span>${imp(t,w)}</div>`;
+const dur=(v,u)=>`<input value="${v}" style="width:50px"> <select><option>${u}</option><option>minutes</option><option>hours</option><option>days</option></select>`;
+const head=(t,src)=>`<h1>${t} <span class="chip n">${src}</span><span class="sp"></span><span class="hint">Impact notes</span><span class="sw"></span></h1>`;
+const save=d=>`<div style="margin-top:14px;display:flex;gap:8px">${d?'<span class="btn p">Apply to draft</span><span class="btn">Add to batch</span>':'<span class="btn p">Save</span><span class="btn">Reset to defaults…</span>'}</div>`;
+const row=(n,ctl,today)=>`<tr><td style="width:34%">${n}</td><td style="width:26%">${ctl}</td><td class="hint">${today}</td></tr>`;
+let b='';
+switch(sec){
+case 'behaviour':b=head('Server behaviour','global scope · goes into the draft')+it('authoritative','<span class="sw"></span>','dhcpd <b>sends DHCPNAK</b> to a client asking for an address that is wrong for its network. Applies to <b>3 of 4 subnets</b>; shared network <b>lab</b> sets <span class="mono">not authoritative</span>, so 192.168.70.0/24 stays silent.')+it('ping-check','<span class="sw"></span> <span class="mark">set by hand</span>','dhcpd pings a pool address before offering it and skips it if something answers. Affects the <b>5 pools</b> (466 dynamic addresses); fixed addresses are not pinged.')+it('one-lease-per-client','<span class="sw off"></span>','<b>Off.</b> A client that moves between networks can hold one lease on each.')+save(1);break;
+case 'leasetimes':b=head('Leases','global scope · goes into the draft')+it('default-lease-time',dur(7,'days'),'Leases last <b>7 days</b> where nothing more specific is set: <b>2 subnets</b>. Subnet 192.168.10.0/24 sets <b>1 day</b>, 192.168.50.0/24 (Guest) sets <b>1 hour</b>.')+it('max-lease-time',dur(14,'days'),'A client asking for longer gets at most <b>14 days</b>, in every subnet (none overrides it).')+it('min-lease-time',dur('—','seconds'),'<b>Not set.</b> dhcpd grants any shorter time a client asks for.')+save(1);break;
+case 'ddns':b=head('Dynamic DNS','global scope · goes into the draft')+it('ddns-update-style','<select><option>standard</option><option>interim</option><option>ad-hoc</option><option>none</option></select>','Read <b>only from the global scope, at start</b>. Updates go to zones <b>lan.</b> and <b>30.168.192.in-addr.arpa.</b> through key <b>ddns-key</b>.','startup-only')+it('ddns-domainname','<input class="mono" value=\'"lan."\'>','Forward names are built as <b>&lt;host&gt;.lan.</b> for every subnet; none overrides it.')+it('update-static-leases','<span class="sw"></span>','dhcpd also writes A/PTR records for the <b>39 fixed-address hosts</b>.')+save(1);break;
+case 'logging':b=head('Logging','global scope · goes into the draft')+it('log-facility','<select><option>local7</option><option>daemon</option></select>','dhcpd logs to syslog facility <b>local7</b>; Mooring\'s helper follows that log for events and the live log.','startup-only')+save(1);break;
+case 'other':b=head('Other global settings','set at global scope, not in a section above')+`<div class="note">Everything set at global scope appears somewhere: items without a section land here, including hand edits that were reconciled.</div>`+it('ddns-txt = "mooring"','<span class="chip n">read-only · verbatim</span>','<b>Unknown to dhcpd as a statement</b>; dhcpd reads it as an expression and ignores it. No effect. <span class="btn x">Remove…</span>','no effect')+it('stash-agent-options','<span class="sw"></span> <span class="mark">set by hand</span>','dhcpd keeps relay agent options from the first request for renewals. <b>No relay</b> forwards to ns10 now, so it has no effect today.')+`<div style="margin-top:10px"><span class="btn">+ Add a global setting…</span></div>`;break;
+case 'interface':b=`<h1>Interface <span class="chip n">Mooring option · saved at once</span></h1><table>${row('Impact notes','<span class="sw"></span>','new')}${row('Default page size','<select><option>25</option><option>50</option><option>100</option></select>','new')}${row('Theme','<select><option>Follow system</option><option>Light</option><option>Dark</option></select>','today: header toggle')}${row('Time display','<select><option>Relative (2 min ago)</option><option>Absolute</option></select>','new')}</table>`+save();break;
+case 'sessions':b=`<h1>Sessions <span class="chip n">Mooring option · saved at once · audited</span></h1><table>${row('Idle timeout',dur(30,'minutes'),'constant in the code (SessionIdle)')}${row('Absolute session lifetime',dur(12,'hours'),'constant in the code (SessionMax)')}</table>`+save();break;
+case 'driftdeploy':b=`<h1>Drift &amp; deploy <span class="chip n">Mooring option · saved at once · audited</span></h1><table>${row('Drift safety-net check','<span class="sw"></span> every <input value="5" style="width:40px"> min','MOORING_DRIFT_SAFETY_POLL(_S)')}${row('Wait for dhcpd after restart',dur(30,'seconds'),'MOORING_RESTART_WAIT_S')}${row('Settle after start marker',dur(2,'seconds'),'MOORING_READY_SETTLE_S')}${row('Keep the live log on the deploy screen for',dur(60,'seconds'),'new')}${row('Leases view counts as stale after',dur(12,'minutes'),'constant (staleAfter)')}</table>`+save();break;
+case 'lifecycle':b=`<h1>Lifecycle &amp; DNS clean-up <span class="chip n">Mooring option · today: /v1/settings/lifecycle</span></h1><table>${row('Track new reservations','<span class="sw"></span>','existing')}${row('Mark stale after','<span class="sw"></span> <input value="30" style="width:46px"> days','existing')}${row('Propose deletion after','<span class="sw"></span> <input value="90" style="width:46px"> days','existing')}${row('Remove leftover dyn- DNS records','<span class="sw"></span> after <input value="60" style="width:46px"> min','existing')}${row('DNS sweep every',dur(6,'hours'),'MOORING_DNS_SWEEP_HOURS')}${row('DNS writes allowed','<span class="sw"></span>','MOORING_DNS_WRITES')}</table><div class="impact" style="margin-top:10px"><span class="k">Effect of these values now</span><b>1 host</b> is stale; <b>none</b> is due for deletion before 2026-12-27.</div>`+save();break;
+case 'retention':b=`<h1>Retention <span class="chip n">Mooring option · saved at once · audited</span></h1><table>${row('History',dur(365,'days'),'MOORING_HISTORY_DAYS')}${row('Lease history',dur(90,'days'),'MOORING_LEASE_HISTORY_DAYS')}${row('Audit log',dur(180,'days'),'MOORING_AUDIT_RETENTION_DAYS')}${row('Prune runs every',dur(24,'hours'),'constant (auditPruneEvery)')}</table>`+save();break;
+case 'hostmanaged':b=`<h1>Host-managed <span class="chip n">read-only · set in compose.yml on ns10</span></h1><table>${row('Listen address',m(':18443'),'MOORING_LISTEN')}${row('Data folder',m('/data'),'MOORING_DATA')}${row('Helper sockets',m('/run/mooring/*.sock'),'MOORING_HELPER_*')}${row('Helper timeout · leases debounce/safety net','—','separate processes: a later step')}</table><p class="hint">Changing these from the UI could cut Mooring off from itself.</p>`;break;
+case 'tokens':b=`<h1>API tokens <span class="chip n">read-only · created and deleted with the container CLI</span></h1>${tbl(['Name','Created','Last used'],[['laptop-dan','2026-11-20','today 17:41'],['mooring-leases','2026-12-08','today 17:41']])}`;break;}
+return nav+`<main class="main" style="padding:14px 22px">${b}</main>`}
+
+function render(){const p=(location.hash.slice(1)||'overview').split('/');const area=p[0];
+$('#areas').innerHTML=AREAS.map(([k,i,l,bd])=>`<a href="#${k}" class="${k===area?'on':''}${k==='set'?' bot':''}"><b>${i}</b>${l}${bd?`<span class="badge">${bd}</span>`:''}</a>`).join('');
+$('#snav').innerHTML='';let html='';
+if(area==='set'){$('#snav').outerHTML='<div id="snav"></div>';$('#main').style.display='none';$('#snav').innerHTML=settings(p[1]||'behaviour');$('#snav').style.display='flex';$('#snav').style.flex='1';render.done=1;return}
+$('#main').style.display='';$('#snav').style.display='';
+if(area==='overview')html=overview();
+else{const subs=SUB[area];const s=p[1]||subs[0][0];
+ html=`<div class="tabs" style="margin:-14px -22px 14px;padding:0 22px;background:var(--chrome)">${subs.map(([k,l,c])=>`<a class="${k===s?'on':''}" href="#${area}/${k}">${l}${c!=null?`<span class="c">${c}</span>`:''}</a>`).join('')}</div>`;
+ const id=p[2],tab=p[3];
+ const V={
+  'net/subnets':()=>id?subnetDetail(tab||'general'):subnets(),
+  'net/pools':pools,
+  'net/reservations':()=>id?resDetail(tab||'general'):reservations(),
+  'net/leases':leases,
+  'net/shared':()=>simpleList('Shared networks',['Name','Subnets','Options'],[['lab',m('192.168.70.0/24'),'not authoritative']],'+ Shared network'),
+  'net/grid':()=>'<h1>Address map</h1>'+addrMap(),
+  'cfg/global':()=>global(p[2]||'options'),
+  'cfg/classes':()=>simpleList('Classes',['Name','Match','Subclasses','Used by'],[['iot-dynamic',m('substring(hardware, 1, 3)'),'12','pool 30.100–149'],['voip',m('option vendor-class-identifier'),'0','—'],['pxe',m('exists user-class'),'0','—']],'+ Class'),
+  'cfg/groups':()=>simpleList('Groups',['Name','Hosts','Options'],[['servers','4','domain-name-servers']],'+ Group'),
+  'cfg/optdefs':()=>`<h1>Option definitions</h1>${tabs([['defs','Definitions',6],['spaces','Spaces',2]],'defs','cfg/optdefs')}${tbl(['Name','Space','Code','Type'],[[m('ms-classless-static-route'),'dhcp','249',m('array of unsigned integer 8')],[m('unifi-address'),'ubnt','1',m('ip-address')]])}`,
+  'cfg/keys':()=>simpleList('Keys',['Name','Algorithm','Secret','Used by zones'],[[m('ddns-key'),'hmac-sha256',m('[REDACTED]'),'lan., 30.168.192.in-addr.arpa.']],'+ Key'),
+  'cfg/zones':()=>simpleList('Zones',['Zone','Primary','Key'],[[m('lan.'),m('192.168.10.2'),'ddns-key'],[m('30.168.192.in-addr.arpa.'),m('192.168.10.2'),'ddns-key']],'+ Zone'),
+  'cfg/peers':()=>simpleList('Failover peers',['Name','Role','Peer address'],[],'+ Failover peer')+'<p class="hint">None configured.</p>',
+  'ops/draft':()=>draft(p[2]||'changes'),'ops/batch':batch,'ops/deploy':deploy,'ops/deployments':deployments,
+  'ops/revisions':()=>simpleList('Revisions',['Revision','Cause','When',''],[['r-41','deployment','17:20 today','<span class="btn">View</span> <span class="btn">Restore…</span>'],['r-40','reconcile','16:44 today','<span class="btn">View</span>']]),
+  'ops/drift':drift,
+  'mon/log':liveLog,'mon/events':events,'mon/dns':()=>dns(p[2]||'findings'),'mon/lifecycle':lifecycle,'mon/history':history,'mon/notifications':notifications};
+ html+=(V[area+'/'+s]||(()=>'<p>…</p>'))();}
+$('#main').innerHTML=html;window.scrollTo(0,0)}
+window.addEventListener('hashchange',render);render();
+</script>
+</body></html>

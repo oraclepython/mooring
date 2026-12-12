@@ -48,7 +48,9 @@ finished item.
 
 ## Now
 
-Nothing in progress. Legs 16a and 16b were finished on 2026-12-12 (see [`legs-done.md`](legs-done.md)).
+| # | Item |
+| --- | --- |
+| [N11](02.legs-index/N11-ui-redesign.md) | UI redesign, leg 17: **17a Foundation in progress** (17b–17e wait for Dan) |
 
 ## Next (not approved; Dan chooses)
 
