@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # gate.sh — Mooring's pre-commit gate. Quiet on success: one line per step.
 #
-#   scripts/gate.sh          gofmt, vet, staticcheck, test, static build;
+#   scripts/gate.sh          tracking (docs indexes vs item files), gofmt,
+#                            vet, staticcheck, test, static build;
 #                            plus the pinned-dhcpd run (internal/conf and
 #                            internal/dhcpevent) when internal/conf,
 #                            internal/dhcpevent, internal/helperproto or
@@ -43,6 +44,7 @@ step() {
 }
 fmtcheck() { local f; f=$(gofmt -l .); [ -z "$f" ] || { echo "$f"; return 1; }; }
 
+step tracking scripts/check-tracking.py
 step gofmt fmtcheck
 step vet go vet ./...
 step staticcheck go tool staticcheck ./...
