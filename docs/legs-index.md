@@ -7,7 +7,7 @@ session reads this page first; everything else is reached from here.
 
 | Page | Holds | Order |
 | --- | --- | --- |
-| [`../backlog.md`](../backlog.md) | All planned work and todo, with an **approximate timeline** | Timeline at the top (groups in the order they are planned, with rough dates); below it, entries by area, numbered in the order they were raised |
+| [`backlog.md`](backlog.md) | All planned work and todo, with an **approximate timeline** | Timeline at the top (groups in the order they are planned, with rough dates); below it, entries by area, numbered in the order they were raised |
 | **This page** | What is in progress (**Now**) and what starts next (**Next**, two or three items) | The order work will start |
 | [`legs-done.md`](legs-done.md) | Work that is **done**: merged into `main` **and** deployed to ns10 | Newest at the bottom |
 
@@ -21,21 +21,30 @@ Work moves in one direction: backlog timeline → Next → Now → done.
   Merged but not yet deployed is still **Now**.
 - **Details** live in one place: the backlog entry (`B-NNN`) for an item,
   the leg notes and plan (`docs/design/leg-NN-*.md`, `docs/plans/…`) for a
-  leg. Decisions are in [`decisions-index.md`](decisions-index.md).
+  leg. Decisions are in [`design/decisions-index.md`](design/decisions-index.md).
 - New work worth doing goes into the backlog **and** into a timeline group,
   never only into an area table.
 
 ## Keeping this page current (Dan's rule, 2026-12-11)
 
 - **As soon as a point is achieved** (merged, and deployed if it ships to
-  ns10), mark it in place: `✅ done YYYY-MM-DD (PR #N)`. Inside a row,
-  strike out each finished backlog item: `~~B-146~~`.
+  ns10), mark it in place, in its row here and in its file
+  (`State:`): `✅ done YYYY-MM-DD (PR #N)`. Inside a file, strike out each
+  finished backlog item: `~~B-146~~`.
 - **At the next checkpoint**, move every fully done point to
-  [`legs-done.md`](legs-done.md) and delete it here; a partly done item
+  [`legs-done.md`](legs-done.md) (its file moves from `02.legs-index/` to
+  `03.legs-done/`) and delete its row here; a partly done item
   stays with its finished items struck out. Refill Next from the backlog
   timeline and re-estimate the timeline's dates.
 
 Last swept 2026-12-12: main 8de7978, code 09f9e43, the same code as on ns10.
+
+**Each item is its own file** in [`02.legs-index/`](02.legs-index/)
+(`N<n>-<slug>.md` for candidates and legs, `HK-…` for housekeeping). This
+page is the index: read it, then open only the files of the items at hand.
+Likewise [`01.legs-backlog/`](01.legs-backlog/) and
+[`03.legs-done/`](03.legs-done/) hold one file per backlog entry and per
+finished item.
 
 ## Now
 
@@ -43,24 +52,26 @@ Nothing in progress. Legs 16a and 16b were finished on 2026-12-12 (below).
 
 ## Next (not approved; Dan chooses)
 
-| # | Candidate | Backlog | Why / size |
-| --- | --- | --- | --- |
-| N1 | **Event pipeline reliability** | B-139, B-137, B-135, B-140/B-154, B-141 | B-139 can skip events with no gap reported (breaks the silent-failure rule): add a spool epoch to the events protocol and cursor. Self-healing spool/cursor, helper health beyond sockets, fix the load-dependent flaky tests (gates currently run one at a time). Medium: plan and build in a day, deploy the next. |
-| N4 | **Lifecycle and DNS follow-ups** | B-162, B-159, B-160, B-161, B-153, B-157 | A settings save with no changes still logs as a change (seen on ns10); outage table growth; 15d/15e residuals and minors. **Must land before the first automatic deletion, about 2026-12-27.** Medium. |
+| # | Item |
+| --- | --- |
+| [N1](02.legs-index/N1-event-pipeline-reliability.md) | Event pipeline reliability |
+| [N4](02.legs-index/N4-lifecycle-and-dns-follow-ups.md) | Lifecycle and DNS follow-ups (must land before the first automatic deletion, about 2026-12-27) |
 
 ## Done, waiting for the checkpoint
 
-| # | Item | Backlog |
-| --- | --- | --- |
-| N2 | **Retire the pair-era ns10 checks** ✅ done 2026-12-12 (PR #63, leg 16a, on ns10 d5ea554) | ~~B-103~~, ~~B-073~~ |
-| N3 | **No status polling in `mooring-leases`** ✅ done 2026-12-12 (PR #65, leg 16b, on ns10 09f9e43) | ~~B-111~~ |
+| # | Item |
+| --- | --- |
+| [N2](02.legs-index/N2-retire-the-pair-era-ns10-checks.md) | Retire the pair-era ns10 checks ✅ done 2026-12-12 (PR #63, leg 16a, on ns10 d5ea554) |
+| [N3](02.legs-index/N3-no-status-polling-in-mooring-leases.md) | No status polling in `mooring-leases` ✅ done 2026-12-12 (PR #65, leg 16b, on ns10 09f9e43) |
 
 ## Housekeeping, not legs
 
-- B-053: remove the test host `mooring-test-imaginary` from ns10 (needs Dan's go).
-- B-057: write a short leg-11 (cut-over) note recording that it is done.
-- B-102: put the co-author trailer and test-first order into the `mooring-brief` template.
-- Delete the 3 old agent worktrees under `.claude/worktrees/` (detached HEADs).
+| # | Item |
+| --- | --- |
+| [HK B-053](02.legs-index/HK-B-053-remove-test-host.md) | remove the test host `mooring-test-imaginary` from ns10 |
+| [HK B-057](02.legs-index/HK-B-057-leg-11-cut-over-note.md) | a short leg-11 (cut-over) note |
+| [HK B-102](02.legs-index/HK-B-102-brief-template-habits.md) | co-author trailer and test-first order in the `mooring-brief` template |
+| [HK](02.legs-index/HK-old-agent-worktrees.md) | delete the 3 old agent worktrees |
 
 ## How a leg runs
 

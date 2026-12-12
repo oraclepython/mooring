@@ -1,0 +1,68 @@
+# Legs done
+
+**Work that is done: merged into `main` and deployed to ns10** (Dan,
+2026-12-12). One line per leg or finished item, newest at the bottom.
+Items move here from [`legs-index.md`](legs-index.md) at the checkpoint
+after they are done; the plan of record for work not yet started is the
+[backlog timeline](backlog.md#timeline).
+
+- Merged but not yet deployed is **not** done: it stays under "Now" in the
+  legs index until it runs on ns10.
+- Work that never ships to ns10 (docs, skills, process, laptop tooling) is
+  done when merged; it goes under "Other finished items".
+- **Each item is its own file** in [`03.legs-done/`](03.legs-done/): legs
+  as `leg-NN-<slug>.md` (what it delivered, links to its notes and plan),
+  other items as `item-<date>-<slug>.md`. New files name the PR and the
+  code version that went to ns10. This page is the index.
+- **The leg notes stay the source of truth**; their own `Status:` lines
+  were written while each leg was being built and are often out of date,
+  so this page gives the final state.
+
+Last swept 2026-12-11: main 7cdcedb, code f9aee6b, the same code as on ns10.
+
+## Legs
+
+Every row is merged into main and deployed on ns10.
+
+| Leg | Delivered |
+| --- | --- |
+| [1](03.legs-done/leg-01-lexer-cst.md) | Lexer, concrete syntax tree, printer that reproduces the file byte for byte |
+| [2](03.legs-done/leg-02-catalogue-statements.md) | Statement catalogue, where each statement may appear, argument grammar |
+| [3](03.legs-done/leg-03-catalogue-options.md) | Option catalogue, option values, custom option definitions |
+| [4](03.legs-done/leg-04-expressions.md) | Expressions, conditional and event blocks |
+| [5a](03.legs-done/leg-05a-model-render.md) | Typed region model, import, renderer with self-check, semantic diff |
+| [5b](03.legs-done/leg-05b-semantics.md) | Semantic analysis (L3 checks) |
+| [6a](03.legs-done/leg-06a-store-api-core.md) | Store (SQLite/ent), API core, draft, batches |
+| [6b](03.legs-done/leg-06b-api-core-regions.md) | The other core regions (subnets, pools, hosts, keys, zones…) |
+| [7a](03.legs-done/leg-07a-api-regions.md) | Shared networks, groups, classes, failover peers |
+| [7b](03.legs-done/leg-07b-api-blocks.md) | Conditionals, events, functions, expression trees |
+| [8a](03.legs-done/leg-08a-api-container.md) | API container running beside isc-dhcpd |
+| [8b](03.legs-done/leg-08b-helper-deploy.md) | Restart helper, deployments, drift check |
+| [8c](03.legs-done/leg-08c-reconcile-ddns.md) | Reconcile, DDNS feedback, audit retention |
+| [9a](03.legs-done/leg-09a-profile-checks.md) | Site profile mechanism, ns10 ranges and checks |
+| [9b](03.legs-done/leg-9b-leases-grid.md) | Leases mirror, free-address grid (reservation pairs dropped) |
+| [10a](03.legs-done/leg-10a-frontend-backend.md) | Backend for the web front end (sessions, static serving) |
+| [10b](03.legs-done/leg-10b-frontend-shell.md) | Front-end shell, draft and deploy flow, global settings |
+| [10c](03.legs-done/leg-10c-frontend-regions.md) | Core region pages, batch page |
+| [11](03.legs-done/leg-11-cut-over-from-dhcpres.md) | Cut-over from dhcpres: import and first deployment 2026-11-29/30. Done in practice; no note yet (B-057) |
+| [12](03.legs-done/leg-12-api-cleanup.md) | API cleanup (parked minors B-002–B-016, B-065, B-067) |
+| [13a](03.legs-done/leg-13a-entity-ids-model.md) | Entity ids in the model and in the file (`# mooring-id:` markers) |
+| [13b](03.legs-done/leg-13b-entity-ids-api.md) | API and web address everything by id; rename cascade. 13c (first deployment that wrote the markers) done by Dan 2026-12-04 |
+| [14a](03.legs-done/leg-14a-drift-watch.md) | Drift watch, SSE `/v1/events`, drift-aware writes, reconcile rebase |
+| [14b](03.legs-done/leg-14b-ranges-panel.md) | Subnet ranges panel, Stage check |
+| [15a](03.legs-done/leg-15a-config-prep.md) | Config prep: `deny client-updates`, `dyn-` names, required `ddns-hostname` |
+| [15b](03.legs-done/leg-15b-event-generator.md) | Event generator: 15b-1 helper events, 15b-2 API events and gate, 15b-3 web events and restart button |
+| [15c](03.legs-done/leg-15c-change-history.md) | Change history, search, restore as draft |
+| [15d](03.legs-done/leg-15d-dns-reconciliation.md) | DNS reconciliation (AXFR probe, conditional writes, repair table) |
+| [15e](03.legs-done/leg-15e-watches-lifecycle.md) | Watches, last seen, stale and delete lifecycle, lifecycle settings and web section. Deployed 2026-12-12; delete turned on by Dan |
+| [fix](03.legs-done/fix-param-expressions.md) | `= expression` on server parameters: parked 2026-11-21, done in 15a (B-033) |
+
+## Other finished items
+
+Finished outside a numbered leg; never shipped to ns10.
+
+| Item | Done |
+| --- | --- |
+| [Legs index](03.legs-done/item-2026-12-11-legs-index.md) | 2026-12-11 · PR #60 |
+| [Legs index rule](03.legs-done/item-2026-12-11-legs-index-rule.md) | 2026-12-11 · PR #61 |
+| [Docs auto-merge](03.legs-done/item-2026-12-11-docs-auto-merge.md) | 2026-12-11 · PR #62 |

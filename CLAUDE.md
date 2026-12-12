@@ -16,13 +16,18 @@ unless the Mooring design says otherwise.
   `.claude/skills/`) go on a `docs/*` branch; open the PR and merge it
   without asking (Dan, 2026-12-11). Any PR touching code, config, tests or
   `deploy/` still needs Dan's explicit "merge".
-- Three pages track the work (Dan, 2026-12-11/12): `docs/backlog.md` =
-  all planned work, with an approximate timeline at the top;
-  `docs/design/legs-index.md` = work in progress now and the next two or
-  three items; `docs/design/legs-done.md` = done, i.e. merged into `main`
-  **and** deployed to ns10 (work that never ships to ns10 is done when
-  merged). Mark a point done in the index as soon as it is; at the next
-  checkpoint move it to `legs-done.md` and refill Next from the timeline.
+- Three index pages track the work (Dan, 2026-12-11/12), each with one
+  file per item in a folder beside it:
+  `docs/backlog.md` + `docs/01.legs-backlog/B-NNN-*.md` = all planned
+  work, with an approximate timeline at the top;
+  `docs/legs-index.md` + `docs/02.legs-index/` = work in progress now and
+  the next two or three items;
+  `docs/legs-done.md` + `docs/03.legs-done/` = done, i.e. merged into
+  `main` **and** deployed to ns10 (work that never ships to ns10 is done
+  when merged). Read an index, then only the item files at hand. Mark a
+  point done in the index and its file as soon as it is; at the next
+  checkpoint move its file to `03.legs-done/` and refill Next from the
+  timeline.
 - Push only to `github.com/oraclepython/*`; never create anything on
   `*.ghe.com`. Before any push or `gh` write, check `git remote -v` and
   `gh auth status` (github.com, account oraclepython).
@@ -51,11 +56,13 @@ unless the Mooring design says otherwise.
 
 ## Fresh sessions
 
-- Read this file, then **`docs/design/legs-index.md` first** (what is in
-  progress and what starts next; it links the rest), then
+- Read this file, then **`docs/legs-index.md` first** (what is in
+  progress and what starts next; it links the rest) and the files of the
+  items you work on, then
   `docs/design/2026-11-19-mooring-design.md`,
-  `docs/design/decisions-index.md`, `docs/backlog.md` (its timeline at the
-  top; the area tables only for the items at hand), for front-end work
+  `docs/design/decisions-index.md`, `docs/backlog.md` (the index: its timeline
+  and tables; open `docs/01.legs-backlog/` files only for the items at
+  hand), for front-end work
   `docs/design/2026-12-03-frontend-design.md`, and the current leg's
   notes and plan (`docs/design/leg-NN-*.md`, `docs/plans/leg-NN-*.md`) —
   nothing else unless the task needs it.

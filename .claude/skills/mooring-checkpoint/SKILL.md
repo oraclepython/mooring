@@ -1,6 +1,6 @@
 ---
 name: mooring-checkpoint
-description: Use at the end of each Mooring leg, when Dan says "checkpoint", or before a break or /clear — updates the leg notes, docs/backlog.md, docs/design/decisions-index.md and the legs index / legs-done pages, commits and pushes them, and gives the end-of-leg report.
+description: Use at the end of each Mooring leg, when Dan says "checkpoint", or before a break or /clear — updates the leg notes, docs/backlog.md, docs/design/decisions-index.md and the legs index / legs-done pages (index pages plus one file per item), commits and pushes them, and gives the end-of-leg report.
 ---
 
 # Mooring checkpoint
@@ -41,32 +41,41 @@ One table row per decision, in the leg's section:
 IDs reuse the leg's own IDs (`7b-§4.5`, `6a-R17`). Fix rows made stale.
 Update the "Swept YYYY-MM-DD" line in the header.
 
-## 4. `docs/backlog.md`
+## 4. `docs/backlog.md` + `docs/01.legs-backlog/`
 
-Rows: `| B-NNN | Title | Context | Source | Status |`, next free B-number,
-in the right section. Statuses: open, parked, promoted to leg-NN, done in
-leg-NN, dropped. Add each deferred minor and parked finding; move promoted
-items to "done in leg-NN" when finished. Put every new open or parked item
-into a group of the **Timeline** at the top (or a new group), and
-re-estimate the timeline's approximate dates; keep the dates Dan pinned.
-Update "Last swept".
+One file per entry: `docs/01.legs-backlog/B-NNN-<slug>.md` (next free
+number; slug = the title in a few lower-case words) with the lines
+`- **Status:**`, `- **Area:**`, `- **Timeline group:**`, `- **Source:**`,
+then the context. Plus a row `| [B-NNN](01.legs-backlog/<file>) | Title |
+Status |` in the right area table of `docs/backlog.md`, and the ID in a
+group of the **Timeline** there (or a new group). Statuses: open, parked,
+promoted to leg-NN, done in leg-NN, dropped; change them in the file
+**and** the row. Add each deferred minor and parked finding; move
+promoted items to "done in leg-NN" when finished. Re-estimate the
+timeline's approximate dates; keep the dates Dan pinned. Update "Last
+swept".
 
-## 4b. `docs/design/legs-index.md` → `docs/design/legs-done.md`
+## 4b. `docs/legs-index.md` → `docs/legs-done.md`
 
 Dan's rules (2026-12-11/12): the backlog holds all planned work with its
 timeline; the index holds what is in progress (Now) and what starts next
 (Next, two or three items); `legs-done.md` holds what is merged into
-`main` and deployed to ns10 (never-shipping work: merged).
+`main` and deployed to ns10 (never-shipping work: merged). Each page is an
+index; each item is a file in `02.legs-index/` or `03.legs-done/`.
 
 - Mark each point achieved since the last checkpoint `✅ done YYYY-MM-DD
-  (PR #N)`; strike finished backlog items in partly done candidates
-  (`~~B-NNN~~`).
-- Move every fully done point to `legs-done.md` (a finished leg into
-  "Legs" with notes · plan links; anything else into "Other finished
-  items" with date · PR) and delete it from the index.
+  (PR #N)` in its row and its file's `State:`; strike finished backlog
+  items in partly done candidates (`~~B-NNN~~`).
+- Move every fully done point to `legs-done.md`: a finished leg becomes
+  `03.legs-done/leg-NN-<slug>.md` (delivered, notes · plan links, PR,
+  version on ns10) with a row under "Legs"; anything else
+  `03.legs-done/item-<date>-<slug>.md` with a row under "Other finished
+  items". `git mv` its `02.legs-index/` file there (rewrite it) and delete
+  its row from the index.
 - Merged but not yet deployed stays under Now. Refill Next from the head
-  of the backlog timeline (Dan picks; nothing starts without an approved
-  plan). Update "Last swept" on both pages.
+  of the backlog timeline (a new `02.legs-index/N<n>-<slug>.md` per
+  item; Dan picks; nothing starts without an approved plan). Update "Last
+  swept" on all three pages.
 
 ## 5. Commit and push
 
