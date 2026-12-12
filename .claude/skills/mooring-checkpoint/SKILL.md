@@ -1,6 +1,6 @@
 ---
 name: mooring-checkpoint
-description: Use at the end of each Mooring leg, when Dan says "checkpoint", or before a break or /clear — updates the leg notes, docs/backlog.md and docs/design/decisions-index.md, commits and pushes them, and gives the end-of-leg report.
+description: Use at the end of each Mooring leg, when Dan says "checkpoint", or before a break or /clear — updates the leg notes, docs/backlog.md, docs/design/decisions-index.md and the legs index / legs-done pages, commits and pushes them, and gives the end-of-leg report.
 ---
 
 # Mooring checkpoint
@@ -48,6 +48,19 @@ in the right section. Statuses: open, parked, promoted to leg-NN, done in
 leg-NN, dropped. Add each deferred minor and parked finding; move promoted
 items to "done in leg-NN" when finished. Update "Last swept".
 
+## 4b. `docs/design/legs-index.md` → `docs/design/legs-done.md`
+
+Dan's rule (2026-12-11): the index is the one list of what's next.
+
+- Mark each point achieved since the last checkpoint `✅ done YYYY-MM-DD
+  (PR #N)`; strike finished backlog items in partly done candidates
+  (`~~B-NNN~~`).
+- Move every fully done point to `legs-done.md` (a finished leg into
+  "Legs" with notes · plan links; anything else into "Other finished
+  items" with date · PR) and delete it from the index.
+- Add new open backlog items to a candidate (or a new one), so nothing
+  open sits only in the backlog. Update "Last swept" on both pages.
+
 ## 5. Commit and push
 
 1. `git remote -v` shows `origin https://github.com/oraclepython/mooring.git`
@@ -56,7 +69,7 @@ items to "done in leg-NN" when finished. Update "Last swept".
 2. Confirm `.git/hooks/pre-push` exists (local, unversioned guard); if not,
    recreate it per CLAUDE.md before pushing.
 3. On the leg branch (never `main`): stage explicit paths only (the docs
-   above, plus any skill/CLAUDE.md edits made this session), never
+   above, including both legs pages, plus any skill/CLAUDE.md edits made this session), never
    `template/` or `.superpowers/`. Commit
    `leg NN: checkpoint (<one-line summary>)` with the attribution trailer.
 4. `git push origin <branch>`, plus any other local branches with

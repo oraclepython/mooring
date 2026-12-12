@@ -12,6 +12,9 @@ unless the Mooring design says otherwise.
   databases and live config copies stay in the gitignored `template/`.
 - Never deploy to, restart or roll back ns10 without Dan's explicit go.
 - All new work on a dedicated topic branch; never commit straight to `main`.
+- `docs/design/legs-index.md` tracks what's next. Once a point is done, mark
+  it done there; at the next checkpoint move it to
+  `docs/design/legs-done.md` (Dan, 2026-12-11).
 - Push only to `github.com/oraclepython/*`; never create anything on
   `*.ghe.com`. Before any push or `gh` write, check `git remote -v` and
   `gh auth status` (github.com, account oraclepython).
@@ -41,7 +44,7 @@ unless the Mooring design says otherwise.
 ## Fresh sessions
 
 - Read this file, `docs/design/2026-11-19-mooring-design.md`,
-  `docs/design/legs-index.md` (what's done, what's next),
+  `docs/design/legs-index.md` (what's next),
   `docs/design/decisions-index.md`, `docs/backlog.md`, for front-end work
   `docs/design/2026-12-03-frontend-design.md`, and the current leg's
   notes and plan (`docs/design/leg-NN-*.md`, `docs/plans/leg-NN-*.md`) —
