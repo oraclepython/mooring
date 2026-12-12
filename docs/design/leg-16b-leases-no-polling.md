@@ -1,6 +1,6 @@
 # Leg 16b: No status polling in mooring-leases — notes
 
-Status: plan written 2026-12-12; waiting for Dan's approval.
+Status: plan approved by Dan 2026-12-12 ("yes, proceed"); building.
 Backlog: B-111. Candidate N3 in `legs-index.md`. Dan's rule: events and
 signals first, a poll only as a configurable safety net.
 Plan: `docs/plans/leg-16b-leases-no-polling.md`. Branch
