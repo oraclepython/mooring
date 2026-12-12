@@ -16,16 +16,6 @@ import (
 // Name is the profile's name, its key in model.Profiles.
 const Name = "ns10"
 
-// The site's DNS servers and client VLANs.
-var (
-	AdGuard     = netip.MustParseAddr("192.168.10.6")
-	Technitium  = netip.MustParseAddr("192.168.10.10")
-	ClientVLANs = []netip.Prefix{netip.MustParsePrefix("192.168.30.0/24"), netip.MustParsePrefix("192.168.40.0/24")}
-)
-
-// AdsSuffix names the twin of a host: host X and host X+AdsSuffix.
-const AdsSuffix = "ads"
-
 // Doc is the profile's data in the revision document.
 type Doc struct {
 	Subnets map[string]Ranges `json:"subnets"` // key: canonical API subnet key
@@ -176,13 +166,10 @@ func Encode(m *model.Model, d Doc) error {
 
 // The checks.
 const (
-	CheckC2       model.CheckID = "ns10-C2"
-	CheckC3       model.CheckID = "ns10-C3"
-	CheckRange    model.CheckID = "ns10-range"
-	CheckOrphan   model.CheckID = "ns10-orphan"
-	CheckPair     model.CheckID = "ns10-pair"
-	CheckTwinOnly model.CheckID = "ns10-twin-alone"
-	CheckDNS      model.CheckID = "ns10-dns"
+	CheckC2     model.CheckID = "ns10-C2"
+	CheckC3     model.CheckID = "ns10-C3"
+	CheckRange  model.CheckID = "ns10-range"
+	CheckOrphan model.CheckID = "ns10-orphan"
 	// CheckConflict: old-key and id entries of one subnet differ (#31).
 	CheckConflict model.CheckID = "ns10-profile-conflict"
 
@@ -191,7 +178,7 @@ const (
 	CheckDynNameMissing      model.CheckID = "ns10-dyn-name-missing"
 )
 
-// msgC2 and msgPair are the fixed message of each finding kind: no values.
+// msgC2 is the fixed message of each finding kind: no values.
 var (
 	msgC2 = map[string]string{
 		"network":       "fixed address is the subnet's network address",
@@ -201,21 +188,12 @@ var (
 		"pool":          "fixed address lies in a pool range, outside the reservation range",
 		"outside-range": "fixed address lies outside the reservation range",
 	}
-	msgPair = map[string]string{
-		"ip":       "pair addresses are not an odd address and the next one",
-		"mac":      "the pair's base host has no hardware address",
-		"cid":      "the pair's ads host has no dhcp-client-identifier",
-		"base-dns": "the pair's base host sets domain-name-servers (it should inherit)",
-		"ads-dns":  "the pair's ads host does not set domain-name-servers 192.168.10.10",
-	}
 )
 
 const (
 	srcC2    = "dhcpres C2 (ns10 profile)"
 	srcC3    = "dhcpres C3 (ns10 profile)"
 	srcRange = "ns10 profile: ranges lie strictly inside their subnet"
-	srcPair  = "dhcpres pair convention (ns10 profile)"
-	srcDNS   = "dhcpres DNS rule (ns10 profile)"
 
 	srcDNSLifecycle = "DNS lifecycle design §8 (ns10 profile)"
 )
@@ -224,11 +202,6 @@ type finder struct{ out []model.SemanticFinding }
 
 func (f *finder) add(c model.CheckID, sev model.Severity, path, subject, msg, src string) {
 	f.out = append(f.out, model.SemanticFinding{ID: string(c) + ":" + subject, Check: c, Severity: sev, Path: path, Msg: msg, Source: src})
-}
-
-func u32(a netip.Addr) uint32 {
-	b := a.As4()
-	return uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
 }
 
 func (r Range) overlaps(o Range) bool {
@@ -249,25 +222,6 @@ func ovSpan(a, b Range) (netip.Addr, netip.Addr) {
 
 func (r Range) valid() bool { return r.First.Compare(r.Last) <= 0 }
 
-// ownOption returns the host's own option name directly in its body.
-func ownOption(h *model.Host, name string) *model.Option {
-	for _, it := range h.Body {
-		if o, ok := it.(*model.Option); ok && o.Name == name && (o.Space == "" || o.Space == "dhcp") {
-			return o
-		}
-	}
-	return nil
-}
-
-func hasHardware(h *model.Host) bool {
-	for _, it := range h.Body {
-		if _, ok := it.(*model.Hardware); ok {
-			return true
-		}
-	}
-	return false
-}
-
 // fixedAddrs lists the host's fixed-address entries in order; a host name
 // entry is an invalid Addr.
 func fixedAddrs(h *model.Host) []netip.Addr {
@@ -284,32 +238,6 @@ func fixedAddrs(h *model.Host) []netip.Addr {
 		}
 	}
 	return out
-}
-
-// firstAddr is the host's first fixed address, if it is IPv4.
-func firstAddr(h *model.Host) (netip.Addr, bool) {
-	fa := fixedAddrs(h)
-	return firstOf(fa), len(fa) > 0 && fa[0].IsValid()
-}
-
-func firstOf(fa []netip.Addr) netip.Addr {
-	if len(fa) == 0 {
-		return netip.Addr{}
-	}
-	return fa[0]
-}
-
-// exactly reports whether the option's own values are exactly want.
-func exactly(o *model.Option, want ...netip.Addr) bool {
-	if o == nil || len(o.Values) != len(want) {
-		return false
-	}
-	for i, v := range o.Values {
-		if a, ok := v.(model.Addr); !ok || a.IP != want[i] {
-			return false
-		}
-	}
-	return true
 }
 
 // effList splits an effective option value at ", ".
@@ -386,13 +314,6 @@ func Check(m *model.Model) ([]model.SemanticFinding, error) {
 		}
 	}
 
-	byName := map[string]semantic.HostPlace{}
-	for _, h := range hosts {
-		if _, dup := byName[h.Host.Name]; !dup {
-			byName[h.Host.Name] = h
-		}
-	}
-
 	// C2: placement of each fixed address.
 	for _, hp := range hosts {
 		fas := fixedAddrs(hp.Host)
@@ -448,68 +369,6 @@ func Check(m *model.Model) ([]model.SemanticFinding, error) {
 		}
 	}
 
-	// Pairs.
-	adsSide := map[string]bool{} // ads host name -> its own DNS is exactly Technitium
-	for _, ap := range hosts {
-		x, ok := strings.CutSuffix(ap.Host.Name, AdsSuffix)
-		if !ok || x == "" {
-			continue
-		}
-		bp, ok := byName[x]
-		if !ok {
-			f.add(CheckTwinOnly, model.SeverityWarning, ap.Path, ap.ID, "host has the ads suffix but no base host", srcPair)
-			continue
-		}
-		pairID := bp.ID + "|" + ap.ID
-		kinds := func(k string) {
-			f.add(CheckPair, model.SeverityWarning, ap.Path, pairID+" "+k, msgPair[k], srcPair)
-		}
-		ba, bok := firstAddr(bp.Host)
-		aa, aok := firstAddr(ap.Host)
-		if bok && aok && !(u32(ba)%2 == 1 && aa == ba.Next()) {
-			kinds("ip")
-		}
-		if !hasHardware(bp.Host) {
-			kinds("mac")
-		}
-		if ownOption(ap.Host, "dhcp-client-identifier") == nil {
-			kinds("cid")
-		}
-		if ownOption(bp.Host, "domain-name-servers") != nil {
-			kinds("base-dns")
-		}
-		if exactly(ownOption(ap.Host, "domain-name-servers"), Technitium) {
-			adsSide[ap.Host.Name] = true
-		} else {
-			kinds("ads-dns")
-		}
-	}
-
-	// DNS.
-	for _, hp := range hosts {
-		first, ok := firstAddr(hp.Host)
-		if !ok {
-			continue
-		}
-		servers, err := effList(m, hp.Host, "dhcp.domain-name-servers")
-		if err != nil {
-			return nil, err
-		}
-		for _, s := range servers {
-			if a, err := netip.ParseAddr(s); err != nil || (a != AdGuard && a != Technitium) {
-				f.add(CheckDNS, model.SeverityWarning, hp.Path, hp.ID+" nonstandard", "host is offered a DNS server other than AdGuard or Technitium", srcDNS)
-				break
-			}
-		}
-		vlan := false
-		for _, p := range ClientVLANs {
-			vlan = vlan || p.Contains(first)
-		}
-		onlyAdGuard := len(servers) == 1 && servers[0] == AdGuard.String()
-		if vlan && !onlyAdGuard && !adsSide[hp.Host.Name] {
-			f.add(CheckDNS, model.SeverityWarning, hp.Path, hp.ID+" vlan", "client-VLAN host is not offered exactly AdGuard", srcDNS)
-		}
-	}
 	if err := dnsLifecycle(m, f, subnets, hosts); err != nil {
 		return nil, err
 	}

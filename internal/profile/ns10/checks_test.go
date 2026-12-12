@@ -52,13 +52,6 @@ var wantMsg = map[string]string{
 	"ns10-C2 static":        "fixed address lies in the static range, outside the reservation range",
 	"ns10-C2 pool":          "fixed address lies in a pool range, outside the reservation range",
 	"ns10-C2 outside-range": "fixed address lies outside the reservation range",
-	"ns10-pair ip":          "pair addresses are not an odd address and the next one",
-	"ns10-pair mac":         "the pair's base host has no hardware address",
-	"ns10-pair cid":         "the pair's ads host has no dhcp-client-identifier",
-	"ns10-pair base-dns":    "the pair's base host sets domain-name-servers (it should inherit)",
-	"ns10-pair ads-dns":     "the pair's ads host does not set domain-name-servers 192.168.10.10",
-	"ns10-dns nonstandard":  "host is offered a DNS server other than AdGuard or Technitium",
-	"ns10-dns vlan":         "client-VLAN host is not offered exactly AdGuard",
 }
 
 func TestNS10Checks(t *testing.T) {
@@ -83,24 +76,18 @@ func TestNS10Checks(t *testing.T) {
 		{"pair ok",
 			host("p", 41, "192.168.30.41", "") + "host pads { fixed-address 192.168.30.42; " + ads + " }\n", docOK, nil},
 		{"pair ip",
-			host("p", 41, "192.168.30.41", "") + "host pads { fixed-address 192.168.30.44; " + ads + " }\n", docOK,
-			[]string{"ns10-pair:Host(p)|Host(pads) ip"}},
+			host("p", 41, "192.168.30.41", "") + "host pads { fixed-address 192.168.30.44; " + ads + " }\n", docOK, nil},
 		{"pair base-dns",
-			host("p", 41, "192.168.30.41", "option domain-name-servers 192.168.10.6;") + "host pads { fixed-address 192.168.30.42; " + ads + " }\n", docOK,
-			[]string{"ns10-pair:Host(p)|Host(pads) base-dns"}},
+			host("p", 41, "192.168.30.41", "option domain-name-servers 192.168.10.6;") + "host pads { fixed-address 192.168.30.42; " + ads + " }\n", docOK, nil},
 		{"pair ads-dns",
-			host("p", 41, "192.168.30.41", "") + `host pads { fixed-address 192.168.30.42; option dhcp-client-identifier "\000pads"; }` + "\n", docOK,
-			[]string{"ns10-pair:Host(p)|Host(pads) ads-dns"}},
+			host("p", 41, "192.168.30.41", "") + `host pads { fixed-address 192.168.30.42; option dhcp-client-identifier "\000pads"; }` + "\n", docOK, nil},
 		{"pair cid",
-			host("p", 41, "192.168.30.41", "") + "host pads { fixed-address 192.168.30.42; option domain-name-servers 192.168.10.10; }\n", docOK,
-			[]string{"ns10-pair:Host(p)|Host(pads) cid"}},
+			host("p", 41, "192.168.30.41", "") + "host pads { fixed-address 192.168.30.42; option domain-name-servers 192.168.10.10; }\n", docOK, nil},
 		{"pair mac",
-			"host p { option dhcp-client-identifier \"\\000p\"; fixed-address 192.168.30.41; }\nhost pads { fixed-address 192.168.30.42; " + ads + " }\n", docOK,
-			[]string{"ns10-pair:Host(p)|Host(pads) mac"}},
-		{"twin alone", host("zads", 2, "192.168.30.50", ""), docOK, []string{"ns10-twin-alone:Host(zads)"}},
-		{"dns vlan", host("q", 3, "192.168.30.60", "option domain-name-servers 192.168.10.10;"), docOK, []string{"ns10-dns:Host(q) vlan"}},
-		{"dns nonstandard", host("r", 4, "192.168.30.61", "option domain-name-servers 8.8.8.8;"), docOK,
-			[]string{"ns10-dns:Host(r) nonstandard", "ns10-dns:Host(r) vlan"}},
+			"host p { option dhcp-client-identifier \"\\000p\"; fixed-address 192.168.30.41; }\nhost pads { fixed-address 192.168.30.42; " + ads + " }\n", docOK, nil},
+		{"twin alone", host("zads", 2, "192.168.30.50", ""), docOK, nil},
+		{"dns vlan", host("q", 3, "192.168.30.60", "option domain-name-servers 192.168.10.10;"), docOK, nil},
+		{"dns nonstandard", host("r", 4, "192.168.30.61", "option domain-name-servers 8.8.8.8;"), docOK, nil},
 		{"range C3 static", "", `{"subnets":{"192.168.30.0_24":{"static_range":"192.168.30.2-192.168.30.19","reservation_range":"192.168.30.0-192.168.30.10"}}}`,
 			[]string{"ns10-C3:192.168.30.0_24 static-reservation", "ns10-range:192.168.30.0_24 reservation"}},
 		{"range reversed", "", `{"subnets":{"192.168.30.0_24":{"static_range":"192.168.30.2-192.168.30.19","reservation_range":"192.168.30.150-192.168.30.20"}}}`,
@@ -118,10 +105,6 @@ func TestNS10Checks(t *testing.T) {
 					t.Errorf("malformed finding %+v", f)
 				}
 				wantSev := model.SeverityError
-				switch f.Check {
-				case "ns10-pair", "ns10-twin-alone", "ns10-dns":
-					wantSev = model.SeverityWarning
-				}
 				if f.Severity != wantSev {
 					t.Errorf("%s severity %v", f.ID, f.Severity)
 				}
@@ -136,7 +119,7 @@ func TestNS10Checks(t *testing.T) {
 				}
 				if want, ok := wantMsg[string(f.Check)+" "+kind]; ok && f.Msg != want {
 					t.Errorf("%s: msg %q, want %q", f.ID, f.Msg, want)
-				} else if !ok && f.Check != "ns10-orphan" && f.Check != "ns10-twin-alone" {
+				} else if !ok && f.Check != "ns10-orphan" {
 					t.Errorf("%s: no expected message for kind %q (msg %q)", f.ID, kind, f.Msg)
 				}
 			}
