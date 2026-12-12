@@ -41,10 +41,11 @@ or two groups are also listed as **Next** in the legs index.
 | N7 | early January 2027 | **Conf and semantics edges** | B-100, B-126, B-127, B-128, B-129, B-130, B-131, B-123 | Scope chain for shared-network pools, case-only rename, `wrong_kind` codes, a content hash for the dhcpd load check. Small items, together. |
 | N8 | January 2027 | **UI polish** | B-107, B-108, B-122, B-080, B-081, B-082, B-083, B-084, B-085, B-086, B-087, B-094, B-097 | Grid, reserve-from-lease form, CSP, static assets, schema tests. Small items. |
 | N9 | when convenient, alongside a leg in the same area | **Small API, model and ops minors** | B-077, B-088, B-089, B-093, B-096, B-098, B-099, B-104, B-105, B-114, B-152 | Open items that had no group until 2026-12-12: session pruning, panics on unknown kinds, summary and effect wording, lease-sync bookkeeping, `drift_events` pruning, 15d minors. Small; take them with N5/N6/N7. |
+| N10 | distant: February 2027 or later; **not now** (Dan 2026-12-12) | **Leg 11: cut-over note** | B-057 | Write the leg-11 (cut-over from dhcpres) leg note: what the cut-over did on 2026-11-29/30, that dhcpres is no longer used for writes, `template/` kept as an archive. Leg 12 recorded leg 11 done in the architecture (§11, §13, c9462ba); this leg gives it its own note, linked from `legs-done.md`. Small. |
 | — | no date | **Parked by Dan** (do not start without asking) | B-059 `moor` laptop client, B-039 DHCPv6, B-049 Postgres, B-050 clustering, B-018 named tokens, B-019 mTLS, B-020 several drafts, B-021 three-way merge, B-063 licence and public repo, B-064 the name | Ideas Dan keeps for later. |
 | — | no date | **Parked minors** (revisit when touching that area) | B-001, B-004, B-007, B-013, B-014, B-015, B-016, B-017, B-022, B-023, B-024, B-025, B-026, B-034, B-035, B-037, B-038, B-040, B-048, B-052, B-055, B-068, B-069, B-070, B-071, B-074, B-075, B-078 | Known and harmless today; each entry says why it was parked. |
 
-Housekeeping items (B-053, B-057, B-102) are in the legs index.
+Housekeeping items (B-053, B-102) are in the legs index.
 
 ## API
 
@@ -172,7 +173,7 @@ Housekeeping items (B-053, B-057, B-102) are in the legs index.
 | [B-054](01.legs-backlog/B-054-dhcpd-conf-permissions-on-ns10.md) | `dhcpd.conf` permissions on ns10 | done (2026-11-29) |
 | [B-055](01.legs-backlog/B-055-isc-dhcp-config-location.md) | isc-dhcp config location | parked |
 | [B-056](01.legs-backlog/B-056-leg-9-ns10-site-profile.md) | Leg 9: ns10 site profile | 9a done in leg-09a; 9b done in leg-9b (merged and deployed 2026-12-05) |
-| [B-057](01.legs-backlog/B-057-leg-11-cut-over.md) | Leg 11: cut-over | done (recorded in leg 12, Dan; arch §11) |
+| [B-057](01.legs-backlog/B-057-leg-11-cut-over.md) | Leg 11: cut-over | open (planned as a distant leg, Dan 2026-12-12) |
 | [B-101](01.legs-backlog/B-101-prune-ns10-backups-and-old-images.md) | Prune ns10 backups and old images | done 2026-12-05 (kept data.bak-d7fe883, .env.d7fe883, d7fe883 images) |
 | [B-103](01.legs-backlog/B-103-retire-the-pair-era-ns10-checks.md) | Retire the pair-era ns10 checks | done, leg 16a (2026-12-12) |
 | [B-128](01.legs-backlog/B-128-ns10-dns-lifecycle-checks-edges.md) | ns10 DNS-lifecycle checks: edges | open |

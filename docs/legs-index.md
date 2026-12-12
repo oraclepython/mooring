@@ -69,7 +69,6 @@ Nothing in progress. Legs 16a and 16b were finished on 2026-12-12 (below).
 | # | Item |
 | --- | --- |
 | [HK B-053](02.legs-index/HK-B-053-remove-test-host.md) | remove the test host `mooring-test-imaginary` from ns10 |
-| [HK B-057](02.legs-index/HK-B-057-leg-11-cut-over-note.md) | a short leg-11 (cut-over) note |
 | [HK B-102](02.legs-index/HK-B-102-brief-template-habits.md) | co-author trailer and test-first order in the `mooring-brief` template |
 | [HK](02.legs-index/HK-old-agent-worktrees.md) | delete the 3 old agent worktrees |
 
