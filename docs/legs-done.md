@@ -44,7 +44,7 @@ Every row is merged into main and deployed on ns10.
 | [10a](03.legs-done/leg-10a-frontend-backend.md) | Backend for the web front end (sessions, static serving) |
 | [10b](03.legs-done/leg-10b-frontend-shell.md) | Front-end shell, draft and deploy flow, global settings |
 | [10c](03.legs-done/leg-10c-frontend-regions.md) | Core region pages, batch page |
-| [11](03.legs-done/leg-11-cut-over-from-dhcpres.md) | Cut-over from dhcpres: import and first deployment 2026-11-29/30. Done in practice; no note yet (B-057) |
+| [11](03.legs-done/leg-11-cut-over-from-dhcpres.md) | Cut-over from dhcpres: import and first deployment 2026-11-29/30. Done in practice; its leg note is planned as a distant leg (B-057, timeline N10) |
 | [12](03.legs-done/leg-12-api-cleanup.md) | API cleanup (parked minors B-002–B-016, B-065, B-067) |
 | [13a](03.legs-done/leg-13a-entity-ids-model.md) | Entity ids in the model and in the file (`# mooring-id:` markers) |
 | [13b](03.legs-done/leg-13b-entity-ids-api.md) | API and web address everything by id; rename cascade. 13c (first deployment that wrote the markers) done by Dan 2026-12-04 |
