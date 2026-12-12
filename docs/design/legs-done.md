@@ -1,16 +1,25 @@
 # Legs done
 
-What has been built, one line per leg or finished item, newest at the bottom.
-Items move here from [`legs-index.md`](legs-index.md) (the "what's next"
-page) once they are done. **The leg notes stay the source of truth**; their
-own `Status:` lines were written while each leg was being built and are
-often out of date, so this page gives the final state.
+**Work that is done: merged into `main` and deployed to ns10** (Dan,
+2026-12-12). One line per leg or finished item, newest at the bottom.
+Items move here from [`legs-index.md`](legs-index.md) at the checkpoint
+after they are done; the plan of record for work not yet started is the
+[backlog timeline](../backlog.md#timeline).
+
+- Merged but not yet deployed is **not** done: it stays under "Now" in the
+  legs index until it runs on ns10.
+- Work that never ships to ns10 (docs, skills, process, laptop tooling) is
+  done when merged; it goes under "Other finished items".
+- New rows name the PR and the code version that went to ns10.
+- **The leg notes stay the source of truth**; their own `Status:` lines
+  were written while each leg was being built and are often out of date,
+  so this page gives the final state.
 
 Last swept 2026-12-11: main 7cdcedb, code f9aee6b, the same code as on ns10.
 
 ## Legs
 
-All merged into main and deployed on ns10 unless the row says otherwise.
+Every row is merged into main and deployed on ns10.
 Notes are in `docs/design/`, plans in `docs/plans/`; the files share the
 leg's name.
 

@@ -46,11 +46,17 @@ Update the "Swept YYYY-MM-DD" line in the header.
 Rows: `| B-NNN | Title | Context | Source | Status |`, next free B-number,
 in the right section. Statuses: open, parked, promoted to leg-NN, done in
 leg-NN, dropped. Add each deferred minor and parked finding; move promoted
-items to "done in leg-NN" when finished. Update "Last swept".
+items to "done in leg-NN" when finished. Put every new open or parked item
+into a group of the **Timeline** at the top (or a new group), and
+re-estimate the timeline's approximate dates; keep the dates Dan pinned.
+Update "Last swept".
 
 ## 4b. `docs/design/legs-index.md` → `docs/design/legs-done.md`
 
-Dan's rule (2026-12-11): the index is the one list of what's next.
+Dan's rules (2026-12-11/12): the backlog holds all planned work with its
+timeline; the index holds what is in progress (Now) and what starts next
+(Next, two or three items); `legs-done.md` holds what is merged into
+`main` and deployed to ns10 (never-shipping work: merged).
 
 - Mark each point achieved since the last checkpoint `✅ done YYYY-MM-DD
   (PR #N)`; strike finished backlog items in partly done candidates
@@ -58,8 +64,9 @@ Dan's rule (2026-12-11): the index is the one list of what's next.
 - Move every fully done point to `legs-done.md` (a finished leg into
   "Legs" with notes · plan links; anything else into "Other finished
   items" with date · PR) and delete it from the index.
-- Add new open backlog items to a candidate (or a new one), so nothing
-  open sits only in the backlog. Update "Last swept" on both pages.
+- Merged but not yet deployed stays under Now. Refill Next from the head
+  of the backlog timeline (Dan picks; nothing starts without an approved
+  plan). Update "Last swept" on both pages.
 
 ## 5. Commit and push
 
