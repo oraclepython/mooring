@@ -20028,6 +20028,176 @@
      }
     ]
    }
+  },
+  "/v1/catalogue/parameters": {
+   "get": {
+    "summary": "Catalogue of the parameters and permits Mooring accepts, with value types (static; ordered by name)",
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CatalogueParameterList"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_value (scope) or invalid_range (limit, offset)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "scope",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "global",
+        "shared-network",
+        "subnet",
+        "pool",
+        "group",
+        "host",
+        "class",
+        "subclass"
+       ]
+      },
+      "description": "Only the entries allowed (or accepted without effect) in this scope."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/catalogue/options": {
+   "get": {
+    "summary": "Catalogue of options: built-in (not the server space) and defined in the draft (ordered by space, name)",
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CatalogueOptionList"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_value (scope) or invalid_range (limit, offset)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "scope",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "global",
+        "shared-network",
+        "subnet",
+        "pool",
+        "group",
+        "host",
+        "class",
+        "subclass"
+       ]
+      },
+      "description": "Drop the built-in options dhcpd ignores in this scope."
+     },
+     {
+      "name": "space",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only the options of this option space (case-insensitive)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
   }
  },
  "components": {
@@ -24339,6 +24509,177 @@
        "null"
       ],
       "description": "null when the request gave no limit."
+     }
+    }
+   },
+   "ValueType": {
+    "type": "object",
+    "required": [
+     "kind"
+    ],
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "none",
+       "flag",
+       "uint",
+       "int",
+       "text",
+       "identifier",
+       "key-name",
+       "hex",
+       "ipv4",
+       "ipv6",
+       "ipv4-or-host",
+       "domain",
+       "domain-list",
+       "duration",
+       "enum",
+       "list",
+       "record"
+      ]
+     },
+     "bits": {
+      "type": "integer",
+      "description": "uint, int: the width in bits."
+     },
+     "enum": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "enum: the accepted words."
+     },
+     "infinite": {
+      "type": "boolean",
+      "description": "duration: the word infinite is accepted."
+     },
+     "of": {
+      "$ref": "#/components/schemas/ValueType"
+     },
+     "format": {
+      "type": "string",
+      "description": "record: the dhcpd format string, or date."
+     }
+    }
+   },
+   "CatalogueParameter": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "The keyword, space-separated, e.g. allow unknown-clients."
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "parameter",
+       "permit"
+      ]
+     },
+     "type": {
+      "$ref": "#/components/schemas/ValueType"
+     },
+     "allowed": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Scopes where the statement takes effect."
+     },
+     "no_effect": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Scopes where dhcpd accepts it and ignores it."
+     },
+     "repeatable": {
+      "type": "boolean"
+     },
+     "inherited": {
+      "type": "boolean"
+     },
+     "expression": {
+      "type": "boolean",
+      "description": "The keyword = expression; form is accepted."
+     },
+     "meaning": {
+      "type": "string"
+     },
+     "sample": {
+      "type": "string"
+     }
+    }
+   },
+   "CatalogueOption": {
+    "type": "object",
+    "properties": {
+     "space": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "code": {
+      "type": "integer"
+     },
+     "format": {
+      "type": "string",
+      "description": "The dhcpd format string."
+     },
+     "type": {
+      "$ref": "#/components/schemas/ValueType"
+     },
+     "source": {
+      "type": "string",
+      "enum": [
+       "builtin",
+       "defined"
+      ]
+     },
+     "definition_id": {
+      "type": "string",
+      "description": "source defined only: the option definition's id."
+     },
+     "meaning": {
+      "type": "string"
+     },
+     "no_effect": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Scopes where dhcpd accepts the option and ignores it (built-ins only)."
+     }
+    }
+   },
+   "CatalogueParameterList": {
+    "type": "object",
+    "properties": {
+     "parameters": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/CatalogueParameter"
+      }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
+     }
+    }
+   },
+   "CatalogueOptionList": {
+    "type": "object",
+    "properties": {
+     "options": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/CatalogueOption"
+      }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    }

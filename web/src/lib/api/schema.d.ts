@@ -16318,6 +16318,149 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/catalogue/parameters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Catalogue of the parameters and permits Mooring accepts, with value types (static; ordered by name) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Only the entries allowed (or accepted without effect) in this scope. */
+                    scope?: "global" | "shared-network" | "subnet" | "pool" | "group" | "host" | "class" | "subclass";
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CatalogueParameterList"];
+                    };
+                };
+                /** @description invalid_value (scope) or invalid_range (limit, offset) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/catalogue/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Catalogue of options: built-in (not the server space) and defined in the draft (ordered by space, name) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Drop the built-in options dhcpd ignores in this scope. */
+                    scope?: "global" | "shared-network" | "subnet" | "pool" | "group" | "host" | "class" | "subclass";
+                    /** @description Only the options of this option space (case-insensitive). */
+                    space?: string;
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CatalogueOptionList"];
+                    };
+                };
+                /** @description invalid_value (scope) or invalid_range (limit, offset) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -17596,6 +17739,59 @@ export interface components {
             offset: number;
             /** @description null when the request gave no limit. */
             limit: number | null;
+        };
+        ValueType: {
+            /** @enum {string} */
+            kind: "none" | "flag" | "uint" | "int" | "text" | "identifier" | "key-name" | "hex" | "ipv4" | "ipv6" | "ipv4-or-host" | "domain" | "domain-list" | "duration" | "enum" | "list" | "record";
+            /** @description uint, int: the width in bits. */
+            bits?: number;
+            /** @description enum: the accepted words. */
+            enum?: string[];
+            /** @description duration: the word infinite is accepted. */
+            infinite?: boolean;
+            of?: components["schemas"]["ValueType"];
+            /** @description record: the dhcpd format string, or date. */
+            format?: string;
+        };
+        CatalogueParameter: {
+            /** @description The keyword, space-separated, e.g. allow unknown-clients. */
+            name?: string;
+            /** @enum {string} */
+            kind?: "parameter" | "permit";
+            type?: components["schemas"]["ValueType"];
+            /** @description Scopes where the statement takes effect. */
+            allowed?: string[];
+            /** @description Scopes where dhcpd accepts it and ignores it. */
+            no_effect?: string[];
+            repeatable?: boolean;
+            inherited?: boolean;
+            /** @description The keyword = expression; form is accepted. */
+            expression?: boolean;
+            meaning?: string;
+            sample?: string;
+        };
+        CatalogueOption: {
+            space?: string;
+            name?: string;
+            code?: number;
+            /** @description The dhcpd format string. */
+            format?: string;
+            type?: components["schemas"]["ValueType"];
+            /** @enum {string} */
+            source?: "builtin" | "defined";
+            /** @description source defined only: the option definition's id. */
+            definition_id?: string;
+            meaning?: string;
+            /** @description Scopes where dhcpd accepts the option and ignores it (built-ins only). */
+            no_effect?: string[];
+        };
+        CatalogueParameterList: {
+            parameters?: components["schemas"]["CatalogueParameter"][];
+            page?: components["schemas"]["Page"];
+        };
+        CatalogueOptionList: {
+            options?: components["schemas"]["CatalogueOption"][];
+            page?: components["schemas"]["Page"];
         };
     };
     responses: never;
