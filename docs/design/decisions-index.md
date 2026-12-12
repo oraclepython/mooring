@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-11 (leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
+2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
 
 ## Architecture (Dan's decisions only)
 
@@ -516,3 +516,24 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 15d-R25 | A full sweep forgets zones removed from the config: resolves their findings, drops status rows (#52) | Claude's call | [leg-15d §7](leg-15d-dns-reconciliation.md#7-decision-log) |
 | 15d-R26 | Host records only: glue, apex and _-label records give no finding and cannot be removed (#53; refines 15d-3) | Claude's call | [leg-15d §7](leg-15d-dns-reconciliation.md#7-decision-log) |
 | 15d-R27 | Fixes #52/#53 merged and deployed (ns10 f61f08f) | Dan | [leg-15d §7](leg-15d-dns-reconciliation.md#7-decision-log) |
+
+## Leg 15e: watches and lifecycle (2026-12-11)
+
+| ID | Decision | Who | Where |
+| --- | --- | --- | --- |
+| 15e-0 | Plan approved; build by sonnet subagents, review per task | Dan | [leg-15e §7](leg-15e-watches-lifecycle.md#7-decision-log) |
+| 15e-1 | Watch = {id, type, target_kind, target, notify}; synthetic id, no names in URIs | Claude's call | [leg-15e §2](leg-15e-watches-lifecycle.md#2-rulings-claudes-calls-plan-2026-12-11) |
+| 15e-3 | Last seen = DHCPACK for a host's fixed address | Claude's call | [leg-15e §2](leg-15e-watches-lifecycle.md#2-rulings-claudes-calls-plan-2026-12-11) |
+| 15e-4 | Watched-time clock: outages (gate closed, gap, Mooring down) never count toward age | Claude's call | [leg-15e §2](leg-15e-watches-lifecycle.md#2-rulings-claudes-calls-plan-2026-12-11) |
+| 15e-5 | States active / stale / not_tracked / never_seen | Claude's call | [leg-15e §2](leg-15e-watches-lifecycle.md#2-rulings-claudes-calls-plan-2026-12-11) |
+| 15e-7 | Stale (14 d) → excluded from DNS desired, records removed by the 15d runner | Claude's call | [leg-15e §2](leg-15e-watches-lifecycle.md#2-rulings-claudes-calls-plan-2026-12-11) |
+| 15e-8 | Automatic deletion after 90 d by automatic deployment, off by default, with guard | Claude's call | [leg-15e §2](leg-15e-watches-lifecycle.md#2-rulings-claudes-calls-plan-2026-12-11) |
+| 15e-9 | New reservations tracked automatically; one-time seeding of all | Claude's call | [leg-15e §2](leg-15e-watches-lifecycle.md#2-rulings-claudes-calls-plan-2026-12-11) |
+| 15e-10 | Lifecycle settings API with ETag, dry run and effect | Claude's call | [leg-15e §2](leg-15e-watches-lifecycle.md#2-rulings-claudes-calls-plan-2026-12-11) |
+| 15e-13 | Stored notification list, SSE `notification`, bell in the header | Claude's call | [leg-15e §2](leg-15e-watches-lifecycle.md#2-rulings-claudes-calls-plan-2026-12-11) |
+| 15e-14 | History cause `lifecycle`, by automatic, actor mooring | Claude's call | [leg-15e §2](leg-15e-watches-lifecycle.md#2-rulings-claudes-calls-plan-2026-12-11) |
+| 15e-16 | Stale brake: > half of tracked and > 3 newly stale in one pass → hold all, notify | Claude's call | [leg-15e §2](leg-15e-watches-lifecycle.md#2-rulings-claudes-calls-plan-2026-12-11) |
+| 15e-F1 | Outage evidence read before the start-time prune; outages kept while they affect a host | Claude's call | [leg-15e §7](leg-15e-watches-lifecycle.md#7-decision-log) |
+| 15e-F2 | Failed outage write holds the engine (`lifecycle-held`) until restart | Claude's call | [leg-15e §7](leg-15e-watches-lifecycle.md#7-decision-log) |
+| 15e-F3 | Stale/active transitions write history entries | Claude's call | [leg-15e §7](leg-15e-watches-lifecycle.md#7-decision-log) |
+| 15e-M | Merge (fix wave first); deploy needs a separate go | Dan | [leg-15e §7](leg-15e-watches-lifecycle.md#7-decision-log) |

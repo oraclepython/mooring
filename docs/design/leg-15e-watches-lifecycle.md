@@ -1,6 +1,6 @@
 # Leg 15e: Watches and lifecycle — notes
 
-Status: plan written 2026-12-11, awaiting Dan's approval.
+Status: plan approved by Dan 2026-12-11 ("plan looks good, proceed"); building.
 Design: `docs/design/2026-12-08-dns-lifecycle-design.md` §4.3, §4.4, §4.5,
 §5 (incl. §5.1–§5.4), §6.2, §7, §13 #2/#10/#11, §14 #1/#3.
 Plan: `docs/plans/leg-15e-watches-lifecycle.md`. Branch
@@ -197,7 +197,7 @@ Three parts, built in order on one branch:
     - `host-stale`, `host-active-again`;
     - `lifecycle-settings-changed`;
     - `lifecycle-delete-waiting`, `lifecycle-delete-held`,
-      `lifecycle-delete-failed`, `lifecycle-deleted`;
+      `lifecycle-delete-failed`, `lifecycle-deleted`, `lifecycle-stale-held`;
     - `dhcpd-died`, `dhcpd-config-error`, `gap` (server events, always on).
   - **Not in the list:** DNS findings stay on the DNS page (15d-15).
 - 15e-14: **History cause `lifecycle`.**
@@ -205,6 +205,12 @@ Three parts, built in order on one branch:
   - Watch create/delete is a history entry: entity the watch id, kind
     `watch`, name `<type> <target_kind> <target>`. `by` is `manual`, or
     `automatic` for automatic watches.
+- 15e-16: **Stale brake** (build, Task 6 review): in one engine pass,
+  if the hosts newly becoming stale are more than half of the tracked hosts
+  and more than 3, none is marked; an `error` notification
+  `lifecycle-stale-held` (at most once per day) lists them. Not applied in
+  the first pass after a settings change (a deliberate PATCH applies as
+  configured, §5.1). Protects DNS against a clock or data bug.
 - 15e-15: **Stale hint** (§5.3) is web copy only: "Apple device? Check that
   Private Wi-Fi Address is Fixed or Off for this network."
 
@@ -221,12 +227,47 @@ The exact shapes are in the plan's Global constraints.
 
 ## 4. Progress
 
-Not started.
+Done 2026-12-11; see §5.
 
 ## 5. Results
 
+Built by sonnet subagents with a review per task, a whole-branch review and
+one fix wave (all reviews clean at the end). Gate green; e2e
+`TestLifecycleEndToEnd` passes with a real DHCPACK.
+
+| Task | What | Commits |
+| --- | --- | --- |
+| 1 | Store: watches, host lifecycle, outages, lifecycle settings, notifications; migration 0014 | 3c56bf7, c783397 |
+| 2 | `internal/lifecycle`: watched-time clock, states, effect; `semantic.Reservations` | 5966727 |
+| 3 | Recorder: last seen from DHCPACK, outages (gate, gap, Mooring down), `Notify` | 6a1f6c4 |
+| 4 | `GET/PATCH /v1/settings/lifecycle` with dry run and effect; DNS grace and clean-up from settings | e28c39d, 9187828 |
+| 5 | Watches CRUD, automatic tracking, one-time seeding, watch history | c86a017 |
+| 6 | Engine: stale → DNS records removed via `Runner.Exclude`; stale brake (15e-16) | 3d235ed, e9717b2, 2ace03a |
+| 7 | Automatic deletion (off by default), cause `lifecycle`, staged-change retry | 27e9f7e, 5d5c672 |
+| 8 | `GET /v1/lifecycle`, notifications API, reservation `lifecycle` field | 963f228 |
+| 9 | Web: Lifecycle page, reservation block, bell and notifications page | 77fe92b |
+| 10 | e2e and README §11 "Upgrade to leg 15e" | ebef1b7 |
+| Fix wave | Outage evidence read before the start-time prune; outages kept while they affect a host; engine held after a watch-record store error (`lifecycle-held`); reservation GET degrades to `lifecycle: null`; seeding after import / first apply, continues per host; stale/active history entries; full SSE notification row; `dry_run` 1/0 in OpenAPI; confirm before enabling deletion with hosts due | 69bcea2 |
+
+Skipped (to backlog B-159..B-161): engine start race (fail-safe), effect
+clock seam, shutdown notification noise, and the per-task minors.
+
 ## 6. Notes for later legs
+
+- Deploy is a separate go: §11 "Upgrade to leg 15e" (migration 0014; take
+  the data backup). After the first start every reservation is tracked and
+  `never_seen`; `delete_enabled` stays off until Dan turns it on.
+- `lifecycle-held` means the outage record failed; the engine marks nothing
+  stale and deletes nothing until Mooring restarts cleanly.
+- Outages are pruned only past min(retention, oldest host since), so the
+  table can grow while a long-tracked host is unseen (B-160).
+- The staged deletion retry lives in memory and is lost on restart (the
+  draft keeps the change; Dan sees it).
 
 ## 7. Decision log
 
 1. Plan, 2026-12-11, Claude: rulings 15e-1..15 above.
+2. Plan approval, 2026-12-11, Dan: "plan looks good, proceed".
+3. Build, 2026-12-11, Claude: stale brake 15e-16 (Task 6 review); prune in the start-time `pruneAll`; unknown PATCH fields → 400 `invalid_body`; `dry_run` accepts true/false/1/0; `Reason` prints delete days.
+4. Final review, 2026-12-11, Claude: fix wave I1–I4 + M1–M6. Outage evidence is read before the prune; outages are kept while they can affect a host's age; a failed outage write holds the engine (`lifecycle-held`) until restart; seeding runs after import and first apply; stale/active transitions write history (cause `lifecycle`, by automatic). M7–M9 deferred.
+5. Merge, 2026-12-11, Dan: "merge" (held by Claude until the fix wave and its re-review were clean). No deploy go.
