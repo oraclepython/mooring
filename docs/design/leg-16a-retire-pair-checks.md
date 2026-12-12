@@ -1,7 +1,7 @@
 # Leg 16a: Retire the pair-era ns10 checks — notes
 
 Status: done. Plan approved by Dan 2026-12-12 ("approved, proceed"); B-073 closes with this leg. Merged as PR #63 (main d5ea554), deployed to ns10 2026-12-12 16:32Z (backup data.bak-f9aee6b, compose.yml/.env.f9aee6b). After the deploy: validate `ok: true`, 0 findings; drift false, gate open; leases pushed (62).
-Backlog: B-103, B-073. Candidate N2 in `legs-index.md`.
+Backlog: B-103, B-073. Candidate N2 in `docs/legs-index.md`.
 Plan: `docs/plans/leg-16a-retire-pair-checks.md`. Branch
 `leg/16a-retire-pair-checks` from main f66ac39.
 

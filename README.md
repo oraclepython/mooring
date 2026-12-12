@@ -31,7 +31,7 @@ Install, deploy, rollback and drift: [`deploy/README.md`](deploy/README.md).
 Design and history are in `docs/`: the design
 [`docs/design/2026-11-19-mooring-design.md`](docs/design/2026-11-19-mooring-design.md),
 per-leg notes and plans (`docs/design/leg-NN-*.md`, `docs/plans/leg-NN-*.md`),
-[`docs/backlog.md`](docs/backlog.md) and
+[`docs/backlog.md`](docs/backlog.md) (one file per entry in `docs/01.legs-backlog/`) and
 [`docs/design/decisions-index.md`](docs/design/decisions-index.md).
 
 ## Development
