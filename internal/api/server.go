@@ -17,6 +17,8 @@ import (
 	"log"
 	"log/slog"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -107,6 +109,15 @@ type Config struct {
 	// Profile is the enabled site profile (MOORING_PROFILE, -profile); nil:
 	// none.
 	Profile profile.Profile
+	// AllowedOrigins are origins besides the request's own that
+	// cookie-authenticated writes and the login may come from
+	// (MOORING_ALLOWED_ORIGINS, comma-separated, e.g.
+	// https://mooring.example.org).
+	AllowedOrigins []string
+	// TrustedProxies are TCP peers whose X-Forwarded-For, -Proto and -Host
+	// are believed (MOORING_TRUSTED_PROXIES, comma-separated CIDRs or
+	// single addresses).
+	TrustedProxies []netip.Prefix
 }
 
 // LoadConfig reads the settings from args (flags -listen, -data,
@@ -200,6 +211,25 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 		c.DriftSafetyPoll = 0
 	default:
 		return Config{}, fmt.Errorf("MOORING_DRIFT_SAFETY_POLL must be on or off, got %q", v)
+	}
+	for _, item := range splitHosts(getenv("MOORING_ALLOWED_ORIGINS")) {
+		u, err := url.Parse(item)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+			return Config{}, fmt.Errorf("MOORING_ALLOWED_ORIGINS: %q is not an origin like https://host[:port]", item)
+		}
+		c.AllowedOrigins = append(c.AllowedOrigins, item)
+	}
+	for _, item := range splitHosts(getenv("MOORING_TRUSTED_PROXIES")) {
+		p, err := netip.ParsePrefix(item)
+		if err != nil {
+			a, aerr := netip.ParseAddr(item)
+			if aerr != nil {
+				return Config{}, fmt.Errorf("MOORING_TRUSTED_PROXIES: %q is not an address or CIDR", item)
+			}
+			a = a.Unmap()
+			p = netip.PrefixFrom(a, a.BitLen())
+		}
+		c.TrustedProxies = append(c.TrustedProxies, p)
 	}
 	c.TLSHosts = splitHosts(getenv("MOORING_TLS_HOSTS"))
 	fs := flag.NewFlagSet("mooring-api", flag.ContinueOnError)
@@ -418,6 +448,17 @@ func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 // audits and logs the request. Neither the audit row nor the log line holds
 // a body, a query string or a header value.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/api/v1" || strings.HasPrefix(r.URL.Path, "/api/v1/") {
+		// /api/v1 is the preferred root; it is served exactly as /v1.
+		r = r.Clone(r.Context())
+		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/api")
+		if r.URL.RawPath != "" {
+			r.URL.RawPath = strings.TrimPrefix(r.URL.RawPath, "/api")
+		}
+	} else if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
+		writeProblem(w, http.StatusNotFound, "", nil, nil)
+		return
+	}
 	if r.URL.Path != "/v1" && !strings.HasPrefix(r.URL.Path, "/v1/") {
 		// The embedded web UI: public, not audited, not logged.
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -487,7 +528,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// CSRF: a cookie is sent by the browser on any cross-site request, so a
 	// cookie-authenticated write must carry this server's own Origin.
-	csrf := ok && err == nil && how == viaSession && r.Method != http.MethodGet && r.Method != http.MethodHead && !originOK(r)
+	csrf := ok && err == nil && how == viaSession && r.Method != http.MethodGet && r.Method != http.MethodHead && !s.originOK(r)
 	switch {
 	case err != nil:
 		s.fail(sw, r, err)
