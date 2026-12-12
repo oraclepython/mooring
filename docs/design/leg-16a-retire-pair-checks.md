@@ -1,6 +1,6 @@
 # Leg 16a: Retire the pair-era ns10 checks — notes
 
-Status: plan written 2026-12-12; waiting for Dan's approval.
+Status: plan approved by Dan 2026-12-12 ("approved, proceed"); building. B-073 closes with this leg.
 Backlog: B-103, B-073. Candidate N2 in `legs-index.md`.
 Plan: `docs/plans/leg-16a-retire-pair-checks.md`. Branch
 `leg/16a-retire-pair-checks` from main f66ac39.
