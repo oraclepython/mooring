@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"reflect"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -961,6 +962,18 @@ func (s *Server) readModel(w http.ResponseWriter, r *http.Request) (*model.Model
 }
 
 func (s *Server) handleHostList(w http.ResponseWriter, r *http.Request) {
+	pg, err := parsePage(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	subnet := r.URL.Query().Get("subnet")
+	if r.URL.Query().Has("subnet") {
+		if err := checkID("subnet", subnet, model.KindSubnet); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	m, tag, ok := s.readModel(w, r)
 	if !ok {
 		return
@@ -980,8 +993,30 @@ func (s *Server) handleHostList(w http.ResponseWriter, r *http.Request) {
 		list = append(list, v)
 	}
 	list = filterByName(r, list, "name")
+	q := r.URL.Query().Get("q")
+	list = slices.DeleteFunc(list, func(v map[string]any) bool {
+		if r.URL.Query().Has("subnet") && v["subnet"] != subnet {
+			return true
+		}
+		fields := []string{strOf(v["name"]), strOf(v["mac"])}
+		if fx, ok := v["fixed_addresses"].([]string); ok {
+			fields = append(fields, fx...)
+		}
+		return !matchQ(q, fields...)
+	})
+	sort.SliceStable(list, func(i, j int) bool {
+		a, b := list[i], list[j]
+		if (a["subnet"] == nil) != (b["subnet"] == nil) {
+			return b["subnet"] == nil
+		}
+		if c := ipKey(strOf(a["subnet_label"])).Compare(ipKey(strOf(b["subnet_label"]))); c != 0 {
+			return c < 0
+		}
+		return strOf(a["name"]) < strOf(b["name"])
+	})
+	list, page := applyPage(list, pg)
 	w.Header().Set("ETag", tag)
-	writeJSON(w, http.StatusOK, map[string]any{"reservations": list})
+	writeJSON(w, http.StatusOK, map[string]any{"reservations": list, "page": page})
 }
 
 func (s *Server) handleHostGet(w http.ResponseWriter, r *http.Request) {

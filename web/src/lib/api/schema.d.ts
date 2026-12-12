@@ -2438,6 +2438,14 @@ export interface paths {
                     view?: "draft" | "deployed";
                     /** @description Only the items whose host name equals this exactly (an unknown name gives an empty list). */
                     name?: string;
+                    /** @description Keep one subnet's reservations: a subnet id (subnet=<uuid>); not an id is a 400 invalid_id, another kind 400 wrong_kind. */
+                    subnet?: string;
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
                 };
                 header?: never;
                 path?: never;
@@ -2453,6 +2461,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ReservationList"];
+                    };
+                };
+                /** @description invalid_id or wrong_kind: ?subnet= is not a subnet id */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -3340,6 +3357,12 @@ export interface paths {
                 query?: {
                     /** @description deployed reads the base instead of the draft. */
                     view?: "draft" | "deployed";
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
                 };
                 header?: never;
                 path?: never;
@@ -3355,6 +3378,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["SubnetList"];
+                    };
+                };
+                /** @description invalid_id or wrong_kind: ?subnet= is not a subnet id */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -4244,6 +4276,12 @@ export interface paths {
                     subnet?: string;
                     /** @description deployed reads the base instead of the draft. */
                     view?: "draft" | "deployed";
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
                 };
                 header?: never;
                 path?: never;
@@ -5159,6 +5197,12 @@ export interface paths {
                     view?: "draft" | "deployed";
                     /** @description Only the items whose shared network name equals this exactly (an unknown name gives an empty list). */
                     name?: string;
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
                 };
                 header?: never;
                 path?: never;
@@ -5174,6 +5218,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["SharedNetworkList"];
+                    };
+                };
+                /** @description invalid_id or wrong_kind: ?subnet= is not a subnet id */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -15306,6 +15359,14 @@ export interface paths {
                 query?: {
                     /** @description A subnet id (subnet=<uuid>): only its leases */
                     subnet?: string;
+                    /** @description active: no end or an end in the future; expired: ended. Another value is a 400 invalid_value. */
+                    state?: "active" | "expired";
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
                 };
                 header?: never;
                 path?: never;
@@ -16516,6 +16577,7 @@ export interface components {
         };
         ReservationList: {
             reservations?: components["schemas"]["Reservation"][];
+            page?: components["schemas"]["Page"];
         };
         /** @description Masked model JSON */
         Model: Record<string, never>;
@@ -16591,6 +16653,7 @@ export interface components {
         };
         SubnetList: {
             subnets?: components["schemas"]["Subnet"][];
+            page?: components["schemas"]["Page"];
         };
         SharedNetwork: {
             /** @description Stable Mooring id (shared-network=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the shared network is addressed by it in every path. Read-only except on POST /v1/shared-networks, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
@@ -16611,6 +16674,7 @@ export interface components {
         };
         SharedNetworkList: {
             shared_networks?: components["schemas"]["SharedNetwork"][];
+            page?: components["schemas"]["Page"];
         };
         Group: {
             /** @description Stable Mooring id (group=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the group is addressed by it in every path. Read-only except on POST /v1/groups, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
@@ -16684,6 +16748,7 @@ export interface components {
         };
         PoolList: {
             pools?: components["schemas"]["Pool"][];
+            page?: components["schemas"]["Page"];
         };
         OptionSpace: {
             /** @description Stable Mooring id (option-space=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the option space is addressed by it in every path. Read-only except on POST /v1/option-spaces, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
@@ -17341,6 +17406,7 @@ export interface components {
                 started_at: string;
                 ready: boolean;
             } | null;
+            page: components["schemas"]["Page"];
         };
         /** @description The leases service's answer to a read-now */
         LeasesReadNow: {
@@ -17524,9 +17590,23 @@ export interface components {
         ReservationRead: components["schemas"]["Reservation"] & {
             lifecycle: components["schemas"]["LifecycleStatus"] | null;
         };
+        Page: {
+            /** @description Items after the filters, before the page window. */
+            total: number;
+            offset: number;
+            /** @description null when the request gave no limit. */
+            limit: number | null;
+        };
     };
     responses: never;
-    parameters: never;
+    parameters: {
+        /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+        Limit: number;
+        /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+        Offset: number;
+        /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+        Q: string;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
