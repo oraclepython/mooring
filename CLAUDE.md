@@ -12,6 +12,10 @@ unless the Mooring design says otherwise.
   databases and live config copies stay in the gitignored `template/`.
 - Never deploy to, restart or roll back ns10 without Dan's explicit go.
 - All new work on a dedicated topic branch; never commit straight to `main`.
+- Documentation-only changes (Markdown under `docs/`, `CLAUDE.md`,
+  `.claude/skills/`) go on a `docs/*` branch; open the PR and merge it
+  without asking (Dan, 2026-12-11). Any PR touching code, config, tests or
+  `deploy/` still needs Dan's explicit "merge".
 - `docs/design/legs-index.md` tracks what's next. Once a point is done, mark
   it done there; at the next checkpoint move it to
   `docs/design/legs-done.md` (Dan, 2026-12-11).

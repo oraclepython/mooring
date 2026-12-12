@@ -73,7 +73,9 @@ Dan's rule (2026-12-11): the index is the one list of what's next.
    `template/` or `.superpowers/`. Commit
    `leg NN: checkpoint (<one-line summary>)` with the attribution trailer.
 4. `git push origin <branch>`, plus any other local branches with
-   unpushed commits (push-on-break rule). No PR, no merge.
+   unpushed commits (push-on-break rule). On a leg or fix branch: no PR,
+   no merge. On a docs-only `docs/*` branch: open the PR and merge it
+   without asking (Dan, 2026-12-11), then update local `main`.
 
 ## 6. Report to Dan
 
