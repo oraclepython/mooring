@@ -145,3 +145,20 @@ func TestDhcpEventsPruned(t *testing.T) {
 		t.Fatalf("sync prune: %v", got)
 	}
 }
+
+func TestDhcpEventsPage(t *testing.T) {
+	f := newEventsFx(t)
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	for i := range 4 {
+		typ := "dhcpack"
+		if i == 3 {
+			typ = "dhcprelease"
+		}
+		f.putEvent(t, store.DhcpEvent{ID: fmt.Sprintf("e%d", i), Seq: uint64(i + 1), Type: typ, Time: t0.Add(time.Duration(i) * time.Minute), IP: "192.168.30.10", MAC: "aa:bb:cc:dd:ee:00", Line: "x"})
+	}
+	m := body(t, f.do("GET", "/v1/dhcp-events?type=dhcpack&limit=1", f.authHdr(), ""), 200)
+	pg := m["page"].(map[string]any)
+	if len(m["items"].([]any)) != 1 || pg["total"] != float64(3) || pg["next"] != m["next"] || m["next"] == "" {
+		t.Fatalf("%v", m)
+	}
+}

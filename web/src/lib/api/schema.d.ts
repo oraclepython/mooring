@@ -71,6 +71,8 @@ export interface paths {
                     kind?: "missing_written" | "wrong_overwritten" | "leftover_removed" | "would_write" | "would_remove" | "dynamic_mismatch" | "dynamic_leftover" | "dynamic_leftover_removed" | "reserved_name_conflict" | "unattributed" | "untracked" | "changed_meanwhile" | "zone_unreachable" | "transfer_refused" | "update_refused";
                     /** @description Only this zone */
                     zone?: string;
+                    /** @description Only findings of this host (a host id) */
+                    host?: string;
                     /** @description true: only unresolved findings; false: all */
                     open?: "true" | "false";
                     /** @description Page size */
@@ -16592,6 +16594,7 @@ export interface components {
             items: components["schemas"]["DnsFinding"][];
             /** @description Cursor for the next page (pass as before); empty when the page was not full */
             next: string;
+            page: components["schemas"]["CursorPage"];
         };
         Watch: {
             id: string;
@@ -16707,6 +16710,7 @@ export interface components {
                 last_event_at: string;
                 last_error: string;
             };
+            page: components["schemas"]["CursorPage"];
         };
         /** @description RFC 9457 application/problem+json. A token with a scope (leases) may only call PUT /v1/leases; any other call, and a session login with such a token, is 403 with error code scope_denied. leases_unavailable (503) also carries last_sync (the latest sync's read_at or null). */
         Problem: {
@@ -17765,6 +17769,7 @@ export interface components {
             items: components["schemas"]["HistoryEntry"][];
             /** @description Cursor for the next page (pass as before); empty when the page was not full */
             next: string;
+            page: components["schemas"]["CursorPage"];
         };
         LifecycleStatus: {
             /** @description A dhcpack host watch tracks this reservation */
@@ -17827,6 +17832,7 @@ export interface components {
             next: string;
             /** @description All unread notifications, whatever the filters */
             unread: number;
+            page: components["schemas"]["CursorPage"];
         };
         NotificationsRead: {
             marked: number;
@@ -17893,6 +17899,12 @@ export interface components {
         CatalogueOptionList: {
             options?: components["schemas"]["CatalogueOption"][];
             page?: components["schemas"]["Page"];
+        };
+        CursorPage: {
+            /** @description Rows the filters match, ignoring the cursor and the limit. */
+            total: number;
+            /** @description Same as the top-level next; empty at the end. */
+            next: string;
         };
     };
     responses: never;

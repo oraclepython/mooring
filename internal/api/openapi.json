@@ -76,6 +76,15 @@
       "description": "Only this zone"
      },
      {
+      "name": "host",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only findings of this host (a host id)"
+     },
+     {
       "name": "open",
       "in": "query",
       "required": false,
@@ -19546,7 +19555,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Only this entity: a Mooring id, e.g. host=\u2026"
+      "description": "Only this entity: a Mooring id, e.g. host=…"
      },
      {
       "name": "by",
@@ -20516,7 +20525,8 @@
     "type": "object",
     "required": [
      "items",
-     "next"
+     "next",
+     "page"
     ],
     "properties": {
      "items": {
@@ -20528,6 +20538,9 @@
      "next": {
       "type": "string",
       "description": "Cursor for the next page (pass as before); empty when the page was not full"
+     },
+     "page": {
+      "$ref": "#/components/schemas/CursorPage"
      }
     }
    },
@@ -20924,7 +20937,8 @@
     "required": [
      "items",
      "next",
-     "subscriber"
+     "subscriber",
+     "page"
     ],
     "properties": {
      "items": {
@@ -20959,6 +20973,9 @@
         "type": "string"
        }
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/CursorPage"
      }
     }
    },
@@ -22539,7 +22556,7 @@
        },
        "draft_overlap": {
         "type": "array",
-        "description": "While dhcpd.conf has drifted: the draft's own stored changes the hand edit overlaps (index into the draft's stored operations, \u22121 when no single change is to blame). Empty otherwise. Exits: discard the draft, or edit dhcpd.conf back.",
+        "description": "While dhcpd.conf has drifted: the draft's own stored changes the hand edit overlaps (index into the draft's stored operations, −1 when no single change is to blame). Empty otherwise. Exits: discard the draft, or edit dhcpd.conf back.",
         "items": {
          "type": "object",
          "properties": {
@@ -24415,7 +24432,8 @@
     "type": "object",
     "required": [
      "items",
-     "next"
+     "next",
+     "page"
     ],
     "properties": {
      "items": {
@@ -24427,6 +24445,9 @@
      "next": {
       "type": "string",
       "description": "Cursor for the next page (pass as before); empty when the page was not full"
+     },
+     "page": {
+      "$ref": "#/components/schemas/CursorPage"
      }
     }
    },
@@ -24619,7 +24640,8 @@
     "required": [
      "items",
      "next",
-     "unread"
+     "unread",
+     "page"
     ],
     "properties": {
      "items": {
@@ -24635,6 +24657,9 @@
      "unread": {
       "type": "integer",
       "description": "All unread notifications, whatever the filters"
+     },
+     "page": {
+      "$ref": "#/components/schemas/CursorPage"
      }
     }
    },
@@ -24866,6 +24891,23 @@
      },
      "page": {
       "$ref": "#/components/schemas/Page"
+     }
+    }
+   },
+   "CursorPage": {
+    "type": "object",
+    "required": [
+     "total",
+     "next"
+    ],
+    "properties": {
+     "total": {
+      "type": "integer",
+      "description": "Rows the filters match, ignoring the cursor and the limit."
+     },
+     "next": {
+      "type": "string",
+      "description": "Same as the top-level next; empty at the end."
      }
     }
    }

@@ -221,3 +221,14 @@ func TestHistoryLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestHistoryCount(t *testing.T) {
+	s, _ := openTest(t)
+	a, b, c := hent("a", hT0), hent("b", hT0.Add(time.Hour)), hent("c", hT0.Add(2*time.Hour))
+	c.By = "ann"
+	hrec(t, s, a, b, c)
+	n, err := s.HistoryCount(context.Background(), HistoryQuery{By: "dan", BeforeTime: hT0.Add(time.Hour), BeforeID: "b", Limit: 1})
+	if err != nil || n != 2 {
+		t.Fatalf("count = %d, %v", n, err)
+	}
+}

@@ -215,3 +215,15 @@ func TestDhcpEventBefore(t *testing.T) {
 		t.Fatalf("before a: ok %v err %v", ok, err)
 	}
 }
+
+func TestDhcpEventsCount(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	mustRecord(t, s, ev("c1", 1, "dhcpack", evT0.Add(time.Minute)))
+	mustRecord(t, s, ev("c2", 2, "dhcpack", evT0.Add(2*time.Minute)))
+	mustRecord(t, s, ev("c3", 3, "decline", evT0.Add(3*time.Minute)))
+	n, err := s.DhcpEventsCount(ctx, DhcpEventQuery{Types: []string{"dhcpack"}, BeforeTime: evT0.Add(2 * time.Minute), BeforeID: "c2", Limit: 1})
+	if err != nil || n != 2 {
+		t.Fatalf("count = %d, %v", n, err)
+	}
+}

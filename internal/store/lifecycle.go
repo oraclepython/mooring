@@ -487,6 +487,23 @@ func decodeNotificationCursor(c string) (time.Time, string, error) {
 	return t, id, nil
 }
 
+// notificationPreds is the filter of q without its cursor.
+func notificationPreds(q NotificationQuery) []predicate.Notification {
+	var ps []predicate.Notification
+	if q.Unread {
+		ps = append(ps, notification.ReadAtIsNil())
+	}
+	if q.Type != "" {
+		ps = append(ps, notification.Type(q.Type))
+	}
+	return ps
+}
+
+// NotificationsCount counts the rows the query matches, ignoring its cursor and limit.
+func (s *SQLite) NotificationsCount(ctx context.Context, q NotificationQuery) (int, error) {
+	return s.client.Notification.Query().Where(notificationPreds(q)...).Count(ctx)
+}
+
 // Notifications lists notifications newest first (Time desc, ID desc). next is the cursor of the
 // following page, "" at the end; unread counts every unread notification.
 func (s *SQLite) Notifications(ctx context.Context, q NotificationQuery) ([]Notification, string, int, error) {
@@ -497,13 +514,7 @@ func (s *SQLite) Notifications(ctx context.Context, q NotificationQuery) ([]Noti
 	if limit < 1 || limit > 1000 {
 		return nil, "", 0, fmt.Errorf("store: notification limit %d outside 1..1000", q.Limit)
 	}
-	var ps []predicate.Notification
-	if q.Unread {
-		ps = append(ps, notification.ReadAtIsNil())
-	}
-	if q.Type != "" {
-		ps = append(ps, notification.Type(q.Type))
-	}
+	ps := notificationPreds(q)
 	if q.After != "" {
 		t, id, err := decodeNotificationCursor(q.After)
 		if err != nil {

@@ -153,7 +153,12 @@ func (s *Server) handleDhcpEventsList(w http.ResponseWriter, r *http.Request) {
 		last := rows[len(rows)-1]
 		next = encodeDhcpCursor(last.Time, last.ID)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next": next, "subscriber": s.subscriberView()})
+	total, err := s.store.DhcpEventsCount(r.Context(), q)
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next": next, "page": map[string]any{"total": total, "next": next}, "subscriber": s.subscriberView()})
 }
 
 func encodeDhcpCursor(t time.Time, id string) string {
