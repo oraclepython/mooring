@@ -64,6 +64,9 @@ Out of scope: blocks editing (B-168); the B-169/B-171/B-172 minors; 17d/17e.
    - N7 "Applies to clients that match this class, wherever they are."
    - N9 (`authoritative`) "dhcpd reads it per subnet or shared network, not per client."
    - N10 (a pool's own permit) "Controls which clients may get an address from this pool."
+   - N11 (a class or conditional block may replace it) "Clients matching {names} may get
+     another value." (review fix: a class is not an override for everyone)
+   - N12 (the same scope sets it again later) "A later statement in this scope replaces it."
 6. **Provenance.** History already records every entity change with its id and cause
    (`internal/history`), and global-scope changes in one `global` entry with `equiv` paths
    such as `Global/Param(default-lease-time)#0`. So no new recording: a store query returns,
@@ -84,10 +87,31 @@ Out of scope: blocks editing (B-168); the B-169/B-171/B-172 minors; 17d/17e.
 
 ## 3. Results
 
-(filled in as tasks finish)
+| Task | Commits | What |
+| --- | --- | --- |
+| 1 | cd95659 | catalogue `section` (fixed table, every keyword covered by a test); on both catalogue endpoints |
+| 2 | 4e77919 | `GET /v1/impact` on `semantic.Chain`/`Effective`; fixture: 2 pools, 70 placed hosts |
+| 3 | 0bbefd7 | `LatestHistory`; `last_change` on 12 entity GETs, reservation rows, global items; reservation `origin` and `lifecycle` filters |
+| 4 | 85fa4a5 | Settings › DHCP server (five sections), `ImpactNote`, `HandMark`, editor `section`/`after`/`heading` props, Settings area tabs |
+| 5 | 12ddadd | "set by hand" beside entity titles (EntityPage, reservation, subnet, pool); reservation Origin/Lifecycle filters and column |
+| 6 | 4caf6f8 | `e2e/settings.spec.ts`: typed edit with note and diff; hand edit reconciled shows "set by hand" |
+| 7 | 9724c8e | class/conditional overrides (N11), same-scope duplicates (N12), notes matched by occurrence, `LatestHistory` selects only what it needs |
+
+Checks: gate green after every task; `TestEndToEndWebUI` 9 passed, 2 skipped. Whole-branch
+review (sonnet): 0 Critical, 2 Important (fixed in task 7), 9 Minor.
 
 ## 4. Notes for later legs
 
+- Deferred minors (backlog at the checkpoint): global-item provenance can shift with `#n`
+  ordinals and reads at most 1000 global entries; the lifecycle filter hides draft-only hosts
+  and a lifecycle read error fails the list; Settings page keeps stale notes when
+  `/v1/impact` fails and places items in Other until the catalogue loads; an unknown permit
+  gets N8; `semantic` rebuilds its index per target; one target's evaluation error fails the
+  whole `/v1/impact`; request structs accept and ignore `last_change`; verbatim words are
+  shown unredacted (as `GET /v1/global` `other[]` already does); `/drift` needs a reload
+  after Reconcile; impact test gaps (redaction, pool counts).
+- The draft refuses no-effect placements (`L2-no-effect`), so N5 shows only for configs
+  imported with them.
 - 17c2: the Mooring options store and its first set; the impact-notes switch; host-managed
   values; Account (API tokens, read-only).
 
@@ -100,3 +124,6 @@ Out of scope: blocks editing (B-168); the B-169/B-171/B-172 minors; 17d/17e.
 3. Task 2 brief, 2026-12-12, Claude: notes built on `semantic.Chain`/`Effective` (dhcpd's
    ack_lease order, hosts placed by fixed address) instead of lexical nesting; templates
    reworded to "takes effect for / overridden for" pools and reservations (ruling 5).
+4. Review fixes, 2026-12-13, Claude: a class or conditional value is not counted as an
+   override for every client (N11), a repeated statement in one scope gets N12, notes carry
+   an occurrence so repeated statements show their own.
