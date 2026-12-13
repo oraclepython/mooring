@@ -444,6 +444,45 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 // Unwrap lets http.ResponseController reach the underlying writer.
 func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
+// apiPrefixWriter answers a request made under /api/v1: a Location header
+// that points into /v1/ is rewritten to /api/v1/, so a client stays on the
+// root it used.
+type apiPrefixWriter struct {
+	http.ResponseWriter
+	wrote bool
+}
+
+func (w *apiPrefixWriter) fix() {
+	if w.wrote {
+		return
+	}
+	w.wrote = true
+	h := w.Header()
+	if l := h.Get("Location"); strings.HasPrefix(l, "/v1/") {
+		h.Set("Location", "/api"+l)
+	}
+}
+
+func (w *apiPrefixWriter) WriteHeader(code int) {
+	w.fix()
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *apiPrefixWriter) Write(b []byte) (int, error) {
+	w.fix()
+	return w.ResponseWriter.Write(b)
+}
+
+// Flush passes through for the event stream.
+func (w *apiPrefixWriter) Flush() {
+	w.fix()
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (w *apiPrefixWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 // ServeHTTP authenticates, limits the body, dispatches to the route, then
 // audits and logs the request. Neither the audit row nor the log line holds
 // a body, a query string or a header value.
@@ -452,6 +491,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// /api/v1 is the preferred root; it is served exactly as /v1.
 		r = r.Clone(r.Context())
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/api")
+		w = &apiPrefixWriter{ResponseWriter: w}
 		// RawPath keeps the prefix only when it was written plainly; an encoded
 		// one ("/api%2Fv1/...") is dropped so routing sees the same path as auth.
 		if strings.HasPrefix(r.URL.RawPath, "/api/") {

@@ -978,7 +978,7 @@ func (s *Server) handleHostList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	subnet := r.URL.Query().Get("subnet")
-	if r.URL.Query().Has("subnet") {
+	if subnet != "" {
 		if err := checkID("subnet", subnet, model.KindSubnet); err != nil {
 			s.fail(w, r, err)
 			return
@@ -1005,7 +1005,7 @@ func (s *Server) handleHostList(w http.ResponseWriter, r *http.Request) {
 	list = filterByName(r, list, "name")
 	q := r.URL.Query().Get("q")
 	list = slices.DeleteFunc(list, func(v map[string]any) bool {
-		if r.URL.Query().Has("subnet") && v["subnet"] != subnet {
+		if subnet != "" && v["subnet"] != subnet {
 			return true
 		}
 		fields := []string{strOf(v["name"]), strOf(v["mac"])}

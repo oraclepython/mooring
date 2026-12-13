@@ -741,9 +741,9 @@ func (s *Server) handlePoolList(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	want, filter := "", r.URL.Query().Has("subnet")
+	want := r.URL.Query().Get("subnet")
+	filter := want != ""
 	if filter {
-		want = r.URL.Query().Get("subnet")
 		if err := checkID("subnet", want, model.KindSubnet); err != nil {
 			s.fail(w, r, err)
 			return
@@ -771,8 +771,9 @@ func (s *Server) handlePoolList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	q := r.URL.Query().Get("q")
+	cidr := subnetCIDRFunc(m)
 	list = slices.DeleteFunc(list, func(v map[string]any) bool {
-		fields := []string{strOf(v["subnet_label"])}
+		fields := []string{strOf(v["subnet_label"]), cidr(strOf(v["subnet"]))}
 		if rs, ok := v["ranges"].([]poolRange); ok {
 			for _, rg := range rs {
 				fields = append(fields, rg.Low, rg.High)

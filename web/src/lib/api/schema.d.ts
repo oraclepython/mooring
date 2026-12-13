@@ -15427,6 +15427,8 @@ export interface paths {
                 query?: {
                     /** @description A subnet id (subnet=<uuid>): only its leases */
                     subnet?: string;
+                    /** @description A host id (host=<uuid>): only the leases of its ethernet MAC or on one of its fixed addresses, read from the deployed model. A host the deployed model lacks gives an empty list. Empty means no filter; a malformed id is 400. */
+                    host?: string;
                     /** @description active: no end or an end in the future; expired: ended. Another value is a 400 invalid_value. */
                     state?: "active" | "expired";
                     /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
@@ -16887,6 +16889,13 @@ export interface components {
             other?: components["schemas"]["Other"];
             /** @description On write answers: false when the write equalled the head (Ruling R16). */
             changed?: boolean;
+            /** @description Address counts of the subnet. size: addresses in the prefix; pool: addresses in its ranges and pools (overlaps counted twice); reserved: distinct fixed addresses of hosts in the draft inside the prefix; leased: its leases with no end or an end in the future. */
+            readonly usage?: {
+                size?: number;
+                pool?: number;
+                reserved?: number;
+                leased?: number;
+            };
         };
         SubnetList: {
             subnets?: components["schemas"]["Subnet"][];

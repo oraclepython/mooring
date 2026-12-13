@@ -19188,6 +19188,15 @@
       "description": "A subnet id (subnet=<uuid>): only its leases"
      },
      {
+      "name": "host",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "A host id (host=<uuid>): only the leases of its ethernet MAC or on one of its fixed addresses, read from the deployed model. A host the deployed model lacks gives an empty list. Empty means no filter; a malformed id is 400."
+     },
+     {
       "name": "state",
       "in": "query",
       "required": false,
@@ -21557,6 +21566,25 @@
      "changed": {
       "type": "boolean",
       "description": "On write answers: false when the write equalled the head (Ruling R16)."
+     },
+     "usage": {
+      "type": "object",
+      "readOnly": true,
+      "description": "Address counts of the subnet. size: addresses in the prefix; pool: addresses in its ranges and pools (overlaps counted twice); reserved: distinct fixed addresses of hosts in the draft inside the prefix; leased: its leases with no end or an end in the future.",
+      "properties": {
+       "size": {
+        "type": "integer"
+       },
+       "pool": {
+        "type": "integer"
+       },
+       "reserved": {
+        "type": "integer"
+       },
+       "leased": {
+        "type": "integer"
+       }
+      }
      }
     }
    },

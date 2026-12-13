@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
@@ -563,6 +564,12 @@ func (s *Server) handleSubnetList(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	rows, err := s.store.Leases(r.Context(), "")
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	usage := subnetUsage(m, rows, time.Now())
 	list := []map[string]any{}
 	for _, sa := range subnets {
 		v, err := subnetView(mm, defs, sa)
@@ -570,6 +577,7 @@ func (s *Server) handleSubnetList(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
+		v["usage"] = usage[sa.subnet.ID]
 		list = append(list, v)
 	}
 	q := r.URL.Query().Get("q")
@@ -602,6 +610,12 @@ func (s *Server) handleSubnetGet(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	rows, err := s.store.Leases(r.Context(), "")
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	v["usage"] = subnetUsage(m, rows, time.Now())[sa.subnet.ID]
 	w.Header().Set("ETag", tag)
 	writeJSON(w, http.StatusOK, v)
 }
