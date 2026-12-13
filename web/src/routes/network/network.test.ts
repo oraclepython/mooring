@@ -92,10 +92,10 @@ describe('page specifics', () => {
 		st.page.url = new URL('http://x/network/reservations?subnet=' + encodeURIComponent(SN));
 		stub(specs[0], 1);
 		render(Reservations);
-		expect(await screen.findByRole('link', { name: 'nas-1' })).toHaveAttribute('href', `/reservations/${(specs[0].row as { id: string }).id}`);
+		expect(await screen.findByRole('link', { name: 'nas-1' })).toHaveAttribute('href', `/network/reservations/${(specs[0].row as { id: string }).id}/general`);
 		expect(screen.getByText('10.5.0.1, 10.5.0.101')).toBeInTheDocument();
 		expect(within(screen.getByRole('table')).getByText('10.5.0.0/24')).toBeInTheDocument();
-		expect(screen.getByRole('link', { name: '+ Reservation' })).toHaveAttribute('href', '/reservations/new');
+		expect(screen.getByRole('link', { name: '+ Reservation' })).toHaveAttribute('href', '/network/reservations/new');
 		expect(listCalls(specs[0])[0].searchParams.get('subnet')).toBe(SN);
 		expect(await screen.findByRole('option', { name: '10.5.0.0/24' })).toHaveValue(SN);
 	});

@@ -83,7 +83,7 @@
 		return parts.join(' · ');
 	}
 	const classes = (c: Cell) => ['cell', `state-${c.state}`, ...(c.flags ?? [])].join(' ');
-	const reserveHref = (c: Cell) => `/reservations/new?address=${encodeURIComponent(c.address)}&parent=${subnetId}`;
+	const reserveHref = (c: Cell) => `/network/reservations/new?address=${encodeURIComponent(c.address)}&parent=${subnetId}`;
 	const legend = [
 		['network', 'network / broadcast'],
 		['reserved', 'reserved'],

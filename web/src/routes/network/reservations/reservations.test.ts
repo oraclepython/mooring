@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { checked } from '../../lib/testing';
+import { checked } from '../../../lib/testing';
 const goto = vi.fn();
 vi.mock('$app/navigation', () => ({ goto: (...a: unknown[]) => goto(...a) }));
 const NAS = 'host=01a2421f-1f6d-7173-ac8f-e711a9bf8295';
@@ -8,13 +8,13 @@ const PRINTER = 'host=01a2421f-1f6d-7173-ac8f-e711a9bf8296';
 const NEWID = 'host=01a2421f-1f6d-7173-ac8f-e711a9bf8297';
 const st = vi.hoisted(() => ({ page: { params: {} as Record<string, string>, url: new URL('http://x/') } }));
 vi.mock('$app/state', () => st);
-const setPage = (path: string, id?: string) => {
-	st.page.params = id ? { id } : {};
+const setPage = (path: string, id?: string, tab = 'general') => {
+	st.page.params = id ? { id, tab } : {};
 	st.page.url = new URL('http://x' + path);
 };
 import New from './new/+page.svelte';
-import Entity from './[id]/+page.svelte';
-import { batch, clear } from '../../lib/stores/batch';
+import Entity from './[id]/[tab]/+page.svelte';
+import { batch, clear } from '../../../lib/stores/batch';
 import { get } from 'svelte/store';
 
 const nas = {
@@ -53,7 +53,7 @@ function mock(handler: (c: Call) => Response | undefined) {
 beforeEach(() => {
 	clear();
 	goto.mockReset();
-	setPage(`/reservations/${NAS}`, NAS);
+	setPage(`/network/reservations/${NAS}/general`, NAS);
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -122,7 +122,7 @@ it('Add to batch queues the same PATCH request', async () => {
 	await fireEvent.input(await screen.findByLabelText('Fixed addresses'), { target: { value: '192.0.2.5 192.0.2.6' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
 	await checked();
-	expect(get(batch)).toEqual([{ method: 'PATCH', path: `/v1/reservations/${NAS}`, body: { fixed_addresses: ['192.0.2.5', '192.0.2.6'] }, form: `/reservations/${NAS}` }]);
+	expect(get(batch)).toEqual([{ method: 'PATCH', path: `/v1/reservations/${NAS}`, body: { fixed_addresses: ['192.0.2.5', '192.0.2.6'] }, form: `/network/reservations/${NAS}/general` }]);
 	expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
 });
 
@@ -141,6 +141,7 @@ it('delete happens only after the confirm', async () => {
 
 it('options editor PUTs on the host', async () => {
 	const calls = mock((c) => (c.method === 'PUT' ? Response.json({ ...nas, ...written }) : undefined));
+	setPage(`/network/reservations/${NAS}/options`, NAS, 'options');
 	render(Entity);
 	await fireEvent.click(await screen.findByRole('button', { name: 'Edit routers' }));
 	await fireEvent.input(screen.getByLabelText('Value of routers'), { target: { value: '192.0.2.2' } });
@@ -165,7 +166,7 @@ it('create POSTs the filled fields without an id and navigates to the answer id'
 	await fireEvent.input(screen.getByLabelText('MAC address'), { target: { value: 'aa:bb:cc:00:00:05' } });
 	await fireEvent.input(screen.getByLabelText('Fixed addresses'), { target: { value: '192.0.2.5, 192.0.2.6' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Create in draft' }));
-	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/reservations/${NEWID}`));
+	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/network/reservations/${NEWID}/general`));
 	const p = calls.find((c) => c.method === 'POST' && c.path === '/v1/reservations')!;
 	expect(p.path).toBe('/v1/reservations');
 	expect(p.ifMatch).toBe('"d1"');
@@ -186,8 +187,8 @@ it('create: Add to batch queues the POST with the id the page got, then opens th
 	await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Add to batch' })).toBeEnabled());
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
 	await checked();
-	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1', id: NEWID }, form: '/reservations/new' }]);
-	expect(goto).toHaveBeenCalledWith(`/reservations/${NEWID}`);
+	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1', id: NEWID }, form: '/network/reservations/new' }]);
+	expect(goto).toHaveBeenCalledWith(`/network/reservations/${NEWID}/general`);
 });
 
 it('create: Add to batch stays off, with the problem shown, when no id can be had', async () => {
@@ -203,9 +204,9 @@ it('create: Add to batch stays off, with the problem shown, when no id can be ha
 
 it('editing a queued create keeps its id and asks for none', async () => {
 	const calls = mock(() => undefined);
-	const queued = { method: 'POST' as const, path: '/v1/reservations', body: { name: 'cam-1', id: NEWID }, form: '/reservations/new' };
+	const queued = { method: 'POST' as const, path: '/v1/reservations', body: { name: 'cam-1', id: NEWID }, form: '/network/reservations/new' };
 	batch.set([queued]);
-	setPage('/reservations/new?step=0');
+	setPage('/network/reservations/new?step=0');
 	render(New);
 	expect(await screen.findByLabelText('Name')).toHaveValue('cam-1');
 	expect(calls.some((c) => c.path === '/v1/ids')).toBe(false);
@@ -220,8 +221,8 @@ it('a reservation that exists only in the batch shows the note and queues a PATC
 		if (u.pathname === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
 		return Response.json({ title: 'not found', status: 404 }, { status: 404 });
 	});
-	batch.set([{ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1', mac: 'aa:bb:cc:00:00:05', id: NEWID }, form: '/reservations/new' }]);
-	setPage(`/reservations/${NEWID}`, NEWID);
+	batch.set([{ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1', mac: 'aa:bb:cc:00:00:05', id: NEWID }, form: '/network/reservations/new' }]);
+	setPage(`/network/reservations/${NEWID}/general`, NEWID);
 	render(Entity);
 	expect(await screen.findByText(/exists only in the batch \(step 1\)/)).toBeInTheDocument();
 	expect(await screen.findByLabelText('Name')).toHaveValue('cam-1');
@@ -266,41 +267,33 @@ it('create with parent set sends it; empty omits it', async () => {
 
 it('Add to batch on an edited statement queues the in-place swap', async () => {
 	const calls = mock(() => undefined);
+	setPage(`/network/reservations/${NAS}/statements`, NAS, 'statements');
 	render(Entity);
 	await fireEvent.click(await screen.findByRole('button', { name: 'Edit statement ddns-hostname "nas";' }));
 	await fireEvent.input(screen.getByLabelText('Statement ddns-hostname "nas";'), { target: { value: 'ddns-hostname "nas2";' } });
 	await fireEvent.click(screen.getAllByRole('button', { name: 'Add to batch' }).at(-1)!);
 	await checked();
-	expect(get(batch)).toEqual([{ method: 'POST', path: `/v1/reservations/${NAS}/statements`, body: { statement: 'ddns-hostname "nas2";', replace: 'ddns-hostname "nas";' }, form: `/reservations/${NAS}?edit=statement` }]);
+	expect(get(batch)).toEqual([{ method: 'POST', path: `/v1/reservations/${NAS}/statements`, body: { statement: 'ddns-hostname "nas2";', replace: 'ddns-hostname "nas";' }, form: `/network/reservations/${NAS}/statements?edit=statement` }]);
 	expect(calls.some((c) => c.method === 'POST')).toBe(false);
 });
 
 it('the History tab lists the entries of this reservation', async () => {
-	mock((c) => {
-		if (c.method === 'GET' && c.path === '/v1/history') {
-			return Response.json({ items: [], next: '' });
-		}
-	});
+	mock((c) => (c.method === 'GET' && c.path === '/v1/history' ? Response.json({ items: [], next: '' }) : undefined));
 	const urls: string[] = [];
 	const inner = globalThis.fetch;
 	vi.stubGlobal('fetch', async (req: Request) => {
 		urls.push(req.url);
 		return inner(req);
 	});
+	setPage(`/network/reservations/${NAS}/history`, NAS, 'history');
 	render(Entity);
-	await screen.findByLabelText('Name');
-	expect(screen.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true');
-	await fireEvent.click(screen.getByRole('tab', { name: 'History' }));
-	expect(screen.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true');
 	await vi.waitFor(() => expect(urls.some((u) => u.includes('/v1/history') && decodeURIComponent(u).includes(`entity=${NAS}`))).toBe(true));
 });
 
-it('switching to History and back keeps unsaved edits', async () => {
+it('General stays mounted, only hidden, on another tab (unsaved edits survive tab switches)', async () => {
 	mock((c) => (c.method === 'GET' && c.path === '/v1/history' ? Response.json({ items: [], next: '' }) : undefined));
+	setPage(`/network/reservations/${NAS}/history`, NAS, 'history');
 	render(Entity);
-	const name = (await screen.findByLabelText('Name')) as HTMLInputElement;
-	await fireEvent.input(name, { target: { value: 'edited-name' } });
-	await fireEvent.click(screen.getByRole('tab', { name: 'History' }));
-	await fireEvent.click(screen.getByRole('tab', { name: 'Details' }));
-	expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('edited-name');
+	const name = (await screen.findByLabelText('Name', { selector: 'input' })) as HTMLInputElement;
+	expect(name.closest('[hidden]')).not.toBeNull();
 });

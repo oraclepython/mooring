@@ -12,7 +12,7 @@ it('idPath passes an entity id and refuses anything else', () => {
 
 it('entityRoute maps an entity id to its page, or null', () => {
 	const u = '01a24152-7c3e-7a10-9f2b-5d8e1c0acafe';
-	expect(entityRoute(`host=${u}`)).toBe(`/reservations/host=${u}`);
+	expect(entityRoute(`host=${u}`)).toBe(`/network/reservations/host=${u}/general`);
 	expect(entityRoute(`subnet=${u}`)).toBe(`/subnets/subnet=${u}`);
 	expect(entityRoute(`pool=${u}`)).toBe(`/pools/pool=${u}`);
 	expect(entityRoute(`key=${u}`)).toBe(`/keys/key=${u}`);

@@ -5,12 +5,13 @@ const goto = vi.fn();
 vi.mock('$app/navigation', () => ({ goto: (...a: unknown[]) => goto(...a) }));
 const st = vi.hoisted(() => ({ page: { params: {} as Record<string, string>, url: new URL('http://x/') } }));
 vi.mock('$app/state', () => st);
-import ResNew from '../routes/reservations/new/+page.svelte';
-import ResEntity from '../routes/reservations/[id]/+page.svelte';
+import ResNew from '../routes/network/reservations/new/+page.svelte';
+import ResEntity from '../routes/network/reservations/[id]/[tab]/+page.svelte';
 import PoolNew from '../routes/pools/new/+page.svelte';
 import SubnetEntity from '../routes/subnets/[id]/+page.svelte';
 import Global from '../routes/global/+page.svelte';
 import { batch, clear, queue } from './stores/batch';
+import { canonicalForm } from './stepedit';
 
 const NAS = 'host=01a2421f-1f6d-7173-ac8f-e711a9bf8295';
 const NEW = 'host=01a2421f-1f6d-7173-ac8f-e711a9bf8297';
@@ -51,9 +52,9 @@ afterEach(() => vi.unstubAllGlobals());
 it('reservation create step: Update step replaces it in place, form unchanged, back to /batch', async () => {
 	mock();
 	queue({ ...other });
-	queue({ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1', mac: 'aa:bb:cc:00:00:09', client_id: '"old"', id: NEW }, form: '/reservations/new' });
+	queue({ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1', mac: 'aa:bb:cc:00:00:09', client_id: '"old"', id: NEW }, form: '/network/reservations/new' });
 	queue({ ...other });
-	at('/reservations/new?step=1');
+	at('/network/reservations/new?step=1');
 	render(ResNew);
 	expect(screen.getByText('Editing batch step 2')).toBeInTheDocument();
 	expect(screen.getByLabelText('Name')).toHaveValue('cam-1');
@@ -66,15 +67,15 @@ it('reservation create step: Update step replaces it in place, form unchanged, b
 	await waitFor(() => expect(screen.getByRole('button', { name: 'Update step' })).not.toBeDisabled());
 	const q = get(batch);
 	expect(q).toHaveLength(3);
-	expect(q[1]).toEqual({ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1', mac: 'aa:bb:cc:00:00:09', client_id: '"new"', id: NEW }, form: '/reservations/new' });
+	expect(q[1]).toEqual({ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1', mac: 'aa:bb:cc:00:00:09', client_id: '"new"', id: NEW }, form: '/network/reservations/new' });
 	expect(goto).toHaveBeenCalledWith('/batch');
 });
 
 it('Cancel leaves the queue unchanged and returns to /batch', async () => {
 	mock();
-	const op = { method: 'POST', path: '/v1/reservations', body: { name: 'cam-1' }, form: '/reservations/new' } as const;
+	const op = { method: 'POST', path: '/v1/reservations', body: { name: 'cam-1' }, form: '/network/reservations/new' } as const;
 	queue({ ...op });
-	at('/reservations/new?step=0');
+	at('/network/reservations/new?step=0');
 	render(ResNew);
 	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'changed' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -86,7 +87,7 @@ it('a mismatched or invalid step shows the note and the normal form', async () =
 	mock();
 	queue({ ...other });
 	for (const q of ['?step=0', '?step=7', '?step=x']) {
-		at(`/reservations/new${q}`);
+		at(`/network/reservations/new${q}`);
 		const { unmount } = render(ResNew);
 		expect(screen.getByText('That batch step no longer matches this page')).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Create in draft' })).toBeInTheDocument();
@@ -97,8 +98,8 @@ it('a mismatched or invalid step shows the note and the normal form', async () =
 
 it('reservation PATCH step on an existing host: loaded values with the queued change on top; Update sends the diff', async () => {
 	mock({ [`GET /v1/reservations/${NAS}`]: () => Response.json(nas, { headers: { ETag: '"d1"' } }) });
-	queue({ method: 'PATCH', path: `/v1/reservations/${NAS}`, body: { fixed_addresses: ['192.0.2.99'] }, form: `/reservations/${NAS}` });
-	at(`/reservations/${NAS}?step=0`, { id: NAS });
+	queue({ method: 'PATCH', path: `/v1/reservations/${NAS}`, body: { fixed_addresses: ['192.0.2.99'] }, form: `/network/reservations/${NAS}/general` });
+	at(`/network/reservations/${NAS}/general?step=0`, { id: NAS, tab: 'general' });
 	render(ResEntity);
 	expect(await screen.findByLabelText('Fixed addresses')).toHaveValue('192.0.2.99');
 	expect(screen.getByLabelText('MAC address')).toHaveValue('aa:bb:cc:00:00:01');
@@ -107,22 +108,22 @@ it('reservation PATCH step on an existing host: loaded values with the queued ch
 	await fireEvent.input(screen.getByLabelText('Client ID'), { target: { value: '"c"' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
 	await waitFor(() => expect(screen.getByRole('button', { name: 'Update step' })).not.toBeDisabled());
-	expect(get(batch)).toEqual([{ method: 'PATCH', path: `/v1/reservations/${NAS}`, body: { fixed_addresses: ['192.0.2.77'], client_id: '"c"' }, form: `/reservations/${NAS}` }]);
+	expect(get(batch)).toEqual([{ method: 'PATCH', path: `/v1/reservations/${NAS}`, body: { fixed_addresses: ['192.0.2.77'], client_id: '"c"' }, form: `/network/reservations/${NAS}/general` }]);
 	expect(goto).toHaveBeenCalledWith('/batch');
 });
 
 it('reservation PATCH step whose GET is 404: filled from the queued body, name from the queued create', async () => {
 	mock({ [`GET /v1/reservations/${NEW}`]: () => Response.json({ title: 'not found', status: 404 }, { status: 404, headers: { 'Content-Type': 'application/problem+json' } }) });
-	queue({ method: 'POST', path: '/v1/reservations', body: { name: 'new-host', id: NEW }, form: '/reservations/new' });
-	queue({ method: 'PATCH', path: `/v1/reservations/${NEW}`, body: { fixed_addresses: ['192.0.2.5'] }, form: `/reservations/${NEW}` });
-	at(`/reservations/${NEW}?step=1`, { id: NEW });
+	queue({ method: 'POST', path: '/v1/reservations', body: { name: 'new-host', id: NEW }, form: '/network/reservations/new' });
+	queue({ method: 'PATCH', path: `/v1/reservations/${NEW}`, body: { fixed_addresses: ['192.0.2.5'] }, form: `/network/reservations/${NEW}/general` });
+	at(`/network/reservations/${NEW}/general?step=1`, { id: NEW, tab: 'general' });
 	render(ResEntity);
 	expect(await screen.findByLabelText('Fixed addresses')).toHaveValue('192.0.2.5');
 	expect(screen.getByLabelText('Name')).toHaveValue('new-host');
 	await fireEvent.input(screen.getByLabelText('Fixed addresses'), { target: { value: '192.0.2.6' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
 	await waitFor(() => expect(screen.getByRole('button', { name: 'Update step' })).not.toBeDisabled());
-	expect(get(batch)[1]).toEqual({ method: 'PATCH', path: `/v1/reservations/${NEW}`, body: { name: 'new-host', fixed_addresses: ['192.0.2.6'] }, form: `/reservations/${NEW}` });
+	expect(get(batch)[1]).toEqual({ method: 'PATCH', path: `/v1/reservations/${NEW}`, body: { name: 'new-host', fixed_addresses: ['192.0.2.6'] }, form: `/network/reservations/${NEW}/general` });
 });
 
 it('subnet pool create step', async () => {
@@ -209,4 +210,21 @@ it('a refused Update step: no navigation, queue unchanged, the problem shown', a
 	expect(await screen.findByText(/bad pool/)).toBeInTheDocument();
 	expect(get(batch)).toEqual([op]);
 	expect(goto).not.toHaveBeenCalled();
+});
+
+it('canonicalForm maps old reservation forms to the tabbed pages and leaves others alone', () => {
+	expect(canonicalForm(`/reservations/${NAS}?edit=option:routers`)).toBe(`/network/reservations/${NAS}/options?edit=option:routers`);
+	expect(canonicalForm(`/reservations/${NAS}?edit=statement`)).toBe(`/network/reservations/${NAS}/statements?edit=statement`);
+	expect(canonicalForm(`/reservations/${NAS}`)).toBe(`/network/reservations/${NAS}/general`);
+	expect(canonicalForm('/reservations/new')).toBe('/network/reservations/new');
+	expect(canonicalForm(`/subnets/${SN}`)).toBe(`/subnets/${SN}`);
+	expect(canonicalForm(`/network/reservations/${NAS}/general`)).toBe(`/network/reservations/${NAS}/general`);
+});
+
+it('a step queued with an old reservation form is still edited on the new page', async () => {
+	mock({ [`GET /v1/reservations/${NAS}`]: () => Response.json(nas, { headers: { ETag: '"d1"' } }) });
+	queue({ method: 'PATCH', path: `/v1/reservations/${NAS}`, body: { fixed_addresses: ['192.0.2.99'] }, form: `/reservations/${NAS}` });
+	at(`/network/reservations/${NAS}/general?step=0`, { id: NAS, tab: 'general' });
+	render(ResEntity);
+	expect(await screen.findByLabelText('Fixed addresses')).toHaveValue('192.0.2.99');
 });

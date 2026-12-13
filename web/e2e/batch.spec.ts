@@ -28,7 +28,7 @@ test('batch: test, stage, refuse a duplicate MAC, clear', async ({ page }) => {
 	await expect(page.locator('table.steps tbody tr:not(.group)')).toHaveCount(2);
 	// Edit the host step through its own form: a new MAC, same position (#17).
 	await page.getByRole('link', { name: 'Edit step 2' }).click();
-	await expect(page).toHaveURL(/\/reservations\/new\?step=1/);
+	await expect(page).toHaveURL(/\/network\/reservations\/new\?step=1/);
 	await expect(page.getByText('Editing batch step 2')).toBeVisible();
 	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('e2e-batch');
 	await page.getByLabel('MAC address').fill('02:00:00:00:e2:02');

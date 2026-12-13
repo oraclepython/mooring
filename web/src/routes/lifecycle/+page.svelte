@@ -178,7 +178,7 @@
 		{#each $rows as r (r.id)}
 			{@const d = daysUntil(r.delete_at)}
 			<tr>
-				<td><a href={`/reservations/${r.id}`}>{r.name}</a></td>
+				<td><a href={`/network/reservations/${r.id}/general`}>{r.name}</a></td>
 				<td>{r.ips.join(', ')}</td>
 				<td>{local(r.last_seen) || 'never'}</td>
 				<td>{r.state}{#if r.state === 'stale'}<div class="muted hint">{staleHint}</div>{/if}</td>

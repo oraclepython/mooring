@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-const st = vi.hoisted(() => ({ page: { params: {} as Record<string, string>, url: new URL('http://x/reservations/new') } }));
+const st = vi.hoisted(() => ({ page: { params: {} as Record<string, string>, url: new URL('http://x/network/reservations/new') } }));
 vi.mock('$app/state', () => st);
 import New from './+page.svelte';
 
@@ -24,12 +24,12 @@ function mock() {
 }
 afterEach(() => {
 	vi.unstubAllGlobals();
-	st.page.url = new URL('http://x/reservations/new');
+	st.page.url = new URL('http://x/network/reservations/new');
 });
 
 it('?address=&parent= fills the fixed-addresses input and the parent', async () => {
 	mock();
-	st.page.url = new URL(`http://x/reservations/new?address=192.168.30.30&parent=${SN}`);
+	st.page.url = new URL(`http://x/network/reservations/new?address=192.168.30.30&parent=${SN}`);
 	render(New);
 	expect(screen.getByLabelText('Fixed addresses')).toHaveValue('192.168.30.30');
 	expect(screen.getByLabelText('Parent')).toHaveValue(SN);
@@ -40,7 +40,7 @@ it('?address=&parent= fills the fixed-addresses input and the parent', async () 
 
 it('a static-range address shows the warning', async () => {
 	mock();
-	st.page.url = new URL(`http://x/reservations/new?address=192.168.30.10&parent=${SN}`);
+	st.page.url = new URL(`http://x/network/reservations/new?address=192.168.30.10&parent=${SN}`);
 	render(New);
 	expect(await screen.findByText('outside the reservation range')).toBeInTheDocument();
 	expect(screen.getByLabelText('Fixed addresses')).toHaveValue('192.168.30.10');
@@ -64,7 +64,7 @@ function mockLease(lease: Record<string, unknown>, cells: unknown[], reservation
 			return Response.json({ subnet: { id: SN, network: '192.168.30.0', prefix: 24 }, revision: 'draft', as_of: null, ranges: { static: null, reservation }, cells });
 		return new Response(null, { status: 500 });
 	});
-	st.page.url = new URL(`http://x/reservations/new?parent=${SN}&lease=${LS}`);
+	st.page.url = new URL(`http://x/network/reservations/new?parent=${SN}&lease=${LS}`);
 }
 const gridCells = [
 	{ address: '192.168.30.20', state: 'reserved', flags: ['reservation-range', 'clickable'] },
@@ -123,7 +123,7 @@ it('?lease= reports a failed lease fetch', async () => {
 
 it('?lease= without parent reports a malformed link', async () => {
 	mock();
-	st.page.url = new URL(`http://x/reservations/new?lease=${LS}`);
+	st.page.url = new URL(`http://x/network/reservations/new?lease=${LS}`);
 	render(New);
 	expect((await screen.findByRole('alert')).textContent).toContain('missing or malformed link');
 });

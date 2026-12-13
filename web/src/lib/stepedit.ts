@@ -18,13 +18,24 @@ const pathOf = (form: string): string => {
 	}
 };
 
+/** canonicalForm maps a form path queued before the tabbed reservation page (`/reservations/<id>[?edit=…]`, `/reservations/new`) to its page today; other forms are returned unchanged. */
+export function canonicalForm(form: string): string {
+	const u = new URL(form, 'http://x');
+	const m = /^\/reservations\/([^/]+)$/.exec(u.pathname);
+	if (!m) return form;
+	if (m[1] === 'new') return '/network/reservations/new' + u.search;
+	const e = u.searchParams.get('edit');
+	const tab = e === 'statement' ? 'statements' : e?.startsWith('option:') ? 'options' : 'general';
+	return `/network/reservations/${m[1]}/${tab}` + u.search;
+}
+
 /** stepState reads ?step=N once: a valid index whose op's form path is this page is step-edit mode; any other step is stale. */
 export function stepState(): StepState {
 	const raw = page.url.searchParams.get('step');
 	if (raw === null) return { kind: 'none' };
 	const n = /^\d+$/.test(raw) ? Number(raw) : -1;
 	const op = get(batch)[n];
-	if (op?.form && pathOf(op.form) === pathOf(page.url.pathname)) return { kind: 'edit', step: { n, op, form: op.form } };
+	if (op?.form && pathOf(canonicalForm(op.form)) === pathOf(page.url.pathname)) return { kind: 'edit', step: { n, op, form: op.form } };
 	return { kind: 'stale' };
 }
 

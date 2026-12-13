@@ -9,7 +9,7 @@ export function entityRoute(id: string | null | undefined): string | null {
 	if (!id || !/^[a-z0-9-]+=[0-9a-f-]+$/.test(id)) return null;
 	const kind = id.slice(0, id.indexOf('='));
 	switch (kind) {
-		case 'host': return `/reservations/${id}`;
+		case 'host': return `/network/reservations/${id}/general`;
 		case 'subnet': return `/subnets/${id}`;
 		case 'pool': return `/pools/${id}`;
 		case 'key': return `/keys/${id}`;

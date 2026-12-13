@@ -101,7 +101,7 @@ it('a 422 shows the field error under its field', async () => {
 
 it('the table shows Deleted in, the hint only on stale rows, and Untrack confirms before DELETE', async () => {
 	render(Page);
-	expect(await screen.findByRole('link', { name: 'host1' })).toHaveAttribute('href', '/reservations/h1');
+	expect(await screen.findByRole('link', { name: 'host1' })).toHaveAttribute('href', '/network/reservations/h1/general');
 	expect(screen.getByText('72 days')).toBeInTheDocument();
 	expect(screen.getAllByText('Apple device? Check that Private Wi-Fi Address is Fixed or Off for this network.')).toHaveLength(1);
 	const untrack = screen.getAllByRole('button', { name: 'Untrack' });

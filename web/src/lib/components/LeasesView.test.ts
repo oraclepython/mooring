@@ -58,6 +58,6 @@ it('an active row links to Reserve device with the subnet and the lease; history
 	await vi.waitFor(() => expect(container.querySelectorAll('tbody tr').length).toBe(2));
 	const links = [...container.querySelectorAll('a')].filter((a) => a.textContent === 'Reserve device');
 	expect(links.length).toBe(1);
-	expect(links[0].getAttribute('href')).toBe(`/reservations/new?parent=${encodeURIComponent(SN)}&lease=${encodeURIComponent('lease=5')}`);
+	expect(links[0].getAttribute('href')).toBe(`/network/reservations/new?parent=${encodeURIComponent(SN)}&lease=${encodeURIComponent('lease=5')}`);
 	expect(container.querySelectorAll('table')[1].querySelector('a')).toBeNull();
 });

@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api, problemOf, type Problem } from '../../../lib/api/client';
-	import { draftEtag } from '../../../lib/api/etag';
-	import { idPath } from '../../../lib/api/paths';
-	import type { components } from '../../../lib/api/schema';
-	import ProblemList from '../../../lib/components/ProblemList.svelte';
-	import ReservationForm from '../../../lib/components/ReservationForm.svelte';
-	import type { BatchOp } from '../../../lib/stores/batch';
-	import { bodyOf, entityStep, stepState } from '../../../lib/stepedit';
-	import StepBanner from '../../../lib/components/StepBanner.svelte';
+	import { api, problemOf, type Problem } from '../../../../lib/api/client';
+	import { draftEtag } from '../../../../lib/api/etag';
+	import { idPath } from '../../../../lib/api/paths';
+	import type { components } from '../../../../lib/api/schema';
+	import ProblemList from '../../../../lib/components/ProblemList.svelte';
+	import ReservationForm from '../../../../lib/components/ReservationForm.svelte';
+	import type { BatchOp } from '../../../../lib/stores/batch';
+	import { bodyOf, entityStep, stepState } from '../../../../lib/stepedit';
+	import StepBanner from '../../../../lib/components/StepBanner.svelte';
 
 	type Reservation = components['schemas']['Reservation'];
 	const st = stepState();
@@ -34,7 +34,7 @@
 		if (!etag) return { status: 0, title: 'The draft ETag could not be read; reload the page' };
 		const { data, response, error } = await api.POST('/v1/reservations', { params: { header: { 'If-Match': etag } }, body: body as Reservation });
 		if (!data?.id) return problemOf(response, error);
-		await goto(`/reservations/${idPath(data.id)}`);
+		await goto(`/network/reservations/${idPath(data.id)}/general`);
 		return null;
 	}
 
@@ -101,11 +101,11 @@
 			outside = !!data?.cells.find((c) => c.address === address)?.flags.includes('static-range');
 		});
 	});
-	const form = '/reservations/new';
+	const form = '/network/reservations/new';
 	const op = (body: Record<string, unknown>): BatchOp => ({ form, method: 'POST', path: '/v1/reservations', body: { ...body, id: id ?? '' } });
 	// The queued create is an entity of its own: open its page, so more steps can be queued against it.
 	const added = () => {
-		if (id) void goto(`/reservations/${idPath(id)}`);
+		if (id) void goto(`/network/reservations/${idPath(id)}/general`);
 	};
 </script>
 
