@@ -16941,6 +16941,13 @@ export interface components {
             readonly shared_networks?: string[];
             /** @description IDs of the groups declared directly in the group; read-only (write -> 400 read_only): members move through their own parent field. */
             readonly groups?: string[];
+            /** @description The group's direct members in body order, each with its kind, stable id and name (a subnet's name is its key, an anonymous group's is empty); read-only (write -> 400 read_only): members move through their own parent field. */
+            readonly members?: {
+                /** @enum {string} */
+                kind: "host" | "subnet" | "shared-network" | "group";
+                id: string;
+                name: string;
+            }[];
             /** @description Read-only (Ruling R17): edit comments through /v1/comments. */
             readonly comments?: string[];
             other?: components["schemas"]["Other"];

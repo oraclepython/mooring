@@ -21733,6 +21733,36 @@
       "readOnly": true,
       "description": "IDs of the groups declared directly in the group; read-only (write -> 400 read_only): members move through their own parent field."
      },
+     "members": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "enum": [
+          "host",
+          "subnet",
+          "shared-network",
+          "group"
+         ]
+        },
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "kind",
+        "id",
+        "name"
+       ]
+      },
+      "readOnly": true,
+      "description": "The group's direct members in body order, each with its kind, stable id and name (a subnet's name is its key, an anonymous group's is empty); read-only (write -> 400 read_only): members move through their own parent field."
+     },
      "comments": {
       "type": "array",
       "items": {
