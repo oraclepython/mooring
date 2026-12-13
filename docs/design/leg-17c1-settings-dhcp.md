@@ -1,6 +1,6 @@
 # Leg 17c1: Settings › DHCP server, impact notes, provenance — notes
 
-Status: **in progress** (Dan 2026-12-12: "start 17c"; plan approved, named 17c1).
+Status: **done**: merged 2026-12-13 (PR #82, main bd3778d) and deployed to ns10 the same night (backup `data.bak-22c41d6`, `.env.22c41d6`).
 Design: [`2026-12-12-ui-redesign-design.md`](2026-12-12-ui-redesign-design.md) (§2 G2, G8, G9,
 G10; §4.3, §4.4, §4.5, §4.7; §6 row 17c).
 Plan: [`../plans/leg-17c1-settings-dhcp.md`](../plans/leg-17c1-settings-dhcp.md).
