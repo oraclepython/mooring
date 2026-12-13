@@ -196,11 +196,11 @@ func poolView(mm *model.Model, defs []model.GlobalItem, pa poolAt) (map[string]a
 		switch n := it.(type) {
 		case *model.Option:
 			val := strings.TrimSpace(strings.TrimPrefix(line, string(n.Op)+" "+optionName(n.Space, n.Name)))
-			opts = append(opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: val})
+			opts = append(opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: val, Items: optionItems(mm, n), Expression: n.Expr != nil})
 		case *model.Permit:
 			permits = append(permits, permitView(mm, n, line))
 		case *model.Param:
-			stmts = append(stmts, globalStatement{Keyword: n.Name, Text: line})
+			stmts = append(stmts, newStatement(n.Name, line))
 		default:
 			other = append(other, otherItem{Kind: kindName(n), Text: line})
 		}
@@ -418,7 +418,12 @@ func parsePool(body []byte, post bool) (poolFields, error) {
 	if req.Options != nil {
 		p.optsSet = true
 		for i, o := range *req.Options {
-			it, err := parseOptionIn(validate.Pool, "options["+strconv.Itoa(i)+"]", o.Op, optionName(o.Space, o.Name), o.Value, &p.late)
+			src, err := optionSource("options["+strconv.Itoa(i)+"]", o.Value, o.Items)
+			if err != nil {
+				collect(err)
+				continue
+			}
+			it, err := parseOptionIn(validate.Pool, "options["+strconv.Itoa(i)+"]", o.Op, optionName(o.Space, o.Name), src, &p.late)
 			if err != nil {
 				collect(err)
 				continue
@@ -429,7 +434,12 @@ func parsePool(body []byte, post bool) (poolFields, error) {
 	if req.Statements != nil {
 		p.stmtsSet = true
 		for i, st := range *req.Statements {
-			it, err := parsePoolStatement("statements["+strconv.Itoa(i)+"]", st.Text)
+			src, err := st.source("statements[" + strconv.Itoa(i) + "]")
+			if err != nil {
+				collect(err)
+				continue
+			}
+			it, err := parsePoolStatement("statements["+strconv.Itoa(i)+"]", src)
 			if err != nil {
 				collect(err)
 				continue
@@ -731,9 +741,9 @@ func (s *Server) handlePoolList(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	want, filter := "", r.URL.Query().Has("subnet")
+	want := r.URL.Query().Get("subnet")
+	filter := want != ""
 	if filter {
-		want = r.URL.Query().Get("subnet")
 		if err := checkID("subnet", want, model.KindSubnet); err != nil {
 			s.fail(w, r, err)
 			return
@@ -761,8 +771,9 @@ func (s *Server) handlePoolList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	q := r.URL.Query().Get("q")
+	cidr := subnetCIDRFunc(m)
 	list = slices.DeleteFunc(list, func(v map[string]any) bool {
-		fields := []string{strOf(v["subnet_label"])}
+		fields := []string{strOf(v["subnet_label"]), cidr(strOf(v["subnet"]))}
 		if rs, ok := v["ranges"].([]poolRange); ok {
 			for _, rg := range rs {
 				fields = append(fields, rg.Low, rg.High)

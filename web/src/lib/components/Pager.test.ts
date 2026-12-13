@@ -24,3 +24,9 @@ it('empty list', () => {
 	render(Pager, { total: 0, offset: 0, limit: 25, onpage: vi.fn(), onsize: vi.fn() });
 	expect(screen.getByText('0–0 of 0')).toBeInTheDocument();
 });
+it('a limit outside sizes is added so the select is not blank', () => {
+	render(Pager, { total: 100, offset: 0, limit: 30, onpage: vi.fn(), onsize: vi.fn() });
+	const s = screen.getByLabelText('Per page') as HTMLSelectElement;
+	expect(s.value).toBe('30');
+	expect([...s.options].map((o) => o.value)).toEqual(['25', '30', '50', '100']);
+});

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/dnsrec"
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/store"
@@ -94,6 +95,13 @@ func (s *Server) handleDNSStatus(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDNSFindings(w http.ResponseWriter, r *http.Request) {
 	qv := r.URL.Query()
 	q := store.DNSFindingQuery{Zone: qv.Get("zone"), Open: true, Limit: 100}
+	if v := qv.Get("host"); v != "" {
+		if err := checkID("host", v, model.KindHost); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		q.HostID = v
+	}
 	if v := qv.Get("kind"); v != "" {
 		if !slices.Contains(dnsFindingKinds, v) {
 			s.fail(w, r, badRequest("kind", "invalid_kind", "kind is not a known DNS finding kind"))
@@ -141,7 +149,12 @@ func (s *Server) handleDNSFindings(w http.ResponseWriter, r *http.Request) {
 		last := rows[len(rows)-1]
 		next = encodeDhcpCursor(last.LastSeen, last.ID)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next": next})
+	total, err := s.store.DNSFindingsCount(r.Context(), q)
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next": next, "page": map[string]any{"total": total, "next": next}})
 }
 
 func (s *Server) handleDNSFindingGet(w http.ResponseWriter, r *http.Request) {

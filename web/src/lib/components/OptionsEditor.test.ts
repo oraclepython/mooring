@@ -5,17 +5,25 @@ import { afterEach, beforeEach, expect, it , vi } from 'vitest';
 import { batch, clear, queue } from '../stores/batch';
 import OptionsEditor from './OptionsEditor.svelte';
 
+vi.mock('../stores/catalogue', async (orig) => ({
+	...(await orig<typeof import('../stores/catalogue')>()),
+	options: async () => [
+		{ space: 'dhcp', name: 'domain-name-servers', code: 6, format: '', type: { kind: 'list', of: { kind: 'ipv4' } }, source: 'builtin', meaning: '', no_effect: [] },
+		{ space: 'dhcp', name: 'time-offset', code: 2, format: '', type: { kind: 'int', bits: 32 }, source: 'builtin', meaning: '', no_effect: ['host'] }
+	]
+}));
+
 beforeEach(() => {
 	clear();
 	stubCheck();
 });
 afterEach(() => vi.unstubAllGlobals());
-const optionOp = (kind: 'set' | 'delete', name: string, value?: string, op?: string) => ({
+const optionOp = (kind: 'set' | 'delete', name: string, body?: { value?: string; items?: string[]; op?: string }) => ({
 	method: (kind === 'set' ? 'PUT' : 'DELETE') as 'PUT' | 'DELETE',
 	path: `/v1/x/options/${name}`,
-	body: kind === 'set' ? { value, ...(op && op !== 'option' ? { op } : {}) } : undefined
+	body: kind === 'set' ? body : undefined
 });
-const props = (extra = {}) => ({ options: [], onset: async () => null, ondelete: async () => null, onreload: () => {}, onqueue: optionOp, ...extra });
+const props = (extra = {}) => ({ scope: 'subnet' as const, options: [], onset: async () => null, ondelete: async () => null, onreload: () => {}, onqueue: optionOp, ...extra });
 
 it('an empty name disables Apply and Add to batch', async () => {
 	render(OptionsEditor, props());
@@ -38,7 +46,7 @@ it('a new option sends the trimmed name and a chosen op; option is the default a
 	expect('op' in (get(batch)[0].body as object)).toBe(false);
 	await fireEvent.change(screen.getByLabelText('Op of new option'), { target: { value: 'supersede' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
-	expect(sets[0]).toEqual(['routers', '10.0.0.1', 'supersede']);
+	expect(sets[0]).toEqual(['routers', { value: '10.0.0.1', op: 'supersede' }]);
 });
 
 it('an existing option shows its op and edit can change it', async () => {
@@ -48,4 +56,48 @@ it('an existing option shows its op and edit can change it', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
 	await checked();
 	expect((get(batch)[0].body as any).op).toBe('default');
+});
+
+it('a list option queues items and no value', async () => {
+	render(OptionsEditor, props());
+	await fireEvent.click(screen.getByRole('button', { name: '+ option' }));
+	await fireEvent.input(screen.getByLabelText('New option name'), { target: { value: 'domain-name-servers' } });
+	await fireEvent.input(await screen.findByLabelText('New option value 1'), { target: { value: '10.0.0.1' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Add item to New option value' }));
+	await fireEvent.input(screen.getByLabelText('New option value 2'), { target: { value: '10.0.0.2' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
+	const body = get(batch)[0].body as Record<string, unknown>;
+	expect(body.items).toEqual(['10.0.0.1', '10.0.0.2']);
+	expect('value' in body).toBe(false);
+});
+
+it('an unknown name queues a value', async () => {
+	render(OptionsEditor, props());
+	await fireEvent.click(screen.getByRole('button', { name: '+ option' }));
+	await fireEvent.input(screen.getByLabelText('New option name'), { target: { value: 'mystery' } });
+	await fireEvent.input(screen.getByLabelText('New option value'), { target: { value: 'x' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
+	expect(get(batch)[0].body).toEqual({ value: 'x' });
+});
+
+it('a no_effect scope shows a note', async () => {
+	render(OptionsEditor, props({ scope: 'host' }));
+	await fireEvent.click(screen.getByRole('button', { name: '+ option' }));
+	await fireEvent.input(screen.getByLabelText('New option name'), { target: { value: 'time-offset' } });
+	expect(await screen.findByText('no effect in a host')).toBeInTheDocument();
+});
+
+it('an expression option is edited as text whatever its catalogue type', async () => {
+	render(OptionsEditor, props({ options: [{ name: 'time-offset', op: 'option', value: '= encode-int(600, 32)', expression: true }] }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Edit time-offset' }));
+	const input = (await screen.findByLabelText('Value of time-offset')) as HTMLInputElement;
+	expect(input.tagName).toBe('INPUT');
+	expect(input.type).toBe('text');
+	expect(input.value).toBe('= encode-int(600, 32)');
+	await fireEvent.input(input, { target: { value: '= encode-int(700, 32)' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
+	expect(get(batch)[0].body).toEqual({ value: '= encode-int(700, 32)' });
 });

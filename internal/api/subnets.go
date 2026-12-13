@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
@@ -196,7 +197,7 @@ func subnetView(mm *model.Model, defs []model.GlobalItem, sa subnetAt) (map[stri
 				return nil, err
 			}
 			val := strings.TrimSpace(strings.TrimPrefix(line, string(n.Op)+" "+optionName(n.Space, n.Name)))
-			opts = append(opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: val})
+			opts = append(opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: val, Items: optionItems(mm, n), Expression: n.Expr != nil})
 		case *model.Param, *model.Permit:
 			line, err := text(n)
 			if err != nil {
@@ -208,7 +209,7 @@ func subnetView(mm *model.Model, defs []model.GlobalItem, sa subnetAt) (map[stri
 			} else {
 				kw = n.(*model.Permit).Keyword
 			}
-			stmts = append(stmts, globalStatement{Keyword: kw, Text: line})
+			stmts = append(stmts, newStatement(kw, line))
 		default:
 			line, err := text(n)
 			if err != nil {
@@ -339,7 +340,12 @@ func parseSubnet(body []byte, post bool) (subnetFields, error) {
 	if req.Options != nil {
 		p.optsSet = true
 		for i, o := range *req.Options {
-			it, err := parseOptionIn(validate.Subnet, "options["+strconv.Itoa(i)+"]", o.Op, optionName(o.Space, o.Name), o.Value, &p.late)
+			src, err := optionSource("options["+strconv.Itoa(i)+"]", o.Value, o.Items)
+			if err != nil {
+				collect(err)
+				continue
+			}
+			it, err := parseOptionIn(validate.Subnet, "options["+strconv.Itoa(i)+"]", o.Op, optionName(o.Space, o.Name), src, &p.late)
 			if err != nil {
 				collect(err)
 				continue
@@ -350,7 +356,12 @@ func parseSubnet(body []byte, post bool) (subnetFields, error) {
 	if req.Statements != nil {
 		p.stmtsSet = true
 		for i, st := range *req.Statements {
-			it, err := parseSubnetStatement("statements["+strconv.Itoa(i)+"]", st.Text)
+			src, err := st.source("statements[" + strconv.Itoa(i) + "]")
+			if err != nil {
+				collect(err)
+				continue
+			}
+			it, err := parseSubnetStatement("statements["+strconv.Itoa(i)+"]", src)
 			if err != nil {
 				collect(err)
 				continue
@@ -553,6 +564,12 @@ func (s *Server) handleSubnetList(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	rows, err := s.store.Leases(r.Context(), "")
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	usage := subnetUsage(m, rows, time.Now())
 	list := []map[string]any{}
 	for _, sa := range subnets {
 		v, err := subnetView(mm, defs, sa)
@@ -560,6 +577,7 @@ func (s *Server) handleSubnetList(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
+		v["usage"] = usage[sa.subnet.ID]
 		list = append(list, v)
 	}
 	q := r.URL.Query().Get("q")
@@ -592,6 +610,12 @@ func (s *Server) handleSubnetGet(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	rows, err := s.store.Leases(r.Context(), "")
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	v["usage"] = subnetUsage(m, rows, time.Now())[sa.subnet.ID]
 	w.Header().Set("ETag", tag)
 	writeJSON(w, http.StatusOK, v)
 }

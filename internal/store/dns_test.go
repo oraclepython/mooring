@@ -327,3 +327,24 @@ func TestDNSFindingsResolveZonesExcept(t *testing.T) {
 		t.Fatal("zone-less touched")
 	}
 }
+
+func TestDNSFindingsCountAndHost(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := context.Background()
+	for i, h := range []string{"host=a", "host=a", "host=b"} {
+		f := dnsF(fmt.Sprintf("c%d", i), "k", dnsT0.Add(time.Duration(i)*time.Minute))
+		f.HostID = h
+		if _, err := s.DNSFindingUpsert(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := s.DNSFindings(ctx, DNSFindingQuery{HostID: "host=a", Limit: 10})
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("host filter: %d, %v", len(rows), err)
+	}
+	last := rows[0]
+	n, err := s.DNSFindingsCount(ctx, DNSFindingQuery{HostID: "host=a", BeforeTime: last.LastSeen, BeforeID: last.ID, Limit: 1})
+	if err != nil || n != 2 {
+		t.Fatalf("count = %d, %v", n, err)
+	}
+}

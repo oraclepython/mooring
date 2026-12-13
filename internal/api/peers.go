@@ -86,7 +86,7 @@ func peerStatement(path, text string) (any, error) {
 // mm whose option definitions are defs.
 func peerView(mm *model.Model, defs []model.GlobalItem, pa peerAt) (map[string]any, error) {
 	p := pa.p
-	parts, err := bodyView(p.Body, func(it model.FailoverPeerItem) (string, error) {
+	parts, err := bodyView(mm, p.Body, func(it model.FailoverPeerItem) (string, error) {
 		return renderIn(mm, defs, &model.FailoverPeer{Name: classL2, Body: []model.FailoverPeerItem{bareItem(it).(model.FailoverPeerItem)}})
 	})
 	if err != nil {
@@ -180,7 +180,15 @@ func parsePeer(body []byte, post bool) (peerFields, error) {
 	if req.Statements != nil {
 		p.stmtsSet = true
 		for i, st := range *req.Statements {
-			it, err := peerStatement("statements["+strconv.Itoa(i)+"]", st.Text)
+			src, err := st.source("statements[" + strconv.Itoa(i) + "]")
+			if err != nil {
+				var e validate.Errors
+				if errors.As(err, &e) {
+					errs = append(errs, e...)
+				}
+				continue
+			}
+			it, err := peerStatement("statements["+strconv.Itoa(i)+"]", src)
 			var e validate.Errors
 			if errors.As(err, &e) {
 				errs = append(errs, e...)
@@ -284,6 +292,10 @@ func editPeerDelete(id string) (func(*model.Model) error, draft.ChangeDesc) {
 }
 
 func (s *Server) handlePeerList(w http.ResponseWriter, r *http.Request) {
+	pg, ok := s.parsePageOrFail(w, r)
+	if !ok {
+		return
+	}
 	m, tag, ok := s.readModel(w, r)
 	if !ok {
 		return
@@ -303,8 +315,9 @@ func (s *Server) handlePeerList(w http.ResponseWriter, r *http.Request) {
 		list = append(list, v)
 	}
 	list = filterByName(r, list, "name")
+	list, page := pageNamed(r, pg, list, "name", "name")
 	w.Header().Set("ETag", tag)
-	writeJSON(w, http.StatusOK, map[string]any{"failover_peers": list})
+	writeJSON(w, http.StatusOK, map[string]any{"failover_peers": list, "page": page})
 }
 
 func (s *Server) handlePeerGet(w http.ResponseWriter, r *http.Request) {

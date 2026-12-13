@@ -71,6 +71,8 @@ export interface paths {
                     kind?: "missing_written" | "wrong_overwritten" | "leftover_removed" | "would_write" | "would_remove" | "dynamic_mismatch" | "dynamic_leftover" | "dynamic_leftover_removed" | "reserved_name_conflict" | "unattributed" | "untracked" | "changed_meanwhile" | "zone_unreachable" | "transfer_refused" | "update_refused";
                     /** @description Only this zone */
                     zone?: string;
+                    /** @description Only findings of this host (a host id) */
+                    host?: string;
                     /** @description true: only unresolved findings; false: all */
                     open?: "true" | "false";
                     /** @description Page size */
@@ -889,7 +891,12 @@ export interface paths {
         /** List revisions */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -1426,6 +1433,10 @@ export interface paths {
                     type?: string;
                     target_kind?: string;
                     target?: string;
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
                 };
                 header?: never;
                 path?: never;
@@ -6193,6 +6204,12 @@ export interface paths {
                     view?: "draft" | "deployed";
                     /** @description Only the items whose group name equals this exactly (an unknown name gives an empty list). */
                     name?: string;
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
                 };
                 header?: never;
                 path?: never;
@@ -7097,6 +7114,12 @@ export interface paths {
                     view?: "draft" | "deployed";
                     /** @description Only the items whose space name equals this exactly (an unknown name gives an empty list). */
                     name?: string;
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
                 };
                 header?: never;
                 path?: never;
@@ -7539,6 +7562,12 @@ export interface paths {
                     view?: "draft" | "deployed";
                     /** @description Only the items whose key (space.name, as shown) equals this exactly (an unknown name gives an empty list). */
                     name?: string;
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
                 };
                 header?: never;
                 path?: never;
@@ -7981,6 +8010,12 @@ export interface paths {
                     view?: "draft" | "deployed";
                     /** @description Only the items whose key name equals this exactly (an unknown name gives an empty list). */
                     name?: string;
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
                 };
                 header?: never;
                 path?: never;
@@ -8423,6 +8458,12 @@ export interface paths {
                     view?: "draft" | "deployed";
                     /** @description Only the items whose zone name equals this exactly (an unknown name gives an empty list). */
                     name?: string;
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
                 };
                 header?: never;
                 path?: never;
@@ -8865,6 +8906,10 @@ export interface paths {
                     anchor?: string;
                     /** @description deployed reads the base instead of the draft. */
                     view?: "draft" | "deployed";
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
                 };
                 header?: never;
                 path?: never;
@@ -9473,7 +9518,12 @@ export interface paths {
         /** List deployments, newest first */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -10359,6 +10409,12 @@ export interface paths {
                     view?: "draft" | "deployed";
                     /** @description Only the items whose class name equals this exactly (an unknown name gives an empty list). */
                     name?: string;
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
                 };
                 header?: never;
                 path?: never;
@@ -11265,6 +11321,12 @@ export interface paths {
                     view?: "draft" | "deployed";
                     /** @description Only the items whose data text (the subclass key as shown) equals this exactly (an unknown name gives an empty list). */
                     name?: string;
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
                 };
                 header?: never;
                 path?: never;
@@ -12187,6 +12249,12 @@ export interface paths {
                     view?: "draft" | "deployed";
                     /** @description Only the items whose peer name equals this exactly (an unknown name gives an empty list). */
                     name?: string;
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
                 };
                 header?: never;
                 path?: never;
@@ -15359,6 +15427,8 @@ export interface paths {
                 query?: {
                     /** @description A subnet id (subnet=<uuid>): only its leases */
                     subnet?: string;
+                    /** @description A host id (host=<uuid>): only the leases of its ethernet MAC or on one of its fixed addresses, read from the deployed model. A host the deployed model lacks gives an empty list. Empty means no filter; a malformed id is 400. */
+                    host?: string;
                     /** @description active: no end or an end in the future; expired: ended. Another value is a 400 invalid_value. */
                     state?: "active" | "expired";
                     /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
@@ -15524,6 +15594,12 @@ export interface paths {
                     subnet?: string;
                     /** @description Only leases ended at or after this time */
                     since?: string;
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
                 };
                 header?: never;
                 path?: never;
@@ -15539,6 +15615,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             leases: components["schemas"]["LeaseHistoryItem"][];
+                            page?: components["schemas"]["Page"];
                         };
                     };
                 };
@@ -16083,6 +16160,10 @@ export interface paths {
                     q?: string;
                     /** @description Default name */
                     sort?: "name" | "last_seen" | "delete_at";
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
                 };
                 header?: never;
                 path?: never;
@@ -16318,6 +16399,149 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/catalogue/parameters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Catalogue of the parameters and permits Mooring accepts, with value types (static; ordered by name) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Only the entries allowed (or accepted without effect) in this scope. */
+                    scope?: "global" | "shared-network" | "subnet" | "pool" | "group" | "host" | "class" | "subclass";
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CatalogueParameterList"];
+                    };
+                };
+                /** @description invalid_value (scope) or invalid_range (limit, offset) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/catalogue/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Catalogue of options: built-in (not the server space) and defined in the draft (ordered by space, name) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Drop the built-in options dhcpd ignores in this scope. */
+                    scope?: "global" | "shared-network" | "subnet" | "pool" | "group" | "host" | "class" | "subclass";
+                    /** @description Only the options of this option space (case-insensitive). */
+                    space?: string;
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                    /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
+                    limit?: components["parameters"]["Limit"];
+                    /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
+                    offset?: components["parameters"]["Offset"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CatalogueOptionList"];
+                    };
+                };
+                /** @description invalid_value (scope) or invalid_range (limit, offset) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -16372,6 +16596,7 @@ export interface components {
             items: components["schemas"]["DnsFinding"][];
             /** @description Cursor for the next page (pass as before); empty when the page was not full */
             next: string;
+            page: components["schemas"]["CursorPage"];
         };
         Watch: {
             id: string;
@@ -16389,6 +16614,7 @@ export interface components {
         };
         WatchList: {
             items: components["schemas"]["Watch"][];
+            page?: components["schemas"]["Page"];
         };
         /** @description notify defaults to true */
         WatchCreate: {
@@ -16486,6 +16712,7 @@ export interface components {
                 last_event_at: string;
                 last_error: string;
             };
+            page: components["schemas"]["CursorPage"];
         };
         /** @description RFC 9457 application/problem+json. A token with a scope (leases) may only call PUT /v1/leases; any other call, and a session login with such a token, is 403 with error code scope_denied. leases_unavailable (503) also carries last_sync (the latest sync's read_at or null). */
         Problem: {
@@ -16516,10 +16743,18 @@ export interface components {
             name: string;
             op: string;
             value: string;
+            /** @description Present for list options; send items or value. */
+            items?: string[];
+            /** @description The value is a data expression; edit it as text. */
+            expression?: boolean;
         };
         Statement: {
             keyword?: string;
             text: string;
+            /** @description The catalogue keyword of the statement, e.g. default-lease-time or allow unknown-clients. */
+            name?: string;
+            /** @description The text after the name; empty when there is none. Send name and value, or text; both must agree. */
+            value?: string;
         };
         /** @description Read-only items Mooring does not edit; a write naming it is 400 read_only. Masked. */
         Other: {
@@ -16530,10 +16765,15 @@ export interface components {
         OptionValue: {
             value?: string;
             op?: string;
+            /** @description For list options: one string per item; send items or value, both must agree. */
+            items?: string[];
         };
+        /** @description Either statement, or name and value; if both are sent they must agree (400 invalid_value). */
         StatementRequest: {
             statement?: string;
             replace?: string;
+            name?: string;
+            value?: string;
         };
         Global: {
             options?: components["schemas"]["Option"][];
@@ -16593,6 +16833,7 @@ export interface components {
         };
         RevisionList: {
             revisions?: components["schemas"]["Revision"][];
+            page?: components["schemas"]["Page"];
         };
         /** @description Draft head and its changes */
         Draft: {
@@ -16650,6 +16891,13 @@ export interface components {
             other?: components["schemas"]["Other"];
             /** @description On write answers: false when the write equalled the head (Ruling R16). */
             changed?: boolean;
+            /** @description Address counts of the subnet. size: addresses in the prefix; pool: addresses in its ranges and pools (overlaps counted twice); reserved: distinct fixed addresses of hosts in the draft inside the prefix; leased: its leases with no end or an end in the future. */
+            readonly usage?: {
+                size?: number;
+                pool?: number;
+                reserved?: number;
+                leased?: number;
+            };
         };
         SubnetList: {
             subnets?: components["schemas"]["Subnet"][];
@@ -16701,6 +16949,7 @@ export interface components {
         };
         GroupList: {
             groups?: components["schemas"]["Group"][];
+            page?: components["schemas"]["Page"];
         };
         Pool: {
             /** @description Stable Mooring id (pool=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf. Read-only except on POST /v1/pools, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
@@ -16766,6 +17015,7 @@ export interface components {
         };
         OptionSpaceList: {
             option_spaces?: components["schemas"]["OptionSpace"][];
+            page?: components["schemas"]["Page"];
         };
         OptionDefinition: {
             /** @description Stable Mooring id (option-def=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the option definition is addressed by it in every path. Read-only except on POST /v1/option-definitions, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
@@ -16787,6 +17037,7 @@ export interface components {
         };
         OptionDefinitionList: {
             option_definitions?: components["schemas"]["OptionDefinition"][];
+            page?: components["schemas"]["Page"];
         };
         Key: {
             /** @description Stable Mooring id (key=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the key is addressed by it in every path. Read-only except on POST /v1/keys, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
@@ -16807,6 +17058,7 @@ export interface components {
         };
         KeyList: {
             keys?: components["schemas"]["Key"][];
+            page?: components["schemas"]["Page"];
         };
         Zone: {
             /** @description Stable Mooring id (zone=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the zone is addressed by it in every path. Read-only except on POST /v1/zones, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
@@ -16828,6 +17080,7 @@ export interface components {
         };
         ZoneList: {
             zones?: components["schemas"]["Zone"][];
+            page?: components["schemas"]["Page"];
         };
         Comment: {
             readonly id?: string;
@@ -16857,6 +17110,7 @@ export interface components {
         };
         CommentList: {
             comments?: components["schemas"]["Comment"][];
+            page?: components["schemas"]["Page"];
         };
         ImportJSON: {
             /** @description The dhcpd.conf text. */
@@ -16901,6 +17155,7 @@ export interface components {
         };
         DeploymentList: {
             deployments?: components["schemas"]["Deployment"][];
+            page?: components["schemas"]["Page"];
         };
         Validation: {
             ok: boolean;
@@ -17041,6 +17296,7 @@ export interface components {
         };
         ClassList: {
             classes?: components["schemas"]["Class"][];
+            page?: components["schemas"]["Page"];
         };
         Subclass: {
             /** @description Stable Mooring id (subclass=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the subclass is addressed by it in every path. Read-only except on POST /v1/subclasses, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
@@ -17063,9 +17319,11 @@ export interface components {
         };
         SubclassList: {
             subclasses?: components["schemas"]["Subclass"][];
+            page?: components["schemas"]["Page"];
         };
         FailoverPeerList: {
             failover_peers?: components["schemas"]["FailoverPeer"][];
+            page?: components["schemas"]["Page"];
         };
         FailoverPeer: {
             /** @description Stable Mooring id (failover-peer=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf; the failover peer is addressed by it in every path. Read-only except on POST /v1/failover-peers, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
@@ -17522,6 +17780,7 @@ export interface components {
             items: components["schemas"]["HistoryEntry"][];
             /** @description Cursor for the next page (pass as before); empty when the page was not full */
             next: string;
+            page: components["schemas"]["CursorPage"];
         };
         LifecycleStatus: {
             /** @description A dhcpack host watch tracks this reservation */
@@ -17563,6 +17822,7 @@ export interface components {
                 not_tracked: number;
                 never_seen: number;
             };
+            page?: components["schemas"]["Page"];
         };
         Notification: {
             id: string;
@@ -17583,6 +17843,7 @@ export interface components {
             next: string;
             /** @description All unread notifications, whatever the filters */
             unread: number;
+            page: components["schemas"]["CursorPage"];
         };
         NotificationsRead: {
             marked: number;
@@ -17596,6 +17857,65 @@ export interface components {
             offset: number;
             /** @description null when the request gave no limit. */
             limit: number | null;
+        };
+        ValueType: {
+            /** @enum {string} */
+            kind: "none" | "flag" | "uint" | "int" | "text" | "identifier" | "key-name" | "hex" | "ipv4" | "ipv6" | "ipv4-or-host" | "domain" | "domain-list" | "duration" | "enum" | "list" | "record";
+            /** @description uint, int: the width in bits. */
+            bits?: number;
+            /** @description enum: the accepted words. */
+            enum?: string[];
+            /** @description duration: the word infinite is accepted. */
+            infinite?: boolean;
+            of?: components["schemas"]["ValueType"];
+            /** @description record: the dhcpd format string, or date. */
+            format?: string;
+        };
+        CatalogueParameter: {
+            /** @description The keyword, space-separated, e.g. allow unknown-clients. */
+            name?: string;
+            /** @enum {string} */
+            kind?: "parameter" | "permit";
+            type?: components["schemas"]["ValueType"];
+            /** @description Scopes where the statement takes effect. */
+            allowed?: string[];
+            /** @description Scopes where dhcpd accepts it and ignores it. */
+            no_effect?: string[];
+            repeatable?: boolean;
+            inherited?: boolean;
+            /** @description The keyword = expression; form is accepted. */
+            expression?: boolean;
+            meaning?: string;
+            sample?: string;
+        };
+        CatalogueOption: {
+            space?: string;
+            name?: string;
+            code?: number;
+            /** @description The dhcpd format string. */
+            format?: string;
+            type?: components["schemas"]["ValueType"];
+            /** @enum {string} */
+            source?: "builtin" | "defined";
+            /** @description source defined only: the option definition's id. */
+            definition_id?: string;
+            meaning?: string;
+            /** @description Scopes where dhcpd accepts the option and ignores it (built-ins only). */
+            no_effect?: string[];
+        };
+        CatalogueParameterList: {
+            parameters?: components["schemas"]["CatalogueParameter"][];
+            page?: components["schemas"]["Page"];
+        };
+        CatalogueOptionList: {
+            options?: components["schemas"]["CatalogueOption"][];
+            page?: components["schemas"]["Page"];
+        };
+        CursorPage: {
+            /** @description Rows the filters match, ignoring the cursor and the limit. */
+            total: number;
+            /** @description Same as the top-level next; empty at the end. */
+            next: string;
         };
     };
     responses: never;

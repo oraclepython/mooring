@@ -70,11 +70,8 @@ func (s *SQLite) DhcpEventCursor(ctx context.Context) (uint64, error) {
 	return c.After, nil
 }
 
-// DhcpEvents lists events newest first.
-func (s *SQLite) DhcpEvents(ctx context.Context, q DhcpEventQuery) ([]DhcpEvent, error) {
-	if q.Limit < 1 || q.Limit > 1000 {
-		return nil, fmt.Errorf("store: event limit %d outside 1..1000", q.Limit)
-	}
+// dhcpEventPreds is the filter of q without its cursor.
+func dhcpEventPreds(q DhcpEventQuery) []predicate.DhcpEvent {
 	var ps []predicate.DhcpEvent
 	if len(q.Types) > 0 {
 		ps = append(ps, dhcpevent.TypeIn(q.Types...))
@@ -91,6 +88,20 @@ func (s *SQLite) DhcpEvents(ctx context.Context, q DhcpEventQuery) ([]DhcpEvent,
 	if !q.Until.IsZero() {
 		ps = append(ps, dhcpevent.TimeLT(q.Until.UTC()))
 	}
+	return ps
+}
+
+// DhcpEventsCount counts the rows the query matches, ignoring its cursor and limit.
+func (s *SQLite) DhcpEventsCount(ctx context.Context, q DhcpEventQuery) (int, error) {
+	return s.client.DhcpEvent.Query().Where(dhcpEventPreds(q)...).Count(ctx)
+}
+
+// DhcpEvents lists events newest first.
+func (s *SQLite) DhcpEvents(ctx context.Context, q DhcpEventQuery) ([]DhcpEvent, error) {
+	if q.Limit < 1 || q.Limit > 1000 {
+		return nil, fmt.Errorf("store: event limit %d outside 1..1000", q.Limit)
+	}
+	ps := dhcpEventPreds(q)
 	if !q.BeforeTime.IsZero() {
 		bt := q.BeforeTime.UTC()
 		ps = append(ps, dhcpevent.Or(dhcpevent.TimeLT(bt), dhcpevent.And(dhcpevent.TimeEQ(bt), dhcpevent.IDLT(q.BeforeID))))

@@ -67,7 +67,7 @@ it('a clickable cell links to the new reservation with the address and the subne
 	await vi.waitFor(() => expect(container.querySelectorAll('.cell').length).toBe(256));
 	const a = container.querySelector('.cell[title^="192.168.30.30"]') as HTMLElement;
 	expect(a.tagName).toBe('A');
-	expect(a).toHaveAttribute('href', `/reservations/new?address=192.168.30.30&parent=${SN}`);
+	expect(a).toHaveAttribute('href', `/network/reservations/new?address=192.168.30.30&parent=${SN}`);
 });
 
 it('a pool-free cell and a plain unassigned cell are neither link nor button', async () => {
@@ -85,7 +85,7 @@ it('a reserved cell links to its host; a leased cell selects its lease', async (
 	const onselectlease = vi.fn();
 	const { container } = render(AddressGrid, { subnetId: SN, revision: 'draft', onselectlease });
 	await vi.waitFor(() => expect(container.querySelectorAll('.cell').length).toBe(256));
-	expect(container.querySelector('.cell[title^="192.168.30.50"]')).toHaveAttribute('href', `/reservations/${HOST}`);
+	expect(container.querySelector('.cell[title^="192.168.30.50"]')).toHaveAttribute('href', `/network/reservations/${HOST}/general`);
 	await fireEvent.click(container.querySelector('.cell[title^="192.168.30.60"]') as HTMLElement);
 	expect(onselectlease).toHaveBeenCalledWith(LEASE);
 });

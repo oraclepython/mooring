@@ -338,3 +338,21 @@ func TestNotificationsDefaultPage(t *testing.T) {
 		t.Fatal("limit 1001 accepted")
 	}
 }
+
+func TestNotificationsCount(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := context.Background()
+	for i, typ := range []string{"t", "t", "u"} {
+		if _, err := s.NotificationAdd(ctx, Notification{Type: typ, Title: "n", Time: lcT0.Add(time.Duration(i) * time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, next, _, err := s.Notifications(ctx, NotificationQuery{Type: "t", Limit: 1})
+	if err != nil || next == "" {
+		t.Fatalf("next = %q, %v", next, err)
+	}
+	n, err := s.NotificationsCount(ctx, NotificationQuery{Type: "t", After: next, Limit: 1})
+	if err != nil || n != 2 {
+		t.Fatalf("count = %d, %v", n, err)
+	}
+}

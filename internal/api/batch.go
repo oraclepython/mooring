@@ -452,11 +452,11 @@ func present(body []byte, names map[string]string) []string {
 // statement's identity (itemKey), plus the replaced one's for a POST with
 // replace. A plain POST adds, a DELETE removes; a replace only sets.
 func statementTarget(body []byte, parse func(string) (any, error), del bool) opTarget {
-	var req struct {
-		Statement string `json:"statement"`
-		Replace   string `json:"replace"`
-	}
+	var req statementRequest
 	_ = json.Unmarshal(body, &req)
+	if text, err := statementSource("statement", req.Statement, req.Name, req.Value); err == nil {
+		req.Statement = text
+	}
 	key := func(text string) string {
 		st, err := parse(text)
 		if err != nil || itemKey(st) == "" {

@@ -40,7 +40,12 @@ func (s *Server) handleNotificationsList(w http.ResponseWriter, r *http.Request)
 	for i, n := range rows {
 		items[i] = notificationView(n)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next": next, "unread": unread})
+	total, err := s.store.NotificationsCount(r.Context(), q)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next": next, "unread": unread, "page": map[string]any{"total": total, "next": next}})
 }
 
 func (s *Server) handleNotificationRead(w http.ResponseWriter, r *http.Request) {

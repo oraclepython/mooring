@@ -16,6 +16,7 @@ function mock(fail: string[] = []) {
 		if (u.pathname === '/v1/lifecycle') return Response.json({ items: [], counts: { active: 5, stale: 2, not_tracked: 0, never_seen: 0 } });
 		if (u.pathname === '/v1/deployments') return Response.json({ deployments: [1, 2, 3, 4, 5, 6, 7].map((n) => dep('d' + n, n === 2 ? 'failed' : 'applied')) });
 		if (u.pathname === '/v1/dhcp-events') return Response.json({ items: [ev(1), ev(2)], next: '', subscriber: { connected: true } });
+		if (u.pathname === '/v1/subnets') return Response.json({ subnets: [{ id: 'subnet=01a2421f-1f6d-7173-ac8f-e711a9bf8310', network: '10.5.0.0/24', usage: { size: 256, pool: 20, reserved: 2, leased: 3 } }], page: { total: 1, offset: 0, limit: 10 } });
 		return new Response(null, { status: 500 });
 	});
 }
@@ -38,7 +39,7 @@ it('renders the cards from stores and four GETs', async () => {
 	expect(await screen.findByText('host2')).toBeInTheDocument();
 	expect(screen.getAllByText('applied')).toHaveLength(4);
 	expect(screen.getByText('failed')).toBeInTheDocument();
-	expect(calls).toHaveLength(4);
+	expect(calls).toHaveLength(5);
 	expect(calls.find((c) => c.startsWith('/v1/dns/findings'))).toContain('open=true');
 	expect(calls.find((c) => c.startsWith('/v1/dns/findings'))).toContain('limit=5');
 	expect(await screen.findByText('dyn-1.lan.')).toBeInTheDocument();
@@ -50,4 +51,14 @@ it('a failing call shows its error in that card only', async () => {
 	expect(await screen.findByText('host1')).toBeInTheDocument();
 	expect(screen.getByText('Open DNS findings')).toBeInTheDocument();
 	expect(screen.getAllByRole('alert')).toHaveLength(1);
+});
+
+it('the subnet usage card lists a subnet with its numbers and links to it', async () => {
+	mock();
+	render(Overview);
+	const link = await screen.findByRole('link', { name: '10.5.0.0/24' });
+	expect(link).toHaveAttribute('href', '/network/subnets/subnet=01a2421f-1f6d-7173-ac8f-e711a9bf8310/general');
+	expect(screen.getByText('3 leased · 2 reserved of 256')).toBeInTheDocument();
+	expect(calls.find((c) => c.startsWith('/v1/subnets'))).toContain('limit=10');
+	expect(screen.queryByText(/more$/)).not.toBeInTheDocument();
 });

@@ -491,6 +491,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.RegisterClasses()
 	handler.RegisterFailoverPeers()
 	handler.RegisterOptionDefs()
+	handler.RegisterCatalogue()
 	handler.RegisterKeysZones()
 	handler.RegisterComments()
 	handler.RegisterBlocks()

@@ -76,6 +76,15 @@
       "description": "Only this zone"
      },
      {
+      "name": "host",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only findings of this host (a host id)"
+     },
+     {
       "name": "open",
       "in": "query",
       "required": false,
@@ -876,6 +885,14 @@
      {
       "cookieAuth": []
      }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
+     }
     ]
    }
   },
@@ -1429,6 +1446,12 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "responses": {
@@ -7547,6 +7570,15 @@
        "type": "string"
       },
       "description": "Only the items whose group name equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "security": [
@@ -8721,6 +8753,15 @@
        "type": "string"
       },
       "description": "Only the items whose space name equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "security": [
@@ -9294,6 +9335,15 @@
        "type": "string"
       },
       "description": "Only the items whose key (space.name, as shown) equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "security": [
@@ -9867,6 +9917,15 @@
        "type": "string"
       },
       "description": "Only the items whose key name equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "security": [
@@ -10440,6 +10499,15 @@
        "type": "string"
       },
       "description": "Only the items whose zone name equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "security": [
@@ -11013,6 +11081,12 @@
        ]
       },
       "description": "deployed reads the base instead of the draft."
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "security": [
@@ -11858,6 +11932,14 @@
      {
       "cookieAuth": []
      }
+    ],
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
+     }
     ]
    }
   },
@@ -12632,6 +12714,15 @@
        "type": "string"
       },
       "description": "Only the items whose class name equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "security": [
@@ -13825,6 +13916,15 @@
        "type": "string"
       },
       "description": "Only the items whose data text (the subclass key as shown) equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "security": [
@@ -15009,6 +15109,15 @@
        "type": "string"
       },
       "description": "Only the items whose peer name equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "security": [
@@ -19079,6 +19188,15 @@
       "description": "A subnet id (subnet=<uuid>): only its leases"
      },
      {
+      "name": "host",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "A host id (host=<uuid>): only the leases of its ethernet MAC or on one of its fixed addresses, read from the deployed model. A host the deployed model lacks gives an empty list. Empty means no filter; a malformed id is 400."
+     },
+     {
       "name": "state",
       "in": "query",
       "required": false,
@@ -19169,6 +19287,15 @@
        "format": "date-time"
       },
       "description": "Only leases ended at or after this time"
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "responses": {
@@ -19187,6 +19314,9 @@
            "items": {
             "$ref": "#/components/schemas/LeaseHistoryItem"
            }
+          },
+          "page": {
+           "$ref": "#/components/schemas/Page"
           }
          }
         }
@@ -19434,7 +19564,7 @@
       "schema": {
        "type": "string"
       },
-      "description": "Only this entity: a Mooring id, e.g. host=\u2026"
+      "description": "Only this entity: a Mooring id, e.g. host=…"
      },
      {
       "name": "by",
@@ -19804,6 +19934,12 @@
        ]
       },
       "description": "Default name"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
      }
     ],
     "responses": {
@@ -20028,6 +20164,176 @@
      }
     ]
    }
+  },
+  "/v1/catalogue/parameters": {
+   "get": {
+    "summary": "Catalogue of the parameters and permits Mooring accepts, with value types (static; ordered by name)",
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CatalogueParameterList"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_value (scope) or invalid_range (limit, offset)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "scope",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "global",
+        "shared-network",
+        "subnet",
+        "pool",
+        "group",
+        "host",
+        "class",
+        "subclass"
+       ]
+      },
+      "description": "Only the entries allowed (or accepted without effect) in this scope."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/catalogue/options": {
+   "get": {
+    "summary": "Catalogue of options: built-in (not the server space) and defined in the draft (ordered by space, name)",
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CatalogueOptionList"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_value (scope) or invalid_range (limit, offset)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "scope",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "global",
+        "shared-network",
+        "subnet",
+        "pool",
+        "group",
+        "host",
+        "class",
+        "subclass"
+       ]
+      },
+      "description": "Drop the built-in options dhcpd ignores in this scope."
+     },
+     {
+      "name": "space",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only the options of this option space (case-insensitive)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     },
+     {
+      "$ref": "#/components/parameters/Limit"
+     },
+     {
+      "$ref": "#/components/parameters/Offset"
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
   }
  },
  "components": {
@@ -20228,7 +20534,8 @@
     "type": "object",
     "required": [
      "items",
-     "next"
+     "next",
+     "page"
     ],
     "properties": {
      "items": {
@@ -20240,6 +20547,9 @@
      "next": {
       "type": "string",
       "description": "Cursor for the next page (pass as before); empty when the page was not full"
+     },
+     "page": {
+      "$ref": "#/components/schemas/CursorPage"
      }
     }
    },
@@ -20308,6 +20618,9 @@
       "items": {
        "$ref": "#/components/schemas/Watch"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -20633,7 +20946,8 @@
     "required": [
      "items",
      "next",
-     "subscriber"
+     "subscriber",
+     "page"
     ],
     "properties": {
      "items": {
@@ -20668,6 +20982,9 @@
         "type": "string"
        }
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/CursorPage"
      }
     }
    },
@@ -20773,6 +21090,17 @@
      },
      "value": {
       "type": "string"
+     },
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Present for list options; send items or value."
+     },
+     "expression": {
+      "type": "boolean",
+      "description": "The value is a data expression; edit it as text."
      }
     }
    },
@@ -20787,6 +21115,14 @@
      },
      "text": {
       "type": "string"
+     },
+     "name": {
+      "type": "string",
+      "description": "The catalogue keyword of the statement, e.g. default-lease-time or allow unknown-clients."
+     },
+     "value": {
+      "type": "string",
+      "description": "The text after the name; empty when there is none. Send name and value, or text; both must agree."
      }
     }
    },
@@ -20814,6 +21150,13 @@
      },
      "op": {
       "type": "string"
+     },
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "For list options: one string per item; send items or value, both must agree."
      }
     },
     "description": "The string \"[REDACTED]\" is refused in any write body."
@@ -20826,8 +21169,15 @@
      },
      "replace": {
       "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
      }
-    }
+    },
+    "description": "Either statement, or name and value; if both are sent they must agree (400 invalid_value)."
    },
    "Global": {
     "type": "object",
@@ -21018,6 +21368,9 @@
       "items": {
        "$ref": "#/components/schemas/Revision"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -21217,6 +21570,25 @@
      "changed": {
       "type": "boolean",
       "description": "On write answers: false when the write equalled the head (Ruling R16)."
+     },
+     "usage": {
+      "type": "object",
+      "readOnly": true,
+      "description": "Address counts of the subnet. size: addresses in the prefix; pool: addresses in its ranges and pools (overlaps counted twice); reserved: distinct fixed addresses of hosts in the draft inside the prefix; leased: its leases with no end or an end in the future.",
+      "properties": {
+       "size": {
+        "type": "integer"
+       },
+       "pool": {
+        "type": "integer"
+       },
+       "reserved": {
+        "type": "integer"
+       },
+       "leased": {
+        "type": "integer"
+       }
+      }
      }
     }
    },
@@ -21386,6 +21758,9 @@
       "items": {
        "$ref": "#/components/schemas/Group"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -21593,6 +21968,9 @@
       "items": {
        "$ref": "#/components/schemas/OptionSpace"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -21651,6 +22029,9 @@
       "items": {
        "$ref": "#/components/schemas/OptionDefinition"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -21705,6 +22086,9 @@
       "items": {
        "$ref": "#/components/schemas/Key"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -21772,6 +22156,9 @@
       "items": {
        "$ref": "#/components/schemas/Zone"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -21841,6 +22228,9 @@
       "items": {
        "$ref": "#/components/schemas/Comment"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -22004,6 +22394,9 @@
       "items": {
        "$ref": "#/components/schemas/Deployment"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -22195,7 +22588,7 @@
        },
        "draft_overlap": {
         "type": "array",
-        "description": "While dhcpd.conf has drifted: the draft's own stored changes the hand edit overlaps (index into the draft's stored operations, \u22121 when no single change is to blame). Empty otherwise. Exits: discard the draft, or edit dhcpd.conf back.",
+        "description": "While dhcpd.conf has drifted: the draft's own stored changes the hand edit overlaps (index into the draft's stored operations, −1 when no single change is to blame). Empty otherwise. Exits: discard the draft, or edit dhcpd.conf back.",
         "items": {
          "type": "object",
          "properties": {
@@ -22405,6 +22798,9 @@
       "items": {
        "$ref": "#/components/schemas/Class"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -22475,6 +22871,9 @@
       "items": {
        "$ref": "#/components/schemas/Subclass"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -22486,6 +22885,9 @@
       "items": {
        "$ref": "#/components/schemas/FailoverPeer"
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -24062,7 +24464,8 @@
     "type": "object",
     "required": [
      "items",
-     "next"
+     "next",
+     "page"
     ],
     "properties": {
      "items": {
@@ -24074,6 +24477,9 @@
      "next": {
       "type": "string",
       "description": "Cursor for the next page (pass as before); empty when the page was not full"
+     },
+     "page": {
+      "$ref": "#/components/schemas/CursorPage"
      }
     }
    },
@@ -24211,6 +24617,9 @@
         "type": "integer"
        }
       }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
      }
     }
    },
@@ -24263,7 +24672,8 @@
     "required": [
      "items",
      "next",
-     "unread"
+     "unread",
+     "page"
     ],
     "properties": {
      "items": {
@@ -24279,6 +24689,9 @@
      "unread": {
       "type": "integer",
       "description": "All unread notifications, whatever the filters"
+     },
+     "page": {
+      "$ref": "#/components/schemas/CursorPage"
      }
     }
    },
@@ -24339,6 +24752,194 @@
        "null"
       ],
       "description": "null when the request gave no limit."
+     }
+    }
+   },
+   "ValueType": {
+    "type": "object",
+    "required": [
+     "kind"
+    ],
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "none",
+       "flag",
+       "uint",
+       "int",
+       "text",
+       "identifier",
+       "key-name",
+       "hex",
+       "ipv4",
+       "ipv6",
+       "ipv4-or-host",
+       "domain",
+       "domain-list",
+       "duration",
+       "enum",
+       "list",
+       "record"
+      ]
+     },
+     "bits": {
+      "type": "integer",
+      "description": "uint, int: the width in bits."
+     },
+     "enum": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "enum: the accepted words."
+     },
+     "infinite": {
+      "type": "boolean",
+      "description": "duration: the word infinite is accepted."
+     },
+     "of": {
+      "$ref": "#/components/schemas/ValueType"
+     },
+     "format": {
+      "type": "string",
+      "description": "record: the dhcpd format string, or date."
+     }
+    }
+   },
+   "CatalogueParameter": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "The keyword, space-separated, e.g. allow unknown-clients."
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "parameter",
+       "permit"
+      ]
+     },
+     "type": {
+      "$ref": "#/components/schemas/ValueType"
+     },
+     "allowed": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Scopes where the statement takes effect."
+     },
+     "no_effect": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Scopes where dhcpd accepts it and ignores it."
+     },
+     "repeatable": {
+      "type": "boolean"
+     },
+     "inherited": {
+      "type": "boolean"
+     },
+     "expression": {
+      "type": "boolean",
+      "description": "The keyword = expression; form is accepted."
+     },
+     "meaning": {
+      "type": "string"
+     },
+     "sample": {
+      "type": "string"
+     }
+    }
+   },
+   "CatalogueOption": {
+    "type": "object",
+    "properties": {
+     "space": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "code": {
+      "type": "integer"
+     },
+     "format": {
+      "type": "string",
+      "description": "The dhcpd format string."
+     },
+     "type": {
+      "$ref": "#/components/schemas/ValueType"
+     },
+     "source": {
+      "type": "string",
+      "enum": [
+       "builtin",
+       "defined"
+      ]
+     },
+     "definition_id": {
+      "type": "string",
+      "description": "source defined only: the option definition's id."
+     },
+     "meaning": {
+      "type": "string"
+     },
+     "no_effect": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Scopes where dhcpd accepts the option and ignores it (built-ins only)."
+     }
+    }
+   },
+   "CatalogueParameterList": {
+    "type": "object",
+    "properties": {
+     "parameters": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/CatalogueParameter"
+      }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
+     }
+    }
+   },
+   "CatalogueOptionList": {
+    "type": "object",
+    "properties": {
+     "options": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/CatalogueOption"
+      }
+     },
+     "page": {
+      "$ref": "#/components/schemas/Page"
+     }
+    }
+   },
+   "CursorPage": {
+    "type": "object",
+    "required": [
+     "total",
+     "next"
+    ],
+    "properties": {
+     "total": {
+      "type": "integer",
+      "description": "Rows the filters match, ignoring the cursor and the limit."
+     },
+     "next": {
+      "type": "string",
+      "description": "Same as the top-level next; empty at the end."
      }
     }
    }

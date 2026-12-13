@@ -92,10 +92,10 @@ describe('page specifics', () => {
 		st.page.url = new URL('http://x/network/reservations?subnet=' + encodeURIComponent(SN));
 		stub(specs[0], 1);
 		render(Reservations);
-		expect(await screen.findByRole('link', { name: 'nas-1' })).toHaveAttribute('href', `/reservations/${(specs[0].row as { id: string }).id}`);
+		expect(await screen.findByRole('link', { name: 'nas-1' })).toHaveAttribute('href', `/network/reservations/${(specs[0].row as { id: string }).id}/general`);
 		expect(screen.getByText('10.5.0.1, 10.5.0.101')).toBeInTheDocument();
 		expect(within(screen.getByRole('table')).getByText('10.5.0.0/24')).toBeInTheDocument();
-		expect(screen.getByRole('link', { name: '+ Reservation' })).toHaveAttribute('href', '/reservations/new');
+		expect(screen.getByRole('link', { name: '+ Reservation' })).toHaveAttribute('href', '/network/reservations/new');
 		expect(listCalls(specs[0])[0].searchParams.get('subnet')).toBe(SN);
 		expect(await screen.findByRole('option', { name: '10.5.0.0/24' })).toHaveValue(SN);
 	});
@@ -103,8 +103,8 @@ describe('page specifics', () => {
 		st.page.url = new URL('http://x/network/subnets');
 		stub(specs[1], 1);
 		render(Subnets);
-		expect(await screen.findByRole('link', { name: '10.5.0.0/24' })).toHaveAttribute('href', `/subnets/${SN}`);
-		expect(screen.getByRole('link', { name: '+ Subnet' })).toHaveAttribute('href', '/subnets/new');
+		expect(await screen.findByRole('link', { name: '10.5.0.0/24' })).toHaveAttribute('href', `/network/subnets/${SN}/general`);
+		expect(screen.getByRole('link', { name: '+ Subnet' })).toHaveAttribute('href', '/network/subnets/new');
 		expect(screen.getByText('255.255.255.0')).toBeInTheDocument();
 	});
 	it('leases: never when ends is null, no row link, state filter sent', async () => {

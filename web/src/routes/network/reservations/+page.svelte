@@ -28,4 +28,4 @@
 	}
 </script>
 
-<ListPage title="Reservations" noun="reservations" {fields} {columns} {load} rowHref={(r) => `/reservations/${idPath(String(r.id))}`} newHref="/reservations/new" newLabel="+ Reservation" />
+<ListPage title="Reservations" noun="reservations" {fields} {columns} {load} rowHref={(r) => `/network/reservations/${idPath(String(r.id))}/general`} newHref="/network/reservations/new" newLabel="+ Reservation" />

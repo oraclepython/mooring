@@ -45,6 +45,7 @@ type Entry struct {
 	NoEffect     Scope  // scopes where dhcpd accepts but ignores it
 	Unsupported  string // non-empty: refused everywhere, with this reason
 	Args         Grammar
+	Value        ValueType         // the value type of a Parameter or Permit (zero for other kinds)
 	ScopeArgs    map[Scope]Grammar // overrides Args in the given scopes; see ArgsIn
 	Repeatable   bool
 	Inherited    bool

@@ -349,6 +349,13 @@ func (s *Server) handleLeasesList(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	host := r.URL.Query().Get("host")
+	if host != "" {
+		if err := checkID("host", host, model.KindHost); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	ctx := r.Context()
 	rows, err := s.store.Leases(ctx, subnet)
 	if err != nil {
@@ -392,7 +399,19 @@ func (s *Server) handleLeasesList(w http.ResponseWriter, r *http.Request) {
 	}
 	st := s.dhcpdStatus(ctx)
 	findings = append(findings, staleFinding(st, latest, have, time.Now())...)
+	var hostMAC string
+	hostAddrs := map[string]bool{}
+	if host != "" && m != nil {
+		if e, err := entityByID(m, host, model.KindHost); err == nil {
+			if h, ok := e.(*model.Host); ok {
+				hostMAC, hostAddrs = hostIdentity(h)
+			}
+		}
+	}
 	shown := slices.DeleteFunc(leaseViews(rows), func(v map[string]any) bool {
+		if host != "" && !(hostMAC != "" && strings.EqualFold(strOf(v["hardware"]), hostMAC)) && !hostAddrs[strOf(v["address"])] {
+			return true
+		}
 		if state != "" {
 			ends, _ := v["ends"].(*time.Time)
 			if (ends == nil || ends.After(time.Now())) != (state == "active") {
@@ -410,6 +429,24 @@ func (s *Server) handleLeasesList(w http.ResponseWriter, r *http.Request) {
 		v["as_of"], v["sync"] = latest.ReadAt, syncView(latest)
 	}
 	writeJSON(w, http.StatusOK, v)
+}
+
+// hostIdentity is the ethernet hardware ("ethernet <mac>", "" if none) and the fixed addresses of h.
+func hostIdentity(h *model.Host) (string, map[string]bool) {
+	mac, addrs := "", map[string]bool{}
+	for _, it := range h.Body {
+		switch x := it.(type) {
+		case *model.Hardware:
+			if strings.EqualFold(x.MAC.Type, "ethernet") {
+				mac = x.MAC.Canonical() // "ethernet aa:bb:..", the form of a lease view
+			}
+		case *model.FixedAddress:
+			for _, a := range x.Addrs {
+				addrs[a.Canonical()] = true
+			}
+		}
+	}
+	return mac, addrs
 }
 
 func (s *Server) handleLeaseGet(w http.ResponseWriter, r *http.Request) {
@@ -433,6 +470,10 @@ func (s *Server) handleLeaseGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleLeasesHistory(w http.ResponseWriter, r *http.Request) {
+	pg, ok := s.parsePageOrFail(w, r)
+	if !ok {
+		return
+	}
 	q := r.URL.Query()
 	subnet := q.Get("subnet")
 	if subnet != "" {
@@ -459,7 +500,11 @@ func (s *Server) handleLeasesHistory(w http.ResponseWriter, r *http.Request) {
 	for i, row := range rows {
 		out[i]["ended_at"], out[i]["end_state"] = row.EndedAt, row.EndState
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"leases": out})
+	out = slices.DeleteFunc(out, func(v map[string]any) bool {
+		return !matchQ(q.Get("q"), strOf(v["address"]), strOf(v["hardware"]), strOf(v["client_hostname"]))
+	})
+	out, page := applyPage(out, pg)
+	writeJSON(w, http.StatusOK, map[string]any{"leases": out, "page": page})
 }
 
 // recomputeLeaseSubnets sets the subnet id of every lease from the deployed

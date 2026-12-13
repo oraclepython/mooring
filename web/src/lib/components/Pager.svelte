@@ -1,5 +1,6 @@
 <script lang="ts">
 	let { total, offset, limit, sizes = [25, 50, 100], onpage, onsize }: { total: number; offset: number; limit: number; sizes?: number[]; onpage: (offset: number) => void; onsize: (limit: number) => void } = $props();
+	const shownSizes = $derived(sizes.includes(limit) ? sizes : [...sizes, limit].sort((a, b) => a - b));
 	const from = $derived(total === 0 ? 0 : offset + 1);
 	const to = $derived(Math.min(offset + limit, total));
 </script>
@@ -11,7 +12,7 @@
 		<button type="button" disabled={offset + limit >= total} onclick={() => onpage(offset + limit)}>Next</button>
 		<label>Per page
 			<select value={String(limit)} onchange={(e) => onsize(Number(e.currentTarget.value))}>
-				{#each sizes as s}<option value={String(s)}>{s}</option>{/each}
+				{#each shownSizes as s}<option value={String(s)}>{s}</option>{/each}
 			</select>
 		</label>
 	</span>

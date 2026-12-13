@@ -181,3 +181,16 @@ func TestHistoryPruned(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 }
+
+func TestHistoryPage(t *testing.T) {
+	f := newHistoryFx(t)
+	t0 := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	for i := range 3 {
+		f.putHistory(t, store.HistoryEntry{ID: fmt.Sprintf("q%d", i), Cause: "deploy", By: "manual", Entity: "subnet", Name: "n", Action: "changed", Time: t0.Add(time.Duration(i) * time.Minute)})
+	}
+	m := body(t, f.do("GET", "/v1/history?limit=1", f.authHdr(), ""), 200)
+	pg := m["page"].(map[string]any)
+	if len(m["items"].([]any)) != 1 || pg["total"] != float64(3) || pg["next"] != m["next"] || m["next"] == "" {
+		t.Fatalf("%v", m)
+	}
+}

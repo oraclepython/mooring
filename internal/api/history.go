@@ -108,7 +108,12 @@ func (s *Server) handleHistoryList(w http.ResponseWriter, r *http.Request) {
 		last := rows[len(rows)-1]
 		next = encodeDhcpCursor(last.Time, last.ID)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next": next})
+	total, err := s.store.HistoryCount(r.Context(), q)
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next": next, "page": map[string]any{"total": total, "next": next}})
 }
 
 func (s *Server) handleHistoryGet(w http.ResponseWriter, r *http.Request) {

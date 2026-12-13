@@ -201,7 +201,7 @@ func paramPermit(verb, key string, allowed, noEffect Scope, alsoPool bool, row, 
 		src += "; server/confpars.c:1578 (get_permit UNKNOWN_CLIENTS), :1657 (need_clients)"
 	}
 	return &Entry{Keyword: verb + " " + key, Form: Statement, Kind: Permit, Allowed: allowed,
-		NoEffect: noEffect, Args: None(), Repeatable: true, Meaning: meaning, Source: src, ServerOption: permitOption[key]}
+		NoEffect: noEffect, Args: None(), Value: ValueType{Kind: KindNone}, Repeatable: true, Meaning: meaning, Source: src, ServerOption: permitOption[key]}
 }
 
 // permitOption maps a parse_allow_deny key to the server option it stores
@@ -213,9 +213,9 @@ var permitOption = map[string]string{
 }
 
 // poolPermit builds an allow/deny entry accepted only by get_permit.
-func poolPermit(verb, key string, args Grammar, sample, meaning string, line int) *Entry {
+func poolPermit(verb, key string, args Grammar, v ValueType, sample, meaning string, line int) *Entry {
 	return &Entry{Keyword: verb + " " + key, Form: Statement, Kind: Permit, Allowed: Pool,
-		Args: args, Sample: sample, Repeatable: true,
+		Args: args, Value: v, Sample: sample, Repeatable: true,
 		Meaning: meaning,
 		Source:  "server/confpars.c:" + itoa(line) + " (get_permit); server/confpars.c:" + itoa(map[string]int{"allow": 1829, "deny": 1835}[verb]) + " (parse_pool_statement)"}
 }
@@ -440,15 +440,15 @@ func init() {
 	// Pool permits, shared across allow and deny.
 	for _, verb := range []string{"allow", "deny"} {
 		register(
-			poolPermit(verb, "known-clients", None(), "", "clients with a host declaration", 1573),
-			poolPermit(verb, "known clients", None(), "", "clients with a host declaration", 1583),
-			poolPermit(verb, "unknown clients", None(), "", "clients without a host declaration", 1569),
-			poolPermit(verb, "authenticated clients", None(), "", "clients that passed authentication", 1587),
-			poolPermit(verb, "unauthenticated clients", None(), "", "clients that did not authenticate", 1591),
-			poolPermit(verb, "all clients", None(), "", "every client", 1595),
-			poolPermit(verb, "dynamic bootp clients", None(), "", "BOOTP clients served dynamically", 1599),
-			poolPermit(verb, "members of", quoted(), `"clients"`, "members of the named class", 1609),
-			poolPermit(verb, "after", dateArg(), "2 2030/01/01 00:00:00", "pool is "+map[string]string{"allow": "open from", "deny": "closed from"}[verb]+" this date", 1630),
+			poolPermit(verb, "known-clients", None(), ValueType{Kind: KindNone}, "", "clients with a host declaration", 1573),
+			poolPermit(verb, "known clients", None(), ValueType{Kind: KindNone}, "", "clients with a host declaration", 1583),
+			poolPermit(verb, "unknown clients", None(), ValueType{Kind: KindNone}, "", "clients without a host declaration", 1569),
+			poolPermit(verb, "authenticated clients", None(), ValueType{Kind: KindNone}, "", "clients that passed authentication", 1587),
+			poolPermit(verb, "unauthenticated clients", None(), ValueType{Kind: KindNone}, "", "clients that did not authenticate", 1591),
+			poolPermit(verb, "all clients", None(), ValueType{Kind: KindNone}, "", "every client", 1595),
+			poolPermit(verb, "dynamic bootp clients", None(), ValueType{Kind: KindNone}, "", "BOOTP clients served dynamically", 1599),
+			poolPermit(verb, "members of", quoted(), ValueType{Kind: KindText}, `"clients"`, "members of the named class", 1609),
+			poolPermit(verb, "after", dateArg(), ValueType{Kind: KindRecord, Format: "date"}, "2 2030/01/01 00:00:00", "pool is "+map[string]string{"allow": "open from", "deny": "closed from"}[verb]+" this date", 1630),
 		)
 	}
 

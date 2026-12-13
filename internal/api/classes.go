@@ -355,7 +355,7 @@ type bodyParts struct {
 
 // bodyView splits a body into options, statements and other items, each
 // rendered (without comments) by text.
-func bodyView[T model.Item](body []T, text func(T) (string, error)) (bodyParts, error) {
+func bodyView[T model.Item](mm *model.Model, body []T, text func(T) (string, error)) (bodyParts, error) {
 	p := bodyParts{opts: []globalOption{}, stmts: []globalStatement{}, other: []otherItem{}}
 	for _, it := range body {
 		line, err := text(it)
@@ -365,13 +365,13 @@ func bodyView[T model.Item](body []T, text func(T) (string, error)) (bodyParts, 
 		switch n := any(it).(type) {
 		case *model.Option:
 			val := strings.TrimSpace(strings.TrimPrefix(line, string(n.Op)+" "+optionName(n.Space, n.Name)))
-			p.opts = append(p.opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: val})
+			p.opts = append(p.opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: val, Items: optionItems(mm, n), Expression: n.Expr != nil})
 		case *model.Param:
-			p.stmts = append(p.stmts, globalStatement{Keyword: n.Name, Text: line})
+			p.stmts = append(p.stmts, newStatement(n.Name, line))
 		case *model.Permit:
-			p.stmts = append(p.stmts, globalStatement{Keyword: n.Keyword, Text: line})
+			p.stmts = append(p.stmts, newStatement(n.Keyword, line))
 		case *model.ClassExpr:
-			p.stmts = append(p.stmts, globalStatement{Keyword: n.Keyword, Text: line})
+			p.stmts = append(p.stmts, newStatement(n.Keyword, line))
 		default:
 			p.other = append(p.other, otherItem{Kind: kindName(it), Text: line})
 		}
@@ -403,7 +403,7 @@ func renderIn(mm *model.Model, defs []model.GlobalItem, wrap model.GlobalItem) (
 // option definitions are defs.
 func classView(mm *model.Model, defs []model.GlobalItem, ca classAt) (map[string]any, error) {
 	c := ca.c
-	p, err := bodyView(c.Body, func(it model.ClassItem) (string, error) {
+	p, err := bodyView(mm, c.Body, func(it model.ClassItem) (string, error) {
 		return renderIn(mm, defs, &model.Class{Keyword: c.Keyword, Name: classL2, Body: []model.ClassItem{bareItem(it).(model.ClassItem)}})
 	})
 	if err != nil {
@@ -420,7 +420,7 @@ func classView(mm *model.Model, defs []model.GlobalItem, ca classAt) (map[string
 // subclassView is the subclass resource of sa.
 func subclassView(mm *model.Model, defs []model.GlobalItem, sa subclassAt) (map[string]any, error) {
 	sc := sa.sc
-	p, err := bodyView(sc.Body, func(it model.SubclassItem) (string, error) {
+	p, err := bodyView(mm, sc.Body, func(it model.SubclassItem) (string, error) {
 		return renderIn(mm, defs, &model.Subclass{Class: classL2, Data: model.Text("x"), Body: []model.SubclassItem{bareItem(it).(model.SubclassItem)}})
 	})
 	if err != nil {
@@ -534,7 +534,12 @@ func (p *classFields) parseClassBody(kind validate.Kind, opts *[]globalOption, s
 	if opts != nil {
 		p.optsSet = true
 		for i, o := range *opts {
-			it, err := parseOptionIn(kind, "options["+strconv.Itoa(i)+"]", o.Op, optionName(o.Space, o.Name), o.Value, &p.late)
+			src, err := optionSource("options["+strconv.Itoa(i)+"]", o.Value, o.Items)
+			if err != nil {
+				collect(err)
+				continue
+			}
+			it, err := parseOptionIn(kind, "options["+strconv.Itoa(i)+"]", o.Op, optionName(o.Space, o.Name), src, &p.late)
 			if err != nil {
 				collect(err)
 				continue
@@ -545,7 +550,12 @@ func (p *classFields) parseClassBody(kind validate.Kind, opts *[]globalOption, s
 	if stmts != nil {
 		p.stmtsSet = true
 		for i, st := range *stmts {
-			it, err := parseClassStatement(kind, "statements["+strconv.Itoa(i)+"]", st.Text, &p.lateExprs)
+			src, err := st.source("statements[" + strconv.Itoa(i) + "]")
+			if err != nil {
+				collect(err)
+				continue
+			}
+			it, err := parseClassStatement(kind, "statements["+strconv.Itoa(i)+"]", src, &p.lateExprs)
 			if err != nil {
 				collect(err)
 				continue
@@ -900,6 +910,10 @@ func editSubclassDelete(id string) (func(*model.Model) error, draft.ChangeDesc) 
 }
 
 func (s *Server) handleClassList(w http.ResponseWriter, r *http.Request) {
+	pg, ok := s.parsePageOrFail(w, r)
+	if !ok {
+		return
+	}
 	m, tag, ok := s.readModel(w, r)
 	if !ok {
 		return
@@ -919,8 +933,9 @@ func (s *Server) handleClassList(w http.ResponseWriter, r *http.Request) {
 		list = append(list, v)
 	}
 	list = filterByName(r, list, "name")
+	list, page := pageNamed(r, pg, list, "name", "name")
 	w.Header().Set("ETag", tag)
-	writeJSON(w, http.StatusOK, map[string]any{"classes": list})
+	writeJSON(w, http.StatusOK, map[string]any{"classes": list, "page": page})
 }
 
 func (s *Server) handleClassGet(w http.ResponseWriter, r *http.Request) {
@@ -951,6 +966,10 @@ func (s *Server) handleClassGet(w http.ResponseWriter, r *http.Request) {
 // of that class (an unknown class has none); ?name= keeps the subclasses
 // whose data text matches.
 func (s *Server) handleSubclassList(w http.ResponseWriter, r *http.Request) {
+	pg, ok := s.parsePageOrFail(w, r)
+	if !ok {
+		return
+	}
 	m, tag, ok := s.readModel(w, r)
 	if !ok {
 		return
@@ -982,8 +1001,9 @@ func (s *Server) handleSubclassList(w http.ResponseWriter, r *http.Request) {
 		list = append(list, v)
 	}
 	list = filterByName(r, list, "data")
+	list, page := pageNamed(r, pg, list, "data", "data", "class_name")
 	w.Header().Set("ETag", tag)
-	writeJSON(w, http.StatusOK, map[string]any{"subclasses": list})
+	writeJSON(w, http.StatusOK, map[string]any{"subclasses": list, "page": page})
 }
 
 // handleSubclassGet answers one subclass by its id.

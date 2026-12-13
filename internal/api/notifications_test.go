@@ -64,3 +64,18 @@ func TestNotificationsAPI(t *testing.T) {
 		t.Fatalf("%v", u)
 	}
 }
+
+func TestNotificationsPage(t *testing.T) {
+	f, _, _ := lifecycleFx(t)
+	base := time.Now().Add(-time.Hour)
+	for i := 0; i < 3; i++ {
+		if _, err := f.srv.store.NotificationAdd(context.Background(), store.Notification{Type: "host-stale", Severity: "warning", Title: "n", Entity: "e", Time: base.Add(time.Duration(i) * time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := body(t, f.do("GET", "/v1/notifications?limit=1", f.authHdr(), ""), 200)
+	pg := m["page"].(map[string]any)
+	if len(m["items"].([]any)) != 1 || pg["total"] != float64(3) || pg["next"] != m["next"] || m["next"] == "" {
+		t.Fatalf("%v", m)
+	}
+}

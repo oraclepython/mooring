@@ -18,13 +18,28 @@ const pathOf = (form: string): string => {
 	}
 };
 
+/** canonicalForm maps a form path queued before the tabbed entity pages (`/reservations/<id>`, `/subnets/<id>`, `/pools/<id>` with an optional `?edit=…`, their `/new` pages, `/global`) to its page today; other forms are returned unchanged. */
+export function canonicalForm(form: string): string {
+	const u = new URL(form, 'http://x');
+	const m = /^\/(reservations|subnets|pools)\/([^/]+)$/.exec(u.pathname);
+	if (m) {
+		const root = m[1] === 'reservations' ? '/network/reservations' : m[1] === 'subnets' ? '/network/subnets' : '/network/pools';
+		if (m[2] === 'new') return `${root}/new` + u.search;
+		const e = u.searchParams.get('edit');
+		const tab = e === 'statement' ? 'statements' : e?.startsWith('option:') ? 'options' : 'general';
+		return `${root}/${m[2]}/${tab}` + u.search;
+	}
+	if (u.pathname === '/global') return `/config/global/${u.searchParams.get('edit') === 'statement' ? 'statements' : 'options'}` + u.search;
+	return form;
+}
+
 /** stepState reads ?step=N once: a valid index whose op's form path is this page is step-edit mode; any other step is stale. */
 export function stepState(): StepState {
 	const raw = page.url.searchParams.get('step');
 	if (raw === null) return { kind: 'none' };
 	const n = /^\d+$/.test(raw) ? Number(raw) : -1;
 	const op = get(batch)[n];
-	if (op?.form && pathOf(op.form) === pathOf(page.url.pathname)) return { kind: 'edit', step: { n, op, form: op.form } };
+	if (op?.form && pathOf(canonicalForm(op.form)) === pathOf(page.url.pathname)) return { kind: 'edit', step: { n, op, form: op.form } };
 	return { kind: 'stale' };
 }
 

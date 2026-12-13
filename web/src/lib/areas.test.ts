@@ -12,6 +12,13 @@ it('maps paths to areas', () => {
 	expect(areaOf('/global')).toBe('config');
 	expect(areaOf('/nonsense')).toBe('overview');
 });
+it('puts /config/global/... in the config area with Global active', () => {
+	expect(areaOf('/config/global/options')).toBe('config');
+	const cfg = AREAS.find((a) => a.key === 'config')!;
+	expect(activeTab(cfg, '/config/global/options')).toBe('/config/global');
+	expect(activeTab(cfg, '/global')).toBe('/config/global');
+	expect(cfg.tabs[0].href).toBe('/config/global');
+});
 it('has the six areas, settings last', () => {
 	expect(AREAS.map((a) => a.key)).toEqual(['overview', 'network', 'config', 'operations', 'monitoring', 'settings']);
 	expect(AREAS.at(-1)?.bottom).toBe(true);

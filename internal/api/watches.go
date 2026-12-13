@@ -126,6 +126,10 @@ func (s *Server) failWatch(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func (s *Server) handleWatchList(w http.ResponseWriter, r *http.Request) {
+	pg, ok := s.parsePageOrFail(w, r)
+	if !ok {
+		return
+	}
 	q := r.URL.Query()
 	ws, err := s.store.WatchList(r.Context(), store.WatchQuery{Type: q.Get("type"), TargetKind: q.Get("target_kind"), Target: q.Get("target")})
 	if err != nil {
@@ -136,7 +140,8 @@ func (s *Server) handleWatchList(w http.ResponseWriter, r *http.Request) {
 	for i, x := range ws {
 		items[i] = watchView(x)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	items, page := applyPage(items, pg)
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "page": page})
 }
 
 func (s *Server) handleWatchGet(w http.ResponseWriter, r *http.Request) {

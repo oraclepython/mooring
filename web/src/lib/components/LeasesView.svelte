@@ -47,7 +47,7 @@
 					<tr class:selected={l.id === selected} aria-selected={l.id === selected}>
 						<td class="mono">{l.address}</td><td>{client(l)}</td><td class="mono">{mac(l)}</td>
 						<td>{when(l.starts)}</td><td>{l.ends ? when(l.ends) : 'never'}</td><td>{when(l.first_seen)}</td>
-						<td><a class="button" href={`/reservations/new?parent=${encodeURIComponent(subnetId)}&lease=${encodeURIComponent(l.id)}`}>Reserve device</a></td>
+						<td><a class="button" href={`/network/reservations/new?parent=${encodeURIComponent(subnetId)}&lease=${encodeURIComponent(l.id)}`}>Reserve device</a></td>
 					</tr>
 				{/each}
 			</tbody>

@@ -118,7 +118,7 @@
 	let answers = $state<Record<string, { problem: Problem | null; step: number; warnings: Finding[] }>>({});
 
 	function opFor(r: Row, low: string, high: string): BatchOp {
-		const form = '/subnets/' + idPath(subnetId);
+		const form = '/network/subnets/' + idPath(subnetId) + '/general';
 		if (r.kind === 'pool') {
 			const p = pools.find((x) => x.id === r.poolId)!;
 			const ops = get(batch);

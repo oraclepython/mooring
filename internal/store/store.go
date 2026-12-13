@@ -219,6 +219,7 @@ type DNSFinding struct {
 // DNSFindingQuery filters and pages DNSFindings (LastSeen desc, ID desc).
 type DNSFindingQuery struct {
 	Kind, Zone string
+	HostID     string
 	Open       bool      // true: only ResolvedAt == nil
 	BeforeTime time.Time // page cursor: rows strictly older than (BeforeTime, BeforeID) by LastSeen
 	BeforeID   string
@@ -427,6 +428,8 @@ type Store interface {
 	// DhcpEvents lists events newest first (time DESC, id DESC); Limit must
 	// be 1..1000.
 	DhcpEvents(ctx context.Context, q DhcpEventQuery) ([]DhcpEvent, error)
+	// DhcpEventsCount counts the rows the query matches, ignoring its cursor and limit.
+	DhcpEventsCount(ctx context.Context, q DhcpEventQuery) (int, error)
 	// DhcpEventGet returns one event by id; ErrNotFound if none.
 	DhcpEventGet(ctx context.Context, id string) (DhcpEvent, error)
 	// DhcpEventLatest returns the newest event of a type with time >=
@@ -460,6 +463,8 @@ type Store interface {
 	DNSFindingResolve(ctx context.Context, id string, at time.Time) error
 	// DNSFindings lists findings newest first.
 	DNSFindings(ctx context.Context, q DNSFindingQuery) ([]DNSFinding, error)
+	// DNSFindingsCount counts the rows the query matches, ignoring its cursor and limit.
+	DNSFindingsCount(ctx context.Context, q DNSFindingQuery) (int, error)
 	// DNSFindingGet returns one finding; ErrNotFound when unknown.
 	DNSFindingGet(ctx context.Context, id string) (DNSFinding, error)
 	// DNSOwnedSet replaces the zone's owned records with rs.
@@ -472,6 +477,8 @@ type Store interface {
 	// ListHistory lists entries newest first (time DESC, id DESC); Limit
 	// must be 1..1000.
 	ListHistory(ctx context.Context, q HistoryQuery) ([]HistoryEntry, error)
+	// HistoryCount counts the rows the query matches, ignoring its cursor and limit.
+	HistoryCount(ctx context.Context, q HistoryQuery) (int, error)
 	// GetHistory returns one entry by id; ErrNotFound if none.
 	GetHistory(ctx context.Context, id string) (HistoryEntry, error)
 	// PruneHistory deletes entries with time before before.
@@ -551,6 +558,8 @@ type Store interface {
 	NotificationAdd(ctx context.Context, n Notification) (Notification, error)
 	// Notifications lists newest first (Time desc, ID desc) with the next cursor ("" at the end) and the unread total.
 	Notifications(ctx context.Context, q NotificationQuery) (items []Notification, next string, unread int, err error)
+	// NotificationsCount counts the rows the query matches, ignoring its cursor and limit.
+	NotificationsCount(ctx context.Context, q NotificationQuery) (int, error)
 	// NotificationRead marks one read; ErrNotFound if absent, an already read one is unchanged.
 	NotificationRead(ctx context.Context, id string, at time.Time) error
 	// NotificationReadAll marks every unread notification read and returns how many.

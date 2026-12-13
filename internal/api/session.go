@@ -37,9 +37,12 @@ func requestAuth(ctx context.Context) *authInfo {
 	return a
 }
 
-// firstItem is the first comma-separated item of a header value, trimmed.
-func firstItem(v string) string {
-	v, _, _ = strings.Cut(v, ",")
+// lastItem is the last comma-separated item of a header value, trimmed: the
+// entry the adjacent trusted proxy appended itself.
+func lastItem(v string) string {
+	if i := strings.LastIndex(v, ","); i >= 0 {
+		v = v[i+1:]
+	}
 	return strings.TrimSpace(v)
 }
 
@@ -51,10 +54,10 @@ func (s *Server) expectedOrigin(r *http.Request) string {
 		scheme = "https"
 	}
 	if s.trustedPeer(r) {
-		if p := strings.ToLower(firstItem(r.Header.Get("X-Forwarded-Proto"))); p == "http" || p == "https" {
+		if p := strings.ToLower(lastItem(r.Header.Get("X-Forwarded-Proto"))); p == "http" || p == "https" {
 			scheme = p
 		}
-		if h := firstItem(r.Header.Get("X-Forwarded-Host")); h != "" {
+		if h := lastItem(r.Header.Get("X-Forwarded-Host")); h != "" {
 			host = h
 		}
 	}

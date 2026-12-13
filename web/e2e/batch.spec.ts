@@ -28,7 +28,7 @@ test('batch: test, stage, refuse a duplicate MAC, clear', async ({ page }) => {
 	await expect(page.locator('table.steps tbody tr:not(.group)')).toHaveCount(2);
 	// Edit the host step through its own form: a new MAC, same position (#17).
 	await page.getByRole('link', { name: 'Edit step 2' }).click();
-	await expect(page).toHaveURL(/\/reservations\/new\?step=1/);
+	await expect(page).toHaveURL(/\/network\/reservations\/new\?step=1/);
 	await expect(page.getByText('Editing batch step 2')).toBeVisible();
 	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('e2e-batch');
 	await page.getByLabel('MAC address').fill('02:00:00:00:e2:02');
@@ -48,15 +48,19 @@ test('batch: test, stage, refuse a duplicate MAC, clear', async ({ page }) => {
 	// A pool in the new subnet, applied straight to the draft.
 	await openTab(page, 'Subnets');
 	await page.getByRole('link', { name: '198.51.100.0/24' }).click();
-	await expect(page).toHaveURL(/\/subnets\/subnet(=|%3D)/);
+	await expect(page).toHaveURL(/\/network\/subnets\/subnet(=|%3D)/);
+	// + Pool is on the subnet's Pools tab.
+	await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /^Pools/ }).click();
 	await page.getByRole('link', { name: '+ Pool' }).click();
 	await page.getByLabel('Low').fill('198.51.100.10');
 	await page.getByLabel('High').fill('198.51.100.20');
 	await page.getByRole('button', { name: 'Create in draft' }).click();
-	await expect(page).toHaveURL(/\/pools\/(?!new)/);
+	await expect(page).toHaveURL(/\/network\/pools\/(?!new)/);
 	await expect(page.getByText('Draft: 2 changes')).toBeVisible();
 	await openTab(page, 'Subnets');
 	await page.getByRole('link', { name: '198.51.100.0/24' }).click();
+	// The pool is listed on the Pools tab.
+	await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /^Pools/ }).click();
 	await expect(page.getByRole('link', { name: /198\.51\.100\.10/ })).toBeVisible();
 
 	// Refusal: a MAC already in use.

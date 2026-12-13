@@ -34,6 +34,10 @@ type globalOption struct {
 	Name  string `json:"name"`
 	Op    string `json:"op"`
 	Value string `json:"value"`
+	// Items is a list option's values one by one; sent, it replaces Value.
+	Items []string `json:"items,omitempty"`
+	// Expression is set when the value is a data expression; edit it as text.
+	Expression bool `json:"expression,omitempty"`
 }
 
 // globalStatement is a statement of the top level as shown (Keyword and
@@ -41,6 +45,9 @@ type globalOption struct {
 type globalStatement struct {
 	Keyword string `json:"keyword,omitempty"`
 	Text    string `json:"text"`
+	// Name and Value are Text split by the catalogue; sent, they replace Text.
+	Name  string  `json:"name,omitempty"`
+	Value *string `json:"value,omitempty"`
 }
 
 // globalView is the global resource: options, statements and comments of
@@ -80,7 +87,7 @@ func globalView(m *model.Model) (map[string]any, error) {
 				return nil, err
 			}
 			prefix := string(n.Op) + " " + optionName(n.Space, n.Name)
-			opts = append(opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: strings.TrimSpace(strings.TrimPrefix(line, prefix))})
+			opts = append(opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: strings.TrimSpace(strings.TrimPrefix(line, prefix)), Items: optionItems(mm, n), Expression: n.Expr != nil})
 		case *model.Param:
 			c := *n
 			c.Comments = nil
@@ -88,7 +95,7 @@ func globalView(m *model.Model) (map[string]any, error) {
 			if err != nil {
 				return nil, err
 			}
-			stmts = append(stmts, globalStatement{Keyword: n.Name, Text: line})
+			stmts = append(stmts, newStatement(n.Name, line))
 		case *model.Permit:
 			c := *n
 			c.Comments = nil
@@ -96,7 +103,7 @@ func globalView(m *model.Model) (map[string]any, error) {
 			if err != nil {
 				return nil, err
 			}
-			stmts = append(stmts, globalStatement{Keyword: n.Keyword, Text: line})
+			stmts = append(stmts, newStatement(n.Keyword, line))
 		}
 	}
 	other, err := globalOther(mm)
@@ -762,7 +769,12 @@ func editGlobalPatch(body []byte) (func(*model.Model) error, draft.ChangeDesc, e
 	if req.Options != nil {
 		for i, o := range *req.Options {
 			path := "options[" + strconv.Itoa(i) + "]"
-			it, err := parseGlobalOption(path, o.Op, optionName(o.Space, o.Name), o.Value, &late)
+			src, err := optionSource("options["+strconv.Itoa(i)+"]", o.Value, o.Items)
+			if err != nil {
+				collect(err)
+				continue
+			}
+			it, err := parseGlobalOption(path, o.Op, optionName(o.Space, o.Name), src, &late)
 			if err != nil {
 				collect(err)
 				continue
@@ -772,7 +784,12 @@ func editGlobalPatch(body []byte) (func(*model.Model) error, draft.ChangeDesc, e
 	}
 	if req.Statements != nil {
 		for i, st := range *req.Statements {
-			it, err := parseGlobalStatement("statements["+strconv.Itoa(i)+"]", st.Text)
+			src, err := st.source("statements[" + strconv.Itoa(i) + "]")
+			if err != nil {
+				collect(err)
+				continue
+			}
+			it, err := parseGlobalStatement("statements["+strconv.Itoa(i)+"]", src)
 			if err != nil {
 				collect(err)
 				continue

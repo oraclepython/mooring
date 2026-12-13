@@ -77,11 +77,8 @@ func (s *SQLite) RecordHistory(ctx context.Context, es []HistoryEntry) error {
 	})
 }
 
-// ListHistory lists entries newest first.
-func (s *SQLite) ListHistory(ctx context.Context, q HistoryQuery) ([]HistoryEntry, error) {
-	if q.Limit < 1 || q.Limit > 1000 {
-		return nil, fmt.Errorf("store: history limit %d outside 1..1000", q.Limit)
-	}
+// historyPreds is the filter of q without its cursor.
+func historyPreds(q HistoryQuery) []predicate.HistoryEntry {
 	var ps []predicate.HistoryEntry
 	if q.Q != "" {
 		ps = append(ps, historyContains(q.Q, historyentry.FieldName, historyentry.FieldMAC, historyentry.FieldIps))
@@ -104,6 +101,20 @@ func (s *SQLite) ListHistory(ctx context.Context, q HistoryQuery) ([]HistoryEntr
 	if !q.Until.IsZero() {
 		ps = append(ps, historyentry.TimeLT(q.Until.UTC()))
 	}
+	return ps
+}
+
+// HistoryCount counts the rows the query matches, ignoring its cursor and limit.
+func (s *SQLite) HistoryCount(ctx context.Context, q HistoryQuery) (int, error) {
+	return s.client.HistoryEntry.Query().Where(historyPreds(q)...).Count(ctx)
+}
+
+// ListHistory lists entries newest first.
+func (s *SQLite) ListHistory(ctx context.Context, q HistoryQuery) ([]HistoryEntry, error) {
+	if q.Limit < 1 || q.Limit > 1000 {
+		return nil, fmt.Errorf("store: history limit %d outside 1..1000", q.Limit)
+	}
+	ps := historyPreds(q)
 	if !q.BeforeTime.IsZero() {
 		bt := q.BeforeTime.UTC()
 		ps = append(ps, historyentry.Or(historyentry.TimeLT(bt), historyentry.And(historyentry.TimeEQ(bt), historyentry.IDLT(q.BeforeID))))

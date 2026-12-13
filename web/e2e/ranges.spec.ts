@@ -25,7 +25,9 @@ test.afterEach(async () => {
 
 async function openSubnet(page: Page) {
 	await openTab(page, 'Subnets');
-	await page.locator('a[href^="/subnets/"]').filter({ hasText: '192.168.40.0/24' }).first().click();
+	await page.locator('a[href^="/network/subnets/"]').filter({ hasText: '192.168.40.0/24' }).first().click();
+	// The ranges panel is on the subnet's Address map tab.
+	await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /^Address map/ }).click();
 	await expect(page.getByRole('heading', { name: /Ranges — 192\.168\.40\.0\/24/ })).toBeVisible();
 	// The rows load after the heading shows; wait for them before typing.
 	await expect(page.getByLabel('Static low', { exact: true })).toHaveValue('192.168.40.2');
@@ -90,9 +92,11 @@ test('ranges panel: Stage, the C3 refusal and its way out, broadcast, an option 
 			}
 		});
 	const stepsBefore = await batchSize();
+	// The options editor is on the subnet's Options tab (the reload kept the Address map tab).
+	await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /^Options/ }).click();
 	await page.getByRole('button', { name: '+ option' }).click();
 	await page.getByLabel('New option name').fill('routers');
-	await page.getByLabel('New option value').fill('a;b');
+	await page.getByLabel('New option value 1', { exact: true }).fill('a;b');
 	await page.getByRole('button', { name: 'Add to batch' }).last().click();
 	await expect(page.getByRole('alert').filter({ hasText: 'statement must not contain ";", braces, a newline or a comment' }).first()).toBeVisible();
 	expect(await batchSize()).toBe(stepsBefore);

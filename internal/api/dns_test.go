@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/dnsrec"
 	"github.com/oraclepython/mooring/internal/store"
 )
@@ -232,4 +233,26 @@ func TestDNSLeasesTokenRefused(t *testing.T) {
 		w := f.do(c[0], c[1], "Bearer "+f.tok, "")
 		assertScopeDenied(t, w.Code, w.Body.String())
 	}
+}
+
+func TestDNSFindingsPageAndHost(t *testing.T) {
+	f, _ := newDNSFx(t)
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	h1, h2 := model.NewID(model.KindHost), model.NewID(model.KindHost)
+	for i, h := range []string{h1, h1, h2} {
+		_, err := f.srv.store.DNSFindingUpsert(t.Context(), store.DNSFinding{ID: fmt.Sprintf("dns-finding=0190a000-0000-7000-8000-00000000010%d", i), Zone: "z1.", Name: fmt.Sprintf("h%d.z1.", i), Type: "A", Value: "10.0.0.1", Kind: "unattributed", Detail: "d", HostID: h, FirstSeen: t0, LastSeen: t0.Add(time.Duration(i) * time.Minute)})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := body(t, f.do("GET", "/v1/dns/findings?limit=1", f.authHdr(), ""), 200)
+	pg := m["page"].(map[string]any)
+	if len(m["items"].([]any)) != 1 || pg["total"] != float64(3) || pg["next"] != m["next"] || m["next"] == "" {
+		t.Fatalf("%v", m)
+	}
+	m = body(t, f.do("GET", "/v1/dns/findings?host="+h1, f.authHdr(), ""), 200)
+	if len(m["items"].([]any)) != 2 || m["page"].(map[string]any)["total"] != float64(2) {
+		t.Fatalf("host: %v", m)
+	}
+	body(t, f.do("GET", "/v1/dns/findings?host=bad", f.authHdr(), ""), 400)
 }

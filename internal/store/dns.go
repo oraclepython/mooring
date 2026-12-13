@@ -182,11 +182,8 @@ func (s *SQLite) DNSFindingResolve(ctx context.Context, id string, at time.Time)
 	return s.client.DNSFinding.Update().Where(dnsfinding.ID(id), dnsfinding.ResolvedAtIsNil()).SetResolvedAt(at.UTC()).Exec(ctx)
 }
 
-// DNSFindings lists findings newest first.
-func (s *SQLite) DNSFindings(ctx context.Context, q DNSFindingQuery) ([]DNSFinding, error) {
-	if q.Limit < 1 || q.Limit > 1000 {
-		return nil, fmt.Errorf("store: finding limit %d outside 1..1000", q.Limit)
-	}
+// dnsFindingPreds is the filter of q without its cursor.
+func dnsFindingPreds(q DNSFindingQuery) []predicate.DNSFinding {
 	var ps []predicate.DNSFinding
 	if q.Kind != "" {
 		ps = append(ps, dnsfinding.Kind(q.Kind))
@@ -194,9 +191,26 @@ func (s *SQLite) DNSFindings(ctx context.Context, q DNSFindingQuery) ([]DNSFindi
 	if q.Zone != "" {
 		ps = append(ps, dnsfinding.Zone(q.Zone))
 	}
+	if q.HostID != "" {
+		ps = append(ps, dnsfinding.HostID(q.HostID))
+	}
 	if q.Open {
 		ps = append(ps, dnsfinding.ResolvedAtIsNil())
 	}
+	return ps
+}
+
+// DNSFindingsCount counts the rows the query matches, ignoring its cursor and limit.
+func (s *SQLite) DNSFindingsCount(ctx context.Context, q DNSFindingQuery) (int, error) {
+	return s.client.DNSFinding.Query().Where(dnsFindingPreds(q)...).Count(ctx)
+}
+
+// DNSFindings lists findings newest first.
+func (s *SQLite) DNSFindings(ctx context.Context, q DNSFindingQuery) ([]DNSFinding, error) {
+	if q.Limit < 1 || q.Limit > 1000 {
+		return nil, fmt.Errorf("store: finding limit %d outside 1..1000", q.Limit)
+	}
+	ps := dnsFindingPreds(q)
 	if !q.BeforeTime.IsZero() {
 		bt := q.BeforeTime.UTC()
 		ps = append(ps, dnsfinding.Or(dnsfinding.LastSeenLT(bt), dnsfinding.And(dnsfinding.LastSeenEQ(bt), dnsfinding.IDLT(q.BeforeID))))
