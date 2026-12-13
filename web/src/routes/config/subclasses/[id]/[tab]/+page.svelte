@@ -15,6 +15,8 @@
 			<SubclassForm step={ctx.step} initial={ctx.entity as never} onapply={ctx.apply} onqueue={ctx.patchOp}>
 				{@render ctx.deleteControls()}
 			</SubclassForm>
+		{:else if ctx.created}
+			<SubclassForm initial={{ id: '', class: String(ctx.created.class ?? ''), data: String(ctx.created.data ?? ''), comments: [] } as never} onapply={ctx.apply} onqueue={ctx.patchOp} />
 		{/if}
 	{/snippet}
 </EntityPage>

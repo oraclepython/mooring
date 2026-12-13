@@ -53,3 +53,21 @@ it('a rename sends the name only', async () => {
 	await vi.waitFor(() => expect(patches.length).toBe(1));
 	expect(patches[0].body).toEqual({ name: 'ha' });
 });
+
+it('an entity queued in the batch (GET 404) shows what was queued and no Apply button', async () => {
+	const { batch } = await import('../../../../../lib/stores/batch');
+	batch.set([{ method: 'POST', path: '/v1/failover-peers', body: { id: P, name: 'queued-ha', statements: [{ text: 'primary' }, { text: 'port 647' }] } }]);
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const path = decodeURIComponent(new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname);
+		if (path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
+		return Response.json({ status: 404, title: 'not found' }, { status: 404 });
+	});
+	at('general');
+	render(Page);
+	expect(await screen.findByDisplayValue('queued-ha')).toBeVisible();
+	expect(screen.getByDisplayValue('primary')).toBeVisible();
+	expect(screen.getByDisplayValue('port 647')).toBeVisible();
+	expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+	expect(screen.getByRole('button', { name: 'Add to batch' })).toBeVisible();
+	batch.set([]);
+});

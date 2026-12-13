@@ -26,6 +26,8 @@
 			<GroupForm step={ctx.step} initial={ctx.entity as never} onapply={ctx.apply} onqueue={ctx.patchOp} onreload={ctx.reload}>
 				{@render ctx.deleteControls()}
 			</GroupForm>
+		{:else if ctx.created}
+			<GroupForm initial={{ id: '', name: String(ctx.created.name ?? ''), parent: String(ctx.created.parent ?? '') || 'global', comments: [] } as never} batchOnly onapply={ctx.apply} onqueue={ctx.patchOp} />
 		{/if}
 	{/snippet}
 	{#snippet tab(t: TabCtx)}

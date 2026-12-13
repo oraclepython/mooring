@@ -83,12 +83,30 @@
 	let reloads = $state(0);
 	let confirming = $state(false);
 	let deleteProblem = $state<Problem | null>(null);
+	let blocks = $state<Block[] | null>(null);
+	let tabProblem = $state<Problem | null>(null);
 
+	// Only the latest GET for the current id may apply; an older or other-id answer is dropped.
+	let loadSeq = 0;
 	async function load() {
+		const seq = ++loadSeq;
 		const { data, response, error } = await entityCall('GET', base);
+		if (seq !== loadSeq) return;
 		loadProblem = problemOf(response, error);
 		if (data) entity = data as Entity;
 	}
+	// A different entity starts fresh: nothing of the previous one stays on the page.
+	$effect.pre(() => {
+		void id;
+		loadSeq++;
+		entity = null;
+		loadProblem = null;
+		answer = null;
+		blocks = null;
+		tabProblem = null;
+		deleteProblem = null;
+		confirming = false;
+	});
 	$effect(() => {
 		void id;
 		void load();
@@ -139,14 +157,13 @@
 	const deleteStatement = (body: StatementBody) => write('DELETE', `${base}/statements`, body);
 
 	// Blocks are read when their tab is shown.
-	let blocks = $state<Block[] | null>(null);
-	let tabProblem = $state<Problem | null>(null);
 	$effect(() => {
 		const t = tab;
 		const path = base;
 		tabProblem = null;
 		if (t === 'blocks') {
 			void entityCall('GET', `${path}/blocks`).then(({ data, response, error }) => {
+				if (path !== base) return;
 				tabProblem = problemOf(response, error);
 				if (data) blocks = (data as { blocks?: Block[] }).blocks ?? [];
 			});
@@ -186,6 +203,7 @@
 	<button type="button" class="danger" onclick={() => (confirming = true)}>Delete…</button>
 {/snippet}
 
+{#key id}
 <nav class="crumb">{@render crumb(entity)}<span>{heading}</span></nav>
 <h1>{heading}</h1>
 <Tabs label="Sections" items={tabItems} active={`${uiBase}/${id}/${tab}`} />
@@ -250,6 +268,7 @@
 		<Confirm message={`Delete ${noun} ${heading}?`} confirmLabel="Delete" onconfirm={remove} oncancel={() => (confirming = false)} />
 	{/if}
 </div>
+{/key}
 
 <style>
 	.warn { color: var(--warn-text); background: var(--warn-bg); }

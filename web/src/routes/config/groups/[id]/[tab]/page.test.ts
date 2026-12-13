@@ -48,3 +48,19 @@ it('Options shows the option editor', async () => {
 	render(Page);
 	expect(await screen.findByRole('button', { name: 'Edit routers' })).toBeVisible();
 });
+
+it('a group queued in the batch (GET 404) shows what was queued and no Apply button', async () => {
+	const { batch } = await import('../../../../../lib/stores/batch');
+	batch.set([{ method: 'POST', path: '/v1/groups', body: { id: G, name: 'queued-g', parent: 'global' } }]);
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const path = decodeURIComponent(new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname);
+		if (path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
+		return Response.json({ status: 404, title: 'not found' }, { status: 404 });
+	});
+	at('general');
+	render(Page);
+	expect(await screen.findByDisplayValue('global')).toBeVisible();
+	expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+	expect(screen.getByRole('button', { name: 'Add to batch' })).toBeVisible();
+	batch.set([]);
+});

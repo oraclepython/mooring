@@ -69,10 +69,13 @@
 		const errors = (problem.errors ?? []).filter((e) => e.path === p);
 		return errors.length ? { ...problem, errors } : null;
 	};
-	// An error for statements.N (or statements[N]) shows under that row; the row numbers are those the user sees, which equal the sent list only while no empty row precedes it.
+	// The sent list drops empty rows: an error for statements.N (or statements[N]) is the N-th sent row, shown under the displayed row it came from.
+	const sentAt = $derived(shown.flatMap((r, i) => (r.trim() === '' ? [] : [i])));
 	const rowProblem = (i: number) => {
 		if (!problem || problem.status === 412) return null;
-		const errors = (problem.errors ?? []).filter((e) => e.path === `statements.${i}` || e.path === `statements[${i}]`);
+		const k = sentAt.indexOf(i);
+		if (k < 0) return null;
+		const errors = (problem.errors ?? []).filter((e) => e.path === `statements.${k}` || e.path === `statements[${k}]`);
 		return errors.length ? { ...problem, errors } : null;
 	};
 	const set = (i: number, v: string) => (rows = shown.map((x, j) => (j === i ? v : x)));
@@ -103,6 +106,7 @@
 			{@render children?.()}
 		{/if}
 	</div>
+	{#if !initial}<p class="hint">A failover peer must be named by a pool: add it to a batch with the pool that uses it</p>{/if}
 </form>
 
 <style>
@@ -110,7 +114,7 @@
 	.field { display: grid; gap: 0.2rem; }
 	.row { display: flex; gap: 4px; }
 	.row input { flex: 1; }
-	.hint { color: var(--muted); }
+	.hint { color: var(--muted); margin: 0; }
 	.mono { font-family: ui-monospace, monospace; }
 	.buttons { display: flex; gap: 0.5rem; align-items: center; }
 </style>

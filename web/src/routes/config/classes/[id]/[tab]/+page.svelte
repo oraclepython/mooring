@@ -16,6 +16,8 @@
 			<ClassForm step={ctx.step} initial={ctx.entity as never} onapply={ctx.apply} onqueue={ctx.patchOp} onreload={ctx.reload}>
 				{@render ctx.deleteControls()}
 			</ClassForm>
+		{:else if ctx.created}
+			<ClassForm initial={{ id: '', name: String(ctx.created.name ?? ''), keyword: String(ctx.created.keyword ?? '') || 'class', comments: [] } as never} batchOnly onapply={ctx.apply} onqueue={ctx.patchOp} />
 		{/if}
 	{/snippet}
 	{#snippet tab(t: TabCtx)}

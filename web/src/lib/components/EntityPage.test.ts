@@ -95,3 +95,62 @@ it('the blocks tab fetches the blocks', async () => {
 	render(Harness);
 	await waitFor(() => expect(calls.some((c) => c.path === `/v1/groups/${G}/blocks`)).toBe(true));
 });
+
+const H = 'group=01a2421f-1f6d-7173-ac8f-e711a9bf8399';
+it('an id change starts fresh: B shows its own parent, never the previous group', async () => {
+	group = { ...group, parent: 'global' };
+	const b = { id: H, name: 'cams', parent: 'subnet=01a2421f-1f6d-7173-ac8f-e711a9bf8777', options: [], statements: [], other: [] };
+	const inner = fetch;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const path = decodeURIComponent(new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname);
+		if (path === `/v1/groups/${H}` && req.method === 'GET') return Response.json(b);
+		return inner(req);
+	});
+	at('general');
+	render(Harness);
+	await waitFor(() => expect(screen.getByLabelText('parent')).toHaveTextContent('global'));
+	pg.params = { id: H, tab: 'general' };
+	await tick();
+	await waitFor(() => expect(screen.getByLabelText('parent')).toHaveTextContent('subnet='));
+	expect(screen.getByRole('heading', { name: 'cams' })).toBeVisible();
+});
+
+it('an id change whose GET fails shows the problem and none of the previous data', async () => {
+	group = { ...group, parent: 'global' };
+	const inner = fetch;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const path = decodeURIComponent(new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname);
+		if (path === `/v1/groups/${H}`) return Response.json({ status: 404, title: 'no such group' }, { status: 404 });
+		return inner(req);
+	});
+	at('general');
+	render(Harness);
+	expect(await screen.findByRole('heading', { name: 'phones' })).toBeVisible();
+	pg.params = { id: H, tab: 'general' };
+	await tick();
+	expect(await screen.findByText(/no such group/)).toBeVisible();
+	expect(screen.queryByRole('heading', { name: 'phones' })).toBeNull();
+	expect(screen.queryByLabelText('parent')).toBeNull();
+});
+
+it('a slow answer for the old id arriving after the new one is dropped', async () => {
+	const b = { id: H, name: 'cams', parent: 'global', options: [], statements: [], other: [] };
+	let release: (r: Response) => void = () => {};
+	const slowA = new Promise<Response>((r) => (release = r));
+	const inner = fetch;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const path = decodeURIComponent(new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname);
+		if (path === `/v1/groups/${G}` && req.method === 'GET') return slowA;
+		if (path === `/v1/groups/${H}` && req.method === 'GET') return Response.json(b);
+		return inner(req);
+	});
+	at('general');
+	render(Harness);
+	await tick();
+	pg.params = { id: H, tab: 'general' };
+	expect(await screen.findByRole('heading', { name: 'cams' })).toBeVisible();
+	release(Response.json(group));
+	await new Promise((r) => setTimeout(r, 20));
+	expect(screen.getByRole('heading', { name: 'cams' })).toBeVisible();
+	expect(screen.queryByRole('heading', { name: 'phones' })).toBeNull();
+});

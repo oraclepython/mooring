@@ -19,6 +19,7 @@
 	{#snippet crumb()}<a href="/config/groups">Groups</a> › {/snippet}
 	{#snippet general(ctx: GeneralCtx)}
 		<form>
+			<output aria-label="parent">{String(ctx.entity?.parent ?? '')}</output>
 			<button type="button" onclick={async () => (problem = await ctx.apply({ name: 'x' }))}>Save</button>
 			{@render ctx.deleteControls()}
 		</form>

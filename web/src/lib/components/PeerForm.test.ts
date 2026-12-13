@@ -36,3 +36,23 @@ it('shows an error under its row', () => {
 	render(PeerForm, { initial: P, onapply: async () => null, onqueue: q });
 	expect(screen.getByLabelText('Statement 2')).toBeVisible();
 });
+
+it('a statements.N error shows under the row it came from, not the sent index', async () => {
+	const onapply = vi.fn(async () => ({ status: 422, title: 'invalid', errors: [{ path: 'statements.1', code: 'bad', message: 'unknown peer statement' }] }));
+	render(PeerForm, { initial: null, onapply, onqueue: q });
+	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'ha' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Add statement' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Add statement' }));
+	await fireEvent.input(screen.getByLabelText('Statement 2'), { target: { value: 'primary' } });
+	await fireEvent.input(screen.getByLabelText('Statement 3'), { target: { value: 'bogus' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
+	const msg = await screen.findByText(/unknown peer statement/);
+	const row = (n: number) => screen.getByLabelText(`Statement ${n}`).closest('.row') as HTMLElement;
+	expect(row(3).nextElementSibling).toContainElement(msg);
+	expect(row(2).nextElementSibling).not.toContainElement(msg);
+});
+
+it('on create, hints that a peer must be named by a pool', () => {
+	render(PeerForm, { initial: null, onapply: async () => null, onqueue: q });
+	expect(screen.getByText(/named by a pool: add it to a batch with the pool that uses it/)).toBeVisible();
+});
