@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
+import { cleanup, render, screen, waitFor, fireEvent } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { tick } from 'svelte';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -153,4 +153,17 @@ it('a slow answer for the old id arriving after the new one is dropped', async (
 	await new Promise((r) => setTimeout(r, 20));
 	expect(screen.getByRole('heading', { name: 'cams' })).toBeVisible();
 	expect(screen.queryByRole('heading', { name: 'phones' })).toBeNull();
+});
+
+it('a hand-reconciled entity shows a set by hand link to its history; a deploy does not', async () => {
+	group = { ...group, last_change: { revision: 'r1', cause: 'reconcile', at: '2026-12-12T10:00:00Z' } };
+	at('general');
+	render(Harness);
+	const mark = await screen.findByText('set by hand');
+	expect(mark.closest('a')).toHaveAttribute('href', `/config/groups/${G}/history`);
+	cleanup();
+	group = { ...group, last_change: { revision: 'r2', cause: 'deploy', at: '2026-12-12T10:00:00Z' } };
+	render(Harness);
+	await screen.findByRole('heading', { name: 'phones' });
+	expect(screen.queryByText('set by hand')).toBeNull();
 });

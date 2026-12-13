@@ -91,7 +91,8 @@
 		global = data;
 		result = { effects: data.effects, warnings: data.warnings };
 		etag = response.headers.get('ETag') ?? etag;
-		void loadImpact();
+		// the answer's items carry no last_change: re-read the page's state so the hand marks come back
+		void load();
 		return null;
 	}
 	function reload() {

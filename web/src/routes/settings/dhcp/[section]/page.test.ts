@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 const st = vi.hoisted(() => ({ page: { params: {} as Record<string, string>, url: new URL('http://x/') } }));
@@ -40,6 +40,8 @@ beforeEach(() => {
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const path = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname;
 		calls.push(path);
+		if (path === '/v1/global/statements' && req.method === 'POST')
+			return Response.json({ ...global, statements: global.statements.map((x) => ({ ...x, last_change: null })), effects: [], warnings: [{ check: 'C9', subject: 'global', message: 'WRITE-WARN' }] }, { headers: { ETag: '"g2"' } });
 		if (path === '/v1/global') return Response.json(global, { headers: { ETag: '"g1"' } });
 		if (path === '/v1/impact') return Response.json(impact);
 		if (path === '/v1/catalogue/parameters')
@@ -125,4 +127,17 @@ it('an unknown section redirects to server and keeps the query', () => {
 		expect(r.status).toBe(307);
 		expect(r.location).toBe('/settings/dhcp/server?edit=x');
 	}
+});
+
+it('after a write the hand mark of an untouched item is still shown, with the answer\'s warnings', async () => {
+	at('leases');
+	render(Page);
+	expect(await screen.findByText('set by hand')).toBeVisible();
+	await fireEvent.click(screen.getByRole('button', { name: '+ statement' }));
+	await fireEvent.input(screen.getByLabelText('New statement parameter'), { target: { value: 'min-lease-time' } });
+	await fireEvent.input(screen.getByLabelText('New statement value'), { target: { value: '30' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
+	expect(await screen.findByText(/WRITE-WARN/)).toBeVisible();
+	await vi.waitFor(() => expect(calls.filter((c) => c === '/v1/global').length).toBeGreaterThan(1));
+	expect(await screen.findByText('set by hand')).toBeVisible();
 });

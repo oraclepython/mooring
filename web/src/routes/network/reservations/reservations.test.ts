@@ -14,6 +14,7 @@ const setPage = (path: string, id?: string, tab = 'general') => {
 };
 import New from './new/+page.svelte';
 import Entity from './[id]/[tab]/+page.svelte';
+import List from './+page.svelte';
 import { batch, clear } from '../../../lib/stores/batch';
 import { get } from 'svelte/store';
 
@@ -296,4 +297,34 @@ it('General stays mounted, only hidden, on another tab (unsaved edits survive ta
 	render(Entity);
 	const name = (await screen.findByLabelText('Name', { selector: 'input' })) as HTMLInputElement;
 	expect(name.closest('[hidden]')).not.toBeNull();
+});
+
+it('the list filters by Origin and shows set by hand for a reconciled row', async () => {
+	const urls: string[] = [];
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
+		if (u.pathname === '/v1/reservations') {
+			urls.push(u.search);
+			return Response.json({ reservations: [{ ...nas, last_change: { revision: 'r1', cause: 'reconcile', at: '2026-12-12T10:00:00Z' } }, { ...printer, last_change: { revision: 'r2', cause: 'deploy', at: '2026-12-12T10:00:00Z' } }], page: { total: 2 } });
+		}
+		if (u.pathname === '/v1/subnets') return Response.json({ subnets: [], page: { total: 0 } });
+		return Response.json({});
+	});
+	setPage('/network/reservations');
+	render(List);
+	expect(await screen.findByText('nas-01')).toBeVisible();
+	expect(screen.getAllByText('set by hand')).toHaveLength(1);
+	expect(screen.getByRole('combobox', { name: 'Lifecycle' })).toBeVisible();
+	await fireEvent.change(screen.getByRole('combobox', { name: 'Origin' }), { target: { value: 'hand' } });
+	await fireEvent.click(screen.getByRole('button', { name: /apply|filter/i }));
+	expect(goto).toHaveBeenCalledWith(expect.stringContaining('origin=hand'), expect.anything());
+});
+
+it('the reservation page shows set by hand linking to history', async () => {
+	Object.assign(nas, { last_change: { revision: 'r1', cause: 'reconcile', at: '2026-12-12T10:00:00Z' } });
+	mock(() => undefined);
+	render(Entity);
+	const mark = await screen.findByText('set by hand');
+	delete (nas as Record<string, unknown>).last_change;
+	expect(mark.closest('a')).toHaveAttribute('href', `/network/reservations/${NAS}/history`);
 });

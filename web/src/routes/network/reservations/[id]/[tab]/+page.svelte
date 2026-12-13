@@ -21,6 +21,7 @@
 	import Tabs from '../../../../../lib/components/Tabs.svelte';
 	import DataTable from '../../../../../lib/components/DataTable.svelte';
 	import Pager from '../../../../../lib/components/Pager.svelte';
+	import HandMark from '../../../../../lib/components/HandMark.svelte';
 	import StatusChip from '../../../../../lib/components/StatusChip.svelte';
 	import BlocksView from '../../../../../lib/components/BlocksView.svelte';
 	import { readQuery, writeQuery } from '../../../../../lib/listquery';
@@ -196,7 +197,7 @@
 <nav class="crumb"><a href="/network/reservations">Network › Reservations</a> ›</nav>
 <header class="head">
 	<div>
-		<h1>{res?.name ?? id}{#if lifecycle?.state} <StatusChip>{lifecycle.state}</StatusChip>{/if}</h1>
+		<h1>{res?.name ?? id}{#if lifecycle?.state} <StatusChip>{lifecycle.state}</StatusChip>{/if} <HandMark change={res?.last_change} href={`/network/reservations/${idPath(id)}/history`} /></h1>
 		{#if res}<p class="muted sub">{res.mac ?? ''}{#if res.fixed_addresses?.length} · {res.fixed_addresses.join(', ')}{/if}</p>{/if}
 	</div>
 	{#if res && st.kind !== 'edit'}
