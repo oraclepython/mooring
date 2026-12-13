@@ -663,6 +663,8 @@ func (s *Server) handleSpaceGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, spaceView(sp))
 }
 
+// handleDefList lists the option definitions, or with ?space=<option space id>
+// those of that space (an unknown space has none).
 func (s *Server) handleDefList(w http.ResponseWriter, r *http.Request) {
 	pg, ok := s.parsePageOrFail(w, r)
 	if !ok {
@@ -672,6 +674,14 @@ func (s *Server) handleDefList(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	spaceID, bySpace := "", r.URL.Query().Has("space")
+	if bySpace {
+		spaceID = r.URL.Query().Get("space")
+		if err := checkID("space", spaceID, model.KindOptionSpace); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	list := []map[string]any{}
 	for _, it := range m.Global.Body {
 		if d, ok := it.(*model.OptionDefinition); ok {
@@ -679,6 +689,9 @@ func (s *Server) handleDefList(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				s.fail(w, r, err)
 				return
+			}
+			if bySpace && v["space_id"] != spaceID {
+				continue
 			}
 			list = append(list, v)
 		}

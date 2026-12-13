@@ -18,7 +18,7 @@ const pathOf = (form: string): string => {
 	}
 };
 
-/** canonicalForm maps a form path queued before the tabbed entity pages (`/reservations/<id>`, `/subnets/<id>`, `/pools/<id>` with an optional `?edit=…`, their `/new` pages, `/global`) to its page today; other forms are returned unchanged. */
+/** canonicalForm maps a form path queued before the tabbed entity pages (`/reservations/<id>`, `/subnets/<id>`, `/pools/<id>` with an optional `?edit=…`, their `/new` pages, `/global`, `/keys`, `/zones`, `/option-defs` and `/option-defs/spaces`) to its page today; other forms are returned unchanged. */
 export function canonicalForm(form: string): string {
 	const u = new URL(form, 'http://x');
 	const m = /^\/(reservations|subnets|pools)\/([^/]+)$/.exec(u.pathname);
@@ -28,6 +28,11 @@ export function canonicalForm(form: string): string {
 		const e = u.searchParams.get('edit');
 		const tab = e === 'statement' ? 'statements' : e?.startsWith('option:') ? 'options' : 'general';
 		return `${root}/${m[2]}/${tab}` + u.search;
+	}
+	const c = /^\/(keys|zones|option-defs|option-defs\/spaces)\/([^/]+)$/.exec(u.pathname);
+	if (c) {
+		const root = c[1] === 'option-defs/spaces' ? '/config/option-spaces' : `/config/${c[1]}`;
+		return (c[2] === 'new' ? `${root}/new` : `${root}/${c[2]}/general`) + u.search;
 	}
 	if (u.pathname === '/global') return `/config/global/${u.searchParams.get('edit') === 'statement' ? 'statements' : 'options'}` + u.search;
 	return form;

@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strconv"
 	"strings"
@@ -500,5 +501,42 @@ func TestCustomOptionInExpressions(t *testing.T) {
 				t.Errorf("missing %q:\n%s", tc.want, out)
 			}
 		})
+	}
+}
+
+func TestDefListBySpace(t *testing.T) {
+	f, _ := subnetFixture(t, defSrc+"option space other code width 1;\noption other.bar code 1 = text;\n")
+	f.srv.RegisterOptionDefs()
+	m := decodeObject(t, f.do("GET", "/v1/option-spaces", f.authHdr(), ""))
+	ids := map[string]string{}
+	for _, x := range m["option_spaces"].([]any) {
+		sp := x.(map[string]any)
+		ids[sp["name"].(string)] = sp["id"].(string)
+	}
+	keys := func(w *httptest.ResponseRecorder) ([]string, any) {
+		m := decodeObject(t, w)
+		var ks []string
+		for _, x := range m["option_definitions"].([]any) {
+			ks = append(ks, x.(map[string]any)["key"].(string))
+		}
+		return ks, m["page"].(map[string]any)["total"]
+	}
+	if w := f.do("GET", "/v1/option-definitions?space="+ids["corp"], f.authHdr(), ""); w.Code != 200 {
+		t.Fatalf("corp: %d", w.Code)
+	} else if ks, _ := keys(w); !slices.Equal(ks, []string{"corp.foo", "corp.num"}) {
+		t.Errorf("corp keys: %v", ks)
+	}
+	w := f.do("GET", "/v1/option-definitions?space="+ids["other"], f.authHdr(), "")
+	if ks, _ := keys(w); !slices.Equal(ks, []string{"other.bar"}) {
+		t.Errorf("other keys: %v", ks)
+	}
+	w = f.do("GET", "/v1/option-definitions?space=option-space=01a24152-7c3e-7a10-9f2b-5d8e1c0ac1a5", f.authHdr(), "")
+	if ks, total := keys(w); w.Code != 200 || len(ks) != 0 || total != float64(0) {
+		t.Errorf("unknown: %d %v %v", w.Code, ks, total)
+	}
+	for _, q := range []string{"bogus", "host=01a24152-7c3e-7a10-9f2b-5d8e1c0ac1a5"} {
+		if w := f.do("GET", "/v1/option-definitions?space="+q, f.authHdr(), ""); w.Code != 400 {
+			t.Errorf("%s: %d", q, w.Code)
+		}
 	}
 }

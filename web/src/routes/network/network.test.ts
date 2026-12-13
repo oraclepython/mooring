@@ -122,6 +122,14 @@ describe('page specifics', () => {
 		await screen.findByText('office');
 		expect(screen.getByText('2')).toBeInTheDocument();
 	});
+	it('shared networks: rows link by id, New shared network', async () => {
+		st.page.url = new URL('http://x/network/shared-networks');
+		stub(specs[4], 1);
+		render(SharedNetworks);
+		await screen.findByText('office');
+		expect(document.querySelector(`a[href="/network/shared-networks/${shared.id}/general"]`)).not.toBeNull();
+		expect(screen.getByRole('link', { name: 'New shared network' })).toHaveAttribute('href', '/network/shared-networks/new');
+	});
 	it('changing the per-page size resets to offset 0', async () => {
 		st.page.url = new URL('http://x/network/subnets?offset=25');
 		stub(specs[1], 60);

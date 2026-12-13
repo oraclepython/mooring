@@ -111,6 +111,13 @@ func parseGroupStatement(path, text string) (model.GroupItem, error) {
 	return nil, validate.Errors{{Path: path, Code: validate.CodeWrongKind, Message: msg}}
 }
 
+// groupMember is one direct member of a group: its kind, stable id and name.
+type groupMember struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 // groupView is the group resource of ga, read from the masked model mm
 // whose option definitions are defs.
 func groupView(mm *model.Model, defs []model.GlobalItem, ga groupAt) (map[string]any, error) {
@@ -138,16 +145,21 @@ func groupView(mm *model.Model, defs []model.GlobalItem, ga groupAt) (map[string
 	stmts := []globalStatement{}
 	other := []otherItem{}
 	hosts, subnets, nets, groups := []string{}, []string{}, []string{}, []string{}
+	members := []groupMember{}
 	for _, it := range g.Body {
 		switch n := it.(type) {
 		case *model.Host:
 			hosts = append(hosts, n.Name)
+			members = append(members, groupMember{"host", n.ID, n.Name})
 		case *model.Subnet:
 			subnets = append(subnets, subnetKey(n))
+			members = append(members, groupMember{"subnet", n.ID, subnetKey(n)})
 		case *model.SharedNetwork:
 			nets = append(nets, n.Name)
+			members = append(members, groupMember{"shared-network", n.ID, n.Name})
 		case *model.Group:
 			groups = append(groups, n.ID)
+			members = append(members, groupMember{"group", n.ID, n.Name})
 		case *model.Option:
 			line, err := text(n)
 			if err != nil {
@@ -176,7 +188,7 @@ func groupView(mm *model.Model, defs []model.GlobalItem, ga groupAt) (map[string
 		}
 	}
 	return map[string]any{"id": g.ID, "name": g.Name, "parent": viewParent(mm, g), "options": opts, "statements": stmts,
-		"hosts": hosts, "subnets": subnets, "shared_networks": nets, "groups": groups,
+		"hosts": hosts, "subnets": subnets, "shared_networks": nets, "groups": groups, "members": members,
 		"comments": comments(g.Comments), "other": other}, nil
 }
 
@@ -226,6 +238,7 @@ type groupRequest struct {
 	Subnets        json.RawMessage    `json:"subnets"`
 	SharedNetworks json.RawMessage    `json:"shared_networks"`
 	Groups         json.RawMessage    `json:"groups"`
+	Members        json.RawMessage    `json:"members"`
 }
 
 // groupFields is a parsed groupRequest.
@@ -255,7 +268,7 @@ func parseGroup(body []byte, post bool) (groupFields, error) {
 		name string
 		set  bool
 	}{{"id", !post && req.ID != nil}, {"other", req.Other != nil}, {"hosts", req.Hosts != nil}, {"subnets", req.Subnets != nil},
-		{"shared_networks", req.SharedNetworks != nil}, {"groups", req.Groups != nil}, {"name", !post && req.Name != nil}} {
+		{"shared_networks", req.SharedNetworks != nil}, {"groups", req.Groups != nil}, {"members", req.Members != nil}, {"name", !post && req.Name != nil}} {
 		if ro.set {
 			errs = append(errs, readOnly(ro.name))
 		}

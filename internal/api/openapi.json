@@ -9312,9 +9312,28 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "invalid_id or wrong_kind: ?space= is not an option space id",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [
+     {
+      "name": "space",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only the definitions in this option space (its id); a malformed or other-kind id is 400"
+     },
      {
       "name": "view",
       "in": "query",
@@ -21732,6 +21751,36 @@
       },
       "readOnly": true,
       "description": "IDs of the groups declared directly in the group; read-only (write -> 400 read_only): members move through their own parent field."
+     },
+     "members": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "enum": [
+          "host",
+          "subnet",
+          "shared-network",
+          "group"
+         ]
+        },
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "kind",
+        "id",
+        "name"
+       ]
+      },
+      "readOnly": true,
+      "description": "The group's direct members in body order, each with its kind, stable id and name (a subnet's name is its key, an anonymous group's is empty); read-only (write -> 400 read_only): members move through their own parent field."
      },
      "comments": {
       "type": "array",

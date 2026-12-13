@@ -1,0 +1,277 @@
+<script module lang="ts">
+	import type { Snippet } from 'svelte';
+	import type { components } from '../api/schema';
+	import type { Problem } from '../api/client';
+	import type { BatchOp } from '../stores/batch';
+	import type { Step } from '../stepedit';
+	type Option = components['schemas']['Option'];
+	type Statement = components['schemas']['Statement'];
+	export type Entity = Record<string, unknown> & { id: string; options?: Option[]; statements?: Statement[]; other?: { kind: string; text: string }[] };
+	export type GeneralCtx = {
+		entity: Entity | null;
+		created: Record<string, unknown> | null;
+		apply: (body: Record<string, unknown>) => Promise<Problem | null>;
+		patchOp: (body: Record<string, unknown>) => BatchOp;
+		step: Step | null;
+		reload: () => void;
+		deleteControls: Snippet;
+	};
+	export type TabCtx = { tab: string; entity: Entity | null; reload: () => void };
+</script>
+
+<script lang="ts">
+	import Subject from './Subject.svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { problemOf } from '../api/client';
+	import { entityCall } from '../api/entity';
+	import { draftEtag } from '../api/etag';
+	import { idPath } from '../api/paths';
+	import Confirm from './Confirm.svelte';
+	import OptionsEditor from './OptionsEditor.svelte';
+	import type { OptionBody } from './OptionsEditor.svelte';
+	import ProblemList from './ProblemList.svelte';
+	import StatementsEditor from './StatementsEditor.svelte';
+	import type { StatementBody } from './StatementsEditor.svelte';
+	import AddToBatch from './AddToBatch.svelte';
+	import { batch } from '../stores/batch';
+	import { entityStep, rowStep, stepState } from '../stepedit';
+	import StepBanner from './StepBanner.svelte';
+	import BatchOnly from './BatchOnly.svelte';
+	import HistoryList from './HistoryList.svelte';
+	import Tabs from './Tabs.svelte';
+	import BlocksView from './BlocksView.svelte';
+	import OtherItems from './OtherItems.svelte';
+	import type { Scope } from '../stores/catalogue';
+
+	type Effect = components['schemas']['Effect'];
+	type Finding = components['schemas']['Finding'];
+	type Block = components['schemas']['Block'];
+
+	let {
+		collection,
+		uiBase,
+		noun,
+		tabs,
+		tabLabels = {},
+		scope,
+		title,
+		crumb,
+		deleteTo,
+		general,
+		tab: tabBody
+	}: {
+		collection: string;
+		uiBase: string;
+		noun: string;
+		tabs: string[];
+		tabLabels?: Record<string, string>;
+		scope?: Scope;
+		title: (e: Entity | null, created: Record<string, unknown> | null) => string;
+		crumb: Snippet<[Entity | null]>;
+		deleteTo: (e: Entity | null) => string;
+		general: Snippet<[GeneralCtx]>;
+		tab?: Snippet<[TabCtx]>;
+	} = $props();
+
+	const id = $derived(page.params.id ?? '');
+	const tab = $derived(page.params.tab ?? 'general');
+	const base = $derived(`/v1/${collection}/${idPath(id)}`);
+	let entity = $state<Entity | null>(null);
+	let loadProblem = $state<Problem | null>(null);
+	let answer = $state<{ effects: Effect[]; warnings: Finding[]; tab: string } | null>(null);
+	let reloads = $state(0);
+	let confirming = $state(false);
+	let deleteProblem = $state<Problem | null>(null);
+	let blocks = $state<Block[] | null>(null);
+	let tabProblem = $state<Problem | null>(null);
+
+	// Only the latest GET for the current id may apply; an older or other-id answer is dropped.
+	let loadSeq = 0;
+	async function load() {
+		const seq = ++loadSeq;
+		const { data, response, error } = await entityCall('GET', base);
+		if (seq !== loadSeq) return;
+		loadProblem = problemOf(response, error);
+		if (data) entity = data as Entity;
+	}
+	// A different entity starts fresh: nothing of the previous one stays on the page.
+	$effect.pre(() => {
+		void id;
+		loadSeq++;
+		entity = null;
+		loadProblem = null;
+		answer = null;
+		blocks = null;
+		tabProblem = null;
+		deleteProblem = null;
+		confirming = false;
+	});
+	$effect(() => {
+		void id;
+		void load();
+	});
+	// A write answer belongs to the tab it was made on.
+	$effect(() => {
+		if (answer && answer.tab !== tab) answer = null;
+	});
+	function reload() {
+		answer = null;
+		reloads++;
+		void load();
+	}
+	const noEtag: Problem = { status: 0, title: 'The draft ETag could not be read; reload the page' };
+
+	function take(data: unknown, response: Response, error: unknown): Problem | null {
+		if (!data) return problemOf(response, error);
+		const w = data as Entity & { effects?: Effect[]; warnings?: Finding[] };
+		entity = w;
+		answer = { effects: w.effects ?? [], warnings: w.warnings ?? [], tab };
+		return null;
+	}
+	async function write(method: 'PATCH' | 'PUT' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<Problem | null> {
+		const etag = await draftEtag();
+		if (!etag) return noEtag;
+		const r = await entityCall(method, path, { etag, body });
+		return take(r.data, r.response, r.error);
+	}
+	async function apply(body: Record<string, unknown>) {
+		const p = await write('PATCH', base, body);
+		if (!p) reloads++;
+		return p;
+	}
+	async function remove() {
+		confirming = false;
+		const etag = await draftEtag();
+		if (!etag) {
+			deleteProblem = noEtag;
+			return;
+		}
+		const r = await entityCall('DELETE', base, { etag });
+		deleteProblem = problemOf(r.response, r.error);
+		if (!deleteProblem) await goto(deleteTo(entity));
+	}
+	const setOption = (name: string, body: OptionBody) => write('PUT', `${base}/options/${encodeURIComponent(name)}`, body);
+	const deleteOption = (name: string) => write('DELETE', `${base}/options/${encodeURIComponent(name)}`);
+	const addStatement = (body: StatementBody, replace?: string) => write('POST', `${base}/statements`, { ...body, ...(replace ? { replace } : {}) });
+	const deleteStatement = (body: StatementBody) => write('DELETE', `${base}/statements`, body);
+
+	// Blocks are read when their tab is shown.
+	$effect(() => {
+		const t = tab;
+		const path = base;
+		tabProblem = null;
+		if (t === 'blocks') {
+			void entityCall('GET', `${path}/blocks`).then(({ data, response, error }) => {
+				if (path !== base) return;
+				tabProblem = problemOf(response, error);
+				if (data) blocks = (data as { blocks?: Block[] }).blocks ?? [];
+			});
+		}
+	});
+	const tabItems = $derived(
+		tabs.map((t) => ({
+			label: tabLabels[t] ?? t[0].toUpperCase() + t.slice(1),
+			href: `${uiBase}/${id}/${t}`,
+			...(t === 'options' ? { count: entity?.options?.length ?? 0 } : t === 'statements' ? { count: entity?.statements?.length ?? 0 } : {})
+		}))
+	);
+
+	const st = $derived(stepState());
+	const own = $derived(entityStep(st));
+	const row = $derived(rowStep(st));
+	const form = $derived(`${uiBase}/${idPath(id)}/general`);
+	// An entity created by a queued step (POST with this id) has no GET yet; the page edits it through further steps.
+	const created = $derived.by(() => {
+		const n = $batch.findIndex((o) => o.method === 'POST' && o.path === `/v1/${collection}` && (o.body as { id?: unknown } | undefined)?.id === id);
+		return n < 0 ? null : { n, body: $batch[n].body as Record<string, unknown> };
+	});
+	const heading = $derived(title(entity, created?.body ?? null) || id);
+	const patchOp = (body: Record<string, unknown>): BatchOp => ({ method: 'PATCH', path: base, body, form });
+	function optionOp(kind: 'set' | 'delete', name: string, body?: OptionBody): BatchOp {
+		const path = `${base}/options/${encodeURIComponent(name)}`;
+		return kind === 'set' ? { method: 'PUT', path, body: { ...body }, form: `${uiBase}/${idPath(id)}/options?edit=option:${encodeURIComponent(name)}` } : { method: 'DELETE', path };
+	}
+	function statementOp(kind: 'add' | 'delete', body: StatementBody, replace?: string): BatchOp {
+		return { method: kind === 'add' ? 'POST' : 'DELETE', path: `${base}/statements`, body: kind === 'add' ? { ...body, ...(replace ? { replace } : {}) } : body, ...(kind === 'add' ? { form: `${uiBase}/${idPath(id)}/statements?edit=statement` } : {}) };
+	}
+	const builtIn = ['general', 'options', 'statements', 'blocks', 'other', 'history'];
+</script>
+
+{#snippet deleteControls()}
+	<AddToBatch label="Add delete to batch" op={() => ({ method: 'DELETE', path: base })} />
+	<button type="button" class="danger" onclick={() => (confirming = true)}>Delete…</button>
+{/snippet}
+
+{#key id}
+<nav class="crumb">{@render crumb(entity)}<span>{heading}</span></nav>
+<h1>{heading}</h1>
+<Tabs label="Sections" items={tabItems} active={`${uiBase}/${id}/${tab}`} />
+<ProblemList problem={tabProblem} />
+{#if answer && answer.tab === tab && (answer.warnings.length || answer.effects.length)}
+	<section class="answer" role="status">
+		{#if answer.warnings.length}
+			<ul class="warn">
+				{#each answer.warnings as w}<li>{w.check} · <Subject id={w.id} text={w.subject} />: {w.message}</li>{/each}
+			</ul>
+		{/if}
+		{#if answer.effects.length}
+			<ul class="effects">
+				{#each answer.effects as e}<li><Subject id={e.id} text={e.subject} /> {e.key ?? ''}: {e.old ?? ''} → {e.new ?? ''}</li>{/each}
+			</ul>
+		{/if}
+	</section>
+{/if}
+{#if tab === 'blocks'}
+	<BlocksView blocks={blocks ?? []} />
+{:else if tab === 'history'}
+	{#key id}<HistoryList entity={id} />{/key}
+{:else if tab === 'other'}
+	<OtherItems items={entity?.other ?? []} />
+{:else if tab === 'options' && entity && scope}
+	{#key reloads}
+		<StepBanner {st} />
+		<OptionsEditor {scope} options={entity.options ?? []} onset={setOption} ondelete={deleteOption} onreload={reload} onqueue={optionOp} step={row} />
+	{/key}
+{:else if tab === 'statements' && entity && scope}
+	{#key reloads}
+		<StepBanner {st} />
+		<StatementsEditor {scope} statements={entity.statements ?? []} onadd={addStatement} ondelete={deleteStatement} onreload={reload} onqueue={statementOp} step={row} />
+	{/key}
+{:else if !builtIn.includes(tab) && tabBody}
+	{@render tabBody({ tab, entity, reload })}
+{/if}
+<!-- The details stay mounted (only hidden) so unsaved edits survive a look at another tab. -->
+<div hidden={tab !== 'general'}>
+	{#if !row}<StepBanner {st} />{/if}
+	<ProblemList problem={(st.kind === 'edit' || created) && loadProblem?.status === 404 ? null : loadProblem} />
+	{#if st.kind === 'edit' && loadProblem?.status === 404}<BatchOnly />{/if}
+	{#if !entity && !own && !row && loadProblem?.status === 404 && created}
+		<p class="muted" role="status">This {noun} exists only in the batch (step {created.n + 1}); steps queued here apply after it</p>
+		{@render general({ entity: null, created: created.body, apply, patchOp, step: null, reload, deleteControls })}
+	{/if}
+	{#if entity}
+		{#key reloads}
+			{#if !row}
+				{@render general({ entity, created: null, apply, patchOp, step: own, reload, deleteControls })}
+				{#if deleteProblem}<ProblemList problem={deleteProblem} />{/if}
+			{/if}
+		{/key}
+		{#if entity.parent}
+			<section>
+				<h2>Parent</h2>
+				<p><code>{entity.parent}</code></p>
+			</section>
+		{/if}
+	{/if}
+	{#if confirming}
+		<Confirm message={`Delete ${noun} ${heading}?`} confirmLabel="Delete" onconfirm={remove} oncancel={() => (confirming = false)} />
+	{/if}
+</div>
+{/key}
+
+<style>
+	.warn { color: var(--warn-text); background: var(--warn-bg); }
+	.crumb, .muted { color: var(--muted); }
+	.danger { color: var(--error); }
+</style>

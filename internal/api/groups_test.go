@@ -381,3 +381,47 @@ func TestBatchGroupWithClientID(t *testing.T) {
 		t.Errorf("host: %s", w.Body.String())
 	}
 }
+
+const memberGroupSrc = "group \"outer\" {\n" +
+	"\thost h1 {\n\t\thardware ethernet 00:00:00:00:00:05;\n\t\tfixed-address 10.0.0.5;\n\t}\n" +
+	"\tsubnet 10.0.0.0 netmask 255.255.255.0 {\n\t}\n" +
+	"\tshared-network sn {\n\t\tsubnet 10.1.0.0 netmask 255.255.255.0 {\n\t\t}\n\t}\n" +
+	"\tgroup \"inner\" {\n\t\tdefault-lease-time 600;\n\t}\n}\n" +
+	"group \"empty\" {\n}\n"
+
+// TestGroupMembers: members lists the direct members in body order with
+// kind, id and name; it is read-only.
+func TestGroupMembers(t *testing.T) {
+	f, _ := subnetFixture(t, memberGroupSrc)
+	f.srv.RegisterSharedNetworks()
+	f.srv.RegisterGroups()
+	w := f.do("GET", "/v1/groups/outer", f.authHdr(), "")
+	if w.Code != 200 {
+		t.Fatalf("get: %d %s", w.Code, w.Body.String())
+	}
+	ms, _ := decodeObject(t, w)["members"].([]any)
+	want := []map[string]string{
+		{"kind": "host", "id": idOf(t, f, "host:h1"), "name": "h1"},
+		{"kind": "subnet", "id": idOf(t, f, "subnet:10.0.0.0_24"), "name": "10.0.0.0_24"},
+		{"kind": "shared-network", "id": idOf(t, f, "shared-network:sn"), "name": "sn"},
+		{"kind": "group", "id": idOf(t, f, "group:inner"), "name": "inner"},
+	}
+	if len(ms) != len(want) {
+		t.Fatalf("members %v", ms)
+	}
+	for i, m := range ms {
+		g := m.(map[string]any)
+		if g["kind"] != want[i]["kind"] || g["id"] != want[i]["id"] || g["name"] != want[i]["name"] || g["id"] == "" {
+			t.Errorf("member %d: %v, want %v", i, g, want[i])
+		}
+	}
+	w = f.do("GET", "/v1/groups/empty", f.authHdr(), "")
+	if e, ok := decodeObject(t, w)["members"].([]any); !ok || len(e) != 0 {
+		t.Errorf("empty group members: %s", w.Body.String())
+	}
+	tag := w.Header().Get("ETag")
+	w = f.do("PATCH", "/v1/groups/empty", f.authHdr(), `{"members":[]}`, "If-Match", tag)
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "read_only") {
+		t.Errorf("patch members: %d %s", w.Code, w.Body.String())
+	}
+}

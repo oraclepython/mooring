@@ -7558,6 +7558,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    /** @description Only the definitions in this option space (its id); a malformed or other-kind id is 400 */
+                    space?: string;
                     /** @description deployed reads the base instead of the draft. */
                     view?: "draft" | "deployed";
                     /** @description Only the items whose key (space.name, as shown) equals this exactly (an unknown name gives an empty list). */
@@ -7583,6 +7585,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["OptionDefinitionList"];
+                    };
+                };
+                /** @description invalid_id or wrong_kind: ?space= is not an option space id */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -16941,6 +16952,13 @@ export interface components {
             readonly shared_networks?: string[];
             /** @description IDs of the groups declared directly in the group; read-only (write -> 400 read_only): members move through their own parent field. */
             readonly groups?: string[];
+            /** @description The group's direct members in body order, each with its kind, stable id and name (a subnet's name is its key, an anonymous group's is empty); read-only (write -> 400 read_only): members move through their own parent field. */
+            readonly members?: {
+                /** @enum {string} */
+                kind: "host" | "subnet" | "shared-network" | "group";
+                id: string;
+                name: string;
+            }[];
             /** @description Read-only (Ruling R17): edit comments through /v1/comments. */
             readonly comments?: string[];
             other?: components["schemas"]["Other"];

@@ -22,12 +22,15 @@ export const AREAS: Area[] = [
 		icon: '☰',
 		tabs: [
 			{ label: 'Global', href: '/config/global' },
-			{ label: 'Option definitions', href: '/option-defs' },
-			{ label: 'Keys', href: '/keys' },
-			{ label: 'Zones', href: '/zones' },
+			{ label: 'Classes', href: '/config/classes' },
+			{ label: 'Groups', href: '/config/groups' },
+			{ label: 'Option definitions', href: '/config/option-defs' },
+			{ label: 'Keys', href: '/config/keys' },
+			{ label: 'Zones', href: '/config/zones' },
+			{ label: 'Failover peers', href: '/config/failover-peers' },
 			{ label: 'Comments', href: '/comments' }
 		],
-		extra: ['/global']
+		extra: ['/global', '/config/subclasses', '/config/option-spaces', '/keys', '/zones', '/option-defs']
 	},
 	{
 		key: 'operations',
@@ -90,6 +93,8 @@ export function activeTab(a: Area, path: string): string {
 		if (under(path, prefix) && prefix.length >= best.length) best = t.href;
 	}
 	if (best === '' && a.key === 'config' && under(path, '/global')) best = '/config/global';
+	if (best === '' && a.key === 'config' && under(path, '/config/subclasses')) best = '/config/classes';
+	if (best === '' && a.key === 'config' && under(path, '/config/option-spaces')) best = '/config/option-defs';
 	if (best === '' && a.key === 'network') {
 		const m = ['/subnets', '/pools', '/reservations'].find((p) => under(path, p));
 		if (m) best = '/network' + m;
