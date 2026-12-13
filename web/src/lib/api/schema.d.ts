@@ -17905,6 +17905,11 @@ export interface components {
             expression?: boolean;
             meaning?: string;
             sample?: string;
+            /**
+             * @description The Settings › DHCP server section that shows it (leg 17c1).
+             * @enum {string}
+             */
+            section?: "server" | "leases" | "ddns" | "logging" | "other";
         };
         CatalogueOption: {
             space?: string;
@@ -17920,6 +17925,11 @@ export interface components {
             meaning?: string;
             /** @description Scopes where dhcpd accepts the option and ignores it (built-ins only). */
             no_effect?: string[];
+            /**
+             * @description The Settings › DHCP server section that shows it (leg 17c1).
+             * @enum {string}
+             */
+            section?: "server" | "leases" | "ddns" | "logging" | "other";
         };
         CatalogueParameterList: {
             parameters?: components["schemas"]["CatalogueParameter"][];

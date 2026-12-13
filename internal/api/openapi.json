@@ -24902,6 +24902,17 @@
      },
      "sample": {
       "type": "string"
+     },
+     "section": {
+      "type": "string",
+      "enum": [
+       "server",
+       "leases",
+       "ddns",
+       "logging",
+       "other"
+      ],
+      "description": "The Settings › DHCP server section that shows it (leg 17c1)."
      }
     }
    },
@@ -24944,6 +24955,17 @@
        "type": "string"
       },
       "description": "Scopes where dhcpd accepts the option and ignores it (built-ins only)."
+     },
+     "section": {
+      "type": "string",
+      "enum": [
+       "server",
+       "leases",
+       "ddns",
+       "logging",
+       "other"
+      ],
+      "description": "The Settings › DHCP server section that shows it (leg 17c1)."
      }
     }
    },
