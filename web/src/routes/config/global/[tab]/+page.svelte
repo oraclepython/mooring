@@ -91,8 +91,8 @@
 		return take(r.data, r.response, r.error);
 	}
 
-	const st = stepState();
-	const row = rowStep(st);
+	const st = $derived(stepState());
+	const row = $derived(rowStep(st));
 	// The queued ops are exactly what Apply would send alone (ruling 10c-1).
 	function optionOp(kind: 'set' | 'delete', name: string, body?: OptionBody): BatchOp {
 		const path = `/v1/global/options/${encodeURIComponent(name)}`;

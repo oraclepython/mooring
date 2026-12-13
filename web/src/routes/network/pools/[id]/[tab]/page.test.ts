@@ -3,8 +3,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 const SN = 'subnet=01a2421f-1f6d-7173-ac8f-e711a9bf8310';
 const PL = 'pool=01a2421f-1f6d-7173-ac8f-e711a9bf8311';
-const st = vi.hoisted(() => ({ page: { params: {} as Record<string, string>, url: new URL('http://x/') } }));
-vi.mock('$app/state', () => st);
+vi.mock('$app/state', async () => await import('../../../../../lib/testing-page.svelte'));
+import { page as pg } from '../../../../../lib/testing-page.svelte';
+import { batch } from '../../../../../lib/stores/batch';
+import { tick } from 'svelte';
 import Page from './+page.svelte';
 
 const pool = {
@@ -33,8 +35,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 const at = (tab: string) => {
-	st.page.params = { id: PL, tab };
-	st.page.url = new URL(`http://x/network/pools/${PL}/${tab}`);
+	pg.params = { id: PL, tab };
+	pg.url = new URL(`http://x/network/pools/${PL}/${tab}`);
 };
 
 it('tab=options shows the options editor', async () => {
@@ -57,4 +59,17 @@ it('the tab links point at the tabbed routes', async () => {
 	const nav = await screen.findByRole('navigation', { name: 'Sections' });
 	await screen.findByRole('link', { name: '10.5.0.0_24' });
 	for (const t of ['general', 'options', 'statements', 'blocks', 'history']) expect(nav.querySelector(`a[href="/network/pools/${PL}/${t}"]`)).not.toBeNull();
+});
+
+it('the step state follows the URL: leaving ?step=0 for another tab ends step mode', async () => {
+	batch.set([{ method: 'PUT', path: `/v1/pools/${PL}/options/routers`, body: { value: '10.5.0.9' }, form: `/network/pools/${PL}/options?edit=option:routers` }]);
+	at('options');
+	pg.url = new URL(`http://x/network/pools/${PL}/options?step=0`);
+	render(Page);
+	expect(await screen.findByText('Editing batch step 1')).toBeVisible();
+	at('general');
+	await tick();
+	expect(await screen.findByLabelText('Low')).toBeVisible();
+	expect(screen.queryByText('Editing batch step 1')).toBeNull();
+	batch.set([]);
 });

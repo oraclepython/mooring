@@ -160,9 +160,9 @@
 		}))
 	);
 
-	const st = stepState();
-	const own = entityStep(st);
-	const row = rowStep(st);
+	const st = $derived(stepState());
+	const own = $derived(entityStep(st));
+	const row = $derived(rowStep(st));
 	const form = $derived(`/network/subnets/${idPath(id)}/general`);
 	// A subnet created by a queued step (POST with this id) has no GET yet; the page edits it through further steps.
 	const created = $derived.by(() => {

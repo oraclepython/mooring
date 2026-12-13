@@ -54,8 +54,8 @@
 		return n ? catalogue.find((c) => optionFull(c) === n || `${c.space}.${c.name}` === n || `${c.space}.${c.name}` === 'dhcp.' + n) : undefined;
 	};
 	/** list: a list type; typed: a known non-list type; text: anything else (unknown name or an expression) */
-	const modeOf = (e: CatalogueOption | undefined, hasItems: boolean): 'list' | 'typed' | 'text' =>
-		!e ? 'text' : e.type.kind === 'list' ? (hasItems ? 'list' : 'text') : 'typed';
+	const modeOf = (e: CatalogueOption | undefined, hasItems: boolean, expression = false): 'list' | 'typed' | 'text' =>
+		expression || !e ? 'text' : e.type.kind === 'list' ? (hasItems ? 'list' : 'text') : 'typed';
 	const bodyOfValue = (mode: string, v: string, items: string[], op: string): OptionBody => ({
 		...(mode === 'list' ? { items } : { value: v }),
 		...(sendOp(op) ? { op: sendOp(op) } : {})
@@ -81,8 +81,9 @@
 	const newEntry = $derived(entryOf(newName));
 	const newMode = $derived(modeOf(newEntry, true));
 	let editHasItems = $state(false);
+	let editExpression = $state(false);
 	const editEntry = $derived(editing ? entryOf(editing) : undefined);
-	const editMode = $derived(modeOf(editEntry, editHasItems));
+	const editMode = $derived(modeOf(editEntry, editHasItems, editExpression));
 	const newBody = () => bodyOfValue(newMode, newValue, newItems, newOp);
 
 	function edit(o: Option) {
@@ -90,6 +91,7 @@
 		value = o.value;
 		items = o.items ? [...o.items] : [];
 		editHasItems = !!o.items;
+		editExpression = !!o.expression;
 		editOp = o.op || 'option';
 		problem = null;
 	}

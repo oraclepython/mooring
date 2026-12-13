@@ -8,18 +8,33 @@
 		['seconds', 1]
 	] as const;
 	const secs = (v: string) => (/^\d+$/.test(v) ? Number(v) : 0);
-	const initial = (() => {
-		const s = secs(value);
-		if (s === 0) return { n: value === 'infinite' ? '' : '0', unit: 'seconds' as string };
+	const split = (v: string) => {
+		if (v === '' || v === 'infinite') return { n: '', unit: 'seconds' as string };
+		const s = secs(v);
+		if (s === 0) return { n: '0', unit: 'seconds' as string };
 		const u = UNITS.find(([, m]) => s % m === 0)!;
 		return { n: String(s / u[1]), unit: u[0] as string };
-	})();
+	};
+	const initial = split(value);
 	let n = $state(initial.n);
 	let unit = $state(initial.unit);
 	let inf = $state(value === 'infinite');
+	// last is the value we know of: our own emit, or the prop; a prop that
+	// differs came from outside and replaces what is shown.
+	let last = value;
+	$effect(() => {
+		if (value === last) return;
+		last = value;
+		const x = split(value);
+		n = x.n;
+		unit = x.unit;
+		inf = value === 'infinite';
+	});
 	const mult = () => UNITS.find(([u]) => u === unit)![1];
 	function emit() {
-		onchange(inf ? 'infinite' : String(Math.round(Number(n || '0') * mult())));
+		if (!inf && n === '') return;
+		last = inf ? 'infinite' : String(Math.round(Number(n) * mult()));
+		onchange(last);
 	}
 </script>
 

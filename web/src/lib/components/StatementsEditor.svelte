@@ -112,7 +112,7 @@
 		<input class="mono" aria-label="New statement parameter" list="statement-params" bind:value={newName} oninput={() => (newValue = '')} />
 		<datalist id="statement-params">{#each catalogue as c}<option value={c.name} label={paramLabel(c)}></option>{/each}</datalist>
 		{#if newEntry}
-			<TypedField type={newEntry.type} value={newValue} label="New statement value" onchange={(v) => (newValue = v)} />
+			{#key newName}<TypedField type={newEntry.type} value={newValue} label="New statement value" onchange={(v) => (newValue = v)} />{/key}
 		{:else}
 			<input class="mono" aria-label="New statement value" bind:value={newValue} />
 		{/if}

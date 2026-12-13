@@ -88,3 +88,16 @@ it('a no_effect scope shows a note', async () => {
 	await fireEvent.input(screen.getByLabelText('New option name'), { target: { value: 'time-offset' } });
 	expect(await screen.findByText('no effect in a host')).toBeInTheDocument();
 });
+
+it('an expression option is edited as text whatever its catalogue type', async () => {
+	render(OptionsEditor, props({ options: [{ name: 'time-offset', op: 'option', value: '= encode-int(600, 32)', expression: true }] }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Edit time-offset' }));
+	const input = (await screen.findByLabelText('Value of time-offset')) as HTMLInputElement;
+	expect(input.tagName).toBe('INPUT');
+	expect(input.type).toBe('text');
+	expect(input.value).toBe('= encode-int(600, 32)');
+	await fireEvent.input(input, { target: { value: '= encode-int(700, 32)' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await checked();
+	expect(get(batch)[0].body).toEqual({ value: '= encode-int(700, 32)' });
+});

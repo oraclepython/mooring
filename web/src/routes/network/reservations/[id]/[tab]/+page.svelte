@@ -174,9 +174,9 @@
 	);
 
 	// The queued ops are exactly what Apply would send alone (ruling 10c-1).
-	const st = stepState();
-	const own = entityStep(st);
-	const row = rowStep(st);
+	const st = $derived(stepState());
+	const own = $derived(entityStep(st));
+	const row = $derived(rowStep(st));
 	const form = $derived(`/network/reservations/${idPath(id)}/general`);
 	// A reservation created by a queued step (POST with this id) has no GET yet; the page edits it through further steps.
 	const created = $derived.by(() => {

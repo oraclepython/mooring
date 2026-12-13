@@ -34,3 +34,19 @@ it('the infinite checkbox emits infinite and disables the number', async () => {
 	expect(screen.getByLabelText('L')).toBeDisabled();
 	expect(screen.getByLabelText('L unit')).toBeDisabled();
 });
+it('an empty value shows an empty number and emits nothing until typed', async () => {
+	const onchange = vi.fn();
+	render(DurationInput, { value: '', label: 'L', onchange });
+	expect((screen.getByLabelText('L') as HTMLInputElement).value).toBe('');
+	expect((screen.getByLabelText('L unit') as HTMLSelectElement).value).toBe('seconds');
+	await fireEvent.change(screen.getByLabelText('L unit'), { target: { value: 'hours' } });
+	expect(onchange).not.toHaveBeenCalled();
+});
+it('follows a new value prop', async () => {
+	const { rerender } = render(DurationInput, { value: '7200', label: 'L', onchange: vi.fn() });
+	expect((screen.getByLabelText('L') as HTMLInputElement).value).toBe('2');
+	expect((screen.getByLabelText('L unit') as HTMLSelectElement).value).toBe('hours');
+	await rerender({ value: '86400', label: 'L', onchange: vi.fn() });
+	expect((screen.getByLabelText('L') as HTMLInputElement).value).toBe('1');
+	expect((screen.getByLabelText('L unit') as HTMLSelectElement).value).toBe('days');
+});
