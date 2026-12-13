@@ -1,13 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { checked } from '../../lib/testing';
+import { checked } from '../../../lib/testing';
 const goto = vi.fn();
-const params = vi.hoisted(() => ({ id: 'subnet=01a2421f-1f6d-7173-ac8f-e711a9bf8310' }));
+const params = vi.hoisted(() => ({ id: 'subnet=01a2421f-1f6d-7173-ac8f-e711a9bf8310', tab: 'general' }));
 vi.mock('$app/navigation', () => ({ goto: (...a: unknown[]) => goto(...a) }));
-vi.mock('$app/state', () => ({ page: { params, url: new URL('http://x/subnets') } }));
+vi.mock('$app/state', () => ({ page: { params, url: new URL('http://x/network/subnets') } }));
 import New from './new/+page.svelte';
-import Entity from './[id]/+page.svelte';
-import { batch, clear, queue } from '../../lib/stores/batch';
+import Entity from './[id]/[tab]/+page.svelte';
+import { batch, clear, queue } from '../../../lib/stores/batch';
 import { get } from 'svelte/store';
 
 const SN = 'subnet=01a2421f-1f6d-7173-ac8f-e711a9bf8310';
@@ -37,6 +37,7 @@ function mock(handler: (c: Call) => Response | undefined) {
 }
 const sent = (calls: Call[], m: string) => vi.waitFor(() => expect(calls.some((c) => c.method === m)).toBe(true)).then(() => calls.find((c) => c.method === m)!);
 beforeEach(() => {
+	params.tab = 'general';
 	clear();
 	goto.mockReset();
 });
@@ -52,7 +53,7 @@ it('create posts network and parent without an id; success goes to the subnet pa
 	const p = calls.find((c) => c.path === '/v1/subnets')!;
 	expect(p.ifMatch).toBe('"d1"');
 	expect(p.body).toEqual({ network: '10.5.0.0/24', parent: 'shared-network:lan' });
-	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/subnets/${SN}`));
+	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/network/subnets/${SN}/general`));
 });
 
 it('create 422 on network shows under the field; Add to batch queues POST with the id the page got, and opens the subnet', async () => {
@@ -66,17 +67,15 @@ it('create 422 on network shows under the field; Add to batch queues POST with t
 	await vi.waitFor(() => expect(add).toBeEnabled());
 	await fireEvent.click(add);
 	await checked();
-	expect(get(batch)[0]).toEqual({ method: 'POST', path: '/v1/subnets', body: { network: '10.5.0.0/24', id: NEWSN }, form: '/subnets/new' });
-	expect(goto).toHaveBeenCalledWith(`/subnets/${NEWSN}`);
+	expect(get(batch)[0]).toEqual({ method: 'POST', path: '/v1/subnets', body: { network: '10.5.0.0/24', id: NEWSN }, form: '/network/subnets/new' });
+	expect(goto).toHaveBeenCalledWith(`/network/subnets/${NEWSN}/general`);
 });
 
-it('subnet page: network read-only, pools link by id, + Pool, other', async () => {
+it('subnet page: network read-only, other', async () => {
 	mock(() => undefined);
 	render(Entity);
 	expect(await screen.findByRole('heading', { name: '10.5.0.0/24' })).toBeInTheDocument();
 	expect(screen.queryByLabelText('Network (CIDR)')).not.toBeInTheDocument();
-	expect(screen.getByRole('link', { name: '192.168.35.10-192.168.35.20' })).toHaveAttribute('href', `/pools/${PL}`);
-	expect(screen.getByRole('link', { name: '+ Pool' })).toHaveAttribute('href', `/pools/new?subnet=${SN}`);
 	expect(screen.getByText('Not edited by Mooring')).toBeInTheDocument();
 });
 
@@ -102,7 +101,7 @@ it('subnet: queued patch, queued delete, confirmed delete', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Add delete to batch' }));
 	await checked();
 	expect(get(batch)).toEqual([
-		{ method: 'PATCH', path: SP, body: { parent: 'group:g1' }, form: `/subnets/${SN}` },
+		{ method: 'PATCH', path: SP, body: { parent: 'group:g1' }, form: `/network/subnets/${SN}/general` },
 		{ method: 'DELETE', path: SP }
 	]);
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete…' }));
@@ -113,6 +112,7 @@ it('subnet: queued patch, queued delete, confirmed delete', async () => {
 });
 
 it('subnet options write goes to the subnet id path', async () => {
+	params.tab = 'options';
 	const calls = mock((c) => (c.method === 'DELETE' ? Response.json({ ...sn, ...written }) : undefined));
 	render(Entity);
 	await screen.findByText('routers');
@@ -139,29 +139,31 @@ it('a queued subnet create with this id: the page says it exists only in the bat
 		if (path === `/v1/subnets/${SN}`) return Response.json({ title: 'not found', status: 404 }, { status: 404, headers: { 'Content-Type': 'application/problem+json' } });
 		return new Response(null, { status: 500 });
 	});
-	queue({ method: 'POST', path: '/v1/subnets', body: { id: SN, network: '10.5.0.0/24' }, form: '/subnets/new' });
+	queue({ method: 'POST', path: '/v1/subnets', body: { id: SN, network: '10.5.0.0/24' }, form: '/network/subnets/new' });
 	render(Entity);
 	expect(await screen.findByText(/exists only in the batch \(step 1\)/)).toBeInTheDocument();
 	expect(screen.getByRole('heading', { name: '10.5.0.0/24' })).toBeInTheDocument();
 	expect(screen.queryByText('not found')).not.toBeInTheDocument();
 	expect(screen.queryByRole('button', { name: 'Apply to draft' })).not.toBeInTheDocument();
-	expect(screen.getByRole('link', { name: '+ Pool' })).toHaveAttribute('href', `/pools/new?subnet=${SN}`);
+	expect(screen.getByRole('link', { name: '+ Pool' })).toHaveAttribute('href', `/network/pools/new?subnet=${SN}`);
 	await fireEvent.input(screen.getByLabelText('Parent'), { target: { value: 'group:g1' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
 	await checked();
-	expect(get(batch)[1]).toEqual({ method: 'PATCH', path: SP, body: { parent: 'group:g1' }, form: `/subnets/${SN}` });
+	expect(get(batch)[1]).toEqual({ method: 'PATCH', path: SP, body: { parent: 'group:g1' }, form: `/network/subnets/${SN}/general` });
 });
 
 const LS = 'lease=01a2421f-1f6d-7173-ac8f-e711a9bf8777';
 const lease = { id: LS, address: '10.5.0.50', client_key: 'hw:1:aa:bb:cc:00:00:09', hardware: 'aa:bb:cc:00:00:09', client_hostname: 'laptop-7', subnet_id: SN, starts: '2026-12-05T08:00:00Z', ends: null, first_seen: '2026-12-01T08:00:00Z', last_seen: '2026-12-05T08:00:00Z', statements: [] };
 const gridBody = { subnet: { id: SN, network: '10.5.0.0', prefix: 24 }, revision: 'draft', as_of: '2026-12-05T10:00:00Z', ranges: { static: null, reservation: null }, cells: [{ address: '10.5.0.50', state: 'leased', flags: [], lease: { id: LS, client: 'laptop-7', hostname: 'laptop-7', ends: null } }] };
-const mockLeases = () =>
-	mock((c) => {
+const mockLeases = () => {
+	params.tab = 'map';
+	return mock((c) => {
 		if (c.path === '/v1/leases') return Response.json({ as_of: '2026-12-05T10:00:00Z', sync: null, dhcpd: { running: true, started_at: 'x', ready: true }, leases: [lease], findings: [{ code: 'L-abandoned', message: 'address 10.5.0.77 is abandoned', address: '10.5.0.77' }] });
 		if (c.path === '/v1/leases/history') return Response.json({ leases: [{ ...lease, id: 'lease=01a2421f-1f6d-7173-ac8f-e711a9bf8778', address: '10.5.0.60', client_hostname: 'old-phone', ended_at: '2026-12-04T09:00:00Z', end_state: 'expired' }] });
 		if (c.path === `${SP}/grid`) return Response.json(gridBody);
 		return undefined;
 	});
+};
 
 it('subnet page lists the active leases, the findings, and the collapsed history', async () => {
 	mockLeases();

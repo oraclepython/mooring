@@ -21,12 +21,13 @@ export const AREAS: Area[] = [
 		label: 'DHCP config',
 		icon: '☰',
 		tabs: [
-			{ label: 'Global', href: '/global' },
+			{ label: 'Global', href: '/config/global' },
 			{ label: 'Option definitions', href: '/option-defs' },
 			{ label: 'Keys', href: '/keys' },
 			{ label: 'Zones', href: '/zones' },
 			{ label: 'Comments', href: '/comments' }
-		]
+		],
+		extra: ['/global']
 	},
 	{
 		key: 'operations',
@@ -88,6 +89,7 @@ export function activeTab(a: Area, path: string): string {
 		const prefix = t.href === '/draft/diff' ? '/draft' : t.href;
 		if (under(path, prefix) && prefix.length >= best.length) best = t.href;
 	}
+	if (best === '' && a.key === 'config' && under(path, '/global')) best = '/config/global';
 	if (best === '' && a.key === 'network') {
 		const m = ['/subnets', '/pools', '/reservations'].find((p) => under(path, p));
 		if (m) best = '/network' + m;

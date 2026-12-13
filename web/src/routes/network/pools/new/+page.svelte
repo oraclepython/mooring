@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api, problemOf, type Problem } from '../../../lib/api/client';
-	import { draftEtag } from '../../../lib/api/etag';
-	import { idPath } from '../../../lib/api/paths';
-	import type { components } from '../../../lib/api/schema';
-	import PoolForm from '../../../lib/components/PoolForm.svelte';
-	import ProblemList from '../../../lib/components/ProblemList.svelte';
-	import { batch, type BatchOp } from '../../../lib/stores/batch';
-	import { bodyOf, entityStep, stepState } from '../../../lib/stepedit';
-	import StepBanner from '../../../lib/components/StepBanner.svelte';
+	import { api, problemOf, type Problem } from '../../../../lib/api/client';
+	import { draftEtag } from '../../../../lib/api/etag';
+	import { idPath } from '../../../../lib/api/paths';
+	import type { components } from '../../../../lib/api/schema';
+	import PoolForm from '../../../../lib/components/PoolForm.svelte';
+	import ProblemList from '../../../../lib/components/ProblemList.svelte';
+	import { batch, type BatchOp } from '../../../../lib/stores/batch';
+	import { bodyOf, entityStep, stepState } from '../../../../lib/stepedit';
+	import StepBanner from '../../../../lib/components/StepBanner.svelte';
 
 	type Pool = components['schemas']['Pool'];
 	const st = stepState();
@@ -50,18 +50,18 @@
 		if (!etag) return { status: 0, title: 'The draft ETag could not be read; reload the page' };
 		const { data, response, error } = await api.POST('/v1/pools', { params: { header: { 'If-Match': etag } }, body: { ...body, subnet } as Pool });
 		if (!data?.id) return problemOf(response, error);
-		await goto(`/pools/${idPath(data.id)}`);
+		await goto(`/network/pools/${idPath(data.id)}/general`);
 		return null;
 	}
-	const form = $derived(`/pools/new?subnet=${subnet}`);
+	const form = $derived(`/network/pools/new?subnet=${subnet}`);
 	const op = (body: Record<string, unknown>): BatchOp => ({ form, method: 'POST', path: '/v1/pools', body: { ...body, subnet, id: id ?? '' } });
 	// The queued create is an entity of its own: open its page, so more steps can be queued against it.
 	const added = () => {
-		if (id) void goto(`/pools/${idPath(id)}`);
+		if (id) void goto(`/network/pools/${idPath(id)}/general`);
 	};
 </script>
 
-<nav class="crumb"><a href="/network/subnets">Subnets</a>{#if subnet} › <a href={`/subnets/${idPath(subnet)}`}>{subnetLabel}</a>{/if} › <span>New pool</span></nav>
+<nav class="crumb"><a href="/network/subnets">Subnets</a>{#if subnet} › <a href={`/network/subnets/${idPath(subnet)}/general`}>{subnetLabel}</a>{/if} › <span>New pool</span></nav>
 <h1>New pool</h1>
 <StepBanner {st} />
 <ProblemList problem={idProblem} />

@@ -1,13 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { checked } from '../../lib/testing';
+import { checked } from '../../../lib/testing';
 const goto = vi.fn();
 const st = vi.hoisted(() => ({ page: { params: { id: 'pool=01a2421f-1f6d-7173-ac8f-e711a9bf8311' } as Record<string, string>, url: new URL('http://x/pools/pool=01a2421f-1f6d-7173-ac8f-e711a9bf8311') } }));
 vi.mock('$app/navigation', () => ({ goto: (...a: unknown[]) => goto(...a) }));
 vi.mock('$app/state', () => st);
 import New from './new/+page.svelte';
-import Pool from './[id]/+page.svelte';
-import { batch, clear, queue } from '../../lib/stores/batch';
+import Pool from './[id]/[tab]/+page.svelte';
+import { batch, clear, queue } from '../../../lib/stores/batch';
 import { get } from 'svelte/store';
 
 const SN = 'subnet=01a2421f-1f6d-7173-ac8f-e711a9bf8310';
@@ -64,7 +64,7 @@ const at = (path: string, params: Record<string, string> = {}) => {
 beforeEach(() => {
 	clear();
 	goto.mockReset();
-	at(`/pools/${PL}`, { id: PL });
+	at(`/network/pools/${PL}/general`, { id: PL, tab: 'general' });
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -148,20 +148,20 @@ it('pool: queued ops and delete use the pool id path; Delete returns to the pool
 	await fireEvent.click(screen.getByRole('button', { name: 'Add delete to batch' }));
 	await checked();
 	expect(get(batch)).toEqual([
-		{ method: 'PATCH', path: PP, body: { failover_peer: FP2 }, form: `/pools/${PL}` },
+		{ method: 'PATCH', path: PP, body: { failover_peer: FP2 }, form: `/network/pools/${PL}/general` },
 		{ method: 'DELETE', path: PP }
 	]);
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete…' }));
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 	const d = await sent(calls, 'DELETE');
 	expect(d.path).toBe(PP);
-	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/subnets/${SN}`));
+	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/network/subnets/${SN}/general`));
 });
 
 it('pool page: crumb is Subnets > subnet label > pool key; a changed first range stays on the page', async () => {
 	const calls = mock((c) => (c.method === 'PATCH' ? Response.json({ ...pool, key: '192.168.35.11-192.168.35.20', ...written }) : undefined));
 	render(Pool);
-	expect(await screen.findByRole('link', { name: '10.5.0.0_24' })).toHaveAttribute('href', `/subnets/${SN}`);
+	expect(await screen.findByRole('link', { name: '10.5.0.0_24' })).toHaveAttribute('href', `/network/subnets/${SN}/general`);
 	expect(screen.getByRole('link', { name: 'Subnets' })).toHaveAttribute('href', '/network/subnets');
 	expect(screen.getByRole('heading', { name: '192.168.35.10-192.168.35.20' })).toBeInTheDocument();
 	await fireEvent.input(screen.getByDisplayValue('192.168.35.10'), { target: { value: '192.168.35.11' } });
@@ -172,21 +172,21 @@ it('pool page: crumb is Subnets > subnet label > pool key; a changed first range
 });
 
 it('new pool: the subnet comes from ?subnet= (shown by its label); the id is had on open; create posts it flat and opens the pool', async () => {
-	at(`/pools/new?subnet=${SN}`);
+	at(`/network/pools/new?subnet=${SN}`);
 	const calls = mock((c) => (c.method === 'POST' && c.path === '/v1/pools' ? Response.json({ ...pool, ...written }) : undefined));
 	render(New);
-	expect(await screen.findByRole('link', { name: '10.5.0.0_24' })).toHaveAttribute('href', `/subnets/${SN}`);
+	expect(await screen.findByRole('link', { name: '10.5.0.0_24' })).toHaveAttribute('href', `/network/subnets/${SN}/general`);
 	await fireEvent.input(screen.getByLabelText('Low'), { target: { value: '192.168.35.10' } });
 	await fireEvent.input(screen.getByLabelText('High'), { target: { value: '192.168.35.20' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Create in draft' }));
 	const p = await sent(calls, 'POST', '/v1/pools');
 	expect(p.ifMatch).toBe('"d1"');
 	expect(p.body).toEqual({ subnet: SN, ranges: [{ low: '192.168.35.10', high: '192.168.35.20' }] });
-	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/pools/${PL}`));
+	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(`/network/pools/${PL}/general`));
 });
 
 it('new pool: Add to batch queues the create with the id and the subnet id, and opens the pool', async () => {
-	at(`/pools/new?subnet=${SN}`);
+	at(`/network/pools/new?subnet=${SN}`);
 	mock(() => undefined);
 	render(New);
 	await fireEvent.input(screen.getByLabelText('Low'), { target: { value: '192.168.35.10' } });
@@ -195,12 +195,12 @@ it('new pool: Add to batch queues the create with the id and the subnet id, and 
 	await vi.waitFor(() => expect(add).toBeEnabled());
 	await fireEvent.click(add);
 	await checked();
-	expect(get(batch)[0]).toEqual({ method: 'POST', path: '/v1/pools', body: { ranges: [{ low: '192.168.35.10', high: '192.168.35.20' }], subnet: SN, id: NEWPL }, form: `/pools/new?subnet=${SN}` });
-	expect(goto).toHaveBeenCalledWith(`/pools/${NEWPL}`);
+	expect(get(batch)[0]).toEqual({ method: 'POST', path: '/v1/pools', body: { ranges: [{ low: '192.168.35.10', high: '192.168.35.20' }], subnet: SN, id: NEWPL }, form: `/network/pools/new?subnet=${SN}` });
+	expect(goto).toHaveBeenCalledWith(`/network/pools/${NEWPL}/general`);
 });
 
 it('a queued pool create with this id: the page says it exists only in the batch', async () => {
-	at(`/pools/${NEWPL}`, { id: NEWPL });
+	at(`/network/pools/${NEWPL}/general`, { id: NEWPL, tab: 'general' });
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const path = decodeURIComponent(new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname);
 		if (req.method === 'POST' && path === '/v1/draft/batch/check') return Response.json({ step: (await req.json()).step, warnings: [] });
@@ -209,16 +209,16 @@ it('a queued pool create with this id: the page says it exists only in the batch
 		if (path === '/v1/failover-peers') return Response.json({ failover_peers: [{ id: FP2, name: 'peer2' }] });
 		return new Response(null, { status: 500 });
 	});
-	queue({ method: 'POST', path: '/v1/subnets', body: { id: SN, network: '10.5.0.0/24' }, form: '/subnets/new' });
-	queue({ method: 'POST', path: '/v1/pools', body: { id: NEWPL, subnet: SN, ranges: [{ low: '192.168.35.10', high: '192.168.35.20' }] }, form: `/pools/new?subnet=${SN}` });
+	queue({ method: 'POST', path: '/v1/subnets', body: { id: SN, network: '10.5.0.0/24' }, form: '/network/subnets/new' });
+	queue({ method: 'POST', path: '/v1/pools', body: { id: NEWPL, subnet: SN, ranges: [{ low: '192.168.35.10', high: '192.168.35.20' }] }, form: `/network/pools/new?subnet=${SN}` });
 	render(Pool);
 	expect(await screen.findByText(/exists only in the batch \(step 2\)/)).toBeInTheDocument();
 	expect(screen.getByRole('heading', { name: '192.168.35.10-192.168.35.20' })).toBeInTheDocument();
-	expect(screen.getByRole('link', { name: '10.5.0.0_24' })).toHaveAttribute('href', `/subnets/${SN}`);
+	expect(screen.getByRole('link', { name: '10.5.0.0_24' })).toHaveAttribute('href', `/network/subnets/${SN}/general`);
 	expect(screen.queryByText('not found')).not.toBeInTheDocument();
 	await vi.waitFor(() => expect(screen.getByRole('option', { name: 'peer2' })).toBeInTheDocument());
 	await fireEvent.change(screen.getByLabelText('Failover peer'), { target: { value: FP2 } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
 	await checked();
-	expect(get(batch)[2]).toEqual({ method: 'PATCH', path: `/v1/pools/${NEWPL}`, body: { failover_peer: FP2 }, form: `/pools/${NEWPL}` });
+	expect(get(batch)[2]).toEqual({ method: 'PATCH', path: `/v1/pools/${NEWPL}`, body: { failover_peer: FP2 }, form: `/network/pools/${NEWPL}/general` });
 });

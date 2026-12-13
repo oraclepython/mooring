@@ -18,6 +18,10 @@
 	let staleProblem = $state<Problem | null>(null);
 	let deployments = $state<Deployment[] | null>(null);
 	let deploymentsProblem = $state<Problem | null>(null);
+	type Subnet = components['schemas']['Subnet'];
+	let subnets = $state<Subnet[] | null>(null);
+	let subnetTotal = $state(0);
+	let subnetsProblem = $state<Problem | null>(null);
 	let events = $state<DhcpEvent[] | null>(null);
 	let eventsProblem = $state<Problem | null>(null);
 
@@ -47,6 +51,17 @@
 				else deploymentsProblem = problemOf(response, error);
 			} catch (e) {
 				deploymentsProblem = failure(e);
+			}
+		})();
+		void (async () => {
+			try {
+				const { data, response, error } = await api.GET('/v1/subnets', { params: { query: { limit: 10 } } });
+				if (data) {
+					subnets = data.subnets ?? [];
+					subnetTotal = data.page?.total ?? 0;
+				} else subnetsProblem = problemOf(response, error);
+			} catch (e) {
+				subnetsProblem = failure(e);
 			}
 		})();
 		void (async () => {
@@ -147,8 +162,29 @@
 		{/if}
 	</Card>
 </div>
+<div class="usage">
+	<Card title="Subnet usage" href="/network/subnets">
+		<ProblemList problem={subnetsProblem} />
+		{#if subnets}
+			<table>
+				<tbody>
+					{#each subnets as s (s.id)}
+						<tr>
+							<td class="mono"><a href={`/network/subnets/${s.id}/general`}>{s.network}</a></td>
+							<td>{s.usage?.leased ?? 0} leased · {s.usage?.reserved ?? 0} reserved of {s.usage?.size ?? 0}</td>
+						</tr>
+					{:else}
+						<tr><td class="hint">No subnets.</td></tr>
+					{/each}
+				</tbody>
+			</table>
+			{#if subnetTotal > 10}<p class="hint">+ {subnetTotal - 10} more</p>{/if}
+		{/if}
+	</Card>
+</div>
 
 <style>
+	.usage { margin-top: 12px; }
 	.cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
 	.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 	.hint { color: var(--muted); font-size: 11px; margin: 4px 0 0; }

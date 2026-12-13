@@ -103,8 +103,8 @@ describe('page specifics', () => {
 		st.page.url = new URL('http://x/network/subnets');
 		stub(specs[1], 1);
 		render(Subnets);
-		expect(await screen.findByRole('link', { name: '10.5.0.0/24' })).toHaveAttribute('href', `/subnets/${SN}`);
-		expect(screen.getByRole('link', { name: '+ Subnet' })).toHaveAttribute('href', '/subnets/new');
+		expect(await screen.findByRole('link', { name: '10.5.0.0/24' })).toHaveAttribute('href', `/network/subnets/${SN}/general`);
+		expect(screen.getByRole('link', { name: '+ Subnet' })).toHaveAttribute('href', '/network/subnets/new');
 		expect(screen.getByText('255.255.255.0')).toBeInTheDocument();
 	});
 	it('leases: never when ends is null, no row link, state filter sent', async () => {

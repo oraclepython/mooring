@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { api, problemOf, type Problem } from '../../../lib/api/client';
-	import { draftEtag } from '../../../lib/api/etag';
-	import { idPath } from '../../../lib/api/paths';
-	import type { components } from '../../../lib/api/schema';
-	import ProblemList from '../../../lib/components/ProblemList.svelte';
-	import SubnetForm from '../../../lib/components/SubnetForm.svelte';
-	import type { BatchOp } from '../../../lib/stores/batch';
-	import { bodyOf, entityStep, stepState } from '../../../lib/stepedit';
-	import StepBanner from '../../../lib/components/StepBanner.svelte';
+	import { api, problemOf, type Problem } from '../../../../lib/api/client';
+	import { draftEtag } from '../../../../lib/api/etag';
+	import { idPath } from '../../../../lib/api/paths';
+	import type { components } from '../../../../lib/api/schema';
+	import ProblemList from '../../../../lib/components/ProblemList.svelte';
+	import SubnetForm from '../../../../lib/components/SubnetForm.svelte';
+	import type { BatchOp } from '../../../../lib/stores/batch';
+	import { bodyOf, entityStep, stepState } from '../../../../lib/stepedit';
+	import StepBanner from '../../../../lib/components/StepBanner.svelte';
 
 	type Subnet = components['schemas']['Subnet'];
 	const st = stepState();
@@ -33,14 +33,14 @@
 		if (!etag) return { status: 0, title: 'The draft ETag could not be read; reload the page' };
 		const { data, response, error } = await api.POST('/v1/subnets', { params: { header: { 'If-Match': etag } }, body: body as Subnet });
 		if (!data?.id) return problemOf(response, error);
-		await goto(`/subnets/${idPath(data.id)}`);
+		await goto(`/network/subnets/${idPath(data.id)}/general`);
 		return null;
 	}
-	const form = '/subnets/new';
+	const form = '/network/subnets/new';
 	const op = (body: Record<string, unknown>): BatchOp => ({ form, method: 'POST', path: '/v1/subnets', body: { ...body, id: id ?? '' } });
 	// The queued create is an entity of its own: open its page, so more steps can be queued against it.
 	const added = () => {
-		if (id) void goto(`/subnets/${idPath(id)}`);
+		if (id) void goto(`/network/subnets/${idPath(id)}/general`);
 	};
 </script>
 
