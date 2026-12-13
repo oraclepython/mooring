@@ -105,6 +105,7 @@ it('adds an option and a statement, deleting both needs a confirmation', async (
 	expect(calls.find((c) => c.method === 'PUT')!.path).toBe('/v1/global/options/ntp-servers');
 
 	await fireEvent.click(screen.getByRole('button', { name: '+ statement' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'as text' }));
 	await fireEvent.input(screen.getByLabelText('New statement'), { target: { value: 'default-lease-time 600;' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
 	await vi.waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));

@@ -13,7 +13,7 @@ export function readQuery(url: { searchParams: { get(name: string): string | nul
 		const v = url.searchParams.get(n);
 		if (v) filters[n] = v;
 	}
-	return { filters, offset: num(url.searchParams.get('offset'), 0, 0), limit: num(url.searchParams.get('limit'), 25, 1) };
+	return { filters, offset: num(url.searchParams.get('offset'), 0, 0), limit: Math.min(num(url.searchParams.get('limit'), 25, 1), 500) };
 }
 
 /** writeQuery builds the query string ('' or '?a=b'); empty values, offset 0 and limit 25 are left out. */

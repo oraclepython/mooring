@@ -3,7 +3,9 @@
 	import { api, problemOf, type Problem } from '../../lib/api/client';
 	import type { components } from '../../lib/api/schema';
 	import OptionsEditor from '../../lib/components/OptionsEditor.svelte';
+	import type { OptionBody } from '../../lib/components/OptionsEditor.svelte';
 	import StatementsEditor from '../../lib/components/StatementsEditor.svelte';
+	import type { StatementBody } from '../../lib/components/StatementsEditor.svelte';
 	import type { BatchOp } from '../../lib/stores/batch';
 	import ProblemList from '../../lib/components/ProblemList.svelte';
 	import StepBanner from '../../lib/components/StepBanner.svelte';
@@ -46,9 +48,9 @@
 	}
 	const noEtag: Problem = { status: 0, title: 'The page ETag could not be read; reload the page' };
 
-	async function setOption(name: string, value: string, op?: string) {
+	async function setOption(name: string, body: OptionBody) {
 		if (!etag) return noEtag;
-		const r = await api.PUT('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } }, body: { value, ...(op ? { op } : {}) } });
+		const r = await api.PUT('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } }, body });
 		return take(r.data, r.response, r.error);
 	}
 	async function deleteOption(name: string) {
@@ -56,26 +58,26 @@
 		const r = await api.DELETE('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } } });
 		return take(r.data, r.response, r.error);
 	}
-	async function addStatement(statement: string, replace?: string) {
+	async function addStatement(body: StatementBody, replace?: string) {
 		if (!etag) return noEtag;
-		const r = await api.POST('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body: { statement, ...(replace ? { replace } : {}) } });
+		const r = await api.POST('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body: { ...body, ...(replace ? { replace } : {}) } });
 		return take(r.data, r.response, r.error);
 	}
-	async function deleteStatement(statement: string) {
+	async function deleteStatement(body: StatementBody) {
 		if (!etag) return noEtag;
-		const r = await api.DELETE('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body: { statement } });
+		const r = await api.DELETE('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body });
 		return take(r.data, r.response, r.error);
 	}
 
 	const st = stepState();
 	const row = rowStep(st);
 	// The queued ops are exactly what Apply would send alone (ruling 10c-1).
-	function optionOp(kind: 'set' | 'delete', name: string, value?: string, op?: string): BatchOp {
+	function optionOp(kind: 'set' | 'delete', name: string, body?: OptionBody): BatchOp {
 		const path = `/v1/global/options/${encodeURIComponent(name)}`;
-		return kind === 'set' ? { method: 'PUT', path, body: { value, ...(op ? { op } : {}) }, form: `/global?edit=option:${encodeURIComponent(name)}` } : { method: 'DELETE', path };
+		return kind === 'set' ? { method: 'PUT', path, body: { ...body }, form: `/global?edit=option:${encodeURIComponent(name)}` } : { method: 'DELETE', path };
 	}
-	function statementOp(kind: 'add' | 'delete', statement: string, replace?: string): BatchOp {
-		return { method: kind === 'add' ? 'POST' : 'DELETE', path: '/v1/global/statements', body: kind === 'add' ? { statement, ...(replace ? { replace } : {}) } : { statement }, ...(kind === 'add' ? { form: '/global?edit=statement' } : {}) };
+	function statementOp(kind: 'add' | 'delete', body: StatementBody, replace?: string): BatchOp {
+		return { method: kind === 'add' ? 'POST' : 'DELETE', path: '/v1/global/statements', body: kind === 'add' ? { ...body, ...(replace ? { replace } : {}) } : body, ...(kind === 'add' ? { form: '/global?edit=statement' } : {}) };
 	}
 </script>
 
@@ -85,8 +87,8 @@
 <ProblemList problem={loadProblem} />
 {#if global}
 	{#key reloads}
-		<OptionsEditor options={global.options ?? []} onset={setOption} ondelete={deleteOption} onreload={reload} onqueue={optionOp} step={row} />
-		<StatementsEditor statements={global.statements ?? []} onadd={addStatement} ondelete={deleteStatement} onreload={reload} onqueue={statementOp} step={row} />
+		<OptionsEditor scope="global" options={global.options ?? []} onset={setOption} ondelete={deleteOption} onreload={reload} onqueue={optionOp} step={row} />
+		<StatementsEditor scope="global" statements={global.statements ?? []} onadd={addStatement} ondelete={deleteStatement} onreload={reload} onqueue={statementOp} step={row} />
 	{/key}
 	{#if result && (result.warnings.length || result.effects.length)}
 		<section class="answer" role="status">

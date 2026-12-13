@@ -40,6 +40,10 @@
 			const a = await load(q);
 			if (mine !== seq) return;
 			problem = a.problem;
+			if (!a.problem && a.total > 0 && q.offset >= a.total) {
+				void go(q.filters, Math.floor((a.total - 1) / q.limit) * q.limit, q.limit);
+				return;
+			}
 			if (!a.problem) {
 				rows = a.rows;
 				total = a.total;

@@ -92,7 +92,7 @@ test('ranges panel: Stage, the C3 refusal and its way out, broadcast, an option 
 	const stepsBefore = await batchSize();
 	await page.getByRole('button', { name: '+ option' }).click();
 	await page.getByLabel('New option name').fill('routers');
-	await page.getByLabel('New option value').fill('a;b');
+	await page.getByLabel('New option value 1', { exact: true }).fill('a;b');
 	await page.getByRole('button', { name: 'Add to batch' }).last().click();
 	await expect(page.getByRole('alert').filter({ hasText: 'statement must not contain ";", braces, a newline or a comment' }).first()).toBeVisible();
 	expect(await batchSize()).toBe(stepsBefore);

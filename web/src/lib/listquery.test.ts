@@ -14,3 +14,7 @@ it('writes only what differs from the defaults', () => {
 	expect(writeQuery({ q: 'a b', subnet: '' }, 0, 25)).toBe('?q=a+b');
 	expect(writeQuery({ q: 'x' }, 50, 100)).toBe('?q=x&offset=50&limit=100');
 });
+
+it('a limit above 500 is capped at 500', () => {
+	expect(readQuery(new URL('http://x/a?limit=900'), []).limit).toBe(500);
+});

@@ -11,9 +11,11 @@
 	import LeasesView from '../../../lib/components/LeasesView.svelte';
 	import Confirm from '../../../lib/components/Confirm.svelte';
 	import OptionsEditor from '../../../lib/components/OptionsEditor.svelte';
+	import type { OptionBody } from '../../../lib/components/OptionsEditor.svelte';
 	import ProblemList from '../../../lib/components/ProblemList.svelte';
 	import SubnetForm from '../../../lib/components/SubnetForm.svelte';
 	import StatementsEditor from '../../../lib/components/StatementsEditor.svelte';
+	import type { StatementBody } from '../../../lib/components/StatementsEditor.svelte';
 	import AddToBatch from '../../../lib/components/AddToBatch.svelte';
 	import { batch, type BatchOp } from '../../../lib/stores/batch';
 	import { bodyOf, entityStep, rowStep, stepState } from '../../../lib/stepedit';
@@ -78,10 +80,10 @@
 		deleteProblem = problemOf(r.response, r.error);
 		if (!deleteProblem) await goto('/network/subnets');
 	}
-	async function setOption(name: string, value: string, op?: string) {
+	async function setOption(name: string, body: OptionBody) {
 		const etag = await draftEtag();
 		if (!etag) return noEtag;
-		const r = await api.PUT('/v1/subnets/{id}/options/{name}', { params: { path: { id, name }, header: { 'If-Match': etag } }, body: { value, ...(op ? { op } : {}) } });
+		const r = await api.PUT('/v1/subnets/{id}/options/{name}', { params: { path: { id, name }, header: { 'If-Match': etag } }, body });
 		return take(r.data, r.response, r.error);
 	}
 	async function deleteOption(name: string) {
@@ -90,16 +92,16 @@
 		const r = await api.DELETE('/v1/subnets/{id}/options/{name}', { params: { path: { id, name }, header: { 'If-Match': etag } } });
 		return take(r.data, r.response, r.error);
 	}
-	async function addStatement(statement: string, replace?: string) {
+	async function addStatement(body: StatementBody, replace?: string) {
 		const etag = await draftEtag();
 		if (!etag) return noEtag;
-		const r = await api.POST('/v1/subnets/{id}/statements', { params: { path: { id }, header: { 'If-Match': etag } }, body: { statement, ...(replace ? { replace } : {}) } });
+		const r = await api.POST('/v1/subnets/{id}/statements', { params: { path: { id }, header: { 'If-Match': etag } }, body: { ...body, ...(replace ? { replace } : {}) } });
 		return take(r.data, r.response, r.error);
 	}
-	async function deleteStatement(statement: string) {
+	async function deleteStatement(body: StatementBody) {
 		const etag = await draftEtag();
 		if (!etag) return noEtag;
-		const r = await api.DELETE('/v1/subnets/{id}/statements', { params: { path: { id }, header: { 'If-Match': etag } }, body: { statement } });
+		const r = await api.DELETE('/v1/subnets/{id}/statements', { params: { path: { id }, header: { 'If-Match': etag } }, body });
 		return take(r.data, r.response, r.error);
 	}
 
@@ -113,12 +115,12 @@
 		return n < 0 ? null : { n, body: $batch[n].body as Record<string, unknown> };
 	});
 	const patchOp = (body: Record<string, unknown>): BatchOp => ({ method: 'PATCH', path: base, body, form });
-	function optionOp(kind: 'set' | 'delete', name: string, value?: string, op?: string): BatchOp {
+	function optionOp(kind: 'set' | 'delete', name: string, body?: OptionBody): BatchOp {
 		const path = `${base}/options/${encodeURIComponent(name)}`;
-		return kind === 'set' ? { method: 'PUT', path, body: { value, ...(op ? { op } : {}) }, form: `${form}?edit=option:${encodeURIComponent(name)}` } : { method: 'DELETE', path };
+		return kind === 'set' ? { method: 'PUT', path, body: { ...body }, form: `${form}?edit=option:${encodeURIComponent(name)}` } : { method: 'DELETE', path };
 	}
-	function statementOp(kind: 'add' | 'delete', statement: string, replace?: string): BatchOp {
-		return { method: kind === 'add' ? 'POST' : 'DELETE', path: `${base}/statements`, body: kind === 'add' ? { statement, ...(replace ? { replace } : {}) } : { statement }, ...(kind === 'add' ? { form: `${form}?edit=statement` } : {}) };
+	function statementOp(kind: 'add' | 'delete', body: StatementBody, replace?: string): BatchOp {
+		return { method: kind === 'add' ? 'POST' : 'DELETE', path: `${base}/statements`, body: kind === 'add' ? { ...body, ...(replace ? { replace } : {}) } : body, ...(kind === 'add' ? { form: `${form}?edit=statement` } : {}) };
 	}
 </script>
 
@@ -146,8 +148,8 @@
 		</SubnetForm>
 		{#if deleteProblem}<ProblemList problem={deleteProblem} />{/if}
 		{/if}
-		<OptionsEditor options={sub.options ?? []} onset={setOption} ondelete={deleteOption} onreload={reload} onqueue={optionOp} step={row} />
-		<StatementsEditor statements={sub.statements ?? []} onadd={addStatement} ondelete={deleteStatement} onreload={reload} onqueue={statementOp} step={row} />
+		<OptionsEditor scope="subnet" options={sub.options ?? []} onset={setOption} ondelete={deleteOption} onreload={reload} onqueue={optionOp} step={row} />
+		<StatementsEditor scope="subnet" statements={sub.statements ?? []} onadd={addStatement} ondelete={deleteStatement} onreload={reload} onqueue={statementOp} step={row} />
 	{/key}
 	{#if result && (result.warnings.length || result.effects.length)}
 		<section class="answer" role="status">
