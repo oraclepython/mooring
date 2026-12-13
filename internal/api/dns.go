@@ -2,12 +2,12 @@ package api
 
 import (
 	"errors"
-	"github.com/oraclepython/mooring/internal/conf/model"
 	"net/http"
 	"slices"
 	"strconv"
 	"time"
 
+	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/dnsrec"
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/store"
