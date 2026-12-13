@@ -234,6 +234,22 @@ it('canonicalForm maps old subnet, pool and Global forms to the tabbed pages', (
 	expect(canonicalForm('/global')).toBe('/config/global/options');
 });
 
+it('canonicalForm maps old key, zone and option definition forms to /config', () => {
+	const K = 'key=01a2421f-1f6d-7173-ac8f-e711a9bf8320';
+	const Z = 'zone=01a2421f-1f6d-7173-ac8f-e711a9bf8322';
+	const D = 'option-def=01a2421f-1f6d-7173-ac8f-e711a9bf8330';
+	const S = 'option-space=01a2421f-1f6d-7173-ac8f-e711a9bf8340';
+	expect(canonicalForm(`/keys/${K}`)).toBe(`/config/keys/${K}/general`);
+	expect(canonicalForm('/keys/new')).toBe('/config/keys/new');
+	expect(canonicalForm(`/zones/${Z}?x=1`)).toBe(`/config/zones/${Z}/general?x=1`);
+	expect(canonicalForm('/zones/new')).toBe('/config/zones/new');
+	expect(canonicalForm(`/option-defs/${D}`)).toBe(`/config/option-defs/${D}/general`);
+	expect(canonicalForm('/option-defs/new')).toBe('/config/option-defs/new');
+	expect(canonicalForm(`/option-defs/spaces/${S}`)).toBe(`/config/option-spaces/${S}/general`);
+	expect(canonicalForm('/option-defs/spaces/new')).toBe('/config/option-spaces/new');
+	expect(canonicalForm(`/config/keys/${K}/general`)).toBe(`/config/keys/${K}/general`);
+});
+
 it('a step queued with an old reservation form is still edited on the new page', async () => {
 	mock({ [`GET /v1/reservations/${NAS}`]: () => Response.json(nas, { headers: { ETag: '"d1"' } }) });
 	queue({ method: 'PATCH', path: `/v1/reservations/${NAS}`, body: { fixed_addresses: ['192.0.2.99'] }, form: `/reservations/${NAS}` });

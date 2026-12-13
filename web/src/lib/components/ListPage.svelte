@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { Problem } from '../api/client';
@@ -12,7 +13,7 @@
 	type Col = { key: string; label: string; mono?: boolean; width?: string };
 	type Row = Record<string, unknown>;
 	type Answer = { rows: Row[]; total: number; problem: Problem | null };
-	let { title, noun, fields, columns, load, rowHref, newHref, newLabel }: {
+	let { title, noun, fields, columns, load, rowHref, newHref, newLabel, intro }: {
 		title: string;
 		noun: string;
 		fields: Field[];
@@ -21,6 +22,8 @@
 		rowHref?: (row: Row) => string | null;
 		newHref?: string;
 		newLabel?: string;
+		/** a line under the title, above the filter */
+		intro?: Snippet;
 	} = $props();
 
 	let rows = $state<Row[]>([]);
@@ -54,6 +57,7 @@
 
 <nav class="crumb"><span>{title}</span></nav>
 <h1>{title}</h1>
+{@render intro?.()}
 <ProblemList {problem} />
 <div class="bar">
 	<div class="grow"><FilterBar {fields} applied={query.filters} onapply={(v) => go(v, 0, query.limit)} /></div>

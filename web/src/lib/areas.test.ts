@@ -39,3 +39,22 @@ it('puts /config/classes and /config/subclasses in the config area with Classes 
 	expect(activeTab(cfg, '/config/subclasses/x/general')).toBe('/config/classes');
 	expect(activeTab(cfg, '/config/classes/x/subclasses')).toBe('/config/classes');
 });
+
+it('the DHCP config tabs are final and the old paths still highlight them', () => {
+	const cfg = AREAS.find((a) => a.key === 'config')!;
+	expect(cfg.tabs.map((t) => [t.label, t.href])).toEqual([
+		['Global', '/config/global'],
+		['Classes', '/config/classes'],
+		['Groups', '/config/groups'],
+		['Option definitions', '/config/option-defs'],
+		['Keys', '/config/keys'],
+		['Zones', '/config/zones'],
+		['Failover peers', '/config/failover-peers'],
+		['Comments', '/comments']
+	]);
+	expect(activeTab(cfg, '/config/option-spaces/x/definitions')).toBe('/config/option-defs');
+	expect(activeTab(cfg, '/config/option-defs/x/general')).toBe('/config/option-defs');
+	expect(activeTab(cfg, '/config/keys/x/general')).toBe('/config/keys');
+	expect(activeTab(cfg, '/config/zones')).toBe('/config/zones');
+	for (const p of ['/keys', '/keys/x', '/zones/new', '/option-defs', '/option-defs/spaces/x']) expect(areaOf(p)).toBe('config');
+});

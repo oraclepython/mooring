@@ -12,10 +12,15 @@ export function entityRoute(id: string | null | undefined): string | null {
 		case 'host': return `/network/reservations/${id}/general`;
 		case 'subnet': return `/network/subnets/${id}/general`;
 		case 'pool': return `/network/pools/${id}/general`;
-		case 'key': return `/keys/${id}`;
-		case 'zone': return `/zones/${id}`;
-		case 'option-def': return `/option-defs/${id}`;
-		case 'option-space': return `/option-defs/spaces/${id}`;
+		case 'key': return `/config/keys/${id}/general`;
+		case 'zone': return `/config/zones/${id}/general`;
+		case 'option-def': return `/config/option-defs/${id}/general`;
+		case 'option-space': return `/config/option-spaces/${id}/general`;
+		case 'group': return `/config/groups/${id}/general`;
+		case 'class': return `/config/classes/${id}/general`;
+		case 'subclass': return `/config/subclasses/${id}/general`;
+		case 'failover-peer': return `/config/failover-peers/${id}/general`;
+		case 'shared-network': return `/network/shared-networks/${id}/general`;
 		default: return null;
 	}
 }
