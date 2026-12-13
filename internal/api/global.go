@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -15,6 +16,7 @@ import (
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
 	"github.com/oraclepython/mooring/internal/draft"
+	"github.com/oraclepython/mooring/internal/store"
 	"github.com/oraclepython/mooring/internal/validate"
 )
 
@@ -38,6 +40,8 @@ type globalOption struct {
 	Items []string `json:"items,omitempty"`
 	// Expression is set when the value is a data expression; edit it as text.
 	Expression bool `json:"expression,omitempty"`
+	// LastChange is the provenance (design G10), set by GET /v1/global only.
+	LastChange any `json:"last_change"`
 }
 
 // globalStatement is a statement of the top level as shown (Keyword and
@@ -48,6 +52,8 @@ type globalStatement struct {
 	// Name and Value are Text split by the catalogue; sent, they replace Text.
 	Name  string  `json:"name,omitempty"`
 	Value *string `json:"value,omitempty"`
+	// LastChange is the provenance (design G10), set by GET /v1/global only.
+	LastChange any `json:"last_change"`
 }
 
 // globalView is the global resource: options, statements and comments of
@@ -206,8 +212,56 @@ func (s *Server) handleGlobalGet(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.globalLastChanges(r.Context(), m, v)
 	w.Header().Set("ETag", etag(id))
 	writeJSON(w, http.StatusOK, v)
+}
+
+// globalLastChanges sets last_change on each option and statement of v (built
+// by globalView from m): the newest "global" history entry with a change at the
+// item's path or below it. Item paths follow semantic's evaluator:
+// "Global/<segment>#<n>", n counting earlier siblings with the same segment.
+func (s *Server) globalLastChanges(ctx context.Context, m *model.Model, v map[string]any) {
+	opts, _ := v["options"].([]globalOption)
+	stmts, _ := v["statements"].([]globalStatement)
+	var es []store.HistoryEntry
+	if s.store != nil {
+		var err error
+		es, err = s.store.ListHistory(ctx, store.HistoryQuery{Entity: "global", Limit: 1000})
+		if err != nil {
+			s.log.Warn("last change unavailable", "err_type", errType(err))
+			es = nil
+		}
+	}
+	find := func(path string) any {
+		for _, e := range es {
+			for _, c := range e.Changes {
+				if c.Path == path || strings.HasPrefix(c.Path, path+"/") {
+					return lastChangeView(e)
+				}
+			}
+		}
+		return nil
+	}
+	seen := map[string]int{}
+	oi, si := 0, 0
+	for _, it := range m.Global.Body {
+		seg := model.Segment(it)
+		path := "Global/" + seg + "#" + strconv.Itoa(seen[seg])
+		seen[seg]++
+		switch it.(type) {
+		case *model.Option:
+			if oi < len(opts) {
+				opts[oi].LastChange = find(path)
+			}
+			oi++
+		case *model.Param, *model.Permit:
+			if si < len(stmts) {
+				stmts[si].LastChange = find(path)
+			}
+			si++
+		}
+	}
 }
 
 // writeResult answers an accepted write: status with the new ETag (and

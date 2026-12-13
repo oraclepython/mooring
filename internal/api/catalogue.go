@@ -79,7 +79,7 @@ func (s *Server) handleCatalogueParameters(w http.ResponseWriter, r *http.Reques
 			"allowed": scopeList(e.Allowed), "no_effect": scopeList(e.NoEffect),
 			"repeatable": e.Repeatable, "inherited": e.Inherited,
 			"expression": e.Expr && e.ExprUnsupported == "",
-			"meaning":    e.Meaning, "sample": e.Sample,
+			"meaning":    e.Meaning, "sample": e.Sample, "section": string(e.Section()),
 		})
 	}
 	sort.SliceStable(list, func(i, j int) bool {
@@ -125,6 +125,7 @@ func (s *Server) handleCatalogueOptions(w http.ResponseWriter, r *http.Request) 
 				"space": sp.Name, "name": o.Name, "code": o.Code, "format": o.Format,
 				"type": catalogue.OptionType(o.Format), "source": "builtin",
 				"meaning": o.Meaning, "no_effect": scopeList(o.NoEffect),
+				"section": string(o.Section()),
 			})
 		}
 	}
@@ -147,6 +148,7 @@ func (s *Server) handleCatalogueOptions(w http.ResponseWriter, r *http.Request) 
 			"space": sp, "name": d.Name, "code": d.Code, "format": format,
 			"type": catalogue.OptionType(format), "source": "defined",
 			"definition_id": d.ID, "meaning": "", "no_effect": []string{},
+			"section": string(catalogue.SectionOther),
 		})
 	}
 	sort.SliceStable(list, func(i, j int) bool {

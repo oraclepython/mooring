@@ -616,6 +616,7 @@ func (s *Server) handleSubnetGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v["usage"] = subnetUsage(m, rows, time.Now())[sa.subnet.ID]
+	s.withLastChange(r.Context(), v, r.PathValue("id"))
 	w.Header().Set("ETag", tag)
 	writeJSON(w, http.StatusOK, v)
 }

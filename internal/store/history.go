@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -152,4 +153,26 @@ func (s *SQLite) PruneHistory(ctx context.Context, before time.Time) (int, error
 func (s *SQLite) HistoryEmpty(ctx context.Context) (bool, error) {
 	ok, err := s.client.HistoryEntry.Query().Exist(ctx)
 	return !ok, err
+}
+
+// LatestHistory returns each listed entity's newest entry; entities without history are absent.
+func (s *SQLite) LatestHistory(ctx context.Context, entities []string) (map[string]HistoryEntry, error) {
+	out := map[string]HistoryEntry{}
+	for chunk := range slices.Chunk(entities, 500) {
+		rows, err := s.client.HistoryEntry.Query().Where(historyentry.EntityIn(chunk...)).
+			Select(historyentry.FieldID, historyentry.FieldEntity, historyentry.FieldTime,
+				historyentry.FieldRevisionID, historyentry.FieldCause).
+			Order(ent.Desc(historyentry.FieldTime), ent.Desc(historyentry.FieldID)).All(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			if _, ok := out[r.Entity]; !ok {
+				e := fromHistoryEntry(r)
+				e.Changes = nil // not loaded
+				out[r.Entity] = e
+			}
+		}
+	}
+	return out, nil
 }

@@ -819,6 +819,7 @@ func (s *Server) handlePoolGet(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.withLastChange(r.Context(), v, r.PathValue("id"))
 	w.Header().Set("ETag", tag)
 	writeJSON(w, http.StatusOK, v)
 }

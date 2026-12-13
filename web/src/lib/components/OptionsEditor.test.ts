@@ -4,12 +4,14 @@ import { checked, stubCheck } from '../testing';
 import { afterEach, beforeEach, expect, it , vi } from 'vitest';
 import { batch, clear, queue } from '../stores/batch';
 import OptionsEditor from './OptionsEditor.svelte';
+import { createRawSnippet } from 'svelte';
+const afterSnippet = createRawSnippet((o: () => { name?: string }) => ({ render: () => `<span>after:${o().name}</span>` }));
 
 vi.mock('../stores/catalogue', async (orig) => ({
 	...(await orig<typeof import('../stores/catalogue')>()),
 	options: async () => [
-		{ space: 'dhcp', name: 'domain-name-servers', code: 6, format: '', type: { kind: 'list', of: { kind: 'ipv4' } }, source: 'builtin', meaning: '', no_effect: [] },
-		{ space: 'dhcp', name: 'time-offset', code: 2, format: '', type: { kind: 'int', bits: 32 }, source: 'builtin', meaning: '', no_effect: ['host'] }
+		{ space: 'dhcp', name: 'domain-name-servers', code: 6, format: '', type: { kind: 'list', of: { kind: 'ipv4' } }, source: 'builtin', meaning: '', no_effect: [], section: 'other' },
+		{ space: 'dhcp', name: 'time-offset', code: 2, format: '', type: { kind: 'int', bits: 32 }, source: 'builtin', meaning: '', no_effect: ['host'], section: 'leases' }
 	]
 }));
 
@@ -100,4 +102,14 @@ it('an expression option is edited as text whatever its catalogue type', async (
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
 	await checked();
 	expect(get(batch)[0].body).toEqual({ value: '= encode-int(700, 32)' });
+});
+
+it('section limits the name picker; after and heading render', async () => {
+	render(OptionsEditor, props({ section: 'leases', heading: 'Opts', options: [{ name: 'routers', op: 'option', value: '1' }], after: afterSnippet }));
+	expect(screen.getByRole('heading', { name: 'Opts' })).toBeVisible();
+	expect(screen.getByText('after:routers')).toBeVisible();
+	await fireEvent.click(screen.getByRole('button', { name: '+ option' }));
+	const opts = [...document.querySelectorAll('#option-names option')].map((o) => (o as HTMLOptionElement).value);
+	expect(opts).toContain('time-offset');
+	expect(opts).not.toContain('domain-name-servers');
 });

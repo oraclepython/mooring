@@ -660,7 +660,9 @@ func (s *Server) handleSpaceGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("ETag", tag)
-	writeJSON(w, http.StatusOK, spaceView(sp))
+	v := spaceView(sp)
+	s.withLastChange(r.Context(), v, r.PathValue("id"))
+	writeJSON(w, http.StatusOK, v)
 }
 
 // handleDefList lists the option definitions, or with ?space=<option space id>
@@ -717,6 +719,7 @@ func (s *Server) handleDefGet(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.withLastChange(r.Context(), v, r.PathValue("id"))
 	w.Header().Set("ETag", tag)
 	writeJSON(w, http.StatusOK, v)
 }

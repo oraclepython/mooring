@@ -39,6 +39,7 @@
 	import StepBanner from './StepBanner.svelte';
 	import BatchOnly from './BatchOnly.svelte';
 	import HistoryList from './HistoryList.svelte';
+	import HandMark from './HandMark.svelte';
 	import Tabs from './Tabs.svelte';
 	import BlocksView from './BlocksView.svelte';
 	import OtherItems from './OtherItems.svelte';
@@ -205,7 +206,7 @@
 
 {#key id}
 <nav class="crumb">{@render crumb(entity)}<span>{heading}</span></nav>
-<h1>{heading}</h1>
+<h1>{heading} <HandMark change={entity?.last_change as { revision: string; cause: string; at: string } | null | undefined} href={tabs.includes('history') ? `${uiBase}/${id}/history` : undefined} /></h1>
 <Tabs label="Sections" items={tabItems} active={`${uiBase}/${id}/${tab}`} />
 <ProblemList problem={tabProblem} />
 {#if answer && answer.tab === tab && (answer.warnings.length || answer.effects.length)}

@@ -43,6 +43,9 @@ func TestCatalogueParameters(t *testing.T) {
 	if it["kind"] != "parameter" || ty["kind"] != "duration" || ty["infinite"] != true {
 		t.Errorf("default-lease-time: %v", it)
 	}
+	if it["section"] != "leases" {
+		t.Errorf("default-lease-time section: %v", it["section"])
+	}
 	for _, k := range []string{"name", "kind", "type", "allowed", "no_effect", "repeatable", "inherited", "expression", "meaning", "sample"} {
 		if _, ok := it[k]; !ok {
 			t.Errorf("key %q missing", k)
@@ -106,6 +109,9 @@ func TestCatalogueOptions(t *testing.T) {
 	of, _ := ty["of"].(map[string]any)
 	if ty["kind"] != "list" || of["kind"] != "ipv4" || d["source"] != "builtin" {
 		t.Errorf("domain-name-servers: %v", d)
+	}
+	if r := catItem(t, m, "options", "routers", "dhcp"); r == nil || r["section"] != "other" {
+		t.Errorf("routers section: %v", r)
 	}
 	u := catItem(t, m, "options", "unifi-address", "ubnt")
 	if u == nil {

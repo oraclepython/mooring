@@ -1,0 +1,165 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+const st = vi.hoisted(() => ({ page: { params: {} as Record<string, string>, url: new URL('http://x/') } }));
+vi.mock('$app/state', () => st);
+import Page from './+page.svelte';
+import { load } from './+page';
+import { resetCatalogue } from '../../../../lib/stores/catalogue';
+
+const global = {
+	options: [
+		{ name: 'routers', op: 'option', value: '10.0.0.1' },
+		{ name: 'domain-name-servers', op: 'option', value: '10.0.0.2' }
+	],
+	statements: [
+		{ keyword: 'default-lease-time', name: 'default-lease-time', value: '600', text: 'default-lease-time 600;', last_change: { revision: 'r1', cause: 'reconcile', at: '2026-12-12T10:00:00Z' } },
+		{ keyword: 'ddns-updates', name: 'ddns-updates', value: 'on', text: 'ddns-updates on;', last_change: null },
+		{ keyword: 'log-facility', name: 'log-facility', value: 'local7', text: 'log-facility local7;', last_change: null },
+		{ keyword: 'foo-bar', name: 'foo-bar', value: '1', text: 'foo-bar 1;', last_change: null }
+	],
+	other: [{ kind: 'Verbatim', text: 'ddns-txt = "x"' }]
+};
+const note = (kind: string, name: string, text: string, occurrence = 0) => ({ kind, name, value: '', origin: 'here', from: null, note: text, occurrence });
+const impact = {
+	id: null,
+	kind: 'global',
+	notes: [
+		note('parameter', 'default-lease-time', 'NOTE-LEASE'),
+		note('parameter', 'ddns-updates', 'NOTE-DDNS'),
+		note('option', 'routers', 'NOTE-ROUTERS'),
+		note('verbatim', 'ddns-txt', 'NOTE-VERBATIM')
+	]
+};
+const par = (name: string, section: string) => ({ name, kind: 'parameter', type: { kind: 'text' }, allowed: [], no_effect: [], repeatable: false, inherited: true, expression: false, meaning: '', sample: '', section });
+const opt = (name: string, section: string) => ({ space: 'dhcp', name, code: 1, format: '', type: { kind: 'text' }, source: 'builtin', meaning: '', no_effect: [], section });
+let calls: string[] = [];
+beforeEach(() => {
+	calls = [];
+	resetCatalogue();
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const path = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname;
+		calls.push(path);
+		if (path === '/v1/global/statements' && req.method === 'POST')
+			return Response.json({ ...global, statements: global.statements.map((x) => ({ ...x, last_change: null })), effects: [], warnings: [{ check: 'C9', subject: 'global', message: 'WRITE-WARN' }] }, { headers: { ETag: '"g2"' } });
+		if (path === '/v1/global') return Response.json(global, { headers: { ETag: '"g1"' } });
+		if (path === '/v1/impact') return Response.json(impact);
+		if (path === '/v1/catalogue/parameters')
+			return Response.json({ parameters: [par('default-lease-time', 'leases'), par('ddns-updates', 'ddns'), par('log-facility', 'logging')] });
+		if (path === '/v1/catalogue/options') return Response.json({ options: [opt('routers', 'other'), opt('domain-name-servers', 'other')] });
+		return new Response(null, { status: 500 });
+	});
+});
+afterEach(() => vi.unstubAllGlobals());
+const at = (section: string) => {
+	st.page.params = { section };
+	st.page.url = new URL(`http://x/settings/dhcp/${section}`);
+};
+const tabs = () => screen.getByRole('navigation', { name: 'Sections' });
+
+it('leases shows its statement, note and the hand chip, not ddns-updates', async () => {
+	at('leases');
+	render(Page);
+	expect(await screen.findByText('default-lease-time')).toBeVisible();
+	expect(await screen.findByText('NOTE-LEASE')).toBeVisible();
+	expect(screen.getByText('set by hand')).toBeVisible();
+	expect(screen.queryByText('ddns-updates')).toBeNull();
+});
+
+it('ddns and logging show their statements', async () => {
+	at('ddns');
+	render(Page);
+	expect(await screen.findByText('ddns-updates')).toBeVisible();
+	expect(await screen.findByText('NOTE-DDNS')).toBeVisible();
+	cleanup();
+	at('logging');
+	render(Page);
+	expect(await screen.findByText('log-facility')).toBeVisible();
+});
+
+it('other shows unknown statements, options, and the verbatim text with its note', async () => {
+	at('other');
+	render(Page);
+	expect(await screen.findByText('foo-bar')).toBeVisible();
+	expect(screen.getByText('routers')).toBeVisible();
+	expect(screen.getByText('domain-name-servers')).toBeVisible();
+	expect(screen.getByText('ddns-txt = "x"')).toBeVisible();
+	expect(await screen.findByText('NOTE-VERBATIM')).toBeVisible();
+});
+
+it('every statement and option appears in exactly one section', async () => {
+	const names = ['default-lease-time', 'ddns-updates', 'log-facility', 'foo-bar', 'routers', 'domain-name-servers'];
+	const seen: Record<string, number> = Object.fromEntries(names.map((n) => [n, 0]));
+	for (const s of ['server', 'leases', 'ddns', 'logging', 'other']) {
+		cleanup();
+		at(s);
+		render(Page);
+		await screen.findByRole('heading', { name: 'DHCP server' });
+		await vi.waitFor(() => expect(calls.filter((c) => c === '/v1/catalogue/options').length).toBeGreaterThan(0));
+		await new Promise((r) => setTimeout(r, 20));
+		for (const n of names) seen[n] += document.querySelectorAll('code.name').length ? [...document.querySelectorAll('code.name')].filter((e) => e.textContent === n).length : 0;
+	}
+	for (const n of names) expect(seen[n], n).toBe(1);
+});
+
+it('tab counts match the placement', async () => {
+	at('server');
+	render(Page);
+	await screen.findByRole('heading', { name: 'DHCP server' });
+	const count = async (label: string) => {
+		const a = [...tabs().querySelectorAll('a')].find((x) => x.textContent?.startsWith(label))!;
+		return a.querySelector('.c')?.textContent;
+	};
+	await vi.waitFor(async () => expect(await count('Other global settings')).toBe('4'));
+	expect(await count('Server behaviour')).toBe('0');
+	expect(await count('Leases')).toBe('1');
+	expect(await count('Dynamic DNS')).toBe('1');
+	expect(await count('Logging')).toBe('1');
+	expect(tabs().querySelector('a[href="/settings/dhcp/ddns"]')).not.toBeNull();
+});
+
+it('an unknown section redirects to server and keeps the query', () => {
+	expect.assertions(2);
+	try {
+		load({ params: { section: 'nope' }, url: new URL('http://x/settings/dhcp/nope?edit=x') });
+	} catch (e) {
+		const r = e as { status: number; location: string };
+		expect(r.status).toBe(307);
+		expect(r.location).toBe('/settings/dhcp/server?edit=x');
+	}
+});
+
+it('after a write the hand mark of an untouched item is still shown, with the answer\'s warnings', async () => {
+	at('leases');
+	render(Page);
+	expect(await screen.findByText('set by hand')).toBeVisible();
+	await fireEvent.click(screen.getByRole('button', { name: '+ statement' }));
+	await fireEvent.input(screen.getByLabelText('New statement parameter'), { target: { value: 'min-lease-time' } });
+	await fireEvent.input(screen.getByLabelText('New statement value'), { target: { value: '30' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
+	expect(await screen.findByText(/WRITE-WARN/)).toBeVisible();
+	await vi.waitFor(() => expect(calls.filter((c) => c === '/v1/global').length).toBeGreaterThan(1));
+	expect(await screen.findByText('set by hand')).toBeVisible();
+});
+
+it('repeated statements and verbatim lines each show their own note', async () => {
+	const stmts = [...global.statements], other = [...global.other], notes = [...impact.notes];
+	try {
+		global.statements.push({ keyword: 'default-lease-time', name: 'default-lease-time', value: '300', text: 'default-lease-time 300;', last_change: null });
+		global.other.push({ kind: 'Verbatim', text: 'ddns-txt = "y"' });
+		impact.notes.push(note('parameter', 'default-lease-time', 'NOTE-LEASE-2', 1), note('verbatim', 'ddns-txt', 'NOTE-VERBATIM-2', 1));
+		at('leases');
+		render(Page);
+		expect(await screen.findByText('NOTE-LEASE')).toBeVisible();
+		expect(await screen.findByText('NOTE-LEASE-2')).toBeVisible();
+		cleanup();
+		at('other');
+		render(Page);
+		expect(await screen.findByText('NOTE-VERBATIM')).toBeVisible();
+		expect(await screen.findByText('NOTE-VERBATIM-2')).toBeVisible();
+	} finally {
+		global.statements.splice(0, global.statements.length, ...stmts);
+		global.other.splice(0, global.other.length, ...other);
+		impact.notes.splice(0, impact.notes.length, ...notes);
+	}
+});

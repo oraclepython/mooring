@@ -2725,6 +2725,32 @@
       "description": "Keep one subnet's reservations: a subnet id (subnet=<uuid>); not an id is a 400 invalid_id, another kind 400 wrong_kind."
      },
      {
+      "name": "origin",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "hand",
+        "mooring"
+       ]
+      },
+      "description": "hand keeps reservations whose last change was a reconcile (set by hand in dhcpd.conf); mooring keeps the others, including those with no history. Any other value is 400 invalid_value."
+     },
+     {
+      "name": "lifecycle",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "active",
+        "stale",
+        "not_tracked",
+        "never_seen"
+       ]
+      },
+      "description": "Keep the reservations in this lifecycle state; a reservation without a lifecycle row matches no state. Any other value is 400 invalid_state."
+     },
+     {
       "$ref": "#/components/parameters/Q"
      },
      {
@@ -20353,6 +20379,82 @@
      }
     ]
    }
+  },
+  "/v1/impact": {
+   "get": {
+    "summary": "Impact notes: what each setting, option and statement of a scope does to the current configuration (the global scope without id)",
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ImpactNotes"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_id (id is not an entity id) or wrong_kind (an id of a kind that has no notes)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "Unknown entity id",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Id of a host, subnet, pool, shared network, group, class or subclass; absent for the global scope."
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
   }
  },
  "components": {
@@ -21120,6 +21222,16 @@
      "expression": {
       "type": "boolean",
       "description": "The value is a data expression; edit it as text."
+     },
+     "last_change": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LastChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     }
    },
@@ -21142,6 +21254,16 @@
      "value": {
       "type": "string",
       "description": "The text after the name; empty when there is none. Send name and value, or text; both must agree."
+     },
+     "last_change": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LastChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     }
    },
@@ -21331,6 +21453,16 @@
      "changed": {
       "type": "boolean",
       "description": "On write answers: false when the write equalled the head (Ruling R16): nothing was stored and the ETag is unchanged."
+     },
+     "last_change": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LastChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     }
    },
@@ -21608,6 +21740,16 @@
         "type": "integer"
        }
       }
+     },
+     "last_change": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LastChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     }
    },
@@ -21675,6 +21817,16 @@
      "changed": {
       "type": "boolean",
       "description": "On write answers: false when the write equalled the head (Ruling R16)."
+     },
+     "last_change": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LastChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     }
    },
@@ -21796,6 +21948,16 @@
      "changed": {
       "type": "boolean",
       "description": "On write answers: false when the write equalled the head (Ruling R16)."
+     },
+     "last_change": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LastChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     }
    },
@@ -21958,6 +22120,16 @@
       "type": "string",
       "readOnly": true,
       "description": "The name of the failover peer the pool holds, \"\" when none. Read-only."
+     },
+     "last_change": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LastChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     }
    },
@@ -22006,6 +22178,16 @@
       },
       "readOnly": true,
       "description": "Read-only (write -> 400 read_only)"
+     },
+     "last_change": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LastChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     }
    },
@@ -22067,6 +22249,16 @@
       },
       "readOnly": true,
       "description": "Read-only (write -> 400 read_only)"
+     },
+     "last_change": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LastChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     }
    },
@@ -22124,6 +22316,16 @@
       },
       "readOnly": true,
       "description": "Read-only (write -> 400 read_only)"
+     },
+     "last_change": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LastChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     }
    },
@@ -22194,6 +22396,16 @@
       },
       "readOnly": true,
       "description": "Read-only (write -> 400 read_only)"
+     },
+     "last_change": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LastChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     }
    },
@@ -22836,6 +23048,16 @@
      "changed": {
       "type": "boolean",
       "description": "On write answers: false when the write equalled the head (Ruling R16)."
+     },
+     "last_change": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LastChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     }
    },
@@ -22909,6 +23131,16 @@
      "changed": {
       "type": "boolean",
       "description": "On write answers: false when the write equalled the head (Ruling R16)."
+     },
+     "last_change": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LastChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     }
    },
@@ -22974,6 +23206,16 @@
      },
      "other": {
       "$ref": "#/components/schemas/Other"
+     },
+     "last_change": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LastChange"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     }
    },
@@ -24902,6 +25144,17 @@
      },
      "sample": {
       "type": "string"
+     },
+     "section": {
+      "type": "string",
+      "enum": [
+       "server",
+       "leases",
+       "ddns",
+       "logging",
+       "other"
+      ],
+      "description": "The Settings › DHCP server section that shows it (leg 17c1)."
      }
     }
    },
@@ -24944,6 +25197,17 @@
        "type": "string"
       },
       "description": "Scopes where dhcpd accepts the option and ignores it (built-ins only)."
+     },
+     "section": {
+      "type": "string",
+      "enum": [
+       "server",
+       "leases",
+       "ddns",
+       "logging",
+       "other"
+      ],
+      "description": "The Settings › DHCP server section that shows it (leg 17c1)."
      }
     }
    },
@@ -24989,6 +25253,125 @@
      "next": {
       "type": "string",
       "description": "Same as the top-level next; empty at the end."
+     }
+    }
+   },
+   "ImpactNote": {
+    "type": "object",
+    "required": [
+     "kind",
+     "name",
+     "value",
+     "origin",
+     "from",
+     "note",
+     "occurrence"
+    ],
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "parameter",
+       "permit",
+       "option",
+       "verbatim"
+      ]
+     },
+     "name": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     },
+     "origin": {
+      "type": "string",
+      "enum": [
+       "here",
+       "inherited"
+      ]
+     },
+     "from": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "required": [
+       "kind",
+       "id",
+       "name"
+      ],
+      "properties": {
+       "kind": {
+        "type": "string"
+       },
+       "id": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "name": {
+        "type": "string"
+       }
+      },
+      "description": "The scope an inherited item comes from; null for an item set here."
+     },
+     "note": {
+      "type": "string"
+     },
+     "occurrence": {
+      "type": "integer",
+      "description": "For a note on an item set here: how many earlier items of the same scope have the same name and group (option, statement, verbatim). 0 for an inherited note."
+     }
+    }
+   },
+   "ImpactNotes": {
+    "type": "object",
+    "required": [
+     "id",
+     "kind",
+     "notes"
+    ],
+    "properties": {
+     "id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "The entity id; null for the global scope."
+     },
+     "kind": {
+      "type": "string",
+      "description": "global, or the kind of the entity."
+     },
+     "notes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ImpactNote"
+      }
+     }
+    }
+   },
+   "LastChange": {
+    "type": "object",
+    "description": "Provenance (design G10): the newest history entry of the entity as {revision, cause, at}; the property is null when the entity has none (never applied, or pruned). cause reconcile means a hand edit of dhcpd.conf that Mooring adopted.",
+    "required": [
+     "revision",
+     "cause",
+     "at"
+    ],
+    "properties": {
+     "revision": {
+      "type": "string",
+      "description": "The revision the change was applied as."
+     },
+     "cause": {
+      "type": "string",
+      "description": "deploy, restore, reconcile, ..."
+     },
+     "at": {
+      "type": "string",
+      "format": "date-time"
      }
     }
    }

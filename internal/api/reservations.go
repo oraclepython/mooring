@@ -984,9 +984,32 @@ func (s *Server) handleHostList(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	origin, lifecycleQ := r.URL.Query().Get("origin"), r.URL.Query().Get("lifecycle")
+	if origin != "" && origin != "hand" && origin != "mooring" {
+		s.fail(w, r, badRequest("origin", "invalid_value", "origin must be hand or mooring"))
+		return
+	}
+	if lifecycleQ != "" && !slices.Contains(lifecycleStates, lifecycleQ) {
+		s.fail(w, r, badRequest("lifecycle", "invalid_state", "lifecycle must be active, stale, not_tracked or never_seen"))
+		return
+	}
 	m, tag, ok := s.readModel(w, r)
 	if !ok {
 		return
+	}
+	var states map[string]string // host id -> lifecycle state, only when filtering by it
+	if lifecycleQ != "" {
+		states = map[string]string{}
+		if s.store != nil {
+			rows, _, _, err := s.lifecycleViews(r)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			for _, row := range rows {
+				states[row.Host.ID] = row.Status.State
+			}
+		}
 	}
 	mm, defs, hosts, err := maskedHosts(m)
 	if err != nil {
@@ -1003,8 +1026,32 @@ func (s *Server) handleHostList(w http.ResponseWriter, r *http.Request) {
 		list = append(list, v)
 	}
 	list = filterByName(r, list, "name")
+	ids := make([]string, 0, len(list))
+	for _, v := range list {
+		ids = append(ids, strOf(v["id"]))
+	}
+	lcs := s.lastChanges(r.Context(), ids)
+	for _, v := range list {
+		if lc, ok := lcs[strOf(v["id"])]; ok {
+			v["last_change"] = lc
+		} else {
+			v["last_change"] = nil
+		}
+	}
 	q := r.URL.Query().Get("q")
 	list = slices.DeleteFunc(list, func(v map[string]any) bool {
+		if origin != "" {
+			hand := false
+			if lc, ok := v["last_change"].(map[string]any); ok {
+				hand = lc["cause"] == "reconcile"
+			}
+			if hand != (origin == "hand") {
+				return true
+			}
+		}
+		if lifecycleQ != "" && states[strOf(v["id"])] != lifecycleQ {
+			return true
+		}
 		if subnet != "" && v["subnet"] != subnet {
 			return true
 		}
@@ -1054,6 +1101,7 @@ func (s *Server) handleHostGet(w http.ResponseWriter, r *http.Request) {
 		s.log.Warn("host lifecycle unavailable", "err_type", errType(err))
 		lc = nil
 	}
+	s.withLastChange(r.Context(), v, r.PathValue("id"))
 	v["lifecycle"] = lc
 	w.Header().Set("ETag", tag)
 	writeJSON(w, http.StatusOK, v)

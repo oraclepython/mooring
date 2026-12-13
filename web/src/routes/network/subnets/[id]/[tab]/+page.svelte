@@ -9,6 +9,7 @@
 	import RangesPanel from '../../../../../lib/components/RangesPanel.svelte';
 	import AddressGrid from '../../../../../lib/components/AddressGrid.svelte';
 	import LeasesView from '../../../../../lib/components/LeasesView.svelte';
+	import HandMark from '../../../../../lib/components/HandMark.svelte';
 	import Confirm from '../../../../../lib/components/Confirm.svelte';
 	import OptionsEditor from '../../../../../lib/components/OptionsEditor.svelte';
 	import type { OptionBody } from '../../../../../lib/components/OptionsEditor.svelte';
@@ -180,7 +181,7 @@
 </script>
 
 <nav class="crumb"><a href="/network/subnets">Subnets</a> › <span>{sub?.network ?? (created?.body.network as string | undefined) ?? id}</span></nav>
-<h1>{sub?.network ?? (created?.body.network as string | undefined) ?? id}</h1>
+<h1>{sub?.network ?? (created?.body.network as string | undefined) ?? id} <HandMark change={sub?.last_change} href={`/network/subnets/${idPath(id)}/history`} /></h1>
 <Tabs label="Sections" items={tabItems} active={`/network/subnets/${id}/${tab}`} />
 <ProblemList problem={tabProblem} />
 {#if result && (result.warnings.length || result.effects.length)}
