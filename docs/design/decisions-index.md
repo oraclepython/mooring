@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-12 (legs 16a, 16b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
+2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
 
 ## Architecture (Dan's decisions only)
 
@@ -556,6 +556,17 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 16b-3 | Nudge on every `dhcpd-started`, even with the gate closed; `LeasesWait` as timeout; watcher's start-loop detection dropped | Claude's call | [leg-16b §7](leg-16b-leases-no-polling.md#7-decision-log) |
 | 16b-4 | Log each helper outage and its recovery; review minors 2, 3, 5 deferred (B-163–B-165) | Claude's call | [leg-16b §7](leg-16b-leases-no-polling.md#7-decision-log) |
 | 16b-D | Merged (PR #65) and deployed on ns10 (09f9e43) | Dan | [leg-16b §7](leg-16b-leases-no-polling.md#7-decision-log) |
+
+## Leg 17b: entity pages, typed options and statements (2026-12-12)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 17b-1 | Statements carry `name`/`value`, options `items`; both forms may be sent and must agree (else 400 `invalid_value`); the backend joins | Claude's call | [leg-17b §5](leg-17b-entity-pages.md#5-decision-log) |
+| 17b-13 | Global's "As text" tab replaced by "Other" until a backend rendering exists (17e) | Claude's call | [leg-17b §5](leg-17b-entity-pages.md#5-decision-log) |
+| 17b-S | Entity tab rows are a navigation named "Sections" | Claude's call | [leg-17b §5](leg-17b-entity-pages.md#5-decision-log) |
+| 17b-E | Options set by an expression flagged `expression`, edited as text; `value` without `name` is a 400 | Claude's call | [leg-17b §5](leg-17b-entity-pages.md#5-decision-log) |
+| 17b-G | `scripts/gate.sh` keeps go test's default timeout; callers pass `GOFLAGS=-timeout=40m` | Dan | [leg-17b §5](leg-17b-entity-pages.md#5-decision-log) |
+| 17b-D | Merged (PR #78) and deployed on ns10 (4bbb93d) | Dan | [leg-17b §5](leg-17b-entity-pages.md#5-decision-log) |
 
 ## Tracking and process (2026-12-11/12)
 
