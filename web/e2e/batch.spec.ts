@@ -50,7 +50,7 @@ test('batch: test, stage, refuse a duplicate MAC, clear', async ({ page }) => {
 	await page.getByRole('link', { name: '198.51.100.0/24' }).click();
 	await expect(page).toHaveURL(/\/network\/subnets\/subnet(=|%3D)/);
 	// + Pool is on the subnet's Pools tab.
-	await page.getByRole('navigation', { name: 'Tabs' }).getByRole('link', { name: /^Pools/ }).click();
+	await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /^Pools/ }).click();
 	await page.getByRole('link', { name: '+ Pool' }).click();
 	await page.getByLabel('Low').fill('198.51.100.10');
 	await page.getByLabel('High').fill('198.51.100.20');
@@ -60,7 +60,7 @@ test('batch: test, stage, refuse a duplicate MAC, clear', async ({ page }) => {
 	await openTab(page, 'Subnets');
 	await page.getByRole('link', { name: '198.51.100.0/24' }).click();
 	// The pool is listed on the Pools tab.
-	await page.getByRole('navigation', { name: 'Tabs' }).getByRole('link', { name: /^Pools/ }).click();
+	await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /^Pools/ }).click();
 	await expect(page.getByRole('link', { name: /198\.51\.100\.10/ })).toBeVisible();
 
 	// Refusal: a MAC already in use.

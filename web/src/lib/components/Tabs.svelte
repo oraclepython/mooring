@@ -1,8 +1,8 @@
 <script lang="ts">
-	let { items, active }: { items: { label: string; href: string; count?: number }[]; active: string } = $props();
+	let { items, active, label = 'Tabs' }: { items: { label: string; href: string; count?: number }[]; active: string; label?: string } = $props();
 </script>
 
-<nav class="tabs" aria-label="Tabs">
+<nav class="tabs" aria-label={label}>
 	{#each items as it (it.href + it.label)}
 		<a href={it.href} class:on={it.href === active} aria-current={it.href === active ? 'page' : undefined}>{it.label}{#if it.count !== undefined}<span class="c">{it.count}</span>{/if}</a>
 	{/each}

@@ -42,6 +42,6 @@ it('tab=other shows what Mooring does not edit', async () => {
 it('the tab links point at the tabbed routes', async () => {
 	at('options');
 	render(Page);
-	const nav = await screen.findByRole('navigation', { name: 'Tabs' });
+	const nav = await screen.findByRole('navigation', { name: 'Sections' });
 	for (const t of ['options', 'statements', 'blocks', 'other']) expect(nav.querySelector(`a[href="/config/global/${t}"]`)).not.toBeNull();
 });

@@ -71,7 +71,7 @@ it('tab=options shows the options editor, the form is hidden', async () => {
 it('the tab links point at the tabbed routes and carry counts', async () => {
 	at('general');
 	render(Page);
-	const nav = await screen.findByRole('navigation', { name: 'Tabs' });
+	const nav = await screen.findByRole('navigation', { name: 'Sections' });
 	expect(await screen.findByLabelText('Fixed addresses')).toBeVisible();
 	expect(nav.querySelector('a[href="/network/reservations/' + ID + '/blocks"]')).not.toBeNull();
 	expect(screen.queryByRole('button', { name: 'Edit routers' })).toBeNull();

@@ -76,6 +76,6 @@ it('tab=options shows the options editor and hides the form', async () => {
 it('the tab links point at the tabbed routes and carry counts', async () => {
 	at('general');
 	render(Page);
-	const nav = await screen.findByRole('navigation', { name: 'Tabs' });
+	const nav = await screen.findByRole('navigation', { name: 'Sections' });
 	for (const t of ['general', 'pools', 'map', 'options', 'statements', 'blocks', 'reservations', 'history']) expect(nav.querySelector(`a[href="/network/subnets/${SN}/${t}"]`)).not.toBeNull();
 });

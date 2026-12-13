@@ -206,7 +206,7 @@
 		</div>
 	{/if}
 </header>
-<Tabs items={tabItems} active={`/network/reservations/${id}/${tab}`} />
+<Tabs label="Sections" items={tabItems} active={`/network/reservations/${id}/${tab}`} />
 <ProblemList problem={tabProblem} />
 {#if tab === 'blocks'}
 	<BlocksView blocks={blocks ?? []} />

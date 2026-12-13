@@ -156,7 +156,7 @@
 
 <nav class="crumb"><a href="/network/subnets">Subnets</a>{#if subnetId} › <a href={`/network/subnets/${idPath(subnetId)}/general`}>{subnetLabel}</a>{/if} › <span>{key}</span></nav>
 <h1>{key}</h1>
-<Tabs items={tabItems} active={`/network/pools/${id}/${tab}`} />
+<Tabs label="Sections" items={tabItems} active={`/network/pools/${id}/${tab}`} />
 <ProblemList problem={tabProblem} />
 {#if result && (result.warnings.length || result.effects.length)}
 	<section class="answer" role="status">

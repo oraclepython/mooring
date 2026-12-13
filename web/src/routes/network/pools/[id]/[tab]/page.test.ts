@@ -54,7 +54,7 @@ it('tab=general links to the subnet and shows Other', async () => {
 it('the tab links point at the tabbed routes', async () => {
 	at('general');
 	render(Page);
-	const nav = await screen.findByRole('navigation', { name: 'Tabs' });
+	const nav = await screen.findByRole('navigation', { name: 'Sections' });
 	await screen.findByRole('link', { name: '10.5.0.0_24' });
 	for (const t of ['general', 'options', 'statements', 'blocks', 'history']) expect(nav.querySelector(`a[href="/network/pools/${PL}/${t}"]`)).not.toBeNull();
 });

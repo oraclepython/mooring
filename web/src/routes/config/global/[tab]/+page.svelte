@@ -107,7 +107,7 @@
 <h1>Global</h1>
 <StepBanner {st} />
 <ProblemList problem={loadProblem} />
-<Tabs items={tabItems} active={`/config/global/${tab}`} />
+<Tabs label="Sections" items={tabItems} active={`/config/global/${tab}`} />
 <ProblemList problem={tabProblem} />
 {#if result && (result.warnings.length || result.effects.length)}
 	<section class="answer" role="status">
