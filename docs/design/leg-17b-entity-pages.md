@@ -88,7 +88,50 @@ page today), as large again as the rest. So:
     conversion is presentation, not business logic.
 12. **Statements Mooring cannot type** (catalogue `record`, expression form, unknown) show
     their text and are edited as text, as today.
+13. **Global "As text"** is replaced by an "Other" tab (the read-only items) until a backend
+    rendering exists (17e export).
 
 ## 3. Results
 
-(filled in as the leg runs)
+Merged 2026-12-12 (PR #78, main 4bbb93d) and deployed to ns10 the same evening on Dan's go
+(README §11; backup `data.bak-99023d5`, `.env.99023d5`; images api `9c27ad2b…`, helper
+`868c1191…`, leases `77802cb2…`; drift false, latest deployment unchanged).
+
+| Task | Commits | What |
+| --- | --- | --- |
+| 1 | e9b997e | `ValueType` on every catalogue entry; `OptionType(format)` |
+| 2 | 5f312e6 | `GET /v1/catalogue/parameters`, `/v1/catalogue/options` |
+| 3 | d4ee179 | statement `name`/`value`, option `items`, both forms checked for agreement |
+| 4a–4c | 7bb48bb, 16f7b6b, 30541ca, 7ba63ff | page object on the remaining lists, `{total, next}` on cursor lists, `?host=` on leases and DNS findings, subnet `usage`, B-167 backend |
+| 5 | a85b488 | typed editors (`TypedField`, `DurationInput`, `ListField`), catalogue store, B-167 UI |
+| 6 | 9e5fb93 | tabbed reservation page, old URLs redirect, `canonicalForm` for queued steps |
+| 7 | 1e71de4 | tabbed subnet, pool and Global pages; Overview subnet usage |
+| 8 | aad1397 | acceptance spec `e2e/typed.spec.ts`; entity tab rows labelled **Sections** (two navigations named Tabs made locators ambiguous) |
+| 9 | f895c63, f85965a | review fixes: step state follows the URL, controlled `DurationInput`, options set by an expression flagged `expression` and edited as text, four catalogue types, value without name refused, `FlushError` passes through, no permits in the pool picker |
+
+Checks before the merge: gofmt, vet, staticcheck, static build, pinned dhcpd
+(`internal/conf`), every Go package except `internal/dhcpevent`, web (check, vitest 485,
+build), e2e Proxy, RangesPanel and WebUI (6 specs). `internal/dhcpevent`
+`TestServerTightAppendLoop` fails on `main` too: it depends on disk sync speed (#77, B-170).
+
+Skipped: Global's "As text" tab (ruling 13); blocks editing (B-168).
+
+## 4. Notes for later legs
+
+- 17b2 (DHCP config entity pages) copies the tab pattern of `network/reservations/[id]/[tab]`:
+  one `+page.svelte`, General kept mounted, `Tabs label="Sections"`, step state `$derived`
+  from the URL, `canonicalForm` for old batch forms.
+- Review minors deferred to B-169.
+- The full gate needs `GOFLAGS=-timeout=40m` (the API tests exceed 10 minutes); Dan keeps
+  `scripts/gate.sh` as is (2026-12-12).
+
+## 5. Decision log
+
+1. Leg notes, 2026-12-12, Dan: plan approved, with the 17b/17b2 split.
+2. Rulings 1–2, 2026-12-12, Claude: both statement forms (and items with value) may be sent if they agree.
+3. Ruling 13, 2026-12-12, Claude: Global gets an "Other" tab instead of "As text"; no backend renders the global scope yet (17e export will).
+4. Task 8, 2026-12-12, Claude: entity tab rows are a navigation named "Sections", the area tabs stay "Tabs".
+5. Task 9, 2026-12-12, Claude: options set by an expression carry `expression: true` and are edited as text; a `value` without `name` is a 400.
+6. Gate, 2026-12-12, Dan: no gate timeout change, no backlog entry for the API-test speed-up.
+7. Merge and deploy, 2026-12-12, Dan: "open 17b pr, merge it. If it can be deployed, do it."
+

@@ -1,6 +1,6 @@
 # B-167: Leg 17a review minors
 
-- **Status:** promoted to leg-17b
+- **Status:** done in leg-17b
 - **Area:** Client and UI
 - **Timeline group:** N11
 - **Source:** leg-17a review

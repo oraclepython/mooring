@@ -37,7 +37,7 @@ Work moves in one direction: backlog timeline → Next → Now → done.
   stays with its finished items struck out. Refill Next from the backlog
   timeline and re-estimate the timeline's dates.
 
-Last swept 2026-12-12: main 1dcde71, code 09f9e43, the same code as on ns10.
+Last swept 2026-12-12: main 4bbb93d, code 4bbb93d, the same code as on ns10.
 
 **Each item is its own file** in [`02.legs-index/`](02.legs-index/)
 (`N<n>-<slug>.md` for candidates and legs, `HK-…` for housekeeping). This
@@ -50,7 +50,7 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| [N11](02.legs-index/N11-ui-redesign.md) | UI redesign, leg 17: 17a Foundation done 2026-12-12 (PR #74, on ns10 at 99023d5); **17b entity pages in progress** (approved 2026-12-12); 17b2–17e wait for Dan |
+| [N11](02.legs-index/N11-ui-redesign.md) | UI redesign, leg 17: 17a Foundation ✅ done 2026-12-12 (PR #74); 17b entity pages ✅ done 2026-12-12 (PR #78, on ns10 at 4bbb93d); 17b2–17e wait for Dan |
 
 ## Next (not approved; Dan chooses)
 

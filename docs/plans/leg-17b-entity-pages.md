@@ -41,34 +41,34 @@ Split into 4a (in-memory lists paged), 4b (cursor-list totals in the store, DNS 
 - [x] OpenAPI. Commit `api: paging on every list, host filters, subnet usage (leg 17b)`.
 
 ## Task 5 — typed editors (`web/src/lib`)
-- [ ] `catalogue` store (two GETs, cached per session, refetched on the draft event).
-- [ ] `TypedField` (from a `ValueType`), `DurationInput`, `OptionsTable` (picker, "applies
+- [x] `catalogue` store (two GETs, cached per session, refetched on the draft event).
+- [x] `TypedField` (from a `ValueType`), `DurationInput`, `OptionsTable` (picker, "applies
       as", typed value, list items as one input each), `StatementsTable` (picker filtered by
       the backend for the scope, typed value, text fallback, ruling 12). Both keep today's
       apply / add-to-batch / step behaviour of `OptionsEditor` and `StatementsEditor`.
-- [ ] B-167 UI: `listquery` caps `limit` at 500 and the pager shows a non-listed size;
+- [x] B-167 UI: `listquery` caps `limit` at 500 and the pager shows a non-listed size;
       an offset past the total goes to the last page.
-- [ ] vitest per component. Commit `web: typed option and statement editors (leg 17b)`.
+- [x] vitest per component. Commit `web: typed option and statement editors (leg 17b)`.
 
 ## Task 6 — reservation entity page (`web/src/routes/network/reservations`)
-- [ ] `/network/reservations/[id]/[tab]` with the tabs of ruling 9; `new`; Leases and DNS
+- [x] `/network/reservations/[id]/[tab]` with the tabs of ruling 9; `new`; Leases and DNS
       tabs on the host filters, paged; History paged; Lifecycle from the GET; Blocks
       read-only; unsaved-change guard on General.
-- [ ] Old `/reservations/...` URLs redirect; links updated.
+- [x] Old `/reservations/...` URLs redirect; links updated.
       Commit `web: tabbed reservation page (leg 17b)`.
 
 ## Task 7 — subnet, pool and Global pages, Overview usage (`web/src/routes`)
-- [ ] `/network/subnets/[id]/[tab]`, `/network/pools/[id]/[tab]`, `/config/global/[tab]`
+- [x] `/network/subnets/[id]/[tab]`, `/network/pools/[id]/[tab]`, `/config/global/[tab]`
       (ruling 9); old URLs redirect; area tabs updated (`/config/global`).
-- [ ] Overview: subnet usage card. Commit `web: tabbed subnet, pool and Global pages; subnet usage (leg 17b)`.
+- [x] Overview: subnet usage card. Commit `web: tabbed subnet, pool and Global pages; subnet usage (leg 17b)`.
 
 ## Task 8 — Playwright (`web/e2e`)
-- [ ] Accepted-when of the design: on a host and on a subnet, set an option through the
+- [x] Accepted-when of the design: on a host and on a subnet, set an option through the
       typed fields (a list of two addresses) and a statement (`default-lease-time` as
       1 hour); check the draft diff shows them; tabs reachable by URL; old URLs redirect.
       Commit `e2e: typed options and statements on host and subnet (leg 17b)`.
 
 ## Task 9 — controller
-- [ ] Whole-branch review (sonnet), fixes, gate green, `TestEndToEndWebUI` green.
-- [ ] PR; merge and ns10 deploy only on Dan's go (`mooring-deploy`, backup first).
-- [ ] Tracking records; B-168 (blocks editor) and 17b2 into the backlog timeline.
+- [x] Whole-branch review (sonnet), fixes, gate green, `TestEndToEndWebUI` green.
+- [x] PR; merge and ns10 deploy only on Dan's go (`mooring-deploy`, backup first).
+- [x] Tracking records; B-168 (blocks editor) and 17b2 into the backlog timeline.

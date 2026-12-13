@@ -22,7 +22,7 @@ number, a row in its area table here, and a place in a timeline group.
 
 Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 **done in leg-NN** (or "done", with a date), **dropped**. Last swept
-2026-12-12 (legs 16a, 16b), 2026-12-11 (leg 15e; leg 15d; again after the live DNS session and fixes #52/#53), 2026-12-10 (also legs 15a, 15b-1, 15b-2, 15b-3 and 15c; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
+2026-12-12 (legs 16a, 16b, 17b), 2026-12-11 (leg 15e; leg 15d; again after the live DNS session and fixes #52/#53), 2026-12-10 (also legs 15a, 15b-1, 15b-2, 15b-3 and 15c; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
 architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
 ## Timeline
@@ -33,8 +33,8 @@ or two groups are also listed as **Next** in the legs index.
 
 | # | When (approx.) | Group | Items | Why / size |
 | --- | --- | --- | --- | --- |
-| N11 | 17a done 2026-12-12; 17b started 2026-12-12; 17b2–17e from the week of 2026-12-14, interleaved with N1/N4 | **UI redesign, leg 17** (17a done 2026-12-12, PR #74, on ns10; 17b in progress) | B-166, B-167, B-168 | Six slices by area, backend first in each ([design](design/2026-12-12-ui-redesign-design.md)). 17a: `/api/v1`, reverse proxy, pagination, new shell. 17b: catalogue, structured statements, Network entity pages; 17b2: DHCP config entity pages (split, Dan 2026-12-12). Large overall. |
-| N1 | week of 2026-12-14 | **Event pipeline reliability** (Next) | B-139, B-137, B-135, B-140/B-154, B-141 | B-139 can skip events with no gap reported (silent-failure rule): a spool epoch in the events protocol and cursor. Self-healing spool/cursor, helper health beyond sockets, the load-dependent flaky tests. Medium. |
+| N11 | 17a and 17b done 2026-12-12; 17b2–17e from the week of 2026-12-14, interleaved with N1/N4 | **UI redesign, leg 17** (17a done 2026-12-12, PR #74; 17b done 2026-12-12, PR #78; both on ns10) | B-166, ~~B-167~~, B-168, B-169 | Six slices by area, backend first in each ([design](design/2026-12-12-ui-redesign-design.md)). 17a: `/api/v1`, reverse proxy, pagination, new shell. 17b: catalogue, structured statements, Network entity pages; 17b2: DHCP config entity pages (split, Dan 2026-12-12). Large overall. |
+| N1 | week of 2026-12-14 | **Event pipeline reliability** (Next) | B-139, B-137, B-135, B-140/B-154, B-141, B-170 | B-139 can skip events with no gap reported (silent-failure rule): a spool epoch in the events protocol and cursor. Self-healing spool/cursor, helper health beyond sockets, the load-dependent flaky tests. Medium. |
 | N4 | 2026-12-15 to 2026-12-19, **before the first automatic deletion, about 2026-12-27** | **Lifecycle and DNS follow-ups** (Next) | B-162, B-159, B-160, B-161, B-153, B-157 | A settings save with no changes still logs as a change (seen on ns10); outage table growth; 15d/15e residuals and minors. Medium. |
 | N5 | 2026-12-21 to 2026-12-23 | **Event and history edges** | B-142, B-143, B-144, B-145, B-146, B-147, B-148, B-149, B-150, B-151, B-132, B-133, B-134, B-136, B-138 | Leftovers from the 15b–15c reviews. Start with B-146 (MAC filter is case-sensitive), B-150 (history gaps only logged) and B-149 (restore drops comments). Medium, can be split. |
 | N8a | with N5 | **Session event stream (security)** | B-113 | The GUI event stream outlives its session. Small; split from N8 so it is not left until January. |
@@ -163,6 +163,7 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-160](01.legs-backlog/B-160-outage-table-can-grow.md) | Outage table can grow | open |
 | [B-161](01.legs-backlog/B-161-15e-minors-store-api-web-e2e.md) | 15e minors (store, API, web, e2e, tests) | open |
 | [B-162](01.legs-backlog/B-162-no-op-settings-save-is-logged.md) | No-op settings save is logged as a change | open |
+| [B-170](01.legs-backlog/B-170-tight-append-loop-disk-speed.md) | TestServerTightAppendLoop depends on disk sync speed | open |
 | [B-145](01.legs-backlog/B-145-15b-2-residuals.md) | 15b-2 residuals | open |
 
 ## ns10
@@ -229,8 +230,9 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-124](01.legs-backlog/B-124-restart-dhcpd-from-the-web.md) | Restart dhcpd from the web | done in leg-15b3 |
 | [B-125](01.legs-backlog/B-125-ns10-c3-refusal-does-not-say.md) | ns10-C3 refusal does not say where | done in leg-15b3 |
 | [B-166](01.legs-backlog/B-166-ui-redesign.md) | UI redesign | promoted to leg-17a–17e |
-| [B-167](01.legs-backlog/B-167-17a-review-minors.md) | Leg 17a review minors | promoted to leg-17b |
+| [B-167](01.legs-backlog/B-167-17a-review-minors.md) | Leg 17a review minors | done in leg-17b |
 | [B-168](01.legs-backlog/B-168-blocks-editor.md) | Blocks editor in the UI | open |
+| [B-169](01.legs-backlog/B-169-17b-review-minors.md) | Leg 17b review minors | open |
 
 ## Process
 
