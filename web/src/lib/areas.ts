@@ -22,6 +22,7 @@ export const AREAS: Area[] = [
 		icon: '☰',
 		tabs: [
 			{ label: 'Global', href: '/config/global' },
+			{ label: 'Groups', href: '/config/groups' },
 			{ label: 'Option definitions', href: '/option-defs' },
 			{ label: 'Keys', href: '/keys' },
 			{ label: 'Zones', href: '/zones' },
