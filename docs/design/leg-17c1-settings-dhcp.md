@@ -1,10 +1,10 @@
-# Leg 17c: Settings › DHCP server, impact notes, provenance — notes
+# Leg 17c1: Settings › DHCP server, impact notes, provenance — notes
 
-Status: **plan written, waiting for Dan's approval** (Dan 2026-12-12: "start 17c").
+Status: **in progress** (Dan 2026-12-12: "start 17c"; plan approved, named 17c1).
 Design: [`2026-12-12-ui-redesign-design.md`](2026-12-12-ui-redesign-design.md) (§2 G2, G8, G9,
 G10; §4.3, §4.4, §4.5, §4.7; §6 row 17c).
-Plan: [`../plans/leg-17c-settings-dhcp.md`](../plans/leg-17c-settings-dhcp.md).
-Backlog: B-166. Branch `leg/17c-settings-dhcp` from main 543b4bd.
+Plan: [`../plans/leg-17c1-settings-dhcp.md`](../plans/leg-17c1-settings-dhcp.md).
+Backlog: B-166. Branch `leg/17c1-settings-dhcp` from main 543b4bd.
 
 ## 1. Scope, and a proposed split
 
@@ -13,10 +13,10 @@ than 17b was, and they fall in two halves that touch different code:
 
 | Part | Backend | UI | Touches |
 | --- | --- | --- | --- |
-| **17c (this leg)** | Settings sections in the catalogue (§4.3); impact notes (§4.4); provenance (§4.7) | Settings › DHCP server (five sections, notes, "set by hand"); reservations list `origin` and `lifecycle` filters (17a ruling 4) | `internal/conf/catalogue`, `internal/api` read side, history store |
+| **17c1 (this leg)** | Settings sections in the catalogue (§4.3); impact notes (§4.4); provenance (§4.7) | Settings › DHCP server (five sections, notes, "set by hand"); reservations list `origin` and `lifecycle` filters (17a ruling 4) | `internal/conf/catalogue`, `internal/api` read side, history store |
 | **17c2 (next)** | Mooring options store, first set (§4.5), each wired so a saved value takes effect; `GET /v1/settings/host` | Settings › Mooring (Interface · Sessions · Drift & deploy · Lifecycle & DNS clean-up · Retention · Host-managed), Account | `internal/store`, `cmd/mooring-api`, sessions, drift watcher, pruners, DNS sweep |
 
-**Proposed (Claude): split as above**, like 17b / 17b2. Until 17c2 lands the impact notes are
+**Split as above (Dan approved 2026-12-12, naming 17c1 / 17c2)**, like 17b / 17b2. Until 17c2 lands the impact notes are
 always on (the switch is a 17c2 Mooring option; the UI reads it when it exists). If Dan
 prefers one leg, the plan grows by the 17c2 tasks and nothing below changes.
 
@@ -90,5 +90,7 @@ Out of scope: blocks editing (B-168); the B-169/B-171/B-172 minors; 17d/17e.
 
 ## 5. Decision log
 
-1. Leg start, 2026-12-12, Dan: "start 17c"; notes and plan written, split into 17c / 17c2
+1. Leg start, 2026-12-12, Dan: "start 17c"; notes and plan written, split into 17c1 / 17c2
    proposed.
+2. Plan, 2026-12-12, Dan: "approved but name them 17c1 and 17c2. Otherwise, proceed. When
+   done, open pr, merge and deploy."

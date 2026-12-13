@@ -1,4 +1,4 @@
-# Leg 17c: Settings › DHCP server, impact notes, provenance — Implementation Plan
+# Leg 17c1: Settings › DHCP server, impact notes, provenance — Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development (Mooring: sonnet subagents, briefs per skill `mooring-brief`).
 
@@ -6,10 +6,10 @@
 per scope and the last change (with its cause) per entity; the UI gets Settings › DHCP server
 with notes and "set by hand" markers, and the reservations list its `origin` and `lifecycle`
 filters. Mooring options are leg 17c2 (notes §1).
-Notes (rulings): `docs/design/leg-17c-settings-dhcp.md`. Design:
+Notes (rulings): `docs/design/leg-17c1-settings-dhcp.md`. Design:
 `docs/design/2026-12-12-ui-redesign-design.md`.
 
-Each task gets a full brief in `.superpowers/sdd/leg-17c/task-N-brief.md` (scratch); the
+Each task gets a full brief in `.superpowers/sdd/leg-17c1/task-N-brief.md` (scratch); the
 summary here is the record. Gate: `scripts/gate.sh` → `gate: green` after every task.
 
 ## Task 1 — catalogue sections (`internal/conf/catalogue`, `internal/api/catalogue.go`)
@@ -17,7 +17,7 @@ summary here is the record. Gate: `scripts/gate.sh` → `gate: green` after ever
       every supported parameter and permit has a known section and that the table names no
       keyword the catalogue lacks.
 - [ ] `section` on both catalogue endpoints; OpenAPI; `npm run gen:api`.
-      Commit `catalogue: settings sections (leg 17c)`.
+      Commit `catalogue: settings sections (leg 17c1)`.
 
 ## Task 2 — impact notes (`internal/api/impact.go`, new)
 - [ ] `GET /v1/impact` (rulings 3–5): scope walk over the draft, overriders and inheritors,
@@ -26,7 +26,7 @@ summary here is the record. Gate: `scripts/gate.sh` → `gate: green` after ever
       `default-lease-time` (N1 with the draft's counts), a subnet override (N2 at global, N3
       at a host below it), a server-wide parameter (N4), a no-effect placement (N5), a
       verbatim statement (N6), a class option (N7); 400/404 cases; ETag equals the draft's.
-- [ ] OpenAPI. Commit `api: impact notes (leg 17c)`.
+- [ ] OpenAPI. Commit `api: impact notes (leg 17c1)`.
 
 ## Task 3 — provenance (`internal/store`, `internal/api`)
 - [ ] Store: newest history entry per entity id for a set of ids (one query, SQLite);
@@ -34,7 +34,7 @@ summary here is the record. Gate: `scripts/gate.sh` → `gate: green` after ever
 - [ ] `last_change` on entity GETs, reservation list rows and `GET /v1/global` items
       (ruling 6); a test pinning the `equiv` path of a global parameter and option.
 - [ ] Reservation list `origin` and `lifecycle` filters, before paging (ruling 7); 400 on
-      unknown values. OpenAPI. Commit `api: provenance and reservation filters (leg 17c)`.
+      unknown values. OpenAPI. Commit `api: provenance and reservation filters (leg 17c1)`.
 
 ## Task 4 — Settings › DHCP server (`web/src/routes/settings/dhcp`)
 - [ ] `/settings/dhcp/[section]` for the five sections (ruling 2): items placed by catalogue
@@ -42,17 +42,17 @@ summary here is the record. Gate: `scripts/gate.sh` → `gate: green` after ever
       hand" chip linking to the revision; Other holds unknown items read-only.
 - [ ] Settings area tabs: DHCP server · Host lifecycle; `/settings` → `/settings/dhcp/server`.
 - [ ] vitest: placement (every item appears exactly once), note shown, hand marker.
-      Commit `web: Settings › DHCP server (leg 17c)`.
+      Commit `web: Settings › DHCP server (leg 17c1)`.
 
 ## Task 5 — provenance in the UI and reservation filters (`web/src`)
 - [ ] "Set by hand" chip on entity General tabs (`EntityPage` and the three 17b pages);
       reservation list FilterBar gains Origin and Lifecycle selects.
-- [ ] vitest. Commit `web: provenance marks and reservation filters (leg 17c)`.
+- [ ] vitest. Commit `web: provenance marks and reservation filters (leg 17c1)`.
 
 ## Task 6 — Playwright (`web/e2e/settings.spec.ts`)
 - [ ] Ruling 8: change `default-lease-time` in Settings › DHCP server, see its note and the
       draft diff; a reconciled hand edit shows "set by hand"; reservations filtered by origin.
-      Commit `e2e: Settings › DHCP server (leg 17c)`.
+      Commit `e2e: Settings › DHCP server (leg 17c1)`.
 
 ## Task 7 — controller
 - [ ] Whole-branch review (sonnet), fixes, gate green, `TestEndToEndWebUI` green.
