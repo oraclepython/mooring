@@ -7558,6 +7558,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    /** @description Only the definitions in this option space (its id); a malformed or other-kind id is 400 */
+                    space?: string;
                     /** @description deployed reads the base instead of the draft. */
                     view?: "draft" | "deployed";
                     /** @description Only the items whose key (space.name, as shown) equals this exactly (an unknown name gives an empty list). */

@@ -9316,6 +9316,15 @@
     },
     "parameters": [
      {
+      "name": "space",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only the definitions in this option space (its id); a malformed or other-kind id is 400"
+     },
+     {
       "name": "view",
       "in": "query",
       "required": false,
