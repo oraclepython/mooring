@@ -1,0 +1,78 @@
+# Leg 17b2: DHCP config entity pages — notes
+
+Status: **plan awaiting Dan's approval** (Dan: "start 17b2", 2026-12-12).
+Design: [`2026-12-12-ui-redesign-design.md`](2026-12-12-ui-redesign-design.md) (§2 G2, G4, G5,
+G7; §5; §6 row 17b). Split from 17b: [`leg-17b-entity-pages.md`](leg-17b-entity-pages.md) §1.
+Plan: [`../plans/leg-17b2-config-entity-pages.md`](../plans/leg-17b2-config-entity-pages.md).
+Backlog: B-166. Branch `leg/17b2-config-entity-pages` from main e936446.
+
+## 1. Scope
+
+The DHCP config area of G2 as tabbed entity pages (G4) on 17b's typed editors:
+
+- **New screens** (no page today): Groups, Classes with their subclasses, Failover peers
+  (list, entity page, create), and the Shared-network entity page (the list exists since 17a).
+- **Moved under `/config/…` with tabs:** Option definitions and option spaces, Keys, Zones.
+- The DHCP config area tabs become G2's: Global · Classes · Groups · Option definitions ·
+  Keys · Zones · Failover peers, plus Comments (kept until 17e).
+
+The API for all of these exists (CRUD, options, statements, blocks, history by entity id,
+paged lists with `q` since 17b). One small backend addition is needed (ruling 1).
+
+Out of scope: blocks editing (B-168); moving the reservation, subnet and pool pages onto the
+new shell component (ruling 2, backlog); the other B-169 minors.
+
+## 2. Rulings (Claude's calls, open to Dan's correction)
+
+1. **Group members with ids.** `GET /v1/groups/{id}` lists its hosts by name, subnets by
+   key, shared networks by name and groups by id, so the UI cannot link them without
+   matching names (D1; names never in URIs). The group resource gains
+   `members: [{kind: host|subnet|shared-network|group, id, name}]` in body order; the four
+   existing arrays stay. Read-only: membership changes through `PATCH` as today.
+2. **One entity-page shell.** The three 17b pages repeat ~200 lines of plumbing each (load,
+   `PATCH` with the draft ETag, delete with confirm, write answer, step state, tabs). Six
+   more kinds would copy it six times. 17b2 builds `EntityPage.svelte` (props: the resource
+   path, the GET/PATCH/DELETE calls, the tab list, where a delete goes; slots per tab) and
+   uses it for every new page. The 17b pages keep their code; moving them is a backlog
+   entry, not this leg.
+3. **Write answer per tab.** On the new pages the write answer (effects, warnings) shows on
+   the tab where the write was made and clears when the tab changes (closes, for these pages,
+   the last B-169 minor).
+4. **URLs and tabs** (old URLs redirect, keeping `?edit=` through `canonicalForm`):
+
+   | Entity | URL | Tabs |
+   | --- | --- | --- |
+   | Group | `/config/groups/<id>/<tab>` | General · Members · Options · Statements · Blocks · Other · History |
+   | Class | `/config/classes/<id>/<tab>` | General · Subclasses · Options · Statements · Blocks · Other · History |
+   | Subclass | `/config/subclasses/<id>/<tab>` | General · Options · Statements · Blocks · Other · History |
+   | Failover peer | `/config/failover-peers/<id>/<tab>` | General · History |
+   | Shared network | `/network/shared-networks/<id>/<tab>` | General · Subnets · Options · Statements · Blocks · Other · History |
+   | Option definition | `/config/option-defs/<id>/<tab>` | General · History |
+   | Option space | `/config/option-spaces/<id>/<tab>` | General · Definitions · History |
+   | Key | `/config/keys/<id>/<tab>` | General · History |
+   | Zone | `/config/zones/<id>/<tab>` | General · History |
+
+   `…/new` creates; a subclass is created from its class's Subclasses tab
+   (`/config/subclasses/new?class=<id>`). Subclass pages highlight the Classes area tab,
+   option spaces the Option definitions tab. Old `/keys…`, `/zones…`, `/option-defs…`
+   (including `/option-defs/spaces/…`) redirect.
+5. **Other tab** lists the GET's `other` items read-only (as Global's, 17b ruling 13); it
+   shows "None" when empty rather than disappearing, so the tab row is stable.
+6. **Class General** shows name and keyword; the match expression (`match if`, `match`,
+   `spawn with`) is a statement and is edited on the Statements tab as text (17b ruling 12).
+7. **Failover peer** statements are its whole configuration and the catalogue has no
+   failover-peer scope, so General edits them as text lines through `PATCH statements`
+   (no typed picker). Peers have no options and no blocks.
+8. **Lists** use `ListPage` with `q` (name) and the page object, like the Network lists;
+   classes show keyword and subclass count, groups member count, peers name only, option
+   definitions space, code and format.
+
+## 3. Results
+
+(filled in as tasks finish)
+
+## 4. Notes for later legs
+
+## 5. Decision log
+
+1. Leg notes, 2026-12-12, Dan: "start 17b2"; plan written, awaiting approval.
