@@ -1,6 +1,6 @@
 # Leg 17c2: Settings › Mooring (Mooring options), host-managed values, Account — notes
 
-Status: **in progress**: plan approved by Dan 2026-12-13.
+Status: **in progress, paused 2026-12-13**: plan approved by Dan; task 1 stopped mid-way (see the plan's Progress line).
 Design: [`2026-12-12-ui-redesign-design.md`](2026-12-12-ui-redesign-design.md) (§2 G2, G9; §4.4
 last point, §4.5; §6 row 17c). Split from 17c1: [`leg-17c1-settings-dhcp.md`](leg-17c1-settings-dhcp.md) §1.
 Plan: [`../plans/leg-17c2-mooring-options.md`](../plans/leg-17c2-mooring-options.md).
@@ -114,3 +114,4 @@ B-172/B-173 minors; creating or deleting tokens from the UI (stays `mooring-api 
 2. Plan, 2026-12-13, Dan: "approved, proceed"; the §3 points stand as proposed (the new
    ranges of ruling 1, ready settle in the second set, `dns_writes` editable in the UI behind a
    dry run and a confirmation).
+3. 2026-12-13, Dan: "stop work", then "record progress so it could be resumed in a few days".

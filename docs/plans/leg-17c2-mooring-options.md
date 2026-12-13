@@ -2,6 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development (Mooring: sonnet subagents, briefs per skill `mooring-brief`).
 
+**Progress (2026-12-13, paused by Dan):** briefs 1, 2, 3, 4a, 4b, 5 written in the scratch
+workspace; task 1 stopped mid-implementation, its unreviewed work in `git stash` "leg 17c2 task 1
+WIP"; ledger `.superpowers/sdd/leg-17c2-mooring-options/progress.md`. Resume: check the
+stash (keep or drop), then re-dispatch task 1.
+
 **Goal:** Mooring's own tunables (the first set) live in one settings store, editable through
 `GET/PATCH /v1/settings/mooring` and Settings › Mooring, and each saved value takes effect
 without a restart; the host-managed values and the API tokens are shown read-only.
@@ -37,7 +42,7 @@ summary here is the record. Gate: `scripts/gate.sh` → `gate: green` after ever
 - [ ] Tests: each takes a new value without restart (ruling 10).
       Commit `api: Mooring settings take effect live (leg 17c2)`.
 
-## Task 4 — Settings › Mooring and Account (`web/src`)
+## Task 4 — Settings › Mooring and Account (`web/src`; briefs 4a pages, 4b Interface values)
 - [ ] `/settings/mooring/[section]` (ruling 9): five editable sections + Host-managed
       (read-only); origin chips; dry run then save; confirm before `dns_writes` on; refresh on
       the `mooring-settings` event.
