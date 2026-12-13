@@ -36,40 +36,43 @@ Out of scope: blocks editing (B-168); the B-169/B-171/B-172 minors; 17d/17e.
    the draft ETag). Routes `/settings/dhcp/<section>`; the area's tab row becomes DHCP server ·
    Host lifecycle (Mooring and Account come with 17c2). `/config/global` stays the raw
    Global entity page.
-3. **Impact notes endpoint.** `GET /v1/impact?scope=global` and
-   `GET /v1/impact?scope=<kind>&id=<id>` (kinds: host, subnet, pool, shared-network, group,
-   class, subclass). Answer: `{scope, id, notes: [{kind: parameter|option, name, value,
-   origin: here|inherited, from: {kind, id, name}|null, note}]}`, one item per parameter or
-   option set here or inherited here, in body order (here) then nearest parent first. Computed
-   from the draft (`readModel`, ETag returned) and catalogue facts only; no example values.
-   Unknown kind/id → 404 problem as the other entity routes; malformed id → 400.
-4. **Facts the notes use** (no new hand list): *server-wide* = the catalogue allows it only in
-   the global scope; *no effect here* = the scope is in its `NoEffect`; *inherited* = the
-   catalogue's `Inherited`; who overrides = the descendant scopes in the draft that set the
-   same keyword (or option `space.name`); who inherits = the descendant subnets, pools and
-   reservations that do not. Classes and subclasses are not counted as inheritors (their
-   effect depends on matching, not on nesting); a note there says so.
+3. **Impact notes endpoint.** `GET /v1/impact` (the global scope) and `GET /v1/impact?id=<id>`
+   (kinds host, subnet, pool, shared-network, group, class, subclass; the kind comes from the
+   id). Answer: `{id, kind, notes: [{kind: parameter|permit|option|verbatim, name, value,
+   origin: here|inherited, from: {kind, id, name}|null, note}]}`: the items set here in body
+   order, then the inherited ones by name. Computed from the draft (ETag returned) and the
+   catalogue only. 400 `invalid_id` / `wrong_kind`, 404 as the other entity routes.
+4. **Facts the notes use** (no new hand list). dhcpd's own evaluation order is already in
+   `internal/conf/semantic` (`Chain`, `Effective`: ack_lease's scope order, hosts placed by
+   fixed address); the notes reuse it. For a setting at scope S, every pool and reservation
+   whose chain passes S either **takes** the value from S or has it **overridden** by a later
+   scope (named). *Server-wide* = the catalogue allows it only globally; *no effect here* = the
+   scope is in its `NoEffect`. Inherited values of a host or pool come from `Effective`; of a
+   subnet, shared network or group from its enclosing declarations. Classes are not counted
+   (their effect depends on matching).
 5. **Sentence templates** (to be reviewed by Dan; the backend holds them, the UI only shows
-   them). `{…}` are the draft's own values; a list shows up to five names, then "and N more".
-   - N1 set here, inherited by others: "Applies to {s} subnets, {p} pools and {r}
-     reservations below this scope that do not set it themselves."
-   - N2 overridden below: "Overridden in {n} scopes: {names}."
-   - N3 inherited: "Inherited from {kind} {name}, where it is {value}."
-   - N4 server-wide: "Server-wide: dhcpd reads it once at start; it takes effect when the next
-     deploy restarts dhcpd."
-   - N5 no effect: "dhcpd accepts this here but ignores it; it has effect in {scopes}."
-   - N6 kept verbatim: "Kept as written: Mooring does not know this statement's effect."
-   - N7 class scope: "Applies to clients that match this class, wherever they are."
-   - Zero counts drop out ("Applies to 3 reservations …"); nothing below → "Applies to this
-     scope only." N1/N2 may both appear, joined by a space.
+   them). `{…}` are the draft's own values; a name list shows up to five, then "and N more".
+   - N1 "Takes effect for {p} pools and {r} reservations." (zero parts dropped)
+   - N2 "Overridden for {p} pools and {r} reservations by {names}."
+   - N8 (neither) "No pool or reservation takes this value from here."
+   - N3 "Inherited from {scope}, where it is {value}." (+ " It applies only when its
+     condition or class matches." when conditional)
+   - N4 "Server-wide: dhcpd reads it once at start; it takes effect when the next deploy
+     restarts dhcpd."
+   - N5 "dhcpd accepts this here but ignores it; it has effect in: {scopes}."
+   - N6 "Kept as written: Mooring does not know this statement's effect."
+   - N7 "Applies to clients that match this class, wherever they are."
+   - N9 (`authoritative`) "dhcpd reads it per subnet or shared network, not per client."
+   - N10 (a pool's own permit) "Controls which clients may get an address from this pool."
 6. **Provenance.** History already records every entity change with its id and cause
    (`internal/history`), and global-scope changes in one `global` entry with `equiv` paths
    such as `Global/Param(default-lease-time)#0`. So no new recording: a store query returns,
    per entity id, the newest entry; entity GETs and the reservation list rows carry
    `last_change: {revision, cause, at}` (null when the history has none, e.g. pruned). Global
    items take theirs from the newest `global` entry whose change path names the item (task 3
-   pins the path format with a test). The UI marks `cause = reconcile` as "set by hand",
-   linking to the revision.
+   pins the path format with a test). The UI marks `cause = reconcile` as "set by hand";
+   on an entity page the mark links to its History tab, on a global item it carries the
+   revision and time as a tooltip (the history list has no per-revision view to link to).
 7. **Reservation filters from 17a ruling 4.** `origin=hand|mooring` (hand = last change cause
    `reconcile`; mooring = any other cause or none) and `lifecycle=active|stale|not_tracked|never_seen` (the states of
    `GET /v1/lifecycle`), applied in the backend before paging; FilterBar selects on the
@@ -94,3 +97,6 @@ Out of scope: blocks editing (B-168); the B-169/B-171/B-172 minors; 17d/17e.
    proposed.
 2. Plan, 2026-12-12, Dan: "approved but name them 17c1 and 17c2. Otherwise, proceed. When
    done, open pr, merge and deploy."
+3. Task 2 brief, 2026-12-12, Claude: notes built on `semantic.Chain`/`Effective` (dhcpd's
+   ack_lease order, hosts placed by fixed address) instead of lexical nesting; templates
+   reworded to "takes effect for / overridden for" pools and reservations (ruling 5).
