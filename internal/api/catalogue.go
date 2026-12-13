@@ -61,6 +61,9 @@ func (s *Server) handleCatalogueParameters(w http.ResponseWriter, r *http.Reques
 			(e.Kind != catalogue.Parameter && e.Kind != catalogue.Permit) {
 			continue
 		}
+		if scoped && sc == catalogue.Pool && e.Kind == catalogue.Permit {
+			continue // a pool's permits are its own permits field
+		}
 		if scoped && (e.Allowed|e.NoEffect)&sc == 0 {
 			continue
 		}

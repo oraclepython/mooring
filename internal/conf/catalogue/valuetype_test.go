@@ -22,6 +22,9 @@ func TestParameterValueTypes(t *testing.T) {
 		{"min-secs", catalogue.ValueType{Kind: catalogue.KindUint, Bits: 8}},
 		{"ddns-update-style", catalogue.ValueType{Kind: catalogue.KindEnum, Enum: []string{"none", "ad-hoc", "interim", "standard"}}},
 		{"filename", catalogue.ValueType{Kind: catalogue.KindText}},
+		{"ping-timeout-ms", catalogue.ValueType{Kind: catalogue.KindUint, Bits: 32}},
+		{"dynamic-bootp-lease-cutoff", catalogue.ValueType{Kind: catalogue.KindRecord, Format: "date"}},
+		{"site-option-space", catalogue.ValueType{Kind: catalogue.KindText}},
 		{"authoritative", catalogue.ValueType{Kind: catalogue.KindNone}},
 		{"one-lease-per-client", catalogue.ValueType{Kind: catalogue.KindFlag}},
 	}

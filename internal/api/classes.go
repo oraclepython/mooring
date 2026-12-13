@@ -365,7 +365,7 @@ func bodyView[T model.Item](mm *model.Model, body []T, text func(T) (string, err
 		switch n := any(it).(type) {
 		case *model.Option:
 			val := strings.TrimSpace(strings.TrimPrefix(line, string(n.Op)+" "+optionName(n.Space, n.Name)))
-			p.opts = append(p.opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: val, Items: optionItems(mm, n)})
+			p.opts = append(p.opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: val, Items: optionItems(mm, n), Expression: n.Expr != nil})
 		case *model.Param:
 			p.stmts = append(p.stmts, newStatement(n.Name, line))
 		case *model.Permit:

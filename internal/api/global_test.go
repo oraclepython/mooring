@@ -125,6 +125,17 @@ func TestGlobalExpressionOption(t *testing.T) {
 	if v, _ := optionValue(m, "nis-domain"); !strings.HasPrefix(v, "= concat(") {
 		t.Errorf("value %q", v)
 	}
+	for _, o := range m["options"].([]any) {
+		om := o.(map[string]any)
+		if om["name"] == "nis-domain" && (om["expression"] != true || om["items"] != nil) {
+			t.Errorf("expression option: %v", om)
+		}
+		if om["name"] == "ntp-servers" {
+			if _, has := om["expression"]; has {
+				t.Errorf("plain option has expression: %v", om)
+			}
+		}
+	}
 }
 
 func TestGlobalStatementRoundTrip(t *testing.T) {

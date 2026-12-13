@@ -226,7 +226,7 @@ func hostView(mm *model.Model, defs []model.GlobalItem, h hostAt) (map[string]an
 				}
 				continue
 			}
-			opts = append(opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: val, Items: optionItems(mm, n)})
+			opts = append(opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: val, Items: optionItems(mm, n), Expression: n.Expr != nil})
 		case *model.Param, *model.Permit:
 			if isTextDDNSHostname(n) {
 				v["ddns_hostname"] = string(n.(*model.Param).Args[0].(model.Text))

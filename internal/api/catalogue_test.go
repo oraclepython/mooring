@@ -74,8 +74,17 @@ func TestCatalogueParametersScope(t *testing.T) {
 		t.Error("host: authoritative present")
 	}
 	m, _ = pageGet(t, f, "/v1/catalogue/parameters?scope=pool")
-	if catItem(t, m, "parameters", "allow members of", "") == nil {
-		t.Error("pool: allow members of missing")
+	if catItem(t, m, "parameters", "allow members of", "") != nil {
+		t.Error("pool: allow members of present (pool permits are its permits field)")
+	}
+	for _, it := range m["parameters"].([]any) {
+		if it.(map[string]any)["kind"] == "permit" {
+			t.Errorf("pool: permit listed: %v", it)
+		}
+	}
+	m, _ = pageGet(t, f, "/v1/catalogue/parameters?scope=global")
+	if catItem(t, m, "parameters", "allow unknown-clients", "") == nil {
+		t.Error("global: allow unknown-clients missing")
 	}
 	w := f.do("GET", "/v1/catalogue/parameters?scope=nope", f.authHdr(), "")
 	if w.Code != 400 || problemCode(t, w.Body.String()) != "invalid_value" {

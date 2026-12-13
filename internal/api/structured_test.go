@@ -39,6 +39,7 @@ func TestStatementSource(t *testing.T) {
 		{"default-lease-time   600", "default-lease-time", strp(" 600 "), "default-lease-time   600", false},
 		{"default-lease-time 600", "default-lease-time", strp("700"), "", true},
 		{"", "default-lease-time", strp("600;"), "default-lease-time 600", false},
+		{"", "", strp("600"), "", true},
 	} {
 		got, err := statementSource("statement", c.text, c.name, c.value)
 		var ve validate.Errors

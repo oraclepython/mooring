@@ -473,13 +473,15 @@ func (w *apiPrefixWriter) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 
-// Flush passes through for the event stream.
-func (w *apiPrefixWriter) Flush() {
+// FlushError passes a flush through for the event stream and reports its
+// failure; http.ResponseController prefers it to Flush.
+func (w *apiPrefixWriter) FlushError() error {
 	w.fix()
-	if f, ok := w.ResponseWriter.(http.Flusher); ok {
-		f.Flush()
-	}
+	return http.NewResponseController(w.ResponseWriter).Flush()
 }
+
+// Flush is FlushError without the error.
+func (w *apiPrefixWriter) Flush() { _ = w.FlushError() }
 
 func (w *apiPrefixWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 

@@ -152,7 +152,7 @@ func init() {
 			"server/dhcp.c:2733; "+ackLease, 0, ""),
 		perLease(param(180, "min-lease-time", tLeaseTime(), "300", "shortest lease granted"),
 			"server/dhcp.c:2756; "+ackLease, 0, ""),
-		perLease(param(181, "dynamic-bootp-lease-cutoff", tLeaseTime(), "infinite", "absolute end time of dynamic BOOTP leases"),
+		perLease(param(181, "dynamic-bootp-lease-cutoff", tLeaseTimeAs(ValueType{Kind: KindRecord, Format: "date"}), "infinite", "absolute end time of dynamic BOOTP leases"),
 			"server/dhcp.c:2991; "+ackLease, 0, ""),
 		perLease(param(182, "dynamic-bootp-lease-length", tUint(32), "86400", "length of dynamic BOOTP leases"),
 			"server/dhcp.c:2978; "+ackLease, 0, ""),
@@ -205,7 +205,7 @@ func init() {
 		perLease(param(198, "always-reply-rfc1048", tFlag(), "true", "answer BOOTP clients in RFC 1048 format"),
 			"server/bootp.c:207 (static BOOTP only); server/bootp.c:156 (subnet), :163 (classes), :172 (host)", Pool,
 			"read only for static (fixed-address) BOOTP replies, whose option state omits the pool scope; dynamic BOOTP goes through ack_lease, which never reads it"),
-		perLease(param(199, "site-option-space", tHex(), `"site"`, "option space used for site-local option codes"),
+		perLease(param(199, "site-option-space", typedArg{Hex(), ValueType{Kind: KindText}}, `"site"`, "option space used for site-local option codes"),
 			"server/dhcp.c:3520; server/dhcp.c:1563 (dhcpinform); "+ackLease, 0, ""),
 		perLease(param(200, "always-broadcast", tFlag(), "true", "broadcast replies even when the client can take unicast"),
 			"server/dhcp.c:3266; server/bootp.c:283; "+ackLease, 0, ""),
@@ -351,7 +351,7 @@ func init() {
 			"server/dhcpd.c:1165"),
 		perLease(param(294, "ping-cltt-secs", tLeaseTime(), "60", "skip the ping when the lease was last used this recently"),
 			"server/dhcp.c:3644 (do_ping_check, called at server/dhcp.c:3575); "+ackLease, 0, ""),
-		perLease(param(295, "ping-timeout-ms", tLeaseTime(), "500", "ping reply wait in milliseconds"),
+		perLease(param(295, "ping-timeout-ms", tLeaseTimeAs(ValueType{Kind: KindUint, Bits: 32}), "500", "ping reply wait in milliseconds"),
 			"server/dhcp.c:3680 (do_ping_check, called at server/dhcp.c:3575); "+ackLease, 0, ""),
 	)
 }

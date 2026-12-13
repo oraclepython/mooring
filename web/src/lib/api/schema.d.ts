@@ -16745,6 +16745,8 @@ export interface components {
             value: string;
             /** @description Present for list options; send items or value. */
             items?: string[];
+            /** @description The value is a data expression; edit it as text. */
+            expression?: boolean;
         };
         Statement: {
             keyword?: string;

@@ -154,7 +154,7 @@ func groupView(mm *model.Model, defs []model.GlobalItem, ga groupAt) (map[string
 				return nil, err
 			}
 			val := strings.TrimSpace(strings.TrimPrefix(line, string(n.Op)+" "+optionName(n.Space, n.Name)))
-			opts = append(opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: val, Items: optionItems(mm, n)})
+			opts = append(opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: val, Items: optionItems(mm, n), Expression: n.Expr != nil})
 		case *model.Param, *model.Permit:
 			line, err := text(n)
 			if err != nil {

@@ -36,6 +36,8 @@ type globalOption struct {
 	Value string `json:"value"`
 	// Items is a list option's values one by one; sent, it replaces Value.
 	Items []string `json:"items,omitempty"`
+	// Expression is set when the value is a data expression; edit it as text.
+	Expression bool `json:"expression,omitempty"`
 }
 
 // globalStatement is a statement of the top level as shown (Keyword and
@@ -85,7 +87,7 @@ func globalView(m *model.Model) (map[string]any, error) {
 				return nil, err
 			}
 			prefix := string(n.Op) + " " + optionName(n.Space, n.Name)
-			opts = append(opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: strings.TrimSpace(strings.TrimPrefix(line, prefix)), Items: optionItems(mm, n)})
+			opts = append(opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: strings.TrimSpace(strings.TrimPrefix(line, prefix)), Items: optionItems(mm, n), Expression: n.Expr != nil})
 		case *model.Param:
 			c := *n
 			c.Comments = nil

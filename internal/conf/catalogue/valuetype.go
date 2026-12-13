@@ -44,14 +44,17 @@ func tFlag() typedArg { return typedArg{Flag(), ValueType{Kind: KindFlag}} }
 func tLeaseTime() typedArg {
 	return typedArg{LeaseTime(), ValueType{Kind: KindDuration, Infinite: true}}
 }
-func tText() typedArg { return typedArg{Text(), ValueType{Kind: KindText}} }
+
+// tLeaseTimeAs is the lease-time grammar with another value type, for a
+// parameter that reads like a duration but is not one.
+func tLeaseTimeAs(v ValueType) typedArg { return typedArg{LeaseTime(), v} }
+func tText() typedArg                   { return typedArg{Text(), ValueType{Kind: KindText}} }
 func tUint(bits int) typedArg {
 	return typedArg{Uint(bits), ValueType{Kind: KindUint, Bits: bits}}
 }
 func tEnum(vals ...string) typedArg {
 	return typedArg{Enum(vals...), ValueType{Kind: KindEnum, Enum: append([]string(nil), vals...)}}
 }
-func tHex() typedArg        { return typedArg{Hex(), ValueType{Kind: KindHex}} }
 func tIdentifier() typedArg { return typedArg{Identifier(), ValueType{Kind: KindIdentifier}} }
 func tKeyName() typedArg    { return typedArg{KeyName(), ValueType{Kind: KindKeyName}} }
 func tIPv4OrHost() typedArg { return typedArg{IPv4OrHost(), ValueType{Kind: KindIPv4OrHost}} }

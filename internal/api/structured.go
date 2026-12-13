@@ -46,6 +46,9 @@ func collapse(s string) string { return strings.Join(strings.Fields(s), " ") }
 // name and value, or both (which must agree).
 func statementSource(path, text, name string, value *string) (string, error) {
 	if name == "" {
+		if value != nil {
+			return "", validate.Errors{invalidValue(path+".name", "value needs a name")}
+		}
 		return text, nil
 	}
 	v := ""

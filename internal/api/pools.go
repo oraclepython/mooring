@@ -196,7 +196,7 @@ func poolView(mm *model.Model, defs []model.GlobalItem, pa poolAt) (map[string]a
 		switch n := it.(type) {
 		case *model.Option:
 			val := strings.TrimSpace(strings.TrimPrefix(line, string(n.Op)+" "+optionName(n.Space, n.Name)))
-			opts = append(opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: val, Items: optionItems(mm, n)})
+			opts = append(opts, globalOption{Space: n.Space, Name: n.Name, Op: string(n.Op), Value: val, Items: optionItems(mm, n), Expression: n.Expr != nil})
 		case *model.Permit:
 			permits = append(permits, permitView(mm, n, line))
 		case *model.Param:
