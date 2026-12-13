@@ -2,7 +2,9 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 
@@ -310,3 +312,122 @@ const (
 	impactHostDNSNote       = "Takes effect for 1 reservation."
 	impactSubnetRoutersNote = "Takes effect for 1 pool and 12 reservations."
 )
+
+func ltParam(name string, n uint32) *model.Param {
+	return &model.Param{Name: name, Args: []model.Value{model.LeaseTime{Seconds: n}}}
+}
+
+func (f *impactFx) globalLeaseNote(t *testing.T) string {
+	t.Helper()
+	_, ns := f.notes(t, "")
+	for _, n := range ns {
+		if n.Name == "default-lease-time" && n.Origin == "here" && n.Value == "86400" {
+			return n.Note
+		}
+	}
+	t.Fatalf("no global default-lease-time 86400 note: %+v", ns)
+	return ""
+}
+
+func TestImpactClassConditional(t *testing.T) {
+	f := newImpactFx(t)
+	f.apply(t, func(m *model.Model) error {
+		m.Global.Body = append(m.Global.Body, &model.Class{ID: model.NewID(model.KindClass), Keyword: "class", Name: "impact-cls",
+			Body: []model.ClassItem{ltParam("default-lease-time", 600)}})
+		return nil
+	})
+	want := "Takes effect for 2 pools and 70 reservations. Clients matching class impact-cls may get another value."
+	if got := f.globalLeaseNote(t); got != want {
+		t.Fatalf("note %q, want %q", got, want)
+	}
+	f.apply(t, func(m *model.Model) error {
+		for _, e := range model.MooringIDs(m) {
+			if s, ok := e.Item.(*model.Subnet); ok && model.SubnetKey(s) == "192.168.30.0_24" {
+				s.Body = append(s.Body, ltParam("default-lease-time", 300))
+			}
+		}
+		return nil
+	})
+	got := f.globalLeaseNote(t)
+	for _, w := range []string{"Overridden for 1 pool and 12 reservations by subnet 192.168.30.0/24.",
+		"Clients matching class impact-cls may get another value."} {
+		if !strings.Contains(got, w) {
+			t.Errorf("note %q lacks %q", got, w)
+		}
+	}
+}
+
+func memImpact(t *testing.T, conf string) (*impactor, []impactNote) {
+	t.Helper()
+	m, _, err := model.FromFile(conf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	im := &impactor{m: m, sc: impactScope{kind: "global", item: m.Global, path: "Global", sc: catalogue.Global}, ids: model.MooringIDs(m)}
+	ns, err := im.run()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return im, ns
+}
+
+func TestImpactLaterStatementHere(t *testing.T) {
+	im, _ := memImpact(t, "max-lease-time 100;\nsubnet 10.0.0.0 netmask 255.255.255.0 {\n pool {\n  range 10.0.0.10 10.0.0.20;\n }\n}\n")
+	im.m.Global.Body = slices.Insert(im.m.Global.Body, 1, model.GlobalItem(ltParam("max-lease-time", 200)))
+	im = &impactor{m: im.m, sc: im.sc, ids: model.MooringIDs(im.m)}
+	ns, err := im.run()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, n := range ns {
+		if n.Name == "max-lease-time" && n.Origin == "here" {
+			got = append(got, n.Note)
+		}
+	}
+	want := []string{"A later statement in this scope replaces it.", "Takes effect for 1 pool."}
+	if !slices.Equal(got, want) {
+		t.Fatalf("notes %q, want %q", got, want)
+	}
+}
+
+func TestImpactNameListCap(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("max-lease-time 100;\n")
+	for i := 1; i <= 6; i++ {
+		fmt.Fprintf(&b, "subnet 10.0.%d.0 netmask 255.255.255.0 {\n max-lease-time 50;\n pool {\n  range 10.0.%d.10 10.0.%d.20;\n }\n}\n", i, i, i)
+	}
+	_, ns := memImpact(t, b.String())
+	var n impactNote
+	for _, c := range ns {
+		if c.Name == "max-lease-time" && c.Origin == "here" {
+			n = c
+		}
+	}
+	if !strings.HasPrefix(n.Note, "Overridden for 6 pools by ") || !strings.HasSuffix(n.Note, " and 1 more.") {
+		t.Fatalf("note %q", n.Note)
+	}
+}
+
+func TestImpactOccurrence(t *testing.T) {
+	im, _ := memImpact(t, "max-lease-time 100;\nsubnet 10.0.0.0 netmask 255.255.255.0 {\n}\n")
+	im.m.Global.Body = append(im.m.Global.Body, ltParam("max-lease-time", 200),
+		&model.Verbatim{Words: []string{"ddns-txt", "a"}}, &model.Verbatim{Words: []string{"ddns-txt", "b"}},
+		&model.Verbatim{Words: []string{"other-thing"}})
+	im = &impactor{m: im.m, sc: im.sc, ids: model.MooringIDs(im.m)}
+	ns, err := im.run()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][]int{}
+	for _, n := range ns {
+		if n.Origin == "here" {
+			got[n.Kind+" "+n.Name] = append(got[n.Kind+" "+n.Name], n.Occurrence)
+		}
+	}
+	for k, want := range map[string][]int{"parameter max-lease-time": {0, 1}, "verbatim ddns-txt": {0, 1}, "verbatim other-thing": {0}} {
+		if !slices.Equal(got[k], want) {
+			t.Errorf("%s: occurrences %v, want %v", k, got[k], want)
+		}
+	}
+}

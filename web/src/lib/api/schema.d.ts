@@ -18051,6 +18051,8 @@ export interface components {
                 name: string;
             } | null;
             note: string;
+            /** @description For a note on an item set here: how many earlier items of the same scope have the same name and group (option, statement, verbatim). 0 for an inherited note. */
+            occurrence: number;
         };
         ImpactNotes: {
             /** @description The entity id; null for the global scope. */

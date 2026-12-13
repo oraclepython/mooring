@@ -160,13 +160,17 @@ func (s *SQLite) LatestHistory(ctx context.Context, entities []string) (map[stri
 	out := map[string]HistoryEntry{}
 	for chunk := range slices.Chunk(entities, 500) {
 		rows, err := s.client.HistoryEntry.Query().Where(historyentry.EntityIn(chunk...)).
+			Select(historyentry.FieldID, historyentry.FieldEntity, historyentry.FieldTime,
+				historyentry.FieldRevisionID, historyentry.FieldCause).
 			Order(ent.Desc(historyentry.FieldTime), ent.Desc(historyentry.FieldID)).All(ctx)
 		if err != nil {
 			return nil, err
 		}
 		for _, r := range rows {
 			if _, ok := out[r.Entity]; !ok {
-				out[r.Entity] = fromHistoryEntry(r)
+				e := fromHistoryEntry(r)
+				e.Changes = nil // not loaded
+				out[r.Entity] = e
 			}
 		}
 	}

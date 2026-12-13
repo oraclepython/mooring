@@ -239,6 +239,7 @@ func TestLatestHistory(t *testing.T) {
 	mk := func(id, entity string, at time.Time) HistoryEntry {
 		e := hent(id, at)
 		e.Entity = entity
+		e.Changes = []HistoryChange{{Path: "p", Kind: "set", Before: "x", After: "y"}}
 		return e
 	}
 	hrec(t, s, mk("a0", "A", hT0), mk("a1", "A", hT0.Add(time.Hour)), mk("a2", "A", hT0.Add(time.Hour)), mk("b1", "B", hT0))
@@ -251,6 +252,9 @@ func TestLatestHistory(t *testing.T) {
 	}
 	if _, ok := got["C"]; ok {
 		t.Fatal("C should be absent")
+	}
+	if got["A"].Changes != nil || len(got["A"].Before) != 0 || len(got["A"].After) != 0 {
+		t.Fatalf("LatestHistory loaded the heavy columns: %+v", got["A"])
 	}
 	got, err = s.LatestHistory(ctx, nil)
 	if err != nil || got == nil || len(got) != 0 {

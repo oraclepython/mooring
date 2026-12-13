@@ -33,6 +33,9 @@ type impactNote struct {
 	Origin string      `json:"origin"`
 	From   *impactFrom `json:"from"`
 	Note   string      `json:"note"`
+	// Occurrence is the 0-based count of earlier "here" notes of the same
+	// scope with the same name and group (option, statement, verbatim).
+	Occurrence int `json:"occurrence"`
 }
 
 // impactScope is the scope notes are asked for.
@@ -91,6 +94,7 @@ func (s *Server) handleImpact(w http.ResponseWriter, r *http.Request) {
 // target is a host or pool with its chain keys and effective values.
 type impactTarget struct {
 	item   any
+	chain  []semantic.Scope
 	inKeys map[string]bool
 	eff    map[string]semantic.Value
 }
@@ -113,6 +117,7 @@ func (im *impactor) run() ([]impactNote, error) {
 	}
 	notes := []impactNote{}
 	seen := map[string]int{}
+	occ := map[string]int{}
 	for _, it := range bodyItems(im.sc.item) {
 		seg := model.Segment(it)
 		path := im.sc.path + "/" + seg + "#" + strconv.Itoa(seen[seg])
@@ -125,6 +130,13 @@ func (im *impactor) run() ([]impactNote, error) {
 			continue
 		}
 		n.Origin = "here"
+		grp := "statement"
+		switch n.Kind {
+		case "option", "verbatim":
+			grp = n.Kind
+		}
+		n.Occurrence = occ[grp+"\x00"+n.Name]
+		occ[grp+"\x00"+n.Name]++
 		n.Note, err = im.hereNote(it, key, path)
 		if err != nil {
 			return nil, err
@@ -273,7 +285,7 @@ func (im *impactor) load() error {
 		if err != nil {
 			return err
 		}
-		t := impactTarget{item: e.Item, inKeys: map[string]bool{}, eff: eff}
+		t := impactTarget{item: e.Item, chain: chain, inKeys: map[string]bool{}, eff: eff}
 		for _, c := range chain {
 			t.inKeys[c.Key] = true
 		}
@@ -293,14 +305,72 @@ func fromPath(from, path string) bool {
 	return false
 }
 
-// reach is N1, N2 and N8: which pools and reservations take the statement at
-// path and which override it.
+// statementKey is the key Effective uses for a direct item of a scope; ""
+// when it has none.
+func statementKey(it any) string {
+	switch v := it.(type) {
+	case *model.Param:
+		return v.Name
+	case *model.Permit:
+		if e, _, found := catalogue.Lookup(strings.Fields(v.Keyword), false); found {
+			return e.ServerOption
+		}
+	case *model.Option:
+		return impactOptionKey(v)
+	}
+	return ""
+}
+
+// definiteOwner is the scope after the one at path, in t's chain, that last
+// sets key unconditionally (class scopes skipped); nil when none does.
+func definiteOwner(t impactTarget, path, key string) any {
+	var owner any
+	after := false
+	for _, sc := range t.chain {
+		if sc.Kind == semantic.KindConditionalClasses {
+			continue
+		}
+		if sc.Key == path {
+			after = true
+			continue
+		}
+		if !after {
+			continue
+		}
+		for _, it := range bodyItems(sc.Node) {
+			if statementKey(it) == key {
+				owner = sc.Node
+			}
+		}
+	}
+	return owner
+}
+
+// sameScope is true when the statement at from (first of a joined list) is a
+// direct statement of the scope being viewed.
+func (im *impactor) sameScope(from string) bool {
+	o := im.ownerOf(from)
+	if im.sc.id == "" {
+		return o.ID == nil
+	}
+	return o.ID != nil && *o.ID == im.sc.id
+}
+
+// reach is N1, N2, N8, N11 and N12: which pools and reservations take the
+// statement at path, which override it, which clients may get another value
+// from a class, and whether a later statement of this scope replaces it.
 func (im *impactor) reach(key, path string) (string, error) {
 	if err := im.load(); err != nil {
 		return "", err
 	}
 	var pools, hosts, opools, ohosts int
-	var overriders []string
+	var overriders, conditional []string
+	laterHere := false
+	addName := func(list *[]string, name string) {
+		if !slices.Contains(*list, name) {
+			*list = append(*list, name)
+		}
+	}
 	for _, t := range im.targets {
 		if !t.inKeys[im.sc.path] || key == "" {
 			continue
@@ -310,23 +380,39 @@ func (im *impactor) reach(key, path string) (string, error) {
 			continue
 		}
 		_, isPool := t.item.(*model.Pool)
-		if fromPath(v.From, path) {
+		take := func() {
 			if isPool {
 				pools++
 			} else {
 				hosts++
 			}
+		}
+		override := func(name string) {
+			if isPool {
+				opools++
+			} else {
+				ohosts++
+			}
+			addName(&overriders, name)
+		}
+		if fromPath(v.From, path) {
+			take()
 			continue
 		}
-		if isPool {
-			opools++
-		} else {
-			ohosts++
+		if !v.Conditional && im.sameScope(v.From) {
+			laterHere = true
+			continue
 		}
-		name := im.ownerOf(v.From).Name
-		if !slices.Contains(overriders, name) {
-			overriders = append(overriders, name)
+		if v.Conditional {
+			addName(&conditional, im.ownerOf(v.From).Name)
+			if o := definiteOwner(t, im.sc.path, key); o != nil {
+				override(im.fromOf(o).Name)
+			} else {
+				take()
+			}
+			continue
 		}
+		override(im.ownerOf(v.From).Name)
 	}
 	var out []string
 	if pools+hosts > 0 {
@@ -334,6 +420,12 @@ func (im *impactor) reach(key, path string) (string, error) {
 	}
 	if opools+ohosts > 0 {
 		out = append(out, "Overridden for "+counts(opools, ohosts)+" by "+nameList(overriders)+".")
+	}
+	if len(conditional) > 0 {
+		out = append(out, "Clients matching "+nameList(conditional)+" may get another value.")
+	}
+	if laterHere {
+		out = append(out, "A later statement in this scope replaces it.")
 	}
 	if len(out) == 0 {
 		return "No pool or reservation takes this value from here.", nil

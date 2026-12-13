@@ -79,11 +79,32 @@
 		}))
 	);
 
-	/** the note of an item set here: options carry option notes, statements parameter or permit notes */
-	function noteFor(kind: 'option' | 'statement', name: string): string | undefined {
-		return notes.find((n) => n.origin === 'here' && n.name === name && (kind === 'option' ? n.kind === 'option' : n.kind === 'parameter' || n.kind === 'permit'))?.note;
+	/** the note of an item set here: options carry option notes, statements parameter or permit notes;
+	 * occurrence is the number of earlier items of the same name, matching the API's occurrence. */
+	function noteFor(kind: 'option' | 'statement', name: string, occurrence: number): string | undefined {
+		return notes.find(
+			(n) => n.origin === 'here' && n.name === name && n.occurrence === occurrence && (kind === 'option' ? n.kind === 'option' : n.kind === 'parameter' || n.kind === 'permit')
+		)?.note;
 	}
-	const verbatimNote = (text: string | undefined) => notes.find((n) => n.kind === 'verbatim' && n.name === (text ?? "").trim().split(/\s+/)[0])?.note;
+	const stmtNote = (s: Statement) => {
+		const all = global?.statements ?? [];
+		const at = all.indexOf(s);
+		return noteFor('statement', stmtName(s), all.slice(0, Math.max(at, 0)).filter((x) => stmtName(x) === stmtName(s)).length);
+	};
+	const optNote = (o: Option) => {
+		const all = global?.options ?? [];
+		const at = all.indexOf(o);
+		return noteFor('option', optName(o), all.slice(0, Math.max(at, 0)).filter((x) => optName(x) === optName(o)).length);
+	};
+	const firstWord = (text: string | undefined) => (text ?? '').trim().split(/\s+/)[0];
+	const isVerbatim = (o: { kind?: string }) => o.kind === 'Verbatim';
+	const verbatimNote = (o: { kind?: string; text?: string }) => {
+		const all = (global?.other ?? []).filter(isVerbatim);
+		const at = all.indexOf(o);
+		const word = firstWord(o.text);
+		const occurrence = all.slice(0, Math.max(at, 0)).filter((x) => firstWord(x.text) === word).length;
+		return notes.find((n) => n.kind === 'verbatim' && n.name === word && n.occurrence === occurrence)?.note;
+	};
 
 	// take applies a write's answer: the page shows the API's new state and keeps the new ETag.
 	function take(data: Written | undefined, response: Response, error: unknown): Problem | null {
@@ -137,11 +158,11 @@
 
 {#snippet stmtAfter(s: Statement)}
 	<HandMark change={s.last_change} />
-	<ImpactNote note={noteFor('statement', stmtName(s))} />
+	<ImpactNote note={stmtNote(s)} />
 {/snippet}
 {#snippet optAfter(o: Option)}
 	<HandMark change={o.last_change} />
-	<ImpactNote note={noteFor('option', optName(o))} />
+	<ImpactNote note={optNote(o)} />
 {/snippet}
 
 <h1>DHCP server</h1>
@@ -174,7 +195,7 @@
 			<p class="muted">Not edited by Mooring</p>
 			<ul class="rows muted">
 				{#each global.other ?? [] as o}
-					<li><code>{o.kind}</code> <code class="mono">{o.text}</code><ImpactNote note={verbatimNote(o.text)} /></li>
+					<li><code>{o.kind}</code> <code class="mono">{o.text}</code><ImpactNote note={verbatimNote(o)} /></li>
 				{/each}
 			</ul>
 		</section>

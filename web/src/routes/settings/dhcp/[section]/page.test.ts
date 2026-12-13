@@ -20,7 +20,7 @@ const global = {
 	],
 	other: [{ kind: 'Verbatim', text: 'ddns-txt = "x"' }]
 };
-const note = (kind: string, name: string, text: string) => ({ kind, name, value: '', origin: 'here', from: null, note: text });
+const note = (kind: string, name: string, text: string, occurrence = 0) => ({ kind, name, value: '', origin: 'here', from: null, note: text, occurrence });
 const impact = {
 	id: null,
 	kind: 'global',
@@ -140,4 +140,26 @@ it('after a write the hand mark of an untouched item is still shown, with the an
 	expect(await screen.findByText(/WRITE-WARN/)).toBeVisible();
 	await vi.waitFor(() => expect(calls.filter((c) => c === '/v1/global').length).toBeGreaterThan(1));
 	expect(await screen.findByText('set by hand')).toBeVisible();
+});
+
+it('repeated statements and verbatim lines each show their own note', async () => {
+	const stmts = [...global.statements], other = [...global.other], notes = [...impact.notes];
+	try {
+		global.statements.push({ keyword: 'default-lease-time', name: 'default-lease-time', value: '300', text: 'default-lease-time 300;', last_change: null });
+		global.other.push({ kind: 'Verbatim', text: 'ddns-txt = "y"' });
+		impact.notes.push(note('parameter', 'default-lease-time', 'NOTE-LEASE-2', 1), note('verbatim', 'ddns-txt', 'NOTE-VERBATIM-2', 1));
+		at('leases');
+		render(Page);
+		expect(await screen.findByText('NOTE-LEASE')).toBeVisible();
+		expect(await screen.findByText('NOTE-LEASE-2')).toBeVisible();
+		cleanup();
+		at('other');
+		render(Page);
+		expect(await screen.findByText('NOTE-VERBATIM')).toBeVisible();
+		expect(await screen.findByText('NOTE-VERBATIM-2')).toBeVisible();
+	} finally {
+		global.statements.splice(0, global.statements.length, ...stmts);
+		global.other.splice(0, global.other.length, ...other);
+		impact.notes.splice(0, impact.notes.length, ...notes);
+	}
 });
