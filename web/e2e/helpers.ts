@@ -108,7 +108,7 @@ export async function addToBatch(page: Page): Promise<void> {
 	}, before);
 }
 
-const areaOf: Record<string, string> = { Subnets: 'Network', Pools: 'Network', Reservations: 'Network', Leases: 'Network', Draft: 'Operations', Batch: 'Operations', Deploy: 'Operations', Deployments: 'Operations', Drift: 'Operations' };
+const areaOf: Record<string, string> = { Subnets: 'Network', Pools: 'Network', Reservations: 'Network', Leases: 'Network', Draft: 'Operations', Batch: 'Operations', Deploy: 'Operations', Deployments: 'Operations', Drift: 'Operations', Groups: 'DHCP config', Classes: 'DHCP config', 'Failover peers': 'DHCP config' };
 
 /** openTab opens a tab by clicking it (client-side navigation, as a user would); when its tab row is not showing, the area bar goes first. */
 export async function openTab(page: Page, label: string): Promise<void> {
@@ -117,3 +117,27 @@ export async function openTab(page: Page, label: string): Promise<void> {
 	await tab.click();
 	await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
 }
+
+export const section = (page: Page, name: string) => page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: new RegExp('^' + name) });
+
+export async function addListOption(page: Page, name: string, items: string[]) {
+	await section(page, 'Options').click();
+	await page.getByRole('button', { name: '+ option' }).click();
+	await page.getByLabel('New option name').fill(name);
+	for (let i = 0; i < items.length; i++) {
+		if (i > 0) await page.getByRole('button', { name: 'Add item to New option value' }).click();
+		await page.getByLabel(`New option value ${i + 1}`, { exact: true }).fill(items[i]);
+	}
+	await page.getByRole('button', { name: 'Apply to draft' }).click();
+	await expect(page.getByText(items.join(', ')).first()).toBeVisible();
+}
+
+export async function addDuration(page: Page, name: string, n: string, unit: string) {
+	await section(page, 'Statements').click();
+	await page.getByRole('button', { name: '+ statement' }).click();
+	await page.getByLabel('New statement parameter').fill(name);
+	await page.getByLabel('New statement value', { exact: true }).fill(n);
+	await page.getByLabel('New statement value unit').selectOption(unit);
+	await page.getByRole('button', { name: 'Apply to draft' }).click();
+}
+

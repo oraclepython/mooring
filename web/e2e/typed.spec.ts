@@ -1,31 +1,8 @@
-import { test, expect, type Page } from '@playwright/test';
-import { token, watchCsp, loginClean, openTab } from './helpers';
+import { test, expect } from '@playwright/test';
+import { token, watchCsp, loginClean, openTab, section, addListOption, addDuration } from './helpers';
 
 // Leg 17b acceptance: an option and a statement set through the typed fields on a
 // host and on a subnet, sent as items / name+value, joined by the backend.
-const section = (page: Page, name: string) => page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: new RegExp('^' + name) });
-
-async function addListOption(page: Page, name: string, items: string[]) {
-	await section(page, 'Options').click();
-	await page.getByRole('button', { name: '+ option' }).click();
-	await page.getByLabel('New option name').fill(name);
-	for (let i = 0; i < items.length; i++) {
-		if (i > 0) await page.getByRole('button', { name: 'Add item to New option value' }).click();
-		await page.getByLabel(`New option value ${i + 1}`, { exact: true }).fill(items[i]);
-	}
-	await page.getByRole('button', { name: 'Apply to draft' }).click();
-	await expect(page.getByText(items.join(', ')).first()).toBeVisible();
-}
-
-async function addDuration(page: Page, name: string, n: string, unit: string) {
-	await section(page, 'Statements').click();
-	await page.getByRole('button', { name: '+ statement' }).click();
-	await page.getByLabel('New statement parameter').fill(name);
-	await page.getByLabel('New statement value', { exact: true }).fill(n);
-	await page.getByLabel('New statement value unit').selectOption(unit);
-	await page.getByRole('button', { name: 'Apply to draft' }).click();
-}
-
 test('typed options and statements on a host and a subnet', async ({ page }) => {
 	test.skip(token === '', 'MOORING_E2E_TOKEN not set');
 	const csp = watchCsp(page);
