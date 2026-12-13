@@ -9312,6 +9312,16 @@
         }
        }
       }
+     },
+     "400": {
+      "description": "invalid_id or wrong_kind: ?space= is not an option space id",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
      }
     },
     "parameters": [

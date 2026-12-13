@@ -7587,6 +7587,15 @@ export interface paths {
                         "application/json": components["schemas"]["OptionDefinitionList"];
                     };
                 };
+                /** @description invalid_id or wrong_kind: ?space= is not an option space id */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 /** @description Missing or wrong bearer token (no details) */
                 401: {
                     headers: {
