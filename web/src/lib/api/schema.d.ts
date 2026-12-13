@@ -16553,6 +16553,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Impact notes: what each setting, option and statement of a scope does to the current configuration (the global scope without id) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Id of a host, subnet, pool, shared network, group, class or subclass; absent for the global scope. */
+                    id?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImpactNotes"];
+                    };
+                };
+                /** @description invalid_id (id is not an entity id) or wrong_kind (an id of a kind that has no notes) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unknown entity id */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -17944,6 +18018,28 @@ export interface components {
             total: number;
             /** @description Same as the top-level next; empty at the end. */
             next: string;
+        };
+        ImpactNote: {
+            /** @enum {string} */
+            kind: "parameter" | "permit" | "option" | "verbatim";
+            name: string;
+            value: string;
+            /** @enum {string} */
+            origin: "here" | "inherited";
+            /** @description The scope an inherited item comes from; null for an item set here. */
+            from: {
+                kind: string;
+                id: string | null;
+                name: string;
+            } | null;
+            note: string;
+        };
+        ImpactNotes: {
+            /** @description The entity id; null for the global scope. */
+            id: string | null;
+            /** @description global, or the kind of the entity. */
+            kind: string;
+            notes: components["schemas"]["ImpactNote"][];
         };
     };
     responses: never;

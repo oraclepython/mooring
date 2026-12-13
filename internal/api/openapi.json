@@ -20353,6 +20353,82 @@
      }
     ]
    }
+  },
+  "/v1/impact": {
+   "get": {
+    "summary": "Impact notes: what each setting, option and statement of a scope does to the current configuration (the global scope without id)",
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ImpactNotes"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_id (id is not an entity id) or wrong_kind (an id of a kind that has no notes)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "Unknown entity id",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Id of a host, subnet, pool, shared network, group, class or subclass; absent for the global scope."
+     }
+    ],
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
   }
  },
  "components": {
@@ -25011,6 +25087,97 @@
      "next": {
       "type": "string",
       "description": "Same as the top-level next; empty at the end."
+     }
+    }
+   },
+   "ImpactNote": {
+    "type": "object",
+    "required": [
+     "kind",
+     "name",
+     "value",
+     "origin",
+     "from",
+     "note"
+    ],
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "parameter",
+       "permit",
+       "option",
+       "verbatim"
+      ]
+     },
+     "name": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     },
+     "origin": {
+      "type": "string",
+      "enum": [
+       "here",
+       "inherited"
+      ]
+     },
+     "from": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "required": [
+       "kind",
+       "id",
+       "name"
+      ],
+      "properties": {
+       "kind": {
+        "type": "string"
+       },
+       "id": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "name": {
+        "type": "string"
+       }
+      },
+      "description": "The scope an inherited item comes from; null for an item set here."
+     },
+     "note": {
+      "type": "string"
+     }
+    }
+   },
+   "ImpactNotes": {
+    "type": "object",
+    "required": [
+     "id",
+     "kind",
+     "notes"
+    ],
+    "properties": {
+     "id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "The entity id; null for the global scope."
+     },
+     "kind": {
+      "type": "string",
+      "description": "global, or the kind of the entity."
+     },
+     "notes": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ImpactNote"
+      }
      }
     }
    }
