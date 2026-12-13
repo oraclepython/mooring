@@ -50,7 +50,7 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| [N11](02.legs-index/N11-ui-redesign.md) | UI redesign, leg 17: 17a Foundation ✅ done 2026-12-12 (PR #74); 17b entity pages ✅ done 2026-12-12 (PR #78, on ns10 at 4bbb93d); 17b2 DHCP config entity pages ✅ done 2026-12-12 (PR #80, on ns10 at 22c41d6); 17c1 Settings › DHCP server ✅ done 2026-12-13 (PR #82, on ns10 at bd3778d); 17c2–17e wait for Dan |
+| [N11](02.legs-index/N11-ui-redesign.md) | UI redesign, leg 17: 17a Foundation ✅ done 2026-12-12 (PR #74); 17b entity pages ✅ done 2026-12-12 (PR #78, on ns10 at 4bbb93d); 17b2 DHCP config entity pages ✅ done 2026-12-12 (PR #80, on ns10 at 22c41d6); 17c1 Settings › DHCP server ✅ done 2026-12-13 (PR #82, on ns10 at bd3778d); 17c2 Mooring options in progress, paused 2026-12-13 (plan approved, branch `leg/17c2-mooring-options`, task 1 of 6 started); 17d–17e wait for Dan |
 
 ## Next (not approved; Dan chooses)
 

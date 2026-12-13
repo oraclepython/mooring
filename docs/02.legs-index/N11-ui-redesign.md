@@ -1,6 +1,6 @@
 # N11: UI redesign (leg 17)
 
-- **State:** Now: 17a ✅ done 2026-12-12 (PR #74, deployed to ns10 at 99023d5, backup data.bak-09f9e43); 17b ✅ done 2026-12-12 (PR #78, deployed to ns10 at 4bbb93d, backup data.bak-99023d5); 17b2 ✅ done 2026-12-12 (PR #80, deployed to ns10 at 22c41d6, backup data.bak-4bbb93d); 17c1 ✅ done 2026-12-13 (PR #82, deployed to ns10 at bd3778d, backup data.bak-22c41d6); 17c2–17e need Dan's approval
+- **State:** Now: 17a ✅ done 2026-12-12 (PR #74, deployed to ns10 at 99023d5, backup data.bak-09f9e43); 17b ✅ done 2026-12-12 (PR #78, deployed to ns10 at 4bbb93d, backup data.bak-99023d5); 17b2 ✅ done 2026-12-12 (PR #80, deployed to ns10 at 22c41d6, backup data.bak-4bbb93d); 17c1 ✅ done 2026-12-13 (PR #82, deployed to ns10 at bd3778d, backup data.bak-22c41d6); 17c2 in progress, paused 2026-12-13 (plan approved by Dan, branch `leg/17c2-mooring-options`; task 1 stopped mid-way, its work in a git stash); 17d–17e need Dan's approval
 - **Backlog:** [B-166](../01.legs-backlog/B-166-ui-redesign.md), ~~[B-167](../01.legs-backlog/B-167-17a-review-minors.md)~~, [B-168](../01.legs-backlog/B-168-blocks-editor.md), [B-169](../01.legs-backlog/B-169-17b-review-minors.md), [B-171](../01.legs-backlog/B-171-17b-pages-on-entitypage.md), [B-172](../01.legs-backlog/B-172-17b2-review-minors.md), [B-173](../01.legs-backlog/B-173-17c1-review-minors.md)
 
 Design: [`design/2026-12-12-ui-redesign-design.md`](../design/2026-12-12-ui-redesign-design.md). Legs: 17a Foundation (`/api/v1`, allowed origins and trusted proxies, page object on the Network lists, new shell, shared components, Overview); 17b entity pages (catalogue, structured statements; reservation, subnet, pool, Global); 17b2 DHCP config entity pages (split from 17b, Dan 2026-12-12); 17c1 Settings › DHCP server (impact notes, provenance) and 17c2 Mooring options (split, Dan 2026-12-12); 17d operations and monitoring (deploy 202 + steps, live log, FQDN); 17e export and clean-up.
@@ -12,3 +12,5 @@ Leg 17b notes: [`design/leg-17b-entity-pages.md`](../design/leg-17b-entity-pages
 Leg 17b2 notes: [`design/leg-17b2-config-entity-pages.md`](../design/leg-17b2-config-entity-pages.md) (merged, PR #80).
 
 Leg 17c1 notes: [`design/leg-17c1-settings-dhcp.md`](../design/leg-17c1-settings-dhcp.md) (merged, PR #82).
+
+Leg 17c2 notes and plan: on branch `leg/17c2-mooring-options` (`design/leg-17c2-mooring-options.md`, `plans/leg-17c2-mooring-options.md`).
