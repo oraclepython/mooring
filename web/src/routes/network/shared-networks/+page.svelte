@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { api, problemOf } from '../../../lib/api/client';
+	import { idPath } from '../../../lib/api/paths';
 	import ListPage from '../../../lib/components/ListPage.svelte';
 
 	const fields = [{ name: 'q', label: 'Name', kind: 'text' as const }];
@@ -15,6 +16,7 @@
 			rows: (data?.shared_networks ?? []).map((s) => ({ id: s.id, name: s.name, subnets: s.subnets ? s.subnets.length : '' }))
 		};
 	}
+	const rowHref = (r: Record<string, unknown>) => (r.id ? `/network/shared-networks/${idPath(String(r.id))}/general` : null);
 </script>
 
-<ListPage title="Shared networks" noun="shared networks" {fields} {columns} {load} />
+<ListPage title="Shared networks" noun="shared networks" {fields} {columns} {load} {rowHref} newHref="/network/shared-networks/new" newLabel="New shared network" />

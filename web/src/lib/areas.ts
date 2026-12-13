@@ -27,6 +27,7 @@ export const AREAS: Area[] = [
 			{ label: 'Option definitions', href: '/option-defs' },
 			{ label: 'Keys', href: '/keys' },
 			{ label: 'Zones', href: '/zones' },
+			{ label: 'Failover peers', href: '/config/failover-peers' },
 			{ label: 'Comments', href: '/comments' }
 		],
 		extra: ['/global', '/config/subclasses']
