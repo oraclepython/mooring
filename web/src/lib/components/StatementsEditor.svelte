@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import type { components } from '../api/schema';
 	import type { Problem } from '../api/client';
 	import Confirm from './Confirm.svelte';
@@ -23,7 +23,10 @@
 		ondelete,
 		onreload,
 		onqueue,
-		step = null
+		step = null,
+		section,
+		after,
+		heading = 'Statements'
 	}: {
 		scope: Scope;
 		statements: Statement[];
@@ -33,6 +36,11 @@
 		onqueue?: (kind: 'add' | 'delete', body: StatementBody, replace?: string) => BatchOp;
 		/** the queued statement step being edited (?step=N): only the add row is shown, holding the queued statement */
 		step?: Step | null;
+		/** offer only the catalogue parameters of this Settings section */
+		section?: string;
+		/** rendered under each non-editing row */
+		after?: Snippet<[Statement]>;
+		heading?: string;
 	} = $props();
 
 	let catalogue = $state<CatalogueParameter[]>([]);
@@ -42,6 +50,7 @@
 			() => {}
 		);
 	});
+	const picker = $derived(section ? catalogue.filter((c) => c.section === section) : catalogue);
 	const entryOf = (name: string | undefined) => (name ? catalogue.find((c) => c.name === name.trim()) : undefined);
 	/** a statement is edited as a typed value when its parameter is known, not a record, and its value is not an expression */
 	const typedEntry = (s: Statement) => {
@@ -110,7 +119,7 @@
 		<button type="button" class="link" onclick={() => (asText = false)}>as fields</button>
 	{:else}
 		<input class="mono" aria-label="New statement parameter" list="statement-params" bind:value={newName} oninput={() => (newValue = '')} />
-		<datalist id="statement-params">{#each catalogue as c}<option value={c.name} label={paramLabel(c)}></option>{/each}</datalist>
+		<datalist id="statement-params">{#each picker as c}<option value={c.name} label={paramLabel(c)}></option>{/each}</datalist>
 		{#if newEntry}
 			{#key newName}<TypedField type={newEntry.type} value={newValue} label="New statement value" onchange={(v) => (newValue = v)} />{/key}
 		{:else}
@@ -134,7 +143,7 @@
 	{/if}
 {:else}
 <section>
-	<h2>Statements</h2>
+	<h2>{heading}</h2>
 	<ul class="rows">
 		{#each statements as s (s.text)}
 			<li>
@@ -154,6 +163,7 @@
 					<button aria-label={`Edit statement ${s.text}`} onclick={() => startEdit(s)}>✎</button>
 					<button aria-label={`Delete statement ${s.text}`} onclick={() => (confirmDelete = s.text)}>✕</button>
 					{#if onqueue}<AddToBatch label={`Add delete of statement ${s.text} to batch`} op={() => onqueue('delete', { statement: s.text })} />{/if}
+					{#if after}<div class="after">{@render after(s)}</div>{/if}
 				{/if}
 				{#if target === s.text}<FieldError {problem} path="statement" {onreload} />{/if}
 			</li>
@@ -180,6 +190,7 @@
 	.rows { list-style: none; padding: 0; }
 	.rows li { padding: 4px 0; }
 	.mono { font-family: ui-monospace, monospace; }
+	.after { margin-left: 2px; }
 	.name { display: inline-block; min-width: 14em; }
 	.link { border: 0; background: none; color: var(--accent, inherit); text-decoration: underline; cursor: pointer; padding: 0 4px; }
 </style>

@@ -58,3 +58,15 @@ it('the DHCP config tabs are final and the old paths still highlight them', () =
 	expect(activeTab(cfg, '/config/zones')).toBe('/config/zones');
 	for (const p of ['/keys', '/keys/x', '/zones/new', '/option-defs', '/option-defs/spaces/x']) expect(areaOf(p)).toBe('config');
 });
+
+it('Settings has DHCP server and Host lifecycle; /settings/dhcp/... highlights DHCP server', () => {
+	const s = AREAS.find((a) => a.key === 'settings')!;
+	expect(s.tabs.map((t) => [t.label, t.href])).toEqual([
+		['DHCP server', '/settings/dhcp'],
+		['Host lifecycle', '/lifecycle']
+	]);
+	expect(areaOf('/settings/dhcp/leases')).toBe('settings');
+	expect(areaOf('/settings')).toBe('settings');
+	expect(areaOf('/lifecycle')).toBe('monitoring');
+	expect(activeTab(s, '/settings/dhcp/ddns')).toBe('/settings/dhcp');
+});

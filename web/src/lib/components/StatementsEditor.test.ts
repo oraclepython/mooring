@@ -4,11 +4,13 @@ import { checked, stubCheck } from '../testing';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { batch, clear } from '../stores/batch';
 import StatementsEditor from './StatementsEditor.svelte';
+import { createRawSnippet } from 'svelte';
+const afterSnippet = createRawSnippet((s: () => { name?: string }) => ({ render: () => `<span>after:${s().name}</span>` }));
 
 const p = (name: string, type: object, extra = {}) => ({ name, kind: 'parameter', type, allowed: [], no_effect: [], repeatable: false, inherited: true, expression: false, meaning: '', sample: '', ...extra });
 vi.mock('../stores/catalogue', async (orig) => ({
 	...(await orig<typeof import('../stores/catalogue')>()),
-	parameters: async () => [p('default-lease-time', { kind: 'duration' }), p('max-lease-time', { kind: 'duration' }), p('ddns-hostname', { kind: 'text' })]
+	parameters: async () => [p('default-lease-time', { kind: 'duration' }, { section: 'leases' }), p('max-lease-time', { kind: 'duration' }, { section: 'leases' }), p('ddns-hostname', { kind: 'text' }, { section: 'ddns' })]
 }));
 
 beforeEach(() => {
@@ -65,4 +67,14 @@ it('as text switches to one input', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
 	await checked();
 	expect(get(batch)[0].body).toEqual({ statement: 'authoritative;' });
+});
+
+it('section limits the name picker to that section; after renders per row', async () => {
+	render(StatementsEditor, props({ section: 'leases', heading: 'Settings', statements: [{ keyword: 'default-lease-time', name: 'default-lease-time', value: '600', text: 'default-lease-time 600;' }], after: afterSnippet }));
+	expect(screen.getByRole('heading', { name: 'Settings' })).toBeVisible();
+	expect(screen.getByText('after:default-lease-time')).toBeVisible();
+	await fireEvent.click(screen.getByRole('button', { name: '+ statement' }));
+	const opts = [...document.querySelectorAll('#statement-params option')].map((o) => (o as HTMLOptionElement).value);
+	expect(opts).toContain('default-lease-time');
+	expect(opts).not.toContain('ddns-hostname');
 });

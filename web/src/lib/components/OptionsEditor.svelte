@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import type { components } from '../api/schema';
 	import type { Problem } from '../api/client';
 	import Confirm from './Confirm.svelte';
@@ -24,7 +24,10 @@
 		ondelete,
 		onreload,
 		onqueue,
-		step = null
+		step = null,
+		section,
+		after,
+		heading = 'Options'
 	}: {
 		scope: Scope;
 		options: Option[];
@@ -34,6 +37,11 @@
 		onqueue?: (kind: 'set' | 'delete', name: string, body?: OptionBody) => BatchOp;
 		/** the queued option step being edited (?step=N): only that row is shown, filled from the step */
 		step?: Step | null;
+		/** offer only the catalogue options of this Settings section */
+		section?: string;
+		/** rendered under each non-editing row */
+		after?: Snippet<[Option]>;
+		heading?: string;
 	} = $props();
 
 	// The option keywords the API accepts (internal/api/global.go); 'option' is the default and is not sent.
@@ -49,6 +57,7 @@
 			() => (unavailable = true)
 		);
 	});
+	const picker = $derived(section ? catalogue.filter((c) => c.section === section) : catalogue);
 	const entryOf = (name: string): CatalogueOption | undefined => {
 		const n = name.trim();
 		return n ? catalogue.find((c) => optionFull(c) === n || `${c.space}.${c.name}` === n || `${c.space}.${c.name}` === 'dhcp.' + n) : undefined;
@@ -125,7 +134,7 @@
 
 {#snippet newRow()}
 	<input aria-label="New option name" list="option-names" bind:value={newName} />
-	<datalist id="option-names">{#each catalogue as c}<option value={optionFull(c)}></option>{/each}</datalist>
+	<datalist id="option-names">{#each picker as c}<option value={optionFull(c)}></option>{/each}</datalist>
 	<select aria-label="Op of new option" bind:value={newOp}>{#each OPS as x}<option>{x}</option>{/each}</select>
 	{#if newMode === 'list' && newEntry && newEntry.type.of}
 		<ListField of={newEntry.type.of} items={newItems} label="New option value" onchange={(v) => (newItems = v)} />
@@ -149,7 +158,7 @@
 	{/if}
 {:else}
 <section>
-	<h2>Options</h2>
+	<h2>{heading}</h2>
 	{#if unavailable}<small class="muted">option list unavailable</small>{/if}
 	<ul class="rows">
 		{#each options as o (full(o))}
@@ -174,6 +183,7 @@
 					<button aria-label={`Edit ${full(o)}`} onclick={() => edit(o)}>✎</button>
 					<button aria-label={`Delete ${full(o)}`} onclick={() => (confirmDelete = full(o))}>✕</button>
 					{#if onqueue}<AddToBatch label={`Add delete of ${full(o)} to batch`} op={() => onqueue('delete', full(o))} />{/if}
+					{#if after}<div class="after">{@render after(o)}</div>{/if}
 				{/if}
 				{#if target === full(o)}<FieldError {problem} path="value" {onreload} />{/if}
 			</li>
@@ -200,5 +210,6 @@
 	.rows { list-style: none; padding: 0; }
 	.rows li { padding: 4px 0; }
 	.mono { font-family: ui-monospace, monospace; }
+	.after { margin-left: 2px; }
 	.name { display: inline-block; min-width: 14em; }
 </style>

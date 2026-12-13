@@ -58,14 +58,18 @@ export const AREAS: Area[] = [
 		]
 	},
 	// /lifecycle highlights Monitoring; this link only opens it (17a).
-	{ key: 'settings', label: 'Settings', icon: '⚙', tabs: [{ label: 'Host lifecycle', href: '/lifecycle' }], bottom: true }
+	{ key: 'settings', label: 'Settings', icon: '⚙', tabs: [
+			{ label: 'DHCP server', href: '/settings/dhcp' },
+			{ label: 'Host lifecycle', href: '/lifecycle' }
+		],
+		bottom: true }
 ];
 
 const under = (path: string, prefix: string) => path === prefix || path.startsWith(prefix + '/');
 
 /** matchLen: length of the longest prefix of this area's tabs/extra that path falls under (0 = none). */
 function matchLen(a: Area, path: string): number {
-	if (a.key === 'settings') return 0;
+	if (a.key === 'settings') return under(path, '/settings') ? '/settings'.length : 0;
 	let best = 0;
 	for (const p of [...a.tabs.map((t) => t.href), ...(a.extra ?? [])]) if (under(path, p)) best = Math.max(best, p.length);
 	return best;
