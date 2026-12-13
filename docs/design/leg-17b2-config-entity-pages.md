@@ -1,6 +1,6 @@
 # Leg 17b2: DHCP config entity pages — notes
 
-Status: **plan awaiting Dan's approval** (Dan: "start 17b2", 2026-12-12).
+Status: **built, PR awaiting Dan's merge** (plan approved 2026-12-12).
 Design: [`2026-12-12-ui-redesign-design.md`](2026-12-12-ui-redesign-design.md) (§2 G2, G4, G5,
 G7; §5; §6 row 17b). Split from 17b: [`leg-17b-entity-pages.md`](leg-17b-entity-pages.md) §1.
 Plan: [`../plans/leg-17b2-config-entity-pages.md`](../plans/leg-17b2-config-entity-pages.md).
@@ -69,10 +69,40 @@ new shell component (ruling 2, backlog); the other B-169 minors.
 
 ## 3. Results
 
-(filled in as tasks finish)
+| Task | Commits | What |
+| --- | --- | --- |
+| 1 | 32ed21f | group `members: [{kind, id, name}]`, read-only |
+| 2 | 5a07a0d | `EntityPage`, `OtherItems`, `entityCall` (the one untyped API call site) |
+| 3 | 41eb9a5 | `NewEntity`, `GroupForm`, group list / new / tabbed page |
+| 4 | 5be6676 | class and subclass pages; `EntityPage` crumb gets the entity |
+| 5 | edd6875 | shared-network entity page; failover-peer list / new / tabbed page |
+| 6a | 622fc44, 18f6c7e | `GET /v1/option-definitions?space=<id>` (400 on a malformed or other-kind id) |
+| 6b | ba956ab | option definitions and spaces, keys, zones under `/config`; old URLs redirect (307, query kept); `canonicalForm`, `entityRoute` for every kind; area tabs in G2 order |
+| 7 | f2f525f | acceptance spec `e2e/config.spec.ts`; shared e2e helpers |
+| 8 | 9c45d4f | review fixes: `EntityPage` starts fresh on an id change (keyed, state reset, stale loads dropped); peer row errors on the right row; peer create hint; batch-only entities show their queued form |
+
+Checks: gate green after every task; web vitest 528; `TestEndToEndWebUI` green (7 specs passed,
+2 skipped). Whole-branch review (sonnet): 0 Critical, 1 Important (fixed), 8 Minor.
 
 ## 4. Notes for later legs
 
+- The API refuses a lone failover peer (`S-peer-unused`) and an empty shared network
+  (`S-sharednet-empty`): they are created through the batch with the pool or subnet that uses
+  them; the forms say so.
+- The 17b pages (reservation, subnet, pool) still carry their own plumbing; moving them onto
+  `EntityPage` is backlog work.
+- Deferred minors (backlog at the checkpoint): write answer stamped with the tab at completion;
+  no stale guard on writes after an id change; tab hrefs use the raw id; options/statements
+  tabs need a `scope`; `NewEntity` casts the `POST /v1/ids` body; class link twice on a
+  subclass's General; `ListPage` gained an `intro` snippet; test gaps (confirm cancel,
+  missing ETag, option and statement writes on the shell).
+
 ## 5. Decision log
 
-1. Leg notes, 2026-12-12, Dan: "start 17b2"; plan written, awaiting approval.
+1. Leg notes, 2026-12-12, Dan: "start 17b2"; plan written.
+2. Plan, 2026-12-12, Dan: "approved, proceed".
+3. Task 1, 2026-12-12, Claude: `EntityPage` calls the API through one untyped helper (a generic shell cannot use literal paths).
+4. Task 6, 2026-12-12, Claude: split into 6a (`?space=` on option definitions, G5: the backend filters) and 6b (web).
+5. Task 7, 2026-12-12, Claude: the e2e queues the failover peer in the batch (the API refuses an unused peer).
+6. Review fixes, 2026-12-12, Claude: batch-only entities show their queued form (peers and shared networks can only be created through the batch).
+7. Merge and deploy, 2026-12-12, Dan: "when done with the current leg work, open pr, merge and deploy".

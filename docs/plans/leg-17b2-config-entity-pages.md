@@ -13,41 +13,41 @@ summary here is the record. Gate: `scripts/gate.sh` → `gate: green` after ever
 (web tasks: `npm run check`, vitest and build as the gate runs them).
 
 ## Task 1 — group members with ids (`internal/api/groups.go`)
-- [ ] `members: [{kind, id, name}]` on the group resource, body order (ruling 1); tests for
+- [x] `members: [{kind, id, name}]` on the group resource, body order (ruling 1); tests for
       each member kind, including a nested group.
-- [ ] OpenAPI; `npm run gen:api`. Commit `api: group members with ids (leg 17b2)`.
+- [x] OpenAPI; `npm run gen:api`. Commit `api: group members with ids (leg 17b2)`.
 
 ## Task 2 — entity-page shell (`web/src/lib/components`)
-- [ ] `EntityPage.svelte` (ruling 2): load, apply (`PATCH` with the draft ETag), delete
+- [x] `EntityPage.svelte` (ruling 2): load, apply (`PATCH` with the draft ETag), delete
       with confirm, write answer per tab (ruling 3), step state from the URL, `Tabs
       label="Sections"`, General kept mounted; `OtherItems.svelte` (ruling 5).
-- [ ] vitest: load problem, apply success/failure, delete navigates, answer clears on tab
+- [x] vitest: load problem, apply success/failure, delete navigates, answer clears on tab
       change. Commit `web: entity page shell (leg 17b2)`.
 
 ## Task 3 — groups (`web/src/routes/config/groups`)
-- [ ] List, `new`, `[id]/[tab]` with the tabs of ruling 4; Members from task 1 linked by id.
-- [ ] Area tabs updated. Commit `web: group pages (leg 17b2)`.
+- [x] List, `new`, `[id]/[tab]` with the tabs of ruling 4; Members from task 1 linked by id.
+- [x] Area tabs updated. Commit `web: group pages (leg 17b2)`.
 
 ## Task 4 — classes and subclasses (`web/src/routes/config/classes`, `…/subclasses`)
-- [ ] Class list, `new`, `[id]/[tab]` (ruling 6); Subclasses tab with create link;
+- [x] Class list, `new`, `[id]/[tab]` (ruling 6); Subclasses tab with create link;
       subclass `new?class=` and `[id]/[tab]`. Commit `web: class and subclass pages (leg 17b2)`.
 
 ## Task 5 — shared networks and failover peers
-- [ ] `/network/shared-networks/[id]/[tab]` and `new`; list rows link there.
-- [ ] `/config/failover-peers` list, `new`, `[id]/[tab]` (ruling 7).
+- [x] `/network/shared-networks/[id]/[tab]` and `new`; list rows link there.
+- [x] `/config/failover-peers` list, `new`, `[id]/[tab]` (ruling 7).
       Commit `web: shared-network and failover-peer pages (leg 17b2)`.
 
 ## Task 6 — option definitions, spaces, keys, zones under `/config`
-- [ ] Move to the URLs of ruling 4 on `ListPage` and `EntityPage`; old URLs redirect
+- [x] Move to the URLs of ruling 4 on `ListPage` and `EntityPage`; old URLs redirect
       (`canonicalForm` covers queued batch forms); old route files removed.
-- [ ] Area tabs final (G2 order). Commit `web: option definitions, keys and zones under /config (leg 17b2)`.
+- [x] Area tabs final (G2 order). Commit `web: option definitions, keys and zones under /config (leg 17b2)`.
 
 ## Task 7 — Playwright (`web/e2e`)
-- [ ] Create a group, set an option through the typed fields and a statement; a class with
+- [x] Create a group, set an option through the typed fields and a statement; a class with
       a subclass; a failover peer; check the draft diff; tabs reachable by URL; old
       `/keys` and `/option-defs` URLs redirect. Commit `e2e: DHCP config entity pages (leg 17b2)`.
 
 ## Task 8 — controller
-- [ ] Whole-branch review (sonnet), fixes, gate green, `TestEndToEndWebUI` green.
+- [x] Whole-branch review (sonnet), fixes, gate green, `TestEndToEndWebUI` green.
 - [ ] PR; merge and ns10 deploy only on Dan's go (`mooring-deploy`, backup first).
 - [ ] Tracking records; backlog entry for moving the 17b pages onto `EntityPage`.
