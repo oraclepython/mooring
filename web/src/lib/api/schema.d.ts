@@ -2451,6 +2451,10 @@ export interface paths {
                     name?: string;
                     /** @description Keep one subnet's reservations: a subnet id (subnet=<uuid>); not an id is a 400 invalid_id, another kind 400 wrong_kind. */
                     subnet?: string;
+                    /** @description hand keeps reservations whose last change was a reconcile (set by hand in dhcpd.conf); mooring keeps the others, including those with no history. Any other value is 400 invalid_value. */
+                    origin?: "hand" | "mooring";
+                    /** @description Keep the reservations in this lifecycle state; a reservation without a lifecycle row matches no state. Any other value is 400 invalid_state. */
+                    lifecycle?: "active" | "stale" | "not_tracked" | "never_seen";
                     /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
                     q?: components["parameters"]["Q"];
                     /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
@@ -16832,6 +16836,7 @@ export interface components {
             items?: string[];
             /** @description The value is a data expression; edit it as text. */
             expression?: boolean;
+            last_change?: components["schemas"]["LastChange"] | null;
         };
         Statement: {
             keyword?: string;
@@ -16840,6 +16845,7 @@ export interface components {
             name?: string;
             /** @description The text after the name; empty when there is none. Send name and value, or text; both must agree. */
             value?: string;
+            last_change?: components["schemas"]["LastChange"] | null;
         };
         /** @description Read-only items Mooring does not edit; a write naming it is 400 read_only. Masked. */
         Other: {
@@ -16899,6 +16905,7 @@ export interface components {
             other?: components["schemas"]["Other"];
             /** @description On write answers: false when the write equalled the head (Ruling R16): nothing was stored and the ETag is unchanged. */
             changed?: boolean;
+            last_change?: components["schemas"]["LastChange"] | null;
         };
         ReservationList: {
             reservations?: components["schemas"]["Reservation"][];
@@ -16983,6 +16990,7 @@ export interface components {
                 reserved?: number;
                 leased?: number;
             };
+            last_change?: components["schemas"]["LastChange"] | null;
         };
         SubnetList: {
             subnets?: components["schemas"]["Subnet"][];
@@ -17004,6 +17012,7 @@ export interface components {
             other?: components["schemas"]["Other"];
             /** @description On write answers: false when the write equalled the head (Ruling R16). */
             changed?: boolean;
+            last_change?: components["schemas"]["LastChange"] | null;
         };
         SharedNetworkList: {
             shared_networks?: components["schemas"]["SharedNetwork"][];
@@ -17038,6 +17047,7 @@ export interface components {
             other?: components["schemas"]["Other"];
             /** @description On write answers: false when the write equalled the head (Ruling R16). */
             changed?: boolean;
+            last_change?: components["schemas"]["LastChange"] | null;
         };
         GroupList: {
             groups?: components["schemas"]["Group"][];
@@ -17086,6 +17096,7 @@ export interface components {
             readonly subnet_label?: string;
             /** @description The name of the failover peer the pool holds, "" when none. Read-only. */
             readonly failover_peer_name?: string;
+            last_change?: components["schemas"]["LastChange"] | null;
         };
         PoolList: {
             pools?: components["schemas"]["Pool"][];
@@ -17104,6 +17115,7 @@ export interface components {
             hash_size?: number;
             /** @description Read-only (write -> 400 read_only) */
             readonly comments?: string[];
+            last_change?: components["schemas"]["LastChange"] | null;
         };
         OptionSpaceList: {
             option_spaces?: components["schemas"]["OptionSpace"][];
@@ -17126,6 +17138,7 @@ export interface components {
             format?: string;
             /** @description Read-only (write -> 400 read_only) */
             readonly comments?: string[];
+            last_change?: components["schemas"]["LastChange"] | null;
         };
         OptionDefinitionList: {
             option_definitions?: components["schemas"]["OptionDefinition"][];
@@ -17147,6 +17160,7 @@ export interface components {
             readonly parent?: string;
             /** @description Read-only (write -> 400 read_only) */
             readonly comments?: string[];
+            last_change?: components["schemas"]["LastChange"] | null;
         };
         KeyList: {
             keys?: components["schemas"]["Key"][];
@@ -17169,6 +17183,7 @@ export interface components {
             readonly parent?: string;
             /** @description Read-only (write -> 400 read_only) */
             readonly comments?: string[];
+            last_change?: components["schemas"]["LastChange"] | null;
         };
         ZoneList: {
             zones?: components["schemas"]["Zone"][];
@@ -17385,6 +17400,7 @@ export interface components {
             other?: components["schemas"]["Other"];
             /** @description On write answers: false when the write equalled the head (Ruling R16). */
             changed?: boolean;
+            last_change?: components["schemas"]["LastChange"] | null;
         };
         ClassList: {
             classes?: components["schemas"]["Class"][];
@@ -17408,6 +17424,7 @@ export interface components {
             other?: components["schemas"]["Other"];
             /** @description On write answers: false when the write equalled the head (Ruling R16). */
             changed?: boolean;
+            last_change?: components["schemas"]["LastChange"] | null;
         };
         SubclassList: {
             subclasses?: components["schemas"]["Subclass"][];
@@ -17429,6 +17446,7 @@ export interface components {
             /** @description Read-only (Ruling R17): edit comments through /v1/comments. */
             readonly comments?: string[];
             other?: components["schemas"]["Other"];
+            last_change?: components["schemas"]["LastChange"] | null;
         };
         /** @description An expression: the JSON tree ({"call": name, "args": [...]}, {"op": "and"|"or"|"="|"!="|"~="|"~~"|..., "left", "right"}, {"not": ...}, {"string"}, {"number"}, {"hex": "01:02"}, {"option": "space.name"}, {"var"}) or {"text": "..."}; at most 10000 nodes */
         Expression: Record<string, never>;
@@ -18040,6 +18058,15 @@ export interface components {
             /** @description global, or the kind of the entity. */
             kind: string;
             notes: components["schemas"]["ImpactNote"][];
+        };
+        /** @description Provenance (design G10): the newest history entry of the entity as {revision, cause, at}; the property is null when the entity has none (never applied, or pruned). cause reconcile means a hand edit of dhcpd.conf that Mooring adopted. */
+        LastChange: {
+            /** @description The revision the change was applied as. */
+            revision: string;
+            /** @description deploy, restore, reconcile, ... */
+            cause: string;
+            /** Format: date-time */
+            at: string;
         };
     };
     responses: never;

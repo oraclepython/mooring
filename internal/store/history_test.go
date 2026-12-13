@@ -232,3 +232,28 @@ func TestHistoryCount(t *testing.T) {
 		t.Fatalf("count = %d, %v", n, err)
 	}
 }
+
+func TestLatestHistory(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := context.Background()
+	mk := func(id, entity string, at time.Time) HistoryEntry {
+		e := hent(id, at)
+		e.Entity = entity
+		return e
+	}
+	hrec(t, s, mk("a0", "A", hT0), mk("a1", "A", hT0.Add(time.Hour)), mk("a2", "A", hT0.Add(time.Hour)), mk("b1", "B", hT0))
+	got, err := s.LatestHistory(ctx, []string{"A", "B", "C"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got["A"].ID != "a2" || got["B"].ID != "b1" {
+		t.Fatalf("got %+v", got)
+	}
+	if _, ok := got["C"]; ok {
+		t.Fatal("C should be absent")
+	}
+	got, err = s.LatestHistory(ctx, nil)
+	if err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("empty: %v %v", got, err)
+	}
+}

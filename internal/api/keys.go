@@ -833,6 +833,7 @@ func (s *Server) declGet(w http.ResponseWriter, r *http.Request, key bool) {
 	} else {
 		v = zoneView(d, m)
 	}
+	s.withLastChange(r.Context(), v, r.PathValue("id"))
 	w.Header().Set("ETag", tag)
 	writeJSON(w, http.StatusOK, v)
 }

@@ -481,6 +481,9 @@ type Store interface {
 	HistoryCount(ctx context.Context, q HistoryQuery) (int, error)
 	// GetHistory returns one entry by id; ErrNotFound if none.
 	GetHistory(ctx context.Context, id string) (HistoryEntry, error)
+	// LatestHistory returns, for each of entities that has history, its newest entry
+	// (time DESC, id DESC). Entities without history are absent from the map.
+	LatestHistory(ctx context.Context, entities []string) (map[string]HistoryEntry, error)
 	// PruneHistory deletes entries with time before before.
 	PruneHistory(ctx context.Context, before time.Time) (int, error)
 	// HistoryEmpty reports whether there are no history entries.
