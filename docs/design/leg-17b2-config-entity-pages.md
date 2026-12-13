@@ -1,6 +1,6 @@
 # Leg 17b2: DHCP config entity pages — notes
 
-Status: **built, PR awaiting Dan's merge** (plan approved 2026-12-12).
+Status: **done**: merged 2026-12-12 (PR #80, main 22c41d6) and deployed to ns10 the same night.
 Design: [`2026-12-12-ui-redesign-design.md`](2026-12-12-ui-redesign-design.md) (§2 G2, G4, G5,
 G7; §5; §6 row 17b). Split from 17b: [`leg-17b-entity-pages.md`](leg-17b-entity-pages.md) §1.
 Plan: [`../plans/leg-17b2-config-entity-pages.md`](../plans/leg-17b2-config-entity-pages.md).
@@ -80,6 +80,10 @@ new shell component (ruling 2, backlog); the other B-169 minors.
 | 6b | ba956ab | option definitions and spaces, keys, zones under `/config`; old URLs redirect (307, query kept); `canonicalForm`, `entityRoute` for every kind; area tabs in G2 order |
 | 7 | f2f525f | acceptance spec `e2e/config.spec.ts`; shared e2e helpers |
 | 8 | 9c45d4f | review fixes: `EntityPage` starts fresh on an id change (keyed, state reset, stale loads dropped); peer row errors on the right row; peer create hint; batch-only entities show their queued form |
+
+Merged 2026-12-12 (PR #80, main 22c41d6) and deployed to ns10 on Dan's go (README §11; backup
+`data.bak-4bbb93d`, `.env.4bbb93d`; images api `bd695024…`, helper `ec70eda8…`, leases `5f2373e2…`;
+drift false, latest deployment unchanged).
 
 Checks: gate green after every task; web vitest 528; `TestEndToEndWebUI` green (7 specs passed,
 2 skipped). Whole-branch review (sonnet): 0 Critical, 1 Important (fixed), 8 Minor.

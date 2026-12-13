@@ -49,5 +49,5 @@ summary here is the record. Gate: `scripts/gate.sh` → `gate: green` after ever
 
 ## Task 8 — controller
 - [x] Whole-branch review (sonnet), fixes, gate green, `TestEndToEndWebUI` green.
-- [ ] PR; merge and ns10 deploy only on Dan's go (`mooring-deploy`, backup first).
-- [ ] Tracking records; backlog entry for moving the 17b pages onto `EntityPage`.
+- [x] PR; merge and ns10 deploy only on Dan's go (`mooring-deploy`, backup first).
+- [x] Tracking records; backlog entry for moving the 17b pages onto `EntityPage`.
