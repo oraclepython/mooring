@@ -8,7 +8,7 @@ without a restart; the host-managed values and the API tokens are shown read-onl
 Notes (rulings): `docs/design/leg-17c2-mooring-options.md`. Design:
 `docs/design/2026-12-12-ui-redesign-design.md` §4.5.
 
-Each task gets a full brief in `.superpowers/sdd/leg-17c2/task-N-brief.md` (scratch); the
+Each task gets a full brief in `.superpowers/sdd/leg-17c2-mooring-options/task-N-brief.md` (scratch); the
 summary here is the record. Gate: `scripts/gate.sh` → `gate: green` after every task.
 
 ## Task 1 — store (`internal/store`)
