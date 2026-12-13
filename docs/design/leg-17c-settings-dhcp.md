@@ -1,0 +1,94 @@
+# Leg 17c: Settings › DHCP server, impact notes, provenance — notes
+
+Status: **plan written, waiting for Dan's approval** (Dan 2026-12-12: "start 17c").
+Design: [`2026-12-12-ui-redesign-design.md`](2026-12-12-ui-redesign-design.md) (§2 G2, G8, G9,
+G10; §4.3, §4.4, §4.5, §4.7; §6 row 17c).
+Plan: [`../plans/leg-17c-settings-dhcp.md`](../plans/leg-17c-settings-dhcp.md).
+Backlog: B-166. Branch `leg/17c-settings-dhcp` from main 543b4bd.
+
+## 1. Scope, and a proposed split
+
+Design §6 gives 17c four backend pieces and the whole Settings area. Together they are larger
+than 17b was, and they fall in two halves that touch different code:
+
+| Part | Backend | UI | Touches |
+| --- | --- | --- | --- |
+| **17c (this leg)** | Settings sections in the catalogue (§4.3); impact notes (§4.4); provenance (§4.7) | Settings › DHCP server (five sections, notes, "set by hand"); reservations list `origin` and `lifecycle` filters (17a ruling 4) | `internal/conf/catalogue`, `internal/api` read side, history store |
+| **17c2 (next)** | Mooring options store, first set (§4.5), each wired so a saved value takes effect; `GET /v1/settings/host` | Settings › Mooring (Interface · Sessions · Drift & deploy · Lifecycle & DNS clean-up · Retention · Host-managed), Account | `internal/store`, `cmd/mooring-api`, sessions, drift watcher, pruners, DNS sweep |
+
+**Proposed (Claude): split as above**, like 17b / 17b2. Until 17c2 lands the impact notes are
+always on (the switch is a 17c2 Mooring option; the UI reads it when it exists). If Dan
+prefers one leg, the plan grows by the 17c2 tasks and nothing below changes.
+
+Out of scope: blocks editing (B-168); the B-169/B-171/B-172 minors; 17d/17e.
+
+## 2. Rulings (Claude's calls, open to Dan's correction)
+
+1. **Settings sections in the catalogue.** Each parameter, permit and built-in option gains
+   `section`: `server` (Server behaviour), `leases`, `ddns` (Dynamic DNS), `logging`, or
+   `other` (Other global settings, the default). It is a fixed table in
+   `internal/conf/catalogue` (the plan's task 1 lists every keyword; reviewed in the PR), served
+   on both catalogue endpoints. Options default to `other`.
+2. **Settings › DHCP server is a layout, never a filter (G10).** Its five pages read
+   `GET /v1/global` and place every item by its catalogue section; an item the catalogue does
+   not know (verbatim, unknown, expression forms) goes to Other, read-only, with the "kept as
+   written" note. Edits use 17b's typed editors and go into the draft as today (`PATCH` with
+   the draft ETag). Routes `/settings/dhcp/<section>`; the area's tab row becomes DHCP server ·
+   Host lifecycle (Mooring and Account come with 17c2). `/config/global` stays the raw
+   Global entity page.
+3. **Impact notes endpoint.** `GET /v1/impact?scope=global` and
+   `GET /v1/impact?scope=<kind>&id=<id>` (kinds: host, subnet, pool, shared-network, group,
+   class, subclass). Answer: `{scope, id, notes: [{kind: parameter|option, name, value,
+   origin: here|inherited, from: {kind, id, name}|null, note}]}`, one item per parameter or
+   option set here or inherited here, in body order (here) then nearest parent first. Computed
+   from the draft (`readModel`, ETag returned) and catalogue facts only; no example values.
+   Unknown kind/id → 404 problem as the other entity routes; malformed id → 400.
+4. **Facts the notes use** (no new hand list): *server-wide* = the catalogue allows it only in
+   the global scope; *no effect here* = the scope is in its `NoEffect`; *inherited* = the
+   catalogue's `Inherited`; who overrides = the descendant scopes in the draft that set the
+   same keyword (or option `space.name`); who inherits = the descendant subnets, pools and
+   reservations that do not. Classes and subclasses are not counted as inheritors (their
+   effect depends on matching, not on nesting); a note there says so.
+5. **Sentence templates** (to be reviewed by Dan; the backend holds them, the UI only shows
+   them). `{…}` are the draft's own values; a list shows up to five names, then "and N more".
+   - N1 set here, inherited by others: "Applies to {s} subnets, {p} pools and {r}
+     reservations below this scope that do not set it themselves."
+   - N2 overridden below: "Overridden in {n} scopes: {names}."
+   - N3 inherited: "Inherited from {kind} {name}, where it is {value}."
+   - N4 server-wide: "Server-wide: dhcpd reads it once at start; it takes effect when the next
+     deploy restarts dhcpd."
+   - N5 no effect: "dhcpd accepts this here but ignores it; it has effect in {scopes}."
+   - N6 kept verbatim: "Kept as written: Mooring does not know this statement's effect."
+   - N7 class scope: "Applies to clients that match this class, wherever they are."
+   - Zero counts drop out ("Applies to 3 reservations …"); nothing below → "Applies to this
+     scope only." N1/N2 may both appear, joined by a space.
+6. **Provenance.** History already records every entity change with its id and cause
+   (`internal/history`), and global-scope changes in one `global` entry with `equiv` paths
+   such as `Global/Param(default-lease-time)#0`. So no new recording: a store query returns,
+   per entity id, the newest entry; entity GETs and the reservation list rows carry
+   `last_change: {revision, cause, at}` (null when the history has none, e.g. pruned). Global
+   items take theirs from the newest `global` entry whose change path names the item (task 3
+   pins the path format with a test). The UI marks `cause = reconcile` as "set by hand",
+   linking to the revision.
+7. **Reservation filters from 17a ruling 4.** `origin=hand|mooring` (hand = last change cause
+   `reconcile`; mooring = any other cause or none) and `lifecycle=active|stale|not_tracked|never_seen` (the states of
+   `GET /v1/lifecycle`), applied in the backend before paging; FilterBar selects on the
+   reservations list.
+8. **Accepted when** (design §6): notes match the draft in tests built from an ns10-like
+   fixture (`testdata/conf/ns10-anon.conf`, no live copy); Playwright opens Settings › DHCP server, changes
+   `default-lease-time` through the typed field, sees the note and the draft diff, and finds a
+   hand-set item (reconciled in the test) marked "set by hand".
+
+## 3. Results
+
+(filled in as tasks finish)
+
+## 4. Notes for later legs
+
+- 17c2: the Mooring options store and its first set; the impact-notes switch; host-managed
+  values; Account (API tokens, read-only).
+
+## 5. Decision log
+
+1. Leg start, 2026-12-12, Dan: "start 17c"; notes and plan written, split into 17c / 17c2
+   proposed.
