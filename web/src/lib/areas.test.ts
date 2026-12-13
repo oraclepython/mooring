@@ -31,3 +31,11 @@ it('picks the active tab', () => {
 	expect(activeTab(ops, '/draft/test')).toBe('/draft/diff');
 	expect(activeTab(ops, '/deployments/d1')).toBe('/deployments');
 });
+
+it('puts /config/classes and /config/subclasses in the config area with Classes active', () => {
+	const cfg = AREAS.find((a) => a.key === 'config')!;
+	expect(cfg.tabs.map((t) => t.href).slice(0, 3)).toEqual(['/config/global', '/config/classes', '/config/groups']);
+	expect(areaOf('/config/subclasses/x/general')).toBe('config');
+	expect(activeTab(cfg, '/config/subclasses/x/general')).toBe('/config/classes');
+	expect(activeTab(cfg, '/config/classes/x/subclasses')).toBe('/config/classes');
+});

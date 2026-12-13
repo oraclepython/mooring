@@ -1,0 +1,44 @@
+<script lang="ts">
+	import EntityPage from '../../../../../lib/components/EntityPage.svelte';
+	import type { Entity, GeneralCtx, TabCtx } from '../../../../../lib/components/EntityPage.svelte';
+	import ClassForm from '../../../../../lib/components/ClassForm.svelte';
+	import { idPath } from '../../../../../lib/api/paths';
+
+	type Sub = { id: string; data: string };
+	const title = (e: Entity | null) => (e && typeof e.name === 'string' ? e.name : '');
+	const tabs = ['general', 'subclasses', 'options', 'statements', 'blocks', 'other', 'history'];
+</script>
+
+<EntityPage collection="classes" uiBase="/config/classes" noun="class" {tabs} scope="class" {title} deleteTo={() => '/config/classes'}>
+	{#snippet crumb()}<a href="/config/classes">Classes</a> › {/snippet}
+	{#snippet general(ctx: GeneralCtx)}
+		{#if ctx.entity}
+			<ClassForm step={ctx.step} initial={ctx.entity as never} onapply={ctx.apply} onqueue={ctx.patchOp} onreload={ctx.reload}>
+				{@render ctx.deleteControls()}
+			</ClassForm>
+		{/if}
+	{/snippet}
+	{#snippet tab(t: TabCtx)}
+		{#if t.tab === 'subclasses'}
+			{@const subs = ((t.entity?.subclasses ?? []) as Sub[])}
+			{#if subs.length === 0}
+				<p class="muted">No subclasses</p>
+			{:else}
+				<table>
+					<thead><tr><th>Data</th></tr></thead>
+					<tbody>
+						{#each subs as s}
+							<tr><td><a class="mono" href={`/config/subclasses/${idPath(s.id)}/general`}>{s.data}</a></td></tr>
+						{/each}
+					</tbody>
+				</table>
+			{/if}
+			{#if t.entity}<p><a href={`/config/subclasses/new?class=${idPath(t.entity.id)}`}>New subclass</a></p>{/if}
+		{/if}
+	{/snippet}
+</EntityPage>
+
+<style>
+	.muted { color: var(--muted); }
+	.mono { font-family: ui-monospace, monospace; }
+</style>

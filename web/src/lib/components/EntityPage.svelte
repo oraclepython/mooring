@@ -68,7 +68,7 @@
 		tabLabels?: Record<string, string>;
 		scope?: Scope;
 		title: (e: Entity | null, created: Record<string, unknown> | null) => string;
-		crumb: Snippet;
+		crumb: Snippet<[Entity | null]>;
 		deleteTo: (e: Entity | null) => string;
 		general: Snippet<[GeneralCtx]>;
 		tab?: Snippet<[TabCtx]>;
@@ -186,7 +186,7 @@
 	<button type="button" class="danger" onclick={() => (confirming = true)}>Delete…</button>
 {/snippet}
 
-<nav class="crumb">{@render crumb()}<span>{heading}</span></nav>
+<nav class="crumb">{@render crumb(entity)}<span>{heading}</span></nav>
 <h1>{heading}</h1>
 <Tabs label="Sections" items={tabItems} active={`${uiBase}/${id}/${tab}`} />
 <ProblemList problem={tabProblem} />
