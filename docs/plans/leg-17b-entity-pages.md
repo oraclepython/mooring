@@ -34,11 +34,11 @@ summary here is the record. Gate: `scripts/gate.sh` → `gate: green` after ever
 
 ## Task 4 — page object on the remaining lists, host filters, subnet usage, B-167 backend (`internal/api`, `internal/store`)
 Split into 4a (in-memory lists paged), 4b (cursor-list totals in the store, DNS findings by host), 4c (leases by host, subnet usage, B-167).
-- [ ] Rulings 5, 6, 7 on the lists named there.
-- [ ] B-167: forwarded headers read from the proxy's own entry, consistently;
+- [x] Rulings 5, 6, 7 on the lists named there.
+- [x] B-167: forwarded headers read from the proxy's own entry, consistently;
       `Location` says `/api/v1/…` to `/api/v1` callers; empty `?subnet=` means no filter on
       every list; pools `q` matches the `10.0.10.0/24` form.
-- [ ] OpenAPI. Commit `api: paging on every list, host filters, subnet usage (leg 17b)`.
+- [x] OpenAPI. Commit `api: paging on every list, host filters, subnet usage (leg 17b)`.
 
 ## Task 5 — typed editors (`web/src/lib`)
 - [ ] `catalogue` store (two GETs, cached per session, refetched on the draft event).
