@@ -12,6 +12,7 @@
 	import { checkSession, installAuthGuard } from '../lib/stores/session';
 	import { refreshDraft } from '../lib/stores/draft';
 	import { connectDrift } from '../lib/stores/drift';
+	import { loadMooring } from '../lib/stores/mooring';
 
 	let { children } = $props();
 	let ready = $state(false);
@@ -39,6 +40,7 @@
 				return;
 			}
 			ready = true;
+			void loadMooring();
 		}
 		void refreshDraft();
 	});

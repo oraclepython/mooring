@@ -1,0 +1,110 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+const st = vi.hoisted(() => ({ page: { params: {} as Record<string, string>, url: new URL('http://x/') } }));
+vi.mock('$app/state', () => st);
+import Page from './+page.svelte';
+import { mooring } from '../../../../lib/stores/mooring';
+
+const settings = {
+	impact_notes: true, page_size: 50, time_display: 'local', session_idle_minutes: 60, session_max_hours: 24,
+	drift_safety_poll: false, drift_safety_poll_seconds: 300, restart_wait_seconds: 10, leases_stale_minutes: 15,
+	dns_writes: false, dns_sweep_hours: 24, history_days: 90, lease_history_days: 30, audit_retention_days: 0, audit_prune_hours: 24
+};
+const origin = Object.fromEntries(Object.keys(settings).map((k) => [k, 'default']));
+origin.page_size = 'saved';
+origin.time_display = 'environment';
+
+type Call = { method: string; path: string; search: string; ifMatch: string | null; body: unknown };
+let calls: Call[] = [];
+let patchAnswer: () => Response;
+beforeEach(() => {
+	calls = [];
+	mooring.set(null);
+	patchAnswer = () => Response.json({ settings, origin, version: 4, warnings: ['WARN-ONE'] }, { headers: { ETag: '"v4"' } });
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
+		const body = req.method === 'PATCH' ? await req.json() : null;
+		calls.push({ method: req.method, path: u.pathname, search: u.search, ifMatch: req.headers.get('If-Match'), body });
+		if (u.pathname === '/v1/settings/mooring' && req.method === 'GET') return Response.json({ settings, origin, version: 3 }, { headers: { ETag: '"v3"' } });
+		if (u.pathname === '/v1/settings/mooring' && req.method === 'PATCH') return patchAnswer();
+		if (u.pathname === '/v1/settings/host')
+			return Response.json({ items: [{ name: 'listen', value: ':8080', env: 'MOORING_LISTEN' }, { name: 'tls_hosts', value: ['a.example', 'b.example'], env: 'MOORING_TLS_HOSTS' }, { name: 'sock', value: null, env: 'MOORING_SOCK' }] });
+		return new Response(null, { status: 500 });
+	});
+});
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
+});
+const at = (section: string) => {
+	st.page.params = { section };
+	st.page.url = new URL(`http://x/settings/mooring/${section}`);
+};
+
+it('interface shows its three fields with origin chips', async () => {
+	at('interface');
+	render(Page);
+	expect(await screen.findByLabelText('Impact notes')).toBeTruthy();
+	const size = (await screen.findByLabelText('Default page size')) as HTMLSelectElement;
+	expect(size.value).toBe('50');
+	expect(screen.getByLabelText('Time display')).toBeTruthy();
+	expect(screen.getByText('saved')).toBeTruthy();
+	expect(screen.getByText('from environment')).toBeTruthy();
+	expect(screen.getAllByText('default').length).toBe(1);
+});
+
+it('Check sends a dry run with If-Match, Save sends the same body for real', async () => {
+	at('interface');
+	render(Page);
+	const size = (await screen.findByLabelText('Default page size')) as HTMLSelectElement;
+	await fireEvent.change(size, { target: { value: '100' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+	await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
+	const dry = calls.find((c) => c.method === 'PATCH')!;
+	expect(dry.search).toContain('dry_run=true');
+	expect(dry.ifMatch).toBe('"v3"');
+	expect(dry.body).toEqual({ page_size: 100 });
+	expect(await screen.findByText('WARN-ONE')).toBeTruthy();
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH').length).toBe(2));
+	const real = calls.filter((c) => c.method === 'PATCH')[1];
+	expect(real.search).not.toContain('dry_run');
+	expect(real.body).toEqual({ page_size: 100 });
+});
+
+it('turning on dns_writes asks first; cancel sends nothing', async () => {
+	at('lifecycle-dns');
+	render(Page);
+	await fireEvent.click(await screen.findByLabelText('DNS writes'));
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	expect(await screen.findByText('Turn on DNS writes? Mooring will add and remove records in the zones it manages.')).toBeTruthy();
+	expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+	await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+	expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	await fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
+	await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
+	expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ dns_writes: true });
+});
+
+it('a 422 shows its message under the field', async () => {
+	patchAnswer = () =>
+		Response.json({ status: 422, title: 'invalid_setting', errors: [{ path: 'session_idle_minutes', message: 'IDLE-TOO-SMALL' }] }, { status: 422, headers: { 'Content-Type': 'application/problem+json' } });
+	at('sessions');
+	render(Page);
+	const idle = (await screen.findByLabelText('Idle timeout (minutes)')) as HTMLInputElement;
+	await fireEvent.input(idle, { target: { value: '1' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+	expect(await screen.findByText('IDLE-TOO-SMALL')).toBeTruthy();
+});
+
+it('host section lists the values, arrays joined, null as a dash', async () => {
+	at('host');
+	render(Page);
+	expect(await screen.findByText(':8080')).toBeTruthy();
+	expect(screen.getByText('a.example, b.example')).toBeTruthy();
+	expect(screen.getByText('MOORING_TLS_HOSTS')).toBeTruthy();
+	expect(screen.getByText('—')).toBeTruthy();
+	expect(screen.getByText(/need a restart to change/)).toBeTruthy();
+});

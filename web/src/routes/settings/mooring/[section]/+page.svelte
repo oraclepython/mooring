@@ -1,0 +1,183 @@
+<script lang="ts">
+	import Confirm from '../../../../lib/components/Confirm.svelte';
+	import FieldError from '../../../../lib/components/FieldError.svelte';
+	import ProblemList from '../../../../lib/components/ProblemList.svelte';
+	import Tabs from '../../../../lib/components/Tabs.svelte';
+	import DataTable from '../../../../lib/components/DataTable.svelte';
+	import { api, problemOf, type Problem } from '../../../../lib/api/client';
+	import { loadMooring, mooring, saveMooring, type MooringPatch, type MooringSettings } from '../../../../lib/stores/mooring';
+	import { page } from '$app/state';
+
+	type Kind = 'bool' | 'number' | 'select';
+	type Field = { key: keyof MooringSettings; label: string; kind: Kind; help?: string; options?: { value: string | number; label: string }[]; disabledWhen?: keyof MooringSettings };
+	const sizes = [10, 25, 50, 100, 200].map((n) => ({ value: n, label: String(n) }));
+	const SECTIONS: { id: string; label: string; fields: Field[] }[] = [
+		{ id: 'interface', label: 'Interface', fields: [
+			{ key: 'impact_notes', label: 'Impact notes', kind: 'bool', help: 'Show on Settings › DHCP server what each setting does to this configuration.' },
+			{ key: 'page_size', label: 'Default page size', kind: 'select', options: sizes },
+			{ key: 'time_display', label: 'Time display', kind: 'select', options: [{ value: 'local', label: 'Local time' }, { value: 'utc', label: 'UTC' }] }
+		] },
+		{ id: 'sessions', label: 'Sessions', fields: [
+			{ key: 'session_idle_minutes', label: 'Idle timeout (minutes)', kind: 'number' },
+			{ key: 'session_max_hours', label: 'Maximum session length (hours)', kind: 'number' }
+		] },
+		{ id: 'drift-deploy', label: 'Drift & deploy', fields: [
+			{ key: 'drift_safety_poll', label: 'Drift safety-net check', kind: 'bool' },
+			{ key: 'drift_safety_poll_seconds', label: 'Safety-net interval (seconds)', kind: 'number', disabledWhen: 'drift_safety_poll' },
+			{ key: 'restart_wait_seconds', label: 'Wait for dhcpd to start (seconds)', kind: 'number' },
+			{ key: 'leases_stale_minutes', label: 'Leases view stale after (minutes)', kind: 'number' }
+		] },
+		{ id: 'lifecycle-dns', label: 'Lifecycle & DNS clean-up', fields: [
+			{ key: 'dns_writes', label: 'DNS writes', kind: 'bool' },
+			{ key: 'dns_sweep_hours', label: 'DNS safety-net sweep (hours)', kind: 'number' }
+		] },
+		{ id: 'retention', label: 'Retention', fields: [
+			{ key: 'history_days', label: 'Change history (days)', kind: 'number' },
+			{ key: 'lease_history_days', label: 'Lease history (days, 0 keeps all)', kind: 'number' },
+			{ key: 'audit_retention_days', label: 'Audit log (days, 0 keeps all)', kind: 'number' },
+			{ key: 'audit_prune_hours', label: 'Audit clean-up interval (hours)', kind: 'number' }
+		] },
+		{ id: 'host', label: 'Host-managed', fields: [] }
+	];
+	const tabItems = SECTIONS.map((s) => ({ label: s.label, href: `/settings/mooring/${s.id}` }));
+	const chip = { default: 'default', environment: 'from environment', saved: 'saved' } as const;
+
+	const section = $derived(SECTIONS.find((s) => s.id === page.params.section) ?? SECTIONS[0]);
+	let form = $state<Record<string, unknown>>({});
+	let loadedFor = '';
+	let problem = $state<Problem | null>(null);
+	let warnings = $state<string[] | null>(null);
+	let note = $state('');
+	let confirm = $state(false);
+	let hostRows = $state<{ name: string; value: string; env: string }[]>([]);
+	let hostProblem = $state<Problem | null>(null);
+
+	// Reset the form from the store when the section opens or the stored version changes.
+	$effect(() => {
+		const m = $mooring;
+		const key = section.id + ':' + (m?.version ?? '');
+		if (!m || key === loadedFor) return;
+		loadedFor = key;
+		form = Object.fromEntries(section.fields.map((f) => [f.key, m.settings[f.key]]));
+		problem = null;
+		warnings = null;
+	});
+	$effect(() => {
+		if (!$mooring) void loadMooring();
+	});
+	$effect(() => {
+		if (section.id !== 'host') return;
+		void (async () => {
+			try {
+				const r = await api.GET('/v1/settings/host');
+				if (r.data) {
+					hostRows = r.data.items.map((i) => ({ name: i.name, env: i.env, value: Array.isArray(i.value) ? i.value.join(', ') : i.value === null || i.value === undefined ? '—' : String(i.value) }));
+					hostProblem = null;
+				} else hostProblem = problemOf(r.response, r.error);
+			} catch {
+				hostProblem = { status: 0, title: 'The host values could not be read' };
+			}
+		})();
+	});
+
+	const patch = (): MooringPatch => {
+		const m = $mooring!;
+		const out: Record<string, unknown> = {};
+		for (const f of section.fields) {
+			let v = form[f.key];
+			if (f.kind === 'number' || (f.kind === 'select' && typeof m.settings[f.key] === 'number')) v = Number(v);
+			if (v !== m.settings[f.key]) out[f.key] = v;
+		}
+		return out as MooringPatch;
+	};
+	const hasPath = (p: string) => !!problem?.errors?.some((e) => e.path === p);
+	const general = $derived(problem && problem.status !== 412 && !problem.errors?.some((e) => e.path && section.fields.some((f) => f.key === e.path)) ? problem : null);
+
+	async function run(dry: boolean) {
+		const m = $mooring;
+		if (!m) return;
+		note = '';
+		const r = await saveMooring(patch(), dry, m.etag);
+		if (r.ok) {
+			problem = null;
+			warnings = r.data.warnings ?? [];
+			if (!dry) {
+				loadedFor = '';
+				note = 'Saved.';
+			} else note = 'Checked, nothing stored.';
+		} else if (r.problem.status === 412) {
+			problem = null;
+			warnings = null;
+			loadedFor = '';
+			await loadMooring();
+			note = 'Settings changed elsewhere; reloaded.';
+		} else {
+			problem = r.problem;
+			warnings = null;
+		}
+	}
+	function trySave() {
+		if (patch().dns_writes === true) confirm = true;
+		else void run(false);
+	}
+	const idOf = (k: string) => 'mf-' + k;
+</script>
+
+<h1>Settings › Mooring</h1>
+<Tabs label="Sections" items={tabItems} active={`/settings/mooring/${section.id}`} />
+
+{#if section.id === 'host'}
+	<p>These values are set on the host (compose.yml / .env) and need a restart to change.</p>
+	<ProblemList problem={hostProblem} />
+	<DataTable columns={[{ key: 'name', label: 'Name' }, { key: 'value', label: 'Value', mono: true }, { key: 'env', label: 'Set by', mono: true }]} rows={hostRows} empty="No values." />
+{:else if $mooring}
+	<h2>{section.label}</h2>
+	<form class="settings" onsubmit={(e) => { e.preventDefault(); trySave(); }}>
+		{#each section.fields as f (f.key)}
+			<div class="field">
+				{#if f.kind === 'bool'}
+					<label><input type="checkbox" id={idOf(f.key)} bind:checked={form[f.key] as boolean} /> {f.label}</label>
+				{:else if f.kind === 'select'}
+					<label for={idOf(f.key)}>{f.label}</label>
+					<select id={idOf(f.key)} bind:value={form[f.key]}>
+						{#each f.options ?? [] as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
+					</select>
+				{:else}
+					<label for={idOf(f.key)}>{f.label}</label>
+					<input id={idOf(f.key)} type="number" min="0" bind:value={form[f.key]} disabled={f.disabledWhen ? !form[f.disabledWhen] : false} />
+				{/if}
+				<span class="chip">{chip[$mooring.origin[f.key]]}</span>
+				{#if f.help}<div class="help">{f.help}</div>{/if}
+				<FieldError problem={hasPath(f.key) ? problem : null} path={f.key} />
+			</div>
+		{/each}
+		{#if section.id === 'lifecycle-dns'}<p><a href="/lifecycle">Host lifecycle settings</a></p>{/if}
+		<ProblemList problem={general} />
+		{#if problem?.status === 0}<div class="error" role="alert">{problem.title}</div>{/if}
+		<div class="actions">
+			<button type="button" onclick={() => void run(true)}>Check</button>
+			<button type="submit" class="primary">Save</button>
+		</div>
+	</form>
+	{#if note}<p role="status">{note}</p>{/if}
+	{#if warnings && warnings.length}
+		<section class="answer" role="status">
+			<ul>{#each warnings as w}<li>{w}</li>{/each}</ul>
+		</section>
+	{/if}
+{/if}
+
+{#if confirm}
+	<Confirm
+		message="Turn on DNS writes? Mooring will add and remove records in the zones it manages."
+		onconfirm={() => { confirm = false; void run(false); }}
+		oncancel={() => (confirm = false)}
+	/>
+{/if}
+
+<style>
+	.field { margin: 8px 0; }
+	.chip { font-size: 11px; background: var(--code-bg); border-radius: 9px; padding: 1px 8px; margin-left: 6px; }
+	.help { font-size: 12px; color: var(--muted); }
+	.actions { margin-top: 12px; display: flex; gap: 8px; }
+</style>
