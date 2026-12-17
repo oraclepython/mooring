@@ -322,7 +322,9 @@ func (s *Server) handleMooringPatch(w http.ResponseWriter, r *http.Request) {
 		warnings = append(warnings, dnsWritesWarning)
 	}
 	saved := after
-	if !dry {
+	// A patch that changes nothing stores nothing: no new version, history
+	// entry, notification or timer reset.
+	if !dry && after != before {
 		if s.store == nil {
 			s.fail(w, r, errors.New("no store"))
 			return
@@ -344,7 +346,11 @@ func (s *Server) handleMooringPatch(w http.ResponseWriter, r *http.Request) {
 		s.mooringSettingsChanged(r, before, saved)
 	}
 	w.Header().Set("ETag", lifecycleSettingsETag(saved.Version))
-	writeJSON(w, http.StatusOK, mooringBody(saved, moptOrigin("saved"), warnings))
+	origin := moptOrigin("saved")
+	if after == before {
+		origin = s.moptState().origin
+	}
+	writeJSON(w, http.StatusOK, mooringBody(saved, origin, warnings))
 }
 
 // mooringSettingsChanged records the history entry, the notification and the

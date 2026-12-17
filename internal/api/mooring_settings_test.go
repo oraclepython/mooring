@@ -194,7 +194,7 @@ func TestMooringValidation(t *testing.T) {
 
 func TestMooringLoadEnvIgnored(t *testing.T) {
 	f := moptFx(t)
-	if c, b, _ := f.patchMooring(`"0"`, `{"dns_sweep_hours":24}`); c != 200 {
+	if c, b, _ := f.patchMooring(`"0"`, `{"page_size":50}`); c != 200 {
 		t.Fatalf("%d %s", c, b)
 	}
 	var buf bytes.Buffer
@@ -292,5 +292,25 @@ func TestHistoryCauseSettings(t *testing.T) {
 	w := f.do("GET", "/v1/history?cause=bogus", f.authHdr(), "")
 	if w.Code != 400 || !strings.Contains(w.Body.String(), "cause must be deploy, restore, reconcile, dns, lifecycle or settings") {
 		t.Errorf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestMooringPatchNoChange(t *testing.T) {
+	f := moptFx(t)
+	hooks := 0
+	f.srv.OnMooringSettings(func(store.MooringSettings) { hooks++ })
+	c, b, tag := f.patchMooring(`"0"`, `{"page_size":25}`)
+	if c != 200 || tag != `"0"` || !strings.Contains(b, `"version":0`) {
+		t.Fatalf("no-op on defaults: %d %s %s", c, tag, b)
+	}
+	if _, _, tag = f.patchMooring(`"0"`, `{"page_size":100}`); tag != `"1"` {
+		t.Fatalf("change: tag %s", tag)
+	}
+	c, _, tag = f.patchMooring(`"1"`, `{"page_size":100}`)
+	if c != 200 || tag != `"1"` || hooks != 1 {
+		t.Fatalf("no-op after save: %d %s hooks=%d", c, tag, hooks)
+	}
+	if s, _ := f.srv.store.MooringSettingsGet(t.Context()); s.Version != 1 {
+		t.Fatalf("stored version %d", s.Version)
 	}
 }
