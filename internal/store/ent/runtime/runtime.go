@@ -19,6 +19,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
 	"github.com/oraclepython/mooring/internal/store/ent/leasesync"
 	"github.com/oraclepython/mooring/internal/store/ent/lifecyclesetting"
+	"github.com/oraclepython/mooring/internal/store/ent/mooringsetting"
 	"github.com/oraclepython/mooring/internal/store/ent/notification"
 	"github.com/oraclepython/mooring/internal/store/ent/outage"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
@@ -300,6 +301,76 @@ func init() {
 	lifecyclesettingDescID := lifecyclesettingFields[0].Descriptor()
 	// lifecyclesetting.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	lifecyclesetting.IDValidator = lifecyclesettingDescID.Validators[0].(func(string) error)
+	mooringsettingFields := schema.MooringSetting{}.Fields()
+	_ = mooringsettingFields
+	// mooringsettingDescImpactNotes is the schema descriptor for impact_notes field.
+	mooringsettingDescImpactNotes := mooringsettingFields[1].Descriptor()
+	// mooringsetting.DefaultImpactNotes holds the default value on creation for the impact_notes field.
+	mooringsetting.DefaultImpactNotes = mooringsettingDescImpactNotes.Default.(bool)
+	// mooringsettingDescPageSize is the schema descriptor for page_size field.
+	mooringsettingDescPageSize := mooringsettingFields[2].Descriptor()
+	// mooringsetting.DefaultPageSize holds the default value on creation for the page_size field.
+	mooringsetting.DefaultPageSize = mooringsettingDescPageSize.Default.(int)
+	// mooringsettingDescTimeDisplay is the schema descriptor for time_display field.
+	mooringsettingDescTimeDisplay := mooringsettingFields[3].Descriptor()
+	// mooringsetting.DefaultTimeDisplay holds the default value on creation for the time_display field.
+	mooringsetting.DefaultTimeDisplay = mooringsettingDescTimeDisplay.Default.(string)
+	// mooringsettingDescSessionIdleMinutes is the schema descriptor for session_idle_minutes field.
+	mooringsettingDescSessionIdleMinutes := mooringsettingFields[4].Descriptor()
+	// mooringsetting.DefaultSessionIdleMinutes holds the default value on creation for the session_idle_minutes field.
+	mooringsetting.DefaultSessionIdleMinutes = mooringsettingDescSessionIdleMinutes.Default.(int)
+	// mooringsettingDescSessionMaxHours is the schema descriptor for session_max_hours field.
+	mooringsettingDescSessionMaxHours := mooringsettingFields[5].Descriptor()
+	// mooringsetting.DefaultSessionMaxHours holds the default value on creation for the session_max_hours field.
+	mooringsetting.DefaultSessionMaxHours = mooringsettingDescSessionMaxHours.Default.(int)
+	// mooringsettingDescDriftSafetyPoll is the schema descriptor for drift_safety_poll field.
+	mooringsettingDescDriftSafetyPoll := mooringsettingFields[6].Descriptor()
+	// mooringsetting.DefaultDriftSafetyPoll holds the default value on creation for the drift_safety_poll field.
+	mooringsetting.DefaultDriftSafetyPoll = mooringsettingDescDriftSafetyPoll.Default.(bool)
+	// mooringsettingDescDriftSafetyPollSeconds is the schema descriptor for drift_safety_poll_seconds field.
+	mooringsettingDescDriftSafetyPollSeconds := mooringsettingFields[7].Descriptor()
+	// mooringsetting.DefaultDriftSafetyPollSeconds holds the default value on creation for the drift_safety_poll_seconds field.
+	mooringsetting.DefaultDriftSafetyPollSeconds = mooringsettingDescDriftSafetyPollSeconds.Default.(int)
+	// mooringsettingDescRestartWaitSeconds is the schema descriptor for restart_wait_seconds field.
+	mooringsettingDescRestartWaitSeconds := mooringsettingFields[8].Descriptor()
+	// mooringsetting.DefaultRestartWaitSeconds holds the default value on creation for the restart_wait_seconds field.
+	mooringsetting.DefaultRestartWaitSeconds = mooringsettingDescRestartWaitSeconds.Default.(int)
+	// mooringsettingDescLeasesStaleMinutes is the schema descriptor for leases_stale_minutes field.
+	mooringsettingDescLeasesStaleMinutes := mooringsettingFields[9].Descriptor()
+	// mooringsetting.DefaultLeasesStaleMinutes holds the default value on creation for the leases_stale_minutes field.
+	mooringsetting.DefaultLeasesStaleMinutes = mooringsettingDescLeasesStaleMinutes.Default.(int)
+	// mooringsettingDescDNSWrites is the schema descriptor for dns_writes field.
+	mooringsettingDescDNSWrites := mooringsettingFields[10].Descriptor()
+	// mooringsetting.DefaultDNSWrites holds the default value on creation for the dns_writes field.
+	mooringsetting.DefaultDNSWrites = mooringsettingDescDNSWrites.Default.(bool)
+	// mooringsettingDescDNSSweepHours is the schema descriptor for dns_sweep_hours field.
+	mooringsettingDescDNSSweepHours := mooringsettingFields[11].Descriptor()
+	// mooringsetting.DefaultDNSSweepHours holds the default value on creation for the dns_sweep_hours field.
+	mooringsetting.DefaultDNSSweepHours = mooringsettingDescDNSSweepHours.Default.(int)
+	// mooringsettingDescHistoryDays is the schema descriptor for history_days field.
+	mooringsettingDescHistoryDays := mooringsettingFields[12].Descriptor()
+	// mooringsetting.DefaultHistoryDays holds the default value on creation for the history_days field.
+	mooringsetting.DefaultHistoryDays = mooringsettingDescHistoryDays.Default.(int)
+	// mooringsettingDescLeaseHistoryDays is the schema descriptor for lease_history_days field.
+	mooringsettingDescLeaseHistoryDays := mooringsettingFields[13].Descriptor()
+	// mooringsetting.DefaultLeaseHistoryDays holds the default value on creation for the lease_history_days field.
+	mooringsetting.DefaultLeaseHistoryDays = mooringsettingDescLeaseHistoryDays.Default.(int)
+	// mooringsettingDescAuditRetentionDays is the schema descriptor for audit_retention_days field.
+	mooringsettingDescAuditRetentionDays := mooringsettingFields[14].Descriptor()
+	// mooringsetting.DefaultAuditRetentionDays holds the default value on creation for the audit_retention_days field.
+	mooringsetting.DefaultAuditRetentionDays = mooringsettingDescAuditRetentionDays.Default.(int)
+	// mooringsettingDescAuditPruneHours is the schema descriptor for audit_prune_hours field.
+	mooringsettingDescAuditPruneHours := mooringsettingFields[15].Descriptor()
+	// mooringsetting.DefaultAuditPruneHours holds the default value on creation for the audit_prune_hours field.
+	mooringsetting.DefaultAuditPruneHours = mooringsettingDescAuditPruneHours.Default.(int)
+	// mooringsettingDescVersion is the schema descriptor for version field.
+	mooringsettingDescVersion := mooringsettingFields[16].Descriptor()
+	// mooringsetting.DefaultVersion holds the default value on creation for the version field.
+	mooringsetting.DefaultVersion = mooringsettingDescVersion.Default.(int64)
+	// mooringsettingDescID is the schema descriptor for id field.
+	mooringsettingDescID := mooringsettingFields[0].Descriptor()
+	// mooringsetting.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	mooringsetting.IDValidator = mooringsettingDescID.Validators[0].(func(string) error)
 	notificationFields := schema.Notification{}.Fields()
 	_ = notificationFields
 	// notificationDescSeverity is the schema descriptor for severity field.

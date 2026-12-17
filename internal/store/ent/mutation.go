@@ -28,6 +28,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
 	"github.com/oraclepython/mooring/internal/store/ent/leasesync"
 	"github.com/oraclepython/mooring/internal/store/ent/lifecyclesetting"
+	"github.com/oraclepython/mooring/internal/store/ent/mooringsetting"
 	"github.com/oraclepython/mooring/internal/store/ent/notification"
 	"github.com/oraclepython/mooring/internal/store/ent/outage"
 	"github.com/oraclepython/mooring/internal/store/ent/predicate"
@@ -63,6 +64,7 @@ const (
 	TypeLeaseHistory     = "LeaseHistory"
 	TypeLeaseSync        = "LeaseSync"
 	TypeLifecycleSetting = "LifecycleSetting"
+	TypeMooringSetting   = "MooringSetting"
 	TypeNotification     = "Notification"
 	TypeOutage           = "Outage"
 	TypeRevision         = "Revision"
@@ -13033,6 +13035,1601 @@ func (m *LifecycleSettingMutation) ClearEdge(name string) error {
 // It returns an error if the edge is not defined in the schema.
 func (m *LifecycleSettingMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown LifecycleSetting edge %s", name)
+}
+
+// MooringSettingMutation represents an operation that mutates the MooringSetting nodes in the graph.
+type MooringSettingMutation struct {
+	config
+	op                           Op
+	typ                          string
+	id                           *string
+	impact_notes                 *bool
+	page_size                    *int
+	addpage_size                 *int
+	time_display                 *string
+	session_idle_minutes         *int
+	addsession_idle_minutes      *int
+	session_max_hours            *int
+	addsession_max_hours         *int
+	drift_safety_poll            *bool
+	drift_safety_poll_seconds    *int
+	adddrift_safety_poll_seconds *int
+	restart_wait_seconds         *int
+	addrestart_wait_seconds      *int
+	leases_stale_minutes         *int
+	addleases_stale_minutes      *int
+	dns_writes                   *bool
+	dns_sweep_hours              *int
+	adddns_sweep_hours           *int
+	history_days                 *int
+	addhistory_days              *int
+	lease_history_days           *int
+	addlease_history_days        *int
+	audit_retention_days         *int
+	addaudit_retention_days      *int
+	audit_prune_hours            *int
+	addaudit_prune_hours         *int
+	version                      *int64
+	addversion                   *int64
+	updated_at                   *time.Time
+	clearedFields                map[string]struct{}
+	done                         bool
+	oldValue                     func(context.Context) (*MooringSetting, error)
+	predicates                   []predicate.MooringSetting
+}
+
+var _ ent.Mutation = (*MooringSettingMutation)(nil)
+
+// mooringsettingOption allows management of the mutation configuration using functional options.
+type mooringsettingOption func(*MooringSettingMutation)
+
+// newMooringSettingMutation creates new mutation for the MooringSetting entity.
+func newMooringSettingMutation(c config, op Op, opts ...mooringsettingOption) *MooringSettingMutation {
+	m := &MooringSettingMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeMooringSetting,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withMooringSettingID sets the ID field of the mutation.
+func withMooringSettingID(id string) mooringsettingOption {
+	return func(m *MooringSettingMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *MooringSetting
+		)
+		m.oldValue = func(ctx context.Context) (*MooringSetting, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().MooringSetting.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withMooringSetting sets the old MooringSetting of the mutation.
+func withMooringSetting(node *MooringSetting) mooringsettingOption {
+	return func(m *MooringSettingMutation) {
+		m.oldValue = func(context.Context) (*MooringSetting, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m MooringSettingMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m MooringSettingMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of MooringSetting entities.
+func (m *MooringSettingMutation) SetID(id string) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *MooringSettingMutation) ID() (id string, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *MooringSettingMutation) IDs(ctx context.Context) ([]string, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []string{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().MooringSetting.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetImpactNotes sets the "impact_notes" field.
+func (m *MooringSettingMutation) SetImpactNotes(b bool) {
+	m.impact_notes = &b
+}
+
+// ImpactNotes returns the value of the "impact_notes" field in the mutation.
+func (m *MooringSettingMutation) ImpactNotes() (r bool, exists bool) {
+	v := m.impact_notes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldImpactNotes returns the old "impact_notes" field's value of the MooringSetting entity.
+// If the MooringSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MooringSettingMutation) OldImpactNotes(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldImpactNotes is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldImpactNotes requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldImpactNotes: %w", err)
+	}
+	return oldValue.ImpactNotes, nil
+}
+
+// ResetImpactNotes resets all changes to the "impact_notes" field.
+func (m *MooringSettingMutation) ResetImpactNotes() {
+	m.impact_notes = nil
+}
+
+// SetPageSize sets the "page_size" field.
+func (m *MooringSettingMutation) SetPageSize(i int) {
+	m.page_size = &i
+	m.addpage_size = nil
+}
+
+// PageSize returns the value of the "page_size" field in the mutation.
+func (m *MooringSettingMutation) PageSize() (r int, exists bool) {
+	v := m.page_size
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPageSize returns the old "page_size" field's value of the MooringSetting entity.
+// If the MooringSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MooringSettingMutation) OldPageSize(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPageSize is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPageSize requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPageSize: %w", err)
+	}
+	return oldValue.PageSize, nil
+}
+
+// AddPageSize adds i to the "page_size" field.
+func (m *MooringSettingMutation) AddPageSize(i int) {
+	if m.addpage_size != nil {
+		*m.addpage_size += i
+	} else {
+		m.addpage_size = &i
+	}
+}
+
+// AddedPageSize returns the value that was added to the "page_size" field in this mutation.
+func (m *MooringSettingMutation) AddedPageSize() (r int, exists bool) {
+	v := m.addpage_size
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetPageSize resets all changes to the "page_size" field.
+func (m *MooringSettingMutation) ResetPageSize() {
+	m.page_size = nil
+	m.addpage_size = nil
+}
+
+// SetTimeDisplay sets the "time_display" field.
+func (m *MooringSettingMutation) SetTimeDisplay(s string) {
+	m.time_display = &s
+}
+
+// TimeDisplay returns the value of the "time_display" field in the mutation.
+func (m *MooringSettingMutation) TimeDisplay() (r string, exists bool) {
+	v := m.time_display
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTimeDisplay returns the old "time_display" field's value of the MooringSetting entity.
+// If the MooringSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MooringSettingMutation) OldTimeDisplay(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTimeDisplay is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTimeDisplay requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTimeDisplay: %w", err)
+	}
+	return oldValue.TimeDisplay, nil
+}
+
+// ResetTimeDisplay resets all changes to the "time_display" field.
+func (m *MooringSettingMutation) ResetTimeDisplay() {
+	m.time_display = nil
+}
+
+// SetSessionIdleMinutes sets the "session_idle_minutes" field.
+func (m *MooringSettingMutation) SetSessionIdleMinutes(i int) {
+	m.session_idle_minutes = &i
+	m.addsession_idle_minutes = nil
+}
+
+// SessionIdleMinutes returns the value of the "session_idle_minutes" field in the mutation.
+func (m *MooringSettingMutation) SessionIdleMinutes() (r int, exists bool) {
+	v := m.session_idle_minutes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSessionIdleMinutes returns the old "session_idle_minutes" field's value of the MooringSetting entity.
+// If the MooringSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MooringSettingMutation) OldSessionIdleMinutes(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSessionIdleMinutes is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSessionIdleMinutes requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSessionIdleMinutes: %w", err)
+	}
+	return oldValue.SessionIdleMinutes, nil
+}
+
+// AddSessionIdleMinutes adds i to the "session_idle_minutes" field.
+func (m *MooringSettingMutation) AddSessionIdleMinutes(i int) {
+	if m.addsession_idle_minutes != nil {
+		*m.addsession_idle_minutes += i
+	} else {
+		m.addsession_idle_minutes = &i
+	}
+}
+
+// AddedSessionIdleMinutes returns the value that was added to the "session_idle_minutes" field in this mutation.
+func (m *MooringSettingMutation) AddedSessionIdleMinutes() (r int, exists bool) {
+	v := m.addsession_idle_minutes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetSessionIdleMinutes resets all changes to the "session_idle_minutes" field.
+func (m *MooringSettingMutation) ResetSessionIdleMinutes() {
+	m.session_idle_minutes = nil
+	m.addsession_idle_minutes = nil
+}
+
+// SetSessionMaxHours sets the "session_max_hours" field.
+func (m *MooringSettingMutation) SetSessionMaxHours(i int) {
+	m.session_max_hours = &i
+	m.addsession_max_hours = nil
+}
+
+// SessionMaxHours returns the value of the "session_max_hours" field in the mutation.
+func (m *MooringSettingMutation) SessionMaxHours() (r int, exists bool) {
+	v := m.session_max_hours
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSessionMaxHours returns the old "session_max_hours" field's value of the MooringSetting entity.
+// If the MooringSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MooringSettingMutation) OldSessionMaxHours(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSessionMaxHours is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSessionMaxHours requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSessionMaxHours: %w", err)
+	}
+	return oldValue.SessionMaxHours, nil
+}
+
+// AddSessionMaxHours adds i to the "session_max_hours" field.
+func (m *MooringSettingMutation) AddSessionMaxHours(i int) {
+	if m.addsession_max_hours != nil {
+		*m.addsession_max_hours += i
+	} else {
+		m.addsession_max_hours = &i
+	}
+}
+
+// AddedSessionMaxHours returns the value that was added to the "session_max_hours" field in this mutation.
+func (m *MooringSettingMutation) AddedSessionMaxHours() (r int, exists bool) {
+	v := m.addsession_max_hours
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetSessionMaxHours resets all changes to the "session_max_hours" field.
+func (m *MooringSettingMutation) ResetSessionMaxHours() {
+	m.session_max_hours = nil
+	m.addsession_max_hours = nil
+}
+
+// SetDriftSafetyPoll sets the "drift_safety_poll" field.
+func (m *MooringSettingMutation) SetDriftSafetyPoll(b bool) {
+	m.drift_safety_poll = &b
+}
+
+// DriftSafetyPoll returns the value of the "drift_safety_poll" field in the mutation.
+func (m *MooringSettingMutation) DriftSafetyPoll() (r bool, exists bool) {
+	v := m.drift_safety_poll
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDriftSafetyPoll returns the old "drift_safety_poll" field's value of the MooringSetting entity.
+// If the MooringSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MooringSettingMutation) OldDriftSafetyPoll(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDriftSafetyPoll is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDriftSafetyPoll requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDriftSafetyPoll: %w", err)
+	}
+	return oldValue.DriftSafetyPoll, nil
+}
+
+// ResetDriftSafetyPoll resets all changes to the "drift_safety_poll" field.
+func (m *MooringSettingMutation) ResetDriftSafetyPoll() {
+	m.drift_safety_poll = nil
+}
+
+// SetDriftSafetyPollSeconds sets the "drift_safety_poll_seconds" field.
+func (m *MooringSettingMutation) SetDriftSafetyPollSeconds(i int) {
+	m.drift_safety_poll_seconds = &i
+	m.adddrift_safety_poll_seconds = nil
+}
+
+// DriftSafetyPollSeconds returns the value of the "drift_safety_poll_seconds" field in the mutation.
+func (m *MooringSettingMutation) DriftSafetyPollSeconds() (r int, exists bool) {
+	v := m.drift_safety_poll_seconds
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDriftSafetyPollSeconds returns the old "drift_safety_poll_seconds" field's value of the MooringSetting entity.
+// If the MooringSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MooringSettingMutation) OldDriftSafetyPollSeconds(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDriftSafetyPollSeconds is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDriftSafetyPollSeconds requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDriftSafetyPollSeconds: %w", err)
+	}
+	return oldValue.DriftSafetyPollSeconds, nil
+}
+
+// AddDriftSafetyPollSeconds adds i to the "drift_safety_poll_seconds" field.
+func (m *MooringSettingMutation) AddDriftSafetyPollSeconds(i int) {
+	if m.adddrift_safety_poll_seconds != nil {
+		*m.adddrift_safety_poll_seconds += i
+	} else {
+		m.adddrift_safety_poll_seconds = &i
+	}
+}
+
+// AddedDriftSafetyPollSeconds returns the value that was added to the "drift_safety_poll_seconds" field in this mutation.
+func (m *MooringSettingMutation) AddedDriftSafetyPollSeconds() (r int, exists bool) {
+	v := m.adddrift_safety_poll_seconds
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetDriftSafetyPollSeconds resets all changes to the "drift_safety_poll_seconds" field.
+func (m *MooringSettingMutation) ResetDriftSafetyPollSeconds() {
+	m.drift_safety_poll_seconds = nil
+	m.adddrift_safety_poll_seconds = nil
+}
+
+// SetRestartWaitSeconds sets the "restart_wait_seconds" field.
+func (m *MooringSettingMutation) SetRestartWaitSeconds(i int) {
+	m.restart_wait_seconds = &i
+	m.addrestart_wait_seconds = nil
+}
+
+// RestartWaitSeconds returns the value of the "restart_wait_seconds" field in the mutation.
+func (m *MooringSettingMutation) RestartWaitSeconds() (r int, exists bool) {
+	v := m.restart_wait_seconds
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRestartWaitSeconds returns the old "restart_wait_seconds" field's value of the MooringSetting entity.
+// If the MooringSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MooringSettingMutation) OldRestartWaitSeconds(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRestartWaitSeconds is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRestartWaitSeconds requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRestartWaitSeconds: %w", err)
+	}
+	return oldValue.RestartWaitSeconds, nil
+}
+
+// AddRestartWaitSeconds adds i to the "restart_wait_seconds" field.
+func (m *MooringSettingMutation) AddRestartWaitSeconds(i int) {
+	if m.addrestart_wait_seconds != nil {
+		*m.addrestart_wait_seconds += i
+	} else {
+		m.addrestart_wait_seconds = &i
+	}
+}
+
+// AddedRestartWaitSeconds returns the value that was added to the "restart_wait_seconds" field in this mutation.
+func (m *MooringSettingMutation) AddedRestartWaitSeconds() (r int, exists bool) {
+	v := m.addrestart_wait_seconds
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRestartWaitSeconds resets all changes to the "restart_wait_seconds" field.
+func (m *MooringSettingMutation) ResetRestartWaitSeconds() {
+	m.restart_wait_seconds = nil
+	m.addrestart_wait_seconds = nil
+}
+
+// SetLeasesStaleMinutes sets the "leases_stale_minutes" field.
+func (m *MooringSettingMutation) SetLeasesStaleMinutes(i int) {
+	m.leases_stale_minutes = &i
+	m.addleases_stale_minutes = nil
+}
+
+// LeasesStaleMinutes returns the value of the "leases_stale_minutes" field in the mutation.
+func (m *MooringSettingMutation) LeasesStaleMinutes() (r int, exists bool) {
+	v := m.leases_stale_minutes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLeasesStaleMinutes returns the old "leases_stale_minutes" field's value of the MooringSetting entity.
+// If the MooringSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MooringSettingMutation) OldLeasesStaleMinutes(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLeasesStaleMinutes is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLeasesStaleMinutes requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLeasesStaleMinutes: %w", err)
+	}
+	return oldValue.LeasesStaleMinutes, nil
+}
+
+// AddLeasesStaleMinutes adds i to the "leases_stale_minutes" field.
+func (m *MooringSettingMutation) AddLeasesStaleMinutes(i int) {
+	if m.addleases_stale_minutes != nil {
+		*m.addleases_stale_minutes += i
+	} else {
+		m.addleases_stale_minutes = &i
+	}
+}
+
+// AddedLeasesStaleMinutes returns the value that was added to the "leases_stale_minutes" field in this mutation.
+func (m *MooringSettingMutation) AddedLeasesStaleMinutes() (r int, exists bool) {
+	v := m.addleases_stale_minutes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetLeasesStaleMinutes resets all changes to the "leases_stale_minutes" field.
+func (m *MooringSettingMutation) ResetLeasesStaleMinutes() {
+	m.leases_stale_minutes = nil
+	m.addleases_stale_minutes = nil
+}
+
+// SetDNSWrites sets the "dns_writes" field.
+func (m *MooringSettingMutation) SetDNSWrites(b bool) {
+	m.dns_writes = &b
+}
+
+// DNSWrites returns the value of the "dns_writes" field in the mutation.
+func (m *MooringSettingMutation) DNSWrites() (r bool, exists bool) {
+	v := m.dns_writes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDNSWrites returns the old "dns_writes" field's value of the MooringSetting entity.
+// If the MooringSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MooringSettingMutation) OldDNSWrites(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDNSWrites is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDNSWrites requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDNSWrites: %w", err)
+	}
+	return oldValue.DNSWrites, nil
+}
+
+// ResetDNSWrites resets all changes to the "dns_writes" field.
+func (m *MooringSettingMutation) ResetDNSWrites() {
+	m.dns_writes = nil
+}
+
+// SetDNSSweepHours sets the "dns_sweep_hours" field.
+func (m *MooringSettingMutation) SetDNSSweepHours(i int) {
+	m.dns_sweep_hours = &i
+	m.adddns_sweep_hours = nil
+}
+
+// DNSSweepHours returns the value of the "dns_sweep_hours" field in the mutation.
+func (m *MooringSettingMutation) DNSSweepHours() (r int, exists bool) {
+	v := m.dns_sweep_hours
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDNSSweepHours returns the old "dns_sweep_hours" field's value of the MooringSetting entity.
+// If the MooringSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MooringSettingMutation) OldDNSSweepHours(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDNSSweepHours is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDNSSweepHours requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDNSSweepHours: %w", err)
+	}
+	return oldValue.DNSSweepHours, nil
+}
+
+// AddDNSSweepHours adds i to the "dns_sweep_hours" field.
+func (m *MooringSettingMutation) AddDNSSweepHours(i int) {
+	if m.adddns_sweep_hours != nil {
+		*m.adddns_sweep_hours += i
+	} else {
+		m.adddns_sweep_hours = &i
+	}
+}
+
+// AddedDNSSweepHours returns the value that was added to the "dns_sweep_hours" field in this mutation.
+func (m *MooringSettingMutation) AddedDNSSweepHours() (r int, exists bool) {
+	v := m.adddns_sweep_hours
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetDNSSweepHours resets all changes to the "dns_sweep_hours" field.
+func (m *MooringSettingMutation) ResetDNSSweepHours() {
+	m.dns_sweep_hours = nil
+	m.adddns_sweep_hours = nil
+}
+
+// SetHistoryDays sets the "history_days" field.
+func (m *MooringSettingMutation) SetHistoryDays(i int) {
+	m.history_days = &i
+	m.addhistory_days = nil
+}
+
+// HistoryDays returns the value of the "history_days" field in the mutation.
+func (m *MooringSettingMutation) HistoryDays() (r int, exists bool) {
+	v := m.history_days
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldHistoryDays returns the old "history_days" field's value of the MooringSetting entity.
+// If the MooringSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MooringSettingMutation) OldHistoryDays(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldHistoryDays is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldHistoryDays requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldHistoryDays: %w", err)
+	}
+	return oldValue.HistoryDays, nil
+}
+
+// AddHistoryDays adds i to the "history_days" field.
+func (m *MooringSettingMutation) AddHistoryDays(i int) {
+	if m.addhistory_days != nil {
+		*m.addhistory_days += i
+	} else {
+		m.addhistory_days = &i
+	}
+}
+
+// AddedHistoryDays returns the value that was added to the "history_days" field in this mutation.
+func (m *MooringSettingMutation) AddedHistoryDays() (r int, exists bool) {
+	v := m.addhistory_days
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetHistoryDays resets all changes to the "history_days" field.
+func (m *MooringSettingMutation) ResetHistoryDays() {
+	m.history_days = nil
+	m.addhistory_days = nil
+}
+
+// SetLeaseHistoryDays sets the "lease_history_days" field.
+func (m *MooringSettingMutation) SetLeaseHistoryDays(i int) {
+	m.lease_history_days = &i
+	m.addlease_history_days = nil
+}
+
+// LeaseHistoryDays returns the value of the "lease_history_days" field in the mutation.
+func (m *MooringSettingMutation) LeaseHistoryDays() (r int, exists bool) {
+	v := m.lease_history_days
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLeaseHistoryDays returns the old "lease_history_days" field's value of the MooringSetting entity.
+// If the MooringSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MooringSettingMutation) OldLeaseHistoryDays(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLeaseHistoryDays is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLeaseHistoryDays requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLeaseHistoryDays: %w", err)
+	}
+	return oldValue.LeaseHistoryDays, nil
+}
+
+// AddLeaseHistoryDays adds i to the "lease_history_days" field.
+func (m *MooringSettingMutation) AddLeaseHistoryDays(i int) {
+	if m.addlease_history_days != nil {
+		*m.addlease_history_days += i
+	} else {
+		m.addlease_history_days = &i
+	}
+}
+
+// AddedLeaseHistoryDays returns the value that was added to the "lease_history_days" field in this mutation.
+func (m *MooringSettingMutation) AddedLeaseHistoryDays() (r int, exists bool) {
+	v := m.addlease_history_days
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetLeaseHistoryDays resets all changes to the "lease_history_days" field.
+func (m *MooringSettingMutation) ResetLeaseHistoryDays() {
+	m.lease_history_days = nil
+	m.addlease_history_days = nil
+}
+
+// SetAuditRetentionDays sets the "audit_retention_days" field.
+func (m *MooringSettingMutation) SetAuditRetentionDays(i int) {
+	m.audit_retention_days = &i
+	m.addaudit_retention_days = nil
+}
+
+// AuditRetentionDays returns the value of the "audit_retention_days" field in the mutation.
+func (m *MooringSettingMutation) AuditRetentionDays() (r int, exists bool) {
+	v := m.audit_retention_days
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAuditRetentionDays returns the old "audit_retention_days" field's value of the MooringSetting entity.
+// If the MooringSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MooringSettingMutation) OldAuditRetentionDays(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAuditRetentionDays is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAuditRetentionDays requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAuditRetentionDays: %w", err)
+	}
+	return oldValue.AuditRetentionDays, nil
+}
+
+// AddAuditRetentionDays adds i to the "audit_retention_days" field.
+func (m *MooringSettingMutation) AddAuditRetentionDays(i int) {
+	if m.addaudit_retention_days != nil {
+		*m.addaudit_retention_days += i
+	} else {
+		m.addaudit_retention_days = &i
+	}
+}
+
+// AddedAuditRetentionDays returns the value that was added to the "audit_retention_days" field in this mutation.
+func (m *MooringSettingMutation) AddedAuditRetentionDays() (r int, exists bool) {
+	v := m.addaudit_retention_days
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetAuditRetentionDays resets all changes to the "audit_retention_days" field.
+func (m *MooringSettingMutation) ResetAuditRetentionDays() {
+	m.audit_retention_days = nil
+	m.addaudit_retention_days = nil
+}
+
+// SetAuditPruneHours sets the "audit_prune_hours" field.
+func (m *MooringSettingMutation) SetAuditPruneHours(i int) {
+	m.audit_prune_hours = &i
+	m.addaudit_prune_hours = nil
+}
+
+// AuditPruneHours returns the value of the "audit_prune_hours" field in the mutation.
+func (m *MooringSettingMutation) AuditPruneHours() (r int, exists bool) {
+	v := m.audit_prune_hours
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAuditPruneHours returns the old "audit_prune_hours" field's value of the MooringSetting entity.
+// If the MooringSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MooringSettingMutation) OldAuditPruneHours(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAuditPruneHours is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAuditPruneHours requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAuditPruneHours: %w", err)
+	}
+	return oldValue.AuditPruneHours, nil
+}
+
+// AddAuditPruneHours adds i to the "audit_prune_hours" field.
+func (m *MooringSettingMutation) AddAuditPruneHours(i int) {
+	if m.addaudit_prune_hours != nil {
+		*m.addaudit_prune_hours += i
+	} else {
+		m.addaudit_prune_hours = &i
+	}
+}
+
+// AddedAuditPruneHours returns the value that was added to the "audit_prune_hours" field in this mutation.
+func (m *MooringSettingMutation) AddedAuditPruneHours() (r int, exists bool) {
+	v := m.addaudit_prune_hours
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetAuditPruneHours resets all changes to the "audit_prune_hours" field.
+func (m *MooringSettingMutation) ResetAuditPruneHours() {
+	m.audit_prune_hours = nil
+	m.addaudit_prune_hours = nil
+}
+
+// SetVersion sets the "version" field.
+func (m *MooringSettingMutation) SetVersion(i int64) {
+	m.version = &i
+	m.addversion = nil
+}
+
+// Version returns the value of the "version" field in the mutation.
+func (m *MooringSettingMutation) Version() (r int64, exists bool) {
+	v := m.version
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVersion returns the old "version" field's value of the MooringSetting entity.
+// If the MooringSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MooringSettingMutation) OldVersion(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVersion is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVersion requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVersion: %w", err)
+	}
+	return oldValue.Version, nil
+}
+
+// AddVersion adds i to the "version" field.
+func (m *MooringSettingMutation) AddVersion(i int64) {
+	if m.addversion != nil {
+		*m.addversion += i
+	} else {
+		m.addversion = &i
+	}
+}
+
+// AddedVersion returns the value that was added to the "version" field in this mutation.
+func (m *MooringSettingMutation) AddedVersion() (r int64, exists bool) {
+	v := m.addversion
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetVersion resets all changes to the "version" field.
+func (m *MooringSettingMutation) ResetVersion() {
+	m.version = nil
+	m.addversion = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *MooringSettingMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *MooringSettingMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the MooringSetting entity.
+// If the MooringSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MooringSettingMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *MooringSettingMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// Where appends a list predicates to the MooringSettingMutation builder.
+func (m *MooringSettingMutation) Where(ps ...predicate.MooringSetting) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the MooringSettingMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *MooringSettingMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.MooringSetting, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *MooringSettingMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *MooringSettingMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (MooringSetting).
+func (m *MooringSettingMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *MooringSettingMutation) Fields() []string {
+	fields := make([]string, 0, 17)
+	if m.impact_notes != nil {
+		fields = append(fields, mooringsetting.FieldImpactNotes)
+	}
+	if m.page_size != nil {
+		fields = append(fields, mooringsetting.FieldPageSize)
+	}
+	if m.time_display != nil {
+		fields = append(fields, mooringsetting.FieldTimeDisplay)
+	}
+	if m.session_idle_minutes != nil {
+		fields = append(fields, mooringsetting.FieldSessionIdleMinutes)
+	}
+	if m.session_max_hours != nil {
+		fields = append(fields, mooringsetting.FieldSessionMaxHours)
+	}
+	if m.drift_safety_poll != nil {
+		fields = append(fields, mooringsetting.FieldDriftSafetyPoll)
+	}
+	if m.drift_safety_poll_seconds != nil {
+		fields = append(fields, mooringsetting.FieldDriftSafetyPollSeconds)
+	}
+	if m.restart_wait_seconds != nil {
+		fields = append(fields, mooringsetting.FieldRestartWaitSeconds)
+	}
+	if m.leases_stale_minutes != nil {
+		fields = append(fields, mooringsetting.FieldLeasesStaleMinutes)
+	}
+	if m.dns_writes != nil {
+		fields = append(fields, mooringsetting.FieldDNSWrites)
+	}
+	if m.dns_sweep_hours != nil {
+		fields = append(fields, mooringsetting.FieldDNSSweepHours)
+	}
+	if m.history_days != nil {
+		fields = append(fields, mooringsetting.FieldHistoryDays)
+	}
+	if m.lease_history_days != nil {
+		fields = append(fields, mooringsetting.FieldLeaseHistoryDays)
+	}
+	if m.audit_retention_days != nil {
+		fields = append(fields, mooringsetting.FieldAuditRetentionDays)
+	}
+	if m.audit_prune_hours != nil {
+		fields = append(fields, mooringsetting.FieldAuditPruneHours)
+	}
+	if m.version != nil {
+		fields = append(fields, mooringsetting.FieldVersion)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, mooringsetting.FieldUpdatedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *MooringSettingMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case mooringsetting.FieldImpactNotes:
+		return m.ImpactNotes()
+	case mooringsetting.FieldPageSize:
+		return m.PageSize()
+	case mooringsetting.FieldTimeDisplay:
+		return m.TimeDisplay()
+	case mooringsetting.FieldSessionIdleMinutes:
+		return m.SessionIdleMinutes()
+	case mooringsetting.FieldSessionMaxHours:
+		return m.SessionMaxHours()
+	case mooringsetting.FieldDriftSafetyPoll:
+		return m.DriftSafetyPoll()
+	case mooringsetting.FieldDriftSafetyPollSeconds:
+		return m.DriftSafetyPollSeconds()
+	case mooringsetting.FieldRestartWaitSeconds:
+		return m.RestartWaitSeconds()
+	case mooringsetting.FieldLeasesStaleMinutes:
+		return m.LeasesStaleMinutes()
+	case mooringsetting.FieldDNSWrites:
+		return m.DNSWrites()
+	case mooringsetting.FieldDNSSweepHours:
+		return m.DNSSweepHours()
+	case mooringsetting.FieldHistoryDays:
+		return m.HistoryDays()
+	case mooringsetting.FieldLeaseHistoryDays:
+		return m.LeaseHistoryDays()
+	case mooringsetting.FieldAuditRetentionDays:
+		return m.AuditRetentionDays()
+	case mooringsetting.FieldAuditPruneHours:
+		return m.AuditPruneHours()
+	case mooringsetting.FieldVersion:
+		return m.Version()
+	case mooringsetting.FieldUpdatedAt:
+		return m.UpdatedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *MooringSettingMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case mooringsetting.FieldImpactNotes:
+		return m.OldImpactNotes(ctx)
+	case mooringsetting.FieldPageSize:
+		return m.OldPageSize(ctx)
+	case mooringsetting.FieldTimeDisplay:
+		return m.OldTimeDisplay(ctx)
+	case mooringsetting.FieldSessionIdleMinutes:
+		return m.OldSessionIdleMinutes(ctx)
+	case mooringsetting.FieldSessionMaxHours:
+		return m.OldSessionMaxHours(ctx)
+	case mooringsetting.FieldDriftSafetyPoll:
+		return m.OldDriftSafetyPoll(ctx)
+	case mooringsetting.FieldDriftSafetyPollSeconds:
+		return m.OldDriftSafetyPollSeconds(ctx)
+	case mooringsetting.FieldRestartWaitSeconds:
+		return m.OldRestartWaitSeconds(ctx)
+	case mooringsetting.FieldLeasesStaleMinutes:
+		return m.OldLeasesStaleMinutes(ctx)
+	case mooringsetting.FieldDNSWrites:
+		return m.OldDNSWrites(ctx)
+	case mooringsetting.FieldDNSSweepHours:
+		return m.OldDNSSweepHours(ctx)
+	case mooringsetting.FieldHistoryDays:
+		return m.OldHistoryDays(ctx)
+	case mooringsetting.FieldLeaseHistoryDays:
+		return m.OldLeaseHistoryDays(ctx)
+	case mooringsetting.FieldAuditRetentionDays:
+		return m.OldAuditRetentionDays(ctx)
+	case mooringsetting.FieldAuditPruneHours:
+		return m.OldAuditPruneHours(ctx)
+	case mooringsetting.FieldVersion:
+		return m.OldVersion(ctx)
+	case mooringsetting.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown MooringSetting field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *MooringSettingMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case mooringsetting.FieldImpactNotes:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetImpactNotes(v)
+		return nil
+	case mooringsetting.FieldPageSize:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPageSize(v)
+		return nil
+	case mooringsetting.FieldTimeDisplay:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTimeDisplay(v)
+		return nil
+	case mooringsetting.FieldSessionIdleMinutes:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSessionIdleMinutes(v)
+		return nil
+	case mooringsetting.FieldSessionMaxHours:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSessionMaxHours(v)
+		return nil
+	case mooringsetting.FieldDriftSafetyPoll:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDriftSafetyPoll(v)
+		return nil
+	case mooringsetting.FieldDriftSafetyPollSeconds:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDriftSafetyPollSeconds(v)
+		return nil
+	case mooringsetting.FieldRestartWaitSeconds:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRestartWaitSeconds(v)
+		return nil
+	case mooringsetting.FieldLeasesStaleMinutes:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLeasesStaleMinutes(v)
+		return nil
+	case mooringsetting.FieldDNSWrites:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDNSWrites(v)
+		return nil
+	case mooringsetting.FieldDNSSweepHours:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDNSSweepHours(v)
+		return nil
+	case mooringsetting.FieldHistoryDays:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetHistoryDays(v)
+		return nil
+	case mooringsetting.FieldLeaseHistoryDays:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLeaseHistoryDays(v)
+		return nil
+	case mooringsetting.FieldAuditRetentionDays:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAuditRetentionDays(v)
+		return nil
+	case mooringsetting.FieldAuditPruneHours:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAuditPruneHours(v)
+		return nil
+	case mooringsetting.FieldVersion:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVersion(v)
+		return nil
+	case mooringsetting.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown MooringSetting field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *MooringSettingMutation) AddedFields() []string {
+	var fields []string
+	if m.addpage_size != nil {
+		fields = append(fields, mooringsetting.FieldPageSize)
+	}
+	if m.addsession_idle_minutes != nil {
+		fields = append(fields, mooringsetting.FieldSessionIdleMinutes)
+	}
+	if m.addsession_max_hours != nil {
+		fields = append(fields, mooringsetting.FieldSessionMaxHours)
+	}
+	if m.adddrift_safety_poll_seconds != nil {
+		fields = append(fields, mooringsetting.FieldDriftSafetyPollSeconds)
+	}
+	if m.addrestart_wait_seconds != nil {
+		fields = append(fields, mooringsetting.FieldRestartWaitSeconds)
+	}
+	if m.addleases_stale_minutes != nil {
+		fields = append(fields, mooringsetting.FieldLeasesStaleMinutes)
+	}
+	if m.adddns_sweep_hours != nil {
+		fields = append(fields, mooringsetting.FieldDNSSweepHours)
+	}
+	if m.addhistory_days != nil {
+		fields = append(fields, mooringsetting.FieldHistoryDays)
+	}
+	if m.addlease_history_days != nil {
+		fields = append(fields, mooringsetting.FieldLeaseHistoryDays)
+	}
+	if m.addaudit_retention_days != nil {
+		fields = append(fields, mooringsetting.FieldAuditRetentionDays)
+	}
+	if m.addaudit_prune_hours != nil {
+		fields = append(fields, mooringsetting.FieldAuditPruneHours)
+	}
+	if m.addversion != nil {
+		fields = append(fields, mooringsetting.FieldVersion)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *MooringSettingMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case mooringsetting.FieldPageSize:
+		return m.AddedPageSize()
+	case mooringsetting.FieldSessionIdleMinutes:
+		return m.AddedSessionIdleMinutes()
+	case mooringsetting.FieldSessionMaxHours:
+		return m.AddedSessionMaxHours()
+	case mooringsetting.FieldDriftSafetyPollSeconds:
+		return m.AddedDriftSafetyPollSeconds()
+	case mooringsetting.FieldRestartWaitSeconds:
+		return m.AddedRestartWaitSeconds()
+	case mooringsetting.FieldLeasesStaleMinutes:
+		return m.AddedLeasesStaleMinutes()
+	case mooringsetting.FieldDNSSweepHours:
+		return m.AddedDNSSweepHours()
+	case mooringsetting.FieldHistoryDays:
+		return m.AddedHistoryDays()
+	case mooringsetting.FieldLeaseHistoryDays:
+		return m.AddedLeaseHistoryDays()
+	case mooringsetting.FieldAuditRetentionDays:
+		return m.AddedAuditRetentionDays()
+	case mooringsetting.FieldAuditPruneHours:
+		return m.AddedAuditPruneHours()
+	case mooringsetting.FieldVersion:
+		return m.AddedVersion()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *MooringSettingMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case mooringsetting.FieldPageSize:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddPageSize(v)
+		return nil
+	case mooringsetting.FieldSessionIdleMinutes:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddSessionIdleMinutes(v)
+		return nil
+	case mooringsetting.FieldSessionMaxHours:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddSessionMaxHours(v)
+		return nil
+	case mooringsetting.FieldDriftSafetyPollSeconds:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDriftSafetyPollSeconds(v)
+		return nil
+	case mooringsetting.FieldRestartWaitSeconds:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRestartWaitSeconds(v)
+		return nil
+	case mooringsetting.FieldLeasesStaleMinutes:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddLeasesStaleMinutes(v)
+		return nil
+	case mooringsetting.FieldDNSSweepHours:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDNSSweepHours(v)
+		return nil
+	case mooringsetting.FieldHistoryDays:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddHistoryDays(v)
+		return nil
+	case mooringsetting.FieldLeaseHistoryDays:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddLeaseHistoryDays(v)
+		return nil
+	case mooringsetting.FieldAuditRetentionDays:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddAuditRetentionDays(v)
+		return nil
+	case mooringsetting.FieldAuditPruneHours:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddAuditPruneHours(v)
+		return nil
+	case mooringsetting.FieldVersion:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddVersion(v)
+		return nil
+	}
+	return fmt.Errorf("unknown MooringSetting numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *MooringSettingMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *MooringSettingMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *MooringSettingMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown MooringSetting nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *MooringSettingMutation) ResetField(name string) error {
+	switch name {
+	case mooringsetting.FieldImpactNotes:
+		m.ResetImpactNotes()
+		return nil
+	case mooringsetting.FieldPageSize:
+		m.ResetPageSize()
+		return nil
+	case mooringsetting.FieldTimeDisplay:
+		m.ResetTimeDisplay()
+		return nil
+	case mooringsetting.FieldSessionIdleMinutes:
+		m.ResetSessionIdleMinutes()
+		return nil
+	case mooringsetting.FieldSessionMaxHours:
+		m.ResetSessionMaxHours()
+		return nil
+	case mooringsetting.FieldDriftSafetyPoll:
+		m.ResetDriftSafetyPoll()
+		return nil
+	case mooringsetting.FieldDriftSafetyPollSeconds:
+		m.ResetDriftSafetyPollSeconds()
+		return nil
+	case mooringsetting.FieldRestartWaitSeconds:
+		m.ResetRestartWaitSeconds()
+		return nil
+	case mooringsetting.FieldLeasesStaleMinutes:
+		m.ResetLeasesStaleMinutes()
+		return nil
+	case mooringsetting.FieldDNSWrites:
+		m.ResetDNSWrites()
+		return nil
+	case mooringsetting.FieldDNSSweepHours:
+		m.ResetDNSSweepHours()
+		return nil
+	case mooringsetting.FieldHistoryDays:
+		m.ResetHistoryDays()
+		return nil
+	case mooringsetting.FieldLeaseHistoryDays:
+		m.ResetLeaseHistoryDays()
+		return nil
+	case mooringsetting.FieldAuditRetentionDays:
+		m.ResetAuditRetentionDays()
+		return nil
+	case mooringsetting.FieldAuditPruneHours:
+		m.ResetAuditPruneHours()
+		return nil
+	case mooringsetting.FieldVersion:
+		m.ResetVersion()
+		return nil
+	case mooringsetting.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown MooringSetting field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *MooringSettingMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *MooringSettingMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *MooringSettingMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *MooringSettingMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *MooringSettingMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *MooringSettingMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *MooringSettingMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown MooringSetting unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *MooringSettingMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown MooringSetting edge %s", name)
 }
 
 // NotificationMutation represents an operation that mutates the Notification nodes in the graph.

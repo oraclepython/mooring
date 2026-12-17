@@ -44,6 +44,8 @@ type Tx struct {
 	LeaseSync *LeaseSyncClient
 	// LifecycleSetting is the client for interacting with the LifecycleSetting builders.
 	LifecycleSetting *LifecycleSettingClient
+	// MooringSetting is the client for interacting with the MooringSetting builders.
+	MooringSetting *MooringSettingClient
 	// Notification is the client for interacting with the Notification builders.
 	Notification *NotificationClient
 	// Outage is the client for interacting with the Outage builders.
@@ -203,6 +205,7 @@ func (tx *Tx) init() {
 	tx.LeaseHistory = NewLeaseHistoryClient(tx.config)
 	tx.LeaseSync = NewLeaseSyncClient(tx.config)
 	tx.LifecycleSetting = NewLifecycleSettingClient(tx.config)
+	tx.MooringSetting = NewMooringSettingClient(tx.config)
 	tx.Notification = NewNotificationClient(tx.config)
 	tx.Outage = NewOutageClient(tx.config)
 	tx.Revision = NewRevisionClient(tx.config)

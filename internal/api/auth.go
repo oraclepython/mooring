@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/oraclepython/mooring/internal/store"
 )
 
 // How a request authenticated.
@@ -29,6 +31,6 @@ func (s *Server) authenticate(r *http.Request, touch bool) (tokenID, via string,
 	if cerr != nil || c.Value == "" {
 		return "", "", time.Time{}, false, nil
 	}
-	tokenID, expires, ok, err = s.store.SessionCheck(r.Context(), c.Value, time.Now(), touch)
+	tokenID, expires, ok, err = s.store.SessionCheck(r.Context(), c.Value, time.Now(), touch, store.DefaultSessionIdle, store.DefaultSessionMax)
 	return tokenID, viaSession, expires, ok, err
 }

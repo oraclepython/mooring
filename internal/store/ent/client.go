@@ -31,6 +31,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
 	"github.com/oraclepython/mooring/internal/store/ent/leasesync"
 	"github.com/oraclepython/mooring/internal/store/ent/lifecyclesetting"
+	"github.com/oraclepython/mooring/internal/store/ent/mooringsetting"
 	"github.com/oraclepython/mooring/internal/store/ent/notification"
 	"github.com/oraclepython/mooring/internal/store/ent/outage"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
@@ -76,6 +77,8 @@ type Client struct {
 	LeaseSync *LeaseSyncClient
 	// LifecycleSetting is the client for interacting with the LifecycleSetting builders.
 	LifecycleSetting *LifecycleSettingClient
+	// MooringSetting is the client for interacting with the MooringSetting builders.
+	MooringSetting *MooringSettingClient
 	// Notification is the client for interacting with the Notification builders.
 	Notification *NotificationClient
 	// Outage is the client for interacting with the Outage builders.
@@ -115,6 +118,7 @@ func (c *Client) init() {
 	c.LeaseHistory = NewLeaseHistoryClient(c.config)
 	c.LeaseSync = NewLeaseSyncClient(c.config)
 	c.LifecycleSetting = NewLifecycleSettingClient(c.config)
+	c.MooringSetting = NewMooringSettingClient(c.config)
 	c.Notification = NewNotificationClient(c.config)
 	c.Outage = NewOutageClient(c.config)
 	c.Revision = NewRevisionClient(c.config)
@@ -229,6 +233,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		LeaseHistory:     NewLeaseHistoryClient(cfg),
 		LeaseSync:        NewLeaseSyncClient(cfg),
 		LifecycleSetting: NewLifecycleSettingClient(cfg),
+		MooringSetting:   NewMooringSettingClient(cfg),
 		Notification:     NewNotificationClient(cfg),
 		Outage:           NewOutageClient(cfg),
 		Revision:         NewRevisionClient(cfg),
@@ -270,6 +275,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		LeaseHistory:     NewLeaseHistoryClient(cfg),
 		LeaseSync:        NewLeaseSyncClient(cfg),
 		LifecycleSetting: NewLifecycleSettingClient(cfg),
+		MooringSetting:   NewMooringSettingClient(cfg),
 		Notification:     NewNotificationClient(cfg),
 		Outage:           NewOutageClient(cfg),
 		Revision:         NewRevisionClient(cfg),
@@ -308,7 +314,8 @@ func (c *Client) Use(hooks ...Hook) {
 		c.AuditLog, c.DNSFinding, c.DNSJob, c.DNSOwned, c.Deployment, c.DhcpEvent,
 		c.Draft, c.DraftChange, c.DriftEvent, c.EventCursor, c.HistoryEntry,
 		c.HostLifecycle, c.Lease, c.LeaseHistory, c.LeaseSync, c.LifecycleSetting,
-		c.Notification, c.Outage, c.Revision, c.Session, c.Token, c.Watch,
+		c.MooringSetting, c.Notification, c.Outage, c.Revision, c.Session, c.Token,
+		c.Watch,
 	} {
 		n.Use(hooks...)
 	}
@@ -321,7 +328,8 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.AuditLog, c.DNSFinding, c.DNSJob, c.DNSOwned, c.Deployment, c.DhcpEvent,
 		c.Draft, c.DraftChange, c.DriftEvent, c.EventCursor, c.HistoryEntry,
 		c.HostLifecycle, c.Lease, c.LeaseHistory, c.LeaseSync, c.LifecycleSetting,
-		c.Notification, c.Outage, c.Revision, c.Session, c.Token, c.Watch,
+		c.MooringSetting, c.Notification, c.Outage, c.Revision, c.Session, c.Token,
+		c.Watch,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -362,6 +370,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.LeaseSync.mutate(ctx, m)
 	case *LifecycleSettingMutation:
 		return c.LifecycleSetting.mutate(ctx, m)
+	case *MooringSettingMutation:
+		return c.MooringSetting.mutate(ctx, m)
 	case *NotificationMutation:
 		return c.Notification.mutate(ctx, m)
 	case *OutageMutation:
@@ -2555,6 +2565,139 @@ func (c *LifecycleSettingClient) mutate(ctx context.Context, m *LifecycleSetting
 	}
 }
 
+// MooringSettingClient is a client for the MooringSetting schema.
+type MooringSettingClient struct {
+	config
+}
+
+// NewMooringSettingClient returns a client for the MooringSetting from the given config.
+func NewMooringSettingClient(c config) *MooringSettingClient {
+	return &MooringSettingClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `mooringsetting.Hooks(f(g(h())))`.
+func (c *MooringSettingClient) Use(hooks ...Hook) {
+	c.hooks.MooringSetting = append(c.hooks.MooringSetting, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `mooringsetting.Intercept(f(g(h())))`.
+func (c *MooringSettingClient) Intercept(interceptors ...Interceptor) {
+	c.inters.MooringSetting = append(c.inters.MooringSetting, interceptors...)
+}
+
+// Create returns a builder for creating a MooringSetting entity.
+func (c *MooringSettingClient) Create() *MooringSettingCreate {
+	mutation := newMooringSettingMutation(c.config, OpCreate)
+	return &MooringSettingCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of MooringSetting entities.
+func (c *MooringSettingClient) CreateBulk(builders ...*MooringSettingCreate) *MooringSettingCreateBulk {
+	return &MooringSettingCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *MooringSettingClient) MapCreateBulk(slice any, setFunc func(*MooringSettingCreate, int)) *MooringSettingCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &MooringSettingCreateBulk{err: fmt.Errorf("calling to MooringSettingClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*MooringSettingCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &MooringSettingCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for MooringSetting.
+func (c *MooringSettingClient) Update() *MooringSettingUpdate {
+	mutation := newMooringSettingMutation(c.config, OpUpdate)
+	return &MooringSettingUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *MooringSettingClient) UpdateOne(_m *MooringSetting) *MooringSettingUpdateOne {
+	mutation := newMooringSettingMutation(c.config, OpUpdateOne, withMooringSetting(_m))
+	return &MooringSettingUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *MooringSettingClient) UpdateOneID(id string) *MooringSettingUpdateOne {
+	mutation := newMooringSettingMutation(c.config, OpUpdateOne, withMooringSettingID(id))
+	return &MooringSettingUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for MooringSetting.
+func (c *MooringSettingClient) Delete() *MooringSettingDelete {
+	mutation := newMooringSettingMutation(c.config, OpDelete)
+	return &MooringSettingDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *MooringSettingClient) DeleteOne(_m *MooringSetting) *MooringSettingDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *MooringSettingClient) DeleteOneID(id string) *MooringSettingDeleteOne {
+	builder := c.Delete().Where(mooringsetting.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &MooringSettingDeleteOne{builder}
+}
+
+// Query returns a query builder for MooringSetting.
+func (c *MooringSettingClient) Query() *MooringSettingQuery {
+	return &MooringSettingQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeMooringSetting},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a MooringSetting entity by its id.
+func (c *MooringSettingClient) Get(ctx context.Context, id string) (*MooringSetting, error) {
+	return c.Query().Where(mooringsetting.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *MooringSettingClient) GetX(ctx context.Context, id string) *MooringSetting {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *MooringSettingClient) Hooks() []Hook {
+	return c.hooks.MooringSetting
+}
+
+// Interceptors returns the client interceptors.
+func (c *MooringSettingClient) Interceptors() []Interceptor {
+	return c.inters.MooringSetting
+}
+
+func (c *MooringSettingClient) mutate(ctx context.Context, m *MooringSettingMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&MooringSettingCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&MooringSettingUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&MooringSettingUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&MooringSettingDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown MooringSetting mutation op: %q", m.Op())
+	}
+}
+
 // NotificationClient is a client for the Notification schema.
 type NotificationClient struct {
 	config
@@ -3359,13 +3502,13 @@ type (
 	hooks struct {
 		AuditLog, DNSFinding, DNSJob, DNSOwned, Deployment, DhcpEvent, Draft,
 		DraftChange, DriftEvent, EventCursor, HistoryEntry, HostLifecycle, Lease,
-		LeaseHistory, LeaseSync, LifecycleSetting, Notification, Outage, Revision,
-		Session, Token, Watch []ent.Hook
+		LeaseHistory, LeaseSync, LifecycleSetting, MooringSetting, Notification,
+		Outage, Revision, Session, Token, Watch []ent.Hook
 	}
 	inters struct {
 		AuditLog, DNSFinding, DNSJob, DNSOwned, Deployment, DhcpEvent, Draft,
 		DraftChange, DriftEvent, EventCursor, HistoryEntry, HostLifecycle, Lease,
-		LeaseHistory, LeaseSync, LifecycleSetting, Notification, Outage, Revision,
-		Session, Token, Watch []ent.Interceptor
+		LeaseHistory, LeaseSync, LifecycleSetting, MooringSetting, Notification,
+		Outage, Revision, Session, Token, Watch []ent.Interceptor
 	}
 )
