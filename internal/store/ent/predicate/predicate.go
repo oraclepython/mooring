@@ -54,6 +54,9 @@ type LeaseSync func(*sql.Selector)
 // LifecycleSetting is the predicate function for lifecyclesetting builders.
 type LifecycleSetting func(*sql.Selector)
 
+// LifecycleStaged is the predicate function for lifecyclestaged builders.
+type LifecycleStaged func(*sql.Selector)
+
 // MooringSetting is the predicate function for mooringsetting builders.
 type MooringSetting func(*sql.Selector)
 

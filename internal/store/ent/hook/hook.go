@@ -201,6 +201,18 @@ func (f LifecycleSettingFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.V
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.LifecycleSettingMutation", m)
 }
 
+// The LifecycleStagedFunc type is an adapter to allow the use of ordinary
+// function as LifecycleStaged mutator.
+type LifecycleStagedFunc func(context.Context, *ent.LifecycleStagedMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f LifecycleStagedFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.LifecycleStagedMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.LifecycleStagedMutation", m)
+}
+
 // The MooringSettingFunc type is an adapter to allow the use of ordinary
 // function as MooringSetting mutator.
 type MooringSettingFunc func(context.Context, *ent.MooringSettingMutation) (ent.Value, error)

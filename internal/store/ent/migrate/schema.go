@@ -457,6 +457,22 @@ var (
 		Columns:    LifecycleSettingsColumns,
 		PrimaryKey: []*schema.Column{LifecycleSettingsColumns[0]},
 	}
+	// LifecycleStagedColumns holds the columns for the "lifecycle_staged" table.
+	LifecycleStagedColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "etag", Type: field.TypeString},
+		{Name: "ids", Type: field.TypeJSON},
+		{Name: "names", Type: field.TypeJSON},
+		{Name: "reasons", Type: field.TypeJSON},
+		{Name: "days", Type: field.TypeInt},
+		{Name: "staged_at", Type: field.TypeTime},
+	}
+	// LifecycleStagedTable holds the schema information for the "lifecycle_staged" table.
+	LifecycleStagedTable = &schema.Table{
+		Name:       "lifecycle_staged",
+		Columns:    LifecycleStagedColumns,
+		PrimaryKey: []*schema.Column{LifecycleStagedColumns[0]},
+	}
 	// MooringSettingsColumns holds the columns for the "mooring_settings" table.
 	MooringSettingsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeString},
@@ -647,6 +663,7 @@ var (
 		LeaseHistoryTable,
 		LeaseSyncTable,
 		LifecycleSettingsTable,
+		LifecycleStagedTable,
 		MooringSettingsTable,
 		NotificationsTable,
 		OutagesTable,
@@ -696,6 +713,9 @@ func init() {
 	}
 	LifecycleSettingsTable.Annotation = &entsql.Annotation{
 		Table: "lifecycle_settings",
+	}
+	LifecycleStagedTable.Annotation = &entsql.Annotation{
+		Table: "lifecycle_staged",
 	}
 	MooringSettingsTable.Annotation = &entsql.Annotation{
 		Table: "mooring_settings",

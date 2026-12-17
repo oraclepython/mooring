@@ -19,6 +19,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
 	"github.com/oraclepython/mooring/internal/store/ent/leasesync"
 	"github.com/oraclepython/mooring/internal/store/ent/lifecyclesetting"
+	"github.com/oraclepython/mooring/internal/store/ent/lifecyclestaged"
 	"github.com/oraclepython/mooring/internal/store/ent/mooringsetting"
 	"github.com/oraclepython/mooring/internal/store/ent/notification"
 	"github.com/oraclepython/mooring/internal/store/ent/outage"
@@ -301,6 +302,12 @@ func init() {
 	lifecyclesettingDescID := lifecyclesettingFields[0].Descriptor()
 	// lifecyclesetting.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	lifecyclesetting.IDValidator = lifecyclesettingDescID.Validators[0].(func(string) error)
+	lifecyclestagedFields := schema.LifecycleStaged{}.Fields()
+	_ = lifecyclestagedFields
+	// lifecyclestagedDescID is the schema descriptor for id field.
+	lifecyclestagedDescID := lifecyclestagedFields[0].Descriptor()
+	// lifecyclestaged.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	lifecyclestaged.IDValidator = lifecyclestagedDescID.Validators[0].(func(string) error)
 	mooringsettingFields := schema.MooringSetting{}.Fields()
 	_ = mooringsettingFields
 	// mooringsettingDescImpactNotes is the schema descriptor for impact_notes field.

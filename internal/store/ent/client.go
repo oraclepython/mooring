@@ -31,6 +31,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
 	"github.com/oraclepython/mooring/internal/store/ent/leasesync"
 	"github.com/oraclepython/mooring/internal/store/ent/lifecyclesetting"
+	"github.com/oraclepython/mooring/internal/store/ent/lifecyclestaged"
 	"github.com/oraclepython/mooring/internal/store/ent/mooringsetting"
 	"github.com/oraclepython/mooring/internal/store/ent/notification"
 	"github.com/oraclepython/mooring/internal/store/ent/outage"
@@ -77,6 +78,8 @@ type Client struct {
 	LeaseSync *LeaseSyncClient
 	// LifecycleSetting is the client for interacting with the LifecycleSetting builders.
 	LifecycleSetting *LifecycleSettingClient
+	// LifecycleStaged is the client for interacting with the LifecycleStaged builders.
+	LifecycleStaged *LifecycleStagedClient
 	// MooringSetting is the client for interacting with the MooringSetting builders.
 	MooringSetting *MooringSettingClient
 	// Notification is the client for interacting with the Notification builders.
@@ -118,6 +121,7 @@ func (c *Client) init() {
 	c.LeaseHistory = NewLeaseHistoryClient(c.config)
 	c.LeaseSync = NewLeaseSyncClient(c.config)
 	c.LifecycleSetting = NewLifecycleSettingClient(c.config)
+	c.LifecycleStaged = NewLifecycleStagedClient(c.config)
 	c.MooringSetting = NewMooringSettingClient(c.config)
 	c.Notification = NewNotificationClient(c.config)
 	c.Outage = NewOutageClient(c.config)
@@ -233,6 +237,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		LeaseHistory:     NewLeaseHistoryClient(cfg),
 		LeaseSync:        NewLeaseSyncClient(cfg),
 		LifecycleSetting: NewLifecycleSettingClient(cfg),
+		LifecycleStaged:  NewLifecycleStagedClient(cfg),
 		MooringSetting:   NewMooringSettingClient(cfg),
 		Notification:     NewNotificationClient(cfg),
 		Outage:           NewOutageClient(cfg),
@@ -275,6 +280,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		LeaseHistory:     NewLeaseHistoryClient(cfg),
 		LeaseSync:        NewLeaseSyncClient(cfg),
 		LifecycleSetting: NewLifecycleSettingClient(cfg),
+		LifecycleStaged:  NewLifecycleStagedClient(cfg),
 		MooringSetting:   NewMooringSettingClient(cfg),
 		Notification:     NewNotificationClient(cfg),
 		Outage:           NewOutageClient(cfg),
@@ -314,8 +320,8 @@ func (c *Client) Use(hooks ...Hook) {
 		c.AuditLog, c.DNSFinding, c.DNSJob, c.DNSOwned, c.Deployment, c.DhcpEvent,
 		c.Draft, c.DraftChange, c.DriftEvent, c.EventCursor, c.HistoryEntry,
 		c.HostLifecycle, c.Lease, c.LeaseHistory, c.LeaseSync, c.LifecycleSetting,
-		c.MooringSetting, c.Notification, c.Outage, c.Revision, c.Session, c.Token,
-		c.Watch,
+		c.LifecycleStaged, c.MooringSetting, c.Notification, c.Outage, c.Revision,
+		c.Session, c.Token, c.Watch,
 	} {
 		n.Use(hooks...)
 	}
@@ -328,8 +334,8 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.AuditLog, c.DNSFinding, c.DNSJob, c.DNSOwned, c.Deployment, c.DhcpEvent,
 		c.Draft, c.DraftChange, c.DriftEvent, c.EventCursor, c.HistoryEntry,
 		c.HostLifecycle, c.Lease, c.LeaseHistory, c.LeaseSync, c.LifecycleSetting,
-		c.MooringSetting, c.Notification, c.Outage, c.Revision, c.Session, c.Token,
-		c.Watch,
+		c.LifecycleStaged, c.MooringSetting, c.Notification, c.Outage, c.Revision,
+		c.Session, c.Token, c.Watch,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -370,6 +376,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.LeaseSync.mutate(ctx, m)
 	case *LifecycleSettingMutation:
 		return c.LifecycleSetting.mutate(ctx, m)
+	case *LifecycleStagedMutation:
+		return c.LifecycleStaged.mutate(ctx, m)
 	case *MooringSettingMutation:
 		return c.MooringSetting.mutate(ctx, m)
 	case *NotificationMutation:
@@ -2565,6 +2573,139 @@ func (c *LifecycleSettingClient) mutate(ctx context.Context, m *LifecycleSetting
 	}
 }
 
+// LifecycleStagedClient is a client for the LifecycleStaged schema.
+type LifecycleStagedClient struct {
+	config
+}
+
+// NewLifecycleStagedClient returns a client for the LifecycleStaged from the given config.
+func NewLifecycleStagedClient(c config) *LifecycleStagedClient {
+	return &LifecycleStagedClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `lifecyclestaged.Hooks(f(g(h())))`.
+func (c *LifecycleStagedClient) Use(hooks ...Hook) {
+	c.hooks.LifecycleStaged = append(c.hooks.LifecycleStaged, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `lifecyclestaged.Intercept(f(g(h())))`.
+func (c *LifecycleStagedClient) Intercept(interceptors ...Interceptor) {
+	c.inters.LifecycleStaged = append(c.inters.LifecycleStaged, interceptors...)
+}
+
+// Create returns a builder for creating a LifecycleStaged entity.
+func (c *LifecycleStagedClient) Create() *LifecycleStagedCreate {
+	mutation := newLifecycleStagedMutation(c.config, OpCreate)
+	return &LifecycleStagedCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of LifecycleStaged entities.
+func (c *LifecycleStagedClient) CreateBulk(builders ...*LifecycleStagedCreate) *LifecycleStagedCreateBulk {
+	return &LifecycleStagedCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *LifecycleStagedClient) MapCreateBulk(slice any, setFunc func(*LifecycleStagedCreate, int)) *LifecycleStagedCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &LifecycleStagedCreateBulk{err: fmt.Errorf("calling to LifecycleStagedClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*LifecycleStagedCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &LifecycleStagedCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for LifecycleStaged.
+func (c *LifecycleStagedClient) Update() *LifecycleStagedUpdate {
+	mutation := newLifecycleStagedMutation(c.config, OpUpdate)
+	return &LifecycleStagedUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *LifecycleStagedClient) UpdateOne(_m *LifecycleStaged) *LifecycleStagedUpdateOne {
+	mutation := newLifecycleStagedMutation(c.config, OpUpdateOne, withLifecycleStaged(_m))
+	return &LifecycleStagedUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *LifecycleStagedClient) UpdateOneID(id string) *LifecycleStagedUpdateOne {
+	mutation := newLifecycleStagedMutation(c.config, OpUpdateOne, withLifecycleStagedID(id))
+	return &LifecycleStagedUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for LifecycleStaged.
+func (c *LifecycleStagedClient) Delete() *LifecycleStagedDelete {
+	mutation := newLifecycleStagedMutation(c.config, OpDelete)
+	return &LifecycleStagedDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *LifecycleStagedClient) DeleteOne(_m *LifecycleStaged) *LifecycleStagedDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *LifecycleStagedClient) DeleteOneID(id string) *LifecycleStagedDeleteOne {
+	builder := c.Delete().Where(lifecyclestaged.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &LifecycleStagedDeleteOne{builder}
+}
+
+// Query returns a query builder for LifecycleStaged.
+func (c *LifecycleStagedClient) Query() *LifecycleStagedQuery {
+	return &LifecycleStagedQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeLifecycleStaged},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a LifecycleStaged entity by its id.
+func (c *LifecycleStagedClient) Get(ctx context.Context, id string) (*LifecycleStaged, error) {
+	return c.Query().Where(lifecyclestaged.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *LifecycleStagedClient) GetX(ctx context.Context, id string) *LifecycleStaged {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *LifecycleStagedClient) Hooks() []Hook {
+	return c.hooks.LifecycleStaged
+}
+
+// Interceptors returns the client interceptors.
+func (c *LifecycleStagedClient) Interceptors() []Interceptor {
+	return c.inters.LifecycleStaged
+}
+
+func (c *LifecycleStagedClient) mutate(ctx context.Context, m *LifecycleStagedMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&LifecycleStagedCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&LifecycleStagedUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&LifecycleStagedUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&LifecycleStagedDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown LifecycleStaged mutation op: %q", m.Op())
+	}
+}
+
 // MooringSettingClient is a client for the MooringSetting schema.
 type MooringSettingClient struct {
 	config
@@ -3502,13 +3643,13 @@ type (
 	hooks struct {
 		AuditLog, DNSFinding, DNSJob, DNSOwned, Deployment, DhcpEvent, Draft,
 		DraftChange, DriftEvent, EventCursor, HistoryEntry, HostLifecycle, Lease,
-		LeaseHistory, LeaseSync, LifecycleSetting, MooringSetting, Notification,
-		Outage, Revision, Session, Token, Watch []ent.Hook
+		LeaseHistory, LeaseSync, LifecycleSetting, LifecycleStaged, MooringSetting,
+		Notification, Outage, Revision, Session, Token, Watch []ent.Hook
 	}
 	inters struct {
 		AuditLog, DNSFinding, DNSJob, DNSOwned, Deployment, DhcpEvent, Draft,
 		DraftChange, DriftEvent, EventCursor, HistoryEntry, HostLifecycle, Lease,
-		LeaseHistory, LeaseSync, LifecycleSetting, MooringSetting, Notification,
-		Outage, Revision, Session, Token, Watch []ent.Interceptor
+		LeaseHistory, LeaseSync, LifecycleSetting, LifecycleStaged, MooringSetting,
+		Notification, Outage, Revision, Session, Token, Watch []ent.Interceptor
 	}
 )
