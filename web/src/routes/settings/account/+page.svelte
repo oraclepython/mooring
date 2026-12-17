@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { mooring } from '../../../lib/stores/mooring';
+	import { fmtTime } from '../../../lib/time';
 	import { onMount } from 'svelte';
 	import DataTable from '../../../lib/components/DataTable.svelte';
 	import ProblemList from '../../../lib/components/ProblemList.svelte';
@@ -13,7 +15,7 @@
 		{ key: 'created_at', label: 'Created' },
 		{ key: 'current', label: '' }
 	];
-	const local = (t: string) => (t ? new Date(t).toLocaleString() : '');
+	const local = (t: string) => (t ? fmtTime(t, $mooring) : '');
 
 	onMount(async () => {
 		try {

@@ -1,11 +1,13 @@
 <script lang="ts">
+	import { mooring } from '../stores/mooring';
+	import { fmtClock, fmtTime } from '../time';
 	import { goto } from '$app/navigation';
 	import { draft } from '../stores/draft';
 	import { dhcpdLoad, drift, gateWords } from '../stores/drift';
 	import { ddns, dismissDdns } from '../stores/events';
 	import RestartDhcpd from './RestartDhcpd.svelte';
 	import RestartResult from './RestartResult.svelte';
-	const hhmm = (t: string) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+	const hhmm = (t: string) => fmtClock(t, $mooring);
 	// deploying and drift have their own bands; events-unavailable is shown below.
 	const gateReason = $derived($dhcpdLoad?.gate && !$dhcpdLoad.gate.open ? $dhcpdLoad.gate.reason : '');
 	const notReady = $derived(gateReason !== '' && !['deploying', 'drift', 'events-unavailable'].includes(gateReason));
@@ -39,7 +41,7 @@
 {/if}
 {#if $dhcpdLoad?.state === 'stale'}
 	<div class="driftband dhcpd" role="alert">
-		<span>dhcpd has not been restarted since dhcpd.conf changed ({new Date($dhcpdLoad.file_changed_at).toLocaleString()}); it still serves the previous file. Restart isc-dhcpd to load it.</span>
+		<span>dhcpd has not been restarted since dhcpd.conf changed ({fmtTime($dhcpdLoad.file_changed_at, $mooring)}); it still serves the previous file. Restart isc-dhcpd to load it.</span>
 		<RestartDhcpd />
 	</div>
 {:else if $dhcpdLoad?.state === 'not_running'}

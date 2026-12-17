@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { mooring } from '../../../../../lib/stores/mooring';
 	import Subject from '../../../../../lib/components/Subject.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -123,7 +124,7 @@
 	let reservationTotal = $state(0);
 	let blocks = $state<Block[] | null>(null);
 	let tabProblem = $state<Problem | null>(null);
-	const q = $derived(readQuery(page.url, []));
+	const q = $derived(readQuery(page.url, [], $mooring?.settings.page_size ?? 25));
 	$effect(() => {
 		const t = tab;
 		const subnet = id;
@@ -152,7 +153,7 @@
 			});
 		}
 	});
-	const goPage = (offset: number, limit: number) => goto(page.url.pathname + writeQuery({}, offset, limit), { reset: false });
+	const goPage = (offset: number, limit: number) => goto(page.url.pathname + writeQuery({}, offset, limit, $mooring?.settings.page_size ?? 25), { reset: false });
 	const tabItems = $derived(
 		(['general', 'pools', 'map', 'options', 'statements', 'blocks', 'reservations', 'history'] as const).map((t) => ({
 			label: t === 'map' ? 'Address map' : t[0].toUpperCase() + t.slice(1),

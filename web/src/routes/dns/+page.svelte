@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { mooring } from '../../lib/stores/mooring';
+	import { fmtTime } from '../../lib/time';
 	import { onMount } from 'svelte';
 	import Confirm from '../../lib/components/Confirm.svelte';
 	import ProblemList from '../../lib/components/ProblemList.svelte';
@@ -17,7 +19,7 @@
 		return onDns(() => void refreshDns());
 	});
 
-	const local = (t: string | null | undefined) => (t ? new Date(t).toLocaleString() : '');
+	const local = (t: string | null | undefined) => (t ? fmtTime(t, $mooring) : '');
 	const writesOn = $derived($dnsStatus?.writes === 'on');
 	const confirmRemove = () => {
 		const f = target;

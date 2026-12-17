@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { mooring } from '../../../lib/stores/mooring';
+	import { fmtTime } from '../../../lib/time';
 	import { api, problemOf } from '../../../lib/api/client';
 	import ListPage from '../../../lib/components/ListPage.svelte';
 	import { subnetOptions } from '../../../lib/subnetoptions';
@@ -27,7 +29,7 @@
 		return {
 			problem: problemOf(response, error),
 			total: data?.page?.total ?? 0,
-			rows: (data?.leases ?? []).map((l) => ({ id: l.id, address: l.address, mac: l.hardware ?? '', name: l.client_hostname ?? '', ends: l.ends ? new Date(l.ends).toLocaleString() : 'never' }))
+			rows: (data?.leases ?? []).map((l) => ({ id: l.id, address: l.address, mac: l.hardware ?? '', name: l.client_hostname ?? '', ends: l.ends ? fmtTime(l.ends, $mooring) : 'never' }))
 		};
 	}
 </script>

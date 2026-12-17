@@ -1,11 +1,13 @@
 <script lang="ts">
+	import { mooring } from '../stores/mooring';
+	import { fmtTime } from '../time';
 	import Confirm from './Confirm.svelte';
 	import ProblemList from './ProblemList.svelte';
 	import { actionError, daysUntil, staleHint, trackHost, untrackWatch, type LifecycleStatus } from '../stores/lifecycle';
 
 	let { hostId, name, status, onchange }: { hostId: string; name: string; status: LifecycleStatus; onchange: () => void } = $props();
 	let confirming = $state(false);
-	const local = (t: string | null) => (t ? new Date(t).toLocaleString() : '');
+	const local = (t: string | null) => (t ? fmtTime(t, $mooring) : '');
 	const deletedIn = $derived(daysUntil(status.delete_at));
 
 	async function track() {

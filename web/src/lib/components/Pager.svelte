@@ -1,5 +1,5 @@
 <script lang="ts">
-	let { total, offset, limit, sizes = [25, 50, 100], onpage, onsize }: { total: number; offset: number; limit: number; sizes?: number[]; onpage: (offset: number) => void; onsize: (limit: number) => void } = $props();
+	let { total, offset, limit, sizes = [10, 25, 50, 100, 200], onpage, onsize }: { total: number; offset: number; limit: number; sizes?: number[]; onpage: (offset: number) => void; onsize: (limit: number) => void } = $props();
 	const shownSizes = $derived(sizes.includes(limit) ? sizes : [...sizes, limit].sort((a, b) => a - b));
 	const from = $derived(total === 0 ? 0 : offset + 1);
 	const to = $derived(Math.min(offset + limit, total));

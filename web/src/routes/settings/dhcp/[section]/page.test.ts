@@ -6,6 +6,7 @@ vi.mock('$app/state', () => st);
 import Page from './+page.svelte';
 import { load } from './+page';
 import { resetCatalogue } from '../../../../lib/stores/catalogue';
+import { mooring } from '../../../../lib/stores/mooring';
 
 const global = {
 	options: [
@@ -50,7 +51,11 @@ beforeEach(() => {
 		return new Response(null, { status: 500 });
 	});
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	cleanup();
+	mooring.set(null);
+	vi.unstubAllGlobals();
+});
 const at = (section: string) => {
 	st.page.params = { section };
 	st.page.url = new URL(`http://x/settings/dhcp/${section}`);
@@ -162,4 +167,14 @@ it('repeated statements and verbatim lines each show their own note', async () =
 		global.other.splice(0, global.other.length, ...other);
 		impact.notes.splice(0, impact.notes.length, ...notes);
 	}
+});
+
+it('with impact_notes off, /v1/impact is not fetched and no note shows', async () => {
+	mooring.set({ settings: { impact_notes: false } } as never);
+	at('leases');
+	render(Page);
+	expect(await screen.findByText('default-lease-time')).toBeVisible();
+	await new Promise((r) => setTimeout(r, 50));
+	expect(calls).not.toContain('/v1/impact');
+	expect(screen.queryByText('NOTE-LEASE')).toBeNull();
 });

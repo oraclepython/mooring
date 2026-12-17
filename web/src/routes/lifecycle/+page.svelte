@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { mooring } from '../../lib/stores/mooring';
+	import { fmtTime } from '../../lib/time';
 	import { onMount } from 'svelte';
 	import Confirm from '../../lib/components/Confirm.svelte';
 	import FieldError from '../../lib/components/FieldError.svelte';
@@ -116,7 +118,7 @@
 		target = null;
 		if (r?.watch_id && (await untrackWatch(r.watch_id))) reload();
 	}
-	const local = (t: string | null) => (t ? new Date(t).toLocaleString() : '');
+	const local = (t: string | null) => (t ? fmtTime(t, $mooring) : '');
 
 	onMount(() => {
 		void loadSettings();

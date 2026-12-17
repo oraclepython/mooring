@@ -6,22 +6,22 @@ const num = (v: string | null, def: number, min: number): number => {
 	return n >= min ? n : def;
 };
 
-/** readQuery reads the named filters, offset and limit from a URL; bad numbers fall back to offset 0 / limit 25. */
-export function readQuery(url: { searchParams: { get(name: string): string | null } }, names: string[]): ListQuery {
+/** readQuery reads the named filters, offset and limit from a URL; bad numbers fall back to offset 0 / limit defLimit (25). */
+export function readQuery(url: { searchParams: { get(name: string): string | null } }, names: string[], defLimit = 25): ListQuery {
 	const filters: Record<string, string> = {};
 	for (const n of names) {
 		const v = url.searchParams.get(n);
 		if (v) filters[n] = v;
 	}
-	return { filters, offset: num(url.searchParams.get('offset'), 0, 0), limit: Math.min(num(url.searchParams.get('limit'), 25, 1), 500) };
+	return { filters, offset: num(url.searchParams.get('offset'), 0, 0), limit: Math.min(num(url.searchParams.get('limit'), defLimit, 1), 500) };
 }
 
-/** writeQuery builds the query string ('' or '?a=b'); empty values, offset 0 and limit 25 are left out. */
-export function writeQuery(filters: Record<string, string>, offset: number, limit: number): string {
+/** writeQuery builds the query string ('' or '?a=b'); empty values, offset 0 and a limit equal to defLimit (25) are left out. */
+export function writeQuery(filters: Record<string, string>, offset: number, limit: number, defLimit = 25): string {
 	const p = new URLSearchParams();
 	for (const [k, v] of Object.entries(filters)) if (v) p.set(k, v);
 	if (offset > 0) p.set('offset', String(offset));
-	if (limit !== 25) p.set('limit', String(limit));
+	if (limit !== defLimit) p.set('limit', String(limit));
 	const s = p.toString();
 	return s ? '?' + s : '';
 }

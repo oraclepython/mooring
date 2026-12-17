@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { mooring } from '../stores/mooring';
+	import { fmtTime } from '../time';
 	import { api, problemOf, type Problem } from '../api/client';
 	import { entityRoute, idPath } from '../api/paths';
 	import type { components } from '../api/schema';
@@ -74,12 +76,12 @@
 	});
 	const octet = (a: string) => a.slice(a.lastIndexOf('.') + 1);
 	const label = (a: string) => (grid?.subnet.prefix === 24 ? `.${octet(a)}` : a);
-	const asOf = $derived(grid?.as_of ? new Date(grid.as_of).toLocaleString() : null);
+	const asOf = $derived(grid?.as_of ? fmtTime(grid.as_of, $mooring) : null);
 
 	function title(c: Cell): string {
 		const parts = [c.address, c.state, ...(c.flags ?? []).filter((f) => f !== 'clickable')];
 		if (c.host) parts.push(`host ${c.host.name}`);
-		if (c.lease) parts.push(`lease ${c.lease.client}${c.lease.ends ? ` until ${new Date(c.lease.ends).toLocaleString()}` : ''}`);
+		if (c.lease) parts.push(`lease ${c.lease.client}${c.lease.ends ? ` until ${fmtTime(c.lease.ends, $mooring)}` : ''}`);
 		return parts.join(' · ');
 	}
 	const classes = (c: Cell) => ['cell', `state-${c.state}`, ...(c.flags ?? [])].join(' ');
