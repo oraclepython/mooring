@@ -242,7 +242,7 @@ func TestHostSettings(t *testing.T) {
 		items[9].(map[string]any)["value"] != nil || items[11].(map[string]any)["value"] != float64(20) {
 		t.Errorf("%v", items)
 	}
-	if s := strings.ToLower(w.Body.String()); strings.Contains(s, "secret") || strings.Contains(s, "hmac") || strings.Contains(s, f.token) {
+	if s := strings.ToLower(w.Body.String()); strings.Contains(s, "secret") || strings.Contains(s, "hmac") || strings.Contains(s, strings.ToLower(f.token)) || strings.Contains(s, strings.ToLower(fakeSecretA)) {
 		t.Errorf("leak %s", s)
 	}
 }
