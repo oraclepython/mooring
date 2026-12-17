@@ -504,10 +504,14 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.RegisterHistory()
 	handler.RegisterDNS()
 	handler.RegisterLifecycleSettings()
+	handler.RegisterMooringSettings()
 	handler.RegisterWatches()
 	handler.RegisterLifecycle()
 	handler.RegisterSession()
 	handler.RegisterOpenAPI()
+	if err := handler.LoadMooringSettings(ctx); err != nil {
+		return err
+	}
 	// Not tied to the signal context: the audit runs through the drain, so
 	// its final flush (on stop, after drain returns) includes the 401s of
 	// the drain.

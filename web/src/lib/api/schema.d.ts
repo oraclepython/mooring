@@ -15915,7 +15915,7 @@ export interface paths {
                     /** @description Only manual or automatic changes */
                     by?: "manual" | "automatic";
                     /** @description Only this cause */
-                    cause?: "deploy" | "restore" | "reconcile" | "dns" | "lifecycle";
+                    cause?: "deploy" | "restore" | "reconcile" | "dns" | "lifecycle" | "settings";
                     /** @description Only entries of this deployment id */
                     deployment?: string;
                     /** @description Only entries at or after this time */
@@ -16611,6 +16611,250 @@ export interface paths {
                     content: {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/settings/mooring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mooring's own settings with where each value comes from (ETag is the settings version) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MooringSettingsResponse"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change Mooring's settings. Needs If-Match with the settings ETag. dry_run=true or 1 stores nothing and answers with the merged settings and warnings. A stored change records one history entry (cause settings), a mooring-settings-changed notification and the SSE event mooring-settings */
+        patch: {
+            parameters: {
+                query?: {
+                    /** @description true or 1: validate, store nothing */
+                    dry_run?: "true" | "1" | "false" | "0";
+                };
+                header: {
+                    /** @description The settings ETag */
+                    "If-Match": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MooringSettingsPatch"];
+                };
+            };
+            responses: {
+                /** @description {settings, origin, version, warnings}; the ETag is the new settings version (unchanged on a dry run) */
+                200: {
+                    headers: {
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MooringSettingsResponse"];
+                    };
+                };
+                /** @description invalid_body (unknown field, wrong type or malformed JSON) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description If-Match is not the current settings ETag */
+                412: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description invalid_setting: one error per bad field (path names the field) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description If-Match is missing */
+                428: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/v1/settings/host": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The host's own values (listen address, data folder, sockets, TLS hosts, ...), read-only; never a secret */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["HostSetting"][];
+                        };
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The API tokens (id, scope, creation time), oldest first; never a hash */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Success */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["TokenInfo"][];
+                        };
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
                 /** @description Internal error */
                 500: {
@@ -18069,6 +18313,98 @@ export interface components {
             cause: string;
             /** Format: date-time */
             at: string;
+        };
+        MooringSettings: {
+            impact_notes: boolean;
+            /** @enum {integer} */
+            page_size: 10 | 25 | 50 | 100 | 200;
+            /** @enum {string} */
+            time_display: "local" | "utc";
+            session_idle_minutes: number;
+            session_max_hours: number;
+            drift_safety_poll: boolean;
+            drift_safety_poll_seconds: number;
+            restart_wait_seconds: number;
+            leases_stale_minutes: number;
+            dns_writes: boolean;
+            dns_sweep_hours: number;
+            history_days: number;
+            lease_history_days: number;
+            audit_retention_days: number;
+            audit_prune_hours: number;
+        };
+        MooringSettingsOrigin: {
+            /** @enum {string} */
+            impact_notes: "default" | "environment" | "saved";
+            /** @enum {string} */
+            page_size: "default" | "environment" | "saved";
+            /** @enum {string} */
+            time_display: "default" | "environment" | "saved";
+            /** @enum {string} */
+            session_idle_minutes: "default" | "environment" | "saved";
+            /** @enum {string} */
+            session_max_hours: "default" | "environment" | "saved";
+            /** @enum {string} */
+            drift_safety_poll: "default" | "environment" | "saved";
+            /** @enum {string} */
+            drift_safety_poll_seconds: "default" | "environment" | "saved";
+            /** @enum {string} */
+            restart_wait_seconds: "default" | "environment" | "saved";
+            /** @enum {string} */
+            leases_stale_minutes: "default" | "environment" | "saved";
+            /** @enum {string} */
+            dns_writes: "default" | "environment" | "saved";
+            /** @enum {string} */
+            dns_sweep_hours: "default" | "environment" | "saved";
+            /** @enum {string} */
+            history_days: "default" | "environment" | "saved";
+            /** @enum {string} */
+            lease_history_days: "default" | "environment" | "saved";
+            /** @enum {string} */
+            audit_retention_days: "default" | "environment" | "saved";
+            /** @enum {string} */
+            audit_prune_hours: "default" | "environment" | "saved";
+        };
+        MooringSettingsPatch: {
+            impact_notes?: boolean;
+            /** @enum {integer} */
+            page_size?: 10 | 25 | 50 | 100 | 200;
+            /** @enum {string} */
+            time_display?: "local" | "utc";
+            session_idle_minutes?: number;
+            session_max_hours?: number;
+            drift_safety_poll?: boolean;
+            drift_safety_poll_seconds?: number;
+            restart_wait_seconds?: number;
+            leases_stale_minutes?: number;
+            dns_writes?: boolean;
+            dns_sweep_hours?: number;
+            history_days?: number;
+            lease_history_days?: number;
+            audit_retention_days?: number;
+            audit_prune_hours?: number;
+        };
+        MooringSettingsResponse: {
+            settings: components["schemas"]["MooringSettings"];
+            origin: components["schemas"]["MooringSettingsOrigin"];
+            version: number;
+            /** @description Only on PATCH */
+            warnings?: string[];
+        };
+        HostSetting: {
+            name: string;
+            /** @description string, integer, array of strings or null */
+            value: unknown;
+            env: string;
+        };
+        TokenInfo: {
+            id: string;
+            /** @description empty: full access; leases: only PUT /v1/leases */
+            scope: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @description the token of this request */
+            current: boolean;
         };
     };
     responses: never;
