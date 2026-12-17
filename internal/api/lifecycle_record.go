@@ -50,6 +50,7 @@ func (s *Server) LifecycleGate(st dhcpgate.State) {
 // one while the gate is not open. It runs before the subscriber starts.
 func (s *Server) LifecycleStart(ctx context.Context) error {
 	defer s.watchReady.Store(true)
+	s.ackLost.Store(false)
 	err := s.lifecycleStart(ctx)
 	if err != nil {
 		s.watchBroken.Store(true)
@@ -104,6 +105,12 @@ func (s *Server) LifecycleEvent(e dhcpevent.Event) {
 	m, err := s.appliedModel(ctx)
 	if err != nil {
 		s.log.Warn("lifecycle: applied model unavailable", "err_type", errType(err))
+		if e.Type == dhcpevent.DHCPAck && s.store != nil {
+			s.ackLost.Store(true)
+			s.notifyDaily(ctx, time.Now(), "lifecycle-ack-lost", "error",
+				"a DHCPACK could not be recorded (applied model unreadable): automatic deletion holds until Mooring restarts",
+				map[string]any{"ip": e.IP, "mac": e.MAC, "time": e.Time})
+		}
 	}
 	var hosts []semantic.Reservation
 	if m != nil {

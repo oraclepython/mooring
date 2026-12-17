@@ -1,11 +1,15 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/semantic"
+	"github.com/oraclepython/mooring/internal/dhcpevent"
 	"github.com/oraclepython/mooring/internal/helperproto"
 	"github.com/oraclepython/mooring/internal/lifecycle"
 	"github.com/oraclepython/mooring/internal/store"
@@ -196,5 +200,146 @@ func TestLifecycleDeleteRetriesAfterDeploymentRunning(t *testing.T) {
 	}
 	if len(notes(t, f.srv.store, "lifecycle-delete-waiting")) != 0 || len(notes(t, f.srv.store, "lifecycle-deleted")) != 1 {
 		t.Fatal("waiting note, or no deleted note")
+	}
+}
+
+func TestLifecycleDeleteStagedSurvivesRestart(t *testing.T) {
+	f, sts, hosts := delFx(t, true, 2)
+	f.srv.afterApply = func() { f.srv.pipeline.SetDeployingForTest(true) }
+	f.srv.lifecycleDelete(t.Context(), sts, hosts)
+	f.srv.afterApply = nil
+	f.srv.pipeline.SetDeployingForTest(false)
+	st, ok, err := f.srv.store.LifecycleStagedGet(t.Context())
+	if err != nil || !ok || len(st.IDs) != 2 {
+		t.Fatalf("staged row %+v %v %v", st, ok, err)
+	}
+	f.srv.lifecycleDelete(t.Context(), nil, nil)
+	if !draftEmpty(t, f) || hasHost(t, f, hosts[0].ID) || hasHost(t, f, hosts[1].ID) {
+		t.Fatal("the staged deletion was not deployed")
+	}
+	if _, ok, _ := f.srv.store.LifecycleStagedGet(t.Context()); ok {
+		t.Fatal("row not cleared")
+	}
+	if len(notes(t, f.srv.store, "lifecycle-deleted")) != 1 {
+		t.Fatal("no deleted note")
+	}
+}
+
+func TestLifecycleDeleteShutdownNotFailed(t *testing.T) {
+	f, sts, hosts := delFx(t, true, 2)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	f.srv.afterApply = func() { cancel() }
+	f.h.TestResp = helperproto.Response{RC: 1, Output: "x\n"}
+	f.srv.lifecycleDelete(ctx, sts, hosts)
+	if n := len(notes(t, f.srv.store, "lifecycle-delete-failed")); n != 0 {
+		t.Fatalf("%d failure notes", n)
+	}
+	st, ok, _ := f.srv.store.LifecycleStagedGet(t.Context())
+	if !ok || len(st.IDs) != 2 {
+		t.Fatalf("staged row %+v %v", st, ok)
+	}
+}
+
+func TestLifecycleDeleteDraftChangedIsNotFailure(t *testing.T) {
+	f, sts, hosts := delFx(t, true, 2)
+	f.srv.afterApply = func() { f.srv.pipeline.SetDeployingForTest(true) }
+	f.srv.lifecycleDelete(t.Context(), sts, hosts)
+	f.srv.afterApply = nil
+	f.srv.pipeline.SetDeployingForTest(false)
+	st, ok, _ := f.srv.store.LifecycleStagedGet(t.Context())
+	if !ok {
+		t.Fatal("not staged")
+	}
+	body(t, f.do("PATCH", "/v1/global", f.authHdr(), `{"options":[{"name":"domain-name","op":"option","value":"open.example"}]}`,
+		"If-Match", mustHead(t, f), "Content-Type", "application/json"), 200)
+	dep, err := f.srv.deployer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.srv.lifecycleDeploy(t.Context(), dep, st)
+	if len(notes(t, f.srv.store, "lifecycle-delete-failed")) != 0 {
+		t.Fatal("failure note on a draft race")
+	}
+	if _, ok, _ := f.srv.store.LifecycleStagedGet(t.Context()); ok {
+		t.Fatal("row not cleared")
+	}
+	f.srv.lifecycleDelete(t.Context(), sts, hosts)
+	if len(notes(t, f.srv.store, "lifecycle-delete-waiting")) != 1 {
+		t.Fatal("no waiting note")
+	}
+}
+
+func realRemove(m *model.Model, id string) error {
+	h, err := findHostByID(m, id)
+	if err != nil {
+		return err
+	}
+	h.remove()
+	return nil
+}
+
+func TestLifecycleDeleteSkipsAlreadyRemoved(t *testing.T) {
+	f, sts, hosts := delFx(t, true, 2)
+	f.srv.lcRemove = func(m *model.Model, id string) error {
+		if id == hosts[0].ID {
+			return notFound()
+		}
+		return realRemove(m, id)
+	}
+	f.srv.lifecycleDelete(t.Context(), sts, hosts)
+	if len(notes(t, f.srv.store, "lifecycle-delete-failed")) != 0 {
+		t.Fatal("failure note")
+	}
+	if hasHost(t, f, hosts[1].ID) {
+		t.Fatal("hosts[1] not deleted")
+	}
+	ns := notes(t, f.srv.store, "lifecycle-deleted")
+	if len(ns) != 1 || !strings.Contains(ns[0].Title, hosts[1].Name) || strings.Contains(ns[0].Title, hosts[0].Name) {
+		t.Fatalf("notes %+v", ns)
+	}
+}
+
+func TestLifecycleDeleteOneHostRefused(t *testing.T) {
+	f, sts, hosts := delFx(t, true, 2)
+	f.srv.lcRemove = func(m *model.Model, id string) error {
+		if id == hosts[0].ID {
+			return errors.New("refused for test")
+		}
+		return realRemove(m, id)
+	}
+	f.srv.lifecycleDelete(t.Context(), sts, hosts)
+	if hasHost(t, f, hosts[1].ID) || !hasHost(t, f, hosts[0].ID) {
+		t.Fatal("wrong hosts removed")
+	}
+	ns := notes(t, f.srv.store, "lifecycle-delete-failed")
+	if len(ns) != 1 || !strings.Contains(string(ns[0].Detail), hosts[0].ID) || !strings.Contains(string(ns[0].Detail), "refused for test") ||
+		!strings.Contains(string(ns[0].Detail), `"failed"`) {
+		t.Fatalf("notes %+v", ns)
+	}
+	if len(notes(t, f.srv.store, "lifecycle-deleted")) != 1 {
+		t.Fatal("no deleted note")
+	}
+}
+
+func TestLifecycleAckLostHoldsDeletion(t *testing.T) {
+	f, sts, hosts := delFx(t, true, 2)
+	prev := f.srv.appliedFn
+	f.srv.appliedFn = func(context.Context) (*model.Model, error) { return nil, errors.New("unreadable") }
+	f.srv.LifecycleEvent(dhcpevent.Event{Type: dhcpevent.DHCPAck, IP: "10.0.0.9", MAC: "00:11:22:33:44:66", Time: time.Now()})
+	f.srv.appliedFn = prev
+	if len(notes(t, f.srv.store, "lifecycle-ack-lost")) != 1 {
+		t.Fatal("no ack-lost note")
+	}
+	f.srv.lifecycleDelete(t.Context(), sts, hosts)
+	if !hasHost(t, f, hosts[0].ID) || len(notes(t, f.srv.store, "lifecycle-delete-held")) != 1 {
+		t.Fatal("deletion not held")
+	}
+	if err := f.srv.LifecycleStart(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	f.srv.lifecycleDelete(t.Context(), sts, hosts)
+	if hasHost(t, f, hosts[0].ID) {
+		t.Fatal("deletion did not resume after the restart")
 	}
 }
