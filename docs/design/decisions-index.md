@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
+2026-12-17 (leg 17c2), 2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
 
 ## Architecture (Dan's decisions only)
 
@@ -567,6 +567,18 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 17b-E | Options set by an expression flagged `expression`, edited as text; `value` without `name` is a 400 | Claude's call | [leg-17b §5](leg-17b-entity-pages.md#5-decision-log) |
 | 17b-G | `scripts/gate.sh` keeps go test's default timeout; callers pass `GOFLAGS=-timeout=40m` | Dan | [leg-17b §5](leg-17b-entity-pages.md#5-decision-log) |
 | 17b-D | Merged (PR #78) and deployed on ns10 (4bbb93d) | Dan | [leg-17b §5](leg-17b-entity-pages.md#5-decision-log) |
+
+## Leg 17c2: Mooring options, host values, Account (2026-12-17)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 17c2-R1 | Mooring's own tunables in one stored row (first set of design §4.5), new ranges as in ruling 1 | Claude → Dan | [leg-17c2 §7](leg-17c2-mooring-options.md#7-decision-log) |
+| 17c2-R2 | Ready settle and the other settings of separate processes wait for the second set | Claude → Dan | [leg-17c2 §7](leg-17c2-mooring-options.md#7-decision-log) |
+| 17c2-R4 | Unset settings are seeded from `MOORING_*`; once saved, the saved value wins and a differing variable is logged as ignored; out-of-range variables clamped with a WARN | Claude's call | [leg-17c2 §7](leg-17c2-mooring-options.md#7-decision-log) |
+| 17c2-R6 | Saved values take effect without restart: read at use, timed loops reset by `OnMooringSettings` hooks (no polling); `dns_writes` editable in the UI behind a dry run and a confirmation | Claude → Dan | [leg-17c2 §7](leg-17c2-mooring-options.md#7-decision-log) |
+| 17c2-R7 | Host values and tokens are read-only in the UI; tokens are still created and deleted with `mooring-api token …` | Claude's call | [leg-17c2 §7](leg-17c2-mooring-options.md#7-decision-log) |
+| 17c2-9 | A settings PATCH that changes nothing stores nothing; the UI refuses an emptied number field | Claude's call | [leg-17c2 §7](leg-17c2-mooring-options.md#7-decision-log) |
+| 17c2-D | Merged (PR #85) and deployed on ns10 (526ca63) | Dan | [leg-17c2 §7](leg-17c2-mooring-options.md#7-decision-log) |
 
 ## Tracking and process (2026-12-11/12)
 
