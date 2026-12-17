@@ -11,6 +11,7 @@ import (
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/semantic"
 	"github.com/oraclepython/mooring/internal/dhcpevent"
+	"github.com/oraclepython/mooring/internal/dhcpgate"
 	"github.com/oraclepython/mooring/internal/helperproto"
 	"github.com/oraclepython/mooring/internal/lifecycle"
 	"github.com/oraclepython/mooring/internal/store"
@@ -399,5 +400,63 @@ func TestLifecycleDeletePerHostShutdownStagesApplied(t *testing.T) {
 	}
 	if len(notes(t, f.srv.store, "lifecycle-delete-failed")) != 0 {
 		t.Fatal("failure note on shutdown")
+	}
+}
+
+func TestLifecycleDeleteEndToEnd(t *testing.T) {
+	f, _, hosts := delFx(t, true, 0)
+	ctx := t.Context()
+	set, err := f.srv.store.LifecycleSettingsGet(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set.DeleteAfterDays = 15
+	if _, err := f.srv.store.LifecycleSettingsPut(ctx, set, set.Version); err != nil {
+		t.Fatal(err)
+	}
+	f.srv.gateState = func() dhcpgate.State { return dhcpgate.State{Open: true} }
+	f.srv.watchReady.Store(true)
+	if len(hosts) < 3 {
+		t.Fatalf("fixture has %d reservations", len(hosts))
+	}
+	a, b, c := hosts[0], hosts[1], hosts[2]
+	seedLC(t, f, a.ID, 40*day)
+	seedLC(t, f, b.ID, 40*day)
+	seedLC(t, f, c.ID, 2*day)
+	f.srv.lcRemove = func(m *model.Model, id string) error {
+		if id == b.ID {
+			return errors.New("refused for test")
+		}
+		return realRemove(m, id)
+	}
+	e := f.srv.NewLifecycleEngine()
+	e.pass(ctx)
+	if hasHost(t, f, a.ID) || !hasHost(t, f, b.ID) || !hasHost(t, f, c.ID) {
+		t.Fatal("wrong hosts removed")
+	}
+	if !draftEmpty(t, f) {
+		t.Fatal("draft not empty")
+	}
+	dn := notes(t, f.srv.store, "lifecycle-deleted")
+	if len(dn) != 1 || !strings.Contains(dn[0].Title, a.Name) || strings.Contains(dn[0].Title, b.Name) || strings.Contains(dn[0].Title, c.Name) {
+		t.Fatalf("deleted notes %+v", dn)
+	}
+	fn := notes(t, f.srv.store, "lifecycle-delete-failed")
+	if len(fn) != 1 || !strings.Contains(string(fn[0].Detail), b.ID) || !strings.Contains(string(fn[0].Detail), "refused for test") {
+		t.Fatalf("failed notes %+v", fn)
+	}
+	hs, err := f.srv.store.ListHistory(ctx, store.HistoryQuery{Entity: a.ID, Limit: 10})
+	if err != nil || len(hs) == 0 {
+		t.Fatalf("history %v %v", hs, err)
+	}
+	if h := hs[0]; h.By != "automatic" || h.Actor != "mooring" || h.Cause != "lifecycle" {
+		t.Fatalf("history %+v", h)
+	}
+	if _, ok, _ := f.srv.store.LifecycleStagedGet(ctx); ok {
+		t.Fatal("staged row left")
+	}
+	e.pass(ctx)
+	if len(notes(t, f.srv.store, "lifecycle-deleted")) != 1 || len(notes(t, f.srv.store, "lifecycle-delete-failed")) != 1 {
+		t.Fatal("second pass repeated notes")
 	}
 }
