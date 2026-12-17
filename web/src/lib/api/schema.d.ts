@@ -1741,7 +1741,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Change the host-lifecycle settings (stale/delete thresholds, new-reservation tracking, DNS dynamic grace and clean-up). Needs If-Match with the settings ETag. dry_run=true or 1 stores nothing and answers with the effect. A stored change records one history entry (cause lifecycle), a lifecycle-settings-changed notification and the SSE event lifecycle-settings */
+        /** Change the host-lifecycle settings (stale/delete thresholds, new-reservation tracking, DNS dynamic grace and clean-up). Needs If-Match with the settings ETag. dry_run=true or 1 stores nothing and answers with the effect. A stored change records one history entry (cause lifecycle), a lifecycle-settings-changed notification and the SSE event lifecycle-settings; a PATCH that changes nothing stores nothing (same ETag, empty effect, no history entry, notification or event) */
         patch: {
             parameters: {
                 query?: {

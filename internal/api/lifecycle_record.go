@@ -106,10 +106,7 @@ func (s *Server) LifecycleEvent(e dhcpevent.Event) {
 	if err != nil {
 		s.log.Warn("lifecycle: applied model unavailable", "err_type", errType(err))
 		if e.Type == dhcpevent.DHCPAck && s.store != nil {
-			s.ackLost.Store(true)
-			s.notifyDaily(ctx, time.Now(), "lifecycle-ack-lost", "error",
-				"a DHCPACK could not be recorded (applied model unreadable): automatic deletion holds until Mooring restarts",
-				map[string]any{"ip": e.IP, "mac": e.MAC, "time": e.Time})
+			s.ackLostNotify(ctx, e)
 		}
 	}
 	var hosts []semantic.Reservation
@@ -139,6 +136,14 @@ func (s *Server) LifecycleEvent(e dhcpevent.Event) {
 	}
 }
 
+// ackLostNotify holds automatic deletion until a restart and says why.
+func (s *Server) ackLostNotify(ctx context.Context, e dhcpevent.Event) {
+	s.ackLost.Store(true)
+	s.notifyDaily(ctx, time.Now(), "lifecycle-ack-lost", "error",
+		"a DHCPACK could not be recorded (applied model or last-seen write failed): automatic deletion holds until Mooring restarts",
+		map[string]any{"ip": e.IP, "mac": e.MAC, "time": e.Time})
+}
+
 func (s *Server) lifecycleAck(ctx context.Context, e dhcpevent.Event, hosts []semantic.Reservation) {
 	mac := strings.ToLower(e.MAC)
 	for _, h := range hosts {
@@ -154,6 +159,9 @@ func (s *Server) lifecycleAck(ctx context.Context, e dhcpevent.Event, hosts []se
 		moved, err := s.store.HostSeen(ctx, h.ID, e.Time, mac)
 		if err != nil {
 			s.log.Error("last seen not recorded", "err_type", errType(err))
+			if s.store != nil {
+				s.ackLostNotify(ctx, e)
+			}
 			return
 		}
 		if moved {

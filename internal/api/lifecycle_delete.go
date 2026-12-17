@@ -51,7 +51,17 @@ func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, ho
 			s.log.Error("lifecycle delete: draft unreadable", "err_type", errType(err))
 			return
 		}
+		if d.HeadID == d.BaseID {
+			s.log.Info("lifecycle delete: staged change already deployed")
+			s.clearStaged(ctx)
+			return
+		}
 		if draft.ETag(d.HeadID) == st.ETag {
+			if id, ok := stagedStillDue(st, sts, hosts); !ok {
+				s.log.Info("lifecycle delete: staged host no longer due, draft reset", "id", id)
+				s.resetStaged(ctx, st)
+				return
+			}
 			dep, err := s.deployer()
 			if err != nil {
 				if ctx.Err() != nil {
@@ -186,7 +196,7 @@ func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, ho
 				okIDs, okNames = append(okIDs, id), append(okNames, names[i])
 				continue
 			case errors.Is(err, draft.ErrDeploymentRunning):
-				s.stageApplied(ctx, etag, okIDs, okNames, reasons, days)
+				_, _ = s.stageApplied(ctx, etag, okIDs, okNames, reasons, days)
 				s.reportFailed(ctx, now, failed, true)
 				return
 			case errors.Is(err, draft.ErrPrecondition):
@@ -195,7 +205,7 @@ func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, ho
 				return
 			case ctx.Err() != nil:
 				s.log.Info("lifecycle delete interrupted by shutdown")
-				s.stageApplied(ctx, etag, okIDs, okNames, reasons, days)
+				_, _ = s.stageApplied(ctx, etag, okIDs, okNames, reasons, days)
 				s.reportFailed(ctx, now, failed, false)
 				return
 			}
@@ -208,9 +218,12 @@ func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, ho
 	if res.NoChange || len(ids) == 0 {
 		return
 	}
-	row := store.LifecycleStaged{ETag: res.ETag, IDs: ids, Names: names, Reasons: reasons, Days: days, StagedAt: s.clock()}
-	if err := s.store.LifecycleStagedPut(ctx, row); err != nil {
-		s.log.Error("lifecycle delete: staged row not stored", "err_type", errType(err))
+	row, ok := s.stageApplied(ctx, res.ETag, ids, names, reasons, days)
+	if !ok {
+		return
+	}
+	if ctx.Err() != nil {
+		s.log.Info("lifecycle delete interrupted by shutdown")
 		return
 	}
 	if s.afterApply != nil {
@@ -238,16 +251,58 @@ func (s *Server) reportFailed(ctx context.Context, now time.Time, failed []map[s
 		map[string]any{"ids": fids, "names": fnames, "failed": failed})
 }
 
-// stageApplied stores the hosts applied so far as the staged deletion (the
-// per-host loop met a running deployment).
-func (s *Server) stageApplied(ctx context.Context, etag string, ids, names []string, reasons map[string]string, days int) {
+// stageApplied stores the hosts applied so far as the staged deletion; the
+// write survives a cancelled ctx (shutdown). Reasons are cut to the row's ids.
+func (s *Server) stageApplied(ctx context.Context, etag string, ids, names []string, reasons map[string]string, days int) (store.LifecycleStaged, bool) {
 	if len(ids) == 0 {
-		return
+		return store.LifecycleStaged{}, false
 	}
-	ctx = context.WithoutCancel(ctx) // also called on shutdown
-	row := store.LifecycleStaged{ETag: etag, IDs: ids, Names: names, Reasons: reasons, Days: days, StagedAt: s.clock()}
+	ctx = context.WithoutCancel(ctx)
+	rs := map[string]string{}
+	for _, id := range ids {
+		rs[id] = reasons[id]
+	}
+	row := store.LifecycleStaged{ETag: etag, IDs: ids, Names: names, Reasons: rs, Days: days, StagedAt: s.clock()}
 	if err := s.store.LifecycleStagedPut(ctx, row); err != nil {
 		s.log.Error("lifecycle delete: staged row not stored", "err_type", errType(err))
+		return row, false
+	}
+	return row, true
+}
+
+// stagedStillDue reports whether every staged host is still tracked and
+// delete-eligible in this pass; else the first that is not.
+func stagedStillDue(st store.LifecycleStaged, sts []lifecycle.Status, hosts []lifecycle.Host) (string, bool) {
+	due := map[string]bool{}
+	for i, h := range hosts {
+		if i < len(sts) && h.Tracked && sts[i].DeleteEligible {
+			due[h.ID] = true
+		}
+	}
+	for _, id := range st.IDs {
+		if !due[id] {
+			return id, false
+		}
+	}
+	return "", true
+}
+
+// resetStaged drops the staged change from the draft (the head is our own
+// change only: staging starts from an empty draft) and forgets the row.
+func (s *Server) resetStaged(ctx context.Context, st store.LifecycleStaged) {
+	_, err := s.pipeline.Reset(draft.WithActor(ctx, "mooring", "lifecycle"), st.ETag)
+	switch {
+	case err == nil:
+		s.clearStaged(ctx)
+	case errors.Is(err, draft.ErrDeploymentRunning):
+	case errors.Is(err, draft.ErrPrecondition):
+		s.draftChanged(ctx)
+	case ctx.Err() != nil:
+		s.log.Info("lifecycle delete interrupted by shutdown")
+	default:
+		s.log.Error("lifecycle delete: draft reset failed", "err_type", errType(err))
+		s.clearStaged(ctx)
+		s.lifecycleDeleteFailed(ctx, s.clock(), st.IDs, st.Names, err, nil)
 	}
 }
 

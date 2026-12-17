@@ -215,7 +215,7 @@ func TestLifecycleDeleteStagedSurvivesRestart(t *testing.T) {
 	if err != nil || !ok || len(st.IDs) != 2 {
 		t.Fatalf("staged row %+v %v %v", st, ok, err)
 	}
-	f.srv.lifecycleDelete(t.Context(), nil, nil)
+	f.srv.lifecycleDelete(t.Context(), sts, hosts)
 	if !draftEmpty(t, f) || hasHost(t, f, hosts[0].ID) || hasHost(t, f, hosts[1].ID) {
 		t.Fatal("the staged deletion was not deployed")
 	}
@@ -337,6 +337,9 @@ func TestLifecycleDeleteOneHostRefused(t *testing.T) {
 	if len(notes(t, f.srv.store, "lifecycle-deleted")) != 1 {
 		t.Fatal("no deleted note")
 	}
+	if es, _ := f.srv.store.ListHistory(t.Context(), store.HistoryQuery{Entity: hosts[0].ID, Limit: 10}); len(es) > 0 && es[0].By == "automatic" {
+		t.Fatalf("history for the refused host: %+v", es[0])
+	}
 }
 
 func TestLifecycleAckLostHoldsDeletion(t *testing.T) {
@@ -370,7 +373,7 @@ func TestLifecycleDeleteStagedShutdownKeepsRow(t *testing.T) {
 	f.srv.deployerErr = errors.New("no deployer")
 	fc := &flagCtx{Context: t.Context()}
 	fc.set.Store(true)
-	f.srv.lifecycleDelete(fc, nil, nil)
+	f.srv.lifecycleDelete(fc, sts, hosts)
 	if _, ok, _ := f.srv.store.LifecycleStagedGet(t.Context()); !ok {
 		t.Fatal("staged row dropped on shutdown")
 	}
@@ -458,5 +461,86 @@ func TestLifecycleDeleteEndToEnd(t *testing.T) {
 	e.pass(ctx)
 	if len(notes(t, f.srv.store, "lifecycle-deleted")) != 1 || len(notes(t, f.srv.store, "lifecycle-delete-failed")) != 1 {
 		t.Fatal("second pass repeated notes")
+	}
+}
+
+func stageTwo(t *testing.T) (*leaseFx, []lifecycle.Status, []lifecycle.Host) {
+	t.Helper()
+	f, sts, hosts := delFx(t, true, 2)
+	f.srv.afterApply = func() { f.srv.pipeline.SetDeployingForTest(true) }
+	f.srv.lifecycleDelete(t.Context(), sts, hosts)
+	f.srv.afterApply = nil
+	f.srv.pipeline.SetDeployingForTest(false)
+	if _, ok, _ := f.srv.store.LifecycleStagedGet(t.Context()); !ok {
+		t.Fatal("not staged")
+	}
+	return f, sts, hosts
+}
+
+func TestLifecycleDeleteStagedHostSeenAgainNotDeployed(t *testing.T) {
+	f, sts, hosts := stageTwo(t)
+	sts[0].DeleteEligible = false
+	f.srv.lifecycleDelete(t.Context(), sts, hosts)
+	if !hasHost(t, f, hosts[0].ID) || !hasHost(t, f, hosts[1].ID) || !draftEmpty(t, f) {
+		t.Fatal("hosts deleted or draft not reset")
+	}
+	if _, ok, _ := f.srv.store.LifecycleStagedGet(t.Context()); ok {
+		t.Fatal("row not cleared")
+	}
+	if len(notes(t, f.srv.store, "lifecycle-deleted")) != 0 || len(notes(t, f.srv.store, "lifecycle-delete-failed")) != 0 {
+		t.Fatal("unexpected notes")
+	}
+}
+
+func TestLifecycleDeleteStagedAlreadyDeployed(t *testing.T) {
+	f, sts, hosts := stageTwo(t)
+	body(t, f.deploy(mustHead(t, f)), 201)
+	f.srv.lifecycleDelete(t.Context(), sts, hosts)
+	if len(notes(t, f.srv.store, "lifecycle-delete-failed")) != 0 {
+		t.Fatal("failure note")
+	}
+	if _, ok, _ := f.srv.store.LifecycleStagedGet(t.Context()); ok {
+		t.Fatal("row not cleared")
+	}
+}
+
+func TestLifecycleDeleteCancelAfterApplyKeepsRow(t *testing.T) {
+	f, sts, hosts := delFx(t, true, 2)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	f.srv.lcRemove = func(m *model.Model, id string) error {
+		err := realRemove(m, id)
+		if id == hosts[1].ID {
+			cancel()
+		}
+		return err
+	}
+	f.srv.lifecycleDelete(ctx, sts, hosts)
+	if len(notes(t, f.srv.store, "lifecycle-delete-failed")) != 0 {
+		t.Fatal("failure note on shutdown")
+	}
+	_, ok, _ := f.srv.store.LifecycleStagedGet(t.Context())
+	if !draftEmpty(t, f) && !ok {
+		t.Fatal("change in the draft without a staged row")
+	}
+}
+
+type seenFailStore struct{ store.Store }
+
+func (seenFailStore) HostSeen(context.Context, string, time.Time, string) (bool, error) {
+	return false, errors.New("boom")
+}
+
+func TestLifecycleAckLostOnSeenWriteFailure(t *testing.T) {
+	f, _, _ := delFx(t, true, 2)
+	m, err := f.srv.appliedModel(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := semantic.Reservations(m)[0]
+	f.srv.store = seenFailStore{f.srv.store}
+	f.srv.LifecycleEvent(dhcpevent.Event{Type: dhcpevent.DHCPAck, IP: r.Addresses[0], MAC: r.MAC, Time: time.Now()})
+	if !f.srv.ackLost.Load() || len(notes(t, f.srv.store, "lifecycle-ack-lost")) != 1 {
+		t.Fatal("ack not marked lost")
 	}
 }
