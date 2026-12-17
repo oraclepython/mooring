@@ -1,6 +1,6 @@
 # Leg 18a: Deletion safety — notes
 
-Status: **plan written 2026-12-17, waiting for Dan's approval.**
+Status: **plan approved by Dan 2026-12-17** (ruling 9: hold until restart; ruling 4: per-host changes fine).
 Item: [N4](../02.legs-index/N4-lifecycle-and-dns-follow-ups.md) (Dan's split 2026-12-17: 18a
 deletion safety, 18b minors). Plan: [`../plans/leg-18a-deletion-safety.md`](../plans/leg-18a-deletion-safety.md).
 Backlog: B-162, B-159 (deletion path), B-160. Branch `leg/18a-deletion-safety` from main 3aa6828.
@@ -69,10 +69,11 @@ Code today (anchors on 3aa6828):
    The table is then bounded by months of age plus the outages inside retention.
    `OutageCompact(ctx, before time.Time) (int, error)` in the store, in one transaction.
 9. **Lost ACK.** When the applied model is unreadable on a `DHCPACK`: `notifyDaily`
-   `lifecycle-ack-lost` (error, detail `{ip, mac, time}`), and automatic deletion holds for
-   24 hours from the last lost ACK (`Server.ackLostAt atomic` — in memory; a restart records
-   a mooring-down outage anyway). Staleness is not held (reversible; deletion is not).
-   During the hold the pass raises `lifecycle-delete-held` daily with the reason.
+   `lifecycle-ack-lost` (error, detail `{ip, mac, time}`), and automatic deletion holds
+   **until a restart** (Dan 2026-12-17): `Server.ackLost atomic.Bool`, set here, cleared only
+   by `LifecycleStart`. Staleness is not held (reversible; deletion is not). During the hold
+   the pass raises `lifecycle-delete-held` daily with the reason ("an ACK was lost: restart
+   Mooring to resume deletion").
 10. **Tests and e2e.** Test-first per point. The "real deployment" e2e is an `internal/api`
     test through the real draft pipeline and deployer with the fake helper (as
     `TestLifecycleDeleteDeploys`, `lifecycle_delete_test.go:71`), because ageing a host 15
@@ -80,10 +81,10 @@ Code today (anchors on 3aa6828):
     host past `delete_after_days` is deleted and deployed; a second, whose removal is refused
     (ruling 4), is reported in `lifecycle-delete-failed` and stays.
 
-## 3. For Dan
+## 3. Dan's answers (2026-12-17)
 
-- Ruling 9: hold deletion 24 h after a lost ACK — or hold until a restart?
-- Ruling 4: per-host fallback adds one draft change per host when a batch fails; fine?
+- Ruling 9: hold deletion **until a restart** after a lost ACK (not 24 h).
+- Ruling 4: one draft change per host in the fallback is fine.
 - Before deploying: a lifecycle dry run on ns10 through the API (which hosts would go on the
   27th): `GET /v1/lifecycle` (each tracked host's age and state) projected to 2026-12-27,
   read-only; nothing is changed on ns10 for it.

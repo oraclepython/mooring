@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development (Mooring: sonnet subagents, briefs per skill `mooring-brief`).
 
-**Progress:** written 2026-12-17, waiting for Dan's approval.
+**Progress:** approved by Dan 2026-12-17; task 1 next.
 
 **Goal:** automatic deletion on ns10 (on, 15 days, first due about 2026-12-27) is safe: no pass
 before the outage record, no false failures (shutdown, ETag race), one bad host never blocks
@@ -41,13 +41,13 @@ every task.
       reported with `failed: [{id, name, error}]` (ruling 4).
 - [ ] `lcStaged` written through the store row; loaded at the first pass (ruling 5).
 - [ ] `ErrPrecondition` → INFO, clear, kick; no failure notice (ruling 6).
-- [ ] Lost ACK: `lifecycle-ack-lost` daily, deletion held 24 h, `lifecycle-delete-held` with the
-      reason (ruling 9).
+- [ ] Lost ACK: `lifecycle-ack-lost` daily, deletion held until a restart, `lifecycle-delete-held`
+      with the reason (ruling 9).
 - [ ] Tests first, one per point: cancelled ctx → no notification and row kept; one host
       removed meanwhile → the others deleted; refused host reported, the other deployed;
       restart (new `Server` on the same store) deploys the staged row; draft changed between
-      read and apply → no `lifecycle-delete-failed`, then `-waiting`; lost ACK → held, then
-      deletes after 24 h on the engine clock.
+      read and apply → no `lifecycle-delete-failed`, then `-waiting`; lost ACK → held; after
+      `LifecycleStart` (restart) deletes.
       Commit `api: deletion survives restarts, races and one bad host (leg 18a)`.
 
 ## Task 4 — end-to-end (`internal/api/lifecycle_delete_test.go`)
