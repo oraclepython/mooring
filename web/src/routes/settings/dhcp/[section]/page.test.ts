@@ -178,3 +178,16 @@ it('with impact_notes off, /v1/impact is not fetched and no note shows', async (
 	expect(calls).not.toContain('/v1/impact');
 	expect(screen.queryByText('NOTE-LEASE')).toBeNull();
 });
+
+it('fetches /v1/impact once on open, and again when impact notes are turned back on', async () => {
+	at('leases');
+	render(Page);
+	expect(await screen.findByText('default-lease-time')).toBeVisible();
+	await new Promise((r) => setTimeout(r, 50));
+	expect(calls.filter((c) => c === '/v1/impact').length).toBe(1);
+	mooring.set({ settings: { impact_notes: false } } as never);
+	await new Promise((r) => setTimeout(r, 20));
+	mooring.set({ settings: { impact_notes: true } } as never);
+	await new Promise((r) => setTimeout(r, 50));
+	expect(calls.filter((c) => c === '/v1/impact').length).toBe(2);
+});

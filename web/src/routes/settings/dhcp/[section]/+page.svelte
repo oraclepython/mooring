@@ -54,8 +54,16 @@
 	$effect(() => {
 		void load();
 	});
+	// load() fetches the notes on open; this follows later flips of the setting.
+	let notesWere: boolean | undefined;
 	$effect(() => {
-		if (notesOn) void loadImpact();
+		const on = notesOn;
+		if (notesWere === undefined || on === notesWere) {
+			notesWere = on;
+			return;
+		}
+		notesWere = on;
+		if (on) void loadImpact();
 		else notes = [];
 	});
 	$effect(() => {
