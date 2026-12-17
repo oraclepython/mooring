@@ -28,6 +28,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
 	"github.com/oraclepython/mooring/internal/store/ent/leasesync"
 	"github.com/oraclepython/mooring/internal/store/ent/lifecyclesetting"
+	"github.com/oraclepython/mooring/internal/store/ent/lifecyclestaged"
 	"github.com/oraclepython/mooring/internal/store/ent/mooringsetting"
 	"github.com/oraclepython/mooring/internal/store/ent/notification"
 	"github.com/oraclepython/mooring/internal/store/ent/outage"
@@ -64,6 +65,7 @@ const (
 	TypeLeaseHistory     = "LeaseHistory"
 	TypeLeaseSync        = "LeaseSync"
 	TypeLifecycleSetting = "LifecycleSetting"
+	TypeLifecycleStaged  = "LifecycleStaged"
 	TypeMooringSetting   = "MooringSetting"
 	TypeNotification     = "Notification"
 	TypeOutage           = "Outage"
@@ -13035,6 +13037,676 @@ func (m *LifecycleSettingMutation) ClearEdge(name string) error {
 // It returns an error if the edge is not defined in the schema.
 func (m *LifecycleSettingMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown LifecycleSetting edge %s", name)
+}
+
+// LifecycleStagedMutation represents an operation that mutates the LifecycleStaged nodes in the graph.
+type LifecycleStagedMutation struct {
+	config
+	op            Op
+	typ           string
+	id            *string
+	etag          *string
+	ids           *[]string
+	appendids     []string
+	names         *[]string
+	appendnames   []string
+	reasons       *map[string]string
+	days          *int
+	adddays       *int
+	staged_at     *time.Time
+	clearedFields map[string]struct{}
+	done          bool
+	oldValue      func(context.Context) (*LifecycleStaged, error)
+	predicates    []predicate.LifecycleStaged
+}
+
+var _ ent.Mutation = (*LifecycleStagedMutation)(nil)
+
+// lifecyclestagedOption allows management of the mutation configuration using functional options.
+type lifecyclestagedOption func(*LifecycleStagedMutation)
+
+// newLifecycleStagedMutation creates new mutation for the LifecycleStaged entity.
+func newLifecycleStagedMutation(c config, op Op, opts ...lifecyclestagedOption) *LifecycleStagedMutation {
+	m := &LifecycleStagedMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeLifecycleStaged,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withLifecycleStagedID sets the ID field of the mutation.
+func withLifecycleStagedID(id string) lifecyclestagedOption {
+	return func(m *LifecycleStagedMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *LifecycleStaged
+		)
+		m.oldValue = func(ctx context.Context) (*LifecycleStaged, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().LifecycleStaged.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withLifecycleStaged sets the old LifecycleStaged of the mutation.
+func withLifecycleStaged(node *LifecycleStaged) lifecyclestagedOption {
+	return func(m *LifecycleStagedMutation) {
+		m.oldValue = func(context.Context) (*LifecycleStaged, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m LifecycleStagedMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m LifecycleStagedMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of LifecycleStaged entities.
+func (m *LifecycleStagedMutation) SetID(id string) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *LifecycleStagedMutation) ID() (id string, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *LifecycleStagedMutation) IDs(ctx context.Context) ([]string, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []string{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().LifecycleStaged.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetEtag sets the "etag" field.
+func (m *LifecycleStagedMutation) SetEtag(s string) {
+	m.etag = &s
+}
+
+// Etag returns the value of the "etag" field in the mutation.
+func (m *LifecycleStagedMutation) Etag() (r string, exists bool) {
+	v := m.etag
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEtag returns the old "etag" field's value of the LifecycleStaged entity.
+// If the LifecycleStaged object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LifecycleStagedMutation) OldEtag(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEtag is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEtag requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEtag: %w", err)
+	}
+	return oldValue.Etag, nil
+}
+
+// ResetEtag resets all changes to the "etag" field.
+func (m *LifecycleStagedMutation) ResetEtag() {
+	m.etag = nil
+}
+
+// SetIds sets the "ids" field.
+func (m *LifecycleStagedMutation) SetIds(s []string) {
+	m.ids = &s
+	m.appendids = nil
+}
+
+// Ids returns the value of the "ids" field in the mutation.
+func (m *LifecycleStagedMutation) Ids() (r []string, exists bool) {
+	v := m.ids
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIds returns the old "ids" field's value of the LifecycleStaged entity.
+// If the LifecycleStaged object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LifecycleStagedMutation) OldIds(ctx context.Context) (v []string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIds is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIds requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIds: %w", err)
+	}
+	return oldValue.Ids, nil
+}
+
+// AppendIds adds s to the "ids" field.
+func (m *LifecycleStagedMutation) AppendIds(s []string) {
+	m.appendids = append(m.appendids, s...)
+}
+
+// AppendedIds returns the list of values that were appended to the "ids" field in this mutation.
+func (m *LifecycleStagedMutation) AppendedIds() ([]string, bool) {
+	if len(m.appendids) == 0 {
+		return nil, false
+	}
+	return m.appendids, true
+}
+
+// ResetIds resets all changes to the "ids" field.
+func (m *LifecycleStagedMutation) ResetIds() {
+	m.ids = nil
+	m.appendids = nil
+}
+
+// SetNames sets the "names" field.
+func (m *LifecycleStagedMutation) SetNames(s []string) {
+	m.names = &s
+	m.appendnames = nil
+}
+
+// Names returns the value of the "names" field in the mutation.
+func (m *LifecycleStagedMutation) Names() (r []string, exists bool) {
+	v := m.names
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldNames returns the old "names" field's value of the LifecycleStaged entity.
+// If the LifecycleStaged object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LifecycleStagedMutation) OldNames(ctx context.Context) (v []string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldNames is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldNames requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldNames: %w", err)
+	}
+	return oldValue.Names, nil
+}
+
+// AppendNames adds s to the "names" field.
+func (m *LifecycleStagedMutation) AppendNames(s []string) {
+	m.appendnames = append(m.appendnames, s...)
+}
+
+// AppendedNames returns the list of values that were appended to the "names" field in this mutation.
+func (m *LifecycleStagedMutation) AppendedNames() ([]string, bool) {
+	if len(m.appendnames) == 0 {
+		return nil, false
+	}
+	return m.appendnames, true
+}
+
+// ResetNames resets all changes to the "names" field.
+func (m *LifecycleStagedMutation) ResetNames() {
+	m.names = nil
+	m.appendnames = nil
+}
+
+// SetReasons sets the "reasons" field.
+func (m *LifecycleStagedMutation) SetReasons(value map[string]string) {
+	m.reasons = &value
+}
+
+// Reasons returns the value of the "reasons" field in the mutation.
+func (m *LifecycleStagedMutation) Reasons() (r map[string]string, exists bool) {
+	v := m.reasons
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReasons returns the old "reasons" field's value of the LifecycleStaged entity.
+// If the LifecycleStaged object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LifecycleStagedMutation) OldReasons(ctx context.Context) (v map[string]string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReasons is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReasons requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReasons: %w", err)
+	}
+	return oldValue.Reasons, nil
+}
+
+// ResetReasons resets all changes to the "reasons" field.
+func (m *LifecycleStagedMutation) ResetReasons() {
+	m.reasons = nil
+}
+
+// SetDays sets the "days" field.
+func (m *LifecycleStagedMutation) SetDays(i int) {
+	m.days = &i
+	m.adddays = nil
+}
+
+// Days returns the value of the "days" field in the mutation.
+func (m *LifecycleStagedMutation) Days() (r int, exists bool) {
+	v := m.days
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDays returns the old "days" field's value of the LifecycleStaged entity.
+// If the LifecycleStaged object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LifecycleStagedMutation) OldDays(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDays is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDays requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDays: %w", err)
+	}
+	return oldValue.Days, nil
+}
+
+// AddDays adds i to the "days" field.
+func (m *LifecycleStagedMutation) AddDays(i int) {
+	if m.adddays != nil {
+		*m.adddays += i
+	} else {
+		m.adddays = &i
+	}
+}
+
+// AddedDays returns the value that was added to the "days" field in this mutation.
+func (m *LifecycleStagedMutation) AddedDays() (r int, exists bool) {
+	v := m.adddays
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetDays resets all changes to the "days" field.
+func (m *LifecycleStagedMutation) ResetDays() {
+	m.days = nil
+	m.adddays = nil
+}
+
+// SetStagedAt sets the "staged_at" field.
+func (m *LifecycleStagedMutation) SetStagedAt(t time.Time) {
+	m.staged_at = &t
+}
+
+// StagedAt returns the value of the "staged_at" field in the mutation.
+func (m *LifecycleStagedMutation) StagedAt() (r time.Time, exists bool) {
+	v := m.staged_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStagedAt returns the old "staged_at" field's value of the LifecycleStaged entity.
+// If the LifecycleStaged object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *LifecycleStagedMutation) OldStagedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStagedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStagedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStagedAt: %w", err)
+	}
+	return oldValue.StagedAt, nil
+}
+
+// ResetStagedAt resets all changes to the "staged_at" field.
+func (m *LifecycleStagedMutation) ResetStagedAt() {
+	m.staged_at = nil
+}
+
+// Where appends a list predicates to the LifecycleStagedMutation builder.
+func (m *LifecycleStagedMutation) Where(ps ...predicate.LifecycleStaged) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the LifecycleStagedMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *LifecycleStagedMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.LifecycleStaged, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *LifecycleStagedMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *LifecycleStagedMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (LifecycleStaged).
+func (m *LifecycleStagedMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *LifecycleStagedMutation) Fields() []string {
+	fields := make([]string, 0, 6)
+	if m.etag != nil {
+		fields = append(fields, lifecyclestaged.FieldEtag)
+	}
+	if m.ids != nil {
+		fields = append(fields, lifecyclestaged.FieldIds)
+	}
+	if m.names != nil {
+		fields = append(fields, lifecyclestaged.FieldNames)
+	}
+	if m.reasons != nil {
+		fields = append(fields, lifecyclestaged.FieldReasons)
+	}
+	if m.days != nil {
+		fields = append(fields, lifecyclestaged.FieldDays)
+	}
+	if m.staged_at != nil {
+		fields = append(fields, lifecyclestaged.FieldStagedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *LifecycleStagedMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case lifecyclestaged.FieldEtag:
+		return m.Etag()
+	case lifecyclestaged.FieldIds:
+		return m.Ids()
+	case lifecyclestaged.FieldNames:
+		return m.Names()
+	case lifecyclestaged.FieldReasons:
+		return m.Reasons()
+	case lifecyclestaged.FieldDays:
+		return m.Days()
+	case lifecyclestaged.FieldStagedAt:
+		return m.StagedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *LifecycleStagedMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case lifecyclestaged.FieldEtag:
+		return m.OldEtag(ctx)
+	case lifecyclestaged.FieldIds:
+		return m.OldIds(ctx)
+	case lifecyclestaged.FieldNames:
+		return m.OldNames(ctx)
+	case lifecyclestaged.FieldReasons:
+		return m.OldReasons(ctx)
+	case lifecyclestaged.FieldDays:
+		return m.OldDays(ctx)
+	case lifecyclestaged.FieldStagedAt:
+		return m.OldStagedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown LifecycleStaged field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *LifecycleStagedMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case lifecyclestaged.FieldEtag:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEtag(v)
+		return nil
+	case lifecyclestaged.FieldIds:
+		v, ok := value.([]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIds(v)
+		return nil
+	case lifecyclestaged.FieldNames:
+		v, ok := value.([]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetNames(v)
+		return nil
+	case lifecyclestaged.FieldReasons:
+		v, ok := value.(map[string]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReasons(v)
+		return nil
+	case lifecyclestaged.FieldDays:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDays(v)
+		return nil
+	case lifecyclestaged.FieldStagedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStagedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown LifecycleStaged field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *LifecycleStagedMutation) AddedFields() []string {
+	var fields []string
+	if m.adddays != nil {
+		fields = append(fields, lifecyclestaged.FieldDays)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *LifecycleStagedMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case lifecyclestaged.FieldDays:
+		return m.AddedDays()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *LifecycleStagedMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case lifecyclestaged.FieldDays:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDays(v)
+		return nil
+	}
+	return fmt.Errorf("unknown LifecycleStaged numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *LifecycleStagedMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *LifecycleStagedMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *LifecycleStagedMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown LifecycleStaged nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *LifecycleStagedMutation) ResetField(name string) error {
+	switch name {
+	case lifecyclestaged.FieldEtag:
+		m.ResetEtag()
+		return nil
+	case lifecyclestaged.FieldIds:
+		m.ResetIds()
+		return nil
+	case lifecyclestaged.FieldNames:
+		m.ResetNames()
+		return nil
+	case lifecyclestaged.FieldReasons:
+		m.ResetReasons()
+		return nil
+	case lifecyclestaged.FieldDays:
+		m.ResetDays()
+		return nil
+	case lifecyclestaged.FieldStagedAt:
+		m.ResetStagedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown LifecycleStaged field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *LifecycleStagedMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *LifecycleStagedMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *LifecycleStagedMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *LifecycleStagedMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *LifecycleStagedMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *LifecycleStagedMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *LifecycleStagedMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown LifecycleStaged unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *LifecycleStagedMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown LifecycleStaged edge %s", name)
 }
 
 // MooringSettingMutation represents an operation that mutates the MooringSetting nodes in the graph.

@@ -111,6 +111,9 @@ func (e *Engine) pass(ctx context.Context) time.Duration {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	s := e.s
+	if !s.watchReady.Load() {
+		return lifecycle.NextDue(nil, s.clock())
+	}
 	if s.store == nil || !s.gate().Open {
 		return lifecycle.NextDue(nil, s.clock()) // not watching: nothing is computed
 	}

@@ -543,7 +543,6 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	// Stopped before bg.stop waits for it (defers run last-in first).
 	dnsCtx, cancelDNS := context.WithCancel(ctx)
 	bg.run(func() { runner.Run(dnsCtx) })
-	bg.run(func() { engine.Run(dnsCtx) })
 	enqueueSweep := func() {
 		c, cancel := context.WithTimeout(dnsCtx, 5*time.Second)
 		defer cancel()
@@ -583,6 +582,8 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	if err := handler.LifecycleSeed(ctx); err != nil {
 		log.Error("lifecycle seeding failed", "err", err)
 	}
+	// The engine starts after the watch record is read (no pass before the mooring-down outage).
+	bg.run(func() { engine.Run(dnsCtx) })
 	if sub != nil {
 		// Its own context, stopped and waited for on every return path; the
 		// defer runs before the store's Close (registered earlier).

@@ -21,6 +21,9 @@ import (
 // lifecycleSettingsID is the fixed id of the single settings row.
 const lifecycleSettingsID = "lifecycle"
 
+// lifecycleStagedID is the fixed id of the single staged-deletion row.
+const lifecycleStagedID = "staged"
+
 // Watch is a user watch on a target.
 type Watch struct {
 	ID, Type, TargetKind, Target string
@@ -340,6 +343,109 @@ func (s *SQLite) LastWatched(ctx context.Context) (time.Time, bool, error) {
 // OutagePrune deletes the closed outages that ended before before.
 func (s *SQLite) OutagePrune(ctx context.Context, before time.Time) (int, error) {
 	return s.client.Outage.Delete().Where(outage.EndNotNil(), outage.EndLT(before.UTC())).Exec(ctx)
+}
+
+// OutageCompact merges the closed outages that ended before before into one per
+// UTC calendar month of their start: [first start, last end], reason
+// "compacted". Merging only adds unwatched time. It returns the number of rows removed.
+func (s *SQLite) OutageCompact(ctx context.Context, before time.Time) (int, error) {
+	removed := 0
+	err := s.tx(ctx, func(tx *ent.Tx) error {
+		removed = 0
+		rows, err := tx.Outage.Query().Where(outage.EndNotNil(), outage.EndLT(before.UTC())).
+			Order(ent.Asc(outage.FieldStart)).All(ctx)
+		if err != nil {
+			return err
+		}
+		groups := map[string][]*ent.Outage{}
+		var keys []string
+		for _, r := range rows {
+			k := r.Start.UTC().Format("2006-01")
+			if _, ok := groups[k]; !ok {
+				keys = append(keys, k)
+			}
+			groups[k] = append(groups[k], r)
+		}
+		for _, k := range keys {
+			g := groups[k]
+			if len(g) < 2 {
+				continue
+			}
+			start, end := g[0].Start, *g[0].End
+			for _, r := range g[1:] {
+				if r.Start.Before(start) {
+					start = r.Start
+				}
+				if r.End.After(end) {
+					end = *r.End
+				}
+			}
+			if err := g[0].Update().SetStart(start.UTC()).SetEnd(end.UTC()).SetReason("compacted").Exec(ctx); err != nil {
+				return err
+			}
+			for _, r := range g[1:] {
+				if err := tx.Outage.DeleteOne(r).Exec(ctx); err != nil {
+					return err
+				}
+				removed++
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return removed, nil
+}
+
+// LifecycleStaged is a lifecycle deletion staged in the draft whose
+// deployment has not run yet; it survives a restart.
+type LifecycleStaged struct {
+	ETag       string
+	IDs, Names []string
+	Reasons    map[string]string
+	Days       int
+	StagedAt   time.Time
+}
+
+// LifecycleStagedGet returns the staged deletion; false when none is stored.
+func (s *SQLite) LifecycleStagedGet(ctx context.Context) (LifecycleStaged, bool, error) {
+	r, err := s.client.LifecycleStaged.Get(ctx, lifecycleStagedID)
+	if ent.IsNotFound(err) {
+		return LifecycleStaged{}, false, nil
+	}
+	if err != nil {
+		return LifecycleStaged{}, false, err
+	}
+	return LifecycleStaged{ETag: r.Etag, IDs: r.Ids, Names: r.Names, Reasons: r.Reasons,
+		Days: r.Days, StagedAt: r.StagedAt.UTC()}, true, nil
+}
+
+// LifecycleStagedPut creates or replaces the single staged-deletion row.
+func (s *SQLite) LifecycleStagedPut(ctx context.Context, in LifecycleStaged) error {
+	ids, names, reasons := in.IDs, in.Names, in.Reasons
+	if ids == nil {
+		ids = []string{}
+	}
+	if names == nil {
+		names = []string{}
+	}
+	if reasons == nil {
+		reasons = map[string]string{}
+	}
+	return s.tx(ctx, func(tx *ent.Tx) error {
+		if _, err := tx.LifecycleStaged.Delete().Exec(ctx); err != nil {
+			return err
+		}
+		return tx.LifecycleStaged.Create().SetID(lifecycleStagedID).SetEtag(in.ETag).SetIds(ids).
+			SetNames(names).SetReasons(reasons).SetDays(in.Days).SetStagedAt(in.StagedAt.UTC()).Exec(ctx)
+	})
+}
+
+// LifecycleStagedClear deletes the staged-deletion row; none is not an error.
+func (s *SQLite) LifecycleStagedClear(ctx context.Context) error {
+	_, err := s.client.LifecycleStaged.Delete().Exec(ctx)
+	return err
 }
 
 // LifecycleSettings are the host-lifecycle settings (one row).

@@ -553,6 +553,16 @@ type Store interface {
 	LastWatched(ctx context.Context) (time.Time, bool, error)
 	// OutagePrune deletes the closed outages with End < before.
 	OutagePrune(ctx context.Context, before time.Time) (int, error)
+	// OutageCompact merges the closed outages that ended before before into one per
+	// UTC calendar month of their start: [first start, last end], reason
+	// "compacted". Merging only adds unwatched time. It returns the number of rows removed.
+	OutageCompact(ctx context.Context, before time.Time) (int, error)
+	// LifecycleStagedGet returns the staged deletion; false when none is stored.
+	LifecycleStagedGet(ctx context.Context) (LifecycleStaged, bool, error)
+	// LifecycleStagedPut creates or replaces the single staged-deletion row.
+	LifecycleStagedPut(ctx context.Context, s LifecycleStaged) error
+	// LifecycleStagedClear deletes the staged-deletion row; none is not an error.
+	LifecycleStagedClear(ctx context.Context) error
 	// LifecycleSettingsGet returns the settings, the defaults when none are stored.
 	LifecycleSettingsGet(ctx context.Context) (LifecycleSettings, error)
 	// LifecycleSettingsPut stores s as Version ifVersion+1; ErrStale unless the stored Version is ifVersion.

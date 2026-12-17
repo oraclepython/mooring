@@ -356,3 +356,92 @@ func TestNotificationsCount(t *testing.T) {
 		t.Fatalf("count = %d, %v", n, err)
 	}
 }
+
+func TestLifecycleStaged(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := context.Background()
+	if _, ok, err := s.LifecycleStagedGet(ctx); ok || err != nil {
+		t.Fatalf("empty = %v, %v", ok, err)
+	}
+	in := LifecycleStaged{ETag: "e1", IDs: []string{"a", "b"}, Names: []string{"na", "nb"},
+		Reasons: map[string]string{"a": "stale"}, Days: 90, StagedAt: lcT0.In(time.FixedZone("x", 3600))}
+	if err := s.LifecycleStagedPut(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := s.LifecycleStagedGet(ctx)
+	if err != nil || !ok || got.ETag != "e1" || len(got.IDs) != 2 || got.IDs[1] != "b" ||
+		got.Names[0] != "na" || got.Reasons["a"] != "stale" || got.Days != 90 || !got.StagedAt.Equal(lcT0) {
+		t.Fatalf("got = %+v, %v, %v", got, ok, err)
+	}
+	in2 := LifecycleStaged{ETag: "e2", IDs: []string{"c"}, Names: []string{"nc"},
+		Reasons: map[string]string{}, Days: 30, StagedAt: lcT0.Add(time.Hour)}
+	if err := s.LifecycleStagedPut(ctx, in2); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, _ = s.LifecycleStagedGet(ctx)
+	if !ok || got.ETag != "e2" || len(got.IDs) != 1 || got.IDs[0] != "c" || got.Days != 30 {
+		t.Fatalf("replaced = %+v", got)
+	}
+	if n, _ := s.client.LifecycleStaged.Query().Count(ctx); n != 1 {
+		t.Fatalf("rows = %d", n)
+	}
+	if err := s.LifecycleStagedClear(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ = s.LifecycleStagedGet(ctx); ok {
+		t.Fatal("still there")
+	}
+	if err := s.LifecycleStagedClear(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOutageCompact(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := context.Background()
+	h := time.Hour
+	for i := 0; i < 3; i++ {
+		st := lcT0.Add(time.Duration(i) * 10 * h)
+		if err := s.OutageAdd(ctx, st, st.Add(h), "r"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := time.Date(2027, 1, 5, 10, 0, 0, 0, time.UTC)
+	if err := s.OutageAdd(ctx, b, b.Add(h), "keep"); err != nil {
+		t.Fatal(err)
+	}
+	before := b.Add(2 * h)
+	late := lcT0.Add(200 * h) // month A, but it ends after before
+	if err := s.OutageAdd(ctx, late, before.Add(h), "late"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.OutageOpen(ctx, lcT0.Add(2000*h), "open"); err != nil {
+		t.Fatal(err)
+	}
+	n, err := s.OutageCompact(ctx, before)
+	if err != nil || n != 2 {
+		t.Fatalf("removed = %d, %v", n, err)
+	}
+	os, _ := s.Outages(ctx, time.Time{})
+	if len(os) != 4 {
+		t.Fatalf("rows = %+v", os)
+	}
+	if os[0].Reason != "compacted" || !os[0].Start.Equal(lcT0) || !os[0].End.Equal(lcT0.Add(21*h)) {
+		t.Fatalf("merged = %+v", os[0])
+	}
+	reasons := map[string]bool{}
+	for _, o := range os[1:] {
+		reasons[o.Reason] = true
+	}
+	for _, r := range []string{"keep", "late", "open"} {
+		if !reasons[r] {
+			t.Fatalf("lost %q: %+v", r, os)
+		}
+	}
+	if n, err = s.OutageCompact(ctx, before); err != nil || n != 0 {
+		t.Fatalf("again = %d, %v", n, err)
+	}
+	if os2, _ := s.Outages(ctx, time.Time{}); len(os2) != 4 {
+		t.Fatalf("again rows = %+v", os2)
+	}
+}

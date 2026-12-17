@@ -49,6 +49,8 @@ func (s *Server) LifecycleGate(st dhcpgate.State) {
 // LifecycleStart records the time Mooring was down as an outage, and opens
 // one while the gate is not open. It runs before the subscriber starts.
 func (s *Server) LifecycleStart(ctx context.Context) error {
+	defer s.watchReady.Store(true)
+	s.ackLost.Store(false)
 	err := s.lifecycleStart(ctx)
 	if err != nil {
 		s.watchBroken.Store(true)
@@ -67,7 +69,7 @@ func (s *Server) StartWatch(ctx context.Context) error {
 }
 
 func (s *Server) lifecycleStart(ctx context.Context) error {
-	now := time.Now()
+	now := s.clock()
 	last, ok, err := s.store.LastWatched(ctx)
 	if err != nil {
 		return err
@@ -103,6 +105,9 @@ func (s *Server) LifecycleEvent(e dhcpevent.Event) {
 	m, err := s.appliedModel(ctx)
 	if err != nil {
 		s.log.Warn("lifecycle: applied model unavailable", "err_type", errType(err))
+		if e.Type == dhcpevent.DHCPAck && s.store != nil {
+			s.ackLostNotify(ctx, e)
+		}
 	}
 	var hosts []semantic.Reservation
 	if m != nil {
@@ -131,6 +136,14 @@ func (s *Server) LifecycleEvent(e dhcpevent.Event) {
 	}
 }
 
+// ackLostNotify holds automatic deletion until a restart and says why.
+func (s *Server) ackLostNotify(ctx context.Context, e dhcpevent.Event) {
+	s.ackLost.Store(true)
+	s.notifyDaily(ctx, time.Now(), "lifecycle-ack-lost", "error",
+		"a DHCPACK could not be recorded (applied model or last-seen write failed): automatic deletion holds until Mooring restarts",
+		map[string]any{"ip": e.IP, "mac": e.MAC, "time": e.Time})
+}
+
 func (s *Server) lifecycleAck(ctx context.Context, e dhcpevent.Event, hosts []semantic.Reservation) {
 	mac := strings.ToLower(e.MAC)
 	for _, h := range hosts {
@@ -146,6 +159,9 @@ func (s *Server) lifecycleAck(ctx context.Context, e dhcpevent.Event, hosts []se
 		moved, err := s.store.HostSeen(ctx, h.ID, e.Time, mac)
 		if err != nil {
 			s.log.Error("last seen not recorded", "err_type", errType(err))
+			if s.store != nil {
+				s.ackLostNotify(ctx, e)
+			}
 			return
 		}
 		if moved {
@@ -260,5 +276,10 @@ func (s *Server) pruneLifecycle(ctx context.Context, cut time.Time) {
 		s.log.Error("outage retention failed", "err_type", errType(err))
 	} else if n > 0 {
 		s.log.Info("outages pruned", "deleted", n)
+	}
+	if n, err := s.store.OutageCompact(ctx, cut); err != nil {
+		s.log.Error("outage compaction failed", "err_type", errType(err))
+	} else if n > 0 {
+		s.log.Info("outages compacted", "merged", n)
 	}
 }

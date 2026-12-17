@@ -112,7 +112,7 @@ func (s *Server) lifecycleEffect(ctx context.Context, before, after store.Lifecy
 	if err != nil {
 		return Effect{}, err
 	}
-	now := time.Now()
+	now := s.clock()
 	st, del := lifecycle.Effect(hosts, lifecycle.FromStore(before), lifecycle.FromStore(after), outs, now)
 	byID := make(map[string]lifecycle.Host, len(hosts))
 	for _, h := range hosts {
@@ -266,6 +266,17 @@ func (s *Server) handleLifecycleSettingsPatch(w http.ResponseWriter, r *http.Req
 	after := p.apply(before)
 	if err := validateLifecycleSettings(after); err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	b0, a0 := before, after
+	b0.Version, b0.UpdatedAt, a0.Version, a0.UpdatedAt = 0, time.Time{}, 0, time.Time{}
+	if b0 == a0 {
+		// Nothing changes: no version bump, history entry or notification.
+		w.Header().Set("ETag", lifecycleSettingsETag(before.Version))
+		writeJSON(w, http.StatusOK, map[string]any{
+			"settings": lifecycleSettingsView(before),
+			"effect":   Effect{Stale: []EffectItem{}, Delete: []EffectItem{}},
+		})
 		return
 	}
 	eff, err := s.lifecycleEffect(ctx, before, after)

@@ -12,6 +12,7 @@ import (
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/helperproto"
 	"github.com/oraclepython/mooring/internal/lifecycle"
+	"github.com/oraclepython/mooring/internal/store"
 )
 
 // lifecycleDelete is the deletion step at the end of an engine pass
@@ -29,26 +30,56 @@ func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, ho
 		return
 	}
 	if !set.DeleteEnabled {
-		s.lcStaged = nil
+		if err := s.store.LifecycleStagedClear(ctx); err != nil {
+			s.log.Error("lifecycle delete: staged row not cleared", "err_type", errType(err))
+		}
 		return
 	}
-	if st := s.lcStaged; st != nil {
+	if s.ackLost.Load() {
+		s.notifyDaily(ctx, s.clock(), "lifecycle-delete-held", "error",
+			"automatic deletion held: a DHCPACK was lost; restart Mooring to resume deletion", nil)
+		return
+	}
+	st, staged, err := s.store.LifecycleStagedGet(ctx)
+	if err != nil {
+		s.log.Error("lifecycle delete: staged row unreadable", "err_type", errType(err))
+		return
+	}
+	if staged {
 		d, err := s.store.Draft(ctx)
 		if err != nil {
 			s.log.Error("lifecycle delete: draft unreadable", "err_type", errType(err))
 			return
 		}
-		if draft.ETag(d.HeadID) == st.etag {
+		if d.HeadID == d.BaseID {
+			s.log.Info("lifecycle delete: staged change already deployed")
+			s.clearStaged(ctx)
+			return
+		}
+		if draft.ETag(d.HeadID) == st.ETag {
+			if id, ok := stagedStillDue(st, sts, hosts); !ok {
+				s.log.Info("lifecycle delete: staged host no longer due, draft reset", "id", id)
+				s.resetStaged(ctx, st)
+				return
+			}
 			dep, err := s.deployer()
 			if err != nil {
-				s.lcStaged = nil
-				s.lifecycleDeleteFailed(ctx, s.clock(), st.ids, st.names, err, nil)
+				if ctx.Err() != nil {
+					s.log.Info("lifecycle delete interrupted by shutdown")
+					return
+				}
+				s.clearStaged(ctx)
+				s.lifecycleDeleteFailed(ctx, s.clock(), st.IDs, st.Names, err, nil)
 				return
 			}
 			s.lifecycleDeploy(ctx, dep, st)
 			return
 		}
-		s.lcStaged = nil // the draft changed: the normal logic decides
+		// the draft changed: the normal logic decides
+		if err := s.store.LifecycleStagedClear(ctx); err != nil {
+			s.log.Error("lifecycle delete: staged row not cleared", "err_type", errType(err))
+			return
+		}
 	}
 	var ids, names []string
 	reasons := map[string]string{}
@@ -88,66 +119,249 @@ func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, ho
 	}
 	dep, err := s.deployer()
 	if err != nil {
+		if ctx.Err() != nil {
+			s.log.Info("lifecycle delete interrupted by shutdown")
+			return
+		}
 		s.lifecycleDeleteFailed(ctx, now, ids, names, err, nil)
 		return
 	}
 	days := int(set.DeleteAfterDays)
 	ctx = draft.WithAutomatic(draft.WithActor(ctx, "mooring", "lifecycle"), draft.CauseLifecycle, reasons)
-	desc := draft.ChangeDesc{Method: "DELETE", Path: "/v1/reservations",
-		Summary: fmt.Sprintf("lifecycle: delete %d reservation(s) not seen for %d days", n, days)}
-	res, err := s.pipeline.Apply(ctx, draft.ETag(d.HeadID), desc, func(m *model.Model) error {
-		for _, id := range ids {
+	remove := s.lcRemove
+	if remove == nil {
+		remove = func(m *model.Model, id string) error {
 			h, err := findHostByID(m, id)
 			if err != nil {
 				return err
 			}
 			h.remove()
+			return nil
+		}
+	}
+	etag := draft.ETag(d.HeadID)
+	var skipped map[string]bool
+	desc := draft.ChangeDesc{Method: "DELETE", Path: "/v1/reservations",
+		Summary: fmt.Sprintf("lifecycle: delete %d reservation(s) not seen for %d days", n, days)}
+	res, err := s.pipeline.Apply(ctx, etag, desc, func(m *model.Model) error {
+		skipped = map[string]bool{}
+		for _, id := range ids {
+			if err := remove(m, id); err != nil {
+				if isNotFound(err) {
+					skipped[id] = true
+					continue
+				}
+				return err
+			}
 		}
 		return nil
 	})
-	if errors.Is(err, draft.ErrDeploymentRunning) {
+	var failed []map[string]string
+	switch {
+	case err == nil:
+		ids, names = dropSkipped(s, ids, names, skipped)
+	case errors.Is(err, draft.ErrDeploymentRunning):
 		return // a deployment is running: the next pass retries
+	case errors.Is(err, draft.ErrPrecondition):
+		s.draftChanged(ctx)
+		return
+	case ctx.Err() != nil:
+		s.log.Info("lifecycle delete interrupted by shutdown")
+		return
+	default:
+		// one host refused: apply the hosts one by one
+		var okIDs, okNames []string
+		for i, id := range ids {
+			one := draft.ChangeDesc{Method: desc.Method, Path: desc.Path,
+				Summary: fmt.Sprintf("lifecycle: delete reservation %s not seen for %d days", names[i], days)}
+			skip := false
+			r1, err := s.pipeline.Apply(ctx, etag, one, func(m *model.Model) error {
+				skip = false
+				if err := remove(m, id); err != nil {
+					if isNotFound(err) {
+						skip = true
+						return nil
+					}
+					return err
+				}
+				return nil
+			})
+			switch {
+			case err == nil:
+				if skip {
+					s.log.Info("lifecycle delete: already removed", "id", id)
+					continue
+				}
+				etag, res = r1.ETag, r1
+				okIDs, okNames = append(okIDs, id), append(okNames, names[i])
+				continue
+			case errors.Is(err, draft.ErrDeploymentRunning):
+				_, _ = s.stageApplied(ctx, etag, okIDs, okNames, reasons, days)
+				s.reportFailed(ctx, now, failed, true)
+				return
+			case errors.Is(err, draft.ErrPrecondition):
+				s.draftChanged(ctx)
+				s.reportFailed(ctx, now, failed, true)
+				return
+			case ctx.Err() != nil:
+				s.log.Info("lifecycle delete interrupted by shutdown")
+				_, _ = s.stageApplied(ctx, etag, okIDs, okNames, reasons, days)
+				s.reportFailed(ctx, now, failed, false)
+				return
+			}
+			failed = append(failed, map[string]string{"id": id, "name": names[i], "error": helperproto.Mask(err.Error())})
+		}
+		ids, names = okIDs, okNames
+		res.NoChange = len(okIDs) == 0
 	}
-	if err != nil {
-		s.lifecycleDeleteFailed(ctx, now, ids, names, err, nil)
+	s.reportFailed(ctx, now, failed, true)
+	if res.NoChange || len(ids) == 0 {
 		return
 	}
-	if res.NoChange {
+	row, ok := s.stageApplied(ctx, res.ETag, ids, names, reasons, days)
+	if !ok {
 		return
 	}
-	s.lcStaged = &stagedDelete{etag: res.ETag, ids: ids, names: names, reasons: reasons, days: days}
+	if ctx.Err() != nil {
+		s.log.Info("lifecycle delete interrupted by shutdown")
+		return
+	}
 	if s.afterApply != nil {
 		s.afterApply()
 	}
-	s.lifecycleDeploy(ctx, dep, s.lcStaged)
+	s.lifecycleDeploy(ctx, dep, row)
 }
 
-// stagedDelete is a deletion staged in the draft whose deployment has not
-// run yet (a deployment was running): the next pass deploys it again.
-type stagedDelete struct {
-	etag       string
-	ids, names []string
-	reasons    map[string]string
-	days       int
+// reportFailed logs the hosts whose deletion was refused and, when notify is
+// set, raises the daily notification.
+func (s *Server) reportFailed(ctx context.Context, now time.Time, failed []map[string]string, notify bool) {
+	if len(failed) == 0 {
+		return
+	}
+	var fids, fnames []string
+	for _, f := range failed {
+		fids, fnames = append(fids, f["id"]), append(fnames, f["name"])
+	}
+	s.log.Warn("lifecycle delete failed", "count", len(failed))
+	if !notify {
+		return
+	}
+	s.notifyDaily(ctx, now, "lifecycle-delete-failed", "error",
+		fmt.Sprintf("automatic deletion of %d reservation(s) failed: %s", len(failed), failed[0]["error"]),
+		map[string]any{"ids": fids, "names": fnames, "failed": failed})
+}
+
+// stageApplied stores the hosts applied so far as the staged deletion; the
+// write survives a cancelled ctx (shutdown). Reasons are cut to the row's ids.
+func (s *Server) stageApplied(ctx context.Context, etag string, ids, names []string, reasons map[string]string, days int) (store.LifecycleStaged, bool) {
+	if len(ids) == 0 {
+		return store.LifecycleStaged{}, false
+	}
+	ctx = context.WithoutCancel(ctx)
+	rs := map[string]string{}
+	for _, id := range ids {
+		rs[id] = reasons[id]
+	}
+	row := store.LifecycleStaged{ETag: etag, IDs: ids, Names: names, Reasons: rs, Days: days, StagedAt: s.clock()}
+	if err := s.store.LifecycleStagedPut(ctx, row); err != nil {
+		s.log.Error("lifecycle delete: staged row not stored", "err_type", errType(err))
+		return row, false
+	}
+	return row, true
+}
+
+// stagedStillDue reports whether every staged host is still tracked and
+// delete-eligible in this pass; else the first that is not.
+func stagedStillDue(st store.LifecycleStaged, sts []lifecycle.Status, hosts []lifecycle.Host) (string, bool) {
+	due := map[string]bool{}
+	for i, h := range hosts {
+		if i < len(sts) && h.Tracked && sts[i].DeleteEligible {
+			due[h.ID] = true
+		}
+	}
+	for _, id := range st.IDs {
+		if !due[id] {
+			return id, false
+		}
+	}
+	return "", true
+}
+
+// resetStaged drops the staged change from the draft (the head is our own
+// change only: staging starts from an empty draft) and forgets the row.
+func (s *Server) resetStaged(ctx context.Context, st store.LifecycleStaged) {
+	_, err := s.pipeline.Reset(draft.WithActor(ctx, "mooring", "lifecycle"), st.ETag)
+	switch {
+	case err == nil:
+		s.clearStaged(ctx)
+	case errors.Is(err, draft.ErrDeploymentRunning):
+	case errors.Is(err, draft.ErrPrecondition):
+		s.draftChanged(ctx)
+	case ctx.Err() != nil:
+		s.log.Info("lifecycle delete interrupted by shutdown")
+	default:
+		s.log.Error("lifecycle delete: draft reset failed", "err_type", errType(err))
+		s.clearStaged(ctx)
+		s.lifecycleDeleteFailed(ctx, s.clock(), st.IDs, st.Names, err, nil)
+	}
+}
+
+// draftChanged handles a lost ETag race: forget the staged row and let the
+// next pass decide.
+func (s *Server) draftChanged(ctx context.Context) {
+	s.log.Info("lifecycle delete: draft changed, retrying")
+	s.clearStaged(ctx)
+	s.kick()
+}
+
+func (s *Server) clearStaged(ctx context.Context) {
+	if err := s.store.LifecycleStagedClear(ctx); err != nil {
+		s.log.Error("lifecycle delete: staged row not cleared", "err_type", errType(err))
+	}
+}
+
+// dropSkipped removes the skipped ids (already gone from the model) from ids
+// and names.
+func dropSkipped(s *Server, ids, names []string, skipped map[string]bool) ([]string, []string) {
+	if len(skipped) == 0 {
+		return ids, names
+	}
+	var oi, on []string
+	for i, id := range ids {
+		if skipped[id] {
+			s.log.Info("lifecycle delete: already removed", "id", id)
+			continue
+		}
+		oi, on = append(oi, id), append(on, names[i])
+	}
+	return oi, on
 }
 
 // lifecycleDeploy deploys the staged deletion as "mooring"/lifecycle.
-func (s *Server) lifecycleDeploy(ctx context.Context, dep *deploy.Deployer, st *stagedDelete) {
-	ctx = draft.WithAutomatic(draft.WithActor(ctx, "mooring", "lifecycle"), draft.CauseLifecycle, st.reasons)
+func (s *Server) lifecycleDeploy(ctx context.Context, dep *deploy.Deployer, st store.LifecycleStaged) {
+	ctx = draft.WithAutomatic(draft.WithActor(ctx, "mooring", "lifecycle"), draft.CauseLifecycle, st.Reasons)
 	defer s.publishDhcpd()
-	row, err := s.pipeline.Deploy(ctx, st.etag, dep)
+	row, err := s.pipeline.Deploy(ctx, st.ETag, dep)
 	if errors.Is(err, draft.ErrDeploymentRunning) {
 		return // stays remembered: the next pass retries
 	}
-	s.lcStaged = nil
+	if errors.Is(err, draft.ErrPrecondition) {
+		s.draftChanged(ctx)
+		return
+	}
+	if err != nil && ctx.Err() != nil {
+		s.log.Info("lifecycle delete interrupted by shutdown")
+		return
+	}
+	s.clearStaged(ctx)
 	if err != nil {
-		s.lifecycleDeleteFailed(ctx, s.clock(), st.ids, st.names, err, row.Problems)
+		s.lifecycleDeleteFailed(ctx, s.clock(), st.IDs, st.Names, err, row.Problems)
 		return
 	}
 	s.recomputeLeaseSubnets(ctx)
 	s.Notify(ctx, "lifecycle-deleted", "info",
-		fmt.Sprintf("deleted %d reservation(s) not seen for %d days: %s", len(st.ids), st.days, strings.Join(st.names, ", ")), "",
-		map[string]any{"ids": st.ids, "names": st.names, "deployment": row.ID})
+		fmt.Sprintf("deleted %d reservation(s) not seen for %d days: %s", len(st.IDs), st.Days, strings.Join(st.Names, ", ")), "",
+		map[string]any{"ids": st.IDs, "names": st.Names, "deployment": row.ID})
 }
 
 // lifecycleDeleteFailed logs and notifies a refused or failed deletion; the

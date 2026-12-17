@@ -44,6 +44,9 @@ func (s *Server) RegisterDeployments(h deploy.Helper) {
 // deployer is the Deployer for the configured live file and helper, or the
 // refusal to answer with.
 func (s *Server) deployer() (*deploy.Deployer, error) {
+	if s.deployerErr != nil {
+		return nil, s.deployerErr
+	}
 	if s.cfg.LiveFile == "" {
 		_, err := ReadLiveFile(s.cfg) // the 404 no_live_file refusal
 		return nil, err

@@ -341,10 +341,12 @@ type Server struct {
 	}
 	// nowFn is the lifecycle engine's clock; nil: time.Now (tests set it).
 	nowFn func() time.Time
-	// lcStaged is a lifecycle deletion staged but not yet deployed (guarded
-	// by the engine's pass serialisation); afterApply is a test seam.
-	lcStaged   *stagedDelete
+	// afterApply is a test seam (lifecycle deletion, after the draft change).
 	afterApply func()
+	// deployerErr, when set, is what deployer() returns (test seam).
+	deployerErr error
+	// lcRemove removes host id from m; nil: findHostByID + remove (tests set it).
+	lcRemove func(m *model.Model, id string) error
 
 	// noAutoSeed is a test seam: the import and the applied hook do not seed.
 	noAutoSeed bool
@@ -353,6 +355,14 @@ type Server struct {
 	// the engine then marks and deletes nothing. Cleared by a successful
 	// LifecycleStart only.
 	watchBroken atomic.Bool
+
+	// watchReady is set once LifecycleStart has run (whatever its outcome):
+	// the engine makes no pass before the mooring-down outage is recorded.
+	watchReady atomic.Bool
+
+	// ackLost is set when a DHCPACK could not be recorded (applied model
+	// unreadable): automatic deletion holds until a restart (LifecycleStart).
+	ackLost atomic.Bool
 
 	// leaseMu serialises the writers of the leases table.
 	leaseMu sync.Mutex
