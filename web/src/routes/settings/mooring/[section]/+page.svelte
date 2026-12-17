@@ -97,7 +97,14 @@
 		const m = $mooring;
 		if (!m) return;
 		note = '';
-		const r = await saveMooring(patch(), dry, m.etag);
+		const body = patch();
+		if (Object.keys(body).length === 0) {
+			problem = null;
+			warnings = null;
+			note = 'Nothing changed.';
+			return;
+		}
+		const r = await saveMooring(body, dry, m.etag);
 		if (r.ok) {
 			problem = null;
 			warnings = r.data.warnings ?? [];
@@ -153,7 +160,6 @@
 		{/each}
 		{#if section.id === 'lifecycle-dns'}<p><a href="/lifecycle">Host lifecycle settings</a></p>{/if}
 		<ProblemList problem={general} />
-		{#if problem?.status === 0}<div class="error" role="alert">{problem.title}</div>{/if}
 		<div class="actions">
 			<button type="button" onclick={() => void run(true)}>Check</button>
 			<button type="submit" class="primary">Save</button>

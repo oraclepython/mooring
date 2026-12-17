@@ -108,3 +108,13 @@ it('host section lists the values, arrays joined, null as a dash', async () => {
 	expect(screen.getByText('—')).toBeTruthy();
 	expect(screen.getByText(/need a restart to change/)).toBeTruthy();
 });
+
+it('Save and Check with nothing changed send nothing', async () => {
+	at('interface');
+	render(Page);
+	await screen.findByLabelText('Default page size');
+	await fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	expect(await screen.findByText('Nothing changed.')).toBeTruthy();
+	expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+});
