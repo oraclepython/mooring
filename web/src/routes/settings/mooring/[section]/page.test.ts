@@ -118,3 +118,13 @@ it('Save and Check with nothing changed send nothing', async () => {
 	expect(await screen.findByText('Nothing changed.')).toBeTruthy();
 	expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
 });
+
+it('an emptied number field is refused, not sent as 0', async () => {
+	at('retention');
+	render(Page);
+	const audit = (await screen.findByLabelText('Audit log (days, 0 keeps all)')) as HTMLInputElement;
+	await fireEvent.input(audit, { target: { value: '' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+	expect(await screen.findByText('Enter a number.')).toBeTruthy();
+	expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+});

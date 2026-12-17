@@ -97,6 +97,13 @@
 		const m = $mooring;
 		if (!m) return;
 		note = '';
+		// An emptied number field would be sent as 0 (for retention: keep all).
+		const empty = section.fields.filter((f) => f.kind === 'number' && (form[f.key] === null || form[f.key] === undefined || form[f.key] === '' || Number.isNaN(Number(form[f.key]))));
+		if (empty.length) {
+			warnings = null;
+			problem = { status: 422, title: 'Some values are missing', errors: empty.map((f) => ({ path: f.key, code: 'invalid_setting', message: 'Enter a number.' })) };
+			return;
+		}
 		const body = patch();
 		if (Object.keys(body).length === 0) {
 			problem = null;
