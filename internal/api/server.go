@@ -354,6 +354,10 @@ type Server struct {
 	// LifecycleStart only.
 	watchBroken atomic.Bool
 
+	// watchReady is set once LifecycleStart has run (whatever its outcome):
+	// the engine makes no pass before the mooring-down outage is recorded.
+	watchReady atomic.Bool
+
 	// leaseMu serialises the writers of the leases table.
 	leaseMu sync.Mutex
 }

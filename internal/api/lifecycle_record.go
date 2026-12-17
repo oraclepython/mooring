@@ -49,6 +49,7 @@ func (s *Server) LifecycleGate(st dhcpgate.State) {
 // LifecycleStart records the time Mooring was down as an outage, and opens
 // one while the gate is not open. It runs before the subscriber starts.
 func (s *Server) LifecycleStart(ctx context.Context) error {
+	defer s.watchReady.Store(true)
 	err := s.lifecycleStart(ctx)
 	if err != nil {
 		s.watchBroken.Store(true)
@@ -67,7 +68,7 @@ func (s *Server) StartWatch(ctx context.Context) error {
 }
 
 func (s *Server) lifecycleStart(ctx context.Context) error {
-	now := time.Now()
+	now := s.clock()
 	last, ok, err := s.store.LastWatched(ctx)
 	if err != nil {
 		return err
@@ -260,5 +261,10 @@ func (s *Server) pruneLifecycle(ctx context.Context, cut time.Time) {
 		s.log.Error("outage retention failed", "err_type", errType(err))
 	} else if n > 0 {
 		s.log.Info("outages pruned", "deleted", n)
+	}
+	if n, err := s.store.OutageCompact(ctx, cut); err != nil {
+		s.log.Error("outage compaction failed", "err_type", errType(err))
+	} else if n > 0 {
+		s.log.Info("outages compacted", "merged", n)
 	}
 }

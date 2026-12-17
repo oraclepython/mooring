@@ -27,6 +27,7 @@ func engineFx(t *testing.T) (*leaseFx, *Engine, *fakeDNS, string, string) {
 	fd := &fakeDNS{}
 	f.srv.SetDNS(fd)
 	f.srv.gateState = func() dhcpgate.State { return dhcpgate.State{Open: true} }
+	f.srv.watchReady.Store(true)
 	return f, f.srv.NewLifecycleEngine(), fd, h1, h2
 }
 
@@ -190,6 +191,7 @@ func brakeFx(t *testing.T, n int) (*leaseFx, *Engine, *fakeDNS, []string) {
 	fd := &fakeDNS{}
 	f.srv.SetDNS(fd)
 	f.srv.gateState = func() dhcpgate.State { return dhcpgate.State{Open: true} }
+	f.srv.watchReady.Store(true)
 	now := time.Now()
 	f.srv.nowFn = func() time.Time { return now }
 	var ids []string
@@ -284,4 +286,22 @@ func TestEngineStaleBrakeSettingsErrorHolds(t *testing.T) {
 		t.Fatal("work done for a held host")
 	}
 	_ = ids
+}
+
+func TestEngineNoPassBeforeLifecycleStart(t *testing.T) {
+	f, e, _, h1, _ := engineFx(t)
+	ctx := t.Context()
+	f.srv.watchReady.Store(false)
+	seedLC(t, f, h1, 30*day)
+	e.pass(ctx)
+	if staleSet(t, f)[h1] {
+		t.Fatal("host marked stale before LifecycleStart")
+	}
+	if err := f.srv.LifecycleStart(ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.pass(ctx)
+	if !staleSet(t, f)[h1] {
+		t.Fatal("host not stale after LifecycleStart")
+	}
 }

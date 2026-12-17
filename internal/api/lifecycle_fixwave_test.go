@@ -277,3 +277,31 @@ func TestNotifyPublishesFullRow(t *testing.T) {
 		t.Fatal("no event")
 	}
 }
+
+func TestOutagePruneCompactsKeptOutages(t *testing.T) {
+	s, st, _, _ := lcServer(t)
+	ctx := context.Background()
+	s.cfg.EnvSet = map[string]bool{"MOORING_LEASE_HISTORY_DAYS": true}
+	s.cfg.LeaseHistoryDays = 30
+	now := time.Now()
+	if _, err := st.HostLifecycleEnsure(ctx, "h-a", now.Add(-60*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	m := now.Add(-45 * 24 * time.Hour).UTC()
+	base := time.Date(m.Year(), m.Month(), 1, 0, 0, 0, 0, time.UTC)
+	if lim := now.Add(-58 * 24 * time.Hour); lim.After(base) {
+		base = lim
+	}
+	base = base.Add(time.Hour)
+	if err := st.OutageAdd(ctx, base, base.Add(time.Hour), "a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.OutageAdd(ctx, base.Add(2*time.Hour), base.Add(3*time.Hour), "b"); err != nil {
+		t.Fatal(err)
+	}
+	s.pruneAll(ctx)
+	os, _ := st.Outages(ctx, now.Add(-100*24*time.Hour))
+	if len(os) != 1 || os[0].Reason != "compacted" || !os[0].Start.Equal(base) || !os[0].End.Equal(base.Add(3*time.Hour)) {
+		t.Fatalf("outages %+v", os)
+	}
+}

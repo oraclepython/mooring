@@ -220,3 +220,66 @@ func TestRemoveAcceptsDynamicLeftover(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+func TestSettingsPatchNoOpStoresNothing(t *testing.T) {
+	f, _, _ := settingsFx(t)
+	check := func(label string) {
+		t.Helper()
+		set, err := f.srv.store.LifecycleSettingsGet(t.Context())
+		if err != nil || set.Version != 1 {
+			t.Errorf("%s: stored %+v %v", label, set, err)
+		}
+		if n := notes(t, f.srv.store, "lifecycle-settings-changed"); len(n) != 1 {
+			t.Errorf("%s: notifications %v", label, n)
+		}
+		hs, _ := f.srv.store.ListHistory(t.Context(), store.HistoryQuery{Limit: 10})
+		if len(hs) != 1 {
+			t.Errorf("%s: history %v", label, hs)
+		}
+	}
+	if c, b, h := f.patchSettings(`"0"`, `{"stale_after_days":20}`); c != 200 || h["ETag"] != `"1"` {
+		t.Fatalf("first %d %s %v", c, b, h)
+	}
+	c, b, h := f.patchSettings(`"1"`, `{"stale_after_days":20}`)
+	if c != 200 || h["ETag"] != `"1"` {
+		t.Fatalf("same %d %s %v", c, b, h)
+	}
+	eff := decodeBytes(t, b)["effect"].(map[string]any)
+	for _, k := range []string{"stale", "delete"} {
+		a, ok := eff[k].([]any)
+		if !ok || len(a) != 0 {
+			t.Errorf("effect %s = %v", k, eff[k])
+		}
+	}
+	check("same")
+	if c, b, h := f.patchSettings(`"1"`, `{}`); c != 200 || h["ETag"] != `"1"` {
+		t.Fatalf("empty %d %s %v", c, b, h)
+	}
+	check("empty")
+	if c, _, _ := f.patchSettings(`"0"`, `{}`); c != 412 {
+		t.Errorf("stale etag %d", c)
+	}
+}
+
+func TestSettingsEffectUsesEngineClock(t *testing.T) {
+	f, h1, _ := settingsFx(t)
+	seedLC(t, f, h1, 10*day)
+	if c, b, h := f.patchSettings(`"0"`, `{"stale_after_days":30}`); c != 200 || h["ETag"] != `"1"` {
+		t.Fatalf("%d %s %v", c, b, h)
+	}
+	f.srv.nowFn = func() time.Time { return time.Now().Add(10 * day) }
+	c, b, _ := f.patchSettings(`"1"`, `{"stale_after_days":18}`, "?dry_run=true")
+	if c != 200 {
+		t.Fatalf("%d %s", c, b)
+	}
+	st, _ := decodeBytes(t, b)["effect"].(map[string]any)["stale"].([]any)
+	found := false
+	for _, it := range st {
+		if it.(map[string]any)["id"] == h1 {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("stale effect lacks %s: %s", h1, b)
+	}
+}
