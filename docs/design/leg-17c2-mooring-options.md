@@ -1,6 +1,6 @@
 # Leg 17c2: Settings › Mooring (Mooring options), host-managed values, Account — notes
 
-Status: **in progress, paused 2026-12-13**: plan approved by Dan; task 1 stopped mid-way (see the plan's Progress line).
+Status: **done 2026-12-17**: merged (PR #85, 526ca63) and deployed to ns10 at 526ca63 on Dan's go (backup `data.bak-bd3778d`).
 Design: [`2026-12-12-ui-redesign-design.md`](2026-12-12-ui-redesign-design.md) (§2 G2, G9; §4.4
 last point, §4.5; §6 row 17c). Split from 17c1: [`leg-17c1-settings-dhcp.md`](leg-17c1-settings-dhcp.md) §1.
 Plan: [`../plans/leg-17c2-mooring-options.md`](../plans/leg-17c2-mooring-options.md).
@@ -97,21 +97,51 @@ B-172/B-173 minors; creating or deleting tokens from the UI (stays `mooring-api 
     Interface switches. Playwright: change `page_size` and see a list use it; switch off impact
     notes and see them gone.
 
-## 3. Open for Dan
+## 3. Dan's answers
 
-- The new ranges marked *(new)* in ruling 1.
-- Ruling 2 (ready settle waits for the second set).
-- Whether the UI may turn `dns_writes` on (ruling 6), or whether that stays host-managed.
+The three open points (the new ranges of ruling 1; ready settle in the second set; `dns_writes`
+editable in the UI) were approved as proposed with the plan, 2026-12-13 (§7 entry 2).
 
-## 4. Notes for later legs
+## 4. Progress
+
+Done; see §5. The SDD ledger (`.superpowers/sdd/leg-17c2-mooring-options/`) was scratch.
+
+## 5. Results
+
+| Task | What | Commits | Review |
+| --- | --- | --- | --- |
+| 1 | Store: `mooring_settings` (migration 0015), `MooringSettingsGet/Put`; `SessionCheck` takes idle and max | 4bc4a37 | controller, clean (resumed from the 2026-12-13 stash) |
+| 2 | API: `GET/PATCH /v1/settings/mooring` (If-Match, dry run, 422s, DNS warning, history cause `settings`, notification, SSE), `GET /v1/settings/host`, `GET /v1/tokens`; `LoadMooringSettings` seeds from `MOORING_*`, clamps, warns | 5cf8b6a, fba1c05 | controller; host test strengthened |
+| 3 | Live effect: values read at use; DNS sweep, drift safety poll, audit prune reset by `OnMooringSettings` hooks; `dnsrec.Runner.Writes` a func; `writes_off` names the setting | 57d4a11, 2b9e41e | controller, full diff |
+| 4a | UI: Settings › Mooring sections, Account, four Settings tabs, `mooring` store | 0594079, f15ab35 | controller; empty save sent nothing |
+| 4b | UI: impact notes switch, default page size, local/UTC time (`fmtTime`) | 923031e, 51d631c | controller; impact fetched once |
+| 5 | e2e `web/e2e/settings-mooring.spec.ts` (4 specs) | 356b45c | controller ran e2e: 13 passed, 2 skipped (ns10-profile ranges specs) |
+| Final | Whole-branch review (sonnet): 0 important, 6 minor; fixed: no-op PATCH stores nothing, emptied number field refused | 5d54ff3, 6aff4ce | — |
+
+Deployed 2026-12-17: images api dd468e7d…, helper 5e5be234…, leases 1e2af51a…; drift false;
+latest deployment unchanged; settings version 0 with `dns_writes` on from the environment.
+Dispatches: sonnet 7, opus 0; review-fix rounds 0 (controller fixed small findings itself).
+
+## 6. Notes for later legs
 
 - Second set (helper timeout, ready settle, target stop, leases debounce and safety net):
   the API hands the values to the helper and mooring-leases.
+- Deferred minors: B-174 (listed there). Accepted as is: another browser's save resets an open
+  form (a stale save gets 412 anyway); raising session limits extends live sessions.
+- B-162 (lifecycle settings: a save with no changes logs as a change) has the same shape as the
+  fix here (`after == before` stores nothing); N4 can copy it.
 
-## 5. Decision log
+## 7. Decision log
 
 1. Leg start, 2026-12-13, Dan: "resume leg 17c2"; notes and plan written.
 2. Plan, 2026-12-13, Dan: "approved, proceed"; the §3 points stand as proposed (the new
    ranges of ruling 1, ready settle in the second set, `dns_writes` editable in the UI behind a
    dry run and a confirmation).
 3. 2026-12-13, Dan: "stop work", then "record progress so it could be resumed in a few days".
+4. 2026-12-17, Dan: "yes please" (resume); tasks 1–5 run, PR #85 opened.
+5. Task 1, 2026-12-17, Claude's call: kept the stashed WIP (matched the brief, gate green) rather than re-running task 1.
+6. Task 2/3, 2026-12-13, Claude's call: the settings-change signal is a list of hooks (`OnMooringSettings`), not one channel, as several loops need it.
+7. Task 2, 2026-12-13, Claude's call: environment values outside the new ranges are clamped at load with a WARN, so a later PATCH never fails on an untouched field.
+8. Task 2, 2026-12-13, Claude's call: history cause `settings` added to the history filter.
+9. Final review, 2026-12-17, Claude's call: a PATCH that changes nothing stores nothing (no version, history, notification or hook); the UI refuses an emptied number field instead of sending 0.
+10. 2026-12-17, Dan: "merge deploy": PR #85 merged (526ca63) and deployed to ns10.

@@ -37,7 +37,7 @@ Work moves in one direction: backlog timeline → Next → Now → done.
   stays with its finished items struck out. Refill Next from the backlog
   timeline and re-estimate the timeline's dates.
 
-Last swept 2026-12-13: main bd3778d, code bd3778d, the same code as on ns10.
+Last swept 2026-12-17: main 5da8b94, code 526ca63, the same code as on ns10.
 
 **Each item is its own file** in [`02.legs-index/`](02.legs-index/)
 (`N<n>-<slug>.md` for candidates and legs, `HK-…` for housekeeping). This
@@ -56,8 +56,8 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| [N1](02.legs-index/N1-event-pipeline-reliability.md) | Event pipeline reliability |
 | [N4](02.legs-index/N4-lifecycle-and-dns-follow-ups.md) | Lifecycle and DNS follow-ups (must land before the first automatic deletion, about 2026-12-27) |
+| [N1](02.legs-index/N1-event-pipeline-reliability.md) | Event pipeline reliability |
 
 ## Housekeeping, not legs
 

@@ -2,10 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development (Mooring: sonnet subagents, briefs per skill `mooring-brief`).
 
-**Progress (2026-12-13, paused by Dan):** briefs 1, 2, 3, 4a, 4b, 5 written in the scratch
-workspace; task 1 stopped mid-implementation, its unreviewed work in `git stash` "leg 17c2 task 1
-WIP"; ledger `.superpowers/sdd/leg-17c2-mooring-options/progress.md`. Resume: check the
-stash (keep or drop), then re-dispatch task 1.
+**Progress:** done 2026-12-17: all tasks complete, merged (PR #85) and deployed to ns10 at 526ca63; results in the leg notes §5.
 
 **Goal:** Mooring's own tunables (the first set) live in one settings store, editable through
 `GET/PATCH /v1/settings/mooring` and Settings › Mooring, and each saved value takes effect
