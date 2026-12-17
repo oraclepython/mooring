@@ -257,7 +257,7 @@
       }
      },
      "409": {
-      "description": "writes_off: MOORING_DNS_WRITES is off",
+      "description": "writes_off: the dns_writes Mooring setting is off",
       "content": {
        "application/problem+json": {
         "schema": {

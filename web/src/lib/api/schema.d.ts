@@ -250,7 +250,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description writes_off: MOORING_DNS_WRITES is off */
+                /** @description writes_off: the dns_writes Mooring setting is off */
                 409: {
                     headers: {
                         [name: string]: unknown;

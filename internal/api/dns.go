@@ -176,7 +176,7 @@ func (s *Server) handleDNSRemove(w http.ResponseWriter, r *http.Request) {
 	case !dnsRemovable(f):
 		s.fail(w, r, dnsProblem(http.StatusUnprocessableEntity, "remove_unsupported", "only an open unattributed, dynamic_mismatch or dynamic_leftover finding of a host record can be removed"))
 	case !s.Mooring().DNSWrites:
-		s.fail(w, r, dnsProblem(http.StatusConflict, "writes_off", "DNS writes are off (MOORING_DNS_WRITES)"))
+		s.fail(w, r, dnsProblem(http.StatusConflict, "writes_off", "DNS writes are off (Mooring setting dns_writes)"))
 	case s.dns == nil:
 		s.fail(w, r, dnsProblem(http.StatusServiceUnavailable, "dns_unavailable", "DNS reconciliation is not running"))
 	default:
