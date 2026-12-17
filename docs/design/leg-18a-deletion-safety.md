@@ -1,6 +1,6 @@
 # Leg 18a: Deletion safety — notes
 
-Status: **plan approved by Dan 2026-12-17** (ruling 9: hold until restart; ruling 4: per-host changes fine).
+Status: **built 2026-12-17, PR open, waiting for Dan's merge and ns10 go**; plan approved by Dan 2026-12-17 (ruling 9: hold until restart; ruling 4: per-host changes fine).
 Item: [N4](../02.legs-index/N4-lifecycle-and-dns-follow-ups.md) (Dan's split 2026-12-17: 18a
 deletion safety, 18b minors). Plan: [`../plans/leg-18a-deletion-safety.md`](../plans/leg-18a-deletion-safety.md).
 Backlog: B-162, B-159 (deletion path), B-160. Branch `leg/18a-deletion-safety` from main 3aa6828.
@@ -91,4 +91,26 @@ Code today (anchors on 3aa6828):
 
 ## 4. Results
 
-(after the leg)
+Commits da10382 (store), 578a652 (settings, start order, clock, compaction), 6b22347 + b8b001a
+(deletion path + fix round), fdd7b46 (end-to-end test), 4f07d0b (OpenAPI), cb2a47c (final-review
+fixes). Gate green. Sonnet: 6 dispatches, 2 fix rounds; one shortfall (task 3 tests written after
+the code; every new test then shown to fail with its guard removed).
+
+Added after the final review (Claude's rulings):
+- **Staged deletion re-checked before deploying:** a staged deletion is deployed only if every
+  staged host is still tracked and delete-eligible in this pass; otherwise the draft (our own
+  change only) is reset and the next pass decides. A host seen again while a deployment ran is
+  never deleted.
+- A staged row whose draft was deployed by hand is cleared quietly (no false failure).
+- A failed last-seen write on a DHCPACK is a lost ACK too (deletion holds until a restart).
+- History reasons cover only the hosts actually deleted.
+- The staged-row write survives shutdown (`context.WithoutCancel`); a real cancellation fails
+  inside `Apply` first, so a change in the draft without a row cannot happen.
+
+Accepted, for 18b or the backlog:
+- M1: a draft change racing the per-host fallback leaves the applied deletions in the open draft
+  (reported by `lifecycle-delete-waiting`); a later manual deploy ships them with the edit.
+- M4: compaction can delay a deletion (never hasten it) by up to a month of old outages; it runs
+  at start only.
+- `cmd/mooring-api/mooring-api` (a local `go build`) is not gitignored; one was committed and
+  removed before push.
