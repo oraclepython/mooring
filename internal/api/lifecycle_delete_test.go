@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -225,11 +226,26 @@ func TestLifecycleDeleteStagedSurvivesRestart(t *testing.T) {
 	}
 }
 
+// flagCtx reports context.Canceled once set but never closes Done, so the
+// store keeps working: the deletion path sees a shutdown, the notes can be
+// written (and a wrong failure note would show).
+type flagCtx struct {
+	context.Context
+	set atomic.Bool
+}
+
+func (c *flagCtx) Err() error {
+	if c.set.Load() {
+		return context.Canceled
+	}
+	return nil
+}
+
 func TestLifecycleDeleteShutdownNotFailed(t *testing.T) {
 	f, sts, hosts := delFx(t, true, 2)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	f.srv.afterApply = func() { cancel() }
+	fc := &flagCtx{Context: t.Context()}
+	var ctx context.Context = fc
+	f.srv.afterApply = func() { fc.set.Store(true) }
 	f.h.TestResp = helperproto.Response{RC: 1, Output: "x\n"}
 	f.srv.lifecycleDelete(ctx, sts, hosts)
 	if n := len(notes(t, f.srv.store, "lifecycle-delete-failed")); n != 0 {
@@ -341,5 +357,47 @@ func TestLifecycleAckLostHoldsDeletion(t *testing.T) {
 	f.srv.lifecycleDelete(t.Context(), sts, hosts)
 	if hasHost(t, f, hosts[0].ID) {
 		t.Fatal("deletion did not resume after the restart")
+	}
+}
+
+func TestLifecycleDeleteStagedShutdownKeepsRow(t *testing.T) {
+	f, sts, hosts := delFx(t, true, 2)
+	f.srv.afterApply = func() { f.srv.pipeline.SetDeployingForTest(true) }
+	f.srv.lifecycleDelete(t.Context(), sts, hosts)
+	f.srv.afterApply = nil
+	f.srv.pipeline.SetDeployingForTest(false)
+	f.srv.deployerErr = errors.New("no deployer")
+	fc := &flagCtx{Context: t.Context()}
+	fc.set.Store(true)
+	f.srv.lifecycleDelete(fc, nil, nil)
+	if _, ok, _ := f.srv.store.LifecycleStagedGet(t.Context()); !ok {
+		t.Fatal("staged row dropped on shutdown")
+	}
+	if len(notes(t, f.srv.store, "lifecycle-delete-failed")) != 0 {
+		t.Fatal("failure note on shutdown")
+	}
+}
+
+func TestLifecycleDeletePerHostShutdownStagesApplied(t *testing.T) {
+	f, sts, hosts := delFx(t, true, 3)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	f.srv.lcRemove = func(m *model.Model, id string) error {
+		switch id {
+		case hosts[0].ID:
+			return errors.New("refused for test")
+		case hosts[2].ID:
+			cancel()
+			return errors.New("cancelled")
+		}
+		return realRemove(m, id)
+	}
+	f.srv.lifecycleDelete(ctx, sts, hosts)
+	st, ok, _ := f.srv.store.LifecycleStagedGet(t.Context())
+	if !ok || len(st.IDs) != 1 || st.IDs[0] != hosts[1].ID {
+		t.Fatalf("staged row %+v %v", st, ok)
+	}
+	if len(notes(t, f.srv.store, "lifecycle-delete-failed")) != 0 {
+		t.Fatal("failure note on shutdown")
 	}
 }

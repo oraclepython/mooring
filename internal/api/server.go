@@ -343,6 +343,8 @@ type Server struct {
 	nowFn func() time.Time
 	// afterApply is a test seam (lifecycle deletion, after the draft change).
 	afterApply func()
+	// deployerErr, when set, is what deployer() returns (test seam).
+	deployerErr error
 	// lcRemove removes host id from m; nil: findHostByID + remove (tests set it).
 	lcRemove func(m *model.Model, id string) error
 

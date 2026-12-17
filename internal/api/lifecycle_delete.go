@@ -54,11 +54,11 @@ func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, ho
 		if draft.ETag(d.HeadID) == st.ETag {
 			dep, err := s.deployer()
 			if err != nil {
-				s.clearStaged(ctx)
 				if ctx.Err() != nil {
 					s.log.Info("lifecycle delete interrupted by shutdown")
 					return
 				}
+				s.clearStaged(ctx)
 				s.lifecycleDeleteFailed(ctx, s.clock(), st.IDs, st.Names, err, nil)
 				return
 			}
@@ -187,12 +187,16 @@ func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, ho
 				continue
 			case errors.Is(err, draft.ErrDeploymentRunning):
 				s.stageApplied(ctx, etag, okIDs, okNames, reasons, days)
+				s.reportFailed(ctx, now, failed, true)
 				return
 			case errors.Is(err, draft.ErrPrecondition):
 				s.draftChanged(ctx)
+				s.reportFailed(ctx, now, failed, true)
 				return
 			case ctx.Err() != nil:
 				s.log.Info("lifecycle delete interrupted by shutdown")
+				s.stageApplied(ctx, etag, okIDs, okNames, reasons, days)
+				s.reportFailed(ctx, now, failed, false)
 				return
 			}
 			failed = append(failed, map[string]string{"id": id, "name": names[i], "error": helperproto.Mask(err.Error())})
@@ -200,16 +204,7 @@ func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, ho
 		ids, names = okIDs, okNames
 		res.NoChange = len(okIDs) == 0
 	}
-	if len(failed) > 0 {
-		var fids, fnames []string
-		for _, f := range failed {
-			fids, fnames = append(fids, f["id"]), append(fnames, f["name"])
-		}
-		s.log.Warn("lifecycle delete failed", "count", len(failed))
-		s.notifyDaily(ctx, now, "lifecycle-delete-failed", "error",
-			fmt.Sprintf("automatic deletion of %d reservation(s) failed: %s", len(failed), failed[0]["error"]),
-			map[string]any{"ids": fids, "names": fnames, "failed": failed})
-	}
+	s.reportFailed(ctx, now, failed, true)
 	if res.NoChange || len(ids) == 0 {
 		return
 	}
@@ -224,12 +219,32 @@ func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, ho
 	s.lifecycleDeploy(ctx, dep, row)
 }
 
+// reportFailed logs the hosts whose deletion was refused and, when notify is
+// set, raises the daily notification.
+func (s *Server) reportFailed(ctx context.Context, now time.Time, failed []map[string]string, notify bool) {
+	if len(failed) == 0 {
+		return
+	}
+	var fids, fnames []string
+	for _, f := range failed {
+		fids, fnames = append(fids, f["id"]), append(fnames, f["name"])
+	}
+	s.log.Warn("lifecycle delete failed", "count", len(failed))
+	if !notify {
+		return
+	}
+	s.notifyDaily(ctx, now, "lifecycle-delete-failed", "error",
+		fmt.Sprintf("automatic deletion of %d reservation(s) failed: %s", len(failed), failed[0]["error"]),
+		map[string]any{"ids": fids, "names": fnames, "failed": failed})
+}
+
 // stageApplied stores the hosts applied so far as the staged deletion (the
 // per-host loop met a running deployment).
 func (s *Server) stageApplied(ctx context.Context, etag string, ids, names []string, reasons map[string]string, days int) {
 	if len(ids) == 0 {
 		return
 	}
+	ctx = context.WithoutCancel(ctx) // also called on shutdown
 	row := store.LifecycleStaged{ETag: etag, IDs: ids, Names: names, Reasons: reasons, Days: days, StagedAt: s.clock()}
 	if err := s.store.LifecycleStagedPut(ctx, row); err != nil {
 		s.log.Error("lifecycle delete: staged row not stored", "err_type", errType(err))
