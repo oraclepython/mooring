@@ -50,7 +50,7 @@ type Runner struct {
 	Applied  func(ctx context.Context) (*model.Model, error)  // applied revision's model, with secrets
 	GateOpen func() bool                                      // nil: always open
 	Client   func(z semantic.ZoneConf, key dnsclient.Key) DNS // nil: a dnsclient.Client on z.Primary
-	Writes   bool
+	Writes   func() bool                                      // whether DNS writes are on, read at each use; nil: off
 	Port     int
 	Hub      *events.Hub // may be nil
 	Log      *slog.Logger
@@ -721,7 +721,7 @@ func (r *Runner) removeJob(ctx context.Context, job store.DNSJob) (outcome, erro
 		r.log().Warn("dns remove: finding not removable", "finding", f.ID, "kind", f.Kind, "name", f.Name)
 		return out, nil
 	}
-	if !r.Writes {
+	if !r.writesOn() {
 		r.log().Warn("dns remove: writes are off", "finding", f.ID)
 		return out, nil
 	}
@@ -907,7 +907,7 @@ func (r *Runner) act(ctx context.Context, zr *zrun, a Action, now time.Time, ret
 		_, err := save(f)
 		return err
 	}
-	if !r.Writes || (zr.noRemove && a.Kind == KindRemove) {
+	if !r.writesOn() || (zr.noRemove && a.Kind == KindRemove) {
 		switch a.Kind {
 		case KindRemove:
 			f.Kind, f.Detail = FindingWouldRemove, "would remove "+desc(*a.Old)
@@ -1095,3 +1095,6 @@ func (r *Runner) withoutExcluded(ctx context.Context, desired []semantic.Desired
 	}
 	return out, nil
 }
+
+// writesOn reports whether DNS writes are on right now.
+func (r *Runner) writesOn() bool { return r.Writes != nil && r.Writes() }

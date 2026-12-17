@@ -375,16 +375,16 @@ func recoverInterrupted(ctx context.Context, cfg api.Config, st store.Store, log
 
 // auditRunner is what startAudit runs (api.Server).
 type auditRunner interface {
-	RunAudit(ctx context.Context, retentionDays int)
+	RunAudit(ctx context.Context)
 }
 
 // startAudit runs r.RunAudit on a context of its own and returns the stop:
 // it ends the audit, which flushes, and waits for that. The context does
 // not end with the signal, so requests counted during a drain are written.
-func startAudit(r auditRunner, retentionDays int) (stop func()) {
+func startAudit(r auditRunner) (stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { r.RunAudit(ctx, retentionDays); close(done) }()
+	go func() { r.RunAudit(ctx); close(done) }()
 	return func() { cancel(); <-done }
 }
 
@@ -517,7 +517,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	// the drain.
 	var bg bgTasks
 	var gate *dhcpgate.Gate
-	runner := &dnsrec.Runner{Store: st, Writes: cfg.DNSWrites, Port: cfg.DNSPort, Hub: hub, Log: log,
+	runner := &dnsrec.Runner{Store: st, Writes: func() bool { return handler.Mooring().DNSWrites }, Port: cfg.DNSPort, Hub: hub, Log: log,
 		Applied: func(c context.Context) (*model.Model, error) {
 			d, err := st.Draft(c)
 			if err != nil {
@@ -537,8 +537,9 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	if gate == nil {
 		log.Warn("dns: no dhcpd gate (no events socket); DNS jobs wait")
 	}
-	log.Info("dns reconciliation", "writes", map[bool]string{true: "on", false: "off"}[cfg.DNSWrites],
-		"sweep_hours", cfg.DNSSweepHours, "port", cfg.DNSPort)
+	ms := handler.Mooring()
+	log.Info("dns reconciliation", "writes", map[bool]string{true: "on", false: "off"}[ms.DNSWrites],
+		"sweep_hours", ms.DNSSweepHours, "port", cfg.DNSPort)
 	// Stopped before bg.stop waits for it (defers run last-in first).
 	dnsCtx, cancelDNS := context.WithCancel(ctx)
 	bg.run(func() { runner.Run(dnsCtx) })
@@ -551,8 +552,18 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		}
 	}
 	bg.run(enqueueSweep)
+	// A change of dns_sweep_hours restarts the timer at once: the hook signals
+	// the loop (never blocking), nothing is polled.
+	sweepChanged := make(chan struct{}, 1)
+	handler.OnMooringSettings(func(store.MooringSettings) {
+		select {
+		case sweepChanged <- struct{}{}:
+		default:
+		}
+	})
 	bg.run(func() {
-		tick := time.NewTicker(time.Duration(cfg.DNSSweepHours) * time.Hour)
+		every := func() time.Duration { return time.Duration(handler.Mooring().DNSSweepHours) * time.Hour }
+		tick := time.NewTicker(every())
 		defer tick.Stop()
 		for {
 			select {
@@ -560,6 +571,8 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 				return
 			case <-tick.C:
 				enqueueSweep()
+			case <-sweepChanged:
+				tick.Reset(every())
 			}
 		}
 	})
@@ -595,15 +608,33 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 			// drift check never waits on the gate.
 			checker.OnRecord = func(store.DriftEvent) { bg.run(func() { recheck(ctx, gate) }) }
 		}
+		poll := func(v store.MooringSettings) time.Duration {
+			if !v.DriftSafetyPoll {
+				return 0
+			}
+			return time.Duration(v.DriftSafetyPollSeconds) * time.Second
+		}
+		// Cap 1, newest wins: the hook drains a pending value, then sends.
+		pollReset := make(chan time.Duration, 1)
+		handler.OnMooringSettings(func(v store.MooringSettings) {
+			select {
+			case <-pollReset:
+			default:
+			}
+			select {
+			case pollReset <- poll(v):
+			default:
+			}
+		})
 		go func() {
 			err := driftwatch.Start(ctx, checker, filepath.Dir(cfg.LiveFile), filepath.Base(cfg.LiveFile),
-				filewatch.Options{SafetyPoll: cfg.DriftSafetyPoll, Log: log})
+				filewatch.Options{SafetyPoll: poll(handler.Mooring()), Reset: pollReset, Log: log})
 			if err != nil && ctx.Err() == nil {
 				log.Error("drift watch stopped; deployments still check for drift", "err", err)
 			}
 		}()
 	}
-	stopAudit := startAudit(handler, cfg.AuditRetentionDays)
+	stopAudit := startAudit(handler)
 	defer stopAudit() // flushes the 401 aggregate before the store closes
 	srv := &http.Server{
 		Handler:           handler,
@@ -645,7 +676,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		return err
 	case <-ctx.Done():
 	}
-	if err := drain(srv.Shutdown, pipe.Deploying, shutdownGrace, cfg.DeployBudget(), log); err != nil {
+	if err := drain(srv.Shutdown, pipe.Deploying, shutdownGrace, handler.DeployBudget(), log); err != nil {
 		return err
 	}
 	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {

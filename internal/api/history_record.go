@@ -157,7 +157,7 @@ func (s *Server) backfillBefore(ctx context.Context, cutoff time.Time) error {
 	// later ones; the model is loaded for the last of them (the "previous" of
 	// the first step in the window) and for the steps inside it.
 	var windowStart time.Time
-	if days := s.cfg.HistoryDays; days > 0 {
+	if days := s.Mooring().HistoryDays; days > 0 {
 		windowStart = cutoff.Add(-time.Duration(days) * 24 * time.Hour)
 	}
 	var all []store.HistoryEntry

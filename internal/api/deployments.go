@@ -52,7 +52,7 @@ func (s *Server) deployer() (*deploy.Deployer, error) {
 		return nil, errNoHelper
 	}
 	return &deploy.Deployer{ConfigDir: filepath.Dir(s.cfg.LiveFile), LiveName: filepath.Base(s.cfg.LiveFile),
-		DataDir: s.cfg.DataDir, Helper: s.helper, RestartWait: s.cfg.RestartWait, Log: s.log}, nil
+		DataDir: s.cfg.DataDir, Helper: s.helper, RestartWait: time.Duration(s.Mooring().RestartWaitSeconds) * time.Second, Log: s.log}, nil
 }
 
 // errNoHelper is a Server without a helper.
@@ -60,7 +60,14 @@ var errNoHelper = errors.New("api: no helper socket configured")
 
 // deployBudget is the longest a deployment can take under the configured
 // timeouts; the write deadline of POST /v1/deployments is set from it.
-func (s *Server) deployBudget() time.Duration { return s.cfg.DeployBudget() }
+func (s *Server) deployBudget() time.Duration {
+	c := s.cfg
+	c.RestartWait = time.Duration(s.Mooring().RestartWaitSeconds) * time.Second
+	return c.DeployBudget()
+}
+
+// DeployBudget is deployBudget for cmd/mooring-api, which drains with it.
+func (s *Server) DeployBudget() time.Duration { return s.deployBudget() }
 
 // DeployBudget is the longest a deployment or restore can take under c's
 // timeouts (deploy.SocketHelper.WorstCase): the write deadline of a

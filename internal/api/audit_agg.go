@@ -20,8 +20,6 @@ const (
 	AuditAggregatePath = "unauthenticated"
 	// auditFlushEvery is the interval of the aggregate flush.
 	auditFlushEvery = time.Minute
-	// auditPruneEvery is the interval of the retention sweep.
-	auditPruneEvery = 24 * time.Hour
 	// auditOpTimeout bounds each flush and prune: they outlive a stop
 	// (context.WithoutCancel) but a stuck database cannot hold it.
 	auditOpTimeout = 5 * time.Second
@@ -93,11 +91,15 @@ func (s *Server) FlushAudit(ctx context.Context) {
 
 // RunAudit runs the audit housekeeping until ctx ends: it flushes the
 // unauthenticated aggregate every minute and once more on return, and, when
-// retentionDays > 0, deletes audit rows older than that many days at start
-// and then daily (within auditOpTimeout, a failure logged; the store
-// deletes in batches). Nothing but audit rows is ever deleted.
-func (s *Server) RunAudit(ctx context.Context, retentionDays int) {
+// the audit_retention_days setting is above 0, deletes audit rows older than
+// that many days at start and then every audit_prune_hours hours (within
+// auditOpTimeout, a failure logged; the store deletes in batches). Both are
+// read at each sweep, and a change of the interval restarts the sweep timer
+// at once (a hook signals the loop; nothing is polled). Nothing but audit
+// rows is ever deleted.
+func (s *Server) RunAudit(ctx context.Context) {
 	prune := func() {
+		retentionDays := s.Mooring().AuditRetentionDays
 		if retentionDays <= 0 {
 			return
 		}
@@ -113,10 +115,18 @@ func (s *Server) RunAudit(ctx context.Context, retentionDays int) {
 			s.log.Info("audit rows pruned", "deleted", n, "retention_days", retentionDays)
 		}
 	}
+	interval := func() time.Duration { return time.Duration(s.Mooring().AuditPruneHours) * time.Hour }
+	changed := make(chan struct{}, 1)
+	s.OnMooringSettings(func(store.MooringSettings) {
+		select {
+		case changed <- struct{}{}:
+		default:
+		}
+	})
 	prune()
 	flush := time.NewTicker(auditFlushEvery)
 	defer flush.Stop()
-	sweep := time.NewTicker(auditPruneEvery)
+	sweep := time.NewTicker(interval())
 	defer sweep.Stop()
 	for {
 		select {
@@ -127,6 +137,8 @@ func (s *Server) RunAudit(ctx context.Context, retentionDays int) {
 			s.FlushAudit(ctx)
 		case <-sweep.C:
 			prune()
+		case <-changed:
+			sweep.Reset(interval())
 		}
 	}
 }

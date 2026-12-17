@@ -24,6 +24,8 @@ type Options struct {
 	Debounce   time.Duration
 	SafetyPoll time.Duration
 	Log        *slog.Logger
+	// Reset carries a new SafetyPoll; 0 turns the poll off; nil: never changes.
+	Reset <-chan time.Duration
 	// OnStart, if set, is called once by Run after the watch is armed and the
 	// initial stat was captured, before the event loop. It returns false when
 	// its work failed: last is then cleared so the next safety-poll tick calls
@@ -58,11 +60,23 @@ func run(ctx context.Context, path string, evs <-chan Event, h Handler, opt Opti
 		last = Stat{}
 	}
 	var poll <-chan time.Time
-	if opt.SafetyPoll > 0 {
-		t := time.NewTicker(opt.SafetyPoll)
-		defer t.Stop()
-		poll = t.C
+	var tick *time.Ticker
+	defer func() {
+		if tick != nil {
+			tick.Stop()
+		}
+	}()
+	setPoll := func(d time.Duration) {
+		if tick != nil {
+			tick.Stop()
+			tick, poll = nil, nil
+		}
+		if d > 0 {
+			tick = time.NewTicker(d)
+			poll = tick.C
+		}
 	}
+	setPoll(opt.SafetyPoll)
 	timer := time.NewTimer(time.Hour)
 	if !timer.Stop() {
 		<-timer.C
@@ -111,6 +125,8 @@ func run(ctx context.Context, path string, evs <-chan Event, h Handler, opt Opti
 			if st := StatOf(fi); h.Changed(ctx, st) {
 				last = st
 			}
+		case d := <-opt.Reset:
+			setPoll(d)
 		case <-poll:
 			fi, err := os.Stat(path)
 			if err != nil {

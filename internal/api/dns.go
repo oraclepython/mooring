@@ -56,7 +56,7 @@ func dnsRemovable(f store.DNSFinding) bool {
 
 func (s *Server) handleDNSStatus(w http.ResponseWriter, r *http.Request) {
 	writes := "off"
-	if s.cfg.DNSWrites {
+	if s.Mooring().DNSWrites {
 		writes = "on"
 	}
 	g := s.gate()
@@ -175,7 +175,7 @@ func (s *Server) handleDNSRemove(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case !dnsRemovable(f):
 		s.fail(w, r, dnsProblem(http.StatusUnprocessableEntity, "remove_unsupported", "only an open unattributed, dynamic_mismatch or dynamic_leftover finding of a host record can be removed"))
-	case !s.cfg.DNSWrites:
+	case !s.Mooring().DNSWrites:
 		s.fail(w, r, dnsProblem(http.StatusConflict, "writes_off", "DNS writes are off (MOORING_DNS_WRITES)"))
 	case s.dns == nil:
 		s.fail(w, r, dnsProblem(http.StatusServiceUnavailable, "dns_unavailable", "DNS reconciliation is not running"))

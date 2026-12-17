@@ -210,6 +210,7 @@ func TestRemoveAcceptsDynamicLeftover(t *testing.T) {
 	f, d := newDNSFx(t)
 	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	id := f.putFinding(t, "dns-finding=0190a000-0000-7000-8000-000000000001", "z.", "dynamic_leftover", t0, nil)
+	f.srv.cfg.EnvSet = map[string]bool{"MOORING_DNS_WRITES": true}
 	f.srv.cfg.DNSWrites = true
 	w := f.do("POST", "/v1/dns/findings/"+id+"/remove", f.authHdr(), "")
 	if w.Code != 202 {

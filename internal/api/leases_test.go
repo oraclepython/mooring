@@ -289,16 +289,19 @@ func TestLeaseHistoryDaysConfig(t *testing.T) {
 
 func TestLeaseHistoryPruneAtStart(t *testing.T) {
 	f := newLeaseFx(t)
+	f.srv.cfg.EnvSet = map[string]bool{"MOORING_LEASE_HISTORY_DAYS": true}
 	f.srv.cfg.LeaseHistoryDays = 1
 	now := time.Now().UTC().Truncate(time.Second)
 	a := fl("192.168.30.100", "active", lt(now.Add(time.Hour)), "", "aa:00:00:00:00:01")
 	old := now.Add(-72 * time.Hour)
 	body(t, f.put(snapBody(t, old, false, nil, a)), 200)
 	body(t, f.put(snapBody(t, old.Add(time.Minute), false, nil)), 200) // ends it, "now" is real time
+	f.srv.cfg.EnvSet = map[string]bool{"MOORING_LEASE_HISTORY_DAYS": true}
 	f.srv.cfg.LeaseHistoryDays = 0
 	if h := body(t, f.do("GET", "/v1/leases/history", f.authHdr(), ""), 200); len(h["leases"].([]any)) != 1 {
 		t.Fatalf("%v", h)
 	}
+	f.srv.cfg.EnvSet = map[string]bool{"MOORING_LEASE_HISTORY_DAYS": true}
 	f.srv.cfg.LeaseHistoryDays = 1
 	f.srv.PruneLeaseHistory(t.Context()) // ended_at is now: kept
 	if h := body(t, f.do("GET", "/v1/leases/history", f.authHdr(), ""), 200); len(h["leases"].([]any)) != 1 {

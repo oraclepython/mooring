@@ -20,6 +20,7 @@ import (
 func TestLifecycleStartBeforePrune(t *testing.T) {
 	s, st, _, _ := lcServer(t)
 	ctx := context.Background()
+	s.cfg.EnvSet = map[string]bool{"MOORING_LEASE_HISTORY_DAYS": true}
 	s.cfg.LeaseHistoryDays = 30
 	now := time.Now()
 	if err := st.OutageAdd(ctx, now.Add(-50*24*time.Hour), now.Add(-40*24*time.Hour), "old"); err != nil {
@@ -44,6 +45,7 @@ func TestLifecycleStartBeforePrune(t *testing.T) {
 func TestOutagePruneKeepsOutagesWithinOldestSince(t *testing.T) {
 	s, st, _, _ := lcServer(t)
 	ctx := context.Background()
+	s.cfg.EnvSet = map[string]bool{"MOORING_LEASE_HISTORY_DAYS": true}
 	s.cfg.LeaseHistoryDays = 30
 	now := time.Now()
 	if _, err := st.HostLifecycleEnsure(ctx, "h-a", now.Add(-60*24*time.Hour)); err != nil {

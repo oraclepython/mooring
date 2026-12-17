@@ -58,7 +58,8 @@ func TestRunAuditFlushesOnShutdown(t *testing.T) {
 	f.do("GET", "/v1/global", "", "")
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { f.srv.RunAudit(ctx, 0); close(done) }()
+	f.srv.cfg.EnvSet, f.srv.cfg.AuditRetentionDays = map[string]bool{"MOORING_AUDIT_RETENTION_DAYS": true}, 0
+	go func() { f.srv.RunAudit(ctx); close(done) }()
 	cancel()
 	select {
 	case <-done:
@@ -134,7 +135,8 @@ func runAuditStopped(t *testing.T, f *fixture, retention int) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	done := make(chan struct{})
-	go func() { f.srv.RunAudit(ctx, retention); close(done) }()
+	f.srv.cfg.EnvSet, f.srv.cfg.AuditRetentionDays = map[string]bool{"MOORING_AUDIT_RETENTION_DAYS": true}, retention
+	go func() { f.srv.RunAudit(ctx); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):

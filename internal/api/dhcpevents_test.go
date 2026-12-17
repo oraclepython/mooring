@@ -128,11 +128,13 @@ func TestDhcpEventsPruned(t *testing.T) {
 	now := time.Now().UTC()
 	f.putEvent(t, store.DhcpEvent{ID: "old", Seq: 1, Type: "dhcpack", Time: now.AddDate(0, 0, -3)})
 	f.putEvent(t, store.DhcpEvent{ID: "new", Seq: 2, Type: "dhcpack", Time: now})
+	f.srv.cfg.EnvSet = map[string]bool{"MOORING_LEASE_HISTORY_DAYS": true}
 	f.srv.cfg.LeaseHistoryDays = 0
 	f.srv.StartLeases(t.Context())
 	if got := evIDs(body(t, f.do("GET", "/v1/dhcp-events", f.authHdr(), ""), 200)); len(got) != 2 {
 		t.Fatalf("0 days keeps all: %v", got)
 	}
+	f.srv.cfg.EnvSet = map[string]bool{"MOORING_LEASE_HISTORY_DAYS": true}
 	f.srv.cfg.LeaseHistoryDays = 1
 	f.srv.StartLeases(t.Context())
 	if got := evIDs(body(t, f.do("GET", "/v1/dhcp-events", f.authHdr(), ""), 200)); fmt.Sprint(got) != "[new]" {
