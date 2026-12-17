@@ -1,7 +1,7 @@
 # N4: Lifecycle and DNS follow-ups
 
-- **State:** Now: 18a plan approved 2026-12-17 (lost ACK holds deletion until a restart; per-host changes fine), in progress on `leg/18a-deletion-safety`; notes [`leg-18a-deletion-safety.md`](../design/leg-18a-deletion-safety.md), plan [`leg-18a-deletion-safety.md`](../plans/leg-18a-deletion-safety.md); 18b after
-- **Backlog:** [B-162](../01.legs-backlog/B-162-no-op-settings-save-is-logged.md), [B-159](../01.legs-backlog/B-159-15e-residuals-engine-recorder.md), [B-160](../01.legs-backlog/B-160-outage-table-can-grow.md), [B-161](../01.legs-backlog/B-161-15e-minors-store-api-web-e2e.md), [B-153](../01.legs-backlog/B-153-15d-minors-store-api-web-e2e.md), [B-157](../01.legs-backlog/B-157-53-minors.md)
+- **State:** Now: 18a deletion safety ✅ done 2026-12-17 (PR #90, on ns10 at eef73d1); 18b minors next, waiting for Dan; notes [`leg-18a-deletion-safety.md`](../design/leg-18a-deletion-safety.md)
+- **Backlog:** ~~[B-162](../01.legs-backlog/B-162-no-op-settings-save-is-logged.md)~~, [B-159](../01.legs-backlog/B-159-15e-residuals-engine-recorder.md), ~~[B-160](../01.legs-backlog/B-160-outage-table-can-grow.md)~~, [B-161](../01.legs-backlog/B-161-15e-minors-store-api-web-e2e.md), [B-153](../01.legs-backlog/B-153-15d-minors-store-api-web-e2e.md), [B-157](../01.legs-backlog/B-157-53-minors.md)
 
 A settings save with no changes still logs as a change (seen on ns10); outage table growth; 15d/15e residuals and minors. **Must land before the first automatic deletion, about 2026-12-27.** Medium.
 
@@ -10,7 +10,7 @@ A settings save with no changes still logs as a change (seen on ns10); outage ta
 - **Split:** 18a deletion safety first, 18b minors after (18b may slip past the 27th and run alongside N1).
 - **Deletion stays on** on ns10 (`delete_enabled: true`, `delete_after_days: 15`); 18a must be deployed before the first automatic deletion, about 2026-12-27.
 
-## 18a: deletion safety (B-162, B-159 deletion path, B-160)
+## 18a: deletion safety (B-162, B-159 deletion path, B-160) ✅ done 2026-12-17 (PR #90, on ns10 at eef73d1)
 
 1. B-162: a lifecycle settings PATCH that changes nothing stores nothing (as 17c2's `after == before`).
 2. Start race: no engine pass before `StartWatch` records the mooring-down outage.
