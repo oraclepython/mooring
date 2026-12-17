@@ -51,12 +51,12 @@ finished item.
 | # | Item |
 | --- | --- |
 | [N11](02.legs-index/N11-ui-redesign.md) | UI redesign, leg 17: 17a Foundation ✅ done 2026-12-12 (PR #74); 17b entity pages ✅ done 2026-12-12 (PR #78, on ns10 at 4bbb93d); 17b2 DHCP config entity pages ✅ done 2026-12-12 (PR #80, on ns10 at 22c41d6); 17c1 Settings › DHCP server ✅ done 2026-12-13 (PR #82, on ns10 at bd3778d); 17c2 Mooring options ✅ done 2026-12-17 (PR #85, on ns10 at 526ca63); 17d–17e wait for Dan |
+| [N4](02.legs-index/N4-lifecycle-and-dns-follow-ups.md) | Lifecycle and DNS follow-ups: leg 18a deletion safety in progress (plan approved 2026-12-17; deploy before about 2026-12-27); 18b minors after |
 
 ## Next (not approved; Dan chooses)
 
 | # | Item |
 | --- | --- |
-| [N4](02.legs-index/N4-lifecycle-and-dns-follow-ups.md) | Lifecycle and DNS follow-ups (must land before the first automatic deletion, about 2026-12-27) |
 | [N1](02.legs-index/N1-event-pipeline-reliability.md) | Event pipeline reliability |
 
 ## Housekeeping, not legs
