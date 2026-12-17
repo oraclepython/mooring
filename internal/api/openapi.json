@@ -257,7 +257,7 @@
       }
      },
      "409": {
-      "description": "writes_off: MOORING_DNS_WRITES is off",
+      "description": "writes_off: the dns_writes Mooring setting is off",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -19635,7 +19635,8 @@
         "restore",
         "reconcile",
         "dns",
-        "lifecycle"
+        "lifecycle",
+        "settings"
        ]
       },
       "description": "Only this cause"
@@ -20446,6 +20447,268 @@
       "description": "Id of a host, subnet, pool, shared network, group, class or subclass; absent for the global scope."
      }
     ],
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/settings/mooring": {
+   "get": {
+    "summary": "Mooring's own settings with where each value comes from (ETag is the settings version)",
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MooringSettingsResponse"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   },
+   "patch": {
+    "summary": "Change Mooring's settings. Needs If-Match with the settings ETag. dry_run=true or 1 stores nothing and answers with the merged settings and warnings. A stored change records one history entry (cause settings), a mooring-settings-changed notification and the SSE event mooring-settings",
+    "parameters": [
+     {
+      "name": "If-Match",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "The settings ETag"
+     },
+     {
+      "name": "dry_run",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "true",
+        "1",
+        "false",
+        "0"
+       ]
+      },
+      "description": "true or 1: validate, store nothing"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MooringSettingsPatch"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "{settings, origin, version, warnings}; the ETag is the new settings version (unchanged on a dry run)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MooringSettingsResponse"
+        }
+       }
+      },
+      "headers": {
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_body (unknown field, wrong type or malformed JSON)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "412": {
+      "description": "If-Match is not the current settings ETag",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "invalid_setting: one error per bad field (path names the field)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "428": {
+      "description": "If-Match is missing",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/settings/host": {
+   "get": {
+    "summary": "The host's own values (listen address, data folder, sockets, TLS hosts, ...), read-only; never a secret",
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "items"
+         ],
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/HostSetting"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/tokens": {
+   "get": {
+    "summary": "The API tokens (id, scope, creation time), oldest first; never a hash",
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "items"
+         ],
+         "properties": {
+          "items": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/TokenInfo"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
     "security": [
      {
       "bearer": []
@@ -25372,6 +25635,399 @@
      "at": {
       "type": "string",
       "format": "date-time"
+     }
+    }
+   },
+   "MooringSettings": {
+    "type": "object",
+    "required": [
+     "impact_notes",
+     "page_size",
+     "time_display",
+     "session_idle_minutes",
+     "session_max_hours",
+     "drift_safety_poll",
+     "drift_safety_poll_seconds",
+     "restart_wait_seconds",
+     "leases_stale_minutes",
+     "dns_writes",
+     "dns_sweep_hours",
+     "history_days",
+     "lease_history_days",
+     "audit_retention_days",
+     "audit_prune_hours"
+    ],
+    "properties": {
+     "impact_notes": {
+      "type": "boolean"
+     },
+     "page_size": {
+      "type": "integer",
+      "enum": [
+       10,
+       25,
+       50,
+       100,
+       200
+      ]
+     },
+     "time_display": {
+      "type": "string",
+      "enum": [
+       "local",
+       "utc"
+      ]
+     },
+     "session_idle_minutes": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 480
+     },
+     "session_max_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 168
+     },
+     "drift_safety_poll": {
+      "type": "boolean"
+     },
+     "drift_safety_poll_seconds": {
+      "type": "integer",
+      "minimum": 60,
+      "maximum": 120
+     },
+     "restart_wait_seconds": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 300
+     },
+     "leases_stale_minutes": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 120
+     },
+     "dns_writes": {
+      "type": "boolean"
+     },
+     "dns_sweep_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 168
+     },
+     "history_days": {
+      "type": "integer",
+      "minimum": 30,
+      "maximum": 3650
+     },
+     "lease_history_days": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3650
+     },
+     "audit_retention_days": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3650
+     },
+     "audit_prune_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 168
+     }
+    }
+   },
+   "MooringSettingsOrigin": {
+    "type": "object",
+    "required": [
+     "impact_notes",
+     "page_size",
+     "time_display",
+     "session_idle_minutes",
+     "session_max_hours",
+     "drift_safety_poll",
+     "drift_safety_poll_seconds",
+     "restart_wait_seconds",
+     "leases_stale_minutes",
+     "dns_writes",
+     "dns_sweep_hours",
+     "history_days",
+     "lease_history_days",
+     "audit_retention_days",
+     "audit_prune_hours"
+    ],
+    "properties": {
+     "impact_notes": {
+      "type": "string",
+      "enum": [
+       "default",
+       "environment",
+       "saved"
+      ]
+     },
+     "page_size": {
+      "type": "string",
+      "enum": [
+       "default",
+       "environment",
+       "saved"
+      ]
+     },
+     "time_display": {
+      "type": "string",
+      "enum": [
+       "default",
+       "environment",
+       "saved"
+      ]
+     },
+     "session_idle_minutes": {
+      "type": "string",
+      "enum": [
+       "default",
+       "environment",
+       "saved"
+      ]
+     },
+     "session_max_hours": {
+      "type": "string",
+      "enum": [
+       "default",
+       "environment",
+       "saved"
+      ]
+     },
+     "drift_safety_poll": {
+      "type": "string",
+      "enum": [
+       "default",
+       "environment",
+       "saved"
+      ]
+     },
+     "drift_safety_poll_seconds": {
+      "type": "string",
+      "enum": [
+       "default",
+       "environment",
+       "saved"
+      ]
+     },
+     "restart_wait_seconds": {
+      "type": "string",
+      "enum": [
+       "default",
+       "environment",
+       "saved"
+      ]
+     },
+     "leases_stale_minutes": {
+      "type": "string",
+      "enum": [
+       "default",
+       "environment",
+       "saved"
+      ]
+     },
+     "dns_writes": {
+      "type": "string",
+      "enum": [
+       "default",
+       "environment",
+       "saved"
+      ]
+     },
+     "dns_sweep_hours": {
+      "type": "string",
+      "enum": [
+       "default",
+       "environment",
+       "saved"
+      ]
+     },
+     "history_days": {
+      "type": "string",
+      "enum": [
+       "default",
+       "environment",
+       "saved"
+      ]
+     },
+     "lease_history_days": {
+      "type": "string",
+      "enum": [
+       "default",
+       "environment",
+       "saved"
+      ]
+     },
+     "audit_retention_days": {
+      "type": "string",
+      "enum": [
+       "default",
+       "environment",
+       "saved"
+      ]
+     },
+     "audit_prune_hours": {
+      "type": "string",
+      "enum": [
+       "default",
+       "environment",
+       "saved"
+      ]
+     }
+    }
+   },
+   "MooringSettingsPatch": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "impact_notes": {
+      "type": "boolean"
+     },
+     "page_size": {
+      "type": "integer",
+      "enum": [
+       10,
+       25,
+       50,
+       100,
+       200
+      ]
+     },
+     "time_display": {
+      "type": "string",
+      "enum": [
+       "local",
+       "utc"
+      ]
+     },
+     "session_idle_minutes": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 480
+     },
+     "session_max_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 168
+     },
+     "drift_safety_poll": {
+      "type": "boolean"
+     },
+     "drift_safety_poll_seconds": {
+      "type": "integer",
+      "minimum": 60,
+      "maximum": 120
+     },
+     "restart_wait_seconds": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 300
+     },
+     "leases_stale_minutes": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 120
+     },
+     "dns_writes": {
+      "type": "boolean"
+     },
+     "dns_sweep_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 168
+     },
+     "history_days": {
+      "type": "integer",
+      "minimum": 30,
+      "maximum": 3650
+     },
+     "lease_history_days": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3650
+     },
+     "audit_retention_days": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3650
+     },
+     "audit_prune_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 168
+     }
+    }
+   },
+   "MooringSettingsResponse": {
+    "type": "object",
+    "required": [
+     "settings",
+     "origin",
+     "version"
+    ],
+    "properties": {
+     "settings": {
+      "$ref": "#/components/schemas/MooringSettings"
+     },
+     "origin": {
+      "$ref": "#/components/schemas/MooringSettingsOrigin"
+     },
+     "version": {
+      "type": "integer"
+     },
+     "warnings": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Only on PATCH"
+     }
+    }
+   },
+   "HostSetting": {
+    "type": "object",
+    "required": [
+     "name",
+     "value",
+     "env"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "value": {
+      "description": "string, integer, array of strings or null"
+     },
+     "env": {
+      "type": "string"
+     }
+    }
+   },
+   "TokenInfo": {
+    "type": "object",
+    "required": [
+     "id",
+     "scope",
+     "created_at",
+     "current"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "scope": {
+      "type": "string",
+      "description": "empty: full access; leases: only PUT /v1/leases"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "current": {
+      "type": "boolean",
+      "description": "the token of this request"
      }
     }
    }

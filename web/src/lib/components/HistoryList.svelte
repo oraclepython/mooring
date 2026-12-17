@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { mooring } from '../stores/mooring';
+	import { fmtTime } from '../time';
 	import { onMount } from 'svelte';
 	import { api, problemOf, type Problem } from '../api/client';
 	import { draftEtag } from '../api/etag';
@@ -67,7 +69,7 @@
 	const apply = () => void load();
 	onMount(apply);
 
-	const local = (t: string) => (t ? new Date(t).toLocaleString() : '');
+	const local = (t: string) => (t ? fmtTime(t, $mooring) : '');
 	const actorOf = (e: Entry) => (e.reason.startsWith('recorded before the change history existed') ? 'before history' : e.actor);
 	const restorable = (e: Entry) => e.kind === 'host' && (e.action === 'deleted' || e.action === 'changed');
 

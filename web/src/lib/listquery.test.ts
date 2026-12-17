@@ -18,3 +18,12 @@ it('writes only what differs from the defaults', () => {
 it('a limit above 500 is capped at 500', () => {
 	expect(readQuery(new URL('http://x/a?limit=900'), []).limit).toBe(500);
 });
+
+it('a default limit of 100 applies when the URL has none', () => {
+	expect(readQuery(new URL('http://x/a'), [], 100).limit).toBe(100);
+	expect(readQuery(new URL('http://x/a?limit=50'), [], 100).limit).toBe(50);
+});
+it('writeQuery leaves out the limit equal to the given default', () => {
+	expect(writeQuery({}, 0, 100, 100)).toBe('');
+	expect(writeQuery({}, 0, 25, 100)).toBe('?limit=25');
+});

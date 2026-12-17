@@ -28,5 +28,10 @@ it('a limit outside sizes is added so the select is not blank', () => {
 	render(Pager, { total: 100, offset: 0, limit: 30, onpage: vi.fn(), onsize: vi.fn() });
 	const s = screen.getByLabelText('Per page') as HTMLSelectElement;
 	expect(s.value).toBe('30');
-	expect([...s.options].map((o) => o.value)).toEqual(['25', '30', '50', '100']);
+	expect([...s.options].map((o) => o.value)).toEqual(['10', '25', '30', '50', '100', '200']);
+});
+it('offers 10 and 200 among the default sizes', () => {
+	render(Pager, { total: 100, offset: 0, limit: 25, onpage: vi.fn(), onsize: vi.fn() });
+	const values = Array.from((screen.getByLabelText('Per page') as HTMLSelectElement).options).map((o) => o.value);
+	expect(values).toEqual(['10', '25', '50', '100', '200']);
 });

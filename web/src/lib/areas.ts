@@ -60,7 +60,9 @@ export const AREAS: Area[] = [
 	// /lifecycle highlights Monitoring; this link only opens it (17a).
 	{ key: 'settings', label: 'Settings', icon: '⚙', tabs: [
 			{ label: 'DHCP server', href: '/settings/dhcp' },
-			{ label: 'Host lifecycle', href: '/lifecycle' }
+			{ label: 'Mooring', href: '/settings/mooring' },
+			{ label: 'Host lifecycle', href: '/lifecycle' },
+			{ label: 'Account', href: '/settings/account' }
 		],
 		bottom: true }
 ];

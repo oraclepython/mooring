@@ -145,10 +145,10 @@ type DriftEvent struct {
 	ResolvedBy   string // "reconcile" | "deployment" | "edit-back" | ""
 }
 
-// Session lifetimes: idle without a request, and absolute since login.
+// Defaults of the session lifetimes; the Mooring settings carry the values in use.
 const (
-	SessionIdle = 30 * time.Minute
-	SessionMax  = 12 * time.Hour
+	DefaultSessionIdle = 30 * time.Minute
+	DefaultSessionMax  = 12 * time.Hour
 )
 
 // AuditEntry is one audited request: never a body or a value.
@@ -499,11 +499,11 @@ type Store interface {
 	// cookie value (32 random bytes, base64url); only its SHA-256 is stored.
 	SessionCreate(ctx context.Context, tokenID string, now time.Time) (plaintext string, err error)
 	// SessionCheck reports whether plaintext is a live session: it exists,
-	// its token still exists, now is before last seen + SessionIdle and
-	// before creation + SessionMax. An expired session is deleted. With
+	// its token still exists, now is before last seen + idle and
+	// before creation + max. An expired session is deleted. With
 	// touch, last seen becomes now. expires is the earlier of the two
 	// limits.
-	SessionCheck(ctx context.Context, plaintext string, now time.Time, touch bool) (tokenID string, expires time.Time, ok bool, err error)
+	SessionCheck(ctx context.Context, plaintext string, now time.Time, touch bool, idle, max time.Duration) (tokenID string, expires time.Time, ok bool, err error)
 	// SessionDelete ends a session; no error if it does not exist.
 	SessionDelete(ctx context.Context, plaintext string) error
 	// DeploymentCreate stores d with a new ID and returns it.
@@ -557,6 +557,10 @@ type Store interface {
 	LifecycleSettingsGet(ctx context.Context) (LifecycleSettings, error)
 	// LifecycleSettingsPut stores s as Version ifVersion+1; ErrStale unless the stored Version is ifVersion.
 	LifecycleSettingsPut(ctx context.Context, s LifecycleSettings, ifVersion int64) (LifecycleSettings, error)
+	// MooringSettingsGet returns the Mooring settings, the defaults when none are stored.
+	MooringSettingsGet(ctx context.Context) (MooringSettings, error)
+	// MooringSettingsPut stores s as Version ifVersion+1; ErrStale unless the stored Version is ifVersion.
+	MooringSettingsPut(ctx context.Context, s MooringSettings, ifVersion int64) (MooringSettings, error)
 	// NotificationAdd stores n with a new ID; Time = now when zero.
 	NotificationAdd(ctx context.Context, n Notification) (Notification, error)
 	// Notifications lists newest first (Time desc, ID desc) with the next cursor ("" at the end) and the unread total.

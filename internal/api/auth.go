@@ -29,6 +29,7 @@ func (s *Server) authenticate(r *http.Request, touch bool) (tokenID, via string,
 	if cerr != nil || c.Value == "" {
 		return "", "", time.Time{}, false, nil
 	}
-	tokenID, expires, ok, err = s.store.SessionCheck(r.Context(), c.Value, time.Now(), touch)
+	ms := s.Mooring()
+	tokenID, expires, ok, err = s.store.SessionCheck(r.Context(), c.Value, time.Now(), touch, time.Duration(ms.SessionIdleMinutes)*time.Minute, time.Duration(ms.SessionMaxHours)*time.Hour)
 	return tokenID, viaSession, expires, ok, err
 }

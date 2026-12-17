@@ -26,9 +26,6 @@ const (
 	// defaultLeasesWait is how long POST /v1/leases/sync waits for the
 	// leases service.
 	defaultLeasesWait = 10 * time.Second
-	// staleAfter is the age of the latest snapshot, and of dhcpd's start,
-	// past which L-stale is raised.
-	staleAfter = 12 * time.Minute
 	// maxGridBits is the longest-prefix limit: grids are drawn for /22 and
 	// smaller subnets.
 	minGridPrefix = 22
@@ -137,11 +134,12 @@ func dhcpdView(st *helperproto.TargetStatus) any {
 	return map[string]any{"running": st.Running, "started_at": st.StartedAt, "ready": st.Ready}
 }
 
-// staleFinding is L-stale: dhcpd has been running for more than twelve
-// minutes (twice the watcher's default safety net, with margin, as it pushes
-// a heartbeat every period) and no snapshot newer than that exists. Running
+// staleFinding is L-stale: dhcpd has been running for more than staleAfter
+// (the leases-view stale threshold, a Mooring setting, default 12 minutes:
+// twice the watcher's default safety net, with margin, as it pushes a
+// heartbeat every period) and no snapshot newer than that exists. Running
 // is enough: a watcher that cannot tell ready must not hide the finding.
-func staleFinding(st *helperproto.TargetStatus, latest store.LeaseSync, have bool, now time.Time) []leaseFinding {
+func staleFinding(st *helperproto.TargetStatus, latest store.LeaseSync, have bool, now time.Time, staleAfter time.Duration) []leaseFinding {
 	if st == nil || !st.Running {
 		return nil
 	}

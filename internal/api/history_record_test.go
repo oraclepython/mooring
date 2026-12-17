@@ -602,6 +602,7 @@ func TestBackfillHonoursRetention(t *testing.T) {
 	d := newDepFixture(t)
 	real := d.srv.store
 	d.srv.store = dropHistory{real}
+	d.srv.cfg.EnvSet = map[string]bool{"MOORING_HISTORY_DAYS": true}
 	d.srv.cfg.HistoryDays = 180
 	w1 := d.deploy(d.addHost(t, d.tag, "old1", "02:00:00:00:00:f1", "192.168.30.81"))
 	body(t, w1, 201)

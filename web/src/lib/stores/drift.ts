@@ -1,6 +1,7 @@
 import { writable } from 'svelte/store';
 import { api, type Problem } from '../api/client';
 import type { components } from '../api/schema';
+import { loadMooring } from './mooring';
 import { eventsDropped, onDhcpEvent, reloadEvents, type DhcpEvent } from './events';
 
 export type DriftState = {
@@ -90,6 +91,7 @@ export function connectDrift(open: (url: string) => EventSource = (u) => new Eve
 		const lifecycle = () => {
 			for (const f of lifecycleListeners) f();
 		};
+		src.addEventListener('mooring-settings', () => void loadMooring());
 		src.addEventListener('lifecycle', lifecycle);
 		src.addEventListener('lifecycle-settings', lifecycle);
 		src.addEventListener('notification', (e) => {

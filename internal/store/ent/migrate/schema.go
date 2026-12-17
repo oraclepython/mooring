@@ -457,6 +457,33 @@ var (
 		Columns:    LifecycleSettingsColumns,
 		PrimaryKey: []*schema.Column{LifecycleSettingsColumns[0]},
 	}
+	// MooringSettingsColumns holds the columns for the "mooring_settings" table.
+	MooringSettingsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "impact_notes", Type: field.TypeBool, Default: true},
+		{Name: "page_size", Type: field.TypeInt, Default: 25},
+		{Name: "time_display", Type: field.TypeString, Default: "local"},
+		{Name: "session_idle_minutes", Type: field.TypeInt, Default: 30},
+		{Name: "session_max_hours", Type: field.TypeInt, Default: 12},
+		{Name: "drift_safety_poll", Type: field.TypeBool, Default: true},
+		{Name: "drift_safety_poll_seconds", Type: field.TypeInt, Default: 60},
+		{Name: "restart_wait_seconds", Type: field.TypeInt, Default: 30},
+		{Name: "leases_stale_minutes", Type: field.TypeInt, Default: 12},
+		{Name: "dns_writes", Type: field.TypeBool, Default: false},
+		{Name: "dns_sweep_hours", Type: field.TypeInt, Default: 24},
+		{Name: "history_days", Type: field.TypeInt, Default: 180},
+		{Name: "lease_history_days", Type: field.TypeInt, Default: 90},
+		{Name: "audit_retention_days", Type: field.TypeInt, Default: 365},
+		{Name: "audit_prune_hours", Type: field.TypeInt, Default: 24},
+		{Name: "version", Type: field.TypeInt64, Default: 0},
+		{Name: "updated_at", Type: field.TypeTime},
+	}
+	// MooringSettingsTable holds the schema information for the "mooring_settings" table.
+	MooringSettingsTable = &schema.Table{
+		Name:       "mooring_settings",
+		Columns:    MooringSettingsColumns,
+		PrimaryKey: []*schema.Column{MooringSettingsColumns[0]},
+	}
 	// NotificationsColumns holds the columns for the "notifications" table.
 	NotificationsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeString},
@@ -620,6 +647,7 @@ var (
 		LeaseHistoryTable,
 		LeaseSyncTable,
 		LifecycleSettingsTable,
+		MooringSettingsTable,
 		NotificationsTable,
 		OutagesTable,
 		RevisionsTable,
@@ -668,6 +696,9 @@ func init() {
 	}
 	LifecycleSettingsTable.Annotation = &entsql.Annotation{
 		Table: "lifecycle_settings",
+	}
+	MooringSettingsTable.Annotation = &entsql.Annotation{
+		Table: "mooring_settings",
 	}
 	NotificationsTable.Annotation = &entsql.Annotation{
 		Table: "notifications",

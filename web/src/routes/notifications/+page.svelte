@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { mooring } from '../../lib/stores/mooring';
+	import { fmtTime } from '../../lib/time';
 	import { onMount } from 'svelte';
 	import { loadAllNotifications, markAllRead, markRead, notifications, unread } from '../../lib/stores/notifications';
 
@@ -6,7 +8,7 @@
 	onMount(() => {
 		void loadAllNotifications().then((ok) => (failed = !ok));
 	});
-	const local = (t: string) => new Date(t).toLocaleString();
+	const local = (t: string) => fmtTime(t, $mooring);
 	const sev = (s: string) => (s === 'error' ? 'sev-error' : s === 'warn' || s === 'warning' ? 'sev-warn' : 'sev-info');
 </script>
 

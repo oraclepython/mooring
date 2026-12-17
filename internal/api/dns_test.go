@@ -61,6 +61,7 @@ func TestDNSStatus(t *testing.T) {
 	if q := m["queue"].(map[string]any); q["pending"] != float64(0) || q["failing"] != float64(0) || q["next_due"] != "" {
 		t.Errorf("queue %v", q)
 	}
+	f.srv.cfg.EnvSet = map[string]bool{"MOORING_DNS_WRITES": true}
 	f.srv.cfg.DNSWrites = true
 	ctx := t.Context()
 	j1, _ := f.srv.store.DNSJobEnqueue(ctx, store.DNSJob{Kind: "sweep", Target: "a", NotBefore: t0.Add(time.Hour)})
@@ -169,6 +170,7 @@ func TestDNSRemove(t *testing.T) {
 		w := f.do("POST", "/v1/dns/findings/"+url.PathEscape(id)+"/remove", f.authHdr(), "")
 		return w.Code, w.Body.String()
 	}
+	f.srv.cfg.EnvSet = map[string]bool{"MOORING_DNS_WRITES": true}
 	f.srv.cfg.DNSWrites = true
 	if c, b := post("nope"); c != 404 || problemCode(t, b) != "not_found" {
 		t.Errorf("unknown %d %s", c, b)
@@ -191,10 +193,12 @@ func TestDNSRemove(t *testing.T) {
 	if len(got) != 1 || got[0].Kind != "remove" || got[0].Target != un || got[0].Actor == "" {
 		t.Errorf("%+v", got)
 	}
+	f.srv.cfg.EnvSet = map[string]bool{"MOORING_DNS_WRITES": true}
 	f.srv.cfg.DNSWrites = false
 	if c, b := post(un); c != 409 || problemCode(t, b) != "writes_off" {
 		t.Errorf("%d %s", c, b)
 	}
+	f.srv.cfg.EnvSet = map[string]bool{"MOORING_DNS_WRITES": true}
 	f.srv.cfg.DNSWrites = true
 	f.srv.SetDNS(nil)
 	if c, b := post(un); c != 503 || problemCode(t, b) != "dns_unavailable" {
@@ -222,7 +226,7 @@ func TestDNSHistoryCause(t *testing.T) {
 	f, _ := newDNSFx(t)
 	body(t, f.do("GET", "/v1/history?cause=dns", f.authHdr(), ""), 200)
 	w := f.do("GET", "/v1/history?cause=bogus", f.authHdr(), "")
-	if w.Code != 400 || !strings.Contains(w.Body.String(), "cause must be deploy, restore, reconcile, dns or lifecycle") {
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "cause must be deploy, restore, reconcile, dns, lifecycle or settings") {
 		t.Errorf("%d %s", w.Code, w.Body.String())
 	}
 }

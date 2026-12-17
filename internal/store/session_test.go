@@ -27,14 +27,14 @@ func sessionSetup(t *testing.T) (*SQLite, string, string, time.Time) {
 func TestSessionLifecycle(t *testing.T) {
 	ctx := context.Background()
 	s, id, plain, now := sessionSetup(t)
-	tid, exp, ok, err := s.SessionCheck(ctx, plain, now, false)
-	if err != nil || !ok || tid != id || !exp.Equal(now.Add(SessionIdle)) {
+	tid, exp, ok, err := s.SessionCheck(ctx, plain, now, false, DefaultSessionIdle, DefaultSessionMax)
+	if err != nil || !ok || tid != id || !exp.Equal(now.Add(DefaultSessionIdle)) {
 		t.Fatalf("check %q %v %v %v", tid, exp, ok, err)
 	}
 	if err := s.SessionDelete(ctx, plain); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, ok, _ := s.SessionCheck(ctx, plain, now, false); ok {
+	if _, _, ok, _ := s.SessionCheck(ctx, plain, now, false, DefaultSessionIdle, DefaultSessionMax); ok {
 		t.Fatal("deleted session ok")
 	}
 	if err := s.SessionDelete(ctx, plain); err != nil {
@@ -48,11 +48,11 @@ func TestSessionIdle(t *testing.T) {
 	t1 := now.Add(29 * time.Minute)
 	t2 := t1.Add(29 * time.Minute)
 	for _, at := range []time.Time{t1, t2} {
-		if _, _, ok, err := s.SessionCheck(ctx, plain, at, true); err != nil || !ok {
+		if _, _, ok, err := s.SessionCheck(ctx, plain, at, true, DefaultSessionIdle, DefaultSessionMax); err != nil || !ok {
 			t.Fatalf("at %v: %v %v", at, ok, err)
 		}
 	}
-	if _, _, ok, _ := s.SessionCheck(ctx, plain, t2.Add(31*time.Minute), true); ok {
+	if _, _, ok, _ := s.SessionCheck(ctx, plain, t2.Add(31*time.Minute), true, DefaultSessionIdle, DefaultSessionMax); ok {
 		t.Fatal("idle session ok")
 	}
 	n, err := s.client.Session.Query().Count(ctx)
@@ -64,16 +64,16 @@ func TestSessionIdle(t *testing.T) {
 func TestSessionAbsolute(t *testing.T) {
 	ctx := context.Background()
 	s, _, plain, now := sessionSetup(t)
-	for at := now.Add(20 * time.Minute); at.Before(now.Add(SessionMax)); at = at.Add(20 * time.Minute) {
-		if _, _, ok, err := s.SessionCheck(ctx, plain, at, true); err != nil || !ok {
+	for at := now.Add(20 * time.Minute); at.Before(now.Add(DefaultSessionMax)); at = at.Add(20 * time.Minute) {
+		if _, _, ok, err := s.SessionCheck(ctx, plain, at, true, DefaultSessionIdle, DefaultSessionMax); err != nil || !ok {
 			t.Fatalf("at %v: %v %v", at, ok, err)
 		}
 	}
-	_, exp, ok, _ := s.SessionCheck(ctx, plain, now.Add(SessionMax-time.Minute), true)
-	if !ok || !exp.Equal(now.Add(SessionMax)) {
+	_, exp, ok, _ := s.SessionCheck(ctx, plain, now.Add(DefaultSessionMax-time.Minute), true, DefaultSessionIdle, DefaultSessionMax)
+	if !ok || !exp.Equal(now.Add(DefaultSessionMax)) {
 		t.Fatalf("near the end: %v %v", ok, exp)
 	}
-	if _, _, ok, _ := s.SessionCheck(ctx, plain, now.Add(SessionMax+time.Second), true); ok {
+	if _, _, ok, _ := s.SessionCheck(ctx, plain, now.Add(DefaultSessionMax+time.Second), true, DefaultSessionIdle, DefaultSessionMax); ok {
 		t.Fatal("session past 12h ok")
 	}
 }
@@ -81,10 +81,10 @@ func TestSessionAbsolute(t *testing.T) {
 func TestSessionNoTouch(t *testing.T) {
 	ctx := context.Background()
 	s, _, plain, now := sessionSetup(t)
-	if _, _, ok, _ := s.SessionCheck(ctx, plain, now.Add(20*time.Minute), false); !ok {
+	if _, _, ok, _ := s.SessionCheck(ctx, plain, now.Add(20*time.Minute), false, DefaultSessionIdle, DefaultSessionMax); !ok {
 		t.Fatal("not ok at +20m")
 	}
-	if _, _, ok, _ := s.SessionCheck(ctx, plain, now.Add(31*time.Minute), false); ok {
+	if _, _, ok, _ := s.SessionCheck(ctx, plain, now.Add(31*time.Minute), false, DefaultSessionIdle, DefaultSessionMax); ok {
 		t.Fatal("ok at +31m without touch")
 	}
 }
@@ -95,7 +95,7 @@ func TestSessionDiesWithToken(t *testing.T) {
 	if err := s.TokenDelete(ctx, id); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, ok, _ := s.SessionCheck(ctx, plain, now, false); ok {
+	if _, _, ok, _ := s.SessionCheck(ctx, plain, now, false, DefaultSessionIdle, DefaultSessionMax); ok {
 		t.Fatal("session survived its token")
 	}
 	n, _ := s.client.Session.Query().Count(ctx)
@@ -152,5 +152,35 @@ func TestMigrate0007KeepsAuditRows(t *testing.T) {
 	}
 	if got != "7|t1|" {
 		t.Fatalf("row %q", got)
+	}
+}
+
+func TestSessionShorterIdle(t *testing.T) {
+	ctx := context.Background()
+	s, _, plain, now := sessionSetup(t)
+	if _, _, ok, err := s.SessionCheck(ctx, plain, now.Add(10*time.Minute), false, 5*time.Minute, 12*time.Hour); err != nil || ok {
+		t.Fatalf("idle 5m after 10m: ok=%v err=%v", ok, err)
+	}
+	if _, _, ok, _ := s.SessionCheck(ctx, plain, now.Add(10*time.Minute), false, 30*time.Minute, 12*time.Hour); ok {
+		t.Fatal("session survived its deletion")
+	}
+	s2, _, plain2, now2 := sessionSetup(t)
+	at := now2.Add(10 * time.Minute)
+	_, exp, ok, err := s2.SessionCheck(ctx, plain2, at, true, 30*time.Minute, 12*time.Hour)
+	if err != nil || !ok || !exp.Equal(at.Add(30*time.Minute)) {
+		t.Fatalf("idle 30m: ok=%v exp=%v err=%v", ok, exp, err)
+	}
+}
+
+func TestSessionShorterMax(t *testing.T) {
+	ctx := context.Background()
+	s, _, plain, now := sessionSetup(t)
+	for at := now.Add(20 * time.Minute); at.Before(now.Add(2 * time.Hour)); at = at.Add(20 * time.Minute) {
+		if _, _, ok, err := s.SessionCheck(ctx, plain, at, true, 30*time.Minute, 12*time.Hour); err != nil || !ok {
+			t.Fatalf("at %v: %v %v", at, ok, err)
+		}
+	}
+	if _, _, ok, _ := s.SessionCheck(ctx, plain, now.Add(2*time.Hour), true, 30*time.Minute, time.Hour); ok {
+		t.Fatal("session past max 1h ok")
 	}
 }

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { mooring } from '../../lib/stores/mooring';
+	import { fmtTime } from '../../lib/time';
 	import { api, problemOf, type Problem } from '../../lib/api/client';
 	import { draftEtag } from '../../lib/api/etag';
 	import type { components } from '../../lib/api/schema';
@@ -87,7 +89,7 @@
 	<section class="dhcpd">
 		<h2>dhcpd</h2>
 		<p>State: {$dhcpdLoad.state}</p>
-		<p>{$dhcpdLoad.loaded_at ? `Loaded at ${new Date($dhcpdLoad.loaded_at).toLocaleString()}` : 'Loaded at: not known'}</p>
+		<p>{$dhcpdLoad.loaded_at ? `Loaded at ${fmtTime($dhcpdLoad.loaded_at, $mooring)}` : 'Loaded at: not known'}</p>
 		<p>{$dhcpdLoad.gate?.open ? 'Gate: open' : `Gate: closed (${gateWords[$dhcpdLoad.gate?.reason ?? ''] ?? gateWords.unknown})`}</p>
 		<RestartDhcpd />
 	</section>
@@ -95,7 +97,7 @@
 {#if mirror}
 	<section>
 		<h2>Leases</h2>
-		<p>{mirror.as_of ? `as of ${new Date(mirror.as_of).toLocaleString()}` : 'no leases read yet'} · dhcpd: {mirror.dhcpd ? (mirror.dhcpd.running ? 'running' : 'stopped') : 'unreachable'}</p>
+		<p>{mirror.as_of ? `as of ${fmtTime(mirror.as_of, $mooring)}` : 'no leases read yet'} · dhcpd: {mirror.dhcpd ? (mirror.dhcpd.running ? 'running' : 'stopped') : 'unreachable'}</p>
 		{#if mirror.sync?.server_duid}<p class="mono">dhcpd server DUID {mirror.sync.server_duid}</p>{/if}
 		{#if mirror.findings.length}
 			<ul class="mono">

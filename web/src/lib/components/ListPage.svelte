@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { mooring } from '../stores/mooring';
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -29,9 +30,9 @@
 	let rows = $state<Row[]>([]);
 	let total = $state(0);
 	let problem = $state<Problem | null>(null);
-	const query = $derived(readQuery(page.url, fields.map((f) => f.name)));
+	const query = $derived(readQuery(page.url, fields.map((f) => f.name), $mooring?.settings.page_size ?? 25));
 	const go = (filters: Record<string, string>, offset: number, limit: number) =>
-		goto(page.url.pathname + writeQuery(filters, offset, limit), { reset: false });
+		goto(page.url.pathname + writeQuery(filters, offset, limit, $mooring?.settings.page_size ?? 25), { reset: false });
 
 	// Only the answer to the latest query is shown: an older, slower answer
 	// arriving after a newer one is dropped.

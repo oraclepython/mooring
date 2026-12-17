@@ -901,7 +901,7 @@ type fakeAudit struct {
 	returned atomic.Bool
 }
 
-func (f *fakeAudit) RunAudit(ctx context.Context, _ int) {
+func (f *fakeAudit) RunAudit(ctx context.Context) {
 	f.ctx = ctx
 	<-ctx.Done()
 	f.returned.Store(true)
@@ -913,7 +913,7 @@ func (f *fakeAudit) RunAudit(ctx context.Context, _ int) {
 // final flush.
 func TestAuditOutlivesSignal(t *testing.T) {
 	f := &fakeAudit{}
-	stop := startAudit(f, 0)
+	stop := startAudit(f)
 	time.Sleep(50 * time.Millisecond)
 	if f.ctx == nil || f.ctx.Err() != nil {
 		t.Fatal("the audit context ended before stop")

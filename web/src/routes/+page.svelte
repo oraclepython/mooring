@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { mooring } from '../lib/stores/mooring';
+	import { fmtShort } from '../lib/time';
 	import { api, problemOf, type Problem } from '../lib/api/client';
 	import type { components } from '../lib/api/schema';
 	import Card from '../lib/components/Card.svelte';
@@ -75,7 +77,7 @@
 		})();
 	});
 
-	const when = (t: string) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+	const when = (t: string) => fmtShort(t, $mooring);
 	const depTone = (s: Deployment['status']) => (s === 'applied' ? 'ok' : s === 'running' ? 'info' : 'error');
 	const gate = $derived($dhcpdLoad?.gate);
 	const gateReason = $derived(gate && !gate.open ? gate.reason : '');

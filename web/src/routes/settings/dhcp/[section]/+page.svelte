@@ -14,6 +14,7 @@
 	import { rowStep, stepState } from '../../../../lib/stepedit';
 	import { parameters, options as loadOptions, optionFull, type CatalogueParameter, type CatalogueOption } from '../../../../lib/stores/catalogue';
 	import { page } from '$app/state';
+	import { mooring } from '../../../../lib/stores/mooring';
 	import Tabs from '../../../../lib/components/Tabs.svelte';
 
 	type Global = components['schemas']['Global'];
@@ -32,7 +33,12 @@
 	let paramCat = $state<CatalogueParameter[]>([]);
 	let optCat = $state<CatalogueOption[]>([]);
 
+	const notesOn = $derived($mooring?.settings.impact_notes !== false);
 	async function loadImpact() {
+		if (!notesOn) {
+			notes = [];
+			return;
+		}
 		const { data } = await api.GET('/v1/impact', { params: { query: {} } });
 		if (data) notes = data.notes ?? [];
 	}
@@ -47,6 +53,18 @@
 	}
 	$effect(() => {
 		void load();
+	});
+	// load() fetches the notes on open; this follows later flips of the setting.
+	let notesWere: boolean | undefined;
+	$effect(() => {
+		const on = notesOn;
+		if (notesWere === undefined || on === notesWere) {
+			notesWere = on;
+			return;
+		}
+		notesWere = on;
+		if (on) void loadImpact();
+		else notes = [];
 	});
 	$effect(() => {
 		parameters('global').then((c) => (paramCat = c), () => {});

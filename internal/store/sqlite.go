@@ -485,7 +485,7 @@ func (s *SQLite) SessionCreate(ctx context.Context, tokenID string, now time.Tim
 
 // SessionCheck looks the session up by the SHA-256 of its cookie value (a
 // hash of 256 random bits, so a lookup leaks nothing).
-func (s *SQLite) SessionCheck(ctx context.Context, plaintext string, now time.Time, touch bool) (string, time.Time, bool, error) {
+func (s *SQLite) SessionCheck(ctx context.Context, plaintext string, now time.Time, touch bool, idleFor, maxFor time.Duration) (string, time.Time, bool, error) {
 	sum := sha256.Sum256([]byte(plaintext))
 	row, err := s.client.Session.Query().Where(session.Hash(sum[:])).Only(ctx)
 	if ent.IsNotFound(err) {
@@ -494,7 +494,7 @@ func (s *SQLite) SessionCheck(ctx context.Context, plaintext string, now time.Ti
 	if err != nil {
 		return "", time.Time{}, false, err
 	}
-	idle, abs := row.LastSeen.Add(SessionIdle), row.CreatedAt.Add(SessionMax)
+	idle, abs := row.LastSeen.Add(idleFor), row.CreatedAt.Add(maxFor)
 	if !now.Before(idle) || !now.Before(abs) {
 		if err := s.client.Session.DeleteOneID(row.ID).Exec(ctx); err != nil && !ent.IsNotFound(err) {
 			return "", time.Time{}, false, err
@@ -508,7 +508,7 @@ func (s *SQLite) SessionCheck(ctx context.Context, plaintext string, now time.Ti
 		if err := s.client.Session.UpdateOneID(row.ID).SetLastSeen(now.UTC()).Exec(ctx); err != nil {
 			return "", time.Time{}, false, err
 		}
-		idle = now.Add(SessionIdle)
+		idle = now.Add(idleFor)
 	}
 	return row.TokenID, earlier(idle, abs), true, nil
 }

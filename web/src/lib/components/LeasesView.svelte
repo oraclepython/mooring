@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { mooring } from '../stores/mooring';
+	import { fmtTime } from '../time';
 	import { api } from '../api/client';
 	import { idPath } from '../api/paths';
 	import type { components } from '../api/schema';
@@ -25,7 +27,7 @@
 		});
 	});
 
-	const when = (t?: string | null) => (t ? new Date(t).toLocaleString() : '');
+	const when = (t?: string | null) => (t ? fmtTime(t, $mooring) : '');
 	// The API sends hardware, uid and client_hostname as "" when absent, so
 	// `||`, not `??`, falls through.
 	const client = (l: Lease | History) => l.client_hostname || l.hardware || l.uid || '—';

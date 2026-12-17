@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { mooring } from '../../lib/stores/mooring';
+	import { fmtTime } from '../../lib/time';
 	import { onMount } from 'svelte';
 	import ProblemList from '../../lib/components/ProblemList.svelte';
 	import { eventTypes, events, eventsDropped, eventsError, gapNotice, loadEvents, loadMore, nextCursor } from '../../lib/stores/events';
@@ -9,7 +11,7 @@
 	const apply = () => void loadEvents({ types: [...types], ip: ip.trim(), mac: mac.trim() });
 	onMount(apply);
 
-	const local = (t: string) => (t ? new Date(t).toLocaleString() : '');
+	const local = (t: string) => (t ? fmtTime(t, $mooring) : '');
 	const detailOf = (d: unknown) => (d ?? {}) as { start?: string; end?: string; reason?: string };
 </script>
 

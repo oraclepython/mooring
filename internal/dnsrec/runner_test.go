@@ -164,13 +164,14 @@ func (f *fakeDNS) Update(_ context.Context, ch dnsclient.Change) error {
 }
 
 type rig struct {
-	st   store.Store
-	fake *fakeDNS
-	r    *Runner
-	gate atomic.Bool
-	logs *bytes.Buffer
-	hub  *events.Hub
-	m    *model.Model
+	st     store.Store
+	fake   *fakeDNS
+	r      *Runner
+	gate   atomic.Bool
+	writes atomic.Bool
+	logs   *bytes.Buffer
+	hub    *events.Hub
+	m      *model.Model
 }
 
 func newRig(t *testing.T, conf string, writes bool) *rig {
@@ -187,12 +188,13 @@ func newRig(t *testing.T, conf string, writes bool) *rig {
 	}
 	g := &rig{m: m, st: st, fake: newFake(), logs: &bytes.Buffer{}, hub: events.NewHub()}
 	g.gate.Store(true)
+	g.writes.Store(writes)
 	g.r = &Runner{
 		Store:    st,
 		Applied:  func(context.Context) (*model.Model, error) { return m, nil },
 		GateOpen: g.gate.Load,
 		Client:   func(semantic.ZoneConf, dnsclient.Key) DNS { return g.fake },
-		Writes:   writes,
+		Writes:   g.writes.Load,
 		Hub:      g.hub,
 		Log:      slog.New(slog.NewTextHandler(&lockedBuf{b: g.logs}, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		Now:      func() time.Time { return rNow },
@@ -302,6 +304,21 @@ func TestSweepWritesMissing(t *testing.T) {
 	}
 	if js, _ := g.st.DNSJobs(context.Background()); len(js) != 0 {
 		t.Fatalf("jobs %v", js)
+	}
+}
+
+// TestSweepWritesFlips: the Writes func is read at each run, so flipping its
+// result between two runs changes whether a write is sent.
+func TestSweepWritesFlips(t *testing.T) {
+	g := newRig(t, rConf, false)
+	g.runOne(t)
+	if g.fake.updates != 0 {
+		t.Fatalf("updates %d with writes off", g.fake.updates)
+	}
+	g.writes.Store(true)
+	g.runOne(t)
+	if g.fake.updates == 0 || len(g.fake.all()) != 2 {
+		t.Fatalf("updates %d records %v after flip", g.fake.updates, g.fake.all())
 	}
 }
 

@@ -170,6 +170,7 @@ func TestHistoryLeasesTokenRefused(t *testing.T) {
 
 func TestHistoryPruned(t *testing.T) {
 	f := newHistoryFx(t)
+	f.srv.cfg.EnvSet = map[string]bool{"MOORING_HISTORY_DAYS": true}
 	f.srv.cfg.HistoryDays = 30
 	now := time.Now().UTC()
 	f.putHistory(t,

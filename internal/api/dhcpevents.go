@@ -194,16 +194,17 @@ func (s *Server) handleDhcpEventGet(w http.ResponseWriter, r *http.Request) {
 // pruneDhcpEvents deletes the DHCP events older than before. A failure is
 // logged, never returned: retention must not fail the request that triggers it.
 func (s *Server) pruneDhcpEvents(ctx context.Context, before time.Time) {
+	days := s.Mooring().LeaseHistoryDays
 	n, err := s.store.DhcpEventsPrune(ctx, before)
 	if err != nil {
 		s.log.Error("dhcp events retention failed", "err_type", errType(err))
 		return
 	}
 	if n > 0 {
-		s.log.Info("dhcp events pruned", "deleted", n, "retention_days", s.cfg.LeaseHistoryDays)
+		s.log.Info("dhcp events pruned", "deleted", n, "retention_days", days)
 		return
 	}
-	s.log.Debug("dhcp events pruned", "deleted", n, "retention_days", s.cfg.LeaseHistoryDays)
+	s.log.Debug("dhcp events pruned", "deleted", n, "retention_days", days)
 }
 
 // dhcpdLoadedAt is the time of the latest stored dhcpd-started event at or

@@ -289,3 +289,34 @@ func TestRearmFailureRetries(t *testing.T) {
 	}
 	t.Fatal("Changed never called after a failed Rearmed")
 }
+
+// TestRunSafetyPollReset: a value on Options.Reset starts, changes or stops
+// the safety poll without restarting Run.
+func TestRunSafetyPollReset(t *testing.T) {
+	evs := make(chan Event)
+	reset := make(chan time.Duration, 1)
+	r, path, stop := start(t, "a", evs, Options{Debounce: 20 * time.Millisecond, Reset: reset})
+	defer stop()
+	time.Sleep(20 * time.Millisecond)
+	reset <- 20 * time.Millisecond
+	time.Sleep(30 * time.Millisecond) // Run takes the new interval
+	os.WriteFile(path, []byte("longer content"), 0o644)
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if c, _ := r.get(); c >= 1 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	c1, _ := r.get()
+	if c1 < 1 {
+		t.Fatalf("changed=%d after reset to 20ms, want >=1", c1)
+	}
+	reset <- 0
+	time.Sleep(50 * time.Millisecond)
+	os.WriteFile(path, []byte("even longer content here"), 0o644)
+	time.Sleep(200 * time.Millisecond)
+	if c2, _ := r.get(); c2 != c1 {
+		t.Fatalf("changed=%d after poll off, want %d", c2, c1)
+	}
+}

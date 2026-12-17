@@ -118,6 +118,9 @@ type Config struct {
 	// are believed (MOORING_TRUSTED_PROXIES, comma-separated CIDRs or
 	// single addresses).
 	TrustedProxies []netip.Prefix
+	// EnvSet holds the names of the Mooring-setting variables that were set;
+	// their values are the settings' initial values (leg 17c2).
+	EnvSet map[string]bool
 }
 
 // LoadConfig reads the settings from args (flags -listen, -data,
@@ -126,6 +129,16 @@ type Config struct {
 // defaults ":8443" and "/data". Host lists are comma-separated.
 func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 	c := Config{Listen: ":8443", DataDir: "/data", MaxBody: DefaultMaxBody, AuditRetentionDays: 365, LeaseHistoryDays: 90, HistoryDays: 180, DNSSweepHours: 24, DNSPort: 53, DriftSafetyPoll: 60 * time.Second}
+	for _, n := range []string{"MOORING_RESTART_WAIT_S", "MOORING_HISTORY_DAYS", "MOORING_LEASE_HISTORY_DAYS",
+		"MOORING_AUDIT_RETENTION_DAYS", "MOORING_DNS_WRITES", "MOORING_DNS_SWEEP_HOURS", "MOORING_DRIFT_SAFETY_POLL",
+		"MOORING_DRIFT_SAFETY_POLL_S"} {
+		if getenv(n) != "" {
+			if c.EnvSet == nil {
+				c.EnvSet = map[string]bool{}
+			}
+			c.EnvSet[n] = true
+		}
+	}
 	if v := getenv("MOORING_LISTEN"); v != "" {
 		c.Listen = v
 	}
@@ -312,6 +325,12 @@ type Server struct {
 	// subscriber (SetEventSources); nil without an events socket.
 	gateState func() dhcpgate.State
 	subStatus func() dhcpsub.Status
+
+	// mopts is the current Mooring settings (LoadMooringSettings); nil: not
+	// loaded. moptsHooks run after a stored change.
+	mopts      atomic.Pointer[mooringState]
+	moptsMu    sync.Mutex
+	moptsHooks []func(store.MooringSettings)
 
 	// kickFn wakes the lifecycle engine (SetLifecycleKick); nil: no-op.
 	kickFn func()

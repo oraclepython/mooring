@@ -59,8 +59,8 @@ func (s *Server) handleHistoryList(w http.ResponseWriter, r *http.Request) {
 		q.By = v
 	}
 	if v := qv.Get("cause"); v != "" {
-		if v != "deploy" && v != "restore" && v != "reconcile" && v != "dns" && v != "lifecycle" {
-			s.fail(w, r, badRequest("cause", "invalid_cause", "cause must be deploy, restore, reconcile, dns or lifecycle"))
+		if v != "deploy" && v != "restore" && v != "reconcile" && v != "dns" && v != "lifecycle" && v != "settings" {
+			s.fail(w, r, badRequest("cause", "invalid_cause", "cause must be deploy, restore, reconcile, dns, lifecycle or settings"))
 			return
 		}
 		q.Cause = v
@@ -130,23 +130,23 @@ func (s *Server) handleHistoryGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, historyView(e))
 }
 
-// pruneHistory deletes the change history older than Config.HistoryDays. A
-// failure is logged, never returned. A zero HistoryDays (a Config built
-// without LoadConfig) prunes nothing.
+// pruneHistory deletes the change history older than the history_days setting. A
+// failure is logged, never returned. A zero history_days prunes nothing.
 func (s *Server) pruneHistory(ctx context.Context) {
-	if s.cfg.HistoryDays <= 0 {
+	days := s.Mooring().HistoryDays
+	if days <= 0 {
 		return
 	}
-	n, err := s.store.PruneHistory(ctx, time.Now().AddDate(0, 0, -s.cfg.HistoryDays))
+	n, err := s.store.PruneHistory(ctx, time.Now().AddDate(0, 0, -days))
 	if err != nil {
 		s.log.Error("change history retention failed", "err_type", errType(err))
 		return
 	}
 	if n > 0 {
-		s.log.Info("change history pruned", "deleted", n, "retention_days", s.cfg.HistoryDays)
+		s.log.Info("change history pruned", "deleted", n, "retention_days", days)
 		return
 	}
-	s.log.Debug("change history pruned", "deleted", n, "retention_days", s.cfg.HistoryDays)
+	s.log.Debug("change history pruned", "deleted", n, "retention_days", days)
 }
 
 // restoreWritable lists the fields of a reservation a restore may send back (comments are read-only on reservation writes, so a restore never carries them).

@@ -372,6 +372,7 @@ func TestDeploymentRunningOnEveryWrite(t *testing.T) {
 // own deadline from the helper timeouts.
 func TestDeployOutlivesWriteTimeout(t *testing.T) {
 	d := newDepFixture(t)
+	d.srv.cfg.EnvSet = map[string]bool{"MOORING_RESTART_WAIT_S": true}
 	d.srv.cfg.HelperTimeout, d.srv.cfg.ReadySettle, d.srv.cfg.RestartWait = time.Second, time.Second, time.Second
 	release := make(chan struct{})
 	d.h.Release = release
@@ -399,6 +400,7 @@ func TestDeployOutlivesWriteTimeout(t *testing.T) {
 func TestDeployBudgetFromTimeouts(t *testing.T) {
 	s := &Server{}
 	base := s.deployBudget()
+	s.cfg.EnvSet = map[string]bool{"MOORING_RESTART_WAIT_S": true}
 	s.cfg.HelperTimeout, s.cfg.RestartWait, s.cfg.TargetStop = 90*time.Second, 80*time.Second, 40*time.Second
 	if got := s.deployBudget(); got <= base || got < 2*(80+90+40)*time.Second {
 		t.Errorf("budget %v (default %v)", got, base)

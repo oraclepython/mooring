@@ -22,11 +22,11 @@ type touchRecorder struct {
 	touches []bool
 }
 
-func (t *touchRecorder) SessionCheck(ctx context.Context, plain string, now time.Time, touch bool) (string, time.Time, bool, error) {
+func (t *touchRecorder) SessionCheck(ctx context.Context, plain string, now time.Time, touch bool, idle, max time.Duration) (string, time.Time, bool, error) {
 	t.mu.Lock()
 	t.touches = append(t.touches, touch)
 	t.mu.Unlock()
-	return t.Store.SessionCheck(ctx, plain, now, touch)
+	return t.Store.SessionCheck(ctx, plain, now, touch, idle, max)
 }
 
 func sessionFixture(t *testing.T) (*fixture, string) {

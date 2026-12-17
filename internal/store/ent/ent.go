@@ -28,6 +28,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
 	"github.com/oraclepython/mooring/internal/store/ent/leasesync"
 	"github.com/oraclepython/mooring/internal/store/ent/lifecyclesetting"
+	"github.com/oraclepython/mooring/internal/store/ent/mooringsetting"
 	"github.com/oraclepython/mooring/internal/store/ent/notification"
 	"github.com/oraclepython/mooring/internal/store/ent/outage"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
@@ -110,6 +111,7 @@ func checkColumn(t, c string) error {
 			leasehistory.Table:     leasehistory.ValidColumn,
 			leasesync.Table:        leasesync.ValidColumn,
 			lifecyclesetting.Table: lifecyclesetting.ValidColumn,
+			mooringsetting.Table:   mooringsetting.ValidColumn,
 			notification.Table:     notification.ValidColumn,
 			outage.Table:           outage.ValidColumn,
 			revision.Table:         revision.ValidColumn,

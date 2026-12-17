@@ -197,7 +197,7 @@ func (s *Server) handleLeasesPut(w http.ResponseWriter, r *http.Request) {
 	sync := store.LeaseSync{At: now, ReadAt: readAt, MTime: req.Source.MTime, Inode: req.Source.Inode, Size: req.Source.Size,
 		DhcpdStartedAt: req.Source.DhcpdStartedAt, AuthoringByteOrder: req.AuthoringByteOrder, ServerDUID: req.ServerDUID, Counts: cj, Findings: fj}
 	var pruneBefore time.Time
-	if d := s.cfg.LeaseHistoryDays; d > 0 {
+	if d := s.Mooring().LeaseHistoryDays; d > 0 {
 		pruneBefore = now.AddDate(0, 0, -d)
 	}
 	counts.Pruned, err = s.store.LeasesApply(ctx, sync, current, ended, pruneBefore)
@@ -398,7 +398,7 @@ func (s *Server) handleLeasesList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	st := s.dhcpdStatus(ctx)
-	findings = append(findings, staleFinding(st, latest, have, time.Now())...)
+	findings = append(findings, staleFinding(st, latest, have, time.Now(), time.Duration(s.Mooring().LeasesStaleMinutes)*time.Minute)...)
 	var hostMAC string
 	hostAddrs := map[string]bool{}
 	if host != "" && m != nil {
@@ -538,24 +538,25 @@ func (s *Server) recomputeLeaseSubnets(ctx context.Context) {
 }
 
 // PruneLeaseHistory deletes the lease history older than
-// Config.LeaseHistoryDays (0 keeps everything) and logs the count.
+// the lease_history_days setting (0 keeps everything) and logs the count.
 func (s *Server) PruneLeaseHistory(ctx context.Context) {
-	if s.cfg.LeaseHistoryDays <= 0 {
+	days := s.Mooring().LeaseHistoryDays
+	if days <= 0 {
 		return
 	}
-	n, err := s.store.LeaseHistoryPrune(ctx, time.Now().AddDate(0, 0, -s.cfg.LeaseHistoryDays))
+	n, err := s.store.LeaseHistoryPrune(ctx, time.Now().AddDate(0, 0, -days))
 	if err != nil {
 		s.log.Error("lease history retention failed", "err_type", errType(err))
 		return
 	}
-	s.log.Info("lease history pruned", "deleted", n, "retention_days", s.cfg.LeaseHistoryDays)
+	s.log.Info("lease history pruned", "deleted", n, "retention_days", days)
 }
 
 // pruneAll is the start-time retention: lease history and DHCP events, one cut.
 func (s *Server) pruneAll(ctx context.Context) {
 	s.PruneLeaseHistory(ctx)
-	if s.cfg.LeaseHistoryDays > 0 {
-		cut := time.Now().AddDate(0, 0, -s.cfg.LeaseHistoryDays)
+	if days := s.Mooring().LeaseHistoryDays; days > 0 {
+		cut := time.Now().AddDate(0, 0, -days)
 		s.pruneDhcpEvents(ctx, cut)
 		s.pruneLifecycle(ctx, cut)
 	}
