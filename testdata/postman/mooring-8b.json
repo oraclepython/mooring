@@ -22,7 +22,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/health",
+     "raw": "{{base}}/api/v1/health",
      "host": [
       "{{base}}"
      ],
@@ -54,7 +54,7 @@
     "method": "POST",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/import/live",
+     "raw": "{{base}}/api/v1/import/live",
      "host": [
       "{{base}}"
      ],
@@ -95,7 +95,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/drift",
+     "raw": "{{base}}/api/v1/drift",
      "host": [
       "{{base}}"
      ],
@@ -135,7 +135,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/deployments",
+     "raw": "{{base}}/api/v1/deployments",
      "host": [
       "{{base}}"
      ],
@@ -175,7 +175,7 @@
     "method": "POST",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/draft/validate",
+     "raw": "{{base}}/api/v1/draft/validate",
      "host": [
       "{{base}}"
      ],
@@ -216,7 +216,7 @@
     "method": "HEAD",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/draft",
+     "raw": "{{base}}/api/v1/draft",
      "host": [
       "{{base}}"
      ],
@@ -255,7 +255,7 @@
     "method": "POST",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/deployments",
+     "raw": "{{base}}/api/v1/deployments",
      "host": [
       "{{base}}"
      ],
@@ -300,7 +300,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/deployments",
+     "raw": "{{base}}/api/v1/deployments",
      "host": [
       "{{base}}"
      ],
@@ -349,7 +349,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/reservations",
+     "raw": "{{base}}/api/v1/reservations",
      "host": [
       "{{base}}"
      ],
@@ -393,7 +393,7 @@
     "method": "POST",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/draft/validate",
+     "raw": "{{base}}/api/v1/draft/validate",
      "host": [
       "{{base}}"
      ],
@@ -438,7 +438,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/deployments",
+     "raw": "{{base}}/api/v1/deployments",
      "host": [
       "{{base}}"
      ],
@@ -485,7 +485,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/deployments",
+     "raw": "{{base}}/api/v1/deployments",
      "host": [
       "{{base}}"
      ],
@@ -525,7 +525,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/deployments/{{dep}}",
+     "raw": "{{base}}/api/v1/deployments/{{dep}}",
      "host": [
       "{{base}}"
      ],
@@ -566,7 +566,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/deployments",
+     "raw": "{{base}}/api/v1/deployments",
      "host": [
       "{{base}}"
      ],
@@ -607,7 +607,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/drift",
+     "raw": "{{base}}/api/v1/drift",
      "host": [
       "{{base}}"
      ],
@@ -646,7 +646,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/deployments/00000000-0000-7000-8000-000000000000",
+     "raw": "{{base}}/api/v1/deployments/00000000-0000-7000-8000-000000000000",
      "host": [
       "{{base}}"
      ],
@@ -687,7 +687,7 @@
     "method": "HEAD",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/draft",
+     "raw": "{{base}}/api/v1/draft",
      "host": [
       "{{base}}"
      ],
@@ -736,7 +736,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/reservations",
+     "raw": "{{base}}/api/v1/reservations",
      "host": [
       "{{base}}"
      ],
@@ -785,7 +785,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/deployments/{{dep}}/restore",
+     "raw": "{{base}}/api/v1/deployments/{{dep}}/restore",
      "host": [
       "{{base}}"
      ],
@@ -833,7 +833,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/deployments",
+     "raw": "{{base}}/api/v1/deployments",
      "host": [
       "{{base}}"
      ],
@@ -878,7 +878,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/deployments/00000000-0000-7000-8000-000000000000/restore",
+     "raw": "{{base}}/api/v1/deployments/00000000-0000-7000-8000-000000000000/restore",
      "host": [
       "{{base}}"
      ],
@@ -926,7 +926,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/deployments/{{dep}}/restore",
+     "raw": "{{base}}/api/v1/deployments/{{dep}}/restore",
      "host": [
       "{{base}}"
      ],
@@ -968,7 +968,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/revisions",
+     "raw": "{{base}}/api/v1/revisions",
      "host": [
       "{{base}}"
      ],
@@ -1009,7 +1009,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/drift",
+     "raw": "{{base}}/api/v1/drift",
      "host": [
       "{{base}}"
      ],
@@ -1049,7 +1049,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/deployments",
+     "raw": "{{base}}/api/v1/deployments",
      "host": [
       "{{base}}"
      ],

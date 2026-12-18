@@ -29,7 +29,7 @@ type PushError struct {
 }
 
 func (e *PushError) Error() string {
-	return fmt.Sprintf("PUT /v1/leases: status %d, code %q", e.Status, e.Code)
+	return fmt.Sprintf("PUT /api/v1/leases: status %d, code %q", e.Status, e.Code)
 }
 
 // Is makes a 409 stale_snapshot match ErrStale.
@@ -62,7 +62,11 @@ func NewPusher(baseURL, pin, token string) (func(context.Context, leases.Snapsho
 			return nil
 		},
 	}}}
-	url := strings.TrimRight(baseURL, "/") + "/v1/leases"
+	base := strings.TrimRight(baseURL, "/")
+	url := base + "/api/v1/leases"
+	if strings.HasSuffix(base, "/api") {
+		url = base + "/v1/leases"
+	}
 	return func(ctx context.Context, s leases.Snapshot) (PushResult, error) {
 		body, err := json.Marshal(s)
 		if err != nil {
@@ -76,7 +80,7 @@ func NewPusher(baseURL, pin, token string) (func(context.Context, leases.Snapsho
 		req.Header.Set("Content-Type", "application/json")
 		resp, err := cl.Do(req)
 		if err != nil {
-			return PushResult{}, fmt.Errorf("PUT /v1/leases: %w", err)
+			return PushResult{}, fmt.Errorf("PUT /api/v1/leases: %w", err)
 		}
 		defer resp.Body.Close()
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -103,7 +107,7 @@ func NewPusher(baseURL, pin, token string) (func(context.Context, leases.Snapsho
 			Settings *PushSettings `json:"settings"`
 		}
 		if err := json.Unmarshal(b, &ans); err != nil {
-			return PushResult{}, fmt.Errorf("PUT /v1/leases: unreadable answer: %w", err)
+			return PushResult{}, fmt.Errorf("PUT /api/v1/leases: unreadable answer: %w", err)
 		}
 		c := ans.Counts
 		return PushResult{Added: c.Added, Kept: c.Kept, Ended: c.Ended, Pruned: c.Pruned, Settings: ans.Settings}, nil

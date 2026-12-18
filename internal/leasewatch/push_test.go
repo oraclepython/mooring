@@ -40,7 +40,7 @@ func TestPusherRightPin(t *testing.T) {
 	if res != (PushResult{Added: 3, Kept: 2, Ended: 1, Pruned: 4}) {
 		t.Fatalf("res %+v", res)
 	}
-	if gotAuth != "Bearer tok123" || gotMethod != "PUT" || gotPath != "/v1/leases" || !strings.HasPrefix(gotCT, "application/json") || body.AuthoringByteOrder != "little-endian" {
+	if gotAuth != "Bearer tok123" || gotMethod != "PUT" || gotPath != "/api/v1/leases" || !strings.HasPrefix(gotCT, "application/json") || body.AuthoringByteOrder != "little-endian" {
 		t.Fatalf("%q %q %q %q %+v", gotAuth, gotMethod, gotPath, gotCT, body)
 	}
 }

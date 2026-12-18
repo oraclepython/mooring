@@ -21,7 +21,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/health",
+     "raw": "{{base}}/api/v1/health",
      "host": [
       "{{base}}"
      ],
@@ -58,7 +58,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/import",
+     "raw": "{{base}}/api/v1/import",
      "host": [
       "{{base}}"
      ],
@@ -103,7 +103,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/openapi.json",
+     "raw": "{{base}}/api/v1/openapi.json",
      "host": [
       "{{base}}"
      ],
@@ -143,7 +143,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/subnets",
+     "raw": "{{base}}/api/v1/subnets",
      "host": [
       "{{base}}"
      ],
@@ -192,7 +192,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/subnets",
+     "raw": "{{base}}/api/v1/subnets",
      "host": [
       "{{base}}"
      ],
@@ -244,7 +244,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/subnets/10.99.0.0_24/pools",
+     "raw": "{{base}}/api/v1/subnets/10.99.0.0_24/pools",
      "host": [
       "{{base}}"
      ],
@@ -289,7 +289,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/subnets/10.99.0.0_24/pools",
+     "raw": "{{base}}/api/v1/subnets/10.99.0.0_24/pools",
      "host": [
       "{{base}}"
      ],
@@ -334,7 +334,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/subnets/10.99.0.0_24",
+     "raw": "{{base}}/api/v1/subnets/10.99.0.0_24",
      "host": [
       "{{base}}"
      ],
@@ -378,7 +378,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/keys",
+     "raw": "{{base}}/api/v1/keys",
      "host": [
       "{{base}}"
      ],
@@ -429,7 +429,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/keys",
+     "raw": "{{base}}/api/v1/keys",
      "host": [
       "{{base}}"
      ],
@@ -482,7 +482,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/keys",
+     "raw": "{{base}}/api/v1/keys",
      "host": [
       "{{base}}"
      ],
@@ -534,7 +534,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/zones",
+     "raw": "{{base}}/api/v1/zones",
      "host": [
       "{{base}}"
      ],
@@ -585,7 +585,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/zones",
+     "raw": "{{base}}/api/v1/zones",
      "host": [
       "{{base}}"
      ],
@@ -632,7 +632,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/keys/smoke-key",
+     "raw": "{{base}}/api/v1/keys/smoke-key",
      "host": [
       "{{base}}"
      ],
@@ -682,7 +682,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/keys/smoke-key",
+     "raw": "{{base}}/api/v1/keys/smoke-key",
      "host": [
       "{{base}}"
      ],
@@ -735,7 +735,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/option-spaces",
+     "raw": "{{base}}/api/v1/option-spaces",
      "host": [
       "{{base}}"
      ],
@@ -787,7 +787,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/option-definitions",
+     "raw": "{{base}}/api/v1/option-definitions",
      "host": [
       "{{base}}"
      ],
@@ -834,7 +834,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/option-spaces/smoke",
+     "raw": "{{base}}/api/v1/option-spaces/smoke",
      "host": [
       "{{base}}"
      ],
@@ -885,7 +885,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/comments",
+     "raw": "{{base}}/api/v1/comments",
      "host": [
       "{{base}}"
      ],
@@ -928,7 +928,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/comments?anchor=subnet:10.99.0.0_24",
+     "raw": "{{base}}/api/v1/comments?anchor=subnet:10.99.0.0_24",
      "host": [
       "{{base}}"
      ],
@@ -978,7 +978,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/comments/{{comment_id}}",
+     "raw": "{{base}}/api/v1/comments/{{comment_id}}",
      "host": [
       "{{base}}"
      ],
@@ -1032,7 +1032,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/draft/batch",
+     "raw": "{{base}}/api/v1/draft/batch",
      "host": [
       "{{base}}"
      ],
@@ -1075,7 +1075,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/draft/diff",
+     "raw": "{{base}}/api/v1/draft/diff",
      "host": [
       "{{base}}"
      ],

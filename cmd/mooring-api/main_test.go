@@ -111,7 +111,7 @@ func TestServeLogsAddressAndFingerprint(t *testing.T) {
 		}
 	}
 	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://" + line.Addr + "/v1/health")
+	resp, err := client.Get("https://" + line.Addr + "/api/v1/health")
 	if err != nil {
 		cancel()
 		t.Fatal(err)
@@ -340,12 +340,12 @@ func renderSetup(t *testing.T, patch bool) (string, http.Handler, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := renderDo(h, tok, "POST", "/v1/import", string(src), "Content-Type", "text/plain")
+	w := renderDo(h, tok, "POST", "/api/v1/import", string(src), "Content-Type", "text/plain")
 	if w.Code != 201 {
 		t.Fatalf("import: %d %s", w.Code, w.Body.String())
 	}
 	if patch {
-		w = renderDo(h, tok, "PATCH", "/v1/global", `{"options":[{"name":"domain-name","op":"option","value":"rendered.example"}]}`,
+		w = renderDo(h, tok, "PATCH", "/api/v1/global", `{"options":[{"name":"domain-name","op":"option","value":"rendered.example"}]}`,
 			"If-Match", w.Header().Get("ETag"), "Content-Type", "application/json")
 		if w.Code != 200 {
 			t.Fatalf("patch: %d %s", w.Code, w.Body.String())
@@ -468,11 +468,11 @@ func TestRenderThenAdopt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := renderDo(srv, tok, "POST", "/v1/live/adopt", "", "If-Match", draft.ETag(d.HeadID))
+	w := renderDo(srv, tok, "POST", "/api/v1/live/adopt", "", "If-Match", draft.ETag(d.HeadID))
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"changed":true`) {
 		t.Fatalf("adopt: %d %s", w.Code, w.Body.String())
 	}
-	w = renderDo(srv, tok, "GET", "/v1/draft", "")
+	w = renderDo(srv, tok, "GET", "/api/v1/draft", "")
 	var v struct {
 		Changes []json.RawMessage `json:"changes"`
 	}
@@ -724,8 +724,8 @@ func TestServeDrainsDeploymentOnStop(t *testing.T) {
 	if err := os.WriteFile(live, headBytes(t, dir), 0o640); err != nil {
 		t.Fatal(err)
 	}
-	w := renderDo(h, tok, "PATCH", "/v1/global", `{"options":[{"name":"domain-name","op":"option","value":"drain.example"}]}`,
-		"If-Match", renderDo(h, tok, "GET", "/v1/global", "").Header().Get("ETag"), "Content-Type", "application/json")
+	w := renderDo(h, tok, "PATCH", "/api/v1/global", `{"options":[{"name":"domain-name","op":"option","value":"drain.example"}]}`,
+		"If-Match", renderDo(h, tok, "GET", "/api/v1/global", "").Header().Get("ETag"), "Content-Type", "application/json")
 	if w.Code != 200 {
 		t.Fatalf("patch: %d %s", w.Code, w.Body.String())
 	}
@@ -755,7 +755,7 @@ func TestServeDrainsDeploymentOnStop(t *testing.T) {
 	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
 	status := make(chan int, 1)
 	go func() {
-		req, _ := http.NewRequest("POST", "https://"+line.Addr+"/v1/deployments", nil)
+		req, _ := http.NewRequest("POST", "https://"+line.Addr+"/api/v1/deployments", nil)
 		req.Header.Set("Authorization", "Bearer "+tok)
 		req.Header.Set("If-Match", head)
 		resp, err := client.Do(req)

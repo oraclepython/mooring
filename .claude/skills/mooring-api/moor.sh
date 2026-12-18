@@ -47,7 +47,7 @@ call() {
 	local out=$TMP/out hdr=$TMP/hdr status
 	local args=(-X "$method" -o "$out" -D "$hdr" -w '%{http_code}')
 	[[ -n $bodyfile ]] && args+=(-H 'Content-Type: application/json' --data-binary @"$bodyfile")
-	status=$("${CURL[@]}" "${args[@]}" "$@" "$URL$path") || die "curl failed for $method $path"
+	status=$("${CURL[@]}" "${args[@]}" "$@" "$URL/api$path") || die "curl failed for $method $path"
 	local etag loc
 	etag=$(grep -i '^etag:' "$hdr" | tail -1 | cut -d' ' -f2- | tr -d '\r' || true)
 	loc=$(grep -i '^location:' "$hdr" | tail -1 | cut -d' ' -f2- | tr -d '\r' || true)
@@ -59,7 +59,7 @@ call() {
 }
 
 etag() {
-	"${CURL[@]}" -o /dev/null -D - "$URL/v1/draft" | grep -i '^etag:' | cut -d' ' -f2- | tr -d '\r'
+	"${CURL[@]}" -o /dev/null -D - "$URL/api/v1/draft" | grep -i '^etag:' | cut -d' ' -f2- | tr -d '\r'
 }
 
 gated() { # METHOD PATH -> 0 when the route needs Dan's go

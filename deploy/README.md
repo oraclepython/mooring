@@ -212,7 +212,7 @@ fingerprint above; compute it once from the laptop:
 ## 7. First import (needs Dan's go)
 
     curl -k -X POST -H @$HOME/.mooring-auth \
-      https://<addr>:18443/v1/import/live
+      https://<addr>:18443/api/v1/import/live
 
 Imports the live file (`/config/dhcpd.conf`). The live file is read under the
 request body limit (`MaxBody`, default 4 MiB = 4194304 bytes); a larger file
@@ -259,11 +259,11 @@ own first, make §7's empty-draft first install before it (recommended).
 1. Edit the draft through the API.
 2. Review it: `GET /v1/draft/diff`.
 
-       curl -k -s -H @$HOME/.mooring-auth https://<addr>:18443/v1/draft/diff
+       curl -k -s -H @$HOME/.mooring-auth https://<addr>:18443/api/v1/draft/diff
 
 3. Validate (render plus `dhcpd -t` through the helper; nothing is installed):
 
-       curl -k -s -X POST -H @$HOME/.mooring-auth https://<addr>:18443/v1/draft/validate
+       curl -k -s -X POST -H @$HOME/.mooring-auth https://<addr>:18443/api/v1/draft/validate
 
    It must answer 200 with `"ok": true`. If dhcpd rejects the file it still
    answers 200, with `"ok": false` and `problems` listing dhcpd's lines
@@ -275,13 +275,13 @@ own first, make §7's empty-draft first install before it (recommended).
    ETag.
 4. Get the draft head's ETag:
 
-       curl -k -sI -H @$HOME/.mooring-auth https://<addr>:18443/v1/draft | grep -i '^etag'
+       curl -k -sI -H @$HOME/.mooring-auth https://<addr>:18443/api/v1/draft | grep -i '^etag'
 
 5. Deploy (needs Dan's go; this restarts isc-dhcpd, about 10 s without DHCP
    unless `MOORING_TARGET_STOP_S` is set, see §10a):
 
        curl -k -s -X POST -H @$HOME/.mooring-auth -H 'If-Match: <etag>' \
-         https://<addr>:18443/v1/deployments
+         https://<addr>:18443/api/v1/deployments
 
    (`-I` sends HEAD; if the server does not answer it, use
    `curl -k -s -D - -o /dev/null`.)
@@ -327,7 +327,7 @@ masked lines) and `deployment` (the row, once there is one).
 - **500 `restore_failed`**: STOP. The old file could not be put back, or
   dhcpd did not come up on it. dhcpd may be down. Tell Dan. Check the state:
 
-      curl -k -s -H @$HOME/.mooring-auth https://<addr>:18443/v1/live
+      curl -k -s -H @$HOME/.mooring-auth https://<addr>:18443/api/v1/live
       docker inspect -f '{{.State.Running}} {{.State.Restarting}} {{.RestartCount}}' isc-dhcpd
 
   Manual recovery on ns10 (needs Dan's go): take the newest backup and
@@ -373,7 +373,7 @@ masked lines) and `deployment` (the row, once there is one).
   revision, and dhcpd may be stopped. Inspect, then tell Dan:
 
       docker inspect -f '{{.State.Running}}' isc-dhcpd
-      curl -k -s -H @$HOME/.mooring-auth https://<addr>:18443/v1/live
+      curl -k -s -H @$HOME/.mooring-auth https://<addr>:18443/api/v1/live
 
   - `true` and the live file equals the head (`head.equal: true`): the new
     file is installed, but dhcpd may still run the old config from memory
@@ -403,8 +403,8 @@ masked lines) and `deployment` (the row, once there is one).
 
 After a deployment:
 
-    curl -k -s -H @$HOME/.mooring-auth https://<addr>:18443/v1/deployments
-    curl -k -s -H @$HOME/.mooring-auth https://<addr>:18443/v1/drift
+    curl -k -s -H @$HOME/.mooring-auth https://<addr>:18443/api/v1/deployments
+    curl -k -s -H @$HOME/.mooring-auth https://<addr>:18443/api/v1/drift
 
 `GET /v1/deployments` answers `{"deployments": [...]}`, newest first (one
 deployment: `GET /v1/deployments/<id>`). `GET /v1/drift` answers `drift`,
@@ -415,8 +415,8 @@ newest one must be `applied`, and `drift` must be `false` with
 
 DDNS failures happen at lease time, not at deploy time. To see them:
 
-    curl -k -s -H @$HOME/.mooring-auth https://<addr>:18443/v1/ddns
-    curl -k -s -H @$HOME/.mooring-auth "https://<addr>:18443/v1/deployments/<id>?ddns=1"
+    curl -k -s -H @$HOME/.mooring-auth https://<addr>:18443/api/v1/ddns
+    curl -k -s -H @$HOME/.mooring-auth "https://<addr>:18443/api/v1/deployments/<id>?ddns=1"
 
 `GET /v1/ddns` (optional `?since=<RFC 3339>`, within 7 days; default the
 last applied deployment's start) answers the newest 200 of dhcpd's DDNS
@@ -438,7 +438,7 @@ and delete old ones by hand only with Dan's go.
 ## 8a. Restoring an earlier deployment (needs Dan's go)
 
     curl -k -s -X POST -H @$HOME/.mooring-auth -H 'If-Match: <etag>' \
-      https://<addr>:18443/v1/deployments/<id>/restore
+      https://<addr>:18443/api/v1/deployments/<id>/restore
 
 `<id>` is an `applied` deployment from `GET /v1/deployments`, or the import
 revision's id (`GET /v1/revisions`, cause `import`) to go back to the file as
@@ -508,7 +508,7 @@ installs nothing and does not restart dhcpd.
 4. Reconcile (needs Dan's go):
 
        curl -k -s -X POST -H @$HOME/.mooring-auth -H 'If-Match: <etag>' \
-         https://<addr>:18443/v1/reconcile
+         https://<addr>:18443/api/v1/reconcile
 
 The answers:
 
@@ -648,9 +648,9 @@ Security Policy").
 7. Adopt. Get the draft head's ETag from the `ETag` response header of
    `GET /v1/draft`, check the live file, then adopt:
 
-       curl -k -sI -H @$HOME/.mooring-auth https://<addr>:18443/v1/draft | grep -i '^etag'
-       curl -k -s  -H @$HOME/.mooring-auth https://<addr>:18443/v1/live   # rendered_equal and head.equal must be true (base.equal is false when the draft had changes)
-       curl -k -X POST -H @$HOME/.mooring-auth -H 'If-Match: <etag>' https://<addr>:18443/v1/live/adopt
+       curl -k -sI -H @$HOME/.mooring-auth https://<addr>:18443/api/v1/draft | grep -i '^etag'
+       curl -k -s  -H @$HOME/.mooring-auth https://<addr>:18443/api/v1/live   # rendered_equal and head.equal must be true (base.equal is false when the draft had changes)
+       curl -k -X POST -H @$HOME/.mooring-auth -H 'If-Match: <etag>' https://<addr>:18443/api/v1/live/adopt
 
    After a real change the answer must be 200 with `"changed": true`.
    `"changed": false` means nothing new was installed (a forgotten `mv`, a
@@ -761,7 +761,7 @@ images until the upgrade is accepted.
    shows `"changes": []`; a 409 `not_imported` means §7's import is not done
    yet):
 
-       curl -k -s -X POST -H @$HOME/.mooring-auth https://<addr>:18443/v1/draft/validate
+       curl -k -s -X POST -H @$HOME/.mooring-auth https://<addr>:18443/api/v1/draft/validate
 
    `"ok": true` shows the API reaches the helper and the helper reaches
    Docker and the `dhcpd -t` exec. 503 `helper_unavailable` means a link is
@@ -1007,6 +1007,8 @@ new database), put back `compose.yml.<old version>` and `.env.<old
 version>` and the old images, then `docker compose up -d`. Last-seen data,
 watches and notifications recorded since the upgrade are lost.
 
+Since leg 17e `/v1` answers 410; an older client can be served for one rollback by setting `MOORING_LEGACY_V1=1` in `.env` and recreating the API container.
+
 ## 12. Uninstall (needs Dan's go)
 
 `docker compose down`. The data folder (`/dockerdata/mooring/data`) is kept;
@@ -1059,4 +1061,4 @@ Not set on ns10 yet: Dan switches it on.
 - Pangolin: protect the UI with its sign-in and add a rule that passes
   `/api/*` through without it (bearer clients: mooring-leases, curl,
   Postman). Mooring keeps its own token login. The API root is `/api/v1`
-  (`/v1` still works).
+  (`/v1` answers 410 since leg 17e).

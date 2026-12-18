@@ -3,7 +3,7 @@
  "info": {
   "title": "Mooring API",
   "version": "6a",
-  "description": "Manages dhcpd.conf. All routes except GET /v1/health and POST /v1/session need a bearer token or the session cookie that POST /v1/session sets (a Bearer header, if sent, decides alone). Writes need If-Match with the strong ETag of the current head: missing 428, stale 412 (exact match only). 400 is a field error (L1), 422 a grammar/semantic refusal; 409 duplicates, ambiguity or non-empty store; 413 body too large. Every path is also served under /api (e.g. /api/v1/health); /api/v1 is the preferred root."
+  "description": "Manages dhcpd.conf. All routes except GET /v1/health and POST /v1/session need a bearer token or the session cookie that POST /v1/session sets (a Bearer header, if sent, decides alone). Writes need If-Match with the strong ETag of the current head: missing 428, stale 412 (exact match only). 400 is a field error (L1), 422 a grammar/semantic refusal; 409 duplicates, ambiguity or non-empty store; 413 body too large. Every path is also served under /api (e.g. /api/v1/health); /api/v1 is the preferred root. Requests go to /api/v1/...; /v1/... answers 410 api_moved."
  },
  "paths": {
   "/v1/dns": {

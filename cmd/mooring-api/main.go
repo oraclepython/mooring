@@ -28,7 +28,7 @@
 // deleting the old one. serve warns at startup when no token exists, refuses
 // to start when the data directory is not writable or another serve holds
 // its exclusive lock <data>/serve.lock (token and render do not take it),
-// and warns when its mode is wider than 700. healthcheck requests GET /v1/health on 127.0.0.1 at the port
+// and warns when its mode is wider than 700. healthcheck requests GET /api/v1/health on 127.0.0.1 at the port
 // of the listen setting (certificate not verified, 2 s timeout) and exits 0 on
 // 200, else 1 with one line on stderr; a container HEALTHCHECK runs it. version
 // prints the build version, "dev" unless set with -ldflags "-X main.version=".
@@ -333,7 +333,7 @@ func healthcheck(ctx context.Context, args []string, getenv func(string) string)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+net.JoinHostPort("127.0.0.1", port)+"/v1/health", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+net.JoinHostPort("127.0.0.1", port)+"/api/v1/health", nil)
 	if err != nil {
 		return err
 	}
