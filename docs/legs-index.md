@@ -37,7 +37,7 @@ Work moves in one direction: backlog timeline → Next → Now → done.
   stays with its finished items struck out. Refill Next from the backlog
   timeline and re-estimate the timeline's dates.
 
-Last swept 2026-12-18: main fc4a86f, code fa39812, the same code as on ns10.
+Last swept 2026-12-18: main 053f780, code 500da1c, the same code as on ns10.
 
 **Each item is its own file** in [`02.legs-index/`](02.legs-index/)
 (`N<n>-<slug>.md` for candidates and legs, `HK-…` for housekeeping). This
@@ -50,15 +50,14 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| [N8a](02.legs-index/N8a-session-event-stream.md) | Leg 19: session event stream (~~B-113~~) — ✅ done 2026-12-18 (PR #104; ns10 at c1fb6b4) |
-
+| [N5](02.legs-index/N5-event-and-history-edges.md) | Leg 21: planning (Dan's go of 2026-12-18) — event and history edges |
 
 ## Next (not approved; Dan chooses)
 
 | # | Item |
 | --- | --- |
-| [N1](02.legs-index/N1-event-pipeline-reliability.md) | Event pipeline reliability — ✅ done 2026-12-18 (legs 20a PRs #105–#107, 20b PR #110; ns10 at 500da1c) |
-| [N5](02.legs-index/N5-event-and-history-edges.md) | Event and history edges |
+| [N8](02.legs-index/N8-ui-polish.md) | UI polish (Dan's go of 2026-12-18 covers it after N5) |
+| [N6](02.legs-index/N6-api-refactor.md) | API refactor (structure only) |
 
 ## Housekeeping, not legs
 

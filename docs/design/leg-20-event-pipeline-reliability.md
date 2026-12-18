@@ -1,6 +1,6 @@
 # Leg 20: Event pipeline reliability — notes
 
-Status: **built 2026-12-18** (20a merged; 20b PR pending merge and deploy), on Dan's go of 2026-12-18 (plan N1, N5 and N8 with an opus
+Status: **done 2026-12-18** (merged: 20a PRs #105, #106, #107; 20b PR #110; deployed to ns10 at 500da1c, migration 0018), on Dan's go of 2026-12-18 (plan N1, N5 and N8 with an opus
 planner and an opus reviewer, implement with sonnet, open PRs, merge and deploy).
 Item: N1 (B-139, B-137, B-135, B-140, B-154, B-141, B-170 = #77, B-179 = #96 + #97). Plan:
 [`../plans/leg-20-event-pipeline-reliability.md`](../plans/leg-20-event-pipeline-reliability.md).
@@ -199,3 +199,29 @@ failures are fixed (#96, #97).
   logs a harmless `spool-reset` gap).
 - Dispatches: opus 3 (planner, reviewer, planner fix round), sonnet 10 (8 implementers, 1 review,
   1 fix-round resume); fix rounds 1 (task 4).
+
+## 8. Notes for later legs
+
+- B-181: helper health beyond Docker reachability (a hung stream or deadlocked follower while `Inspect` works stays undetected).
+- B-182: deferred minors M3 and M4 of the whole-branch review.
+- An empty spool gets a new epoch on each start; the API then logs a harmless `spool-reset` gap.
+- The old remote branch `leg/20-event-pipeline-reliability` holds only the plan commit; the work was merged via `leg/20b-event-pipeline`.
+
+
+## 9. Decision log
+
+1. §3 ruling 1, 2026-12-18, Claude's call: Split 20a/20b; the issue fixes #77, #96, #97 on their own `fix/` branches, merged first
+2. §3 ruling 2, 2026-12-18, Claude's call: Spool epoch: UUIDv7 in an `epoch` file, new on a recreated, quarantined or lost spool
+3. §3 ruling 3, 2026-12-18, Claude's call: Epoch in the protocol: optional request `epoch`, hello line, `spool-reset` on mismatch
+4. §3 ruling 4, 2026-12-18, Claude's call: API cursor is (epoch, after): migration 0018, moved in the same transaction as each stored event
+5. §3 ruling 5, 2026-12-18, Claude's call: A corrupt cursor is renamed to `cursor.json.corrupt` and reported as gap `cursor-corrupt`
+6. §3 ruling 6, 2026-12-18, Claude's call: A corrupt spool is quarantined to `spool.corrupt` and reported as gap `spool-corrupt`
+7. §3 ruling 7, 2026-12-18, Claude's call: Helper health = Docker reachable: `Inspect` timeout 30 s, stuck after 2 min, computed on demand (no timer)
+8. §3 ruling 8, 2026-12-18, Claude's call: Health travels on the hello, heartbeats and a new `health` op; healthcheck uses it; the API closes the gate as `events-unavailable`
+9. §3 ruling 9, 2026-12-18, Claude's call: One `container-recreated` gap for a recreated container
+10. §3 ruling 10, 2026-12-18, Claude's call: #77: the test deadline starts when the producer has finished appending
+11. §3 ruling 11, 2026-12-18, Claude's call: #97: `edited-while-stopped` lasts for the whole dhcpd run
+12. §3 ruling 12, 2026-12-18, Claude's call: #96: the expected mount set gains `helper-state`
+13. §3 ruling 13, 2026-12-18, Claude's call: Unit tests, not e2e, for 20b; upgrade path proven by the ns10 post-deploy check
+14. 2026-12-18, Claude's call: Plan review fixes applied (opus reviewer)
+15. 2026-12-18, Claude's call: Fix round 1: emptied spool gets a new epoch; recreate replay starts 1 s early
