@@ -20968,6 +20968,1181 @@
      }
     }
    }
+  },
+  "/v1/reservations/export": {
+   "get": {
+    "summary": "Export the filtered reservations list as CSV or as dhcpd.conf blocks",
+    "parameters": [
+     {
+      "name": "format",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "enum": [
+        "csv",
+        "conf"
+       ]
+      },
+      "description": "csv: the selection as RFC 4180 CSV (scalar columns, formula-looking text quoted with a leading '). conf: the dhcpd.conf blocks Mooring would write for the selection, secrets masked."
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     },
+     {
+      "name": "name",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only the items whose host name equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "name": "subnet",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Keep one subnet's reservations: a subnet id (subnet=<uuid>); not an id is a 400 invalid_id, another kind 400 wrong_kind."
+     },
+     {
+      "name": "origin",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "hand",
+        "mooring"
+       ]
+      },
+      "description": "hand keeps reservations whose last change was a reconcile (set by hand in dhcpd.conf); mooring keeps the others, including those with no history. Any other value is 400 invalid_value."
+     },
+     {
+      "name": "lifecycle",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "active",
+        "stale",
+        "not_tracked",
+        "never_seen"
+       ]
+      },
+      "description": "Keep the reservations in this lifecycle state; a reservation without a lifecycle row matches no state. Any other value is 400 invalid_state."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The selection as a download (limit and offset are ignored: the whole filtered selection)",
+      "headers": {
+       "Content-Disposition": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "content": {
+       "text/csv": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "text/plain": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_value: format is not csv or conf (or conf on a csv-only list); or the list's own refusal for its filters",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/subnets/export": {
+   "get": {
+    "summary": "Export the filtered subnets list as CSV or as dhcpd.conf blocks",
+    "parameters": [
+     {
+      "name": "format",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "enum": [
+        "csv",
+        "conf"
+       ]
+      },
+      "description": "csv: the selection as RFC 4180 CSV (scalar columns, formula-looking text quoted with a leading '). conf: the dhcpd.conf blocks Mooring would write for the selection, secrets masked."
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The selection as a download (limit and offset are ignored: the whole filtered selection)",
+      "headers": {
+       "Content-Disposition": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "content": {
+       "text/csv": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "text/plain": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_value: format is not csv or conf (or conf on a csv-only list); or the list's own refusal for its filters",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/pools/export": {
+   "get": {
+    "summary": "Export the filtered pools list as CSV or as dhcpd.conf blocks",
+    "parameters": [
+     {
+      "name": "format",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "enum": [
+        "csv",
+        "conf"
+       ]
+      },
+      "description": "csv: the selection as RFC 4180 CSV (scalar columns, formula-looking text quoted with a leading '). conf: the dhcpd.conf blocks Mooring would write for the selection, secrets masked."
+     },
+     {
+      "name": "subnet",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Keep one subnet's pools: a subnet id (subnet=<uuid>); not an id is a 400 invalid_id, another kind 400 wrong_kind, an unknown subnet an empty list."
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The selection as a download (limit and offset are ignored: the whole filtered selection)",
+      "headers": {
+       "Content-Disposition": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "content": {
+       "text/csv": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "text/plain": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_value: format is not csv or conf (or conf on a csv-only list); or the list's own refusal for its filters",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/shared-networks/export": {
+   "get": {
+    "summary": "Export the filtered shared-networks list as CSV or as dhcpd.conf blocks",
+    "parameters": [
+     {
+      "name": "format",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "enum": [
+        "csv",
+        "conf"
+       ]
+      },
+      "description": "csv: the selection as RFC 4180 CSV (scalar columns, formula-looking text quoted with a leading '). conf: the dhcpd.conf blocks Mooring would write for the selection, secrets masked."
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     },
+     {
+      "name": "name",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only the items whose shared network name equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The selection as a download (limit and offset are ignored: the whole filtered selection)",
+      "headers": {
+       "Content-Disposition": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "content": {
+       "text/csv": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "text/plain": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_value: format is not csv or conf (or conf on a csv-only list); or the list's own refusal for its filters",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/leases/export": {
+   "get": {
+    "summary": "Export the filtered leases list as CSV",
+    "parameters": [
+     {
+      "name": "format",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "enum": [
+        "csv"
+       ]
+      },
+      "description": "csv: the selection as RFC 4180 CSV (scalar columns, formula-looking text quoted with a leading '). conf: the dhcpd.conf blocks Mooring would write for the selection, secrets masked. This list exports as csv only; conf is a 400 invalid_value."
+     },
+     {
+      "name": "subnet",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "A subnet id (subnet=<uuid>): only its leases"
+     },
+     {
+      "name": "host",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "A host id (host=<uuid>): only the leases of its ethernet MAC or on one of its fixed addresses, read from the deployed model. A host the deployed model lacks gives an empty list. Empty means no filter; a malformed id is 400."
+     },
+     {
+      "name": "state",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "active",
+        "expired"
+       ]
+      },
+      "description": "active: no end or an end in the future; expired: ended. Another value is a 400 invalid_value."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The selection as a download (limit and offset are ignored: the whole filtered selection)",
+      "headers": {
+       "Content-Disposition": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "content": {
+       "text/csv": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_value: format is not csv or conf (or conf on a csv-only list); or the list's own refusal for its filters",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "scope_denied (a leases-scoped token)",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/classes/export": {
+   "get": {
+    "summary": "Export the filtered classes list as CSV or as dhcpd.conf blocks",
+    "parameters": [
+     {
+      "name": "format",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "enum": [
+        "csv",
+        "conf"
+       ]
+      },
+      "description": "csv: the selection as RFC 4180 CSV (scalar columns, formula-looking text quoted with a leading '). conf: the dhcpd.conf blocks Mooring would write for the selection, secrets masked."
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     },
+     {
+      "name": "name",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only the items whose class name equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The selection as a download (limit and offset are ignored: the whole filtered selection)",
+      "headers": {
+       "Content-Disposition": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "content": {
+       "text/csv": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "text/plain": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_value: format is not csv or conf (or conf on a csv-only list); or the list's own refusal for its filters",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/groups/export": {
+   "get": {
+    "summary": "Export the filtered groups list as CSV or as dhcpd.conf blocks",
+    "parameters": [
+     {
+      "name": "format",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "enum": [
+        "csv",
+        "conf"
+       ]
+      },
+      "description": "csv: the selection as RFC 4180 CSV (scalar columns, formula-looking text quoted with a leading '). conf: the dhcpd.conf blocks Mooring would write for the selection, secrets masked."
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     },
+     {
+      "name": "name",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only the items whose group name equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The selection as a download (limit and offset are ignored: the whole filtered selection)",
+      "headers": {
+       "Content-Disposition": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "content": {
+       "text/csv": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "text/plain": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_value: format is not csv or conf (or conf on a csv-only list); or the list's own refusal for its filters",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/keys/export": {
+   "get": {
+    "summary": "Export the filtered keys list as CSV or as dhcpd.conf blocks",
+    "parameters": [
+     {
+      "name": "format",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "enum": [
+        "csv",
+        "conf"
+       ]
+      },
+      "description": "csv: the selection as RFC 4180 CSV (scalar columns, formula-looking text quoted with a leading '). conf: the dhcpd.conf blocks Mooring would write for the selection, secrets masked."
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     },
+     {
+      "name": "name",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only the items whose key name equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The selection as a download (limit and offset are ignored: the whole filtered selection)",
+      "headers": {
+       "Content-Disposition": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "content": {
+       "text/csv": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "text/plain": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_value: format is not csv or conf (or conf on a csv-only list); or the list's own refusal for its filters",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/zones/export": {
+   "get": {
+    "summary": "Export the filtered zones list as CSV or as dhcpd.conf blocks",
+    "parameters": [
+     {
+      "name": "format",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "enum": [
+        "csv",
+        "conf"
+       ]
+      },
+      "description": "csv: the selection as RFC 4180 CSV (scalar columns, formula-looking text quoted with a leading '). conf: the dhcpd.conf blocks Mooring would write for the selection, secrets masked."
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     },
+     {
+      "name": "name",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only the items whose zone name equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The selection as a download (limit and offset are ignored: the whole filtered selection)",
+      "headers": {
+       "Content-Disposition": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "content": {
+       "text/csv": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "text/plain": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_value: format is not csv or conf (or conf on a csv-only list); or the list's own refusal for its filters",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/failover-peers/export": {
+   "get": {
+    "summary": "Export the filtered failover-peers list as CSV or as dhcpd.conf blocks",
+    "parameters": [
+     {
+      "name": "format",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "enum": [
+        "csv",
+        "conf"
+       ]
+      },
+      "description": "csv: the selection as RFC 4180 CSV (scalar columns, formula-looking text quoted with a leading '). conf: the dhcpd.conf blocks Mooring would write for the selection, secrets masked."
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     },
+     {
+      "name": "name",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only the items whose peer name equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The selection as a download (limit and offset are ignored: the whole filtered selection)",
+      "headers": {
+       "Content-Disposition": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "content": {
+       "text/csv": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "text/plain": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_value: format is not csv or conf (or conf on a csv-only list); or the list's own refusal for its filters",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/option-definitions/export": {
+   "get": {
+    "summary": "Export the filtered option-definitions list as CSV",
+    "parameters": [
+     {
+      "name": "format",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "enum": [
+        "csv"
+       ]
+      },
+      "description": "csv: the selection as RFC 4180 CSV (scalar columns, formula-looking text quoted with a leading '). conf: the dhcpd.conf blocks Mooring would write for the selection, secrets masked. This list exports as csv only; conf is a 400 invalid_value."
+     },
+     {
+      "name": "space",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only the definitions in this option space (its id); a malformed or other-kind id is 400"
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "draft",
+        "deployed"
+       ]
+      },
+      "description": "deployed reads the base instead of the draft."
+     },
+     {
+      "name": "name",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only the items whose key (space.name, as shown) equals this exactly (an unknown name gives an empty list)."
+     },
+     {
+      "$ref": "#/components/parameters/Q"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The selection as a download (limit and offset are ignored: the whole filtered selection)",
+      "headers": {
+       "Content-Disposition": {
+        "schema": {
+         "type": "string"
+        }
+       },
+       "ETag": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "content": {
+       "text/csv": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_value: format is not csv or conf (or conf on a csv-only list); or the list's own refusal for its filters",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
   }
  },
  "components": {

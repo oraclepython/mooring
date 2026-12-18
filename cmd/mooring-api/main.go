@@ -501,6 +501,7 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 	handler.RegisterProfile()
 	handler.RegisterDeployments(helper)
 	handler.RegisterLeases()
+	handler.RegisterExport()
 	handler.RegisterDhcpEvents()
 	handler.RegisterHistory()
 	handler.RegisterDNS()
