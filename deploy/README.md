@@ -38,8 +38,8 @@ read-only root filesystem, all capabilities dropped and `no-new-privileges`:
     `events.sock` in `helper-run`;
   - `run`: supervises the two, restarting a child that exits (back-off 1 s
     doubling to 60 s) and logging each exit;
-  - `healthcheck`: exit 0 when the status and events sockets accept a
-    connection (the container's Docker healthcheck);
+  - `healthcheck`: exit 0 when the status socket accepts and the events socket answers a health
+    probe with the follower not stuck, else 1 (the container's Docker healthcheck);
   - `events [--after N] [--follow]`: prints the events as JSON lines;
   - `version`. Any other invocation prints the usage and exits 2.
 - `mooring-leases` watches `dhcpd.leases` and pushes snapshots to the API.
@@ -855,19 +855,17 @@ Rollback: as above (old compose.yml, old `MOORING_VERSION`,
 ignores it: `docker volume rm mooring_helper-state` (after `docker compose
 down`).
 
-Troubleshooting: if the helper crash-loops (`docker compose logs
-mooring-helper` shows `child exited` for `publish-events`) with a cursor or
-spool error, the state in `helper-state` is damaged:
+Troubleshooting: since leg 20 the helper heals damaged state by itself. A damaged
+`cursor.json` is renamed to `cursor.json.corrupt` and the events show a `cursor-corrupt` gap; a
+damaged spool is moved to `spool.corrupt` (one copy kept, an older one is replaced), a new spool
+starts with a `spool-corrupt` gap, and the API reports a `spool-reset` gap. Both are logged at
+ERROR (`docker compose logs mooring-helper`). The copies are for diagnosis only and may be
+deleted. If `publish-events` still crash-loops (`child exited` in the logs), the error is not
+damage (for example permissions or a full disk): fix that cause.
 
-1. `docker compose stop mooring-helper`
-2. Remove `cursor.json` from the volume `mooring_helper-state` with a
-   throwaway container, for example `docker run --rm -v
-   mooring_helper-state:/s busybox rm /s/cursor.json`. If the spool error
-   persists, also remove the segment files (`/s/spool/seg-*.jsonl`).
-3. `docker compose start mooring-helper`
-
-The result is a `no-cursor` gap (cursor removed) or a `spool-reset` gap
-(spool removed) in the events.
+The helper is unhealthy (`docker compose ps`) when Docker or the dhcpd container cannot be
+inspected for 2 minutes; the API then shows the gate as `events-unavailable` with the reason in
+`GET /api/v1/dhcp-events` → `subscriber.last_error`.
 
 ### Upgrade to leg 15b-2 (API reads the events)
 

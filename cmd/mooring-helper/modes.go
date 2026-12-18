@@ -32,6 +32,37 @@ const (
 	spoolSegmentMax = 10000
 )
 
+// openSpool opens the publisher's spool. A damaged spool (ErrSpoolCorrupt)
+// is moved to spool.corrupt (replacing an older copy), a new spool is
+// started and its first event is a spool-corrupt gap (leg 20, B-137).
+// Other errors, and a second failure, are returned.
+func openSpool(stateDir string, log *slog.Logger) (*dhcpevent.Spool, error) {
+	dir := filepath.Join(stateDir, "spool")
+	o := dhcpevent.SpoolOptions{KeepAge: spoolKeepAge, KeepMax: spoolKeepMax, SegmentMax: spoolSegmentMax}
+	sp, err := dhcpevent.OpenSpool(dir, o)
+	if !errors.Is(err, dhcpevent.ErrSpoolCorrupt) {
+		return sp, err
+	}
+	aside := filepath.Join(stateDir, "spool.corrupt")
+	if rerr := os.RemoveAll(aside); rerr != nil {
+		return nil, fmt.Errorf("%w (and removing the old %s: %v)", err, aside, rerr)
+	}
+	if rerr := os.Rename(dir, aside); rerr != nil {
+		return nil, fmt.Errorf("%w (and moving it aside: %v)", err, rerr)
+	}
+	log.Error("spool damaged; moved to spool.corrupt and started a new spool", "err", err.Error())
+	sp, err = dhcpevent.OpenSpool(dir, o)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
+	if _, _, err := sp.Append(dhcpevent.GapEvent(now, nil, now, dhcpevent.GapSpoolCorrupt)); err != nil {
+		sp.Close()
+		return nil, err
+	}
+	return sp, nil
+}
+
 // publishEvents follows the target into the spool and serves it on the
 // events socket until ctx is done. A follower error is returned (the
 // supervisor restarts the process).
@@ -41,9 +72,7 @@ func publishEvents(ctx context.Context, getenv func(string) string, stdout io.Wr
 		return err
 	}
 	log := slog.New(slog.NewJSONHandler(stdout, nil))
-	sp, err := dhcpevent.OpenSpool(filepath.Join(c.stateDir, "spool"), dhcpevent.SpoolOptions{
-		KeepAge: spoolKeepAge, KeepMax: spoolKeepMax, SegmentMax: spoolSegmentMax,
-	})
+	sp, err := openSpool(c.stateDir, log)
 	if err != nil {
 		return err
 	}
@@ -62,7 +91,7 @@ func publishEvents(ctx context.Context, getenv func(string) string, stdout io.Wr
 		Log:        log,
 		Lines:      ring,
 	}
-	srv := &dhcpevent.Server{Spool: sp, Lines: ring, PeerUID: os.Getuid(), PeerGID: os.Getgid(), Log: log}
+	srv := &dhcpevent.Server{Spool: sp, Lines: ring, PeerUID: os.Getuid(), PeerGID: os.Getgid(), Log: log, Health: fol.Health}
 	log.Info("publisher starting", "events_socket", c.eventsSocket, "state_dir", c.stateDir, "target", c.target, "version", version)
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -83,20 +112,28 @@ func publishEvents(ctx context.Context, getenv func(string) string, stdout io.Wr
 	return ferr
 }
 
-// healthcheck succeeds when the status and events sockets accept a
-// connection (closed at once).
+// healthcheck succeeds when the status socket accepts and the events socket
+// answers a health probe with the follower not stuck. The whole check stays
+// inside Docker's 5 s healthcheck timeout.
 func healthcheck(ctx context.Context, getenv func(string) string) error {
 	c, err := loadConfig(getenv)
 	if err != nil {
 		return err
 	}
-	for _, p := range []string{c.statusSocket, c.eventsSocket} {
-		d := net.Dialer{Timeout: 2 * time.Second}
-		conn, err := d.DialContext(ctx, "unix", p)
-		if err != nil {
-			return fmt.Errorf("unhealthy: %w", err)
-		}
-		conn.Close()
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	d := net.Dialer{Timeout: 2 * time.Second}
+	conn, err := d.DialContext(ctx, "unix", c.statusSocket)
+	if err != nil {
+		return fmt.Errorf("unhealthy: %w", err)
+	}
+	conn.Close()
+	h, err := dhcpevent.Probe(ctx, c.eventsSocket)
+	if err != nil {
+		return fmt.Errorf("unhealthy: %w", err)
+	}
+	if h.Stuck {
+		return fmt.Errorf("unhealthy: %s", h.Problem)
 	}
 	return nil
 }

@@ -12,7 +12,7 @@
 //	mooring-helper serve           the request server described above
 //	mooring-helper publish-events  follow the target's log and Docker events into an on-disk spool and serve it on the events socket (internal/dhcpevent)
 //	mooring-helper run             supervise serve and publish-events, restarting a child that exits (back-off 1 s doubling to 60 s)
-//	mooring-helper healthcheck     exit 0 when the status and events sockets accept a connection, else 1
+//	mooring-helper healthcheck     exit 0 when the status socket accepts and the events socket answers a health probe with the follower not stuck, else 1
 //	mooring-helper events [--after N] [--follow]  print the events socket's events as JSON lines (diagnostic)
 //	mooring-helper version         print the build version
 //
