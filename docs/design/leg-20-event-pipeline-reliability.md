@@ -1,6 +1,6 @@
 # Leg 20: Event pipeline reliability — notes
 
-Status: **planned 2026-12-18**, on Dan's go of 2026-12-18 (plan N1, N5 and N8 with an opus
+Status: **built 2026-12-18** (20a merged; 20b PR pending merge and deploy), on Dan's go of 2026-12-18 (plan N1, N5 and N8 with an opus
 planner and an opus reviewer, implement with sonnet, open PRs, merge and deploy).
 Item: N1 (B-139, B-137, B-135, B-140, B-154, B-141, B-170 = #77, B-179 = #96 + #97). Plan:
 [`../plans/leg-20-event-pipeline-reliability.md`](../plans/leg-20-event-pipeline-reliability.md).
@@ -174,4 +174,28 @@ failures are fixed (#96, #97).
 
 ## 7. Results
 
-(filled in at the end of the leg)
+- **20a** (merged 2026-12-18): #77 → PR #105 (test-only; B-170, B-140, B-154 done), #96 → PR #106
+  (test-only), #97 → PR #107 (`internal/leasewatch` `editedRun`). B-179 is done once #97 runs on ns10.
+- **20b** commits (on main 4e34607): dhcpevent producer (epoch, corrupt cursor heals, follower
+  health, one gap per recreate), protocol (epoch request, hello, spool-reset on mismatch, health op,
+  stuck in heartbeats, `SubscribeEpoch`, `Probe`), helper (spool quarantine + `spool-corrupt` gap,
+  health wired, healthcheck via `Probe` within 4 s, README), store (migration 0018 `epoch`,
+  `HelperCursor`, `DhcpEventRecordAt`), dhcpsub (epoch learned at hello, `cursorFor`), and fix
+  round 1 (05fbbf8).
+- Gate green after every task (controller runs). Full e2e **all green** on the rebased branch
+  (first full green since #96/#97). `TestContainerRecreatedOneGap` confirmed red without the
+  B-141 change.
+- Plan review (opus): approve with fixes, 3 important + 9 minor, all applied before building.
+  Whole-branch review (sonnet): 0 critical, 0 important, 4 minor — fixed in round 1: M2 an
+  emptied spool (segments and `last-seq` deleted, `epoch` kept) reused its epoch, so events could
+  be skipped silently → an empty spool always gets a new epoch (`TestSpoolEpochNewWhenEmptied`);
+  M1 the recreate replay starts 1 s before `StartedAt`. Deferred: M3 a crash between the
+  quarantine rename and the `spool-corrupt` gap leaves no helper-side gap (very narrow; the epoch
+  change still gives a `spool-reset` except on the first connect after the upgrade); M4 the
+  `health` op is answered `busy` at `maxEventConns`, so the healthcheck reports unhealthy then.
+- Behaviour notes for Dan: `L-edited-while-stopped` now stays visible until the next dhcpd
+  restart; a removed dhcpd container (or Docker down) for over 2 min makes the helper unhealthy
+  and the gate `events-unavailable`; an empty spool gets a new epoch on each start (the API then
+  logs a harmless `spool-reset` gap).
+- Dispatches: opus 3 (planner, reviewer, planner fix round), sonnet 10 (8 implementers, 1 review,
+  1 fix-round resume); fix rounds 1 (task 4).
