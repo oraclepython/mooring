@@ -20,6 +20,10 @@ func des(host string, r dnsclient.Record) semantic.DesiredRecord {
 	return semantic.DesiredRecord{HostID: host, Record: r, Zone: "wired.example."}
 }
 
+func desRev(host string, r dnsclient.Record) semantic.DesiredRecord {
+	return semantic.DesiredRecord{HostID: host, Record: r, Zone: revZone}
+}
+
 const (
 	revZone = "30.168.192.in-addr.arpa."
 	h5A     = "h5.wired.example."
@@ -52,10 +56,11 @@ func TestPlan(t *testing.T) {
 		{"2 A wrong ip", PlanInput{Desired: dA, Observed: []dnsclient.Record{rec(h5A, "A", "192.168.30.9")}}, []Action{
 			{Kind: KindOverwrite, Reason: ReasonWrong, HostID: "h5", Old: rp(rec(h5A, "A", "192.168.30.9")), New: rp(a5)},
 		}},
-		{"3 PTR wrong name", PlanInput{Zone: ".", Desired: []semantic.DesiredRecord{des("h5", p5)}, Observed: []dnsclient.Record{rec(h5PTR, "PTR", "other.wired.example.")}}, []Action{
+		{"3 PTR wrong name", PlanInput{Zone: revZone, Desired: []semantic.DesiredRecord{desRev("h5", p5)}, Observed: []dnsclient.Record{rec(h5PTR, "PTR", "other.wired.example.")}}, []Action{
 			{Kind: KindOverwrite, Reason: ReasonWrong, HostID: "h5", Old: rp(rec(h5PTR, "PTR", "other.wired.example.")), New: rp(p5)},
 		}},
-		{"4 equal", PlanInput{Zone: ".", Desired: dBoth, Observed: []dnsclient.Record{a5, p5}}, nil},
+		{"4a equal A", PlanInput{Zone: "wired.example.", Desired: dA, Observed: []dnsclient.Record{a5}}, nil},
+		{"4b equal PTR", PlanInput{Zone: revZone, Desired: []semantic.DesiredRecord{desRev("h5", p5)}, Observed: []dnsclient.Record{p5}}, nil},
 		{"5 renamed host", PlanInput{
 			Desired:  []semantic.DesiredRecord{des("h5", rec("new.wired.example.", "A", "192.168.30.5"))},
 			Owned:    []Owned{{Zone: "wired.example.", Name: "old.wired.example.", Type: "A", Value: "192.168.30.5", HostID: "h5"}},
@@ -71,9 +76,11 @@ func TestPlan(t *testing.T) {
 			{Kind: KindReport, Reason: ReasonDynMismatch, Old: rp(rec("other.wired.example.", "A", "192.168.30.77"))},
 		}},
 		{"8 ended within grace", PlanInput{Leases: ended(30 * time.Minute), Observed: []dnsclient.Record{dynA, dynP}}, nil},
-		{"9 ended past grace", PlanInput{Zone: ".", Leases: ended(2 * time.Hour), Observed: []dnsclient.Record{dynA, dynP}}, []Action{
-			{Kind: KindRemove, Reason: ReasonDynLeftover, Old: rp(dynP)},
+		{"9a ended past grace A", PlanInput{Zone: "wired.example.", Leases: ended(2 * time.Hour), Observed: []dnsclient.Record{dynA}}, []Action{
 			{Kind: KindRemove, Reason: ReasonDynLeftover, Old: rp(dynA)},
+		}},
+		{"9b ended past grace PTR", PlanInput{Zone: revZone, Leases: ended(2 * time.Hour), Observed: []dnsclient.Record{dynP}}, []Action{
+			{Kind: KindRemove, Reason: ReasonDynLeftover, Old: rp(dynP)},
 		}},
 		{"10 newer active lease", PlanInput{Leases: append(ended(2*time.Hour), active...), Observed: []dnsclient.Record{dynA, dynP}}, nil},
 		{"11 dyn no lease row, other lease present", PlanInput{Leases: []Lease{{Address: "192.168.30.99", EndedAt: now.Add(-3 * time.Hour)}}, Observed: []dnsclient.Record{dynA}}, []Action{
@@ -99,23 +106,25 @@ func TestPlan(t *testing.T) {
 			Observed: []dnsclient.Record{rec("dyn-192-168-30-5.wired.example.", "A", "192.168.30.5")}}, []Action{
 			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(rec("dyn-192-168-30-5.wired.example.", "A", "192.168.30.5"))},
 		}},
-		{"19 reserved PTR with ended lease", PlanInput{Zone: ".", Reserved: []string{"192.168.30.5"}, Leases: []Lease{{Address: "192.168.30.5", EndedAt: now.Add(-3 * time.Hour)}},
+		{"19 reserved PTR with ended lease", PlanInput{Zone: revZone, Reserved: []string{"192.168.30.5"}, Leases: []Lease{{Address: "192.168.30.5", EndedAt: now.Add(-3 * time.Hour)}},
 			Observed: []dnsclient.Record{rec(h5PTR, "PTR", "old.wired.example.")}}, []Action{
 			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(rec(h5PTR, "PTR", "old.wired.example."))},
 		}},
-		{"20 PTR with 3 numeric labels not dynamic", PlanInput{Zone: ".",
+		{"20 PTR with 3 numeric labels not dynamic", PlanInput{Zone: "168.192.in-addr.arpa.",
 			Observed: []dnsclient.Record{rec("30.168.192.in-addr.arpa.", "PTR", dyn77A)}}, []Action{
 			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(rec("30.168.192.in-addr.arpa.", "PTR", dyn77A))},
 		}},
 		{"21 non-dyn A on ended lease addr", PlanInput{Leases: ended(2 * time.Hour), Observed: []dnsclient.Record{rec("printer.wired.example.", "A", "192.168.30.77")}}, []Action{
 			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(rec("printer.wired.example.", "A", "192.168.30.77"))},
 		}},
-		{"22 non-dyn PTR on ended lease addr", PlanInput{Zone: ".", Leases: ended(2 * time.Hour), Observed: []dnsclient.Record{rec(dyn77P, "PTR", "printer.wired.example.")}}, []Action{
+		{"22 non-dyn PTR on ended lease addr", PlanInput{Zone: revZone, Leases: ended(2 * time.Hour), Observed: []dnsclient.Record{rec(dyn77P, "PTR", "printer.wired.example.")}}, []Action{
 			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(rec(dyn77P, "PTR", "printer.wired.example."))},
 		}},
-		{"23 dyn-less lease data empty", PlanInput{Zone: ".", Observed: []dnsclient.Record{dynA, dynP}}, []Action{
-			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(dynP)},
+		{"23a dyn-less lease data empty A", PlanInput{Zone: "wired.example.", Observed: []dnsclient.Record{dynA}}, []Action{
 			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(dynA)},
+		}},
+		{"23b dyn-less lease data empty PTR", PlanInput{Zone: revZone, Observed: []dnsclient.Record{dynP}}, []Action{
+			{Kind: KindReport, Reason: ReasonUnattributed, Old: rp(dynP)},
 		}},
 		{"24 dyn no lease row but other lease data", PlanInput{Leases: []Lease{{Address: "192.168.30.99", EndedAt: now.Add(-3 * time.Hour)}}, Observed: []dnsclient.Record{dynA}}, []Action{
 			{Kind: KindRemove, Reason: ReasonDynLeftover, Old: rp(dynA)},
