@@ -47,6 +47,25 @@ const dnsListeners = new Set<() => void>();
 const lifecycleListeners = new Set<() => void>();
 export type LogLine = components['schemas']['LogLine'];
 const logListeners = new Set<(l: LogLine) => void>();
+// Seq of the newest log line seen (-1: not known yet). The stream can break (the browser aborts it when the
+// host's network changes, as a dhcpd container restart does); lines logged meanwhile are read back on reopen.
+let lastLogSeq = -1;
+
+async function catchUpLog(): Promise<void> {
+	try {
+		const { data } = await api.GET('/v1/log', { params: { query: { limit: 200 } } });
+		if (!data) return;
+		const fresh = [...data.lines].reverse().filter((l) => l.seq > lastLogSeq);
+		const first = lastLogSeq < 0;
+		for (const l of fresh) {
+			lastLogSeq = Math.max(lastLogSeq, l.seq);
+			if (!first) for (const f of logListeners) f(l);
+		}
+		if (first && lastLogSeq < 0) lastLogSeq = 0;
+	} catch {
+		// the next reopen tries again
+	}
+}
 const notificationListeners = new Set<(n: components['schemas']['Notification']) => void>();
 
 /** refreshDrift reads GET /v1/drift once and sets the store. */
@@ -66,6 +85,7 @@ export function connectDrift(open: (url: string) => EventSource = (u) => new Eve
 		src.onopen = () => {
 			void refreshDrift();
 			void reloadEvents();
+			void catchUpLog();
 			const op = get(operation);
 			if (op && !op.result && (op.kind === 'deployment' || op.kind === 'restart')) void loadOperation(op.id, op.kind);
 		};
@@ -86,7 +106,10 @@ export function connectDrift(open: (url: string) => EventSource = (u) => new Eve
 		});
 		src.addEventListener('log-line', (e) => {
 			const l = parsed<LogLine>(e);
-			if (l) for (const f of logListeners) f(l);
+			if (!l) return;
+			if (l.seq <= lastLogSeq) return; // already delivered by the catch-up
+			lastLogSeq = l.seq;
+			for (const f of logListeners) f(l);
 		});
 		src.addEventListener('instance', () => void loadInstance());
 		src.addEventListener('drift', (e) => {
@@ -135,6 +158,7 @@ export function connectDrift(open: (url: string) => EventSource = (u) => new Eve
 	return () => {
 		es?.close();
 		es = null;
+		lastLogSeq = -1;
 	};
 }
 

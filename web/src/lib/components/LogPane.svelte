@@ -19,7 +19,7 @@
 	};
 </script>
 
-<pre class="log-pane" aria-label="Live log" bind:this={box} onscroll={scrolled}>{#each lines as l (l.seq)}<div>{l.line}</div>{/each}</pre>
+<pre class="log-pane" role="log" aria-label="Live log" bind:this={box} onscroll={scrolled}>{#each lines as l (l.seq)}<div>{l.line}</div>{/each}</pre>
 
 <style>
 	.log-pane { font-family: ui-monospace, monospace; max-height: 16rem; min-height: 4rem; overflow: auto; margin: 0.5rem 0; padding: 0.4rem; border: 1px solid var(--border); font-size: 0.85em; }

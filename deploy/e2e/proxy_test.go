@@ -333,6 +333,7 @@ func TestEndToEndProxyAsyncDeploy(t *testing.T) {
 			Status string `json:"status"`
 		} `json:"body"`
 	}
+	logEvents := 0
 	timeout := time.After(90 * time.Second)
 wait:
 	for {
@@ -343,6 +344,8 @@ wait:
 			}
 			ev, data, _ := strings.Cut(s, "|")
 			switch ev {
+			case "log-line":
+				logEvents++
 			case "deploy-step":
 				var st struct {
 					ID    string `json:"id"`
@@ -366,6 +369,22 @@ wait:
 	}
 	if result.HTTPStatus != 201 || result.Body.Status != "applied" {
 		t.Fatalf("deploy-result = %+v, want 201 applied", result)
+	}
+
+	// The restart's dhcpd lines reach the stream as log-line events, at the
+	// latest 10 s after the result.
+	for lateLog := time.After(10 * time.Second); logEvents == 0; {
+		select {
+		case s, ok := <-events:
+			if !ok {
+				t.Fatal("event stream closed before a log-line event")
+			}
+			if strings.HasPrefix(s, "log-line|") {
+				logEvents++
+			}
+		case <-lateLog:
+			t.Fatal("no log-line event on the SSE stream although the restart logged lines")
+		}
 	}
 
 	r, body = do("GET", "/api/v1/deployments/"+d.ID, "", "", false)

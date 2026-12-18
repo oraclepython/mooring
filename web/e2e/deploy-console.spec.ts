@@ -32,7 +32,7 @@ test('deploy console: steps, result, live log, log page, instance label', async 
 		await expect(steps.locator('li.ok').filter({ hasText: s }).first()).toContainText('✓', { timeout: 60_000 });
 	}
 	await expect(page.getByText('Applied', { exact: true })).toBeVisible({ timeout: 60_000 });
-	await expect(page.getByLabel('Live log').locator('div').first()).toBeVisible({ timeout: 30_000 });
+	await expect(page.getByRole('log', { name: 'Live log' }).locator('div', { hasText: /\S/ }).first()).toBeVisible({ timeout: 30_000 });
 
 	await page.goto('/monitoring/log');
 	await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 30_000 });

@@ -23,6 +23,8 @@ class FakeES {
 		for (const f of this.listeners[n] ?? []) f({ data: JSON.stringify(data) });
 	}
 }
+// the calls other than the log catch-up the stream's open makes
+const otherCalls = () => GET.mock.calls.filter((c) => c[0] !== '/v1/log').length;
 const cur = { id: 'a', kind: 'drift', detected_at: '2026-12-05T10:00:00Z', changed: [], parse_error: '' };
 
 beforeEach(() => {
@@ -38,9 +40,9 @@ it('open reads GET /v1/drift once and holds current; reconnect reads again', asy
 	expect(es.url).toBe('/api/v1/events');
 	es.onopen?.();
 	await vi.waitFor(() => expect(get(drift)?.kind).toBe('drift'));
-	expect(GET).toHaveBeenCalledTimes(1);
+	expect(otherCalls()).toBe(1);
 	es.onopen?.();
-	await vi.waitFor(() => expect(GET).toHaveBeenCalledTimes(2));
+	await vi.waitFor(() => expect(otherCalls()).toBe(2));
 	close();
 });
 
@@ -72,7 +74,7 @@ it('a drift event triggers exactly one GET /v1/drift and its draft_overlap lands
 	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
 	FakeES.made[0].fire('drift', { id: 'b', kind: 'drift', detected_at: 'x', summary: 's', changed_count: 1 });
 	await vi.waitFor(() => expect(get(drift)?.draft_overlap).toEqual(overlap));
-	expect(GET).toHaveBeenCalledTimes(1);
+	expect(otherCalls()).toBe(1);
 	close();
 });
 
@@ -83,7 +85,7 @@ it('a dhcpd event reads GET /v1/drift once and sets dhcpdLoad', async () => {
 	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
 	FakeES.made[0].fire('dhcpd', {});
 	await vi.waitFor(() => expect(get(dhcpdLoad)).toEqual(d));
-	expect(GET).toHaveBeenCalledTimes(1);
+	expect(otherCalls()).toBe(1);
 	close();
 });
 
@@ -94,7 +96,7 @@ it('a dhcpd-gate event reads GET /v1/drift once and sets dhcpdLoad', async () =>
 	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
 	FakeES.made[0].fire('dhcpd-gate', { open: false, reason: 'dhcpd-died', since: 's' });
 	await vi.waitFor(() => expect(get(dhcpdLoad)).toEqual(d));
-	expect(GET).toHaveBeenCalledTimes(1);
+	expect(otherCalls()).toBe(1);
 	close();
 });
 
@@ -162,5 +164,27 @@ it('deploy-step and deploy-result feed the operation store, log-line its listene
 	await vi.waitFor(() => expect(GET).toHaveBeenCalledWith('/v1/deployments/{id}', { params: { path: { id: 'd1' } } }));
 	es.fire('deploy-result', { id: 'd1', kind: 'deployment', status: 'applied', http_status: 201, body: {} });
 	expect(get(operation)?.result?.http_status).toBe(201);
+	close();
+});
+
+it('lines logged while the stream was down reach the log listeners after the reconnect, once', async () => {
+	const { onLogLine } = await import('./drift');
+	const page = (seqs: number[]) => ({ data: { lines: seqs.map((seq) => ({ seq, time: 't', line: 'l' + seq })).reverse(), page: { total: seqs.length, limit: 200 } } });
+	GET.mockImplementation(async (path: string) => (path === '/v1/log' ? page(logSeqs) : { data: { current: cur } }));
+	let logSeqs = [1, 2];
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	const es = FakeES.made[0];
+	const f = vi.fn();
+	const off = onLogLine(f);
+	es.onopen?.(); // the first open only notes where the log stands
+	await vi.waitFor(() => expect(GET).toHaveBeenCalledWith('/v1/log', expect.anything()));
+	await new Promise((r) => setTimeout(r, 0));
+	expect(f).not.toHaveBeenCalled();
+	es.fire('log-line', { seq: 3, time: 't', line: 'l3' });
+	logSeqs = [1, 2, 3, 4, 5]; // 4 and 5 were logged while the stream was down
+	es.onopen?.();
+	await vi.waitFor(() => expect(f).toHaveBeenCalledTimes(3));
+	expect(f.mock.calls.map((c) => c[0].seq)).toEqual([3, 4, 5]);
+	off();
 	close();
 });
