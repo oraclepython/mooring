@@ -182,6 +182,10 @@ func init() {
 	driftevent.IDValidator = drifteventDescID.Validators[0].(func(string) error)
 	eventcursorFields := schema.EventCursor{}.Fields()
 	_ = eventcursorFields
+	// eventcursorDescEpoch is the schema descriptor for epoch field.
+	eventcursorDescEpoch := eventcursorFields[2].Descriptor()
+	// eventcursor.DefaultEpoch holds the default value on creation for the epoch field.
+	eventcursor.DefaultEpoch = eventcursorDescEpoch.Default.(string)
 	// eventcursorDescID is the schema descriptor for id field.
 	eventcursorDescID := eventcursorFields[0].Descriptor()
 	// eventcursor.IDValidator is a validator for the "id" field. It is called by the builders before save.

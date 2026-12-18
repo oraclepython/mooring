@@ -19,6 +19,8 @@ type EventCursor struct {
 	ID string `json:"id,omitempty"`
 	// After holds the value of the "after" field.
 	After uint64 `json:"after,omitempty"`
+	// Epoch holds the value of the "epoch" field.
+	Epoch string `json:"epoch,omitempty"`
 	// UpdatedAt holds the value of the "updated_at" field.
 	UpdatedAt    time.Time `json:"updated_at,omitempty"`
 	selectValues sql.SelectValues
@@ -31,7 +33,7 @@ func (*EventCursor) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case eventcursor.FieldAfter:
 			values[i] = new(sql.NullInt64)
-		case eventcursor.FieldID:
+		case eventcursor.FieldID, eventcursor.FieldEpoch:
 			values[i] = new(sql.NullString)
 		case eventcursor.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -61,6 +63,12 @@ func (_m *EventCursor) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field after", values[i])
 			} else if value.Valid {
 				_m.After = uint64(value.Int64)
+			}
+		case eventcursor.FieldEpoch:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field epoch", values[i])
+			} else if value.Valid {
+				_m.Epoch = value.String
 			}
 		case eventcursor.FieldUpdatedAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -106,6 +114,9 @@ func (_m *EventCursor) String() string {
 	builder.WriteString(fmt.Sprintf("id=%v, ", _m.ID))
 	builder.WriteString("after=")
 	builder.WriteString(fmt.Sprintf("%v", _m.After))
+	builder.WriteString(", ")
+	builder.WriteString("epoch=")
+	builder.WriteString(_m.Epoch)
 	builder.WriteString(", ")
 	builder.WriteString("updated_at=")
 	builder.WriteString(_m.UpdatedAt.Format(time.ANSIC))

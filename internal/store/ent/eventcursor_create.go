@@ -26,6 +26,20 @@ func (_c *EventCursorCreate) SetAfter(v uint64) *EventCursorCreate {
 	return _c
 }
 
+// SetEpoch sets the "epoch" field.
+func (_c *EventCursorCreate) SetEpoch(v string) *EventCursorCreate {
+	_c.mutation.SetEpoch(v)
+	return _c
+}
+
+// SetNillableEpoch sets the "epoch" field if the given value is not nil.
+func (_c *EventCursorCreate) SetNillableEpoch(v *string) *EventCursorCreate {
+	if v != nil {
+		_c.SetEpoch(*v)
+	}
+	return _c
+}
+
 // SetUpdatedAt sets the "updated_at" field.
 func (_c *EventCursorCreate) SetUpdatedAt(v time.Time) *EventCursorCreate {
 	_c.mutation.SetUpdatedAt(v)
@@ -45,6 +59,7 @@ func (_c *EventCursorCreate) Mutation() *EventCursorMutation {
 
 // Save creates the EventCursor in the database.
 func (_c *EventCursorCreate) Save(ctx context.Context) (*EventCursor, error) {
+	_c.defaults()
 	return withHooks(ctx, _c.sqlSave, _c.mutation, _c.hooks)
 }
 
@@ -70,10 +85,21 @@ func (_c *EventCursorCreate) ExecX(ctx context.Context) {
 	}
 }
 
+// defaults sets the default values of the builder before save.
+func (_c *EventCursorCreate) defaults() {
+	if _, ok := _c.mutation.Epoch(); !ok {
+		v := eventcursor.DefaultEpoch
+		_c.mutation.SetEpoch(v)
+	}
+}
+
 // check runs all checks and user-defined validators on the builder.
 func (_c *EventCursorCreate) check() error {
 	if _, ok := _c.mutation.After(); !ok {
 		return &ValidationError{Name: "after", err: errors.New(`ent: missing required field "EventCursor.after"`)}
+	}
+	if _, ok := _c.mutation.Epoch(); !ok {
+		return &ValidationError{Name: "epoch", err: errors.New(`ent: missing required field "EventCursor.epoch"`)}
 	}
 	if _, ok := _c.mutation.UpdatedAt(); !ok {
 		return &ValidationError{Name: "updated_at", err: errors.New(`ent: missing required field "EventCursor.updated_at"`)}
@@ -122,6 +148,10 @@ func (_c *EventCursorCreate) createSpec() (*EventCursor, *sqlgraph.CreateSpec) {
 		_spec.SetField(eventcursor.FieldAfter, field.TypeUint64, value)
 		_node.After = value
 	}
+	if value, ok := _c.mutation.Epoch(); ok {
+		_spec.SetField(eventcursor.FieldEpoch, field.TypeString, value)
+		_node.Epoch = value
+	}
 	if value, ok := _c.mutation.UpdatedAt(); ok {
 		_spec.SetField(eventcursor.FieldUpdatedAt, field.TypeTime, value)
 		_node.UpdatedAt = value
@@ -147,6 +177,7 @@ func (_c *EventCursorCreateBulk) Save(ctx context.Context) ([]*EventCursor, erro
 	for i := range _c.builders {
 		func(i int, root context.Context) {
 			builder := _c.builders[i]
+			builder.defaults()
 			var mut Mutator = MutateFunc(func(ctx context.Context, m Mutation) (Value, error) {
 				mutation, ok := m.(*EventCursorMutation)
 				if !ok {

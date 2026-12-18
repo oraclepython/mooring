@@ -227,3 +227,110 @@ func TestDhcpEventsCount(t *testing.T) {
 		t.Fatalf("count = %d, %v", n, err)
 	}
 }
+
+const (
+	epochE1 = "0190a1b2-0000-7000-8000-000000000001"
+	epochE2 = "0190a1b2-0000-7000-8000-000000000002"
+)
+
+func mustHelperCursor(t *testing.T, s *SQLite) HelperCursor {
+	t.Helper()
+	c, err := s.DhcpEventHelperCursor(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func mustRecordAt(t *testing.T, s *SQLite, e DhcpEvent, cur *HelperCursor) bool {
+	t.Helper()
+	ok, err := s.DhcpEventRecordAt(context.Background(), e, cur)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ok
+}
+
+func TestHelperCursorEpoch(t *testing.T) {
+	s, _ := openTest(t)
+	if c := mustHelperCursor(t, s); c != (HelperCursor{}) {
+		t.Fatalf("fresh %+v", c)
+	}
+	mustRecordAt(t, s, ev("a", 5, "lease", evT0), &HelperCursor{epochE1, 5})
+	if c := mustHelperCursor(t, s); c != (HelperCursor{epochE1, 5}) {
+		t.Fatalf("after e1 %+v", c)
+	}
+	mustRecordAt(t, s, ev("gap", 0, "gap", evT0), nil)
+	if c := mustHelperCursor(t, s); c != (HelperCursor{epochE1, 5}) {
+		t.Fatalf("after gap %+v", c)
+	}
+	mustRecordAt(t, s, ev("gap2", 0, "gap", evT0), &HelperCursor{epochE2, 0})
+	if c := mustHelperCursor(t, s); c != (HelperCursor{epochE2, 0}) {
+		t.Fatalf("after gap2 %+v", c)
+	}
+	if n := mustCursor(t, s); n != 0 {
+		t.Fatalf("cursor %d", n)
+	}
+}
+
+func TestHelperCursorSet(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := context.Background()
+	for _, want := range []HelperCursor{{epochE1, 7}, {epochE2, 3}} {
+		if err := s.DhcpEventCursorSet(ctx, want); err != nil {
+			t.Fatal(err)
+		}
+		if c := mustHelperCursor(t, s); c != want {
+			t.Fatalf("got %+v want %+v", c, want)
+		}
+	}
+}
+
+func TestDhcpEventRecordKeepsEpoch(t *testing.T) {
+	s, _ := openTest(t)
+	if err := s.DhcpEventCursorSet(context.Background(), HelperCursor{epochE1, 5}); err != nil {
+		t.Fatal(err)
+	}
+	mustRecord(t, s, ev("a", 6, "lease", evT0))
+	if c := mustHelperCursor(t, s); c != (HelperCursor{epochE1, 6}) {
+		t.Fatalf("seq 6 %+v", c)
+	}
+	mustRecord(t, s, ev("b", 0, "gap", evT0))
+	if c := mustHelperCursor(t, s); c != (HelperCursor{epochE1, 6}) {
+		t.Fatalf("seq 0 %+v", c)
+	}
+}
+
+func TestRecordAtDuplicateMovesCursor(t *testing.T) {
+	s, _ := openTest(t)
+	if !mustRecordAt(t, s, ev("a", 1, "lease", evT0), &HelperCursor{epochE1, 1}) {
+		t.Fatal("first not stored")
+	}
+	if mustRecordAt(t, s, ev("a", 1, "lease", evT0), &HelperCursor{epochE1, 9}) {
+		t.Fatal("duplicate stored")
+	}
+	if c := mustHelperCursor(t, s); c != (HelperCursor{epochE1, 9}) {
+		t.Fatalf("got %+v", c)
+	}
+}
+
+func TestMigrate0018KeepsCursor(t *testing.T) {
+	ctx := context.Background()
+	dir := schemaDir(t, 17)
+	db := openRaw(t, dir)
+	if _, err := db.ExecContext(ctx, `INSERT INTO event_cursors (id, after, updated_at) VALUES ('helper', 42, '2026-12-18T10:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	s, err := Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if v := schemaVersions(t, s); !slices.Contains(v, 18) {
+		t.Fatalf("versions %v", v)
+	}
+	if c := mustHelperCursor(t, s); c != (HelperCursor{"", 42}) {
+		t.Fatalf("cursor %+v", c)
+	}
+}

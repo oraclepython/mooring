@@ -13,6 +13,8 @@ const (
 	FieldID = "id"
 	// FieldAfter holds the string denoting the after field in the database.
 	FieldAfter = "after"
+	// FieldEpoch holds the string denoting the epoch field in the database.
+	FieldEpoch = "epoch"
 	// FieldUpdatedAt holds the string denoting the updated_at field in the database.
 	FieldUpdatedAt = "updated_at"
 	// Table holds the table name of the eventcursor in the database.
@@ -23,6 +25,7 @@ const (
 var Columns = []string{
 	FieldID,
 	FieldAfter,
+	FieldEpoch,
 	FieldUpdatedAt,
 }
 
@@ -37,6 +40,8 @@ func ValidColumn(column string) bool {
 }
 
 var (
+	// DefaultEpoch holds the default value on creation for the "epoch" field.
+	DefaultEpoch string
 	// IDValidator is a validator for the "id" field. It is called by the builders before save.
 	IDValidator func(string) error
 )
@@ -52,6 +57,11 @@ func ByID(opts ...sql.OrderTermOption) OrderOption {
 // ByAfter orders the results by the after field.
 func ByAfter(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAfter, opts...).ToFunc()
+}
+
+// ByEpoch orders the results by the epoch field.
+func ByEpoch(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldEpoch, opts...).ToFunc()
 }
 
 // ByUpdatedAt orders the results by the updated_at field.

@@ -189,6 +189,14 @@ type TokenInfo struct {
 	Scope string
 }
 
+// HelperCursor is where the API stands in the helper's event spool: the
+// spool's epoch ("" = unknown, from before leg 20) and the seq of the last
+// event stored from it (leg 20).
+type HelperCursor struct {
+	Epoch string
+	After uint64
+}
+
 // DhcpEvent is one event received from the helper's stream. Seq is 0 for an
 // event the server synthesised (a gap).
 type DhcpEvent struct {
@@ -419,9 +427,17 @@ type Store interface {
 	// transaction.
 	LeasesSetSubnets(ctx context.Context, subnetByLease map[string]string) error
 	// DhcpEventRecord stores a helper event unless its id exists (then
-	// stored is false). When e.Seq > 0 the cursor becomes e.Seq in the same
-	// transaction, also for a duplicate.
+	// stored is false). When e.Seq > 0 the cursor's after becomes e.Seq (its
+	// epoch is kept) in the same transaction, also for a duplicate.
 	DhcpEventRecord(ctx context.Context, e DhcpEvent) (stored bool, err error)
+	// DhcpEventRecordAt stores e unless its id exists and, when cur is not
+	// nil, sets the cursor to *cur in the same transaction (also for a
+	// duplicate). cur nil leaves the cursor alone.
+	DhcpEventRecordAt(ctx context.Context, e DhcpEvent, cur *HelperCursor) (stored bool, err error)
+	// DhcpEventHelperCursor returns the stored cursor; zero when none.
+	DhcpEventHelperCursor(ctx context.Context) (HelperCursor, error)
+	// DhcpEventCursorSet sets the cursor.
+	DhcpEventCursorSet(ctx context.Context, c HelperCursor) error
 	// DhcpEventCursor returns the seq of the last event stored with seq > 0,
 	// 0 when none.
 	DhcpEventCursor(ctx context.Context) (uint64, error)
