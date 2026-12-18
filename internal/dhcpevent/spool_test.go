@@ -1,9 +1,12 @@
 package dhcpevent
 
 import (
+	"errors"
 	"fmt"
+	"github.com/google/uuid"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -367,5 +370,97 @@ func TestSpoolConcurrent(t *testing.T) {
 	wg.Wait()
 	if s.Last() != 1000 {
 		t.Fatal(s.Last())
+	}
+}
+
+func TestSpoolEpochStable(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "spool")
+	s, err := OpenSpool(dir, opts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ep := s.Epoch()
+	if _, err := uuid.Parse(ep); err != nil {
+		t.Fatalf("epoch %q: %v", ep, err)
+	}
+	s.Close()
+	s2 := openT(t, dir, opts())
+	if s2.Epoch() != ep {
+		t.Errorf("epoch changed: %s -> %s", ep, s2.Epoch())
+	}
+}
+
+func TestSpoolEpochNewSpool(t *testing.T) {
+	a := openT(t, filepath.Join(t.TempDir(), "a"), opts())
+	b := openT(t, filepath.Join(t.TempDir(), "b"), opts())
+	if a.Epoch() == b.Epoch() {
+		t.Error("two spools share an epoch")
+	}
+}
+
+func TestSpoolEpochBadFileReplaced(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "spool")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "epoch"), []byte("garbage\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := openT(t, dir, opts())
+	if _, err := uuid.Parse(s.Epoch()); err != nil || s.Epoch() == "garbage" {
+		t.Fatalf("epoch %q", s.Epoch())
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "epoch")); string(b) != s.Epoch()+"\n" {
+		t.Errorf("file = %q", b)
+	}
+}
+
+func TestSpoolCorruptErrors(t *testing.T) {
+	mk := func() string {
+		d := filepath.Join(t.TempDir(), "spool")
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	d := mk()
+	os.WriteFile(filepath.Join(d, "last-seq"), []byte("x\n"), 0o600)
+	if _, err := OpenSpool(d, opts()); !errors.Is(err, ErrSpoolCorrupt) {
+		t.Errorf("last-seq: %v", err)
+	}
+	d = mk()
+	os.WriteFile(filepath.Join(d, "seg-abc.jsonl"), []byte("x\n"), 0o600)
+	if _, err := OpenSpool(d, opts()); !errors.Is(err, ErrSpoolCorrupt) {
+		t.Errorf("segment name: %v", err)
+	}
+	d = mk()
+	o := opts()
+	o.SegmentMax = 2
+	s, err := OpenSpool(d, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fill(t, s, 5)
+	s.Close()
+	names, _ := filepath.Glob(filepath.Join(d, "seg-*.jsonl"))
+	sort.Strings(names)
+	b, _ := os.ReadFile(names[0])
+	lines := strings.SplitAfter(string(b), "\n")
+	if err := os.WriteFile(names[0], []byte("not json\n"+lines[1]), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenSpool(d, o); !errors.Is(err, ErrSpoolCorrupt) {
+		t.Errorf("bad line: %v", err)
+	}
+	if os.Getuid() != 0 {
+		d = mk()
+		if err := os.Chmod(d, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.Chmod(d, 0o700) })
+		_, err := OpenSpool(d, opts())
+		if err == nil || errors.Is(err, ErrSpoolCorrupt) {
+			t.Errorf("unreadable dir: %v", err)
+		}
 	}
 }

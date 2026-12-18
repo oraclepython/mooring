@@ -5,8 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"strconv"
 	"sync"
 	"time"
@@ -27,7 +29,24 @@ const (
 	GapContainerRecreate = "container-recreated"
 	GapLogRotated        = "log-rotated"
 	GapDockerEvents      = "docker-events"
+	GapCursorCorrupt     = "cursor-corrupt"
+	GapSpoolCorrupt      = "spool-corrupt"
 )
+
+// inspectTimeout bounds one Docker inspect, so only the two long streams can block.
+var inspectTimeout = 30 * time.Second
+
+// stuckAfter is how long inspect may fail in one loop before Health reports stuck.
+var stuckAfter = 2 * time.Minute
+
+// Health is the publisher's state for the events protocol (leg 20). The
+// follower fills Stuck and Problem; the server adds Epoch and Last.
+type Health struct {
+	Epoch   string `json:"epoch"`
+	Last    uint64 `json:"last"`
+	Stuck   bool   `json:"stuck"`
+	Problem string `json:"problem,omitempty"`
+}
 
 const (
 	cursorSaveEvery = 5 * time.Second
@@ -54,7 +73,11 @@ type Follower struct {
 	cur       Cursor
 	lastSaved time.Time
 	dirty     bool
-	wake      chan struct{} // a Docker start event: reconnect the log now
+	wake      chan struct{}        // a Docker start event: reconnect the log now
+	failSince map[string]time.Time // per loop: first failed inspect of the current run
+	failErr   map[string]string    // per loop: the latest inspect error
+
+	noCursorReason string // reason of the first gap when the cursor is empty; "" = no-cursor
 }
 
 func (f *Follower) now() time.Time {
@@ -104,6 +127,15 @@ func (f *Follower) sleep(ctx context.Context, attempt int, wake <-chan struct{})
 // retried; a spool or cursor write error is returned.
 func (f *Follower) Run(ctx context.Context) error {
 	c, _, err := LoadCursor(f.CursorPath)
+	if errors.Is(err, ErrCursorCorrupt) {
+		if f.Log != nil {
+			f.Log.Error("cursor damaged; moved aside and starting without it", "err", err.Error())
+		}
+		if rerr := os.Rename(f.CursorPath, f.CursorPath+".corrupt"); rerr != nil {
+			return fmt.Errorf("follow: %w", rerr)
+		}
+		c, err, f.noCursorReason = Cursor{}, nil, GapCursorCorrupt
+	}
 	if err != nil {
 		return fmt.Errorf("follow: %w", err)
 	}
@@ -122,7 +154,7 @@ func (f *Follower) Run(ctx context.Context) error {
 	defer cancel()
 	errs := make(chan error, 2)
 	go func() { errs <- f.logsLoop(ctx) }()
-	go func() { errs <- f.eventsLoop(ctx) }()
+	go func() { errs <- f.eventsLoop(ctx, c.ContainerID) }()
 	var first error
 	for range 2 {
 		if err := <-errs; err != nil && first == nil {
@@ -176,34 +208,50 @@ func (f *Follower) appendEvent(e Event) error {
 	return nil
 }
 
-// gap stores a gap event; start nil means unknown.
-func (f *Follower) gap(start *time.Time, end time.Time, reason string) error {
-	now := f.now()
+// GapEvent builds a gap event (seq set by the spool); start nil = unknown.
+func GapEvent(now time.Time, start *time.Time, end time.Time, reason string) Event {
 	s := "null"
 	var sj any
 	if start != nil {
 		s = start.UTC().Format(time.RFC3339Nano)
 		sj = s
 	}
-	d, err := json.Marshal(map[string]any{"start": sj, "end": end.UTC().Format(time.RFC3339Nano), "reason": reason})
-	if err != nil {
-		return err
-	}
+	d, _ := json.Marshal(map[string]any{"start": sj, "end": end.UTC().Format(time.RFC3339Nano), "reason": reason})
+	return Event{ID: ID(now, "gap "+reason+" "+s), Type: Gap, Time: now, Source: SourcePublisher, Detail: d}
+}
+
+// gap stores a gap event; start nil means unknown.
+func (f *Follower) gap(start *time.Time, end time.Time, reason string) error {
 	f.logf("gap", "reason", reason)
-	return f.appendEvent(Event{ID: ID(now, "gap "+reason+" "+s), Type: Gap, Time: now, Source: SourcePublisher, Detail: d})
+	return f.appendEvent(GapEvent(f.now(), start, end, reason))
 }
 
 // inspect retries until the target can be inspected; ok is false when ctx
 // ended first.
 func (f *Follower) inspect(ctx context.Context, what string) (helperproto.State, bool) {
 	for attempt := 0; ; attempt++ {
-		st, err := f.Docker.Inspect(ctx, f.Target)
+		ictx, cancel := context.WithTimeout(ctx, inspectTimeout)
+		st, err := f.Docker.Inspect(ictx, f.Target)
+		cancel()
 		if err == nil {
+			f.mu.Lock()
+			delete(f.failSince, what)
+			delete(f.failErr, what)
+			f.mu.Unlock()
 			return st, true
 		}
 		if ctx.Err() != nil {
 			return st, false
 		}
+		f.mu.Lock()
+		if f.failSince == nil {
+			f.failSince, f.failErr = map[string]time.Time{}, map[string]string{}
+		}
+		if _, ok := f.failSince[what]; !ok {
+			f.failSince[what] = f.now()
+		}
+		f.failErr[what] = err.Error()
+		f.mu.Unlock()
 		if attempt == 0 {
 			f.logf("docker inspect failed, retrying", "loop", what, "err", err)
 		}
@@ -310,6 +358,23 @@ func (f *Follower) logsLoop(ctx context.Context) error {
 	return nil
 }
 
+// Health reports stuck when docker inspect has failed in one loop for at
+// least stuckAfter (logs checked first, then events). Computed from the
+// stamps on each call: no timer.
+func (f *Follower) Health() Health {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	now := f.now()
+	for _, loop := range []string{"logs", "events"} {
+		since, ok := f.failSince[loop]
+		if ok && now.Sub(since) >= stuckAfter {
+			return Health{Stuck: true, Problem: fmt.Sprintf("docker inspect of %s failing since %s (%s loop): %s",
+				f.Target, since.UTC().Format(time.RFC3339), loop, f.failErr[loop])}
+		}
+	}
+	return Health{}
+}
+
 // planLogs decides where to read from and appends the gap (if any) that
 // the cursor implies. check says the first line received must prove
 // continuity.
@@ -318,7 +383,11 @@ func (f *Follower) planLogs(st helperproto.State) (since time.Time, check bool, 
 	now := f.now()
 	switch {
 	case c.ContainerID == "":
-		if err := f.gap(nil, now, GapNoCursor); err != nil {
+		reason := GapNoCursor
+		if f.noCursorReason != "" {
+			reason = f.noCursorReason
+		}
+		if err := f.gap(nil, now, reason); err != nil {
 			return since, false, err
 		}
 		err := f.update(true, func(c *Cursor) {
@@ -346,13 +415,15 @@ func (f *Follower) planLogs(st helperproto.State) (since time.Time, check bool, 
 	return c.LogTime.Add(-time.Second), c.LogHash != "", nil
 }
 
-func (f *Follower) eventsLoop(ctx context.Context) error {
+func (f *Follower) eventsLoop(ctx context.Context, lastID string) error {
 	attempt := 0
 	for ctx.Err() == nil {
 		st, ok := f.inspect(ctx, "events")
 		if !ok {
 			return nil
 		}
+		recreated := lastID != "" && lastID != st.ID
+		lastID = st.ID
 		c := f.snapshot()
 		since := c.EventTime
 		// Replay check: a start or a stop after the baseline must show up
@@ -360,6 +431,21 @@ func (f *Follower) eventsLoop(ctx context.Context) error {
 		chk := replayCheck{
 			start: !since.IsZero() && st.StartedAt.After(since),
 			died:  !since.IsZero() && st.FinishedAt.After(since),
+		}
+		if recreated {
+			// The logs loop reports container-recreated for this period; a
+			// docker-events gap would repeat it (B-141).
+			chk.start = false
+			if st.StartedAt.After(since) {
+				since = st.StartedAt
+				if err := f.update(true, func(c *Cursor) {
+					if st.StartedAt.After(c.EventTime) {
+						c.EventTime = st.StartedAt
+					}
+				}); err != nil {
+					return err
+				}
+			}
 		}
 		if since.IsZero() {
 			since = f.now()

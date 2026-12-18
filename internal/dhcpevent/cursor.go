@@ -3,6 +3,7 @@ package dhcpevent
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -18,8 +19,11 @@ type Cursor struct {
 	EventTime   time.Time `json:"event_time"` // time of the last Docker event read
 }
 
+// ErrCursorCorrupt marks a cursor file that is not valid JSON.
+var ErrCursorCorrupt = errors.New("cursor damaged")
+
 // LoadCursor reads the cursor at path. A missing file gives ok=false and no
-// error; unreadable JSON is an error.
+// error; unreadable JSON is ErrCursorCorrupt.
 func LoadCursor(path string) (c Cursor, ok bool, err error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -29,7 +33,7 @@ func LoadCursor(path string) (c Cursor, ok bool, err error) {
 		return Cursor{}, false, err
 	}
 	if err := json.Unmarshal(b, &c); err != nil {
-		return Cursor{}, false, err
+		return Cursor{}, false, fmt.Errorf("%w: %v", ErrCursorCorrupt, err)
 	}
 	return c, true, nil
 }
