@@ -1,6 +1,6 @@
 # B-160: Outage table can grow
 
-- **Status:** open
+- **Status:** done in leg-18a
 - **Area:** Deploy and ops
 - **Timeline group:** N4
 - **Source:** leg-15e fix-wave re-review

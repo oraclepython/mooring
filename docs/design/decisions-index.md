@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-17 (leg 17c2), 2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
+2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
 
 ## Architecture (Dan's decisions only)
 
@@ -579,6 +579,21 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 17c2-R7 | Host values and tokens are read-only in the UI; tokens are still created and deleted with `mooring-api token …` | Claude's call | [leg-17c2 §7](leg-17c2-mooring-options.md#7-decision-log) |
 | 17c2-9 | A settings PATCH that changes nothing stores nothing; the UI refuses an emptied number field | Claude's call | [leg-17c2 §7](leg-17c2-mooring-options.md#7-decision-log) |
 | 17c2-D | Merged (PR #85) and deployed on ns10 (526ca63) | Dan | [leg-17c2 §7](leg-17c2-mooring-options.md#7-decision-log) |
+
+## Leg 18a: deletion safety (2026-12-17)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 18a-1 | N4 split into 18a (deletion safety, before the first deletion ~2026-12-27) and 18b (minors); deletion stays on, 15 days | Dan | [leg-18a §7](leg-18a-deletion-safety.md#7-decision-log) |
+| 18a-R1 | A lifecycle settings PATCH that changes nothing stores nothing (same ETag, no history, notification or event) | Claude's call | [leg-18a §7](leg-18a-deletion-safety.md#7-decision-log) |
+| 18a-R2 | The lifecycle engine starts after the watch record is read, and makes no pass before `LifecycleStart` | Claude's call | [leg-18a §7](leg-18a-deletion-safety.md#7-decision-log) |
+| 18a-R3/R6 | Shutdown and a draft ETag race are not deletion failures; the race is reported by `lifecycle-delete-waiting` | Claude's call | [leg-18a §7](leg-18a-deletion-safety.md#7-decision-log) |
+| 18a-R4 | One refused host does not fail the batch: per-host fallback, one draft change per host, refused hosts listed | Claude → Dan | [leg-18a §7](leg-18a-deletion-safety.md#7-decision-log) |
+| 18a-R5 | A staged deletion is stored (`lifecycle_staged`) and survives a restart; deployed only if every staged host is still due, else the draft is reset | Claude's call | [leg-18a §7](leg-18a-deletion-safety.md#7-decision-log) |
+| 18a-R8 | Old outages merged per UTC month at prune (fail-safe: only adds unwatched time) | Claude's call | [leg-18a §7](leg-18a-deletion-safety.md#7-decision-log) |
+| 18a-R9 | A lost ACK (model unreadable or last-seen write failed) holds automatic deletion until a restart | Claude → Dan (Dan: until restart, not 24 h) | [leg-18a §7](leg-18a-deletion-safety.md#7-decision-log) |
+| 18a-D | Merged (PR #90) and deployed on ns10 (eef73d1) | Dan | [leg-18a §7](leg-18a-deletion-safety.md#7-decision-log) |
+| 18a-7 | The first automatic deletion (17 never-seen reservations, 2026-12-27) runs as designed | Dan | [leg-18a §7](leg-18a-deletion-safety.md#7-decision-log) |
 
 ## Tracking and process (2026-12-11/12)
 

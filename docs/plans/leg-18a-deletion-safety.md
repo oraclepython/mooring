@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development (Mooring: sonnet subagents, briefs per skill `mooring-brief`).
 
-**Progress:** tasks 1–4 and the final review done 2026-12-17; PR open, merge and ns10 deploy on Dan's go (before 2026-12-27). Results in the leg notes §4.
+**Progress:** done 2026-12-17: all tasks complete, merged (PR #90) and deployed to ns10 at eef73d1; results in the leg notes §5.
 
 **Goal:** automatic deletion on ns10 (on, 15 days, first due about 2026-12-27) is safe: no pass
 before the outage record, no false failures (shutdown, ETag race), one bad host never blocks
@@ -60,6 +60,6 @@ every task.
 - [x] Whole-branch review (sonnet), fixes, gate green.
 - [x] OpenAPI: notification types `lifecycle-ack-lost`, `failed` detail; `npm run gen:api` if the
       web types change.
-- [ ] PR; merge and ns10 deploy only on Dan's go (`mooring-deploy`, backup first), **before
+- [x] PR; merge and ns10 deploy only on Dan's go (`mooring-deploy`, backup first), **before
       2026-12-27**. Before deploying: read-only `GET /v1/lifecycle` on ns10, which hosts would go
       on the 27th, shown to Dan.

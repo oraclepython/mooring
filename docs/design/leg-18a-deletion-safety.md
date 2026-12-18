@@ -1,6 +1,6 @@
 # Leg 18a: Deletion safety — notes
 
-Status: **built 2026-12-17, PR open, waiting for Dan's merge and ns10 go**; plan approved by Dan 2026-12-17 (ruling 9: hold until restart; ruling 4: per-host changes fine).
+Status: **done 2026-12-17**: merged (PR #90, eef73d1) and deployed to ns10 at eef73d1 on Dan's go (backup `data.bak-526ca63`); plan approved by Dan 2026-12-17.
 Item: [N4](../02.legs-index/N4-lifecycle-and-dns-follow-ups.md) (Dan's split 2026-12-17: 18a
 deletion safety, 18b minors). Plan: [`../plans/leg-18a-deletion-safety.md`](../plans/leg-18a-deletion-safety.md).
 Backlog: B-162, B-159 (deletion path), B-160. Branch `leg/18a-deletion-safety` from main 3aa6828.
@@ -28,7 +28,7 @@ Code today (anchors on 3aa6828):
 | 9 lost ACK | `lifecycle_record.go:103-106` `LifecycleEvent` | applied model unreadable → WARN only; the ACK's last-seen is lost and the host can age toward deletion |
 | 10 tests | `internal/api/lifecycle_delete_test.go` | — |
 
-## 2. Rulings (Claude's calls, open to Dan's correction)
+## 2. Decisions (Claude's rulings; Dan's answers in §4)
 
 1. **No-op PATCH (B-162).** Compare `after` with `before` ignoring `Version` and `UpdatedAt`
    (both zeroed in a copy). Equal and not a dry run: no `LifecycleSettingsPut`, no history, no
@@ -81,7 +81,15 @@ Code today (anchors on 3aa6828):
     host past `delete_after_days` is deleted and deployed; a second, whose removal is refused
     (ruling 4), is reported in `lifecycle-delete-failed` and stays.
 
-## 3. Dan's answers (2026-12-17)
+## 3. Endpoints
+
+No new endpoints. `PATCH /v1/settings/lifecycle`: a PATCH that changes nothing stores nothing
+(same ETag, empty effect, no history, notification or event). New notification type
+`lifecycle-ack-lost`; `lifecycle-delete-failed` detail gains `failed: [{id, name, error}]`;
+`lifecycle-delete-held` also carries the lost-ACK reason. New table `lifecycle_staged`
+(migration 0016).
+
+## 4. Dan's answers (2026-12-17)
 
 - Ruling 9: hold deletion **until a restart** after a lost ACK (not 24 h).
 - Ruling 4: one draft change per host in the fallback is fine.
@@ -89,11 +97,18 @@ Code today (anchors on 3aa6828):
   27th): `GET /v1/lifecycle` (each tracked host's age and state) projected to 2026-12-27,
   read-only; nothing is changed on ns10 for it.
 
-## 4. Results
+## 5. Results
 
-Commits da10382 (store), 578a652 (settings, start order, clock, compaction), 6b22347 + b8b001a
-(deletion path + fix round), fdd7b46 (end-to-end test), 4f07d0b (OpenAPI), cb2a47c (final-review
-fixes). Gate green. Sonnet: 6 dispatches, 2 fix rounds; one shortfall (task 3 tests written after
+| Task | Built | Commits |
+| --- | --- | --- |
+| 1 store | `lifecycle_staged` row, `OutageCompact` | da10382 |
+| 2 settings, start | no-op PATCH, `watchReady` + engine started after `LifecycleSeed`, engine clock, compaction at prune | 578a652 |
+| 3 deletion path | staged row in the store, shutdown, ETag race, per-host fallback, lost-ACK hold | 6b22347, b8b001a (fix round 1) |
+| 4 end to end | `TestLifecycleDeleteEndToEnd` through an engine pass | fdd7b46 |
+| 5 controller | OpenAPI note 4f07d0b; final review fixes cb2a47c; results c964b5a | |
+
+Gate green. Merged PR #90 (eef73d1), deployed to ns10 at eef73d1 2026-12-17 (images api
+`cae0a51f…`, helper `d9f26de5…`, leases `e18b2b86…`; healthy, drift false, no WARN/ERROR). Sonnet: 6 dispatches, 2 fix rounds; one shortfall (task 3 tests written after
 the code; every new test then shown to fail with its guard removed).
 
 Added after the final review (Claude's rulings):
@@ -107,10 +122,33 @@ Added after the final review (Claude's rulings):
 - The staged-row write survives shutdown (`context.WithoutCancel`); a real cancellation fails
   inside `Apply` first, so a change in the draft without a row cannot happen.
 
-Accepted, for 18b or the backlog:
+## 6. Notes for later legs
+
+Accepted, filed in the backlog:
 - M1: a draft change racing the per-host fallback leaves the applied deletions in the open draft
-  (reported by `lifecycle-delete-waiting`); a later manual deploy ships them with the edit.
+  (reported by `lifecycle-delete-waiting`); a later manual deploy ships them with the edit (B-175).
 - M4: compaction can delay a deletion (never hasten it) by up to a month of old outages; it runs
-  at start only.
+  at start only (B-176).
 - `cmd/mooring-api/mooring-api` (a local `go build`) is not gitignored; one was committed and
-  removed before push.
+  removed before push (B-177).
+- 18b carries the B-159 remainder (`ip-mac-mismatch` repeats, host watch by IP only, `sts`/`hosts`
+  paired by index, the daily limit on failure notices hiding a second failure), B-161, B-153, B-157.
+- The first automatic deletion on ns10 is due 2026-12-27 02:58Z: 17 never-seen reservations of 40
+  tracked (below the mass-deletion guard). Check the `lifecycle-deleted` notification afterwards.
+
+## 7. Decision log
+
+1. Leg start, 2026-12-17, Dan: N4 split into 18a (deletion safety) and 18b (minors); deletion stays
+   on (`delete_after_days: 15`); 18a deployed before about 2026-12-27.
+2. Plan, 2026-12-17, Dan: approved; ruling 9 changed to "a lost ACK holds deletion until a restart"
+   (not 24 h); ruling 4's one draft change per host is fine.
+3. Rulings 1–8, 10 (§2), 2026-12-17, Claude's call, approved with the plan.
+4. Final review, 2026-12-17, Claude's call: a staged deletion is deployed only if every staged host
+   is still tracked and delete-eligible in the current pass, else the draft (our own change only) is
+   reset — a wrong deletion is the worst outcome; cost: one pass of delay.
+5. Final review, 2026-12-17, Claude's call: a staged row whose draft was deployed by hand is cleared
+   quietly; a failed last-seen write on a DHCPACK is a lost ACK; history reasons only for the hosts
+   deleted. M1, M4 accepted (backlog B-175, B-176).
+6. Merge and deploy, 2026-12-17, Dan: "merge deploy"; PR #90 merged, deployed to ns10 at eef73d1.
+7. First automatic deletion, 2026-12-17, Dan: runs as designed (the 17 never-seen reservations due
+   2026-12-27 are not untracked; `delete_after_days` stays 15).

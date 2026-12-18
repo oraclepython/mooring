@@ -18,7 +18,7 @@ after they are done; the plan of record for work not yet started is the
   were written while each leg was being built and are often out of date,
   so this page gives the final state.
 
-Last swept 2026-12-17: main 5da8b94, code 526ca63, the same code as on ns10.
+Last swept 2026-12-17: main accdc01, code eef73d1, the same code as on ns10.
 
 ## Legs
 

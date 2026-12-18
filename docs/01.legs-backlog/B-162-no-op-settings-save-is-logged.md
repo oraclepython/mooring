@@ -1,6 +1,6 @@
 # B-162: No-op settings save is logged as a change
 
-- **Status:** open
+- **Status:** done in leg-18a
 - **Area:** Deploy and ops
 - **Timeline group:** N4
 - **Source:** ns10 session 2026-12-12
