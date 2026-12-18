@@ -11825,6 +11825,15 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "name": "Prefer",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "respond-async: answer 202 at once with Location; the steps arrive as SSE deploy-step events and the final answer as deploy-result (and in GET of the Location). Refusals before the run starts are answered synchronously. Without it the request blocks as before"
      }
     ],
     "responses": {
@@ -11846,6 +11855,29 @@
        "Location": {
         "schema": {
          "type": "string"
+        }
+       }
+      }
+     },
+     "202": {
+      "description": "Prefer: respond-async was honoured; the operation runs in the background",
+      "headers": {
+       "Location": {
+        "schema": {
+         "type": "string"
+        },
+        "description": "/v1/deployments/{id}"
+       },
+       "Preference-Applied": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deployment"
         }
        }
       }
@@ -12089,6 +12121,15 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "name": "Prefer",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "respond-async: answer 202 at once with Location; the steps arrive as SSE deploy-step events and the final answer as deploy-result (and in GET of the Location). Refusals before the run starts are answered synchronously. Without it the request blocks as before"
      }
     ],
     "responses": {
@@ -12110,6 +12151,29 @@
        "Location": {
         "schema": {
          "type": "string"
+        }
+       }
+      }
+     },
+     "202": {
+      "description": "Prefer: respond-async was honoured; the operation runs in the background",
+      "headers": {
+       "Location": {
+        "schema": {
+         "type": "string"
+        },
+        "description": "/v1/deployments/{id}"
+       },
+       "Preference-Applied": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deployment"
         }
        }
       }
@@ -12356,7 +12420,7 @@
   },
   "/v1/events": {
    "get": {
-    "summary": "Server-Sent Events stream for the web UI: event `drift` with {id, kind, detected_at, summary, changed_count} whenever the backend's drift check changes state; event `dhcpd` with {} after a deployment or restore (dhcpd may have restarted: re-read GET /v1/drift); event `dhcp-event` with a stored DHCP event (as GET /v1/dhcp-events/{id}, plus received_at) for each new event from the helper; event `dhcpd-gate` with {open, reason, since} whenever the dhcpd-ready gate changes; `: heartbeat` comments every 25 s",
+    "summary": "Server-Sent Events stream for the web UI: event `drift` with {id, kind, detected_at, summary, changed_count} whenever the backend's drift check changes state; event `dhcpd` with {} after a deployment or restore (dhcpd may have restarted: re-read GET /v1/drift); event `dhcp-event` with a stored DHCP event (as GET /v1/dhcp-events/{id}, plus received_at) for each new event from the helper; event `dhcpd-gate` with {open, reason, since} whenever the dhcpd-ready gate changes; event `deploy-step` with {id, kind (deployment or restart), step, state, at} for each step of an asynchronous deployment, restore or restart (test, backup, install, restart, wait-ready, restore, record, and first-ack when dhcpd's first DHCPACK follows); event `deploy-result` with {id, kind, status, http_status, body} when it ends, body being the answer the blocking call gives; `: heartbeat` comments every 25 s",
     "responses": {
      "200": {
       "description": "The event stream",
@@ -12629,6 +12693,29 @@
        }
       }
      },
+     "202": {
+      "description": "Prefer: respond-async was honoured; the operation runs in the background",
+      "headers": {
+       "Location": {
+        "schema": {
+         "type": "string"
+        },
+        "description": "/v1/dhcpd/restarts/{id}"
+       },
+       "Preference-Applied": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RestartOperation"
+        }
+       }
+      }
+     },
      "401": {
       "description": "Missing or wrong bearer token (no details)"
      },
@@ -12699,6 +12786,17 @@
      },
      {
       "cookieAuth": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "Prefer",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "respond-async: answer 202 at once with Location; the steps arrive as SSE deploy-step events and the final answer as deploy-result (and in GET of the Location). Refusals before the run starts are answered synchronously. Without it the request blocks as before"
      }
     ]
    }
@@ -20718,6 +20816,54 @@
      }
     ]
    }
+  },
+  "/v1/dhcpd/restarts/{id}": {
+   "get": {
+    "summary": "An asynchronous restart (POST /v1/dhcpd/restart with Prefer: respond-async): status, steps and, once ended, the answer the blocking call would have given. Only the last 20 operations are kept, none across an API restart",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The restart operation",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RestartOperation"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "not_found: no such restart",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployProblem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
   }
  },
  "components": {
@@ -22907,6 +23053,16 @@
      "ddns_failures_unavailable": {
       "type": "string",
       "description": "ddns=1 only: why ddns_failures is absent: not applied, record-only, superseded by a later applied deployment, no helper, a deployment runs, started more than 7 days ago, or the helper failed"
+     },
+     "steps": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/OperationStep"
+      },
+      "description": "Only while the deployment is among the last 20 asynchronous operations the API process holds (none survive an API restart); never stored"
+     },
+     "result": {
+      "$ref": "#/components/schemas/OperationResult"
      }
     }
    },
@@ -26028,6 +26184,94 @@
      "current": {
       "type": "boolean",
       "description": "the token of this request"
+     }
+    }
+   },
+   "OperationStep": {
+    "type": "object",
+    "required": [
+     "step",
+     "state",
+     "at"
+    ],
+    "properties": {
+     "step": {
+      "type": "string",
+      "description": "test, backup, install, restart, wait-ready, restore, record or first-ack"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "start",
+       "ok",
+       "failed"
+      ]
+     },
+     "at": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "OperationResult": {
+    "type": "object",
+    "required": [
+     "http_status",
+     "body"
+    ],
+    "description": "The answer the blocking form of the request gives",
+    "properties": {
+     "http_status": {
+      "type": "integer"
+     },
+     "body": {
+      "description": "The JSON body of that answer"
+     }
+    }
+   },
+   "RestartOperation": {
+    "type": "object",
+    "required": [
+     "id",
+     "kind",
+     "status",
+     "started"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "restart"
+      ]
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "running",
+       "loaded",
+       "not_ready",
+       "failed"
+      ]
+     },
+     "started": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "finished": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "steps": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/OperationStep"
+      }
+     },
+     "result": {
+      "$ref": "#/components/schemas/OperationResult"
      }
     }
    }

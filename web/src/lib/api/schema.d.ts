@@ -9580,6 +9580,8 @@ export interface paths {
                 header: {
                     /** @description Strong ETag of the current head, exact match only (no *, no weak tags, one tag). */
                     "If-Match": string;
+                    /** @description respond-async: answer 202 at once with Location; the steps arrive as SSE deploy-step events and the final answer as deploy-result (and in GET of the Location). Refusals before the run starts are answered synchronously. Without it the request blocks as before */
+                    Prefer?: string;
                 };
                 path?: never;
                 cookie?: never;
@@ -9591,6 +9593,18 @@ export interface paths {
                     headers: {
                         ETag?: string;
                         Location?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Deployment"];
+                    };
+                };
+                /** @description Prefer: respond-async was honoured; the operation runs in the background */
+                202: {
+                    headers: {
+                        /** @description /v1/deployments/{id} */
+                        Location?: string;
+                        "Preference-Applied"?: string;
                         [name: string]: unknown;
                     };
                     content: {
@@ -9775,6 +9789,8 @@ export interface paths {
                 header: {
                     /** @description Strong ETag of the current head, exact match only (no *, no weak tags, one tag). */
                     "If-Match": string;
+                    /** @description respond-async: answer 202 at once with Location; the steps arrive as SSE deploy-step events and the final answer as deploy-result (and in GET of the Location). Refusals before the run starts are answered synchronously. Without it the request blocks as before */
+                    Prefer?: string;
                 };
                 path: {
                     /** @description A deployment id, or the id of the import revision. */
@@ -9789,6 +9805,18 @@ export interface paths {
                     headers: {
                         ETag?: string;
                         Location?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Deployment"];
+                    };
+                };
+                /** @description Prefer: respond-async was honoured; the operation runs in the background */
+                202: {
+                    headers: {
+                        /** @description /v1/deployments/{id} */
+                        Location?: string;
+                        "Preference-Applied"?: string;
                         [name: string]: unknown;
                     };
                     content: {
@@ -10056,7 +10084,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Server-Sent Events stream for the web UI: event `drift` with {id, kind, detected_at, summary, changed_count} whenever the backend's drift check changes state; event `dhcpd` with {} after a deployment or restore (dhcpd may have restarted: re-read GET /v1/drift); event `dhcp-event` with a stored DHCP event (as GET /v1/dhcp-events/{id}, plus received_at) for each new event from the helper; event `dhcpd-gate` with {open, reason, since} whenever the dhcpd-ready gate changes; `: heartbeat` comments every 25 s */
+        /** Server-Sent Events stream for the web UI: event `drift` with {id, kind, detected_at, summary, changed_count} whenever the backend's drift check changes state; event `dhcpd` with {} after a deployment or restore (dhcpd may have restarted: re-read GET /v1/drift); event `dhcp-event` with a stored DHCP event (as GET /v1/dhcp-events/{id}, plus received_at) for each new event from the helper; event `dhcpd-gate` with {open, reason, since} whenever the dhcpd-ready gate changes; event `deploy-step` with {id, kind (deployment or restart), step, state, at} for each step of an asynchronous deployment, restore or restart (test, backup, install, restart, wait-ready, restore, record, and first-ack when dhcpd's first DHCPACK follows); event `deploy-result` with {id, kind, status, http_status, body} when it ends, body being the answer the blocking call gives; `: heartbeat` comments every 25 s */
         get: {
             parameters: {
                 query?: never;
@@ -10325,7 +10353,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description respond-async: answer 202 at once with Location; the steps arrive as SSE deploy-step events and the final answer as deploy-result (and in GET of the Location). Refusals before the run starts are answered synchronously. Without it the request blocks as before */
+                    Prefer?: string;
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -10338,6 +10369,18 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["RestartResult"];
+                    };
+                };
+                /** @description Prefer: respond-async was honoured; the operation runs in the background */
+                202: {
+                    headers: {
+                        /** @description /v1/dhcpd/restarts/{id} */
+                        Location?: string;
+                        "Preference-Applied"?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RestartOperation"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -16875,6 +16918,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/dhcpd/restarts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An asynchronous restart (POST /v1/dhcpd/restart with Prefer: respond-async): status, steps and, once ended, the answer the blocking call would have given. Only the last 20 operations are kept, none across an API restart */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The restart operation */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RestartOperation"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found: no such restart */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["DeployProblem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -17503,6 +17600,9 @@ export interface components {
             ddns_failures_truncated?: boolean;
             /** @description ddns=1 only: why ddns_failures is absent: not applied, record-only, superseded by a later applied deployment, no helper, a deployment runs, started more than 7 days ago, or the helper failed */
             ddns_failures_unavailable?: string;
+            /** @description Only while the deployment is among the last 20 asynchronous operations the API process holds (none survive an API restart); never stored */
+            steps?: components["schemas"]["OperationStep"][];
+            result?: components["schemas"]["OperationResult"];
         };
         DeploymentList: {
             deployments?: components["schemas"]["Deployment"][];
@@ -18405,6 +18505,33 @@ export interface components {
             created_at: string;
             /** @description the token of this request */
             current: boolean;
+        };
+        OperationStep: {
+            /** @description test, backup, install, restart, wait-ready, restore, record or first-ack */
+            step: string;
+            /** @enum {string} */
+            state: "start" | "ok" | "failed";
+            /** Format: date-time */
+            at: string;
+        };
+        /** @description The answer the blocking form of the request gives */
+        OperationResult: {
+            http_status: number;
+            /** @description The JSON body of that answer */
+            body: unknown;
+        };
+        RestartOperation: {
+            id: string;
+            /** @enum {string} */
+            kind: "restart";
+            /** @enum {string} */
+            status: "running" | "loaded" | "not_ready" | "failed";
+            /** Format: date-time */
+            started: string;
+            /** Format: date-time */
+            finished?: string;
+            steps?: components["schemas"]["OperationStep"][];
+            result?: components["schemas"]["OperationResult"];
         };
     };
     responses: never;

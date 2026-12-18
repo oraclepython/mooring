@@ -339,6 +339,11 @@ type Server struct {
 		mu                        sync.Mutex
 		running, pending, failing bool
 	}
+	// ops is the ring of asynchronous deployments and restarts; ack the
+	// operation waiting for dhcpd's first DHCPACK (leg 17d).
+	ops operations
+	ack firstAck
+
 	// nowFn is the lifecycle engine's clock; nil: time.Now (tests set it).
 	nowFn func() time.Time
 	// afterApply is a test seam (lifecycle deletion, after the draft change).
