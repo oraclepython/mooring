@@ -102,6 +102,28 @@ export function connectDrift(open: (url: string) => EventSource = (u) => new Eve
 				return null;
 			}
 		};
+		const drop = () => {
+			src.close();
+			if (es === src) {
+				es = null;
+				lastLogSeq = -1;
+			}
+		};
+		src.addEventListener('session-ended', (e) => {
+			const ev = parsed<{ reason?: string }>(e);
+			drop(); // no 3 s reconnect and no 401 round trip
+			for (const f of sessionEndedListeners) f(ev?.reason ?? 'invalid');
+		});
+		src.onerror = () => {
+			if (src.readyState !== 2) return; // CONNECTING: the browser retries by itself
+			drop(); // CLOSED: the browser gave up (a non-200 answer)
+			void api.GET('/v1/session').then(
+				({ response }) => {
+					if (response.status === 401) for (const f of sessionEndedListeners) f('expired');
+				},
+				() => {} // offline: nothing to say
+			);
+		};
 		src.addEventListener('deploy-step', (e) => {
 			const ev = parsed<Parameters<typeof onDeployStep>[0]>(e);
 			if (ev) onDeployStep(ev);
@@ -187,6 +209,15 @@ export function onLifecycle(f: () => void): () => void {
 }
 
 const openListeners = new Set<() => void>();
+const sessionEndedListeners = new Set<(reason: string) => void>();
+
+/** onSessionEnded registers a listener for the end of the stream's session: 'logout' (logged out, in this tab or
+ * another), 'invalid' (expired or token deleted, said by the server) or 'expired' (the stream was refused and
+ * GET /v1/session answers 401); returns an unsubscribe. */
+export function onSessionEnded(f: (reason: string) => void): () => void {
+	sessionEndedListeners.add(f);
+	return () => sessionEndedListeners.delete(f);
+}
 
 /** onOpen registers a listener for every SSE (re)connect; returns an unsubscribe. */
 export function onOpen(f: () => void): () => void {

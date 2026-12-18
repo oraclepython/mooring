@@ -9,9 +9,10 @@
 	import { areaOf } from '../lib/areas';
 	import LoginOverlay from '../lib/components/LoginOverlay.svelte';
 	import { initTheme } from '../lib/theme';
-	import { checkSession, installAuthGuard } from '../lib/stores/session';
+	import { checkSession, installAuthGuard, sessionExpired } from '../lib/stores/session';
 	import { refreshDraft } from '../lib/stores/draft';
-	import { connectDrift } from '../lib/stores/drift';
+	import { connectDrift, onSessionEnded } from '../lib/stores/drift';
+	import { resetNotifications } from '../lib/stores/notifications';
 	import { loadMooring } from '../lib/stores/mooring';
 
 	let { children } = $props();
@@ -22,17 +23,28 @@
 	onMount(() => {
 		initTheme();
 		installAuthGuard();
+		return onSessionEnded((reason) => {
+			if (reason === 'logout') {
+				// logged out here or in another tab: the login page, back here afterwards
+				resetNotifications();
+				void goto('/login?next=' + encodeURIComponent(page.url.pathname + page.url.search));
+			} else sessionExpired.set(true);
+		});
 	});
 
 	// One event stream for the whole app, opened once the session is known good.
 	$effect(() => {
-		if (!ready || onLogin) return;
+		// closed while the login overlay is up; reopened after its login
+		if (!ready || onLogin || $sessionExpired) return;
 		return connectDrift();
 	});
 
 	// Runs on first load and on every navigation (also the one after login).
 	afterNavigate(async () => {
-		if (onLogin) return;
+		if (onLogin) {
+			sessionExpired.set(false); // the login page replaces the overlay
+			return;
+		}
 		if (!ready) {
 			if (!(await checkSession())) {
 				const here = page.url.pathname + page.url.search;
