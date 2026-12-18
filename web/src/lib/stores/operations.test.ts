@@ -41,3 +41,13 @@ it('loadOperation fills steps and result from GET', async () => {
 	await loadOperation('r1', 'restart');
 	expect(GET).toHaveBeenLastCalledWith('/v1/dhcpd/restarts/{id}', { params: { path: { id: 'r1' } } });
 });
+
+import { mergeSteps } from './operations';
+it('mergeSteps keeps the later report per step', () => {
+	const read = [{ step: 'test', state: 'start', at: '2026-12-18T00:00:01Z' }];
+	const live = [
+		{ step: 'test', state: 'ok', at: '2026-12-18T00:00:02Z' },
+		{ step: 'backup', state: 'start', at: '2026-12-18T00:00:03Z' }
+	];
+	expect(mergeSteps(read, live).map((s) => s.step + ':' + s.state)).toEqual(['test:ok', 'backup:start']);
+});

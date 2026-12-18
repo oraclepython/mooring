@@ -9,8 +9,10 @@ export type ResultEvent = { id: string; kind: string; status: string; http_statu
 /** The operation (deployment, restore or restart) whose console is open. */
 export const operation = writable<Operation>(null);
 
+/** startOperation opens the console for id and reads the steps already reported: the first ones are published before the 202 reaches the browser. */
 export function startOperation(id: string, kind: string) {
 	operation.set({ id, kind, steps: [] });
+	if (kind === 'deployment' || kind === 'restart') void loadOperation(id, kind);
 }
 
 /** onDeployStep records the latest state of a step, one row per step name in order of arrival. */
@@ -38,13 +40,25 @@ export async function loadOperation(id: string, kind: 'deployment' | 'restart'):
 		if (!r.data) return;
 		const d = r.data as { steps?: Step[]; result?: { http_status: number; body: unknown } };
 		const cur = get(operation);
+		const mine = cur?.id === id ? cur : null;
 		operation.set({
 			id,
 			kind,
-			steps: d.steps ?? (cur?.id === id ? cur.steps : []),
-			result: d.result ?? (cur?.id === id ? cur.result : undefined)
+			steps: mergeSteps(d.steps ?? [], mine?.steps ?? []),
+			result: d.result ?? mine?.result
 		});
 	} catch {
 		// the console keeps what it has; the next event or reconnect tries again
 	}
+}
+
+/** mergeSteps joins steps read from the API with those received live: one row per step, the later report wins, API order first. */
+export function mergeSteps(read: Step[], live: Step[]): Step[] {
+	const out = read.map((s) => ({ ...s }));
+	for (const l of live) {
+		const i = out.findIndex((s) => s.step === l.step);
+		if (i < 0) out.push(l);
+		else if (l.at > out[i].at) out[i] = l;
+	}
+	return out;
 }
