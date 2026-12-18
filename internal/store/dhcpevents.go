@@ -211,7 +211,21 @@ func (s *SQLite) DhcpEventBefore(ctx context.Context, receivedAt time.Time) (Dhc
 	return fromDhcpEvent(r), true, nil
 }
 
-// DhcpEventsPrune deletes events with time before before.
+// DhcpEventsPrune deletes events with time before before, except the newest dhcpd-started (loaded_at needs it for the whole dhcpd run, leg 21).
 func (s *SQLite) DhcpEventsPrune(ctx context.Context, before time.Time) (int, error) {
-	return s.client.DhcpEvent.Delete().Where(dhcpevent.TimeLT(before.UTC())).Exec(ctx)
+	var n int
+	err := s.tx(ctx, func(tx *ent.Tx) error {
+		del := tx.DhcpEvent.Delete()
+		preds := []predicate.DhcpEvent{dhcpevent.TimeLT(before.UTC())}
+		keep, err := tx.DhcpEvent.Query().Where(dhcpevent.Type("dhcpd-started")).
+			Order(ent.Desc(dhcpevent.FieldTime), ent.Desc(dhcpevent.FieldID)).First(ctx)
+		if err == nil {
+			preds = append(preds, dhcpevent.IDNEQ(keep.ID))
+		} else if !ent.IsNotFound(err) {
+			return err
+		}
+		n, err = del.Where(preds...).Exec(ctx)
+		return err
+	})
+	return n, err
 }
