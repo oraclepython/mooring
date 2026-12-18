@@ -124,6 +124,10 @@ type loop struct {
 	// notes collected since the last successful push
 	edited, rearmed, safety bool
 
+	// editedRun is the dhcpd StartedAt of the run whose pushes carry the
+	// edited-while-stopped note (#97); "" when none.
+	editedRun string
+
 	missingLogged, helperErrLogged bool
 
 	debC, retryC <-chan time.Time
@@ -253,9 +257,9 @@ func (l *loop) read(ctx context.Context) (*leases.File, fstat, error) {
 	return file, st, nil
 }
 
-func (l *loop) notes() []string {
+func (l *loop) notes(healthy bool) []string {
 	n := []string{}
-	if l.edited {
+	if l.edited || (healthy && l.editedRun != "") {
 		n = append(n, leases.NoteEditedWhileStopped)
 	}
 	if l.rearmed {
@@ -314,6 +318,14 @@ func (l *loop) sync(ctx context.Context) ReadNowResult {
 	if !healthy && l.lastPushed != (fstat{}) && stat != l.lastPushed {
 		l.edited = true
 	}
+	if healthy {
+		switch {
+		case l.edited:
+			l.editedRun = st.StartedAt
+		case l.editedRun != st.StartedAt:
+			l.editedRun = "" // a new dhcpd run with no fresh edit
+		}
+	}
 	snap := leases.Snapshot{
 		Source:             leases.Source{Inode: stat.ino, Size: stat.size, MTime: time.Unix(0, stat.mtime).UTC(), ReadAt: &now},
 		AuthoringByteOrder: file.AuthoringByteOrder,
@@ -321,7 +333,7 @@ func (l *loop) sync(ctx context.Context) ReadNowResult {
 		Truncated:          file.Truncated,
 		Leases:             file.Leases,
 		Findings:           file.Findings,
-		Notes:              l.notes(),
+		Notes:              l.notes(healthy),
 	}
 	if snap.Leases == nil {
 		snap.Leases = []leases.Lease{}

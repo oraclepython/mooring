@@ -24,6 +24,7 @@ const cutLeases = goodLeases + "lease 10.0.0.6 {\n  starts 1 2026/12/01"
 
 const startA = "2026-12-04T10:00:00Z"
 const startB = "2026-12-04T10:05:00Z"
+const startC = "2026-12-04T10:10:00Z"
 
 type fakeHelper struct {
 	mu    sync.Mutex
@@ -459,5 +460,61 @@ func TestSettingsFromPushShortenDebounce(t *testing.T) {
 	case <-h.push.ch:
 	case <-time.After(2 * time.Second):
 		t.Fatal("debounce still 5s after the API said 100ms")
+	}
+}
+
+func TestEditedNoteStaysForTheRun(t *testing.T) {
+	h := newHarness(t, goodLeases)
+	h.start()
+	h.wait()
+	h.helper.set(helperproto.TargetStatus{})
+	h.write(moreLeases)
+	h.evs <- event{}
+	h.none(400 * time.Millisecond)
+	h.helper.set(helperproto.TargetStatus{Running: true, Ready: true, StartedAt: startB})
+	readNow(t, h)
+	s := h.wait()
+	if !slices.Contains(s.Notes, leases.NoteEditedWhileStopped) || len(s.Leases) != 2 {
+		t.Fatalf("notes %v leases %d", s.Notes, len(s.Leases))
+	}
+	readNow(t, h)
+	s2 := h.wait()
+	if !slices.Contains(s2.Notes, leases.NoteEditedWhileStopped) {
+		t.Fatalf("second push of the run lost the note: %v", s2.Notes)
+	}
+	h.helper.set(helperproto.TargetStatus{Running: true, Ready: true, StartedAt: startC})
+	readNow(t, h)
+	s3 := h.wait()
+	if slices.Contains(s3.Notes, leases.NoteEditedWhileStopped) {
+		t.Fatalf("new run without edit kept the note: %v", s3.Notes)
+	}
+	h.none(300 * time.Millisecond)
+}
+
+func TestEditedNoteNewEditNewRun(t *testing.T) {
+	h := newHarness(t, goodLeases)
+	h.start()
+	h.wait()
+	h.helper.set(helperproto.TargetStatus{})
+	h.write(moreLeases)
+	h.evs <- event{}
+	h.none(400 * time.Millisecond)
+	h.helper.set(helperproto.TargetStatus{Running: true, Ready: true, StartedAt: startB})
+	readNow(t, h)
+	if s := h.wait(); !slices.Contains(s.Notes, leases.NoteEditedWhileStopped) {
+		t.Fatalf("notes %v", s.Notes)
+	}
+	h.helper.set(helperproto.TargetStatus{})
+	h.write(goodLeases)
+	h.evs <- event{}
+	h.none(400 * time.Millisecond)
+	h.helper.set(helperproto.TargetStatus{Running: true, Ready: true, StartedAt: startC})
+	readNow(t, h)
+	if s := h.wait(); !slices.Contains(s.Notes, leases.NoteEditedWhileStopped) {
+		t.Fatalf("fresh edit lost the note: %v", s.Notes)
+	}
+	readNow(t, h)
+	if s := h.wait(); !slices.Contains(s.Notes, leases.NoteEditedWhileStopped) {
+		t.Fatalf("same run lost the note: %v", s.Notes)
 	}
 }
