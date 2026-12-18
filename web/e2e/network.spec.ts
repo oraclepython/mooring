@@ -36,3 +36,17 @@ test('network: tabs, filter applied on Apply, chip, pager, leases', async ({ pag
 	await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
 	expect(csp).toEqual([]);
 });
+
+// Leg 17e: export link on a list page, and the old Events URL.
+test('export link follows the filter; /events moved', async ({ page }) => {
+	test.skip(token === '', 'MOORING_E2E_TOKEN not set');
+	await loginClean(page);
+	await page.goto('/network/reservations?q=host001');
+	const href = await page.getByRole('link', { name: 'Export CSV' }).getAttribute('href');
+	expect(href).toBe('/api/v1/reservations/export?format=csv&q=host001');
+	const res = await page.request.get(href!);
+	expect(res.status()).toBe(200);
+	expect(res.headers()['content-type']).toContain('text/csv');
+	await page.goto('/events');
+	await expect(page).toHaveURL(/\/monitoring\/events/);
+});

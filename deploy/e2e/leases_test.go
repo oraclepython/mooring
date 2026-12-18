@@ -304,6 +304,29 @@ func TestLeasesEndToEnd(t *testing.T) {
 		t.Fatal("172.31.250.61 not in GET /v1/leases/history")
 	})
 
+	t.Run("leases settings reach the service", func(t *testing.T) {
+		_, h, _ := e.call("GET", "/v1/settings/mooring", "", "")
+		code, _, b := e.call("PATCH", "/v1/settings/mooring", h.Get("ETag"), `{"leases_debounce_ms": 500, "leases_safety_net_seconds": 30}`)
+		if code != 200 {
+			t.Fatalf("PATCH settings = %d %s", code, e.scrub(string(b)))
+		}
+		// A touch of the leases file makes the service push; the answer
+		// to that push carries the settings.
+		appendLease(leaseEntry("172.31.250.64", "02:00:00:00:00:64", "e2e-e", "active"))
+		waitLease("172.31.250.64", 10*time.Second)
+		deadline := time.Now().Add(15 * time.Second)
+		for time.Now().Before(deadline) {
+			so, se, _ := e.compose("logs", "mooring-leases")
+			logs := so + se
+			if strings.Contains(logs, "leases settings changed") && strings.Contains(logs, `"debounce_ms":500`) {
+				return
+			}
+			time.Sleep(500 * time.Millisecond)
+		}
+		so, se, _ := e.compose("logs", "mooring-leases")
+		t.Fatalf("no 'leases settings changed' with debounce_ms 500 in the mooring-leases log:\n%s", sc(so+se))
+	})
+
 	t.Run("scoped token", func(t *testing.T) {
 		scoped := *e
 		scoped.token = leasesTok

@@ -93,10 +93,18 @@ func (e *e2eEnv) sh(dir, script string) string {
 	return strings.TrimSpace(string(out))
 }
 
+// apiPath moves a /v1 path under /api: the API answers 410 on bare /v1.
+func apiPath(path string) string {
+	if strings.HasPrefix(path, "/v1") {
+		return "/api" + path
+	}
+	return path
+}
+
 // call sends an authorised request and returns status, headers and body.
 func (e *e2eEnv) call(method, path, ifMatch, body string) (int, http.Header, []byte) {
 	e.t.Helper()
-	req, err := http.NewRequest(method, e.base+path, strings.NewReader(body))
+	req, err := http.NewRequest(method, e.base+apiPath(path), strings.NewReader(body))
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -555,7 +563,7 @@ func (e *e2eEnv) deploy(step, path string) e2eDeployment {
 		logs, _ := docker(t, "logs", "--tail", "30", e2eDhcpd)
 		t.Fatalf("%s: POST %s = %d %s, want 201 applied with a backup\n%s", step, path, code, e.scrub(string(b)), e.scrub(logs))
 	}
-	if h.Get("ETag") == "" || h.Get("Location") != "/v1/deployments/"+d.ID {
+	if h.Get("ETag") == "" || h.Get("Location") != "/api/v1/deployments/"+d.ID {
 		t.Errorf("%s: ETag %q, Location %q", step, h.Get("ETag"), h.Get("Location"))
 	}
 	sum, mode := e.liveState()

@@ -13,8 +13,8 @@ const ctx = () => pwRequest.newContext({ ignoreHTTPSErrors: true, extraHTTPHeade
 async function discardDraft() {
 	if (skip) return;
 	const c = await ctx();
-	const tag = (await c.head(api('/v1/draft'))).headers()['etag'];
-	if (tag) await c.delete(api('/v1/draft'), { headers: { 'If-Match': tag } });
+	const tag = (await c.head(api('/api/v1/draft'))).headers()['etag'];
+	if (tag) await c.delete(api('/api/v1/draft'), { headers: { 'If-Match': tag } });
 	await c.dispose();
 }
 
@@ -111,12 +111,12 @@ test('draft overlap: the band names the hand edit and links to the draft', async
 	test.skip(skip, REASON);
 	await loginClean(page);
 	const c = await ctx();
-	const subs = await (await c.get(api('/v1/subnets'))).json();
+	const subs = await (await c.get(api('/api/v1/subnets'))).json();
 	const sub = subs.subnets.find((s: { network: string }) => s.network === '192.168.30.0/24');
-	const pl = await (await c.get(api(`/v1/pools?subnet=${sub.id}`))).json();
+	const pl = await (await c.get(api(`/api/v1/pools?subnet=${sub.id}`))).json();
 	const id = pl.pools[0].id;
-	const tag = (await c.head(api('/v1/draft'))).headers()['etag'];
-	const res = await c.post(api('/v1/draft/batch'), {
+	const tag = (await c.head(api('/api/v1/draft'))).headers()['etag'];
+	const res = await c.post(api('/api/v1/draft/batch'), {
 		headers: { 'If-Match': tag },
 		data: { operations: [{ method: 'PATCH', path: `/v1/pools/${id}`, body: { ranges: [{ low: '192.168.30.160', high: '192.168.30.253' }] } }] }
 	});

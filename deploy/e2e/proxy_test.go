@@ -115,6 +115,25 @@ func TestEndToEndProxy(t *testing.T) {
 			}
 		}
 	})
+	t.Run("export through the proxy", func(t *testing.T) {
+		r, body := do(a, "GET", "/api/v1/reservations/export?format=csv&q=host007", "", "", "")
+		cd := r.Header.Get("Content-Disposition")
+		if r.StatusCode != 200 || !strings.Contains(cd, "attachment") || !strings.Contains(cd, ".csv") {
+			t.Fatalf("csv export = %d, Content-Disposition %q, %s", r.StatusCode, cd, e.scrub(string(body)))
+		}
+		if lines := strings.Split(strings.TrimSpace(string(body)), "\n"); len(lines) != 2 {
+			t.Errorf("csv export has %d lines, want a header and one data row: %s", len(lines), e.scrub(string(body)))
+		}
+		r, body = do(a, "GET", "/api/v1/subnets/export?format=conf", "", "", "")
+		if r.StatusCode != 200 || !strings.HasPrefix(string(body), "# Mooring export of subnets, draft revision") ||
+			!strings.Contains(string(body), "# mooring-id: ") {
+			t.Fatalf("subnets conf export = %d %s", r.StatusCode, e.scrub(string(body)))
+		}
+		r, body = do(a, "GET", "/api/v1/keys/export?format=conf", "", "", "")
+		if r.StatusCode != 200 || strings.Contains(string(body), e2eSecret) {
+			t.Fatalf("keys conf export = %d (secret present: %v)", r.StatusCode, strings.Contains(string(body), e2eSecret))
+		}
+	})
 	t.Run("write with matching origin, refuse a foreign one", func(t *testing.T) {
 		r, body := do(a, "GET", "/api/v1/global", "", "", "")
 		if r.StatusCode != 200 {
