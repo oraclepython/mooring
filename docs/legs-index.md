@@ -50,8 +50,8 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| [N11](02.legs-index/N11-ui-redesign.md) | UI redesign, leg 17: 17a Foundation ✅ done 2026-12-12 (PR #74); 17b entity pages ✅ done 2026-12-12 (PR #78, on ns10 at 4bbb93d); 17b2 DHCP config entity pages ✅ done 2026-12-12 (PR #80, on ns10 at 22c41d6); 17c1 Settings › DHCP server ✅ done 2026-12-13 (PR #82, on ns10 at bd3778d); 17c2 Mooring options ✅ done 2026-12-17 (PR #85, on ns10 at 526ca63); 17d operations and monitoring ✅ done 2026-12-18 (PR #94, on ns10 at 6bbd09a); 17e next |
-| [N4](02.legs-index/N4-lifecycle-and-dns-follow-ups.md) | Lifecycle and DNS follow-ups: 18a deletion safety ✅ done 2026-12-17 (PR #90, on ns10 at eef73d1); 18b minors after 17e (Dan's go 2026-12-18) |
+| [N11](02.legs-index/N11-ui-redesign.md) | UI redesign, leg 17: 17a Foundation ✅ done 2026-12-12 (PR #74); 17b entity pages ✅ done 2026-12-12 (PR #78, on ns10 at 4bbb93d); 17b2 DHCP config entity pages ✅ done 2026-12-12 (PR #80, on ns10 at 22c41d6); 17c1 Settings › DHCP server ✅ done 2026-12-13 (PR #82, on ns10 at bd3778d); 17c2 Mooring options ✅ done 2026-12-17 (PR #85, on ns10 at 526ca63); 17d operations and monitoring ✅ done 2026-12-18 (PR #94, on ns10 at 6bbd09a); 17e export and clean-up ✅ done 2026-12-18 (PR #98, on ns10 at 4f6769c) |
+| [N4](02.legs-index/N4-lifecycle-and-dns-follow-ups.md) | Lifecycle and DNS follow-ups: 18a deletion safety ✅ done 2026-12-17 (PR #90, on ns10 at eef73d1); 18b minors now (Dan's go 2026-12-18) |
 
 ## Next (not approved; Dan chooses)
 
