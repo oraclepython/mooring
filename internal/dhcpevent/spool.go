@@ -80,7 +80,7 @@ func OpenSpool(dir string, o SpoolOptions) (*Spool, error) {
 		return nil, err
 	}
 	s := &Spool{dir: dir, o: o, ids: map[string]struct{}{}, notify: make(chan struct{})}
-	ep, err := loadEpoch(dir)
+	ep, err := loadEpoch(dir, spoolIsEmpty(dir))
 	if err != nil {
 		return nil, err
 	}
@@ -400,13 +400,29 @@ func (s *Spool) Close() error {
 	return nil
 }
 
+// spoolIsEmpty: no segment files and no last-seq, so the seqs restart at 1
+// and an old epoch file must not be reused (an emptied spool is a new one).
+func spoolIsEmpty(dir string) bool {
+	if names, _ := filepath.Glob(filepath.Join(dir, "seg-*.jsonl")); len(names) > 0 {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(dir, lastSeqFile))
+	return errors.Is(err, fs.ErrNotExist)
+}
+
 // loadEpoch returns the spool's epoch (leg 20): the UUID in dir/epoch, or a
 // new UUIDv7 written there when the file is missing or does not hold a UUID.
-func loadEpoch(dir string) (string, error) {
+func loadEpoch(dir string, fresh bool) (string, error) {
 	p := filepath.Join(dir, epochFile)
-	b, err := os.ReadFile(p)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return "", err
+	var b []byte
+	var err error
+	if !fresh {
+		b, err = os.ReadFile(p)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+	} else {
+		err = fs.ErrNotExist
 	}
 	if err == nil {
 		if u, perr := uuid.Parse(strings.TrimSpace(string(b))); perr == nil {

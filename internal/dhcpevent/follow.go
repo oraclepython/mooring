@@ -436,11 +436,14 @@ func (f *Follower) eventsLoop(ctx context.Context, lastID string) error {
 			// The logs loop reports container-recreated for this period; a
 			// docker-events gap would repeat it (B-141).
 			chk.start = false
-			if st.StartedAt.After(since) {
-				since = st.StartedAt
+			// 1 s slack: a start event stamped at or just before StartedAt
+			// must still be replayed (as in planLogs).
+			from := st.StartedAt.Add(-time.Second)
+			if from.After(since) {
+				since = from
 				if err := f.update(true, func(c *Cursor) {
-					if st.StartedAt.After(c.EventTime) {
-						c.EventTime = st.StartedAt
+					if from.After(c.EventTime) {
+						c.EventTime = from
 					}
 				}); err != nil {
 					return err

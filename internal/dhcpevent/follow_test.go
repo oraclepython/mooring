@@ -675,7 +675,7 @@ func TestContainerRecreatedOneGap(t *testing.T) {
 	r.waitFor("events since", func() bool {
 		r.d.mu.Lock()
 		defer r.d.mu.Unlock()
-		return len(r.d.evSince) > 0 && r.d.evSince[0].Equal(started)
+		return len(r.d.evSince) > 0 && r.d.evSince[0].Equal(started.Add(-time.Second))
 	})
 	time.Sleep(150 * time.Millisecond)
 	stop()
@@ -683,7 +683,7 @@ func TestContainerRecreatedOneGap(t *testing.T) {
 	if len(g) != 1 || g[0].Reason != "container-recreated" {
 		t.Errorf("gaps = %+v", g)
 	}
-	if c := r.loadCursor(); !c.EventTime.Equal(started) {
+	if c := r.loadCursor(); !c.EventTime.Equal(started.Add(-time.Second)) {
 		t.Errorf("cursor = %+v", c)
 	}
 }

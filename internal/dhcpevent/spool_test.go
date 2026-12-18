@@ -383,6 +383,7 @@ func TestSpoolEpochStable(t *testing.T) {
 	if _, err := uuid.Parse(ep); err != nil {
 		t.Fatalf("epoch %q: %v", ep, err)
 	}
+	fill(t, s, 1) // an empty spool is new on every open
 	s.Close()
 	s2 := openT(t, dir, opts())
 	if s2.Epoch() != ep {
@@ -462,5 +463,25 @@ func TestSpoolCorruptErrors(t *testing.T) {
 		if err == nil || errors.Is(err, ErrSpoolCorrupt) {
 			t.Errorf("unreadable dir: %v", err)
 		}
+	}
+}
+
+func TestSpoolEpochNewWhenEmptied(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "spool")
+	s, err := OpenSpool(dir, opts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fill(t, s, 3)
+	ep := s.Epoch()
+	s.Close()
+	names, _ := filepath.Glob(filepath.Join(dir, "seg-*.jsonl"))
+	for _, n := range names {
+		os.Remove(n)
+	}
+	os.Remove(filepath.Join(dir, "last-seq"))
+	s2 := openT(t, dir, opts())
+	if s2.Epoch() == ep || s2.Last() != 0 {
+		t.Errorf("epoch %s -> %s, last %d", ep, s2.Epoch(), s2.Last())
 	}
 }
