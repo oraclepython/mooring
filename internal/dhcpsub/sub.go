@@ -24,10 +24,11 @@ var (
 // stableAfter is how long a connection must stay up to reset the back-off.
 const stableAfter = 5 * time.Minute
 
-// Recorder is the store side. Both methods are idempotent per event id.
+// Recorder is the store side. Recording is idempotent per event id.
 type Recorder interface {
-	DhcpEventRecord(context.Context, store.DhcpEvent) (bool, error)
-	DhcpEventCursor(context.Context) (uint64, error)
+	DhcpEventRecordAt(context.Context, store.DhcpEvent, *store.HelperCursor) (bool, error)
+	DhcpEventHelperCursor(context.Context) (store.HelperCursor, error)
+	DhcpEventCursorSet(context.Context, store.HelperCursor) error
 }
 
 // Gate is told about the connection and about each event.
@@ -118,19 +119,28 @@ func pause(cur time.Duration, delivered bool, up time.Duration) time.Duration {
 
 // once makes one connection; it always returns a non-nil error.
 func (s *Subscriber) once(ctx context.Context) (delivered bool, err error) {
-	after, err := s.Store.DhcpEventCursor(ctx)
+	cur, err := s.Store.DhcpEventHelperCursor(ctx)
 	if err != nil {
 		s.Log.Error("helper events: read cursor", "err", err)
 		return false, err
 	}
 	var basis time.Time
-	connected := func() {
+	epoch := cur.Epoch
+	connected := func(helloEpoch string) {
+		if cur.Epoch == "" && helloEpoch != "" {
+			// A cursor from before leg 20: the helper accepted our after
+			// under its epoch, so keep the pair from now on.
+			if err := s.Store.DhcpEventCursorSet(ctx, store.HelperCursor{Epoch: helloEpoch, After: cur.After}); err != nil {
+				s.Log.Error("helper events: store epoch", "err", err)
+			}
+		}
+		epoch = helloEpoch
 		basis = s.now()
 		s.update(func(st *Status) { st.Connected = true; st.Since = basis; st.LastError = "" })
 		s.Gate.Connected(ctx, basis)
 	}
-	err = dhcpevent.SubscribeNotify(ctx, s.Socket, after, connected, func(e dhcpevent.Event) error {
-		if err := s.handle(ctx, basis, e); err != nil {
+	err = dhcpevent.SubscribeEpoch(ctx, s.Socket, cur.Epoch, cur.After, connected, func(e dhcpevent.Event) error {
+		if err := s.handle(ctx, basis, epoch, e); err != nil {
 			return err // a store failure is not a delivery: the back-off grows
 		}
 		delivered = true
@@ -139,15 +149,36 @@ func (s *Subscriber) once(ctx context.Context) (delivered bool, err error) {
 	return delivered, err
 }
 
-func (s *Subscriber) handle(ctx context.Context, basis time.Time, e dhcpevent.Event) error {
+// cursorFor is where the cursor moves when e is stored (leg 20): to e.Seq
+// for a spooled event; to first_seq-1 for the server's spool-reset or
+// spool-overflow gap (seq 0), so a reconnect resumes in the new range;
+// nowhere (nil) for anything else.
+func cursorFor(epoch string, e dhcpevent.Event) *store.HelperCursor {
+	if e.Seq > 0 {
+		return &store.HelperCursor{Epoch: epoch, After: e.Seq}
+	}
+	if e.Type != dhcpevent.Gap {
+		return nil
+	}
+	var d struct {
+		Reason   string `json:"reason"`
+		FirstSeq uint64 `json:"first_seq"`
+	}
+	if json.Unmarshal(e.Detail, &d) != nil || d.FirstSeq < 1 || (d.Reason != "spool-reset" && d.Reason != "spool-overflow") {
+		return nil
+	}
+	return &store.HelperCursor{Epoch: epoch, After: d.FirstSeq - 1}
+}
+
+func (s *Subscriber) handle(ctx context.Context, basis time.Time, epoch string, e dhcpevent.Event) error {
 	e.Line = helperproto.Mask(e.Line)
 	e.Name = helperproto.Mask(e.Name)
 	received := s.now().UTC()
-	stored, err := s.Store.DhcpEventRecord(ctx, store.DhcpEvent{
+	stored, err := s.Store.DhcpEventRecordAt(ctx, store.DhcpEvent{
 		ID: e.ID, Seq: e.Seq, Type: e.Type, Time: e.Time, Source: e.Source,
 		IP: e.IP, MAC: e.MAC, Name: e.Name, Line: e.Line, Detail: e.Detail,
 		ReceivedAt: received,
-	})
+	}, cursorFor(epoch, e))
 	if err != nil {
 		s.Log.Error("helper events: store event", "id", e.ID, "seq", e.Seq, "err", err)
 		return err
