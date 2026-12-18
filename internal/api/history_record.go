@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/deploy"
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/history"
 	"github.com/oraclepython/mooring/internal/live"
@@ -87,6 +88,33 @@ func (s *Server) recordHistory(ctx context.Context, a draft.Applied) error {
 	return s.store.RecordHistory(ctx, es)
 }
 
+// historyHook is the OnApplied hook: recordHistory, plus a hook-failed gap
+// when it fails or panics (leg 21, B-150). The error is still returned, so
+// the deployment keeps its problem line.
+func (s *Server) historyHook(ctx context.Context, a draft.Applied) (err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			err = fmt.Errorf("panic in history hook: %v", v)
+		}
+		if err != nil {
+			s.addHistoryGap(context.WithoutCancel(ctx), store.HistoryGap{Kind: store.HistoryGapHookFailed,
+				DeploymentID: a.DeploymentID, RevisionID: a.RevisionID,
+				Detail: deploy.Mask(err.Error(), secretsOf(a.Before, a.After))})
+		}
+	}()
+	return s.recordHistory(ctx, a)
+}
+
+// addHistoryGap stores g; a failure is logged, never returned.
+func (s *Server) addHistoryGap(ctx context.Context, g store.HistoryGap) {
+	out, err := s.store.HistoryGapAdd(ctx, g)
+	if err != nil {
+		s.log.Error("change history gap not recorded", "kind", g.Kind, "err_type", errType(err))
+		return
+	}
+	s.log.Warn("change history gap recorded", "kind", out.Kind, "deployment", out.DeploymentID, "revision", out.RevisionID)
+}
+
 // step is one applied state on the backfill timeline.
 type step struct {
 	time         time.Time
@@ -102,14 +130,24 @@ type step struct {
 // this before serving, and run the function afterwards. The function skips
 // every step at or after the moment of this decision (those are recorded by
 // the hook). All entries are stored in one call, so a failure leaves the
-// table empty and the next start retries.
+// table empty and the next start retries. A failure (not by ctx) is
+// recorded as a backfill-failed history gap.
 func (s *Server) HistoryBackfill(ctx context.Context) (func(context.Context) error, error) {
 	empty, err := s.store.HistoryEmpty(ctx)
 	if err != nil || !empty {
 		return nil, err
 	}
 	cutoff := time.Now()
-	return func(ctx context.Context) error { return s.backfillBefore(ctx, cutoff) }, nil
+	s.historyBackfilling.Store(true)
+	return func(ctx context.Context) error {
+		defer s.historyBackfilling.Store(false)
+		err := s.backfillBefore(ctx, cutoff)
+		if err != nil && ctx.Err() == nil {
+			s.addHistoryGap(context.WithoutCancel(ctx), store.HistoryGap{Kind: store.HistoryGapBackfillFailed,
+				Detail: deploy.Mask(err.Error(), nil)})
+		}
+		return err
+	}, nil
 }
 
 func (s *Server) backfillBefore(ctx context.Context, cutoff time.Time) error {
@@ -209,4 +247,69 @@ func (s *Server) backfillBefore(ctx context.Context, cutoff time.Time) error {
 		return nil
 	}
 	return s.store.RecordHistory(ctx, all)
+}
+
+// HistoryCheckUnrecorded records a not-recorded gap for each applied
+// deployment that finished, and each reconcile revision created, after the
+// newest history entry and has no entry and no gap of its own: Mooring
+// stopped between the change becoming applied and its history hook (leg 21,
+// B-150). It does nothing while the history is empty (the backfill covers
+// that). Call it before serving.
+func (s *Server) HistoryCheckUnrecorded(ctx context.Context) error {
+	rows, err := s.store.ListHistory(ctx, store.HistoryQuery{Limit: 1})
+	if err != nil {
+		return fmt.Errorf("history check: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	newest := rows[0].Time
+	deps, err := s.store.DeploymentList(ctx)
+	if err != nil {
+		return fmt.Errorf("history check: %w", err)
+	}
+	for _, d := range deps {
+		if d.Status != store.DeploymentApplied || !d.Finished.After(newest) {
+			continue
+		}
+		if err := s.checkUnrecorded(ctx, d.ID, "", store.HistoryQuery{DeploymentID: d.ID}, store.HistoryGap{
+			Kind: store.HistoryGapNotRecorded, DeploymentID: d.ID, RevisionID: d.RevisionID,
+			Detail: "applied after the newest history entry, with no entries of its own: its changes may not have been recorded"}); err != nil {
+			return err
+		}
+	}
+	revs, err := s.store.Revisions(ctx)
+	if err != nil {
+		return fmt.Errorf("history check: %w", err)
+	}
+	for _, r := range revs {
+		if r.Cause != store.CauseReconcile || !r.CreatedAt.After(newest) {
+			continue
+		}
+		if err := s.checkUnrecorded(ctx, "", r.ID, store.HistoryQuery{RevisionID: r.ID}, store.HistoryGap{
+			Kind: store.HistoryGapNotRecorded, RevisionID: r.ID,
+			Detail: "reconciled after the newest history entry, with no entries of its own: its changes may not have been recorded"}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkUnrecorded adds g when q matches no entry and no gap names the change.
+func (s *Server) checkUnrecorded(ctx context.Context, depID, revID string, q store.HistoryQuery, g store.HistoryGap) error {
+	n, err := s.store.HistoryCount(ctx, q)
+	if err != nil {
+		return fmt.Errorf("history check: %w", err)
+	}
+	if n > 0 {
+		return nil
+	}
+	ex, err := s.store.HistoryGapExists(ctx, depID, revID)
+	if err != nil {
+		return fmt.Errorf("history check: %w", err)
+	}
+	if !ex {
+		s.addHistoryGap(ctx, g)
+	}
+	return nil
 }

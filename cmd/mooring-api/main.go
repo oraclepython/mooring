@@ -585,6 +585,10 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		log.Error("lifecycle seeding failed", "err", err)
 	}
 	// The engine starts after the watch record is read (no pass before the mooring-down outage).
+	// Before the lifecycle engine starts, so no automatic deployment races it (leg 21).
+	if cerr := handler.HistoryCheckUnrecorded(ctx); cerr != nil {
+		log.Error("change history check failed", "err", deploy.Mask(cerr.Error(), nil))
+	}
 	bg.run(func() { engine.Run(dnsCtx) })
 	if sub != nil {
 		// Its own context, stopped and waited for on every return path; the

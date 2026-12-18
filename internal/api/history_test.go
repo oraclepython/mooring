@@ -195,3 +195,23 @@ func TestHistoryPage(t *testing.T) {
 		t.Fatalf("%v", m)
 	}
 }
+
+func TestHistoryListGapsAndBackfilling(t *testing.T) {
+	f := newHistoryFx(t)
+	get := func() map[string]any { return body(t, f.do("GET", "/v1/history", f.authHdr(), ""), 200) }
+	m := get()
+	if g, ok := m["gaps"].([]any); !ok || len(g) != 0 || m["backfilling"] != false {
+		t.Fatalf("answer %v", m)
+	}
+	if _, err := f.srv.store.HistoryGapAdd(t.Context(), store.HistoryGap{Kind: "hook-failed", DeploymentID: "d1", Detail: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	g := get()["gaps"].([]any)[0].(map[string]any)
+	if len(g) != 6 || g["kind"] != "hook-failed" {
+		t.Fatalf("gap %v", g)
+	}
+	f.srv.historyBackfilling.Store(true)
+	if get()["backfilling"] != true {
+		t.Fatal("not backfilling")
+	}
+}

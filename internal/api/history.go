@@ -113,7 +113,22 @@ func (s *Server) handleHistoryList(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next": next, "page": map[string]any{"total": total, "next": next}})
+	gs, err := s.store.HistoryGaps(r.Context(), 50)
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	gaps := make([]map[string]any, len(gs))
+	for i, g := range gs {
+		gaps[i] = historyGapView(g)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next": next, "page": map[string]any{"total": total, "next": next},
+		"gaps": gaps, "backfilling": s.historyBackfilling.Load()})
+}
+
+func historyGapView(g store.HistoryGap) map[string]any {
+	return map[string]any{"id": g.ID, "time": fmtTime(g.Time), "kind": g.Kind,
+		"deployment_id": g.DeploymentID, "revision_id": g.RevisionID, "detail": g.Detail}
 }
 
 func (s *Server) handleHistoryGet(w http.ResponseWriter, r *http.Request) {

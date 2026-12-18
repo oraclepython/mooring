@@ -26476,7 +26476,9 @@
     "required": [
      "items",
      "next",
-     "page"
+     "page",
+     "gaps",
+     "backfilling"
     ],
     "properties": {
      "items": {
@@ -26491,6 +26493,55 @@
      },
      "page": {
       "$ref": "#/components/schemas/CursorPage"
+     },
+     "gaps": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/HistoryGap"
+      },
+      "description": "The 50 newest gaps: the history may be incomplete around them"
+     },
+     "backfilling": {
+      "type": "boolean",
+      "description": "True while the start-up backfill of earlier changes runs"
+     }
+    }
+   },
+   "HistoryGap": {
+    "type": "object",
+    "required": [
+     "id",
+     "time",
+     "kind",
+     "deployment_id",
+     "revision_id",
+     "detail"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "time": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "backfill-failed",
+       "hook-failed",
+       "not-recorded"
+      ]
+     },
+     "deployment_id": {
+      "type": "string"
+     },
+     "revision_id": {
+      "type": "string"
+     },
+     "detail": {
+      "type": "string",
+      "description": "Secret-masked reason"
      }
     }
    },

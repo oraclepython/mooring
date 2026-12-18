@@ -19184,6 +19184,21 @@ export interface components {
             /** @description Cursor for the next page (pass as before); empty when the page was not full */
             next: string;
             page: components["schemas"]["CursorPage"];
+            /** @description The 50 newest gaps: the history may be incomplete around them */
+            gaps: components["schemas"]["HistoryGap"][];
+            /** @description True while the start-up backfill of earlier changes runs */
+            backfilling: boolean;
+        };
+        HistoryGap: {
+            id: string;
+            /** Format: date-time */
+            time: string;
+            /** @enum {string} */
+            kind: "backfill-failed" | "hook-failed" | "not-recorded";
+            deployment_id: string;
+            revision_id: string;
+            /** @description Secret-masked reason */
+            detail: string;
         };
         LifecycleStatus: {
             /** @description A dhcpack host watch tracks this reservation */
