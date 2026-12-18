@@ -17,12 +17,32 @@ import (
 var eventsHeartbeat = 25 * time.Second
 
 // handleEvents is GET /v1/events: a Server-Sent Events stream of the hub's
-// events for the web UI. It ends when the client goes away or the hub drops
-// the subscriber.
+// events for the web UI. It ends when the client goes away, the hub drops
+// the subscriber, its session is logged out, or the credential no longer
+// authenticates at a heartbeat (expired session, deleted token); the last
+// two first send `session-ended`.
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	if s.hub == nil {
 		writeProblem(w, http.StatusServiceUnavailable, "", validate.Errors{{Code: "events_unavailable",
 			Message: "the server has no event hub"}}, nil)
+		return
+	}
+	var ended <-chan struct{} // nil for a bearer stream: a bearer is never logged out
+	if a := requestAuth(r.Context()); a != nil && a.via == viaSession {
+		if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
+			ch, remove := s.streams.add(sessionKey(c.Value))
+			defer remove()
+			ended = ch
+		}
+	}
+	// Checked again after registering: a logout between the request's
+	// authentication and the registration deletes the row first, so this sees it.
+	if _, _, _, ok, err := s.authenticate(r, false); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if !ok {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		writeProblem(w, http.StatusUnauthorized, "", nil, nil)
 		return
 	}
 	rc := http.NewResponseController(w)
@@ -47,7 +67,24 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 			return
+		case <-ended:
+			writeSessionEnded(w, "logout")
+			_ = rc.Flush()
+			return
 		case <-tick.C:
+			_, _, _, ok, err := s.authenticate(r, false)
+			if err != nil {
+				if r.Context().Err() != nil {
+					return
+				}
+				s.log.Warn("event stream: credential check failed", "err_type", errType(err))
+				return
+			}
+			if !ok {
+				writeSessionEnded(w, "invalid")
+				_ = rc.Flush()
+				return
+			}
 			if _, err := fmt.Fprint(w, ": heartbeat\n\n"); err != nil {
 				return
 			}
@@ -67,6 +104,13 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+}
+
+// writeSessionEnded writes the stream's last event before it ends for
+// auth reasons: reason "logout" (its session was logged out) or
+// "invalid" (the session expired or its token was deleted).
+func writeSessionEnded(w http.ResponseWriter, reason string) {
+	fmt.Fprintf(w, "event: session-ended\ndata: {\"reason\":%q}\n\n", reason)
 }
 
 // driftCurrentView is the current drift record in GET /v1/drift.

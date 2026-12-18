@@ -335,6 +335,7 @@ type Server struct {
 	helper    deploy.Helper // nil: no helper configured
 	log       *slog.Logger
 	hub       *events.Hub // server events for the GUI stream; may be nil
+	streams   streamSet   // open event streams by session (leg 19)
 	mux       *http.ServeMux
 	routes    []string
 	writes    []writeRoute // the core write routes and the profile's

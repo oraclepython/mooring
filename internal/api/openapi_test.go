@@ -536,7 +536,7 @@ func TestOpenAPIEventsNamesDhcpEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	sum := doc.Paths["/v1/events"]["get"].Summary
-	for _, n := range []string{"drift", "dhcpd", "dhcp-event", "dhcpd-gate"} {
+	for _, n := range []string{"drift", "dhcpd", "dhcp-event", "dhcpd-gate", "session-ended"} {
 		if !strings.Contains(sum, "`"+n+"`") {
 			t.Errorf("/v1/events description does not name %q: %s", n, sum)
 		}
