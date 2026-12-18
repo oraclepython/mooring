@@ -143,3 +143,24 @@ it('a dns event calls the onDns listeners until they unsubscribe', () => {
 	expect(f).toHaveBeenCalledTimes(1);
 	close();
 });
+
+it('deploy-step and deploy-result feed the operation store, log-line its listeners, reconnect reloads a running operation', async () => {
+	const { operation, startOperation } = await import('./operations');
+	const { onLogLine } = await import('./drift');
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	const es = FakeES.made[0];
+	startOperation('d1', 'deployment');
+	es.fire('deploy-step', { id: 'd1', kind: 'deployment', step: 'test', state: 'ok', at: 't' });
+	expect(get(operation)?.steps).toHaveLength(1);
+	const f = vi.fn();
+	const off = onLogLine(f);
+	es.fire('log-line', { seq: 1, time: 't', line: 'x' });
+	expect(f).toHaveBeenCalledWith({ seq: 1, time: 't', line: 'x' });
+	off();
+	GET.mockResolvedValue({ data: { id: 'd1', steps: [], result: { http_status: 201, body: {} } } });
+	es.onopen?.();
+	await vi.waitFor(() => expect(GET).toHaveBeenCalledWith('/v1/deployments/{id}', { params: { path: { id: 'd1' } } }));
+	es.fire('deploy-result', { id: 'd1', kind: 'deployment', status: 'applied', http_status: 201, body: {} });
+	expect(get(operation)?.result?.http_status).toBe(201);
+	close();
+});

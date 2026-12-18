@@ -1,8 +1,10 @@
+import { get } from 'svelte/store';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import RestartDhcpd from './RestartDhcpd.svelte';
 import RestartResult from './RestartResult.svelte';
 import { lastRestart } from '../stores/drift';
+import { onDeployResult, onDeployStep, operation } from '../stores/operations';
 
 const mount = () => {
 	render(RestartResult);
@@ -133,4 +135,40 @@ it('Dismiss clears the result', async () => {
 	await screen.findByText('dhcpd restarted and loaded the config.');
 	await fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
 	expect(screen.queryByText('dhcpd restarted and loaded the config.')).toBeNull();
+});
+
+it('202 shows the steps inline; a 200 result becomes the loaded line', async () => {
+	operation.set(null);
+	const posts: (string | null)[] = [];
+	vi.stubGlobal('fetch', async (req: Request) => {
+		if (req.method === 'POST') {
+			posts.push(req.headers.get('Prefer'));
+			return Response.json({ id: 'r1', kind: 'restart', status: 'running', started: 'x' }, { status: 202 });
+		}
+		return Response.json({});
+	});
+	mount();
+	await open();
+	await fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+	await waitFor(() => expect(screen.getByRole('button', { name: 'Restart dhcpd' })).toBeDisabled());
+	expect(posts).toEqual(['respond-async']);
+	onDeployStep({ id: 'r1', kind: 'restart', step: 'wait-ready', state: 'start', at: '2026-12-10T10:00:00Z' });
+	expect(await screen.findByText('wait-ready')).toBeInTheDocument();
+	onDeployResult({ id: 'r1', kind: 'restart', status: 'loaded', http_status: 200, body: { result: 'loaded', restarted_at: 'x' } });
+	expect(await screen.findByText('dhcpd restarted and loaded the config.')).toBeInTheDocument();
+	await waitFor(() => expect(screen.getByRole('button', { name: 'Restart dhcpd' })).toBeEnabled());
+});
+
+it('202 then a 502 not_ready result shows the problems', async () => {
+	operation.set(null);
+	vi.stubGlobal('fetch', async (req: Request) =>
+		req.method === 'POST' ? Response.json({ id: 'r2', kind: 'restart', status: 'running', started: 'x' }, { status: 202 }) : Response.json({})
+	);
+	mount();
+	await open();
+	await fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+	await waitFor(() => expect(get(operation)?.id).toBe('r2'));
+	onDeployResult({ id: 'r2', kind: 'restart', status: 'not_ready', http_status: 502, body: { result: 'not_ready', restarted_at: '2026-12-10T10:00:00Z', problems: ['line 3: bad option'] } });
+	expect(await screen.findByText('dhcpd did not come back:')).toBeInTheDocument();
+	expect(screen.getByText('line 3: bad option')).toBeInTheDocument();
 });

@@ -41,6 +41,7 @@ export const AREAS: Area[] = [
 			{ label: 'Batch', href: '/batch' },
 			{ label: 'Deploy', href: '/deploy' },
 			{ label: 'Deployments', href: '/deployments' },
+			{ label: 'Revisions', href: '/operations/revisions' },
 			{ label: 'Drift', href: '/drift' }
 		],
 		extra: ['/draft']
@@ -50,6 +51,7 @@ export const AREAS: Area[] = [
 		label: 'Monitoring',
 		icon: '◉',
 		tabs: [
+			{ label: 'Live log', href: '/monitoring/log' },
 			{ label: 'DHCP events', href: '/events' },
 			{ label: 'DNS', href: '/dns' },
 			{ label: 'Lifecycle', href: '/lifecycle' },

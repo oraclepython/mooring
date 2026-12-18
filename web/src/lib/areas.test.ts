@@ -72,3 +72,22 @@ it('Settings has DHCP server, Mooring, Host lifecycle and Account; /settings/dhc
 	expect(areaOf('/lifecycle')).toBe('monitoring');
 	expect(activeTab(s, '/settings/dhcp/ddns')).toBe('/settings/dhcp');
 });
+
+it('Operations has Revisions before Drift and Monitoring starts with Live log', () => {
+	const o = AREAS.find((a) => a.key === 'operations')!;
+	expect(o.tabs.map((t) => [t.label, t.href])).toEqual([
+		['Draft', '/draft/diff'],
+		['Batch', '/batch'],
+		['Deploy', '/deploy'],
+		['Deployments', '/deployments'],
+		['Revisions', '/operations/revisions'],
+		['Drift', '/drift']
+	]);
+	const m = AREAS.find((a) => a.key === 'monitoring')!;
+	expect(m.tabs.map((t) => [t.label, t.href]).slice(0, 2)).toEqual([
+		['Live log', '/monitoring/log'],
+		['DHCP events', '/events']
+	]);
+	expect(areaOf('/operations/revisions')).toBe('operations');
+	expect(areaOf('/monitoring/log')).toBe('monitoring');
+});

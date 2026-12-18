@@ -5,11 +5,18 @@
 	import { onMount } from 'svelte';
 	import { logout } from '../stores/session';
 	import { startNotifications, unread } from '../stores/notifications';
+	import { instance, loadInstance } from '../stores/instance';
 
 	let theme: Theme = $state(effectiveTheme());
-	const instance = location.hostname;
 
-	onMount(() => startNotifications());
+	const host = location.hostname;
+	const name = $derived($instance?.fqdn ?? host);
+	const why = $derived($instance ? ($instance.fqdn_source === 'ptr' ? 'PTR of ' + $instance.address : 'label: ' + ($instance.reason ?? '')) : undefined);
+
+	onMount(() => {
+		void loadInstance();
+		return startNotifications();
+	});
 
 	async function doLogout() {
 		await logout();
@@ -19,7 +26,7 @@
 
 <header class="hdr">
 	<strong>⚓ Mooring</strong>
-	<span class="instance">{instance}</span>
+	<span class="instance" title={why}>{name}</span>
 	<DraftBar />
 	<span class="spacer"></span>
 	<a class="bell" href="/notifications" aria-label="Notifications">🔔{#if $unread > 0}<span class="badge">{$unread}</span>{/if}</a>

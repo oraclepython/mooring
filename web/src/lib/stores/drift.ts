@@ -1,7 +1,9 @@
-import { writable } from 'svelte/store';
+import { get, writable } from 'svelte/store';
 import { api, type Problem } from '../api/client';
 import type { components } from '../api/schema';
 import { loadMooring } from './mooring';
+import { loadInstance } from './instance';
+import { loadOperation, onDeployResult, onDeployStep, operation } from './operations';
 import { eventsDropped, onDhcpEvent, reloadEvents, type DhcpEvent } from './events';
 
 export type DriftState = {
@@ -43,6 +45,8 @@ let es: EventSource | null = null;
 const listeners = new Set<(s: DriftState) => void>();
 const dnsListeners = new Set<() => void>();
 const lifecycleListeners = new Set<() => void>();
+export type LogLine = components['schemas']['LogLine'];
+const logListeners = new Set<(l: LogLine) => void>();
 const notificationListeners = new Set<(n: components['schemas']['Notification']) => void>();
 
 /** refreshDrift reads GET /v1/drift once and sets the store. */
@@ -62,7 +66,29 @@ export function connectDrift(open: (url: string) => EventSource = (u) => new Eve
 		src.onopen = () => {
 			void refreshDrift();
 			void reloadEvents();
+			const op = get(operation);
+			if (op && !op.result && (op.kind === 'deployment' || op.kind === 'restart')) void loadOperation(op.id, op.kind);
 		};
+		const parsed = <T>(e: Event): T | null => {
+			try {
+				return JSON.parse((e as MessageEvent).data) as T;
+			} catch {
+				return null;
+			}
+		};
+		src.addEventListener('deploy-step', (e) => {
+			const ev = parsed<Parameters<typeof onDeployStep>[0]>(e);
+			if (ev) onDeployStep(ev);
+		});
+		src.addEventListener('deploy-result', (e) => {
+			const ev = parsed<Parameters<typeof onDeployResult>[0]>(e);
+			if (ev) onDeployResult(ev);
+		});
+		src.addEventListener('log-line', (e) => {
+			const l = parsed<LogLine>(e);
+			if (l) for (const f of logListeners) f(l);
+		});
+		src.addEventListener('instance', () => void loadInstance());
 		src.addEventListener('drift', (e) => {
 			let s: DriftState;
 			try {
@@ -134,4 +160,10 @@ export function onLifecycle(f: () => void): () => void {
 export function onNotification(f: (n: components['schemas']['Notification']) => void): () => void {
 	notificationListeners.add(f);
 	return () => notificationListeners.delete(f);
+}
+
+/** onLogLine registers a listener for every log-line event; returns an unsubscribe. */
+export function onLogLine(f: (l: LogLine) => void): () => void {
+	logListeners.add(f);
+	return () => logListeners.delete(f);
 }

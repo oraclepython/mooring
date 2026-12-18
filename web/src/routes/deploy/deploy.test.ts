@@ -171,3 +171,58 @@ it('after a 412 a Back button returns to the confirmation with a fresh test', as
 	expect(await screen.findByRole('button', { name: 'Deploy now' })).toBeInTheDocument();
 	await waitFor(() => expect(validates).toBe(2));
 });
+
+import { get } from 'svelte/store';
+import { onDeployResult, onDeployStep, operation } from '../../lib/stores/operations';
+
+function stub202() {
+	const headers: (string | null)[] = [];
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
+		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', semantic: [] });
+		if (u.pathname === '/v1/draft/validate') return Response.json({ ok: true, problems: [] });
+		if (u.pathname === '/v1/draft')
+			return Response.json({ head: 'h', base: 'b', changes: [{}], effects: [], warnings: [], pre_existing: [] }, { headers: { ETag: '"h1"' } });
+		if (u.pathname === '/v1/deployments' && req.method === 'POST') {
+			headers.push(req.headers.get('Prefer'));
+			return Response.json({ id: 'd9', revision_id: 'r', status: 'running', rendered_sha256: 'x', problems: [], started: '2026-12-03T10:00:00Z' }, { status: 202 });
+		}
+		return Response.json({});
+	});
+	return headers;
+}
+
+async function start() {
+	operation.set(null);
+	const prefer = stub202();
+	render(Page);
+	const btn = await screen.findByRole('button', { name: 'Deploy now' });
+	await waitFor(() => expect(btn).toBeEnabled());
+	await fireEvent.click(btn);
+	await waitFor(() => expect(get(operation)?.id).toBe('d9'));
+	return prefer;
+}
+
+it('a 202 shows the console; deploy-step events become rows; a 201 result shows the deployment', async () => {
+	const prefer = await start();
+	expect(prefer).toEqual(['respond-async']);
+	onDeployStep({ id: 'd9', kind: 'deployment', step: 'test', state: 'ok', at: '2026-12-03T10:00:01Z' });
+	onDeployStep({ id: 'd9', kind: 'deployment', step: 'backup', state: 'start', at: '2026-12-03T10:00:02Z' });
+	expect(await screen.findByText('test')).toBeInTheDocument();
+	expect(screen.getByText('backup')).toBeInTheDocument();
+	expect(screen.queryByRole('button', { name: 'Deploy now' })).toBeNull();
+	onDeployResult({ id: 'd9', kind: 'deployment', status: 'applied', http_status: 201, body: { id: 'd9', revision_id: 'r', status: 'applied', rendered_sha256: 'x', backup: 'bak-9', problems: [], started: 's' } });
+	expect(await screen.findByText('Applied')).toBeInTheDocument();
+	expect(screen.getByText(/bak-9/)).toBeInTheDocument();
+	expect(screen.getByText('test')).toBeInTheDocument();
+});
+
+it('a 422 result shows the problem under the steps', async () => {
+	await start();
+	onDeployStep({ id: 'd9', kind: 'deployment', step: 'test', state: 'failed', at: '2026-12-03T10:00:01Z' });
+	onDeployResult({ id: 'd9', kind: 'deployment', status: 'failed', http_status: 422, body: { title: 'deployment failed', step: 'test', deployment_status: 'failed', problems: ['line 3: bad'] } });
+	expect(await screen.findByText(/Deployment failed at step test/)).toBeInTheDocument();
+	expect(screen.getByText(/line 3: bad/)).toBeInTheDocument();
+	expect(screen.getByText('test')).toBeInTheDocument();
+	expect(screen.queryByText('Applied')).toBeNull();
+});
