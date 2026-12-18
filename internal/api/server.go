@@ -27,8 +27,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/oraclepython/mooring/internal/deploy"
+	"github.com/oraclepython/mooring/internal/dnsclient"
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/events"
+	"github.com/oraclepython/mooring/internal/logsub"
 	"github.com/oraclepython/mooring/internal/profile"
 	"github.com/oraclepython/mooring/internal/store"
 	"github.com/oraclepython/mooring/internal/webui"
@@ -325,6 +327,13 @@ type Server struct {
 	// subscriber (SetEventSources); nil without an events socket.
 	gateState func() dhcpgate.State
 	subStatus func() dhcpsub.Status
+
+	// logSrc is the dhcpd log follower (SetLogSource); nil without an events
+	// socket. inst is the stored GET /v1/instance answer; instanceDNS is a
+	// test seam for the PTR client (nil: the real client).
+	logSrc      *logsub.Subscriber
+	inst        instanceState
+	instanceDNS func(server string, key dnsclient.Key) instanceQuerier
 
 	// mopts is the current Mooring settings (LoadMooringSettings); nil: not
 	// loaded. moptsHooks run after a stored change.

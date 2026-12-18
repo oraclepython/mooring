@@ -73,6 +73,7 @@ import (
 	"github.com/oraclepython/mooring/internal/events"
 	"github.com/oraclepython/mooring/internal/filewatch"
 	"github.com/oraclepython/mooring/internal/helperproto"
+	"github.com/oraclepython/mooring/internal/logsub"
 	_ "github.com/oraclepython/mooring/internal/profile/ns10" // registers the ns10 site profile
 	"github.com/oraclepython/mooring/internal/store"
 )
@@ -600,6 +601,21 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		defer bg.stop()
 	}
 	defer cancelDNS()
+	if cfg.HelperEventsSocket != "" {
+		// The dhcpd log follower (GET /v1/log); stopped before bg.stop waits for it.
+		logSub := &logsub.Subscriber{Socket: cfg.HelperEventsSocket, Hub: hub, Log: log,
+			Mask: func(l string) string { return deploy.Mask(helperproto.Mask(l), handler.KnownSecrets()) }}
+		handler.SetLogSource(logSub)
+		logCtx, cancelLog := context.WithCancel(ctx)
+		bg.run(func() { logSub.Run(logCtx) })
+		defer cancelLog()
+	}
+	// The instance's name (GET /v1/instance): once now and after each applied revision.
+	pipe.OnApplied(func(context.Context, draft.Applied) error {
+		bg.run(func() { handler.ResolveInstance(ctx) })
+		return nil
+	})
+	bg.run(func() { handler.ResolveInstance(ctx) })
 	if cfg.LiveFile != "" {
 		checker := &driftwatch.Checker{Store: st, Pipeline: pipe, Hub: hub, Log: log,
 			Path: cfg.LiveFile, ReadLive: func() ([]byte, error) { return api.ReadLiveFile(cfg) }}

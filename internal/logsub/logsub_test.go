@@ -1,0 +1,100 @@
+package logsub
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/oraclepython/mooring/internal/dhcpevent"
+	"github.com/oraclepython/mooring/internal/events"
+)
+
+var t0 = time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
+
+func ll(i int) dhcpevent.LogLine {
+	return dhcpevent.LogLine{Time: t0.Add(time.Duration(i) * time.Second), Line: fmt.Sprintf("line %d", i)}
+}
+
+func TestRingKeepsLast(t *testing.T) {
+	s := &Subscriber{Size: 3}
+	for i := 1; i <= 5; i++ {
+		s.add(ll(i))
+	}
+	lines, total, next := s.Page(0, 10)
+	if total != 3 || next != 0 || len(lines) != 3 {
+		t.Fatalf("total %d next %d lines %v", total, next, lines)
+	}
+	if lines[0].Line != "line 5" || lines[2].Line != "line 3" || lines[0].Seq != 5 {
+		t.Errorf("lines %v", lines)
+	}
+}
+
+func TestDedup(t *testing.T) {
+	s := &Subscriber{Size: 10}
+	for i := 1; i <= 3; i++ {
+		s.add(ll(i))
+	}
+	for i := 1; i <= 4; i++ { // the helper resends its ring after a reconnect
+		s.add(ll(i))
+	}
+	lines, total, _ := s.Page(0, 10)
+	if total != 4 || lines[0].Line != "line 4" || lines[0].Seq != 4 {
+		t.Fatalf("total %d lines %v", total, lines)
+	}
+}
+
+func TestDedupEvicted(t *testing.T) {
+	s := &Subscriber{Size: 2}
+	for i := 1; i <= 4; i++ {
+		s.add(ll(i))
+	}
+	s.add(ll(1)) // evicted long ago: kept again
+	if _, total, _ := s.Page(0, 10); total != 2 {
+		t.Fatalf("total %d", total)
+	}
+	lines, _, _ := s.Page(0, 1)
+	if lines[0].Line != "line 1" {
+		t.Errorf("%v", lines)
+	}
+}
+
+func TestPage(t *testing.T) {
+	s := &Subscriber{Size: 10}
+	for i := 1; i <= 5; i++ {
+		s.add(ll(i))
+	}
+	lines, total, next := s.Page(0, 2)
+	if total != 5 || len(lines) != 2 || lines[0].Seq != 5 || lines[1].Seq != 4 || next != 4 {
+		t.Fatalf("%v %d %d", lines, total, next)
+	}
+	lines, _, next = s.Page(next, 2)
+	if len(lines) != 2 || lines[0].Seq != 3 || lines[1].Seq != 2 || next != 2 {
+		t.Fatalf("%v %d", lines, next)
+	}
+	lines, _, next = s.Page(next, 2)
+	if len(lines) != 1 || lines[0].Seq != 1 || next != 0 {
+		t.Fatalf("%v %d", lines, next)
+	}
+}
+
+func TestMaskAndPublish(t *testing.T) {
+	hub := events.NewHub()
+	ch, cancel := hub.Subscribe()
+	defer cancel()
+	s := &Subscriber{Hub: hub, Mask: func(l string) string { return strings.ReplaceAll(l, "SECRET", "***") }}
+	s.add(dhcpevent.LogLine{Time: t0, Line: "key SECRET here"})
+	lines, _, _ := s.Page(0, 1)
+	if lines[0].Line != "key *** here" {
+		t.Fatalf("%v", lines)
+	}
+	select {
+	case e := <-ch:
+		l, ok := e.Data.(Line)
+		if e.Name != "log-line" || !ok || l.Line != "key *** here" {
+			t.Fatalf("event %+v", e)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no event")
+	}
+}
