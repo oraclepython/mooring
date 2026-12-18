@@ -90,4 +90,10 @@ After: `ip-mac-mismatch` count per day falls; the first periodic retention logs
 
 ## 6. Results
 
-(filled at the end of the leg)
+Built 2026-12-18 on Dan's go ("17d-17e, then 18b. Plan, implement, merge and deploy without asking"); planned by an opus subagent, built by sonnet subagents, verified by the controller.
+
+- Commits: 557ae86 recorder, f4a4805 deletion, 70010d2 retention, b7203d3 DNS tests, 5287a7f watch and notification minors, ce46e9f web, 9c6c2ed e2e, aff5c84 review fixes.
+- Gate green on aff5c84. Full e2e green except the two failures that also fail on main (#96, #97; B-179).
+- Whole-branch review (sonnet): 0 critical, 1 important, 3 minor. Fixed: the SSE-open reload shared the full list's generation counter (the page could lose its list), and load-more had no generation guard across logout. Accepted, both err toward one extra notice, never a missing one: notices stored before 18b have no key, so the first keyed notice after the deploy repeats once; a failed draft read in the waiting notice can send one extra notice after it recovers.
+- Weak spots noted: task 2's new tests first failed by not compiling rather than on an assertion; task 5 had no green gate in its own worktree (the dhcpevent disk-speed flake under load), covered by the later gates on the whole branch.
+- Dispatches: opus 1 (planner, Dan asked), sonnet 10.
