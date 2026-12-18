@@ -654,7 +654,7 @@ func TestEndToEndDeploy(t *testing.T) {
 	}
 	e, _, _, helperID := startE2E(t, rendered, e2eDeployMode, "MOORING_TARGET_STOP_S=2")
 
-	// 1. The helper's mounts are exactly the Docker socket and helper-run.
+	// 1. The helper's mounts are exactly the Docker socket, helper-run, helper-status and helper-state.
 	mounts, _ := docker(t, "inspect", "-f", "{{json .Mounts}}", helperID)
 	var ms []struct {
 		Type, Name, Source, Destination string
@@ -670,10 +670,11 @@ func TestEndToEndDeploy(t *testing.T) {
 		}
 		got[mt.Destination] = mt.Type + ":" + src
 	}
-	if len(got) != 3 || got["/var/run/docker.sock"] != "bind:/var/run/docker.sock" ||
+	if len(got) != 4 || got["/var/run/docker.sock"] != "bind:/var/run/docker.sock" ||
 		got["/run/mooring"] != "volume:"+e2eProject+"_helper-run" ||
-		got["/run/mooring-status"] != "volume:"+e2eProject+"_helper-status" {
-		t.Errorf("step 1: helper mounts %v, want exactly docker.sock, helper-run and helper-status", got)
+		got["/run/mooring-status"] != "volume:"+e2eProject+"_helper-status" ||
+		got["/var/lib/mooring-helper"] != "volume:"+e2eProject+"_helper-state" {
+		t.Errorf("step 1: helper mounts %v, want exactly docker.sock, helper-run, helper-status and helper-state", got)
 	}
 	// The API's helper-run is read-only; steps 3 to 7 show it still
 	// connects to the helper's socket.
