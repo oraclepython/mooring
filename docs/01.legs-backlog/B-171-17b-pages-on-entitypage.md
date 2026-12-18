@@ -2,7 +2,7 @@
 
 - **Status:** open
 - **Area:** Client and UI
-- **Timeline group:** N11
+- **Timeline group:** N12
 - **Source:** leg-17b2 notes, ruling 2 (2026-12-12)
 
 Leg 17b2 built one entity-page shell (`EntityPage.svelte`) and used it for every DHCP

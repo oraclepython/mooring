@@ -1,7 +1,7 @@
 # Leg 18b: Lifecycle minors — notes
 
 Status: **planned 2026-12-18**, waiting for Dan's go (plan, build, merge, deploy).
-Item: [N4](../02.legs-index/N4-lifecycle-and-dns-follow-ups.md) (Dan's split 2026-12-17: 18a deletion
+Item: [N4](../03.legs-done/leg-18-lifecycle-dns-follow-ups.md) (Dan's split 2026-12-17: 18a deletion
 safety, 18b minors). Plan: [`../plans/leg-18b-lifecycle-minors.md`](../plans/leg-18b-lifecycle-minors.md).
 Backlog: B-159 (rest), B-175, B-176, B-161, B-153, B-157. Branch `leg/18b-lifecycle-minors` from
 main after 17e is merged. No migration (no schema change).

@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
+2026-12-18 (legs 17d, 17e, 18b), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
 
 ## Architecture (Dan's decisions only)
 
@@ -590,10 +590,41 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 18a-R3/R6 | Shutdown and a draft ETag race are not deletion failures; the race is reported by `lifecycle-delete-waiting` | Claude's call | [leg-18a §7](leg-18a-deletion-safety.md#7-decision-log) |
 | 18a-R4 | One refused host does not fail the batch: per-host fallback, one draft change per host, refused hosts listed | Claude → Dan | [leg-18a §7](leg-18a-deletion-safety.md#7-decision-log) |
 | 18a-R5 | A staged deletion is stored (`lifecycle_staged`) and survives a restart; deployed only if every staged host is still due, else the draft is reset | Claude's call | [leg-18a §7](leg-18a-deletion-safety.md#7-decision-log) |
-| 18a-R8 | Old outages merged per UTC month at prune (fail-safe: only adds unwatched time) | Claude's call | [leg-18a §7](leg-18a-deletion-safety.md#7-decision-log) |
+| 18a-R8 | Old outages merged per UTC month at prune (fail-safe: only adds unwatched time). Superseded by 18b-6 (gaps under a day, daily) | Claude's call | [leg-18a §7](leg-18a-deletion-safety.md#7-decision-log) |
 | 18a-R9 | A lost ACK (model unreadable or last-seen write failed) holds automatic deletion until a restart | Claude → Dan (Dan: until restart, not 24 h) | [leg-18a §7](leg-18a-deletion-safety.md#7-decision-log) |
 | 18a-D | Merged (PR #90) and deployed on ns10 (eef73d1) | Dan | [leg-18a §7](leg-18a-deletion-safety.md#7-decision-log) |
 | 18a-7 | The first automatic deletion (17 never-seen reservations, 2026-12-27) runs as designed | Dan | [leg-18a §7](leg-18a-deletion-safety.md#7-decision-log) |
+
+## Leg 17d: operations and monitoring (2026-12-18)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 17d-go | 17d, 17e and 18b planned, built, merged and deployed without further questions | Dan | [leg-17d §2](leg-17d-operations-monitoring.md#2-rulings-claudes-calls-open-to-dans-correction) |
+| 17d-1 | Deploy, restore and restart answer 202 only with `Prefer: respond-async`; refusals stay synchronous | Claude's call | [leg-17d §2](leg-17d-operations-monitoring.md#2-rulings-claudes-calls-open-to-dans-correction) |
+| 17d-4 | Deploy steps reported through `OnStep` and SSE `deploy-step`; the result event carries the blocking answer's body | Claude's call | [leg-17d §2](leg-17d-operations-monitoring.md#2-rulings-claudes-calls-open-to-dans-correction) |
+| 17d-8 | Raw dhcpd log: helper ring + `op: log`, API ring, SSE `log-line` (lossy), `GET /v1/log` | Claude's call | [leg-17d §2](leg-17d-operations-monitoring.md#2-rulings-claudes-calls-open-to-dans-correction) |
+| 17d-10 | `GET /v1/instance`: PTR of the server identifier, else the label from `MOORING_TLS_HOSTS` | Claude's call | [leg-17d §2](leg-17d-operations-monitoring.md#2-rulings-claudes-calls-open-to-dans-correction) |
+| 17d-proc | Implementer and fix work on sonnet subagents; the Opus controller only verifies | Dan | [leg-17d §2](leg-17d-operations-monitoring.md#2-rulings-claudes-calls-open-to-dans-correction) |
+
+## Leg 17e: export and clean-up (2026-12-18)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 17e-1 | Export of 11 lists as CSV, the config lists also as dhcpd.conf blocks from the revision the list read; secrets masked | Claude's call | [leg-17e §2](leg-17e-export-cleanup.md#2-rulings-claudes-calls-open-to-dans-correction) |
+| 17e-4 | Leases debounce and safety net become Mooring options, handed to mooring-leases in the push answer | Claude's call | [leg-17e §2](leg-17e-export-cleanup.md#2-rulings-claudes-calls-open-to-dans-correction) |
+| 17e-5 | Operations and Monitoring pages under their area URLs; old URLs 307 | Claude's call | [leg-17e §2](leg-17e-export-cleanup.md#2-rulings-claudes-calls-open-to-dans-correction) |
+| 17e-6 | Bare `/v1` answers 410 `api_moved`; `MOORING_LEGACY_V1=1` keeps it for one rollback | Claude's call | [leg-17e §2](leg-17e-export-cleanup.md#2-rulings-claudes-calls-open-to-dans-correction) |
+
+## Leg 18b: lifecycle and DNS minors (2026-12-18)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 18b-1 | `ip-mac-mismatch` at most once per host and MAC per 24 h (in memory) | Claude's call | [leg-18b §2](leg-18b-lifecycle-minors.md#2-rulings-claudes-calls-open-to-dans-correction) |
+| 18b-2 | Host watches also match on the host's MAC (not client-id hosts) | Claude's call | [leg-18b §2](leg-18b-lifecycle-minors.md#2-rulings-claudes-calls-open-to-dans-correction) |
+| 18b-4 | Daily notices keyed (sorted ids): a different failure is reported the same day | Claude's call | [leg-18b §2](leg-18b-lifecycle-minors.md#2-rulings-claudes-calls-open-to-dans-correction) |
+| 18b-5 | The waiting notice names the pending deletions (due hosts missing from the draft head) | Claude's call | [leg-18b §2](leg-18b-lifecycle-minors.md#2-rulings-claudes-calls-open-to-dans-correction) |
+| 18b-6 | Retention runs from the engine once a day; outages merge only across gaps under a day | Claude's call | [leg-18b §2](leg-18b-lifecycle-minors.md#2-rulings-claudes-calls-open-to-dans-correction) |
+| 18b-7 | Kept and dropped 15d/15e minors as listed in the notes | Claude's call | [leg-18b §2](leg-18b-lifecycle-minors.md#2-rulings-claudes-calls-open-to-dans-correction) |
 
 ## Tracking and process (2026-12-11/12)
 

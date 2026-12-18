@@ -1,7 +1,7 @@
 # Leg 18a: Deletion safety — notes
 
 Status: **done 2026-12-17**: merged (PR #90, eef73d1) and deployed to ns10 at eef73d1 on Dan's go (backup `data.bak-526ca63`); plan approved by Dan 2026-12-17.
-Item: [N4](../02.legs-index/N4-lifecycle-and-dns-follow-ups.md) (Dan's split 2026-12-17: 18a
+Item: [N4](../03.legs-done/leg-18-lifecycle-dns-follow-ups.md) (Dan's split 2026-12-17: 18a
 deletion safety, 18b minors). Plan: [`../plans/leg-18a-deletion-safety.md`](../plans/leg-18a-deletion-safety.md).
 Backlog: B-162, B-159 (deletion path), B-160. Branch `leg/18a-deletion-safety` from main 3aa6828.
 **Deadline:** deployed to ns10 before the first automatic deletion, about 2026-12-27

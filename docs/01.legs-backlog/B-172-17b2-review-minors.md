@@ -2,7 +2,7 @@
 
 - **Status:** open
 - **Area:** Client and UI
-- **Timeline group:** N11
+- **Timeline group:** N12
 - **Source:** leg-17b2 task and whole-branch reviews (2026-12-12)
 
 Deferred minors: a write answer is stamped with the tab current when the write finishes, not

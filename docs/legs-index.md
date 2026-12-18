@@ -37,7 +37,7 @@ Work moves in one direction: backlog timeline → Next → Now → done.
   stays with its finished items struck out. Refill Next from the backlog
   timeline and re-estimate the timeline's dates.
 
-Last swept 2026-12-17: main accdc01, code eef73d1, the same code as on ns10.
+Last swept 2026-12-18: main fc4a86f, code fa39812, the same code as on ns10.
 
 **Each item is its own file** in [`02.legs-index/`](02.legs-index/)
 (`N<n>-<slug>.md` for candidates and legs, `HK-…` for housekeeping). This
@@ -48,10 +48,8 @@ finished item.
 
 ## Now
 
-| # | Item |
-| --- | --- |
-| [N11](02.legs-index/N11-ui-redesign.md) | UI redesign, leg 17: 17a Foundation ✅ done 2026-12-12 (PR #74); 17b entity pages ✅ done 2026-12-12 (PR #78, on ns10 at 4bbb93d); 17b2 DHCP config entity pages ✅ done 2026-12-12 (PR #80, on ns10 at 22c41d6); 17c1 Settings › DHCP server ✅ done 2026-12-13 (PR #82, on ns10 at bd3778d); 17c2 Mooring options ✅ done 2026-12-17 (PR #85, on ns10 at 526ca63); 17d operations and monitoring ✅ done 2026-12-18 (PR #94, on ns10 at 6bbd09a); 17e export and clean-up ✅ done 2026-12-18 (PR #98, on ns10 at 4f6769c) |
-| [N4](02.legs-index/N4-lifecycle-and-dns-follow-ups.md) | Lifecycle and DNS follow-ups: 18a deletion safety ✅ done 2026-12-17 (PR #90, on ns10 at eef73d1); 18b minors ✅ done 2026-12-18 (PR #100, on ns10 at fa39812) |
+Nothing in progress (checkpoint 2026-12-18).
+
 
 ## Next (not approved; Dan chooses)
 
@@ -59,6 +57,7 @@ finished item.
 | --- | --- |
 | [N1](02.legs-index/N1-event-pipeline-reliability.md) | Event pipeline reliability |
 | [N5](02.legs-index/N5-event-and-history-edges.md) | Event and history edges |
+| [N8a](02.legs-index/N8a-session-event-stream.md) | Session event stream (security): the GUI event stream outlives its session (B-113) |
 
 ## Housekeeping, not legs
 

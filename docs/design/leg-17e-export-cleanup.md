@@ -102,4 +102,11 @@ B-174) stay in the backlog.
 
 ## 4. Results
 
-(filled at the end of the leg)
+Built 2026-12-18 on Dan's go ("17d-17e, then 18b. Plan, implement, merge and deploy without asking"); planned by an opus subagent (Dan asked), built by sonnet subagents, verified by the controller. Merged as PR #98 (4f6769c) and deployed on ns10 2026-12-18 (backup data.bak-6bbd09a; migration 0017; ns10's compose.yml, still the pre-17a file, replaced by the repo's and kept as compose.yml.6bbd09a; `.env` sets none of the newly passed variables).
+
+- Commits: 6d337f4 export, 20e2ac3 leases settings, 8fcf522 `/v1` retired (also `deploy/compose.yml` passes `MOORING_LEGACY_V1`), 27c512b URL moves, 59c1021 web export and leases fields, e2f1699 e2e, dc29446 review fixes.
+- Review (sonnet): 0 critical, 1 important (compose did not pass the two leases variables to the API), 4 minor (CSV guard for TAB/CR and plain numbers, empty-selection header, conf revision read once, `format` filter in `exportHref`); all fixed in dc29446.
+- e2e: all green except two failures that also fail on main a7c9603: #96 (helper mount check) and #97 (`stopped_and_hand_edit`), B-179.
+- On ns10: leases settings 2000 ms / 300 s (defaults), a bare `/v1/health` answers 410.
+- Note for later: `web/src/lib/listquery.ts` already failed `prettier --check` before this leg and was left alone.
+- Dispatches: opus 1 (planner), sonnet 9 (6 tasks, review, fix wave, task 4/5 in worktrees). No fix rounds.
