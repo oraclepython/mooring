@@ -9,6 +9,7 @@ A settings save with no changes still logs as a change (seen on ns10); outage ta
 
 - **Split:** 18a deletion safety first, 18b minors after (18b may slip past the 27th and run alongside N1).
 - **Deletion stays on** on ns10 (`delete_enabled: true`, `delete_after_days: 15`); 18a must be deployed before the first automatic deletion, about 2026-12-27.
+- **First automatic deletion runs as designed** (Dan 2026-12-17, after 18a's deploy): the 17 never-seen reservations due 2026-12-27 02:58Z (below the mass-deletion guard, 17 of 40 tracked) are not untracked and `delete_after_days` stays 15.
 
 ## 18a: deletion safety (B-162, B-159 deletion path, B-160) ✅ done 2026-12-17 (PR #90, on ns10 at eef73d1)
 
