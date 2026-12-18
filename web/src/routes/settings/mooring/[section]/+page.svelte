@@ -165,7 +165,7 @@
 				<FieldError problem={hasPath(f.key) ? problem : null} path={f.key} />
 			</div>
 		{/each}
-		{#if section.id === 'lifecycle-dns'}<p><a href="/lifecycle">Host lifecycle settings</a></p>{/if}
+		{#if section.id === 'lifecycle-dns'}<p><a href="/monitoring/lifecycle">Host lifecycle settings</a></p>{/if}
 		<ProblemList problem={general} />
 		<div class="actions">
 			<button type="button" onclick={() => void run(true)}>Check</button>

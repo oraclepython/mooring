@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { mooring } from '../../lib/stores/mooring';
-	import { fmtTime } from '../../lib/time';
+	import { mooring } from '../../../lib/stores/mooring';
+	import { fmtTime } from '../../../lib/time';
 	import { onMount } from 'svelte';
-	import Confirm from '../../lib/components/Confirm.svelte';
-	import ProblemList from '../../lib/components/ProblemList.svelte';
-	import { onDns } from '../../lib/stores/drift';
-	import { checkNow, actionError, currentFilter, dnsKinds, dnsNotice, dnsStatus, findings, findingsError, loadFindings, loadMore, nextCursor, refreshDns, removeFinding, statusError, type DnsFinding, type DnsKind } from '../../lib/stores/dns';
+	import Confirm from '../../../lib/components/Confirm.svelte';
+	import ProblemList from '../../../lib/components/ProblemList.svelte';
+	import { onDns } from '../../../lib/stores/drift';
+	import { checkNow, actionError, currentFilter, dnsKinds, dnsNotice, dnsStatus, findings, findingsError, loadFindings, loadMore, nextCursor, refreshDns, removeFinding, statusError, type DnsFinding, type DnsKind } from '../../../lib/stores/dns';
 
 	const start = currentFilter();
 	let kind = $state<DnsKind | ''>(start.kind);

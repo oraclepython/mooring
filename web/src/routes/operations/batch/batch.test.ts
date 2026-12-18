@@ -2,8 +2,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-import { batch, clear, legacy, queue } from '../../lib/stores/batch';
-import { draft } from '../../lib/stores/draft';
+import { batch, clear, legacy, queue } from '../../../lib/stores/batch';
+import { draft } from '../../../lib/stores/draft';
 import Page from './+page.svelte';
 
 type Call = { method: string; path: string; query: string; ifMatch: string | null; body: any };

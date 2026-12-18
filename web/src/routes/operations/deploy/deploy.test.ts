@@ -123,7 +123,7 @@ it('a lost answer is reported and the button stays locked', async () => {
 	await fireEvent.click(btn);
 	expect(await screen.findByText(/No answer from the API/)).toBeInTheDocument();
 	expect(screen.getByText(/may or may not have run/)).toBeInTheDocument();
-	expect(screen.getByRole('link', { name: 'Deployments' })).toHaveAttribute('href', '/deployments');
+	expect(screen.getByRole('link', { name: 'Deployments' })).toHaveAttribute('href', '/operations/deployments');
 	expect(screen.queryByRole('button', { name: 'Deploy now' })).toBeNull();
 });
 
@@ -173,7 +173,7 @@ it('after a 412 a Back button returns to the confirmation with a fresh test', as
 });
 
 import { get } from 'svelte/store';
-import { onDeployResult, onDeployStep, operation } from '../../lib/stores/operations';
+import { onDeployResult, onDeployStep, operation } from '../../../lib/stores/operations';
 
 function stub202() {
 	const headers: (string | null)[] = [];
@@ -229,7 +229,7 @@ it('a 422 result shows the problem under the steps', async () => {
 
 it('?op= of a deployment the API no longer knows shows its row, not a blank console', async () => {
 	operation.set(null);
-	window.history.pushState({}, '', '/deploy?op=old1');
+	window.history.pushState({}, '', '/operations/deploy?op=old1');
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		if (u.pathname === '/v1/deployments/old1') return Response.json({ id: 'old1', status: 'failed' });

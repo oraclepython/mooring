@@ -16,16 +16,16 @@
 {#if $drift?.kind === 'drift'}
 	<div class="driftband" role="alert">
 		<span>dhcpd.conf changed on ns10 at {hhmm($drift.detected_at)}, not by Mooring</span>
-		<a href="/drift">Diff</a>
-		<a href="/drift">Reconcile</a>
+		<a href="/operations/drift">Diff</a>
+		<a href="/operations/drift">Reconcile</a>
 		{#each $drift.draft_overlap ?? [] as o}
-			<p class="overlap">Your draft overlaps this hand edit: {o.reason}. Discard the draft or edit dhcpd.conf back. <a href="/draft/diff">Draft</a></p>
+			<p class="overlap">Your draft overlaps this hand edit: {o.reason}. Discard the draft or edit dhcpd.conf back. <a href="/operations/draft/diff">Draft</a></p>
 		{/each}
 	</div>
 {:else if $drift?.kind === 'unparseable'}
 	<div class="driftband" role="alert">
 		<span>dhcpd.conf does not parse: {$drift.parse_error || $drift.summary}</span>
-		<a href="/drift">Diff</a>
+		<a href="/operations/drift">Diff</a>
 	</div>
 {/if}
 {#if gateReason === 'events-unavailable'}
@@ -53,7 +53,7 @@
 {#if $ddns}
 	<div class="driftband ddns" role="alert">
 		<span>DNS update failed for {$ddns.latest.name || $ddns.latest.ip} at {hhmm($ddns.latest.time)} ({$ddns.count} {$ddns.count === 1 ? 'failure' : 'failures'})</span>
-		<a href="/events">Events</a>
+		<a href="/monitoring/events">Events</a>
 		<button onclick={dismissDdns}>Dismiss</button>
 	</div>
 {/if}
@@ -62,9 +62,9 @@
 	<span>
 		{#if $draft.changes === 0}No changes{:else}Draft: {$draft.changes} {$draft.changes === 1 ? 'change' : 'changes'} · {$draft.warnings} {$draft.warnings === 1 ? 'warning' : 'warnings'}{/if}
 	</span>
-	<button onclick={() => goto('/draft/diff')}>Diff</button>
-	<button disabled={$draft.changes === 0} onclick={() => goto('/draft/test')}>Test</button>
-	<button class="deploy" disabled={$draft.changes === 0} onclick={() => goto('/deploy')}>Deploy</button>
+	<button onclick={() => goto('/operations/draft/diff')}>Diff</button>
+	<button disabled={$draft.changes === 0} onclick={() => goto('/operations/draft/test')}>Test</button>
+	<button class="deploy" disabled={$draft.changes === 0} onclick={() => goto('/operations/deploy')}>Deploy</button>
 </div>
 
 <style>

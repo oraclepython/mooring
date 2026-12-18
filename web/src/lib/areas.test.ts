@@ -6,10 +6,12 @@ it('maps paths to areas', () => {
 	expect(areaOf('/network/leases')).toBe('network');
 	expect(areaOf('/reservations/abc')).toBe('network');
 	expect(areaOf('/subnets/new')).toBe('network');
-	expect(areaOf('/draft/test')).toBe('operations');
-	expect(areaOf('/draft/diff')).toBe('operations');
-	expect(areaOf('/lifecycle')).toBe('monitoring');
+	expect(areaOf('/operations/draft/test')).toBe('operations');
+	expect(areaOf('/operations/draft/diff')).toBe('operations');
+	expect(areaOf('/monitoring/lifecycle')).toBe('monitoring');
 	expect(areaOf('/global')).toBe('config');
+	expect(areaOf('/operations/drift')).toBe('operations');
+	expect(areaOf('/config/comments')).toBe('config');
 	expect(areaOf('/nonsense')).toBe('overview');
 });
 it('puts /config/global/... in the config area with Global active', () => {
@@ -28,8 +30,8 @@ it('picks the active tab', () => {
 	expect(activeTab(net, '/network/leases')).toBe('/network/leases');
 	expect(activeTab(net, '/reservations/abc')).toBe('/network/reservations');
 	const ops = AREAS.find((a) => a.key === 'operations')!;
-	expect(activeTab(ops, '/draft/test')).toBe('/draft/diff');
-	expect(activeTab(ops, '/deployments/d1')).toBe('/deployments');
+	expect(activeTab(ops, '/operations/draft/test')).toBe('/operations/draft/diff');
+	expect(activeTab(ops, '/operations/deployments/d1')).toBe('/operations/deployments');
 });
 
 it('puts /config/classes and /config/subclasses in the config area with Classes active', () => {
@@ -50,7 +52,7 @@ it('the DHCP config tabs are final and the old paths still highlight them', () =
 		['Keys', '/config/keys'],
 		['Zones', '/config/zones'],
 		['Failover peers', '/config/failover-peers'],
-		['Comments', '/comments']
+		['Comments', '/config/comments']
 	]);
 	expect(activeTab(cfg, '/config/option-spaces/x/definitions')).toBe('/config/option-defs');
 	expect(activeTab(cfg, '/config/option-defs/x/general')).toBe('/config/option-defs');
@@ -64,29 +66,29 @@ it('Settings has DHCP server, Mooring, Host lifecycle and Account; /settings/dhc
 	expect(s.tabs.map((t) => [t.label, t.href])).toEqual([
 		['DHCP server', '/settings/dhcp'],
 		['Mooring', '/settings/mooring'],
-		['Host lifecycle', '/lifecycle'],
+		['Host lifecycle', '/monitoring/lifecycle'],
 		['Account', '/settings/account']
 	]);
 	expect(areaOf('/settings/dhcp/leases')).toBe('settings');
 	expect(areaOf('/settings')).toBe('settings');
-	expect(areaOf('/lifecycle')).toBe('monitoring');
+	expect(areaOf('/monitoring/lifecycle')).toBe('monitoring');
 	expect(activeTab(s, '/settings/dhcp/ddns')).toBe('/settings/dhcp');
 });
 
 it('Operations has Revisions before Drift and Monitoring starts with Live log', () => {
 	const o = AREAS.find((a) => a.key === 'operations')!;
 	expect(o.tabs.map((t) => [t.label, t.href])).toEqual([
-		['Draft', '/draft/diff'],
-		['Batch', '/batch'],
-		['Deploy', '/deploy'],
-		['Deployments', '/deployments'],
+		['Draft', '/operations/draft/diff'],
+		['Batch', '/operations/batch'],
+		['Deploy', '/operations/deploy'],
+		['Deployments', '/operations/deployments'],
 		['Revisions', '/operations/revisions'],
-		['Drift', '/drift']
+		['Drift', '/operations/drift']
 	]);
 	const m = AREAS.find((a) => a.key === 'monitoring')!;
 	expect(m.tabs.map((t) => [t.label, t.href]).slice(0, 2)).toEqual([
 		['Live log', '/monitoring/log'],
-		['DHCP events', '/events']
+		['DHCP events', '/monitoring/events']
 	]);
 	expect(areaOf('/operations/revisions')).toBe('operations');
 	expect(areaOf('/monitoring/log')).toBe('monitoring');

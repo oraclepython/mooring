@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { api, problemOf, type Problem } from '../../lib/api/client';
-	import type { components } from '../../lib/api/schema';
-	import ProblemList from '../../lib/components/ProblemList.svelte';
+	import { api, problemOf, type Problem } from '../../../lib/api/client';
+	import type { components } from '../../../lib/api/schema';
+	import ProblemList from '../../../lib/components/ProblemList.svelte';
 
 	let rows = $state<components['schemas']['Deployment'][]>([]);
 	let problem = $state<Problem | null>(null);
@@ -20,7 +20,7 @@
 	<tbody>
 		{#each rows as d}
 			<tr>
-				<td><a href={`/deployments/${d.id}`}><code>{d.id}</code></a></td>
+				<td><a href={`/operations/deployments/${d.id}`}><code>{d.id}</code></a></td>
 				<td>{d.started}</td>
 				<td>{d.status}{#if d.record_only} (record only){/if}</td>
 				<td><code>{d.revision_id}</code></td>

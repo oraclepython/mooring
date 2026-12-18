@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { mooring } from '../../lib/stores/mooring';
-	import { fmtTime } from '../../lib/time';
-	import { api, problemOf, type Problem } from '../../lib/api/client';
-	import { draftEtag } from '../../lib/api/etag';
-	import type { components } from '../../lib/api/schema';
-	import Confirm from '../../lib/components/Confirm.svelte';
-	import { dhcpdLoad, gateWords } from '../../lib/stores/drift';
-	import RestartDhcpd from '../../lib/components/RestartDhcpd.svelte';
-	import ProblemList from '../../lib/components/ProblemList.svelte';
+	import { mooring } from '../../../lib/stores/mooring';
+	import { fmtTime } from '../../../lib/time';
+	import { api, problemOf, type Problem } from '../../../lib/api/client';
+	import { draftEtag } from '../../../lib/api/etag';
+	import type { components } from '../../../lib/api/schema';
+	import Confirm from '../../../lib/components/Confirm.svelte';
+	import { dhcpdLoad, gateWords } from '../../../lib/stores/drift';
+	import RestartDhcpd from '../../../lib/components/RestartDhcpd.svelte';
+	import ProblemList from '../../../lib/components/ProblemList.svelte';
 
 	let mirror = $state<components['schemas']['LeasesMirror'] | null>(null);
 	let drift = $state<components['schemas']['Drift'] | null>(null);

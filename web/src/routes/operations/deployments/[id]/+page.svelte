@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { api, problemOf, type Problem } from '../../../lib/api/client';
-	import { refreshDrift } from '../../../lib/stores/drift';
-	import { draftEtag } from '../../../lib/api/etag';
-	import type { components } from '../../../lib/api/schema';
-	import Confirm from '../../../lib/components/Confirm.svelte';
-	import DeployResult from '../../../lib/components/DeployResult.svelte';
-	import ProblemList from '../../../lib/components/ProblemList.svelte';
+	import { api, problemOf, type Problem } from '../../../../lib/api/client';
+	import { refreshDrift } from '../../../../lib/stores/drift';
+	import { draftEtag } from '../../../../lib/api/etag';
+	import type { components } from '../../../../lib/api/schema';
+	import Confirm from '../../../../lib/components/Confirm.svelte';
+	import DeployResult from '../../../../lib/components/DeployResult.svelte';
+	import ProblemList from '../../../../lib/components/ProblemList.svelte';
 
 	type Deployment = components['schemas']['Deployment'];
 	const id = $derived(page.params.id ?? '');

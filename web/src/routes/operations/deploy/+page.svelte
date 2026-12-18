@@ -1,17 +1,17 @@
 <script lang="ts">
-	import Subject from '../../lib/components/Subject.svelte';
-	import { api, problemOf, type Problem } from '../../lib/api/client';
-	import { refreshDrift } from '../../lib/stores/drift';
+	import Subject from '../../../lib/components/Subject.svelte';
+	import { api, problemOf, type Problem } from '../../../lib/api/client';
+	import { refreshDrift } from '../../../lib/stores/drift';
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
-	import { loadOperation, operation, startOperation } from '../../lib/stores/operations';
-	import OperationSteps from '../../lib/components/OperationSteps.svelte';
-	import LogPane from '../../lib/components/LogPane.svelte';
-	import { draftEtag } from '../../lib/api/etag';
-	import type { components } from '../../lib/api/schema';
-	import DiffView from '../../lib/components/DiffView.svelte';
-	import DeployResult from '../../lib/components/DeployResult.svelte';
-	import ProblemList from '../../lib/components/ProblemList.svelte';
+	import { loadOperation, operation, startOperation } from '../../../lib/stores/operations';
+	import OperationSteps from '../../../lib/components/OperationSteps.svelte';
+	import LogPane from '../../../lib/components/LogPane.svelte';
+	import { draftEtag } from '../../../lib/api/etag';
+	import type { components } from '../../../lib/api/schema';
+	import DiffView from '../../../lib/components/DiffView.svelte';
+	import DeployResult from '../../../lib/components/DeployResult.svelte';
+	import ProblemList from '../../../lib/components/ProblemList.svelte';
 
 	type Deployment = components['schemas']['Deployment'];
 	let text = $state('');
@@ -73,7 +73,7 @@
 		failure = null;
 		deployment = null;
 		operation.set(null);
-		void goto('/deploy', { replaceState: true });
+		void goto('/operations/deploy', { replaceState: true });
 		validation = null;
 		loadProblem = null;
 		deploying = false;
@@ -121,7 +121,7 @@
 {/if}
 {#if deployment || failure || lost}
 	<DeployResult {deployment} problem={failure} {lost} />
-	{#if !lost}<p><a href="/deployments">Deployments</a></p>{/if}
+	{#if !lost}<p><a href="/operations/deployments">Deployments</a></p>{/if}
 	{#if failure && !lost}<button onclick={back}>Back</button>{/if}
 {:else if !running}
 	<ol>

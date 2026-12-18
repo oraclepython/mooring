@@ -1,16 +1,16 @@
 <script lang="ts">
-	import { api, problemOf, type Problem } from '../../lib/api/client';
-	import { draftEtag } from '../../lib/api/etag';
-	import type { components } from '../../lib/api/schema';
-	import AddToBatch from '../../lib/components/AddToBatch.svelte';
-	import Confirm from '../../lib/components/Confirm.svelte';
-	import FieldError from '../../lib/components/FieldError.svelte';
-	import ProblemList from '../../lib/components/ProblemList.svelte';
-	import WriteAnswer from '../../lib/components/WriteAnswer.svelte';
-	import type { BatchOp } from '../../lib/stores/batch';
-	import StepActions from '../../lib/components/StepActions.svelte';
-	import StepBanner from '../../lib/components/StepBanner.svelte';
-	import { bodyOf, entityStep, stepState } from '../../lib/stepedit';
+	import { api, problemOf, type Problem } from '../../../lib/api/client';
+	import { draftEtag } from '../../../lib/api/etag';
+	import type { components } from '../../../lib/api/schema';
+	import AddToBatch from '../../../lib/components/AddToBatch.svelte';
+	import Confirm from '../../../lib/components/Confirm.svelte';
+	import FieldError from '../../../lib/components/FieldError.svelte';
+	import ProblemList from '../../../lib/components/ProblemList.svelte';
+	import WriteAnswer from '../../../lib/components/WriteAnswer.svelte';
+	import type { BatchOp } from '../../../lib/stores/batch';
+	import StepActions from '../../../lib/components/StepActions.svelte';
+	import StepBanner from '../../../lib/components/StepBanner.svelte';
+	import { bodyOf, entityStep, stepState } from '../../../lib/stepedit';
 
 	type Comment = components['schemas']['Comment'];
 	type Req = components['schemas']['CommentRequest'];
@@ -141,7 +141,7 @@
 		return errors.length ? { ...p, errors } : null;
 	};
 	const loose = (p: Problem | null, paths: string[]) => (p && !(p.errors ?? []).some((e) => paths.includes(e.path ?? '')) ? p : null);
-	const queueEdit = (c: Comment): BatchOp => ({ method: 'PATCH', path: commentPath(c), body: editOf(c), form: '/comments' });
+	const queueEdit = (c: Comment): BatchOp => ({ method: 'PATCH', path: commentPath(c), body: editOf(c), form: '/config/comments' });
 </script>
 
 <nav class="crumb"><span>Comments</span></nav>
@@ -159,7 +159,7 @@
 		<p class="muted">That comment is not in the draft (it may exist only in the batch); the form is filled from the queued change alone.</p>
 		<div class="field"><label for="s-text">Text</label><input id="s-text" class="mono" bind:value={editText} /></div>
 		<div class="field"><label for="s-pos">Position</label><select id="s-pos" bind:value={editPos}><option value=""></option>{#each POSITIONS as p}<option value={p}>{p}</option>{/each}</select></div>
-		<div class="buttons"><StepActions step={own} op={() => ({ method: 'PATCH', path: own.op.path, body: { ...(editText ? { text: editText } : {}), ...(editPos ? { position: editPos } : {}) }, form: '/comments' })} /></div>
+		<div class="buttons"><StepActions step={own} op={() => ({ method: 'PATCH', path: own.op.path, body: { ...(editText ? { text: editText } : {}), ...(editPos ? { position: editPos } : {}) }, form: '/config/comments' })} /></div>
 	</section>
 {/if}
 
@@ -187,10 +187,10 @@
 		{/if}
 		<div class="buttons">
 			{#if own}
-				<StepActions step={own} op={() => ({ method: 'POST', path: '/v1/comments', body: newBody(), form: '/comments' })} />
+				<StepActions step={own} op={() => ({ method: 'POST', path: '/v1/comments', body: newBody(), form: '/config/comments' })} />
 			{:else}
 			<button class="primary" type="submit" disabled={busy}>Create in draft</button>
-			<AddToBatch op={() => ({ method: 'POST', path: '/v1/comments', body: newBody(), form: '/comments' })} />
+			<AddToBatch op={() => ({ method: 'POST', path: '/v1/comments', body: newBody(), form: '/config/comments' })} />
 			{/if}
 		</div>
 	</form>

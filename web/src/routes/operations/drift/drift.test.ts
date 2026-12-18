@@ -101,7 +101,7 @@ it('dhcpd section: gate open', async () => {
 });
 
 it('dhcpd section follows the dhcpdLoad store (SSE refreshed)', async () => {
-	const { dhcpdLoad } = await import('../../lib/stores/drift');
+	const { dhcpdLoad } = await import('../../../lib/stores/drift');
 	const mk = (state: string, open: boolean, reason: string) => ({ state, started_at: '', file_changed_at: '', loaded_at: '', gate: { open, reason, since: '' } });
 	vi.stubGlobal('fetch', async () => Response.json({ ...base, drift: false, dhcpd: mk('stale', false, 'dhcpd-died') }));
 	const { container } = render(Page);

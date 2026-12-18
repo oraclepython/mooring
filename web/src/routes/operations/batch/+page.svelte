@@ -1,18 +1,18 @@
 <script lang="ts">
-	import Subject from '../../lib/components/Subject.svelte';
-	import { api, problemOf, type Problem } from '../../lib/api/client';
-	import { draftEtag } from '../../lib/api/etag';
-	import { batch, clear, legacy, remove } from '../../lib/stores/batch';
+	import Subject from '../../../lib/components/Subject.svelte';
+	import { api, problemOf, type Problem } from '../../../lib/api/client';
+	import { draftEtag } from '../../../lib/api/etag';
+	import { batch, clear, legacy, remove } from '../../../lib/stores/batch';
 	import { get } from 'svelte/store';
-	import type { BatchOp } from '../../lib/stores/batch';
-	import { refreshDraft } from '../../lib/stores/draft';
-	import { onDrift } from '../../lib/stores/drift';
+	import type { BatchOp } from '../../../lib/stores/batch';
+	import { refreshDraft } from '../../../lib/stores/draft';
+	import { onDrift } from '../../../lib/stores/drift';
 	import { onMount } from 'svelte';
-	import type { components } from '../../lib/api/schema';
-	import BatchSteps from '../../lib/components/BatchSteps.svelte';
-	import Confirm from '../../lib/components/Confirm.svelte';
-	import DiffView from '../../lib/components/DiffView.svelte';
-	import ProblemList from '../../lib/components/ProblemList.svelte';
+	import type { components } from '../../../lib/api/schema';
+	import BatchSteps from '../../../lib/components/BatchSteps.svelte';
+	import Confirm from '../../../lib/components/Confirm.svelte';
+	import DiffView from '../../../lib/components/DiffView.svelte';
+	import ProblemList from '../../../lib/components/ProblemList.svelte';
 
 	type DryRun = components['schemas']['BatchDryRun'];
 	type Effect = components['schemas']['Effect'];

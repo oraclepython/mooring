@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { api, problemOf, type Problem } from '../../../lib/api/client';
-	import ProblemList from '../../../lib/components/ProblemList.svelte';
+	import { api, problemOf, type Problem } from '../../../../lib/api/client';
+	import ProblemList from '../../../../lib/components/ProblemList.svelte';
 
 	let result = $state<{ ok: boolean; problems: string[] } | null>(null);
 	let problem = $state<Problem | null>(null);

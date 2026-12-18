@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { checked } from '../../lib/testing';
+import { checked } from '../../../lib/testing';
 import Page from './+page.svelte';
-import { batch, clear } from '../../lib/stores/batch';
+import { batch, clear } from '../../../lib/stores/batch';
 import { get } from 'svelte/store';
 
 const c1 = { id: 'c-1', anchor: 'global', anchor_label: 'global', position: 'before', text: '# top', read_only: false };

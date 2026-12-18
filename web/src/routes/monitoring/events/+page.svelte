@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { mooring } from '../../lib/stores/mooring';
-	import { fmtTime } from '../../lib/time';
+	import { mooring } from '../../../lib/stores/mooring';
+	import { fmtTime } from '../../../lib/time';
 	import { onMount } from 'svelte';
-	import ProblemList from '../../lib/components/ProblemList.svelte';
-	import { eventTypes, events, eventsDropped, eventsError, gapNotice, loadEvents, loadMore, nextCursor } from '../../lib/stores/events';
+	import ProblemList from '../../../lib/components/ProblemList.svelte';
+	import { eventTypes, events, eventsDropped, eventsError, gapNotice, loadEvents, loadMore, nextCursor } from '../../../lib/stores/events';
 
 	let types = $state<string[]>([]);
 	let ip = $state('');

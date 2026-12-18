@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { mooring } from '../../lib/stores/mooring';
-	import { fmtTime } from '../../lib/time';
+	import { mooring } from '../../../lib/stores/mooring';
+	import { fmtTime } from '../../../lib/time';
 	import { onMount } from 'svelte';
-	import { loadAllNotifications, markAllRead, markRead, notifications, unread } from '../../lib/stores/notifications';
+	import { loadAllNotifications, markAllRead, markRead, notifications, unread } from '../../../lib/stores/notifications';
 
 	let failed = $state(false);
 	onMount(() => {

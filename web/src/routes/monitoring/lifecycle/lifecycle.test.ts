@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, expect, it, vi } from 'vitest';
 import Page from './+page.svelte';
-import { connectDrift } from '../../lib/stores/drift';
-import { resetLifecycle } from '../../lib/stores/lifecycle';
+import { connectDrift } from '../../../lib/stores/drift';
+import { resetLifecycle } from '../../../lib/stores/lifecycle';
 
 const settings = { tracking_new_reservations: true, stale_enabled: true, stale_after_days: 14, delete_enabled: true, delete_after_days: 90, dynamic_cleanup_enabled: true, dynamic_grace_minutes: 60 };
 const row = (n: number, over: Record<string, unknown> = {}) => ({ id: `h${n}`, name: `host${n}`, ips: [`10.0.0.${n}`], mac: 'aa:bb', tracked: true, last_seen: '2026-12-08T14:02:00Z', last_mac: null, state: 'active', stale_at: null, delete_at: null, watch_id: `watch=w${n}`, ...over });

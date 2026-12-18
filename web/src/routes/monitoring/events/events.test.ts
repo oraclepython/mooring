@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { beforeEach, expect, it, vi } from 'vitest';
 import Page from './+page.svelte';
-import { resetEvents } from '../../lib/stores/events';
+import { resetEvents } from '../../../lib/stores/events';
 
 const ev = (n: number, over: Record<string, unknown> = {}) => ({
 	seq: n, id: `e${n}`, type: 'dhcpack', time: new Date(Date.UTC(2026, 11, 10, 10, 0, n)).toISOString(), source: 'log',
@@ -73,7 +73,7 @@ it('the gap notice has a Reload button that reads the list again', async () => {
 	stub({ '': { items: [ev(1)], next: '' } });
 	render(Page);
 	await screen.findByText('host1');
-	const { gapNotice } = await import('../../lib/stores/events');
+	const { gapNotice } = await import('../../../lib/stores/events');
 	gapNotice.set(true);
 	expect(await screen.findByText('Some events may be missing from this list after the connection dropped — reload')).toBeInTheDocument();
 	await fireEvent.click(screen.getByRole('button', { name: 'Reload' }));

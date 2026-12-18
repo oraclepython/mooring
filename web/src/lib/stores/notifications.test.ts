@@ -3,7 +3,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
 import { beforeEach, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 import Header from '../components/Header.svelte';
-import Page from '../../routes/notifications/+page.svelte';
+import Page from '../../routes/monitoring/notifications/+page.svelte';
 import { connectDrift } from './drift';
 import { notifications, resetNotifications, unread } from './notifications';
 

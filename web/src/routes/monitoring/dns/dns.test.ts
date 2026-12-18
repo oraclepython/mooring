@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { beforeEach, expect, it, vi } from 'vitest';
 import Page from './+page.svelte';
-import { resetDns } from '../../lib/stores/dns';
-import { connectDrift } from '../../lib/stores/drift';
+import { resetDns } from '../../../lib/stores/dns';
+import { connectDrift } from '../../../lib/stores/drift';
 
 const status = (writes: 'on' | 'off') => ({
 	writes,
@@ -154,7 +154,7 @@ it('an SSE dns event reloads status and findings', async () => {
 });
 
 it('a later status answer is not overwritten by an earlier one resolving last', async () => {
-	const { loadStatus, dnsStatus } = await import('../../lib/stores/dns');
+	const { loadStatus, dnsStatus } = await import('../../../lib/stores/dns');
 	const { get } = await import('svelte/store');
 	let release!: () => void;
 	const gate = new Promise<void>((r) => (release = r));

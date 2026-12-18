@@ -101,7 +101,7 @@
 			<StatusChip tone="neutral">unknown</StatusChip>
 		{/if}
 	</Card>
-	<Card title="Drift" href="/drift">
+	<Card title="Drift" href="/operations/drift">
 		{#if $drift?.kind === 'drift'}
 			<StatusChip tone="error">drift</StatusChip>
 		{:else if $drift?.kind === 'unparseable'}
@@ -110,7 +110,7 @@
 			<StatusChip tone="ok">in sync</StatusChip>
 		{/if}
 	</Card>
-	<Card title="Draft" href="/draft/diff">
+	<Card title="Draft" href="/operations/draft/diff">
 		{#if $draft.changes === 0}
 			<StatusChip tone="neutral">no changes</StatusChip>
 		{:else}
@@ -122,7 +122,7 @@
 		<ProblemList problem={findingsProblem} />
 		<ProblemList problem={staleProblem} />
 		{#if findings !== null}
-			<p><a href="/dns">Open DNS findings</a> {#if findings.length === 0}<StatusChip tone="ok">none</StatusChip>{/if}</p>
+			<p><a href="/monitoring/dns">Open DNS findings</a> {#if findings.length === 0}<StatusChip tone="ok">none</StatusChip>{/if}</p>
 			{#if findings.length > 0}
 				<ul class="findings">
 					{#each findings as f (f.id)}<li><StatusChip tone="warn">{f.kind}</StatusChip> <span class="mono">{f.name}</span></li>{/each}
@@ -130,12 +130,12 @@
 			{/if}
 		{/if}
 		{#if stale !== null}
-			<p><a href="/lifecycle">Stale hosts</a> <StatusChip tone={stale > 0 ? 'warn' : 'ok'}>{stale}</StatusChip></p>
+			<p><a href="/monitoring/lifecycle">Stale hosts</a> <StatusChip tone={stale > 0 ? 'warn' : 'ok'}>{stale}</StatusChip></p>
 		{/if}
 	</Card>
 </div>
 <div class="grid2">
-	<Card title="Recent deployments" href="/deployments">
+	<Card title="Recent deployments" href="/operations/deployments">
 		<ProblemList problem={deploymentsProblem} />
 		{#if deployments}
 			<table>
@@ -149,7 +149,7 @@
 			</table>
 		{/if}
 	</Card>
-	<Card title="Latest DHCP events" href="/events">
+	<Card title="Latest DHCP events" href="/monitoring/events">
 		<ProblemList problem={eventsProblem} />
 		{#if events}
 			<table>

@@ -28,7 +28,7 @@ export const AREAS: Area[] = [
 			{ label: 'Keys', href: '/config/keys' },
 			{ label: 'Zones', href: '/config/zones' },
 			{ label: 'Failover peers', href: '/config/failover-peers' },
-			{ label: 'Comments', href: '/comments' }
+			{ label: 'Comments', href: '/config/comments' }
 		],
 		extra: ['/global', '/config/subclasses', '/config/option-spaces', '/keys', '/zones', '/option-defs']
 	},
@@ -37,14 +37,14 @@ export const AREAS: Area[] = [
 		label: 'Operations',
 		icon: '▶',
 		tabs: [
-			{ label: 'Draft', href: '/draft/diff' },
-			{ label: 'Batch', href: '/batch' },
-			{ label: 'Deploy', href: '/deploy' },
-			{ label: 'Deployments', href: '/deployments' },
+			{ label: 'Draft', href: '/operations/draft/diff' },
+			{ label: 'Batch', href: '/operations/batch' },
+			{ label: 'Deploy', href: '/operations/deploy' },
+			{ label: 'Deployments', href: '/operations/deployments' },
 			{ label: 'Revisions', href: '/operations/revisions' },
-			{ label: 'Drift', href: '/drift' }
+			{ label: 'Drift', href: '/operations/drift' }
 		],
-		extra: ['/draft']
+		extra: ['/operations/draft']
 	},
 	{
 		key: 'monitoring',
@@ -52,18 +52,18 @@ export const AREAS: Area[] = [
 		icon: '◉',
 		tabs: [
 			{ label: 'Live log', href: '/monitoring/log' },
-			{ label: 'DHCP events', href: '/events' },
-			{ label: 'DNS', href: '/dns' },
-			{ label: 'Lifecycle', href: '/lifecycle' },
-			{ label: 'History', href: '/history' },
-			{ label: 'Notifications', href: '/notifications' }
+			{ label: 'DHCP events', href: '/monitoring/events' },
+			{ label: 'DNS', href: '/monitoring/dns' },
+			{ label: 'Lifecycle', href: '/monitoring/lifecycle' },
+			{ label: 'History', href: '/monitoring/history' },
+			{ label: 'Notifications', href: '/monitoring/notifications' }
 		]
 	},
-	// /lifecycle highlights Monitoring; this link only opens it (17a).
+	// /monitoring/lifecycle highlights Monitoring; this link only opens it (17a).
 	{ key: 'settings', label: 'Settings', icon: '⚙', tabs: [
 			{ label: 'DHCP server', href: '/settings/dhcp' },
 			{ label: 'Mooring', href: '/settings/mooring' },
-			{ label: 'Host lifecycle', href: '/lifecycle' },
+			{ label: 'Host lifecycle', href: '/monitoring/lifecycle' },
 			{ label: 'Account', href: '/settings/account' }
 		],
 		bottom: true }
@@ -97,7 +97,7 @@ export function areaOf(pathname: string): string {
 export function activeTab(a: Area, path: string): string {
 	let best = '';
 	for (const t of a.tabs) {
-		const prefix = t.href === '/draft/diff' ? '/draft' : t.href;
+		const prefix = t.href === '/operations/draft/diff' ? '/operations/draft' : t.href;
 		if (under(path, prefix) && prefix.length >= best.length) best = t.href;
 	}
 	if (best === '' && a.key === 'config' && under(path, '/global')) best = '/config/global';

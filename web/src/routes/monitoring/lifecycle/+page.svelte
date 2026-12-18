@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { mooring } from '../../lib/stores/mooring';
-	import { fmtTime } from '../../lib/time';
+	import { mooring } from '../../../lib/stores/mooring';
+	import { fmtTime } from '../../../lib/time';
 	import { onMount } from 'svelte';
-	import Confirm from '../../lib/components/Confirm.svelte';
-	import FieldError from '../../lib/components/FieldError.svelte';
-	import ProblemList from '../../lib/components/ProblemList.svelte';
-	import { api, problemOf, type Problem } from '../../lib/api/client';
-	import { onLifecycle } from '../../lib/stores/drift';
-	import { actionError, counts, daysUntil, loadRows, rows, rowsError, staleHint, trackHost, untrackWatch, type LifecycleEffect, type LifecycleRow, type LifecycleSettings, type LifecycleState } from '../../lib/stores/lifecycle';
+	import Confirm from '../../../lib/components/Confirm.svelte';
+	import FieldError from '../../../lib/components/FieldError.svelte';
+	import ProblemList from '../../../lib/components/ProblemList.svelte';
+	import { api, problemOf, type Problem } from '../../../lib/api/client';
+	import { onLifecycle } from '../../../lib/stores/drift';
+	import { actionError, counts, daysUntil, loadRows, rows, rowsError, staleHint, trackHost, untrackWatch, type LifecycleEffect, type LifecycleRow, type LifecycleSettings, type LifecycleState } from '../../../lib/stores/lifecycle';
 
 	let form = $state<LifecycleSettings | null>(null);
 	let etag = $state('');
