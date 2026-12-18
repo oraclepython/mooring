@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"reflect"
+	"slices"
 	"strconv"
 	"time"
 
@@ -164,8 +165,17 @@ func (s *Server) pruneHistory(ctx context.Context) {
 	s.log.Debug("change history pruned", "deleted", n, "retention_days", days)
 }
 
-// restoreWritable lists the fields of a reservation a restore may send back (comments are read-only on reservation writes, so a restore never carries them).
+// restoreWritable lists the fields of a reservation a restore may send back (comments are read-only on reservation writes, so a restore never carries them; the answer lists them in not_restored, leg 21).
 var restoreWritable = []string{"name", "hardware", "client_id", "ddns_hostname", "fixed_addresses", "options", "statements", "parent"}
+
+// snapshotComments decodes a host snapshot's comments; nil when absent or not a list.
+func snapshotComments(v json.RawMessage) []string {
+	var cs []string
+	if json.Unmarshal(v, &cs) != nil {
+		return nil
+	}
+	return cs
+}
 
 func restoreRefusal(status int, code, msg string) *draft.Refusal {
 	return &draft.Refusal{Status: status, Errors: validate.Errors{{Code: code, Message: msg}}}
@@ -238,6 +248,7 @@ func (s *Server) handleHistoryRestore(w http.ResponseWriter, r *http.Request) {
 		method, path string
 		out          = map[string]json.RawMessage{}
 		newID        bool
+		notRestored  bool
 	)
 	if e.Action == "deleted" {
 		method, path = http.MethodPost, "/v1/reservations"
@@ -253,6 +264,9 @@ func (s *Server) handleHistoryRestore(w http.ResponseWriter, r *http.Request) {
 			if v, ok := before[k]; ok {
 				out[k] = v
 			}
+		}
+		if _, has := before["comments"]; has && len(snapshotComments(before["comments"])) > 0 {
+			notRestored = true
 		}
 		if v, ok := before["id"]; ok {
 			var id string
@@ -286,9 +300,18 @@ func (s *Server) handleHistoryRestore(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, restoreRefusal(http.StatusUnprocessableEntity, "restore_unsupported", blockMsg))
 			return
 		}
+		_, has := before["comments"]
+		commentsDiffer := has && !slices.Equal(snapshotComments(before["comments"]), snapshotComments(cur["comments"]))
 		if len(out) == 0 {
-			s.fail(w, r, restoreRefusal(http.StatusUnprocessableEntity, "restore_unsupported", "the reservation already has these values"))
+			msg := "the reservation already has these values"
+			if commentsDiffer {
+				msg = "only the comments differ, and a restore does not bring comments back; edit them under Comments"
+			}
+			s.fail(w, r, restoreRefusal(http.StatusUnprocessableEntity, "restore_unsupported", msg))
 			return
+		}
+		if commentsDiffer {
+			notRestored = true
 		}
 	}
 	b, err := json.Marshal(out)
@@ -323,10 +346,15 @@ func (s *Server) handleHistoryRestore(w http.ResponseWriter, r *http.Request) {
 		bw.code = http.StatusOK
 	}
 	body := bw.buf.Bytes()
-	if newID && bw.code/100 == 2 {
+	if (newID || notRestored) && bw.code/100 == 2 {
 		var m map[string]any
 		if json.Unmarshal(body, &m) == nil {
-			m["new_id"] = true
+			if newID {
+				m["new_id"] = true
+			}
+			if notRestored {
+				m["not_restored"] = []string{"comments"}
+			}
 			if nb, err := json.Marshal(m); err == nil {
 				body = nb
 				bw.h.Del("Content-Length")

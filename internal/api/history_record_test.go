@@ -342,6 +342,9 @@ func TestRestoreDeletedHost(t *testing.T) {
 	if _, has := m["new_id"]; has {
 		t.Fatalf("new_id in %v", m)
 	}
+	if _, has := m["not_restored"]; has {
+		t.Fatalf("not_restored in %v", m)
+	}
 	if g := d.do("GET", "/v1/draft/diff", d.authHdr(), ""); g.Code != 200 || !strings.Contains(g.Body.String(), "web01") {
 		t.Fatalf("diff: %d %s", g.Code, g.Body.String())
 	}
@@ -393,6 +396,9 @@ func TestRestoreChangedHost(t *testing.T) {
 		t.Fatalf("no changed entry: %+v", d.history(t))
 	}
 	m := body(t, d.restoreHist(e.ID, tag), 200)
+	if _, has := m["not_restored"]; has {
+		t.Fatalf("not_restored in %v", m)
+	}
 	if m["name"] != "web01" || !strings.Contains(fmt.Sprint(m["fixed_addresses"]), "192.168.30.51") {
 		t.Fatalf("answer %v", m)
 	}
@@ -622,7 +628,7 @@ func TestBackfillHonoursRetention(t *testing.T) {
 		t.Fatalf("entries older than the retention stored: %+v", es)
 	}
 	// window starts between the two deployments
-	if err := d.srv.backfillBefore(ctx, mid.Add(180*day)); err != nil {
+	if err := d.srv.backfillBefore(ctx, mid.AddDate(0, 0, 180)); err != nil {
 		t.Fatal(err)
 	}
 	es := d.history(t)
@@ -760,5 +766,65 @@ func TestHistoryCheckUnrecordedEmptyHistory(t *testing.T) {
 	}
 	if gs, _ := d.srv.store.HistoryGaps(ctx, 10); len(gs) != 0 {
 		t.Fatalf("gaps %+v", gs)
+	}
+}
+
+func TestRestoreDeletedNotRestoredComments(t *testing.T) {
+	d := newRestoreFx(t)
+	tag := d.deployedHost(t)
+	id := d.hostIDs()["web01"]
+	tag = d.deleteHost(t, id, tag)
+	w := d.deploy(tag)
+	body(t, w, 201)
+	e := d.entry(t, "web01", "deleted")
+	var b map[string]any
+	if err := json.Unmarshal(e.Before, &b); err != nil {
+		t.Fatal(err)
+	}
+	b["comments"] = []string{"old note"}
+	nb, err := json.Marshal(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.seedHost(t, "h-c-del", "deleted", string(nb))
+	m := body(t, d.restoreHist("h-c-del", d.headTag(t)), 201)
+	if fmt.Sprint(m["not_restored"]) != "[comments]" {
+		t.Fatalf("answer %v", m)
+	}
+}
+
+func TestRestoreCommentsOnlyRefused(t *testing.T) {
+	d := newRestoreFx(t)
+	d.deployedHost(t)
+	tag := d.headTag(t)
+	d.seedHost(t, "h-c-only", "changed", `{"name":"web01","comments":["old note"]}`)
+	r := d.restoreHist("h-c-only", tag)
+	if r.Code != 422 || histProblemCode(t, r) != "restore_unsupported" || !strings.Contains(r.Body.String(), "only the comments differ") {
+		t.Fatalf("%d %s", r.Code, r.Body.String())
+	}
+	if got := d.headTag(t); got != tag {
+		t.Fatal("draft moved")
+	}
+}
+
+func TestRestoreChangedNotRestoredComments(t *testing.T) {
+	d := newRestoreFx(t)
+	d.deployedHost(t)
+	tag := d.headTag(t)
+	d.seedHost(t, "h-c-chg", "changed", `{"name":"web09","comments":["old note"]}`)
+	m := body(t, d.restoreHist("h-c-chg", tag), 200)
+	if fmt.Sprint(m["not_restored"]) != "[comments]" || m["name"] != "web09" {
+		t.Fatalf("answer %v", m)
+	}
+}
+
+func TestRestoreNoCommentsKeyNoNotice(t *testing.T) {
+	d := newRestoreFx(t)
+	d.deployedHost(t)
+	tag := d.headTag(t)
+	d.seedHost(t, "h-nc", "changed", `{"name":"web09"}`)
+	m := body(t, d.restoreHist("h-nc", tag), 200)
+	if _, has := m["not_restored"]; has {
+		t.Fatalf("not_restored in %v", m)
 	}
 }

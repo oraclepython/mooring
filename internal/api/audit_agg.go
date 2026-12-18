@@ -137,6 +137,8 @@ func (s *Server) RunAudit(ctx context.Context) {
 			s.FlushAudit(ctx)
 		case <-sweep.C:
 			prune()
+			// the change history shares the audit's sweep tick (B-151; no timer of its own)
+			s.pruneHistory(ctx)
 		case <-changed:
 			sweep.Reset(interval())
 		}

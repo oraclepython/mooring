@@ -196,7 +196,7 @@ func (s *Server) backfillBefore(ctx context.Context, cutoff time.Time) error {
 	// the first step in the window) and for the steps inside it.
 	var windowStart time.Time
 	if days := s.Mooring().HistoryDays; days > 0 {
-		windowStart = cutoff.Add(-time.Duration(days) * 24 * time.Hour)
+		windowStart = cutoff.AddDate(0, 0, -days)
 	}
 	var all []store.HistoryEntry
 	var prev *model.Model

@@ -16097,7 +16097,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Restore a deleted or changed reservation from the history as a draft change. A deleted reservation is created again (POST /v1/reservations, with its old id unless an entity has it now: then a new id and new_id true); a changed one gets its earlier values back (PATCH /v1/reservations/{id}). Hosts only; normal validation applies and nothing is staged on a refusal. The draft change stored is the delegated reservation write */
+        /** Restore a deleted or changed reservation from the history as a draft change. A deleted reservation is created again (POST /v1/reservations, with its old id unless an entity has it now: then a new id and new_id true); a changed one gets its earlier values back (PATCH /v1/reservations/{id}). Hosts only; normal validation applies and nothing is staged on a refusal. The draft change stored is the delegated reservation write. Comments are never restored: not_restored lists them, and a change only in comments is refused (restore_unsupported). */
         post: {
             parameters: {
                 query?: never;
@@ -16120,7 +16120,10 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Reservation"] & components["schemas"]["WriteResult"];
+                        "application/json": components["schemas"]["Reservation"] & components["schemas"]["WriteResult"] & {
+                            /** @description What the restore did not bring back; comments are edited under /v1/comments */
+                            not_restored?: "comments"[];
+                        };
                     };
                 };
                 /** @description A deleted reservation was created again (the answer of POST /v1/reservations); new_id is true when it got a new id because an entity already has the old one */
@@ -16133,6 +16136,8 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["Reservation"] & components["schemas"]["WriteResult"] & {
                             new_id?: boolean;
+                            /** @description What the restore did not bring back; comments are edited under /v1/comments */
+                            not_restored?: "comments"[];
                         };
                     };
                 };
@@ -16179,7 +16184,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description restore_unsupported (not a deleted or changed reservation, no earlier values, statements Mooring cannot write back, nothing to change), or the validation refusal of the reservation write */
+                /** @description restore_unsupported (not a deleted or changed reservation, no earlier values, statements Mooring cannot write back, nothing to change, only the comments differ), or the validation refusal of the reservation write */
                 422: {
                     headers: {
                         [name: string]: unknown;
