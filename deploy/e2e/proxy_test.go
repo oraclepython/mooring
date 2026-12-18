@@ -195,6 +195,64 @@ func TestEndToEndProxy(t *testing.T) {
 			t.Fatalf("/ = %d %q", r.StatusCode, r.Header.Get("Content-Type"))
 		}
 	})
+	// Last: it logs host b's session out, so nothing after it may use cookies[b].
+	t.Run("events stream ends on logout", func(t *testing.T) {
+		req, _ := http.NewRequest("GET", proxy.URL+"/api/v1/events", nil)
+		req.Host = b
+		req.AddCookie(cookies[b])
+		resp, err := clients[b].Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != 200 {
+			t.Fatalf("events = %d", resp.StatusCode)
+		}
+		lines := make(chan string, 64)
+		go func() {
+			defer close(lines)
+			sc := bufio.NewScanner(resp.Body)
+			for sc.Scan() {
+				lines <- sc.Text()
+			}
+		}()
+		// next waits up to 5 s for a line satisfying ok; ended reports a closed stream.
+		next := func(step string, ok func(string) bool) {
+			t.Helper()
+			timeout := time.After(5 * time.Second)
+			for {
+				select {
+				case l, open := <-lines:
+					if !open {
+						t.Fatalf("%s: stream closed first", step)
+					}
+					if ok(l) {
+						return
+					}
+				case <-timeout:
+					t.Fatalf("%s: timed out", step)
+				}
+			}
+		}
+		next("retry line", func(l string) bool { return strings.HasPrefix(l, "retry:") })
+		r, body := do(b, "DELETE", "/api/v1/session", "https://"+b, "", "")
+		if r.StatusCode != 204 {
+			t.Fatalf("logout = %d %s", r.StatusCode, e.scrub(string(body)))
+		}
+		next("session-ended event line", func(l string) bool { return l == "event: session-ended" })
+		next("session-ended data line", func(l string) bool { return l == `data: {"reason":"logout"}` })
+		timeout := time.After(5 * time.Second)
+		for {
+			select {
+			case _, open := <-lines:
+				if !open {
+					return
+				}
+			case <-timeout:
+				t.Fatalf("stream end (EOF): timed out")
+			}
+		}
+	})
 }
 
 // TestEndToEndProxyAsyncDeploy deploys with Prefer: respond-async through a
