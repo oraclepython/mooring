@@ -189,3 +189,13 @@ it('a stale network failure does not set eventsError', async () => {
 	await first;
 	expect(get(eventsError)).toBeNull();
 });
+
+it('the MAC filter ignores case, in the query and for live events', async () => {
+	GET.mockResolvedValue(page([]));
+	await loadEvents({ types: [], ip: '', mac: 'AA:BB:CC:00:00:01' });
+	expect(GET).toHaveBeenCalledWith('/v1/dhcp-events', { params: { query: { mac: 'aa:bb:cc:00:00:01', limit: 100 } } });
+	onDhcpEvent(ev(1, { mac: 'aa:bb:cc:00:00:01' }) as never);
+	expect(get(events).map((e) => e.id)).toEqual(['e1']);
+	onDhcpEvent(ev(2, { mac: 'aa:bb:cc:00:00:02' }) as never);
+	expect(get(events).map((e) => e.id)).toEqual(['e1']);
+});
