@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"sync"
+	"time"
 
 	"github.com/oraclepython/mooring/internal/logsub"
 )
@@ -11,8 +13,29 @@ import (
 // SetLogSource sets the subscriber behind GET /v1/log; nil: no events socket.
 func (s *Server) SetLogSource(sub *logsub.Subscriber) { s.logSrc = sub }
 
-// KnownSecrets is every secret the API knows, for masking log lines.
-func (s *Server) KnownSecrets() []string { return s.knownSecrets(context.Background()) }
+// secretsCache keeps KnownSecrets' answer for secretsTTL: log lines arrive
+// in bursts (a reconnect replays up to 500), and each lookup reads the
+// store and the live file.
+type secretsCache struct {
+	mu   sync.Mutex
+	at   time.Time
+	list []string
+}
+
+const secretsTTL = 10 * time.Second
+
+// KnownSecrets is every secret the API knows, for masking log lines; the
+// answer is reused for up to 10 s (a new key is masked by helperproto.Mask
+// before it reaches this list).
+func (s *Server) KnownSecrets() []string {
+	c := &s.secrets
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if now := s.clock(); c.at.IsZero() || now.Sub(c.at) >= secretsTTL || now.Before(c.at) {
+		c.list, c.at = s.knownSecrets(context.Background()), now
+	}
+	return c.list
+}
 
 // handleLog is GET /v1/log: the last dhcpd log lines, newest first.
 func (s *Server) handleLog(w http.ResponseWriter, r *http.Request) {

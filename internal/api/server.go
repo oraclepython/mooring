@@ -302,6 +302,7 @@ func splitHosts(v string) []string {
 // routes cannot be probed. Every request is logged as one JSON line; every
 // request except the health check is written to the audit log.
 type Server struct {
+	secrets   secretsCache                                    // KnownSecrets (leg 17d)
 	dns       DNSRunner                                       // nil: DNS reconciliation off (SetDNS)
 	appliedFn func(ctx context.Context) (*model.Model, error) // nil: the applied revision via the pipeline
 	ui        http.Handler                                    // the embedded web UI, served outside /v1
