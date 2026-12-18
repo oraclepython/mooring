@@ -11,13 +11,15 @@ export const unread = writable(0);
 /** The cursor of the next page of all notifications; empty at the end. */
 export const notificationsNext = writable('');
 
-let gen = 0;
+let gen = 0; // full-list loads and Load more
+let unreadGen = 0; // the unread reload on SSE open
 
 export function resetNotifications(): void {
 	notifications.set([]);
 	unread.set(0);
 	notificationsNext.set('');
 	gen++;
+	unreadGen++;
 }
 
 function merge(list: Notification[], incoming: Notification[]): Notification[] {
@@ -27,10 +29,10 @@ function merge(list: Notification[], incoming: Notification[]): Notification[] {
 
 /** startNotifications loads the unread ones, then prepends each SSE notification; returns the stop function. */
 async function loadUnread(): Promise<void> {
-	const my = ++gen;
+	const my = ++unreadGen;
 	try {
 		const r = await api.GET('/v1/notifications', { params: { query: { unread: '1' } } });
-		if (my !== gen || !r.data) return;
+		if (my !== unreadGen || !r.data) return;
 		const d = r.data;
 		notifications.update((l) => merge(l, d.items));
 		unread.set(d.unread);
@@ -73,9 +75,11 @@ export async function loadAllNotifications(): Promise<boolean> {
 
 /** loadMoreNotifications appends the next page; false on error. */
 export async function loadMoreNotifications(): Promise<boolean> {
+	const my = gen;
 	try {
 		const r = await api.GET('/v1/notifications', { params: { query: { next: get(notificationsNext) } } });
 		if (!r.data) return false;
+		if (my !== gen) return true;
 		const have = new Set(get(notifications).map((n) => n.id));
 		const add = r.data.items.filter((n) => !have.has(n.id));
 		notifications.update((l) => [...l, ...add]);

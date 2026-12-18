@@ -5,7 +5,7 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 import Header from '../components/Header.svelte';
 import Page from '../../routes/monitoring/notifications/+page.svelte';
 import { connectDrift } from './drift';
-import { loadAllNotifications, loadMoreNotifications, notifications, resetNotifications, unread } from './notifications';
+import { loadAllNotifications, loadMoreNotifications, notifications, notificationsNext, resetNotifications, startNotifications, unread } from './notifications';
 import { fmtDays } from './lifecycle';
 
 class FakeES {
@@ -135,6 +135,41 @@ it('an older load that resolves last does not overwrite a newer one', async () =
 	release1();
 	await first;
 	expect(get(notifications).map((x) => x.id)).toEqual(['n7']);
+});
+
+it('an unread reload during the full load keeps the full list and its cursor', async () => {
+	let release!: () => void;
+	override = (u) => {
+		if (u.pathname !== '/v1/notifications') return null;
+		if (u.searchParams.get('unread')) return Promise.resolve(Response.json({ items: [note(1)], next: '', unread: 1 }));
+		return new Promise<Response>((res) => (release = () => res(Response.json({ items: [note(1), note(2)], next: 'c9', unread: 1 }))));
+	};
+	const all = loadAllNotifications();
+	await waitFor(() => expect(release).toBeTypeOf('function'));
+	const stop = startNotifications();
+	await waitFor(() => expect(calls.some((c) => c.search === '?unread=1')).toBe(true));
+	await new Promise((r) => setTimeout(r, 10));
+	release();
+	await all;
+	stop();
+	expect(get(notifications).map((x) => x.id)).toEqual(['n1', 'n2']);
+	expect(get(notificationsNext)).toBe('c9');
+});
+
+it('a Load more page in flight during logout appends nothing', async () => {
+	notificationsNext.set('c1');
+	let release!: () => void;
+	override = (u) => {
+		if (u.pathname !== '/v1/notifications') return null;
+		return new Promise<Response>((res) => (release = () => res(Response.json({ items: [note(5)], next: 'c2', unread: 1 }))));
+	};
+	const more = loadMoreNotifications();
+	await waitFor(() => expect(release).toBeTypeOf('function'));
+	resetNotifications();
+	release();
+	await more;
+	expect(get(notifications)).toEqual([]);
+	expect(get(notificationsNext)).toBe('');
 });
 
 it('Load more appends the next page', async () => {
