@@ -187,6 +187,24 @@ func (c *captureWriter) Header() http.Header         { return c.hdr }
 func (c *captureWriter) Write(b []byte) (int, error) { return c.body.Write(b) }
 func (c *captureWriter) WriteHeader(code int)        { c.status = code }
 
+// guardOp runs the body of an async goroutine: a panic anywhere in it is
+// logged (never its value) and still ends the operation with a 500
+// internal_error deploy-result, so the console does not wait for ever.
+func (s *Server) guardOp(op *operation, body func()) {
+	defer func() {
+		if recover() == nil {
+			return
+		}
+		s.log.Error("asynchronous operation panicked", "operation", op.ID)
+		cw := newCaptureWriter()
+		cw.status = http.StatusInternalServerError
+		_ = json.NewEncoder(&cw.body).Encode(newDeployProblem(http.StatusInternalServerError, "internal_error",
+			"internal error during the operation").problem)
+		s.finishOp(op, "failed", cw)
+	}()
+	body()
+}
+
 // guardWait runs wait, turning a panic into err (logged without its value).
 func (s *Server) guardWait(wait func() error) (err error) {
 	defer func() {
@@ -216,7 +234,7 @@ func (s *Server) startAsyncDeploy(w http.ResponseWriter, r *http.Request, d *dep
 	w.Header().Set("Preference-Applied", "respond-async")
 	writeJSON(w, http.StatusAccepted, viewOfDeployment(run.Row))
 	rr := r.Clone(context.WithoutCancel(r.Context()))
-	go func() {
+	go s.guardOp(op, func() {
 		defer s.publishDhcpd()
 		var row store.Deployment
 		err := s.guardWait(func() (e error) { row, e = run.Wait(); return })
@@ -234,7 +252,7 @@ func (s *Server) startAsyncDeploy(w http.ResponseWriter, r *http.Request, d *dep
 			s.armFirstAck(op) // before the result is published: a reader of it finds the ACK armed
 		}
 		s.finishOp(op, status, cw)
-	}()
+	})
 }
 
 // startAsyncRestart is startAsyncDeploy for a restart.
@@ -257,7 +275,7 @@ func (s *Server) startAsyncRestart(w http.ResponseWriter, r *http.Request, d *de
 	w.Header().Set("Preference-Applied", "respond-async")
 	writeJSON(w, http.StatusAccepted, map[string]any{"id": op.ID, "kind": "restart", "status": "running", "started": op.Started})
 	rr := r.Clone(context.WithoutCancel(r.Context()))
-	go func() {
+	go s.guardOp(op, func() {
 		defer s.publishDhcpd()
 		var res draft.RestartResult
 		err := s.guardWait(func() (e error) { res, e = run.WaitRestart(); return })
@@ -274,7 +292,7 @@ func (s *Server) startAsyncRestart(w http.ResponseWriter, r *http.Request, d *de
 			s.armFirstAck(op)
 		}
 		s.finishOp(op, status, cw)
-	}()
+	})
 }
 
 // handleRestartGet is GET /v1/dhcpd/restarts/{id}.

@@ -110,3 +110,30 @@ it("mergeSteps folds the API list (one entry per report) to one row per step", (
     "backup:start",
   ]);
 });
+
+it("mergeSteps compares at as instants, not strings", () => {
+  const read = [{ step: "test", state: "start", at: "2026-12-18T10:00:05.5Z" }];
+  const live = [{ step: "test", state: "ok", at: "2026-12-18T10:00:06Z" }];
+  // as strings "…06Z" < "…05.5Z" would not hold either way; the reverse pair is the trap
+  expect(mergeSteps(read, live)[0].state).toBe("ok");
+  const a = [{ step: "t", state: "start", at: "2026-12-18T10:00:05Z" }];
+  const b = [{ step: "t", state: "ok", at: "2026-12-18T10:00:05.5Z" }];
+  expect(mergeSteps(a, b)[0].state).toBe("ok");
+});
+
+it("a deployment unknown to the ring shows its row as the result", async () => {
+  GET.mockResolvedValue({
+    data: { id: "d9", status: "failed", steps: [] },
+  });
+  await loadOperation("d9", "deployment");
+  expect(get(operation)?.result?.body).toEqual({
+    title:
+      "The deployment ended as failed; details are on the Deployments page",
+  });
+  GET.mockResolvedValue({ data: { id: "d8", status: "applied" } });
+  await loadOperation("d8", "deployment");
+  expect(get(operation)?.result?.http_status).toBe(201);
+  GET.mockResolvedValue({ data: { id: "d7", status: "running" } });
+  await loadOperation("d7", "deployment");
+  expect(get(operation)?.result).toBeUndefined();
+});

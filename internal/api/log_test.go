@@ -37,14 +37,16 @@ func TestLogPaging(t *testing.T) {
 	}
 	m := get("?limit=2")
 	pg := m["page"].(map[string]any)
-	if names(m) != "l5 l4 " || pg["total"] != float64(5) || pg["limit"] != float64(2) || pg["next"] != float64(4) {
+	base := m["lines"].([]any)[0].(map[string]any)["seq"].(float64) - 5 // seq is clock-seeded
+	sq := func(n int) float64 { return base + float64(n) }
+	if names(m) != "l5 l4 " || pg["total"] != float64(5) || pg["limit"] != float64(2) || pg["next"] != sq(4) {
 		t.Fatalf("%v", m)
 	}
-	m = get("?limit=2&before=4")
-	if names(m) != "l3 l2 " || m["page"].(map[string]any)["next"] != float64(2) {
+	m = get(fmt.Sprintf("?limit=2&before=%d", int64(sq(4))))
+	if names(m) != "l3 l2 " || m["page"].(map[string]any)["next"] != sq(2) {
 		t.Fatalf("%v", m)
 	}
-	m = get("?limit=2&before=2")
+	m = get(fmt.Sprintf("?limit=2&before=%d", int64(sq(2))))
 	if names(m) != "l1 " {
 		t.Fatalf("%v", m)
 	}

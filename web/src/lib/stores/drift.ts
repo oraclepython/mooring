@@ -55,6 +55,11 @@ async function catchUpLog(): Promise<void> {
 	try {
 		const { data } = await api.GET('/v1/log', { params: { query: { limit: 200 } } });
 		if (!data) return;
+		const newest = data.lines.reduce((m, l) => Math.max(m, l.seq), 0);
+		if (lastLogSeq >= 0 && newest > 0 && newest < lastLogSeq) {
+			lastLogSeq = newest; // an older API instance: its numbers restart lower; deliver nothing
+			return;
+		}
 		const fresh = [...data.lines].reverse().filter((l) => l.seq > lastLogSeq);
 		const first = lastLogSeq < 0;
 		for (const l of fresh) {

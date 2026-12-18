@@ -188,3 +188,27 @@ it('lines logged while the stream was down reach the log listeners after the rec
 	off();
 	close();
 });
+
+it('a log older than the last seen (an older API instance) resets the mark and delivers nothing', async () => {
+	const { onLogLine } = await import('./drift');
+	const page = (seqs: number[]) => ({ data: { lines: seqs.map((seq) => ({ seq, time: 't', line: 'l' + seq })).reverse(), page: { total: seqs.length, limit: 200 } } });
+	let logSeqs = [5000, 5001];
+	GET.mockImplementation(async (path: string) => (path === '/v1/log' ? page(logSeqs) : { data: { current: cur } }));
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	const es = FakeES.made[0];
+	const f = vi.fn();
+	const off = onLogLine(f);
+	es.onopen?.();
+	await vi.waitFor(() => expect(GET).toHaveBeenCalledWith('/v1/log', expect.anything()));
+	await new Promise((r) => setTimeout(r, 0));
+	logSeqs = [1, 2];
+	es.onopen?.();
+	await new Promise((r) => setTimeout(r, 10));
+	expect(f).not.toHaveBeenCalled();
+	logSeqs = [1, 2, 3];
+	es.onopen?.();
+	await vi.waitFor(() => expect(f).toHaveBeenCalledTimes(1));
+	expect(f.mock.calls[0][0].seq).toBe(3);
+	off();
+	close();
+});

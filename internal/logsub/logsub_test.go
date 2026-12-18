@@ -16,6 +16,9 @@ func ll(i int) dhcpevent.LogLine {
 	return dhcpevent.LogLine{Time: t0.Add(time.Duration(i) * time.Second), Line: fmt.Sprintf("line %d", i)}
 }
 
+// base is the seq before the first line added: Seq is clock-seeded.
+func base(s *Subscriber, n uint64) uint64 { return s.seq - n }
+
 func TestRingKeepsLast(t *testing.T) {
 	s := &Subscriber{Size: 3}
 	for i := 1; i <= 5; i++ {
@@ -25,7 +28,7 @@ func TestRingKeepsLast(t *testing.T) {
 	if total != 3 || next != 0 || len(lines) != 3 {
 		t.Fatalf("total %d next %d lines %v", total, next, lines)
 	}
-	if lines[0].Line != "line 5" || lines[2].Line != "line 3" || lines[0].Seq != 5 {
+	if lines[0].Line != "line 5" || lines[2].Line != "line 3" || lines[0].Seq != base(s, 5)+5 {
 		t.Errorf("lines %v", lines)
 	}
 }
@@ -39,7 +42,7 @@ func TestDedup(t *testing.T) {
 		s.add(ll(i))
 	}
 	lines, total, _ := s.Page(0, 10)
-	if total != 4 || lines[0].Line != "line 4" || lines[0].Seq != 4 {
+	if total != 4 || lines[0].Line != "line 4" || lines[0].Seq != base(s, 4)+4 {
 		t.Fatalf("total %d lines %v", total, lines)
 	}
 }
@@ -65,15 +68,15 @@ func TestPage(t *testing.T) {
 		s.add(ll(i))
 	}
 	lines, total, next := s.Page(0, 2)
-	if total != 5 || len(lines) != 2 || lines[0].Seq != 5 || lines[1].Seq != 4 || next != 4 {
+	if total != 5 || len(lines) != 2 || lines[0].Seq != base(s, 5)+5 || lines[1].Seq != base(s, 5)+4 || next != base(s, 5)+4 {
 		t.Fatalf("%v %d %d", lines, total, next)
 	}
 	lines, _, next = s.Page(next, 2)
-	if len(lines) != 2 || lines[0].Seq != 3 || lines[1].Seq != 2 || next != 2 {
+	if len(lines) != 2 || lines[0].Seq != base(s, 5)+3 || lines[1].Seq != base(s, 5)+2 || next != base(s, 5)+2 {
 		t.Fatalf("%v %d", lines, next)
 	}
 	lines, _, next = s.Page(next, 2)
-	if len(lines) != 1 || lines[0].Seq != 1 || next != 0 {
+	if len(lines) != 1 || lines[0].Seq != base(s, 5)+1 || next != 0 {
 		t.Fatalf("%v %d", lines, next)
 	}
 }
@@ -96,5 +99,23 @@ func TestMaskAndPublish(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("no event")
+	}
+}
+
+// Seq rises across API restarts: a new Subscriber starts above an old one's lines.
+func TestSeqSeededFromClock(t *testing.T) {
+	a := &Subscriber{}
+	a.add(ll(1))
+	a.add(ll(2))
+	time.Sleep(2 * time.Millisecond)
+	b := &Subscriber{}
+	b.add(ll(1))
+	la, _, _ := a.Page(0, 1)
+	lb, _, _ := b.Page(0, 1)
+	if la[0].Seq < 1e15 || la[0].Seq >= 1<<53 {
+		t.Fatalf("seq %d not clock-seeded and JS-safe", la[0].Seq)
+	}
+	if lb[0].Seq <= la[0].Seq {
+		t.Fatalf("restart seq %d not above %d", lb[0].Seq, la[0].Seq)
 	}
 }

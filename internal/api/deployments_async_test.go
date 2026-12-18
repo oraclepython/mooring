@@ -1,8 +1,10 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -10,7 +12,9 @@ import (
 	"time"
 
 	"github.com/oraclepython/mooring/internal/dhcpevent"
+	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/events"
+	"github.com/oraclepython/mooring/internal/store"
 )
 
 func TestPrefersAsync(t *testing.T) {
@@ -281,5 +285,28 @@ func TestDeployBlockingUnchanged(t *testing.T) {
 	m := body(t, w, 201)
 	if _, ok := m["steps"]; ok || m["status"] != "applied" || w.Header().Get("Preference-Applied") != "" {
 		t.Errorf("body %v", m)
+	}
+}
+
+// A panic in the background tail still ends the console with a 500 deploy-result.
+func TestAsyncTailPanicStillPublishesResult(t *testing.T) {
+	d := newDepFixture(t)
+	ev := collectEvents(t, d)
+	dp, err := d.srv.deployer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("POST", "/v1/deployments", nil)
+	d.srv.startAsyncDeploy(w, r, dp, func(ctx context.Context) (*draft.Run, error) {
+		return d.srv.pipeline.BeginDeploy(ctx, d.tag, dp)
+	}, func(http.ResponseWriter, *http.Request, store.Deployment, error) { panic("secret-value") })
+	_, res := ev.until(t)
+	if res["http_status"] != float64(500) || res["status"] == "applied" {
+		t.Fatalf("result %v", res)
+	}
+	b, _ := json.Marshal(res["body"])
+	if !strings.Contains(string(b), "internal_error") || strings.Contains(string(b), "secret-value") {
+		t.Fatalf("body %s", b)
 	}
 }

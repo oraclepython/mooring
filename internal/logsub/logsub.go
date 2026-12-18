@@ -24,7 +24,7 @@ const stableAfter = 5 * time.Minute
 
 const defaultSize = 1000
 
-// Line is one kept log line; Seq is its ordinal since the API started.
+// Line is one kept log line; Seq rises with each line and across API restarts (seeded from the clock).
 type Line struct {
 	Seq  uint64    `json:"seq"`
 	Time time.Time `json:"time"`
@@ -71,6 +71,9 @@ func (s *Subscriber) add(l dhcpevent.LogLine) {
 	text := l.Line
 	if s.Mask != nil {
 		text = s.Mask(text)
+	}
+	if s.seq == 0 { // seeded from the clock: seq keeps rising across API restarts, below 2^53 (JS-safe)
+		s.seq = uint64(time.Now().UnixMicro())
 	}
 	s.seq++
 	out := Line{Seq: s.seq, Time: l.Time, Line: text}

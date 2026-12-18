@@ -843,3 +843,28 @@ func TestBeginRestartSteps(t *testing.T) {
 		t.Fatalf("steps %q", s)
 	}
 }
+
+// A panic in a start hook never leaves the deploying flag set.
+func TestBeginClearsDeployingOnPanic(t *testing.T) {
+	f := setupDeploy(t)
+	f.p.OnDeployStart(func() { panic("boom") })
+	cases := map[string]func() error{
+		"deploy":  func() error { _, err := f.p.BeginDeploy(context.Background(), f.tag, f.d); return err },
+		"restore": func() error { _, err := f.p.BeginRestore(context.Background(), f.tag, "x", f.d); return err },
+		"restart": func() error { _, err := f.p.BeginRestart(context.Background(), f.d); return err },
+	}
+	for name, begin := range cases {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("%s: no panic", name)
+				}
+			}()
+			_ = begin()
+		}()
+		if f.p.Deploying() {
+			t.Errorf("%s: deploying still set after a panic", name)
+			f.p.SetDeployingForTest(false)
+		}
+	}
+}

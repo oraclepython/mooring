@@ -92,10 +92,15 @@ func (p *Pipeline) BeginDeploy(ctx context.Context, ifMatch string, d *deploy.De
 	if !p.deploying.CompareAndSwap(false, true) {
 		return nil, ErrDeploymentRunning
 	}
+	started := false // the goroutine owns the flag once started
+	defer func() {
+		if !started {
+			p.endDeploy()
+		}
+	}()
 	p.startDeploy()
 	pr, err := p.prepareDeploy(ctx, ifMatch, d)
 	if err != nil {
-		p.endDeploy()
 		return nil, err
 	}
 	finish := func(ctx context.Context, row *store.Deployment) error {
@@ -110,6 +115,7 @@ func (p *Pipeline) BeginDeploy(ctx context.Context, ifMatch string, d *deploy.De
 		p.retain(nd)
 		return nil
 	}
+	started = true
 	return p.goInstall(ctx, d, pr, finish), nil
 }
 
@@ -145,10 +151,15 @@ func (p *Pipeline) BeginRestore(ctx context.Context, ifMatch, id string, d *depl
 	if !p.deploying.CompareAndSwap(false, true) {
 		return nil, ErrDeploymentRunning
 	}
+	started := false // the goroutine owns the flag once started
+	defer func() {
+		if !started {
+			p.endDeploy()
+		}
+	}()
 	p.startDeploy()
 	pr, err := p.prepareRestore(ctx, ifMatch, id, d)
 	if err != nil {
-		p.endDeploy()
 		return nil, err
 	}
 	finish := func(ctx context.Context, row *store.Deployment) error {
@@ -166,6 +177,7 @@ func (p *Pipeline) BeginRestore(ctx context.Context, ifMatch, id string, d *depl
 		p.retain(store.Draft{BaseID: nr.ID, HeadID: nr.ID})
 		return nil
 	}
+	started = true
 	return p.goInstall(ctx, d, pr, finish), nil
 }
 
@@ -329,10 +341,17 @@ func (p *Pipeline) BeginRestart(ctx context.Context, d *deploy.Deployer) (*Run, 
 	if !p.deploying.CompareAndSwap(false, true) {
 		return nil, ErrDeploymentRunning
 	}
+	started := false // the goroutine owns the flag once started
+	defer func() {
+		if !started {
+			p.endDeploy()
+		}
+	}()
 	p.startDeploy()
 	r := &Run{done: make(chan struct{})}
 	// The restart outlives an asynchronous request (leg 17d): never cancelled by it.
 	ctx = context.WithoutCancel(ctx)
+	started = true
 	go func() {
 		defer close(r.done)
 		defer p.endDeploy()

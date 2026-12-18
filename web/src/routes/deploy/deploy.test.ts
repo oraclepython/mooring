@@ -226,3 +226,19 @@ it('a 422 result shows the problem under the steps', async () => {
 	expect(screen.getByText('test')).toBeInTheDocument();
 	expect(screen.queryByText('Applied')).toBeNull();
 });
+
+it('?op= of a deployment the API no longer knows shows its row, not a blank console', async () => {
+	operation.set(null);
+	window.history.pushState({}, '', '/deploy?op=old1');
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
+		if (u.pathname === '/v1/deployments/old1') return Response.json({ id: 'old1', status: 'failed' });
+		if (u.pathname === '/v1/draft') return Response.json({ head: 'h', base: 'b', changes: [], effects: [], warnings: [], pre_existing: [] }, { headers: { ETag: '"h1"' } });
+		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '', semantic: [] });
+		if (u.pathname === '/v1/draft/validate') return Response.json({ ok: true, problems: [] });
+		return Response.json({});
+	});
+	render(Page);
+	expect(await screen.findByText(/The deployment ended as failed; details are on the Deployments page/)).toBeInTheDocument();
+	window.history.pushState({}, '', '/');
+});

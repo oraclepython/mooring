@@ -66,16 +66,35 @@ export async function loadOperation(
           });
     if (!r.data) return;
     const d = r.data as {
+      status?: string;
       steps?: Step[];
       result?: { http_status: number; body: unknown };
     };
     const cur = get(operation);
     const mine = cur?.id === id ? cur : null;
+    let result = d.result ?? mine?.result;
+    // Unknown to the API's ring (an API restart, or older than 20 operations): the row alone tells how it ended.
+    if (
+      !result &&
+      kind === "deployment" &&
+      !(d.steps?.length || mine?.steps.length) &&
+      d.status &&
+      d.status !== "running"
+    )
+      result =
+        d.status === "applied"
+          ? { http_status: 201, body: d }
+          : {
+              http_status: 409,
+              body: {
+                title: `The deployment ended as ${d.status}; details are on the Deployments page`,
+              },
+            };
     operation.set({
       id,
       kind,
       steps: mergeSteps(d.steps ?? [], mine?.steps ?? []),
-      result: d.result ?? mine?.result,
+      result,
     });
   } catch {
     // the console keeps what it has; the next event or reconnect tries again
@@ -91,8 +110,8 @@ export function mergeSteps(read: Step[], live: Step[]): Step[] {
     if (i < 0) out.push({ ...l });
     // later wins; at the same instant an end (ok/failed) beats a start
     else if (
-      l.at > out[i].at ||
-      (l.at === out[i].at && out[i].state === "start")
+      Date.parse(l.at) > Date.parse(out[i].at) ||
+      (Date.parse(l.at) === Date.parse(out[i].at) && out[i].state === "start")
     )
       out[i] = { ...l };
   }

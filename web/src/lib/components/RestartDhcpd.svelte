@@ -10,7 +10,7 @@
 
 	let confirming = $state(false);
 	let running = $state(false);
-	let opId = '';
+	let opId = $state('');
 	const op = $derived($operation && $operation.kind === 'restart' && $operation.id === opId ? $operation : null);
 
 	function outcome(status: number, body: unknown): void {
@@ -61,7 +61,7 @@
 <span class="restart">
 	<button disabled={running} onclick={() => (confirming = true)}>Restart dhcpd</button>
 </span>
-{#if op}<OperationSteps steps={op.steps} firstAck={!!op.result} />{/if}
+{#if op}<OperationSteps steps={op.steps} firstAck={op.result?.http_status === 200} />{/if}
 {#if confirming}
 	<Confirm
 		message="Restart isc-dhcpd on ns10? DHCP stops for a few seconds and dhcpd loads dhcpd.conf as it is now."

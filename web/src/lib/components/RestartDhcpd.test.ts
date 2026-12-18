@@ -172,3 +172,20 @@ it('202 then a 502 not_ready result shows the problems', async () => {
 	expect(await screen.findByText('dhcpd did not come back:')).toBeInTheDocument();
 	expect(screen.getByText('line 3: bad option')).toBeInTheDocument();
 });
+
+it('steps show from the 202 until the result; not_ready does not wait for a first DHCPACK', async () => {
+	operation.set(null);
+	vi.stubGlobal('fetch', async (req: Request) =>
+		req.method === 'POST' ? Response.json({ id: 'r3', kind: 'restart', status: 'running', started: 'x' }, { status: 202 }) : Response.json({})
+	);
+	mount();
+	await open();
+	await fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+	await waitFor(() => expect(get(operation)?.id).toBe('r3'));
+	onDeployStep({ id: 'r3', kind: 'restart', step: 'restart', state: 'ok', at: '2026-12-10T10:00:00Z' });
+	expect(await screen.findByText('restart')).toBeInTheDocument();
+	onDeployResult({ id: 'r3', kind: 'restart', status: 'not_ready', http_status: 502, body: { result: 'not_ready', problems: [] } });
+	await screen.findByText('dhcpd did not come back:');
+	expect(screen.queryByText('waiting for the first DHCPACK')).toBeNull();
+	expect(screen.queryByText('restart')).toBeNull();
+});
