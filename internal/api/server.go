@@ -402,6 +402,11 @@ type Server struct {
 	// unreadable): automatic deletion holds until a restart (LifecycleStart).
 	ackLost atomic.Bool
 
+	// mismatchAt is when ip-mac-mismatch was last raised per "<host id>|<mac>"
+	// (in memory: a restart may repeat it once).
+	mismatchMu sync.Mutex
+	mismatchAt map[string]time.Time
+
 	// leaseMu serialises the writers of the leases table.
 	leaseMu sync.Mutex
 }
