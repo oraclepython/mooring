@@ -141,6 +141,7 @@ func (s *Server) ackLostNotify(ctx context.Context, e dhcpevent.Event) {
 	s.ackLost.Store(true)
 	s.notifyDaily(ctx, time.Now(), "lifecycle-ack-lost", "error",
 		"a DHCPACK could not be recorded (applied model or last-seen write failed): automatic deletion holds until Mooring restarts",
+		"",
 		map[string]any{"ip": e.IP, "mac": e.MAC, "time": e.Time})
 }
 

@@ -130,9 +130,8 @@ func (e *Engine) pass(ctx context.Context) time.Duration {
 	held := e.brake(ctx, rows, now)
 	var changed []string
 	sts := make([]lifecycle.Status, len(rows))
-	hosts := make([]lifecycle.Host, len(rows))
 	for i, r := range rows {
-		sts[i], hosts[i] = r.Status, r.Host
+		sts[i] = r.Status
 		var ok bool
 		switch {
 		case r.Status.State == lifecycle.Stale && r.StaleMarked == nil:
@@ -153,7 +152,7 @@ func (e *Engine) pass(ctx context.Context) time.Duration {
 	if broken { // no deletion on an unreliable watch record; only re-arm
 		return lifecycle.NextDue(nil, now)
 	}
-	s.lifecycleDelete(ctx, sts, hosts)
+	s.lifecycleDelete(ctx, rows)
 	return lifecycle.NextDue(sts, now)
 }
 
