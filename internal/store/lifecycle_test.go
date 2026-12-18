@@ -471,3 +471,34 @@ func TestOutageCompactDayGap(t *testing.T) {
 		t.Fatalf("second = %+v", os[1])
 	}
 }
+
+func TestWatchCreateRejectsEmpty(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := context.Background()
+	if _, err := s.WatchCreate(ctx, Watch{}); err == nil {
+		t.Error("empty watch accepted")
+	}
+	if _, err := s.WatchCreate(ctx, Watch{Type: "dhcpack", TargetKind: "ip"}); err == nil {
+		t.Error("ip watch without target accepted")
+	}
+	if _, err := s.WatchCreate(ctx, Watch{Type: "dhcpack", TargetKind: "all"}); err != nil {
+		t.Errorf("all watch: %v", err)
+	}
+}
+
+func TestWatchUpdateAuto(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := context.Background()
+	a, err := s.WatchCreate(ctx, Watch{Type: "lease", TargetKind: "host", Target: "h1", Auto: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Auto = false
+	if _, err := s.WatchUpdate(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.WatchGet(ctx, a.ID)
+	if err != nil || got.Auto {
+		t.Fatalf("auto = %v, %v", got.Auto, err)
+	}
+}

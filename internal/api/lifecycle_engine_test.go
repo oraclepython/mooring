@@ -104,6 +104,19 @@ func TestEngineUntrackStaleRestoresDNS(t *testing.T) {
 	if ns := notes(t, f.srv.store, "host-active-again"); len(ns) != 0 {
 		t.Fatalf("notes %+v", ns)
 	}
+	hist, err := f.srv.store.ListHistory(t.Context(), store.HistoryQuery{Entity: h1, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, h := range hist {
+		if h.Reason == "untracked — DNS records restored" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no untrack reason in history: %+v", hist)
+	}
 }
 
 func TestEngineGateClosedDoesNothing(t *testing.T) {
@@ -115,6 +128,11 @@ func TestEngineGateClosedDoesNothing(t *testing.T) {
 	}
 	if len(staleSet(t, f)) != 0 || len(notes(t, f.srv.store, "host-stale")) != 0 || len(fd.list()) != 0 {
 		t.Fatal("work done with the gate closed")
+	}
+	f.srv.gateState = func() dhcpgate.State { return dhcpgate.State{Open: true} }
+	e.pass(t.Context())
+	if !staleSet(t, f)[h1] {
+		t.Fatal("control: host not stale with the gate open")
 	}
 }
 
@@ -128,6 +146,13 @@ func TestEngineOutageDelaysStale(t *testing.T) {
 	e.pass(t.Context())
 	if len(staleSet(t, f)) != 0 || len(notes(t, f.srv.store, "host-stale")) != 0 {
 		t.Fatal("marked stale despite a 10 day outage")
+	}
+	if _, err := f.srv.store.OutagePrune(t.Context(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	e.pass(t.Context())
+	if !staleSet(t, f)[h1] {
+		t.Fatal("control: host not stale once the outage is pruned")
 	}
 }
 

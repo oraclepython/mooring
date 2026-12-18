@@ -25,6 +25,12 @@ func (s *Server) handleNotificationsList(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
+	switch qv.Get("unread") {
+	case "", "0", "false", "1", "true":
+	default:
+		s.fail(w, r, badRequest("unread", "invalid_value", "unread must be 1, true, 0 or false"))
+		return
+	}
 	q := store.NotificationQuery{Unread: qv.Get("unread") == "1" || qv.Get("unread") == "true",
 		Type: qv.Get("type"), Limit: limit, After: qv.Get("next")}
 	if q.After != "" && !store.ValidNotificationCursor(q.After) {

@@ -247,11 +247,16 @@ func (s *Server) handleWatchPatch(w http.ResponseWriter, r *http.Request) {
 	if in.Notify != nil {
 		nw.Notify = *in.Notify
 	}
-	if nw.Target, err = s.checkWatch(ctx, nw.Type, nw.TargetKind, nw.Target); err != nil {
-		s.fail(w, r, err)
-		return
+	if nw.Type != old.Type || nw.TargetKind != old.TargetKind || nw.Target != old.Target {
+		if nw.Target, err = s.checkWatch(ctx, nw.Type, nw.TargetKind, nw.Target); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	retargeted := nw.Type != old.Type || nw.TargetKind != old.TargetKind || nw.Target != old.Target
+	if retargeted {
+		nw.Auto = false
+	}
 	retrack := false
 	if retargeted && tracksHost(nw) {
 		tracked, err := s.hostTracked(ctx, nw.Target)

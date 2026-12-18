@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -41,6 +42,9 @@ func fromWatch(r *ent.Watch) Watch {
 
 // WatchCreate stores w with a new ID and Created.
 func (s *SQLite) WatchCreate(ctx context.Context, w Watch) (Watch, error) {
+	if w.Type == "" || w.TargetKind == "" || (w.Target == "" && w.TargetKind != "all") {
+		return Watch{}, errors.New("store: watch needs type, target_kind and a target")
+	}
 	id, err := newID()
 	if err != nil {
 		return Watch{}, err
@@ -94,7 +98,7 @@ func (s *SQLite) WatchList(ctx context.Context, q WatchQuery) ([]Watch, error) {
 // WatchUpdate stores w's Type, TargetKind, Target and Notify.
 func (s *SQLite) WatchUpdate(ctx context.Context, w Watch) (Watch, error) {
 	r, err := s.client.Watch.UpdateOneID(w.ID).SetType(w.Type).SetTargetKind(w.TargetKind).
-		SetTarget(w.Target).SetNotify(w.Notify).Save(ctx)
+		SetTarget(w.Target).SetNotify(w.Notify).SetAuto(w.Auto).Save(ctx)
 	if ent.IsNotFound(err) {
 		return Watch{}, ErrNotFound
 	}
