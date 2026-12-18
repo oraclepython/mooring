@@ -19236,7 +19236,8 @@
          "type": "object",
          "required": [
           "sync",
-          "counts"
+          "counts",
+          "settings"
          ],
          "properties": {
           "sync": {
@@ -19261,6 +19262,21 @@
              "type": "integer"
             },
             "pruned": {
+             "type": "integer"
+            }
+           }
+          },
+          "settings": {
+           "type": "object",
+           "required": [
+            "debounce_ms",
+            "safety_net_seconds"
+           ],
+           "properties": {
+            "debounce_ms": {
+             "type": "integer"
+            },
+            "safety_net_seconds": {
              "type": "integer"
             }
            }
@@ -27090,7 +27106,9 @@
      "history_days",
      "lease_history_days",
      "audit_retention_days",
-     "audit_prune_hours"
+     "audit_prune_hours",
+     "leases_debounce_ms",
+     "leases_safety_net_seconds"
     ],
     "properties": {
      "impact_notes": {
@@ -27168,6 +27186,16 @@
       "type": "integer",
       "minimum": 1,
       "maximum": 168
+     },
+     "leases_debounce_ms": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 60000
+     },
+     "leases_safety_net_seconds": {
+      "type": "integer",
+      "minimum": 30,
+      "maximum": 3600
      }
     }
    },
@@ -27188,7 +27216,9 @@
      "history_days",
      "lease_history_days",
      "audit_retention_days",
-     "audit_prune_hours"
+     "audit_prune_hours",
+     "leases_debounce_ms",
+     "leases_safety_net_seconds"
     ],
     "properties": {
      "impact_notes": {
@@ -27304,6 +27334,22 @@
       ]
      },
      "audit_prune_hours": {
+      "type": "string",
+      "enum": [
+       "default",
+       "environment",
+       "saved"
+      ]
+     },
+     "leases_debounce_ms": {
+      "type": "string",
+      "enum": [
+       "default",
+       "environment",
+       "saved"
+      ]
+     },
+     "leases_safety_net_seconds": {
       "type": "string",
       "enum": [
        "default",
@@ -27392,6 +27438,16 @@
       "type": "integer",
       "minimum": 1,
       "maximum": 168
+     },
+     "leases_debounce_ms": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 60000
+     },
+     "leases_safety_net_seconds": {
+      "type": "integer",
+      "minimum": 30,
+      "maximum": 3600
      }
     }
    },

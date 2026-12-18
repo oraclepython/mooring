@@ -34,11 +34,19 @@ type Config struct {
 }
 
 // PushResult is the API's counts for a stored snapshot.
+// PushSettings is the timing the API hands back with a push.
+type PushSettings struct {
+	DebounceMs       int `json:"debounce_ms"`
+	SafetyNetSeconds int `json:"safety_net_seconds"`
+}
+
 type PushResult struct {
 	Added  int `json:"added"`
 	Kept   int `json:"kept"`
 	Ended  int `json:"ended"`
 	Pruned int `json:"pruned"`
+	// Settings is what the API answered; never part of the read-now JSON.
+	Settings *PushSettings `json:"-"`
 }
 
 // ReadNowRequest asks for an immediate read; the answer goes to Reply.
@@ -120,13 +128,14 @@ type loop struct {
 
 	debC, retryC <-chan time.Time
 	deb, retry   *time.Timer
+	net          *time.Ticker
 }
 
 func run(ctx context.Context, c Config, evs events, readNow <-chan ReadNowRequest) error {
 	c = c.withDefaults()
 	l := &loop{c: c, path: filepath.Join(c.Dir, c.File)}
-	net := time.NewTicker(c.SafetyNet)
-	defer net.Stop()
+	l.net = time.NewTicker(c.SafetyNet)
+	defer l.net.Stop()
 	defer func() {
 		for _, t := range []*time.Timer{l.deb, l.retry} {
 			if t != nil {
@@ -152,7 +161,7 @@ func run(ctx context.Context, c Config, evs events, readNow <-chan ReadNowReques
 			if l.deb != nil {
 				l.deb.Stop()
 			}
-			l.deb = time.NewTimer(c.Debounce)
+			l.deb = time.NewTimer(l.c.Debounce)
 			l.debC = l.deb.C
 		case <-l.debC:
 			l.debC = nil
@@ -160,7 +169,7 @@ func run(ctx context.Context, c Config, evs events, readNow <-chan ReadNowReques
 		case <-l.retryC:
 			l.retryC = nil
 			l.sync(ctx)
-		case <-net.C:
+		case <-l.net.C:
 			l.safetyNet(ctx)
 		case rq := <-readNow:
 			rq.Reply <- l.sync(ctx)
@@ -342,6 +351,7 @@ func (l *loop) sync(ctx context.Context) ReadNowResult {
 		res.Stored = true
 		if err == nil {
 			res.Counts = &counts
+			l.applySettings(counts.Settings)
 		}
 		l.c.Log.Info("leases pushed", "leases", len(snap.Leases), "stale", err != nil)
 	default:
@@ -354,4 +364,33 @@ func (l *loop) sync(ctx context.Context) ReadNowResult {
 		res.Error = fmt.Sprintf("push: %v", err)
 	}
 	return res
+}
+
+// applySettings takes the debounce and safety-net timing the API answered; a
+// value outside its range is ignored with a warning.
+func (l *loop) applySettings(ps *PushSettings) {
+	if ps == nil {
+		return
+	}
+	changed := false
+	if ms := ps.DebounceMs; ms >= 100 && ms <= 60000 {
+		if d := time.Duration(ms) * time.Millisecond; d != l.c.Debounce {
+			l.c.Debounce, changed = d, true
+		}
+	} else {
+		l.c.Log.Warn("leases settings ignored", "debounce_ms", ms)
+	}
+	if n := ps.SafetyNetSeconds; n >= 30 && n <= 3600 {
+		if d := time.Duration(n) * time.Second; d != l.c.SafetyNet {
+			l.c.SafetyNet, changed = d, true
+			if l.net != nil {
+				l.net.Reset(d)
+			}
+		}
+	} else {
+		l.c.Log.Warn("leases settings ignored", "safety_net_s", n)
+	}
+	if changed {
+		l.c.Log.Info("leases settings changed", "debounce_ms", l.c.Debounce.Milliseconds(), "safety_net_s", int(l.c.SafetyNet/time.Second))
+	}
 }

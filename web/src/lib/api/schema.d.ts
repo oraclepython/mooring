@@ -15575,6 +15575,10 @@ export interface paths {
                                 ended: number;
                                 pruned: number;
                             };
+                            settings: {
+                                debounce_ms: number;
+                                safety_net_seconds: number;
+                            };
                         };
                     };
                 };
@@ -19377,6 +19381,8 @@ export interface components {
             lease_history_days: number;
             audit_retention_days: number;
             audit_prune_hours: number;
+            leases_debounce_ms: number;
+            leases_safety_net_seconds: number;
         };
         MooringSettingsOrigin: {
             /** @enum {string} */
@@ -19409,6 +19415,10 @@ export interface components {
             audit_retention_days: "default" | "environment" | "saved";
             /** @enum {string} */
             audit_prune_hours: "default" | "environment" | "saved";
+            /** @enum {string} */
+            leases_debounce_ms: "default" | "environment" | "saved";
+            /** @enum {string} */
+            leases_safety_net_seconds: "default" | "environment" | "saved";
         };
         MooringSettingsPatch: {
             impact_notes?: boolean;
@@ -19428,6 +19438,8 @@ export interface components {
             lease_history_days?: number;
             audit_retention_days?: number;
             audit_prune_hours?: number;
+            leases_debounce_ms?: number;
+            leases_safety_net_seconds?: number;
         };
         MooringSettingsResponse: {
             settings: components["schemas"]["MooringSettings"];

@@ -370,8 +370,16 @@ func init() {
 	mooringsettingDescAuditPruneHours := mooringsettingFields[15].Descriptor()
 	// mooringsetting.DefaultAuditPruneHours holds the default value on creation for the audit_prune_hours field.
 	mooringsetting.DefaultAuditPruneHours = mooringsettingDescAuditPruneHours.Default.(int)
+	// mooringsettingDescLeasesDebounceMs is the schema descriptor for leases_debounce_ms field.
+	mooringsettingDescLeasesDebounceMs := mooringsettingFields[16].Descriptor()
+	// mooringsetting.DefaultLeasesDebounceMs holds the default value on creation for the leases_debounce_ms field.
+	mooringsetting.DefaultLeasesDebounceMs = mooringsettingDescLeasesDebounceMs.Default.(int)
+	// mooringsettingDescLeasesSafetyNetSeconds is the schema descriptor for leases_safety_net_seconds field.
+	mooringsettingDescLeasesSafetyNetSeconds := mooringsettingFields[17].Descriptor()
+	// mooringsetting.DefaultLeasesSafetyNetSeconds holds the default value on creation for the leases_safety_net_seconds field.
+	mooringsetting.DefaultLeasesSafetyNetSeconds = mooringsettingDescLeasesSafetyNetSeconds.Default.(int)
 	// mooringsettingDescVersion is the schema descriptor for version field.
-	mooringsettingDescVersion := mooringsettingFields[16].Descriptor()
+	mooringsettingDescVersion := mooringsettingFields[18].Descriptor()
 	// mooringsetting.DefaultVersion holds the default value on creation for the version field.
 	mooringsetting.DefaultVersion = mooringsettingDescVersion.Default.(int64)
 	// mooringsettingDescID is the schema descriptor for id field.

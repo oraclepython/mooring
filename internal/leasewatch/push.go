@@ -100,11 +100,12 @@ func NewPusher(baseURL, pin, token string) (func(context.Context, leases.Snapsho
 				Ended  int `json:"ended"`
 				Pruned int `json:"pruned"`
 			} `json:"counts"`
+			Settings *PushSettings `json:"settings"`
 		}
 		if err := json.Unmarshal(b, &ans); err != nil {
 			return PushResult{}, fmt.Errorf("PUT /v1/leases: unreadable answer: %w", err)
 		}
 		c := ans.Counts
-		return PushResult{Added: c.Added, Kept: c.Kept, Ended: c.Ended, Pruned: c.Pruned}, nil
+		return PushResult{Added: c.Added, Kept: c.Kept, Ended: c.Ended, Pruned: c.Pruned, Settings: ans.Settings}, nil
 	}, nil
 }

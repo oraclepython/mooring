@@ -1,4 +1,4 @@
-h1:u+ioOffShQTM5+PSCTS94gxcUSDJPEIUUqEN2EeErF4=
+h1:ZeAUIbz09bLYhj07Tq0k4n78lhrJWZhu3L8lWKQjic8=
 0001_schema.sql h1:y2/KY3jxidn8EhT9IrtiUPrzwttd7paPvYWVkBSxtCs=
 0002_renames.sql h1:Ai8jClHeScS9JdPyP51IHdXDl0zYu8yNdCR+GkUnJ/Q=
 0003_live_sha256.sql h1:KPhG9UZjUMH/2FTZgRo/YWuQj25mcmhNHmIAi2KUtSQ=
@@ -15,3 +15,4 @@ h1:u+ioOffShQTM5+PSCTS94gxcUSDJPEIUUqEN2EeErF4=
 0014_lifecycle.sql h1:TXGvLe4syW1AqqOOesb4OFbhBFItlBFSfxWOlOzvn9g=
 0015_mooring_settings.sql h1:qLYqgC40mddloPqyojrO86dGa/ylFSfh6w1ehC3MgOY=
 0016_lifecycle_staged.sql h1:dWDs6cndN6/6N+idsBT5TWHeKDu/98YRpO7fONhU+Jg=
+0017_mooring_settings_leases.sql h1:9veLGsBEF8zSjruWd29QxgZj0qhQ0P7RRF8jqenihcA=

@@ -26,6 +26,8 @@ type MooringSettings struct {
 	DNSSweepHours                       int
 	HistoryDays, LeaseHistoryDays       int
 	AuditRetentionDays, AuditPruneHours int
+	LeasesDebounceMs                    int
+	LeasesSafetyNetSeconds              int
 	Version                             int64
 	UpdatedAt                           time.Time
 }
@@ -35,7 +37,7 @@ func DefaultMooringSettings() MooringSettings {
 	return MooringSettings{ImpactNotes: true, PageSize: 25, TimeDisplay: "local", SessionIdleMinutes: 30,
 		SessionMaxHours: 12, DriftSafetyPoll: true, DriftSafetyPollSeconds: 60, RestartWaitSeconds: 30,
 		LeasesStaleMinutes: 12, DNSWrites: false, DNSSweepHours: 24, HistoryDays: 180, LeaseHistoryDays: 90,
-		AuditRetentionDays: 365, AuditPruneHours: 24}
+		AuditRetentionDays: 365, AuditPruneHours: 24, LeasesDebounceMs: 2000, LeasesSafetyNetSeconds: 300}
 }
 
 func fromMooringSetting(r *ent.MooringSetting) MooringSettings {
@@ -45,7 +47,8 @@ func fromMooringSetting(r *ent.MooringSetting) MooringSettings {
 		RestartWaitSeconds: r.RestartWaitSeconds, LeasesStaleMinutes: r.LeasesStaleMinutes,
 		DNSWrites: r.DNSWrites, DNSSweepHours: r.DNSSweepHours, HistoryDays: r.HistoryDays,
 		LeaseHistoryDays: r.LeaseHistoryDays, AuditRetentionDays: r.AuditRetentionDays,
-		AuditPruneHours: r.AuditPruneHours, Version: r.Version, UpdatedAt: r.UpdatedAt.UTC()}
+		AuditPruneHours: r.AuditPruneHours, LeasesDebounceMs: r.LeasesDebounceMs,
+		LeasesSafetyNetSeconds: r.LeasesSafetyNetSeconds, Version: r.Version, UpdatedAt: r.UpdatedAt.UTC()}
 }
 
 // MooringSettingsGet returns the stored settings, the defaults when none.
@@ -78,7 +81,8 @@ func (s *SQLite) MooringSettingsPut(ctx context.Context, in MooringSettings, ifV
 				SetRestartWaitSeconds(in.RestartWaitSeconds).SetLeasesStaleMinutes(in.LeasesStaleMinutes).
 				SetDNSWrites(in.DNSWrites).SetDNSSweepHours(in.DNSSweepHours).SetHistoryDays(in.HistoryDays).
 				SetLeaseHistoryDays(in.LeaseHistoryDays).SetAuditRetentionDays(in.AuditRetentionDays).
-				SetAuditPruneHours(in.AuditPruneHours).SetVersion(1).SetUpdatedAt(now).Save(ctx)
+				SetAuditPruneHours(in.AuditPruneHours).
+				SetLeasesDebounceMs(in.LeasesDebounceMs).SetLeasesSafetyNetSeconds(in.LeasesSafetyNetSeconds).SetVersion(1).SetUpdatedAt(now).Save(ctx)
 		case err != nil:
 			return err
 		default:
@@ -92,7 +96,8 @@ func (s *SQLite) MooringSettingsPut(ctx context.Context, in MooringSettings, ifV
 				SetRestartWaitSeconds(in.RestartWaitSeconds).SetLeasesStaleMinutes(in.LeasesStaleMinutes).
 				SetDNSWrites(in.DNSWrites).SetDNSSweepHours(in.DNSSweepHours).SetHistoryDays(in.HistoryDays).
 				SetLeaseHistoryDays(in.LeaseHistoryDays).SetAuditRetentionDays(in.AuditRetentionDays).
-				SetAuditPruneHours(in.AuditPruneHours).SetVersion(ifVersion + 1).SetUpdatedAt(now).Save(ctx)
+				SetAuditPruneHours(in.AuditPruneHours).
+				SetLeasesDebounceMs(in.LeasesDebounceMs).SetLeasesSafetyNetSeconds(in.LeasesSafetyNetSeconds).SetVersion(ifVersion + 1).SetUpdatedAt(now).Save(ctx)
 		}
 		if err != nil {
 			return err

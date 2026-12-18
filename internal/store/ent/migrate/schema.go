@@ -491,6 +491,8 @@ var (
 		{Name: "lease_history_days", Type: field.TypeInt, Default: 90},
 		{Name: "audit_retention_days", Type: field.TypeInt, Default: 365},
 		{Name: "audit_prune_hours", Type: field.TypeInt, Default: 24},
+		{Name: "leases_debounce_ms", Type: field.TypeInt, Default: 2000},
+		{Name: "leases_safety_net_seconds", Type: field.TypeInt, Default: 300},
 		{Name: "version", Type: field.TypeInt64, Default: 0},
 		{Name: "updated_at", Type: field.TypeTime},
 	}

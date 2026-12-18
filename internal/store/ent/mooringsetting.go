@@ -47,6 +47,10 @@ type MooringSetting struct {
 	AuditRetentionDays int `json:"audit_retention_days,omitempty"`
 	// AuditPruneHours holds the value of the "audit_prune_hours" field.
 	AuditPruneHours int `json:"audit_prune_hours,omitempty"`
+	// LeasesDebounceMs holds the value of the "leases_debounce_ms" field.
+	LeasesDebounceMs int `json:"leases_debounce_ms,omitempty"`
+	// LeasesSafetyNetSeconds holds the value of the "leases_safety_net_seconds" field.
+	LeasesSafetyNetSeconds int `json:"leases_safety_net_seconds,omitempty"`
 	// Version holds the value of the "version" field.
 	Version int64 `json:"version,omitempty"`
 	// UpdatedAt holds the value of the "updated_at" field.
@@ -61,7 +65,7 @@ func (*MooringSetting) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case mooringsetting.FieldImpactNotes, mooringsetting.FieldDriftSafetyPoll, mooringsetting.FieldDNSWrites:
 			values[i] = new(sql.NullBool)
-		case mooringsetting.FieldPageSize, mooringsetting.FieldSessionIdleMinutes, mooringsetting.FieldSessionMaxHours, mooringsetting.FieldDriftSafetyPollSeconds, mooringsetting.FieldRestartWaitSeconds, mooringsetting.FieldLeasesStaleMinutes, mooringsetting.FieldDNSSweepHours, mooringsetting.FieldHistoryDays, mooringsetting.FieldLeaseHistoryDays, mooringsetting.FieldAuditRetentionDays, mooringsetting.FieldAuditPruneHours, mooringsetting.FieldVersion:
+		case mooringsetting.FieldPageSize, mooringsetting.FieldSessionIdleMinutes, mooringsetting.FieldSessionMaxHours, mooringsetting.FieldDriftSafetyPollSeconds, mooringsetting.FieldRestartWaitSeconds, mooringsetting.FieldLeasesStaleMinutes, mooringsetting.FieldDNSSweepHours, mooringsetting.FieldHistoryDays, mooringsetting.FieldLeaseHistoryDays, mooringsetting.FieldAuditRetentionDays, mooringsetting.FieldAuditPruneHours, mooringsetting.FieldLeasesDebounceMs, mooringsetting.FieldLeasesSafetyNetSeconds, mooringsetting.FieldVersion:
 			values[i] = new(sql.NullInt64)
 		case mooringsetting.FieldID, mooringsetting.FieldTimeDisplay:
 			values[i] = new(sql.NullString)
@@ -178,6 +182,18 @@ func (_m *MooringSetting) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.AuditPruneHours = int(value.Int64)
 			}
+		case mooringsetting.FieldLeasesDebounceMs:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field leases_debounce_ms", values[i])
+			} else if value.Valid {
+				_m.LeasesDebounceMs = int(value.Int64)
+			}
+		case mooringsetting.FieldLeasesSafetyNetSeconds:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field leases_safety_net_seconds", values[i])
+			} else if value.Valid {
+				_m.LeasesSafetyNetSeconds = int(value.Int64)
+			}
 		case mooringsetting.FieldVersion:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
 				return fmt.Errorf("unexpected type %T for field version", values[i])
@@ -270,6 +286,12 @@ func (_m *MooringSetting) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("audit_prune_hours=")
 	builder.WriteString(fmt.Sprintf("%v", _m.AuditPruneHours))
+	builder.WriteString(", ")
+	builder.WriteString("leases_debounce_ms=")
+	builder.WriteString(fmt.Sprintf("%v", _m.LeasesDebounceMs))
+	builder.WriteString(", ")
+	builder.WriteString("leases_safety_net_seconds=")
+	builder.WriteString(fmt.Sprintf("%v", _m.LeasesSafetyNetSeconds))
 	builder.WriteString(", ")
 	builder.WriteString("version=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Version))

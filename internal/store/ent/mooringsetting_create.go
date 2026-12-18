@@ -230,6 +230,34 @@ func (_c *MooringSettingCreate) SetNillableAuditPruneHours(v *int) *MooringSetti
 	return _c
 }
 
+// SetLeasesDebounceMs sets the "leases_debounce_ms" field.
+func (_c *MooringSettingCreate) SetLeasesDebounceMs(v int) *MooringSettingCreate {
+	_c.mutation.SetLeasesDebounceMs(v)
+	return _c
+}
+
+// SetNillableLeasesDebounceMs sets the "leases_debounce_ms" field if the given value is not nil.
+func (_c *MooringSettingCreate) SetNillableLeasesDebounceMs(v *int) *MooringSettingCreate {
+	if v != nil {
+		_c.SetLeasesDebounceMs(*v)
+	}
+	return _c
+}
+
+// SetLeasesSafetyNetSeconds sets the "leases_safety_net_seconds" field.
+func (_c *MooringSettingCreate) SetLeasesSafetyNetSeconds(v int) *MooringSettingCreate {
+	_c.mutation.SetLeasesSafetyNetSeconds(v)
+	return _c
+}
+
+// SetNillableLeasesSafetyNetSeconds sets the "leases_safety_net_seconds" field if the given value is not nil.
+func (_c *MooringSettingCreate) SetNillableLeasesSafetyNetSeconds(v *int) *MooringSettingCreate {
+	if v != nil {
+		_c.SetLeasesSafetyNetSeconds(*v)
+	}
+	return _c
+}
+
 // SetVersion sets the "version" field.
 func (_c *MooringSettingCreate) SetVersion(v int64) *MooringSettingCreate {
 	_c.mutation.SetVersion(v)
@@ -351,6 +379,14 @@ func (_c *MooringSettingCreate) defaults() {
 		v := mooringsetting.DefaultAuditPruneHours
 		_c.mutation.SetAuditPruneHours(v)
 	}
+	if _, ok := _c.mutation.LeasesDebounceMs(); !ok {
+		v := mooringsetting.DefaultLeasesDebounceMs
+		_c.mutation.SetLeasesDebounceMs(v)
+	}
+	if _, ok := _c.mutation.LeasesSafetyNetSeconds(); !ok {
+		v := mooringsetting.DefaultLeasesSafetyNetSeconds
+		_c.mutation.SetLeasesSafetyNetSeconds(v)
+	}
 	if _, ok := _c.mutation.Version(); !ok {
 		v := mooringsetting.DefaultVersion
 		_c.mutation.SetVersion(v)
@@ -403,6 +439,12 @@ func (_c *MooringSettingCreate) check() error {
 	}
 	if _, ok := _c.mutation.AuditPruneHours(); !ok {
 		return &ValidationError{Name: "audit_prune_hours", err: errors.New(`ent: missing required field "MooringSetting.audit_prune_hours"`)}
+	}
+	if _, ok := _c.mutation.LeasesDebounceMs(); !ok {
+		return &ValidationError{Name: "leases_debounce_ms", err: errors.New(`ent: missing required field "MooringSetting.leases_debounce_ms"`)}
+	}
+	if _, ok := _c.mutation.LeasesSafetyNetSeconds(); !ok {
+		return &ValidationError{Name: "leases_safety_net_seconds", err: errors.New(`ent: missing required field "MooringSetting.leases_safety_net_seconds"`)}
 	}
 	if _, ok := _c.mutation.Version(); !ok {
 		return &ValidationError{Name: "version", err: errors.New(`ent: missing required field "MooringSetting.version"`)}
@@ -509,6 +551,14 @@ func (_c *MooringSettingCreate) createSpec() (*MooringSetting, *sqlgraph.CreateS
 	if value, ok := _c.mutation.AuditPruneHours(); ok {
 		_spec.SetField(mooringsetting.FieldAuditPruneHours, field.TypeInt, value)
 		_node.AuditPruneHours = value
+	}
+	if value, ok := _c.mutation.LeasesDebounceMs(); ok {
+		_spec.SetField(mooringsetting.FieldLeasesDebounceMs, field.TypeInt, value)
+		_node.LeasesDebounceMs = value
+	}
+	if value, ok := _c.mutation.LeasesSafetyNetSeconds(); ok {
+		_spec.SetField(mooringsetting.FieldLeasesSafetyNetSeconds, field.TypeInt, value)
+		_node.LeasesSafetyNetSeconds = value
 	}
 	if value, ok := _c.mutation.Version(); ok {
 		_spec.SetField(mooringsetting.FieldVersion, field.TypeInt64, value)
