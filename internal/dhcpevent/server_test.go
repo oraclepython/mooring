@@ -630,3 +630,103 @@ func TestSubscribeBusyAlways(t *testing.T) {
 		}
 	}
 }
+
+// newLogSrv serves ring on a fresh socket.
+func newLogSrv(t *testing.T, ring *LogRing, hook func(string)) string {
+	t.Helper()
+	sock := filepath.Join(t.TempDir(), "ev.sock")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{Spool: openT(t, t.TempDir(), opts()), Lines: ring, PeerUID: os.Getuid(), PeerGID: os.Getgid(),
+		Log: slog.New(slog.NewTextHandler(&syncBuf{}, nil)), Heartbeat: time.Hour, hook: hook}
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(l) }()
+	t.Cleanup(func() { l.Close(); <-done })
+	return sock
+}
+
+func dialLog(t *testing.T, sock string) *bufio.Reader {
+	t.Helper()
+	c, err := net.Dial("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := c.Write([]byte(`{"op":"log"}` + "\n")); err != nil {
+		t.Fatal(err)
+	}
+	return bufio.NewReader(c)
+}
+
+func readMap(t *testing.T, br *bufio.Reader) map[string]any {
+	t.Helper()
+	line, err := br.ReadBytes('\n')
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(line, &m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestServeLogStreamsRingThenNew(t *testing.T) {
+	ring := &LogRing{}
+	ring.Add(t0, "one")
+	ring.Add(t0, "two")
+	br := dialLog(t, newLogSrv(t, ring, nil))
+	for _, want := range []string{"one", "two"} {
+		m := readMap(t, br)
+		if m["line"] != want || m["time"] == nil {
+			t.Fatalf("got %v, want %q", m, want)
+		}
+	}
+	ring.Add(t0, "three")
+	if m := readMap(t, br); m["line"] != "three" {
+		t.Fatalf("got %v", m)
+	}
+}
+
+func TestServeLogNotAvailable(t *testing.T) {
+	sock := newLogSrv(t, nil, nil)
+	line := rawExchange(t, sock, `{"op":"log"}`+"\n")
+	if line != `{"error":"bad request: log not available"}`+"\n" {
+		t.Fatalf("line = %q", line)
+	}
+}
+
+func TestServeLogOverflow(t *testing.T) {
+	ring := &LogRing{Size: 2}
+	ring.Add(t0, "a")
+	reads := 0
+	hook := func(p string) {
+		if p != "read" {
+			return
+		}
+		reads++
+		if reads == 2 { // between Notify and Since of the second pass
+			for _, m := range []string{"b", "c", "d", "e", "f"} {
+				ring.Add(t0, m)
+			}
+		}
+	}
+	br := dialLog(t, newLogSrv(t, ring, hook))
+	if m := readMap(t, br); m["line"] != "a" {
+		t.Fatalf("got %v", m)
+	}
+	ring.Add(t0, "wake") // wakes the parked server; its second pass adds b..f first
+	m := readMap(t, br)
+	if m["gap"] != "log-overflow" || m["lost"].(float64) <= 0 {
+		t.Fatalf("want gap, got %v", m)
+	}
+	if m := readMap(t, br); m["line"] != "e" {
+		t.Fatalf("got %v", m)
+	}
+	if m := readMap(t, br); m["line"] != "f" {
+		t.Fatalf("got %v", m)
+	}
+}

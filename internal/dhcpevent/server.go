@@ -35,6 +35,7 @@ const (
 // (seq 0) precedes it.
 type Server struct {
 	Spool     *Spool
+	Lines     *LogRing // nil: op "log" is refused
 	PeerUID   int
 	PeerGID   int
 	Log       *slog.Logger
@@ -171,8 +172,12 @@ func (s *Server) serveConn(c net.Conn, done <-chan struct{}) {
 		badRequest(c, "trailing data")
 		return
 	}
-	if req.Op != "subscribe" {
+	if req.Op != "subscribe" && req.Op != "log" {
 		badRequest(c, "unknown op")
+		return
+	}
+	if req.Op == "log" && s.Lines == nil {
+		badRequest(c, "log not available")
 		return
 	}
 	c.SetReadDeadline(time.Time{})
@@ -184,7 +189,12 @@ func (s *Server) serveConn(c net.Conn, done <-chan struct{}) {
 		close(gone)
 	}()
 
-	if err := s.stream(c, req.After, done, gone); err != nil {
+	if req.Op == "log" {
+		err = s.streamLog(c, done, gone)
+	} else {
+		err = s.stream(c, req.After, done, gone)
+	}
+	if err != nil {
 		select {
 		case <-done:
 		default:
@@ -273,6 +283,45 @@ func (s *Server) stream(c net.Conn, after uint64, done, gone <-chan struct{}) er
 			if err := writeLine(c, map[string]any{
 				"heartbeat": s.now().UTC().Format(time.RFC3339Nano), "last": last,
 			}); err != nil {
+				return err
+			}
+		case <-done:
+			t.Stop()
+			return nil
+		case <-gone:
+			t.Stop()
+			return errClientGone
+		}
+	}
+}
+
+// streamLog sends the ring's lines, then every new one, with heartbeats while
+// idle. Lines are a live view: a reader that fell behind the ring gets a gap.
+func (s *Server) streamLog(c net.Conn, done, gone <-chan struct{}) error {
+	var n uint64
+	hb := s.heartbeat()
+	for {
+		wake := s.Lines.Notify() // before reading, so no add slips by
+		s.hooked("read")
+		lines, next := s.Lines.Since(n)
+		if n != 0 && next-n > uint64(len(lines)) {
+			lost := next - n - uint64(len(lines))
+			if err := writeLine(c, map[string]any{"gap": "log-overflow", "lost": lost}); err != nil {
+				return err
+			}
+		}
+		for _, l := range lines {
+			if err := writeLine(c, l); err != nil {
+				return err
+			}
+		}
+		n = next
+		t := time.NewTimer(hb)
+		select {
+		case <-wake:
+			t.Stop()
+		case <-t.C:
+			if err := writeLine(c, map[string]any{"heartbeat": s.now().UTC().Format(time.RFC3339Nano)}); err != nil {
 				return err
 			}
 		case <-done:

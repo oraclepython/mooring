@@ -41,6 +41,7 @@ type Follower struct {
 	Target     string // container name
 	Marker     string // start marker
 	Spool      *Spool
+	Lines      *LogRing // nil: lines are not kept
 	CursorPath string
 	Now        func() time.Time                // nil = time.Now
 	Log        *slog.Logger                    // one line per reconnect/gap, never event contents
@@ -256,6 +257,9 @@ func (f *Follower) logsLoop(ctx context.Context) error {
 			// dedupes events by ID (a window of recent IDs), so two
 			// byte-identical lines at one nanosecond collapse to one.
 			progressed = true
+			if f.Lines != nil {
+				f.Lines.Add(ts, msg)
+			}
 			saved := c.LogHash == "" // first line after a synthetic cursor
 			if ev, isEv := Parse(ts, msg, f.Marker); isEv {
 				if ferr = f.appendEvent(ev); ferr != nil {
