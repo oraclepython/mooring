@@ -57,7 +57,7 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| [N1](02.legs-index/N1-event-pipeline-reliability.md) | Event pipeline reliability |
+| [N1](02.legs-index/N1-event-pipeline-reliability.md) | Event pipeline reliability — ✅ done 2026-12-18 (legs 20a PRs #105–#107, 20b PR #110; ns10 at 500da1c) |
 | [N5](02.legs-index/N5-event-and-history-edges.md) | Event and history edges |
 
 ## Housekeeping, not legs

@@ -1,6 +1,6 @@
 # B-135: Helper health beyond sockets
 
-- **Status:** open
+- **Status:** done in leg-20 (PR #110, 2026-12-18): Docker or target unreachable; wedged follower → B-181
 - **Area:** Deploy and ops
 - **Timeline group:** N1
 - **Source:** leg-15b1 reviews
