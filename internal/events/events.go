@@ -8,7 +8,14 @@ import "sync"
 type Event struct {
 	Name string // SSE event name, e.g. "drift"
 	Data any
+	// Lossy events (the live dhcpd log lines) are skipped for a subscriber
+	// whose buffer is full instead of dropping the subscriber: a burst of
+	// log lines must not end a stream that carries a deployment's result.
+	Lossy bool
 }
+
+// subBuffer is each subscriber's buffer.
+const subBuffer = 256
 
 // Hub fans events out to subscribers.
 type Hub struct {
@@ -20,11 +27,11 @@ type Hub struct {
 // NewHub returns an empty hub.
 func NewHub() *Hub { return &Hub{subs: map[chan Event]struct{}{}} }
 
-// Subscribe returns a channel (buffer 16) of events and a cancel func that
+// Subscribe returns a channel (buffer subBuffer) of events and a cancel func that
 // removes the subscription and closes the channel; it may be called more
 // than once.
 func (h *Hub) Subscribe() (<-chan Event, func()) {
-	ch := make(chan Event, 16)
+	ch := make(chan Event, subBuffer)
 	h.mu.Lock()
 	if h.done {
 		h.mu.Unlock()
@@ -46,7 +53,8 @@ func (h *Hub) drop(ch chan Event) {
 }
 
 // Publish sends e to every subscriber without blocking: a subscriber whose
-// buffer is full is dropped (its channel closed).
+// buffer is full is dropped (its channel closed), unless e is Lossy, which
+// is then skipped for that subscriber.
 func (h *Hub) Publish(e Event) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -54,6 +62,9 @@ func (h *Hub) Publish(e Event) {
 		select {
 		case ch <- e:
 		default:
+			if e.Lossy {
+				continue
+			}
 			delete(h.subs, ch)
 			close(ch)
 		}

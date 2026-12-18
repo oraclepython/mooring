@@ -32,6 +32,8 @@ var dhcpEventTypes = map[string]bool{
 func (s *Server) RegisterDhcpEvents() {
 	s.HandleFunc("GET /v1/dhcp-events", s.handleDhcpEventsList)
 	s.HandleFunc("GET /v1/dhcp-events/{id}", s.handleDhcpEventGet)
+	s.HandleFunc("GET /v1/log", s.handleLog)
+	s.HandleFunc("GET /v1/instance", s.handleInstance)
 }
 
 // SetEventSources sets the gate and the subscriber behind the dhcpd block and

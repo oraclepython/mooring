@@ -110,3 +110,73 @@ func subscribe(c net.Conn, after uint64, connected func(), fn func(Event) error)
 		}
 	}
 }
+
+// FollowLog connects to the events socket, asks for the dhcpd log stream
+// (op "log") and calls fn for each line; connected (when not nil) is called
+// once the request has been written. Heartbeats are skipped; an overflow note
+// reaches fn as one line saying how many were dropped. It returns a non-nil
+// error when the connection ends, stays silent for 3 × heartbeat, fn fails,
+// or ctx is done (ctx.Err()).
+func FollowLog(ctx context.Context, socket string, connected func(), fn func(LogLine) error) error {
+	var d net.Dialer
+	c, err := d.DialContext(ctx, "unix", socket)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	stop := context.AfterFunc(ctx, func() { c.Close() })
+	defer stop()
+
+	err = followLog(c, connected, fn)
+	if cerr := ctx.Err(); cerr != nil {
+		return cerr
+	}
+	return err
+}
+
+func followLog(c net.Conn, connected func(), fn func(LogLine) error) error {
+	c.SetWriteDeadline(time.Now().Add(writeTimeout))
+	if _, err := c.Write([]byte("{\"op\":\"log\"}\n")); err != nil {
+		return err
+	}
+	if connected != nil {
+		connected()
+	}
+	sc := bufio.NewScanner(c)
+	sc.Buffer(make([]byte, 0, 64<<10), maxEventLine)
+	for {
+		c.SetReadDeadline(time.Now().Add(clientIdle))
+		if !sc.Scan() {
+			if err := sc.Err(); err != nil {
+				return fmt.Errorf("log: %w", err)
+			}
+			return errors.New("log: connection closed")
+		}
+		var m struct {
+			Error     string    `json:"error"`
+			Heartbeat *string   `json:"heartbeat"`
+			Gap       string    `json:"gap"`
+			Lost      int       `json:"lost"`
+			Time      time.Time `json:"time"`
+			Line      string    `json:"line"`
+		}
+		if err := json.Unmarshal(sc.Bytes(), &m); err != nil {
+			return fmt.Errorf("log: invalid line: %w", err)
+		}
+		switch {
+		case m.Error != "":
+			return fmt.Errorf("log: server: %s", m.Error)
+		case m.Heartbeat != nil:
+			continue
+		case m.Gap != "":
+			err := fn(LogLine{Time: time.Now().UTC(), Line: fmt.Sprintf("(%d log lines were dropped: the reader fell behind)", m.Lost)})
+			if err != nil {
+				return err
+			}
+		default:
+			if err := fn(LogLine{Time: m.Time, Line: m.Line}); err != nil {
+				return err
+			}
+		}
+	}
+}

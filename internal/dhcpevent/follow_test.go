@@ -555,3 +555,28 @@ func TestStoppedContainerWaitsForStartEvent(t *testing.T) {
 	close(gate)
 	r.waitFor("re-stream after the start event", func() bool { return r.d.counts().logs >= 2 })
 }
+
+func TestFollowerFeedsLines(t *testing.T) {
+	r := newRig(t, helperproto.State{ID: "c1", Running: true, StartedAt: t0})
+	ring := &LogRing{}
+	r.f.Lines = ring
+	hold := make(chan struct{})
+	r.d.logScripts = []logScript{{lines: []string{ln(3601, "noise one"), ln(3602, ackMsg), ln(3603, "noise two")}, hold: hold}}
+	stop := r.run()
+	r.waitFor("3 lines", func() bool { _, n := ring.Since(0); return n >= 3 })
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	ls, _ := ring.Since(0)
+	if len(ls) != 3 || ls[0].Line != "noise one" || ls[1].Line != ackMsg || ls[2].Line != "noise two" {
+		t.Fatalf("ring = %v", ls)
+	}
+	if got := r.count(DHCPAck); got != 1 {
+		t.Fatalf("acks = %d, types %v", got, r.types())
+	}
+	for _, ty := range r.types() {
+		if ty != Gap && ty != DHCPAck {
+			t.Fatalf("spool holds %v", r.types())
+		}
+	}
+}

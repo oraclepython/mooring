@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -39,6 +40,7 @@ func (s *Server) RegisterDeployments(h deploy.Helper) {
 	s.HandleFunc("POST /v1/reconcile", s.handleReconcile)
 	s.HandleFunc("GET /v1/ddns", s.handleDDNS)
 	s.HandleFunc("POST /v1/dhcpd/restart", s.handleDhcpdRestart)
+	s.HandleFunc("GET /v1/dhcpd/restarts/{id}", s.handleRestartGet)
 }
 
 // deployer is the Deployer for the configured live file and helper, or the
@@ -97,6 +99,10 @@ type deploymentView struct {
 	DDNSFailures    *int   `json:"ddns_failures,omitempty"`
 	DDNSTruncated   bool   `json:"ddns_failures_truncated,omitempty"`
 	DDNSUnavailable string `json:"ddns_failures_unavailable,omitempty"`
+	// Steps and Result belong to an asynchronous operation still in the
+	// server's ring of the last 20; never stored.
+	Steps  []opStep  `json:"steps,omitempty"`
+	Result *opResult `json:"result,omitempty"`
 }
 
 func viewOfDeployment(d store.Deployment) deploymentView {
@@ -184,9 +190,20 @@ func (s *Server) handleDeploy(w http.ResponseWriter, r *http.Request) {
 		s.failDeployer(w, r, err)
 		return
 	}
+	if prefersAsync(r) {
+		s.startAsyncDeploy(w, r, d, func(ctx context.Context) (*draft.Run, error) {
+			return s.pipeline.BeginDeploy(ctx, tag, d)
+		}, s.deployTail)
+		return
+	}
 	defer s.publishDhcpd()
 	s.extendDeadline(w)
 	row, err := s.pipeline.Deploy(r.Context(), tag, d)
+	s.deployTail(w, r, row, err)
+}
+
+// deployTail answers the end of a deployment, blocking or asynchronous.
+func (s *Server) deployTail(w http.ResponseWriter, r *http.Request, row store.Deployment, err error) {
 	if err != nil {
 		s.failDeploy(w, r, row, err)
 		return
@@ -210,9 +227,20 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		s.failDeployer(w, r, err)
 		return
 	}
+	if prefersAsync(r) {
+		s.startAsyncDeploy(w, r, d, func(ctx context.Context) (*draft.Run, error) {
+			return s.pipeline.BeginRestore(ctx, tag, r.PathValue("id"), d)
+		}, s.restoreTail)
+		return
+	}
 	defer s.publishDhcpd()
 	s.extendDeadline(w)
 	row, err := s.pipeline.Restore(r.Context(), tag, r.PathValue("id"), d)
+	s.restoreTail(w, r, row, err)
+}
+
+// restoreTail answers the end of a restore, blocking or asynchronous.
+func (s *Server) restoreTail(w http.ResponseWriter, r *http.Request, row store.Deployment, err error) {
 	if err != nil {
 		s.failDeploy(w, r, row, err)
 		return
@@ -367,6 +395,9 @@ func (s *Server) handleDeployment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := viewOfDeployment(d)
+	if op := s.ops.get(d.ID); op != nil && op.Kind == "deployment" {
+		_, v.Steps, v.Result, _ = op.snapshot()
+	}
 	if r.URL.Query().Get("ddns") == "1" {
 		if err := s.deploymentDDNS(r.Context(), &v, d); err != nil {
 			s.failDDNS(w, r, err)

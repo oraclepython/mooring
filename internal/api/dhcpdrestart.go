@@ -27,9 +27,18 @@ func (s *Server) handleDhcpdRestart(w http.ResponseWriter, r *http.Request) {
 		s.failDeployer(w, r, err)
 		return
 	}
+	if prefersAsync(r) {
+		s.startAsyncRestart(w, r, d)
+		return
+	}
 	defer s.publishDhcpd()
 	s.extendDeadline(w)
 	res, err := s.pipeline.Restart(r.Context(), d)
+	s.restartTail(w, r, res, err)
+}
+
+// restartTail answers the end of a restart, blocking or asynchronous.
+func (s *Server) restartTail(w http.ResponseWriter, r *http.Request, res draft.RestartResult, err error) {
 	if err != nil {
 		s.failRestart(w, r, err)
 		return

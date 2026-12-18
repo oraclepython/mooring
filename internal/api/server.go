@@ -27,8 +27,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/oraclepython/mooring/internal/deploy"
+	"github.com/oraclepython/mooring/internal/dnsclient"
 	"github.com/oraclepython/mooring/internal/draft"
 	"github.com/oraclepython/mooring/internal/events"
+	"github.com/oraclepython/mooring/internal/logsub"
 	"github.com/oraclepython/mooring/internal/profile"
 	"github.com/oraclepython/mooring/internal/store"
 	"github.com/oraclepython/mooring/internal/webui"
@@ -300,6 +302,7 @@ func splitHosts(v string) []string {
 // routes cannot be probed. Every request is logged as one JSON line; every
 // request except the health check is written to the audit log.
 type Server struct {
+	secrets   secretsCache                                    // KnownSecrets (leg 17d)
 	dns       DNSRunner                                       // nil: DNS reconciliation off (SetDNS)
 	appliedFn func(ctx context.Context) (*model.Model, error) // nil: the applied revision via the pipeline
 	ui        http.Handler                                    // the embedded web UI, served outside /v1
@@ -326,6 +329,13 @@ type Server struct {
 	gateState func() dhcpgate.State
 	subStatus func() dhcpsub.Status
 
+	// logSrc is the dhcpd log follower (SetLogSource); nil without an events
+	// socket. inst is the stored GET /v1/instance answer; instanceDNS is a
+	// test seam for the PTR client (nil: the real client).
+	logSrc      *logsub.Subscriber
+	inst        instanceState
+	instanceDNS func(server string, key dnsclient.Key) instanceQuerier
+
 	// mopts is the current Mooring settings (LoadMooringSettings); nil: not
 	// loaded. moptsHooks run after a stored change.
 	mopts      atomic.Pointer[mooringState]
@@ -339,6 +349,11 @@ type Server struct {
 		mu                        sync.Mutex
 		running, pending, failing bool
 	}
+	// ops is the ring of asynchronous deployments and restarts; ack the
+	// operation waiting for dhcpd's first DHCPACK (leg 17d).
+	ops operations
+	ack firstAck
+
 	// nowFn is the lifecycle engine's clock; nil: time.Now (tests set it).
 	nowFn func() time.Time
 	// afterApply is a test seam (lifecycle deletion, after the draft change).

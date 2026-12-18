@@ -2,6 +2,11 @@
 	import Subject from '../../lib/components/Subject.svelte';
 	import { api, problemOf, type Problem } from '../../lib/api/client';
 	import { refreshDrift } from '../../lib/stores/drift';
+	import { goto } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import { loadOperation, operation, startOperation } from '../../lib/stores/operations';
+	import OperationSteps from '../../lib/components/OperationSteps.svelte';
+	import LogPane from '../../lib/components/LogPane.svelte';
 	import { draftEtag } from '../../lib/api/etag';
 	import type { components } from '../../lib/api/schema';
 	import DiffView from '../../lib/components/DiffView.svelte';
@@ -20,6 +25,27 @@
 	let deployment = $state<Deployment | null>(null);
 	let failure = $state<Problem | null>(null);
 	let lost = $state(false);
+
+	// The console shows the open deployment operation; its result ends the run.
+	const running = $derived($operation?.kind === 'deployment' ? $operation : null);
+	$effect(() => {
+		const r = running?.result;
+		if (!r || deployment || failure) return;
+		if (r.http_status === 201) {
+			deployment = r.body as Deployment;
+			void refreshDrift();
+		} else failure = { ...(r.body as object), status: r.http_status } as Problem;
+		deploying = false;
+		pending = false;
+	});
+	onMount(() => {
+		const id = new URLSearchParams(location.search).get('op');
+		if (id) {
+			deploying = true;
+			pending = true;
+			void loadOperation(id, 'deployment');
+		}
+	});
 
 	async function loadAll() {
 		{
@@ -46,6 +72,8 @@
 	function back() {
 		failure = null;
 		deployment = null;
+		operation.set(null);
+		void goto('/deploy', { replaceState: true });
 		validation = null;
 		loadProblem = null;
 		deploying = false;
@@ -65,7 +93,12 @@
 			return;
 		}
 		try {
-			const { data, response, error } = await api.POST('/v1/deployments', { params: { header: { 'If-Match': etag } } });
+			const { data, response, error } = await api.POST('/v1/deployments', { params: { header: { 'If-Match': etag, Prefer: 'respond-async' } } });
+			if (data && response.status === 202) {
+				startOperation(data.id, 'deployment');
+				void goto('?op=' + encodeURIComponent(data.id), { replaceState: true });
+				return; // the console takes over; deploy-result ends the run
+			}
 			if (data && response.status === 201) {
 				deployment = data;
 				void refreshDrift();
@@ -82,11 +115,15 @@
 </script>
 
 <h1>Deploy the draft</h1>
+{#if running}
+	<OperationSteps steps={running.steps} firstAck={running.result?.http_status === 201} />
+	<LogPane />
+{/if}
 {#if deployment || failure || lost}
 	<DeployResult {deployment} problem={failure} {lost} />
 	{#if !lost}<p><a href="/deployments">Deployments</a></p>{/if}
 	{#if failure && !lost}<button onclick={back}>Back</button>{/if}
-{:else}
+{:else if !running}
 	<ol>
 		<li>Review the diff vs deployed ({changes} {changes === 1 ? 'change' : 'changes'}, secrets masked).</li>
 		<li>Check the test result.</li>

@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -726,5 +727,144 @@ func TestOnDeployStartCalledByRestore(t *testing.T) {
 	p.SetDeployingForTest(false)
 	if n.Load() != 1 {
 		t.Fatalf("start hook called for a refused restore: %d", n.Load())
+	}
+}
+
+// stepLog collects the deployer's OnStep calls as "step:state".
+func (f *deployFixture) stepLog() *[]string {
+	var mu sync.Mutex
+	var got []string
+	f.d.OnStep = func(step, state string) {
+		mu.Lock()
+		defer mu.Unlock()
+		got = append(got, step+":"+state)
+	}
+	return &got
+}
+
+func TestBeginDeployReturnsBeforeInstallEnds(t *testing.T) {
+	f := setupDeploy(t)
+	started, release := make(chan struct{}, 4), make(chan struct{})
+	f.h.RestartStarted, f.h.RestartRelease = started, release
+	run, err := f.p.BeginDeploy(context.Background(), f.tag, f.d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.Row.Status != store.DeploymentRunning || run.Row.ID == "" || !f.p.Deploying() {
+		t.Fatalf("row %+v deploying %v", run.Row, f.p.Deploying())
+	}
+	<-started
+	if _, err := f.p.BeginDeploy(context.Background(), f.tag, f.d); !errors.Is(err, ErrDeploymentRunning) {
+		t.Fatalf("second begin: %v", err)
+	}
+	close(release)
+	dep, err := run.Wait()
+	if err != nil || dep.Status != store.DeploymentApplied || dep.ID != run.Row.ID {
+		t.Fatalf("%+v %v", dep, err)
+	}
+	if f.p.Deploying() {
+		t.Fatal("still deploying")
+	}
+}
+
+func TestBeginDeployRefusalIsSync(t *testing.T) {
+	f := setupDeploy(t)
+	run, err := f.p.BeginDeploy(context.Background(), `"wrong"`, f.d)
+	if !errors.Is(err, ErrPrecondition) || run != nil || f.p.Deploying() {
+		t.Fatalf("run %v err %v deploying %v", run, err, f.p.Deploying())
+	}
+}
+
+func TestBeginDeployRecordStep(t *testing.T) {
+	f := setupDeploy(t)
+	got := f.stepLog()
+	run, err := f.p.BeginDeploy(context.Background(), f.tag, f.d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	if s := *got; len(s) < 2 || strings.Join(s[len(s)-2:], " ") != "record:start record:ok" {
+		t.Fatalf("steps %v", s)
+	}
+
+	g := setupDeploy(t)
+	got = g.stepLog()
+	tag := g.profileOnly(t)
+	run, err = g.p.BeginDeploy(context.Background(), tag, g.d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dep, err := run.Wait(); err != nil || !dep.RecordOnly {
+		t.Fatalf("%+v %v", dep, err)
+	}
+	if s := strings.Join(*got, " "); s != "record:start record:ok" {
+		t.Fatalf("record-only steps %q", s)
+	}
+}
+
+func TestBeginDeployPanicReraisedByWait(t *testing.T) {
+	f := setupDeploy(t)
+	f.h.TestErr = panicErr{}
+	run, err := f.p.BeginDeploy(context.Background(), f.tag, f.d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("no panic")
+			}
+		}()
+		_, _ = run.Wait()
+	}()
+	rows := f.rows(t)
+	if len(rows) != 1 || rows[0].Status != store.DeploymentFailed || !strings.Contains(strings.Join(rows[0].Problems, "\n"), "panic") {
+		t.Fatalf("rows %+v", rows)
+	}
+	if _, err := f.p.Apply(context.Background(), f.tag, desc(), setLease(900)); err != nil {
+		t.Fatalf("Apply after panic: %v", err)
+	}
+}
+
+func TestBeginRestartSteps(t *testing.T) {
+	f := setupDeploy(t)
+	got := f.stepLog()
+	run, err := f.p.BeginRestart(context.Background(), f.d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := run.WaitRestart()
+	if err != nil || !res.Ready {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if s := strings.Join(*got, " "); s != "restart:start restart:ok wait-ready:start wait-ready:ok" {
+		t.Fatalf("steps %q", s)
+	}
+}
+
+// A panic in a start hook never leaves the deploying flag set.
+func TestBeginClearsDeployingOnPanic(t *testing.T) {
+	f := setupDeploy(t)
+	f.p.OnDeployStart(func() { panic("boom") })
+	cases := map[string]func() error{
+		"deploy":  func() error { _, err := f.p.BeginDeploy(context.Background(), f.tag, f.d); return err },
+		"restore": func() error { _, err := f.p.BeginRestore(context.Background(), f.tag, "x", f.d); return err },
+		"restart": func() error { _, err := f.p.BeginRestart(context.Background(), f.d); return err },
+	}
+	for name, begin := range cases {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("%s: no panic", name)
+				}
+			}()
+			_ = begin()
+		}()
+		if f.p.Deploying() {
+			t.Errorf("%s: deploying still set after a panic", name)
+			f.p.SetDeployingForTest(false)
+		}
 	}
 }

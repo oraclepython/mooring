@@ -52,6 +52,7 @@ func publishEvents(ctx context.Context, getenv func(string) string, stdout io.Wr
 	if err != nil {
 		return err
 	}
+	ring := &dhcpevent.LogRing{Size: 500}
 	fol := &dhcpevent.Follower{
 		Docker:     newDocker(dockerSocket),
 		Target:     c.target,
@@ -59,8 +60,9 @@ func publishEvents(ctx context.Context, getenv func(string) string, stdout io.Wr
 		Spool:      sp,
 		CursorPath: filepath.Join(c.stateDir, "cursor.json"),
 		Log:        log,
+		Lines:      ring,
 	}
-	srv := &dhcpevent.Server{Spool: sp, PeerUID: os.Getuid(), PeerGID: os.Getgid(), Log: log}
+	srv := &dhcpevent.Server{Spool: sp, Lines: ring, PeerUID: os.Getuid(), PeerGID: os.Getgid(), Log: log}
 	log.Info("publisher starting", "events_socket", c.eventsSocket, "state_dir", c.stateDir, "target", c.target, "version", version)
 
 	ctx, cancel := context.WithCancel(ctx)
