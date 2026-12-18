@@ -16289,7 +16289,7 @@ export interface paths {
             parameters: {
                 query?: {
                     /** @description 1 or true: only unread */
-                    unread?: string;
+                    unread?: "1" | "true" | "0" | "false";
                     /** @description Only this notification type */
                     type?: string;
                     /** @description 1..1000, default 100 */

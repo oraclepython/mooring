@@ -79,3 +79,13 @@ func TestNotificationsPage(t *testing.T) {
 		t.Fatalf("%v", m)
 	}
 }
+
+func TestNotificationsUnreadStrict(t *testing.T) {
+	f, _, _ := lifecycleFx(t)
+	if w := f.do("GET", "/v1/notifications?unread=yes", f.authHdr(), ""); w.Code != 400 || problemCode(t, w.Body.String()) != "invalid_value" {
+		t.Fatalf("unread=yes: %d %s", w.Code, w.Body.String())
+	}
+	if w := f.do("GET", "/v1/notifications?unread=0", f.authHdr(), ""); w.Code != 200 {
+		t.Fatalf("unread=0: %d %s", w.Code, w.Body.String())
+	}
+}

@@ -51,6 +51,11 @@ export function daysUntil(t: string | null | undefined): number | null {
 	return Math.max(0, Math.floor((new Date(t).getTime() - Date.now()) / 86400000));
 }
 
+/** fmtDays writes a day count with its unit. */
+export function fmtDays(n: number): string {
+	return n === 1 ? '1 day' : `${n} days`;
+}
+
 /** trackHost starts a dhcpack watch on a host; true on success. */
 export async function trackHost(hostId: string): Promise<boolean> {
 	try {

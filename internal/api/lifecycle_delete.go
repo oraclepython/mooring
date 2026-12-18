@@ -2,8 +2,10 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,7 +22,7 @@ import (
 // draft change that is deployed as "mooring" with cause lifecycle. It
 // holds behind a mass-deletion guard and waits for an open draft; every
 // refusal is a notification, at most one a day per kind.
-func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, hosts []lifecycle.Host) {
+func (s *Server) lifecycleDelete(ctx context.Context, rows []LifecycleRow) {
 	if s.store == nil || s.pipeline == nil {
 		return
 	}
@@ -37,7 +39,7 @@ func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, ho
 	}
 	if s.ackLost.Load() {
 		s.notifyDaily(ctx, s.clock(), "lifecycle-delete-held", "error",
-			"automatic deletion held: a DHCPACK was lost; restart Mooring to resume deletion", nil)
+			"automatic deletion held: a DHCPACK was lost; restart Mooring to resume deletion", "", nil)
 		return
 	}
 	st, staged, err := s.store.LifecycleStagedGet(ctx)
@@ -57,7 +59,7 @@ func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, ho
 			return
 		}
 		if draft.ETag(d.HeadID) == st.ETag {
-			if id, ok := stagedStillDue(st, sts, hosts); !ok {
+			if id, ok := stagedStillDue(st, rows); !ok {
 				s.log.Info("lifecycle delete: staged host no longer due, draft reset", "id", id)
 				s.resetStaged(ctx, st)
 				return
@@ -84,15 +86,16 @@ func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, ho
 	var ids, names []string
 	reasons := map[string]string{}
 	tracked := 0
-	for i, h := range hosts {
+	for _, r := range rows {
+		h, st := r.Host, r.Status
 		if h.Tracked {
 			tracked++
 		}
-		if i >= len(sts) || !h.Tracked || !sts[i].DeleteEligible {
+		if !h.Tracked || !st.DeleteEligible {
 			continue
 		}
 		ids, names = append(ids, h.ID), append(names, h.Name)
-		reasons[h.ID] = lifecycle.Reason(h, int(sts[i].Age/(24*time.Hour)))
+		reasons[h.ID] = lifecycle.Reason(h, int(st.Age/(24*time.Hour)))
 	}
 	n := len(ids)
 	if n == 0 {
@@ -103,7 +106,7 @@ func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, ho
 		s.log.Warn("lifecycle delete held by the mass-deletion guard", "count", n, "tracked", tracked)
 		s.notifyDaily(ctx, now, "lifecycle-delete-held", "error",
 			fmt.Sprintf("%d of %d tracked reservations are due for deletion at once: held, check the clock and last-seen data", n, tracked),
-			map[string]any{"ids": ids, "names": names})
+			idsKey(ids), map[string]any{"ids": ids, "names": names})
 		return
 	}
 	d, err := s.store.Draft(ctx)
@@ -112,9 +115,23 @@ func (s *Server) lifecycleDelete(ctx context.Context, sts []lifecycle.Status, ho
 		return
 	}
 	if d.HeadID != d.BaseID {
-		s.notifyDaily(ctx, now, "lifecycle-delete-waiting", "warning",
-			fmt.Sprintf("%d reservation(s) are due for deletion, waiting for the open draft to be deployed or reset", n),
-			map[string]any{"ids": ids, "names": names})
+		pids, pnames := []string{}, []string{}
+		hm, _, err := s.pipeline.Revision(ctx, d.HeadID)
+		if err != nil {
+			s.log.Error("lifecycle delete: draft model unreadable", "err_type", errType(err))
+		} else {
+			for i, id := range ids {
+				if _, err := findHostByID(hm, id); isNotFound(err) {
+					pids, pnames = append(pids, id), append(pnames, names[i])
+				}
+			}
+		}
+		title := fmt.Sprintf("%d reservation(s) are due for deletion, waiting for the open draft to be deployed or reset", n)
+		if len(pids) > 0 {
+			title += fmt.Sprintf("; %d already deleted in the open draft and will ship with its deploy", len(pids))
+		}
+		s.notifyDaily(ctx, now, "lifecycle-delete-waiting", "warning", title, idsKey(ids)+"|"+idsKey(pids),
+			map[string]any{"ids": ids, "names": names, "pending_ids": pids, "pending_names": pnames})
 		return
 	}
 	dep, err := s.deployer()
@@ -248,7 +265,7 @@ func (s *Server) reportFailed(ctx context.Context, now time.Time, failed []map[s
 	}
 	s.notifyDaily(ctx, now, "lifecycle-delete-failed", "error",
 		fmt.Sprintf("automatic deletion of %d reservation(s) failed: %s", len(failed), failed[0]["error"]),
-		map[string]any{"ids": fids, "names": fnames, "failed": failed})
+		idsKey(fids), map[string]any{"ids": fids, "names": fnames, "failed": failed})
 }
 
 // stageApplied stores the hosts applied so far as the staged deletion; the
@@ -272,11 +289,11 @@ func (s *Server) stageApplied(ctx context.Context, etag string, ids, names []str
 
 // stagedStillDue reports whether every staged host is still tracked and
 // delete-eligible in this pass; else the first that is not.
-func stagedStillDue(st store.LifecycleStaged, sts []lifecycle.Status, hosts []lifecycle.Host) (string, bool) {
+func stagedStillDue(st store.LifecycleStaged, rows []LifecycleRow) (string, bool) {
 	due := map[string]bool{}
-	for i, h := range hosts {
-		if i < len(sts) && h.Tracked && sts[i].DeleteEligible {
-			due[h.ID] = true
+	for _, r := range rows {
+		if r.Host.Tracked && r.Status.DeleteEligible {
+			due[r.Host.ID] = true
 		}
 	}
 	for _, id := range st.IDs {
@@ -376,19 +393,42 @@ func (s *Server) lifecycleDeleteFailed(ctx context.Context, now time.Time, ids, 
 	s.log.Warn("lifecycle delete failed", "count", len(ids), "err", msg)
 	s.notifyDaily(ctx, now, "lifecycle-delete-failed", "error",
 		fmt.Sprintf("automatic deletion of %d reservation(s) failed: %s", len(ids), msg),
-		map[string]any{"ids": ids, "names": names, "problems": ps})
+		idsKey(ids), map[string]any{"ids": ids, "names": names, "problems": ps})
 }
 
-// notifyDaily adds a notification unless one of the type exists from the
-// last 24 hours.
-func (s *Server) notifyDaily(ctx context.Context, now time.Time, typ, severity, title string, detail any) {
+// notifyDaily adds a notification unless the latest of the type is from the
+// last 24 hours and has the same key; the key is stored in the detail as "key".
+func (s *Server) notifyDaily(ctx context.Context, now time.Time, typ, severity, title, key string, detail map[string]any) {
 	last, ok, err := s.store.NotificationLatest(ctx, typ)
 	if err != nil {
 		s.log.Error("notification state unreadable", "type", typ, "err_type", errType(err))
 		return
 	}
-	if ok && now.Sub(last.Time) < 24*time.Hour {
+	var lk struct {
+		Key string `json:"key"`
+	}
+	if ok {
+		_ = json.Unmarshal(last.Detail, &lk)
+	}
+	if ok && now.Sub(last.Time) < 24*time.Hour && lk.Key == key {
+		return
+	}
+	if key != "" {
+		if detail == nil {
+			detail = map[string]any{}
+		}
+		detail["key"] = key
+	}
+	if detail == nil {
+		s.Notify(ctx, typ, severity, title, "", nil)
 		return
 	}
 	s.Notify(ctx, typ, severity, title, "", detail)
+}
+
+// idsKey is the sorted, comma-joined id list used as a notification key.
+func idsKey(ids []string) string {
+	c := slices.Clone(ids)
+	slices.Sort(c)
+	return strings.Join(c, ",")
 }

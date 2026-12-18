@@ -141,7 +141,28 @@ func (s *Server) ackLostNotify(ctx context.Context, e dhcpevent.Event) {
 	s.ackLost.Store(true)
 	s.notifyDaily(ctx, time.Now(), "lifecycle-ack-lost", "error",
 		"a DHCPACK could not be recorded (applied model or last-seen write failed): automatic deletion holds until Mooring restarts",
+		"",
 		map[string]any{"ip": e.IP, "mac": e.MAC, "time": e.Time})
+}
+
+// mismatchDue reports whether ip-mac-mismatch for key may be raised at now
+// (none within 24 h) and records it; entries older than 24 h are dropped.
+func (s *Server) mismatchDue(key string, now time.Time) bool {
+	s.mismatchMu.Lock()
+	defer s.mismatchMu.Unlock()
+	if s.mismatchAt == nil {
+		s.mismatchAt = map[string]time.Time{}
+	}
+	for k, t := range s.mismatchAt {
+		if now.Sub(t) >= 24*time.Hour {
+			delete(s.mismatchAt, k)
+		}
+	}
+	if _, ok := s.mismatchAt[key]; ok {
+		return false
+	}
+	s.mismatchAt[key] = now
+	return true
 }
 
 func (s *Server) lifecycleAck(ctx context.Context, e dhcpevent.Event, hosts []semantic.Reservation) {
@@ -151,9 +172,11 @@ func (s *Server) lifecycleAck(ctx context.Context, e dhcpevent.Event, hosts []se
 			continue
 		}
 		if h.MAC != mac && !h.ClientID {
-			s.Notify(ctx, "ip-mac-mismatch", "warning",
-				e.IP+" answered to "+e.MAC+", reserved for "+h.Name, h.ID,
-				map[string]string{"ip": e.IP, "mac": e.MAC, "host_id": h.ID, "host": h.Name})
+			if s.mismatchDue(h.ID+"|"+mac, s.clock()) {
+				s.Notify(ctx, "ip-mac-mismatch", "warning",
+					e.IP+" answered to "+e.MAC+", reserved for "+h.Name, h.ID,
+					map[string]string{"ip": e.IP, "mac": e.MAC, "host_id": h.ID, "host": h.Name})
+			}
 			return
 		}
 		moved, err := s.store.HostSeen(ctx, h.ID, e.Time, mac)
@@ -230,7 +253,8 @@ func matchWatch(w store.Watch, e dhcpevent.Event, hosts []semantic.Reservation, 
 	case "host":
 		for _, h := range hosts {
 			if h.ID == w.Target {
-				return e.IP != "" && slices.Contains(h.Addresses, e.IP)
+				return (e.IP != "" && slices.Contains(h.Addresses, e.IP)) ||
+					(e.MAC != "" && !h.ClientID && h.MAC != "" && strings.EqualFold(e.MAC, h.MAC))
 			}
 		}
 	case "subnet":

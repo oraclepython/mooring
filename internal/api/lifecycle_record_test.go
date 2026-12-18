@@ -100,6 +100,8 @@ func TestLastSeenClientID(t *testing.T) {
 
 func TestLastSeenMismatch(t *testing.T) {
 	s, st, m, _ := lcServer(t)
+	now := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
+	s.nowFn = func() time.Time { return now }
 	s.LifecycleEvent(ack("10.0.1.5", "aa:bb:cc:dd:ee:ff"))
 	if lastSeen(t, st, resv(t, m, "h1").ID) != nil {
 		t.Fatal("last seen moved")
@@ -107,6 +109,19 @@ func TestLastSeenMismatch(t *testing.T) {
 	n := notes(t, st, "ip-mac-mismatch")
 	if len(n) != 1 || n[0].Severity != "warning" || n[0].Title != "10.0.1.5 answered to aa:bb:cc:dd:ee:ff, reserved for h1" {
 		t.Fatalf("got %+v", n)
+	}
+	s.LifecycleEvent(ack("10.0.1.5", "aa:bb:cc:dd:ee:ff"))
+	if n := notes(t, st, "ip-mac-mismatch"); len(n) != 1 {
+		t.Fatalf("repeat within a day: %d notes", len(n))
+	}
+	s.LifecycleEvent(ack("10.0.1.5", "aa:bb:cc:dd:ee:00"))
+	if n := notes(t, st, "ip-mac-mismatch"); len(n) != 2 {
+		t.Fatalf("other MAC: %d notes", len(n))
+	}
+	s.nowFn = func() time.Time { return now.Add(25 * time.Hour) }
+	s.LifecycleEvent(ack("10.0.1.5", "aa:bb:cc:dd:ee:ff"))
+	if n := notes(t, st, "ip-mac-mismatch"); len(n) != 3 {
+		t.Fatalf("after 25h: %d notes", len(n))
 	}
 }
 
@@ -156,7 +171,8 @@ func TestWatchMatchNotifies(t *testing.T) {
 }
 
 func TestMatchWatchTable(t *testing.T) {
-	hosts := []semantic.Reservation{{ID: "h", Name: "h", MAC: "aa:aa:aa:aa:aa:aa", Addresses: []string{"10.0.0.5"}}}
+	hosts := []semantic.Reservation{{ID: "h", Name: "h", MAC: "aa:aa:aa:aa:aa:aa", Addresses: []string{"10.0.0.5"}},
+		{ID: "c", Name: "c", MAC: "cc:cc:cc:cc:cc:cc", ClientID: true, Addresses: []string{"10.0.0.7"}}}
 	subOf := func(a netip.Addr) string {
 		if netip.MustParsePrefix("10.0.0.0/24").Contains(a) {
 			return "s1"
@@ -177,6 +193,12 @@ func TestMatchWatchTable(t *testing.T) {
 	}{
 		{store.Watch{Type: "dhcpack", TargetKind: "host", Target: "h"}, e, true},
 		{store.Watch{Type: "dhcpack", TargetKind: "host", Target: "x"}, e, false},
+		{store.Watch{Type: "dhcpack", TargetKind: "host", Target: "h"},
+			dhcpevent.Event{Type: "dhcpack", IP: "10.0.0.9", MAC: "AA:AA:AA:AA:AA:AA"}, true},
+		{store.Watch{Type: "dhcpack", TargetKind: "host", Target: "h"},
+			dhcpevent.Event{Type: "dhcpack", IP: "10.0.0.9", MAC: "bb:bb:bb:bb:bb:bb"}, false},
+		{store.Watch{Type: "dhcpack", TargetKind: "host", Target: "c"},
+			dhcpevent.Event{Type: "dhcpack", IP: "10.0.0.9", MAC: "cc:cc:cc:cc:cc:cc"}, false},
 		{store.Watch{Type: "decline", TargetKind: "all"}, e, false},
 		{store.Watch{Type: "dhcpack", TargetKind: "mac", Target: "AA:AA:AA:AA:AA:AA"}, e, true},
 		{store.Watch{Type: "dhcpack", TargetKind: "ip", Target: "10.0.0.6"}, e, false},

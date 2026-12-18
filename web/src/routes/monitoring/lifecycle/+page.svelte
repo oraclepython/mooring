@@ -7,7 +7,7 @@
 	import ProblemList from '../../../lib/components/ProblemList.svelte';
 	import { api, problemOf, type Problem } from '../../../lib/api/client';
 	import { onLifecycle } from '../../../lib/stores/drift';
-	import { actionError, counts, daysUntil, loadRows, rows, rowsError, staleHint, trackHost, untrackWatch, type LifecycleEffect, type LifecycleRow, type LifecycleSettings, type LifecycleState } from '../../../lib/stores/lifecycle';
+	import { actionError, counts, daysUntil, fmtDays, loadRows, rows, rowsError, staleHint, trackHost, untrackWatch, type LifecycleEffect, type LifecycleRow, type LifecycleSettings, type LifecycleState } from '../../../lib/stores/lifecycle';
 
 	let form = $state<LifecycleSettings | null>(null);
 	let etag = $state('');
@@ -170,8 +170,8 @@
 	{#each tabs as t}
 		<button type="button" role="tab" aria-selected={stateFilter === t.value} onclick={() => setState(t.value)}>{t.label}{#if t.key && $counts} ({$counts[t.key]}){/if}</button>
 	{/each}
-	<input type="search" placeholder="Search name, IP or MAC" bind:value={q} oninput={searched} />
 </div>
+<input type="search" placeholder="Search name, IP or MAC" bind:value={q} oninput={searched} />
 <ProblemList problem={$rowsError} />
 <ProblemList problem={$actionError} />
 <table>
@@ -184,7 +184,7 @@
 				<td>{r.ips.join(', ')}</td>
 				<td>{local(r.last_seen) || 'never'}</td>
 				<td>{r.state}{#if r.state === 'stale'}<div class="muted hint">{staleHint}</div>{/if}</td>
-				<td>{d === null ? '—' : `${d} days`}</td>
+				<td>{d === null ? '—' : fmtDays(d)}</td>
 				<td>
 					{#if r.tracked}<button onclick={() => (target = r)}>Untrack</button>{:else}<button onclick={() => void track(r)}>Track</button>{/if}
 				</td>

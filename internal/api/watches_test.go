@@ -268,3 +268,32 @@ func TestWatchHistoryEntries(t *testing.T) {
 		t.Errorf("auto entry %+v", es)
 	}
 }
+
+func TestWatchPatchNotifyOnGoneHost(t *testing.T) {
+	f, _, _ := watchFx(t)
+	wt, err := f.srv.store.WatchCreate(t.Context(), store.Watch{Type: "decline", TargetKind: "host",
+		Target: "host=0190a000-0000-7000-8000-00000000ffff", Notify: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := body(t, f.do("PATCH", "/v1/watches/"+wt.ID, f.authHdr(), `{"notify":false}`), 200)
+	if m["notify"] != false {
+		t.Fatalf("notify = %v", m["notify"])
+	}
+}
+
+func TestWatchPatchRetargetClearsAuto(t *testing.T) {
+	f, h1, _ := watchFx(t)
+	wt, err := f.srv.store.WatchCreate(t.Context(), store.Watch{Type: "decline", TargetKind: "host", Target: h1, Auto: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := body(t, f.do("PATCH", "/v1/watches/"+wt.ID, f.authHdr(), `{"notify":false}`), 200)
+	if m["auto"] != true {
+		t.Fatalf("notify-only patch cleared auto: %v", m)
+	}
+	m = body(t, f.do("PATCH", "/v1/watches/"+wt.ID, f.authHdr(), `{"target_kind":"all","target":""}`), 200)
+	if m["auto"] != false {
+		t.Fatalf("retarget kept auto: %v", m)
+	}
+}

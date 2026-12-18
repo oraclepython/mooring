@@ -116,14 +116,19 @@ func TestDNSEndToEnd(t *testing.T) {
 	// History: the start sweep created dns01's two records; the rename deleted
 	// them and created dns02's two, all by the automatic actor.
 	type entry struct {
-		Action string `json:"action"`
-		Name   string `json:"name"`
-		Actor  string `json:"actor"`
+		Action string   `json:"action"`
+		Kind   string   `json:"kind"`
+		Name   string   `json:"name"`
+		IPs    []string `json:"ips"`
+		Actor  string   `json:"actor"`
 	}
 	wantHist := map[string]bool{
-		"created " + a1.Name: true, "created " + p1.Name: true,
-		"deleted " + a1.Name: true, "deleted " + p1.Name: true,
-		"created " + a2.Name: true, "created " + p2.Name: true,
+		"created dns-a " + a1.Name + " " + a1.Value:   true,
+		"created dns-ptr " + p1.Name + " " + a1.Value: true,
+		"deleted dns-a " + a1.Name + " " + a1.Value:   true,
+		"deleted dns-ptr " + p1.Name + " " + a1.Value: true,
+		"created dns-a " + a2.Name + " " + a2.Value:   true,
+		"created dns-ptr " + p2.Name + " " + a2.Value: true,
 	}
 	var hist []entry
 	waitFor(t, "six dns history entries", func() bool {
@@ -141,7 +146,7 @@ func TestDNSEndToEnd(t *testing.T) {
 		if h.Actor != "mooring" {
 			t.Errorf("history entry %+v: actor %q, want mooring", h, h.Actor)
 		}
-		delete(wantHist, h.Action+" "+h.Name)
+		delete(wantHist, h.Action+" "+h.Kind+" "+h.Name+" "+strings.Join(h.IPs, ","))
 	}
 	if len(wantHist) != 0 || len(hist) != 6 {
 		t.Errorf("dns history has %d entries, missing %v: %+v", len(hist), wantHist, hist)

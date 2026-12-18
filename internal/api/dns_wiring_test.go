@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"reflect"
 	"sync"
@@ -25,13 +26,14 @@ type fakeDNS struct {
 	mu    sync.Mutex
 	calls []enq
 	gates []bool
+	err   error
 }
 
 func (f *fakeDNS) Enqueue(_ context.Context, kind, target, actor string, nb time.Time) (store.DNSJob, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, enq{kind, target, actor, nb})
-	return store.DNSJob{}, nil
+	return store.DNSJob{}, f.err
 }
 func (f *fakeDNS) GateChanged(open bool) { f.mu.Lock(); f.gates = append(f.gates, open); f.mu.Unlock() }
 func (f *fakeDNS) Status() dnsrec.Status { return dnsrec.Status{} }
@@ -108,6 +110,32 @@ func TestDNSEvent(t *testing.T) {
 	c := f.list()
 	if len(c) != 2 || c[0].Kind != dnsrec.JobHost || c[0].Target == "" || c[1].Kind != dnsrec.JobHost || c[1].Target != c[0].Target {
 		t.Fatalf("got %+v", c)
+	}
+}
+
+func TestDNSEventModelError(t *testing.T) {
+	s, f := dnsServer(t, nil)
+	s.appliedFn = func(context.Context) (*model.Model, error) { return nil, errors.New("boom") }
+	s.DNSEvent(dhcpevent.Event{Type: "dhcpack", IP: "10.0.1.5"})
+	if c := f.list(); len(c) != 0 {
+		t.Fatalf("enqueued %+v", c)
+	}
+}
+
+func TestDNSEventNilModel(t *testing.T) {
+	s, f := dnsServer(t, nil)
+	s.DNSEvent(dhcpevent.Event{Type: "dhcpack", IP: "10.0.1.5"})
+	if c := f.list(); len(c) != 0 {
+		t.Fatalf("enqueued %+v", c)
+	}
+}
+
+func TestDNSEventEnqueueError(t *testing.T) {
+	s, f := dnsServer(t, dnsWireModel(t, "h1"))
+	f.err = errors.New("store down")
+	s.DNSEvent(dhcpevent.Event{Type: "dhcpack", IP: "10.0.1.5"})
+	if c := f.list(); len(c) != 1 {
+		t.Fatalf("calls %+v", c)
 	}
 }
 

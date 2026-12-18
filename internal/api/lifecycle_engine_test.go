@@ -104,6 +104,19 @@ func TestEngineUntrackStaleRestoresDNS(t *testing.T) {
 	if ns := notes(t, f.srv.store, "host-active-again"); len(ns) != 0 {
 		t.Fatalf("notes %+v", ns)
 	}
+	hist, err := f.srv.store.ListHistory(t.Context(), store.HistoryQuery{Entity: h1, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, h := range hist {
+		if h.Reason == "untracked — DNS records restored" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no untrack reason in history: %+v", hist)
+	}
 }
 
 func TestEngineGateClosedDoesNothing(t *testing.T) {
@@ -115,6 +128,11 @@ func TestEngineGateClosedDoesNothing(t *testing.T) {
 	}
 	if len(staleSet(t, f)) != 0 || len(notes(t, f.srv.store, "host-stale")) != 0 || len(fd.list()) != 0 {
 		t.Fatal("work done with the gate closed")
+	}
+	f.srv.gateState = func() dhcpgate.State { return dhcpgate.State{Open: true} }
+	e.pass(t.Context())
+	if !staleSet(t, f)[h1] {
+		t.Fatal("control: host not stale with the gate open")
 	}
 }
 
@@ -128,6 +146,13 @@ func TestEngineOutageDelaysStale(t *testing.T) {
 	e.pass(t.Context())
 	if len(staleSet(t, f)) != 0 || len(notes(t, f.srv.store, "host-stale")) != 0 {
 		t.Fatal("marked stale despite a 10 day outage")
+	}
+	if _, err := f.srv.store.OutagePrune(t.Context(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	e.pass(t.Context())
+	if !staleSet(t, f)[h1] {
+		t.Fatal("control: host not stale once the outage is pruned")
 	}
 }
 
@@ -303,5 +328,48 @@ func TestEngineNoPassBeforeLifecycleStart(t *testing.T) {
 	e.pass(ctx)
 	if !staleSet(t, f)[h1] {
 		t.Fatal("host not stale after LifecycleStart")
+	}
+}
+
+func TestEngineRetainsDaily(t *testing.T) {
+	f, e, _, h1, _ := engineFx(t)
+	f.srv.cfg.EnvSet = map[string]bool{"MOORING_LEASE_HISTORY_DAYS": true}
+	f.srv.cfg.LeaseHistoryDays = 10
+	seedLC(t, f, h1, 20*day)
+	now := time.Now()
+	f.srv.nowFn = func() time.Time { return now }
+	ctx := t.Context()
+	add := func(ago time.Duration) {
+		st := now.Add(-ago)
+		if err := f.srv.store.OutageAdd(ctx, st, st.Add(time.Hour), "r"); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.srv.store.OutageAdd(ctx, st.Add(3*time.Hour), st.Add(4*time.Hour), "r"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func() int {
+		os, err := f.srv.store.Outages(ctx, time.Time{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(os)
+	}
+	add(15 * day)
+	e.pass(ctx)
+	os, _ := f.srv.store.Outages(ctx, time.Time{})
+	if len(os) != 1 || os[0].Reason != "compacted" {
+		t.Fatalf("rows %+v", os)
+	}
+	add(12 * day)
+	now = now.Add(time.Hour)
+	e.pass(ctx)
+	if n := count(); n != 3 {
+		t.Fatalf("not run again: %d rows", n)
+	}
+	now = now.Add(24 * time.Hour)
+	e.pass(ctx)
+	if n := count(); n != 2 {
+		t.Fatalf("after a day: %d rows", n)
 	}
 }

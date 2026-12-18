@@ -67,13 +67,15 @@ func TestLifecycleEndToEnd(t *testing.T) {
 	out, err := docker(t, "run", "--rm", "--network", e2eProject+"_dhcp", "--cap-add", "NET_ADMIN",
 		"--mac-address", "02:00:00:00:d0:01",
 		"--entrypoint", "udhcpc", dhcpdtest.Image, "-i", "eth0", "-n", "-q", "-t", "5", "-T", "2", "-s", "/bin/true")
-	if err != nil || !strings.Contains(out, "lease of 172.31.250.20") {
-		t.Skipf("step 2: no lease in this harness (the unit tests cover the event path): %v\n%s", err, e.scrub(out))
+	leased := err == nil && strings.Contains(out, "lease of 172.31.250.20")
+	if !leased {
+		t.Logf("step 2: no lease in this harness (the unit tests cover the event path): %v\n%s", err, e.scrub(out))
+	} else {
+		waitFor(t, "dns01 last_seen set and active", func() bool {
+			it = e.lifecycleOf("step 2")
+			return it.LastSeen != nil && it.State == "active" && it.LastMAC == "02:00:00:00:d0:01"
+		})
 	}
-	waitFor(t, "dns01 last_seen set and active", func() bool {
-		it = e.lifecycleOf("step 2")
-		return it.LastSeen != nil && it.State == "active" && it.LastMAC == "02:00:00:00:d0:01"
-	})
 
 	// 3. Untrack: delete the watch, then track again.
 	if code, _, b := e.call("DELETE", "/v1/watches/"+it.WatchID, "", ""); code != 204 {
@@ -83,7 +85,22 @@ func TestLifecycleEndToEnd(t *testing.T) {
 		t.Errorf("step 3: after delete tracked=%v state=%q, want not_tracked", got.Tracked, got.State)
 	}
 	code, _, b := e.call("GET", "/v1/history?cause=lifecycle", "", "")
-	if code != 200 || !bytes.Contains(b, []byte(it.WatchID)) || !bytes.Contains(b, []byte("deleted")) {
+	var lh struct {
+		Items []struct {
+			Entity string `json:"entity"`
+			Kind   string `json:"kind"`
+			Action string `json:"action"`
+		} `json:"items"`
+	}
+	found := false
+	if code == 200 && json.Unmarshal(b, &lh) == nil {
+		for _, h := range lh.Items {
+			if h.Entity == it.WatchID && h.Kind == "watch" && h.Action == "deleted" {
+				found = true
+			}
+		}
+	}
+	if !found {
 		t.Errorf("step 3: GET /v1/history?cause=lifecycle = %d, want the watch's deleted entry: %s", code, e.scrub(string(b)))
 	}
 	body := `{"type":"dhcpack","target_kind":"host","target":"` + it.ID + `","notify":true}`

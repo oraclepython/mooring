@@ -129,3 +129,38 @@ func TestDNSProbeBadPort(t *testing.T) {
 		}
 	}
 }
+
+func TestDNSProbeUsesApplied(t *testing.T) {
+	dir, srv := probeSetup(t, probeConf)
+	ctx := context.Background()
+	st, err := store.Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := st.Draft(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _, err := model.FromFile(strings.Replace(probeConf, "zone b.example. { primary 127.0.0.1; key probe-key; }\n", "", 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := render.SelfCheck(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := m.MarshalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(out)
+	if _, err := st.Commit(ctx, d.HeadID, store.Revision{Model: b, ModelVersion: model.ModelVersion, RenderedSHA256: hex.EncodeToString(sum[:])},
+		store.Change{Method: "PATCH", Path: "/v1/zones", Summary: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	got, err := probe(dir, strconv.Itoa(srv.Port))
+	if err != nil || !strings.Contains(got, "zone b.example. server 127.0.0.1: ok") {
+		t.Fatalf("%v %q", err, got)
+	}
+}
