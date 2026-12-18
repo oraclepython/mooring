@@ -33,6 +33,7 @@ import (
 	"github.com/oraclepython/mooring/internal/logsub"
 	"github.com/oraclepython/mooring/internal/profile"
 	"github.com/oraclepython/mooring/internal/store"
+	"github.com/oraclepython/mooring/internal/validate"
 	"github.com/oraclepython/mooring/internal/webui"
 )
 
@@ -54,6 +55,8 @@ func (s *Server) bodyLimit(r *http.Request) int64 {
 
 // healthPath is the one route served without authentication.
 const healthPath = "/v1/health"
+
+var legacyV1Tests bool // set by TestMain: the package's tests keep their /v1 paths
 
 // Config is the server's settings.
 type Config struct {
@@ -95,9 +98,14 @@ type Config struct {
 	// DNSWrites (MOORING_DNS_WRITES on|off, default off) lets the DNS runner write; DNSSweepHours
 	// (MOORING_DNS_SWEEP_HOURS, 1..168, default 24) is the safety-net sweep interval; DNSPort
 	// (MOORING_DNS_PORT, 1..65535, default 53) is the zone primaries' port.
-	DNSWrites     bool
+	DNSWrites bool
+	// LegacyV1 (MOORING_LEGACY_V1=1) keeps /v1 as an alias of /api/v1 (rollback only; leg 17e).
+	LegacyV1      bool
 	DNSSweepHours int
 	DNSPort       int
+	// LeasesDebounceMs (MOORING_LEASES_DEBOUNCE_MS, 100..60000, default 2000) and LeasesSafetyNetS
+	// (MOORING_LEASES_SAFETY_NET_S, 30..3600, default 300) are the leases service's timing; PUT /v1/leases hands them back.
+	LeasesDebounceMs, LeasesSafetyNetS int
 	// DriftSafetyPoll (MOORING_DRIFT_SAFETY_POLL on|off, default on, and
 	// MOORING_DRIFT_SAFETY_POLL_S, default 60, accepted 60 to 120) is how
 	// often the drift watcher re-checks the live file besides inotify; 0 is
@@ -130,10 +138,10 @@ type Config struct {
 // MOORING_CONFIG and MOORING_TLS_HOSTS variables from getenv, then to the
 // defaults ":8443" and "/data". Host lists are comma-separated.
 func LoadConfig(args []string, getenv func(string) string) (Config, error) {
-	c := Config{Listen: ":8443", DataDir: "/data", MaxBody: DefaultMaxBody, AuditRetentionDays: 365, LeaseHistoryDays: 90, HistoryDays: 180, DNSSweepHours: 24, DNSPort: 53, DriftSafetyPoll: 60 * time.Second}
+	c := Config{Listen: ":8443", DataDir: "/data", MaxBody: DefaultMaxBody, AuditRetentionDays: 365, LeaseHistoryDays: 90, HistoryDays: 180, DNSSweepHours: 24, DNSPort: 53, LeasesDebounceMs: 2000, LeasesSafetyNetS: 300, DriftSafetyPoll: 60 * time.Second}
 	for _, n := range []string{"MOORING_RESTART_WAIT_S", "MOORING_HISTORY_DAYS", "MOORING_LEASE_HISTORY_DAYS",
 		"MOORING_AUDIT_RETENTION_DAYS", "MOORING_DNS_WRITES", "MOORING_DNS_SWEEP_HOURS", "MOORING_DRIFT_SAFETY_POLL",
-		"MOORING_DRIFT_SAFETY_POLL_S"} {
+		"MOORING_DRIFT_SAFETY_POLL_S", "MOORING_LEASES_DEBOUNCE_MS", "MOORING_LEASES_SAFETY_NET_S"} {
 		if getenv(n) != "" {
 			if c.EnvSet == nil {
 				c.EnvSet = map[string]bool{}
@@ -190,6 +198,7 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 		}
 		c.HistoryDays = n
 	}
+	c.LegacyV1 = getenv("MOORING_LEGACY_V1") == "1"
 	switch v := getenv("MOORING_DNS_WRITES"); v {
 	case "", "off":
 	case "on":
@@ -203,6 +212,20 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("MOORING_DNS_SWEEP_HOURS must be a whole number of hours from 1 to 168, got %q", v)
 		}
 		c.DNSSweepHours = n
+	}
+	if v := getenv("MOORING_LEASES_DEBOUNCE_MS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 100 || n > 60000 {
+			return Config{}, fmt.Errorf("MOORING_LEASES_DEBOUNCE_MS must be a whole number of milliseconds from 100 to 60000, got %q", v)
+		}
+		c.LeasesDebounceMs = n
+	}
+	if v := getenv("MOORING_LEASES_SAFETY_NET_S"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 30 || n > 3600 {
+			return Config{}, fmt.Errorf("MOORING_LEASES_SAFETY_NET_S must be a whole number of seconds from 30 to 3600, got %q", v)
+		}
+		c.LeasesSafetyNetS = n
 	}
 	if v := getenv("MOORING_DNS_PORT"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -533,8 +556,10 @@ func (w *apiPrefixWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter
 // audits and logs the request. Neither the audit row nor the log line holds
 // a body, a query string or a header value.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	viaAPI := false
 	if r.URL.Path == "/api/v1" || strings.HasPrefix(r.URL.Path, "/api/v1/") {
 		// /api/v1 is the preferred root; it is served exactly as /v1.
+		viaAPI = true
 		r = r.Clone(r.Context())
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/api")
 		w = &apiPrefixWriter{ResponseWriter: w}
@@ -547,6 +572,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
 		writeProblem(w, http.StatusNotFound, "", nil, nil)
+		return
+	} else if (r.URL.Path == "/v1" || strings.HasPrefix(r.URL.Path, "/v1/")) && !viaAPI && !s.cfg.LegacyV1 && !legacyV1Tests {
+		// Retired in leg 17e: before authentication, not audited, not logged.
+		writeProblem(w, http.StatusGone, "", validate.Errors{{Code: "api_moved", Message: "the API moved to /api/v1 (leg 17e); use /api" + r.URL.Path}}, nil)
 		return
 	}
 	if r.URL.Path != "/v1" && !strings.HasPrefix(r.URL.Path, "/v1/") {

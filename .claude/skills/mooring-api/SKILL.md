@@ -25,6 +25,8 @@ echo '<json>' | moor POST <path> -      (body on stdin: no temp files)
 moor --go POST /v1/deployments          (gated routes, below)
 ```
 
+`moor` sends every request to `/api/v1/...`; paths are written as route names (`/v1/...`). A bare `/v1` URL answers 410 `api_moved` since leg 17e.
+
 ## Rules
 
 - **Never** cat, grep or print `~/.mooring-auth`, and never print key

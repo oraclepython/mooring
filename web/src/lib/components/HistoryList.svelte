@@ -140,7 +140,7 @@
 			{#if restored[e.id] || restoreProblem[e.id]}
 				<tr class="sub"><td></td><td colspan="9">
 					{#if restored[e.id]}
-						<p role="status">Restored into the draft{restored[e.id].newId ? ' (restored with a new id)' : ''}. <a href="/draft/diff">Review the draft diff</a></p>
+						<p role="status">Restored into the draft{restored[e.id].newId ? ' (restored with a new id)' : ''}. <a href="/operations/draft/diff">Review the draft diff</a></p>
 					{/if}
 					<ProblemList problem={restoreProblem[e.id] ?? null} />
 				</td></tr>

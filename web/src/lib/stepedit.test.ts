@@ -68,7 +68,7 @@ it('reservation create step: Update step replaces it in place, form unchanged, b
 	const q = get(batch);
 	expect(q).toHaveLength(3);
 	expect(q[1]).toEqual({ method: 'POST', path: '/v1/reservations', body: { name: 'cam-1', mac: 'aa:bb:cc:00:00:09', client_id: '"new"', id: NEW }, form: '/network/reservations/new' });
-	expect(goto).toHaveBeenCalledWith('/batch');
+	expect(goto).toHaveBeenCalledWith('/operations/batch');
 });
 
 it('Cancel leaves the queue unchanged and returns to /batch', async () => {
@@ -80,7 +80,7 @@ it('Cancel leaves the queue unchanged and returns to /batch', async () => {
 	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'changed' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 	expect(get(batch)).toEqual([op]);
-	expect(goto).toHaveBeenCalledWith('/batch');
+	expect(goto).toHaveBeenCalledWith('/operations/batch');
 });
 
 it('a mismatched or invalid step shows the note and the normal form', async () => {
@@ -109,7 +109,7 @@ it('reservation PATCH step on an existing host: loaded values with the queued ch
 	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
 	await waitFor(() => expect(screen.getByRole('button', { name: 'Update step' })).not.toBeDisabled());
 	expect(get(batch)).toEqual([{ method: 'PATCH', path: `/v1/reservations/${NAS}`, body: { fixed_addresses: ['192.0.2.77'], client_id: '"c"' }, form: `/network/reservations/${NAS}/general` }]);
-	expect(goto).toHaveBeenCalledWith('/batch');
+	expect(goto).toHaveBeenCalledWith('/operations/batch');
 });
 
 it('reservation PATCH step whose GET is 404: filled from the queued body, name from the queued create', async () => {
@@ -138,7 +138,7 @@ it('subnet pool create step', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
 	await waitFor(() => expect(screen.getByRole('button', { name: 'Update step' })).not.toBeDisabled());
 	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/pools', body: { id: PL, subnet: SN, ranges: [{ low: '10.5.0.10', high: '10.5.0.30' }], permits: [{ permit: 'allow', text: 'unknown-clients' }] }, form }]);
-	expect(goto).toHaveBeenCalledWith('/batch');
+	expect(goto).toHaveBeenCalledWith('/operations/batch');
 });
 
 const global = { options: [{ name: 'routers', op: 'option', value: '1' }], statements: [], other: [] };
@@ -157,7 +157,7 @@ it('option step on the Global page: the set row holds the queued value and op; U
 	await fireEvent.click(screen.getByRole('button', { name: 'Update step' }));
 	await waitFor(() => expect(screen.getByRole('button', { name: 'Update step' })).not.toBeDisabled());
 	expect(get(batch)[1]).toEqual({ method: 'PUT', path: '/v1/global/options/domain-name-servers', body: { value: '192.0.2.2', op: 'supersede' }, form });
-	expect(goto).toHaveBeenCalledWith('/batch');
+	expect(goto).toHaveBeenCalledWith('/operations/batch');
 });
 
 it('statement step on the Global page holds the queued statement', async () => {
@@ -194,7 +194,7 @@ it('a PATCH step on a page that cannot fill from the body, whose GET is 404, exp
 	at(`/network/subnets/${SN}/general?step=0`, { id: SN, tab: 'general' });
 	render(SubnetEntity);
 	expect((await screen.findByRole('alert')).textContent).toBe('This step edits something that exists only in the batch; remove it on the Batch page and queue it again');
-	expect(screen.getByRole('link', { name: 'Batch page' })).toHaveAttribute('href', '/batch');
+	expect(screen.getByRole('link', { name: 'Batch page' })).toHaveAttribute('href', '/operations/batch');
 	expect(screen.queryByText('not found')).not.toBeInTheDocument();
 });
 

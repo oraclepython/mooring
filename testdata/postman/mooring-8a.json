@@ -21,7 +21,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/health",
+     "raw": "{{base}}/api/v1/health",
      "host": [
       "{{base}}"
      ],
@@ -53,7 +53,7 @@
     "method": "POST",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/import/live",
+     "raw": "{{base}}/api/v1/import/live",
      "host": [
       "{{base}}"
      ],
@@ -92,7 +92,7 @@
     "method": "POST",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/import/live",
+     "raw": "{{base}}/api/v1/import/live",
      "host": [
       "{{base}}"
      ],
@@ -137,7 +137,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/live",
+     "raw": "{{base}}/api/v1/live",
      "host": [
       "{{base}}"
      ],
@@ -177,7 +177,7 @@
     "method": "HEAD",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/draft",
+     "raw": "{{base}}/api/v1/draft",
      "host": [
       "{{base}}"
      ],
@@ -215,7 +215,7 @@
     "method": "POST",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/live/adopt",
+     "raw": "{{base}}/api/v1/live/adopt",
      "host": [
       "{{base}}"
      ],
@@ -260,7 +260,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/live/adopt",
+     "raw": "{{base}}/api/v1/live/adopt",
      "host": [
       "{{base}}"
      ],
@@ -309,7 +309,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/reservations",
+     "raw": "{{base}}/api/v1/reservations",
      "host": [
       "{{base}}"
      ],
@@ -356,7 +356,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/live",
+     "raw": "{{base}}/api/v1/live",
      "host": [
       "{{base}}"
      ],
@@ -402,7 +402,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/live/adopt",
+     "raw": "{{base}}/api/v1/live/adopt",
      "host": [
       "{{base}}"
      ],

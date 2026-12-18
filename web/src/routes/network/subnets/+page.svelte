@@ -20,4 +20,4 @@
 	}
 </script>
 
-<ListPage title="Subnets" noun="subnets" {fields} {columns} {load} rowHref={(r) => `/network/subnets/${idPath(String(r.id))}/general`} newHref="/network/subnets/new" newLabel="+ Subnet" />
+<ListPage title="Subnets" noun="subnets" {fields} {columns} {load} exportPath="subnets" exportConf rowHref={(r) => `/network/subnets/${idPath(String(r.id))}/general`} newHref="/network/subnets/new" newLabel="+ Subnet" />

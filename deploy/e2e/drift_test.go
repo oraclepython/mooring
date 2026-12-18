@@ -33,7 +33,7 @@ func (e *e2eEnv) renameOver(content []byte) {
 // as "event|data" strings on a channel.
 func (e *e2eEnv) openEvents() <-chan string {
 	e.t.Helper()
-	req, err := http.NewRequest("GET", e.base+"/v1/events", nil)
+	req, err := http.NewRequest("GET", e.base+"/api/v1/events", nil)
 	if err != nil {
 		e.t.Fatal(err)
 	}

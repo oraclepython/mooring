@@ -214,7 +214,9 @@ func (s *Server) handleLeasesPut(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"sync": syncView(latest), "counts": counts})
+	ms := s.Mooring()
+	writeJSON(w, http.StatusOK, map[string]any{"sync": syncView(latest), "counts": counts,
+		"settings": map[string]any{"debounce_ms": ms.LeasesDebounceMs, "safety_net_seconds": ms.LeasesSafetyNetSeconds}})
 }
 
 func syncView(s store.LeaseSync) map[string]any {

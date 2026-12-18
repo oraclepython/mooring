@@ -530,3 +530,24 @@ func TestComposeLeases(t *testing.T) {
 		t.Errorf("MOORING_LEASES_SOCKET = %q", api.Environment["MOORING_LEASES_SOCKET"])
 	}
 }
+
+// TestComposeAPIGetsLeasesSettings checks that the leases debounce and safety
+// net variables reach the API container (they seed its settings row).
+func TestComposeAPIGetsLeasesSettings(t *testing.T) {
+	needDocker(t)
+	cmd := exec.Command("docker", "compose", "--env-file", ".env.example", "-f", "compose.yml", "config", "--format", "json")
+	cmd.Dir = ".."
+	cmd.Env = append(os.Environ(), "MOORING_API_PIN="+examplePin, "MOORING_LEASES_DEBOUNCE_MS=750", "MOORING_LEASES_SAFETY_NET_S=120")
+	raw, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var set cfgDoc
+	if err := json.Unmarshal(raw, &set); err != nil {
+		t.Fatal(err)
+	}
+	env := set.Services["mooring-api"].Environment
+	if env["MOORING_LEASES_DEBOUNCE_MS"] != "750" || env["MOORING_LEASES_SAFETY_NET_S"] != "120" {
+		t.Errorf("mooring-api environment: debounce %q, safety net %q", env["MOORING_LEASES_DEBOUNCE_MS"], env["MOORING_LEASES_SAFETY_NET_S"])
+	}
+}

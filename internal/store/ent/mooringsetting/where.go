@@ -139,6 +139,16 @@ func AuditPruneHours(v int) predicate.MooringSetting {
 	return predicate.MooringSetting(sql.FieldEQ(FieldAuditPruneHours, v))
 }
 
+// LeasesDebounceMs applies equality check predicate on the "leases_debounce_ms" field. It's identical to LeasesDebounceMsEQ.
+func LeasesDebounceMs(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldEQ(FieldLeasesDebounceMs, v))
+}
+
+// LeasesSafetyNetSeconds applies equality check predicate on the "leases_safety_net_seconds" field. It's identical to LeasesSafetyNetSecondsEQ.
+func LeasesSafetyNetSeconds(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldEQ(FieldLeasesSafetyNetSeconds, v))
+}
+
 // Version applies equality check predicate on the "version" field. It's identical to VersionEQ.
 func Version(v int64) predicate.MooringSetting {
 	return predicate.MooringSetting(sql.FieldEQ(FieldVersion, v))
@@ -682,6 +692,86 @@ func AuditPruneHoursLT(v int) predicate.MooringSetting {
 // AuditPruneHoursLTE applies the LTE predicate on the "audit_prune_hours" field.
 func AuditPruneHoursLTE(v int) predicate.MooringSetting {
 	return predicate.MooringSetting(sql.FieldLTE(FieldAuditPruneHours, v))
+}
+
+// LeasesDebounceMsEQ applies the EQ predicate on the "leases_debounce_ms" field.
+func LeasesDebounceMsEQ(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldEQ(FieldLeasesDebounceMs, v))
+}
+
+// LeasesDebounceMsNEQ applies the NEQ predicate on the "leases_debounce_ms" field.
+func LeasesDebounceMsNEQ(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldNEQ(FieldLeasesDebounceMs, v))
+}
+
+// LeasesDebounceMsIn applies the In predicate on the "leases_debounce_ms" field.
+func LeasesDebounceMsIn(vs ...int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldIn(FieldLeasesDebounceMs, vs...))
+}
+
+// LeasesDebounceMsNotIn applies the NotIn predicate on the "leases_debounce_ms" field.
+func LeasesDebounceMsNotIn(vs ...int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldNotIn(FieldLeasesDebounceMs, vs...))
+}
+
+// LeasesDebounceMsGT applies the GT predicate on the "leases_debounce_ms" field.
+func LeasesDebounceMsGT(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldGT(FieldLeasesDebounceMs, v))
+}
+
+// LeasesDebounceMsGTE applies the GTE predicate on the "leases_debounce_ms" field.
+func LeasesDebounceMsGTE(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldGTE(FieldLeasesDebounceMs, v))
+}
+
+// LeasesDebounceMsLT applies the LT predicate on the "leases_debounce_ms" field.
+func LeasesDebounceMsLT(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldLT(FieldLeasesDebounceMs, v))
+}
+
+// LeasesDebounceMsLTE applies the LTE predicate on the "leases_debounce_ms" field.
+func LeasesDebounceMsLTE(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldLTE(FieldLeasesDebounceMs, v))
+}
+
+// LeasesSafetyNetSecondsEQ applies the EQ predicate on the "leases_safety_net_seconds" field.
+func LeasesSafetyNetSecondsEQ(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldEQ(FieldLeasesSafetyNetSeconds, v))
+}
+
+// LeasesSafetyNetSecondsNEQ applies the NEQ predicate on the "leases_safety_net_seconds" field.
+func LeasesSafetyNetSecondsNEQ(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldNEQ(FieldLeasesSafetyNetSeconds, v))
+}
+
+// LeasesSafetyNetSecondsIn applies the In predicate on the "leases_safety_net_seconds" field.
+func LeasesSafetyNetSecondsIn(vs ...int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldIn(FieldLeasesSafetyNetSeconds, vs...))
+}
+
+// LeasesSafetyNetSecondsNotIn applies the NotIn predicate on the "leases_safety_net_seconds" field.
+func LeasesSafetyNetSecondsNotIn(vs ...int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldNotIn(FieldLeasesSafetyNetSeconds, vs...))
+}
+
+// LeasesSafetyNetSecondsGT applies the GT predicate on the "leases_safety_net_seconds" field.
+func LeasesSafetyNetSecondsGT(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldGT(FieldLeasesSafetyNetSeconds, v))
+}
+
+// LeasesSafetyNetSecondsGTE applies the GTE predicate on the "leases_safety_net_seconds" field.
+func LeasesSafetyNetSecondsGTE(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldGTE(FieldLeasesSafetyNetSeconds, v))
+}
+
+// LeasesSafetyNetSecondsLT applies the LT predicate on the "leases_safety_net_seconds" field.
+func LeasesSafetyNetSecondsLT(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldLT(FieldLeasesSafetyNetSeconds, v))
+}
+
+// LeasesSafetyNetSecondsLTE applies the LTE predicate on the "leases_safety_net_seconds" field.
+func LeasesSafetyNetSecondsLTE(v int) predicate.MooringSetting {
+	return predicate.MooringSetting(sql.FieldLTE(FieldLeasesSafetyNetSeconds, v))
 }
 
 // VersionEQ applies the EQ predicate on the "version" field.

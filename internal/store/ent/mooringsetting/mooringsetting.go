@@ -41,6 +41,10 @@ const (
 	FieldAuditRetentionDays = "audit_retention_days"
 	// FieldAuditPruneHours holds the string denoting the audit_prune_hours field in the database.
 	FieldAuditPruneHours = "audit_prune_hours"
+	// FieldLeasesDebounceMs holds the string denoting the leases_debounce_ms field in the database.
+	FieldLeasesDebounceMs = "leases_debounce_ms"
+	// FieldLeasesSafetyNetSeconds holds the string denoting the leases_safety_net_seconds field in the database.
+	FieldLeasesSafetyNetSeconds = "leases_safety_net_seconds"
 	// FieldVersion holds the string denoting the version field in the database.
 	FieldVersion = "version"
 	// FieldUpdatedAt holds the string denoting the updated_at field in the database.
@@ -67,6 +71,8 @@ var Columns = []string{
 	FieldLeaseHistoryDays,
 	FieldAuditRetentionDays,
 	FieldAuditPruneHours,
+	FieldLeasesDebounceMs,
+	FieldLeasesSafetyNetSeconds,
 	FieldVersion,
 	FieldUpdatedAt,
 }
@@ -112,6 +118,10 @@ var (
 	DefaultAuditRetentionDays int
 	// DefaultAuditPruneHours holds the default value on creation for the "audit_prune_hours" field.
 	DefaultAuditPruneHours int
+	// DefaultLeasesDebounceMs holds the default value on creation for the "leases_debounce_ms" field.
+	DefaultLeasesDebounceMs int
+	// DefaultLeasesSafetyNetSeconds holds the default value on creation for the "leases_safety_net_seconds" field.
+	DefaultLeasesSafetyNetSeconds int
 	// DefaultVersion holds the default value on creation for the "version" field.
 	DefaultVersion int64
 	// IDValidator is a validator for the "id" field. It is called by the builders before save.
@@ -199,6 +209,16 @@ func ByAuditRetentionDays(opts ...sql.OrderTermOption) OrderOption {
 // ByAuditPruneHours orders the results by the audit_prune_hours field.
 func ByAuditPruneHours(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAuditPruneHours, opts...).ToFunc()
+}
+
+// ByLeasesDebounceMs orders the results by the leases_debounce_ms field.
+func ByLeasesDebounceMs(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldLeasesDebounceMs, opts...).ToFunc()
+}
+
+// ByLeasesSafetyNetSeconds orders the results by the leases_safety_net_seconds field.
+func ByLeasesSafetyNetSeconds(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldLeasesSafetyNetSeconds, opts...).ToFunc()
 }
 
 // ByVersion orders the results by the version field.

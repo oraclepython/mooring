@@ -20,7 +20,7 @@ func TestMooringSettingsPutGet(t *testing.T) {
 	in := MooringSettings{ImpactNotes: false, PageSize: 50, TimeDisplay: "utc", SessionIdleMinutes: 10,
 		SessionMaxHours: 4, DriftSafetyPoll: false, DriftSafetyPollSeconds: 120, RestartWaitSeconds: 45,
 		LeasesStaleMinutes: 20, DNSWrites: true, DNSSweepHours: 12, HistoryDays: 100, LeaseHistoryDays: 30,
-		AuditRetentionDays: 200, AuditPruneHours: 6}
+		AuditRetentionDays: 200, AuditPruneHours: 6, LeasesDebounceMs: 700, LeasesSafetyNetSeconds: 90}
 	out, err := s.MooringSettingsPut(ctx, in, 0)
 	if err != nil || out.Version != 1 || out.UpdatedAt.IsZero() {
 		t.Fatalf("put = %+v, %v", out, err)
@@ -35,6 +35,14 @@ func TestMooringSettingsPutGet(t *testing.T) {
 	out, err = s.MooringSettingsPut(ctx, in, 1)
 	if err != nil || out.Version != 2 || out.PageSize != 100 {
 		t.Fatalf("second put = %+v, %v", out, err)
+	}
+}
+
+func TestMooringSettingsLeasesDefaults(t *testing.T) {
+	s, _ := openTest(t)
+	got, err := s.MooringSettingsGet(context.Background())
+	if err != nil || got.LeasesDebounceMs != 2000 || got.LeasesSafetyNetSeconds != 300 {
+		t.Fatalf("get = %+v, %v", got, err)
 	}
 }
 

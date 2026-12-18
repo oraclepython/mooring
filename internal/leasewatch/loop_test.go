@@ -1,6 +1,7 @@
 package leasewatch
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -55,6 +56,7 @@ type fakePush struct {
 	mu   sync.Mutex
 	errs []error
 	ch   chan leases.Snapshot
+	set  *PushSettings
 }
 
 func (f *fakePush) failWith(errs ...error) {
@@ -73,7 +75,7 @@ func (f *fakePush) push(_ context.Context, s leases.Snapshot) (PushResult, error
 	if err != nil {
 		return PushResult{}, err
 	}
-	return PushResult{Added: 2, Kept: 1}, nil
+	return PushResult{Added: 2, Kept: 1, Settings: f.set}, nil
 }
 
 type harness struct {
@@ -424,4 +426,38 @@ func TestHelperErrorLoggedPerOutage(t *testing.T) {
 	setErr(errors.New("helper down again"))
 	readNow(t, h)
 	check(2, 1)
+}
+
+func TestApplySettingsDirect(t *testing.T) {
+	var buf bytes.Buffer
+	l := &loop{c: Config{Debounce: 2 * time.Second, SafetyNet: 5 * time.Minute, Log: slog.New(slog.NewTextHandler(&buf, nil))}}
+	l.net = time.NewTicker(time.Hour)
+	defer l.net.Stop()
+	l.applySettings(nil)
+	l.applySettings(&PushSettings{DebounceMs: 500, SafetyNetSeconds: 60})
+	if l.c.Debounce != 500*time.Millisecond || l.c.SafetyNet != time.Minute || !strings.Contains(buf.String(), "leases settings changed") {
+		t.Fatalf("%v %v %s", l.c.Debounce, l.c.SafetyNet, buf.String())
+	}
+	buf.Reset()
+	l.applySettings(&PushSettings{DebounceMs: 10, SafetyNetSeconds: 5})
+	if l.c.Debounce != 500*time.Millisecond || l.c.SafetyNet != time.Minute || !strings.Contains(buf.String(), "leases settings ignored") ||
+		strings.Contains(buf.String(), "changed") {
+		t.Fatalf("%v %v %s", l.c.Debounce, l.c.SafetyNet, buf.String())
+	}
+	l.applySettings(&PushSettings{DebounceMs: 500, SafetyNetSeconds: 60}) // unchanged: nothing
+}
+
+func TestSettingsFromPushShortenDebounce(t *testing.T) {
+	h := newHarness(t, goodLeases)
+	h.cfg.Debounce = 5 * time.Second
+	h.push.set = &PushSettings{DebounceMs: 100, SafetyNetSeconds: 3600}
+	h.start()
+	h.wait()
+	h.write(moreLeases)
+	h.evs <- event{}
+	select {
+	case <-h.push.ch:
+	case <-time.After(2 * time.Second):
+		t.Fatal("debounce still 5s after the API said 100ms")
+	}
 }

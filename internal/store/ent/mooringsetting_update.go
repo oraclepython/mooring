@@ -315,6 +315,48 @@ func (_u *MooringSettingUpdate) AddAuditPruneHours(v int) *MooringSettingUpdate 
 	return _u
 }
 
+// SetLeasesDebounceMs sets the "leases_debounce_ms" field.
+func (_u *MooringSettingUpdate) SetLeasesDebounceMs(v int) *MooringSettingUpdate {
+	_u.mutation.ResetLeasesDebounceMs()
+	_u.mutation.SetLeasesDebounceMs(v)
+	return _u
+}
+
+// SetNillableLeasesDebounceMs sets the "leases_debounce_ms" field if the given value is not nil.
+func (_u *MooringSettingUpdate) SetNillableLeasesDebounceMs(v *int) *MooringSettingUpdate {
+	if v != nil {
+		_u.SetLeasesDebounceMs(*v)
+	}
+	return _u
+}
+
+// AddLeasesDebounceMs adds value to the "leases_debounce_ms" field.
+func (_u *MooringSettingUpdate) AddLeasesDebounceMs(v int) *MooringSettingUpdate {
+	_u.mutation.AddLeasesDebounceMs(v)
+	return _u
+}
+
+// SetLeasesSafetyNetSeconds sets the "leases_safety_net_seconds" field.
+func (_u *MooringSettingUpdate) SetLeasesSafetyNetSeconds(v int) *MooringSettingUpdate {
+	_u.mutation.ResetLeasesSafetyNetSeconds()
+	_u.mutation.SetLeasesSafetyNetSeconds(v)
+	return _u
+}
+
+// SetNillableLeasesSafetyNetSeconds sets the "leases_safety_net_seconds" field if the given value is not nil.
+func (_u *MooringSettingUpdate) SetNillableLeasesSafetyNetSeconds(v *int) *MooringSettingUpdate {
+	if v != nil {
+		_u.SetLeasesSafetyNetSeconds(*v)
+	}
+	return _u
+}
+
+// AddLeasesSafetyNetSeconds adds value to the "leases_safety_net_seconds" field.
+func (_u *MooringSettingUpdate) AddLeasesSafetyNetSeconds(v int) *MooringSettingUpdate {
+	_u.mutation.AddLeasesSafetyNetSeconds(v)
+	return _u
+}
+
 // SetVersion sets the "version" field.
 func (_u *MooringSettingUpdate) SetVersion(v int64) *MooringSettingUpdate {
 	_u.mutation.ResetVersion()
@@ -468,6 +510,18 @@ func (_u *MooringSettingUpdate) sqlSave(ctx context.Context) (_node int, err err
 	}
 	if value, ok := _u.mutation.AddedAuditPruneHours(); ok {
 		_spec.AddField(mooringsetting.FieldAuditPruneHours, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.LeasesDebounceMs(); ok {
+		_spec.SetField(mooringsetting.FieldLeasesDebounceMs, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedLeasesDebounceMs(); ok {
+		_spec.AddField(mooringsetting.FieldLeasesDebounceMs, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.LeasesSafetyNetSeconds(); ok {
+		_spec.SetField(mooringsetting.FieldLeasesSafetyNetSeconds, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedLeasesSafetyNetSeconds(); ok {
+		_spec.AddField(mooringsetting.FieldLeasesSafetyNetSeconds, field.TypeInt, value)
 	}
 	if value, ok := _u.mutation.Version(); ok {
 		_spec.SetField(mooringsetting.FieldVersion, field.TypeInt64, value)
@@ -785,6 +839,48 @@ func (_u *MooringSettingUpdateOne) AddAuditPruneHours(v int) *MooringSettingUpda
 	return _u
 }
 
+// SetLeasesDebounceMs sets the "leases_debounce_ms" field.
+func (_u *MooringSettingUpdateOne) SetLeasesDebounceMs(v int) *MooringSettingUpdateOne {
+	_u.mutation.ResetLeasesDebounceMs()
+	_u.mutation.SetLeasesDebounceMs(v)
+	return _u
+}
+
+// SetNillableLeasesDebounceMs sets the "leases_debounce_ms" field if the given value is not nil.
+func (_u *MooringSettingUpdateOne) SetNillableLeasesDebounceMs(v *int) *MooringSettingUpdateOne {
+	if v != nil {
+		_u.SetLeasesDebounceMs(*v)
+	}
+	return _u
+}
+
+// AddLeasesDebounceMs adds value to the "leases_debounce_ms" field.
+func (_u *MooringSettingUpdateOne) AddLeasesDebounceMs(v int) *MooringSettingUpdateOne {
+	_u.mutation.AddLeasesDebounceMs(v)
+	return _u
+}
+
+// SetLeasesSafetyNetSeconds sets the "leases_safety_net_seconds" field.
+func (_u *MooringSettingUpdateOne) SetLeasesSafetyNetSeconds(v int) *MooringSettingUpdateOne {
+	_u.mutation.ResetLeasesSafetyNetSeconds()
+	_u.mutation.SetLeasesSafetyNetSeconds(v)
+	return _u
+}
+
+// SetNillableLeasesSafetyNetSeconds sets the "leases_safety_net_seconds" field if the given value is not nil.
+func (_u *MooringSettingUpdateOne) SetNillableLeasesSafetyNetSeconds(v *int) *MooringSettingUpdateOne {
+	if v != nil {
+		_u.SetLeasesSafetyNetSeconds(*v)
+	}
+	return _u
+}
+
+// AddLeasesSafetyNetSeconds adds value to the "leases_safety_net_seconds" field.
+func (_u *MooringSettingUpdateOne) AddLeasesSafetyNetSeconds(v int) *MooringSettingUpdateOne {
+	_u.mutation.AddLeasesSafetyNetSeconds(v)
+	return _u
+}
+
 // SetVersion sets the "version" field.
 func (_u *MooringSettingUpdateOne) SetVersion(v int64) *MooringSettingUpdateOne {
 	_u.mutation.ResetVersion()
@@ -968,6 +1064,18 @@ func (_u *MooringSettingUpdateOne) sqlSave(ctx context.Context) (_node *MooringS
 	}
 	if value, ok := _u.mutation.AddedAuditPruneHours(); ok {
 		_spec.AddField(mooringsetting.FieldAuditPruneHours, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.LeasesDebounceMs(); ok {
+		_spec.SetField(mooringsetting.FieldLeasesDebounceMs, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedLeasesDebounceMs(); ok {
+		_spec.AddField(mooringsetting.FieldLeasesDebounceMs, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.LeasesSafetyNetSeconds(); ok {
+		_spec.SetField(mooringsetting.FieldLeasesSafetyNetSeconds, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedLeasesSafetyNetSeconds(); ok {
+		_spec.AddField(mooringsetting.FieldLeasesSafetyNetSeconds, field.TypeInt, value)
 	}
 	if value, ok := _u.mutation.Version(); ok {
 		_spec.SetField(mooringsetting.FieldVersion, field.TypeInt64, value)

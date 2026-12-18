@@ -10,7 +10,7 @@
 
 {#if lost}
 	<div class="problems" role="alert">
-		<strong>No answer from the API.</strong> The deployment may or may not have run — open <a href="/deployments">Deployments</a> and check before deploying again.
+		<strong>No answer from the API.</strong> The deployment may or may not have run — open <a href="/operations/deployments">Deployments</a> and check before deploying again.
 	</div>
 {:else if problem}
 	<div class="problems" role="alert">

@@ -29,7 +29,7 @@
 	<span class="instance" title={why}>{name}</span>
 	<DraftBar />
 	<span class="spacer"></span>
-	<a class="bell" href="/notifications" aria-label="Notifications">🔔{#if $unread > 0}<span class="badge">{$unread}</span>{/if}</a>
+	<a class="bell" href="/monitoring/notifications" aria-label="Notifications">🔔{#if $unread > 0}<span class="badge">{$unread}</span>{/if}</a>
 	<button aria-label="Toggle theme" onclick={() => (theme = toggleTheme())}>{theme === 'dark' ? '☀' : '☾'}</button>
 	<button onclick={doLogout}>Log out</button>
 </header>

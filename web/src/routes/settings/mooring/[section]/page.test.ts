@@ -8,7 +8,7 @@ import { mooring } from '../../../../lib/stores/mooring';
 
 const settings = {
 	impact_notes: true, page_size: 50, time_display: 'local', session_idle_minutes: 60, session_max_hours: 24,
-	drift_safety_poll: false, drift_safety_poll_seconds: 300, restart_wait_seconds: 10, leases_stale_minutes: 15,
+	drift_safety_poll: false, drift_safety_poll_seconds: 300, restart_wait_seconds: 10, leases_stale_minutes: 15, leases_debounce_ms: 2000, leases_safety_net_seconds: 300,
 	dns_writes: false, dns_sweep_hours: 24, history_days: 90, lease_history_days: 30, audit_retention_days: 0, audit_prune_hours: 24
 };
 const origin = Object.fromEntries(Object.keys(settings).map((k) => [k, 'default']));
@@ -127,4 +127,16 @@ it('an emptied number field is refused, not sent as 0', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Check' }));
 	expect(await screen.findByText('Enter a number.')).toBeTruthy();
 	expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+});
+
+it('drift & deploy shows the leases timing fields and saves a changed debounce', async () => {
+	at('drift-deploy');
+	render(Page);
+	const d = (await screen.findByLabelText('Leases debounce (milliseconds)')) as HTMLInputElement;
+	expect(d.value).toBe('2000');
+	expect(screen.getByLabelText('Leases safety-net interval (seconds)')).toBeTruthy();
+	await fireEvent.input(d, { target: { value: '3000' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
+	expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ leases_debounce_ms: 3000 });
 });

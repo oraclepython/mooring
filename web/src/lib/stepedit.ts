@@ -68,7 +68,7 @@ export const rowStep = (st: StepState): Step | null => (st.kind === 'edit' && ro
 export async function finishStep(step: Step, op: BatchOp): Promise<Problem | null> {
 	const ans = await stage({ ...op, form: op.form ?? step.form }, step.n);
 	if (!ans.ok) return ans.problem;
-	await goto('/batch');
+	await goto('/operations/batch');
 	return null;
 }
-export const cancelStep = (): Promise<void> => goto('/batch');
+export const cancelStep = (): Promise<void> => goto('/operations/batch');

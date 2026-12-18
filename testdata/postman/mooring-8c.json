@@ -26,7 +26,7 @@
       "method": "GET",
       "header": [],
       "url": {
-       "raw": "{{base}}/v1/health",
+       "raw": "{{base}}/api/v1/health",
        "host": [
         "{{base}}"
        ],
@@ -65,7 +65,7 @@
       "method": "POST",
       "header": [],
       "url": {
-       "raw": "{{base}}/v1/import/live",
+       "raw": "{{base}}/api/v1/import/live",
        "host": [
         "{{base}}"
        ],
@@ -106,7 +106,7 @@
       "method": "GET",
       "header": [],
       "url": {
-       "raw": "{{base}}/v1/drift",
+       "raw": "{{base}}/api/v1/drift",
        "host": [
         "{{base}}"
        ],
@@ -146,7 +146,7 @@
       "method": "GET",
       "header": [],
       "url": {
-       "raw": "{{base}}/v1/ddns",
+       "raw": "{{base}}/api/v1/ddns",
        "host": [
         "{{base}}"
        ],
@@ -186,7 +186,7 @@
       "method": "GET",
       "header": [],
       "url": {
-       "raw": "{{base}}/v1/ddns?since=yesterday",
+       "raw": "{{base}}/api/v1/ddns?since=yesterday",
        "host": [
         "{{base}}"
        ],
@@ -232,7 +232,7 @@
       "method": "GET",
       "header": [],
       "url": {
-       "raw": "{{base}}/v1/ddns?since=2020-01-01T00:00:00Z",
+       "raw": "{{base}}/api/v1/ddns?since=2020-01-01T00:00:00Z",
        "host": [
         "{{base}}"
        ],
@@ -278,7 +278,7 @@
       "method": "HEAD",
       "header": [],
       "url": {
-       "raw": "{{base}}/v1/draft",
+       "raw": "{{base}}/api/v1/draft",
        "host": [
         "{{base}}"
        ],
@@ -317,7 +317,7 @@
       "method": "POST",
       "header": [],
       "url": {
-       "raw": "{{base}}/v1/reconcile",
+       "raw": "{{base}}/api/v1/reconcile",
        "host": [
         "{{base}}"
        ],
@@ -363,7 +363,7 @@
        }
       ],
       "url": {
-       "raw": "{{base}}/v1/reconcile",
+       "raw": "{{base}}/api/v1/reconcile",
        "host": [
         "{{base}}"
        ],
@@ -412,7 +412,7 @@
        }
       ],
       "url": {
-       "raw": "{{base}}/v1/reservations",
+       "raw": "{{base}}/api/v1/reservations",
        "host": [
         "{{base}}"
        ],
@@ -461,7 +461,7 @@
        }
       ],
       "url": {
-       "raw": "{{base}}/v1/reconcile",
+       "raw": "{{base}}/api/v1/reconcile",
        "host": [
         "{{base}}"
        ],
@@ -507,7 +507,7 @@
        }
       ],
       "url": {
-       "raw": "{{base}}/v1/deployments",
+       "raw": "{{base}}/api/v1/deployments",
        "host": [
         "{{base}}"
        ],
@@ -547,7 +547,7 @@
       "method": "GET",
       "header": [],
       "url": {
-       "raw": "{{base}}/v1/deployments/{{dep}}?ddns=1",
+       "raw": "{{base}}/api/v1/deployments/{{dep}}?ddns=1",
        "host": [
         "{{base}}"
        ],
@@ -594,7 +594,7 @@
       "method": "GET",
       "header": [],
       "url": {
-       "raw": "{{base}}/v1/deployments/{{dep}}",
+       "raw": "{{base}}/api/v1/deployments/{{dep}}",
        "host": [
         "{{base}}"
        ],
@@ -635,7 +635,7 @@
       "method": "GET",
       "header": [],
       "url": {
-       "raw": "{{base}}/v1/drift",
+       "raw": "{{base}}/api/v1/drift",
        "host": [
         "{{base}}"
        ],
@@ -680,7 +680,7 @@
       "method": "GET",
       "header": [],
       "url": {
-       "raw": "{{base}}/v1/drift",
+       "raw": "{{base}}/api/v1/drift",
        "host": [
         "{{base}}"
        ],
@@ -720,7 +720,7 @@
       "method": "HEAD",
       "header": [],
       "url": {
-       "raw": "{{base}}/v1/draft",
+       "raw": "{{base}}/api/v1/draft",
        "host": [
         "{{base}}"
        ],
@@ -769,7 +769,7 @@
        }
       ],
       "url": {
-       "raw": "{{base}}/v1/reservations",
+       "raw": "{{base}}/api/v1/reservations",
        "host": [
         "{{base}}"
        ],
@@ -818,7 +818,7 @@
        }
       ],
       "url": {
-       "raw": "{{base}}/v1/deployments",
+       "raw": "{{base}}/api/v1/deployments",
        "host": [
         "{{base}}"
        ],
@@ -864,7 +864,7 @@
        }
       ],
       "url": {
-       "raw": "{{base}}/v1/draft",
+       "raw": "{{base}}/api/v1/draft",
        "host": [
         "{{base}}"
        ],
@@ -910,7 +910,7 @@
        }
       ],
       "url": {
-       "raw": "{{base}}/v1/reconcile",
+       "raw": "{{base}}/api/v1/reconcile",
        "host": [
         "{{base}}"
        ],
@@ -950,7 +950,7 @@
       "method": "GET",
       "header": [],
       "url": {
-       "raw": "{{base}}/v1/drift",
+       "raw": "{{base}}/api/v1/drift",
        "host": [
         "{{base}}"
        ],
@@ -990,7 +990,7 @@
       "method": "GET",
       "header": [],
       "url": {
-       "raw": "{{base}}/v1/revisions",
+       "raw": "{{base}}/api/v1/revisions",
        "host": [
         "{{base}}"
        ],
@@ -1036,7 +1036,7 @@
        }
       ],
       "url": {
-       "raw": "{{base}}/v1/reconcile",
+       "raw": "{{base}}/api/v1/reconcile",
        "host": [
         "{{base}}"
        ],
@@ -1085,7 +1085,7 @@
        }
       ],
       "url": {
-       "raw": "{{base}}/v1/reservations",
+       "raw": "{{base}}/api/v1/reservations",
        "host": [
         "{{base}}"
        ],
@@ -1135,7 +1135,7 @@
        }
       ],
       "url": {
-       "raw": "{{base}}/v1/deployments",
+       "raw": "{{base}}/api/v1/deployments",
        "host": [
         "{{base}}"
        ],
@@ -1175,7 +1175,7 @@
       "method": "GET",
       "header": [],
       "url": {
-       "raw": "{{base}}/v1/drift",
+       "raw": "{{base}}/api/v1/drift",
        "host": [
         "{{base}}"
        ],
@@ -1215,7 +1215,7 @@
       "method": "GET",
       "header": [],
       "url": {
-       "raw": "{{base}}/v1/ddns",
+       "raw": "{{base}}/api/v1/ddns",
        "host": [
         "{{base}}"
        ],

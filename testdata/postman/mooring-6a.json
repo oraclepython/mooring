@@ -21,7 +21,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/health",
+     "raw": "{{base}}/api/v1/health",
      "host": [
       "{{base}}"
      ],
@@ -58,7 +58,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/import",
+     "raw": "{{base}}/api/v1/import",
      "host": [
       "{{base}}"
      ],
@@ -103,7 +103,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/global",
+     "raw": "{{base}}/api/v1/global",
      "host": [
       "{{base}}"
      ],
@@ -141,7 +141,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/reservations",
+     "raw": "{{base}}/api/v1/reservations",
      "host": [
       "{{base}}"
      ],
@@ -184,7 +184,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/global/options/ntp-servers",
+     "raw": "{{base}}/api/v1/global/options/ntp-servers",
      "host": [
       "{{base}}"
      ],
@@ -237,7 +237,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/global/options/ntp-servers",
+     "raw": "{{base}}/api/v1/global/options/ntp-servers",
      "host": [
       "{{base}}"
      ],
@@ -282,7 +282,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/draft/diff",
+     "raw": "{{base}}/api/v1/draft/diff",
      "host": [
       "{{base}}"
      ],

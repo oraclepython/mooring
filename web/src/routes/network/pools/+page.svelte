@@ -32,4 +32,4 @@
 	}
 </script>
 
-<ListPage title="Pools" noun="pools" {fields} {columns} {load} rowHref={(r) => `/network/pools/${idPath(String(r.id))}/general`} newHref="/network/pools/new" newLabel="+ Pool" />
+<ListPage title="Pools" noun="pools" {fields} {columns} {load} exportPath="pools" exportConf rowHref={(r) => `/network/pools/${idPath(String(r.id))}/general`} newHref="/network/pools/new" newLabel="+ Pool" />

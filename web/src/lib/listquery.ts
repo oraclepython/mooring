@@ -25,3 +25,8 @@ export function writeQuery(filters: Record<string, string>, offset: number, limi
 	const s = p.toString();
 	return s ? '?' + s : '';
 }
+
+/** exportHref is the same-origin download link of a list's export: the format plus the applied filters (never offset or limit). */
+export function exportHref(path: string, format: 'csv' | 'conf', filters: Record<string, string>): string {
+	return '/api/v1/' + path + '/export?' + new URLSearchParams({ format, ...Object.fromEntries(Object.entries(filters).filter(([k]) => k !== 'format')) }).toString();
+}

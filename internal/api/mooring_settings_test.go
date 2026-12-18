@@ -47,7 +47,7 @@ func TestMooringGetDefaults(t *testing.T) {
 		t.Errorf("etag %q %v", w.Header().Get("ETag"), m["version"])
 	}
 	set, origin := m["settings"].(map[string]any), m["origin"].(map[string]any)
-	if len(set) != 15 || len(origin) != 15 || set["page_size"] != float64(25) || set["time_display"] != "local" || set["impact_notes"] != true {
+	if len(set) != 17 || len(origin) != 17 || set["page_size"] != float64(25) || set["time_display"] != "local" || set["impact_notes"] != true {
 		t.Errorf("%v", m)
 	}
 	for k, v := range origin {
@@ -312,5 +312,46 @@ func TestMooringPatchNoChange(t *testing.T) {
 	}
 	if s, _ := f.srv.store.MooringSettingsGet(t.Context()); s.Version != 1 {
 		t.Fatalf("stored version %d", s.Version)
+	}
+}
+
+func TestMooringLeasesSettings(t *testing.T) {
+	f := moptFx(t)
+	m := body(t, f.do("GET", "/v1/settings/mooring", f.authHdr(), ""), 200)
+	set, origin := m["settings"].(map[string]any), m["origin"].(map[string]any)
+	if set["leases_debounce_ms"] != float64(2000) || set["leases_safety_net_seconds"] != float64(300) ||
+		origin["leases_debounce_ms"] != "default" || origin["leases_safety_net_seconds"] != "default" {
+		t.Errorf("%v %v", set, origin)
+	}
+	c, b, _ := f.patchMooring(`"0"`, `{"leases_debounce_ms":50}`)
+	if c != 422 || problemCode(t, b) != "invalid_setting" || !strings.Contains(b, "leases_debounce_ms must be between 100 and 60000") {
+		t.Errorf("low %d %s", c, b)
+	}
+	c, b, _ = f.patchMooring(`"0"`, `{"leases_safety_net_seconds":10}`)
+	if c != 422 || !strings.Contains(b, "leases_safety_net_seconds must be between 30 and 3600") {
+		t.Errorf("net %d %s", c, b)
+	}
+	if c, b, _ = f.patchMooring(`"0"`, `{"leases_debounce_ms":5000}`); c != 200 {
+		t.Errorf("ok %d %s", c, b)
+	}
+	g := moptFx(t, func(c *Config) {
+		c.EnvSet = map[string]bool{"MOORING_LEASES_DEBOUNCE_MS": true}
+		c.LeasesDebounceMs = 700
+	})
+	m = body(t, g.do("GET", "/v1/settings/mooring", g.authHdr(), ""), 200)
+	if m["settings"].(map[string]any)["leases_debounce_ms"] != float64(700) || m["origin"].(map[string]any)["leases_debounce_ms"] != "environment" {
+		t.Errorf("%v", m)
+	}
+}
+
+func TestLeasesPutAnswersSettings(t *testing.T) {
+	f := moptFx(t)
+	if c, b, _ := f.patchMooring(`"0"`, `{"leases_debounce_ms":5000,"leases_safety_net_seconds":120}`); c != 200 {
+		t.Fatalf("%d %s", c, b)
+	}
+	m := body(t, f.put(snapBody(t, time.Now().UTC().Truncate(time.Second), false, nil)), 200)
+	st, _ := m["settings"].(map[string]any)
+	if st["debounce_ms"] != float64(5000) || st["safety_net_seconds"] != float64(120) {
+		t.Errorf("%v", m["settings"])
 	}
 }

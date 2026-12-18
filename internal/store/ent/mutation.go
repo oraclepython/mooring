@@ -13741,6 +13741,10 @@ type MooringSettingMutation struct {
 	addaudit_retention_days      *int
 	audit_prune_hours            *int
 	addaudit_prune_hours         *int
+	leases_debounce_ms           *int
+	addleases_debounce_ms        *int
+	leases_safety_net_seconds    *int
+	addleases_safety_net_seconds *int
 	version                      *int64
 	addversion                   *int64
 	updated_at                   *time.Time
@@ -14614,6 +14618,118 @@ func (m *MooringSettingMutation) ResetAuditPruneHours() {
 	m.addaudit_prune_hours = nil
 }
 
+// SetLeasesDebounceMs sets the "leases_debounce_ms" field.
+func (m *MooringSettingMutation) SetLeasesDebounceMs(i int) {
+	m.leases_debounce_ms = &i
+	m.addleases_debounce_ms = nil
+}
+
+// LeasesDebounceMs returns the value of the "leases_debounce_ms" field in the mutation.
+func (m *MooringSettingMutation) LeasesDebounceMs() (r int, exists bool) {
+	v := m.leases_debounce_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLeasesDebounceMs returns the old "leases_debounce_ms" field's value of the MooringSetting entity.
+// If the MooringSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MooringSettingMutation) OldLeasesDebounceMs(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLeasesDebounceMs is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLeasesDebounceMs requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLeasesDebounceMs: %w", err)
+	}
+	return oldValue.LeasesDebounceMs, nil
+}
+
+// AddLeasesDebounceMs adds i to the "leases_debounce_ms" field.
+func (m *MooringSettingMutation) AddLeasesDebounceMs(i int) {
+	if m.addleases_debounce_ms != nil {
+		*m.addleases_debounce_ms += i
+	} else {
+		m.addleases_debounce_ms = &i
+	}
+}
+
+// AddedLeasesDebounceMs returns the value that was added to the "leases_debounce_ms" field in this mutation.
+func (m *MooringSettingMutation) AddedLeasesDebounceMs() (r int, exists bool) {
+	v := m.addleases_debounce_ms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetLeasesDebounceMs resets all changes to the "leases_debounce_ms" field.
+func (m *MooringSettingMutation) ResetLeasesDebounceMs() {
+	m.leases_debounce_ms = nil
+	m.addleases_debounce_ms = nil
+}
+
+// SetLeasesSafetyNetSeconds sets the "leases_safety_net_seconds" field.
+func (m *MooringSettingMutation) SetLeasesSafetyNetSeconds(i int) {
+	m.leases_safety_net_seconds = &i
+	m.addleases_safety_net_seconds = nil
+}
+
+// LeasesSafetyNetSeconds returns the value of the "leases_safety_net_seconds" field in the mutation.
+func (m *MooringSettingMutation) LeasesSafetyNetSeconds() (r int, exists bool) {
+	v := m.leases_safety_net_seconds
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLeasesSafetyNetSeconds returns the old "leases_safety_net_seconds" field's value of the MooringSetting entity.
+// If the MooringSetting object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MooringSettingMutation) OldLeasesSafetyNetSeconds(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLeasesSafetyNetSeconds is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLeasesSafetyNetSeconds requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLeasesSafetyNetSeconds: %w", err)
+	}
+	return oldValue.LeasesSafetyNetSeconds, nil
+}
+
+// AddLeasesSafetyNetSeconds adds i to the "leases_safety_net_seconds" field.
+func (m *MooringSettingMutation) AddLeasesSafetyNetSeconds(i int) {
+	if m.addleases_safety_net_seconds != nil {
+		*m.addleases_safety_net_seconds += i
+	} else {
+		m.addleases_safety_net_seconds = &i
+	}
+}
+
+// AddedLeasesSafetyNetSeconds returns the value that was added to the "leases_safety_net_seconds" field in this mutation.
+func (m *MooringSettingMutation) AddedLeasesSafetyNetSeconds() (r int, exists bool) {
+	v := m.addleases_safety_net_seconds
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetLeasesSafetyNetSeconds resets all changes to the "leases_safety_net_seconds" field.
+func (m *MooringSettingMutation) ResetLeasesSafetyNetSeconds() {
+	m.leases_safety_net_seconds = nil
+	m.addleases_safety_net_seconds = nil
+}
+
 // SetVersion sets the "version" field.
 func (m *MooringSettingMutation) SetVersion(i int64) {
 	m.version = &i
@@ -14740,7 +14856,7 @@ func (m *MooringSettingMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *MooringSettingMutation) Fields() []string {
-	fields := make([]string, 0, 17)
+	fields := make([]string, 0, 19)
 	if m.impact_notes != nil {
 		fields = append(fields, mooringsetting.FieldImpactNotes)
 	}
@@ -14786,6 +14902,12 @@ func (m *MooringSettingMutation) Fields() []string {
 	if m.audit_prune_hours != nil {
 		fields = append(fields, mooringsetting.FieldAuditPruneHours)
 	}
+	if m.leases_debounce_ms != nil {
+		fields = append(fields, mooringsetting.FieldLeasesDebounceMs)
+	}
+	if m.leases_safety_net_seconds != nil {
+		fields = append(fields, mooringsetting.FieldLeasesSafetyNetSeconds)
+	}
 	if m.version != nil {
 		fields = append(fields, mooringsetting.FieldVersion)
 	}
@@ -14830,6 +14952,10 @@ func (m *MooringSettingMutation) Field(name string) (ent.Value, bool) {
 		return m.AuditRetentionDays()
 	case mooringsetting.FieldAuditPruneHours:
 		return m.AuditPruneHours()
+	case mooringsetting.FieldLeasesDebounceMs:
+		return m.LeasesDebounceMs()
+	case mooringsetting.FieldLeasesSafetyNetSeconds:
+		return m.LeasesSafetyNetSeconds()
 	case mooringsetting.FieldVersion:
 		return m.Version()
 	case mooringsetting.FieldUpdatedAt:
@@ -14873,6 +14999,10 @@ func (m *MooringSettingMutation) OldField(ctx context.Context, name string) (ent
 		return m.OldAuditRetentionDays(ctx)
 	case mooringsetting.FieldAuditPruneHours:
 		return m.OldAuditPruneHours(ctx)
+	case mooringsetting.FieldLeasesDebounceMs:
+		return m.OldLeasesDebounceMs(ctx)
+	case mooringsetting.FieldLeasesSafetyNetSeconds:
+		return m.OldLeasesSafetyNetSeconds(ctx)
 	case mooringsetting.FieldVersion:
 		return m.OldVersion(ctx)
 	case mooringsetting.FieldUpdatedAt:
@@ -14991,6 +15121,20 @@ func (m *MooringSettingMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetAuditPruneHours(v)
 		return nil
+	case mooringsetting.FieldLeasesDebounceMs:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLeasesDebounceMs(v)
+		return nil
+	case mooringsetting.FieldLeasesSafetyNetSeconds:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLeasesSafetyNetSeconds(v)
+		return nil
 	case mooringsetting.FieldVersion:
 		v, ok := value.(int64)
 		if !ok {
@@ -15046,6 +15190,12 @@ func (m *MooringSettingMutation) AddedFields() []string {
 	if m.addaudit_prune_hours != nil {
 		fields = append(fields, mooringsetting.FieldAuditPruneHours)
 	}
+	if m.addleases_debounce_ms != nil {
+		fields = append(fields, mooringsetting.FieldLeasesDebounceMs)
+	}
+	if m.addleases_safety_net_seconds != nil {
+		fields = append(fields, mooringsetting.FieldLeasesSafetyNetSeconds)
+	}
 	if m.addversion != nil {
 		fields = append(fields, mooringsetting.FieldVersion)
 	}
@@ -15079,6 +15229,10 @@ func (m *MooringSettingMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedAuditRetentionDays()
 	case mooringsetting.FieldAuditPruneHours:
 		return m.AddedAuditPruneHours()
+	case mooringsetting.FieldLeasesDebounceMs:
+		return m.AddedLeasesDebounceMs()
+	case mooringsetting.FieldLeasesSafetyNetSeconds:
+		return m.AddedLeasesSafetyNetSeconds()
 	case mooringsetting.FieldVersion:
 		return m.AddedVersion()
 	}
@@ -15167,6 +15321,20 @@ func (m *MooringSettingMutation) AddField(name string, value ent.Value) error {
 		}
 		m.AddAuditPruneHours(v)
 		return nil
+	case mooringsetting.FieldLeasesDebounceMs:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddLeasesDebounceMs(v)
+		return nil
+	case mooringsetting.FieldLeasesSafetyNetSeconds:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddLeasesSafetyNetSeconds(v)
+		return nil
 	case mooringsetting.FieldVersion:
 		v, ok := value.(int64)
 		if !ok {
@@ -15245,6 +15413,12 @@ func (m *MooringSettingMutation) ResetField(name string) error {
 		return nil
 	case mooringsetting.FieldAuditPruneHours:
 		m.ResetAuditPruneHours()
+		return nil
+	case mooringsetting.FieldLeasesDebounceMs:
+		m.ResetLeasesDebounceMs()
+		return nil
+	case mooringsetting.FieldLeasesSafetyNetSeconds:
+		m.ResetLeasesSafetyNetSeconds()
 		return nil
 	case mooringsetting.FieldVersion:
 		m.ResetVersion()

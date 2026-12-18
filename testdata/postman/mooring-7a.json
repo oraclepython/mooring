@@ -21,7 +21,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/health",
+     "raw": "{{base}}/api/v1/health",
      "host": [
       "{{base}}"
      ],
@@ -58,7 +58,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/import",
+     "raw": "{{base}}/api/v1/import",
      "host": [
       "{{base}}"
      ],
@@ -103,7 +103,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/openapi.json",
+     "raw": "{{base}}/api/v1/openapi.json",
      "host": [
       "{{base}}"
      ],
@@ -151,7 +151,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/shared-networks",
+     "raw": "{{base}}/api/v1/shared-networks",
      "host": [
       "{{base}}"
      ],
@@ -204,7 +204,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/draft/batch",
+     "raw": "{{base}}/api/v1/draft/batch",
      "host": [
       "{{base}}"
      ],
@@ -249,7 +249,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/shared-networks/pm-net",
+     "raw": "{{base}}/api/v1/shared-networks/pm-net",
      "host": [
       "{{base}}"
      ],
@@ -289,7 +289,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/shared-networks/pm-net/subnets",
+     "raw": "{{base}}/api/v1/shared-networks/pm-net/subnets",
      "host": [
       "{{base}}"
      ],
@@ -340,7 +340,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/shared-networks/pm-net/options/routers",
+     "raw": "{{base}}/api/v1/shared-networks/pm-net/options/routers",
      "host": [
       "{{base}}"
      ],
@@ -395,7 +395,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/shared-networks/pm-net/statements",
+     "raw": "{{base}}/api/v1/shared-networks/pm-net/statements",
      "host": [
       "{{base}}"
      ],
@@ -441,7 +441,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/groups/g-0000beef",
+     "raw": "{{base}}/api/v1/groups/g-0000beef",
      "host": [
       "{{base}}"
      ],
@@ -481,7 +481,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/reservations/pm-h1",
+     "raw": "{{base}}/api/v1/reservations/pm-h1",
      "host": [
       "{{base}}"
      ],
@@ -526,7 +526,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/groups/g-0000beef",
+     "raw": "{{base}}/api/v1/groups/g-0000beef",
      "host": [
       "{{base}}"
      ],
@@ -576,7 +576,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/classes",
+     "raw": "{{base}}/api/v1/classes",
      "host": [
       "{{base}}"
      ],
@@ -628,7 +628,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/classes/pm-class/statements",
+     "raw": "{{base}}/api/v1/classes/pm-class/statements",
      "host": [
       "{{base}}"
      ],
@@ -683,7 +683,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/classes/pm-class/subclasses",
+     "raw": "{{base}}/api/v1/classes/pm-class/subclasses",
      "host": [
       "{{base}}"
      ],
@@ -728,7 +728,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/classes/pm-class/subclasses",
+     "raw": "{{base}}/api/v1/classes/pm-class/subclasses",
      "host": [
       "{{base}}"
      ],
@@ -774,7 +774,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/classes/pm-class",
+     "raw": "{{base}}/api/v1/classes/pm-class",
      "host": [
       "{{base}}"
      ],
@@ -823,7 +823,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/failover-peers",
+     "raw": "{{base}}/api/v1/failover-peers",
      "host": [
       "{{base}}"
      ],
@@ -876,7 +876,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/draft/batch",
+     "raw": "{{base}}/api/v1/draft/batch",
      "host": [
       "{{base}}"
      ],
@@ -920,7 +920,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/failover-peers/pm-peer",
+     "raw": "{{base}}/api/v1/failover-peers/pm-peer",
      "host": [
       "{{base}}"
      ],
@@ -960,7 +960,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/subnets/10.98.0.0_24/pools/10.98.0.100-10.98.0.200",
+     "raw": "{{base}}/api/v1/subnets/10.98.0.0_24/pools/10.98.0.100-10.98.0.200",
      "host": [
       "{{base}}"
      ],
@@ -1007,7 +1007,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/failover-peers/pm-peer",
+     "raw": "{{base}}/api/v1/failover-peers/pm-peer",
      "host": [
       "{{base}}"
      ],
@@ -1058,7 +1058,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/comments",
+     "raw": "{{base}}/api/v1/comments",
      "host": [
       "{{base}}"
      ],
@@ -1111,7 +1111,7 @@
      }
     ],
     "url": {
-     "raw": "{{base}}/v1/draft/batch",
+     "raw": "{{base}}/api/v1/draft/batch",
      "host": [
       "{{base}}"
      ],
@@ -1155,7 +1155,7 @@
     "method": "GET",
     "header": [],
     "url": {
-     "raw": "{{base}}/v1/draft/diff",
+     "raw": "{{base}}/api/v1/draft/diff",
      "host": [
       "{{base}}"
      ],

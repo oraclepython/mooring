@@ -135,7 +135,7 @@ it('restore: confirm, POST with If-Match, refresh the draft, show the diff link'
 	expect(screen.getByText('Restore name1 into the draft?')).toBeInTheDocument();
 	expect(calls.some((c) => c.method === 'POST')).toBe(false);
 	await fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
-	expect(await screen.findByRole('link', { name: 'Review the draft diff' })).toHaveAttribute('href', '/draft/diff');
+	expect(await screen.findByRole('link', { name: 'Review the draft diff' })).toHaveAttribute('href', '/operations/draft/diff');
 	const post = calls.find((c) => c.method === 'POST')!;
 	expect(post.url.pathname).toBe('/v1/history/h1/restore');
 	expect(post.ifMatch).toBe('"d1"');

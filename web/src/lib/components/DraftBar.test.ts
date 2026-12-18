@@ -27,8 +27,8 @@ it('drift: red band with time and Diff/Reconcile links', () => {
 	render(DraftBar);
 	const hhmm = new Date('2026-12-05T10:07:00Z').toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 	expect(screen.getByText(`dhcpd.conf changed on ns10 at ${hhmm}, not by Mooring`)).toBeInTheDocument();
-	expect(screen.getByRole('link', { name: 'Diff' })).toHaveAttribute('href', '/drift');
-	expect(screen.getByRole('link', { name: 'Reconcile' })).toHaveAttribute('href', '/drift');
+	expect(screen.getByRole('link', { name: 'Diff' })).toHaveAttribute('href', '/operations/drift');
+	expect(screen.getByRole('link', { name: 'Reconcile' })).toHaveAttribute('href', '/operations/drift');
 });
 it('unparseable: band with the parse error', () => {
 	drift.set({ id: 'a', kind: 'unparseable', detected_at: 'x', parse_error: 'line 3: bad' });
@@ -49,7 +49,7 @@ it('drift with a draft overlap: the line and the Draft link', () => {
 	const p = container.querySelector('p.overlap')!;
 	expect(p.textContent).toContain('Your draft overlaps this hand edit: range 10.0.0.5-10.0.0.9 changed. Discard the draft or edit dhcpd.conf back.');
 	expect(p.textContent).not.toContain('2');
-	expect(screen.getByRole('link', { name: 'Draft' })).toHaveAttribute('href', '/draft/diff');
+	expect(screen.getByRole('link', { name: 'Draft' })).toHaveAttribute('href', '/operations/draft/diff');
 });
 it('drift with an empty overlap list: no overlap line', () => {
 	drift.set({ id: 'a', kind: 'drift', detected_at: 'x', draft_overlap: [] });
@@ -169,7 +169,7 @@ it('ddns: a burst of 5 gives one band with the count; Dismiss clears until the n
 	for (let i = 1; i <= 5; i++) onDhcpEvent(failure(i));
 	const hhmm = new Date('2026-12-10T10:05:00Z').toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 	expect(await screen.findAllByText(`DNS update failed for web5 at ${hhmm} (5 failures)`)).toHaveLength(1);
-	expect(screen.getByRole('link', { name: 'Events' })).toHaveAttribute('href', '/events');
+	expect(screen.getByRole('link', { name: 'Events' })).toHaveAttribute('href', '/monitoring/events');
 	await fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
 	expect(screen.queryByText(/DNS update failed/)).toBeNull();
 	onDhcpEvent(failure(6));

@@ -15575,6 +15575,10 @@ export interface paths {
                                 ended: number;
                                 pruned: number;
                             };
+                            settings: {
+                                debounce_ms: number;
+                                safety_net_seconds: number;
+                            };
                         };
                     };
                 };
@@ -17099,6 +17103,824 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/reservations/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export the filtered reservations list as CSV or as dhcpd.conf blocks */
+        get: {
+            parameters: {
+                query: {
+                    /** @description csv: the selection as RFC 4180 CSV (scalar columns, formula-looking text quoted with a leading '). conf: the dhcpd.conf blocks Mooring would write for the selection, secrets masked. */
+                    format: "csv" | "conf";
+                    /** @description deployed reads the base instead of the draft. */
+                    view?: "draft" | "deployed";
+                    /** @description Only the items whose host name equals this exactly (an unknown name gives an empty list). */
+                    name?: string;
+                    /** @description Keep one subnet's reservations: a subnet id (subnet=<uuid>); not an id is a 400 invalid_id, another kind 400 wrong_kind. */
+                    subnet?: string;
+                    /** @description hand keeps reservations whose last change was a reconcile (set by hand in dhcpd.conf); mooring keeps the others, including those with no history. Any other value is 400 invalid_value. */
+                    origin?: "hand" | "mooring";
+                    /** @description Keep the reservations in this lifecycle state; a reservation without a lifecycle row matches no state. Any other value is 400 invalid_state. */
+                    lifecycle?: "active" | "stale" | "not_tracked" | "never_seen";
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The selection as a download (limit and offset are ignored: the whole filtered selection) */
+                200: {
+                    headers: {
+                        "Content-Disposition"?: string;
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                        "text/plain": string;
+                    };
+                };
+                /** @description invalid_value: format is not csv or conf (or conf on a csv-only list); or the list's own refusal for its filters */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/subnets/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export the filtered subnets list as CSV or as dhcpd.conf blocks */
+        get: {
+            parameters: {
+                query: {
+                    /** @description csv: the selection as RFC 4180 CSV (scalar columns, formula-looking text quoted with a leading '). conf: the dhcpd.conf blocks Mooring would write for the selection, secrets masked. */
+                    format: "csv" | "conf";
+                    /** @description deployed reads the base instead of the draft. */
+                    view?: "draft" | "deployed";
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The selection as a download (limit and offset are ignored: the whole filtered selection) */
+                200: {
+                    headers: {
+                        "Content-Disposition"?: string;
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                        "text/plain": string;
+                    };
+                };
+                /** @description invalid_value: format is not csv or conf (or conf on a csv-only list); or the list's own refusal for its filters */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/pools/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export the filtered pools list as CSV or as dhcpd.conf blocks */
+        get: {
+            parameters: {
+                query: {
+                    /** @description csv: the selection as RFC 4180 CSV (scalar columns, formula-looking text quoted with a leading '). conf: the dhcpd.conf blocks Mooring would write for the selection, secrets masked. */
+                    format: "csv" | "conf";
+                    /** @description Keep one subnet's pools: a subnet id (subnet=<uuid>); not an id is a 400 invalid_id, another kind 400 wrong_kind, an unknown subnet an empty list. */
+                    subnet?: string;
+                    /** @description deployed reads the base instead of the draft. */
+                    view?: "draft" | "deployed";
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The selection as a download (limit and offset are ignored: the whole filtered selection) */
+                200: {
+                    headers: {
+                        "Content-Disposition"?: string;
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                        "text/plain": string;
+                    };
+                };
+                /** @description invalid_value: format is not csv or conf (or conf on a csv-only list); or the list's own refusal for its filters */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shared-networks/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export the filtered shared-networks list as CSV or as dhcpd.conf blocks */
+        get: {
+            parameters: {
+                query: {
+                    /** @description csv: the selection as RFC 4180 CSV (scalar columns, formula-looking text quoted with a leading '). conf: the dhcpd.conf blocks Mooring would write for the selection, secrets masked. */
+                    format: "csv" | "conf";
+                    /** @description deployed reads the base instead of the draft. */
+                    view?: "draft" | "deployed";
+                    /** @description Only the items whose shared network name equals this exactly (an unknown name gives an empty list). */
+                    name?: string;
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The selection as a download (limit and offset are ignored: the whole filtered selection) */
+                200: {
+                    headers: {
+                        "Content-Disposition"?: string;
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                        "text/plain": string;
+                    };
+                };
+                /** @description invalid_value: format is not csv or conf (or conf on a csv-only list); or the list's own refusal for its filters */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/leases/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export the filtered leases list as CSV */
+        get: {
+            parameters: {
+                query: {
+                    /** @description csv: the selection as RFC 4180 CSV (scalar columns, formula-looking text quoted with a leading '). conf: the dhcpd.conf blocks Mooring would write for the selection, secrets masked. This list exports as csv only; conf is a 400 invalid_value. */
+                    format: "csv";
+                    /** @description A subnet id (subnet=<uuid>): only its leases */
+                    subnet?: string;
+                    /** @description A host id (host=<uuid>): only the leases of its ethernet MAC or on one of its fixed addresses, read from the deployed model. A host the deployed model lacks gives an empty list. Empty means no filter; a malformed id is 400. */
+                    host?: string;
+                    /** @description active: no end or an end in the future; expired: ended. Another value is a 400 invalid_value. */
+                    state?: "active" | "expired";
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The selection as a download (limit and offset are ignored: the whole filtered selection) */
+                200: {
+                    headers: {
+                        "Content-Disposition"?: string;
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description invalid_value: format is not csv or conf (or conf on a csv-only list); or the list's own refusal for its filters */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description scope_denied (a leases-scoped token) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/classes/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export the filtered classes list as CSV or as dhcpd.conf blocks */
+        get: {
+            parameters: {
+                query: {
+                    /** @description csv: the selection as RFC 4180 CSV (scalar columns, formula-looking text quoted with a leading '). conf: the dhcpd.conf blocks Mooring would write for the selection, secrets masked. */
+                    format: "csv" | "conf";
+                    /** @description deployed reads the base instead of the draft. */
+                    view?: "draft" | "deployed";
+                    /** @description Only the items whose class name equals this exactly (an unknown name gives an empty list). */
+                    name?: string;
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The selection as a download (limit and offset are ignored: the whole filtered selection) */
+                200: {
+                    headers: {
+                        "Content-Disposition"?: string;
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                        "text/plain": string;
+                    };
+                };
+                /** @description invalid_value: format is not csv or conf (or conf on a csv-only list); or the list's own refusal for its filters */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/groups/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export the filtered groups list as CSV or as dhcpd.conf blocks */
+        get: {
+            parameters: {
+                query: {
+                    /** @description csv: the selection as RFC 4180 CSV (scalar columns, formula-looking text quoted with a leading '). conf: the dhcpd.conf blocks Mooring would write for the selection, secrets masked. */
+                    format: "csv" | "conf";
+                    /** @description deployed reads the base instead of the draft. */
+                    view?: "draft" | "deployed";
+                    /** @description Only the items whose group name equals this exactly (an unknown name gives an empty list). */
+                    name?: string;
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The selection as a download (limit and offset are ignored: the whole filtered selection) */
+                200: {
+                    headers: {
+                        "Content-Disposition"?: string;
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                        "text/plain": string;
+                    };
+                };
+                /** @description invalid_value: format is not csv or conf (or conf on a csv-only list); or the list's own refusal for its filters */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/keys/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export the filtered keys list as CSV or as dhcpd.conf blocks */
+        get: {
+            parameters: {
+                query: {
+                    /** @description csv: the selection as RFC 4180 CSV (scalar columns, formula-looking text quoted with a leading '). conf: the dhcpd.conf blocks Mooring would write for the selection, secrets masked. */
+                    format: "csv" | "conf";
+                    /** @description deployed reads the base instead of the draft. */
+                    view?: "draft" | "deployed";
+                    /** @description Only the items whose key name equals this exactly (an unknown name gives an empty list). */
+                    name?: string;
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The selection as a download (limit and offset are ignored: the whole filtered selection) */
+                200: {
+                    headers: {
+                        "Content-Disposition"?: string;
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                        "text/plain": string;
+                    };
+                };
+                /** @description invalid_value: format is not csv or conf (or conf on a csv-only list); or the list's own refusal for its filters */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/zones/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export the filtered zones list as CSV or as dhcpd.conf blocks */
+        get: {
+            parameters: {
+                query: {
+                    /** @description csv: the selection as RFC 4180 CSV (scalar columns, formula-looking text quoted with a leading '). conf: the dhcpd.conf blocks Mooring would write for the selection, secrets masked. */
+                    format: "csv" | "conf";
+                    /** @description deployed reads the base instead of the draft. */
+                    view?: "draft" | "deployed";
+                    /** @description Only the items whose zone name equals this exactly (an unknown name gives an empty list). */
+                    name?: string;
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The selection as a download (limit and offset are ignored: the whole filtered selection) */
+                200: {
+                    headers: {
+                        "Content-Disposition"?: string;
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                        "text/plain": string;
+                    };
+                };
+                /** @description invalid_value: format is not csv or conf (or conf on a csv-only list); or the list's own refusal for its filters */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/failover-peers/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export the filtered failover-peers list as CSV or as dhcpd.conf blocks */
+        get: {
+            parameters: {
+                query: {
+                    /** @description csv: the selection as RFC 4180 CSV (scalar columns, formula-looking text quoted with a leading '). conf: the dhcpd.conf blocks Mooring would write for the selection, secrets masked. */
+                    format: "csv" | "conf";
+                    /** @description deployed reads the base instead of the draft. */
+                    view?: "draft" | "deployed";
+                    /** @description Only the items whose peer name equals this exactly (an unknown name gives an empty list). */
+                    name?: string;
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The selection as a download (limit and offset are ignored: the whole filtered selection) */
+                200: {
+                    headers: {
+                        "Content-Disposition"?: string;
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                        "text/plain": string;
+                    };
+                };
+                /** @description invalid_value: format is not csv or conf (or conf on a csv-only list); or the list's own refusal for its filters */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/option-definitions/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export the filtered option-definitions list as CSV */
+        get: {
+            parameters: {
+                query: {
+                    /** @description csv: the selection as RFC 4180 CSV (scalar columns, formula-looking text quoted with a leading '). conf: the dhcpd.conf blocks Mooring would write for the selection, secrets masked. This list exports as csv only; conf is a 400 invalid_value. */
+                    format: "csv";
+                    /** @description Only the definitions in this option space (its id); a malformed or other-kind id is 400 */
+                    space?: string;
+                    /** @description deployed reads the base instead of the draft. */
+                    view?: "draft" | "deployed";
+                    /** @description Only the items whose key (space.name, as shown) equals this exactly (an unknown name gives an empty list). */
+                    name?: string;
+                    /** @description Case-insensitive substring filter over the list's search fields; empty means no filter. */
+                    q?: components["parameters"]["Q"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The selection as a download (limit and offset are ignored: the whole filtered selection) */
+                200: {
+                    headers: {
+                        "Content-Disposition"?: string;
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description invalid_value: format is not csv or conf (or conf on a csv-only list); or the list's own refusal for its filters */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description Missing or wrong bearer token (no details) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Internal error */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -18559,6 +19381,8 @@ export interface components {
             lease_history_days: number;
             audit_retention_days: number;
             audit_prune_hours: number;
+            leases_debounce_ms: number;
+            leases_safety_net_seconds: number;
         };
         MooringSettingsOrigin: {
             /** @enum {string} */
@@ -18591,6 +19415,10 @@ export interface components {
             audit_retention_days: "default" | "environment" | "saved";
             /** @enum {string} */
             audit_prune_hours: "default" | "environment" | "saved";
+            /** @enum {string} */
+            leases_debounce_ms: "default" | "environment" | "saved";
+            /** @enum {string} */
+            leases_safety_net_seconds: "default" | "environment" | "saved";
         };
         MooringSettingsPatch: {
             impact_notes?: boolean;
@@ -18610,6 +19438,8 @@ export interface components {
             lease_history_days?: number;
             audit_retention_days?: number;
             audit_prune_hours?: number;
+            leases_debounce_ms?: number;
+            leases_safety_net_seconds?: number;
         };
         MooringSettingsResponse: {
             settings: components["schemas"]["MooringSettings"];

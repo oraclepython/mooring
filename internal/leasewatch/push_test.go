@@ -37,10 +37,10 @@ func TestPusherRightPin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res != (PushResult{3, 2, 1, 4}) {
+	if res != (PushResult{Added: 3, Kept: 2, Ended: 1, Pruned: 4}) {
 		t.Fatalf("res %+v", res)
 	}
-	if gotAuth != "Bearer tok123" || gotMethod != "PUT" || gotPath != "/v1/leases" || !strings.HasPrefix(gotCT, "application/json") || body.AuthoringByteOrder != "little-endian" {
+	if gotAuth != "Bearer tok123" || gotMethod != "PUT" || gotPath != "/api/v1/leases" || !strings.HasPrefix(gotCT, "application/json") || body.AuthoringByteOrder != "little-endian" {
 		t.Fatalf("%q %q %q %q %+v", gotAuth, gotMethod, gotPath, gotCT, body)
 	}
 }
@@ -93,5 +93,24 @@ func TestPusherOtherProblem(t *testing.T) {
 func TestPusherEmptyPinRefused(t *testing.T) {
 	if _, err := NewPusher("https://x", "", "t"); err == nil {
 		t.Fatal("empty pin accepted")
+	}
+}
+
+func TestPusherSettings(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"sync":{},"counts":{"added":1},"settings":{"debounce_ms":700,"safety_net_seconds":90}}`))
+	}))
+	defer srv.Close()
+	p, err := NewPusher(srv.URL, pinOf(srv), "tok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := p(context.Background(), leases.Snapshot{})
+	if err != nil || res.Settings == nil || *res.Settings != (PushSettings{DebounceMs: 700, SafetyNetSeconds: 90}) {
+		t.Fatalf("%+v %v", res, err)
+	}
+	b, _ := json.Marshal(res)
+	if strings.Contains(string(b), "settings") {
+		t.Fatalf("settings in JSON: %s", b)
 	}
 }

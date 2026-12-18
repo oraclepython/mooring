@@ -62,6 +62,10 @@ var moptFields = []moptField{
 		min: 0, max: 3650, msg: "audit_retention_days must be between 0 (keep all) and 3650"},
 	{name: "audit_prune_hours", ptr: func(v *store.MooringSettings) any { return &v.AuditPruneHours }, min: 1, max: 168,
 		msg: "audit_prune_hours must be between 1 and 168"},
+	{name: "leases_debounce_ms", env: "MOORING_LEASES_DEBOUNCE_MS", ptr: func(v *store.MooringSettings) any { return &v.LeasesDebounceMs },
+		min: 100, max: 60000, msg: "leases_debounce_ms must be between 100 and 60000"},
+	{name: "leases_safety_net_seconds", env: "MOORING_LEASES_SAFETY_NET_S", ptr: func(v *store.MooringSettings) any { return &v.LeasesSafetyNetSeconds },
+		min: 30, max: 3600, msg: "leases_safety_net_seconds must be between 30 and 3600"},
 }
 
 // envMooring is the defaults overlaid with the variables of cfg.EnvSet, and
@@ -86,6 +90,12 @@ func (s *Server) envMooring() (store.MooringSettings, []string) {
 	}
 	if set["MOORING_DNS_SWEEP_HOURS"] {
 		v.DNSSweepHours = c.DNSSweepHours
+	}
+	if set["MOORING_LEASES_DEBOUNCE_MS"] {
+		v.LeasesDebounceMs = c.LeasesDebounceMs
+	}
+	if set["MOORING_LEASES_SAFETY_NET_S"] {
+		v.LeasesSafetyNetSeconds = c.LeasesSafetyNetS
 	}
 	if set["MOORING_HISTORY_DAYS"] {
 		v.HistoryDays = c.HistoryDays

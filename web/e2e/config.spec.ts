@@ -55,14 +55,14 @@ test('DHCP config entity pages', async ({ page }) => {
 	}
 	await page.getByRole('button', { name: 'Add to batch' }).click();
 	await expect(page).toHaveURL(/\/config\/failover-peers\/failover-peer=[0-9a-f-]+\/general$/);
-	await page.goto('/batch');
+	await page.goto('/operations/batch');
 	await expect(page.getByText('/v1/failover-peers').first()).toBeVisible();
 	await page.getByRole('button', { name: 'Clear' }).click();
 	await page.getByRole('button', { name: 'Clear batch' }).click();
 	await expect(page.getByText('0 steps')).toBeVisible();
 
 	// Draft diff
-	await page.goto('/draft/diff');
+	await page.goto('/operations/draft/diff');
 	const diff = page.locator('main');
 	await expect(diff).toContainText('group e2e-group');
 	await expect(diff).toContainText('option domain-name-servers 192.168.30.53');

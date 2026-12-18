@@ -44,6 +44,8 @@ func (MooringSetting) Fields() []ent.Field {
 		field.Int("lease_history_days").Default(90),
 		field.Int("audit_retention_days").Default(365),
 		field.Int("audit_prune_hours").Default(24),
+		field.Int("leases_debounce_ms").Default(2000),
+		field.Int("leases_safety_net_seconds").Default(300),
 		field.Int64("version").Default(0),
 		field.Time("updated_at"),
 	}
