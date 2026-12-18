@@ -267,13 +267,30 @@ type HistoryEntry struct {
 
 // HistoryQuery filters ListHistory. Zero values mean unbounded.
 type HistoryQuery struct {
-	Q, Entity, By, Cause, DeploymentID string
-	Since                              time.Time // inclusive
-	Until                              time.Time // exclusive
-	BeforeTime                         time.Time // page cursor: rows strictly older than (BeforeTime, BeforeID)
-	BeforeID                           string
-	Limit                              int // 1..1000
+	Q, Entity, By, Cause, DeploymentID, RevisionID string
+	Since                                          time.Time // inclusive
+	Until                                          time.Time // exclusive
+	BeforeTime                                     time.Time // page cursor: rows strictly older than (BeforeTime, BeforeID)
+	BeforeID                                       string
+	Limit                                          int // 1..1000
 }
+
+// HistoryGap records that the change history may be incomplete (leg 21).
+type HistoryGap struct {
+	ID           string    // UUIDv7, set by HistoryGapAdd
+	Time         time.Time // set to now (UTC) by HistoryGapAdd when zero
+	Kind         string    // HistoryGapBackfillFailed, HistoryGapHookFailed or HistoryGapNotRecorded
+	DeploymentID string    // "" when not about one deployment
+	RevisionID   string    // "" when not about one revision
+	Detail       string    // masked by the caller; cut to 512 bytes
+}
+
+// Kinds of HistoryGap.
+const (
+	HistoryGapBackfillFailed = "backfill-failed"
+	HistoryGapHookFailed     = "hook-failed"
+	HistoryGapNotRecorded    = "not-recorded"
+)
 
 // LeaseRow is one lease binding, current or (with EndedAt) ended.
 type LeaseRow struct {
@@ -498,6 +515,12 @@ type Store interface {
 	HistoryCount(ctx context.Context, q HistoryQuery) (int, error)
 	// GetHistory returns one entry by id; ErrNotFound if none.
 	GetHistory(ctx context.Context, id string) (HistoryEntry, error)
+	// HistoryGapAdd stores g with a new UUIDv7 id (and now as Time when zero) and returns it.
+	HistoryGapAdd(ctx context.Context, g HistoryGap) (HistoryGap, error)
+	// HistoryGaps lists the newest limit gaps, newest first (time DESC, id DESC); limit 1..1000.
+	HistoryGaps(ctx context.Context, limit int) ([]HistoryGap, error)
+	// HistoryGapExists reports whether a gap names deploymentID (when non-empty), else revisionID.
+	HistoryGapExists(ctx context.Context, deploymentID, revisionID string) (bool, error)
 	// LatestHistory returns, for each of entities that has history, its newest entry
 	// (time DESC, id DESC). Entities without history are absent from the map.
 	LatestHistory(ctx context.Context, entities []string) (map[string]HistoryEntry, error)

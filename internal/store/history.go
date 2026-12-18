@@ -11,6 +11,7 @@ import (
 
 	"github.com/oraclepython/mooring/internal/store/ent"
 	"github.com/oraclepython/mooring/internal/store/ent/historyentry"
+	"github.com/oraclepython/mooring/internal/store/ent/historygap"
 	"github.com/oraclepython/mooring/internal/store/ent/predicate"
 )
 
@@ -82,7 +83,12 @@ func (s *SQLite) RecordHistory(ctx context.Context, es []HistoryEntry) error {
 func historyPreds(q HistoryQuery) []predicate.HistoryEntry {
 	var ps []predicate.HistoryEntry
 	if q.Q != "" {
-		ps = append(ps, historyContains(q.Q, historyentry.FieldName, historyentry.FieldMAC, historyentry.FieldIps))
+		// ips is JSON text: its punctuation must not match (B-151)
+		fields := []string{historyentry.FieldName, historyentry.FieldMAC, historyentry.FieldIps}
+		if strings.ContainsAny(q.Q, "\"[],") {
+			fields = fields[:2]
+		}
+		ps = append(ps, historyContains(q.Q, fields...))
 	}
 	if q.Entity != "" {
 		ps = append(ps, historyentry.Entity(q.Entity))
@@ -95,6 +101,9 @@ func historyPreds(q HistoryQuery) []predicate.HistoryEntry {
 	}
 	if q.DeploymentID != "" {
 		ps = append(ps, historyentry.DeploymentID(q.DeploymentID))
+	}
+	if q.RevisionID != "" {
+		ps = append(ps, historyentry.RevisionID(q.RevisionID))
 	}
 	if !q.Since.IsZero() {
 		ps = append(ps, historyentry.TimeGTE(q.Since.UTC()))
@@ -144,9 +153,72 @@ func (s *SQLite) GetHistory(ctx context.Context, id string) (HistoryEntry, error
 	return fromHistoryEntry(r), nil
 }
 
-// PruneHistory deletes entries with time before before.
+// PruneHistory deletes entries with time before before, and the history gaps
+// older than before (leg 21); it returns the number of entries.
 func (s *SQLite) PruneHistory(ctx context.Context, before time.Time) (int, error) {
-	return s.client.HistoryEntry.Delete().Where(historyentry.TimeLT(before.UTC())).Exec(ctx)
+	var n int
+	err := s.tx(ctx, func(tx *ent.Tx) error {
+		var err error
+		n, err = tx.HistoryEntry.Delete().Where(historyentry.TimeLT(before.UTC())).Exec(ctx)
+		if err != nil {
+			return err
+		}
+		_, err = tx.HistoryGap.Delete().Where(historygap.TimeLT(before.UTC())).Exec(ctx)
+		return err
+	})
+	return n, err
+}
+
+// HistoryGapAdd stores g with a new id (and now as Time when zero) and returns it.
+func (s *SQLite) HistoryGapAdd(ctx context.Context, g HistoryGap) (HistoryGap, error) {
+	id, err := newID()
+	if err != nil {
+		return HistoryGap{}, err
+	}
+	g.ID = id
+	if g.Time.IsZero() {
+		g.Time = time.Now().UTC()
+	} else {
+		g.Time = g.Time.UTC()
+	}
+	if len(g.Detail) > 512 {
+		g.Detail = strings.ToValidUTF8(g.Detail[:512], "")
+	}
+	err = s.client.HistoryGap.Create().SetID(g.ID).SetTime(g.Time).SetKind(g.Kind).
+		SetDeploymentID(g.DeploymentID).SetRevisionID(g.RevisionID).SetDetail(g.Detail).Exec(ctx)
+	return g, err
+}
+
+// HistoryGaps lists the newest limit gaps, newest first.
+func (s *SQLite) HistoryGaps(ctx context.Context, limit int) ([]HistoryGap, error) {
+	if limit < 1 || limit > 1000 {
+		return nil, fmt.Errorf("store: history gap limit %d outside 1..1000", limit)
+	}
+	rows, err := s.client.HistoryGap.Query().
+		Order(ent.Desc(historygap.FieldTime), ent.Desc(historygap.FieldID)).Limit(limit).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]HistoryGap, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, HistoryGap{ID: r.ID, Time: r.Time.UTC(), Kind: r.Kind,
+			DeploymentID: r.DeploymentID, RevisionID: r.RevisionID, Detail: r.Detail})
+	}
+	return out, nil
+}
+
+// HistoryGapExists reports whether a gap names deploymentID (when non-empty), else revisionID.
+func (s *SQLite) HistoryGapExists(ctx context.Context, deploymentID, revisionID string) (bool, error) {
+	q := s.client.HistoryGap.Query()
+	switch {
+	case deploymentID != "":
+		q = q.Where(historygap.DeploymentID(deploymentID))
+	case revisionID != "":
+		q = q.Where(historygap.RevisionID(revisionID))
+	default:
+		return false, nil
+	}
+	return q.Exist(ctx)
 }
 
 // HistoryEmpty reports whether there are no history entries.

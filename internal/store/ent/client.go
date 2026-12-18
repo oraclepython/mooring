@@ -26,6 +26,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/driftevent"
 	"github.com/oraclepython/mooring/internal/store/ent/eventcursor"
 	"github.com/oraclepython/mooring/internal/store/ent/historyentry"
+	"github.com/oraclepython/mooring/internal/store/ent/historygap"
 	"github.com/oraclepython/mooring/internal/store/ent/hostlifecycle"
 	"github.com/oraclepython/mooring/internal/store/ent/lease"
 	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
@@ -68,6 +69,8 @@ type Client struct {
 	EventCursor *EventCursorClient
 	// HistoryEntry is the client for interacting with the HistoryEntry builders.
 	HistoryEntry *HistoryEntryClient
+	// HistoryGap is the client for interacting with the HistoryGap builders.
+	HistoryGap *HistoryGapClient
 	// HostLifecycle is the client for interacting with the HostLifecycle builders.
 	HostLifecycle *HostLifecycleClient
 	// Lease is the client for interacting with the Lease builders.
@@ -116,6 +119,7 @@ func (c *Client) init() {
 	c.DriftEvent = NewDriftEventClient(c.config)
 	c.EventCursor = NewEventCursorClient(c.config)
 	c.HistoryEntry = NewHistoryEntryClient(c.config)
+	c.HistoryGap = NewHistoryGapClient(c.config)
 	c.HostLifecycle = NewHostLifecycleClient(c.config)
 	c.Lease = NewLeaseClient(c.config)
 	c.LeaseHistory = NewLeaseHistoryClient(c.config)
@@ -232,6 +236,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		DriftEvent:       NewDriftEventClient(cfg),
 		EventCursor:      NewEventCursorClient(cfg),
 		HistoryEntry:     NewHistoryEntryClient(cfg),
+		HistoryGap:       NewHistoryGapClient(cfg),
 		HostLifecycle:    NewHostLifecycleClient(cfg),
 		Lease:            NewLeaseClient(cfg),
 		LeaseHistory:     NewLeaseHistoryClient(cfg),
@@ -275,6 +280,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		DriftEvent:       NewDriftEventClient(cfg),
 		EventCursor:      NewEventCursorClient(cfg),
 		HistoryEntry:     NewHistoryEntryClient(cfg),
+		HistoryGap:       NewHistoryGapClient(cfg),
 		HostLifecycle:    NewHostLifecycleClient(cfg),
 		Lease:            NewLeaseClient(cfg),
 		LeaseHistory:     NewLeaseHistoryClient(cfg),
@@ -319,9 +325,9 @@ func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
 		c.AuditLog, c.DNSFinding, c.DNSJob, c.DNSOwned, c.Deployment, c.DhcpEvent,
 		c.Draft, c.DraftChange, c.DriftEvent, c.EventCursor, c.HistoryEntry,
-		c.HostLifecycle, c.Lease, c.LeaseHistory, c.LeaseSync, c.LifecycleSetting,
-		c.LifecycleStaged, c.MooringSetting, c.Notification, c.Outage, c.Revision,
-		c.Session, c.Token, c.Watch,
+		c.HistoryGap, c.HostLifecycle, c.Lease, c.LeaseHistory, c.LeaseSync,
+		c.LifecycleSetting, c.LifecycleStaged, c.MooringSetting, c.Notification,
+		c.Outage, c.Revision, c.Session, c.Token, c.Watch,
 	} {
 		n.Use(hooks...)
 	}
@@ -333,9 +339,9 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
 		c.AuditLog, c.DNSFinding, c.DNSJob, c.DNSOwned, c.Deployment, c.DhcpEvent,
 		c.Draft, c.DraftChange, c.DriftEvent, c.EventCursor, c.HistoryEntry,
-		c.HostLifecycle, c.Lease, c.LeaseHistory, c.LeaseSync, c.LifecycleSetting,
-		c.LifecycleStaged, c.MooringSetting, c.Notification, c.Outage, c.Revision,
-		c.Session, c.Token, c.Watch,
+		c.HistoryGap, c.HostLifecycle, c.Lease, c.LeaseHistory, c.LeaseSync,
+		c.LifecycleSetting, c.LifecycleStaged, c.MooringSetting, c.Notification,
+		c.Outage, c.Revision, c.Session, c.Token, c.Watch,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -366,6 +372,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.EventCursor.mutate(ctx, m)
 	case *HistoryEntryMutation:
 		return c.HistoryEntry.mutate(ctx, m)
+	case *HistoryGapMutation:
+		return c.HistoryGap.mutate(ctx, m)
 	case *HostLifecycleMutation:
 		return c.HostLifecycle.mutate(ctx, m)
 	case *LeaseMutation:
@@ -1905,6 +1913,139 @@ func (c *HistoryEntryClient) mutate(ctx context.Context, m *HistoryEntryMutation
 		return (&HistoryEntryDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown HistoryEntry mutation op: %q", m.Op())
+	}
+}
+
+// HistoryGapClient is a client for the HistoryGap schema.
+type HistoryGapClient struct {
+	config
+}
+
+// NewHistoryGapClient returns a client for the HistoryGap from the given config.
+func NewHistoryGapClient(c config) *HistoryGapClient {
+	return &HistoryGapClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `historygap.Hooks(f(g(h())))`.
+func (c *HistoryGapClient) Use(hooks ...Hook) {
+	c.hooks.HistoryGap = append(c.hooks.HistoryGap, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `historygap.Intercept(f(g(h())))`.
+func (c *HistoryGapClient) Intercept(interceptors ...Interceptor) {
+	c.inters.HistoryGap = append(c.inters.HistoryGap, interceptors...)
+}
+
+// Create returns a builder for creating a HistoryGap entity.
+func (c *HistoryGapClient) Create() *HistoryGapCreate {
+	mutation := newHistoryGapMutation(c.config, OpCreate)
+	return &HistoryGapCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of HistoryGap entities.
+func (c *HistoryGapClient) CreateBulk(builders ...*HistoryGapCreate) *HistoryGapCreateBulk {
+	return &HistoryGapCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *HistoryGapClient) MapCreateBulk(slice any, setFunc func(*HistoryGapCreate, int)) *HistoryGapCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &HistoryGapCreateBulk{err: fmt.Errorf("calling to HistoryGapClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*HistoryGapCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &HistoryGapCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for HistoryGap.
+func (c *HistoryGapClient) Update() *HistoryGapUpdate {
+	mutation := newHistoryGapMutation(c.config, OpUpdate)
+	return &HistoryGapUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *HistoryGapClient) UpdateOne(_m *HistoryGap) *HistoryGapUpdateOne {
+	mutation := newHistoryGapMutation(c.config, OpUpdateOne, withHistoryGap(_m))
+	return &HistoryGapUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *HistoryGapClient) UpdateOneID(id string) *HistoryGapUpdateOne {
+	mutation := newHistoryGapMutation(c.config, OpUpdateOne, withHistoryGapID(id))
+	return &HistoryGapUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for HistoryGap.
+func (c *HistoryGapClient) Delete() *HistoryGapDelete {
+	mutation := newHistoryGapMutation(c.config, OpDelete)
+	return &HistoryGapDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *HistoryGapClient) DeleteOne(_m *HistoryGap) *HistoryGapDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *HistoryGapClient) DeleteOneID(id string) *HistoryGapDeleteOne {
+	builder := c.Delete().Where(historygap.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &HistoryGapDeleteOne{builder}
+}
+
+// Query returns a query builder for HistoryGap.
+func (c *HistoryGapClient) Query() *HistoryGapQuery {
+	return &HistoryGapQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeHistoryGap},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a HistoryGap entity by its id.
+func (c *HistoryGapClient) Get(ctx context.Context, id string) (*HistoryGap, error) {
+	return c.Query().Where(historygap.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *HistoryGapClient) GetX(ctx context.Context, id string) *HistoryGap {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *HistoryGapClient) Hooks() []Hook {
+	return c.hooks.HistoryGap
+}
+
+// Interceptors returns the client interceptors.
+func (c *HistoryGapClient) Interceptors() []Interceptor {
+	return c.inters.HistoryGap
+}
+
+func (c *HistoryGapClient) mutate(ctx context.Context, m *HistoryGapMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&HistoryGapCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&HistoryGapUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&HistoryGapUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&HistoryGapDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown HistoryGap mutation op: %q", m.Op())
 	}
 }
 
@@ -3642,14 +3783,16 @@ func (c *WatchClient) mutate(ctx context.Context, m *WatchMutation) (Value, erro
 type (
 	hooks struct {
 		AuditLog, DNSFinding, DNSJob, DNSOwned, Deployment, DhcpEvent, Draft,
-		DraftChange, DriftEvent, EventCursor, HistoryEntry, HostLifecycle, Lease,
-		LeaseHistory, LeaseSync, LifecycleSetting, LifecycleStaged, MooringSetting,
-		Notification, Outage, Revision, Session, Token, Watch []ent.Hook
+		DraftChange, DriftEvent, EventCursor, HistoryEntry, HistoryGap, HostLifecycle,
+		Lease, LeaseHistory, LeaseSync, LifecycleSetting, LifecycleStaged,
+		MooringSetting, Notification, Outage, Revision, Session, Token,
+		Watch []ent.Hook
 	}
 	inters struct {
 		AuditLog, DNSFinding, DNSJob, DNSOwned, Deployment, DhcpEvent, Draft,
-		DraftChange, DriftEvent, EventCursor, HistoryEntry, HostLifecycle, Lease,
-		LeaseHistory, LeaseSync, LifecycleSetting, LifecycleStaged, MooringSetting,
-		Notification, Outage, Revision, Session, Token, Watch []ent.Interceptor
+		DraftChange, DriftEvent, EventCursor, HistoryEntry, HistoryGap, HostLifecycle,
+		Lease, LeaseHistory, LeaseSync, LifecycleSetting, LifecycleStaged,
+		MooringSetting, Notification, Outage, Revision, Session, Token,
+		Watch []ent.Interceptor
 	}
 )

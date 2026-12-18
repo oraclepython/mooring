@@ -39,6 +39,9 @@ type EventCursor func(*sql.Selector)
 // HistoryEntry is the predicate function for historyentry builders.
 type HistoryEntry func(*sql.Selector)
 
+// HistoryGap is the predicate function for historygap builders.
+type HistoryGap func(*sql.Selector)
+
 // HostLifecycle is the predicate function for hostlifecycle builders.
 type HostLifecycle func(*sql.Selector)
 

@@ -328,6 +328,28 @@ var (
 			},
 		},
 	}
+	// HistoryGapsColumns holds the columns for the "history_gaps" table.
+	HistoryGapsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "time", Type: field.TypeTime},
+		{Name: "kind", Type: field.TypeString},
+		{Name: "deployment_id", Type: field.TypeString, Default: ""},
+		{Name: "revision_id", Type: field.TypeString, Default: ""},
+		{Name: "detail", Type: field.TypeString, Default: ""},
+	}
+	// HistoryGapsTable holds the schema information for the "history_gaps" table.
+	HistoryGapsTable = &schema.Table{
+		Name:       "history_gaps",
+		Columns:    HistoryGapsColumns,
+		PrimaryKey: []*schema.Column{HistoryGapsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "historygap_time_id",
+				Unique:  false,
+				Columns: []*schema.Column{HistoryGapsColumns[1], HistoryGapsColumns[0]},
+			},
+		},
+	}
 	// HostLifecycleColumns holds the columns for the "host_lifecycle" table.
 	HostLifecycleColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeString},
@@ -661,6 +683,7 @@ var (
 		DriftEventsTable,
 		EventCursorsTable,
 		HistoryEntriesTable,
+		HistoryGapsTable,
 		HostLifecycleTable,
 		LeasesTable,
 		LeaseHistoryTable,
@@ -704,6 +727,9 @@ func init() {
 	}
 	HistoryEntriesTable.Annotation = &entsql.Annotation{
 		Table: "history_entries",
+	}
+	HistoryGapsTable.Annotation = &entsql.Annotation{
+		Table: "history_gaps",
 	}
 	HostLifecycleTable.Annotation = &entsql.Annotation{
 		Table: "host_lifecycle",

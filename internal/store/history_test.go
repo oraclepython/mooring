@@ -6,8 +6,10 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 var hT0 = time.Date(2026, 12, 10, 8, 0, 0, 0, time.UTC)
@@ -259,5 +261,151 @@ func TestLatestHistory(t *testing.T) {
 	got, err = s.LatestHistory(ctx, nil)
 	if err != nil || got == nil || len(got) != 0 {
 		t.Fatalf("empty: %v %v", got, err)
+	}
+}
+
+func addGaps(t *testing.T, s *SQLite) []HistoryGap {
+	t.Helper()
+	ctx := context.Background()
+	g1, err := s.HistoryGapAdd(ctx, HistoryGap{Kind: HistoryGapHookFailed, DeploymentID: "d1", RevisionID: "r1", Time: hT0, Detail: strings.Repeat("é", 300)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g2, err := s.HistoryGapAdd(ctx, HistoryGap{Kind: HistoryGapNotRecorded, RevisionID: "r2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []HistoryGap{g1, g2}
+}
+
+func TestHistoryGaps(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := context.Background()
+	if gs, err := s.HistoryGaps(ctx, 10); err != nil || len(gs) != 0 {
+		t.Fatalf("fresh %v, %v", gs, err)
+	}
+	added := addGaps(t, s)
+	gs, err := s.HistoryGaps(ctx, 10)
+	if err != nil || len(gs) != 2 {
+		t.Fatalf("list %v, %v", gs, err)
+	}
+	if gs[0].RevisionID != "r2" || gs[1].RevisionID != "r1" {
+		t.Fatalf("order %+v", gs)
+	}
+	if gs[0].ID == "" || gs[1].ID == "" || gs[0].ID == gs[1].ID || added[0].ID != gs[1].ID {
+		t.Fatalf("ids %+v", gs)
+	}
+	if len(gs[1].Detail) > 512 || !utf8.ValidString(gs[1].Detail) {
+		t.Fatalf("detail %d", len(gs[1].Detail))
+	}
+	if _, err := s.HistoryGaps(ctx, 0); err == nil {
+		t.Fatal("limit 0 accepted")
+	}
+}
+
+func TestHistoryGapExists(t *testing.T) {
+	s, _ := openTest(t)
+	addGaps(t, s)
+	for _, c := range []struct {
+		d, r string
+		want bool
+	}{{"d1", "", true}, {"d2", "", false}, {"", "r2", true}, {"", "r9", false}, {"", "", false}} {
+		got, err := s.HistoryGapExists(context.Background(), c.d, c.r)
+		if err != nil || got != c.want {
+			t.Fatalf("%q %q -> %v, %v", c.d, c.r, got, err)
+		}
+	}
+}
+
+func TestHistoryPruneGaps(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := context.Background()
+	for _, at := range []time.Time{hT0, hT0.Add(48 * time.Hour)} {
+		if _, err := s.HistoryGapAdd(ctx, HistoryGap{Kind: HistoryGapNotRecorded, Time: at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hrec(t, s, hent("a", hT0))
+	n, err := s.PruneHistory(ctx, hT0.Add(24*time.Hour))
+	if err != nil || n != 1 {
+		t.Fatalf("pruned %d, %v", n, err)
+	}
+	gs, _ := s.HistoryGaps(ctx, 10)
+	if len(gs) != 1 || !gs[0].Time.Equal(hT0.Add(48*time.Hour)) {
+		t.Fatalf("gaps %+v", gs)
+	}
+}
+
+func TestHistoryRevisionFilter(t *testing.T) {
+	s, _ := openTest(t)
+	a, b := hent("a", hT0), hent("b", hT0)
+	a.RevisionID, b.RevisionID = "r1", "r2"
+	hrec(t, s, a, b)
+	q := HistoryQuery{RevisionID: "r1"}
+	if got := hids(t, s, q); !slices.Equal(got, []string{"a"}) {
+		t.Fatalf("got %v", got)
+	}
+	if n, err := s.HistoryCount(context.Background(), q); err != nil || n != 1 {
+		t.Fatalf("count %d, %v", n, err)
+	}
+}
+
+func TestHistoryQSkipsIPsPunctuation(t *testing.T) {
+	s, _ := openTest(t)
+	e := hent("x", hT0)
+	e.Name = "n1"
+	e.IPs = []string{"10.0.0.1", "10.0.0.2"}
+	hrec(t, s, e)
+	for _, q := range []string{",", `"`} {
+		if got := hids(t, s, HistoryQuery{Q: q}); len(got) != 0 {
+			t.Fatalf("%q -> %v", q, got)
+		}
+	}
+	if got := hids(t, s, HistoryQuery{Q: "10.0.0.2"}); !slices.Equal(got, []string{"x"}) {
+		t.Fatalf("ip -> %v", got)
+	}
+}
+
+func TestHistoryPagingDifferentTimes(t *testing.T) {
+	s, _ := openTest(t)
+	hrec(t, s, hent("a", hT0), hent("b", hT0.Add(time.Minute)), hent("c", hT0.Add(time.Minute)), hent("d", hT0.Add(2*time.Minute)))
+	q := HistoryQuery{Limit: 2}
+	var pages [][]string
+	for {
+		es, err := s.ListHistory(context.Background(), q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(es) == 0 {
+			break
+		}
+		var ids []string
+		for _, e := range es {
+			ids = append(ids, e.ID)
+		}
+		pages = append(pages, ids)
+		last := es[len(es)-1]
+		q.BeforeTime, q.BeforeID = last.Time, last.ID
+	}
+	want := [][]string{{"d", "c"}, {"b", "a"}}
+	if !reflect.DeepEqual(pages, want) {
+		t.Fatalf("pages %v", pages)
+	}
+}
+
+func TestMigrate0019AddsHistoryGaps(t *testing.T) {
+	ctx := context.Background()
+	dir := schemaDir(t, 18)
+	openRaw(t, dir).Close()
+	s, err := Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if v := schemaVersions(t, s); !slices.Contains(v, 19) {
+		t.Fatalf("versions %v", v)
+	}
+	if gs, err := s.HistoryGaps(ctx, 10); err != nil || len(gs) != 0 {
+		t.Fatalf("gaps %v, %v", gs, err)
 	}
 }
