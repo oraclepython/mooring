@@ -1,6 +1,6 @@
 # B-176: Outage compaction delays deletion, runs at start only
 
-- **Status:** open
+- **Status:** done in leg-18b
 - **Area:** Deploy and ops
 - **Timeline group:** N4
 - **Source:** leg-18a final review M4

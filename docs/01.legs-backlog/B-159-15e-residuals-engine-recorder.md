@@ -1,6 +1,6 @@
 # B-159: 15e residuals (engine, recorder)
 
-- **Status:** open
+- **Status:** done in leg-18b
 - **Area:** Deploy and ops
 - **Timeline group:** N4
 - **Source:** leg-15e final review M7–M9, task reviews

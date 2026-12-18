@@ -34,7 +34,7 @@ or two groups are also listed as **Next** in the legs index.
 | # | When (approx.) | Group | Items | Why / size |
 | --- | --- | --- | --- | --- |
 | N11 | 17a, 17b, 17b2 done 2026-12-12; 17c1 done 2026-12-13; 17c2 done 2026-12-17; 17d and 17e done 2026-12-18 | **UI redesign, leg 17** (17a done 2026-12-12, PR #74; 17b done 2026-12-12, PR #78; 17b2 done 2026-12-12, PR #80; 17c1 done 2026-12-13, PR #82; 17c2 done 2026-12-17, PR #85; 17d done 2026-12-18, PR #94; 17e done 2026-12-18, PR #98; all on ns10) | B-166, ~~B-167~~, B-168, B-169, B-171, B-172, B-173, B-174 | Six slices by area, backend first in each ([design](design/2026-12-12-ui-redesign-design.md)). 17a: `/api/v1`, reverse proxy, pagination, new shell. 17b: catalogue, structured statements, Network entity pages; 17b2: DHCP config entity pages (split, Dan 2026-12-12). 17c split into 17c1 (Settings › DHCP server, impact notes, provenance) and 17c2 (Mooring options) (Dan 2026-12-12). Large overall. |
-| N4 | 18a done 2026-12-17 (PR #90, on ns10 at eef73d1); 18b from about 2026-12-18 to 2026-12-22, alongside N1 if it slips | **Lifecycle and DNS follow-ups** (18a done; 18b next) | ~~B-162~~, B-159 (deletion path done in 18a), ~~B-160~~, B-161, B-153, B-157, B-175, B-176 | 18a deletion safety done before the first automatic deletion (2026-12-27). 18b: B-159 remainder, 15d/15e minors, 18a review carries. Small–medium. |
+| N4 | 18a done 2026-12-17 (PR #90, on ns10 at eef73d1); 18b done 2026-12-18 (PR #100, on ns10 at fa39812) | **Lifecycle and DNS follow-ups** (18a and 18b done) | ~~B-162~~, ~~B-159~~, ~~B-160~~, ~~B-161~~, ~~B-153~~, ~~B-157~~, ~~B-175~~, ~~B-176~~ | 18a deletion safety done before the first automatic deletion (2026-12-27). 18b: B-159 remainder, 15d/15e minors, 18a review carries. Small–medium. |
 | N1 | 2026-12-21 to 2026-12-24, after N4 | **Event pipeline reliability** (Next) | B-139, B-137, B-135, B-140/B-154, B-141, B-170, B-179 | B-139 can skip events with no gap reported (silent-failure rule): a spool epoch in the events protocol and cursor. Self-healing spool/cursor, helper health beyond sockets, the load-dependent flaky tests. Medium. |
 | N5 | 2026-12-28 to 2026-12-31 | **Event and history edges** (Next) | B-142, B-143, B-144, B-145, B-146, B-147, B-148, B-149, B-150, B-151, B-132, B-133, B-134, B-136, B-138 | Leftovers from the 15b–15c reviews. Start with B-146 (MAC filter is case-sensitive), B-150 (history gaps only logged) and B-149 (restore drops comments). Medium, can be split. |
 | N8a | with N5 | **Session event stream (security)** | B-113 | The GUI event stream outlives its session. Small; split from N8 so it is not left until January. |
@@ -158,14 +158,14 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-150](01.legs-backlog/B-150-history-gaps-are-only-logged.md) | History gaps are only logged | open |
 | [B-151](01.legs-backlog/B-151-15c-minors.md) | 15c minors | open |
 | [B-152](01.legs-backlog/B-152-15d-minors-core.md) | 15d minors (core) | open |
-| [B-153](01.legs-backlog/B-153-15d-minors-store-api-web-e2e.md) | 15d minors (store, API, web, e2e) | open |
-| [B-159](01.legs-backlog/B-159-15e-residuals-engine-recorder.md) | 15e residuals (engine, recorder) | open |
+| [B-153](01.legs-backlog/B-153-15d-minors-store-api-web-e2e.md) | 15d minors (store, API, web, e2e) | done in leg-18b |
+| [B-159](01.legs-backlog/B-159-15e-residuals-engine-recorder.md) | 15e residuals (engine, recorder) | done in leg-18b |
 | [B-160](01.legs-backlog/B-160-outage-table-can-grow.md) | Outage table can grow | done in leg-18a |
-| [B-161](01.legs-backlog/B-161-15e-minors-store-api-web-e2e.md) | 15e minors (store, API, web, e2e, tests) | open |
+| [B-161](01.legs-backlog/B-161-15e-minors-store-api-web-e2e.md) | 15e minors (store, API, web, e2e, tests) | done in leg-18b |
 | [B-162](01.legs-backlog/B-162-no-op-settings-save-is-logged.md) | No-op settings save is logged as a change | done in leg-18a |
 | [B-170](01.legs-backlog/B-170-tight-append-loop-disk-speed.md) | TestServerTightAppendLoop depends on disk sync speed | open |
-| [B-175](01.legs-backlog/B-175-per-host-race-leaves-deletions-in-draft.md) | Per-host deletion race leaves deletions in the draft | open |
-| [B-176](01.legs-backlog/B-176-outage-compaction-delay-start-only.md) | Outage compaction delays deletion, runs at start only | open |
+| [B-175](01.legs-backlog/B-175-per-host-race-leaves-deletions-in-draft.md) | Per-host deletion race leaves deletions in the draft | done in leg-18b |
+| [B-176](01.legs-backlog/B-176-outage-compaction-delay-start-only.md) | Outage compaction delays deletion, runs at start only | done in leg-18b |
 | [B-178](01.legs-backlog/B-178-17d-review-minors.md) | 17d review minors | open |
 | [B-179](01.legs-backlog/B-179-e2e-failures-96-97.md) | Two end-to-end failures (#96, #97) | open |
 | [B-145](01.legs-backlog/B-145-15b-2-residuals.md) | 15b-2 residuals | open |
@@ -254,5 +254,5 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-095](01.legs-backlog/B-095-legacy-api-tests-run-through-a.md) | Legacy API tests run through a name→id path translation | open |
 | [B-102](01.legs-backlog/B-102-subagent-habits-to-correct-in-briefs.md) | Subagent habits to correct in briefs | open |
 | [B-154](01.legs-backlog/B-154-flaky-testservertightappendloop.md) | Flaky `TestServerTightAppendLoop` | open |
-| [B-157](01.legs-backlog/B-157-53-minors.md) | #53 minors | open |
+| [B-157](01.legs-backlog/B-157-53-minors.md) | #53 minors | done in leg-18b |
 | [B-177](01.legs-backlog/B-177-build-output-not-gitignored.md) | `cmd/mooring-api/mooring-api` is not gitignored | open |

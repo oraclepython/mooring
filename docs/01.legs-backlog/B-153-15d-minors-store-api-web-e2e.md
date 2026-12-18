@@ -1,6 +1,6 @@
 # B-153: 15d minors (store, API, web, e2e)
 
-- **Status:** open
+- **Status:** done in leg-18b
 - **Area:** Deploy and ops
 - **Timeline group:** N4
 - **Source:** leg-15d reviews

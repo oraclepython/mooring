@@ -1,6 +1,6 @@
 # B-161: 15e minors (store, API, web, e2e, tests)
 
-- **Status:** open
+- **Status:** done in leg-18b
 - **Area:** Deploy and ops
 - **Timeline group:** N4
 - **Source:** leg-15e task reviews
