@@ -1,6 +1,6 @@
 # B-175: Per-host deletion race leaves deletions in the draft
 
-- **Status:** open
+- **Status:** done in leg-18b
 - **Area:** Deploy and ops
 - **Timeline group:** N4
 - **Source:** leg-18a final review M1

@@ -1,6 +1,6 @@
 # B-157: #53 minors
 
-- **Status:** open
+- **Status:** done in leg-18b
 - **Area:** Process
 - **Timeline group:** N4
 - **Source:** fix #53 review
