@@ -25,7 +25,9 @@
 			{ key: 'drift_safety_poll', label: 'Drift safety-net check', kind: 'bool' },
 			{ key: 'drift_safety_poll_seconds', label: 'Safety-net interval (seconds)', kind: 'number', disabledWhen: 'drift_safety_poll' },
 			{ key: 'restart_wait_seconds', label: 'Wait for dhcpd to start (seconds)', kind: 'number' },
-			{ key: 'leases_stale_minutes', label: 'Leases view stale after (minutes)', kind: 'number' }
+			{ key: 'leases_stale_minutes', label: 'Leases view stale after (minutes)', kind: 'number' },
+			{ key: 'leases_debounce_ms', label: 'Leases debounce (milliseconds)', kind: 'number' },
+			{ key: 'leases_safety_net_seconds', label: 'Leases safety-net interval (seconds)', kind: 'number', help: 'The leases service picks these up at its next report.' }
 		] },
 		{ id: 'lifecycle-dns', label: 'Lifecycle & DNS clean-up', fields: [
 			{ key: 'dns_writes', label: 'DNS writes', kind: 'bool' },

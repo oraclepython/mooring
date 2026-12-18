@@ -19,4 +19,4 @@
 	const rowHref = (r: Record<string, unknown>) => (r.id ? `/network/shared-networks/${idPath(String(r.id))}/general` : null);
 </script>
 
-<ListPage title="Shared networks" noun="shared networks" {fields} {columns} {load} {rowHref} newHref="/network/shared-networks/new" newLabel="New shared network" />
+<ListPage title="Shared networks" noun="shared networks" {fields} {columns} {load} exportPath="shared-networks" exportConf {rowHref} newHref="/network/shared-networks/new" newLabel="New shared network" />

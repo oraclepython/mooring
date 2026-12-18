@@ -17,4 +17,4 @@
 	const rowHref = (r: Record<string, unknown>) => (r.id ? `/config/keys/${idPath(String(r.id))}/general` : null);
 </script>
 
-<ListPage title="Keys" noun="keys" {fields} {columns} {load} {rowHref} newHref="/config/keys/new" newLabel="New key" />
+<ListPage title="Keys" noun="keys" {fields} {columns} {load} exportPath="keys" exportConf {rowHref} newHref="/config/keys/new" newLabel="New key" />

@@ -34,4 +34,4 @@
 	}
 </script>
 
-<ListPage title="Leases" noun="leases" {fields} {columns} {load} />
+<ListPage title="Leases" noun="leases" {fields} {columns} {load} exportPath="leases" />

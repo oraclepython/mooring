@@ -4,7 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { Problem } from '../api/client';
-	import { readQuery, writeQuery } from '../listquery';
+	import { exportHref, readQuery, writeQuery } from '../listquery';
 	import DataTable from './DataTable.svelte';
 	import FilterBar from './FilterBar.svelte';
 	import Pager from './Pager.svelte';
@@ -14,7 +14,7 @@
 	type Col = { key: string; label: string; mono?: boolean; width?: string };
 	type Row = Record<string, unknown>;
 	type Answer = { rows: Row[]; total: number; problem: Problem | null };
-	let { title, noun, fields, columns, load, rowHref, newHref, newLabel, intro }: {
+	let { title, noun, fields, columns, load, rowHref, newHref, newLabel, intro, exportPath, exportConf = false }: {
 		title: string;
 		noun: string;
 		fields: Field[];
@@ -25,6 +25,10 @@
 		newLabel?: string;
 		/** a line under the title, above the filter */
 		intro?: Snippet;
+		/** the API list path segment; when set, export links appear in the bar */
+		exportPath?: string;
+		/** also offer the dhcpd.conf export */
+		exportConf?: boolean;
 	} = $props();
 
 	let rows = $state<Row[]>([]);
@@ -62,6 +66,10 @@
 <ProblemList {problem} />
 <div class="bar">
 	<div class="grow"><FilterBar {fields} applied={query.filters} onapply={(v) => go(v, 0, query.limit)} /></div>
+	{#if exportPath}
+		<a class="button" href={exportHref(exportPath, 'csv', query.filters)} download>Export CSV</a>
+		{#if exportConf}<a class="button" href={exportHref(exportPath, 'conf', query.filters)} download>Export dhcpd.conf</a>{/if}
+	{/if}
 	{#if newHref}<a class="button" href={newHref}>{newLabel}</a>{/if}
 </div>
 <DataTable {columns} {rows} {rowHref} empty={Object.keys(query.filters).length ? `No ${noun} match.` : `No ${noun}.`} />

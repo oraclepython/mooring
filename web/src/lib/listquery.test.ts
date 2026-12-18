@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { readQuery, writeQuery } from './listquery';
+import { exportHref, readQuery, writeQuery } from './listquery';
 
 it('reads filters with defaults', () => {
 	expect(readQuery(new URL('http://x/a'), ['q', 'subnet'])).toEqual({ filters: {}, offset: 0, limit: 25 });
@@ -26,4 +26,9 @@ it('a default limit of 100 applies when the URL has none', () => {
 it('writeQuery leaves out the limit equal to the given default', () => {
 	expect(writeQuery({}, 0, 100, 100)).toBe('');
 	expect(writeQuery({}, 0, 25, 100)).toBe('?limit=25');
+});
+
+it('exportHref carries the format and the applied filters only', () => {
+	expect(exportHref('subnets', 'csv', { q: '10.0' })).toBe('/api/v1/subnets/export?format=csv&q=10.0');
+	expect(exportHref('subnets', 'conf', {})).toBe('/api/v1/subnets/export?format=conf');
 });

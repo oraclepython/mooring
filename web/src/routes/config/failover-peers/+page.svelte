@@ -16,4 +16,4 @@
 	const rowHref = (r: Record<string, unknown>) => (r.id ? `/config/failover-peers/${idPath(String(r.id))}/general` : null);
 </script>
 
-<ListPage title="Failover peers" noun="failover peers" {fields} {columns} {load} {rowHref} newHref="/config/failover-peers/new" newLabel="New failover peer" />
+<ListPage title="Failover peers" noun="failover peers" {fields} {columns} {load} exportPath="failover-peers" exportConf {rowHref} newHref="/config/failover-peers/new" newLabel="New failover peer" />

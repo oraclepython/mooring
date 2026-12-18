@@ -16,6 +16,6 @@
 	const rowHref = (r: Record<string, unknown>) => (r.id ? `/config/option-defs/${idPath(String(r.id))}/general` : null);
 </script>
 
-<ListPage title="Option definitions" noun="option definitions" {fields} {columns} {load} {rowHref} newHref="/config/option-defs/new" newLabel="New option definition">
+<ListPage title="Option definitions" noun="option definitions" {fields} {columns} {load} exportPath="option-definitions" {rowHref} newHref="/config/option-defs/new" newLabel="New option definition">
 	{#snippet intro()}<p><a href="/config/option-spaces">Option spaces</a></p>{/snippet}
 </ListPage>
