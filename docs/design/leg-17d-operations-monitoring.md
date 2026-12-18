@@ -1,6 +1,6 @@
 # Leg 17d: Operations and monitoring — notes
 
-Status: **planned 2026-12-18**, Dan's go of 2026-12-18 covers plan, build, merge and ns10 deploy
+Status: **built 2026-12-18**, Dan's go of 2026-12-18 covers plan, build, merge and ns10 deploy
 ("17d-17e, then 18b. Plan, implement, merge and deploy without asking").
 Design: [`2026-12-12-ui-redesign-design.md`](2026-12-12-ui-redesign-design.md) §2 G11, G14;
 §4.2 "Long requests"; §4.6; §4.7 Instance; §6 row 17d.
@@ -108,4 +108,17 @@ Out of scope: 17e (export, second set, `/v1` retirement, removal of old pages); 
 
 ## 4. Results
 
-(filled at the end of the leg)
+- Built 2026-12-18: tasks 1–6 on sonnet, a fix round and a review fix wave on sonnet; leg 17e
+  planned in parallel by one opus subagent at Dan's request. Tally: sonnet 10, opus 1.
+- The controller (Opus) also made five small fixes itself before Dan pointed it back to sonnet:
+  an async restart cancelled by its request; a 10 s cache of the known secrets for log masking;
+  the console reads the steps reported before the 202; the hub no longer drops a subscriber for
+  a burst of log lines (`Lossy` events, buffer 256); duplicate step rows (`each_key_duplicate`).
+- Found by the e2e tests: the hub dropped the event stream during the restart's log burst
+  (the result never reached the console); in the e2e setup a dhcpd container restart changes
+  the host network and Chrome drops the stream (fixed by a log catch-up on reconnect).
+- Whole-branch review: 0 critical, 2 important (a panic in `Begin*` left the deploying flag
+  set; the log seq restarted with the API), 6 minor; all fixed but two, deferred to the backlog:
+  a subscriber full of log lines is still dropped by the next normal event; after an install
+  panic the result says `failed` where the row may say `interrupted`.
+- Gate green; `TestEndToEndProxyAsyncDeploy` and `TestEndToEndWebUI` (16 Playwright specs) pass.
