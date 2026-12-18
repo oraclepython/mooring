@@ -33,8 +33,8 @@ or two groups are also listed as **Next** in the legs index.
 
 | # | When (approx.) | Group | Items | Why / size |
 | --- | --- | --- | --- | --- |
-| N1 | 2026-12-21 to 2026-12-24 | **Event pipeline reliability** (Next) | B-139, B-137, B-135, B-140/B-154, B-141, B-170, B-179 | B-139 can skip events with no gap reported (silent-failure rule): a spool epoch in the events protocol and cursor. Self-healing spool/cursor, helper health beyond sockets, the load-dependent flaky tests. Medium. |
-| N5 | 2026-12-28 to 2026-12-31 | **Event and history edges** (Next) | B-142, B-143, B-144, B-145, B-146, B-147, B-148, B-149, B-150, B-151, B-132, B-133, B-134, B-136, B-138 | Leftovers from the 15b–15c reviews. Start with B-146 (MAC filter is case-sensitive), B-150 (history gaps only logged) and B-149 (restore drops comments). Medium, can be split. |
+| N1 | done 2026-12-18 (legs 20a/20b) | **Event pipeline reliability** ✅ | B-139, B-137, B-135, B-140/B-154, B-141, B-170, B-179 | B-139 can skip events with no gap reported (silent-failure rule): a spool epoch in the events protocol and cursor. Self-healing spool/cursor, helper health beyond sockets, the load-dependent flaky tests. Medium. |
+| N5 | 2026-12-28 to 2026-12-31 | **Event and history edges** (Next) | B-142, B-143, B-144, B-145, B-146, B-147, B-148, B-149, B-150, B-151, B-132, B-133, B-134, B-136, B-138, B-181, B-182 | Leftovers from the 15b–15c reviews. Start with B-146 (MAC filter is case-sensitive), B-150 (history gaps only logged) and B-149 (restore drops comments). Medium, can be split. |
 | N8a | with N5 | **Session event stream (security)** (Next) | B-113 | The GUI event stream outlives its session. Small; split from N8 so it is not left until January. |
 | N6 | early January 2027 | **API refactor (structure only)** | B-095, B-106, B-115, B-118, B-119, B-120 | Move about 230 legacy tests off the name→id translation; split `internal/api/blocks.go` (about 1,900 lines); share one `listen()` helper; fix the Stage and batch order issues. No behaviour change apart from B-118–B-120. Medium. |
 | N7 | January 2027 | **Conf and semantics edges** | B-100, B-126, B-127, B-128, B-129, B-130, B-131, B-123 | Scope chain for shared-network pools, case-only rename, `wrong_kind` codes, a content hash for the dhcpd load check. Small items, together. |
@@ -140,13 +140,13 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-132](01.legs-backlog/B-132-dhcpd-log-parsing-edges.md) | dhcpd log parsing edges | open |
 | [B-133](01.legs-backlog/B-133-spool-edges.md) | Spool edges | open |
 | [B-134](01.legs-backlog/B-134-follower-edges.md) | Follower edges | open |
-| [B-135](01.legs-backlog/B-135-helper-health-beyond-sockets.md) | Helper health beyond sockets | open |
+| [B-135](01.legs-backlog/B-135-helper-health-beyond-sockets.md) | Helper health beyond sockets | done in leg-20 (PR #110, 2026-12-18): Docker or target unreachable; wedged follower → B-181 |
 | [B-136](01.legs-backlog/B-136-event-publisher-test-gaps.md) | Event publisher test gaps | open |
-| [B-137](01.legs-backlog/B-137-corrupt-cursor-or-spool-crash-loops.md) | Corrupt cursor or spool crash-loops the publisher | open |
+| [B-137](01.legs-backlog/B-137-corrupt-cursor-or-spool-crash-loops.md) | Corrupt cursor or spool crash-loops the publisher | done in leg-20 (PR #110, 2026-12-18) |
 | [B-138](01.legs-backlog/B-138-dhcpd-nak-and-uid-duplicate-lines.md) | dhcpd NAK and uid-duplicate lines as events | open |
-| [B-139](01.legs-backlog/B-139-helper-spool-reset-past-the-api.md) | Helper spool reset past the API cursor skips events silently | open |
+| [B-139](01.legs-backlog/B-139-helper-spool-reset-past-the-api.md) | Helper spool reset past the API cursor skips events silently | done in leg-20 (PR #110, 2026-12-18) |
 | [B-140](01.legs-backlog/B-140-flaky-dhcpevent-timing-tests.md) | Flaky dhcpevent timing tests | done (PR #105, issue #77, 2026-12-18) |
-| [B-141](01.legs-backlog/B-141-recreated-container-two-overlapping-gaps.md) | Recreated container: two overlapping gaps | open |
+| [B-141](01.legs-backlog/B-141-recreated-container-two-overlapping-gaps.md) | Recreated container: two overlapping gaps | done in leg-20 (PR #110, 2026-12-18) |
 | [B-142](01.legs-backlog/B-142-event-store-edges.md) | Event store edges | open |
 | [B-143](01.legs-backlog/B-143-gate-and-subscriber-edges.md) | Gate and subscriber edges | open |
 | [B-144](01.legs-backlog/B-144-15b-2-test-gaps.md) | 15b-2 test gaps | open |
@@ -166,7 +166,9 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-175](01.legs-backlog/B-175-per-host-race-leaves-deletions-in-draft.md) | Per-host deletion race leaves deletions in the draft | done in leg-18b |
 | [B-176](01.legs-backlog/B-176-outage-compaction-delay-start-only.md) | Outage compaction delays deletion, runs at start only | done in leg-18b |
 | [B-178](01.legs-backlog/B-178-17d-review-minors.md) | 17d review minors | open |
-| [B-179](01.legs-backlog/B-179-e2e-failures-96-97.md) | Two end-to-end failures (#96, #97) | open |
+| [B-179](01.legs-backlog/B-179-e2e-failures-96-97.md) | Two end-to-end failures (#96, #97) | done (PRs #106, #107; #97 on ns10 2026-12-18) |
+| [B-181](01.legs-backlog/B-181-wedged-follower-stream-detection.md) | Wedged follower/stream detection | open |
+| [B-182](01.legs-backlog/B-182-leg-20-review-minors.md) | Leg 20 review minors | open |
 | [B-145](01.legs-backlog/B-145-15b-2-residuals.md) | 15b-2 residuals | open |
 
 ## ns10

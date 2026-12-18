@@ -1,6 +1,6 @@
 # B-179: Two end-to-end failures (#96, #97)
 
-- **Status:** open
+- **Status:** done (PRs #106, #107; #97 on ns10 2026-12-18)
 - **Area:** Deploy and ops
 - **Timeline group:** N1
 - **Source:** leg-17e e2e run (2026-12-18); both also fail on main a7c9603

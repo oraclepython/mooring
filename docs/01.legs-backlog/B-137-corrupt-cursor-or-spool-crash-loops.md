@@ -1,6 +1,6 @@
 # B-137: Corrupt cursor or spool crash-loops the publisher
 
-- **Status:** open
+- **Status:** done in leg-20 (PR #110, 2026-12-18)
 - **Area:** Deploy and ops
 - **Timeline group:** N1
 - **Source:** leg-15b1 reviews
