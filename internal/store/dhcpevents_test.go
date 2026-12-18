@@ -199,6 +199,31 @@ func TestDhcpEventsPrune(t *testing.T) {
 	}
 }
 
+func TestDhcpEventsPruneKeepsNewestStarted(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	mustRecord(t, s, ev("s1", 1, "dhcpd-started", evT0))
+	mustRecord(t, s, ev("s2", 2, "dhcpd-started", evT0.Add(time.Hour)))
+	mustRecord(t, s, ev("a1", 3, "dhcpack", evT0.Add(2*time.Hour)))
+	mustRecord(t, s, ev("a2", 4, "dhcpack", evT0.Add(5*time.Hour)))
+	n, err := s.DhcpEventsPrune(ctx, evT0.Add(3*time.Hour))
+	if err != nil || n != 2 {
+		t.Fatalf("pruned %d, err %v", n, err)
+	}
+	es, _ := s.DhcpEvents(ctx, DhcpEventQuery{Limit: 10})
+	if !slices.Equal(evIDs(es), []string{"a2", "s2"}) {
+		t.Fatalf("left %v", evIDs(es))
+	}
+	n, err = s.DhcpEventsPrune(ctx, evT0.Add(10*time.Hour))
+	if err != nil || n != 1 {
+		t.Fatalf("second prune %d, err %v", n, err)
+	}
+	es, _ = s.DhcpEvents(ctx, DhcpEventQuery{Limit: 10})
+	if !slices.Equal(evIDs(es), []string{"s2"}) {
+		t.Fatalf("left %v", evIDs(es))
+	}
+}
+
 func TestDhcpEventBefore(t *testing.T) {
 	ctx := context.Background()
 	s, _ := openTest(t)

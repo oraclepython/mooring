@@ -164,3 +164,19 @@ func TestDhcpEventsPage(t *testing.T) {
 		t.Fatalf("%v", m)
 	}
 }
+
+func TestDhcpEventsMACAnyCase(t *testing.T) {
+	f := newEventsFx(t)
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	for i := range 2 {
+		f.putEvent(t, store.DhcpEvent{ID: fmt.Sprintf("e%d", i), Seq: uint64(i + 1), Type: "dhcpack", Time: t0.Add(time.Duration(i) * time.Minute), IP: "192.168.30.10", MAC: "aa:bb:cc:dd:ee:0" + fmt.Sprint(i), Line: "x"})
+	}
+	list := func(q string) map[string]any {
+		return body(t, f.do("GET", "/v1/dhcp-events"+q, f.authHdr(), ""), 200)
+	}
+	for _, q := range []string{"?mac=AA:BB:CC:DD:EE:01", "?mac=%20aa:bb:cc:dd:ee:01%20"} {
+		if got := evIDs(list(q)); fmt.Sprint(got) != "[e1]" {
+			t.Errorf("%s: %v, want [e1]", q, got)
+		}
+	}
+}

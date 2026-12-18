@@ -44,7 +44,7 @@ function query(f: EventFilter, cursor?: string) {
 	const q: { type?: components['schemas']['DhcpEventType'][]; ip?: string; mac?: string; limit: number; before?: string } = { limit: LIMIT };
 	if (f.types.length) q.type = f.types as components['schemas']['DhcpEventType'][];
 	if (f.ip) q.ip = f.ip;
-	if (f.mac) q.mac = f.mac;
+	if (f.mac) q.mac = f.mac.trim().toLowerCase();
 	if (cursor) q.before = cursor;
 	return { params: { query: q } };
 }
@@ -124,7 +124,7 @@ export async function reloadEvents(): Promise<void> {
 function matches(f: EventFilter, e: DhcpEvent): boolean {
 	if (f.types.length && !f.types.includes(e.type)) return false;
 	if (f.ip && e.ip !== f.ip) return false;
-	if (f.mac && e.mac !== f.mac) return false;
+	if (f.mac && e.mac.toLowerCase() !== f.mac.trim().toLowerCase()) return false;
 	return true;
 }
 

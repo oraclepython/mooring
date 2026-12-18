@@ -104,7 +104,7 @@ func dhcpEventView(e store.DhcpEvent) map[string]any {
 
 func (s *Server) handleDhcpEventsList(w http.ResponseWriter, r *http.Request) {
 	qv := r.URL.Query()
-	q := store.DhcpEventQuery{IP: qv.Get("ip"), MAC: qv.Get("mac"), Limit: 100}
+	q := store.DhcpEventQuery{IP: qv.Get("ip"), MAC: strings.ToLower(strings.TrimSpace(qv.Get("mac"))), Limit: 100}
 	for _, t := range qv["type"] {
 		if !dhcpEventTypes[t] {
 			s.fail(w, r, badRequest("type", "invalid_type", "type is not a known DHCP event type"))

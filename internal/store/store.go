@@ -454,8 +454,9 @@ type Store interface {
 	// DhcpEventBefore returns the event with the newest received_at strictly
 	// before receivedAt; false when there is none.
 	DhcpEventBefore(ctx context.Context, receivedAt time.Time) (DhcpEvent, bool, error)
-	// DhcpEventsPrune deletes events with time before before; the cursor is
-	// untouched.
+	// DhcpEventsPrune deletes events with time before before, except the
+	// newest dhcpd-started (loaded_at needs it for the whole dhcpd run, leg
+	// 21); the cursor is untouched.
 	DhcpEventsPrune(ctx context.Context, before time.Time) (int, error)
 	// DNSJobEnqueue stores j, merging into an existing job of the same Kind
 	// and Target (earlier NotBefore wins); it returns the stored job.
