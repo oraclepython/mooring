@@ -88,6 +88,7 @@ export function connectDrift(open: (url: string) => EventSource = (u) => new Eve
 		const src = open('/api/v1/events');
 		es = src;
 		src.onopen = () => {
+			for (const f of openListeners) f();
 			void refreshDrift();
 			void reloadEvents();
 			void catchUpLog();
@@ -183,6 +184,14 @@ export function onDns(f: () => void): () => void {
 export function onLifecycle(f: () => void): () => void {
 	lifecycleListeners.add(f);
 	return () => lifecycleListeners.delete(f);
+}
+
+const openListeners = new Set<() => void>();
+
+/** onOpen registers a listener for every SSE (re)connect; returns an unsubscribe. */
+export function onOpen(f: () => void): () => void {
+	openListeners.add(f);
+	return () => openListeners.delete(f);
 }
 
 /** onNotification registers a listener for every notification event; returns an unsubscribe. */

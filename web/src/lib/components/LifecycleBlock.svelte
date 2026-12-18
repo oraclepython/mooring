@@ -3,7 +3,7 @@
 	import { fmtTime } from '../time';
 	import Confirm from './Confirm.svelte';
 	import ProblemList from './ProblemList.svelte';
-	import { actionError, daysUntil, staleHint, trackHost, untrackWatch, type LifecycleStatus } from '../stores/lifecycle';
+	import { actionError, daysUntil, fmtDays, staleHint, trackHost, untrackWatch, type LifecycleStatus } from '../stores/lifecycle';
 
 	let { hostId, name, status, onchange }: { hostId: string; name: string; status: LifecycleStatus; onchange: () => void } = $props();
 	let confirming = $state(false);
@@ -25,7 +25,7 @@
 		<dt>State</dt><dd>{status.state}</dd>
 		<dt>Last seen</dt><dd>{local(status.last_seen) || 'never'}</dd>
 		<dt>Stale at</dt><dd>{local(status.stale_at) || '—'}</dd>
-		<dt>Deleted in</dt><dd>{deletedIn === null ? '—' : `${deletedIn} days`}</dd>
+		<dt>Deleted in</dt><dd>{deletedIn === null ? '—' : fmtDays(deletedIn)}</dd>
 	</dl>
 	{#if status.state === 'stale'}<p class="muted hint">{staleHint}</p>{/if}
 	{#if status.tracked}
