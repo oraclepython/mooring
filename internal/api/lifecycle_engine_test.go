@@ -305,3 +305,46 @@ func TestEngineNoPassBeforeLifecycleStart(t *testing.T) {
 		t.Fatal("host not stale after LifecycleStart")
 	}
 }
+
+func TestEngineRetainsDaily(t *testing.T) {
+	f, e, _, h1, _ := engineFx(t)
+	f.srv.cfg.EnvSet = map[string]bool{"MOORING_LEASE_HISTORY_DAYS": true}
+	f.srv.cfg.LeaseHistoryDays = 10
+	seedLC(t, f, h1, 20*day)
+	now := time.Now()
+	f.srv.nowFn = func() time.Time { return now }
+	ctx := t.Context()
+	add := func(ago time.Duration) {
+		st := now.Add(-ago)
+		if err := f.srv.store.OutageAdd(ctx, st, st.Add(time.Hour), "r"); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.srv.store.OutageAdd(ctx, st.Add(3*time.Hour), st.Add(4*time.Hour), "r"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func() int {
+		os, err := f.srv.store.Outages(ctx, time.Time{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(os)
+	}
+	add(15 * day)
+	e.pass(ctx)
+	os, _ := f.srv.store.Outages(ctx, time.Time{})
+	if len(os) != 1 || os[0].Reason != "compacted" {
+		t.Fatalf("rows %+v", os)
+	}
+	add(12 * day)
+	now = now.Add(time.Hour)
+	e.pass(ctx)
+	if n := count(); n != 3 {
+		t.Fatalf("not run again: %d rows", n)
+	}
+	now = now.Add(24 * time.Hour)
+	e.pass(ctx)
+	if n := count(); n != 2 {
+		t.Fatalf("after a day: %d rows", n)
+	}
+}

@@ -345,9 +345,9 @@ func (s *SQLite) OutagePrune(ctx context.Context, before time.Time) (int, error)
 	return s.client.Outage.Delete().Where(outage.EndNotNil(), outage.EndLT(before.UTC())).Exec(ctx)
 }
 
-// OutageCompact merges the closed outages that ended before before into one per
-// UTC calendar month of their start: [first start, last end], reason
-// "compacted". Merging only adds unwatched time. It returns the number of rows removed.
+// OutageCompact merges consecutive closed outages that ended before before when the
+// watched gap between them is under a day: [first start, last end], reason "compacted".
+// Merging only adds unwatched time, under a day per merge. It returns the number of rows removed.
 func (s *SQLite) OutageCompact(ctx context.Context, before time.Time) (int, error) {
 	removed := 0
 	err := s.tx(ctx, func(tx *ent.Tx) error {
@@ -357,17 +357,20 @@ func (s *SQLite) OutageCompact(ctx context.Context, before time.Time) (int, erro
 		if err != nil {
 			return err
 		}
-		groups := map[string][]*ent.Outage{}
-		var keys []string
+		var groups [][]*ent.Outage
+		var groupEnd time.Time
 		for _, r := range rows {
-			k := r.Start.UTC().Format("2006-01")
-			if _, ok := groups[k]; !ok {
-				keys = append(keys, k)
+			if n := len(groups); n > 0 && r.Start.Sub(groupEnd) < 24*time.Hour {
+				groups[n-1] = append(groups[n-1], r)
+				if r.End.After(groupEnd) {
+					groupEnd = *r.End
+				}
+			} else {
+				groups = append(groups, []*ent.Outage{r})
+				groupEnd = *r.End
 			}
-			groups[k] = append(groups[k], r)
 		}
-		for _, k := range keys {
-			g := groups[k]
+		for _, g := range groups {
 			if len(g) < 2 {
 				continue
 			}

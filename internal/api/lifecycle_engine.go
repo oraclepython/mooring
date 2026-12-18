@@ -75,6 +75,8 @@ type Engine struct {
 	mu   sync.Mutex // one pass at a time
 	ver  int64      // settings Version seen by the previous pass
 	seen bool       // ver is set
+
+	retained time.Time // last periodic retention (engine clock); zero: none yet
 }
 
 // NewLifecycleEngine builds the engine; start it with Run.
@@ -107,6 +109,18 @@ func (e *Engine) Run(ctx context.Context) {
 }
 
 // pass is one evaluation; it returns the time to the next one.
+// retain runs the lifecycle retention (notifications, outages, compaction)
+// at most once per 24 h; the start-time pruneAll does the same once.
+func (e *Engine) retain(ctx context.Context, now time.Time) {
+	if !e.retained.IsZero() && now.Sub(e.retained) < 24*time.Hour {
+		return
+	}
+	e.retained = now
+	if days := e.s.Mooring().LeaseHistoryDays; days > 0 {
+		e.s.pruneLifecycle(ctx, now.AddDate(0, 0, -days))
+	}
+}
+
 func (e *Engine) pass(ctx context.Context) time.Duration {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -117,6 +131,7 @@ func (e *Engine) pass(ctx context.Context) time.Duration {
 	if s.store == nil || !s.gate().Open {
 		return lifecycle.NextDue(nil, s.clock()) // not watching: nothing is computed
 	}
+	e.retain(ctx, s.clock())
 	rows, err := s.lifecycleRows(ctx)
 	if err != nil {
 		s.log.Error("lifecycle pass failed", "err_type", errType(err))

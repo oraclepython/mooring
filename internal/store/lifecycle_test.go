@@ -445,3 +445,29 @@ func TestOutageCompact(t *testing.T) {
 		t.Fatalf("again rows = %+v", os2)
 	}
 }
+
+func TestOutageCompactDayGap(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := context.Background()
+	h := time.Hour
+	t0 := lcT0
+	for _, o := range [][2]time.Duration{{0, h}, {24 * h, 25 * h}, {50 * h, 51 * h}, {50*h + 30*time.Minute, 52 * h}} {
+		if err := s.OutageAdd(ctx, t0.Add(o[0]), t0.Add(o[1]), "r"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n, err := s.OutageCompact(ctx, t0.Add(100*h))
+	if err != nil || n != 2 {
+		t.Fatalf("removed = %d, %v", n, err)
+	}
+	os, _ := s.Outages(ctx, time.Time{})
+	if len(os) != 2 {
+		t.Fatalf("rows = %+v", os)
+	}
+	if os[0].Reason != "compacted" || !os[0].Start.Equal(t0) || !os[0].End.Equal(t0.Add(25*h)) {
+		t.Fatalf("first = %+v", os[0])
+	}
+	if os[1].Reason != "compacted" || !os[1].Start.Equal(t0.Add(50*h)) || !os[1].End.Equal(t0.Add(52*h)) {
+		t.Fatalf("second = %+v", os[1])
+	}
+}

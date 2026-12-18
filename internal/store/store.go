@@ -553,9 +553,9 @@ type Store interface {
 	LastWatched(ctx context.Context) (time.Time, bool, error)
 	// OutagePrune deletes the closed outages with End < before.
 	OutagePrune(ctx context.Context, before time.Time) (int, error)
-	// OutageCompact merges the closed outages that ended before before into one per
-	// UTC calendar month of their start: [first start, last end], reason
-	// "compacted". Merging only adds unwatched time. It returns the number of rows removed.
+	// OutageCompact merges consecutive closed outages that ended before before when the
+	// watched gap between them is under a day: [first start, last end], reason "compacted".
+	// Merging only adds unwatched time, under a day per merge. It returns the number of rows removed.
 	OutageCompact(ctx context.Context, before time.Time) (int, error)
 	// LifecycleStagedGet returns the staged deletion; false when none is stored.
 	LifecycleStagedGet(ctx context.Context) (LifecycleStaged, bool, error)
