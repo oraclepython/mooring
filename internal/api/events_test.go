@@ -3,9 +3,11 @@ package api
 import (
 	"bufio"
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -25,10 +27,16 @@ func eventsServer(t *testing.T, d *depFixture, wt time.Duration) *httptest.Serve
 
 func openEvents(t *testing.T, ts *httptest.Server, auth string) (*http.Response, *bufio.Scanner, context.CancelFunc) {
 	t.Helper()
+	return openEventsHdr(t, ts, "Authorization", auth)
+}
+
+// openEventsHdr opens the stream with one request header (skipped when value is "").
+func openEventsHdr(t *testing.T, ts *httptest.Server, name, value string) (*http.Response, *bufio.Scanner, context.CancelFunc) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	req, _ := http.NewRequestWithContext(ctx, "GET", ts.URL+"/v1/events", nil)
-	if auth != "" {
-		req.Header.Set("Authorization", auth)
+	if value != "" {
+		req.Header.Set(name, value)
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -180,5 +188,197 @@ func TestEventsEndsOnHubClose(t *testing.T) {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("stream still open after hub close")
+	}
+}
+
+// sessionEvents serves a hub-backed server with sessions and logs in once.
+func sessionEvents(t *testing.T) (*depFixture, *httptest.Server, string) {
+	t.Helper()
+	d := newDepFixture(t)
+	d.srv.SetHub(events.NewHub())
+	d.srv.RegisterSession()
+	cookie, _ := login(t, d.fixture)
+	return d, eventsServer(t, d, time.Minute), cookie
+}
+
+func fastHeartbeat(t *testing.T) {
+	old := eventsHeartbeat
+	eventsHeartbeat = 20 * time.Millisecond
+	t.Cleanup(func() { eventsHeartbeat = old })
+}
+
+// readAll reads every line until EOF, within 3 s.
+func readAll(t *testing.T, sc *bufio.Scanner) []string {
+	t.Helper()
+	done := make(chan []string, 1)
+	go func() {
+		var out []string
+		for sc.Scan() {
+			out = append(out, sc.Text())
+		}
+		done <- out
+	}()
+	select {
+	case l := <-done:
+		return l
+	case <-time.After(3 * time.Second):
+		t.Fatal("stream did not end")
+	}
+	return nil
+}
+
+// checkStub overrides SessionCheck: ok until okUntil calls, an error from errFrom.
+type checkStub struct {
+	store.Store
+	mu                      sync.Mutex
+	calls, okUntil, errFrom int
+}
+
+func (c *checkStub) SessionCheck(ctx context.Context, plain string, now time.Time, touch bool, idle, max time.Duration) (string, time.Time, bool, error) {
+	c.mu.Lock()
+	c.calls++
+	n := c.calls
+	c.mu.Unlock()
+	if c.errFrom > 0 && n >= c.errFrom {
+		return "", time.Time{}, false, errors.New("store down")
+	}
+	if c.okUntil > 0 && n > c.okUntil {
+		return "", time.Time{}, false, nil
+	}
+	return c.Store.SessionCheck(ctx, plain, now, touch, idle, max)
+}
+
+func TestEventsSessionEndsOnLogout(t *testing.T) {
+	d, ts, cookie := sessionEvents(t)
+	_, sc, _ := openEventsHdr(t, ts, "Cookie", cookie)
+	readUntil(t, sc, "retry: 3000")
+	if n := d.srv.streams.count(); n != 1 {
+		t.Fatalf("streams %d", n)
+	}
+	if w := d.do("DELETE", "/v1/session", "", "", "Cookie", cookie, "Origin", testOrigin); w.Code != 204 {
+		t.Fatalf("logout %d", w.Code)
+	}
+	readUntil(t, sc, "event: session-ended")
+	if l := readUntil(t, sc, "data: "); l != `data: {"reason":"logout"}` {
+		t.Fatalf("data %q", l)
+	}
+	readAll(t, sc)
+}
+
+func TestEventsLogoutLeavesOtherSession(t *testing.T) {
+	fastHeartbeat(t)
+	d, ts, a := sessionEvents(t)
+	b, _ := login(t, d.fixture)
+	_, sa, _ := openEventsHdr(t, ts, "Cookie", a)
+	_, sb, _ := openEventsHdr(t, ts, "Cookie", b)
+	readUntil(t, sa, "retry: 3000")
+	readUntil(t, sb, "retry: 3000")
+	if w := d.do("DELETE", "/v1/session", "", "", "Cookie", a, "Origin", testOrigin); w.Code != 204 {
+		t.Fatalf("logout %d", w.Code)
+	}
+	readUntil(t, sa, "event: session-ended")
+	readUntil(t, sb, ": heartbeat")
+}
+
+func TestEventsSessionInvalidAtHeartbeat(t *testing.T) {
+	fastHeartbeat(t)
+	d, ts, cookie := sessionEvents(t)
+	_, sc, _ := openEventsHdr(t, ts, "Cookie", cookie)
+	readUntil(t, sc, ": heartbeat")
+	if err := d.srv.store.TokenDelete(context.Background(), d.tokID); err != nil {
+		t.Fatal(err)
+	}
+	readUntil(t, sc, "event: session-ended")
+	if l := readUntil(t, sc, "data: "); l != `data: {"reason":"invalid"}` {
+		t.Fatalf("data %q", l)
+	}
+	readAll(t, sc)
+}
+
+func TestEventsBearerInvalidAtHeartbeat(t *testing.T) {
+	fastHeartbeat(t)
+	d := newDepFixture(t)
+	d.srv.SetHub(events.NewHub())
+	ts := eventsServer(t, d, time.Minute)
+	_, sc, _ := openEvents(t, ts, d.authHdr())
+	readUntil(t, sc, "retry: 3000")
+	if err := d.srv.store.TokenDelete(context.Background(), d.tokID); err != nil {
+		t.Fatal(err)
+	}
+	readUntil(t, sc, "event: session-ended")
+	if l := readUntil(t, sc, "data: "); l != `data: {"reason":"invalid"}` {
+		t.Fatalf("data %q", l)
+	}
+}
+
+func TestEventsCheckDoesNotTouch(t *testing.T) {
+	fastHeartbeat(t)
+	d, ts, cookie := sessionEvents(t)
+	rec := &touchRecorder{Store: d.srv.store}
+	d.srv.store = rec
+	_, sc, _ := openEventsHdr(t, ts, "Cookie", cookie)
+	readUntil(t, sc, ": heartbeat")
+	readUntil(t, sc, ": heartbeat")
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if len(rec.touches) < 3 || !rec.touches[0] {
+		t.Fatalf("touches %v", rec.touches)
+	}
+	for _, x := range rec.touches[1:] {
+		if x {
+			t.Fatalf("a stream check touched: %v", rec.touches)
+		}
+	}
+}
+
+func TestEventsRecheckAfterRegister(t *testing.T) {
+	d, ts, cookie := sessionEvents(t)
+	d.srv.store = &checkStub{Store: d.srv.store, okUntil: 1}
+	resp, _, _ := openEventsHdr(t, ts, "Cookie", cookie)
+	if resp.StatusCode != 401 {
+		t.Fatalf("status %d", resp.StatusCode)
+	}
+	if n := d.srv.streams.count(); n != 0 {
+		t.Fatalf("streams %d", n)
+	}
+}
+
+func TestEventsCheckErrorEndsSilently(t *testing.T) {
+	fastHeartbeat(t)
+	d, ts, cookie := sessionEvents(t)
+	d.srv.store = &checkStub{Store: d.srv.store, errFrom: 3}
+	resp, sc, _ := openEventsHdr(t, ts, "Cookie", cookie)
+	if resp.StatusCode != 200 {
+		t.Fatalf("status %d", resp.StatusCode)
+	}
+	for _, l := range readAll(t, sc) {
+		if l == "event: session-ended" {
+			t.Fatal("session-ended on a store error")
+		}
+	}
+	ts.Close()
+	logs := d.logs.String()
+	if !strings.Contains(logs, "event stream: credential check failed") {
+		t.Errorf("no log line: %s", logs)
+	}
+	if strings.Contains(logs, strings.TrimPrefix(cookie, "mooring_session=")) {
+		t.Error("logs carry the cookie")
+	}
+}
+
+func TestEventsSessionStreamDeregisters(t *testing.T) {
+	d, ts, cookie := sessionEvents(t)
+	_, sc, cancel := openEventsHdr(t, ts, "Cookie", cookie)
+	readUntil(t, sc, "retry: 3000")
+	if n := d.srv.streams.count(); n != 1 {
+		t.Fatalf("streams %d", n)
+	}
+	cancel()
+	deadline := time.Now().Add(3 * time.Second)
+	for d.srv.streams.count() != 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("stream still registered after the client left")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

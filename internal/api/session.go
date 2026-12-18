@@ -254,6 +254,7 @@ func (s *Server) sessionLogout(w http.ResponseWriter, r *http.Request) {
 				s.fail(w, r, err)
 				return
 			}
+			s.streams.end(sessionKey(c.Value))
 		}
 	}
 	w.Header().Add("Set-Cookie", clearCookie)

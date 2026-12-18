@@ -3,11 +3,13 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const GET = vi.fn();
 vi.mock('../api/client', () => ({ api: { GET: (...a: unknown[]) => GET(...a) } }));
-import { connectDrift, dhcpdLoad, drift, onDns, onDrift } from './drift';
+import { connectDrift, dhcpdLoad, drift, onDns, onDrift, onSessionEnded } from './drift';
 
 class FakeES {
 	static made: FakeES[] = [];
 	onopen: (() => void) | null = null;
+	onerror: (() => void) | null = null;
+	readyState = 1;
 	closed = false;
 	listeners: Record<string, ((e: { data: string }) => void)[]> = {};
 	constructor(public url: string) {
@@ -28,6 +30,7 @@ const otherCalls = () => GET.mock.calls.filter((c) => c[0] !== '/v1/log').length
 const cur = { id: 'a', kind: 'drift', detected_at: '2026-12-05T10:00:00Z', changed: [], parse_error: '' };
 
 beforeEach(() => {
+	connectDrift((u) => new FakeES(u) as unknown as EventSource)(); // drops a stream an earlier test left open
 	FakeES.made = [];
 	GET.mockReset();
 	GET.mockResolvedValue({ data: { current: cur } });
@@ -210,5 +213,69 @@ it('a log older than the last seen (an older API instance) resets the mark and d
 	await vi.waitFor(() => expect(f).toHaveBeenCalledTimes(1));
 	expect(f.mock.calls[0][0].seq).toBe(3);
 	off();
+	close();
+});
+
+const mkES = (u: string) => new FakeES(u) as unknown as EventSource;
+
+it('session-ended closes the stream and reports the reason', () => {
+	connectDrift(mkES);
+	const got: string[] = [];
+	const off = onSessionEnded((r) => got.push(r));
+	FakeES.made[0].fire('session-ended', { reason: 'logout' });
+	expect(FakeES.made[0].closed).toBe(true);
+	expect(got).toEqual(['logout']);
+	const close = connectDrift(mkES);
+	expect(FakeES.made).toHaveLength(2);
+	close();
+	off();
+});
+
+it('session-ended without a reason reports invalid', () => {
+	const close = connectDrift(mkES);
+	const got: string[] = [];
+	const off = onSessionEnded((r) => got.push(r));
+	FakeES.made[0].fire('session-ended', {});
+	expect(got).toEqual(['invalid']);
+	close();
+	off();
+});
+
+it('a refused stream with no session reports expired', async () => {
+	GET.mockImplementation((p: string) => Promise.resolve(p === '/v1/session' ? { response: { status: 401 } } : { data: { current: cur } }));
+	const close = connectDrift(mkES);
+	const got: string[] = [];
+	const off = onSessionEnded((r) => got.push(r));
+	const es = FakeES.made[0];
+	es.readyState = 2;
+	es.onerror?.();
+	expect(es.closed).toBe(true);
+	await vi.waitFor(() => expect(got).toEqual(['expired']));
+	close();
+	off();
+});
+
+it('a refused stream with a live session reports nothing', async () => {
+	GET.mockImplementation((p: string) => Promise.resolve(p === '/v1/session' ? { response: { status: 200 } } : { data: { current: cur } }));
+	const close = connectDrift(mkES);
+	const got: string[] = [];
+	const off = onSessionEnded((r) => got.push(r));
+	const es = FakeES.made[0];
+	es.readyState = 2;
+	es.onerror?.();
+	await vi.waitFor(() => expect(GET).toHaveBeenCalledWith('/v1/session'));
+	expect(got).toEqual([]);
+	expect(es.closed).toBe(true);
+	close();
+	off();
+});
+
+it('a transient error leaves the stream to the browser', () => {
+	const close = connectDrift(mkES);
+	const es = FakeES.made[0];
+	es.readyState = 0;
+	es.onerror?.();
+	expect(es.closed).toBe(false);
+	expect(GET).not.toHaveBeenCalledWith('/v1/session');
 	close();
 });
