@@ -63,11 +63,27 @@ func newSrvHook(t *testing.T, o SpoolOptions, hb time.Duration, hook func(string
 	return r
 }
 
-// collect subscribes and returns events until n arrived.
-func (r *srvRig) collect(t *testing.T, after uint64, n int) []Event {
+// collectAfter subscribes and returns events until n arrived. The 5 s
+// budget starts when producerDone is closed, so a slow producer (each
+// Append fsyncs) does not eat into it (#77).
+func (r *srvRig) collectAfter(t *testing.T, after uint64, n int, producerDone <-chan struct{}) []Event {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	go func() {
+		select {
+		case <-producerDone:
+		case <-ctx.Done():
+			return
+		}
+		tm := time.NewTimer(5 * time.Second)
+		defer tm.Stop()
+		select {
+		case <-tm.C:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
 	var got []Event
 	err := Subscribe(ctx, r.sock, after, func(e Event) error {
 		got = append(got, e)
@@ -80,6 +96,14 @@ func (r *srvRig) collect(t *testing.T, after uint64, n int) []Event {
 		t.Fatalf("got %d events, want %d (err %v)", len(got), n, err)
 	}
 	return got
+}
+
+// collect is collectAfter for events that are already stored.
+func (r *srvRig) collect(t *testing.T, after uint64, n int) []Event {
+	t.Helper()
+	done := make(chan struct{})
+	close(done)
+	return r.collectAfter(t, after, n, done)
 }
 
 func seqList(es []Event) []uint64 {
@@ -139,16 +163,15 @@ func TestServerLive(t *testing.T) {
 func TestServerAppendWhileReplaying(t *testing.T) {
 	r := newSrv(t, opts(), 0)
 	fill(t, r.sp, 200)
-	var wg sync.WaitGroup
-	wg.Add(1)
+	produced := make(chan struct{})
 	go func() {
-		defer wg.Done()
+		defer close(produced)
 		for i := 0; i < 300; i++ {
 			fill(t, r.sp, 1)
 		}
 	}()
-	got := seqList(r.collect(t, 0, 500))
-	wg.Wait()
+	got := seqList(r.collectAfter(t, 0, 500, produced))
+	<-produced
 	for i, s := range got {
 		if s != uint64(i+1) {
 			t.Fatalf("position %d has seq %d", i, s)
@@ -540,11 +563,10 @@ func TestServerTightAppendLoop(t *testing.T) {
 	o.KeepMax = 5000
 	r := newSrv(t, o, time.Hour)
 	fill(t, r.sp, 3)
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() { defer wg.Done(); appendN(t, r.sp, 1000) }()
-	got := seqList(r.collect(t, 3, 1000))
-	wg.Wait()
+	produced := make(chan struct{})
+	go func() { defer close(produced); appendN(t, r.sp, 1000) }()
+	got := seqList(r.collectAfter(t, 3, 1000, produced))
+	<-produced
 	for i, s := range got {
 		if s != uint64(i+4) {
 			t.Fatalf("position %d has seq %d", i, s)
