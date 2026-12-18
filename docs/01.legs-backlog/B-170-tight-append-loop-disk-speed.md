@@ -1,6 +1,6 @@
 # B-170: TestServerTightAppendLoop depends on disk sync speed
 
-- **Status:** open
+- **Status:** done (PR #105, issue #77, 2026-12-18)
 - **Area:** Deploy and ops
 - **Timeline group:** N1
 - **Source:** leg-17b gate, 2026-12-12; GitHub issue #77

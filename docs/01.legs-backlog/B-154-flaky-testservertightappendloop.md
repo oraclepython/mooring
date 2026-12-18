@@ -1,6 +1,6 @@
 # B-154: Flaky `TestServerTightAppendLoop`
 
-- **Status:** open
+- **Status:** done (PR #105, issue #77, 2026-12-18)
 - **Area:** Process
 - **Timeline group:** N1
 - **Source:** leg-15d; fixes #52/#53

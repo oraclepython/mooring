@@ -145,7 +145,7 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-137](01.legs-backlog/B-137-corrupt-cursor-or-spool-crash-loops.md) | Corrupt cursor or spool crash-loops the publisher | open |
 | [B-138](01.legs-backlog/B-138-dhcpd-nak-and-uid-duplicate-lines.md) | dhcpd NAK and uid-duplicate lines as events | open |
 | [B-139](01.legs-backlog/B-139-helper-spool-reset-past-the-api.md) | Helper spool reset past the API cursor skips events silently | open |
-| [B-140](01.legs-backlog/B-140-flaky-dhcpevent-timing-tests.md) | Flaky dhcpevent timing tests | open |
+| [B-140](01.legs-backlog/B-140-flaky-dhcpevent-timing-tests.md) | Flaky dhcpevent timing tests | done (PR #105, issue #77, 2026-12-18) |
 | [B-141](01.legs-backlog/B-141-recreated-container-two-overlapping-gaps.md) | Recreated container: two overlapping gaps | open |
 | [B-142](01.legs-backlog/B-142-event-store-edges.md) | Event store edges | open |
 | [B-143](01.legs-backlog/B-143-gate-and-subscriber-edges.md) | Gate and subscriber edges | open |
@@ -162,7 +162,7 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-160](01.legs-backlog/B-160-outage-table-can-grow.md) | Outage table can grow | done in leg-18a |
 | [B-161](01.legs-backlog/B-161-15e-minors-store-api-web-e2e.md) | 15e minors (store, API, web, e2e, tests) | done in leg-18b |
 | [B-162](01.legs-backlog/B-162-no-op-settings-save-is-logged.md) | No-op settings save is logged as a change | done in leg-18a |
-| [B-170](01.legs-backlog/B-170-tight-append-loop-disk-speed.md) | TestServerTightAppendLoop depends on disk sync speed | open |
+| [B-170](01.legs-backlog/B-170-tight-append-loop-disk-speed.md) | TestServerTightAppendLoop depends on disk sync speed | done (PR #105, issue #77, 2026-12-18) |
 | [B-175](01.legs-backlog/B-175-per-host-race-leaves-deletions-in-draft.md) | Per-host deletion race leaves deletions in the draft | done in leg-18b |
 | [B-176](01.legs-backlog/B-176-outage-compaction-delay-start-only.md) | Outage compaction delays deletion, runs at start only | done in leg-18b |
 | [B-178](01.legs-backlog/B-178-17d-review-minors.md) | 17d review minors | open |
@@ -253,6 +253,6 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-064](01.legs-backlog/B-064-the-name.md) | The name | parked |
 | [B-095](01.legs-backlog/B-095-legacy-api-tests-run-through-a.md) | Legacy API tests run through a name→id path translation | open |
 | [B-102](01.legs-backlog/B-102-subagent-habits-to-correct-in-briefs.md) | Subagent habits to correct in briefs | open |
-| [B-154](01.legs-backlog/B-154-flaky-testservertightappendloop.md) | Flaky `TestServerTightAppendLoop` | open |
+| [B-154](01.legs-backlog/B-154-flaky-testservertightappendloop.md) | Flaky `TestServerTightAppendLoop` | done (PR #105, issue #77, 2026-12-18) |
 | [B-157](01.legs-backlog/B-157-53-minors.md) | #53 minors | done in leg-18b |
 | [B-177](01.legs-backlog/B-177-build-output-not-gitignored.md) | `cmd/mooring-api/mooring-api` is not gitignored | open |
