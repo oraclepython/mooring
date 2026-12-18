@@ -79,6 +79,20 @@ func TestExportCSVFormulaGuard(t *testing.T) {
 	if got := csvCell([]any{"=a", "b"}); got != "'=a; b" {
 		t.Errorf("array: %q", got)
 	}
+	for _, s := range []string{"\tx", "\rx"} {
+		if got := csvCell(s); got != "'"+s {
+			t.Errorf("%q -> %q", s, got)
+		}
+	}
+	if got := csvCell("-5"); got != "-5" {
+		t.Errorf("numeric string: %q", got)
+	}
+	if got := csvCell("-Inf"); got != "'-Inf" {
+		t.Errorf("-Inf: %q", got)
+	}
+	if got := csvCell([]any{"-1", "-a", jsonNum("-2"), "\tz"}); got != "-1; '-a; -2; '\tz" {
+		t.Errorf("array items: %q", got)
+	}
 	if got := csvCell(nil); got != "" {
 		t.Errorf("nil: %q", got)
 	}
@@ -161,3 +175,15 @@ func TestCutBlocks(t *testing.T) {
 }
 
 func jsonNum(s string) json.Number { return json.Number(s) }
+
+func TestExportCSVEmptySelectionKeepsHeader(t *testing.T) {
+	f := exportFixture(t)
+	w := f.do("GET", "/v1/reservations/export?format=csv&q=no-such-host-zzz", f.authHdr(), "")
+	if w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	rows, err := csv.NewReader(strings.NewReader(w.Body.String())).ReadAll()
+	if err != nil || len(rows) != 1 || rows[0][0] != "id" || len(rows[0]) < 2 {
+		t.Fatalf("rows %v err %v", rows, err)
+	}
+}

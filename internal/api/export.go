@@ -5,8 +5,11 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
+	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
@@ -53,35 +56,22 @@ func (s *Server) handleListExport(list exportList) http.HandlerFunc {
 			s.fail(w, r, badRequest("format", "invalid_value", list.path+" export as csv only"))
 			return
 		}
-		ir := r.Clone(r.Context())
 		q := r.URL.Query()
 		q.Del("format")
 		q.Del("limit")
 		q.Del("offset")
-		ir.URL.RawQuery = q.Encode()
-		cw := newCaptureWriter()
-		list.handler(cw, ir)
-		if cw.status != http.StatusOK {
-			for k, v := range cw.hdr {
-				w.Header()[k] = v
+		// One read of the revision id, used for the header and the blocks.
+		var id string
+		if format == "conf" {
+			var err error
+			if id, _, err = s.readID(r); err != nil {
+				s.failStore(w, r, err)
+				return
 			}
-			w.WriteHeader(cw.status)
-			_, _ = w.Write(cw.body.Bytes())
-			return
 		}
-		dec := json.NewDecoder(&cw.body)
-		dec.UseNumber()
-		var doc map[string]any
-		if err := dec.Decode(&doc); err != nil {
-			s.fail(w, r, err)
+		ir, cw, items, ok := s.exportItems(w, r, list, q)
+		if !ok {
 			return
-		}
-		rawItems, _ := doc[list.key].([]any)
-		items := make([]map[string]any, 0, len(rawItems))
-		for _, it := range rawItems {
-			if m, ok := it.(map[string]any); ok {
-				items = append(items, m)
-			}
 		}
 		qv := ir.URL.Query()
 		qv.Del("view")
@@ -96,17 +86,28 @@ func (s *Server) handleListExport(list exportList) http.HandlerFunc {
 		ctype := "text/csv; charset=utf-8"
 		if format == "csv" {
 			var err error
-			if body, err = exportCSV(items); err != nil {
+			if len(items) == 0 {
+				// No match: take the columns from the unfiltered list so the
+				// header row still shows (only the view survives).
+				pq := url.Values{}
+				if v := q.Get("view"); v != "" {
+					pq.Set("view", v)
+				}
+				if _, _, probe, ok := s.exportItems(w, r, list, pq); ok {
+					items = probe[:min(len(probe), 1)]
+				} else {
+					return
+				}
+				body, err = exportCSV(items, true)
+			} else {
+				body, err = exportCSV(items, false)
+			}
+			if err != nil {
 				s.fail(w, r, err)
 				return
 			}
 		} else {
 			ctype = "text/plain; charset=utf-8"
-			id, _, err := s.readID(r)
-			if err != nil {
-				s.failStore(w, r, err)
-				return
-			}
 			m, _, err := s.pipeline.Revision(r.Context(), id)
 			if err != nil {
 				s.failStore(w, r, err)
@@ -149,6 +150,38 @@ func (s *Server) handleListExport(list exportList) http.HandlerFunc {
 	}
 }
 
+// exportItems runs the list handler with the query q and returns the request
+// it ran with, the captured answer and its items. ok is false when the answer
+// was already written (an error).
+func (s *Server) exportItems(w http.ResponseWriter, r *http.Request, list exportList, q url.Values) (ir *http.Request, cw *captureWriter, items []map[string]any, ok bool) {
+	ir = r.Clone(r.Context())
+	ir.URL.RawQuery = q.Encode()
+	cw = newCaptureWriter()
+	list.handler(cw, ir)
+	if cw.status != http.StatusOK {
+		for k, v := range cw.hdr {
+			w.Header()[k] = v
+		}
+		w.WriteHeader(cw.status)
+		_, _ = w.Write(cw.body.Bytes())
+		return
+	}
+	dec := json.NewDecoder(&cw.body)
+	dec.UseNumber()
+	var doc map[string]any
+	if err := dec.Decode(&doc); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	rawItems, _ := doc[list.key].([]any)
+	for _, it := range rawItems {
+		if m, isMap := it.(map[string]any); isMap {
+			items = append(items, m)
+		}
+	}
+	return ir, cw, items, true
+}
+
 // isScalar reports whether v is a JSON scalar.
 func isScalar(v any) bool {
 	switch v.(type) {
@@ -170,7 +203,7 @@ func csvColumn(v any) bool {
 
 // exportCSV writes items as RFC 4180 CSV: id first, then the other scalar
 // columns by name.
-func exportCSV(items []map[string]any) ([]byte, error) {
+func exportCSV(items []map[string]any, headerOnly bool) ([]byte, error) {
 	set := map[string]bool{}
 	for _, it := range items {
 		for k, v := range it {
@@ -199,7 +232,10 @@ func exportCSV(items []map[string]any) ([]byte, error) {
 	}
 	var buf bytes.Buffer
 	if len(cols) == 0 {
-		return nil, nil
+		cols = []string{"id"}
+	}
+	if headerOnly {
+		items = nil
 	}
 	cw := csv.NewWriter(&buf)
 	cw.UseCRLF = true
@@ -217,10 +253,10 @@ func exportCSV(items []map[string]any) ([]byte, error) {
 	return buf.Bytes(), cw.Error()
 }
 
-// csvCell is the text of one cell; text that a spreadsheet would read as a
-// formula gets a leading quote.
+// csvCell is the text of one cell; each text that a spreadsheet would read
+// as a formula (leading = + - @ TAB CR, and not a plain number) gets a
+// leading quote. An array cell guards every element.
 func csvCell(v any) string {
-	var s string
 	switch x := v.(type) {
 	case nil:
 		return ""
@@ -229,26 +265,27 @@ func csvCell(v any) string {
 	case json.Number:
 		return x.String()
 	case string:
-		s = x
+		return csvGuard(x)
 	case []any:
 		parts := make([]string, len(x))
 		for i, e := range x {
-			switch y := e.(type) {
-			case nil:
-			case bool:
-				parts[i] = fmt.Sprint(y)
-			case json.Number:
-				parts[i] = y.String()
-			case string:
-				parts[i] = y
+			if _, isArr := e.([]any); !isArr {
+				parts[i] = csvCell(e)
 			}
 		}
-		s = strings.Join(parts, "; ")
+		return strings.Join(parts, "; ")
 	}
-	if s != "" && strings.ContainsRune("=+-@", rune(s[0])) {
-		return "'" + s
+	return ""
+}
+
+func csvGuard(s string) string {
+	if s == "" || !strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+		return s
 	}
-	return s
+	if f, err := strconv.ParseFloat(s, 64); err == nil && !math.IsInf(f, 0) && !math.IsNaN(f) {
+		return s
+	}
+	return "'" + s
 }
 
 // cutBlocks returns the blocks of a rendered config that carry the ids'

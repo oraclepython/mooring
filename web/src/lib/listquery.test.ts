@@ -28,6 +28,10 @@ it('writeQuery leaves out the limit equal to the given default', () => {
 	expect(writeQuery({}, 0, 25, 100)).toBe('?limit=25');
 });
 
+it('exportHref: the caller format beats a filter named format', () => {
+	expect(exportHref('subnets', 'csv', { format: 'conf', q: 'a' })).toBe('/api/v1/subnets/export?format=csv&q=a');
+});
+
 it('exportHref carries the format and the applied filters only', () => {
 	expect(exportHref('subnets', 'csv', { q: '10.0' })).toBe('/api/v1/subnets/export?format=csv&q=10.0');
 	expect(exportHref('subnets', 'conf', {})).toBe('/api/v1/subnets/export?format=conf');
