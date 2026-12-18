@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -48,6 +49,16 @@ func newSrv(t *testing.T, o SpoolOptions, hb time.Duration) *srvRig {
 
 func newSrvHook(t *testing.T, o SpoolOptions, hb time.Duration, hook func(string)) *srvRig {
 	t.Helper()
+	return newSrvFull(t, o, hb, hook, nil)
+}
+
+func newSrvHealth(t *testing.T, o SpoolOptions, hb time.Duration, health func() Health) *srvRig {
+	t.Helper()
+	return newSrvFull(t, o, hb, nil, health)
+}
+
+func newSrvFull(t *testing.T, o SpoolOptions, hb time.Duration, hook func(string), health func() Health) *srvRig {
+	t.Helper()
 	sp := openT(t, t.TempDir(), o)
 	sock := filepath.Join(t.TempDir(), "ev.sock")
 	l, err := net.Listen("unix", sock)
@@ -56,7 +67,7 @@ func newSrvHook(t *testing.T, o SpoolOptions, hb time.Duration, hook func(string
 	}
 	logs := &syncBuf{}
 	s := &Server{Spool: sp, PeerUID: os.Getuid(), PeerGID: os.Getgid(),
-		Log: slog.New(slog.NewTextHandler(logs, nil)), Heartbeat: hb, hook: hook}
+		Log: slog.New(slog.NewTextHandler(logs, nil)), Heartbeat: hb, hook: hook, Health: health}
 	r := &srvRig{sp: sp, sock: sock, l: l, logs: logs, done: make(chan error, 1)}
 	go func() { r.done <- s.Serve(l) }()
 	t.Cleanup(func() { l.Close(); <-r.done })
@@ -348,7 +359,7 @@ func TestServerHeartbeat(t *testing.T) {
 	c.Write([]byte(`{"op":"subscribe","after":0}` + "\n"))
 	c.SetReadDeadline(time.Now().Add(2 * time.Second))
 	line, err := bufio.NewReader(c).ReadString('\n')
-	if err != nil || !strings.HasPrefix(line, `{"heartbeat":"`) || !strings.Contains(line, `"last":0`) {
+	if err != nil || !strings.HasPrefix(line, `{"heartbeat":"`) || !strings.Contains(line, `"last":0`) || !strings.Contains(line, `"stuck":false`) {
 		t.Fatalf("line %q err %v", line, err)
 	}
 }
@@ -750,5 +761,178 @@ func TestServeLogOverflow(t *testing.T) {
 	}
 	if m := readMap(t, br); m["line"] != "f" {
 		t.Fatalf("got %v", m)
+	}
+}
+
+// epochCollect subscribes with an epoch until n events arrived.
+func epochCollect(t *testing.T, sock, epoch string, after uint64, n int, conn func(string)) []Event {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var got []Event
+	err := SubscribeEpoch(ctx, sock, epoch, after, conn, func(e Event) error {
+		got = append(got, e)
+		if len(got) == n {
+			return errors.New("enough")
+		}
+		return nil
+	})
+	if len(got) != n {
+		t.Fatalf("got %d events, want %d (err %v)", len(got), n, err)
+	}
+	return got
+}
+
+func TestServerHelloEpoch(t *testing.T) {
+	r := newSrv(t, opts(), time.Hour)
+	fill(t, r.sp, 2)
+	c, err := net.Dial("unix", r.sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	c.Write([]byte(`{"op":"subscribe","after":0,"epoch":""}` + "\n"))
+	c.SetReadDeadline(time.Now().Add(3 * time.Second))
+	br := bufio.NewReader(c)
+	l1, err := br.ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	var h struct {
+		Hello Health `json:"hello"`
+	}
+	if err := json.Unmarshal([]byte(l1), &h); err != nil || h.Hello.Epoch != r.sp.Epoch() || h.Hello.Last != 2 || h.Hello.Stuck {
+		t.Fatalf("hello %q %+v %v", l1, h, err)
+	}
+	l2, err := br.ReadString('\n')
+	if err != nil || !strings.Contains(l2, `"seq":1`) {
+		t.Fatalf("%q %v", l2, err)
+	}
+}
+
+func TestServerNoHelloWithoutEpoch(t *testing.T) {
+	r := newSrv(t, opts(), time.Hour)
+	fill(t, r.sp, 1)
+	line := rawExchange(t, r.sock, `{"op":"subscribe","after":0}`+"\n")
+	if !strings.Contains(line, `"seq":1`) || strings.Contains(line, "hello") {
+		t.Fatalf("%q", line)
+	}
+}
+
+func TestServerEpochMismatchResets(t *testing.T) {
+	r := newSrv(t, opts(), time.Hour)
+	fill(t, r.sp, 3)
+	var conns []string
+	got := epochCollect(t, r.sock, "0190a1b2-0000-7000-8000-000000000000", 2, 4, func(e string) { conns = append(conns, e) })
+	if got[0].Type != Gap || got[0].Seq != 0 {
+		t.Fatalf("first %+v", got[0])
+	}
+	var d struct {
+		Reason   string `json:"reason"`
+		After    uint64 `json:"after"`
+		FirstSeq uint64 `json:"first_seq"`
+	}
+	if err := json.Unmarshal(got[0].Detail, &d); err != nil || d.Reason != "spool-reset" || d.After != 2 || d.FirstSeq != 1 {
+		t.Fatalf("detail %s %+v %v", got[0].Detail, d, err)
+	}
+	for i, want := range []uint64{1, 2, 3} {
+		if got[i+1].Seq != want {
+			t.Fatalf("seqs %+v", got)
+		}
+	}
+	if len(conns) != 1 || conns[0] != r.sp.Epoch() {
+		t.Fatalf("connected %v", conns)
+	}
+}
+
+func TestServerEpochMatchNoGap(t *testing.T) {
+	r := newSrv(t, opts(), time.Hour)
+	fill(t, r.sp, 3)
+	got := epochCollect(t, r.sock, r.sp.Epoch(), 2, 1, nil)
+	if got[0].Seq != 3 {
+		t.Fatalf("%+v", got[0])
+	}
+}
+
+func TestServerEmptyEpochTrustsAfter(t *testing.T) {
+	r := newSrv(t, opts(), time.Hour)
+	fill(t, r.sp, 3)
+	got := epochCollect(t, r.sock, "", 2, 1, nil)
+	if got[0].Seq != 3 {
+		t.Fatalf("%+v", got[0])
+	}
+}
+
+func TestServerHealthOp(t *testing.T) {
+	r := newSrvHealth(t, opts(), time.Hour, func() Health { return Health{Stuck: true, Problem: "docker down"} })
+	fill(t, r.sp, 3)
+	h, err := Probe(context.Background(), r.sock)
+	want := Health{Epoch: r.sp.Epoch(), Last: 3, Stuck: true, Problem: "docker down"}
+	if err != nil || h != want {
+		t.Fatalf("%+v %v", h, err)
+	}
+	r2 := newSrv(t, opts(), time.Hour)
+	h, err = Probe(context.Background(), r2.sock)
+	if err != nil || h.Stuck || h.Problem != "" {
+		t.Fatalf("%+v %v", h, err)
+	}
+}
+
+func TestProbeNoAnswer(t *testing.T) {
+	sock := fakeServer(t, func(c net.Conn) { time.Sleep(3 * time.Second) })
+	old := probeTimeout
+	probeTimeout = 100 * time.Millisecond
+	defer func() { probeTimeout = old }()
+	start := time.Now()
+	if _, err := Probe(context.Background(), sock); err == nil || time.Since(start) > time.Second {
+		t.Fatalf("err %v after %v", err, time.Since(start))
+	}
+}
+
+func TestSubscribeEpochStuckHello(t *testing.T) {
+	r := newSrvHealth(t, opts(), time.Hour, func() Health { return Health{Stuck: true, Problem: "docker down"} })
+	fill(t, r.sp, 1)
+	called := false
+	err := SubscribeEpoch(context.Background(), r.sock, "", 0, func(string) { called = true },
+		func(Event) error { called = true; return nil })
+	if err == nil || err.Error() != "events: helper: docker down" || called {
+		t.Fatalf("err %v called %v", err, called)
+	}
+}
+
+func TestSubscribeEpochStuckHeartbeat(t *testing.T) {
+	var stuck atomic.Bool
+	r := newSrvHealth(t, opts(), 30*time.Millisecond, func() Health {
+		return Health{Stuck: stuck.Load(), Problem: "docker down"}
+	})
+	fill(t, r.sp, 1)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	err := SubscribeEpoch(ctx, r.sock, "", 0, nil, func(Event) error { stuck.Store(true); return nil })
+	if err == nil || !strings.HasPrefix(err.Error(), "events: helper: ") {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestSubscribeEpochNeedsHello(t *testing.T) {
+	sock := fakeServer(t, func(c net.Conn) {
+		bufio.NewReader(c).ReadString('\n')
+		c.Write([]byte(`{"seq":1,"id":"x","type":"dhcpack","time":"2026-12-10T00:00:00Z","source":"log"}` + "\n"))
+	})
+	err := SubscribeEpoch(context.Background(), sock, "", 0, nil, func(Event) error { return nil })
+	if err == nil || err.Error() != "events: no hello from the helper" {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestSubscribeEpochServerError(t *testing.T) {
+	sock := fakeServer(t, func(c net.Conn) {
+		bufio.NewReader(c).ReadString('\n')
+		c.Write([]byte(`{"error":"busy"}` + "\n"))
+	})
+	called := false
+	err := SubscribeEpoch(context.Background(), sock, "", 0, func(string) { called = true }, func(Event) error { return nil })
+	if err == nil || err.Error() != "events: server: busy" || called {
+		t.Fatalf("err %v called %v", err, called)
 	}
 }
