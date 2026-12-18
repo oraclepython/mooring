@@ -52,7 +52,7 @@ func TestFullSubscriberDropped(t *testing.T) {
 	fast, cf := h.Subscribe()
 	defer cf()
 	start := time.Now()
-	for i := 0; i < 17; i++ {
+	for i := 0; i <= subBuffer; i++ {
 		h.Publish(Event{Name: "n", Data: i})
 		<-fast
 	}
@@ -60,10 +60,10 @@ func TestFullSubscriberDropped(t *testing.T) {
 		t.Fatalf("Publish blocked: %v", d)
 	}
 	n := 0
-	for range slow { // closed after 16 buffered events
+	for range slow { // closed after subBuffer buffered events
 		n++
 	}
-	if n != 16 {
+	if n != subBuffer {
 		t.Fatalf("buffered %d", n)
 	}
 }
@@ -84,5 +84,41 @@ func TestCloseClosesSubscribers(t *testing.T) {
 	h.Close()
 	if h.Subscribers() != 0 {
 		t.Error("subscribers after close")
+	}
+}
+
+// TestLossyEventsSkipFullSubscriber: a burst of lossy events beyond the
+// buffer skips the subscriber instead of dropping it; a later normal event
+// still arrives once there is room (leg 17d: log lines during a deployment).
+func TestLossyEventsSkipFullSubscriber(t *testing.T) {
+	h := NewHub()
+	ch, cancel := h.Subscribe()
+	defer cancel()
+	for i := 0; i < subBuffer+50; i++ {
+		h.Publish(Event{Name: "log-line", Lossy: true})
+	}
+	if h.Subscribers() != 1 {
+		t.Fatalf("subscriber dropped by lossy events")
+	}
+	for i := 0; i < subBuffer; i++ {
+		<-ch
+	}
+	h.Publish(Event{Name: "deploy-result"})
+	if e, ok := <-ch; !ok || e.Name != "deploy-result" {
+		t.Fatalf("got %+v %v", e, ok)
+	}
+}
+
+// TestFullSubscriberDroppedByNormalEvent: a normal event to a full
+// subscriber still drops it (its stream ends and the client reconnects).
+func TestFullSubscriberDroppedByNormalEvent(t *testing.T) {
+	h := NewHub()
+	_, cancel := h.Subscribe()
+	defer cancel()
+	for i := 0; i <= subBuffer; i++ {
+		h.Publish(Event{Name: "drift"})
+	}
+	if h.Subscribers() != 0 {
+		t.Fatalf("full subscriber kept")
 	}
 }

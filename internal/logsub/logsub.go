@@ -83,7 +83,7 @@ func (s *Subscriber) add(l dhcpevent.LogLine) {
 	}
 	s.mu.Unlock()
 	if s.Hub != nil {
-		s.Hub.Publish(events.Event{Name: "log-line", Data: out})
+		s.Hub.Publish(events.Event{Name: "log-line", Data: out, Lossy: true})
 	}
 }
 
