@@ -2,7 +2,7 @@
 
 - **Status:** open
 - **Area:** Client and UI
-- **Timeline group:** N11
+- **Timeline group:** N12
 - **Source:** leg-17c1 task and whole-branch reviews (2026-12-13)
 
 Deferred minors: global-item provenance matches `equiv` paths whose `#n` ordinal can shift,

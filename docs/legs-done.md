@@ -18,7 +18,7 @@ after they are done; the plan of record for work not yet started is the
   were written while each leg was being built and are often out of date,
   so this page gives the final state.
 
-Last swept 2026-12-17: main accdc01, code eef73d1, the same code as on ns10.
+Last swept 2026-12-18: main fc4a86f, code fa39812, the same code as on ns10.
 
 ## Legs
 
@@ -58,6 +58,8 @@ Every row is merged into main and deployed on ns10.
 | [fix](03.legs-done/fix-param-expressions.md) | `= expression` on server parameters: parked 2026-11-21, done in 15a (B-033) |
 | [16a](03.legs-done/leg-16a-retire-pair-checks.md) | Retired the pair-era ns10 checks (N2); PR #63, on ns10 d5ea554 |
 | [16b](03.legs-done/leg-16b-leases-no-polling.md) | No status polling in `mooring-leases`; the API triggers its reads (N3); PR #65, on ns10 09f9e43 |
+| [17](03.legs-done/leg-17-ui-redesign.md) | UI redesign 17a–17e (N11): `/api/v1`, shell, entity pages, Settings, async deploy console and live log, export, `/v1` retired; last PR #98, on ns10 4f6769c |
+| [18](03.legs-done/leg-18-lifecycle-dns-follow-ups.md) | Lifecycle and DNS follow-ups (N4): 18a deletion safety (PR #90), 18b minors (PR #100); on ns10 fa39812 |
 
 ## Other finished items
 

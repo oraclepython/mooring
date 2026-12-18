@@ -2,7 +2,7 @@
 
 - **Status:** open
 - **Area:** Client and UI
-- **Timeline group:** N11
+- **Timeline group:** N12
 - **Source:** leg-17c2 task and whole-branch reviews (2026-12-17)
 
 Deferred minors: `MOORING_DRIFT_SAFETY_POLL=off` with `MOORING_DRIFT_SAFETY_POLL_S=90` seeds

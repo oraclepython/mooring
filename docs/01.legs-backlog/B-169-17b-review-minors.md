@@ -2,7 +2,7 @@
 
 - **Status:** open
 - **Area:** Client and UI
-- **Timeline group:** N11
+- **Timeline group:** N12
 - **Source:** leg-17b whole-branch review (2026-12-12)
 
 Deferred minors: text-type statement values and option items carry dhcpd's quotes; the
