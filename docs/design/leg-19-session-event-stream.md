@@ -1,6 +1,6 @@
 # Leg 19: Session event stream — notes
 
-Status: **built 2026-12-18** (PR pending merge and deploy), planned and built on Dan's go of 2026-12-18 (plan N1, N5 and N8 with an opus
+Status: **done 2026-12-18** (merged PR #104, deployed to ns10 at c1fb6b4), planned and built on Dan's go of 2026-12-18 (plan N1, N5 and N8 with an opus
 planner and an opus reviewer, implement with sonnet, open PRs, merge and deploy).
 Item: N8a (B-113, from the leg-14a final review M6). Plan:
 [`../plans/leg-19-session-event-stream.md`](../plans/leg-19-session-event-stream.md).
@@ -121,3 +121,23 @@ leave a logged-in tab idle past the idle limit; the overlay appears within ~25 s
   session-ended routing.
 - Dispatches: opus 3 (planner, reviewer, planner fix round), sonnet 4 (3 implementers, 1 review);
   fix rounds 0.
+
+## 8. Notes for later legs
+
+- B-180: the event stream stays dead after a non-401 fatal error (ruling 7).
+- Own-tab logout navigates twice (both land on `/login`).
+- No layout test for the session-ended routing.
+- Pending for Dan: a manual two-tab logout check on ns10 (§5).
+
+
+## 9. Decision log
+
+1. §3 ruling 1, 2026-12-18, Claude's call: Logout is a signal: in-memory `streamSet` ends the session's streams at once
+2. §3 ruling 2, 2026-12-18, Claude's call: Register the stream, then re-check authentication (no stream slips past logout)
+3. §3 ruling 3, 2026-12-18, Claude's call: Expiry and token deletion are checked at the existing 25 s heartbeat, without touching the session
+4. §3 ruling 4, 2026-12-18, Claude's call: Fail closed on a store error at the heartbeat (stream ends, browser reconnects)
+5. §3 ruling 5, 2026-12-18, Claude's call: One terminal `session-ended` event with reason `logout` or `invalid`; bearer streams get `invalid`
+6. §3 ruling 6, 2026-12-18, Claude's call: Web closes its own `EventSource`, then routes: logout to `/login?next=`, otherwise the login overlay
+7. §3 ruling 7, 2026-12-18, Claude's call: Web: a fatal stream error asks `GET /v1/session`; only a 401 reports expiry (B-180 for 5xx)
+8. §3 ruling 8, 2026-12-18, Claude's call: Web: the stream follows the login overlay (closed while up, reopened after login)
+9. §3 ruling 9, 2026-12-18, Claude's call: E2E: one subtest, logout through the proxy ends the stream with `session-ended`

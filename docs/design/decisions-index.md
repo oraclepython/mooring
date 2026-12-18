@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-18 (legs 17d, 17e, 18b), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
+2026-12-18 (legs 19, 20; 17d, 17e, 18b), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
 
 ## Architecture (Dan's decisions only)
 
@@ -625,6 +625,40 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 18b-5 | The waiting notice names the pending deletions (due hosts missing from the draft head) | Claude's call | [leg-18b §2](leg-18b-lifecycle-minors.md#2-rulings-claudes-calls-open-to-dans-correction) |
 | 18b-6 | Retention runs from the engine once a day; outages merge only across gaps under a day | Claude's call | [leg-18b §2](leg-18b-lifecycle-minors.md#2-rulings-claudes-calls-open-to-dans-correction) |
 | 18b-7 | Kept and dropped 15d/15e minors as listed in the notes | Claude's call | [leg-18b §2](leg-18b-lifecycle-minors.md#2-rulings-claudes-calls-open-to-dans-correction) |
+
+## Leg 19: session event stream (2026-12-18)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 19-1 | Logout is a signal: in-memory `streamSet` ends the session's streams at once | Claude's call | [leg-19 §3](leg-19-session-event-stream.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 19-2 | Register the stream, then re-check authentication (no stream slips past logout) | Claude's call | [leg-19 §3](leg-19-session-event-stream.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 19-3 | Expiry and token deletion are checked at the existing 25 s heartbeat, without touching the session | Claude's call | [leg-19 §3](leg-19-session-event-stream.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 19-4 | Fail closed on a store error at the heartbeat (stream ends, browser reconnects) | Claude's call | [leg-19 §3](leg-19-session-event-stream.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 19-5 | One terminal `session-ended` event with reason `logout` or `invalid`; bearer streams get `invalid` | Claude's call | [leg-19 §3](leg-19-session-event-stream.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 19-6 | Web closes its own `EventSource`, then routes: logout to `/login?next=`, otherwise the login overlay | Claude's call | [leg-19 §3](leg-19-session-event-stream.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 19-7 | Web: a fatal stream error asks `GET /v1/session`; only a 401 reports expiry (B-180 for 5xx) | Claude's call | [leg-19 §3](leg-19-session-event-stream.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 19-8 | Web: the stream follows the login overlay (closed while up, reopened after login) | Claude's call | [leg-19 §3](leg-19-session-event-stream.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 19-9 | E2E: one subtest, logout through the proxy ends the stream with `session-ended` | Claude's call | [leg-19 §3](leg-19-session-event-stream.md#3-rulings-claudes-calls-open-to-dans-correction) |
+
+## Leg 20: event pipeline reliability (2026-12-18)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 20-1 | Split 20a/20b; the issue fixes #77, #96, #97 on their own `fix/` branches, merged first | Claude's call | [leg-20 §3](leg-20-event-pipeline-reliability.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 20-2 | Spool epoch: UUIDv7 in an `epoch` file, new on a recreated, quarantined or lost spool | Claude's call | [leg-20 §3](leg-20-event-pipeline-reliability.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 20-3 | Epoch in the protocol: optional request `epoch`, hello line, `spool-reset` on mismatch | Claude's call | [leg-20 §3](leg-20-event-pipeline-reliability.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 20-4 | API cursor is (epoch, after): migration 0018, moved in the same transaction as each stored event | Claude's call | [leg-20 §3](leg-20-event-pipeline-reliability.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 20-5 | A corrupt cursor is renamed to `cursor.json.corrupt` and reported as gap `cursor-corrupt` | Claude's call | [leg-20 §3](leg-20-event-pipeline-reliability.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 20-6 | A corrupt spool is quarantined to `spool.corrupt` and reported as gap `spool-corrupt` | Claude's call | [leg-20 §3](leg-20-event-pipeline-reliability.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 20-7 | Helper health = Docker reachable: `Inspect` timeout 30 s, stuck after 2 min, computed on demand (no timer) | Claude's call | [leg-20 §3](leg-20-event-pipeline-reliability.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 20-8 | Health travels on the hello, heartbeats and a new `health` op; healthcheck uses it; the API closes the gate as `events-unavailable` | Claude's call | [leg-20 §3](leg-20-event-pipeline-reliability.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 20-9 | One `container-recreated` gap for a recreated container | Claude's call | [leg-20 §3](leg-20-event-pipeline-reliability.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 20-10 | #77: the test deadline starts when the producer has finished appending | Claude's call | [leg-20 §3](leg-20-event-pipeline-reliability.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 20-11 | #97: `edited-while-stopped` lasts for the whole dhcpd run | Claude's call | [leg-20 §3](leg-20-event-pipeline-reliability.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 20-12 | #96: the expected mount set gains `helper-state` | Claude's call | [leg-20 §3](leg-20-event-pipeline-reliability.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 20-13 | Unit tests, not e2e, for 20b; upgrade path proven by the ns10 post-deploy check | Claude's call | [leg-20 §3](leg-20-event-pipeline-reliability.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 20-14 | Plan review fixes applied (opus reviewer) | Claude's call | [leg-20 §9](leg-20-event-pipeline-reliability.md#9-decision-log) |
+| 20-15 | Fix round 1: emptied spool gets a new epoch; recreate replay starts 1 s early | Claude's call | [leg-20 §9](leg-20-event-pipeline-reliability.md#9-decision-log) |
 
 ## Tracking and process (2026-12-11/12)
 

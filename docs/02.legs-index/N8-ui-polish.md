@@ -1,0 +1,6 @@
+# N8: UI polish
+
+- **State:** Next (not approved; Dan's go of 2026-12-18 covers it after N5)
+- **Backlog:** [B-107](../01.legs-backlog/B-107-grid-polish.md), [B-108](../01.legs-backlog/B-108-reserve-device-re-seed-keeps-only.md), [B-122](../01.legs-backlog/B-122-ranges-panel-overlapping-loads-and-a.md), [B-080](../01.legs-backlog/B-080-sveltekit-route-announcer-trips-the-csp.md), [B-081](../01.legs-backlog/B-081-deploy-result-wording.md), [B-082](../01.legs-backlog/B-082-static-asset-serving-polish.md), [B-083](../01.legs-backlog/B-083-general-answer-schema-openapi-test.md), [B-084](../01.legs-backlog/B-084-gate-schema-check-compares-to-the.md), [B-085](../01.legs-backlog/B-085-subnet-answer-carries-its-key-e2e.md), [B-086](../01.legs-backlog/B-086-key-zone-in-one-batch.md), [B-087](../01.legs-backlog/B-087-attribute-l3-findings-to-batch-steps.md), [B-094](../01.legs-backlog/B-094-openapi-fetch-percent-encodes-in-typed.md), [B-097](../01.legs-backlog/B-097-a-queued-key-create-carries-no.md), [B-180](../01.legs-backlog/B-180-event-stream-dead-on-non-401.md)
+
+Grid, reserve-from-lease form, CSP, static assets, schema tests; B-180 (event stream dead after a non-401 error) joined from leg 19. Small items. N12 (UI redesign leftovers) goes with it.
