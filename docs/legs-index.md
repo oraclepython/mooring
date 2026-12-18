@@ -50,7 +50,7 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| [N8a](02.legs-index/N8a-session-event-stream.md) | Leg 19: session event stream (B-113), building on Dan's go of 2026-12-18 (N8a, N1, N5, N8: plan, build, merge, deploy) |
+| [N8a](02.legs-index/N8a-session-event-stream.md) | Leg 19: session event stream (~~B-113~~) — ✅ done 2026-12-18 (PR #104; ns10 at c1fb6b4) |
 
 
 ## Next (not approved; Dan chooses)

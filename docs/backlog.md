@@ -219,7 +219,7 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-110](01.legs-backlog/B-110-drift-watch-and-drift-aware-writes.md) | Drift watch and drift-aware writes (leg 14a) | done in leg-14a |
 | [B-111](01.legs-backlog/B-111-leases-watcher-polling.md) | Leases watcher polling | done, leg 16b (2026-12-12): API triggers the reads; 5-min safety net kept |
 | [B-112](01.legs-backlog/B-112-drift-overlap-with-the-draft-itself.md) | Drift overlap with the draft itself: no way-out hint | done in leg-14b |
-| [B-113](01.legs-backlog/B-113-event-stream-outlives-its-session.md) | Event stream outlives its session | open |
+| [B-113](01.legs-backlog/B-113-event-stream-outlives-its-session.md) | Event stream outlives its session | done in leg-19 (PR #104, 2026-12-18) |
 | [B-114](01.legs-backlog/B-114-drift-events-pruning-and-atomic-record.md) | `drift_events` pruning and atomic record+resolve | open |
 | [B-115](01.legs-backlog/B-115-batch-body-decoded-twice-legacy-name.md) | Batch body decoded twice; legacy name paths in opEntity | open |
 | [B-116](01.legs-backlog/B-116-filewatch-rearmed-does-not-refresh-last.md) | filewatch: `Rearmed` does not refresh `last` | done in leg-15b3 |
