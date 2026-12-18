@@ -1,6 +1,6 @@
 # Leg 19: Session event stream — notes
 
-Status: **planned 2026-12-18**, building on Dan's go of 2026-12-18 (plan N1, N5 and N8 with an opus
+Status: **built 2026-12-18** (PR pending merge and deploy), planned and built on Dan's go of 2026-12-18 (plan N1, N5 and N8 with an opus
 planner and an opus reviewer, implement with sonnet, open PRs, merge and deploy).
 Item: N8a (B-113, from the leg-14a final review M6). Plan:
 [`../plans/leg-19-session-event-stream.md`](../plans/leg-19-session-event-stream.md).
@@ -107,4 +107,17 @@ leave a logged-in tab idle past the idle limit; the overlay appears within ~25 s
 
 ## 7. Results
 
-(filled at the end of the leg)
+- Commits: API 356632d (`streamSet`, logout ends streams, register-then-recheck, heartbeat
+  credential check, `session-ended`, OpenAPI), web bd168c4 (`onSessionEnded`, fatal `onerror` →
+  `GET /v1/session`, overlay closes/reopens the stream), e2e 9984ba0 (logout through the proxy).
+- Gate `--web` green after every task. Full e2e: all green except the known #96/#97 (B-179, also on
+  main); the new proxy subtest passes.
+- Plan review (opus): approve with fixes, 1 important + 8 minor, all applied before building.
+  Whole-branch review (sonnet): 0 critical, 0 important, 3 minor — kept as is: test waits by
+  polling `count()` (test-only, copies `TestEventsEndsOnClientGone`); `'expired'` can be reported
+  twice (idempotent); the layout's reaction has no unit test → checked by hand on ns10 after the
+  deploy (§5), and recorded as a deferred minor.
+- Deferred minors: own-tab logout navigates twice (both land on `/login`); no layout test for the
+  session-ended routing.
+- Dispatches: opus 3 (planner, reviewer, planner fix round), sonnet 4 (3 implementers, 1 review);
+  fix rounds 0.
