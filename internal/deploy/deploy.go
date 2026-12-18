@@ -63,6 +63,16 @@ type Deployer struct {
 	// Log, when set, gets a WARN line for every restore and failed
 	// restore; never a secret.
 	Log *slog.Logger
+	// OnStep, when set, is told each step as it starts and ends: state is
+	// StepStart, StepOK or StepFailed. It must not block.
+	OnStep func(step, state string)
+}
+
+// Step tells OnStep, when set, that step is in state.
+func (d *Deployer) Step(step, state string) {
+	if d.OnStep != nil {
+		d.OnStep(step, state)
+	}
 }
 
 // Result is how an Install ended.
@@ -98,6 +108,18 @@ const (
 	StepRestart = "restart"
 	// StepWaitReady waits for dhcpd's start marker.
 	StepWaitReady = "wait-ready"
+	// StepRestore puts the old file back after a failed install, restart
+	// or wait.
+	StepRestore = "restore"
+	// StepRecord records the deployment in the draft (the pipeline's step).
+	StepRecord = "record"
+)
+
+// The states of a step, as OnStep reports them.
+const (
+	StepStart  = "start"
+	StepOK     = "ok"
+	StepFailed = "failed"
 )
 
 // Kinds of failure; an *Error matches one of them with errors.Is.
@@ -344,26 +366,41 @@ func (d *Deployer) Install(ctx context.Context, req Request) (Result, error) {
 	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
 		r.uid, r.gid = int(st.Uid), int(st.Gid)
 	}
+	d.Step(StepTest, StepStart)
 	if res, err := r.test(ctx, rendered); err != nil {
+		d.Step(StepTest, StepFailed)
 		return res, err
 	}
+	d.Step(StepTest, StepOK)
+	d.Step(StepBackup, StepStart)
 	backup, err := r.backup()
 	if err != nil {
+		d.Step(StepBackup, StepFailed)
 		return r.fail(StepBackup, ErrFiles, err, "")
 	}
+	d.Step(StepBackup, StepOK)
+	d.Step(StepInstall, StepStart)
 	if renamed, err := r.replace(rendered); err != nil {
+		d.Step(StepInstall, StepFailed)
 		if !renamed {
 			return r.fail(StepInstall, ErrFiles, err, backup)
 		}
 		return r.restore(ctx, StepInstall, ErrFiles, err, backup)
 	}
+	d.Step(StepInstall, StepOK)
+	d.Step(StepRestart, StepStart)
 	since, err := d.Helper.Restart(ctx)
 	if err != nil {
+		d.Step(StepRestart, StepFailed)
 		return r.restore(ctx, StepRestart, helperKind(err), err, backup)
 	}
+	d.Step(StepRestart, StepOK)
+	d.Step(StepWaitReady, StepStart)
 	if err := d.Helper.WaitReady(ctx, since, d.wait()); err != nil {
+		d.Step(StepWaitReady, StepFailed)
 		return r.restore(ctx, StepWaitReady, helperKind(err), err, backup)
 	}
+	d.Step(StepWaitReady, StepOK)
 	return Result{Status: store.DeploymentApplied, Backup: backup}, nil
 }
 
@@ -500,6 +537,14 @@ func (r *run) restore(ctx context.Context, step string, kind, cause error, backu
 	res := Result{Status: store.DeploymentRestored, Backup: backup, Problems: r.problems("", cause)}
 	e := &Error{Step: step, Status: res.Status, Err: r.masked(kind, cause)}
 	var rerr error
+	r.d.Step(StepRestore, StepStart)
+	defer func() {
+		if rerr != nil {
+			r.d.Step(StepRestore, StepFailed)
+		} else {
+			r.d.Step(StepRestore, StepOK)
+		}
+	}()
 	if _, err := r.replace(r.old); err != nil {
 		e.RestoreStep, rerr = StepInstall, r.masked(ErrFiles, err)
 	} else if since, err := r.d.Helper.Restart(ctx); err != nil {

@@ -579,3 +579,54 @@ func TestSocketHelperDDNSLog(t *testing.T) {
 		t.Fatalf("requests %+v", r)
 	}
 }
+
+// stepLog collects OnStep calls as "step:state".
+func stepLog(d *Deployer) *[]string {
+	var got []string
+	d.OnStep = func(step, state string) { got = append(got, step+":"+state) }
+	return &got
+}
+
+func TestInstallStepsApplied(t *testing.T) {
+	d, _, _ := setup(t)
+	got := stepLog(d)
+	if res, err := install(d); err != nil || res.Status != store.DeploymentApplied {
+		t.Fatalf("%+v %v", res, err)
+	}
+	want := "test:start test:ok backup:start backup:ok install:start install:ok restart:start restart:ok wait-ready:start wait-ready:ok"
+	if s := strings.Join(*got, " "); s != want {
+		t.Fatalf("steps %q", s)
+	}
+}
+
+func TestInstallStepsTestFails(t *testing.T) {
+	d, h, _ := setup(t)
+	h.TestResp = helperproto.Response{RC: 1, Output: "line 3: bad\n"}
+	got := stepLog(d)
+	if _, err := install(d); err == nil {
+		t.Fatal("no error")
+	}
+	if s := strings.Join(*got, " "); s != "test:start test:failed" {
+		t.Fatalf("steps %q", s)
+	}
+}
+
+func TestInstallStepsRestartFailsRestores(t *testing.T) {
+	d, h, _ := setup(t)
+	h.RestartErrs = []error{errors.New("docker said no")}
+	got := stepLog(d)
+	if res, err := install(d); err == nil || res.Status != store.DeploymentRestored {
+		t.Fatalf("%+v %v", res, err)
+	}
+	want := "test:start test:ok backup:start backup:ok install:start install:ok restart:start restart:failed restore:start restore:ok"
+	if s := strings.Join(*got, " "); s != want {
+		t.Fatalf("steps %q", s)
+	}
+}
+
+func TestInstallNoOnStep(t *testing.T) {
+	d, _, _ := setup(t)
+	if res, err := install(d); err != nil || res.Status != store.DeploymentApplied {
+		t.Fatalf("%+v %v", res, err)
+	}
+}

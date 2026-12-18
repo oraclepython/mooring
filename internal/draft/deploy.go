@@ -77,16 +77,28 @@ const CodeDrift = "drift"
 // DeploymentFailed with the panic in the problems, then re-raised. Once
 // the row exists, ctx's cancellation no longer stops the deployment.
 func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deployer) (store.Deployment, error) {
-	if !p.deploying.CompareAndSwap(false, true) {
-		return store.Deployment{}, ErrDeploymentRunning
-	}
-	defer p.endDeploy()
-	p.startDeploy()
-	pr, err := p.prepareDeploy(ctx, ifMatch, d)
+	r, err := p.BeginDeploy(ctx, ifMatch, d)
 	if err != nil {
 		return store.Deployment{}, err
 	}
-	return p.install(ctx, d, pr, func(ctx context.Context, row *store.Deployment) error {
+	return r.Wait()
+}
+
+// BeginDeploy is Deploy's synchronous part: the deploying flag, the start
+// hooks and the preparation (every refusal Deploy makes before the row
+// exists is returned here, with a nil Run). The install then runs on its
+// own goroutine; Run.Wait returns what Deploy would have.
+func (p *Pipeline) BeginDeploy(ctx context.Context, ifMatch string, d *deploy.Deployer) (*Run, error) {
+	if !p.deploying.CompareAndSwap(false, true) {
+		return nil, ErrDeploymentRunning
+	}
+	p.startDeploy()
+	pr, err := p.prepareDeploy(ctx, ifMatch, d)
+	if err != nil {
+		p.endDeploy()
+		return nil, err
+	}
+	finish := func(ctx context.Context, row *store.Deployment) error {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		nd, err := p.Store.Adopt(ctx, row.RevisionID)
@@ -97,7 +109,8 @@ func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deploye
 		}
 		p.retain(nd)
 		return nil
-	})
+	}
+	return p.goInstall(ctx, d, pr, finish), nil
 }
 
 // Restore returns to the state deployment id installed (architecture
@@ -120,16 +133,25 @@ func (p *Pipeline) Deploy(ctx context.Context, ifMatch string, d *deploy.Deploye
 // The row's RevisionID is the restored revision. Deploy's row lifecycle,
 // panic handling and errors apply.
 func (p *Pipeline) Restore(ctx context.Context, ifMatch, id string, d *deploy.Deployer) (store.Deployment, error) {
-	if !p.deploying.CompareAndSwap(false, true) {
-		return store.Deployment{}, ErrDeploymentRunning
-	}
-	defer p.endDeploy()
-	p.startDeploy()
-	pr, err := p.prepareRestore(ctx, ifMatch, id, d)
+	r, err := p.BeginRestore(ctx, ifMatch, id, d)
 	if err != nil {
 		return store.Deployment{}, err
 	}
-	return p.install(ctx, d, pr, func(ctx context.Context, row *store.Deployment) error {
+	return r.Wait()
+}
+
+// BeginRestore is Restore's synchronous part, as BeginDeploy is Deploy's.
+func (p *Pipeline) BeginRestore(ctx context.Context, ifMatch, id string, d *deploy.Deployer) (*Run, error) {
+	if !p.deploying.CompareAndSwap(false, true) {
+		return nil, ErrDeploymentRunning
+	}
+	p.startDeploy()
+	pr, err := p.prepareRestore(ctx, ifMatch, id, d)
+	if err != nil {
+		p.endDeploy()
+		return nil, err
+	}
+	finish := func(ctx context.Context, row *store.Deployment) error {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		rb := store.Revision{Model: pr.model, ModelVersion: model.ModelVersion, RenderedSHA256: pr.rev.RenderedSHA256,
@@ -143,7 +165,59 @@ func (p *Pipeline) Restore(ctx context.Context, ifMatch, id string, d *deploy.De
 		// that could fail after the restore was recorded.
 		p.retain(store.Draft{BaseID: nr.ID, HeadID: nr.ID})
 		return nil
-	})
+	}
+	return p.goInstall(ctx, d, pr, finish), nil
+}
+
+// Run is a deployment, restore or restart started by Begin*: Row is the
+// recorded deployment row (zero for a restart); Wait blocks until it ends
+// and returns what Deploy, Restore or Restart would have returned. A panic
+// in the run is re-raised by Wait.
+type Run struct {
+	Row  store.Deployment
+	done chan struct{}
+	out  store.Deployment
+	rr   RestartResult
+	err  error
+	pv   any // recovered panic value
+}
+
+// Done is closed when the run has ended.
+func (r *Run) Done() <-chan struct{} {
+	return r.done
+}
+
+// Wait blocks until the run ends; it panics with the run's panic, if any.
+func (r *Run) Wait() (store.Deployment, error) {
+	<-r.done
+	if r.pv != nil {
+		panic(r.pv)
+	}
+	return r.out, r.err
+}
+
+// WaitRestart is Wait for a run started by BeginRestart.
+func (r *Run) WaitRestart() (RestartResult, error) {
+	<-r.done
+	if r.pv != nil {
+		panic(r.pv)
+	}
+	return r.rr, r.err
+}
+
+// goInstall runs install on its own goroutine and ends the deploying flag
+// after it, a panic included.
+func (p *Pipeline) goInstall(ctx context.Context, d *deploy.Deployer, pr prepared,
+	finish func(context.Context, *store.Deployment) error) *Run {
+	r := &Run{Row: pr.row, done: make(chan struct{})}
+	ctx = context.WithoutCancel(ctx)
+	go func() {
+		defer close(r.done)
+		defer p.endDeploy()
+		defer func() { r.pv = recover() }()
+		r.out, r.err = p.install(ctx, d, pr, finish)
+	}()
+	return r
 }
 
 // install runs d.Install for the prepared deployment and finishes it: it
@@ -192,7 +266,7 @@ func (p *Pipeline) install(ctx context.Context, d *deploy.Deployer, pr prepared,
 	}()
 	if pr.recordOnly {
 		row.Status = store.DeploymentApplied
-		return row, finish(ctx, &row)
+		return row, p.record(ctx, d, &row, finish)
 	}
 	res, ierr := d.Install(ctx, deploy.Request{ID: row.ID, LiveSHA256: pr.liveSHA, Rendered: pr.rendered})
 	row.Status, row.Backup = res.Status, res.Backup
@@ -202,7 +276,20 @@ func (p *Pipeline) install(ctx context.Context, d *deploy.Deployer, pr prepared,
 	if ierr != nil {
 		return row, maskedErr{err: ierr, msg: deploy.Mask(ierr.Error(), pr.secrets)}
 	}
-	return row, finish(ctx, &row)
+	return row, p.record(ctx, d, &row, finish)
+}
+
+// record runs finish as the record step.
+func (p *Pipeline) record(ctx context.Context, d *deploy.Deployer, row *store.Deployment,
+	finish func(context.Context, *store.Deployment) error) error {
+	d.Step(deploy.StepRecord, deploy.StepStart)
+	err := finish(ctx, row)
+	if err != nil {
+		d.Step(deploy.StepRecord, deploy.StepFailed)
+	} else {
+		d.Step(deploy.StepRecord, deploy.StepOK)
+	}
+	return err
 }
 
 // RestartResult is how Restart ended.
@@ -228,25 +315,53 @@ const maxRestartProblems = 20
 // Problems, the masked reason of the wait first, then the masked dhcpd -t
 // output of the live file (or a note that it accepts the file).
 func (p *Pipeline) Restart(ctx context.Context, d *deploy.Deployer) (RestartResult, error) {
-	if !p.deploying.CompareAndSwap(false, true) {
-		return RestartResult{}, ErrDeploymentRunning
-	}
-	defer p.endDeploy()
-	p.startDeploy()
-	since, err := d.Helper.Restart(ctx)
+	r, err := p.BeginRestart(ctx, d)
 	if err != nil {
 		return RestartResult{}, err
 	}
+	return r.WaitRestart()
+}
+
+// BeginRestart takes the deploying flag (ErrDeploymentRunning when that
+// fails) and runs the restart on its own goroutine, reporting through
+// d.Step; Run.WaitRestart returns what Restart would have.
+func (p *Pipeline) BeginRestart(ctx context.Context, d *deploy.Deployer) (*Run, error) {
+	if !p.deploying.CompareAndSwap(false, true) {
+		return nil, ErrDeploymentRunning
+	}
+	p.startDeploy()
+	r := &Run{done: make(chan struct{})}
+	go func() {
+		defer close(r.done)
+		defer p.endDeploy()
+		defer func() { r.pv = recover() }()
+		r.rr, r.err = p.restart(ctx, d)
+	}()
+	return r, nil
+}
+
+// restart is Restart's work.
+func (p *Pipeline) restart(ctx context.Context, d *deploy.Deployer) (RestartResult, error) {
+	d.Step(deploy.StepRestart, deploy.StepStart)
+	since, err := d.Helper.Restart(ctx)
+	if err != nil {
+		d.Step(deploy.StepRestart, deploy.StepFailed)
+		return RestartResult{}, err
+	}
+	d.Step(deploy.StepRestart, deploy.StepOK)
 	res := RestartResult{RestartedAt: since}
 	wait := d.RestartWait
 	if wait <= 0 {
 		wait = deploy.DefaultRestartWait
 	}
+	d.Step(deploy.StepWaitReady, deploy.StepStart)
 	werr := d.Helper.WaitReady(ctx, since, wait)
 	if werr == nil {
+		d.Step(deploy.StepWaitReady, deploy.StepOK)
 		res.Ready = true
 		return res, nil
 	}
+	d.Step(deploy.StepWaitReady, deploy.StepFailed)
 	secrets := p.restartSecrets(ctx)
 	lines := []string{"dhcpd did not report ready after the restart: " + werr.Error()}
 	if resp, terr := d.Helper.Test(ctx, d.LiveName); terr != nil {
