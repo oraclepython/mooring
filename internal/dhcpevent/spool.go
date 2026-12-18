@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // dedupeWindow is how many of the newest stored IDs Append checks.
@@ -22,11 +24,17 @@ const dedupeWindow = 10000
 
 const lastSeqFile = "last-seq"
 
+const epochFile = "epoch"
+
+// ErrSpoolCorrupt wraps every OpenSpool error that means the files are damaged (not an I/O error).
+var ErrSpoolCorrupt = errors.New("spool damaged")
+
 // Spool is an append-only, bounded, on-disk event log: JSON lines in
 // segment files "seg-<first seq, 20 digits zero-padded>.jsonl" in dir.
 type Spool struct {
-	dir string
-	o   SpoolOptions
+	dir   string
+	o     SpoolOptions
+	epoch string
 
 	mu     sync.RWMutex
 	segs   []*segment // oldest first; the last one is being written
@@ -72,11 +80,16 @@ func OpenSpool(dir string, o SpoolOptions) (*Spool, error) {
 		return nil, err
 	}
 	s := &Spool{dir: dir, o: o, ids: map[string]struct{}{}, notify: make(chan struct{})}
+	ep, err := loadEpoch(dir, spoolIsEmpty(dir))
+	if err != nil {
+		return nil, err
+	}
+	s.epoch = ep
 
 	if b, err := os.ReadFile(filepath.Join(dir, lastSeqFile)); err == nil {
 		n, err := strconv.ParseUint(strings.TrimSpace(string(b)), 10, 64)
 		if err != nil {
-			return nil, fmt.Errorf("spool: bad %s: %w", lastSeqFile, err)
+			return nil, fmt.Errorf("%w: bad %s: %v", ErrSpoolCorrupt, lastSeqFile, err)
 		}
 		s.last = n
 	} else if !errors.Is(err, fs.ErrNotExist) {
@@ -91,7 +104,7 @@ func OpenSpool(dir string, o SpoolOptions) (*Spool, error) {
 	for i, p := range names {
 		first, err := strconv.ParseUint(strings.TrimSuffix(strings.TrimPrefix(filepath.Base(p), "seg-"), ".jsonl"), 10, 64)
 		if err != nil {
-			return nil, fmt.Errorf("spool: bad segment name %s", filepath.Base(p))
+			return nil, fmt.Errorf("%w: bad segment name %s", ErrSpoolCorrupt, filepath.Base(p))
 		}
 		g := &segment{first: first, path: p}
 		isLast := i == len(names)-1
@@ -105,7 +118,7 @@ func OpenSpool(dir string, o SpoolOptions) (*Spool, error) {
 		}
 		if bad {
 			if !isLast {
-				return nil, fmt.Errorf("spool: invalid line in %s", filepath.Base(p))
+				return nil, fmt.Errorf("%w: invalid line in %s", ErrSpoolCorrupt, filepath.Base(p))
 			}
 			if err := os.Truncate(p, valid); err != nil {
 				return nil, err
@@ -119,7 +132,7 @@ func OpenSpool(dir string, o SpoolOptions) (*Spool, error) {
 			continue
 		}
 		if len(s.segs) > 0 && s.segs[len(s.segs)-1].lastSeq()+1 != first {
-			return nil, fmt.Errorf("spool: gap before %s", filepath.Base(p))
+			return nil, fmt.Errorf("%w: gap before %s", ErrSpoolCorrupt, filepath.Base(p))
 		}
 		s.segs = append(s.segs, g)
 		s.total += g.count
@@ -162,7 +175,7 @@ func scanSegment(path string, first uint64, visit func(Event)) (valid int64, bad
 		ok := rerr == nil && json.Unmarshal(line, &e) == nil && e.Seq == want
 		if bad {
 			if ok {
-				return valid, true, fmt.Errorf("spool: invalid line before valid data in %s", filepath.Base(path))
+				return valid, true, fmt.Errorf("%w: invalid line before valid data in %s", ErrSpoolCorrupt, filepath.Base(path))
 			}
 			continue
 		}
@@ -386,3 +399,44 @@ func (s *Spool) Close() error {
 	}
 	return nil
 }
+
+// spoolIsEmpty: no segment files and no last-seq, so the seqs restart at 1
+// and an old epoch file must not be reused (an emptied spool is a new one).
+func spoolIsEmpty(dir string) bool {
+	if names, _ := filepath.Glob(filepath.Join(dir, "seg-*.jsonl")); len(names) > 0 {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(dir, lastSeqFile))
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+// loadEpoch returns the spool's epoch (leg 20): the UUID in dir/epoch, or a
+// new UUIDv7 written there when the file is missing or does not hold a UUID.
+func loadEpoch(dir string, fresh bool) (string, error) {
+	p := filepath.Join(dir, epochFile)
+	var b []byte
+	var err error
+	if !fresh {
+		b, err = os.ReadFile(p)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+	} else {
+		err = fs.ErrNotExist
+	}
+	if err == nil {
+		if u, perr := uuid.Parse(strings.TrimSpace(string(b))); perr == nil {
+			return u.String(), nil
+		}
+	}
+	ep := uuid.Must(uuid.NewV7()).String()
+	if err := writeFileAtomic(p, []byte(ep+"\n")); err != nil {
+		return "", err
+	}
+	return ep, nil
+}
+
+// Epoch identifies this spool: a new spool (volume recreated, spool moved
+// aside, epoch file lost) has a new epoch, so a subscriber can tell its
+// seqs apart from an older spool's (leg 20, B-139).
+func (s *Spool) Epoch() string { return s.epoch }

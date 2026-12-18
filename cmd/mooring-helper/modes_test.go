@@ -269,6 +269,24 @@ func listenT(t *testing.T, path string) net.Listener {
 	return l
 }
 
+func serveEvents(t *testing.T, sock string, health func() dhcpevent.Health) {
+	t.Helper()
+	sp, err := dhcpevent.OpenSpool(filepath.Join(t.TempDir(), "spool"), dhcpevent.SpoolOptions{KeepAge: time.Hour, KeepMax: 10, SegmentMax: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		(&dhcpevent.Server{Spool: sp, PeerUID: os.Getuid(), PeerGID: os.Getgid(), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Health: health}).Serve(l)
+	}()
+	t.Cleanup(func() { l.Close(); <-done; sp.Close() })
+}
+
 func TestHealthcheck(t *testing.T) {
 	dir := t.TempDir()
 	st, ev := filepath.Join(dir, "st.sock"), filepath.Join(dir, "ev.sock")
@@ -280,16 +298,142 @@ func TestHealthcheck(t *testing.T) {
 	if err := healthcheck(context.Background(), env); err == nil {
 		t.Fatal("events socket missing: healthy")
 	}
-	l := listenT(t, ev)
+	serveEvents(t, ev, nil)
 	if err := healthcheck(context.Background(), env); err != nil {
 		t.Fatalf("both up: %v", err)
 	}
-	l.Close()
-	if err := healthcheck(context.Background(), env); err == nil {
-		t.Fatal("events socket closed: healthy")
+
+	// An events socket that accepts but never answers is unhealthy.
+	dir2 := t.TempDir()
+	st2, ev2 := filepath.Join(dir2, "st.sock"), filepath.Join(dir2, "ev.sock")
+	env2 := envOf(map[string]string{"MOORING_TARGET": "x", "MOORING_HELPER_STATUS_SOCKET": st2, "MOORING_HELPER_EVENTS_SOCKET": ev2})
+	listenT(t, st2)
+	listenT(t, ev2)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := healthcheck(ctx, env2); err == nil {
+		t.Fatal("silent events socket: healthy")
 	}
-	if code := exitCode(healthcheck(context.Background(), env), io.Discard); code != 1 {
+
+	// A stuck follower is unhealthy.
+	dir3 := t.TempDir()
+	st3, ev3 := filepath.Join(dir3, "st.sock"), filepath.Join(dir3, "ev.sock")
+	env3 := envOf(map[string]string{"MOORING_TARGET": "x", "MOORING_HELPER_STATUS_SOCKET": st3, "MOORING_HELPER_EVENTS_SOCKET": ev3})
+	listenT(t, st3)
+	serveEvents(t, ev3, func() dhcpevent.Health {
+		return dhcpevent.Health{Stuck: true, Problem: "docker inspect of x failing"}
+	})
+	err := healthcheck(context.Background(), env3)
+	if err == nil || err.Error() != "unhealthy: docker inspect of x failing" {
+		t.Fatalf("stuck: %v", err)
+	}
+	if code := exitCode(err, io.Discard); code != 1 {
 		t.Fatalf("exit %d", code)
+	}
+}
+
+func corruptEnv(t *testing.T) (env func(string) string, state, sock string) {
+	t.Helper()
+	dir := t.TempDir()
+	state = filepath.Join(dir, "state")
+	sock = filepath.Join(dir, "ev.sock")
+	env = envOf(map[string]string{
+		"MOORING_TARGET": "x", "MOORING_HELPER_EVENTS_SOCKET": sock,
+		"MOORING_HELPER_STATUS_SOCKET": filepath.Join(dir, "st.sock"),
+		"MOORING_HELPER_SOCKET":        filepath.Join(dir, "h.sock"),
+		"MOORING_HELPER_STATE_DIR":     state,
+	})
+	return
+}
+
+func TestPublishEventsCorruptSpool(t *testing.T) {
+	old := newDocker
+	newDocker = func(string) dhcpevent.DockerAPI { return noDocker{} }
+	t.Cleanup(func() { newDocker = old })
+	oldIdle := eventsIdle
+	eventsIdle = 300 * time.Millisecond
+	t.Cleanup(func() { eventsIdle = oldIdle })
+
+	for round := 0; round < 2; round++ {
+		env, state, sock := corruptEnv(t)
+		if err := os.MkdirAll(filepath.Join(state, "spool"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(state, "spool", "last-seq"), []byte("x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if round == 1 { // an older quarantine copy is replaced
+			if err := os.MkdirAll(filepath.Join(state, "spool.corrupt"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(state, "spool.corrupt", "old"), []byte("o"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		var logs bytes.Buffer
+		var mu sync.Mutex
+		go func() { done <- publishEvents(ctx, env, &lockedBuf{&mu, &logs}) }()
+		waitFor(t, "socket", func() bool { _, err := os.Stat(sock); return err == nil })
+		var out, serr bytes.Buffer
+		if err := eventsCmd(context.Background(), []string{"--after", "0"}, env, &out, &serr); err != nil {
+			t.Fatalf("events: %v", err)
+		}
+		if !strings.Contains(out.String(), `"spool-corrupt"`) || !strings.Contains(out.String(), `"seq":1`) {
+			t.Fatalf("events output: %q", out.String())
+		}
+		if b, err := os.ReadFile(filepath.Join(state, "spool.corrupt", "last-seq")); err != nil || string(b) != "x\n" {
+			t.Fatalf("quarantined last-seq %q, %v", b, err)
+		}
+		if _, err := os.Stat(filepath.Join(state, "spool.corrupt", "old")); err == nil {
+			t.Fatal("old quarantine copy kept")
+		}
+		if _, err := os.Stat(filepath.Join(state, "spool", "epoch")); err != nil {
+			t.Fatalf("no epoch in the new spool: %v", err)
+		}
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("publish-events: %v", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("publish-events did not stop")
+		}
+		mu.Lock()
+		if !strings.Contains(logs.String(), "spool damaged") {
+			t.Fatalf("no damage log: %s", logs.String())
+		}
+		mu.Unlock()
+	}
+}
+
+func TestPublishEventsIOErrorNotQuarantined(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root ignores directory modes")
+	}
+	env, state, _ := corruptEnv(t)
+	spool := filepath.Join(state, "spool")
+	if err := os.MkdirAll(spool, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(spool, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(spool, 0o700) })
+	done := make(chan error, 1)
+	go func() { done <- publishEvents(context.Background(), env, io.Discard) }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("publish-events succeeded on an unreadable spool")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("publish-events did not return")
+	}
+	if _, err := os.Stat(filepath.Join(state, "spool.corrupt")); err == nil {
+		t.Fatal("I/O error quarantined the spool")
 	}
 }
 

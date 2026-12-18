@@ -18,38 +18,25 @@ func fromDhcpEvent(r *ent.DhcpEvent) DhcpEvent {
 		IP: r.IP, MAC: r.MAC, Name: r.Name, Line: r.Line, Detail: r.Detail, ReceivedAt: r.ReceivedAt.UTC()}
 }
 
-// DhcpEventRecord stores e unless its id exists, and moves the cursor to
-// e.Seq when that is > 0, in one transaction.
+// DhcpEventRecord stores e unless its id exists. When e.Seq > 0 the cursor's
+// after becomes e.Seq (its epoch is kept), in the same transaction.
 func (s *SQLite) DhcpEventRecord(ctx context.Context, e DhcpEvent) (bool, error) {
 	var stored bool
 	err := s.tx(ctx, func(tx *ent.Tx) error {
-		exists, err := tx.DhcpEvent.Query().Where(dhcpevent.ID(e.ID)).Exist(ctx)
-		if err != nil {
-			return err
-		}
-		if !exists {
-			c := tx.DhcpEvent.Create().SetID(e.ID).SetSeq(e.Seq).SetType(e.Type).SetTime(e.Time.UTC()).
-				SetSource(e.Source).SetIP(e.IP).SetMAC(e.MAC).SetName(e.Name).SetLine(e.Line).
-				SetReceivedAt(time.Now().UTC())
-			if len(e.Detail) > 0 {
-				c.SetDetail(e.Detail)
-			}
-			if _, err := c.Save(ctx); err != nil {
+		var cur *HelperCursor
+		if e.Seq > 0 {
+			old, err := tx.EventCursor.Get(ctx, helperCursorID)
+			if err != nil && !ent.IsNotFound(err) {
 				return err
 			}
-			stored = true
+			epoch := ""
+			if err == nil {
+				epoch = old.Epoch
+			}
+			cur = &HelperCursor{Epoch: epoch, After: e.Seq}
 		}
-		if e.Seq == 0 {
-			return nil
-		}
-		now := time.Now().UTC()
-		n, err := tx.EventCursor.Update().Where(eventcursor.ID(helperCursorID)).SetAfter(e.Seq).SetUpdatedAt(now).Save(ctx)
-		if err != nil {
-			return err
-		}
-		if n == 0 {
-			_, err = tx.EventCursor.Create().SetID(helperCursorID).SetAfter(e.Seq).SetUpdatedAt(now).Save(ctx)
-		}
+		var err error
+		stored, err = recordTx(ctx, tx, e, cur)
 		return err
 	})
 	if err != nil {
@@ -58,16 +45,80 @@ func (s *SQLite) DhcpEventRecord(ctx context.Context, e DhcpEvent) (bool, error)
 	return stored, nil
 }
 
-// DhcpEventCursor returns the stored cursor, 0 when none.
+// DhcpEventRecordAt stores e unless its id exists and, when cur is not nil,
+// sets the cursor to *cur in the same transaction (also for a duplicate).
+func (s *SQLite) DhcpEventRecordAt(ctx context.Context, e DhcpEvent, cur *HelperCursor) (bool, error) {
+	var stored bool
+	err := s.tx(ctx, func(tx *ent.Tx) error {
+		var err error
+		stored, err = recordTx(ctx, tx, e, cur)
+		return err
+	})
+	if err != nil {
+		return false, err
+	}
+	return stored, nil
+}
+
+func recordTx(ctx context.Context, tx *ent.Tx, e DhcpEvent, cur *HelperCursor) (bool, error) {
+	stored := false
+	exists, err := tx.DhcpEvent.Query().Where(dhcpevent.ID(e.ID)).Exist(ctx)
+	if err != nil {
+		return false, err
+	}
+	if !exists {
+		c := tx.DhcpEvent.Create().SetID(e.ID).SetSeq(e.Seq).SetType(e.Type).SetTime(e.Time.UTC()).
+			SetSource(e.Source).SetIP(e.IP).SetMAC(e.MAC).SetName(e.Name).SetLine(e.Line).
+			SetReceivedAt(time.Now().UTC())
+		if len(e.Detail) > 0 {
+			c.SetDetail(e.Detail)
+		}
+		if _, err := c.Save(ctx); err != nil {
+			return false, err
+		}
+		stored = true
+	}
+	if cur == nil {
+		return stored, nil
+	}
+	return stored, setCursor(ctx, tx, *cur)
+}
+
+func setCursor(ctx context.Context, tx *ent.Tx, c HelperCursor) error {
+	now := time.Now().UTC()
+	n, err := tx.EventCursor.Update().Where(eventcursor.ID(helperCursorID)).
+		SetAfter(c.After).SetEpoch(c.Epoch).SetUpdatedAt(now).Save(ctx)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		_, err = tx.EventCursor.Create().SetID(helperCursorID).
+			SetAfter(c.After).SetEpoch(c.Epoch).SetUpdatedAt(now).Save(ctx)
+	}
+	return err
+}
+
+// DhcpEventCursor returns the stored cursor's after, 0 when none.
 func (s *SQLite) DhcpEventCursor(ctx context.Context) (uint64, error) {
+	c, err := s.DhcpEventHelperCursor(ctx)
+	return c.After, err
+}
+
+// DhcpEventHelperCursor returns the stored cursor; zero when none.
+func (s *SQLite) DhcpEventHelperCursor(ctx context.Context) (HelperCursor, error) {
 	c, err := s.client.EventCursor.Get(ctx, helperCursorID)
 	if ent.IsNotFound(err) {
-		return 0, nil
+		return HelperCursor{}, nil
 	}
 	if err != nil {
-		return 0, err
+		return HelperCursor{}, err
 	}
-	return c.After, nil
+	return HelperCursor{Epoch: c.Epoch, After: c.After}, nil
+}
+
+// DhcpEventCursorSet sets the cursor.
+func (s *SQLite) DhcpEventCursorSet(ctx context.Context, c HelperCursor) error {
+	return s.tx(ctx, func(tx *ent.Tx) error { return setCursor(ctx, tx, c) })
 }
 
 // dhcpEventPreds is the filter of q without its cursor.

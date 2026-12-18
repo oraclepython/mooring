@@ -6,7 +6,9 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -26,15 +28,16 @@ type evScript struct {
 }
 
 type fakeDocker struct {
-	mu          sync.Mutex
-	state       helperproto.State
-	inspectFail int // fail this many Inspect calls
-	logScripts  []logScript
-	repeatLog   *logScript // when logScripts is empty, every call replays this one
-	logSince    []time.Time
-	evScripts   []evScript
-	evSince     []time.Time
-	inspects    int
+	mu           sync.Mutex
+	state        helperproto.State
+	inspectFail  int // fail this many Inspect calls
+	logScripts   []logScript
+	repeatLog    *logScript // when logScripts is empty, every call replays this one
+	logSince     []time.Time
+	evScripts    []evScript
+	evSince      []time.Time
+	inspects     int
+	inspectBlock bool // Inspect blocks until its ctx ends
 }
 
 type callCounts struct{ inspects, logs int }
@@ -47,13 +50,20 @@ func (f *fakeDocker) counts() callCounts {
 
 func (f *fakeDocker) Inspect(ctx context.Context, c string) (helperproto.State, error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.inspects++
 	if f.inspectFail > 0 {
 		f.inspectFail--
+		f.mu.Unlock()
 		return helperproto.State{}, errors.New("docker down")
 	}
-	return f.state, nil
+	if f.inspectBlock {
+		f.mu.Unlock()
+		<-ctx.Done()
+		return helperproto.State{}, ctx.Err()
+	}
+	st := f.state
+	f.mu.Unlock()
+	return st, nil
 }
 
 func (f *fakeDocker) FollowLogs(ctx context.Context, c string, since time.Time, fn func(string) bool) error {
@@ -578,5 +588,102 @@ func TestFollowerFeedsLines(t *testing.T) {
 		if ty != Gap && ty != DHCPAck {
 			t.Fatalf("spool holds %v", r.types())
 		}
+	}
+}
+
+func TestCorruptCursorGap(t *testing.T) {
+	r := newRig(t, helperproto.State{ID: "c1", Running: true, StartedAt: t0})
+	if err := os.WriteFile(r.cursor, []byte("{bad"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stop := r.run()
+	r.waitTypes(1)
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	g := r.gaps()
+	if len(g) != 1 || g[0].Reason != "cursor-corrupt" || g[0].Start != nil {
+		t.Errorf("gap = %+v", g)
+	}
+	if b, err := os.ReadFile(r.cursor + ".corrupt"); err != nil || string(b) != "{bad" {
+		t.Errorf("corrupt copy = %q, %v", b, err)
+	}
+	if c := r.loadCursor(); c.ContainerID != "c1" {
+		t.Errorf("cursor = %+v", c)
+	}
+}
+
+func TestGapEventShape(t *testing.T) {
+	e := GapEvent(t0, nil, t0.Add(time.Second), "x")
+	if e.Type != Gap || e.Source != SourcePublisher || e.ID != ID(t0, "gap x null") {
+		t.Errorf("event = %+v", e)
+	}
+	var g gapDetail
+	if err := json.Unmarshal(e.Detail, &g); err != nil || g.Reason != "x" || g.Start != nil {
+		t.Errorf("detail = %+v, %v", g, err)
+	}
+}
+
+func TestHealthStuckAfterInspectFails(t *testing.T) {
+	r := newRig(t, helperproto.State{ID: "c1", Running: true, StartedAt: t0})
+	var mu sync.Mutex
+	now := t0
+	r.f.Now = func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	r.f.Backoff = func(int) time.Duration { return 10 * time.Millisecond }
+	r.d.inspectFail = 1 << 30
+	stop := r.run()
+	r.waitFor("inspects", func() bool { return r.d.counts().inspects >= 4 })
+	if r.f.Health().Stuck {
+		t.Fatal("stuck too early")
+	}
+	mu.Lock()
+	now = now.Add(2 * time.Minute)
+	mu.Unlock()
+	h := r.f.Health()
+	if !h.Stuck || !strings.Contains(h.Problem, "docker inspect of dhcpd failing since 2026-12-10T10:00:00Z") || !strings.Contains(h.Problem, "docker down") {
+		t.Errorf("health = %+v", h)
+	}
+	r.d.mu.Lock()
+	r.d.inspectFail = 0
+	r.d.mu.Unlock()
+	r.waitFor("healthy", func() bool { return !r.f.Health().Stuck })
+	stop()
+}
+
+func TestInspectTimeoutCountsAsFailure(t *testing.T) {
+	r := newRig(t, helperproto.State{ID: "c1", Running: true, StartedAt: t0})
+	oldT, oldS := inspectTimeout, stuckAfter
+	t.Cleanup(func() { inspectTimeout, stuckAfter = oldT, oldS })
+	inspectTimeout, stuckAfter = 20*time.Millisecond, 0
+	r.f.Backoff = func(int) time.Duration { return 10 * time.Millisecond }
+	r.d.inspectBlock = true
+	stop := r.run()
+	r.waitFor("stuck", func() bool { return r.f.Health().Stuck })
+	if h := r.f.Health(); !strings.Contains(h.Problem, "context deadline exceeded") {
+		t.Errorf("health = %+v", h)
+	}
+	stop()
+}
+
+func TestContainerRecreatedOneGap(t *testing.T) {
+	started := t0.Add(5 * time.Minute)
+	r := newRig(t, helperproto.State{ID: "new", Running: true, StartedAt: started})
+	r.saveCursor(Cursor{ContainerID: "old", LogTime: t0.Add(20 * time.Second), LogHash: "0123456789abcdef", EventTime: t0.Add(20 * time.Second)})
+	r.d.logScripts = []logScript{{lines: []string{ln(301, ackMsg), ln(302, ackMsg2)}, hold: make(chan struct{})}}
+	stop := r.run()
+	r.waitTypes(3)
+	r.waitFor("events since", func() bool {
+		r.d.mu.Lock()
+		defer r.d.mu.Unlock()
+		return len(r.d.evSince) > 0 && r.d.evSince[0].Equal(started.Add(-time.Second))
+	})
+	time.Sleep(150 * time.Millisecond)
+	stop()
+	g := r.gaps()
+	if len(g) != 1 || g[0].Reason != "container-recreated" {
+		t.Errorf("gaps = %+v", g)
+	}
+	if c := r.loadCursor(); !c.EventTime.Equal(started.Add(-time.Second)) {
+		t.Errorf("cursor = %+v", c)
 	}
 }

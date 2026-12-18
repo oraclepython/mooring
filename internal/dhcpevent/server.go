@@ -32,7 +32,8 @@ const (
 // then live ones, as JSON lines, with heartbeats while idle. A missing
 // "after" is 0. Whenever the next event's seq is not last+1 (retention
 // dropped events, or the spool was reset) a stored-nowhere gap event
-// (seq 0) precedes it.
+// (seq 0) precedes it. An optional "epoch" in the request asks for a hello
+// line first (leg 20) and resets the subscriber when the spool's epoch differs.
 type Server struct {
 	Spool     *Spool
 	Lines     *LogRing // nil: op "log" is refused
@@ -41,13 +42,25 @@ type Server struct {
 	Log       *slog.Logger
 	Heartbeat time.Duration // 15 s when 0
 	Now       func() time.Time
+	Health    func() Health // nil: never stuck (leg 20)
 
 	hook func(point string) // tests: "read" before each spool read, "wait" before parking
 }
 
 type subRequest struct {
-	Op    string `json:"op"`
-	After uint64 `json:"after"`
+	Op    string  `json:"op"`
+	After uint64  `json:"after"`
+	Epoch *string `json:"epoch,omitempty"`
+}
+
+// health is the follower's health plus the spool's epoch and last seq.
+func (s *Server) health() Health {
+	var h Health
+	if s.Health != nil {
+		h = s.Health()
+	}
+	h.Epoch, h.Last = s.Spool.Epoch(), s.Spool.Last()
+	return h
 }
 
 func (s *Server) now() time.Time {
@@ -172,8 +185,12 @@ func (s *Server) serveConn(c net.Conn, done <-chan struct{}) {
 		badRequest(c, "trailing data")
 		return
 	}
-	if req.Op != "subscribe" && req.Op != "log" {
+	if req.Op != "subscribe" && req.Op != "log" && req.Op != "health" {
 		badRequest(c, "unknown op")
+		return
+	}
+	if req.Op == "health" {
+		writeLine(c, map[string]any{"health": s.health()})
 		return
 	}
 	if req.Op == "log" && s.Lines == nil {
@@ -192,7 +209,7 @@ func (s *Server) serveConn(c net.Conn, done <-chan struct{}) {
 	if req.Op == "log" {
 		err = s.streamLog(c, done, gone)
 	} else {
-		err = s.stream(c, req.After, done, gone)
+		err = s.stream(c, req.After, req.Epoch, done, gone)
 	}
 	if err != nil {
 		select {
@@ -230,12 +247,18 @@ func (s *Server) hooked(point string) {
 	}
 }
 
-func (s *Server) stream(c net.Conn, after uint64, done, gone <-chan struct{}) error {
+func (s *Server) stream(c net.Conn, after uint64, epoch *string, done, gone <-chan struct{}) error {
 	sp := s.Spool
 	last := after
-	if after > sp.Last() {
-		// The spool was reset, or the subscriber's state is newer: tell it,
-		// then replay what there is.
+	if epoch != nil {
+		if err := writeLine(c, map[string]any{"hello": s.health()}); err != nil {
+			return err
+		}
+	}
+	reset := after > sp.Last() || (epoch != nil && *epoch != "" && *epoch != sp.Epoch())
+	if reset {
+		// The spool was reset (a newer subscriber state, or another spool's
+		// epoch): tell it, then replay what there is.
 		first := sp.Oldest()
 		if first == 0 {
 			first = sp.Last() + 1
@@ -280,9 +303,13 @@ func (s *Server) stream(c net.Conn, after uint64, done, gone <-chan struct{}) er
 		case <-wake:
 			t.Stop()
 		case <-t.C:
-			if err := writeLine(c, map[string]any{
-				"heartbeat": s.now().UTC().Format(time.RFC3339Nano), "last": last,
-			}); err != nil {
+			hbLine := map[string]any{"heartbeat": s.now().UTC().Format(time.RFC3339Nano), "last": last}
+			if h := s.health(); h.Stuck {
+				hbLine["stuck"], hbLine["problem"] = true, h.Problem
+			} else {
+				hbLine["stuck"] = false
+			}
+			if err := writeLine(c, hbLine); err != nil {
 				return err
 			}
 		case <-done:

@@ -275,6 +275,7 @@ var (
 	EventCursorsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeString},
 		{Name: "after", Type: field.TypeUint64},
+		{Name: "epoch", Type: field.TypeString, Default: ""},
 		{Name: "updated_at", Type: field.TypeTime},
 	}
 	// EventCursorsTable holds the schema information for the "event_cursors" table.

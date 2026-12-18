@@ -1,6 +1,7 @@
 package dhcpevent
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -56,5 +57,16 @@ func TestCursorBadJSON(t *testing.T) {
 	}
 	if _, ok, err := LoadCursor(p); err == nil || ok {
 		t.Fatalf("ok=%v err=%v", ok, err)
+	}
+}
+
+func TestLoadCursorCorrupt(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "cursor.json")
+	if err := os.WriteFile(p, []byte("{bad"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, ok, err := LoadCursor(p)
+	if ok || !errors.Is(err, ErrCursorCorrupt) {
+		t.Errorf("ok=%v err=%v", ok, err)
 	}
 }

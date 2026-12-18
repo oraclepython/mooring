@@ -21,6 +21,8 @@ import (
 type fakeRec struct {
 	mu       sync.Mutex
 	cursor   uint64
+	epoch    string
+	sets     []store.HelperCursor
 	failLeft int
 	cursors  []uint64
 	curTimes []time.Time
@@ -28,7 +30,7 @@ type fakeRec struct {
 	seen     map[string]bool
 }
 
-func (f *fakeRec) DhcpEventRecord(_ context.Context, e store.DhcpEvent) (bool, error) {
+func (f *fakeRec) DhcpEventRecordAt(_ context.Context, e store.DhcpEvent, cur *store.HelperCursor) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.failLeft != 0 { // negative: always fail
@@ -40,23 +42,32 @@ func (f *fakeRec) DhcpEventRecord(_ context.Context, e store.DhcpEvent) (bool, e
 	if f.seen == nil {
 		f.seen = map[string]bool{}
 	}
+	if cur != nil {
+		f.cursor, f.epoch = cur.After, cur.Epoch
+		f.sets = append(f.sets, *cur)
+	}
 	if f.seen[e.ID] {
 		return false, nil
 	}
 	f.seen[e.ID] = true
 	f.got = append(f.got, e)
-	if e.Seq > 0 {
-		f.cursor = e.Seq
-	}
 	return true, nil
 }
-func (f *fakeRec) DhcpEventCursor(context.Context) (uint64, error) {
+func (f *fakeRec) DhcpEventHelperCursor(context.Context) (store.HelperCursor, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.cursors = append(f.cursors, f.cursor)
 	f.curTimes = append(f.curTimes, time.Now())
-	return f.cursor, nil
+	return store.HelperCursor{Epoch: f.epoch, After: f.cursor}, nil
 }
+func (f *fakeRec) DhcpEventCursorSet(_ context.Context, c store.HelperCursor) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cursor, f.epoch = c.After, c.Epoch
+	f.sets = append(f.sets, c)
+	return nil
+}
+func (f *fakeRec) ep() string  { f.mu.Lock(); defer f.mu.Unlock(); return f.epoch }
 func (f *fakeRec) count() int  { f.mu.Lock(); defer f.mu.Unlock(); return len(f.got) }
 func (f *fakeRec) cur() uint64 { f.mu.Lock(); defer f.mu.Unlock(); return f.cursor }
 func (f *fakeRec) seqs() []uint64 {
@@ -104,7 +115,9 @@ type rig struct {
 	sub  *Subscriber
 }
 
-func newRig(t *testing.T, serve bool) *rig {
+func newRig(t *testing.T, serve bool) *rig { return newRigHealth(t, serve, nil) }
+
+func newRigHealth(t *testing.T, serve bool, health func() dhcpevent.Health) *rig {
 	t.Helper()
 	backoffMin, backoffMax = 10*time.Millisecond, 20*time.Millisecond
 	sp, err := dhcpevent.OpenSpool(t.TempDir(), dhcpevent.SpoolOptions{})
@@ -118,7 +131,7 @@ func newRig(t *testing.T, serve bool) *rig {
 			t.Fatal(err)
 		}
 		srv := &dhcpevent.Server{Spool: sp, PeerUID: os.Getuid(), PeerGID: os.Getgid(),
-			Log: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), Heartbeat: time.Hour}
+			Log: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), Heartbeat: time.Hour, Health: health}
 		done := make(chan error, 1)
 		go func() { done <- srv.Serve(l) }()
 		t.Cleanup(func() { l.Close(); <-done })
@@ -376,5 +389,108 @@ func TestOnEventOncePerStoredEvent(t *testing.T) {
 	defer mu.Unlock()
 	if !reflect.DeepEqual(got, []string{"new"}) {
 		t.Fatalf("OnEvent calls: %q", got)
+	}
+}
+
+func TestEpochLearnedAtHello(t *testing.T) {
+	r := newRig(t, true)
+	for _, id := range []string{"a", "b", "c"} {
+		r.add(t, id, time.Now())
+	}
+	r.rec.cursor, r.rec.epoch = 2, ""
+	stop := r.run(t)
+	defer stop()
+	waitFor(t, "one", func() bool { return r.rec.count() == 1 })
+	if s := r.rec.seqs(); !reflect.DeepEqual(s, []uint64{3}) {
+		t.Fatalf("seqs %v", s)
+	}
+	if got := r.rec.sets[0]; got != (store.HelperCursor{Epoch: r.sp.Epoch(), After: 2}) {
+		t.Fatalf("first set %+v", got)
+	}
+	if r.rec.cur() != 3 || r.rec.ep() != r.sp.Epoch() {
+		t.Fatalf("final %d %q", r.rec.cur(), r.rec.ep())
+	}
+}
+
+func TestEpochMismatchGapMovesCursor(t *testing.T) {
+	r := newRig(t, true)
+	for _, id := range []string{"a", "b", "c", "d"} {
+		r.add(t, id, time.Now())
+	}
+	r.rec.cursor, r.rec.epoch = 2, "0190a1b2-0000-7000-8000-000000000009"
+	stop := r.run(t)
+	defer stop()
+	waitFor(t, "five", func() bool { return r.rec.count() == 5 })
+	if s := r.rec.seqs(); !reflect.DeepEqual(s, []uint64{0, 1, 2, 3, 4}) {
+		t.Fatalf("seqs %v", s)
+	}
+	g := r.rec.got[0]
+	if g.Type != "gap" || !strings.Contains(string(g.Detail), "spool-reset") {
+		t.Fatalf("first %q %s", g.Type, g.Detail)
+	}
+	if got := r.rec.sets[0]; got != (store.HelperCursor{Epoch: r.sp.Epoch(), After: 0}) {
+		t.Fatalf("first set %+v", got)
+	}
+	if r.rec.cur() != 4 || r.rec.ep() != r.sp.Epoch() || len(r.rec.sets) != 5 {
+		t.Fatalf("final %d %q sets %d", r.rec.cur(), r.rec.ep(), len(r.rec.sets))
+	}
+}
+
+func TestSameEpochResumes(t *testing.T) {
+	r := newRig(t, true)
+	for _, id := range []string{"a", "b", "c"} {
+		r.add(t, id, time.Now())
+	}
+	r.rec.cursor, r.rec.epoch = 2, r.sp.Epoch()
+	stop := r.run(t)
+	defer stop()
+	waitFor(t, "one", func() bool { return r.rec.count() == 1 })
+	if s := r.rec.seqs(); !reflect.DeepEqual(s, []uint64{3}) {
+		t.Fatalf("seqs %v", s)
+	}
+}
+
+func TestStuckHelperNotConnected(t *testing.T) {
+	r := newRigHealth(t, true, func() dhcpevent.Health {
+		return dhcpevent.Health{Stuck: true, Problem: "docker inspect of x failing"}
+	})
+	stop := r.run(t)
+	waitFor(t, "disconnects", func() bool { return r.gate.disconnects() >= 2 })
+	stop()
+	for _, c := range r.gate.list() {
+		if c == "connected" {
+			t.Fatal("Gate.Connected called for a stuck helper")
+		}
+	}
+	if le := r.sub.Status().LastError; !strings.Contains(le, "events: helper: docker inspect of x failing") {
+		t.Fatalf("last error %q", le)
+	}
+	if !strings.Contains(r.logs.String(), "disconnected") {
+		t.Fatalf("logs %s", r.logs.String())
+	}
+}
+
+func TestCursorFor(t *testing.T) {
+	const E = "ep"
+	gap := func(d string) dhcpevent.Event {
+		return dhcpevent.Event{Type: dhcpevent.Gap, Detail: []byte(d)}
+	}
+	cases := []struct {
+		name string
+		e    dhcpevent.Event
+		want *store.HelperCursor
+	}{
+		{"seq", dhcpevent.Event{Seq: 7, Type: dhcpevent.DHCPAck}, &store.HelperCursor{Epoch: E, After: 7}},
+		{"ack0", dhcpevent.Event{Type: dhcpevent.DHCPAck}, nil},
+		{"reset", gap(`{"reason":"spool-reset","first_seq":1}`), &store.HelperCursor{Epoch: E, After: 0}},
+		{"overflow", gap(`{"reason":"spool-overflow","first_seq":10}`), &store.HelperCursor{Epoch: E, After: 9}},
+		{"nocursor", gap(`{"reason":"no-cursor"}`), nil},
+		{"first0", gap(`{"reason":"spool-reset","first_seq":0}`), nil},
+		{"invalid", gap(`nope`), nil},
+	}
+	for _, c := range cases {
+		if got := cursorFor(E, c.e); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: got %+v want %+v", c.name, got, c.want)
+		}
 	}
 }

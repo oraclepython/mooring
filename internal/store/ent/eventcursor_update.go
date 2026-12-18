@@ -49,6 +49,20 @@ func (_u *EventCursorUpdate) AddAfter(v int64) *EventCursorUpdate {
 	return _u
 }
 
+// SetEpoch sets the "epoch" field.
+func (_u *EventCursorUpdate) SetEpoch(v string) *EventCursorUpdate {
+	_u.mutation.SetEpoch(v)
+	return _u
+}
+
+// SetNillableEpoch sets the "epoch" field if the given value is not nil.
+func (_u *EventCursorUpdate) SetNillableEpoch(v *string) *EventCursorUpdate {
+	if v != nil {
+		_u.SetEpoch(*v)
+	}
+	return _u
+}
+
 // SetUpdatedAt sets the "updated_at" field.
 func (_u *EventCursorUpdate) SetUpdatedAt(v time.Time) *EventCursorUpdate {
 	_u.mutation.SetUpdatedAt(v)
@@ -110,6 +124,9 @@ func (_u *EventCursorUpdate) sqlSave(ctx context.Context) (_node int, err error)
 	if value, ok := _u.mutation.AddedAfter(); ok {
 		_spec.AddField(eventcursor.FieldAfter, field.TypeUint64, value)
 	}
+	if value, ok := _u.mutation.Epoch(); ok {
+		_spec.SetField(eventcursor.FieldEpoch, field.TypeString, value)
+	}
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(eventcursor.FieldUpdatedAt, field.TypeTime, value)
 	}
@@ -151,6 +168,20 @@ func (_u *EventCursorUpdateOne) SetNillableAfter(v *uint64) *EventCursorUpdateOn
 // AddAfter adds value to the "after" field.
 func (_u *EventCursorUpdateOne) AddAfter(v int64) *EventCursorUpdateOne {
 	_u.mutation.AddAfter(v)
+	return _u
+}
+
+// SetEpoch sets the "epoch" field.
+func (_u *EventCursorUpdateOne) SetEpoch(v string) *EventCursorUpdateOne {
+	_u.mutation.SetEpoch(v)
+	return _u
+}
+
+// SetNillableEpoch sets the "epoch" field if the given value is not nil.
+func (_u *EventCursorUpdateOne) SetNillableEpoch(v *string) *EventCursorUpdateOne {
+	if v != nil {
+		_u.SetEpoch(*v)
+	}
 	return _u
 }
 
@@ -244,6 +275,9 @@ func (_u *EventCursorUpdateOne) sqlSave(ctx context.Context) (_node *EventCursor
 	}
 	if value, ok := _u.mutation.AddedAfter(); ok {
 		_spec.AddField(eventcursor.FieldAfter, field.TypeUint64, value)
+	}
+	if value, ok := _u.mutation.Epoch(); ok {
+		_spec.SetField(eventcursor.FieldEpoch, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(eventcursor.FieldUpdatedAt, field.TypeTime, value)

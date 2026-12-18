@@ -7,8 +7,8 @@ import (
 	"entgo.io/ent/schema/field"
 )
 
-// EventCursor remembers the seq of the last helper event stored (one row,
-// id "helper").
+// EventCursor remembers the spool epoch and the seq of the last helper event
+// stored (one row, id "helper").
 type EventCursor struct {
 	ent.Schema
 }
@@ -23,6 +23,7 @@ func (EventCursor) Fields() []ent.Field {
 	return []ent.Field{
 		field.String("id").NotEmpty().Immutable(),
 		field.Uint64("after"),
+		field.String("epoch").Default(""), // spool epoch of the helper that issued "after" (leg 20); "" = from before leg 20
 		field.Time("updated_at"),
 	}
 }

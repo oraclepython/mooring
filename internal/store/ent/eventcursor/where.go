@@ -69,6 +69,11 @@ func After(v uint64) predicate.EventCursor {
 	return predicate.EventCursor(sql.FieldEQ(FieldAfter, v))
 }
 
+// Epoch applies equality check predicate on the "epoch" field. It's identical to EpochEQ.
+func Epoch(v string) predicate.EventCursor {
+	return predicate.EventCursor(sql.FieldEQ(FieldEpoch, v))
+}
+
 // UpdatedAt applies equality check predicate on the "updated_at" field. It's identical to UpdatedAtEQ.
 func UpdatedAt(v time.Time) predicate.EventCursor {
 	return predicate.EventCursor(sql.FieldEQ(FieldUpdatedAt, v))
@@ -112,6 +117,71 @@ func AfterLT(v uint64) predicate.EventCursor {
 // AfterLTE applies the LTE predicate on the "after" field.
 func AfterLTE(v uint64) predicate.EventCursor {
 	return predicate.EventCursor(sql.FieldLTE(FieldAfter, v))
+}
+
+// EpochEQ applies the EQ predicate on the "epoch" field.
+func EpochEQ(v string) predicate.EventCursor {
+	return predicate.EventCursor(sql.FieldEQ(FieldEpoch, v))
+}
+
+// EpochNEQ applies the NEQ predicate on the "epoch" field.
+func EpochNEQ(v string) predicate.EventCursor {
+	return predicate.EventCursor(sql.FieldNEQ(FieldEpoch, v))
+}
+
+// EpochIn applies the In predicate on the "epoch" field.
+func EpochIn(vs ...string) predicate.EventCursor {
+	return predicate.EventCursor(sql.FieldIn(FieldEpoch, vs...))
+}
+
+// EpochNotIn applies the NotIn predicate on the "epoch" field.
+func EpochNotIn(vs ...string) predicate.EventCursor {
+	return predicate.EventCursor(sql.FieldNotIn(FieldEpoch, vs...))
+}
+
+// EpochGT applies the GT predicate on the "epoch" field.
+func EpochGT(v string) predicate.EventCursor {
+	return predicate.EventCursor(sql.FieldGT(FieldEpoch, v))
+}
+
+// EpochGTE applies the GTE predicate on the "epoch" field.
+func EpochGTE(v string) predicate.EventCursor {
+	return predicate.EventCursor(sql.FieldGTE(FieldEpoch, v))
+}
+
+// EpochLT applies the LT predicate on the "epoch" field.
+func EpochLT(v string) predicate.EventCursor {
+	return predicate.EventCursor(sql.FieldLT(FieldEpoch, v))
+}
+
+// EpochLTE applies the LTE predicate on the "epoch" field.
+func EpochLTE(v string) predicate.EventCursor {
+	return predicate.EventCursor(sql.FieldLTE(FieldEpoch, v))
+}
+
+// EpochContains applies the Contains predicate on the "epoch" field.
+func EpochContains(v string) predicate.EventCursor {
+	return predicate.EventCursor(sql.FieldContains(FieldEpoch, v))
+}
+
+// EpochHasPrefix applies the HasPrefix predicate on the "epoch" field.
+func EpochHasPrefix(v string) predicate.EventCursor {
+	return predicate.EventCursor(sql.FieldHasPrefix(FieldEpoch, v))
+}
+
+// EpochHasSuffix applies the HasSuffix predicate on the "epoch" field.
+func EpochHasSuffix(v string) predicate.EventCursor {
+	return predicate.EventCursor(sql.FieldHasSuffix(FieldEpoch, v))
+}
+
+// EpochEqualFold applies the EqualFold predicate on the "epoch" field.
+func EpochEqualFold(v string) predicate.EventCursor {
+	return predicate.EventCursor(sql.FieldEqualFold(FieldEpoch, v))
+}
+
+// EpochContainsFold applies the ContainsFold predicate on the "epoch" field.
+func EpochContainsFold(v string) predicate.EventCursor {
+	return predicate.EventCursor(sql.FieldContainsFold(FieldEpoch, v))
 }
 
 // UpdatedAtEQ applies the EQ predicate on the "updated_at" field.
