@@ -48,7 +48,9 @@ finished item.
 
 ## Now
 
-Nothing in progress (checkpoint 2026-12-18).
+| # | Item |
+| --- | --- |
+| [N8a](02.legs-index/N8a-session-event-stream.md) | Leg 19: session event stream (B-113), building on Dan's go of 2026-12-18 (N8a, N1, N5, N8: plan, build, merge, deploy) |
 
 
 ## Next (not approved; Dan chooses)
@@ -57,7 +59,6 @@ Nothing in progress (checkpoint 2026-12-18).
 | --- | --- |
 | [N1](02.legs-index/N1-event-pipeline-reliability.md) | Event pipeline reliability |
 | [N5](02.legs-index/N5-event-and-history-edges.md) | Event and history edges |
-| [N8a](02.legs-index/N8a-session-event-stream.md) | Session event stream (security): the GUI event stream outlives its session (B-113) |
 
 ## Housekeeping, not legs
 

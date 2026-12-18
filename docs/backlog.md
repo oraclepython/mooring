@@ -39,7 +39,7 @@ or two groups are also listed as **Next** in the legs index.
 | N6 | early January 2027 | **API refactor (structure only)** | B-095, B-106, B-115, B-118, B-119, B-120 | Move about 230 legacy tests off the name→id translation; split `internal/api/blocks.go` (about 1,900 lines); share one `listen()` helper; fix the Stage and batch order issues. No behaviour change apart from B-118–B-120. Medium. |
 | N7 | January 2027 | **Conf and semantics edges** | B-100, B-126, B-127, B-128, B-129, B-130, B-131, B-123 | Scope chain for shared-network pools, case-only rename, `wrong_kind` codes, a content hash for the dhcpd load check. Small items, together. |
 | N12 | January 2027, with N8 | **UI redesign leftovers** (leg 17 done 2026-12-18) | B-168, B-169, B-171, B-172, B-173, B-174 | Blocks editor, the 17b pages onto `EntityPage`, and the 17b/17b2/17c1/17c2 review minors. Medium; can be split by page area. |
-| N8 | January 2027 | **UI polish** | B-107, B-108, B-122, B-080, B-081, B-082, B-083, B-084, B-085, B-086, B-087, B-094, B-097 | Grid, reserve-from-lease form, CSP, static assets, schema tests. Small items. |
+| N8 | January 2027 | **UI polish** | B-107, B-108, B-122, B-080, B-081, B-082, B-083, B-084, B-085, B-086, B-087, B-094, B-097, B-180 | Grid, reserve-from-lease form, CSP, static assets, schema tests. Small items. |
 | N9 | when convenient, alongside a leg in the same area | **Small API, model and ops minors** | B-077, B-088, B-089, B-093, B-096, B-098, B-099, B-104, B-105, B-114, B-152, B-163, B-164, B-165, B-177, B-178 | Open items that had no group until 2026-12-12 (B-163–B-165: leg 16b review minors): session pruning, panics on unknown kinds, summary and effect wording, lease-sync bookkeeping, `drift_events` pruning, 15d minors. Small; take them with N5/N6/N7. |
 | N10 | distant: February 2027 or later; **not now** (Dan 2026-12-12) | **Leg 11: cut-over note** | B-057 | Write the leg-11 (cut-over from dhcpres) leg note: what the cut-over did on 2026-11-29/30, that dhcpres is no longer used for writes, `template/` kept as an archive. Leg 12 recorded leg 11 done in the architecture (§11, §13, c9462ba); this leg gives it its own note, linked from `legs-done.md`. Small. |
 | — | no date | **Parked by Dan** (do not start without asking) | B-059 `moor` laptop client, B-039 DHCPv6, B-049 Postgres, B-050 clustering, B-018 named tokens, B-019 mTLS, B-020 several drafts, B-021 three-way merge, B-063 licence and public repo, B-064 the name | Ideas Dan keeps for later. |
@@ -240,6 +240,7 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-172](01.legs-backlog/B-172-17b2-review-minors.md) | Leg 17b2 review minors | open |
 | [B-173](01.legs-backlog/B-173-17c1-review-minors.md) | Leg 17c1 review minors | open |
 | [B-174](01.legs-backlog/B-174-17c2-review-minors.md) | Leg 17c2 review minors | open |
+| [B-180](01.legs-backlog/B-180-event-stream-dead-on-non-401.md) | Event stream closed for good on a non-401 error | open |
 
 ## Process
 
