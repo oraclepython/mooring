@@ -331,6 +331,8 @@ func (p *Pipeline) BeginRestart(ctx context.Context, d *deploy.Deployer) (*Run, 
 	}
 	p.startDeploy()
 	r := &Run{done: make(chan struct{})}
+	// The restart outlives an asynchronous request (leg 17d): never cancelled by it.
+	ctx = context.WithoutCancel(ctx)
 	go func() {
 		defer close(r.done)
 		defer p.endDeploy()
