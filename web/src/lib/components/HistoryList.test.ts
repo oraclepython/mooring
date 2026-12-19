@@ -219,3 +219,15 @@ it('a restore that leaves comments says so', async () => {
 	expect(await screen.findByText(/Its comments are not restored/)).toBeInTheDocument();
 	expect(screen.getByRole('link', { name: 'Comments' })).toHaveAttribute('href', '/config/comments');
 });
+
+it('a failed reload clears the gaps band', async () => {
+	let n = 0;
+	stub(() => (++n === 1
+		? Response.json({ items: [entry(1)], next: '', gaps: [{ id: 'g1', time: '2026-12-10T10:00:00Z', kind: 'hook-failed', deployment_id: 'd9', revision_id: 'r9', detail: '' }], backfilling: true })
+		: Response.json({ title: 'boom' }, { status: 500 })));
+	render(HistoryList);
+	expect(await screen.findByText(/may be incomplete/)).toBeInTheDocument();
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+	await vi.waitFor(() => expect(screen.queryByText(/may be incomplete/)).toBeNull());
+	expect(screen.queryByText(/still being filled in/)).toBeNull();
+});

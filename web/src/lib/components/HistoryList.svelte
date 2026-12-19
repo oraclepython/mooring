@@ -56,14 +56,14 @@
 		} catch {
 			if (mine === gen) {
 				problem = { status: 0, title: 'The history could not be read', detail: 'The request failed; check the connection and reload.' };
-				if (!before) { items = []; next = ''; }
+				if (!before) { items = []; next = ''; gaps = []; backfilling = false; }
 			}
 			return;
 		}
 		if (mine !== gen) return;
 		problem = problemOf(r.response, r.error);
 		if (!r.data) {
-			if (!before) { items = []; next = ''; }
+			if (!before) { items = []; next = ''; gaps = []; backfilling = false; }
 			return;
 		}
 		items = before ? [...items, ...r.data.items] : r.data.items;
@@ -161,7 +161,7 @@
 				<tr class="sub"><td></td><td colspan="9">
 					{#if restored[e.id]}
 						<p role="status">Restored into the draft{restored[e.id].newId ? ' (restored with a new id)' : ''}. <a href="/operations/draft/diff">Review the draft diff</a></p>
-							{#if restored[e.id].comments}<p role="status">Its comments are not restored: add them again under <a href="/config/comments">Comments</a>.</p>{/if}
+						{#if restored[e.id].comments}<p role="status">Its comments are not restored: add them again under <a href="/config/comments">Comments</a>.</p>{/if}
 					{/if}
 					<ProblemList problem={restoreProblem[e.id] ?? null} />
 				</td></tr>

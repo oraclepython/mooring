@@ -828,3 +828,14 @@ func TestRestoreNoCommentsKeyNoNotice(t *testing.T) {
 		t.Fatalf("not_restored in %v", m)
 	}
 }
+
+func TestRestoreEqualCommentsNoNotice(t *testing.T) {
+	d := newRestoreFx(t)
+	d.deployedHost(t)
+	tag := d.headTag(t)
+	d.seedHost(t, "h-eq", "changed", `{"name":"web09","comments":[]}`)
+	m := body(t, d.restoreHist("h-eq", tag), 200)
+	if _, has := m["not_restored"]; has {
+		t.Fatalf("not_restored in %v", m)
+	}
+}

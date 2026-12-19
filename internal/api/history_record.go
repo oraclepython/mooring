@@ -144,7 +144,7 @@ func (s *Server) HistoryBackfill(ctx context.Context) (func(context.Context) err
 		err := s.backfillBefore(ctx, cutoff)
 		if err != nil && ctx.Err() == nil {
 			s.addHistoryGap(context.WithoutCancel(ctx), store.HistoryGap{Kind: store.HistoryGapBackfillFailed,
-				Detail: deploy.Mask(err.Error(), nil)})
+				Detail: deploy.Mask(err.Error(), s.KnownSecrets())})
 		}
 		return err
 	}, nil
