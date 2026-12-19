@@ -190,13 +190,22 @@ B-134, B-142, B-143, B-144, B-151).
 
 1. **B-138**: should `DHCPNAK` and `uid lease … is duplicate` lines become events? They are
    frequent on ns10 (volume in the events table and SSE).
-2. **B-149**: build a real comment restore (extra `/v1/comments` steps in the same draft
-   change), or is the "not restored" notice enough?
-3. **B-150**: should a history gap be dismissable (e.g. `DELETE /v1/history/gaps/{id}`), or only
-   age out with the history retention (180 days)?
-4. **B-181**: approve ruling 20's proposal (a bounded Docker log query on each healthcheck
-   tick, `stuck` after 60 s of unseen lines), or keep it open?
+
+Dan's answers (2026-12-18): **2. B-149** — "comment notice is enough": no comment restore, the
+`not_restored` notice (ruling 7) stands. **3. B-150** — "gaps age out": not dismissable, pruned
+with the history (ruling 4) stands. **4. B-181** — "keep B-181 open": ruling 20 stands, no
+periodic Docker query. Question 1 (B-138) is still open.
 
 ## 7. Results
 
-(filled in at the end of the leg)
+**21a** (merged 2026-12-18): #113 MAC filter any case (PR #115), #114 retention keeps the newest
+`dhcpd-started` (PR #116).
+
+**21b** (tasks 3–6, commits 5927a5b, 3d19395, 7903071, 174e70b, review fixes 0553913): migration
+0019 `history_gaps`; hook-failed, backfill-failed and not-recorded gaps; `gaps`/`backfilling` in
+`GET /v1/history`; restore `not_restored` and the comments-only 422; history prune on the audit
+sweep; the web gaps band, backfilling note and comments notice. Whole-21b review (sonnet): 6
+minor; M1, M4, M5, M6 fixed. Accepted: **M2** a gap that cannot be written is logged at ERROR
+only (a hook-failed deployment still shows its problem line; backfill-failed and not-recorded
+are found again at the next start); **M3** `HistoryCheckUnrecorded` stops at the first store
+error (ERROR logged) and runs again at the next start. Full e2e green (933 s).
