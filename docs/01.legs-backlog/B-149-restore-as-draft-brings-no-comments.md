@@ -1,6 +1,6 @@
 # B-149: Restore-as-draft brings no comments back
 
-- **Status:** open
+- **Status:** done in leg-21
 - **Area:** Deploy and ops
 - **Timeline group:** N5
 - **Source:** leg-15c T4b

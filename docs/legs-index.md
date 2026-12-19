@@ -50,7 +50,7 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| [N5](02.legs-index/N5-event-and-history-edges.md) | Leg 21: planning (Dan's go of 2026-12-18) — event and history edges |
+| [N5](02.legs-index/N5-event-and-history-edges.md) | Leg 21: 21a and 21b ✅ done 2026-12-18 (PRs #115–#117, ns10 e99c822); 21c next — event and history edges |
 
 ## Next (not approved; Dan chooses)
 
