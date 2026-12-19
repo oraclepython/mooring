@@ -208,7 +208,8 @@ Gate on this laptop: the `internal/api` tests take ~9 min, so run
 Dan's answers (2026-12-18): **2. B-149** — "comment notice is enough": no comment restore, the
 `not_restored` notice (ruling 7) stands. **3. B-150** — "gaps age out": not dismissable, pruned
 with the history (ruling 4) stands. **4. B-181** — "keep B-181 open": ruling 20 stands, no
-periodic Docker query. Question 1 (B-138) is still open.
+periodic Docker query. **1. B-138** — "no NAK events, close B-138": dropped, no events for DHCPNAK
+or uid-duplicate lines.
 
 ## 7. Results
 
