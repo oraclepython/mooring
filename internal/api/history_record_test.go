@@ -342,6 +342,9 @@ func TestRestoreDeletedHost(t *testing.T) {
 	if _, has := m["new_id"]; has {
 		t.Fatalf("new_id in %v", m)
 	}
+	if _, has := m["not_restored"]; has {
+		t.Fatalf("not_restored in %v", m)
+	}
 	if g := d.do("GET", "/v1/draft/diff", d.authHdr(), ""); g.Code != 200 || !strings.Contains(g.Body.String(), "web01") {
 		t.Fatalf("diff: %d %s", g.Code, g.Body.String())
 	}
@@ -393,6 +396,9 @@ func TestRestoreChangedHost(t *testing.T) {
 		t.Fatalf("no changed entry: %+v", d.history(t))
 	}
 	m := body(t, d.restoreHist(e.ID, tag), 200)
+	if _, has := m["not_restored"]; has {
+		t.Fatalf("not_restored in %v", m)
+	}
 	if m["name"] != "web01" || !strings.Contains(fmt.Sprint(m["fixed_addresses"]), "192.168.30.51") {
 		t.Fatalf("answer %v", m)
 	}
@@ -622,7 +628,7 @@ func TestBackfillHonoursRetention(t *testing.T) {
 		t.Fatalf("entries older than the retention stored: %+v", es)
 	}
 	// window starts between the two deployments
-	if err := d.srv.backfillBefore(ctx, mid.Add(180*day)); err != nil {
+	if err := d.srv.backfillBefore(ctx, mid.AddDate(0, 0, 180)); err != nil {
 		t.Fatal(err)
 	}
 	es := d.history(t)
@@ -633,5 +639,203 @@ func TestBackfillHonoursRetention(t *testing.T) {
 		if e.Name != "new1" {
 			t.Fatalf("entry outside the window or computed against nothing: %+v", e)
 		}
+	}
+}
+
+func TestHistoryFailureRecordsGap(t *testing.T) {
+	d := newDepFixture(t)
+	real := d.srv.store
+	d.srv.store = recordFails{real}
+	tag := d.addHost(t, d.tag, "hist4", "02:00:00:00:00:b4", "192.168.30.44")
+	m := body(t, d.deploy(tag), 201)
+	if p, _ := m["problems"].([]any); len(p) != 1 || p[0] != draft.HistoryProblem {
+		t.Fatalf("problems %v", m["problems"])
+	}
+	gs, err := real.HistoryGaps(context.Background(), 10)
+	if err != nil || len(gs) != 1 {
+		t.Fatalf("gaps %+v %v", gs, err)
+	}
+	if g := gs[0]; g.Kind != store.HistoryGapHookFailed || g.DeploymentID != m["id"] || !strings.Contains(g.Detail, "disk on fire") {
+		t.Fatalf("gap %+v", g)
+	}
+}
+
+type recordPanics struct{ store.Store }
+
+func (recordPanics) RecordHistory(context.Context, []store.HistoryEntry) error { panic("boom") }
+
+func TestHistoryHookPanicRecordsGap(t *testing.T) {
+	d := newDepFixture(t)
+	real := d.srv.store
+	d.srv.store = recordPanics{real}
+	tag := d.addHost(t, d.tag, "hist5", "02:00:00:00:00:b5", "192.168.30.45")
+	m := body(t, d.deploy(tag), 201)
+	if m["status"] != "applied" {
+		t.Fatalf("body %v", m)
+	}
+	if p, _ := m["problems"].([]any); len(p) != 1 || p[0] != draft.HistoryProblem {
+		t.Fatalf("problems %v", m["problems"])
+	}
+	gs, _ := real.HistoryGaps(context.Background(), 10)
+	if len(gs) != 1 || !strings.Contains(gs[0].Detail, "panic in history hook: boom") {
+		t.Fatalf("gaps %+v", gs)
+	}
+}
+
+type revisionsFail struct{ store.Store }
+
+func (revisionsFail) Revisions(context.Context) ([]store.Revision, error) {
+	return nil, errors.New("no revisions")
+}
+
+func TestBackfillFailureRecordsGap(t *testing.T) {
+	d := newDepFixture(t)
+	ctx := context.Background()
+	real := d.srv.store
+	d.srv.store = revisionsFail{real}
+	fn, err := d.srv.HistoryBackfill(ctx)
+	if err != nil || fn == nil || !d.srv.historyBackfilling.Load() {
+		t.Fatal(fn != nil, err, d.srv.historyBackfilling.Load())
+	}
+	if err := fn(ctx); err == nil {
+		t.Fatal("no error")
+	}
+	if d.srv.historyBackfilling.Load() {
+		t.Fatal("still backfilling")
+	}
+	gs, _ := real.HistoryGaps(ctx, 10)
+	if len(gs) != 1 || gs[0].Kind != store.HistoryGapBackfillFailed || !strings.Contains(gs[0].Detail, "no revisions") {
+		t.Fatalf("gaps %+v", gs)
+	}
+}
+
+func TestHistoryCheckUnrecordedDeployment(t *testing.T) {
+	d := newDepFixture(t)
+	ctx := context.Background()
+	real := d.srv.store
+	tag := d.addHost(t, d.tag, "chk1", "02:00:00:00:00:e1", "192.168.30.71")
+	w := d.deploy(tag)
+	body(t, w, 201)
+	d.srv.store = dropHistory{real}
+	id, _ := d.deployChange(t, w.Header().Get("ETag"), "third.example")
+	d.srv.store = real
+	for range 2 {
+		if err := d.srv.HistoryCheckUnrecorded(ctx); err != nil {
+			t.Fatal(err)
+		}
+		gs, _ := real.HistoryGaps(ctx, 10)
+		if len(gs) != 1 || gs[0].Kind != store.HistoryGapNotRecorded || gs[0].DeploymentID != id {
+			t.Fatalf("gaps %+v want %s", gs, id)
+		}
+	}
+}
+
+func TestHistoryCheckUnrecordedReconcile(t *testing.T) {
+	d := newDepFixture(t)
+	ctx := context.Background()
+	real := d.srv.store
+	tag := d.addHost(t, d.tag, "chk2", "02:00:00:00:00:e2", "192.168.30.72")
+	w := d.deploy(tag)
+	body(t, w, 201)
+	d.tag = w.Header().Get("ETag")
+	d.srv.store = dropHistory{real}
+	tag = d.emptyDraft(t)
+	d.setLive(t, d.liveNow(t)+"host recon2 { hardware ethernet 02:00:00:00:00:c2; fixed-address 192.168.30.52; }\n")
+	body(t, d.reconcile(tag), 201)
+	d.srv.store = real
+	rev := ""
+	for _, r := range d.revisions(t) {
+		if r.Cause == store.CauseReconcile {
+			rev = r.ID
+		}
+	}
+	if err := d.srv.HistoryCheckUnrecorded(ctx); err != nil {
+		t.Fatal(err)
+	}
+	gs, _ := real.HistoryGaps(ctx, 10)
+	if len(gs) != 1 || gs[0].RevisionID != rev || gs[0].DeploymentID != "" || rev == "" {
+		t.Fatalf("gaps %+v want %s", gs, rev)
+	}
+}
+
+func TestHistoryCheckUnrecordedEmptyHistory(t *testing.T) {
+	d := newDepFixture(t)
+	ctx := context.Background()
+	if err := d.srv.HistoryCheckUnrecorded(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if gs, _ := d.srv.store.HistoryGaps(ctx, 10); len(gs) != 0 {
+		t.Fatalf("gaps %+v", gs)
+	}
+}
+
+func TestRestoreDeletedNotRestoredComments(t *testing.T) {
+	d := newRestoreFx(t)
+	tag := d.deployedHost(t)
+	id := d.hostIDs()["web01"]
+	tag = d.deleteHost(t, id, tag)
+	w := d.deploy(tag)
+	body(t, w, 201)
+	e := d.entry(t, "web01", "deleted")
+	var b map[string]any
+	if err := json.Unmarshal(e.Before, &b); err != nil {
+		t.Fatal(err)
+	}
+	b["comments"] = []string{"old note"}
+	nb, err := json.Marshal(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.seedHost(t, "h-c-del", "deleted", string(nb))
+	m := body(t, d.restoreHist("h-c-del", d.headTag(t)), 201)
+	if fmt.Sprint(m["not_restored"]) != "[comments]" {
+		t.Fatalf("answer %v", m)
+	}
+}
+
+func TestRestoreCommentsOnlyRefused(t *testing.T) {
+	d := newRestoreFx(t)
+	d.deployedHost(t)
+	tag := d.headTag(t)
+	d.seedHost(t, "h-c-only", "changed", `{"name":"web01","comments":["old note"]}`)
+	r := d.restoreHist("h-c-only", tag)
+	if r.Code != 422 || histProblemCode(t, r) != "restore_unsupported" || !strings.Contains(r.Body.String(), "only the comments differ") {
+		t.Fatalf("%d %s", r.Code, r.Body.String())
+	}
+	if got := d.headTag(t); got != tag {
+		t.Fatal("draft moved")
+	}
+}
+
+func TestRestoreChangedNotRestoredComments(t *testing.T) {
+	d := newRestoreFx(t)
+	d.deployedHost(t)
+	tag := d.headTag(t)
+	d.seedHost(t, "h-c-chg", "changed", `{"name":"web09","comments":["old note"]}`)
+	m := body(t, d.restoreHist("h-c-chg", tag), 200)
+	if fmt.Sprint(m["not_restored"]) != "[comments]" || m["name"] != "web09" {
+		t.Fatalf("answer %v", m)
+	}
+}
+
+func TestRestoreNoCommentsKeyNoNotice(t *testing.T) {
+	d := newRestoreFx(t)
+	d.deployedHost(t)
+	tag := d.headTag(t)
+	d.seedHost(t, "h-nc", "changed", `{"name":"web09"}`)
+	m := body(t, d.restoreHist("h-nc", tag), 200)
+	if _, has := m["not_restored"]; has {
+		t.Fatalf("not_restored in %v", m)
+	}
+}
+
+func TestRestoreEqualCommentsNoNotice(t *testing.T) {
+	d := newRestoreFx(t)
+	d.deployedHost(t)
+	tag := d.headTag(t)
+	d.seedHost(t, "h-eq", "changed", `{"name":"web09","comments":[]}`)
+	m := body(t, d.restoreHist("h-eq", tag), 200)
+	if _, has := m["not_restored"]; has {
+		t.Fatalf("not_restored in %v", m)
 	}
 }

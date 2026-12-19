@@ -325,20 +325,21 @@ func splitHosts(v string) []string {
 // routes cannot be probed. Every request is logged as one JSON line; every
 // request except the health check is written to the audit log.
 type Server struct {
-	secrets   secretsCache                                    // KnownSecrets (leg 17d)
-	dns       DNSRunner                                       // nil: DNS reconciliation off (SetDNS)
-	appliedFn func(ctx context.Context) (*model.Model, error) // nil: the applied revision via the pipeline
-	ui        http.Handler                                    // the embedded web UI, served outside /v1
-	cfg       Config
-	store     store.Store
-	pipeline  *draft.Pipeline
-	helper    deploy.Helper // nil: no helper configured
-	log       *slog.Logger
-	hub       *events.Hub // server events for the GUI stream; may be nil
-	streams   streamSet   // open event streams by session (leg 19)
-	mux       *http.ServeMux
-	routes    []string
-	writes    []writeRoute // the core write routes and the profile's
+	secrets            secretsCache                                    // KnownSecrets (leg 17d)
+	dns                DNSRunner                                       // nil: DNS reconciliation off (SetDNS)
+	appliedFn          func(ctx context.Context) (*model.Model, error) // nil: the applied revision via the pipeline
+	ui                 http.Handler                                    // the embedded web UI, served outside /v1
+	cfg                Config
+	store              store.Store
+	pipeline           *draft.Pipeline
+	helper             deploy.Helper // nil: no helper configured
+	log                *slog.Logger
+	hub                *events.Hub // server events for the GUI stream; may be nil
+	streams            streamSet   // open event streams by session (leg 19)
+	mux                *http.ServeMux
+	routes             []string
+	historyBackfilling atomic.Bool  // a history backfill is decided and not finished (leg 21)
+	writes             []writeRoute // the core write routes and the profile's
 
 	// auditFailures counts audit rows that could not be written. Known gap:
 	// it is exposed nowhere yet (no metrics endpoint), only through
@@ -465,7 +466,7 @@ func NewServer(cfg Config, st store.Store, p *draft.Pipeline, log *slog.Logger) 
 	}
 	s := &Server{cfg: cfg, store: st, pipeline: p, log: log, mux: http.NewServeMux(), writes: writeTable(cfg.Profile), ui: webui.Handler()}
 	if p != nil {
-		p.OnApplied(s.recordHistory)
+		p.OnApplied(s.historyHook)
 		p.OnApplied(s.dnsApplied)
 		p.OnApplied(s.lifecycleApplied)
 	}

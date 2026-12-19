@@ -23,6 +23,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/driftevent"
 	"github.com/oraclepython/mooring/internal/store/ent/eventcursor"
 	"github.com/oraclepython/mooring/internal/store/ent/historyentry"
+	"github.com/oraclepython/mooring/internal/store/ent/historygap"
 	"github.com/oraclepython/mooring/internal/store/ent/hostlifecycle"
 	"github.com/oraclepython/mooring/internal/store/ent/lease"
 	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
@@ -107,6 +108,7 @@ func checkColumn(t, c string) error {
 			driftevent.Table:       driftevent.ValidColumn,
 			eventcursor.Table:      eventcursor.ValidColumn,
 			historyentry.Table:     historyentry.ValidColumn,
+			historygap.Table:       historygap.ValidColumn,
 			hostlifecycle.Table:    hostlifecycle.ValidColumn,
 			lease.Table:            lease.ValidColumn,
 			leasehistory.Table:     leasehistory.ValidColumn,

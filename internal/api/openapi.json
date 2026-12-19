@@ -19896,7 +19896,7 @@
   },
   "/v1/history/{id}/restore": {
    "post": {
-    "summary": "Restore a deleted or changed reservation from the history as a draft change. A deleted reservation is created again (POST /v1/reservations, with its old id unless an entity has it now: then a new id and new_id true); a changed one gets its earlier values back (PATCH /v1/reservations/{id}). Hosts only; normal validation applies and nothing is staged on a refusal. The draft change stored is the delegated reservation write",
+    "summary": "Restore a deleted or changed reservation from the history as a draft change. A deleted reservation is created again (POST /v1/reservations, with its old id unless an entity has it now: then a new id and new_id true); a changed one gets its earlier values back (PATCH /v1/reservations/{id}). Hosts only; normal validation applies and nothing is staged on a refusal. The draft change stored is the delegated reservation write. Comments are never restored: not_restored lists them, and a change only in comments is refused (restore_unsupported).",
     "parameters": [
      {
       "name": "id",
@@ -19929,6 +19929,21 @@
           },
           {
            "$ref": "#/components/schemas/WriteResult"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "not_restored": {
+             "type": "array",
+             "items": {
+              "type": "string",
+              "enum": [
+               "comments"
+              ]
+             },
+             "description": "What the restore did not bring back; comments are edited under /v1/comments"
+            }
+           }
           }
          ]
         }
@@ -19959,6 +19974,16 @@
            "properties": {
             "new_id": {
              "type": "boolean"
+            },
+            "not_restored": {
+             "type": "array",
+             "items": {
+              "type": "string",
+              "enum": [
+               "comments"
+              ]
+             },
+             "description": "What the restore did not bring back; comments are edited under /v1/comments"
             }
            }
           }
@@ -20023,7 +20048,7 @@
       }
      },
      "422": {
-      "description": "restore_unsupported (not a deleted or changed reservation, no earlier values, statements Mooring cannot write back, nothing to change), or the validation refusal of the reservation write",
+      "description": "restore_unsupported (not a deleted or changed reservation, no earlier values, statements Mooring cannot write back, nothing to change, only the comments differ), or the validation refusal of the reservation write",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -26476,7 +26501,9 @@
     "required": [
      "items",
      "next",
-     "page"
+     "page",
+     "gaps",
+     "backfilling"
     ],
     "properties": {
      "items": {
@@ -26491,6 +26518,55 @@
      },
      "page": {
       "$ref": "#/components/schemas/CursorPage"
+     },
+     "gaps": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/HistoryGap"
+      },
+      "description": "The 50 newest gaps: the history may be incomplete around them"
+     },
+     "backfilling": {
+      "type": "boolean",
+      "description": "True while the start-up backfill of earlier changes runs"
+     }
+    }
+   },
+   "HistoryGap": {
+    "type": "object",
+    "required": [
+     "id",
+     "time",
+     "kind",
+     "deployment_id",
+     "revision_id",
+     "detail"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "time": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "backfill-failed",
+       "hook-failed",
+       "not-recorded"
+      ]
+     },
+     "deployment_id": {
+      "type": "string"
+     },
+     "revision_id": {
+      "type": "string"
+     },
+     "detail": {
+      "type": "string",
+      "description": "Secret-masked reason"
      }
     }
    },

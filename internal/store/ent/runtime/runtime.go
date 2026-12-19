@@ -14,6 +14,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/driftevent"
 	"github.com/oraclepython/mooring/internal/store/ent/eventcursor"
 	"github.com/oraclepython/mooring/internal/store/ent/historyentry"
+	"github.com/oraclepython/mooring/internal/store/ent/historygap"
 	"github.com/oraclepython/mooring/internal/store/ent/hostlifecycle"
 	"github.com/oraclepython/mooring/internal/store/ent/lease"
 	"github.com/oraclepython/mooring/internal/store/ent/leasehistory"
@@ -224,6 +225,24 @@ func init() {
 	historyentryDescID := historyentryFields[0].Descriptor()
 	// historyentry.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	historyentry.IDValidator = historyentryDescID.Validators[0].(func(string) error)
+	historygapFields := schema.HistoryGap{}.Fields()
+	_ = historygapFields
+	// historygapDescDeploymentID is the schema descriptor for deployment_id field.
+	historygapDescDeploymentID := historygapFields[3].Descriptor()
+	// historygap.DefaultDeploymentID holds the default value on creation for the deployment_id field.
+	historygap.DefaultDeploymentID = historygapDescDeploymentID.Default.(string)
+	// historygapDescRevisionID is the schema descriptor for revision_id field.
+	historygapDescRevisionID := historygapFields[4].Descriptor()
+	// historygap.DefaultRevisionID holds the default value on creation for the revision_id field.
+	historygap.DefaultRevisionID = historygapDescRevisionID.Default.(string)
+	// historygapDescDetail is the schema descriptor for detail field.
+	historygapDescDetail := historygapFields[5].Descriptor()
+	// historygap.DefaultDetail holds the default value on creation for the detail field.
+	historygap.DefaultDetail = historygapDescDetail.Default.(string)
+	// historygapDescID is the schema descriptor for id field.
+	historygapDescID := historygapFields[0].Descriptor()
+	// historygap.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	historygap.IDValidator = historygapDescID.Validators[0].(func(string) error)
 	hostlifecycleFields := schema.HostLifecycle{}.Fields()
 	_ = hostlifecycleFields
 	// hostlifecycleDescLastMAC is the schema descriptor for last_mac field.

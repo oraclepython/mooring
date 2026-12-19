@@ -10,6 +10,7 @@
 	import ProblemList from './ProblemList.svelte';
 
 	type Entry = components['schemas']['HistoryEntry'];
+	type Gap = components['schemas']['HistoryGap'];
 	let { entity }: { entity?: string } = $props();
 
 	const LIMIT = 100;
@@ -20,12 +21,14 @@
 	let until = $state('');
 	let items = $state<Entry[]>([]);
 	let next = $state('');
+	let gaps = $state<Gap[]>([]);
+	let backfilling = $state(false);
 	// The query of the last Apply; Load more pages with it, not with edited inputs.
 	let applied: ReturnType<typeof build> = { limit: LIMIT };
 	let problem = $state<Problem | null>(null);
 	let open = $state<Record<string, boolean>>({});
 	let confirming = $state<Entry | null>(null);
-	let restored = $state<Record<string, { newId: boolean }>>({});
+	let restored = $state<Record<string, { newId: boolean; comments: boolean }>>({});
 	let restoreProblem = $state<Record<string, Problem | null>>({});
 	// Bumped by every load; an answer to an older request is dropped.
 	let gen = 0;
@@ -53,24 +56,29 @@
 		} catch {
 			if (mine === gen) {
 				problem = { status: 0, title: 'The history could not be read', detail: 'The request failed; check the connection and reload.' };
-				if (!before) { items = []; next = ''; }
+				if (!before) { items = []; next = ''; gaps = []; backfilling = false; }
 			}
 			return;
 		}
 		if (mine !== gen) return;
 		problem = problemOf(r.response, r.error);
 		if (!r.data) {
-			if (!before) { items = []; next = ''; }
+			if (!before) { items = []; next = ''; gaps = []; backfilling = false; }
 			return;
 		}
 		items = before ? [...items, ...r.data.items] : r.data.items;
 		next = r.data.next;
+		if (!before) { gaps = r.data.gaps ?? []; backfilling = !!r.data.backfilling; }
 	}
 	const apply = () => void load();
 	onMount(apply);
 
 	const local = (t: string) => (t ? fmtTime(t, $mooring) : '');
 	const actorOf = (e: Entry) => (e.reason.startsWith('recorded before the change history existed') ? 'before history' : e.actor);
+	const gapText = (g: Gap) =>
+		g.kind === 'backfill-failed' ? 'the changes from before the history existed could not be filled in'
+		: g.kind === 'hook-failed' ? 'the changes of this deployment were not recorded'
+		: 'the changes may not have been recorded (Mooring stopped before recording them)';
 	const restorable = (e: Entry) => e.kind === 'host' && (e.action === 'deleted' || e.action === 'changed');
 
 	async function restore(e: Entry) {
@@ -93,7 +101,8 @@
 			restoreProblem[e.id] = p ?? { status: 0, title: 'The restore failed' };
 			return;
 		}
-		restored[e.id] = { newId: !!(r.data as { new_id?: boolean }).new_id };
+		const d = r.data as { new_id?: boolean; not_restored?: string[] };
+		restored[e.id] = { newId: !!d.new_id, comments: !!d.not_restored?.includes('comments') };
 		void refreshDraft();
 	}
 </script>
@@ -111,6 +120,17 @@
 	<button type="submit">Apply</button>
 </form>
 <ProblemList {problem} />
+{#if backfilling}<p role="status" class="muted">Earlier changes are still being filled in; reload in a minute.</p>{/if}
+{#if gaps.length}
+	<div role="alert" class="gaps">
+		<p>The change history may be incomplete:</p>
+		<ul>
+			{#each gaps as g (g.id)}
+				<li>{local(g.time)}: {gapText(g)}{#if g.deployment_id} (<a href={`/operations/deployments/${g.deployment_id}`}>deployment</a>){/if}{#if g.detail} <span class="muted">{g.detail}</span>{/if}</li>
+			{/each}
+		</ul>
+	</div>
+{/if}
 <table>
 	<thead><tr><th></th><th>Time</th><th>Actor</th><th>Cause</th><th>Action</th><th>Kind</th><th>Name</th><th>IPs</th><th>MAC</th><th></th></tr></thead>
 	<tbody>
@@ -141,6 +161,7 @@
 				<tr class="sub"><td></td><td colspan="9">
 					{#if restored[e.id]}
 						<p role="status">Restored into the draft{restored[e.id].newId ? ' (restored with a new id)' : ''}. <a href="/operations/draft/diff">Review the draft diff</a></p>
+						{#if restored[e.id].comments}<p role="status">Its comments are not restored: add them again under <a href="/config/comments">Comments</a>.</p>{/if}
 					{/if}
 					<ProblemList problem={restoreProblem[e.id] ?? null} />
 				</td></tr>
@@ -156,5 +177,6 @@
 
 <style>
 	.muted { color: var(--muted); }
+	.gaps { color: var(--warn-text); background: var(--warn-bg); padding: 0.3rem 0.6rem; margin-bottom: 0.6rem; }
 	.filters { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; margin-bottom: 0.6rem; }
 </style>

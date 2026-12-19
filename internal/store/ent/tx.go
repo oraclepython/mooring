@@ -34,6 +34,8 @@ type Tx struct {
 	EventCursor *EventCursorClient
 	// HistoryEntry is the client for interacting with the HistoryEntry builders.
 	HistoryEntry *HistoryEntryClient
+	// HistoryGap is the client for interacting with the HistoryGap builders.
+	HistoryGap *HistoryGapClient
 	// HostLifecycle is the client for interacting with the HostLifecycle builders.
 	HostLifecycle *HostLifecycleClient
 	// Lease is the client for interacting with the Lease builders.
@@ -202,6 +204,7 @@ func (tx *Tx) init() {
 	tx.DriftEvent = NewDriftEventClient(tx.config)
 	tx.EventCursor = NewEventCursorClient(tx.config)
 	tx.HistoryEntry = NewHistoryEntryClient(tx.config)
+	tx.HistoryGap = NewHistoryGapClient(tx.config)
 	tx.HostLifecycle = NewHostLifecycleClient(tx.config)
 	tx.Lease = NewLeaseClient(tx.config)
 	tx.LeaseHistory = NewLeaseHistoryClient(tx.config)
