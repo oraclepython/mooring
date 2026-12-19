@@ -141,6 +141,7 @@ it('restore: confirm, POST with If-Match, refresh the draft, show the diff link'
 	expect(post.ifMatch).toBe('"d1"');
 	expect(refresh).toHaveBeenCalled();
 	expect(screen.getByText(/restored with a new id/)).toBeInTheDocument();
+	expect(screen.queryByText(/Its comments are not restored/)).toBeNull();
 });
 
 it('a restore problem is shown under the row', async () => {
@@ -183,4 +184,38 @@ it('a failed reload clears the stale rows', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
 	expect(await screen.findByText(/Bad things/)).toBeInTheDocument();
 	expect(screen.queryByText('name1')).toBeNull();
+});
+
+it('shows the gaps band with a deployment link', async () => {
+	stub(() => Response.json({ items: [entry(1)], next: '', gaps: [{ id: 'g1', time: '2026-12-10T10:00:00Z', kind: 'hook-failed', deployment_id: 'd9', revision_id: 'r9', detail: 'disk full' }], backfilling: false }));
+	render(HistoryList);
+	const band = await screen.findByRole('alert');
+	expect(band).toHaveTextContent('The change history may be incomplete');
+	expect(band).toHaveTextContent('were not recorded');
+	expect(band).toHaveTextContent('disk full');
+	expect(screen.getByRole('link', { name: 'deployment' })).toHaveAttribute('href', '/operations/deployments/d9');
+});
+
+it('no band and no backfill line without gaps', async () => {
+	stub(() => Response.json({ items: [], next: '', gaps: [], backfilling: false }));
+	render(HistoryList);
+	await vi.waitFor(() => expect(lists().length).toBe(1));
+	await new Promise((r) => setTimeout(r, 20));
+	expect(screen.queryByRole('alert')).toBeNull();
+	expect(screen.queryByText(/still being filled in/)).toBeNull();
+});
+
+it('shows the backfill line', async () => {
+	stub(() => Response.json({ items: [], next: '', gaps: [], backfilling: true }));
+	render(HistoryList);
+	expect(await screen.findByText(/Earlier changes are still being filled in/)).toBeInTheDocument();
+});
+
+it('a restore that leaves comments says so', async () => {
+	stub((c) => (c.method === 'POST' ? Response.json({ id: 'x', not_restored: ['comments'] }, { status: 201 }) : Response.json({ items: [entry(1, { action: 'deleted' })], next: '' })));
+	render(HistoryList);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Restore as draft' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+	expect(await screen.findByText(/Its comments are not restored/)).toBeInTheDocument();
+	expect(screen.getByRole('link', { name: 'Comments' })).toHaveAttribute('href', '/config/comments');
 });
