@@ -145,7 +145,7 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-135](01.legs-backlog/B-135-helper-health-beyond-sockets.md) | Helper health beyond sockets | done in leg-20 (PR #110, 2026-12-18): Docker or target unreachable; wedged follower → B-181 |
 | [B-136](01.legs-backlog/B-136-event-publisher-test-gaps.md) | Event publisher test gaps | open |
 | [B-137](01.legs-backlog/B-137-corrupt-cursor-or-spool-crash-loops.md) | Corrupt cursor or spool crash-loops the publisher | done in leg-20 (PR #110, 2026-12-18) |
-| [B-138](01.legs-backlog/B-138-dhcpd-nak-and-uid-duplicate-lines.md) | dhcpd NAK and uid-duplicate lines as events | open |
+| [B-138](01.legs-backlog/B-138-dhcpd-nak-and-uid-duplicate-lines.md) | dhcpd NAK and uid-duplicate lines as events | dropped |
 | [B-139](01.legs-backlog/B-139-helper-spool-reset-past-the-api.md) | Helper spool reset past the API cursor skips events silently | done in leg-20 (PR #110, 2026-12-18) |
 | [B-140](01.legs-backlog/B-140-flaky-dhcpevent-timing-tests.md) | Flaky dhcpevent timing tests | done (PR #105, issue #77, 2026-12-18) |
 | [B-141](01.legs-backlog/B-141-recreated-container-two-overlapping-gaps.md) | Recreated container: two overlapping gaps | done in leg-20 (PR #110, 2026-12-18) |
