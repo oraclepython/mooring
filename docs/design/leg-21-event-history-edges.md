@@ -164,6 +164,20 @@ B-134, B-142, B-143, B-144, B-151).
 | 13 | — | — | controller | | review, PRs, merge, deploy, tracking |
 | — | 21d | later | web + tests | 22 | briefs after 21c's review |
 
+### Progress (checkpoint 2026-12-18, break)
+
+| Task | State |
+| --- | --- |
+| 1–2 (21a) | done, PRs #115, #116 (issues #113, #114) |
+| 3–6 (21b) | done, PR #117 (review fixes 0553913), deployed ns10 e99c822 |
+| 7 | done, 18c6f57 on `leg/21c-event-edges`; controller read the full diff and mutation-checked all 5 new tests |
+| 8 | started, not committed: the implementer was stopped at the break; its unverified diff is kept in the gitignored scratch ledger (`task-8-wip.patch`). Restart task 8 (fresh, or from the patch after reading it) |
+| 9–12 | not started; then the whole-21c review, full e2e, PR, deploy |
+| 21d | briefs written after the 21c review (ruling 22) |
+
+Gate on this laptop: the `internal/api` tests take ~9 min, so run
+`GOFLAGS=-timeout=40m scripts/gate.sh` (Go's default 10 min timeout is too close).
+
 ## 5. Deploy notes
 
 - 21a: both fixes change the API image only (B-146 also the web, served by the API). They ship
