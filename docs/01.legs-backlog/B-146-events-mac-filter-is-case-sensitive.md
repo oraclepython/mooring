@@ -1,6 +1,6 @@
 # B-146: Events MAC filter is case-sensitive
 
-- **Status:** open
+- **Status:** done in leg-21
 - **Area:** Deploy and ops
 - **Timeline group:** N5
 - **Source:** leg-15b3 T4

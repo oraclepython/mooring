@@ -152,11 +152,11 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-142](01.legs-backlog/B-142-event-store-edges.md) | Event store edges | open |
 | [B-143](01.legs-backlog/B-143-gate-and-subscriber-edges.md) | Gate and subscriber edges | open |
 | [B-144](01.legs-backlog/B-144-15b-2-test-gaps.md) | 15b-2 test gaps | open |
-| [B-146](01.legs-backlog/B-146-events-mac-filter-is-case-sensitive.md) | Events MAC filter is case-sensitive | open |
+| [B-146](01.legs-backlog/B-146-events-mac-filter-is-case-sensitive.md) | Events MAC filter is case-sensitive | done in leg-21 |
 | [B-147](01.legs-backlog/B-147-15b-3-web-and-api-minors.md) | 15b-3 web and API minors | open |
 | [B-148](01.legs-backlog/B-148-15b-3-test-gaps.md) | 15b-3 test gaps | open |
-| [B-149](01.legs-backlog/B-149-restore-as-draft-brings-no-comments.md) | Restore-as-draft brings no comments back | open |
-| [B-150](01.legs-backlog/B-150-history-gaps-are-only-logged.md) | History gaps are only logged | open |
+| [B-149](01.legs-backlog/B-149-restore-as-draft-brings-no-comments.md) | Restore-as-draft brings no comments back | done in leg-21 |
+| [B-150](01.legs-backlog/B-150-history-gaps-are-only-logged.md) | History gaps are only logged | done in leg-21 |
 | [B-151](01.legs-backlog/B-151-15c-minors.md) | 15c minors | open |
 | [B-152](01.legs-backlog/B-152-15d-minors-core.md) | 15d minors (core) | open |
 | [B-153](01.legs-backlog/B-153-15d-minors-store-api-web-e2e.md) | 15d minors (store, API, web, e2e) | done in leg-18b |
