@@ -1,9 +1,11 @@
 package dhcpevent
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"github.com/google/uuid"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -483,5 +485,133 @@ func TestSpoolEpochNewWhenEmptied(t *testing.T) {
 	s2 := openT(t, dir, opts())
 	if s2.Epoch() == ep || s2.Last() != 0 {
 		t.Errorf("epoch %s -> %s, last %d", ep, s2.Epoch(), s2.Last())
+	}
+}
+
+func TestSpoolRolloverSyncFailRetries(t *testing.T) {
+	dir := t.TempDir()
+	o := opts()
+	o.SegmentMax = 2
+	s := openT(t, dir, o)
+	fill(t, s, 2)
+	old := spoolSyncDir
+	spoolSyncDir = func(string) error { return errors.New("sync failed") }
+	t.Cleanup(func() { spoolSyncDir = old })
+	if _, _, err := s.Append(ev("x3")); err == nil {
+		t.Fatal("want error")
+	}
+	spoolSyncDir = old
+	st, _, err := s.Append(ev("x3"))
+	if err != nil || st.Seq != 3 {
+		t.Fatalf("seq %d err %v", st.Seq, err)
+	}
+	s.Close()
+	s = openT(t, dir, o)
+	if got := fmt.Sprint(seqs(t, s, 0)); got != "[1 2 3]" {
+		t.Fatal(got)
+	}
+}
+
+func TestSpoolTornWriteLogged(t *testing.T) {
+	dir := t.TempDir()
+	s := openT(t, dir, opts())
+	fill(t, s, 3)
+	s.Close()
+	files, _ := filepath.Glob(filepath.Join(dir, "seg-*.jsonl"))
+	f, err := os.OpenFile(files[len(files)-1], os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.WriteString(`{"seq":4,"id":"half","ty`)
+	f.Close()
+	var buf bytes.Buffer
+	o := opts()
+	o.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	s = openT(t, dir, o)
+	if !strings.Contains(buf.String(), "spool: cut a damaged final line") || !strings.Contains(buf.String(), "seg-") {
+		t.Fatalf("log: %q", buf.String())
+	}
+	s.Close()
+	buf.Reset()
+	openT(t, dir, o)
+	if buf.Len() != 0 {
+		t.Fatalf("logged again: %q", buf.String())
+	}
+}
+
+// spoolSegFile returns the only segment file of dir.
+func spoolSegFile(t *testing.T, dir string) string {
+	t.Helper()
+	files, _ := filepath.Glob(filepath.Join(dir, "seg-*.jsonl"))
+	if len(files) != 1 {
+		t.Fatalf("segments %v", files)
+	}
+	return files[0]
+}
+
+func closedCh(c <-chan struct{}) bool {
+	select {
+	case <-c:
+		return true
+	default:
+		return false
+	}
+}
+
+func TestSpoolDamageWhileReading(t *testing.T) {
+	dir := t.TempDir()
+	var buf bytes.Buffer
+	o := opts()
+	o.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	s := openT(t, dir, o)
+	fill(t, s, 3)
+	p := spoolSegFile(t, dir)
+	b, _ := os.ReadFile(p)
+	lines := bytes.SplitAfter(b, []byte("\n"))
+	bad := bytes.Repeat([]byte("x"), len(lines[1])-1)
+	copy(lines[1], bad)
+	if err := os.WriteFile(p, bytes.Join(lines, nil), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := s.After(0, func(Event) bool { return true })
+	if !errors.Is(err, ErrSpoolCorrupt) {
+		t.Fatalf("err %v", err)
+	}
+	if !closedCh(s.Damaged()) || s.DamageErr() == nil {
+		t.Fatal("not marked damaged")
+	}
+	if err := s.After(0, func(Event) bool { return true }); !errors.Is(err, ErrSpoolCorrupt) {
+		t.Fatalf("second err %v", err)
+	}
+	if n := strings.Count(buf.String(), "spool damaged while reading"); n != 1 {
+		t.Fatalf("logged %d: %q", n, buf.String())
+	}
+}
+
+func TestSpoolDamageShortSegment(t *testing.T) {
+	dir := t.TempDir()
+	s := openT(t, dir, opts())
+	fill(t, s, 3)
+	p := spoolSegFile(t, dir)
+	b, _ := os.ReadFile(p)
+	if err := os.Truncate(p, int64(bytes.IndexByte(b, '\n')+1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.After(0, func(Event) bool { return true }); !errors.Is(err, ErrSpoolCorrupt) {
+		t.Fatalf("err %v", err)
+	}
+	if !closedCh(s.Damaged()) {
+		t.Fatal("not damaged")
+	}
+}
+
+func TestSpoolNoDamageOnHealthyRead(t *testing.T) {
+	s := openT(t, t.TempDir(), opts())
+	fill(t, s, 3)
+	if err := s.After(0, func(Event) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if closedCh(s.Damaged()) || s.DamageErr() != nil {
+		t.Fatal("damaged")
 	}
 }

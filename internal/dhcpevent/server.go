@@ -20,6 +20,9 @@ import (
 // a var so tests can shorten it.
 var requestTimeout = 5 * time.Second
 
+// overCapWait is how long a connection beyond maxEventConns may take to send a health op (leg 21).
+var overCapWait = time.Second
+
 const (
 	maxEventConns   = 8
 	maxSubRequest   = 1024
@@ -122,8 +125,7 @@ func (s *Server) Serve(l net.Listener) error {
 			go func() {
 				defer wg.Done()
 				defer c.Close()
-				c.SetWriteDeadline(time.Now().Add(writeTimeout))
-				c.Write([]byte("{\"error\":\"busy\"}\n"))
+				s.overCap(c)
 			}()
 			continue
 		}
@@ -141,6 +143,25 @@ func (s *Server) Serve(l net.Listener) error {
 			s.serveConn(c, done)
 		}()
 	}
+}
+
+// overCap answers a connection beyond maxEventConns: a health op still gets
+// its answer, so the healthcheck holds under load (leg 21); anything else, or
+// nothing within overCapWait, gets busy.
+func (s *Server) overCap(c net.Conn) {
+	c.SetReadDeadline(time.Now().Add(overCapWait))
+	line, err := bufio.NewReaderSize(c, maxSubRequest).ReadSlice('\n')
+	if err == nil {
+		var req subRequest
+		dec := json.NewDecoder(bytes.NewReader(line))
+		dec.DisallowUnknownFields()
+		if dec.Decode(&req) == nil && req.Op == "health" {
+			writeLine(c, map[string]any{"health": s.health()})
+			return
+		}
+	}
+	c.SetWriteDeadline(time.Now().Add(writeTimeout))
+	c.Write([]byte("{\"error\":\"busy\"}\n"))
 }
 
 func writeLine(c net.Conn, v any) error {

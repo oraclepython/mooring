@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -46,6 +47,10 @@ type Spool struct {
 	ringAt int
 	notify chan struct{}
 	closed bool
+
+	damaged    chan struct{}
+	damageOnce sync.Once
+	damageErr  error // under mu
 }
 
 // SpoolOptions bounds a Spool.
@@ -54,6 +59,7 @@ type SpoolOptions struct {
 	KeepMax    int              // 100000 in the helper
 	SegmentMax int              // events per segment, 10000 in the helper
 	Now        func() time.Time // nil = time.Now
+	Log        *slog.Logger     // nil = slog.Default(); one Warn per cut torn tail, one Error on damage found while reading (leg 21)
 }
 
 type segment struct {
@@ -76,10 +82,13 @@ func OpenSpool(dir string, o SpoolOptions) (*Spool, error) {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
+	if o.Log == nil {
+		o.Log = slog.Default()
+	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	s := &Spool{dir: dir, o: o, ids: map[string]struct{}{}, notify: make(chan struct{})}
+	s := &Spool{dir: dir, o: o, ids: map[string]struct{}{}, notify: make(chan struct{}), damaged: make(chan struct{})}
 	ep, err := loadEpoch(dir, spoolIsEmpty(dir))
 	if err != nil {
 		return nil, err
@@ -120,9 +129,14 @@ func OpenSpool(dir string, o SpoolOptions) (*Spool, error) {
 			if !isLast {
 				return nil, fmt.Errorf("%w: invalid line in %s", ErrSpoolCorrupt, filepath.Base(p))
 			}
+			fi, err := os.Stat(p)
+			if err != nil {
+				return nil, err
+			}
 			if err := os.Truncate(p, valid); err != nil {
 				return nil, err
 			}
+			o.Log.Warn("spool: cut a damaged final line", "segment", filepath.Base(p), "bytes", fi.Size()-valid)
 		}
 		if g.count == 0 {
 			// nothing stored (e.g. only a torn first line): the file is useless
@@ -263,6 +277,8 @@ func (s *Spool) repair(err error) error {
 	return err
 }
 
+var spoolSyncDir = syncDir // a seam for tests (leg 21)
+
 func (s *Spool) rollover(first uint64) error {
 	if s.cur != nil {
 		if err := s.cur.Close(); err != nil {
@@ -275,8 +291,9 @@ func (s *Spool) rollover(first uint64) error {
 	if err != nil {
 		return err
 	}
-	if err := syncDir(s.dir); err != nil {
+	if err := spoolSyncDir(s.dir); err != nil {
 		f.Close()
+		os.Remove(p)
 		return err
 	}
 	s.cur = f
@@ -308,6 +325,9 @@ func (s *Spool) retain() error {
 // After calls fn, in seq order, for each stored event with Seq > after,
 // until fn returns false. It reads a snapshot of what was stored at the
 // call, so it is safe while Append runs and never holds the lock during fn.
+// A segment that retention removed after the snapshot is skipped without error.
+// Damage found while reading returns an error wrapping ErrSpoolCorrupt and
+// marks the spool damaged (see Damaged).
 func (s *Spool) After(after uint64, fn func(Event) bool) error {
 	s.mu.RLock()
 	snap := make([]segment, len(s.segs))
@@ -322,6 +342,9 @@ func (s *Spool) After(after uint64, fn func(Event) bool) error {
 		}
 		cont, err := readSegment(g, after, fn)
 		if err != nil {
+			if errors.Is(err, ErrSpoolCorrupt) {
+				s.markDamaged(err)
+			}
 			return err
 		}
 		if !cont {
@@ -330,6 +353,25 @@ func (s *Spool) After(after uint64, fn func(Event) bool) error {
 	}
 	return nil
 }
+
+// markDamaged records the first damage found while reading: one Error log,
+// DamageErr set, Damaged closed (leg 21, B-182.3).
+func (s *Spool) markDamaged(err error) {
+	s.damageOnce.Do(func() {
+		s.mu.Lock()
+		s.damageErr = err
+		s.mu.Unlock()
+		s.o.Log.Error("spool damaged while reading; the publisher must restart to move it aside", "err", err.Error())
+		close(s.damaged)
+	})
+}
+
+// Damaged is closed once damage was found while reading; the publisher then
+// restarts, and OpenSpool's ErrSpoolCorrupt quarantines the spool (leg 21).
+func (s *Spool) Damaged() <-chan struct{} { return s.damaged }
+
+// DamageErr is the damage Damaged reports; nil before.
+func (s *Spool) DamageErr() error { s.mu.RLock(); defer s.mu.RUnlock(); return s.damageErr }
 
 func readSegment(g segment, after uint64, fn func(Event) bool) (bool, error) {
 	f, err := os.Open(g.path)
@@ -343,6 +385,9 @@ func readSegment(g segment, after uint64, fn func(Event) bool) (bool, error) {
 	r := bufio.NewReaderSize(f, 64<<10)
 	for i := 0; i < g.count; i++ { // only what was complete at snapshot time
 		line, err := r.ReadBytes('\n')
+		if errors.Is(err, io.EOF) {
+			return false, fmt.Errorf("%w: %s shorter than expected", ErrSpoolCorrupt, filepath.Base(g.path))
+		}
 		if err != nil {
 			return false, fmt.Errorf("spool: reading %s: %w", filepath.Base(g.path), err)
 		}
@@ -351,7 +396,7 @@ func readSegment(g segment, after uint64, fn func(Event) bool) (bool, error) {
 		}
 		var e Event
 		if err := json.Unmarshal(bytes.TrimSpace(line), &e); err != nil {
-			return false, fmt.Errorf("spool: invalid line in %s", filepath.Base(g.path))
+			return false, fmt.Errorf("%w: invalid line in %s", ErrSpoolCorrupt, filepath.Base(g.path))
 		}
 		if !fn(e) {
 			return false, nil
@@ -379,7 +424,8 @@ func (s *Spool) Last() uint64 {
 }
 
 // Notify returns a channel that is closed at the next Append that adds an
-// event.
+// event. To not miss an Append, take the channel before calling After and wait
+// on it after After returns.
 func (s *Spool) Notify() <-chan struct{} {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
