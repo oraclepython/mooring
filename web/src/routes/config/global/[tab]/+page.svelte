@@ -10,6 +10,7 @@
 	import ProblemList from '../../../../lib/components/ProblemList.svelte';
 	import StepBanner from '../../../../lib/components/StepBanner.svelte';
 	import { rowStep, stepState } from '../../../../lib/stepedit';
+	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import Tabs from '../../../../lib/components/Tabs.svelte';
 	import BlocksView from '../../../../lib/components/BlocksView.svelte';
@@ -21,7 +22,7 @@
 	type Written = Global & components['schemas']['WriteResult'];
 	let global = $state<Global | null>(null);
 	let etag = $state<string | null>(null);
-	let result = $state<{ effects: Effect[]; warnings: Finding[] } | null>(null);
+	let result = $state<{ tab: string; effects: Effect[]; warnings: Finding[] } | null>(null);
 	let reloads = $state(0);
 	let loadProblem = $state<Problem | null>(null);
 
@@ -56,13 +57,20 @@
 	);
 
 	// take applies a write's answer: the page shows the API's new state and keeps the new ETag.
-	function take(data: Written | undefined, response: Response, error: unknown): Problem | null {
+	function take(data: Written | undefined, response: Response, error: unknown, at: string): Problem | null {
 		if (!data) return problemOf(response, error);
 		global = data;
-		result = { effects: data.effects, warnings: data.warnings };
+		result = { tab: at, effects: data.effects, warnings: data.warnings };
 		etag = response.headers.get('ETag') ?? etag;
 		return null;
 	}
+	// An answer waits on the tab its write was made on and is gone once that tab is left.
+	let shownTab = untrack(() => tab);
+	$effect(() => {
+		const was = shownTab;
+		shownTab = tab;
+		if (was !== tab && untrack(() => result?.tab) === was) result = null;
+	});
 	function reload() {
 		result = null;
 		reloads++;
@@ -72,23 +80,27 @@
 
 	async function setOption(name: string, body: OptionBody) {
 		if (!etag) return noEtag;
+		const at = tab;
 		const r = await answered(api.PUT('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } }, body }));
-		return take(r.data, r.response, r.error);
+		return take(r.data, r.response, r.error, at);
 	}
 	async function deleteOption(name: string) {
 		if (!etag) return noEtag;
+		const at = tab;
 		const r = await answered(api.DELETE('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } } }));
-		return take(r.data, r.response, r.error);
+		return take(r.data, r.response, r.error, at);
 	}
 	async function addStatement(body: StatementBody, replace?: string) {
 		if (!etag) return noEtag;
+		const at = tab;
 		const r = await answered(api.POST('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body: { ...body, ...(replace ? { replace } : {}) } }));
-		return take(r.data, r.response, r.error);
+		return take(r.data, r.response, r.error, at);
 	}
 	async function deleteStatement(body: StatementBody) {
 		if (!etag) return noEtag;
+		const at = tab;
 		const r = await answered(api.DELETE('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body }));
-		return take(r.data, r.response, r.error);
+		return take(r.data, r.response, r.error, at);
 	}
 
 	const st = $derived(stepState());
@@ -109,7 +121,7 @@
 <ProblemList problem={loadProblem} />
 <Tabs label="Sections" items={tabItems} active={`/config/global/${tab}`} />
 <ProblemList problem={tabProblem} />
-{#if result && (result.warnings.length || result.effects.length)}
+{#if result && result.tab === tab && (result.warnings.length || result.effects.length)}
 	<section class="answer" role="status">
 		{#if result.warnings.length}
 			<ul class="warn">

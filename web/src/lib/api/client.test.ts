@@ -42,3 +42,22 @@ describe('a request without an answer', () => {
 		await expect(api.POST('/v1/draft/validate')).rejects.toThrow();
 	});
 });
+
+describe('typed paths', () => {
+	afterEach(() => vi.unstubAllGlobals());
+	const urls = async (go: () => Promise<unknown>) => {
+		const seen: string[] = [];
+		vi.stubGlobal('fetch', async (req: Request) => (seen.push(req.url), Response.json({})));
+		await go();
+		return seen;
+	};
+	it('an entity id keeps its = in the path', async () => {
+		const id = 'host=01a2421f-1f6d-7173-ac8f-e711a9bf8350';
+		const [u] = await urls(() => api.GET('/v1/reservations/{id}', { params: { path: { id } } }));
+		expect(u.endsWith(`/v1/reservations/${id}`)).toBe(true);
+	});
+	it('an option name with a slash still becomes %2F', async () => {
+		const [u] = await urls(() => api.DELETE('/v1/global/options/{name}', { params: { path: { name: 'a/b' }, header: { 'If-Match': '"x"' } } }));
+		expect(u.endsWith('/v1/global/options/a%2Fb')).toBe(true);
+	});
+});

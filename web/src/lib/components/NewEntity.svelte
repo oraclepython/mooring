@@ -2,6 +2,8 @@
 	import type { Problem } from '../api/client';
 	import type { BatchOp } from '../stores/batch';
 	import type { Step } from '../stepedit';
+	import type { paths } from '../api/schema';
+	type IdKind = NonNullable<paths['/v1/ids']['post']['requestBody']>['content']['application/json']['kind'];
 	export type NewCtx = {
 		create: (body: Record<string, unknown>) => Promise<Problem | null>;
 		op: (body: Record<string, unknown>) => BatchOp;
@@ -22,7 +24,7 @@
 	import StepBanner from './StepBanner.svelte';
 	import { bodyOf, entityStep, stepState } from '../stepedit';
 
-	let { collection, kind, uiBase, noun, crumb, form }: { collection: string; kind: string; uiBase: string; noun: string; crumb: Snippet; form: Snippet<[NewCtx]> } = $props();
+	let { collection, kind, uiBase, noun, crumb, form }: { collection: string; kind: IdKind; uiBase: string; noun: string; crumb: Snippet; form: Snippet<[NewCtx]> } = $props();
 
 	const st = stepState();
 	const own = entityStep(st);
@@ -34,8 +36,7 @@
 	$effect(() => {
 		if (id) return;
 		void (async () => {
-			// kind is a runtime value; the generated client types it as a union.
-			const r = await answered(api.POST('/v1/ids', { body: { kind } as never }), noRead);
+			const r = await answered(api.POST('/v1/ids', { body: { kind } }), noRead);
 			if (r.data?.id) id = r.data.id;
 			else idProblem = problemOf(r.response, r.error) ?? { status: 0, title: `No id could be had for the new ${noun}` };
 		})();

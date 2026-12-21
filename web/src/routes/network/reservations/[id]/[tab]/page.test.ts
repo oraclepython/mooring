@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 const ID = 'host=01a2421f-1f6d-7173-ac8f-e711a9bf8295';
@@ -75,4 +75,11 @@ it('the tab links point at the tabbed routes and carry counts', async () => {
 	expect(await screen.findByLabelText('Fixed addresses')).toBeVisible();
 	expect(nav.querySelector('a[href="/network/reservations/' + ID + '/blocks"]')).not.toBeNull();
 	expect(screen.queryByRole('button', { name: 'Edit routers' })).toBeNull();
+});
+
+it('Delete… on the Leases tab opens the dialog', async () => {
+	at('leases');
+	render(Page);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Delete…' }));
+	expect(await screen.findByText('Delete reservation nas-01?')).toBeVisible();
 });

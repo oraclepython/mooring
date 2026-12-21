@@ -214,7 +214,7 @@ it('a queued pool create with this id: the page says it exists only in the batch
 	render(Pool);
 	expect(await screen.findByText(/exists only in the batch \(step 2\)/)).toBeInTheDocument();
 	expect(screen.getByRole('heading', { name: '192.168.35.10-192.168.35.20' })).toBeInTheDocument();
-	expect(screen.getByRole('link', { name: '10.5.0.0_24' })).toHaveAttribute('href', `/network/subnets/${SN}/general`);
+	expect(screen.getByRole('link', { name: '10.5.0.0/24' })).toHaveAttribute('href', `/network/subnets/${SN}/general`);
 	expect(screen.queryByText('not found')).not.toBeInTheDocument();
 	await vi.waitFor(() => expect(screen.getByRole('option', { name: 'peer2' })).toBeInTheDocument());
 	await fireEvent.change(screen.getByLabelText('Failover peer'), { target: { value: FP2 } });

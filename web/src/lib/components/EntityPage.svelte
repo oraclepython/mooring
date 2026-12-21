@@ -16,10 +16,17 @@
 		reload: () => void;
 		deleteControls: Snippet;
 	};
-	export type TabCtx = { tab: string; entity: Entity | null; reload: () => void };
+	export type TabCtx = {
+		tab: string;
+		entity: Entity | null;
+		reload: () => void;
+		/** reads the entity again without starting the forms anew */
+		refresh: () => void;
+	};
 </script>
 
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Subject from './Subject.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -58,6 +65,11 @@
 		scope,
 		title,
 		crumb,
+		badge,
+		subtitle,
+		headerDelete = false,
+		count,
+		editsQueued = false,
 		deleteTo,
 		general,
 		tab: tabBody
@@ -69,7 +81,17 @@
 		tabLabels?: Record<string, string>;
 		scope?: Scope;
 		title: (e: Entity | null, created: Record<string, unknown> | null) => string;
-		crumb: Snippet<[Entity | null]>;
+		crumb: Snippet<[Entity | null, Record<string, unknown> | null]>;
+		/** after the title, inside the h1 (e.g. a status chip) */
+		badge?: Snippet<[Entity]>;
+		/** a line under the h1 */
+		subtitle?: Snippet<[Entity]>;
+		/** Delete sits in the header, on every tab, instead of in the form */
+		headerDelete?: boolean;
+		/** the count shown on a tab; undefined: none. Options and Statements count by themselves. */
+		count?: (tab: string, e: Entity | null) => number | undefined;
+		/** a queued step of an entity that is only in the batch opens in the form instead of the "only in the batch" note */
+		editsQueued?: boolean;
 		deleteTo: (e: Entity | null) => string;
 		general: Snippet<[GeneralCtx]>;
 		tab?: Snippet<[TabCtx]>;
@@ -83,12 +105,15 @@
 	let answer = $state<{ effects: Effect[]; warnings: Finding[]; tab: string } | null>(null);
 	let reloads = $state(0);
 	let confirming = $state(false);
+	let deleting = $state(false);
 	let deleteProblem = $state<Problem | null>(null);
 	let blocks = $state<Block[] | null>(null);
 	let tabProblem = $state<Problem | null>(null);
+	let left = $state<{ name: string; problem: Problem } | null>(null);
 
 	// Only the latest GET for the current id may apply; an older or other-id answer is dropped.
 	let loadSeq = 0;
+	let epoch = 0;
 	async function load() {
 		const seq = ++loadSeq;
 		const { data, response, error } = await entityCall('GET', base);
@@ -100,6 +125,7 @@
 	$effect.pre(() => {
 		void id;
 		loadSeq++;
+		epoch++;
 		entity = null;
 		loadProblem = null;
 		answer = null;
@@ -107,14 +133,18 @@
 		tabProblem = null;
 		deleteProblem = null;
 		confirming = false;
+		deleting = false;
 	});
 	$effect(() => {
 		void id;
 		void load();
 	});
-	// A write answer belongs to the tab it was made on.
+	// An answer waits on the tab its write was made on and is gone once that tab is left.
+	let shownTab = untrack(() => tab);
 	$effect(() => {
-		if (answer && answer.tab !== tab) answer = null;
+		const was = shownTab;
+		shownTab = tab;
+		if (was !== tab && untrack(() => answer?.tab) === was) answer = null;
 	});
 	function reload() {
 		answer = null;
@@ -123,34 +153,68 @@
 	}
 	const noEtag: Problem = { status: 0, title: 'The draft ETag could not be read; reload the page' };
 
-	function take(data: unknown, response: Response, error: unknown): Problem | null {
-		if (!data) return problemOf(response, error);
+	type Origin = { epoch: number; tab: string; name: string };
+	const origin = (): Origin => ({ epoch, tab, name: heading });
+	// Fields only a GET carries: kept over a write's answer.
+	const readOnlyFields = ['last_change', 'lifecycle', 'usage'];
+
+	function take(data: unknown, response: Response, error: unknown, at: Origin): Problem | null {
+		const p = data ? null : (problemOf(response, error) ?? { status: response.status, title: 'The API sent an empty answer; reload and check' });
+		if (at.epoch !== epoch) {
+			if (p) left = { name: at.name, problem: p };
+			return p;
+		}
+		if (p) return p;
+		loadSeq++; // a GET sent before this write is older than its answer
+		loadProblem = null;
+		deleteProblem = null;
 		const w = data as Entity & { effects?: Effect[]; warnings?: Finding[] };
-		entity = w;
-		answer = { effects: w.effects ?? [], warnings: w.warnings ?? [], tab };
+		const kept = Object.fromEntries(readOnlyFields.filter((k) => !(k in w) && entity?.[k] !== undefined).map((k) => [k, entity![k]]));
+		entity = { ...w, ...kept };
+		answer = { effects: w.effects ?? [], warnings: w.warnings ?? [], tab: at.tab };
 		return null;
 	}
 	async function write(method: 'PATCH' | 'PUT' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<Problem | null> {
+		const at = origin();
 		const etag = await draftEtag();
-		if (!etag) return noEtag;
+		if (!etag) {
+			if (at.epoch !== epoch) left = { name: at.name, problem: noEtag };
+			return noEtag;
+		}
 		const r = await entityCall(method, path, { etag, body });
-		return take(r.data, r.response, r.error);
+		return take(r.data, r.response, r.error, at);
 	}
 	async function apply(body: Record<string, unknown>) {
+		const e = epoch;
 		const p = await write('PATCH', base, body);
-		if (!p) reloads++;
+		if (!p && e === epoch) reloads++;
 		return p;
 	}
 	async function remove() {
 		confirming = false;
-		const etag = await draftEtag();
-		if (!etag) {
-			deleteProblem = noEtag;
-			return;
+		if (deleting) return;
+		deleting = true;
+		const at = origin();
+		try {
+			const path = base;
+			const target = deleteTo(entity);
+			const etag = await draftEtag();
+			if (!etag) {
+				if (at.epoch !== epoch) left = { name: at.name, problem: noEtag };
+				else deleteProblem = noEtag;
+				return;
+			}
+			const r = await entityCall('DELETE', path, { etag });
+			const p = problemOf(r.response, r.error);
+			if (at.epoch !== epoch) {
+				if (p) left = { name: at.name, problem: p };
+				return;
+			}
+			deleteProblem = p;
+			if (!p) await goto(target);
+		} finally {
+			if (at.epoch === epoch) deleting = false;
 		}
-		const r = await entityCall('DELETE', base, { etag });
-		deleteProblem = problemOf(r.response, r.error);
-		if (!deleteProblem) await goto(deleteTo(entity));
 	}
 	const setOption = (name: string, body: OptionBody) => write('PUT', `${base}/options/${encodeURIComponent(name)}`, body);
 	const deleteOption = (name: string) => write('DELETE', `${base}/options/${encodeURIComponent(name)}`);
@@ -158,13 +222,17 @@
 	const deleteStatement = (body: StatementBody) => write('DELETE', `${base}/statements`, body);
 
 	// Blocks are read when their tab is shown.
+	let blockSeq = 0;
 	$effect(() => {
 		const t = tab;
 		const path = base;
+		void reloads;
+		const mine = ++blockSeq;
 		tabProblem = null;
 		if (t === 'blocks') {
+			blocks = null;
 			void entityCall('GET', `${path}/blocks`).then(({ data, response, error }) => {
-				if (path !== base) return;
+				if (mine !== blockSeq) return;
 				tabProblem = problemOf(response, error);
 				if (data) blocks = (data as { blocks?: Block[] }).blocks ?? [];
 			});
@@ -173,8 +241,8 @@
 	const tabItems = $derived(
 		tabs.map((t) => ({
 			label: tabLabels[t] ?? t[0].toUpperCase() + t.slice(1),
-			href: `${uiBase}/${id}/${t}`,
-			...(t === 'options' ? { count: entity?.options?.length ?? 0 } : t === 'statements' ? { count: entity?.statements?.length ?? 0 } : {})
+			href: `${uiBase}/${idPath(id)}/${t}`,
+			...(t === 'options' ? { count: entity?.options?.length ?? 0 } : t === 'statements' ? { count: entity?.statements?.length ?? 0 } : count?.(t, entity) !== undefined ? { count: count(t, entity) } : {})
 		}))
 	);
 
@@ -201,13 +269,27 @@
 
 {#snippet deleteControls()}
 	<AddToBatch label="Add delete to batch" op={() => ({ method: 'DELETE', path: base })} />
-	<button type="button" class="danger" onclick={() => (confirming = true)}>Delete…</button>
+	<button type="button" class="danger" disabled={deleting} onclick={() => (confirming = true)}>Delete…</button>
+{/snippet}
+
+{#snippet batchNote(n: number)}
+	<p class="muted" role="status">This {noun} exists only in the batch (step {n + 1}); steps queued here apply after it</p>
 {/snippet}
 
 {#key id}
-<nav class="crumb">{@render crumb(entity)}<span>{heading}</span></nav>
-<h1>{heading} <HandMark change={entity?.last_change as { revision: string; cause: string; at: string } | null | undefined} href={tabs.includes('history') ? `${uiBase}/${id}/history` : undefined} /></h1>
-<Tabs label="Sections" items={tabItems} active={`${uiBase}/${id}/${tab}`} />
+<nav class="crumb">{@render crumb(entity, created?.body ?? null)}{' '}<span>{heading}</span></nav>
+<header class="head">
+	<div>
+		<h1>{heading}{#if entity && badge}{' '}{@render badge(entity)}{/if} <HandMark change={entity?.last_change as { revision: string; cause: string; at: string } | null | undefined} href={tabs.includes('history') ? `${uiBase}/${idPath(id)}/history` : undefined} /></h1>
+		{#if entity && subtitle}{@render subtitle(entity)}{/if}
+	</div>
+	{#if headerDelete && entity && st.kind !== 'edit'}<div class="actions">{@render deleteControls()}</div>{/if}
+</header>
+{#if headerDelete}<ProblemList problem={deleteProblem} />{/if}
+{#if left}
+	<div class="problems" role="alert">The change to {left.name} was not saved: {left.problem.title ?? `error ${left.problem.status}`} <button type="button" onclick={() => (left = null)}>Dismiss</button></div>
+{/if}
+<Tabs label="Sections" items={tabItems} active={`${uiBase}/${idPath(id)}/${tab}`} />
 <ProblemList problem={tabProblem} />
 {#if answer && answer.tab === tab && (answer.warnings.length || answer.effects.length)}
 	<section class="answer" role="status">
@@ -223,8 +305,14 @@
 		{/if}
 	</section>
 {/if}
-{#if tab === 'blocks'}
-	<BlocksView blocks={blocks ?? []} />
+{#if !tabs.includes(tab)}
+	<p role="status">This {noun} has no “{tab}” page.</p>
+{:else if tab === 'blocks'}
+	{#if blocks}
+		<BlocksView {blocks} />
+	{:else if !tabProblem}
+		<p class="muted" role="status">Loading…</p>
+	{/if}
 {:else if tab === 'history'}
 	{#key id}<HistoryList entity={id} />{/key}
 {:else if tab === 'other'}
@@ -239,23 +327,29 @@
 		<StepBanner {st} />
 		<StatementsEditor {scope} statements={entity.statements ?? []} onadd={addStatement} ondelete={deleteStatement} onreload={reload} onqueue={statementOp} step={row} />
 	{/key}
+{:else if (tab === 'options' || tab === 'statements') && entity && !scope}
+	<p role="status">A {noun} takes no {tab}.</p>
 {:else if !builtIn.includes(tab) && tabBody}
-	{@render tabBody({ tab, entity, reload })}
+	{@render tabBody({ tab, entity, reload, refresh: () => void load() })}
 {/if}
+<ProblemList problem={(st.kind === 'edit' || created) && loadProblem?.status === 404 ? null : loadProblem} />
+{#if st.kind === 'edit' && loadProblem?.status === 404 && !(editsQueued && own)}<BatchOnly />{/if}
+{#if (tab === 'options' || tab === 'statements') && !entity && created && loadProblem?.status === 404 && st.kind !== 'edit'}{@render batchNote(created.n)}{/if}
 <!-- The details stay mounted (only hidden) so unsaved edits survive a look at another tab. -->
 <div hidden={tab !== 'general'}>
 	{#if !row}<StepBanner {st} />{/if}
-	<ProblemList problem={(st.kind === 'edit' || created) && loadProblem?.status === 404 ? null : loadProblem} />
-	{#if st.kind === 'edit' && loadProblem?.status === 404}<BatchOnly />{/if}
+	{#if editsQueued && !entity && own && loadProblem?.status === 404}
+		{@render general({ entity: null, created: created?.body ?? {}, apply, patchOp, step: own, reload, deleteControls })}
+	{/if}
 	{#if !entity && !own && !row && loadProblem?.status === 404 && created}
-		<p class="muted" role="status">This {noun} exists only in the batch (step {created.n + 1}); steps queued here apply after it</p>
+		{@render batchNote(created.n)}
 		{@render general({ entity: null, created: created.body, apply, patchOp, step: null, reload, deleteControls })}
 	{/if}
 	{#if entity}
 		{#key reloads}
 			{#if !row}
 				{@render general({ entity, created: null, apply, patchOp, step: own, reload, deleteControls })}
-				{#if deleteProblem}<ProblemList problem={deleteProblem} />{/if}
+				{#if deleteProblem && !headerDelete}<ProblemList problem={deleteProblem} />{/if}
 			{/if}
 		{/key}
 		{#if entity.parent}
@@ -265,14 +359,16 @@
 			</section>
 		{/if}
 	{/if}
-	{#if confirming}
-		<Confirm message={`Delete ${noun} ${heading}?`} confirmLabel="Delete" onconfirm={remove} oncancel={() => (confirming = false)} />
-	{/if}
 </div>
+{#if confirming}
+	<Confirm message={`Delete ${noun} ${heading}?`} confirmLabel="Delete" onconfirm={remove} oncancel={() => (confirming = false)} />
+{/if}
 {/key}
 
 <style>
 	.warn { color: var(--warn-text); background: var(--warn-bg); }
 	.crumb, .muted { color: var(--muted); }
+	.head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+	.actions { display: flex; gap: 0.5rem; }
 	.danger { color: var(--error); }
 </style>
