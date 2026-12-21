@@ -966,7 +966,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Revision"];
+                        "application/json": components["schemas"]["RevisionDetail"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -2706,7 +2706,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
+                        "application/json": components["schemas"]["DeleteResult"];
                     };
                 };
                 /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
@@ -3623,7 +3623,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
+                        "application/json": components["schemas"]["DeleteResult"];
                     };
                 };
                 /** @description Field error, or invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
@@ -4542,7 +4542,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
+                        "application/json": components["schemas"]["DeleteResult"];
                     };
                 };
                 /** @description Field error, or invalid_id (the path id is not an entity id: a key there is this) or wrong_kind (an id of another kind) */
@@ -5463,7 +5463,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
+                        "application/json": components["schemas"]["DeleteResult"];
                     };
                 };
                 /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
@@ -6450,7 +6450,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
+                        "application/json": components["schemas"]["DeleteResult"];
                     };
                 };
                 /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
@@ -7361,7 +7361,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
+                        "application/json": components["schemas"]["DeleteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
@@ -7820,7 +7820,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
+                        "application/json": components["schemas"]["DeleteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
@@ -8268,7 +8268,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
+                        "application/json": components["schemas"]["DeleteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
@@ -8716,7 +8716,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
+                        "application/json": components["schemas"]["DeleteResult"];
                     };
                 };
                 /** @description Field error (L1) or malformed body; invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
@@ -10709,7 +10709,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
+                        "application/json": components["schemas"]["DeleteResult"];
                     };
                 };
                 /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
@@ -11639,7 +11639,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
+                        "application/json": components["schemas"]["DeleteResult"];
                     };
                 };
                 /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
@@ -12549,7 +12549,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
+                        "application/json": components["schemas"]["DeleteResult"];
                     };
                 };
                 /** @description Field error, or invalid_id (the path id is not an entity id: a name there is this) or wrong_kind (an id of another kind) */
@@ -14313,7 +14313,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Draft"] & components["schemas"]["WriteResult"];
+                        "application/json": components["schemas"]["DeleteResult"];
                     };
                 };
                 /** @description Missing or wrong bearer token (no details) */
@@ -15041,6 +15041,8 @@ export interface paths {
                             static_range?: string;
                             /** @description a.b.c.d-e.f.g.h */
                             reservation_range?: string;
+                            /** @description The subnet's key (<network>_<prefix>) */
+                            subnet_label?: string;
                         };
                     };
                 };
@@ -18165,6 +18167,8 @@ export interface components {
             options?: components["schemas"]["Option"][];
             statements?: components["schemas"]["Statement"][];
             other?: components["schemas"]["Other"];
+            /** @description The comments embedded in the global scope, as text; read-only (write them through /v1/comments) */
+            readonly comments?: string[];
         };
         Reservation: {
             /** @description Stable Mooring id (host=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf. Read-only except on POST /v1/reservations, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
@@ -19546,6 +19550,16 @@ export interface components {
             resolved_at?: string;
             /** @description Why the name is the label; omitted when fqdn_source is ptr */
             reason?: string;
+        };
+        RevisionDetail: {
+            revision: components["schemas"]["Revision"];
+            /** @description The revision's model, with secrets masked */
+            model: Record<string, never>;
+        };
+        /** @description The answer of the delete of an entity: the write result and the id that was deleted. */
+        DeleteResult: components["schemas"]["WriteResult"] & {
+            /** @description The id of the deleted entity */
+            id: string;
         };
     };
     responses: never;

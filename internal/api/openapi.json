@@ -905,7 +905,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Revision"
+         "$ref": "#/components/schemas/RevisionDetail"
         }
        }
       },
@@ -3151,14 +3151,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -4335,14 +4328,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -5534,14 +5520,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -6727,14 +6706,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -7998,14 +7970,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -9182,14 +9147,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -9783,14 +9741,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -10365,14 +10316,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -10947,14 +10891,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -13259,14 +13196,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -14471,14 +14401,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -15654,14 +15577,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -17993,14 +17909,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -18694,6 +18603,10 @@
           "reservation_range": {
            "type": "string",
            "description": "a.b.c.d-e.f.g.h"
+          },
+          "subnet_label": {
+           "type": "string",
+           "description": "The subnet's key (<network>_<prefix>)"
           }
          },
          "required": [
@@ -23072,6 +22985,14 @@
      },
      "other": {
       "$ref": "#/components/schemas/Other"
+     },
+     "comments": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "readOnly": true,
+      "description": "The comments embedded in the global scope, as text; read-only (write them through /v1/comments)"
      }
     }
    },
@@ -27791,6 +27712,42 @@
       "description": "Why the name is the label; omitted when fqdn_source is ptr"
      }
     }
+   },
+   "RevisionDetail": {
+    "type": "object",
+    "properties": {
+     "revision": {
+      "$ref": "#/components/schemas/Revision"
+     },
+     "model": {
+      "type": "object",
+      "description": "The revision's model, with secrets masked"
+     }
+    },
+    "required": [
+     "revision",
+     "model"
+    ]
+   },
+   "DeleteResult": {
+    "description": "The answer of the delete of an entity: the write result and the id that was deleted.",
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/WriteResult"
+     },
+     {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "The id of the deleted entity"
+       }
+      },
+      "required": [
+       "id"
+      ]
+     }
+    ]
    }
   },
   "parameters": {
