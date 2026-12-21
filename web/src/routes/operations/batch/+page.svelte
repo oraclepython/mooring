@@ -6,6 +6,7 @@
 	import { get } from 'svelte/store';
 	import type { BatchOp } from '../../../lib/stores/batch';
 	import { refreshDraft } from '../../../lib/stores/draft';
+	import { forSending, secretLost } from '../../../lib/stores/secrets';
 	import { onDrift } from '../../../lib/stores/drift';
 	import { onMount } from 'svelte';
 	import type { components } from '../../../lib/api/schema';
@@ -59,6 +60,12 @@
 		busy = true;
 		reset();
 		const sent = [...$batch];
+		const lost = sent.findIndex(secretLost);
+		if (lost >= 0) {
+			general = { status: 0, title: `Step ${lost + 1} of the batch holds a key secret that was not kept; edit that step and type it again, or remove it` };
+			busy = false;
+			return;
+		}
 		sending = true;
 		try {
 			const etag = await draftEtag();
@@ -68,7 +75,7 @@
 			}
 			const r = await api.POST('/v1/draft/batch', {
 				params: { query: dryRun ? { dry_run: 'true' as const } : {}, header: { 'If-Match': etag } },
-				body: { operations: sent.map((o) => ({ method: o.method, path: o.path, body: o.body })) }
+				body: { operations: sent.map(forSending) }
 			});
 			const p = problemOf(r.response, r.error);
 			if (p) return fail(p);

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 import { batch, clear, legacy, queue } from '../../../lib/stores/batch';
 import { draft } from '../../../lib/stores/draft';
+import { forgetSecrets } from '../../../lib/stores/secrets';
 import Page from './+page.svelte';
 
 type Call = { method: string; path: string; query: string; ifMatch: string | null; body: any };
@@ -217,4 +218,21 @@ it('groups the steps by entity, named by the create body, with global steps apar
 	const heads = screen.getAllByRole('columnheader').filter((e) => e.getAttribute('colspan') === '5');
 	expect(heads.map((e) => e.textContent?.trim())).toEqual(['host printer', 'Global and comments']);
 	expect(screen.getAllByRole('row').filter((r) => r.querySelector('td'))).toHaveLength(3);
+});
+
+it('Test and Apply send the held secret; a lost secret blocks them with the step number', async () => {
+	clear();
+	queue({ method: 'POST', path: '/v1/keys', body: { name: 'k', algorithm: 'hmac-sha256', secret: 'ZXhhbXBsZS1vbmx5' } });
+	const calls = mock(() => Response.json(dry, { headers: { ETag: '"d1"' } }));
+	render(Page);
+	await fireEvent.click(screen.getByRole('button', { name: /test/i }));
+	await waitFor(() => expect(calls.some((c) => c.path === '/v1/draft/batch')).toBe(true));
+	const c = calls.find((x) => x.path === '/v1/draft/batch')!;
+	expect(c.body.operations[0].body.secret).toBe('ZXhhbXBsZS1vbmx5');
+	expect(JSON.stringify(c.body)).not.toContain('secretRef');
+	forgetSecrets();
+	calls.length = 0;
+	await fireEvent.click(screen.getByRole('button', { name: /test/i }));
+	await screen.findByText(/Step 1 of the batch holds a key secret/);
+	expect(calls.some((x) => x.path === '/v1/draft/batch')).toBe(false);
 });

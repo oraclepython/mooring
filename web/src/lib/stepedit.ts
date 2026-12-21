@@ -66,7 +66,9 @@ export const rowStep = (st: StepState): Step | null => (st.kind === 'edit' && ro
 
 /** finishStep asks the backend to check the step; accepted: it replaces the step in place and returns to the Batch page. Refused: the problem, nothing changed. */
 export async function finishStep(step: Step, op: BatchOp): Promise<Problem | null> {
-	const ans = await stage({ ...op, form: op.form ?? step.form }, step.n);
+	const typed = (op.body as { secret?: unknown } | undefined)?.secret;
+	const ref = !typed && step.op.secretRef ? { secretRef: step.op.secretRef } : {};
+	const ans = await stage({ ...op, form: op.form ?? step.form, ...ref }, step.n);
 	if (!ans.ok) return ans.problem;
 	await goto('/operations/batch');
 	return null;

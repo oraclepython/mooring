@@ -1,9 +1,13 @@
 import { writable } from 'svelte/store';
 import { api } from '../api/client';
 import { refreshDraft } from './draft';
+import { forgetSecrets } from './secrets';
 
 /** sessionExpired is true while the login overlay must cover the page. */
 export const sessionExpired = writable(false);
+sessionExpired.subscribe((v) => {
+	if (v) forgetSecrets();
+});
 
 let installed = false;
 
@@ -42,5 +46,6 @@ export async function checkSession(): Promise<'yes' | 'no' | 'unknown'> {
 }
 
 export async function logout(): Promise<void> {
+	forgetSecrets();
 	await api.DELETE('/v1/session');
 }
