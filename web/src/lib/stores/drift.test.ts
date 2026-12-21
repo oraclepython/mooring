@@ -439,3 +439,34 @@ it('a failure stored while the stream was down reaches the band after the reopen
 	await vi.waitFor(() => expect(get(ev.ddns)?.count).toBe(1));
 	close();
 });
+
+it('a session check answered after a new login is ignored', async () => {
+	vi.useFakeTimers();
+	let answer!: (v: unknown) => void;
+	let firstCheck = true;
+	GET.mockImplementation((p: string) => {
+		if (p !== '/v1/session') return Promise.resolve({ data: { current: cur } });
+		if (firstCheck) {
+			firstCheck = false;
+			return new Promise((r) => (answer = r));
+		}
+		return Promise.resolve({ response: { status: 200 } });
+	});
+	const close = connectDrift(mkES);
+	const got: string[] = [];
+	const off = onSessionEnded((r) => got.push(r));
+	refuse(FakeES.made[0]); // its session check hangs
+	close(); // logged out
+	const close2 = connectDrift(mkES); // logged in again
+	expect(FakeES.made.length).toBe(2);
+	answer({ response: { status: 401 } }); // the old check answers late
+	await vi.advanceTimersByTimeAsync(0);
+	expect(got).toEqual([]);
+	refuse(FakeES.made[1]);
+	await vi.advanceTimersByTimeAsync(5000);
+	expect(FakeES.made.length).toBe(3);
+	expect(got).toEqual([]);
+	close2();
+	off();
+	vi.useRealTimers();
+});
