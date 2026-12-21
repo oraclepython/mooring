@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development (Mooring: sonnet subagents, briefs per skill `mooring-brief`).
 
-**Progress:** planned and plan-reviewed 2026-12-21 (notes §8); waiting for Dan's two decisions (notes §4).
+**Progress:** 22a, 22b and 22c done and on ns10 (2026-12-21, 5c4c077); next 22d.
 
 **Goal:** no silent failure left in the web client, one entity-page shell, the N8 and N12 polish, and a
 blocks editor. Notes (state per item, rulings 22-1 to 22-23, issue texts, decisions for Dan):
@@ -72,24 +72,26 @@ Added after the slice review: **11b**, failed loads on every tab, cleared errors
 12, 13, 14, 18 and 19a are independent; 15 needs 14; 16 and 17 need 22b; 19b last (it checks the others' answers).
 
 ### Task 12 — CSP, 404s, caching: `internal/webui`. ~170 lines.
-- [ ] Commit `webui: 404 for missing assets, long cache, announcer style allowed (leg 22)`.
+- [x] Commit `webui: 404 for missing assets, long cache, announcer style allowed (leg 22)`.
 ### Task 13 — gate check of the generated schema: `scripts`, `.claude/skills/mooring-brief`. ~15 lines.
-- [ ] Controller does it itself (no brief for a subagent needed beyond the lines in it).
+- [x] Controller does it itself (no brief for a subagent needed beyond the lines in it).
       Commit `gate: compare schema.d.ts with its regeneration, not the index (leg 22)`.
 ### Task 14 — deployment problem titles: `internal/api`. ~110 lines.
-- [ ] Commit `api: deployment problems have a title in words (leg 22)`.
+- [x] Commit `api: deployment problems have a title in words (leg 22)`.
 ### Task 15 — deploy page and result: `web`. ~150 lines.
-- [ ] Commit `web: deploy result shows the drift differences, deploy page its load failures (leg 22)`.
+- [x] Commit `web: deploy result shows the drift differences, deploy page its load failures (leg 22)`.
 ### Task 16 — subnet key, rerunnable e2e: `internal/api`, `web`. ~90 lines.
-- [ ] Commit `api: subnet answers carry their key (leg 22)`.
+- [x] Commit `api: subnet answers carry their key (leg 22)`.
 ### Task 17 — address grid and leases: `web`. ~130 lines.
-- [ ] Commit `web: address map scrolls to the lease and shows usage for large subnets (leg 22)`.
+- [x] Commit `web: address map scrolls to the lease and shows usage for large subnets (leg 22)`.
 ### Task 18 — events, drift and ranges minors: `web`. ~230 lines.
-- [ ] Commit `web: events, drift and ranges panel minors (leg 22)`.
+- [x] Commit `web: events, drift and ranges panel minors (leg 22)`.
 ### Task 19a — schema checker: `internal/api`, test code only. ~180 lines.
-- [ ] Commit `api: a schema checker for the answer tests (leg 22)`.
+- [x] Commit `api: a schema checker for the answer tests (leg 22)`.
 ### Task 19b — answers match the schema: `internal/api`. ~200 lines, plus the spec gaps it finds. Needs 14, 16, 19a.
-- [ ] Commit `api: every GET answer is checked against the OpenAPI schema (leg 22)`.
+- [x] Commit `api: every GET answer is checked against the OpenAPI schema (leg 22)`.
+
+Added after the slice review: **19c**, the leases view's note and scrolling, the events store, a stricter answers test.
 
 ## 22d — batch
 20 → 21; 22 → 23; the pairs are independent except that 21 and 23 both edit `BatchSteps.svelte`: run 23 last.
