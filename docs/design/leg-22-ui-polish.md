@@ -266,3 +266,15 @@ with its old version). The slice review (sonnet) found nothing critical; two imp
   pages, Delete… from Leases, creates that are only in the batch, a failed load on Options, focus and Escape in the dialog.
   ns10: healthy, drift false, 70 leases pushed, dhcpd not restarted.
 - Known limit of 22-7: a write that fails after the user went to a page without the shell (a list, Overview) is not reported there.
+
+**22c (2026-12-21, main and ns10 5c4c077, PR #139).** Tasks 12–19b as planned. The slice review (sonnet) found nothing critical or
+important; five of its eight minor findings are fixed in 19c.
+- **Ruling 22-27:** two deployment titles differ from the brief, because the short form hid what happened to dhcpd: `restore_failed`
+  is "The deployment failed and the previous file could not be restored", `draft_unreadable` "The restore was applied, but the
+  draft could not be read". A failed validation says "The validation could not run". Cost if wrong: three strings.
+- Spec gaps the new test found, all corrected in `openapi.json`, no answer changed: the 13 entity deletes (`DeleteResult`),
+  `GET /v1/revisions/{id}` (`RevisionDetail`), `comments` of global, `subnet_label` of a profile subnet. What it does not see: B-183.
+- Verified: gate green on the last commit; full e2e green before 19c, web e2e again after it, `reservations.spec` twice on one
+  stack; in Chromium: no CSP message, 404 for missing assets, all hashed assets from the cache on the second load, a `/21`
+  subnet, the grid in dark mode. ns10: healthy, drift false, 70 leases pushed, dhcpd not restarted.
+- At the start the API logs one warning when its first nudge comes before the leases service has its socket; the service reads by itself.

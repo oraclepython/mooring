@@ -1,6 +1,6 @@
 # B-174: Leg 17c2 review minors
 
-- **Status:** open
+- **Status:** open (the gate and `schema.d.ts` done in leg 22c, PR #139; the rest in leg 22e)
 - **Area:** Client and UI
 - **Timeline group:** N12
 - **Source:** leg-17c2 task and whole-branch reviews (2026-12-17)
