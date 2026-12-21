@@ -1,6 +1,6 @@
 # B-180: Event stream closed for good on a non-401 error
 
-- **Status:** open
+- **Status:** done 2026-12-21 (leg 22a, PR #129)
 - **Area:** Client and UI
 - **Timeline group:** N8
 - **Source:** leg-19 plan review (2026-12-18)

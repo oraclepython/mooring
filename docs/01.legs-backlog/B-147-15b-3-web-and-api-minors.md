@@ -1,6 +1,6 @@
 # B-147: 15b-3 web and API minors
 
-- **Status:** open
+- **Status:** open (DNS failure band done in leg 22a, PR #130; other web parts in leg 22c; "restart audited as a deployment" in leg 21)
 - **Area:** Deploy and ops
 - **Timeline group:** N5
 - **Source:** leg-15b3 reviews

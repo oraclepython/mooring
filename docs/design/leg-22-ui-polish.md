@@ -243,3 +243,15 @@ Controller, after the review: both additions are accepted (the 3 s budget is par
 one lost secret while another is lost part of 22-12). Logging out without a connection also fails silently
 (`Header.svelte` `doLogout`); it joins task 1, the same bug. Tests run with `GOFLAGS=-timeout=40m`, since
 `internal/api` alone took 509 s on a busy laptop (Go's default limit is 600 s); `gate.sh` stays as it is.
+
+## 9. Results
+
+**22a (2026-12-21, main and ns10 f98665b).** Issues #122–#126 (PRs #127–#131). The slice review (sonnet) found nothing
+critical and three gaps, fixed before the deploy: #132 (PR #134) and #133 (PR #135).
+- **Ruling 22-24 (extends 22-2):** a GET that gets no answer is an answer of status 0 for every caller, decided in the
+  `client.ts` wrapper; writes keep throwing. The first session check has three results: only a 401 leads to the login
+  page; no answer or a 5xx shows "Mooring does not answer" with Try again. Cost if wrong: one line.
+- Verified: gate green; full e2e green on the five fixes, web e2e again on all seven; in Chromium: offline Add to batch
+  and log out, a refused stream that recovers, a nested block. ns10: healthy, drift false, dhcpd not restarted.
+- Carried: a nested block whose contents alone change stays as first read while the page is open (22f); `refreshDrift`
+  has no guard (task 18); `/v1/impact` and deploy-page read failures (tasks 26, 15).
