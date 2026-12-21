@@ -251,3 +251,59 @@ it('marks a held secret and a lost one, and the secret appears nowhere on the pa
 	forgetSecrets();
 	await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
 });
+
+const refused = (findings: unknown[], errors: unknown[] = []) =>
+	Response.json({ status: 422, title: 'batch refused', errors, findings }, { status: 422, headers: { 'Content-Type': 'application/problem+json' } });
+const dataRows = () => screen.getAllByRole('row').filter((r) => r.querySelector('td'));
+
+it('a finding with a step shows in its row', async () => {
+	mock(() => refused([{ check: 'S-dup-mac', subject: 'host b', severity: 'error', message: 'MAC is already used', step: 1 }]));
+	render(Page);
+	await fireEvent.click(screen.getByRole('button', { name: 'Stage batch' }));
+	const msg = await screen.findByText(/MAC is already used/);
+	expect(screen.getAllByText(/MAC is already used/)).toHaveLength(1);
+	expect(msg.closest('tr')).toBe(dataRows()[1]);
+	expect(dataRows()[1]).toHaveClass('bad');
+	expect(dataRows()[0]).not.toHaveClass('bad');
+	expect(screen.getByText('The batch was refused; see the marked steps.')).toBeInTheDocument();
+});
+
+it('a finding without a step stays on top', async () => {
+	mock(() => refused([{ check: 'S-dup-mac', subject: 'host b', severity: 'error', message: 'MAC is already used' }]));
+	render(Page);
+	await fireEvent.click(screen.getByRole('button', { name: 'Stage batch' }));
+	const msg = await screen.findByText(/MAC is already used/);
+	expect(msg.closest('tr')).toBeNull();
+	expect(screen.queryByText('The batch was refused; see the marked steps.')).not.toBeInTheDocument();
+});
+
+it('both: the row and the top', async () => {
+	mock(() =>
+		refused([
+			{ check: 'S-dup-mac', subject: 'host b', severity: 'error', message: 'MAC is already used', step: 1 },
+			{ check: 'S-other', subject: 'host a', severity: 'error', message: 'no step here' }
+		])
+	);
+	render(Page);
+	await fireEvent.click(screen.getByRole('button', { name: 'Stage batch' }));
+	expect((await screen.findByText(/MAC is already used/)).closest('tr')).toBe(dataRows()[1]);
+	expect(screen.getByText(/no step here/).closest('tr')).toBeNull();
+	expect(screen.queryByText('The batch was refused; see the marked steps.')).not.toBeInTheDocument();
+});
+
+it('the first step is number 1', async () => {
+	mock(() => new Response(null, { status: 500 }));
+	render(Page);
+	const first = dataRows().map((r) => r.querySelector('td')!.textContent?.trim());
+	expect(first).toEqual(['1', '2']);
+});
+
+it('a dry-run warning names its step', async () => {
+	mock(() => Response.json({ ...dry, warnings: [{ check: 'W1', subject: 'host b', severity: 'warning', message: 'no reverse zone', step: 1 }] }, { headers: { ETag: '"d1"' } }));
+	render(Page);
+	await fireEvent.click(screen.getByRole('button', { name: 'Test batch' }));
+	const msg = await screen.findAllByText(/no reverse zone/);
+	expect(msg).toHaveLength(2);
+	expect(msg.some((m) => m.closest('tr') === dataRows()[1])).toBe(true);
+	expect(msg.some((m) => m.closest('li')?.textContent?.startsWith('step 2: '))).toBe(true);
+});

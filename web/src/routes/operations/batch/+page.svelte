@@ -19,7 +19,7 @@
 	type Effect = components['schemas']['Effect'];
 	type Finding = components['schemas']['Finding'];
 	type Result = components['schemas']['BatchResult'];
-	type Row = { summary?: string; status?: number; error?: string[] };
+	type Row = { summary?: string; status?: number; error?: string[]; findings?: Finding[] };
 
 	let busy = $state(false);
 	let sending = false;
@@ -31,9 +31,11 @@
 	let problem = $state<Problem | null>(null);
 	let stale = $state(false);
 	let stepErrors = $state<Record<number, string[]>>({});
+	let stepFindings = $state<Record<number, Finding[]>>({});
 	let general = $state<Problem | null>(null);
+	let allAttributed = $state(false);
 
-	const rows = $derived<Row[]>($batch.map((_, i) => ({ ...(results.find((r) => r.index === i) ?? {}), error: stepErrors[i] })));
+	const rows = $derived<Row[]>($batch.map((_, i) => ({ ...(results.find((r) => r.index === i) ?? {}), error: stepErrors[i], findings: stepFindings[i] })));
 
 	// Any queue change (move, remove, add, clear) makes the shown answers stale; the Stage's own clear is not one.
 	let seen = JSON.stringify($batch);
@@ -51,6 +53,8 @@
 		stagedAnswer = null;
 		stale = false;
 		stepErrors = {};
+		stepFindings = {};
+		allAttributed = false;
 		general = null;
 	}
 
@@ -81,7 +85,10 @@
 			if (p) return fail(p);
 			const data = r.data;
 			results = data?.results ?? [];
-			if (data && 'dry_run' in data) dry = data;
+			if (data && 'dry_run' in data) {
+				dry = data;
+				stepFindings = split(data.warnings, sent.length).mine;
+			}
 			else {
 				staged = true;
 				stagedAnswer = { warnings: data?.warnings, effects: data?.effects };
@@ -116,9 +123,22 @@
 			if (m) (by[+m[1]] ??= []).push(e.message);
 			else rest.push(e);
 		}
+		const { mine, others } = split(p.findings as Finding[] | undefined, $batch.length);
 		stepErrors = by;
-		general = { ...p, errors: rest };
-		if (!rest.length && Object.keys(by).length) general = null;
+		stepFindings = mine;
+		general = { ...p, errors: rest, findings: others };
+		allAttributed = !rest.length && !others.length && (Object.keys(by).length > 0 || Object.keys(mine).length > 0);
+		if (allAttributed) general = null;
+	}
+	// A finding with a step in range belongs to that step's row; the others stay in the lists.
+	function split(fs: Finding[] | undefined, n: number) {
+		const mine: Record<number, Finding[]> = {};
+		const others: Finding[] = [];
+		for (const f of fs ?? []) {
+			if (typeof f.step === 'number' && f.step >= 0 && f.step < n) (mine[f.step] ??= []).push(f);
+			else others.push(f);
+		}
+		return { mine, others };
 	}
 </script>
 
@@ -135,6 +155,7 @@
 	<div class="problems" role="alert">The draft changed elsewhere — reload. Your queue is kept. <button onclick={() => { reset(); void refreshDraft(); }}>Reload</button></div>
 {/if}
 <ProblemList problem={general} />
+{#if allAttributed}<p class="problems" role="alert">The batch was refused; see the marked steps.</p>{/if}
 {#if $legacy.length > 0}
 	<section class="legacy" role="status">
 		<p>Steps queued by an earlier version of Mooring cannot be used; re-enter them:</p>
@@ -151,7 +172,7 @@
 {#snippet report(warnings: Finding[] | undefined, effects: Effect[] | undefined)}
 	{#if (warnings ?? []).length}
 		<h3>Warnings ({(warnings ?? []).length})</h3>
-		<ul class="warn">{#each warnings ?? [] as w}<li>{w.check} · <Subject id={w.id} text={w.subject} />: {w.message}</li>{/each}</ul>
+		<ul class="warn">{#each warnings ?? [] as w}<li>{typeof w.step === 'number' ? `step ${w.step + 1}: ` : ''}{w.check} · <Subject id={w.id} text={w.subject} />: {w.message}</li>{/each}</ul>
 	{/if}
 	{#if (effects ?? []).length}
 		<h3>Effects</h3>
