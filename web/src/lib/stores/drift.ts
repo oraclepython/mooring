@@ -87,6 +87,7 @@ export const live = writable<'ok' | 'retrying' | 'stopped'>('ok');
 const RETRY_S = [5, 15, 30, 60, 120];
 const SLOW_MS = 10_000;
 const SETTLED_MS = 60_000;
+let epoch = 0; // bumped by every start and stop: an answer to an older session check is ignored
 let wanted = false; // connectDrift was called and not closed
 let opener: (url: string) => EventSource = (u) => new EventSource(u);
 let attempt = 0;
@@ -100,6 +101,7 @@ function clearTimers() {
 	retryTimer = slowTimer = null;
 }
 function stop() {
+	epoch++;
 	wanted = false;
 	attempt = 0;
 	openedAt = 0;
@@ -141,6 +143,7 @@ export function reconnect(): void {
 
 function start(): void {
 	if (es) return;
+	epoch++;
 	const src = opener('/api/v1/events');
 	es = src;
 	src.onopen = () => {
@@ -184,16 +187,19 @@ function start(): void {
 		if (openedAt && Date.now() - openedAt >= SETTLED_MS) attempt = 0;
 		openedAt = 0;
 		interrupted();
+		const mine = epoch;
 		void api.GET('/v1/session').then(
 			({ response }) => {
+				if (mine !== epoch) return;
 				if (response.status === 401) {
-					if (!wanted) return;
 					stop();
 					lastLogSeq = -1;
 					for (const f of sessionEndedListeners) f('expired');
 				} else retryLater();
 			},
-			() => retryLater() // no answer: offline or the API is down
+			() => {
+				if (mine === epoch) retryLater(); // no answer: offline or the API is down
+			}
 		);
 	};
 	src.addEventListener('deploy-step', (e) => {
