@@ -25441,6 +25441,10 @@
      },
      "message": {
       "type": "string"
+     },
+     "step": {
+      "type": "integer",
+      "description": "In a batch answer: the 0-based index of the operation that brings the finding; absent when it was there before, or when the batch is too large to tell"
      }
     }
    },

@@ -29,6 +29,7 @@ type problemFinding struct {
 	Subject  string `json:"subject"`
 	Severity string `json:"severity"`
 	Message  string `json:"message"`
+	Step     *int   `json:"step,omitempty"` // batch step (0-based) that brings the finding
 }
 
 // writeProblem writes an application/problem+json response. An empty title
@@ -40,7 +41,7 @@ func writeProblem(w http.ResponseWriter, status int, title string, errs validate
 	p := problem{Type: "about:blank", Title: title, Status: status, Errors: errs}
 	for _, f := range findings {
 		p.Findings = append(p.Findings, problemFinding{
-			ID: f.EntityID, Check: string(f.Check), Subject: f.Path, Severity: f.Severity.String(), Message: f.Msg,
+			ID: f.EntityID, Check: string(f.Check), Subject: f.Path, Severity: f.Severity.String(), Message: f.Msg, Step: f.Step,
 		})
 	}
 	w.Header().Set("Content-Type", "application/problem+json")

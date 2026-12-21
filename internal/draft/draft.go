@@ -157,6 +157,12 @@ func (p *Pipeline) analyze(m *model.Model) (core, all []model.SemanticFinding, e
 	return core, append(slices.Clone(core), model.WithEntityIDs(m, pf)...), nil
 }
 
+// Analyze returns the findings of m: the core checks' and the site profile's.
+func (p *Pipeline) Analyze(m *model.Model) ([]model.SemanticFinding, error) {
+	_, all, err := p.analyze(m)
+	return all, err
+}
+
 // ProfileEffects is the site profile's effects of the change from base to
 // head; nil without a profile.
 func (p *Pipeline) ProfileEffects(base, head *model.Model) []Effect {
