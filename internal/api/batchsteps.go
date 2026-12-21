@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -30,7 +31,11 @@ func (s *Server) attributeFindings(ctx context.Context, headID string, body []by
 	if len(fs) == 0 || headID == "" {
 		return
 	}
-	defer func() { _ = recover() }() // a panic in the replay never changes the answer
+	defer func() { // a panic in the replay never changes the answer; it is logged by type only
+		if r := recover(); r != nil {
+			s.log.Error("batch findings: replay panicked", "type", fmt.Sprintf("%T", r))
+		}
+	}()
 	plan, _, err := s.planBatch(ctx, body)
 	if err != nil || len(plan) > maxAttributedSteps {
 		return
