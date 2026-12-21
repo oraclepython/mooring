@@ -50,13 +50,13 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| [N5](02.legs-index/N5-event-and-history-edges.md) | Leg 21: 21a and 21b ✅ done 2026-12-18 (PRs #115–#117, ns10 e99c822); 21c next — event and history edges |
+| [N8](02.legs-index/N8-ui-polish.md) | Leg 22: UI polish, with N12 (UI redesign leftovers) — planning (Dan 2026-12-21: finish everything related to UI polish) |
+| [N5](02.legs-index/N5-event-and-history-edges.md) | Leg 21: 21a and 21b ✅ done 2026-12-18 (PRs #115–#117, ns10 e99c822); 21c paused at task 8 until leg 22 is done — event and history edges |
 
 ## Next (not approved; Dan chooses)
 
 | # | Item |
 | --- | --- |
-| [N8](02.legs-index/N8-ui-polish.md) | UI polish (Dan's go of 2026-12-18 covers it after N5) |
 | [N6](02.legs-index/N6-api-refactor.md) | API refactor (structure only) |
 
 ## Housekeeping, not legs
