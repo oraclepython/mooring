@@ -177,3 +177,168 @@ it('a hand-reconciled entity shows a set by hand link to its history; a deploy d
 	await screen.findByRole('heading', { name: 'phones' });
 	expect(screen.queryByText('set by hand')).toBeNull();
 });
+
+// A PATCH on G that waits until released.
+function slowPatch() {
+	let release: (r: Response) => void = () => {};
+	const held = new Promise<Response>((r) => (release = r));
+	patchReply = () => held as unknown as Response;
+	return (r: Response) => release(r);
+}
+function withH() {
+	const inner = fetch;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const path = decodeURIComponent(new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname);
+		if (path === `/v1/groups/${H}` && req.method === 'GET') return Response.json({ id: H, name: 'cams', options: [], statements: [], other: [] });
+		return inner(req);
+	});
+}
+const flush = () => new Promise((r) => setTimeout(r, 30));
+
+it('a write that ends after an id change does not touch the new entity', async () => {
+	withH();
+	const release = slowPatch();
+	at('general');
+	render(Harness);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+	await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
+	pg.params = { id: H, tab: 'general' };
+	expect(await screen.findByRole('heading', { name: 'cams' })).toBeVisible();
+	release(Response.json({ ...group, effects: [], warnings: [{ check: 'C1', id: G, subject: 'phones', message: 'careful' }] }));
+	await flush();
+	expect(screen.getByRole('heading', { name: 'cams' })).toBeVisible();
+	expect(screen.queryByText(/careful/)).toBeNull();
+});
+
+it('a write that fails after an id change is said on the new page', async () => {
+	withH();
+	const release = slowPatch();
+	at('general');
+	render(Harness);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+	await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
+	pg.params = { id: H, tab: 'general' };
+	await screen.findByRole('heading', { name: 'cams' });
+	release(Response.json({ title: 'bad name' }, { status: 422 }));
+	expect(await screen.findByText(/The change to phones was not saved: bad name/)).toBeVisible();
+	await fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+	expect(screen.queryByText(/was not saved/)).toBeNull();
+});
+
+it('an answer waits on the tab its write was started on', async () => {
+	const release = slowPatch();
+	at('general');
+	render(Harness);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+	await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
+	at('options');
+	await tick();
+	release(Response.json({ ...group, effects: [], warnings: [{ check: 'C1', id: G, subject: 'phones', message: 'careful' }] }));
+	await flush();
+	expect(screen.queryByText(/careful/)).toBeNull();
+	at('general');
+	expect(await screen.findByText(/careful/)).toBeVisible();
+	at('options');
+	await tick();
+	at('general');
+	await tick();
+	expect(screen.queryByText(/careful/)).toBeNull();
+});
+
+it('a GET sent before a write does not replace its answer', async () => {
+	const inner = fetch;
+	let releaseGet: (r: Response) => void = () => {};
+	let gets = 0;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const path = decodeURIComponent(new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname);
+		if (path === `/v1/groups/${G}` && req.method === 'GET' && ++gets === 2) return new Promise<Response>((r) => (releaseGet = r));
+		return inner(req);
+	});
+	patchReply = () => Response.json({ ...group, name: 'phones2', effects: [], warnings: [] });
+	at('general');
+	render(Harness);
+	await screen.findByRole('heading', { name: 'phones' });
+	await fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+	await waitFor(() => expect(gets).toBe(2));
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	expect(await screen.findByRole('heading', { name: 'phones2' })).toBeVisible();
+	releaseGet(Response.json(group));
+	await flush();
+	expect(screen.getByRole('heading', { name: 'phones2' })).toBeVisible();
+});
+
+it('a write keeps last_change', async () => {
+	group = { ...group, last_change: { revision: 'r1', cause: 'reconcile', at: '2026-12-12T10:00:00Z' } };
+	patchReply = () => Response.json({ id: G, name: 'phones', options: [], statements: [], other: [], effects: [], warnings: [{ check: 'C1', id: G, subject: 'phones', message: 'careful' }] });
+	at('general');
+	render(Harness);
+	await screen.findByText('set by hand');
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	await screen.findByText(/careful/);
+	expect(screen.getByText('set by hand')).toBeVisible();
+});
+
+it('Cancel in the confirm sends nothing', async () => {
+	at('general');
+	render(Harness);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Delete…' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+	await flush();
+	expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+	expect(goto).not.toHaveBeenCalled();
+});
+
+it('a missing draft ETag is shown for Save and for Delete', async () => {
+	const inner = fetch;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		if (new URL(req.url, 'http://x').pathname.endsWith('/v1/draft')) return Response.json({});
+		return inner(req);
+	});
+	at('general');
+	render(Harness);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+	expect(await screen.findByText(/draft ETag could not be read/)).toBeVisible();
+	cleanup();
+	render(Harness);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Delete…' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+	expect(await screen.findByText(/draft ETag could not be read/)).toBeVisible();
+	expect(calls.some((c) => c.method === 'PATCH' || c.method === 'DELETE')).toBe(false);
+});
+
+it('an option and a statement write go to their paths with the ETag', async () => {
+	const inner = fetch;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const path = decodeURIComponent(new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname);
+		if (req.method === 'PUT' || (req.method === 'POST' && path.endsWith('/statements'))) {
+			calls.push({ method: req.method, path, ifMatch: req.headers.get('If-Match') });
+			return Response.json({ ...group, effects: [], warnings: [] });
+		}
+		return inner(req);
+	});
+	at('options');
+	render(Harness);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Edit routers' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
+	await waitFor(() => expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ path: `/v1/groups/${G}/options/routers`, ifMatch: '"d1"' }));
+	at('statements');
+	await fireEvent.click(await screen.findByRole('button', { name: '+ statement' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'as text' }));
+	await fireEvent.input(screen.getByLabelText('New statement'), { target: { value: 'authoritative;' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
+	await waitFor(() => expect(calls.find((c) => c.method === 'POST')).toMatchObject({ path: `/v1/groups/${G}/statements`, ifMatch: '"d1"' }));
+});
+
+it('an unknown tab and a tab without scope say so', async () => {
+	at('nope');
+	render(Harness);
+	expect(await screen.findByText('This group has no “nope” page.')).toBeVisible();
+	cleanup();
+	at('options');
+	render(Harness, { scope: null });
+	expect(await screen.findByText('A group takes no options.')).toBeVisible();
+	cleanup();
+	at('statements');
+	render(Harness, { scope: null });
+	expect(await screen.findByText('A group takes no statements.')).toBeVisible();
+});

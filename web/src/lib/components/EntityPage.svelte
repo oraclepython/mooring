@@ -20,6 +20,7 @@
 </script>
 
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Subject from './Subject.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -86,9 +87,11 @@
 	let deleteProblem = $state<Problem | null>(null);
 	let blocks = $state<Block[] | null>(null);
 	let tabProblem = $state<Problem | null>(null);
+	let left = $state<{ name: string; problem: Problem } | null>(null);
 
 	// Only the latest GET for the current id may apply; an older or other-id answer is dropped.
 	let loadSeq = 0;
+	let epoch = 0;
 	async function load() {
 		const seq = ++loadSeq;
 		const { data, response, error } = await entityCall('GET', base);
@@ -100,6 +103,7 @@
 	$effect.pre(() => {
 		void id;
 		loadSeq++;
+		epoch++;
 		entity = null;
 		loadProblem = null;
 		answer = null;
@@ -112,9 +116,12 @@
 		void id;
 		void load();
 	});
-	// A write answer belongs to the tab it was made on.
+	// An answer waits on the tab its write was made on and is gone once that tab is left.
+	let shownTab = untrack(() => tab);
 	$effect(() => {
-		if (answer && answer.tab !== tab) answer = null;
+		const was = shownTab;
+		shownTab = tab;
+		if (was !== tab && untrack(() => answer?.tab) === was) answer = null;
 	});
 	function reload() {
 		answer = null;
@@ -123,34 +130,60 @@
 	}
 	const noEtag: Problem = { status: 0, title: 'The draft ETag could not be read; reload the page' };
 
-	function take(data: unknown, response: Response, error: unknown): Problem | null {
-		if (!data) return problemOf(response, error);
+	type Origin = { epoch: number; tab: string; name: string };
+	const origin = (): Origin => ({ epoch, tab, name: heading });
+	// Fields only a GET carries: kept over a write's answer.
+	const readOnlyFields = ['last_change', 'lifecycle', 'usage'];
+
+	function take(data: unknown, response: Response, error: unknown, at: Origin): Problem | null {
+		const p = data ? null : (problemOf(response, error) ?? { status: response.status, title: 'The API sent an empty answer; reload and check' });
+		if (at.epoch !== epoch) {
+			if (p) left = { name: at.name, problem: p };
+			return p;
+		}
+		if (p) return p;
+		loadSeq++; // a GET sent before this write is older than its answer
 		const w = data as Entity & { effects?: Effect[]; warnings?: Finding[] };
-		entity = w;
-		answer = { effects: w.effects ?? [], warnings: w.warnings ?? [], tab };
+		const kept = Object.fromEntries(readOnlyFields.filter((k) => !(k in w) && entity?.[k] !== undefined).map((k) => [k, entity![k]]));
+		entity = { ...w, ...kept };
+		answer = { effects: w.effects ?? [], warnings: w.warnings ?? [], tab: at.tab };
 		return null;
 	}
 	async function write(method: 'PATCH' | 'PUT' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<Problem | null> {
+		const at = origin();
 		const etag = await draftEtag();
-		if (!etag) return noEtag;
+		if (!etag) {
+			if (at.epoch !== epoch) left = { name: at.name, problem: noEtag };
+			return noEtag;
+		}
 		const r = await entityCall(method, path, { etag, body });
-		return take(r.data, r.response, r.error);
+		return take(r.data, r.response, r.error, at);
 	}
 	async function apply(body: Record<string, unknown>) {
+		const e = epoch;
 		const p = await write('PATCH', base, body);
-		if (!p) reloads++;
+		if (!p && e === epoch) reloads++;
 		return p;
 	}
 	async function remove() {
 		confirming = false;
+		const at = origin();
+		const path = base;
+		const target = deleteTo(entity);
 		const etag = await draftEtag();
 		if (!etag) {
-			deleteProblem = noEtag;
+			if (at.epoch !== epoch) left = { name: at.name, problem: noEtag };
+			else deleteProblem = noEtag;
 			return;
 		}
-		const r = await entityCall('DELETE', base, { etag });
-		deleteProblem = problemOf(r.response, r.error);
-		if (!deleteProblem) await goto(deleteTo(entity));
+		const r = await entityCall('DELETE', path, { etag });
+		const p = problemOf(r.response, r.error);
+		if (at.epoch !== epoch) {
+			if (p) left = { name: at.name, problem: p };
+			return;
+		}
+		deleteProblem = p;
+		if (!p) await goto(target);
 	}
 	const setOption = (name: string, body: OptionBody) => write('PUT', `${base}/options/${encodeURIComponent(name)}`, body);
 	const deleteOption = (name: string) => write('DELETE', `${base}/options/${encodeURIComponent(name)}`);
@@ -161,6 +194,7 @@
 	$effect(() => {
 		const t = tab;
 		const path = base;
+		void reloads;
 		tabProblem = null;
 		if (t === 'blocks') {
 			void entityCall('GET', `${path}/blocks`).then(({ data, response, error }) => {
@@ -173,7 +207,7 @@
 	const tabItems = $derived(
 		tabs.map((t) => ({
 			label: tabLabels[t] ?? t[0].toUpperCase() + t.slice(1),
-			href: `${uiBase}/${id}/${t}`,
+			href: `${uiBase}/${idPath(id)}/${t}`,
 			...(t === 'options' ? { count: entity?.options?.length ?? 0 } : t === 'statements' ? { count: entity?.statements?.length ?? 0 } : {})
 		}))
 	);
@@ -206,8 +240,11 @@
 
 {#key id}
 <nav class="crumb">{@render crumb(entity)}<span>{heading}</span></nav>
-<h1>{heading} <HandMark change={entity?.last_change as { revision: string; cause: string; at: string } | null | undefined} href={tabs.includes('history') ? `${uiBase}/${id}/history` : undefined} /></h1>
-<Tabs label="Sections" items={tabItems} active={`${uiBase}/${id}/${tab}`} />
+<h1>{heading} <HandMark change={entity?.last_change as { revision: string; cause: string; at: string } | null | undefined} href={tabs.includes('history') ? `${uiBase}/${idPath(id)}/history` : undefined} /></h1>
+{#if left}
+	<div class="problems" role="alert">The change to {left.name} was not saved: {left.problem.title ?? `error ${left.problem.status}`} <button type="button" onclick={() => (left = null)}>Dismiss</button></div>
+{/if}
+<Tabs label="Sections" items={tabItems} active={`${uiBase}/${idPath(id)}/${tab}`} />
 <ProblemList problem={tabProblem} />
 {#if answer && answer.tab === tab && (answer.warnings.length || answer.effects.length)}
 	<section class="answer" role="status">
@@ -223,7 +260,9 @@
 		{/if}
 	</section>
 {/if}
-{#if tab === 'blocks'}
+{#if !tabs.includes(tab)}
+	<p role="status">This {noun} has no “{tab}” page.</p>
+{:else if tab === 'blocks'}
 	<BlocksView blocks={blocks ?? []} />
 {:else if tab === 'history'}
 	{#key id}<HistoryList entity={id} />{/key}
@@ -239,6 +278,8 @@
 		<StepBanner {st} />
 		<StatementsEditor {scope} statements={entity.statements ?? []} onadd={addStatement} ondelete={deleteStatement} onreload={reload} onqueue={statementOp} step={row} />
 	{/key}
+{:else if (tab === 'options' || tab === 'statements') && entity && !scope}
+	<p role="status">A {noun} takes no {tab}.</p>
 {:else if !builtIn.includes(tab) && tabBody}
 	{@render tabBody({ tab, entity, reload })}
 {/if}
