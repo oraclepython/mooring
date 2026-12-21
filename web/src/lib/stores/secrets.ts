@@ -41,7 +41,11 @@ export function keepOnly(ops: BatchOp[]): void {
 	for (const r of held.keys()) if (!used.has(r)) gone = held.delete(r) || gone;
 	if (gone) publish();
 }
+let epoch = 0;
+/** secretEpoch grows with every forgetSecrets: whoever waited across one must not hold a secret again. */
+export const secretEpoch = (): number => epoch;
 export function forgetSecrets(): void {
+	epoch++;
 	if (!held.size) return;
 	held.clear();
 	publish();

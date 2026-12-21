@@ -3,7 +3,7 @@ import { answered, api, problemOf, type Problem } from './api/client';
 import { draftEtag } from './api/etag';
 import type { components } from './api/schema';
 import { batch, queue, replace, type BatchOp } from './stores/batch';
-import { forSending, secretLost, strip } from './stores/secrets';
+import { forgetSecrets, forSending, secretEpoch, secretLost, strip } from './stores/secrets';
 
 type Finding = components['schemas']['Finding'];
 export type StageAnswer = { ok: true; warnings: Finding[] } | { ok: false; problem: Problem };
@@ -41,6 +41,7 @@ export function stage(op: BatchOp, at?: number, ifMatch?: string): Promise<Stage
 }
 
 async function stageNow(op: BatchOp, at?: number, ifMatch?: string): Promise<StageAnswer> {
+	const at0 = secretEpoch();
 	const etag = ifMatch ?? (await draftEtag());
 	if (etag === null) return { ok: false, problem: { status: 0, title: 'The draft ETag could not be read; reload the page' } };
 	const c = candidate(get(batch), op, at);
@@ -62,6 +63,7 @@ async function stageNow(op: BatchOp, at?: number, ifMatch?: string): Promise<Sta
 		const staged = c.operations[c.step];
 		if (c.replaces >= 0) replace(c.replaces, staged);
 		else queue(staged);
+		if (secretEpoch() !== at0) forgetSecrets();
 		return { ok: true, warnings: data.warnings ?? [] };
 	}
 	return { ok: false, problem: problemOf(response, error) ?? { status: response.status } };

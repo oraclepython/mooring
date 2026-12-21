@@ -2,7 +2,7 @@ import { get } from 'svelte/store';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { batch, clear, queue } from './stores/batch';
 import { candidate, stage, stepErrors } from './stage';
-import { forgetSecrets, heldRefs } from './stores/secrets';
+import { forgetSecrets, heldRefs, secretLost } from './stores/secrets';
 
 beforeEach(() => clear());
 afterEach(() => vi.unstubAllGlobals());
@@ -220,4 +220,14 @@ it('a lost step whose name also changed is refused while another is lost', async
 	expect(r.ok).toBe(false);
 	expect(seen.body).toBeUndefined();
 	expect(get(batch)[0].secretRef).toBeDefined();
+});
+it('a check that ends after the session did leaves the step without its secret', async () => {
+	mock(() => {
+		forgetSecrets();
+		return Response.json({ step: 0, warnings: [] });
+	});
+	expect((await stage({ ...keyOp() })).ok).toBe(true);
+	expect(get(batch)).toHaveLength(1);
+	expect(get(heldRefs).size).toBe(0);
+	expect(secretLost(get(batch)[0])).toBe(true);
 });
