@@ -2,7 +2,7 @@
 	import Subject from '../../../../../lib/components/Subject.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api, problemOf, type Problem } from '../../../../../lib/api/client';
+	import { answered, api, problemOf, type Problem } from '../../../../../lib/api/client';
 	import { draftEtag } from '../../../../../lib/api/etag';
 	import { idPath } from '../../../../../lib/api/paths';
 	import type { components } from '../../../../../lib/api/schema';
@@ -64,7 +64,7 @@
 	async function apply(body: Record<string, unknown>) {
 		const etag = await draftEtag();
 		if (!etag) return noEtag;
-		const r = await api.PATCH('/v1/pools/{id}', { params: { path: { id }, header: { 'If-Match': etag } }, body: body as Pool });
+		const r = await answered(api.PATCH('/v1/pools/{id}', { params: { path: { id }, header: { 'If-Match': etag } }, body: body as Pool }));
 		const p = take(r.data, r.response, r.error);
 		if (!p) reloads++; // the form shows the stored values again (the id is stable, a changed first range stays on this page)
 		return p;
@@ -76,32 +76,32 @@
 			deleteProblem = noEtag;
 			return;
 		}
-		const r = await api.DELETE('/v1/pools/{id}', { params: { path: { id }, header: { 'If-Match': etag } } });
+		const r = await answered(api.DELETE('/v1/pools/{id}', { params: { path: { id }, header: { 'If-Match': etag } } }));
 		deleteProblem = problemOf(r.response, r.error);
 		if (!deleteProblem) await goto(pool?.subnet ? `/network/subnets/${idPath(pool.subnet)}/general` : '/network/subnets');
 	}
 	async function setOption(name: string, body: OptionBody) {
 		const etag = await draftEtag();
 		if (!etag) return noEtag;
-		const r = await api.PUT('/v1/pools/{id}/options/{name}', { params: { path: { id, name }, header: { 'If-Match': etag } }, body });
+		const r = await answered(api.PUT('/v1/pools/{id}/options/{name}', { params: { path: { id, name }, header: { 'If-Match': etag } }, body }));
 		return take(r.data, r.response, r.error);
 	}
 	async function deleteOption(name: string) {
 		const etag = await draftEtag();
 		if (!etag) return noEtag;
-		const r = await api.DELETE('/v1/pools/{id}/options/{name}', { params: { path: { id, name }, header: { 'If-Match': etag } } });
+		const r = await answered(api.DELETE('/v1/pools/{id}/options/{name}', { params: { path: { id, name }, header: { 'If-Match': etag } } }));
 		return take(r.data, r.response, r.error);
 	}
 	async function addStatement(body: StatementBody, replace?: string) {
 		const etag = await draftEtag();
 		if (!etag) return noEtag;
-		const r = await api.POST('/v1/pools/{id}/statements', { params: { path: { id }, header: { 'If-Match': etag } }, body: { ...body, ...(replace ? { replace } : {}) } });
+		const r = await answered(api.POST('/v1/pools/{id}/statements', { params: { path: { id }, header: { 'If-Match': etag } }, body: { ...body, ...(replace ? { replace } : {}) } }));
 		return take(r.data, r.response, r.error);
 	}
 	async function deleteStatement(body: StatementBody) {
 		const etag = await draftEtag();
 		if (!etag) return noEtag;
-		const r = await api.DELETE('/v1/pools/{id}/statements', { params: { path: { id }, header: { 'If-Match': etag } }, body });
+		const r = await answered(api.DELETE('/v1/pools/{id}/statements', { params: { path: { id }, header: { 'If-Match': etag } }, body }));
 		return take(r.data, r.response, r.error);
 	}
 

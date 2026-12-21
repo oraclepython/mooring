@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api, problemOf, type Problem } from '../../../../lib/api/client';
+	import { answered, api, noRead, problemOf, type Problem } from '../../../../lib/api/client';
 	import { draftEtag } from '../../../../lib/api/etag';
 	import { idPath } from '../../../../lib/api/paths';
 	import type { components } from '../../../../lib/api/schema';
@@ -38,7 +38,7 @@
 	$effect(() => {
 		if (id) return;
 		void (async () => {
-			const r = await api.POST('/v1/ids', { body: { kind: 'pool' } });
+			const r = await answered(api.POST('/v1/ids', { body: { kind: 'pool' } }), noRead);
 			if (r.data?.id) id = r.data.id;
 			else idProblem = problemOf(r.response, r.error) ?? { status: 0, title: 'No id could be had for the new pool' };
 		})();
@@ -48,7 +48,7 @@
 	async function create(body: Record<string, unknown>): Promise<Problem | null> {
 		const etag = await draftEtag();
 		if (!etag) return { status: 0, title: 'The draft ETag could not be read; reload the page' };
-		const { data, response, error } = await api.POST('/v1/pools', { params: { header: { 'If-Match': etag } }, body: { ...body, subnet } as Pool });
+		const { data, response, error } = await answered(api.POST('/v1/pools', { params: { header: { 'If-Match': etag } }, body: { ...body, subnet } as Pool }));
 		if (!data?.id) return problemOf(response, error);
 		await goto(`/network/pools/${idPath(data.id)}/general`);
 		return null;

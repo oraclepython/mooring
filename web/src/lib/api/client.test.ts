@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { problemOf } from './client';
+import { answered, noAnswer, problemOf } from './client';
 
 describe('problemOf', () => {
 	it('returns null for 2xx', () => {
@@ -18,5 +18,14 @@ describe('problemOf', () => {
 		const p = problemOf(new Response('{}', { status: 412 }), { title: 'Precondition failed' });
 		expect(p?.status).toBe(412);
 		expect(p?.title).toBe('Precondition failed');
+	});
+});
+
+describe('answered', () => {
+	it('answered turns a thrown request into a status 0 problem', async () => {
+		const r = await answered(Promise.reject(new TypeError('x')) as Promise<{ response: Response; error?: unknown }>);
+		expect(problemOf(r.response, r.error)).toEqual(noAnswer);
+		const ok = { response: new Response('{}'), data: 1 };
+		expect(await answered(Promise.resolve(ok))).toBe(ok);
 	});
 });

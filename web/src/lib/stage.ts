@@ -1,5 +1,5 @@
 import { get } from 'svelte/store';
-import { api, problemOf, type Problem } from './api/client';
+import { answered, api, problemOf, type Problem } from './api/client';
 import { draftEtag } from './api/etag';
 import type { components } from './api/schema';
 import { batch, queue, replace, type BatchOp } from './stores/batch';
@@ -43,10 +43,10 @@ async function stageNow(op: BatchOp, at?: number, ifMatch?: string): Promise<Sta
 	const etag = ifMatch ?? (await draftEtag());
 	if (etag === null) return { ok: false, problem: { status: 0, title: 'The draft ETag could not be read; reload the page' } };
 	const c = candidate(get(batch), op, at);
-	const { data, response, error } = await api.POST('/v1/draft/batch/check', {
+	const { data, response, error } = await answered(api.POST('/v1/draft/batch/check', {
 		params: { header: { 'If-Match': etag } },
 		body: { operations: c.operations.map(({ method, path, body }) => ({ method, path, body })), step: c.step }
-	});
+	}), { status: 0, title: 'No answer from the API; nothing was queued. Try again.' });
 	if (response.ok && data) {
 		const staged = c.operations[c.step];
 		if (c.replaces >= 0) replace(c.replaces, staged);

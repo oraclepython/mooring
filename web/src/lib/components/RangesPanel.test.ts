@@ -119,6 +119,20 @@ it('a refusal shows under the row and queues nothing', async () => {
 	expect(get(batch)).toHaveLength(0);
 });
 
+it('a thrown Stage shows on the row', async () => {
+	mock({
+		check: () => {
+			throw new TypeError('Failed to fetch');
+		}
+	});
+	render(RangesPanel, props);
+	await waitFor(() => expect(screen.getByLabelText('Pool 192.168.40.151 · range #0 high')).toBeInTheDocument());
+	await set('Pool 192.168.40.151 · range #0 high', '192.168.40.255');
+	await stageBtn('Pool 192.168.40.151 · range #0');
+	expect(await screen.findByText(/nothing was queued/)).toBeInTheDocument();
+	expect(screen.getByRole('button', { name: 'Stage Pool 192.168.40.151 · range #0' })).toBeEnabled();
+});
+
 it('a queued step supplies the value and a marker', async () => {
 	mock();
 	queue({ method: 'PUT', path: PROFILE, body: { static_range: '192.168.40.2-192.168.40.25', reservation_range: '192.168.40.30-192.168.40.99' }, form: '/subnets/' + SN });

@@ -50,6 +50,16 @@ it('a 404 shows the problem', async () => {
 	expect(await screen.findByText(/no such group/)).toBeVisible();
 });
 
+it('a PATCH without an answer is returned to the form', async () => {
+	patchReply = () => {
+		throw new TypeError('Failed to fetch');
+	};
+	at('general');
+	render(Harness);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+	expect(await screen.findByText(/may or may not have been saved/)).toBeVisible();
+});
+
 it('Save PATCHes with the ETag; the warning shows on General and clears on another tab', async () => {
 	at('general');
 	render(Harness);

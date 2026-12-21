@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { api, problemOf, type Problem } from '../../../../lib/api/client';
+	import { answered, api, noRead, problemOf, type Problem } from '../../../../lib/api/client';
 	import ProblemList from '../../../../lib/components/ProblemList.svelte';
 
 	let result = $state<{ ok: boolean; problems: string[] } | null>(null);
@@ -10,7 +10,7 @@
 		running = true;
 		result = null;
 		problem = null;
-		const { data, response, error } = await api.POST('/v1/draft/validate');
+		const { data, response, error } = await answered(api.POST('/v1/draft/validate'), noRead);
 		if (data) result = data;
 		else problem = problemOf(response, error);
 		running = false;

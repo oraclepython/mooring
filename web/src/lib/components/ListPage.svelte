@@ -3,7 +3,7 @@
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import type { Problem } from '../api/client';
+	import { noRead, type Problem } from '../api/client';
 	import { exportHref, readQuery, writeQuery } from '../listquery';
 	import DataTable from './DataTable.svelte';
 	import FilterBar from './FilterBar.svelte';
@@ -45,7 +45,7 @@
 		const q = query;
 		const mine = ++seq;
 		void (async () => {
-			const a = await load(q);
+			const a = await load(q).catch((): Answer => ({ rows: [], total: 0, problem: noRead }));
 			if (mine !== seq) return;
 			problem = a.problem;
 			if (!a.problem && a.total > 0 && q.offset >= a.total) {

@@ -16,3 +16,12 @@ it('shows the problem lines when dhcpd refuses', async () => {
 	expect(await screen.findByText('line 7: syntax error')).toBeInTheDocument();
 	expect(screen.queryByText('dhcpd -t passed')).toBeNull();
 });
+
+it('a test without an answer says so and can run again', async () => {
+	vi.stubGlobal('fetch', async () => {
+		throw new TypeError('Failed to fetch');
+	});
+	render(Page);
+	expect(await screen.findByText(/check the connection/)).toBeInTheDocument();
+	expect(await screen.findByRole('button', { name: 'Run again' })).toBeEnabled();
+});
