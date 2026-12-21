@@ -105,6 +105,7 @@
 	let answer = $state<{ effects: Effect[]; warnings: Finding[]; tab: string } | null>(null);
 	let reloads = $state(0);
 	let confirming = $state(false);
+	let deleting = $state(false);
 	let deleteProblem = $state<Problem | null>(null);
 	let blocks = $state<Block[] | null>(null);
 	let tabProblem = $state<Problem | null>(null);
@@ -132,6 +133,7 @@
 		tabProblem = null;
 		deleteProblem = null;
 		confirming = false;
+		deleting = false;
 	});
 	$effect(() => {
 		void id;
@@ -164,6 +166,8 @@
 		}
 		if (p) return p;
 		loadSeq++; // a GET sent before this write is older than its answer
+		loadProblem = null;
+		deleteProblem = null;
 		const w = data as Entity & { effects?: Effect[]; warnings?: Finding[] };
 		const kept = Object.fromEntries(readOnlyFields.filter((k) => !(k in w) && entity?.[k] !== undefined).map((k) => [k, entity![k]]));
 		entity = { ...w, ...kept };
@@ -188,23 +192,29 @@
 	}
 	async function remove() {
 		confirming = false;
+		if (deleting) return;
+		deleting = true;
 		const at = origin();
-		const path = base;
-		const target = deleteTo(entity);
-		const etag = await draftEtag();
-		if (!etag) {
-			if (at.epoch !== epoch) left = { name: at.name, problem: noEtag };
-			else deleteProblem = noEtag;
-			return;
+		try {
+			const path = base;
+			const target = deleteTo(entity);
+			const etag = await draftEtag();
+			if (!etag) {
+				if (at.epoch !== epoch) left = { name: at.name, problem: noEtag };
+				else deleteProblem = noEtag;
+				return;
+			}
+			const r = await entityCall('DELETE', path, { etag });
+			const p = problemOf(r.response, r.error);
+			if (at.epoch !== epoch) {
+				if (p) left = { name: at.name, problem: p };
+				return;
+			}
+			deleteProblem = p;
+			if (!p) await goto(target);
+		} finally {
+			if (at.epoch === epoch) deleting = false;
 		}
-		const r = await entityCall('DELETE', path, { etag });
-		const p = problemOf(r.response, r.error);
-		if (at.epoch !== epoch) {
-			if (p) left = { name: at.name, problem: p };
-			return;
-		}
-		deleteProblem = p;
-		if (!p) await goto(target);
 	}
 	const setOption = (name: string, body: OptionBody) => write('PUT', `${base}/options/${encodeURIComponent(name)}`, body);
 	const deleteOption = (name: string) => write('DELETE', `${base}/options/${encodeURIComponent(name)}`);
@@ -212,14 +222,17 @@
 	const deleteStatement = (body: StatementBody) => write('DELETE', `${base}/statements`, body);
 
 	// Blocks are read when their tab is shown.
+	let blockSeq = 0;
 	$effect(() => {
 		const t = tab;
 		const path = base;
 		void reloads;
+		const mine = ++blockSeq;
 		tabProblem = null;
 		if (t === 'blocks') {
+			blocks = null;
 			void entityCall('GET', `${path}/blocks`).then(({ data, response, error }) => {
-				if (path !== base) return;
+				if (mine !== blockSeq) return;
 				tabProblem = problemOf(response, error);
 				if (data) blocks = (data as { blocks?: Block[] }).blocks ?? [];
 			});
@@ -256,7 +269,11 @@
 
 {#snippet deleteControls()}
 	<AddToBatch label="Add delete to batch" op={() => ({ method: 'DELETE', path: base })} />
-	<button type="button" class="danger" onclick={() => (confirming = true)}>Delete…</button>
+	<button type="button" class="danger" disabled={deleting} onclick={() => (confirming = true)}>Delete…</button>
+{/snippet}
+
+{#snippet batchNote(n: number)}
+	<p class="muted" role="status">This {noun} exists only in the batch (step {n + 1}); steps queued here apply after it</p>
 {/snippet}
 
 {#key id}
@@ -291,7 +308,11 @@
 {#if !tabs.includes(tab)}
 	<p role="status">This {noun} has no “{tab}” page.</p>
 {:else if tab === 'blocks'}
-	<BlocksView blocks={blocks ?? []} />
+	{#if blocks}
+		<BlocksView {blocks} />
+	{:else if !tabProblem}
+		<p class="muted" role="status">Loading…</p>
+	{/if}
 {:else if tab === 'history'}
 	{#key id}<HistoryList entity={id} />{/key}
 {:else if tab === 'other'}
@@ -311,16 +332,17 @@
 {:else if !builtIn.includes(tab) && tabBody}
 	{@render tabBody({ tab, entity, reload, refresh: () => void load() })}
 {/if}
+<ProblemList problem={(st.kind === 'edit' || created) && loadProblem?.status === 404 ? null : loadProblem} />
+{#if st.kind === 'edit' && loadProblem?.status === 404 && !(editsQueued && own)}<BatchOnly />{/if}
+{#if (tab === 'options' || tab === 'statements') && !entity && created && loadProblem?.status === 404 && st.kind !== 'edit'}{@render batchNote(created.n)}{/if}
 <!-- The details stay mounted (only hidden) so unsaved edits survive a look at another tab. -->
 <div hidden={tab !== 'general'}>
 	{#if !row}<StepBanner {st} />{/if}
-	<ProblemList problem={(st.kind === 'edit' || created) && loadProblem?.status === 404 ? null : loadProblem} />
-	{#if st.kind === 'edit' && loadProblem?.status === 404 && !(editsQueued && own)}<BatchOnly />{/if}
 	{#if editsQueued && !entity && own && loadProblem?.status === 404}
 		{@render general({ entity: null, created: created?.body ?? {}, apply, patchOp, step: own, reload, deleteControls })}
 	{/if}
 	{#if !entity && !own && !row && loadProblem?.status === 404 && created}
-		<p class="muted" role="status">This {noun} exists only in the batch (step {created.n + 1}); steps queued here apply after it</p>
+		{@render batchNote(created.n)}
 		{@render general({ entity: null, created: created.body, apply, patchOp, step: null, reload, deleteControls })}
 	{/if}
 	{#if entity}

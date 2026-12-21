@@ -108,3 +108,24 @@ it('a write answer shows only on its tab', async () => {
 	await tick();
 	await waitFor(() => expect(screen.queryByText(/careful/)).toBeNull());
 });
+
+it('before the second pool answers nothing of the first one shows', async () => {
+	const inner = fetch;
+	let release: (r: Response) => void = () => {};
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const path = decodeURIComponent(new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname);
+		if (path === `/v1/pools/${PL2}`) return new Promise<Response>((r) => (release = r));
+		return inner(req);
+	});
+	at('general');
+	render(Page);
+	expect(await screen.findByRole('heading', { name: '192.168.35.10-192.168.35.20' })).toBeVisible();
+	pg.params = { id: PL2, tab: 'general' };
+	await tick();
+	await new Promise((r) => setTimeout(r, 30));
+	expect(screen.queryByRole('heading', { name: '192.168.35.10-192.168.35.20' })).toBeNull();
+	expect(screen.queryByDisplayValue('192.168.35.10')).toBeNull();
+	release(Response.json({ ...pool, id: PL2, key: '192.168.36.10-192.168.36.20', ranges: [{ low: '192.168.36.10', high: '192.168.36.20' }] }));
+	expect(await screen.findByRole('heading', { name: '192.168.36.10-192.168.36.20' })).toBeVisible();
+	await waitFor(() => expect(screen.getByLabelText('Low')).toHaveValue('192.168.36.10'));
+});

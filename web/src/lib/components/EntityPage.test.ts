@@ -419,3 +419,91 @@ it('without extras Delete… is inside the form, one only', async () => {
 	expect(screen.getAllByRole('button', { name: 'Delete…' })).toHaveLength(1);
 	expect(container.querySelector('form')?.textContent).toContain('Delete…');
 });
+
+it('a failed load is said on every tab', async () => {
+	const ok = globalThis.fetch;
+	vi.stubGlobal('fetch', async (req: Request) => (req.url.includes(`/groups/${G}`) && !req.url.includes('/blocks') && req.method === 'GET' ? Response.json({ title: 'store closed' }, { status: 500 }) : ok(req)));
+	at('options');
+	render(Harness);
+	expect(await screen.findByText(/store closed/)).toBeVisible();
+	at('blocks');
+	await tick();
+	expect(await screen.findByText(/store closed/)).toBeVisible();
+});
+
+const onlyInBatch = (extra: Record<string, unknown>[] = []) => {
+	batch.set([{ method: 'POST', path: '/v1/groups', body: { id: G, name: 'new-g' } }, ...(extra as never[])]);
+	vi.stubGlobal('fetch', async (req: Request) => (req.url.includes('/draft') ? Response.json({}, { headers: { ETag: '"d1"' } }) : Response.json({ status: 404, title: 'no such group' }, { status: 404 })));
+};
+
+it('a queued option step of a batch-only entity shows the note on its tab', async () => {
+	onlyInBatch([{ method: 'PUT', path: `/v1/groups/${G}/options/routers`, body: { op: 'option', value: '1.1.1.1' }, form: `/config/groups/${G}/options?edit=option:routers` }]);
+	at('options');
+	render(Harness);
+	await screen.findAllByText(/exists only in the batch \(step 1\)/);
+	expect(screen.getAllByText(/exists only in the batch \(step 1\)/).some((e) => !e.closest('[hidden]'))).toBe(true);
+	batch.set([]);
+});
+
+it('the Options tab of a batch-only entity says so', async () => {
+	onlyInBatch();
+	at('options');
+	render(Harness);
+	await screen.findAllByText(/exists only in the batch \(step 1\)/);
+	expect(screen.getAllByText(/exists only in the batch \(step 1\)/).some((e) => !e.closest('[hidden]'))).toBe(true);
+	batch.set([]);
+});
+
+it('a save after a failed reload clears the load error', async () => {
+	let gets = 0;
+	const ok = globalThis.fetch;
+	vi.stubGlobal('fetch', async (req: Request) => (req.url.includes(`/groups/${G}`) && !req.url.includes('/blocks') && req.method === 'GET' && ++gets === 2 ? Response.json({ title: 'store closed' }, { status: 500 }) : ok(req)));
+	patchReply = () => Response.json({ ...group, effects: [], warnings: [] });
+	at('general');
+	render(Harness);
+	await screen.findByRole('heading', { name: 'phones' });
+	await fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+	expect(await screen.findByText(/store closed/)).toBeVisible();
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+	await waitFor(() => expect(screen.queryByText(/store closed/)).toBeNull());
+});
+
+it('a slow blocks failure does not show on another tab', async () => {
+	let release: (r: Response) => void = () => {};
+	const ok = globalThis.fetch;
+	vi.stubGlobal('fetch', async (req: Request) => (req.url.includes('/blocks') ? new Promise<Response>((r) => (release = r)) : ok(req)));
+	at('blocks');
+	render(Harness);
+	await waitFor(() => expect(release).not.toBe(undefined));
+	await screen.findByRole('heading', { name: 'phones' });
+	at('other');
+	await tick();
+	release(Response.json({ title: 'blocks broke' }, { status: 500 }));
+	await flush();
+	expect(screen.queryByText(/blocks broke/)).toBeNull();
+});
+
+it('blocks say Loading… until they are read', async () => {
+	let release: (r: Response) => void = () => {};
+	const ok = globalThis.fetch;
+	vi.stubGlobal('fetch', async (req: Request) => (req.url.includes('/blocks') ? new Promise<Response>((r) => (release = r)) : ok(req)));
+	at('blocks');
+	render(Harness);
+	expect(await screen.findByText('Loading…')).toBeVisible();
+	release(Response.json({ blocks: [] }));
+	await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
+});
+
+it('Delete… is disabled while a delete runs', async () => {
+	let release: (r: Response) => void = () => {};
+	const ok = globalThis.fetch;
+	vi.stubGlobal('fetch', async (req: Request) => (req.method === 'DELETE' && req.url.includes('/groups/') ? new Promise<Response>((r) => ((release = r), calls.push({ method: 'DELETE', path: 'held', ifMatch: null }))) : ok(req)));
+	at('general');
+	render(Harness);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Delete…' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+	await waitFor(() => expect(calls.some((c) => c.path === 'held')).toBe(true));
+	expect(screen.getByRole('button', { name: 'Delete…' })).toBeDisabled();
+	release(Response.json({ effects: [], warnings: [] }));
+	await waitFor(() => expect(goto).toHaveBeenCalled());
+});
