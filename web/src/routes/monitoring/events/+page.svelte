@@ -3,13 +3,16 @@
 	import { fmtTime } from '../../../lib/time';
 	import { onMount } from 'svelte';
 	import ProblemList from '../../../lib/components/ProblemList.svelte';
-	import { eventTypes, events, eventsDropped, eventsError, gapNotice, loadEvents, loadMore, nextCursor } from '../../../lib/stores/events';
+	import { eventTypes, events, eventsDropped, eventsError, appliedFilter, gapNotice, leaveEvents, loadEvents, loadMore, nextCursor } from '../../../lib/stores/events';
 
 	let types = $state<string[]>([]);
 	let ip = $state('');
 	let mac = $state('');
 	const apply = () => void loadEvents({ types: [...types], ip: ip.trim(), mac: mac.trim() });
-	onMount(apply);
+	onMount(() => {
+		apply();
+		return leaveEvents;
+	});
 
 	const local = (t: string) => (t ? fmtTime(t, $mooring) : '');
 	const detailOf = (d: unknown) => (d ?? {}) as { start?: string; end?: string; reason?: string };
@@ -32,7 +35,7 @@
 	<p class="notice" role="alert">{$eventsDropped} live events could not be read — reload to see them.</p>
 {/if}
 {#if $gapNotice}
-	<p class="notice" role="alert">Some events may be missing from this list after the connection dropped — reload <button onclick={apply}>Reload</button></p>
+	<p class="notice" role="alert">Some events may be missing from this list after the connection dropped — reload <button onclick={() => void loadEvents(appliedFilter())}>Reload</button></p>
 {/if}
 <table>
 	<thead><tr><th>Time</th><th>Type</th><th>IP</th><th>MAC</th><th>Name</th><th>Line</th></tr></thead>

@@ -74,11 +74,16 @@ async function catchUpLog(): Promise<void> {
 const notificationListeners = new Set<(n: components['schemas']['Notification']) => void>();
 
 /** refreshDrift reads GET /v1/drift once and sets the store. */
+let driftSeq = 0;
 export async function refreshDrift(): Promise<void> {
-	const { data } = await api.GET('/v1/drift');
-	if (data) {
+	const mine = ++driftSeq;
+	try {
+		const { data } = await api.GET('/v1/drift');
+		if (mine !== driftSeq || !data) return; // a newer read or event has the say
 		drift.set((data.current as DriftState) ?? null);
 		dhcpdLoad.set((data.dhcpd as DhcpdLoad) ?? null);
+	} catch {
+		// the stream's own band says when the connection is down; the next event or reopen reads again
 	}
 }
 
@@ -225,6 +230,7 @@ function start(): void {
 		} catch {
 			return;
 		}
+		driftSeq++; // an older GET must not undo this event
 		drift.set(s);
 		for (const f of listeners) f(s);
 		void refreshDrift();

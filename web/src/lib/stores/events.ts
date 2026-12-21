@@ -71,6 +71,17 @@ function merge(have: DhcpEvent[], add: DhcpEvent[]): DhcpEvent[] {
 	return fresh.length ? [...have, ...fresh].sort(newest) : have;
 }
 
+/** leaveEvents: the Events page is gone; stop collecting rows until it loads again. */
+export function leaveEvents(): void {
+	loaded = false;
+	gen++;
+	events.set([]);
+	nextCursor.set('');
+	gapNotice.set(false);
+}
+
+export const appliedFilter = () => filter;
+
 /** loadEvents reads the first page for a filter and replaces the rows. */
 export async function loadEvents(f: EventFilter): Promise<void> {
 	filter = f;
@@ -110,6 +121,7 @@ export async function loadMore(): Promise<void> {
 export async function reloadEvents(): Promise<void> {
 	if (!loaded) return;
 	const my = gen;
+	const heldIds = new Set(get(events).map((e) => e.id));
 	const r = await getPage(filter);
 	if (my !== gen) return;
 	if (!r?.data) {
@@ -118,9 +130,8 @@ export async function reloadEvents(): Promise<void> {
 	}
 	const data = r.data;
 	eventsError.set(null);
-	const held = get(events);
-	// every event on the first page is newer than all we hold: some in between may be missing
-	if (held.length && data.items.length && Date.parse(data.items[data.items.length - 1].time) > Date.parse(held[0].time)) gapNotice.set(true);
+	// a full page sharing no row with what we held: some in between may be missing (no next: the page is everything there is)
+	if (heldIds.size && data.next && !data.items.some((e) => heldIds.has(e.id))) gapNotice.set(true);
 	events.update((l) => merge(l, data.items));
 }
 
