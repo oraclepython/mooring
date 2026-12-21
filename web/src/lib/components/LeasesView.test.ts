@@ -1,4 +1,4 @@
-import { render } from '@testing-library/svelte';
+import { render, screen } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import LeasesView from './LeasesView.svelte';
 
@@ -60,4 +60,51 @@ it('an active row links to Reserve device with the subnet and the lease; history
 	expect(links.length).toBe(1);
 	expect(links[0].getAttribute('href')).toBe(`/network/reservations/new?parent=${encodeURIComponent(SN)}&lease=${encodeURIComponent('lease=5')}`);
 	expect(container.querySelectorAll('table')[1].querySelector('a')).toBeNull();
+});
+
+const route = (leases: unknown[], hist: unknown[] = []) => async (req: Request) => {
+	const p = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname;
+	return p === '/v1/leases' ? Response.json({ leases, findings: [] }) : Response.json({ leases: hist });
+};
+
+it('a selected lease is scrolled into view', async () => {
+	const scroll = vi.fn();
+	Element.prototype.scrollIntoView = scroll;
+	vi.stubGlobal('fetch', route([lease(5, {}), lease(6, {})]));
+	render(LeasesView, { subnetId: SN, selected: 'lease=6' });
+	await vi.waitFor(() => expect(scroll).toHaveBeenCalled());
+	expect(scroll.mock.contexts[0]).toHaveAttribute('data-lease', 'lease=6');
+});
+
+it('a failed read says so, not "No active leases"', async () => {
+	vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')));
+	render(LeasesView, { subnetId: SN });
+	expect((await screen.findAllByText(/check the connection and reload/)).length).toBeGreaterThan(0);
+	expect(screen.queryByText('No active leases')).toBeNull();
+});
+
+it('a selected lease that is not listed says so', async () => {
+	vi.stubGlobal('fetch', route([lease(5, {})]));
+	render(LeasesView, { subnetId: SN, selected: 'lease=99' });
+	expect(await screen.findByText(/This lease is not in the list/)).toBeInTheDocument();
+});
+
+it('a slow answer for the previous subnet is dropped', async () => {
+	const SN2 = 'subnet=01a2421f-1f6d-7173-ac8f-e711a9bf8002';
+	let release: () => void = () => {};
+	const gate = new Promise<void>((r) => (release = r));
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
+		const slow = u.searchParams.get('subnet') === SN;
+		if (slow) await gate;
+		if (u.pathname === '/v1/leases') return Response.json({ leases: [lease(slow ? 1 : 2, {})], findings: [] });
+		return Response.json({ leases: [] });
+	});
+	const { container, rerender } = render(LeasesView, { subnetId: SN });
+	await rerender({ subnetId: SN2 });
+	await vi.waitFor(() => expect(container.textContent).toContain('192.168.30.2'));
+	release();
+	await new Promise((r) => setTimeout(r, 20));
+	expect(container.textContent).toContain('192.168.30.2');
+	expect(container.textContent).not.toContain('192.168.30.1');
 });

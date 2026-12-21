@@ -32,3 +32,8 @@ it('theme.css spaces table columns with a right padding', () => {
 	expect(parseFloat(pad![2])).toBeGreaterThan(0);
 	expect(css).toMatch(/^table\s*\{[^}]*border-collapse:\s*collapse/m);
 });
+
+it('--reserved-bg is set in all three theme blocks', () => {
+	const css = readFileSync('src/lib/theme.css', 'utf8');
+	expect(css.match(/--reserved-bg:\s*#[0-9a-f]{6};/g)?.length).toBe(3);
+});

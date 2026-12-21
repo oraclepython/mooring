@@ -14,7 +14,8 @@
 		subnetId,
 		revision = $bindable('draft'),
 		onselectlease,
-		onsynced
+		onsynced,
+		usage
 	}: {
 		subnetId: string;
 		revision?: 'draft' | 'deployed';
@@ -22,6 +23,8 @@
 		onselectlease?: (id: string) => void;
 		/** Read leases now answered: the page reloads its leases */
 		onsynced?: () => void;
+		/** the subnet's counts, shown when it is too large for a grid */
+		usage?: { size?: number; pool?: number; reserved?: number; leased?: number };
 	} = $props();
 
 	let grid = $state<Grid | null>(null);
@@ -68,6 +71,7 @@
 		return `stored: ${r.leases} leases (added ${c.added ?? 0}, ended ${c.ended ?? 0})`;
 	}
 
+	const tooLarge = $derived(problem?.errors?.find((e) => e.code === 'grid_too_large'));
 	const rows = $derived.by(() => {
 		const cells = grid?.cells ?? [];
 		const out: Cell[][] = [];
@@ -109,8 +113,9 @@
 	</div>
 	{#if answer}<p role="status">{answer}</p>{/if}
 	<ProblemList problem={syncProblem} />
-	{#if problem?.status === 422}
-		<p class="muted" role="status">{problem.detail ?? problem.title}</p>
+	{#if tooLarge}
+		<p class="muted" role="status">{tooLarge.message}.</p>
+		{#if usage}<p>{usage.leased} leased · {usage.reserved} reserved · {usage.pool} in pools · {usage.size} addresses</p>{/if}
 	{:else}
 		<ProblemList {problem} />
 	{/if}
@@ -145,7 +150,7 @@
 	.cell { box-sizing: border-box; position: relative; height: 1.8rem; display: flex; align-items: center; justify-content: center; font: 0.75rem ui-monospace, monospace; border: 1px solid var(--border); background: var(--bg); color: var(--text); text-decoration: none; padding: 0; }
 	a.cell:visited { color: var(--text); }
 	.state-network, .state-broadcast { background: var(--chrome); color: var(--muted); }
-	.state-reserved { background: var(--ok-bg); }
+	.state-reserved { background: var(--reserved-bg); }
 	.state-leased { background: var(--lease-bg); }
 	.state-pool-free { background: var(--warn-bg); }
 	.state-unassigned { background: var(--bg); }

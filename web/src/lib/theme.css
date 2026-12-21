@@ -12,6 +12,7 @@
 	--deploy: #1f883d;
 	--ok-text: #1a7f37;
 	--ok-bg: #dafbe1;
+	--reserved-bg: #dafbe1;
 	--warn-text: #7d4e00;
 	--warn-bg: #fff8c5;
 	--error: #cf222e;
@@ -36,6 +37,7 @@
 	--deploy: #238636;
 	--ok-text: #3fb950;
 	--ok-bg: #0f2d1a;
+	--reserved-bg: #1b4a2b;
 	--warn-text: #e3b341;
 	--warn-bg: #3d2e00;
 	--error: #ff7b72;
@@ -61,6 +63,7 @@
 		--deploy: #238636;
 		--ok-text: #3fb950;
 		--ok-bg: #0f2d1a;
+		--reserved-bg: #1b4a2b;
 		--warn-text: #e3b341;
 		--warn-bg: #3d2e00;
 		--error: #ff7b72;

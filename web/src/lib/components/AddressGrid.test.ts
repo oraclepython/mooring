@@ -90,11 +90,19 @@ it('a reserved cell links to its host; a leased cell selects its lease', async (
 	expect(onselectlease).toHaveBeenCalledWith(LEASE);
 });
 
-it('grid_too_large shows the detail instead of a grid', async () => {
-	mock(() => Response.json({ title: 'grid_too_large', detail: 'grids are drawn for /22 and smaller subnets' }, { status: 422 }));
-	const { container } = render(AddressGrid, { subnetId: SN, revision: 'draft' });
-	expect(await screen.findByText(/grids are drawn for \/22 and smaller/)).toBeInTheDocument();
-	expect(container.querySelectorAll('.cell').length).toBe(0);
+it('a subnet too large shows its usage', async () => {
+	mock(() => Response.json({ title: 'x', errors: [{ code: 'grid_too_large', message: 'grids are drawn for /22 and smaller subnets' }] }, { status: 422 }));
+	render(AddressGrid, { subnetId: SN, revision: 'draft', usage: { size: 65536, pool: 20, reserved: 2, leased: 3 } });
+	expect(await screen.findByText('grids are drawn for /22 and smaller subnets.')).toBeInTheDocument();
+	expect(screen.getByText('3 leased · 2 reserved · 20 in pools · 65536 addresses')).toBeInTheDocument();
+});
+
+it('another 422 is shown as a problem', async () => {
+	mock(() => Response.json({ title: 'invalid', errors: [{ code: 'bad_thing', message: 'something else is wrong' }] }, { status: 422 }));
+	const { container } = render(AddressGrid, { subnetId: SN, revision: 'draft', usage: { size: 1, pool: 0, reserved: 0, leased: 0 } });
+	expect(await screen.findByText(/something else is wrong/)).toBeInTheDocument();
+	expect(container.querySelector('p[role="status"]')).toBeNull();
+	expect(screen.queryByText(/addresses$/)).toBeNull();
 });
 
 it('a grid read without an answer says so', async () => {

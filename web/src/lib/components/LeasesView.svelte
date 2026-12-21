@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { mooring } from '../stores/mooring';
 	import { fmtTime } from '../time';
-	import { api } from '../api/client';
+	import { tick } from 'svelte';
+	import { answered, api, noRead, problemOf, type Problem } from '../api/client';
+	import ProblemList from './ProblemList.svelte';
 	import { idPath } from '../api/paths';
 	import type { components } from '../api/schema';
 
@@ -15,17 +17,44 @@
 	let findings = $state<Finding[]>([]);
 	let history = $state<History[]>([]);
 
+	let leasesProblem = $state<Problem | null>(null);
+	let historyProblem = $state<Problem | null>(null);
+	let leasesAnswered = $state(false);
+	let table = $state<HTMLElement | null>(null);
+	const problem = $derived(leasesProblem ?? historyProblem);
+
+	// Each run takes a number; an answer that is not for the latest run is dropped.
+	let requests = 0;
 	$effect(() => {
 		void reloads;
 		const id = idPath(subnetId);
-		void api.GET('/v1/leases', { params: { query: { subnet: id } } }).then(({ data }) => {
-			leases = data?.leases ?? [];
-			findings = data?.findings ?? [];
+		const mine = ++requests;
+		void answered(api.GET('/v1/leases', { params: { query: { subnet: id } } }), noRead).then(({ data, response, error }) => {
+			if (mine !== requests) return;
+			leasesProblem = problemOf(response, error);
+			leasesAnswered = true;
+			if (data) {
+				leases = data.leases ?? [];
+				findings = data.findings ?? [];
+			}
 		});
-		void api.GET('/v1/leases/history', { params: { query: { subnet: id } } }).then(({ data }) => {
-			history = data?.leases ?? [];
+		void answered(api.GET('/v1/leases/history', { params: { query: { subnet: id } } }), noRead).then(({ data, response, error }) => {
+			if (mine !== requests) return;
+			historyProblem = problemOf(response, error);
+			if (data) history = data.leases ?? [];
 		});
 	});
+
+	$effect(() => {
+		if (!selected) return;
+		void leases;
+		const want = selected;
+		void tick().then(() => {
+			const row = [...(table?.querySelectorAll<HTMLElement>('[data-lease]') ?? [])].find((r) => r.dataset.lease === want);
+			row?.scrollIntoView?.({ block: 'center' });
+		});
+	});
+	const missing = $derived(!!selected && leasesAnswered && !leasesProblem && !leases.some((l) => l.id === selected));
 
 	const when = (t?: string | null) => (t ? fmtTime(t, $mooring) : '');
 	// The API sends hardware, uid and client_hostname as "" when absent, so
@@ -36,17 +65,19 @@
 
 <section>
 	<h2>Leases</h2>
+	<ProblemList {problem} />
+	{#if missing}<p role="status">This lease is not in the list; it may have ended. Read leases now.</p>{/if}
 	{#if findings.length}
 		<ul class="warn">
 			{#each findings as f}<li>{f.code}{#if f.address} · {f.address}{/if}: {f.message}</li>{/each}
 		</ul>
 	{/if}
 	{#if leases.length}
-		<table>
+		<table bind:this={table}>
 			<thead><tr><th>Address</th><th>Client</th><th>MAC / uid</th><th>Starts</th><th>Ends</th><th>First seen</th><th></th></tr></thead>
 			<tbody>
 				{#each leases as l (l.id)}
-					<tr class:selected={l.id === selected} aria-selected={l.id === selected}>
+					<tr data-lease={l.id} class:selected={l.id === selected} aria-selected={l.id === selected}>
 						<td class="mono">{l.address}</td><td>{client(l)}</td><td class="mono">{mac(l)}</td>
 						<td>{when(l.starts)}</td><td>{l.ends ? when(l.ends) : 'never'}</td><td>{when(l.first_seen)}</td>
 						<td><a class="button" href={`/network/reservations/new?parent=${encodeURIComponent(subnetId)}&lease=${encodeURIComponent(l.id)}`}>Reserve device</a></td>
@@ -54,7 +85,7 @@
 				{/each}
 			</tbody>
 		</table>
-	{:else}
+	{:else if leasesAnswered && !problem}
 		<p class="muted">No active leases</p>
 	{/if}
 	{#if history.length}
