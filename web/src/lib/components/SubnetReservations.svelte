@@ -41,7 +41,7 @@
 	columns={[{ key: 'name', label: 'Name' }, { key: 'mac', label: 'MAC', mono: true }, { key: 'fixed', label: 'Fixed addresses', mono: true }]}
 	rows={rows.map((r) => ({ id: r.id, name: r.name, mac: r.mac ?? '', fixed: (r.fixed_addresses ?? []).join(', ') }))}
 	rowHref={(r) => `/network/reservations/${idPath(String(r.id))}/general`}
-	empty={read ? 'No reservations in this subnet.' : 'Loading…'}
+	empty={problem ? 'Could not be read.' : read ? 'No reservations in this subnet.' : 'Loading…'}
 />
 {#if total > 0}<Pager {total} offset={q.offset} limit={q.limit} onpage={(o) => goPage(o, q.limit)} onsize={(l) => goPage(0, l)} />{/if}
 <a class="button" href={`/network/reservations/new?parent=${idPath(subnetId)}`}>+ Reservation</a>

@@ -35,4 +35,6 @@ it('a failed pools read says so', async () => {
 	pg.url = new URL('http://x/network/subnets/s/pools');
 	render(SubnetPools, { subnetId: S });
 	expect(await screen.findByText(/No answer from the API/)).toBeVisible();
+	expect(screen.getByText('Could not be read.')).toBeVisible();
+	expect(screen.queryByText('No pools in this subnet.')).toBeNull();
 });

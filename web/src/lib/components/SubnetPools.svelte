@@ -41,7 +41,7 @@
 	columns={[{ key: 'key', label: 'Range', mono: true }, { key: 'failover', label: 'Failover' }]}
 	rows={rows.map((p) => ({ id: p.id, key: p.key, failover: p.failover_peer_name ?? '' }))}
 	rowHref={(r) => `/network/pools/${idPath(String(r.id))}/general`}
-	empty={read ? 'No pools in this subnet.' : 'Loading…'}
+	empty={problem ? 'Could not be read.' : read ? 'No pools in this subnet.' : 'Loading…'}
 />
 {#if total > 0}<Pager {total} offset={q.offset} limit={q.limit} onpage={(o) => goPage(o, q.limit)} onsize={(l) => goPage(0, l)} />{/if}
 <a class="button" href={`/network/pools/new?subnet=${idPath(subnetId)}`}>+ Pool</a>
