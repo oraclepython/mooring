@@ -18,11 +18,6 @@ const maxAttributedSteps = 200
 // it, and the server's WriteTimeout is one minute. A variable for the tests.
 var attributionBudget = 3 * time.Second
 
-// findingKey identifies a finding across analyses.
-func findingKey(f model.SemanticFinding) string {
-	return string(f.Check) + "\x00" + f.Path + "\x00" + f.Msg
-}
-
 // attributeFindings sets Step on fs: it replays the batch in body on the head
 // revision and analyses after every step. A finding belongs to the first step
 // after which it is present until the end. It never fails: without an answer
@@ -37,57 +32,74 @@ func (s *Server) attributeFindings(ctx context.Context, headID string, body []by
 		}
 	}()
 	plan, _, err := s.planBatch(ctx, body)
-	if err != nil || len(plan) > maxAttributedSteps {
+	if err != nil {
+		s.noStep("replay_failed", len(plan))
+		return
+	}
+	if len(plan) > maxAttributedSteps {
+		s.noStep("too_many_steps", len(plan))
 		return
 	}
 	m, pre, err := s.pipeline.Revision(ctx, headID)
 	if err != nil {
+		s.noStep("replay_failed", len(plan))
 		return
 	}
-	before := make(map[string]bool, len(pre))
-	for _, f := range pre {
-		before[findingKey(f)] = true
-	}
-	first := map[string]int{}
-	for _, f := range fs {
-		if k := findingKey(f); !before[k] {
-			first[k] = -1 // tracked, not present yet
-		}
-	}
-	if len(first) == 0 {
+	// A finding is recognised by its ID under the final host names.
+	preIDs := draft.FindingIDs(pre, nil)
+	if !slices.ContainsFunc(fs, func(f model.SemanticFinding) bool { return !preIDs[f.ID] }) {
 		return
 	}
+	headNames := draft.HostNames(m)
 	start := time.Now()
-	for k, p := range plan {
-		if ctx.Err() != nil || time.Since(start) >= attributionBudget {
+	sets := make([][]model.SemanticFinding, 0, len(plan))
+	names := make([]map[string]string, 0, len(plan))
+	for _, p := range plan {
+		if ctx.Err() != nil {
+			return
+		}
+		if time.Since(start) >= attributionBudget {
+			s.noStep("time_budget", len(plan))
 			return
 		}
 		if p.edit(m) != nil {
+			s.noStep("replay_failed", len(plan))
 			return
 		}
 		cur, err := s.pipeline.Analyze(m)
 		if err != nil {
+			s.noStep("replay_failed", len(plan))
 			return
 		}
-		present := make(map[string]bool, len(cur))
-		for _, f := range cur {
-			present[findingKey(f)] = true
-		}
-		for key, at := range first {
-			switch {
-			case !present[key]:
-				first[key] = -1
-			case at < 0:
-				first[key] = k
-			}
-		}
+		sets = append(sets, cur)
+		names = append(names, draft.HostNames(m))
+	}
+	if len(sets) == 0 {
+		return
+	}
+	last := len(sets) - 1
+	before := draft.FindingIDs(pre, draft.RenamesOf(headNames, names[last]))
+	stepIDs := make([]map[string]bool, len(sets))
+	for k := range sets {
+		stepIDs[k] = draft.FindingIDs(sets[k], draft.RenamesOf(names[k], names[last]))
 	}
 	for i := range fs {
-		if at, ok := first[findingKey(fs[i])]; ok && at >= 0 {
-			step := at
-			fs[i].Step = &step
+		id := fs[i].ID
+		if before[id] || !stepIDs[last][id] {
+			continue
 		}
+		k := last
+		for k > 0 && stepIDs[k-1][id] {
+			k--
+		}
+		step := k
+		fs[i].Step = &step
 	}
+}
+
+// noStep logs why a batch's findings carry no step: the reason only.
+func (s *Server) noStep(reason string, steps int) {
+	s.log.Info("batch findings carry no step", "reason", reason, "steps", steps)
 }
 
 // attributeRefusal returns err with the steps named on the findings of a

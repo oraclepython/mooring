@@ -127,6 +127,9 @@ func TestBatchFindingStepCap(t *testing.T) {
 		t.Fatalf("%d %.300s", code, body)
 	}
 	wantStep(t, findingSteps(t, m, "findings"), "S-dup-mac", -1)
+	if !strings.Contains(f.logs.String(), `"reason":"too_many_steps"`) {
+		t.Errorf("no reason in the log: %s", f.logs.String())
+	}
 }
 
 func TestBatchFindingStepBudget(t *testing.T) {
@@ -139,6 +142,9 @@ func TestBatchFindingStepBudget(t *testing.T) {
 		t.Fatalf("%d %s", code, body)
 	}
 	wantStep(t, findingSteps(t, m, "findings"), "S-dup-mac", -1)
+	if !strings.Contains(f.logs.String(), `"reason":"time_budget"`) {
+		t.Errorf("no reason in the log: %s", f.logs.String())
+	}
 }
 
 func TestBatchWarningStep(t *testing.T) {
@@ -165,4 +171,40 @@ func TestAttributeNeverWrites(t *testing.T) {
 	if len(after) != len(revs) {
 		t.Errorf("revisions %d -> %d", len(revs), len(after))
 	}
+}
+
+const (
+	harmfulOp  = `{"method":"PUT","path":"/v1/reservations/host002/options/dhcp-requested-address","body":{"value":"192.168.30.77"}}`
+	otherOp    = `{"method":"PATCH","path":"/v1/reservations/host004","body":{"comments":null}}`
+	renameOp   = `{"method":"PATCH","path":"/v1/reservations/host002","body":{"name":"host002b"}}`
+	harmfulChk = "S-harmful-option"
+)
+
+func TestBatchFindingStepRenamedStanding(t *testing.T) {
+	f, tag := stepFixture(t)
+	code, m, body := f.batch(t, tag, `[`+harmfulOp+`]`)
+	if code != 200 {
+		t.Fatalf("%d %s", code, body)
+	}
+	tag, _ = m["etag"].(string)
+	ops := `{"operations":[` + otherOp + `,` + renameOp + `]}`
+	w := f.do("POST", "/v1/draft/batch?dry_run=true", f.authHdr(), ops, "If-Match", tag)
+	if w.Code != 200 {
+		t.Fatalf("dry: %d %s", w.Code, w.Body.String())
+	}
+	wantStep(t, findingSteps(t, decodeMaybe(w.Body.Bytes()), "warnings"), harmfulChk, -1)
+	w = f.do("POST", "/v1/draft/batch", f.authHdr(), ops, "If-Match", tag)
+	if w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	wantStep(t, findingSteps(t, decodeMaybe(w.Body.Bytes()), "warnings"), harmfulChk, -1)
+}
+
+func TestBatchFindingStepThenRenamed(t *testing.T) {
+	f, tag := stepFixture(t)
+	code, m, body := f.batch(t, tag, `[`+harmfulOp+`,`+renameOp+`]`)
+	if code != 200 {
+		t.Fatalf("%d %s", code, body)
+	}
+	wantStep(t, findingSteps(t, m, "warnings"), harmfulChk, 0)
 }
