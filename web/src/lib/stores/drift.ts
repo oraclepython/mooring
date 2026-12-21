@@ -4,7 +4,7 @@ import type { components } from '../api/schema';
 import { loadMooring } from './mooring';
 import { loadInstance } from './instance';
 import { loadOperation, onDeployResult, onDeployStep, operation } from './operations';
-import { eventsDropped, onDhcpEvent, reloadEvents, type DhcpEvent } from './events';
+import { eventsDropped, onDhcpEvent, reloadEvents, syncDdns, type DhcpEvent } from './events';
 
 export type DriftState = {
 	id: string;
@@ -150,6 +150,7 @@ function start(): void {
 		for (const f of openListeners) f();
 		void refreshDrift();
 		void reloadEvents();
+		void syncDdns();
 		void catchUpLog();
 		const op = get(operation);
 		if (op && !op.result && (op.kind === 'deployment' || op.kind === 'restart')) void loadOperation(op.id, op.kind);

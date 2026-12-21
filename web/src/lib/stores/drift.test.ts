@@ -26,7 +26,8 @@ class FakeES {
 	}
 }
 // the calls other than the log catch-up the stream's open makes
-const otherCalls = () => GET.mock.calls.filter((c) => c[0] !== '/v1/log').length;
+const isBaseline = (c: unknown[]) => c[0] === '/v1/dhcp-events' && (c[1] as { params?: { query?: { type?: string[] } } })?.params?.query?.type?.[0] === 'ddns-failure';
+const otherCalls = () => GET.mock.calls.filter((c) => c[0] !== '/v1/log' && !isBaseline(c)).length;
 const cur = { id: 'a', kind: 'drift', detected_at: '2026-12-05T10:00:00Z', changed: [], parse_error: '' };
 
 beforeEach(() => {
@@ -119,7 +120,7 @@ it('a dhcp-event goes to the events store; reconnect re-reads the events once', 
 	expect(get(ev.events).map((e) => e.id)).toEqual(['x1']);
 	es.onopen?.();
 	await vi.waitFor(() => expect(GET).toHaveBeenCalledWith('/v1/dhcp-events', expect.anything()));
-	expect(GET.mock.calls.filter((c) => c[0] === '/v1/dhcp-events')).toHaveLength(1);
+	expect(GET.mock.calls.filter((c) => c[0] === '/v1/dhcp-events' && !isBaseline(c))).toHaveLength(1);
 	close();
 });
 
@@ -419,5 +420,22 @@ it('a transient error leaves the stream to the browser', () => {
 	es.onerror?.();
 	expect(es.closed).toBe(false);
 	expect(GET).not.toHaveBeenCalledWith('/v1/session');
+	close();
+});
+
+it('a failure stored while the stream was down reaches the band after the reopen', async () => {
+	const ev = await import('./events');
+	ev.resetEvents();
+	GET.mockReset();
+	GET.mockResolvedValue({ data: { current: cur, items: [], next: '', subscriber: {} }, response: { ok: true } });
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	const es = FakeES.made[0];
+	es.onopen?.();
+	await vi.waitFor(() => expect(GET.mock.calls.filter(isBaseline)).toHaveLength(1));
+	await new Promise((r) => setTimeout(r, 0));
+	const failure = { seq: 1, id: 'e1', type: 'ddns-failure', time: '2026-12-10T10:00:00Z', ip: '', mac: '', name: '', line: '', detail: {} };
+	GET.mockResolvedValue({ data: { current: cur, items: [failure], next: '', subscriber: {} }, response: { ok: true } });
+	es.onopen?.();
+	await vi.waitFor(() => expect(get(ev.ddns)?.count).toBe(1));
 	close();
 });
