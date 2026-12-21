@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { answered, noAnswer, problemOf } from './client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { answered, api, noAnswer, noRead, problemOf } from './client';
 
 describe('problemOf', () => {
 	it('returns null for 2xx', () => {
@@ -27,5 +27,18 @@ describe('answered', () => {
 		expect(problemOf(r.response, r.error)).toEqual(noAnswer);
 		const ok = { response: new Response('{}'), data: 1 };
 		expect(await answered(Promise.resolve(ok))).toBe(ok);
+	});
+});
+
+describe('a request without an answer', () => {
+	afterEach(() => vi.unstubAllGlobals());
+	it('a GET without an answer is a problem of status 0', async () => {
+		vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')));
+		const r = await api.GET('/v1/draft');
+		expect(problemOf(r.response, r.error)).toEqual(noRead);
+	});
+	it('a write without an answer still throws', async () => {
+		vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')));
+		await expect(api.POST('/v1/draft/validate')).rejects.toThrow();
 	});
 });

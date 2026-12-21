@@ -17,6 +17,7 @@
 
 	let { children } = $props();
 	let ready = $state(false);
+	let unreachable = $state(false);
 	const onLogin = $derived(page.url.pathname.startsWith('/login'));
 	const onOverview = $derived(areaOf(page.url.pathname) === 'overview');
 
@@ -39,22 +40,32 @@
 		return connectDrift();
 	});
 
+	async function enter() {
+		if (!ready) {
+			const s = await checkSession();
+			if (s === 'unknown') {
+				unreachable = true;
+				return;
+			}
+			if (s === 'no') {
+				const here = page.url.pathname + page.url.search;
+				await goto('/login?next=' + encodeURIComponent(here));
+				return;
+			}
+			unreachable = false;
+			ready = true;
+			void loadMooring();
+		}
+		void refreshDraft();
+	}
+
 	// Runs on first load and on every navigation (also the one after login).
 	afterNavigate(async () => {
 		if (onLogin) {
 			sessionExpired.set(false); // the login page replaces the overlay
 			return;
 		}
-		if (!ready) {
-			if (!(await checkSession())) {
-				const here = page.url.pathname + page.url.search;
-				await goto('/login?next=' + encodeURIComponent(here));
-				return;
-			}
-			ready = true;
-			void loadMooring();
-		}
-		void refreshDraft();
+		await enter();
 	});
 </script>
 
@@ -72,4 +83,9 @@
 		</div>
 	</div>
 	<LoginOverlay />
+{:else if unreachable}
+	<main class="main">
+		<p role="alert">Mooring does not answer. Check the connection, then try again.</p>
+		<button onclick={enter}>Try again</button>
+	</main>
 {/if}
