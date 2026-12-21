@@ -4,7 +4,10 @@
 	import SubclassForm from '../../../../../lib/components/SubclassForm.svelte';
 	import { idPath } from '../../../../../lib/api/paths';
 
-	const title = (e: Entity | null) => (e && typeof e.data === 'string' ? e.data : '');
+	const title = (e: Entity | null, c: Record<string, unknown> | null) => {
+		const v = (e ?? c)?.data;
+		return typeof v === 'string' ? v : '';
+	};
 	const tabs = ['general', 'options', 'statements', 'blocks', 'other', 'history'];
 </script>
 

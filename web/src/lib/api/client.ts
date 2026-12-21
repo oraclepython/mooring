@@ -1,9 +1,11 @@
-import createClient from 'openapi-fetch';
+import createClient, { defaultPathSerializer } from 'openapi-fetch';
 import type { paths } from './schema';
 
 export const api = createClient<paths>({
 	baseUrl: (globalThis.location?.origin ?? '') + '/api', // absolute so Request() also works under jsdom
 	credentials: 'same-origin',
+	// `=` is legal in a path segment; entity ids (`<kind>=<uuid>`) stay readable in logs and the network tab.
+	pathSerializer: (path, params) => defaultPathSerializer(path, params).replaceAll('%3D', '='),
 	// Looked up per call so tests can mock it. Ruling (#132): a GET that gets no answer is a response of
 	// status 0 for every caller; other methods keep throwing (the deploy page says "may or may not have run").
 	fetch: async (req) => (req.method === 'GET' ? await globalThis.fetch(req).catch(() => Response.error()) : globalThis.fetch(req))

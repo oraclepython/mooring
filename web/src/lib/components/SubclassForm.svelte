@@ -6,7 +6,6 @@
 	import StepActions from './StepActions.svelte';
 	import { bodyOf, type Step } from '../stepedit';
 	import FieldError from './FieldError.svelte';
-	import { idPath } from '../api/paths';
 	import type { BatchOp } from '../stores/batch';
 
 	type Subclass = components['schemas']['Subclass'];
@@ -63,7 +62,7 @@
 <form class="grid" onsubmit={(e) => { e.preventDefault(); void apply(); }}>
 	<div class="field">
 		<span class="label">Class</span>
-		<span>{#if target}<a href={`/config/classes/${idPath(target)}/general`}>{label}</a>{/if}</span>
+		<span>{#if target}{label || target}{/if}</span>
 		<FieldError problem={mine('class')} path="class" />
 	</div>
 	{#if initial}
