@@ -153,7 +153,7 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-143](01.legs-backlog/B-143-gate-and-subscriber-edges.md) | Gate and subscriber edges | open |
 | [B-144](01.legs-backlog/B-144-15b-2-test-gaps.md) | 15b-2 test gaps | open |
 | [B-146](01.legs-backlog/B-146-events-mac-filter-is-case-sensitive.md) | Events MAC filter is case-sensitive | done in leg-21 |
-| [B-147](01.legs-backlog/B-147-15b-3-web-and-api-minors.md) | 15b-3 web and API minors | open |
+| [B-147](01.legs-backlog/B-147-15b-3-web-and-api-minors.md) | 15b-3 web and API minors | open (DNS failure band done in leg 22a, PR #130; other web parts in leg 22c; "restart audited as a deployment" in leg 21) |
 | [B-148](01.legs-backlog/B-148-15b-3-test-gaps.md) | 15b-3 test gaps | open |
 | [B-149](01.legs-backlog/B-149-restore-as-draft-brings-no-comments.md) | Restore-as-draft brings no comments back | done in leg-21 |
 | [B-150](01.legs-backlog/B-150-history-gaps-are-only-logged.md) | History gaps are only logged | done in leg-21 |
@@ -218,7 +218,7 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-105](01.legs-backlog/B-105-lease-sync-bookkeeping.md) | Lease sync bookkeeping | open |
 | [B-106](01.legs-backlog/B-106-shared-socket-listen-helper.md) | Shared socket listen helper | open |
 | [B-107](01.legs-backlog/B-107-grid-polish.md) | Grid polish | open |
-| [B-108](01.legs-backlog/B-108-reserve-device-re-seed-keeps-only.md) | Reserve device: re-seed keeps only name and MAC | open |
+| [B-108](01.legs-backlog/B-108-reserve-device-re-seed-keeps-only.md) | Reserve device: re-seed keeps only name and MAC | done 2026-12-21 (leg 22a, PR #131) |
 | [B-109](01.legs-backlog/B-109-subnet-ranges-panel-leg-14b.md) | Subnet ranges panel (leg 14b) | done in leg-14b |
 | [B-110](01.legs-backlog/B-110-drift-watch-and-drift-aware-writes.md) | Drift watch and drift-aware writes (leg 14a) | done in leg-14a |
 | [B-111](01.legs-backlog/B-111-leases-watcher-polling.md) | Leases watcher polling | done, leg 16b (2026-12-12): API triggers the reads; 5-min safety net kept |
@@ -232,7 +232,7 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-119](01.legs-backlog/B-119-stage-stale-etag-with-an-invalid.md) | Stage: stale ETag with an invalid batch answers 422, not 412 | open |
 | [B-120](01.legs-backlog/B-120-stage-applies-steps-0-step-only.md) | Stage applies steps 0..step only | open |
 | [B-121](01.legs-backlog/B-121-ranges-panel-does-not-refresh-on.md) | Ranges panel does not refresh on drift or draft change | done in leg-15b3 |
-| [B-122](01.legs-backlog/B-122-ranges-panel-overlapping-loads-and-a.md) | Ranges panel: overlapping loads and a thrown Stage | open (overlapping loads done in leg-15b3; thrown Stage open) |
+| [B-122](01.legs-backlog/B-122-ranges-panel-overlapping-loads-and-a.md) | Ranges panel: overlapping loads and a thrown Stage | done 2026-12-21 (overlapping loads in leg-15b3; thrown Stage in leg 22a, PR #127) |
 | [B-123](01.legs-backlog/B-123-dhcpd-load-check-false-stale-and.md) | dhcpd load check: false `stale` and a missed edit | open |
 | [B-124](01.legs-backlog/B-124-restart-dhcpd-from-the-web.md) | Restart dhcpd from the web | done in leg-15b3 |
 | [B-125](01.legs-backlog/B-125-ns10-c3-refusal-does-not-say.md) | ns10-C3 refusal does not say where | done in leg-15b3 |
@@ -244,7 +244,7 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-172](01.legs-backlog/B-172-17b2-review-minors.md) | Leg 17b2 review minors | open |
 | [B-173](01.legs-backlog/B-173-17c1-review-minors.md) | Leg 17c1 review minors | open |
 | [B-174](01.legs-backlog/B-174-17c2-review-minors.md) | Leg 17c2 review minors | open |
-| [B-180](01.legs-backlog/B-180-event-stream-dead-on-non-401.md) | Event stream closed for good on a non-401 error | open |
+| [B-180](01.legs-backlog/B-180-event-stream-dead-on-non-401.md) | Event stream closed for good on a non-401 error | done 2026-12-21 (leg 22a, PR #129) |
 
 ## Process
 

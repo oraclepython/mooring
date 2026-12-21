@@ -31,20 +31,22 @@ Any slice: `git fetch`, branch from (or merge) `origin/main`, never force-push. 
 Order 1, 2, 3, 4, 5. Task 4 needs 3 merged (same files); the others are independent.
 
 ### Task 1 — requests without an answer: `web` — `fix/<n>-lost-connection-stuck`
-- [ ] `answered()` in `client.ts`; `entity.ts`, `stage.ts`, the direct write calls, `ListPage` (ruling 22-2).
+- [x] `answered()` in `client.ts`; `entity.ts`, `stage.ts`, the direct write calls, `ListPage` (ruling 22-2).
       ~230 lines. Commit `web: a lost connection shows a message and frees the button (fixes #<n>)`.
 ### Task 2 — nested blocks shown: `web` — `fix/<n>-nested-blocks-hidden`
-- [ ] `BlocksView.svelte` + a recursive `BlockCard.svelte`. ~120 lines. Commit
+- [x] `BlocksView.svelte` + a recursive `BlockCard.svelte`. ~120 lines. Commit
       `web: the Blocks tab shows nested blocks (fixes #<n>)`.
 ### Task 3 — stream reconnect: `web` — `fix/<n>-event-stream-reconnect`
-- [ ] `stores/drift.ts`, `DraftBar.svelte` (ruling 22-3). ~260 lines. Commit
+- [x] `stores/drift.ts`, `DraftBar.svelte` (ruling 22-3). ~260 lines. Commit
       `web: the event stream reconnects and says when it stopped (fixes #<n>)`.
 ### Task 4 — DDNS failures during a reconnect: `web` — `fix/<n>-ddns-band-reconnect`
-- [ ] `stores/events.ts`, `stores/drift.ts` (ruling 22-4). ~110 lines. Commit
+- [x] `stores/events.ts`, `stores/drift.ts` (ruling 22-4). ~110 lines. Commit
       `web: the DNS failure band counts failures missed while disconnected (fixes #<n>)`.
 ### Task 5 — picked address keeps typed fields: `web` — `fix/<n>-reserve-device-pick`
-- [ ] `ReservationForm.svelte`, `reservations/new/+page.svelte` (ruling 22-5). ~70 lines. Commit
+- [x] `ReservationForm.svelte`, `reservations/new/+page.svelte` (ruling 22-5). ~70 lines. Commit
       `web: picking an address keeps the typed fields (fixes #<n>)`.
+
+Added after the slice review: **5b**, reads without an answer (#132, PR #134) and a stale session check (#133, PR #135).
 
 ## 22b — one entity-page shell
 Order 6, 7, then 8, 9, 10 (any order, one at a time), 11.

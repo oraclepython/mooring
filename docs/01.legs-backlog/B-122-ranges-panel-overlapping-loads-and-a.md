@@ -1,6 +1,6 @@
 # B-122: Ranges panel: overlapping loads and a thrown Stage
 
-- **Status:** open (overlapping loads done in leg-15b3; thrown Stage open)
+- **Status:** done 2026-12-21 (overlapping loads in leg-15b3; thrown Stage in leg 22a, PR #127)
 - **Area:** Client and UI
 - **Timeline group:** N8
 - **Source:** leg-14b fix-wave re-review
