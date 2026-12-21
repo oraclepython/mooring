@@ -47,3 +47,33 @@ it('a 401 goes to the login page', async () => {
 	await nav.cb?.();
 	await vi.waitFor(() => expect(nav.goto).toHaveBeenCalledWith(expect.stringContaining('/login?next=')));
 });
+
+it('a session end with reason logout forgets the held key secrets', async () => {
+	const streams: { listeners: Record<string, ((e: { data: string }) => void)[]> }[] = [];
+	class Stream {
+		onerror: unknown;
+		onmessage: unknown;
+		listeners: Record<string, ((e: { data: string }) => void)[]> = {};
+		constructor() {
+			streams.push(this);
+		}
+		addEventListener(n: string, f: (e: { data: string }) => void) {
+			(this.listeners[n] ??= []).push(f);
+		}
+		close() {}
+	}
+	vi.stubGlobal('EventSource', Stream);
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const p = new URL(req.url).pathname;
+		return p.endsWith('/session') ? new Response('{}', { status: 200 }) : Response.json({ changes: [], warnings: [], effects: [], pre_existing: [] });
+	});
+	const { hold, heldRefs } = await import('../lib/stores/secrets');
+	const { get } = await import('svelte/store');
+	hold({ method: 'POST', path: '/v1/keys', body: { id: 'k', name: 'k', secret: 'c2VjcmV0' } });
+	expect(get(heldRefs).size).toBe(1);
+	render(Layout, { children: (() => {}) as never });
+	await nav.cb?.();
+	await vi.waitFor(() => expect(streams.length).toBeGreaterThan(0));
+	for (const f of streams[0].listeners['session-ended'] ?? []) f({ data: JSON.stringify({ reason: 'logout' }) });
+	expect(get(heldRefs).size).toBe(0);
+});

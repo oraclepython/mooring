@@ -105,3 +105,11 @@ it('no old queue leaves legacy empty', async () => {
 	const m = await import('./batch');
 	expect(get(m.legacy)).toEqual([]);
 });
+
+it('a storage event never lets a key step keep its secret', async () => {
+	const m = await import('./batch');
+	const step = { method: 'POST', path: '/v1/keys', body: { id: 'k', name: 'k', secret: 'c2VjcmV0' } };
+	window.dispatchEvent(new StorageEvent('storage', { key: 'mooring-batch-v2', newValue: JSON.stringify([step]) }));
+	expect(get(m.batch)).toHaveLength(1);
+	expect(JSON.stringify(get(m.batch))).not.toContain('c2VjcmV0');
+});

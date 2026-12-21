@@ -16,7 +16,7 @@ export type Problem = {
 	title?: string;
 	detail?: string;
 	errors?: { path?: string; code: string; message: string }[];
-	findings?: { id?: string; check: string; subject: string; severity?: string; message: string }[];
+	findings?: { id?: string; check: string; subject: string; severity?: string; message: string; step?: number }[];
 };
 
 /** What a write that got no answer shows. */

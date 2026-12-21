@@ -13,8 +13,10 @@
 	// One click per form state: an identical op is not queued twice. A new op is queued only after the backend's Stage check accepts it.
 	async function click() {
 		const o = op();
-		const j = JSON.stringify(o);
-		if (j === last) {
+		// An op with a secret is never "the same": the secret is not compared, so it is not remembered either.
+		const secret = (o.body as { secret?: unknown } | undefined)?.secret;
+		const j = secret ? null : JSON.stringify(o);
+		if (j !== null && j === last) {
 			added = true;
 			onadded?.();
 			return;

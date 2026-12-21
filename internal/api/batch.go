@@ -104,6 +104,10 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	plan, steps, perr := s.planBatch(r.Context(), b)
+	headID := ""
+	if d, err := s.store.Draft(r.Context()); err == nil {
+		headID = d.HeadID
+	}
 	var warn *model.SemanticFinding
 	if perr == nil {
 		var ops []batchOp
@@ -139,14 +143,17 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if dry {
-		s.dryRunBatch(w, r, tag, desc, edit, results, func() *model.Model { return before }, steps, warn)
+		s.dryRunBatch(w, r, tag, headID, b, desc, edit, results, func() *model.Model { return before }, steps, warn)
 		return
 	}
 	res, err := s.pipeline.Apply(r.Context(), tag, desc, edit)
 	if err != nil {
+		err = s.attributeRefusal(r.Context(), err, headID, b)
 		s.failStore(w, r, err)
 		return
 	}
+	res.Warnings = slices.Clone(res.Warnings)
+	s.attributeFindings(r.Context(), headID, b, res.Warnings)
 	if warn != nil {
 		res.Warnings = append(res.Warnings, *warn)
 	}
@@ -587,12 +594,15 @@ func overlaps(a, b []string) bool {
 // the effects and findings it would give, the masked diff from the draft's
 // base to the would-be head, and a dhcpd -t run on that head's rendering
 // when a helper is there. Nothing is stored and no deployment is recorded.
-func (s *Server) dryRunBatch(w http.ResponseWriter, r *http.Request, tag string, desc draft.ChangeDesc, edit func(*model.Model) error, results []map[string]any, beforeHead func() *model.Model, steps []stepIDs, warn *model.SemanticFinding) {
+func (s *Server) dryRunBatch(w http.ResponseWriter, r *http.Request, tag, headID string, body []byte, desc draft.ChangeDesc, edit func(*model.Model) error, results []map[string]any, beforeHead func() *model.Model, steps []stepIDs, warn *model.SemanticFinding) {
 	res, err := s.pipeline.Preview(r.Context(), tag, desc, edit)
 	if err != nil {
+		err = s.attributeRefusal(r.Context(), err, headID, body)
 		s.failStore(w, r, err)
 		return
 	}
+	res.Warnings = slices.Clone(res.Warnings)
+	s.attributeFindings(r.Context(), headID, body, res.Warnings)
 	if warn != nil {
 		res.Warnings = append(res.Warnings, *warn)
 	}

@@ -18913,6 +18913,8 @@ export interface components {
             subject: string;
             severity: string;
             message: string;
+            /** @description In a batch answer: the 0-based index of the operation that brings the finding; absent when it was there before, or when the batch is too large to tell */
+            step?: number;
         };
         /** @description Fields added to every accepted write answer. */
         WriteResult: {

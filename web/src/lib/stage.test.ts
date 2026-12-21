@@ -2,6 +2,7 @@ import { get } from 'svelte/store';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { batch, clear, queue } from './stores/batch';
 import { candidate, stage, stepErrors } from './stage';
+import { forgetSecrets, heldRefs, secretLost } from './stores/secrets';
 
 beforeEach(() => clear());
 afterEach(() => vi.unstubAllGlobals());
@@ -163,4 +164,70 @@ it('a thrown check is a problem and queues nothing', async () => {
 	expect(get(batch)).toEqual([]);
 	mock(() => Response.json({ step: 0, warnings: [] }));
 	expect((await stage({ method: 'POST', path: '/v1/b' })).ok).toBe(true);
+});
+
+const SECRET = 'ZXhhbXBsZS1vbmx5';
+const keyOp = (name = 'k1', secret: string | undefined = SECRET) => ({ method: 'POST', path: '/v1/keys', body: { name, algorithm: 'hmac-sha256', ...(secret ? { secret } : {}) }, form: '/config/keys/new' }) as const;
+const accept = (seen: Seen) => mock(() => Response.json({ step: 0, warnings: [] }), seen);
+
+it('the check sends the secret; secretRef and form are never sent', async () => {
+	const seen: Seen = {};
+	accept(seen);
+	expect((await stage({ ...keyOp() })).ok).toBe(true);
+	expect(seen.body?.operations[0]).toEqual({ method: 'POST', path: '/v1/keys', body: { name: 'k1', algorithm: 'hmac-sha256', secret: SECRET } });
+	// the second stage re-sends the held secret of the queued step
+	await stage({ method: 'POST', path: '/v1/x' });
+	expect(seen.body?.operations[0].body).toMatchObject({ secret: SECRET });
+	expect(JSON.stringify(seen.body)).not.toContain('secretRef');
+	expect(JSON.stringify(seen.body)).not.toContain('form');
+});
+it('after a reload the step is marked lost and nothing is sent', async () => {
+	const seen: Seen = {};
+	accept(seen);
+	await stage({ ...keyOp() });
+	forgetSecrets();
+	seen.body = undefined;
+	const r = await stage({ method: 'POST', path: '/v1/x' });
+	expect(r.ok).toBe(false);
+	if (!r.ok) expect(r.problem.title).toContain('Step 1 of the batch holds a key secret');
+	expect(seen.body).toBeUndefined();
+});
+it('two lost steps can be repaired one after the other', async () => {
+	const seen: Seen = {};
+	accept(seen);
+	await stage({ ...keyOp('a') });
+	await stage({ ...keyOp('b', 'YjJiMmIyYjI') });
+	forgetSecrets();
+	const one = get(batch)[0];
+	seen.body = undefined;
+	const r = await stage({ ...keyOp('a', 'YzNjM2MzYzM'), form: one.form }, 0);
+	expect(r.ok).toBe(true);
+	expect(seen.body).toBeUndefined(); // no request: the other step is lost too
+	expect(get(heldRefs).size).toBe(1);
+	const two = get(batch)[1];
+	const r2 = await stage({ ...keyOp('b', 'ZDRkNGQ0ZDQ'), form: two.form }, 1);
+	expect(r2.ok).toBe(true);
+	expect((seen as Seen).body?.operations.map((o) => (o.body as { secret: string }).secret)).toEqual(['YzNjM2MzYzM', 'ZDRkNGQ0ZDQ']);
+});
+it('a lost step whose name also changed is refused while another is lost', async () => {
+	const seen: Seen = {};
+	accept(seen);
+	await stage({ ...keyOp('a') });
+	await stage({ ...keyOp('b', 'YjJiMmIyYjI') });
+	forgetSecrets();
+	seen.body = undefined;
+	const r = await stage({ ...keyOp('a2', 'YzNjM2MzYzM') }, 0);
+	expect(r.ok).toBe(false);
+	expect(seen.body).toBeUndefined();
+	expect(get(batch)[0].secretRef).toBeDefined();
+});
+it('a check that ends after the session did leaves the step without its secret', async () => {
+	mock(() => {
+		forgetSecrets();
+		return Response.json({ step: 0, warnings: [] });
+	});
+	expect((await stage({ ...keyOp() })).ok).toBe(true);
+	expect(get(batch)).toHaveLength(1);
+	expect(get(heldRefs).size).toBe(0);
+	expect(secretLost(get(batch)[0])).toBe(true);
 });

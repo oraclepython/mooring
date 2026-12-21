@@ -14,6 +14,7 @@
 	import { connectDrift, onSessionEnded } from '../lib/stores/drift';
 	import { resetNotifications } from '../lib/stores/notifications';
 	import { loadMooring } from '../lib/stores/mooring';
+	import { forgetSecrets } from '../lib/stores/secrets';
 
 	let { children } = $props();
 	let ready = $state(false);
@@ -25,6 +26,7 @@
 		initTheme();
 		installAuthGuard();
 		return onSessionEnded((reason) => {
+			forgetSecrets();
 			if (reason === 'logout') {
 				// logged out here or in another tab: the login page, back here afterwards
 				resetNotifications();

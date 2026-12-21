@@ -11,7 +11,7 @@
 	{#snippet crumb()}<a href="/config/keys">Keys</a> › {/snippet}
 	{#snippet general(ctx: GeneralCtx)}
 		{#if ctx.entity}
-			<!-- The form starts again after an apply (EntityPage keys it), so the typed secret is gone; a secret is never queued. -->
+			<!-- The form starts again after an apply (EntityPage keys it), so the typed secret is gone; a queued secret stays in memory (stores/secrets.ts). -->
 			<KeyForm step={ctx.step} initial={ctx.entity as never} onapply={ctx.apply} onqueue={ctx.patchOp} onreload={ctx.reload}>
 				{@render ctx.deleteControls()}
 			</KeyForm>

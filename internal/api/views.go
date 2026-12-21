@@ -50,7 +50,7 @@ type findingView = problemFinding
 func findingViews(fs []model.SemanticFinding) []findingView {
 	out := []findingView{}
 	for _, f := range fs {
-		out = append(out, findingView{ID: f.EntityID, Check: string(f.Check), Subject: f.Path, Severity: f.Severity.String(), Message: f.Msg})
+		out = append(out, findingView{ID: f.EntityID, Check: string(f.Check), Subject: f.Path, Severity: f.Severity.String(), Message: f.Msg, Step: f.Step})
 	}
 	return out
 }

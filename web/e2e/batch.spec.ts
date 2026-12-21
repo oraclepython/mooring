@@ -73,9 +73,8 @@ test('batch: test, stage, refuse a duplicate MAC, clear', async ({ page }) => {
 	await openTab(page, 'Batch');
 	await expect(page.locator('table.steps tbody tr:not(.group)')).toHaveCount(1);
 	await page.getByRole('button', { name: 'Stage batch' }).click();
-	// The refusal is a finding (S-dup-mac) without a step index, so the page shows it
-	// in the batch's problem list above the steps, not in the step's row.
-	await expect(page.getByRole('alert').filter({ hasText: 'S-dup-mac' })).toBeVisible();
+	// The refusal is a finding (S-dup-mac) that names its step, so the page shows it in that step's row.
+	await expect(page.locator('table.steps tr.bad').filter({ hasText: 'S-dup-mac' })).toBeVisible();
 	await expect(page.locator('table.steps tbody tr:not(.group)')).toHaveCount(1);
 	await page.getByRole('button', { name: 'Clear', exact: true }).click();
 	await page.getByRole('button', { name: 'Clear batch' }).click();

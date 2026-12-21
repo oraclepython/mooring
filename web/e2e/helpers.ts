@@ -106,7 +106,7 @@ export async function addToBatch(page: Page): Promise<void> {
 	}, before);
 }
 
-const areaOf: Record<string, string> = { Subnets: 'Network', Pools: 'Network', Reservations: 'Network', Leases: 'Network', Draft: 'Operations', Batch: 'Operations', Deploy: 'Operations', Deployments: 'Operations', Drift: 'Operations', Groups: 'DHCP config', Classes: 'DHCP config', 'Failover peers': 'DHCP config' };
+const areaOf: Record<string, string> = { Subnets: 'Network', Pools: 'Network', Reservations: 'Network', Leases: 'Network', Draft: 'Operations', Batch: 'Operations', Deploy: 'Operations', Deployments: 'Operations', Drift: 'Operations', Groups: 'DHCP config', Classes: 'DHCP config', 'Failover peers': 'DHCP config', Keys: 'DHCP config', Zones: 'DHCP config' };
 
 /** openTab opens a tab by clicking it (client-side navigation, as a user would); when its tab row is not showing, the area bar goes first. */
 export async function openTab(page: Page, label: string): Promise<void> {
