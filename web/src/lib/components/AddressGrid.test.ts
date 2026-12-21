@@ -97,6 +97,12 @@ it('grid_too_large shows the detail instead of a grid', async () => {
 	expect(container.querySelectorAll('.cell').length).toBe(0);
 });
 
+it('a grid read without an answer says so', async () => {
+	vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')));
+	render(AddressGrid, { subnetId: SN, revision: 'draft' });
+	expect(await screen.findByText(/check the connection and reload/)).toBeInTheDocument();
+});
+
 it('the deployed toggle asks for the deployed revision', async () => {
 	const calls = ok();
 	render(AddressGrid, { subnetId: SN, revision: 'draft' });

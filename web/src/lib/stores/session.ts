@@ -34,10 +34,11 @@ export function safeNext(next: string | null | undefined): string {
 	return '/';
 }
 
-/** checkSession: true when logged in. */
-export async function checkSession(): Promise<boolean> {
+/** checkSession: 'yes' when logged in (200), 'no' on 401, 'unknown' on anything else (also no answer). */
+export async function checkSession(): Promise<'yes' | 'no' | 'unknown'> {
 	const { response } = await api.GET('/v1/session');
-	return response.status === 200;
+	if (response.status === 200) return 'yes';
+	return response.status === 401 ? 'no' : 'unknown';
 }
 
 export async function logout(): Promise<void> {

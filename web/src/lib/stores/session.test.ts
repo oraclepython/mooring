@@ -1,8 +1,8 @@
 import { get } from 'svelte/store';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { api } from '../api/client';
 import { draft } from './draft';
-import { installAuthGuard, safeNext } from './session';
+import { checkSession, installAuthGuard, safeNext } from './session';
 
 it.each(['/\t/evil.com', '/\n/evil.com', '//evil.com', 'https://evil.com', '/\\evil.com', '/\r/evil.com'])('safeNext rejects %j', (n) => {
 	expect(safeNext(n)).toBe('/');
@@ -29,4 +29,18 @@ it('a successful DELETE /v1/draft refreshes the draft store', async () => {
 	draft.set({ changes: 3, warnings: 0 });
 	await api.DELETE('/v1/draft', { params: { header: { 'If-Match': '"h"' } } });
 	await vi.waitFor(() => expect(get(draft).changes).toBe(0));
+});
+
+afterEach(() => vi.unstubAllGlobals());
+it.each([
+	[200, 'yes'],
+	[401, 'no'],
+	[503, 'unknown']
+])('checkSession: status %i is %s', async (status, want) => {
+	vi.stubGlobal('fetch', async () => new Response(null, { status }));
+	expect(await checkSession()).toBe(want);
+});
+it('checkSession: a rejected fetch is unknown', async () => {
+	vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')));
+	expect(await checkSession()).toBe('unknown');
 });
