@@ -150,7 +150,7 @@ var deployTitles = map[string]string{
 	"dhcpd_restart_failed": "dhcpd could not be restarted",
 	"dhcpd_test_failed":    "dhcpd refuses the configuration",
 	"draft_not_empty":      "The draft has changes",
-	"draft_unreadable":     "The draft could not be read",
+	"draft_unreadable":     "The restore was applied, but the draft could not be read",
 	"drift":                "dhcpd.conf was changed outside Mooring",
 	"empty_draft":          "The draft has no changes to deploy",
 	"helper_busy":          "The helper is busy",
@@ -161,7 +161,7 @@ var deployTitles = map[string]string{
 	"not_found":            "Not found",
 	"not_imported":         "No configuration has been imported yet",
 	"not_restorable":       "This deployment cannot be restored",
-	"restore_failed":       "The restore failed",
+	"restore_failed":       "The deployment failed and the previous file could not be restored",
 }
 
 func newDeployProblem(status int, code, msg string) deployProblem {
