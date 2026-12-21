@@ -278,3 +278,15 @@ important; five of its eight minor findings are fixed in 19c.
   stack; in Chromium: no CSP message, 404 for missing assets, all hashed assets from the cache on the second load, a `/21`
   subnet, the grid in dark mode. ns10: healthy, drift false, 70 leases pushed, dhcpd not restarted.
 - At the start the API logs one warning when its first nudge comes before the leases service has its socket; the service reads by itself.
+
+**22d (2026-12-21, main and ns10 322adbf, PR #141).** Tasks 20–23 as planned. The slice review (sonnet) found nothing critical, one
+important and six minor points; the important one and two minor ones are fixed in 23b, two are in B-184.
+- **Ruling 22-28:** a finding is recognised by its `ID` with host renames applied, as the pipeline does, not by check, path and
+  message (task 22's brief): otherwise renaming a host gave its standing warning a step. Cost if wrong: one function.
+- **Ruling 22-29:** when a batch's findings get no step although it was tried, the API logs the reason (`too_many_steps`,
+  `time_budget`, `replay_failed`), never a finding or a name. Cost if wrong: one log line.
+- **Ruling 22-30:** a check that ends after the session did queues its step without the secret (marked as lost). The text of an open
+  form stays under the login overlay, as before.
+- Verified: gate green on the final code; 41 e2e tests green before 23b, the browser suite (17 specs) on the final commit; in
+  Chromium: the secret in no storage and not in the page, marks for held and lost, a lost secret typed again, a duplicate MAC in its row.
+  ns10: healthy, drift false, 70 leases pushed, dhcpd not restarted.
