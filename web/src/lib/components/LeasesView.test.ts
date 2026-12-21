@@ -108,3 +108,53 @@ it('a slow answer for the previous subnet is dropped', async () => {
 	expect(container.textContent).toContain('192.168.30.2');
 	expect(container.textContent).not.toContain('192.168.30.1');
 });
+
+it('the not-listed note waits for a running reload', async () => {
+	let release: () => void = () => {};
+	const gate = new Promise<void>((r) => (release = r));
+	let reads = 0;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const p = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname;
+		if (p !== '/v1/leases') return Response.json({ leases: [] });
+		if (++reads === 2) await gate;
+		return Response.json({ leases: [lease(5, {})], findings: [] });
+	});
+	const { rerender } = render(LeasesView, { subnetId: SN, selected: 'lease=99', reloads: 0 });
+	expect(await screen.findByText(/This lease is not in the list/)).toBeInTheDocument();
+	await rerender({ reloads: 1 });
+	await vi.waitFor(() => expect(screen.queryByText(/This lease is not in the list/)).toBeNull());
+	release();
+	expect(await screen.findByText(/This lease is not in the list/)).toBeInTheDocument();
+});
+
+it('a reload does not scroll again', async () => {
+	const scroll = vi.fn();
+	Element.prototype.scrollIntoView = scroll;
+	vi.stubGlobal('fetch', route([lease(5, {}), lease(6, {})]));
+	const { rerender } = render(LeasesView, { subnetId: SN, selected: 'lease=6', reloads: 0 });
+	await vi.waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+	await rerender({ reloads: 1 });
+	await new Promise((r) => setTimeout(r, 50));
+	expect(scroll).toHaveBeenCalledTimes(1);
+});
+
+it('clicking the same lease again scrolls again', async () => {
+	const scroll = vi.fn();
+	Element.prototype.scrollIntoView = scroll;
+	vi.stubGlobal('fetch', route([lease(5, {}), lease(6, {})]));
+	const { rerender } = render(LeasesView, { subnetId: SN, selected: 'lease=6' });
+	await vi.waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+	await rerender({ selected: null });
+	await rerender({ selected: 'lease=6' });
+	await vi.waitFor(() => expect(scroll).toHaveBeenCalledTimes(2));
+});
+
+it('a failed history read still says No active leases', async () => {
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const p = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname;
+		if (p === '/v1/leases') return Response.json({ leases: [], findings: [] });
+		return new Response('{"title":"boom","status":500}', { status: 500, headers: { 'content-type': 'application/problem+json' } });
+	});
+	render(LeasesView, { subnetId: SN });
+	expect(await screen.findByText('No active leases')).toBeInTheDocument();
+});

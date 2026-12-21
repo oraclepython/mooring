@@ -278,3 +278,11 @@ it('a reloadEvents answer after a filter change is dropped', async () => {
 	await reload;
 	expect(get(events).map((e) => e.id)).toEqual(['e7']);
 });
+
+it('leaveEvents clears the read error', async () => {
+	GET.mockResolvedValueOnce({ data: undefined, response: { status: 500 }, error: {} });
+	await loadEvents({ types: [], ip: '', mac: '' });
+	expect(get(eventsError)).not.toBeNull();
+	leaveEvents();
+	expect(get(eventsError)).toBeNull();
+});

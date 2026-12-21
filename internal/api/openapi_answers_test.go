@@ -256,7 +256,10 @@ func TestOpenAPIAnswersMatchSchemas(t *testing.T) {
 		}
 	}
 	covered := map[string]bool{}
-	for _, f := range []*fixture{a.fixture, b, c} {
+	emptyIn := map[string]*emptySeen{}
+	for i, f := range []*fixture{a.fixture, b, c} {
+		checked := 0
+		var notOK []string
 		// each id belongs to the store of the fixture that made it
 		var ids blockIDs
 		switch f {
@@ -275,15 +278,23 @@ func TestOpenAPIAnswersMatchSchemas(t *testing.T) {
 			}
 			w := f.do("GET", path, f.authHdr(), "")
 			if w.Code != http.StatusOK && f != a.fixture {
-				continue // a route wired in the other fixture only
+				// a route wired in the other fixture only; a server error is a failure
+				notOK = append(notOK, fmt.Sprintf("%s=%d", path, w.Code))
+				if w.Code >= 500 {
+					t.Errorf("GET %s (fixture %d): %d %s", path, i+1, w.Code, w.Body.String())
+				}
+				continue
 			}
 			if w.Code != http.StatusOK {
 				t.Errorf("GET %s: %d %s", path, w.Code, w.Body.String())
 				continue
 			}
 			covered[p] = true
+			checked++
 			verdict(t, "GET "+p, checkSchema(doc, opSchema(doc, p, "get", "200"), decodeNumbers(t, w.Body.String()), p))
+			noteEmptyLists(p, w.Body.Bytes(), emptyIn)
 		}
+		t.Logf("fixture %d: %d GET answers checked; not 200: %v", i+1, checked, notOK)
 	}
 	for _, p := range getsWithJSON(doc) {
 		_, skipped := schemaSkips[p]
@@ -300,6 +311,14 @@ func TestOpenAPIAnswersMatchSchemas(t *testing.T) {
 		}
 	}
 	t.Logf("%d GET answers checked", len(covered))
+	var thin []string
+	for k, in := range emptyIn {
+		if in.empty == in.seen {
+			thin = append(thin, k)
+		}
+	}
+	slices.Sort(thin)
+	t.Logf("list answers empty in every fixture that answered (%d): %v", len(thin), thin)
 	for k, why := range schemaGaps {
 		if !gapsUsed[k] {
 			t.Errorf("schemaGaps %q (%s) is unused", k, why)
@@ -377,6 +396,33 @@ func TestOpenAPIWriteAnswersMatchSchemas(t *testing.T) {
 		}
 		if !gapsUsed[k] {
 			t.Errorf("schemaGaps %q (%s) is unused", k, why)
+		}
+	}
+}
+
+// emptySeen counts, for one list property of one route, the fixtures that
+// answered and those whose array was empty.
+type emptySeen struct{ seen, empty int }
+
+// noteEmptyLists records every top-level array property of a JSON answer, so a
+// list that no fixture fills (its item schema never exercised) shows in -v.
+func noteEmptyLists(route string, body []byte, into map[string]*emptySeen) {
+	var m map[string]any
+	if json.Unmarshal(body, &m) != nil {
+		return
+	}
+	for prop, v := range m {
+		arr, ok := v.([]any)
+		if !ok {
+			continue
+		}
+		k := route + " ." + prop
+		if into[k] == nil {
+			into[k] = &emptySeen{}
+		}
+		into[k].seen++
+		if len(arr) == 0 {
+			into[k].empty++
 		}
 	}
 }

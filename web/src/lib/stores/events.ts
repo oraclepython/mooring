@@ -77,6 +77,7 @@ export function leaveEvents(): void {
 	gen++;
 	events.set([]);
 	nextCursor.set('');
+	eventsError.set(null);
 	gapNotice.set(false);
 }
 

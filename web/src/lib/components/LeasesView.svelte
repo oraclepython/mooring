@@ -20,6 +20,8 @@
 	let leasesProblem = $state<Problem | null>(null);
 	let historyProblem = $state<Problem | null>(null);
 	let leasesAnswered = $state(false);
+	// true from the start of a run until the latest run's leases read has answered
+	let reading = $state(false);
 	let table = $state<HTMLElement | null>(null);
 	const problem = $derived(leasesProblem ?? historyProblem);
 
@@ -29,10 +31,12 @@
 		void reloads;
 		const id = idPath(subnetId);
 		const mine = ++requests;
+		reading = true;
 		void answered(api.GET('/v1/leases', { params: { query: { subnet: id } } }), noRead).then(({ data, response, error }) => {
 			if (mine !== requests) return;
 			leasesProblem = problemOf(response, error);
 			leasesAnswered = true;
+			reading = false;
 			if (data) {
 				leases = data.leases ?? [];
 				findings = data.findings ?? [];
@@ -45,16 +49,25 @@
 		});
 	});
 
+	// The selection last scrolled to: later reloads do not scroll again; no selection forgets it.
+	let scrolledTo: string | null = null;
 	$effect(() => {
-		if (!selected) return;
+		if (!selected) {
+			scrolledTo = null;
+			return;
+		}
 		void leases;
 		const want = selected;
+		if (scrolledTo === want) return;
 		void tick().then(() => {
+			if (scrolledTo === want) return;
 			const row = [...(table?.querySelectorAll<HTMLElement>('[data-lease]') ?? [])].find((r) => r.dataset.lease === want);
-			row?.scrollIntoView?.({ block: 'center' });
+			if (!row) return;
+			scrolledTo = want;
+			row.scrollIntoView?.({ block: 'center' });
 		});
 	});
-	const missing = $derived(!!selected && leasesAnswered && !leasesProblem && !leases.some((l) => l.id === selected));
+	const missing = $derived(!!selected && leasesAnswered && !reading && !leasesProblem && !leases.some((l) => l.id === selected));
 
 	const when = (t?: string | null) => (t ? fmtTime(t, $mooring) : '');
 	// The API sends hardware, uid and client_hostname as "" when absent, so
@@ -85,7 +98,7 @@
 				{/each}
 			</tbody>
 		</table>
-	{:else if leasesAnswered && !problem}
+	{:else if leasesAnswered && !leasesProblem}
 		<p class="muted">No active leases</p>
 	{/if}
 	{#if history.length}
