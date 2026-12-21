@@ -5,6 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -142,6 +146,78 @@ func TestDeployEmptyDraft(t *testing.T) {
 	w = d.deploy(w.Header().Get("ETag"))
 	if body(t, w, 409); problemCode(t, w.Body.String()) != "empty_draft" {
 		t.Errorf("body %s", w.Body.String())
+	}
+}
+
+// TestDeployEmptyDraftTitle: the title is words; the code is in errors[0].
+func TestDeployEmptyDraftTitle(t *testing.T) {
+	d := newDepFixture(t)
+	w := d.do("DELETE", "/v1/draft", d.authHdr(), "", "If-Match", d.tag)
+	w = d.deploy(w.Header().Get("ETag"))
+	var p struct {
+		Title  string `json:"title"`
+		Errors []struct {
+			Code string `json:"code"`
+		} `json:"errors"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil || len(p.Errors) == 0 {
+		t.Fatalf("body %s: %v", w.Body.String(), err)
+	}
+	if p.Title != "The draft has no changes to deploy" || p.Errors[0].Code != "empty_draft" {
+		t.Errorf("title %q code %q", p.Title, p.Errors[0].Code)
+	}
+}
+
+// TestDeployProblemTitles: every code given to newDeployProblem has a title
+// and every title is used.
+func TestDeployProblemTitles(t *testing.T) {
+	fset := token.NewFileSet()
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	used := map[string]bool{}
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			c, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			if id, ok := c.Fun.(*ast.Ident); !ok || id.Name != "newDeployProblem" || len(c.Args) < 2 {
+				return true
+			}
+			switch a := c.Args[1].(type) {
+			case *ast.BasicLit:
+				v, _ := strconv.Unquote(a.Value)
+				used[v] = true
+			case *ast.SelectorExpr:
+				if a.Sel.Name == "CodeDrift" {
+					used[draft.CodeDrift] = true
+					break
+				}
+				t.Errorf("%s: code is not a literal", fset.Position(c.Pos()))
+			default:
+				t.Errorf("%s: code is not a literal", fset.Position(c.Pos()))
+			}
+			return true
+		})
+	}
+	for code := range used {
+		if deployTitles[code] == "" {
+			t.Errorf("no title for code %q", code)
+		}
+	}
+	for code := range deployTitles {
+		if !used[code] {
+			t.Errorf("title for unused code %q", code)
+		}
 	}
 }
 

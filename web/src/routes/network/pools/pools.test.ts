@@ -32,7 +32,7 @@ const pool = {
 	parent: SN,
 	other: []
 };
-const sn = { id: SN, network: '10.5.0.0/24', options: [], statements: [], pools: [], comments: [], parent: 'global', other: [] };
+const sn = { id: SN, key: '10.5.0.0_24', network: '10.5.0.0/24', options: [], statements: [], pools: [], comments: [], parent: 'global', other: [] };
 const written = { etag: '"e2"', changed: true, effects: [], warnings: [], pre_existing: [] };
 const PP = `/v1/pools/${PL}`;
 

@@ -12,6 +12,11 @@ import (
 	"strings"
 )
 
+// announcerStyle is the static style attribute of SvelteKit's route announcer
+// (@sveltejs/kit/src/runtime/components/root.svelte); the CSP allows that one
+// string by hash. web/src/csp.test.ts compares it with the installed kit.
+const announcerStyle = "position: absolute; left: 0; top: 0; clip: rect(0 0 0 0); clip-path: inset(50%); overflow: hidden; white-space: nowrap; width: 1px; height: 1px"
+
 // dist holds the built SvelteKit output (empty but for .gitkeep in a plain
 // checkout); placeholder.html is served when dist has no index.html.
 //
@@ -20,10 +25,13 @@ var embedded embed.FS
 
 // Handler serves the embedded web UI from dist/, or placeholder.html when
 // dist/index.html is absent. A path with no matching file serves the index
-// (single-page-app fallback, status 200); directories are never listed. Every
-// response carries the security headers, and the index is sent with
-// Cache-Control: no-cache. The CSP allows each inline script of the served
-// index by sha256 hash.
+// (single-page-app fallback, status 200), except under _app/ and a single
+// path segment with an extension (/favicon.ico), which answer 404 with
+// Cache-Control: no-store; directories are never listed. Every response
+// carries the security headers. Files under _app/immutable/ are sent with a
+// year-long immutable cache, other files and the index with no-cache. The CSP
+// allows each inline script of the served index, and the route announcer's
+// style attribute, by sha256 hash.
 func Handler() http.Handler { return handler(embedded) }
 
 // handler takes a root FS holding dist/ and placeholder.html.
@@ -39,7 +47,9 @@ func handler(root fs.FS) http.Handler {
 		index, _ = fs.ReadFile(root, "placeholder.html")
 		fsys = fakeEmpty{}
 	}
-	csp := "default-src 'self'; script-src 'self'" + inlineScriptHashes(index) + "; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	asum := sha256.Sum256([]byte(announcerStyle))
+	csp := "default-src 'self'; script-src 'self'" + inlineScriptHashes(index) +
+		"; style-src 'self' 'unsafe-hashes' 'sha256-" + base64.StdEncoding.EncodeToString(asum[:]) + "'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 	files := http.FileServerFS(fsys)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -50,7 +60,17 @@ func handler(root fs.FS) http.Handler {
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 		if name != "" && name != "index.html" {
 			if fi, err := fs.Stat(fsys, name); err == nil && fi.Mode().IsRegular() {
+				if strings.HasPrefix(name, "_app/immutable/") {
+					h.Set("Cache-Control", "public, max-age=31536000, immutable")
+				} else {
+					h.Set("Cache-Control", "no-cache")
+				}
 				files.ServeHTTP(w, r)
+				return
+			}
+			if name == "_app" || strings.HasPrefix(name, "_app/") || (!strings.Contains(name, "/") && path.Ext(name) != "") {
+				h.Set("Cache-Control", "no-store")
+				http.Error(w, "not found", http.StatusNotFound)
 				return
 			}
 		}

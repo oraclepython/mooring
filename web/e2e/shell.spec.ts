@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { watchCsp } from './helpers';
 
 const token = process.env.MOORING_E2E_TOKEN ?? '';
 
@@ -12,14 +13,7 @@ test('log in, edit a global option, test, deploy, log out', async ({ page }) => 
 		if (route.request().method() !== 'POST') return route.continue();
 		await route.fulfill({ response: await route.fetch({ timeout: 0 }) });
 	});
-	// No CSP violation may reach the console. SvelteKit's own route announcer
-	// carries an inline style (hash S8qMpv...) that cannot be avoided; it is
-	// hidden by theme.css instead, so that one message is tolerated.
-	const csp: string[] = [];
-	page.on('console', (m) => {
-		const t = m.text();
-		if (t.includes('Content Security Policy') && !t.includes('sha256-S8qMpvo')) csp.push(t.slice(0, 200));
-	});
+	const csp = watchCsp(page);
 	await page.goto('/');
 	await expect(page).toHaveURL(/\/login/);
 	await page.getByLabel('API token').fill(token);

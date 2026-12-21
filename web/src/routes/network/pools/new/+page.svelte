@@ -24,12 +24,12 @@
 		if (!sid) return;
 		void (async () => {
 			const r = await api.GET('/v1/subnets/{id}', { params: { path: { id: sid } } });
-			if (r.data?.network) label = r.data.network.replace('/', '_');
+			if (r.data) label = r.data.key ?? r.data.network ?? '';
 		})();
 	});
 	// A subnet that exists only in the batch has no GET: its queued network names it.
 	const queuedNet = $derived($batch.find((o) => o.method === 'POST' && o.path === '/v1/subnets' && (o.body as { id?: unknown } | undefined)?.id === subnet)?.body as { network?: string } | undefined);
-	const subnetLabel = $derived(label || queuedNet?.network?.replace('/', '_') || subnet);
+	const subnetLabel = $derived(label || queuedNet?.network || subnet);
 
 	// The page gets its id when it opens, so Add to batch stays synchronous: a queued create being edited keeps its id, a new page asks the API for one.
 	const stepId = own ? bodyOf(own).id : undefined;

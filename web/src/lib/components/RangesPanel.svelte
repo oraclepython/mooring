@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Every range of the subnet; each row's only action is Stage. All checks are the backend's.
+	import { untrack } from 'svelte';
 	import { get } from 'svelte/store';
 	import { api, type Problem } from '../api/client';
 	import { draftEtag } from '../api/etag';
@@ -24,9 +25,12 @@
 
 	// load assigns the new state only after every GET has answered; a failed read never leaves partial data to stage from.
 	let gen = 0;
+	let loadedFor = '';
 	async function load() {
 		const my = ++gen;
-		loaded = 'loading';
+		// a refresh keeps the table (and the focus in it); another subnet shows no rows of the first
+		if (loaded !== 'ok' || loadedFor !== subnetId) loaded = 'loading';
+		loadedFor = subnetId;
 		try {
 			const etag = await draftEtag();
 			if (etag === null) throw new Error('etag');
@@ -53,7 +57,7 @@
 	}
 	$effect(() => {
 		void subnetId;
-		void load();
+		untrack(() => void load()); // load reads `loaded`: the effect must follow the subnet only
 	});
 
 	// B-121: a drift event or a change of the draft numbers re-reads the panel; never while a Stage runs, then once after it.

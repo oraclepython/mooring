@@ -29,7 +29,7 @@
 		{:else if ctx.tab === 'reservations'}
 			<SubnetReservations subnetId={id} />
 		{:else if ctx.tab === 'map' && ctx.entity}
-			<SubnetMap subnetId={id} network={str(ctx.entity.network)} />
+			<SubnetMap subnetId={id} network={str(ctx.entity.network)} usage={(ctx.entity as unknown as Subnet).usage} />
 		{/if}
 	{/snippet}
 	{#snippet general(ctx: GeneralCtx)}

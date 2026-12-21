@@ -470,3 +470,32 @@ it('a session check answered after a new login is ignored', async () => {
 	off();
 	vi.useRealTimers();
 });
+
+it('an older drift answer does not replace a newer one', async () => {
+	const rel: ((v: unknown) => void)[] = [];
+	GET.mockImplementation((path: string) => (path === '/v1/drift' ? new Promise((r) => rel.push(r)) : Promise.resolve({ data: { lines: [] } })));
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	const es = FakeES.made[0];
+	es.fire('drift', { id: 'a', kind: 'drift', detected_at: 'x' });
+	es.fire('drift', { id: 'b', kind: 'clear', detected_at: 'x' });
+	await vi.waitFor(() => expect(rel).toHaveLength(2));
+	rel[1]({ data: { current: { ...cur, id: 'b', kind: 'clear' } } });
+	await vi.waitFor(() => expect(get(drift)?.id).toBe('b'));
+	rel[0]({ data: { current: { ...cur, id: 'a', kind: 'drift' } } });
+	await new Promise((r) => setTimeout(r, 10));
+	expect(get(drift)?.id).toBe('b');
+	close();
+});
+
+it('a failed drift read is no unhandled rejection', async () => {
+	const seen: unknown[] = [];
+	const h = (e: unknown) => seen.push(e);
+	process.on('unhandledRejection', h);
+	GET.mockImplementation((path: string) => (path === '/v1/drift' ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve({ data: { lines: [] } })));
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	FakeES.made[0].fire('drift', { id: 'a', kind: 'drift', detected_at: 'x' });
+	await new Promise((r) => setTimeout(r, 20));
+	process.off('unhandledRejection', h);
+	expect(seen).toEqual([]);
+	close();
+});

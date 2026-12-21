@@ -87,6 +87,39 @@ func TestSubnetPostPlacement(t *testing.T) {
 	}
 }
 
+// TestSubnetKey pins that a subnet answer carries its key, read-only like other.
+func TestSubnetKey(t *testing.T) {
+	f, tag := subnetFixture(t, "")
+	w := f.do("GET", "/v1/subnets/192.168.30.0_24", f.authHdr(), "")
+	if m := decodeObject(t, w); w.Code != 200 || m["key"] != "192.168.30.0_24" {
+		t.Fatalf("get: %d %v", w.Code, m["key"])
+	}
+	w = f.do("GET", "/v1/subnets", f.authHdr(), "")
+	var list struct{ Subnets []map[string]any }
+	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil || len(list.Subnets) == 0 {
+		t.Fatalf("list: %d %s", w.Code, w.Body.String())
+	}
+	found := false
+	for _, s := range list.Subnets {
+		if s["network"] == "192.168.30.0/24" {
+			found = s["key"] == "192.168.30.0_24"
+		}
+	}
+	if !found {
+		t.Errorf("list has no key 192.168.30.0_24: %s", w.Body.String())
+	}
+	for _, tc := range []struct{ method, path, body string }{
+		{"PATCH", "/v1/subnets/192.168.30.0_24", `{"key":"x"}`},
+		{"POST", "/v1/subnets", `{"network":"192.168.60.0/24","key":"x"}`},
+	} {
+		key := f.do(tc.method, tc.path, f.authHdr(), tc.body, "If-Match", tag)
+		oth := f.do(tc.method, tc.path, f.authHdr(), strings.Replace(tc.body, `"key":"x"`, `"other":[]`, 1), "If-Match", tag)
+		if key.Code != oth.Code || key.Code < 400 || !slices.Contains(problemCodes(t, key.Body.Bytes()), "read_only") || !strings.Contains(key.Body.String(), `"key"`) {
+			t.Errorf("%s key: %d %s vs other %d", tc.method, key.Code, key.Body.String(), oth.Code)
+		}
+	}
+}
+
 func TestSubnetPostRefusals(t *testing.T) {
 	f, tag := subnetFixture(t, "")
 	for _, tc := range []struct {

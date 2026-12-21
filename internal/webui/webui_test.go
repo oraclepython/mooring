@@ -19,7 +19,7 @@ func get(h http.Handler, path string) *httptest.ResponseRecorder {
 func checkHeaders(t *testing.T, w *httptest.ResponseRecorder) {
 	t.Helper()
 	want := map[string]string{
-		"Content-Security-Policy": "default-src 'self'; script-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+		"Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-hashes' 'sha256-S8qMpvofolR8Mpjy4kQvEm7m1q8clzU4dfDH0AmvZjo='; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
 		"X-Content-Type-Options":  "nosniff",
 		"Referrer-Policy":         "no-referrer",
 	}
@@ -130,5 +130,54 @@ func TestWebUIInlineScriptHashNonASCII(t *testing.T) {
 	w := get(handler(fsys), "/")
 	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, want) {
 		t.Errorf("csp %q lacks %q", csp, want)
+	}
+}
+
+var assetFS = fstest.MapFS{
+	"placeholder.html":         {Data: []byte("<p>ph</p>")},
+	"dist/index.html":          {Data: []byte("<p>idx</p>")},
+	"dist/_app/immutable/a.js": {Data: []byte("console.log(1)")},
+	"dist/_app/version.json":   {Data: []byte("{}")},
+}
+
+func TestWebUIMissingAsset(t *testing.T) {
+	h := handler(assetFS)
+	for _, p := range []string{"/_app/immutable/none.js", "/_app/none.json", "/_app/", "/favicon.ico", "/robots.txt"} {
+		w := get(h, p)
+		if w.Code != 404 || strings.Contains(w.Body.String(), "idx") {
+			t.Errorf("%s: status %d body %q", p, w.Code, w.Body.String())
+		}
+		if cc := w.Header().Get("Cache-Control"); cc != "no-store" {
+			t.Errorf("%s: Cache-Control %q", p, cc)
+		}
+		checkHeaders(t, w)
+	}
+	for _, p := range []string{"/subnets/192.0.2.0_24", "/network/reservations/host=x/general", "/assets/", "/overview"} {
+		w := get(h, p)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), "idx") {
+			t.Errorf("%s: status %d body %q", p, w.Code, w.Body.String())
+		}
+		checkHeaders(t, w)
+	}
+}
+
+func TestWebUICacheHeaders(t *testing.T) {
+	h := handler(assetFS)
+	for p, want := range map[string]string{
+		"/_app/immutable/a.js": "public, max-age=31536000, immutable",
+		"/_app/version.json":   "no-cache",
+		"/":                    "no-cache",
+	} {
+		if got := get(h, p).Header().Get("Cache-Control"); got != want {
+			t.Errorf("%s: Cache-Control %q, want %q", p, got, want)
+		}
+	}
+}
+
+func TestAnnouncerHash(t *testing.T) {
+	sum := sha256.Sum256([]byte(announcerStyle))
+	got := "sha256-" + base64.StdEncoding.EncodeToString(sum[:])
+	if got != "sha256-S8qMpvofolR8Mpjy4kQvEm7m1q8clzU4dfDH0AmvZjo=" {
+		t.Errorf("announcer hash %s", got)
 	}
 }
