@@ -52,19 +52,21 @@ Added after the slice review: **5b**, reads without an answer (#132, PR #134) an
 Order 6, 7, then 8, 9, 10 (any order, one at a time), 11.
 
 ### Task 6 — shell write guards: `web/src/lib/components`
-- [ ] `EntityPage.svelte` + test (ruling 22-7; B-172). ~230 lines.
+- [x] `EntityPage.svelte` + test (ruling 22-7; B-172). ~230 lines.
       Commit `web: entity shell guards writes and names missing tabs (leg 22)`.
 ### Task 7 — shell extension points: `web/src/lib/components`
-- [ ] Header parts, tab counts, queued-step edit, Confirm outside the hidden part. Needs 6. ~220 lines.
+- [x] Header parts, tab counts, queued-step edit, Confirm outside the hidden part. Needs 6. ~220 lines.
       Commit `web: entity shell takes a header, counts and queued edits (leg 22)`.
 ### Task 8 — pool page: `web` (needs 7). ~-150 lines net.
-- [ ] Commit `web: pool page on the entity shell (leg 22)`.
+- [x] Commit `web: pool page on the entity shell (leg 22)`.
 ### Task 9 — subnet page: `web` (needs 7). ~-120 lines net, two small components.
-- [ ] Commit `web: subnet page on the entity shell (leg 22)`.
+- [x] Commit `web: subnet page on the entity shell (leg 22)`.
 ### Task 10 — reservation page: `web` (needs 7). ~-130 lines net, two small components.
-- [ ] Commit `web: reservation page on the entity shell (leg 22)`.
+- [x] Commit `web: reservation page on the entity shell (leg 22)`.
 ### Task 11 — create pages, Global answer, links: `web` (needs 8–10). ~140 lines.
-- [ ] Commit `web: create pages, Global answer and link polish (leg 22)`.
+- [x] Commit `web: create pages, Global answer and link polish (leg 22)`.
+
+Added after the slice review: **11b**, failed loads on every tab, cleared errors, Blocks loading, dialog focus, one delete at a time.
 
 ## 22c — serving, wording, grid, events
 12, 13, 14, 18 and 19a are independent; 15 needs 14; 16 and 17 need 22b; 19b last (it checks the others' answers).

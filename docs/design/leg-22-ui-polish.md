@@ -255,3 +255,14 @@ critical and three gaps, fixed before the deploy: #132 (PR #134) and #133 (PR #1
   and log out, a refused stream that recovers, a nested block. ns10: healthy, drift false, dhcpd not restarted.
 - Carried: a nested block whose contents alone change stays as first read while the page is open (22f); `refreshDrift`
   has no guard (task 18); `/v1/impact` and deploy-page read failures (tasks 26, 15).
+
+**22b (2026-12-21, main and ns10 524391b, PR #137).** Tasks 6–11 as planned; the three old pages lost no behaviour (each compared
+with its old version). The slice review (sonnet) found nothing critical; two important and four minor findings fixed in 11b.
+- **Ruling 22-25:** a list whose read failed says "Could not be read." and never "none". Cost if wrong: one string.
+- **Ruling 22-26:** a failed load shows above every tab of an entity page, not only on General; a later success clears it.
+- A queued subnet is shown as written (`198.51.100.0/24`), no longer with `_`. The review's wish to restore the old form was refused.
+- From the screenshots: spacing in the breadcrumb and title, and the button that queues a delete reads "Add delete to batch".
+- Verified: gate green on the last commit; full e2e green before 11b, web e2e again after it; in Chromium every tab of the three
+  pages, Delete… from Leases, creates that are only in the batch, a failed load on Options, focus and Escape in the dialog.
+  ns10: healthy, drift false, 70 leases pushed, dhcpd not restarted.
+- Known limit of 22-7: a write that fails after the user went to a page without the shell (a list, Overview) is not reported there.
