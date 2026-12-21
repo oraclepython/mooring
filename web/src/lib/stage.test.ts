@@ -152,3 +152,15 @@ it('stepErrors splits own and other', () => {
 	]);
 	expect(r.other).toEqual([{ n: 1, message: 'm3' }]);
 });
+
+it('a thrown check is a problem and queues nothing', async () => {
+	vi.stubGlobal('fetch', async (req: Request) => {
+		if (req.method === 'GET') return Response.json({}, { headers: { ETag: '"d1"' } });
+		throw new TypeError('Failed to fetch');
+	});
+	const r = await stage({ method: 'POST', path: '/v1/b' });
+	expect(r).toEqual({ ok: false, problem: { status: 0, title: 'No answer from the API; nothing was queued. Try again.' } });
+	expect(get(batch)).toEqual([]);
+	mock(() => Response.json({ step: 0, warnings: [] }));
+	expect((await stage({ method: 'POST', path: '/v1/b' })).ok).toBe(true);
+});

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Subject from '../../../../lib/components/Subject.svelte';
-	import { api, problemOf, type Problem } from '../../../../lib/api/client';
+	import { answered, api, problemOf, type Problem } from '../../../../lib/api/client';
 	import type { components } from '../../../../lib/api/schema';
 	import OptionsEditor from '../../../../lib/components/OptionsEditor.svelte';
 	import type { OptionBody } from '../../../../lib/components/OptionsEditor.svelte';
@@ -72,22 +72,22 @@
 
 	async function setOption(name: string, body: OptionBody) {
 		if (!etag) return noEtag;
-		const r = await api.PUT('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } }, body });
+		const r = await answered(api.PUT('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } }, body }));
 		return take(r.data, r.response, r.error);
 	}
 	async function deleteOption(name: string) {
 		if (!etag) return noEtag;
-		const r = await api.DELETE('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } } });
+		const r = await answered(api.DELETE('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } } }));
 		return take(r.data, r.response, r.error);
 	}
 	async function addStatement(body: StatementBody, replace?: string) {
 		if (!etag) return noEtag;
-		const r = await api.POST('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body: { ...body, ...(replace ? { replace } : {}) } });
+		const r = await answered(api.POST('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body: { ...body, ...(replace ? { replace } : {}) } }));
 		return take(r.data, r.response, r.error);
 	}
 	async function deleteStatement(body: StatementBody) {
 		if (!etag) return noEtag;
-		const r = await api.DELETE('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body });
+		const r = await answered(api.DELETE('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body }));
 		return take(r.data, r.response, r.error);
 	}
 

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { mooring } from '../stores/mooring';
 	import { fmtTime } from '../time';
-	import { api, problemOf, type Problem } from '../api/client';
+	import { answered, api, problemOf, type Problem } from '../api/client';
 	import { entityRoute, idPath } from '../api/paths';
 	import type { components } from '../api/schema';
 	import ProblemList from './ProblemList.svelte';
@@ -52,7 +52,7 @@
 		syncing = true;
 		answer = null;
 		syncProblem = null;
-		const { data, response, error } = await api.POST('/v1/leases/sync');
+		const { data, response, error } = await answered(api.POST('/v1/leases/sync'));
 		syncing = false;
 		syncProblem = problemOf(response, error);
 		if (data) answer = describe(data);

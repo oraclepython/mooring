@@ -134,6 +134,22 @@ it('an unknown section redirects to server and keeps the query', () => {
 	}
 });
 
+it('a write without an answer says it may or may not have been saved', async () => {
+	const inner = globalThis.fetch;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		if (req.method === 'POST') throw new TypeError('Failed to fetch');
+		return inner(req);
+	});
+	at('leases');
+	render(Page);
+	expect(await screen.findByText('set by hand')).toBeVisible();
+	await fireEvent.click(screen.getByRole('button', { name: '+ statement' }));
+	await fireEvent.input(screen.getByLabelText('New statement parameter'), { target: { value: 'min-lease-time' } });
+	await fireEvent.input(screen.getByLabelText('New statement value'), { target: { value: '30' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
+	expect(await screen.findByText(/may or may not have been saved/)).toBeVisible();
+});
+
 it('after a write the hand mark of an untouched item is still shown, with the answer\'s warnings', async () => {
 	at('leases');
 	render(Page);

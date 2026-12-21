@@ -7,6 +7,7 @@
 	import { resetNotifications, startNotifications, unread } from '../stores/notifications';
 	import { instance, loadInstance } from '../stores/instance';
 
+	let logoutFailed = $state(false);
 	let theme: Theme = $state(effectiveTheme());
 
 	const host = location.hostname;
@@ -19,7 +20,13 @@
 	});
 
 	async function doLogout() {
-		await logout();
+		logoutFailed = false;
+		try {
+			await logout();
+		} catch {
+			logoutFailed = true;
+			return;
+		}
 		resetNotifications();
 		await goto('/login');
 	}
@@ -33,6 +40,7 @@
 	<a class="bell" href="/monitoring/notifications" aria-label={$unread > 0 ? `Notifications, ${$unread} unread` : 'Notifications'}>🔔{#if $unread > 0}<span class="badge">{$unread}</span>{/if}</a>
 	<button aria-label="Toggle theme" onclick={() => (theme = toggleTheme())}>{theme === 'dark' ? '☀' : '☾'}</button>
 	<button onclick={doLogout}>Log out</button>
+	{#if logoutFailed}<span role="alert" class="error">Not logged out: no answer from the API. Try again.</span>{/if}
 </header>
 
 <style>

@@ -124,6 +124,17 @@ it('Read leases now shows the preview answer', async () => {
 	expect(await screen.findByText('dhcpd is stopped: preview only, not stored')).toBeInTheDocument();
 });
 
+it('Read leases now without an answer shows it and is enabled again', async () => {
+	mock((p, m) => {
+		if (p.endsWith('/grid')) return Response.json(grid(fixtures));
+		if (p === '/v1/leases/sync' && m === 'POST') throw new TypeError('Failed to fetch');
+	});
+	render(AddressGrid, { subnetId: SN, revision: 'draft' });
+	await fireEvent.click(await screen.findByRole('button', { name: 'Read leases now' }));
+	expect(await screen.findByText(/may or may not have been saved/)).toBeInTheDocument();
+	expect(screen.getByRole('button', { name: 'Read leases now' })).toBeEnabled();
+});
+
 it('Read leases now shows the 503 problem', async () => {
 	readNow(Response.json({ title: 'leases_unavailable', detail: 'the leases service did not answer', last_sync: null }, { status: 503 }));
 	render(AddressGrid, { subnetId: SN, revision: 'draft' });

@@ -14,7 +14,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { api, problemOf } from '../api/client';
+	import { answered, api, noRead, problemOf } from '../api/client';
 	import { entityCall } from '../api/entity';
 	import { draftEtag } from '../api/etag';
 	import { idPath } from '../api/paths';
@@ -35,7 +35,7 @@
 		if (id) return;
 		void (async () => {
 			// kind is a runtime value; the generated client types it as a union.
-			const r = await api.POST('/v1/ids', { body: { kind } as never });
+			const r = await answered(api.POST('/v1/ids', { body: { kind } as never }), noRead);
 			if (r.data?.id) id = r.data.id;
 			else idProblem = problemOf(r.response, r.error) ?? { status: 0, title: `No id could be had for the new ${noun}` };
 		})();

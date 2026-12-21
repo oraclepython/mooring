@@ -1,4 +1,4 @@
-import { api } from './client';
+import { answered, api, noAnswer, noRead } from './client';
 
 type Result = { data?: unknown; response: Response; error?: unknown };
 type Init = { body?: unknown; etag?: string };
@@ -9,8 +9,8 @@ const untyped = api as unknown as Record<string, (path: string, init: unknown) =
 
 /** entityCall sends `method` to `path` (relative to /api, e.g. `/v1/groups/<id>`) with an optional body and If-Match ETag. */
 export function entityCall(method: 'GET' | 'PATCH' | 'PUT' | 'POST' | 'DELETE', path: string, init: Init = {}): Promise<Result> {
-	return untyped[method](path, {
+	return answered(untyped[method](path, {
 		...(init.etag ? { params: { header: { 'If-Match': init.etag } } } : {}),
 		...(init.body !== undefined ? { body: init.body } : {})
-	});
+	}), method === 'GET' ? noRead : noAnswer);
 }

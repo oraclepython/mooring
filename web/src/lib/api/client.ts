@@ -21,3 +21,13 @@ export function problemOf(res: Response, body: unknown): Problem | null {
 	const b = (body && typeof body === 'object' ? body : {}) as Partial<Problem>;
 	return { ...b, status: res.status };
 }
+
+/** What a write that got no answer shows. */
+export const noAnswer: Problem = { status: 0, title: 'No answer from the API; the change may or may not have been saved. Reload and check.' };
+/** What a read that got no answer shows. */
+export const noRead: Problem = { status: 0, title: 'No answer from the API; check the connection and reload.' };
+
+/** answered turns a request that threw (no answer) into an answer of status 0 whose error is `lost`, so callers show it like any other problem. */
+export function answered<T extends { response: Response }>(p: Promise<T>, lost: Problem = noAnswer): Promise<T> {
+	return p.catch(() => ({ data: undefined, error: lost, response: Response.error() }) as unknown as T);
+}

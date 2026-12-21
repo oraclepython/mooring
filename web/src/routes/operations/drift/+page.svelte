@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { mooring } from '../../../lib/stores/mooring';
 	import { fmtTime } from '../../../lib/time';
-	import { api, problemOf, type Problem } from '../../../lib/api/client';
+	import { answered, api, problemOf, type Problem } from '../../../lib/api/client';
 	import { draftEtag } from '../../../lib/api/etag';
 	import type { components } from '../../../lib/api/schema';
 	import Confirm from '../../../lib/components/Confirm.svelte';
@@ -43,7 +43,7 @@
 			problem = { status: 0, title: 'The draft ETag could not be read' };
 			return;
 		}
-		const { data, response, error } = await api.POST('/v1/reconcile', { params: { header: { 'If-Match': etag } } });
+		const { data, response, error } = await answered(api.POST('/v1/reconcile', { params: { header: { 'If-Match': etag } } }));
 		problem = problemOf(response, error);
 		if (data) {
 			answer = data.changed ? 'Recorded: the live file is the new base.' : 'No drift: nothing recorded.';

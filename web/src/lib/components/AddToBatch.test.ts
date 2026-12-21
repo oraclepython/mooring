@@ -65,3 +65,14 @@ it('a drift warning is shown under the button', async () => {
 	expect(await screen.findByText('drift: live config drifted')).toBeInTheDocument();
 	expect(get(batch)).toHaveLength(1);
 });
+
+it('a lost connection shows the message and frees the button', async () => {
+	vi.stubGlobal('fetch', async (req: Request) => {
+		if (req.method === 'GET') return Response.json({}, { headers: { ETag: '"d1"' } });
+		throw new TypeError('Failed to fetch');
+	});
+	render(AddToBatch, { op: () => ({ method: 'POST', path: '/v1/x', body: {} }) });
+	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	expect(await screen.findByText(/nothing was queued/)).toBeInTheDocument();
+	expect(screen.getByRole('button', { name: 'Add to batch' })).toBeEnabled();
+});
