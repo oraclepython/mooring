@@ -4,7 +4,7 @@
 	import type { components } from '../api/schema';
 
 	type Deployment = components['schemas']['Deployment'];
-	type DeployProblem = Problem & { step?: string; deployment_status?: string; problems?: string[]; deployment?: Deployment };
+	type DeployProblem = Problem & { step?: string; deployment_status?: string; problems?: string[]; deployment?: Deployment; semantic_diff?: { [k: string]: string }[] };
 	let { deployment = null, problem = null, lost = false }: { deployment?: Deployment | null; problem?: DeployProblem | null; lost?: boolean } = $props();
 </script>
 
@@ -14,10 +14,15 @@
 	</div>
 {:else if problem}
 	<div class="problems" role="alert">
-		{#if problem.step}<strong>Deployment failed at step {problem.step}</strong>{:else}<strong>{problem.title ?? `Error ${problem.status}`}</strong>{/if}
+		{#if problem.step}<strong>{problem.title ?? 'Deployment failed'}</strong><div>Failed at step {problem.step}</div>{:else}<strong>{problem.title ?? `Error ${problem.status}`}</strong>{/if}
 		{#if problem.deployment_status}<div>Deployment status: {problem.deployment_status}</div>{/if}
 		{#if problem.errors?.length}
 			<ul>{#each problem.errors as e}<li>{e.message}</li>{/each}</ul>
+		{/if}
+		{#if problem.semantic_diff?.length}
+			<p>Differences between the live file and the last deployment (secrets masked):</p>
+			<ul class="diff">{#each problem.semantic_diff as d}<li>{Object.entries(d).map(([k, v]) => `${k}: ${v}`).join(' · ')}</li>{/each}</ul>
+			<p><a href="/operations/drift">Drift</a></p>
 		{/if}
 		{#if problem.problems?.length}
 			<pre>{problem.problems.join('\n')}</pre>
@@ -34,5 +39,6 @@
 
 <style>
 	.ok { background: var(--ok-bg); color: var(--ok-text); padding: 8px 12px; border-radius: 6px; margin: 8px 0; }
+	.diff { font-family: ui-monospace, monospace; }
 	pre { margin: 4px 0 0; font-family: ui-monospace, monospace; white-space: pre-wrap; }
 </style>
