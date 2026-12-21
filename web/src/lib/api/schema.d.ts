@@ -18260,6 +18260,8 @@ export interface components {
         Subnet: {
             /** @description Stable Mooring id (subnet=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf. Read-only except on POST /v1/subnets, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only. */
             id?: string;
+            /** @description The subnet's key, e.g. 192.0.2.0_24; for display, never an identifier */
+            readonly key?: string;
             /** @description IPv4 network in CIDR form (192.168.30.0/24); required on create, read-only on PATCH. Host bits are refused by L3 (S-subnet-mask, 422); an overlap is refused (S-subnet-overlap, 422). For a non-contiguous netmask (import only) the network address alone, with netmask. */
             network?: string;
             /** @description Shown only for a netmask CIDR cannot express; such a subnet cannot be created through the API. */
