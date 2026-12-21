@@ -14,14 +14,12 @@ export async function routeDeploy(page: Page) {
 	});
 }
 
-// No CSP violation may reach the console. SvelteKit's own route announcer
-// carries an inline style (hash S8qMpv...) that cannot be avoided; it is
-// hidden by theme.css instead, so that one message is tolerated.
+// No CSP violation may reach the console.
 export function watchCsp(page: Page): string[] {
 	const csp: string[] = [];
 	page.on('console', (m) => {
 		const t = m.text();
-		if (t.includes('Content Security Policy') && !t.includes('sha256-S8qMpvo')) csp.push(t.slice(0, 200));
+		if (t.includes('Content Security Policy')) csp.push(t.slice(0, 200));
 	});
 	return csp;
 }
