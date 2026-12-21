@@ -65,12 +65,13 @@ it('Add to batch queues a secretless key PATCH with the new form path, and the d
 	]);
 });
 
-it('typing a key secret withholds Add to batch', async () => {
+it('typing a key secret still offers Add to batch, with the memory-only hint', async () => {
 	mock({ [`/v1/keys/${K}`]: key });
 	at(K);
 	render(KeyPage);
 	await fireEvent.input(await screen.findByLabelText('Secret'), { target: { value: 'dGVzdA==' } });
-	expect(screen.queryByRole('button', { name: 'Add to batch' })).not.toBeInTheDocument();
+	expect(screen.getByRole('button', { name: 'Add to batch' })).toBeEnabled();
+	expect(screen.getByText(/kept in this tab's memory only/)).toBeVisible();
 });
 
 it('a new key page gets its id; Add to batch queues the create and opens the key page', async () => {

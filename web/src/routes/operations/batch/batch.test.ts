@@ -236,3 +236,18 @@ it('Test and Apply send the held secret; a lost secret blocks them with the step
 	await screen.findByText(/Step 1 of the batch holds a key secret/);
 	expect(calls.some((x) => x.path === '/v1/draft/batch')).toBe(false);
 });
+
+it('marks a held secret and a lost one, and the secret appears nowhere on the page', async () => {
+	mock(() => new Response(null, { status: 500 }));
+	clear();
+	const SECRET = 'ZXhhbXBsZS1vbmx5';
+	queue({ method: 'POST', path: '/v1/keys', body: { id: 'k1', name: 'k', secret: SECRET }, form: '/config/keys/new' });
+	queue({ method: 'POST', path: '/v1/keys', body: { id: 'k2', name: 'j' }, form: '/config/keys/new', secretRef: 'b'.repeat(32) });
+	render(Page);
+	expect(screen.getByText('with a secret, kept in this tab only')).toBeVisible();
+	expect(screen.getByRole('alert')).toHaveTextContent('secret not kept: edit this step and type it again');
+	expect(screen.getByText(/key secrets only in this tab's memory/)).toBeVisible();
+	expect(document.body.innerHTML).not.toContain(SECRET);
+	forgetSecrets();
+	await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
+});

@@ -124,7 +124,7 @@
 
 <nav class="crumb"><span>Batch</span></nav>
 <h1>Batch</h1>
-<p class="muted">{$batch.length} steps, not staged · kept in this browser</p>
+<p class="muted">{$batch.length} steps, not staged · kept in this browser{$batch.some((o) => o.secretRef) ? ' · key secrets only in this tab\'s memory' : ''}</p>
 <div class="bar">
 	<button disabled={busy || !$batch.length} onclick={() => send(true)}>Test batch</button>
 	<button class="primary" disabled={busy || !$batch.length} onclick={() => send(false)}>Stage batch</button>

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { BatchOp } from '../stores/batch';
 	import { move, remove } from '../stores/batch';
+	import { heldRefs, secretLost } from '../stores/secrets';
 	import { groupSteps, type Entity } from '../batchgroups';
 	type Row = { summary?: string; status?: number; error?: string[] };
 	let { ops, rows = [], entities = [] }: { ops: BatchOp[]; rows?: Row[]; entities?: Entity[] } = $props();
@@ -20,7 +21,13 @@
 			<tr class:bad={r?.error?.length}>
 				<td>{i}</td>
 				<td class="mono"><span>{op.method}</span> <span>{op.path}</span></td>
-				<td>{r?.summary ?? ''}</td>
+				<td>
+					{r?.summary ?? ''}
+					{#if op.secretRef}
+						{#if $heldRefs && secretLost(op)}<div class="error" role="alert">secret not kept: edit this step and type it again</div>
+						{:else}<small class="muted">with a secret, kept in this tab only</small>{/if}
+					{/if}
+				</td>
 				<td>
 					{#if r?.status !== undefined}{r.status}{/if}
 					{#each r?.error ?? [] as e}<div class="error" role="alert">{e}</div>{/each}

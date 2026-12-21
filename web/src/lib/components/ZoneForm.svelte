@@ -1,14 +1,14 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { components } from '../api/schema';
-	import { api } from '../api/client';
+	import { answered, api, noRead } from '../api/client';
 	import type { Problem } from '../api/client';
 	import { zoneCreateBody, zoneFormOf, zoneFormOfBody, zonePatchBody } from '../keyzone';
 	import AddToBatch from './AddToBatch.svelte';
 	import StepActions from './StepActions.svelte';
 	import { bodyOf, type Step } from '../stepedit';
 	import FieldError from './FieldError.svelte';
-	import type { BatchOp } from '../stores/batch';
+	import { batch, type BatchOp } from '../stores/batch';
 
 	type Zone = components['schemas']['Zone'];
 	let {
@@ -46,11 +46,20 @@
 	let body = $derived(initial ? zonePatchBody(initial, f) : zoneCreateBody(f));
 	let empty = $derived(!!initial && Object.keys(body).length === 0);
 	// The keys the API lists (value = key id, label = name); a key id the zone holds stays selectable even if not listed (a key created in the batch).
-	let options = $derived(f.key && !keys.some((k) => k.id === f.key) ? [...keys, { id: f.key, name: f.key }] : keys);
+	let keysProblem = $state(false);
+	// Keys created by queued steps are offered too: the zone's step then comes after the key's.
+	const queuedKeys = $derived($batch.flatMap((o) => {
+		const b = o.body as { id?: unknown; name?: unknown } | undefined;
+		return o.method === 'POST' && o.path === '/v1/keys' && typeof b?.id === 'string' && typeof b.name === 'string' ? [{ id: b.id, name: `${b.name} (in the batch)` }] : [];
+	}));
+	const known = $derived([...keys, ...queuedKeys.filter((q) => !keys.some((k) => k.id === q.id))]);
+	let options = $derived(f.key && !known.some((k) => k.id === f.key) ? [...known, { id: f.key, name: f.key }] : known);
+	const onlyQueued = $derived(!!f.key && !keys.some((k) => k.id === f.key) && queuedKeys.some((q) => q.id === f.key));
 
 	$effect(() => {
 		void (async () => {
-			const { data } = await api.GET('/v1/keys');
+			const { data, response } = await answered(api.GET('/v1/keys'), noRead);
+			keysProblem = !response.ok;
 			keys = (data?.keys ?? []).flatMap((k) => (k.id && k.name ? [{ id: k.id, name: k.name }] : []));
 		})();
 	});
@@ -81,6 +90,7 @@
 	<div class="field"><label for="z-secondary">Secondary</label><input id="z-secondary" class="mono" bind:value={f.secondary} /><FieldError problem={mine('secondary')} path="secondary" /></div>
 	<div class="field">
 		<label for="z-key">Key</label>
+		{#if keysProblem}<p role="alert">The keys could not be read</p>{/if}
 		<select id="z-key" bind:value={f.key}>
 			<option value="">(none)</option>
 			{#each options as k (k.id)}<option value={k.id}>{k.name}</option>{/each}
@@ -93,7 +103,8 @@
 		{#if step}
 			<StepActions {step} op={() => onqueue(body)} disabled={empty} />
 		{:else}
-			{#if !batchOnly}<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>{/if}
+			{#if !batchOnly}<button class="primary" type="submit" disabled={busy || empty || onlyQueued}>{applyLabel}</button>{/if}
+			{#if onlyQueued}<small class="hint">This key is only in the batch; add the zone to the batch too</small>{/if}
 			<AddToBatch op={() => onqueue(body)} disabled={empty || disabled} {onadded} />
 			{@render children?.()}
 		{/if}
