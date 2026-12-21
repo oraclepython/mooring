@@ -212,7 +212,7 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-090](01.legs-backlog/B-090-entity-ids-in-the-api-leg.md) | Entity ids in the API (leg 13b) | done in leg-13b (ns10 af813f6, 2026-12-05; 13c marker deployment done) |
 | [B-091](01.legs-backlog/B-091-bugs-and-ui-fixes-from-first.md) | Bugs and UI fixes from first use of the web UI | done (2026-12-04, ns10 at 20fc479) |
 | [B-092](01.legs-backlog/B-092-read-only-leases-view-per-subnet.md) | Read-only leases view per subnet | promoted to leg-9b |
-| [B-094](01.legs-backlog/B-094-openapi-fetch-percent-encodes-in-typed.md) | openapi-fetch percent-encodes `=` in typed path params | open |
+| [B-094](01.legs-backlog/B-094-openapi-fetch-percent-encodes-in-typed.md) | openapi-fetch percent-encodes `=` in typed path params | done 2026-12-21 (leg 22b, PR #137) |
 | [B-097](01.legs-backlog/B-097-a-queued-key-create-carries-no.md) | A queued key create carries no secret | open |
 | [B-104](01.legs-backlog/B-104-truncated-snapshot-leaves-subnet-ids.md) | Truncated snapshot leaves subnet ids | open |
 | [B-105](01.legs-backlog/B-105-lease-sync-bookkeeping.md) | Lease sync bookkeeping | open |
@@ -239,9 +239,9 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-166](01.legs-backlog/B-166-ui-redesign.md) | UI redesign | promoted to leg-17a–17e |
 | [B-167](01.legs-backlog/B-167-17a-review-minors.md) | Leg 17a review minors | done in leg-17b |
 | [B-168](01.legs-backlog/B-168-blocks-editor.md) | Blocks editor in the UI | open |
-| [B-169](01.legs-backlog/B-169-17b-review-minors.md) | Leg 17b review minors | open |
-| [B-171](01.legs-backlog/B-171-17b-pages-on-entitypage.md) | Move the 17b entity pages onto EntityPage | open |
-| [B-172](01.legs-backlog/B-172-17b2-review-minors.md) | Leg 17b2 review minors | open |
+| [B-169](01.legs-backlog/B-169-17b-review-minors.md) | Leg 17b review minors | open (write answer per tab done in leg 22b, PR #137; the API minors in leg 22e) |
+| [B-171](01.legs-backlog/B-171-17b-pages-on-entitypage.md) | Move the 17b entity pages onto EntityPage | done 2026-12-21 (leg 22b, PR #137) |
+| [B-172](01.legs-backlog/B-172-17b2-review-minors.md) | Leg 17b2 review minors | done 2026-12-21 (leg 22b, PR #137) |
 | [B-173](01.legs-backlog/B-173-17c1-review-minors.md) | Leg 17c1 review minors | open |
 | [B-174](01.legs-backlog/B-174-17c2-review-minors.md) | Leg 17c2 review minors | open |
 | [B-180](01.legs-backlog/B-180-event-stream-dead-on-non-401.md) | Event stream closed for good on a non-401 error | done 2026-12-21 (leg 22a, PR #129) |

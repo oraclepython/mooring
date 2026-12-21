@@ -50,7 +50,7 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| [N8](02.legs-index/N8-ui-polish.md) | Leg 22: UI polish, with N12: 22a (bug fixes) ✅ done 2026-12-21 (ns10 f98665b); 22b next (one entity-page shell), then 22c–22f |
+| [N8](02.legs-index/N8-ui-polish.md) | Leg 22: UI polish, with N12: 22a (bug fixes) and 22b (one entity-page shell) ✅ done 2026-12-21 (ns10 524391b); 22c next (serving, wording, grid, events), then 22d–22f |
 | [N5](02.legs-index/N5-event-and-history-edges.md) | Leg 21: 21a and 21b ✅ done 2026-12-18 (PRs #115–#117, ns10 e99c822); 21c paused at task 8 until leg 22 is done — event and history edges |
 
 ## Next (not approved; Dan chooses)

@@ -1,6 +1,6 @@
 # B-169: Leg 17b review minors
 
-- **Status:** open
+- **Status:** open (write answer per tab done in leg 22b, PR #137; the API minors in leg 22e)
 - **Area:** Client and UI
 - **Timeline group:** N12
 - **Source:** leg-17b whole-branch review (2026-12-12)
