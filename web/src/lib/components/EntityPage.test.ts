@@ -6,6 +6,7 @@ vi.mock('$app/state', async () => await import('../testing-page.svelte'));
 import { goto } from '$app/navigation';
 import { page as pg } from '../testing-page.svelte';
 import Harness from './EntityPageHarness.svelte';
+import { batch } from '../stores/batch';
 
 const G = 'group=01a2421f-1f6d-7173-ac8f-e711a9bf8320';
 let group: Record<string, unknown>;
@@ -341,4 +342,80 @@ it('an unknown tab and a tab without scope say so', async () => {
 	at('statements');
 	render(Harness, { scope: null });
 	expect(await screen.findByText('A group takes no statements.')).toBeVisible();
+});
+
+const allTabs = ['general', 'options', 'statements', 'blocks', 'other', 'history', 'queue'];
+
+it('badge and subtitle show; the counted tab shows its number', async () => {
+	at('general');
+	render(Harness, { extras: true, tabs: allTabs });
+	expect(await screen.findByText('chip phones')).toBeVisible();
+	expect(screen.getByText('line phones')).toBeVisible();
+	const nav = screen.getByRole('navigation', { name: 'Sections' });
+	expect(nav.querySelector(`a[href="/config/groups/${G}/history"]`)).toHaveTextContent('7');
+	expect(nav.querySelector(`a[href="/config/groups/${G}/queue"]`)).not.toHaveTextContent(/\d/);
+});
+
+it('header Delete works from another tab', async () => {
+	at('options');
+	render(Harness, { extras: true, tabs: allTabs });
+	await fireEvent.click(await screen.findByRole('button', { name: 'Delete…' }));
+	expect(await screen.findByText('Delete group phones?')).toBeVisible();
+	await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+	await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path === `/v1/groups/${G}`)).toBe(true));
+});
+
+it('a refused header Delete shows under the header on any tab', async () => {
+	const ok = globalThis.fetch;
+	vi.stubGlobal('fetch', async (req: Request) => (req.method === 'DELETE' && req.url.includes('/groups/') ? Response.json({ status: 409, title: 'in use' }, { status: 409 }) : ok(req)));
+	at('options');
+	render(Harness, { extras: true, tabs: allTabs });
+	await fireEvent.click(await screen.findByRole('button', { name: 'Delete…' }));
+	await fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+	expect(await screen.findByText(/in use/)).toBeVisible();
+});
+
+it('refresh reads the entity again and keeps typed text', async () => {
+	at('queue');
+	render(Harness, { extras: true, tabs: allTabs });
+	const input = await screen.findByLabelText('typed');
+	await fireEvent.input(input, { target: { value: 'abc' } });
+	const gets = () => calls.filter((c) => c.method === 'GET' && c.path === `/v1/groups/${G}`).length;
+	await waitFor(() => expect(gets()).toBe(1));
+	await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+	await waitFor(() => expect(gets()).toBe(2));
+	expect(screen.getByLabelText('typed')).toHaveValue('abc');
+});
+
+const queuedGroup = () => {
+	batch.set([
+		{ method: 'POST', path: '/v1/groups', body: { id: G, name: 'new-g' } },
+		{ method: 'PATCH', path: `/v1/groups/${G}`, body: { name: 'x' }, form: `/config/groups/${G}/general` }
+	]);
+	vi.stubGlobal('fetch', async (req: Request) => (req.url.includes('/draft') ? Response.json({}, { headers: { ETag: '"d1"' } }) : Response.json({ status: 404, title: 'no such group' }, { status: 404 })));
+	at('general');
+	pg.url = new URL(`http://x/config/groups/${G}/general?step=1`);
+};
+
+it('a queued step of a batch-only entity opens the form with editsQueued', async () => {
+	queuedGroup();
+	render(Harness, { extras: true, tabs: allTabs });
+	expect(await screen.findByText('step yes')).toBeVisible();
+	expect(screen.getByText('created new-g')).toBeVisible();
+	expect(screen.queryByText(/exists only in the batch; remove it/)).toBeNull();
+});
+
+it('without editsQueued a step of a batch-only entity shows the BatchOnly note', async () => {
+	queuedGroup();
+	render(Harness);
+	expect(await screen.findByText(/exists only in the batch; remove it/)).toBeVisible();
+	expect(screen.queryByText(/step yes/)).toBeNull();
+});
+
+it('without extras Delete… is inside the form, one only', async () => {
+	at('general');
+	const { container } = render(Harness);
+	await screen.findByRole('heading', { name: 'phones' });
+	expect(screen.getAllByRole('button', { name: 'Delete…' })).toHaveLength(1);
+	expect(container.querySelector('form')?.textContent).toContain('Delete…');
 });

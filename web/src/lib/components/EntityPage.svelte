@@ -16,7 +16,13 @@
 		reload: () => void;
 		deleteControls: Snippet;
 	};
-	export type TabCtx = { tab: string; entity: Entity | null; reload: () => void };
+	export type TabCtx = {
+		tab: string;
+		entity: Entity | null;
+		reload: () => void;
+		/** reads the entity again without starting the forms anew */
+		refresh: () => void;
+	};
 </script>
 
 <script lang="ts">
@@ -59,6 +65,11 @@
 		scope,
 		title,
 		crumb,
+		badge,
+		subtitle,
+		headerDelete = false,
+		count,
+		editsQueued = false,
 		deleteTo,
 		general,
 		tab: tabBody
@@ -70,7 +81,17 @@
 		tabLabels?: Record<string, string>;
 		scope?: Scope;
 		title: (e: Entity | null, created: Record<string, unknown> | null) => string;
-		crumb: Snippet<[Entity | null]>;
+		crumb: Snippet<[Entity | null, Record<string, unknown> | null]>;
+		/** after the title, inside the h1 (e.g. a status chip) */
+		badge?: Snippet<[Entity]>;
+		/** a line under the h1 */
+		subtitle?: Snippet<[Entity]>;
+		/** Delete sits in the header, on every tab, instead of in the form */
+		headerDelete?: boolean;
+		/** the count shown on a tab; undefined: none. Options and Statements count by themselves. */
+		count?: (tab: string, e: Entity | null) => number | undefined;
+		/** a queued step of an entity that is only in the batch opens in the form instead of the "only in the batch" note */
+		editsQueued?: boolean;
 		deleteTo: (e: Entity | null) => string;
 		general: Snippet<[GeneralCtx]>;
 		tab?: Snippet<[TabCtx]>;
@@ -208,7 +229,7 @@
 		tabs.map((t) => ({
 			label: tabLabels[t] ?? t[0].toUpperCase() + t.slice(1),
 			href: `${uiBase}/${idPath(id)}/${t}`,
-			...(t === 'options' ? { count: entity?.options?.length ?? 0 } : t === 'statements' ? { count: entity?.statements?.length ?? 0 } : {})
+			...(t === 'options' ? { count: entity?.options?.length ?? 0 } : t === 'statements' ? { count: entity?.statements?.length ?? 0 } : count?.(t, entity) !== undefined ? { count: count(t, entity) } : {})
 		}))
 	);
 
@@ -239,8 +260,15 @@
 {/snippet}
 
 {#key id}
-<nav class="crumb">{@render crumb(entity)}<span>{heading}</span></nav>
-<h1>{heading} <HandMark change={entity?.last_change as { revision: string; cause: string; at: string } | null | undefined} href={tabs.includes('history') ? `${uiBase}/${idPath(id)}/history` : undefined} /></h1>
+<nav class="crumb">{@render crumb(entity, created?.body ?? null)}<span>{heading}</span></nav>
+<header class="head">
+	<div>
+		<h1>{heading}{#if entity && badge} {@render badge(entity)}{/if} <HandMark change={entity?.last_change as { revision: string; cause: string; at: string } | null | undefined} href={tabs.includes('history') ? `${uiBase}/${idPath(id)}/history` : undefined} /></h1>
+		{#if entity && subtitle}{@render subtitle(entity)}{/if}
+	</div>
+	{#if headerDelete && entity && st.kind !== 'edit'}<div class="actions">{@render deleteControls()}</div>{/if}
+</header>
+{#if headerDelete}<ProblemList problem={deleteProblem} />{/if}
 {#if left}
 	<div class="problems" role="alert">The change to {left.name} was not saved: {left.problem.title ?? `error ${left.problem.status}`} <button type="button" onclick={() => (left = null)}>Dismiss</button></div>
 {/if}
@@ -281,13 +309,16 @@
 {:else if (tab === 'options' || tab === 'statements') && entity && !scope}
 	<p role="status">A {noun} takes no {tab}.</p>
 {:else if !builtIn.includes(tab) && tabBody}
-	{@render tabBody({ tab, entity, reload })}
+	{@render tabBody({ tab, entity, reload, refresh: () => void load() })}
 {/if}
 <!-- The details stay mounted (only hidden) so unsaved edits survive a look at another tab. -->
 <div hidden={tab !== 'general'}>
 	{#if !row}<StepBanner {st} />{/if}
 	<ProblemList problem={(st.kind === 'edit' || created) && loadProblem?.status === 404 ? null : loadProblem} />
-	{#if st.kind === 'edit' && loadProblem?.status === 404}<BatchOnly />{/if}
+	{#if st.kind === 'edit' && loadProblem?.status === 404 && !(editsQueued && own)}<BatchOnly />{/if}
+	{#if editsQueued && !entity && own && loadProblem?.status === 404}
+		{@render general({ entity: null, created: created?.body ?? {}, apply, patchOp, step: own, reload, deleteControls })}
+	{/if}
 	{#if !entity && !own && !row && loadProblem?.status === 404 && created}
 		<p class="muted" role="status">This {noun} exists only in the batch (step {created.n + 1}); steps queued here apply after it</p>
 		{@render general({ entity: null, created: created.body, apply, patchOp, step: null, reload, deleteControls })}
@@ -296,7 +327,7 @@
 		{#key reloads}
 			{#if !row}
 				{@render general({ entity, created: null, apply, patchOp, step: own, reload, deleteControls })}
-				{#if deleteProblem}<ProblemList problem={deleteProblem} />{/if}
+				{#if deleteProblem && !headerDelete}<ProblemList problem={deleteProblem} />{/if}
 			{/if}
 		{/key}
 		{#if entity.parent}
@@ -306,14 +337,16 @@
 			</section>
 		{/if}
 	{/if}
-	{#if confirming}
-		<Confirm message={`Delete ${noun} ${heading}?`} confirmLabel="Delete" onconfirm={remove} oncancel={() => (confirming = false)} />
-	{/if}
 </div>
+{#if confirming}
+	<Confirm message={`Delete ${noun} ${heading}?`} confirmLabel="Delete" onconfirm={remove} oncancel={() => (confirming = false)} />
+{/if}
 {/key}
 
 <style>
 	.warn { color: var(--warn-text); background: var(--warn-bg); }
 	.crumb, .muted { color: var(--muted); }
+	.head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+	.actions { display: flex; gap: 0.5rem; }
 	.danger { color: var(--error); }
 </style>
