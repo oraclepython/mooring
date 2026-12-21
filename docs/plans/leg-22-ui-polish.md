@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development (Mooring: sonnet subagents, briefs per skill `mooring-brief`).
 
-**Progress:** 22a, 22b and 22c done and on ns10 (2026-12-21, 5c4c077); next 22d.
+**Progress:** 22a to 22d done and on ns10 (2026-12-21, 322adbf); next 22e.
 
 **Goal:** no silent failure left in the web client, one entity-page shell, the N8 and N12 polish, and a
 blocks editor. Notes (state per item, rulings 22-1 to 22-23, issue texts, decisions for Dan):
@@ -97,13 +97,15 @@ Added after the slice review: **19c**, the leases view's note and scrolling, the
 20 → 21; 22 → 23; the pairs are independent except that 21 and 23 both edit `BatchSteps.svelte`: run 23 last.
 
 ### Task 20 — secrets in memory: `web/src/lib` (ruling 22-12). ~260 lines. Security: controller reads the full diff.
-- [ ] Commit `web: batch keeps key secrets in memory only (leg 22)`.
+- [x] Commit `web: batch keeps key secrets in memory only (leg 22)`.
 ### Task 21 — key and zone in one batch: `web`. ~200 lines. Security: as 20.
-- [ ] Commit `web: key and zone go into one batch (leg 22)`.
+- [x] Commit `web: key and zone go into one batch (leg 22)`.
 ### Task 22 — findings name their step: `internal/api`, `internal/draft`, `internal/conf/model` (ruling 22-13). ~230 lines.
-- [ ] Commit `api: batch findings name their step (leg 22)`.
+- [x] Commit `api: batch findings name their step (leg 22)`.
 ### Task 23 — findings in the step's row: `web`. ~130 lines.
-- [ ] Commit `web: batch findings show at their step (leg 22)`.
+- [x] Commit `web: batch findings show at their step (leg 22)`.
+
+Added after the slice review: **23b**, findings recognised across host renames, a log line when no step is named, a late check keeps no secret.
 
 ## 22e — API and Settings minors
 Independent, except that 26 needs 25 (`skipped`).
