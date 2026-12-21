@@ -127,3 +127,35 @@ it('?lease= without parent reports a malformed link', async () => {
 	render(New);
 	expect((await screen.findByRole('alert')).textContent).toContain('missing or malformed link');
 });
+
+it('?lease= picking another address keeps every typed field', async () => {
+	mockLease({ hardware: 'ethernet 02:00:00:00:00:61', client_hostname: 'pc-a' }, gridCells);
+	render(New);
+	const picker = await screen.findByLabelText('Address from the reservation range');
+	await fireEvent.input(screen.getByLabelText('Client ID'), { target: { value: 'myphone' } });
+	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'pc-b' } });
+	await fireEvent.input(screen.getByLabelText('Parent'), { target: { value: 'global' } });
+	await fireEvent.change(picker, { target: { value: '192.168.30.22' } });
+	expect(screen.getByLabelText('Client ID')).toHaveValue('myphone');
+	expect(screen.getByLabelText('Name')).toHaveValue('pc-b');
+	expect(screen.getByLabelText('Parent')).toHaveValue('global');
+	expect(screen.getByLabelText('Fixed addresses')).toHaveValue('192.168.30.22');
+});
+
+it('?lease= a pick keeps the hardware kind', async () => {
+	mockLease({ hardware: 'ethernet 02:00:00:00:00:61' }, gridCells);
+	render(New);
+	const picker = await screen.findByLabelText('Address from the reservation range');
+	await fireEvent.click(screen.getByRole('radio', { name: 'Other hardware' }));
+	await fireEvent.change(picker, { target: { value: '192.168.30.22' } });
+	expect(screen.getByRole('radio', { name: 'Other hardware' })).toBeChecked();
+});
+
+it('?lease= picking back the first address sets it again', async () => {
+	mockLease({ hardware: 'ethernet 02:00:00:00:00:61' }, gridCells);
+	render(New);
+	const picker = await screen.findByLabelText('Address from the reservation range');
+	await fireEvent.change(picker, { target: { value: '192.168.30.22' } });
+	await fireEvent.change(picker, { target: { value: '192.168.30.21' } });
+	expect(screen.getByLabelText('Fixed addresses')).toHaveValue('192.168.30.21');
+});
