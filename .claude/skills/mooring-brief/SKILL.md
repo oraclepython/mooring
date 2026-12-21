@@ -44,6 +44,9 @@ Leg NN, part i of k. Branch `leg/NN-…`, in place. Base: <hash>. Runs after <ta
 
 Keep rulings binding and verbatim in the brief, not in the dispatch.
 
+A task that changes `internal/api/openapi.json` runs `npm run gen:api` in
+`web/` and commits `schema.d.ts` with it.
+
 ## Dispatch prompt (Agent tool, `model: sonnet`, general-purpose)
 
 1. One line: where the task fits (leg, area).
