@@ -277,10 +277,10 @@
 {/snippet}
 
 {#key id}
-<nav class="crumb">{@render crumb(entity, created?.body ?? null)}<span>{heading}</span></nav>
+<nav class="crumb">{@render crumb(entity, created?.body ?? null)}{' '}<span>{heading}</span></nav>
 <header class="head">
 	<div>
-		<h1>{heading}{#if entity && badge} {@render badge(entity)}{/if} <HandMark change={entity?.last_change as { revision: string; cause: string; at: string } | null | undefined} href={tabs.includes('history') ? `${uiBase}/${idPath(id)}/history` : undefined} /></h1>
+		<h1>{heading}{#if entity && badge}{' '}{@render badge(entity)}{/if} <HandMark change={entity?.last_change as { revision: string; cause: string; at: string } | null | undefined} href={tabs.includes('history') ? `${uiBase}/${idPath(id)}/history` : undefined} /></h1>
 		{#if entity && subtitle}{@render subtitle(entity)}{/if}
 	</div>
 	{#if headerDelete && entity && st.kind !== 'edit'}<div class="actions">{@render deleteControls()}</div>{/if}

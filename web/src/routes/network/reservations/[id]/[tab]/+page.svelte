@@ -28,7 +28,7 @@
 		{#if state}<StatusChip>{state}</StatusChip>{/if}
 	{/snippet}
 	{#snippet subtitle(e: Entity)}
-		<p class="muted sub">{str(e.mac)}{#if fixed(e).length} · {fixed(e).join(', ')}{/if}</p>
+		<p class="muted sub">{[str(e.mac), fixed(e).join(', ')].filter(Boolean).join(' · ')}</p>
 	{/snippet}
 	{#snippet tab(ctx: TabCtx)}
 		{@const e = ctx.entity}

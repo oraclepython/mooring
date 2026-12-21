@@ -76,3 +76,9 @@ it('a lost connection shows the message and frees the button', async () => {
 	expect(await screen.findByText(/nothing was queued/)).toBeInTheDocument();
 	expect(screen.getByRole('button', { name: 'Add to batch' })).toBeEnabled();
 });
+
+it('a label is the visible text, and gives way to the count once queued', async () => {
+	render(AddToBatch, { label: 'Add delete to batch', op: () => ({ method: 'DELETE', path: '/v1/x' }) });
+	await fireEvent.click(screen.getByText('Add delete to batch'));
+	expect(await screen.findByRole('button', { name: 'Added (1 in batch)' })).toBeVisible();
+});

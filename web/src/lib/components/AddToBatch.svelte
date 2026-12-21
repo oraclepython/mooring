@@ -35,7 +35,7 @@
 	}
 </script>
 
-<button type="button" aria-label={label} disabled={disabled || busy} onclick={click}>{busy ? 'Checking…' : added ? `Added (${$batch.length} in batch)` : 'Add to batch'}</button>
+<button type="button" disabled={disabled || busy} onclick={click}>{busy ? 'Checking…' : added ? `Added (${$batch.length} in batch)` : (label ?? 'Add to batch')}</button>
 {#if warnings.length}
 	<ul class="warn">
 		{#each warnings as w}
