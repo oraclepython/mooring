@@ -19,6 +19,7 @@
 		step = null,
 		seed = null,
 		prefill = null,
+		address = undefined,
 		onadded,
 		disabled = false,
 		children
@@ -34,6 +35,8 @@
 		seed?: Record<string, unknown> | null;
 		/** starting values of a new reservation (a clicked grid cell): unlike seed, Apply stays */
 		prefill?: Record<string, unknown> | null;
+		/** an address picked outside the form: each new value replaces Fixed addresses, nothing else */
+		address?: string;
 		/** called after Add to batch queued the op */
 		onadded?: () => void;
 		/** Add to batch is off (the new-reservation page has no id yet) */
@@ -44,6 +47,12 @@
 	const start = step ? bodyOf(step) : (seed ?? prefill);
 	let mac = $state(start ? macOfBody(start, macMode(initial)) : macMode(initial)); // which hardware field the form shows; a UI choice only
 	let f = $state(start ? formOfBody(start, formOf(initial)) : formOf(initial));
+	let picked = address; // the first value came in with prefill
+	$effect(() => {
+		if (address === undefined || address === picked) return;
+		picked = address;
+		f.fixed = address;
+	});
 	let problem = $state<Problem | null>(null);
 	let busy = $state(false);
 	let body = $derived(initial ? patchBody(initial, f, mac) : createBody(f, mac));
