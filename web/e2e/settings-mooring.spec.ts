@@ -41,7 +41,12 @@ test('settings: Mooring page size', async ({ page }) => {
 
 	await page.goto('/network/reservations');
 	await expect(page.getByLabel('Per page')).toHaveValue('10');
-	expect(await page.getByRole('row').count()).toBeLessThanOrEqual(11); // header + at most 10
+	// The list reads once before the settings are there; wait for the read with their page size.
+	await expect(async () => {
+		const n = await page.getByRole('row').count();
+		expect(n).toBeGreaterThan(1);
+		expect(n).toBeLessThanOrEqual(11); // header + at most 10
+	}).toPass({ timeout: 10_000 });
 	expect(csp).toEqual([]);
 });
 

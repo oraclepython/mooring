@@ -10,9 +10,9 @@ test('batch: a key and its zone, the secret never stored', async ({ page }) => {
 	await loginClean(page);
 
 	// The key, with its secret. Client-side navigation only: a reload would lose the held secret.
-	await page.getByRole('navigation', { name: 'Areas' }).getByRole('link', { name: 'DHCP config' }).click();
 	await openTab(page, 'Keys');
 	await page.getByRole('link', { name: 'New key' }).click();
+	await expect(page.getByRole('heading', { name: 'New key', level: 1 })).toBeVisible(); // the list has a Name filter of its own
 	await page.getByLabel('Name', { exact: true }).fill('e2e-key');
 	await page.getByLabel('Secret').fill(SECRET);
 	await addToBatch(page);
@@ -21,6 +21,7 @@ test('batch: a key and its zone, the secret never stored', async ({ page }) => {
 	// The zone, using the key that is only in the batch.
 	await openTab(page, 'Zones');
 	await page.getByRole('link', { name: 'New zone' }).click();
+	await expect(page.getByRole('heading', { name: 'New zone', level: 1 })).toBeVisible(); // the list has a Name filter of its own
 	await page.getByLabel('Name', { exact: true }).fill('e2e.example.test');
 	await page.getByLabel('Primary').fill('192.0.2.53');
 	await page.getByLabel('Key').selectOption({ label: 'e2e-key (in the batch)' });
