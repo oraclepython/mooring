@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const GET = vi.fn();
 vi.mock('../api/client', () => ({ api: { GET: (...a: unknown[]) => GET(...a) } }));
-import { connectDrift, dhcpdLoad, drift, onDns, onDrift, onSessionEnded } from './drift';
+import { connectDrift, dhcpdLoad, drift, live, onDns, onDrift, onSessionEnded, reconnect } from './drift';
 
 class FakeES {
 	static made: FakeES[] = [];
@@ -35,6 +35,7 @@ beforeEach(() => {
 	GET.mockReset();
 	GET.mockResolvedValue({ data: { current: cur } });
 	drift.set(null);
+	live.set('ok');
 });
 
 it('open reads GET /v1/drift once and holds current; reconnect reads again', async () => {
@@ -255,19 +256,160 @@ it('a refused stream with no session reports expired', async () => {
 	off();
 });
 
-it('a refused stream with a live session reports nothing', async () => {
-	GET.mockImplementation((p: string) => Promise.resolve(p === '/v1/session' ? { response: { status: 200 } } : { data: { current: cur } }));
+const live200 = () => GET.mockImplementation((p: string) => Promise.resolve(p === '/v1/session' ? { response: { status: 200 } } : { data: { current: cur } }));
+const refuse = (es: FakeES) => {
+	es.readyState = 2;
+	es.onerror?.();
+};
+const last = () => FakeES.made[FakeES.made.length - 1];
+
+it('a refused stream with a live session is opened again after 5 s, with no session-ended report', async () => {
+	vi.useFakeTimers();
+	live200();
 	const close = connectDrift(mkES);
 	const got: string[] = [];
 	const off = onSessionEnded((r) => got.push(r));
-	const es = FakeES.made[0];
-	es.readyState = 2;
-	es.onerror?.();
-	await vi.waitFor(() => expect(GET).toHaveBeenCalledWith('/v1/session'));
+	refuse(FakeES.made[0]);
+	await vi.advanceTimersByTimeAsync(4900);
+	expect(FakeES.made.length).toBe(1);
+	await vi.advanceTimersByTimeAsync(100);
+	expect(FakeES.made.length).toBe(2);
 	expect(got).toEqual([]);
-	expect(es.closed).toBe(true);
+	expect(FakeES.made[0].closed).toBe(true);
 	close();
 	off();
+	vi.useRealTimers();
+});
+
+it('five refusals in a row stop it; reconnect starts again', async () => {
+	vi.useFakeTimers();
+	live200();
+	const close = connectDrift(mkES);
+	refuse(FakeES.made[0]);
+	for (const s of [5, 15, 30, 60, 120]) {
+		await vi.advanceTimersByTimeAsync(s * 1000);
+		refuse(last());
+	}
+	await vi.advanceTimersByTimeAsync(0);
+	expect(FakeES.made.length).toBe(6);
+	expect(get(live)).toBe('stopped');
+	await vi.advanceTimersByTimeAsync(600_000);
+	expect(FakeES.made.length).toBe(6);
+	reconnect();
+	expect(FakeES.made.length).toBe(7);
+	expect(get(live)).toBe('retrying');
+	last().onopen?.();
+	expect(get(live)).toBe('ok');
+	close();
+	vi.useRealTimers();
+});
+
+it('the band waits 10 s', async () => {
+	vi.useFakeTimers();
+	const close = connectDrift(mkES);
+	const es = FakeES.made[0];
+	es.readyState = 0;
+	es.onerror?.();
+	await vi.advanceTimersByTimeAsync(9900);
+	expect(get(live)).toBe('ok');
+	await vi.advanceTimersByTimeAsync(100);
+	expect(get(live)).toBe('retrying');
+	es.onopen?.();
+	expect(get(live)).toBe('ok');
+	close();
+	vi.useRealTimers();
+});
+
+it('a stream that opens and drops at once does not start the count again', async () => {
+	vi.useFakeTimers();
+	live200();
+	const close = connectDrift(mkES);
+	FakeES.made[0].onopen?.();
+	refuse(FakeES.made[0]);
+	for (const s of [5, 15, 30, 60, 120]) {
+		await vi.advanceTimersByTimeAsync(s * 1000);
+		last().onopen?.();
+		refuse(last());
+	}
+	await vi.advanceTimersByTimeAsync(600_000);
+	expect(FakeES.made.length).toBe(6);
+	expect(get(live)).toBe('stopped');
+	close();
+	vi.useRealTimers();
+});
+
+it('a stream that stayed open for a minute starts the count again', async () => {
+	vi.useFakeTimers();
+	live200();
+	const close = connectDrift(mkES);
+	refuse(FakeES.made[0]);
+	for (const s of [5, 15, 30, 60]) {
+		await vi.advanceTimersByTimeAsync(s * 1000);
+		refuse(last());
+	}
+	await vi.advanceTimersByTimeAsync(120_000);
+	last().onopen?.();
+	await vi.advanceTimersByTimeAsync(60_000);
+	refuse(last());
+	const n = FakeES.made.length;
+	await vi.advanceTimersByTimeAsync(5000);
+	expect(FakeES.made.length).toBe(n + 1);
+	expect(get(live)).toBe('ok');
+	close();
+	vi.useRealTimers();
+});
+
+it('close cancels a pending retry', async () => {
+	vi.useFakeTimers();
+	live200();
+	const close = connectDrift(mkES);
+	refuse(FakeES.made[0]);
+	await vi.advanceTimersByTimeAsync(0);
+	close();
+	await vi.advanceTimersByTimeAsync(600_000);
+	expect(FakeES.made.length).toBe(1);
+	expect(get(live)).toBe('ok');
+	vi.useRealTimers();
+});
+
+it('the online event reconnects at once', async () => {
+	vi.useFakeTimers();
+	live200();
+	const close = connectDrift(mkES);
+	refuse(FakeES.made[0]);
+	await vi.advanceTimersByTimeAsync(0);
+	window.dispatchEvent(new Event('online'));
+	expect(FakeES.made.length).toBe(2);
+	close();
+	window.dispatchEvent(new Event('online'));
+	expect(FakeES.made.length).toBe(2);
+	vi.useRealTimers();
+});
+
+it('a session read that fails still retries', async () => {
+	vi.useFakeTimers();
+	GET.mockImplementation((p: string) => (p === '/v1/session' ? Promise.reject(new Error('offline')) : Promise.resolve({ data: { current: cur } })));
+	const close = connectDrift(mkES);
+	refuse(FakeES.made[0]);
+	await vi.advanceTimersByTimeAsync(5000);
+	expect(FakeES.made.length).toBe(2);
+	close();
+	vi.useRealTimers();
+});
+
+it('an expired session is not retried', async () => {
+	vi.useFakeTimers();
+	GET.mockImplementation((p: string) => Promise.resolve(p === '/v1/session' ? { response: { status: 401 } } : { data: { current: cur } }));
+	const close = connectDrift(mkES);
+	const got: string[] = [];
+	const off = onSessionEnded((r) => got.push(r));
+	refuse(FakeES.made[0]);
+	await vi.advanceTimersByTimeAsync(600_000);
+	expect(got).toEqual(['expired']);
+	expect(FakeES.made.length).toBe(1);
+	close();
+	off();
+	vi.useRealTimers();
 });
 
 it('a transient error leaves the stream to the browser', () => {

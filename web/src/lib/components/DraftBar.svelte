@@ -3,7 +3,7 @@
 	import { fmtClock, fmtTime } from '../time';
 	import { goto } from '$app/navigation';
 	import { draft } from '../stores/draft';
-	import { dhcpdLoad, drift, gateWords } from '../stores/drift';
+	import { dhcpdLoad, drift, gateWords, live, reconnect } from '../stores/drift';
 	import { ddns, dismissDdns } from '../stores/events';
 	import RestartDhcpd from './RestartDhcpd.svelte';
 	import RestartResult from './RestartResult.svelte';
@@ -13,6 +13,14 @@
 	const notReady = $derived(gateReason !== '' && !['deploying', 'drift', 'events-unavailable'].includes(gateReason));
 </script>
 
+{#if $live === 'retrying'}
+	<div class="driftband live" role="status"><span>Live updates are interrupted; reconnecting. What you see may be out of date.</span></div>
+{:else if $live === 'stopped'}
+	<div class="driftband live" role="alert">
+		<span>Live updates stopped; this page does not follow changes any more.</span>
+		<button onclick={reconnect}>Reconnect</button>
+	</div>
+{/if}
 {#if $drift?.kind === 'drift'}
 	<div class="driftband" role="alert">
 		<span>dhcpd.conf changed on ns10 at {hhmm($drift.detected_at)}, not by Mooring</span>
