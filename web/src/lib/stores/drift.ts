@@ -73,8 +73,10 @@ async function catchUpLog(): Promise<void> {
 }
 const notificationListeners = new Set<(n: components['schemas']['Notification']) => void>();
 
-/** refreshDrift reads GET /v1/drift once and sets the store. */
+/** Numbers the reads and events of the drift state; an answer older than the latest is dropped. */
 let driftSeq = 0;
+
+/** refreshDrift reads GET /v1/drift once and sets the store. */
 export async function refreshDrift(): Promise<void> {
 	const mine = ++driftSeq;
 	try {
