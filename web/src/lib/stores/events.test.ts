@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const GET = vi.fn();
 vi.mock('../api/client', () => ({ api: { GET: (...a: unknown[]) => GET(...a) }, problemOf: () => ({ title: 'bad' }) }));
-import { dismissDdns, ddns, events, eventsError, gapNotice, loadEvents, loadMore, nextCursor, onDhcpEvent, reloadEvents, resetEvents } from './events';
+import { dismissDdns, ddns, events, eventsError, gapNotice, loadEvents, loadMore, nextCursor, onDhcpEvent, reloadEvents, resetEvents, syncDdns } from './events';
 
 const ev = (n: number, over: Record<string, unknown> = {}) => ({
 	seq: n,
@@ -198,4 +198,43 @@ it('the MAC filter ignores case, in the query and for live events', async () => 
 	expect(get(events).map((e) => e.id)).toEqual(['e1']);
 	onDhcpEvent(ev(2, { mac: 'aa:bb:cc:00:00:02' }) as never);
 	expect(get(events).map((e) => e.id)).toEqual(['e1']);
+});
+
+const f = (n: number) => ev(n, { type: 'ddns-failure' });
+
+it('the first syncDdns raises nothing; a later one counts only new failures', async () => {
+	GET.mockResolvedValueOnce(page([f(1)]));
+	await syncDdns();
+	expect(get(ddns)).toBeNull();
+	GET.mockResolvedValueOnce(page([f(3), f(2), f(1)]));
+	await syncDdns();
+	expect(get(ddns)?.count).toBe(2);
+	expect(get(ddns)?.latest.id).toBe('e3');
+});
+
+it('a failure seen live is not counted again by syncDdns', async () => {
+	GET.mockResolvedValueOnce(page([]));
+	await syncDdns();
+	onDhcpEvent(f(1) as never);
+	GET.mockResolvedValueOnce(page([f(1)]));
+	await syncDdns();
+	expect(get(ddns)?.count).toBe(1);
+});
+
+it('dismissed failures stay dismissed', async () => {
+	GET.mockResolvedValueOnce(page([]));
+	await syncDdns();
+	onDhcpEvent(f(1) as never);
+	dismissDdns();
+	GET.mockResolvedValueOnce(page([f(1)]));
+	await syncDdns();
+	expect(get(ddns)).toBeNull();
+});
+
+it('a failed first read leaves the baseline to the next one', async () => {
+	GET.mockRejectedValueOnce(new Error('down'));
+	await syncDdns();
+	GET.mockResolvedValueOnce(page([f(1)]));
+	await syncDdns();
+	expect(get(ddns)).toBeNull();
 });
