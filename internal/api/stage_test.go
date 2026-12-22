@@ -191,3 +191,21 @@ func TestStageDrift(t *testing.T) {
 		f.unchanged(t, tag)
 	})
 }
+
+func TestStageStaleTagFirst(t *testing.T) {
+	f, tag, _, _ := stageFx(t)
+	refused := `[{"method":"DELETE","path":"/v1/nope"}]`
+	if code, _, body := f.stage(`"stale"`, refused, "0"); code != 412 {
+		t.Errorf("refused at planning: %d %s", code, body)
+	}
+	if code, _, body := f.stage(`"stale"`, refused, ""); code != 412 {
+		t.Errorf("no step: %d %s", code, body)
+	}
+	if w := f.do("POST", "/v1/draft/batch/check", f.authHdr(), "not json", "If-Match", `"stale"`); w.Code != 412 {
+		t.Errorf("not JSON: %d %s", w.Code, w.Body.String())
+	}
+	if code, _, body := f.stage(tag, refused, "0"); code != 422 {
+		t.Errorf("fresh tag: %d %s", code, body)
+	}
+	f.unchanged(t, tag)
+}

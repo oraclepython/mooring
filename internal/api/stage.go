@@ -25,6 +25,15 @@ func (s *Server) handleStage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	d, err := s.store.Draft(ctx)
+	if err != nil {
+		s.failStore(w, r, err)
+		return
+	}
+	if etag(d.HeadID) != tag {
+		s.fail(w, r, draft.ErrPrecondition)
+		return
+	}
 	var req struct {
 		Operations []batchOp `json:"operations"`
 		Step       *int      `json:"step"`
@@ -52,15 +61,6 @@ func (s *Server) handleStage(w http.ResponseWriter, r *http.Request) {
 	plan, _, err := s.planBatch(ctx, opsJSON)
 	if err != nil {
 		s.fail(w, r, err)
-		return
-	}
-	d, err := s.store.Draft(ctx)
-	if err != nil {
-		s.failStore(w, r, err)
-		return
-	}
-	if etag(d.HeadID) != tag {
-		s.fail(w, r, draft.ErrPrecondition)
 		return
 	}
 	m, _, err := s.pipeline.Revision(ctx, d.HeadID)
