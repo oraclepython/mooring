@@ -106,7 +106,8 @@
 			if (at !== tab || seen !== visit) left = p;
 			return p;
 		}
-		etag = r.response.headers.get('ETag') ?? etag;
+		// Its ETag alone would be newer than the options shown here, and hide a change made elsewhere: read both.
+		void load();
 		const w = r.data as { effects?: Effect[]; warnings?: Finding[] };
 		result = { tab: at, effects: w.effects ?? [], warnings: w.warnings ?? [] };
 		return null;

@@ -30,7 +30,7 @@
 	// The ETag is taken when Delete is clicked: the question is about the block as shown then.
 	let asking = $state<{ block: Block; etag: string } | null>(null);
 	let refused = $state<{ id: string; problem: Problem } | null>(null);
-	/** the refusal of a form that was closed before the answer came */
+	/** a refusal that has no form or card to stand at */
 	let late = $state<Problem | null>(null);
 	let changing = $state(false);
 	let retried = false;
@@ -93,7 +93,10 @@
 		asking = null;
 		refused = null;
 		const p = await send('DELETE', `/v1/blocks/${idPath(block.id!)}`, read);
-		if (p) refused = { id: block.id!, problem: p };
+		if (p?.status === 412) {
+			late = { status: 412, title: 'The draft changed since this block was read; nothing was deleted. The list is read again' };
+			reload();
+		} else if (p) refused = { id: block.id!, problem: p };
 	}
 	function show(next: NonNullable<typeof open>) {
 		refused = null;

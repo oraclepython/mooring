@@ -76,12 +76,14 @@ async function addBlock() {
 	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
 }
 
-it('an option write after a block write uses the new ETag', async () => {
+it('after a block write Global is read again: its options and its ETag', async () => {
 	let ifMatch: string | null = null;
 	let written = false;
 	const inner = fetch;
 	vi.stubGlobal('fetch', async (req: Request) => {
 		if (req.method === 'PUT') ifMatch = req.headers.get('If-Match');
+		// Somebody else changed an option before the block write: the page has to show it.
+		if (written && req.method === 'GET' && new URL(req.url).pathname.endsWith('/v1/global')) return Response.json({ ...global, options: [...global.options, { name: 'theirs', op: 'option', value: '2' }] }, { headers: { ETag: '"g2"' } });
 		return inner(req);
 	});
 	withBlocks(() => ((written = true), Response.json({ effects: [], warnings: [] }, { headers: { ETag: '"g2"' } })));
@@ -92,7 +94,8 @@ it('an option write after a block write uses the new ETag', async () => {
 	await addBlock();
 	await waitFor(() => expect(written).toBe(true));
 	at('options');
-	await fireEvent.click(await screen.findByRole('button', { name: 'Edit routers' }));
+	expect(await screen.findByRole('button', { name: 'Edit theirs' })).toBeVisible();
+	await fireEvent.click(screen.getByRole('button', { name: 'Edit routers' }));
 	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
 	await waitFor(() => expect(ifMatch).toBe('"g2"'));
 });

@@ -214,3 +214,15 @@ it('delete asks first', async () => {
 	await waitFor(() => expect(writes).toEqual([{ method: 'DELETE', path: `/v1/blocks/${A}`, ifMatch: '"e1"', body: undefined }]));
 	await waitFor(() => expect(listReads).toBe(2));
 });
+
+it('a delete after the draft changed elsewhere says so and reads the list again', async () => {
+	show();
+	await screen.findByText('a;');
+	version = 7;
+	list = [{ id: A, kind: 'if', expr_text: 'known', body: [{ text: 'theirs;' }] }];
+	await click('Delete if block known');
+	await click('Delete');
+	expect(await screen.findByText('theirs;')).toBeVisible();
+	expect(screen.getByText(/nothing was deleted/)).toBeVisible();
+	expect(writes.map((w) => w.ifMatch)).toEqual(['"e1"']);
+});
