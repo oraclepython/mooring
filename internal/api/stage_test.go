@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -206,6 +207,29 @@ func TestStageStaleTagFirst(t *testing.T) {
 	}
 	if code, _, body := f.stage(tag, refused, "0"); code != 422 {
 		t.Errorf("fresh tag: %d %s", code, body)
+	}
+	f.unchanged(t, tag)
+}
+
+// TestStageBaseIDTaken: Stage refuses what the dry run refuses (R7-c).
+func TestStageBaseIDTaken(t *testing.T) {
+	f, tag, sub, pool := stageFx(t)
+	del := `{"method":"DELETE","path":"/v1/pools/` + pool + `"}`
+	add := `{"method":"POST","path":"/v1/pools","body":{"id":"` + pool + `","subnet":"` + sub + `","ranges":[{"low":"192.168.40.151","high":"192.168.40.253"}]}}`
+	for _, tc := range []struct{ name, ops, step string }{
+		{"base holds the id", `[` + del + `,` + add + `]`, "1"},
+		{"in-batch and base refusals", `[` + del + `,` + add + `,` + add + `]`, "2"},
+	} {
+		code, m, body := f.stage(tag, tc.ops, tc.step)
+		w := f.do("POST", "/v1/draft/batch?dry_run=true", f.authHdr(), `{"operations":`+tc.ops+`}`, "If-Match", tag)
+		var dry map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &dry)
+		if code != 409 || !hasPathCode(t, body, "operations[1]", "id_taken") {
+			t.Errorf("%s: %d %s", tc.name, code, body)
+		}
+		if code != w.Code || !reflect.DeepEqual(m["errors"], dry["errors"]) {
+			t.Errorf("%s: stage %d %s, dry run %d %s", tc.name, code, body, w.Code, w.Body.String())
+		}
 	}
 	f.unchanged(t, tag)
 }

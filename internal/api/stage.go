@@ -58,9 +58,22 @@ func (s *Server) handleStage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	plan, _, err := s.planBatch(ctx, opsJSON)
-	if err != nil {
-		s.fail(w, r, err)
+	plan, steps, perr := s.planBatch(ctx, opsJSON)
+	// R7-c, as the Prepare hook of handleBatch does it.
+	if steps != nil {
+		base, _, err := s.pipeline.Revision(ctx, d.BaseID)
+		if err != nil {
+			s.failStore(w, r, err)
+			return
+		}
+		prior, _ := perr.(*draft.Refusal) // in-batch id errors, if any
+		if err := checkBaseIDs(steps, base, prior); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	if perr != nil {
+		s.fail(w, r, perr)
 		return
 	}
 	m, _, err := s.pipeline.Revision(ctx, d.HeadID)
