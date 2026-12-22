@@ -23,6 +23,7 @@ let writeReply: () => Response | Promise<Response>;
 let listReply: (() => Response) | null;
 let kinds: string[];
 let idReply: (kind: string) => Response | Promise<Response>;
+let checkStatus: number;
 let checks: { ifMatch: string | null; step: number; operations: BatchOp[] }[];
 let warnings: { check: string; message: string }[];
 let blockReply: (() => Response) | null;
@@ -42,6 +43,7 @@ beforeEach(() => {
 	kinds = [];
 	idReply = (kind) => Response.json({ id: `${kind}=${UUID}0${kinds.length}` });
 	checks = [];
+	checkStatus = 0;
 	warnings = [];
 	blockReply = null;
 	clear();
@@ -61,6 +63,7 @@ beforeEach(() => {
 		if (path === '/v1/draft/batch/check') {
 			const sent = await req.json();
 			checks.push({ ifMatch: req.headers.get('If-Match'), ...sent });
+			if (checkStatus) return Response.json({ status: checkStatus, title: 'the draft changed' }, { status: checkStatus });
 			return Response.json({ step: sent.step, warnings });
 		}
 		if (req.method === 'GET' && path === `/v1/blocks/${A}`) return blockReply ? blockReply() : Response.json(list[0], { headers: { ETag: etag } });
@@ -291,7 +294,7 @@ it('an edit is queued as a change of the block, and a delete without a form', as
 	expect(button('Add to batch')).toBeDisabled();
 	await type('Condition', 'unknown');
 	await add();
-	await click('Add delete of if block known to batch');
+	await click('Add delete to batch: if block known');
 	await checked();
 	expect(get(batch)).toEqual([
 		{ method: 'PATCH', path: `/v1/blocks/${A}`, body: { expr: { text: 'unknown' } }, form: `${UI}?edit=block:${A}` },
@@ -411,4 +414,32 @@ it('a step of an unknown kind or with a bad id cannot be edited', async () => {
 		r.unmount();
 		clear();
 	}
+});
+
+it('Add to batch after the draft changed elsewhere offers Reload, which reads the list again', async () => {
+	show();
+	await click('Edit if block known');
+	await type('Condition', 'x');
+	checkStatus = 412;
+	await add();
+	expect(get(batch)).toHaveLength(0);
+	expect(screen.getByLabelText('Condition')).toHaveValue('x');
+	version = 7;
+	checkStatus = 0;
+	await click('Reload');
+	await waitFor(() => expect(listReads).toBe(2));
+	await waitFor(() => expect(button('Add delete to batch: if block known')).toBeEnabled());
+	await click('Add delete to batch: if block known');
+	await checked();
+	expect(checks.map((c) => c.ifMatch)).toEqual(['"e1"', '"e7"']);
+});
+
+it('a queued parent removed in another tab frees the buttons', async () => {
+	queue(queued);
+	show();
+	await screen.findByText('a;');
+	await click('Add a block inside step 1');
+	expect(button('+ block')).toBeDisabled();
+	clear();
+	await waitFor(() => expect(button('+ block')).toBeEnabled());
 });

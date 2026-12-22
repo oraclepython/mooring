@@ -8,13 +8,19 @@
 		label,
 		disabled = false,
 		ifMatch,
-		onadded
+		about,
+		onadded,
+		onreload
 	}: {
 		op: () => BatchOp;
 		label?: string;
 		disabled?: boolean;
 		/** the draft ETag the data of the op was read at; absent: the current one */
 		ifMatch?: string;
+		/** what it is about, for a screen reader; not shown, the button stands beside it */
+		about?: string;
+		/** offered when the draft changed since that read */
+		onreload?: () => void;
 		onadded?: (warnings: { check: string; message: string }[]) => void;
 	} = $props();
 	let added = $state(false);
@@ -52,7 +58,8 @@
 	}
 </script>
 
-<button type="button" disabled={disabled || busy} onclick={click}>{busy ? 'Checking…' : added ? `Added (${$batch.length} in batch)` : (label ?? 'Add to batch')}</button>
+<button type="button" disabled={disabled || busy} onclick={click}>{busy ? 'Checking…' : added ? `Added (${$batch.length} in batch)` : (label ?? 'Add to batch')}{#if about}<span class="about">: {about}</span>{/if}</button>
+{#if problem?.status === 412 && onreload}<button type="button" onclick={onreload}>Reload</button>{/if}
 {#if warnings.length}
 	<ul class="warn">
 		{#each warnings as w}
@@ -61,3 +68,7 @@
 	</ul>
 {/if}
 <ProblemList {problem} />
+
+<style>
+	.about { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>

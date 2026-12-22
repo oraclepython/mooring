@@ -53,7 +53,6 @@
 	let late = $state<Problem | null>(null);
 	let changing = $state(false);
 	let retried = false;
-	const off = $derived(open !== null || busy || reading);
 	const missing = $derived(batchOnly && loadProblem?.status === 404);
 	const shown = $derived(missing ? [] : blocks);
 	/** what the last Add to batch answered; its form is closed by then */
@@ -97,6 +96,10 @@
 			return [{ n, href, create: false, kind: ID.test(id) ? id.slice(0, id.indexOf('=')) : '', header: id, parent: null }];
 		})
 	);
+
+	// The form inside a queued block goes with its step, which another browser tab may remove.
+	const formOpen = $derived(open !== null && !(open.mode === 'queued' && !queued.some((s) => s.parent?.id === (open as { id: string }).id)));
+	const off = $derived(formOpen || busy || reading);
 
 	// Only the latest read may apply.
 	let seq = 0;
@@ -179,14 +182,14 @@
 	{@const what = whatOf(b)}
 	<button type="button" aria-label={`Edit ${what}`} disabled={off} onclick={() => show({ mode: 'edit', id: b.id! })}>✎</button>
 	<button type="button" aria-label={`Delete ${what}`} disabled={off} onclick={() => { note = null; asking = { block: b, etag }; }}>✕</button>
-	<AddToBatch label={`Add delete of ${what} to batch`} ifMatch={etag} disabled={off} op={() => ({ method: 'DELETE', path: `/v1/blocks/${idPath(b.id!)}` })} onadded={() => (note = null)} />
+	<AddToBatch label="Add delete to batch" about={what} onreload={reload} ifMatch={etag} disabled={off} op={() => ({ method: 'DELETE', path: `/v1/blocks/${idPath(b.id!)}` })} onadded={() => (note = null)} />
 	{#if branchesOf(fromBlock(b)).length}
 		<button type="button" aria-label={`Add a block inside ${what}`} disabled={off} onclick={() => show({ mode: 'nested', id: b.id! })}>+ nested block</button>
 	{/if}
 {/snippet}
 
 {#snippet queueCreate(path: string, body: () => Record<string, unknown>)}
-	<AddToBatch ifMatch={etag || undefined} disabled={!newId} op={() => ({ method: 'POST', path, body: { ...body(), id: newId }, form: `${ui}?edit=block` })} onadded={added(open)} />
+	<AddToBatch onreload={reload} ifMatch={etag || undefined} disabled={!newId} op={() => ({ method: 'POST', path, body: { ...body(), id: newId }, form: `${ui}?edit=block` })} onadded={added(open)} />
 	<ProblemList problem={idProblem} />
 {/snippet}
 
@@ -194,7 +197,7 @@
 	{#key `${b.id} ${version}`}
 		<BlockForm initial={fromBlock(b)} was={fromBlock(b)} apply={(body) => submit('PATCH', `/v1/blocks/${idPath(b.id!)}`, body)} oncancel={close} onreload={reload}>
 			{#snippet extra({ body, unchanged })}
-				<AddToBatch ifMatch={etag} disabled={unchanged} op={() => ({ method: 'PATCH', path: `/v1/blocks/${idPath(b.id!)}`, body: body(), form: `${ui}?edit=block:${b.id}` })} onadded={added(open)} />
+				<AddToBatch onreload={reload} ifMatch={etag} disabled={unchanged} op={() => ({ method: 'PATCH', path: `/v1/blocks/${idPath(b.id!)}`, body: body(), form: `${ui}?edit=block:${b.id}` })} onadded={added(open)} />
 			{/snippet}
 		</BlockForm>
 	{/key}
