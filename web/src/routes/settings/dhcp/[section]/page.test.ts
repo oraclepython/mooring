@@ -207,3 +207,124 @@ it('fetches /v1/impact once on open, and again when impact notes are turned back
 	await new Promise((r) => setTimeout(r, 50));
 	expect(calls.filter((c) => c === '/v1/impact').length).toBe(2);
 });
+
+const wrapFetch = (fn: (req: Request, path: string) => Response | Promise<Response> | undefined) => {
+	const inner = globalThis.fetch;
+	vi.stubGlobal('fetch', async (req: Request) => fn(req, new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname) ?? inner(req));
+};
+const later = () => {
+	let go!: (r: Response) => void;
+	const p = new Promise<Response>((res) => (go = res));
+	return { p, go };
+};
+const addStatement = async (value: string) => {
+	await fireEvent.click(screen.getByRole('button', { name: '+ statement' }));
+	await fireEvent.input(screen.getByLabelText('New statement parameter'), { target: { value: 'min-lease-time' } });
+	await fireEvent.input(screen.getByLabelText('New statement value'), { target: { value } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
+};
+
+it('a failed impact read drops the old notes and says so; Try again reads it', async () => {
+	let broken = false;
+	wrapFetch((_r, p) => (broken && p === '/v1/impact' ? new Response(null, { status: 500 }) : undefined));
+	at('leases');
+	render(Page);
+	expect(await screen.findByText('NOTE-LEASE')).toBeVisible();
+	broken = true;
+	await addStatement('30');
+	expect(await screen.findByText(/The effect notes could not be read/)).toBeVisible();
+	expect(screen.queryByText('NOTE-LEASE')).toBeNull();
+	broken = false;
+	await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+	expect(await screen.findByText('NOTE-LEASE')).toBeVisible();
+	expect(screen.queryByText(/The effect notes could not be read/)).toBeNull();
+});
+
+it('an older impact answer is dropped', async () => {
+	let n = 0;
+	const slow = later();
+	wrapFetch((_r, p) => {
+		if (p !== '/v1/impact') return undefined;
+		return ++n === 1 ? slow.p : undefined;
+	});
+	at('leases');
+	render(Page);
+	expect(await screen.findByText('default-lease-time')).toBeVisible();
+	await vi.waitFor(() => expect(n).toBe(1));
+	mooring.set({ settings: { impact_notes: false } } as never);
+	await new Promise((r) => setTimeout(r, 20));
+	mooring.set({ settings: { impact_notes: true } } as never);
+	expect(await screen.findByText('NOTE-LEASE')).toBeVisible();
+	slow.go(Response.json({ id: null, kind: 'global', notes: [note('parameter', 'default-lease-time', 'NOTE-OLD')] }));
+	await new Promise((r) => setTimeout(r, 50));
+	expect(screen.queryByText('NOTE-OLD')).toBeNull();
+	expect(screen.getByText('NOTE-LEASE')).toBeVisible();
+});
+
+it('an older global answer does not replace a write', async () => {
+	let gets = 0;
+	let posts = 0;
+	const stale = later();
+	const withLease = (v: string) => ({ ...global, statements: global.statements.map((x) => (x.name === 'default-lease-time' ? { ...x, value: v, text: `default-lease-time ${v};` } : x)) });
+	wrapFetch((req, p) => {
+		if (p === '/v1/global' && req.method === 'GET') {
+			gets++;
+			if (gets === 2) return stale.p;
+			if (gets === 3) return Response.json(withLease('999'), { headers: { ETag: '"g3"' } });
+		}
+		if (p === '/v1/global/statements' && req.method === 'POST') {
+			posts++;
+			return Response.json({ ...withLease(posts === 1 ? '700' : '999'), effects: [], warnings: [] }, { headers: { ETag: `"p${posts}"` } });
+		}
+		return undefined;
+	});
+	at('leases');
+	render(Page);
+	expect(await screen.findByText('default-lease-time')).toBeVisible();
+	await addStatement('30');
+	await vi.waitFor(() => expect(gets).toBe(2));
+	await addStatement('31');
+	expect(await screen.findByText('999')).toBeVisible();
+	stale.go(Response.json(withLease('600'), { headers: { ETag: '"old"' } }));
+	await new Promise((r) => setTimeout(r, 50));
+	expect(screen.queryByText('600')).toBeNull();
+	expect(screen.getByText('999')).toBeVisible();
+});
+
+it('items do not show under Other while the catalogue loads', async () => {
+	const slow = later();
+	wrapFetch((_r, p) => (p === '/v1/catalogue/parameters' ? slow.p : undefined));
+	at('other');
+	render(Page);
+	expect(await screen.findByText('Loading the settings catalogue…')).toBeVisible();
+	await new Promise((r) => setTimeout(r, 50));
+	expect(screen.queryByText('foo-bar')).toBeNull();
+	expect(screen.queryByText('default-lease-time')).toBeNull();
+	expect(tabs().querySelector('.c')).toBeNull();
+	slow.go(Response.json({ parameters: [par('default-lease-time', 'leases'), par('ddns-updates', 'ddns'), par('log-facility', 'logging')] }));
+	expect(await screen.findByText('foo-bar')).toBeVisible();
+	expect(screen.queryByText('default-lease-time')).toBeNull();
+	expect(screen.queryByText('Loading the settings catalogue…')).toBeNull();
+});
+
+it('a failed catalogue says so and lists everything under Other', async () => {
+	let broken = true;
+	wrapFetch((_r, p) => (broken && p === '/v1/catalogue/parameters' ? new Response(null, { status: 500 }) : undefined));
+	at('other');
+	render(Page);
+	expect(await screen.findByText(/settings catalogue could not be read/)).toBeVisible();
+	expect(await screen.findByText('default-lease-time')).toBeVisible();
+	expect(screen.getByText('foo-bar')).toBeVisible();
+	broken = false;
+	await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+	await vi.waitFor(() => expect(screen.queryByText(/settings catalogue could not be read/)).toBeNull());
+	expect(await screen.findByText('foo-bar')).toBeVisible();
+	expect(screen.queryByText('default-lease-time')).toBeNull();
+});
+
+it('skipped targets are named', async () => {
+	wrapFetch((_r, p) => (p === '/v1/impact' ? Response.json({ ...impact, skipped: 3 }) : undefined));
+	at('leases');
+	render(Page);
+	expect(await screen.findByText(/3 pools or reservations could not be evaluated/)).toBeVisible();
+});
