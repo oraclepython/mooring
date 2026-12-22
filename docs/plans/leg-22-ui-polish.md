@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development (Mooring: sonnet subagents, briefs per skill `mooring-brief`).
 
-**Progress:** 22a to 22e done and on ns10 (2026-12-21, 6dbbd20); next 22f.
+**Progress:** done: 22a to 22e on 2026-12-21, 22f on 2026-12-22 (ns10 1bb209c).
 
 **Goal:** no silent failure left in the web client, one entity-page shell, the N8 and N12 polish, and a
 blocks editor. Notes (state per item, rulings 22-1 to 22-23, issue texts, decisions for Dan):

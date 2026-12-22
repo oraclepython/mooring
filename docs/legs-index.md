@@ -37,7 +37,7 @@ Work moves in one direction: backlog timeline → Next → Now → done.
   stays with its finished items struck out. Refill Next from the backlog
   timeline and re-estimate the timeline's dates.
 
-Last swept 2026-12-18: main 053f780, code 500da1c, the same code as on ns10.
+Last swept 2026-12-22: main and ns10 1bb209c (code).
 
 **Each item is its own file** in [`02.legs-index/`](02.legs-index/)
 (`N<n>-<slug>.md` for candidates and legs, `HK-…` for housekeeping). This
@@ -50,14 +50,14 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| [N8](02.legs-index/N8-ui-polish.md) | Leg 22: UI polish, with N12: 22a (bug fixes), 22b (one entity-page shell), 22c (serving, wording, grid, events), 22d (batch) and 22e (API and Settings minors) ✅ done 2026-12-21 (ns10 6dbbd20); 22f next (blocks editor) |
-| [N5](02.legs-index/N5-event-and-history-edges.md) | Leg 21: 21a and 21b ✅ done 2026-12-18 (PRs #115–#117, ns10 e99c822); 21c paused at task 8 until leg 22 is done — event and history edges |
+| [N5](02.legs-index/N5-event-and-history-edges.md) | Leg 21: 21a and 21b ✅ done 2026-12-18 (PRs #115–#117, ns10 e99c822); 21c resumes at task 8 on `leg/21c-event-edges`, then 21d — event and history edges |
 
 ## Next (not approved; Dan chooses)
 
 | # | Item |
 | --- | --- |
 | [N6](02.legs-index/N6-api-refactor.md) | API refactor (structure only) |
+| [N7](02.legs-index/N7-conf-and-semantics-edges.md) | Conf and semantics edges |
 
 ## Housekeeping, not legs
 

@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-18 (legs 19, 20; 17d, 17e, 18b), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
+2026-12-22 (leg 22), 2026-12-18 (legs 19, 20; 17d, 17e, 18b), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
 
 ## Architecture (Dan's decisions only)
 
@@ -659,6 +659,22 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 20-13 | Unit tests, not e2e, for 20b; upgrade path proven by the ns10 post-deploy check | Claude's call | [leg-20 §3](leg-20-event-pipeline-reliability.md#3-rulings-claudes-calls-open-to-dans-correction) |
 | 20-14 | Plan review fixes applied (opus reviewer) | Claude's call | [leg-20 §9](leg-20-event-pipeline-reliability.md#9-decision-log) |
 | 20-15 | Fix round 1: emptied spool gets a new epoch; recreate replay starts 1 s early | Claude's call | [leg-20 §9](leg-20-event-pipeline-reliability.md#9-decision-log) |
+
+## Leg 22: UI polish (2026-12-21/22)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 22-3 | The event stream reconnects by itself, bounded, when the browser has given up | Claude's call | [leg-22 §3](leg-22-ui-polish.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 22-12 | Key secrets in the batch live only in the browser tab's memory, never in localStorage | Claude → Dan, 2026-12-21 | [leg-22 §4](leg-22-ui-polish.md#4-dans-decisions-2026-12-21) |
+| 22-13 | Findings of a batch name their step (`step`, 0-based) | Claude's call | [leg-22 §3](leg-22-ui-polish.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 22-18 | Blocks are edited as text: expressions and body lines are sent as `{"text": …}` | Claude's call | [leg-22 §3](leg-22-ui-polish.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 22-24 | A GET without an answer is a problem of status 0 for every caller; only a 401 leads to the login page | Claude's call | [leg-22 §9](leg-22-ui-polish.md#9-results) |
+| 22-25 | A list whose read failed says "Could not be read.", never "none" | Claude's call | [leg-22 §9](leg-22-ui-polish.md#9-results) |
+| 22-33 | Block writes use the ETag of the read the form was filled from | Claude's call | [leg-22 §9](leg-22-ui-polish.md#9-results) |
+| 22-34 | A changed list of branches is sent whole and in full | Claude's call | [leg-22 §9](leg-22-ui-polish.md#9-results) |
+| 22-35 | One block form open at a time; after a write all blocks are read again | Claude's call | [leg-22 §9](leg-22-ui-polish.md#9-results) |
+| 22-36 | Steps on a block are grouped under that block on the Batch page | Claude's call | [leg-22 §9](leg-22-ui-polish.md#9-results) |
+| 22-37 | A change that would re-aim a queued nested block is refused, not rewritten | Claude's call | [leg-22 §9](leg-22-ui-polish.md#9-results) |
 
 ## Tracking and process (2026-12-11/12)
 

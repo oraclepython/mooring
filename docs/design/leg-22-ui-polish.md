@@ -1,6 +1,6 @@
 # Leg 22: UI polish — notes
 
-Status: **planned 2026-12-21**, on Dan's word of that day ("we need to finish any and all
+Status: **done 2026-12-22** (22a–22f on ns10, results in §9); planned 2026-12-21, on Dan's word of that day ("we need to finish any and all
 related to UI polish"). Planner opus; implementers sonnet; plan reviewed the same day (§8).
 Items: N8 (B-080 to B-087, B-094, B-097, B-107, B-108, B-122, B-180), N12 (B-168, B-169, B-171
 to B-174) and the web parts of B-147 and B-148 (their other parts stay with leg 21). Plan:
@@ -302,3 +302,25 @@ important and six minor points; the important one and two minor ones are fixed i
 - Verified: gate green on the final code; 41 e2e tests green before 23b, the browser suite (17 specs) on the final commit; in
   Chromium: the secret in no storage and not in the page, marks for held and lost, a lost secret typed again, a duplicate MAC in its row.
   ns10: healthy, drift false, 70 leases pushed, dhcpd not restarted.
+
+**22f (2026-12-22, main and ns10 1bb209c, PR #145).** Tasks 28–30 as planned, the blocks editor (B-168); web only. The slice review (sonnet)
+found nothing critical, one important and seven minor points; all are fixed in 30b, with what the first browser run and its screenshots showed.
+- **Ruling 22-33:** a block write uses the ETag of the read its form was filled from; if the draft moved meanwhile it is refused (412) and
+  Reload is offered. Cost if wrong: one argument.
+- **Ruling 22-34:** a changed list of branches is sent whole and in full, never as a partial change. Cost if wrong: one function.
+- **Ruling 22-35:** one block form is open at a time; after a write the whole list, nested blocks included, is read again (closes the
+  point carried from 22a). Cost if wrong: more forms, each with its own ETag.
+- **Ruling 22-36:** steps on a block stand under that block on the Batch page, not under "Global and comments". Cost if wrong: one rule.
+- **Ruling 22-37:** a queued nested block names its branch by position. The page refuses a change that would move or remove that branch and
+  names the step; it does not rewrite the other step. Cost if wrong: one extra step for the user in a rare case.
+- Also fixed: statements of a block ran together on one line (a global `.body` rule); a group or failover peer that is only in the batch
+  now shows its name as title.
+- Known limits: steps moved on the Batch page, or a draft changed by somebody else before staging, can still re-aim a queued nested block
+  (Test batch shows the result); blocks with the same header have buttons with the same names.
+- Left over: B-185 (minors), among them the first of these limits.
+- Verified: gate green on the final commit; Go e2e (40 of 41, the ranges panel passed when run alone) on 07cce68, no Go change after it; browser
+  suite (18 passed) and ranges panel on the final commit; in Chromium: a switch with case and default, a nested block, a refused
+  condition, a queued block, dark mode and a narrow window. ns10: healthy, drift false, dhcpd loaded and not restarted, 70 leases pushed.
+  The one WARN after the start is the known leases nudge before the socket exists (22c).
+
+**Leg 22 is done** (22a–22f). Leg 21 resumes with 21c, task 8, on `leg/21c-event-edges`.
