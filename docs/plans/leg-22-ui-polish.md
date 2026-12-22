@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development (Mooring: sonnet subagents, briefs per skill `mooring-brief`).
 
-**Progress:** 22a to 22d done and on ns10 (2026-12-21, 322adbf); next 22e.
+**Progress:** 22a to 22e done and on ns10 (2026-12-21, 6dbbd20); next 22f.
 
 **Goal:** no silent failure left in the web client, one entity-page shell, the N8 and N12 polish, and a
 blocks editor. Notes (state per item, rulings 22-1 to 22-23, issue texts, decisions for Dan):
@@ -111,13 +111,15 @@ Added after the slice review: **23b**, findings recognised across host renames, 
 Independent, except that 26 needs 25 (`skipped`).
 
 ### Task 24 — lists, catalogue, usage: `internal/api`, `internal/conf/catalogue`. ~260 lines.
-- [ ] Commit `api: list search, no-effect options, distinct pool usage (leg 22)`. The gate runs its dhcpd step.
+- [x] Commit `api: list search, no-effect options, distinct pool usage (leg 22)`. The gate runs its dhcpd step.
 ### Task 25 — impact and settings: `internal/api`. ~200 lines.
-- [ ] Commit `api: impact survives one bad target, poll seconds are kept (leg 22)`.
+- [x] Commit `api: impact survives one bad target, poll seconds are kept (leg 22)`.
 ### Task 26 — Settings page loads: `web`. ~130 lines.
-- [ ] Commit `web: DHCP settings say when notes or the catalogue are missing (leg 22)`.
+- [x] Commit `web: DHCP settings say when notes or the catalogue are missing (leg 22)`.
 ### Task 27 — drift page and Leases list: `web`. ~90 lines.
-- [ ] Commit `web: drift page re-reads after Reconcile, lease times follow the setting (leg 22)`.
+- [x] Commit `web: drift page re-reads after Reconcile, lease times follow the setting (leg 22)`.
+
+Added after the slice review: **27b**, four tests made able to fail (each proven against a broken version), the minors of the review.
 
 ## 22f — blocks editor (B-168, web only)
 **No briefs yet.** They need three things settled first: the shell's tab interface as built (tasks 6, 7),
