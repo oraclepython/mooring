@@ -417,15 +417,15 @@ func TestDeploymentRunningOnEveryWrite(t *testing.T) {
 		{"POST", "/v1/pools", `{"subnet":"` + sn35 + `","ranges":[{"low":"192.168.35.10","high":"192.168.35.20"}]}`},
 		{"POST", "/v1/option-definitions", `{"name":"other-code","code":225,"format":"text"}`},
 		{"POST", "/v1/keys", `{"name":"k2","algorithm":"hmac-sha256","secret":"` + fakeSecretB + `"}`},
-		{"POST", "/v1/zones", `{"name":"new.example.","primary":["192.168.10.10"],"key":"rndc-key"}`},
-		{"POST", "/v1/comments", `{"anchor":"key:rndc-key","position":"before","text":"# x"}`},
+		{"POST", "/v1/zones", `{"name":"new.example.","primary":["192.168.10.10"],"key":"{key:rndc-key}"}`},
+		{"POST", "/v1/comments", `{"anchor":"{key:rndc-key}","position":"before","text":"# x"}`},
 		{"POST", "/v1/draft/batch", `{"operations":[{"method":"PATCH","path":"/v1/global","body":{"options":[{"name":"domain-name","op":"option","value":"y.example"}]}}]}`},
 		{"DELETE", "/v1/draft", ""},
 		{"POST", "/v1/live/adopt", ""},
 		{"POST", "/v1/import/live", ""},
 		{"POST", "/v1/deployments", ""},
 	} {
-		w := d.do(c.method, c.path, d.authHdr(), c.body, hdr...)
+		w := d.do(c.method, c.path, d.authHdr(), d.at(t, c.body), hdr...)
 		if w.Code != 409 || problemCode(t, w.Body.String()) != "deployment_running" {
 			t.Errorf("%s %s: %d %s", c.method, c.path, w.Code, w.Body.String())
 		}

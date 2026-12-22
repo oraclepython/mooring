@@ -2,7 +2,6 @@ package api
 
 import (
 	"encoding/json"
-	"net/url"
 	"strings"
 	"testing"
 )
@@ -41,7 +40,7 @@ func TestOnBlock(t *testing.T) {
 	if !hasText(f.export(t), `on release { set lt = "y"; set mt = "z"; }`) {
 		t.Fatalf("export:\n%s", f.export(t))
 	}
-	if c, cm, et := f.bwrite(t, "POST", "/v1/comments", tag, `{"anchor":"block:`+id+`","position":"before","text":"# on release"}`); c != 201 {
+	if c, cm, et := f.bwrite(t, "POST", "/v1/comments", tag, `{"anchor":"`+id+`","position":"before","text":"# on release"}`); c != 201 {
 		t.Fatalf("comment: %d %v", c, cm)
 	} else {
 		tag = et
@@ -146,7 +145,7 @@ func TestDefineBlock(t *testing.T) {
 		t.Fatalf("caller 1: %d %v", code, m)
 	}
 	c1 := m["id"].(string)
-	code, m, tag = f.bwrite(t, "POST", "/v1/reservations/h1/blocks", tag, `{"kind":"if","expr":{"call":"known"},
+	code, m, tag = f.bwrite(t, "POST", f.at(t, "/v1/reservations/{host:h1}/blocks"), tag, `{"kind":"if","expr":{"call":"known"},
 		"body":[{"text":"set v = fn(\"a\", \"b\")"}]}`)
 	if code != 201 {
 		t.Fatalf("caller 2: %d %v", code, m)
@@ -165,7 +164,7 @@ func TestDefineBlock(t *testing.T) {
 		}
 	}
 	// A second define of the same name is a 409.
-	if code, m, _ := f.bwrite(t, "POST", "/v1/groups/g/blocks", tag, `{"kind":"define","name":"FN","params":["pz"]}`); code != 409 {
+	if code, m, _ := f.bwrite(t, "POST", f.at(t, "/v1/groups/{group:g}/blocks"), tag, `{"kind":"define","name":"FN","params":["pz"]}`); code != 409 {
 		t.Errorf("redefine: %d %v", code, m)
 	}
 	for _, body := range []string{`{"kind":"define"}`, `{"kind":"define","name":"1"}`, `{"kind":"define","name":"a b"}`, `{"kind":"define","name":"ab"}`,
@@ -233,28 +232,28 @@ func TestDeleteBlockHoldingCalledDefine(t *testing.T) {
 // only inside the region goes with it.
 func TestRegionDeleteHoldingCalledDefine(t *testing.T) {
 	for _, r := range []struct{ scope, del string }{
-		{"/v1/groups/g", "/v1/groups/g"},
-		{"/v1/reservations/h1", "/v1/reservations/h1"},
+		{"/v1/groups/{group:g}", "/v1/groups/{group:g}"},
+		{"/v1/reservations/{host:h1}", "/v1/reservations/{host:h1}"},
 	} {
 		f, tag := blockFixture(t)
-		code, m, tag := f.bwrite(t, "POST", r.scope+"/blocks", tag, `{"kind":"define","name":"fn","params":["px"],"body":[{"text":"return px"}]}`)
+		code, m, tag := f.bwrite(t, "POST", f.at(t, r.scope+"/blocks"), tag, `{"kind":"define","name":"fn","params":["px"],"body":[{"text":"return px"}]}`)
 		if code != 201 {
 			t.Fatalf("%s define: %d %v", r.scope, code, m)
 		}
-		code, m, tag = f.bwrite(t, "POST", r.scope+"/blocks", tag, `{"kind":"on","events":["commit"],"body":[{"text":"set v = fn(\"a\")"}]}`)
+		code, m, tag = f.bwrite(t, "POST", f.at(t, r.scope+"/blocks"), tag, `{"kind":"on","events":["commit"],"body":[{"text":"set v = fn(\"a\")"}]}`)
 		if code != 201 {
 			t.Fatalf("%s inner caller: %d %v", r.scope, code, m)
 		}
-		if code, m, _ := f.bwrite(t, "DELETE", r.del, tag, ""); code != 200 {
+		if code, m, _ := f.bwrite(t, "DELETE", f.at(t, r.del), tag, ""); code != 200 {
 			t.Errorf("DELETE %s, called inside only: %d %v", r.del, code, m)
 		}
 	}
 	for _, r := range []struct{ scope, del string }{
-		{"/v1/groups/g", "/v1/groups/g"},
-		{"/v1/reservations/h1", "/v1/reservations/h1"},
+		{"/v1/groups/{group:g}", "/v1/groups/{group:g}"},
+		{"/v1/reservations/{host:h1}", "/v1/reservations/{host:h1}"},
 	} {
 		f, tag := blockFixture(t)
-		code, m, tag := f.bwrite(t, "POST", r.scope+"/blocks", tag, `{"kind":"define","name":"fn","params":["px"],"body":[{"text":"return px"}]}`)
+		code, m, tag := f.bwrite(t, "POST", f.at(t, r.scope+"/blocks"), tag, `{"kind":"define","name":"fn","params":["px"],"body":[{"text":"return px"}]}`)
 		if code != 201 {
 			t.Fatalf("%s define: %d %v", r.scope, code, m)
 		}
@@ -263,7 +262,7 @@ func TestRegionDeleteHoldingCalledDefine(t *testing.T) {
 			t.Fatalf("%s outer caller: %d %v", r.scope, code, m)
 		}
 		caller := m["id"].(string)
-		code, m, _ = f.bwrite(t, "DELETE", r.del, tag, "")
+		code, m, _ = f.bwrite(t, "DELETE", f.at(t, r.del), tag, "")
 		if codes := strings.Join(errPaths(m), ","); code != 409 || !strings.Contains(codes, "called") || !strings.Contains(errText(m), caller) {
 			t.Errorf("DELETE %s: %d %v", r.del, code, m)
 		}
@@ -368,15 +367,15 @@ func TestPoolSubclassDeleteHoldingCalledDefine(t *testing.T) {
 		"class \"byid\" {\n\tmatch pick-first-value (option dhcp-client-identifier, hardware);\n}\n" +
 		"subclass \"byid\" \"abc\" {\n\toption routers 10.0.0.1;\n}\n"
 	for _, r := range []string{
-		"/v1/subnets/10.0.0.0_24/pools/10.0.0.100-10.0.0.150",
-		"/v1/classes/byid/subclasses/" + url.PathEscape(`"abc"`),
+		"/v1/pools/{pool:10.0.0.0_24/10.0.0.100-10.0.0.150}",
+		`/v1/subclasses/{subclass:byid/"abc"}`,
 	} {
 		f, tag := subnetFixture(t, src)
 		f.srv.RegisterGroups()
 		f.srv.RegisterComments()
 		f.srv.RegisterClasses()
 		f.srv.RegisterBlocks()
-		code, m, tag := f.bwrite(t, "POST", r+"/blocks", tag, `{"kind":"define","name":"fn","params":["px"],"body":[{"text":"return px"}]}`)
+		code, m, tag := f.bwrite(t, "POST", f.at(t, r+"/blocks"), tag, `{"kind":"define","name":"fn","params":["px"],"body":[{"text":"return px"}]}`)
 		if code != 201 {
 			t.Fatalf("%s define: %d %v", r, code, m)
 		}
@@ -385,7 +384,7 @@ func TestPoolSubclassDeleteHoldingCalledDefine(t *testing.T) {
 			t.Fatalf("%s caller: %d %v", r, code, m)
 		}
 		caller := m["id"].(string)
-		code, m, _ = f.bwrite(t, "DELETE", r, tag, "")
+		code, m, _ = f.bwrite(t, "DELETE", f.at(t, r), tag, "")
 		if codes := strings.Join(errPaths(m), ","); code != 409 || !strings.Contains(codes, "called") || !strings.Contains(errText(m), caller) {
 			t.Errorf("DELETE %s: %d %v", r, code, m)
 		}

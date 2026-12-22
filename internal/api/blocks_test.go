@@ -99,7 +99,7 @@ func TestBlockLifecycle(t *testing.T) {
 		t.Fatalf("PATCH add: %d %v", code, m)
 	}
 	// A comment on elsif 0 is kept through a reorder.
-	if c, cm, et := f.bwrite(t, "POST", "/v1/comments", tag, `{"anchor":"block:`+id+`/elsif/0","position":"before","text":"# b branch"}`); c != 201 {
+	if c, cm, et := f.bwrite(t, "POST", "/v1/comments", tag, `{"anchor":"`+id+`/elsif/0","position":"before","text":"# b branch"}`); c != 201 {
 		t.Fatalf("comment: %d %v", c, cm)
 	} else {
 		tag = et
@@ -168,7 +168,7 @@ func TestBlockExpressionErrors(t *testing.T) {
 // default placed by default_at.
 func TestSwitchBlock(t *testing.T) {
 	f, tag := blockFixture(t)
-	code, m, tag := f.bwrite(t, "POST", "/v1/subnets/192.0.2.0_24/blocks", tag, `{"kind":"switch","expr":{"option":"host-name"},
+	code, m, tag := f.bwrite(t, "POST", f.at(t, "/v1/subnets/{subnet:192.0.2.0_24}/blocks"), tag, `{"kind":"switch","expr":{"option":"host-name"},
 		"cases":[{"value":{"string":"a"},"body":[{"text":"set v = \"1\""},{"text":"break"}]},
 			{"value":{"text":"\"b\""},"body":[{"text":"set v = \"2\""},{"text":"break"}]}],
 		"default":{"body":[{"text":"set v = \"3\""}]},"default_at":1}`)
@@ -215,7 +215,7 @@ func TestSwitchBlock(t *testing.T) {
 // block's branches by reference, and goes with its block on DELETE.
 func TestNestedBlocks(t *testing.T) {
 	f, tag := blockFixture(t)
-	_, m, tag := f.bwrite(t, "POST", "/v1/groups/g/blocks", tag, `{"kind":"if","expr":{"call":"known"},"else":{"body":[]}}`)
+	_, m, tag := f.bwrite(t, "POST", f.at(t, "/v1/groups/{group:g}/blocks"), tag, `{"kind":"if","expr":{"call":"known"},"else":{"body":[]}}`)
 	outer := m["id"].(string)
 	if m["parent"] != headModel(t, f).Global.Body[len(headModel(t, f).Global.Body)-1].(*model.Group).ID {
 		t.Errorf("parent %v", m["parent"])
@@ -258,11 +258,11 @@ func TestNestedBlocks(t *testing.T) {
 func TestBlockBodyInContext(t *testing.T) {
 	f, tag := blockFixture(t)
 	for _, tc := range []struct{ path, body, want string }{
-		{"/v1/reservations/h1/blocks", `{"kind":"if","expr":{"call":"known"},"body":[{"text":"range 192.0.2.10 192.0.2.20"}]}`, "body[0].text"},
+		{"/v1/reservations/{host:h1}/blocks", `{"kind":"if","expr":{"call":"known"},"body":[{"text":"range 192.0.2.10 192.0.2.20"}]}`, "body[0].text"},
 		{"/v1/global/blocks", `{"kind":"if","expr":{"call":"known"},"body":[{"text":"default-lease-time 1; deny booting"}]}`, "body[0].text"},
 		{"/v1/global/blocks", `{"kind":"if","expr":{"call":"known"},"body":[{"text":"case 1:"}]}`, "body[0].text"},
 	} {
-		code, m, _ := f.bwrite(t, "POST", tc.path, tag, tc.body)
+		code, m, _ := f.bwrite(t, "POST", f.at(t, tc.path), tag, tc.body)
 		if code != 422 || !strings.Contains(strings.Join(errPaths(m), ","), tc.want) {
 			t.Errorf("%s %s: %d %v", tc.path, tc.body, code, errPaths(m))
 		}
@@ -274,7 +274,7 @@ func TestBlockBodyInContext(t *testing.T) {
 		}
 	}
 	f.unchanged(t, tag)
-	code, m, _ := f.bwrite(t, "POST", "/v1/reservations/h1/blocks", tag, `{"kind":"if","expr":{"call":"known"},"body":[{"text":"option host-name \"x\""}]}`)
+	code, m, _ := f.bwrite(t, "POST", f.at(t, "/v1/reservations/{host:h1}/blocks"), tag, `{"kind":"if","expr":{"call":"known"},"body":[{"text":"option host-name \"x\""}]}`)
 	if code != 201 || m["parent"] != "reservation:h1" {
 		t.Errorf("host block: %d %v", code, m)
 	}

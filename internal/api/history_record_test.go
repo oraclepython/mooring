@@ -215,7 +215,7 @@ func TestSecretsNeverStored(t *testing.T) {
 	}
 	w = d.deploy(w.Header().Get("ETag"))
 	body(t, w, 201)
-	w = d.do("PATCH", "/v1/keys/k2", d.authHdr(), `{"secret":"`+fakeSecretB+`"}`,
+	w = d.do("PATCH", d.at(t, "/v1/keys/{key:k2}"), d.authHdr(), `{"secret":"`+fakeSecretB+`"}`,
 		"If-Match", w.Header().Get("ETag"), "Content-Type", "application/json")
 	if w.Code != 200 {
 		t.Fatalf("patch: %d %s", w.Code, w.Body.String())

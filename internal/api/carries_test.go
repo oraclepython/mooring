@@ -20,12 +20,12 @@ const branchSrc = "if option host-name = \"a\" {\n\tdefault-lease-time 600;\n" +
 func TestLookupsWalkBranches(t *testing.T) {
 	f, tag := hostFixture(t, branchSrc)
 	f.srv.RegisterKeysZones()
-	k := decodeObject(t, f.do("GET", "/v1/keys/K2", f.authHdr(), ""))
+	k := decodeObject(t, f.do("GET", f.at(t, "/v1/keys/{key:k2}"), f.authHdr(), ""))
 	block, ok := strings.CutSuffix(k["parent"].(string), "/else")
 	if k["name"] != "k2" || !ok || !strings.HasPrefix(block, "if=") {
 		t.Fatalf("key in else: %v", k)
 	}
-	z := decodeObject(t, f.do("GET", "/v1/zones/z.example", f.authHdr(), ""))
+	z := decodeObject(t, f.do("GET", f.at(t, "/v1/zones/{zone:z.example}"), f.authHdr(), ""))
 	if z["name"] != "z.example." || z["parent"] != block+"/elsif/0" {
 		t.Fatalf("zone in elsif: %v", z)
 	}
@@ -74,11 +74,12 @@ func TestCommentAnchorsNewRegions(t *testing.T) {
 	}
 	gid := gs[0]["id"].(string)
 	for i, a := range []string{
-		"shared-network:sn", "group:" + gid, "class:byid", `subclass:byid/"abc"`, "failover-peer:fp",
-		"statement:shared-network:sn/default-lease-time 600", "statement:group:" + gid + "/max-lease-time 700",
-		"statement:class:byid/lease limit 4", `option:subclass:byid/"abc"/routers`, "statement:failover-peer:fp/mclt 3600",
+		"{shared-network:sn}", gid, "{class:byid}", `{subclass:byid/"abc"}`, "{failover-peer:fp}",
+		"statement:{shared-network:sn}/default-lease-time 600", "statement:" + gid + "/max-lease-time 700",
+		"statement:{class:byid}/lease limit 4", `option:{subclass:byid/"abc"}/routers`, "statement:{failover-peer:fp}/mclt 3600",
 	} {
 		text := "# c" + string(rune('a'+i))
+		a = f.at(t, a)
 		body := `{"anchor":` + jsonString(a) + `,"position":"before","text":"` + text + `"}`
 		code, m, et := f.cwrite(t, "POST", "/v1/comments", tag, body)
 		if code != 201 {
@@ -117,15 +118,20 @@ func TestCommentInlineTrailingNewRegions(t *testing.T) {
 	f, tag := commentFixture(t, regionsSrc)
 	f.srv.RegisterGroups()
 	gid := groupList(t, f)[0]["id"].(string)
-	for _, a := range []string{"shared-network:sn", "group:" + gid, "class:byid", `subclass:byid/"abc"`, "failover-peer:fp"} {
+	for _, r := range []struct{ label, anchor string }{
+		{"shared-network:sn", "{shared-network:sn}"}, {"group:" + gid, gid}, {"class:byid", "{class:byid}"},
+		{`subclass:byid/"abc"`, `{subclass:byid/"abc"}`}, {"failover-peer:fp", "{failover-peer:fp}"},
+	} {
+		a := r.label
 		for _, pos := range []string{"inline", "trailing"} {
 			text := "# " + pos + " on " + a
-			body := `{"anchor":` + jsonString(a) + `,"position":"` + pos + `","text":` + jsonString(text) + `}`
+			anchor := f.at(t, r.anchor)
+			body := `{"anchor":` + jsonString(anchor) + `,"position":"` + pos + `","text":` + jsonString(text) + `}`
 			code, m, et := f.cwrite(t, "POST", "/v1/comments", tag, body)
 			if code != 201 {
 				t.Fatalf("POST %s at %s: %d %v", pos, a, code, m)
 			}
-			rows := find(f.listComments(t, "?anchor="+url.QueryEscape(a)), text)
+			rows := find(f.listComments(t, "?anchor="+url.QueryEscape(anchor)), text)
 			if len(rows) != 1 || rows[0].Position != pos || rows[0].ReadOnly {
 				t.Fatalf("listed %s at %s: %v", pos, a, rows)
 			}

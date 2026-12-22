@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -120,7 +121,7 @@ func TestCommentListAnchors(t *testing.T) {
 	if len(ids) != len(rows) {
 		t.Errorf("ids not unique: %v", rows)
 	}
-	sub := f.listComments(t, "?anchor=subnet:192.168.30.0_24")
+	sub := f.listComments(t, "?anchor="+url.QueryEscape(f.at(t, "{subnet:192.168.30.0_24}")))
 	if len(sub) != 2 || sub[0].Position != "section" || !strings.HasPrefix(sub[0].Text, "####") || sub[1].Text != "# comment 3" {
 		t.Errorf("filtered: %v", sub)
 	}
@@ -131,7 +132,7 @@ func TestCommentListAnchors(t *testing.T) {
 // anchor, and the section stays the subnet's.
 func TestCommentBeforeSectionHead(t *testing.T) {
 	f, tag := commentFixture(t, "")
-	code, m, _ := f.cwrite(t, "POST", "/v1/comments", tag, `{"anchor":"reservation:host001","position":"before","text":"# printer"}`)
+	code, m, _ := f.cwrite(t, "POST", "/v1/comments", tag, f.at(t, `{"anchor":"{host:host001}","position":"before","text":"# printer"}`))
 	if code != 201 {
 		t.Fatalf("POST: %d %v", code, m)
 	}
@@ -156,11 +157,11 @@ func TestCommentPlacementRefused(t *testing.T) {
 	f, tag := commentFixture(t, "")
 	for _, tc := range []struct{ body, lands string }{
 		// A host's own section group is re-anchored to its subnet.
-		{`{"anchor":"reservation:host005","position":"section","text":"####"}`, "subnet:192.168.30.0_24"},
+		{`{"anchor":"{host:host005}","position":"section","text":"####"}`, "subnet:192.168.30.0_24"},
 		// A hashes-only before group on a host is a section heading.
-		{`{"anchor":"reservation:host005","position":"before","text":"#####"}`, "subnet:192.168.30.0_24"},
+		{`{"anchor":"{host:host005}","position":"before","text":"#####"}`, "subnet:192.168.30.0_24"},
 	} {
-		code, m, _ := f.cwrite(t, "POST", "/v1/comments", tag, tc.body)
+		code, m, _ := f.cwrite(t, "POST", "/v1/comments", tag, f.at(t, tc.body))
 		if code != 422 || errCode(m) != "anchor_moved" || !strings.Contains(errMessage(m), f.anchorFor(tc.lands)) {
 			t.Errorf("%s: %d %v, want 422 anchor_moved naming %s", tc.body, code, m, tc.lands)
 		}
@@ -173,7 +174,7 @@ func TestCommentPlacementRefused(t *testing.T) {
 func TestCommentIDStable(t *testing.T) {
 	f, tag := commentFixture(t, "")
 	before := find(f.listComments(t, ""), "# comment 5")[0].ID
-	code, _, tag := f.cwrite(t, "POST", "/v1/comments", tag, `{"anchor":"option:reservation:host040/domain-name-servers","position":"inline","text":"# dns"}`)
+	code, _, tag := f.cwrite(t, "POST", "/v1/comments", tag, f.at(t, `{"anchor":"option:{host:host040}/domain-name-servers","position":"inline","text":"# dns"}`))
 	if code != 201 {
 		t.Fatalf("POST: %d", code)
 	}
@@ -191,7 +192,7 @@ func TestCommentIdenticalOrdinals(t *testing.T) {
 	f, tag := commentFixture(t, "")
 	var ids []string
 	for range 2 {
-		code, m, t2 := f.cwrite(t, "POST", "/v1/comments", tag, `{"anchor":"key:rndc-key","position":"trailing","text":"# same"}`)
+		code, m, t2 := f.cwrite(t, "POST", "/v1/comments", tag, f.at(t, `{"anchor":"{key:rndc-key}","position":"trailing","text":"# same"}`))
 		if code != 201 {
 			t.Fatalf("POST: %d %v", code, m)
 		}
@@ -226,7 +227,7 @@ func TestCommentPatch(t *testing.T) {
 		t.Fatalf("position: %d %v", code, m)
 	}
 	id = m["id"].(string)
-	code, m, tag = f.cwrite(t, "PATCH", "/v1/comments/"+id, tag, `{"anchor":"zone:wifi.example.net.","position":"before"}`)
+	code, m, tag = f.cwrite(t, "PATCH", "/v1/comments/"+id, tag, f.at(t, `{"anchor":"{zone:wifi.example.net.}","position":"before"}`))
 	if code != 200 || m["anchor_label"] != "zone:wifi.example.net." || m["position"] != "before" {
 		t.Fatalf("anchor: %d %v", code, m)
 	}
@@ -256,7 +257,7 @@ func TestCommentFreeGroups(t *testing.T) {
 	if out := f.export(t); !strings.HasSuffix(out, "}\n\n# end of file\n") {
 		t.Errorf("rendered end:\n%s", out[max(0, len(out)-200):])
 	}
-	code, m, _ = f.cwrite(t, "PATCH", "/v1/comments/"+m["id"].(string), tag, `{"anchor":"subnet:192.168.10.0_24"}`)
+	code, m, _ = f.cwrite(t, "PATCH", "/v1/comments/"+m["id"].(string), tag, f.at(t, `{"anchor":"{subnet:192.168.10.0_24}"}`))
 	if code != 200 || m["anchor_label"] != "subnet:192.168.10.0_24" || m["position"] != "before" {
 		t.Fatalf("move: %d %v", code, m)
 	}
@@ -282,11 +283,11 @@ func TestCommentRequestRefusals(t *testing.T) {
 		{`{"anchor":"global","position":"before","text":"# x","id":"abc"}`, 400, "read_only"},
 		{`{"anchor":"global","position":"inline","text":"# x"}`, 422, "invalid_position"},
 		{`{"anchor":"option:global/ntp-servers","position":"trailing","text":"# x"}`, 422, "invalid_position"},
-		{`{"anchor":"pool:192.168.30.151-192.168.30.253","position":"section","text":"# x"}`, 422, "invalid_position"},
+		{`{"anchor":"{pool:192.168.30.0_24/192.168.30.151-192.168.30.253}","position":"section","text":"# x"}`, 422, "invalid_position"},
 		{`{"anchor":"reservation:nosuch","position":"before","text":"# x"}`, 422, "unknown_anchor"},
-		{`{"anchor":"statement:key:rndc-key/secret","position":"before","text":"# x"}`, 0, ""},
+		{`{"anchor":"statement:{key:rndc-key}/secret","position":"before","text":"# x"}`, 0, ""},
 	} {
-		code, m, _ := f.cwrite(t, "POST", "/v1/comments", tag, tc.body)
+		code, m, _ := f.cwrite(t, "POST", "/v1/comments", tag, f.at(t, tc.body))
 		if tc.code == 0 {
 			if code != 201 {
 				t.Errorf("%s: %d %v", tc.body, code, m)
@@ -342,7 +343,7 @@ func TestCommentBlockAnchors(t *testing.T) {
 	if code, m, _ := f.cwrite(t, "POST", "/v1/comments", et, `{"anchor":"path:Global/Group#0/If#0/Param(default-lease-time)#0","position":"inline","text":"# x"}`); code != 422 || errCode(m) != "unknown_anchor" {
 		t.Errorf("old path anchor: %d %v", code, m)
 	}
-	if code, m, _ := f.cwrite(t, "POST", "/v1/comments", et, `{"anchor":"reservation:g1","position":"inline","text":"# grouped host"}`); code != 201 {
+	if code, m, _ := f.cwrite(t, "POST", "/v1/comments", et, f.at(t, `{"anchor":"{host:g1}","position":"inline","text":"# grouped host"}`)); code != 201 {
 		t.Errorf("comment on a grouped host: %d %v", code, m)
 	}
 }
@@ -352,8 +353,8 @@ func TestCommentBlockAnchors(t *testing.T) {
 func TestCommentBatch(t *testing.T) {
 	f, tag := commentFixture(t, "")
 	id := find(f.listComments(t, ""), "# comment 2")[0].ID
-	code, m, _ := f.batch(t, tag, `[{"method":"POST","path":"/v1/comments","body":{"anchor":"reservation:host001","position":"before","text":"# a"}},`+
-		`{"method":"PATCH","path":"/v1/comments/`+id+`","body":{"text":"# b"}}]`)
+	code, m, _ := f.batch(t, tag, f.at(t, `[{"method":"POST","path":"/v1/comments","body":{"anchor":"{host:host001}","position":"before","text":"# a"}},`+
+		`{"method":"PATCH","path":"/v1/comments/`+id+`","body":{"text":"# b"}}]`))
 	if code != 200 {
 		t.Fatalf("batch: %d %v", code, m)
 	}
@@ -379,7 +380,7 @@ func TestNonCommentWriteMovingComment(t *testing.T) {
 	f, tag := commentFixture(t, src)
 	f.srv.RegisterSubnets()
 	lands := f.anchorFor("subnet:10.0.0.0_24") + " (section)"
-	code, m, _ := f.cwrite(t, "DELETE", "/v1/subnets/10.0.1.0_24", tag, "")
+	code, m, _ := f.cwrite(t, "DELETE", f.at(t, "/v1/subnets/{subnet:10.0.1.0_24}"), tag, "")
 	if code != 422 || errCode(m) != "anchor_moved" || !strings.Contains(errMessage(m), lands) {
 		t.Errorf("DELETE: %d %v, want 422 anchor_moved naming subnet:10.0.0.0_24 (section)", code, m)
 	}

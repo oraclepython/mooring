@@ -39,22 +39,7 @@ func (f *fixture) at(t *testing.T, s string) string {
 
 // translatedFiles are the test files that still have requests by name, which
 // do translates into ids. The list only shrinks.
-var translatedFiles = map[string]bool{
-	"batch6b_test.go":        true,
-	"batch_test.go":          true,
-	"batchsteps_test.go":     true,
-	"blocks_events_test.go":  true,
-	"blocks_test.go":         true,
-	"carries_test.go":        true,
-	"comments_test.go":       true,
-	"deployments_test.go":    true,
-	"fixwave_test.go":        true,
-	"global_test.go":         true,
-	"history_record_test.go": true,
-	"ids_test.go":            true,
-	"masked_test.go":         true,
-	"openapi_test.go":        true,
-}
+var translatedFiles = map[string]bool{}
 
 // refuseByName panics when the outermost test file of the call is not one of
 // translatedFiles.

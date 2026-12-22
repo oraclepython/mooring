@@ -38,14 +38,14 @@ func (f *fixture) batch(t *testing.T, tag, ops string) (int, map[string]any, []b
 
 func TestBatchSwapsFixedAddresses(t *testing.T) {
 	f, tag := batchFixture(t)
-	if code, _ := f.write(t, "PATCH", "/v1/reservations/a", tag, `{"fixed_addresses":["192.0.2.6"]}`); code != 422 {
+	if code, _ := f.write(t, "PATCH", f.at(t, "/v1/reservations/{host:a}"), tag, `{"fixed_addresses":["192.0.2.6"]}`); code != 422 {
 		t.Fatalf("single PATCH: %d, want 422 (C4)", code)
 	}
-	code, m, body := f.batch(t, tag, `[
-		{"method":"PATCH","path":"/v1/reservations/a","body":{"fixed_addresses":["192.0.2.6"]}},
-		{"method":"PATCH","path":"/v1/reservations/b","body":{"fixed_addresses":["192.0.2.5"]}},
-		{"method":"PUT","path":"/v1/reservations/a/options/domain-name","body":{"value":"\"a.example\""}},
-		{"method":"PUT","path":"/v1/reservations/b/options/domain-name","body":{"value":"\"b.example\""}}]`)
+	code, m, body := f.batch(t, tag, f.at(t, `[
+		{"method":"PATCH","path":"/v1/reservations/{host:a}","body":{"fixed_addresses":["192.0.2.6"]}},
+		{"method":"PATCH","path":"/v1/reservations/{host:b}","body":{"fixed_addresses":["192.0.2.5"]}},
+		{"method":"PUT","path":"/v1/reservations/{host:a}/options/domain-name","body":{"value":"\"a.example\""}},
+		{"method":"PUT","path":"/v1/reservations/{host:b}/options/domain-name","body":{"value":"\"b.example\""}}]`))
 	if code != 200 {
 		t.Fatalf("batch: %d %s", code, body)
 	}
@@ -99,14 +99,14 @@ func TestBatchRefusals(t *testing.T) {
 		code      int
 		paths     []string
 	}{
-		{"last fails", `[{"method":"PATCH","path":"/v1/reservations/a","body":{"mac":"02:00:00:00:00:09"}},
+		{"last fails", `[{"method":"PATCH","path":"/v1/reservations/{host:a}","body":{"mac":"02:00:00:00:00:09"}},
 			{"method":"DELETE","path":"/v1/reservations/host=01a2421f-0000-7000-8000-000000000000"}]`, 404, []string{"operations[1]"}},
-		{"deleted", `[{"method":"DELETE","path":"/v1/reservations/a"},
-			{"method":"PATCH","path":"/v1/reservations/a","body":{"mac":"02:00:00:00:00:09"}}]`, 422, []string{"operations[1]", "operations[0]"}},
-		{"set twice", `[{"method":"PATCH","path":"/v1/reservations/a","body":{"mac":"02:00:00:00:00:08"}},
-			{"method":"PATCH","path":"/v1/reservations/a","body":{"mac":"02:00:00:00:00:09"}}]`, 422, []string{"operations[1]", "operations[0]"}},
-		{"set twice after rename", `[{"method":"PATCH","path":"/v1/reservations/a","body":{"name":"z","mac":"02:00:00:00:00:08"}},
-			{"method":"PATCH","path":"/v1/reservations/a","body":{"mac":"02:00:00:00:00:09"}}]`, 422, []string{"operations[1]", "operations[0]"}},
+		{"deleted", `[{"method":"DELETE","path":"/v1/reservations/{host:a}"},
+			{"method":"PATCH","path":"/v1/reservations/{host:a}","body":{"mac":"02:00:00:00:00:09"}}]`, 422, []string{"operations[1]", "operations[0]"}},
+		{"set twice", `[{"method":"PATCH","path":"/v1/reservations/{host:a}","body":{"mac":"02:00:00:00:00:08"}},
+			{"method":"PATCH","path":"/v1/reservations/{host:a}","body":{"mac":"02:00:00:00:00:09"}}]`, 422, []string{"operations[1]", "operations[0]"}},
+		{"set twice after rename", `[{"method":"PATCH","path":"/v1/reservations/{host:a}","body":{"name":"z","mac":"02:00:00:00:00:08"}},
+			{"method":"PATCH","path":"/v1/reservations/{host:a}","body":{"mac":"02:00:00:00:00:09"}}]`, 422, []string{"operations[1]", "operations[0]"}},
 		{"undo", `[{"method":"DELETE","path":"/v1/global/options/domain-name"},
 			{"method":"PUT","path":"/v1/global/options/domain-name","body":{"value":"\"example.net\""}}]`, 422, []string{"operations[1]", "operations[0]"}},
 		{"statement undo", `[{"method":"POST","path":"/v1/global/statements","body":{"statement":"default-lease-time 600"}},
@@ -116,13 +116,13 @@ func TestBatchRefusals(t *testing.T) {
 		{"path not allowed", `[{"method":"DELETE","path":"/v1/draft"}]`, 422, []string{"operations[0].path"}},
 		{"method not allowed", `[{"method":"GET","path":"/v1/global"}]`, 422, []string{"operations[0].method"}},
 		{"L1 with index", `[{"method":"PATCH","path":"/v1/global","body":{}},
-			{"method":"PATCH","path":"/v1/reservations/b","body":{"mac":"zz"}},
-			{"method":"PATCH","path":"/v1/reservations/a","body":{"fixed_addresses":["1.2.3.400"]}}]`, 400, []string{"operations[1].mac", "operations[2].fixed_addresses[0]"}},
+			{"method":"PATCH","path":"/v1/reservations/{host:b}","body":{"mac":"zz"}},
+			{"method":"PATCH","path":"/v1/reservations/{host:a}","body":{"fixed_addresses":["1.2.3.400"]}}]`, 400, []string{"operations[1].mac", "operations[2].fixed_addresses[0]"}},
 		{"empty", `[]`, 400, []string{"operations"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, tag := batchFixture(t)
-			code, _, body := f.batch(t, tag, tc.ops)
+			code, _, body := f.batch(t, tag, f.at(t, tc.ops))
 			paths, _ := problemOf(t, body)
 			if code != tc.code || !slices.Equal(paths, tc.paths) {
 				t.Errorf("got %d %v, want %d %v: %s", code, paths, tc.code, tc.paths, body)
@@ -152,9 +152,9 @@ func effectKeys(m map[string]any) []string {
 
 func TestBatchIdentityEffects(t *testing.T) {
 	f, tag := batchFixture(t)
-	code, m, body := f.batch(t, tag, `[
-		{"method":"PATCH","path":"/v1/reservations/a","body":{"fixed_addresses":["192.0.2.6"],"mac":"02:00:00:00:00:02"}},
-		{"method":"PATCH","path":"/v1/reservations/b","body":{"fixed_addresses":["192.0.2.5"],"mac":"02:00:00:00:00:01"}}]`)
+	code, m, body := f.batch(t, tag, f.at(t, `[
+		{"method":"PATCH","path":"/v1/reservations/{host:a}","body":{"fixed_addresses":["192.0.2.6"],"mac":"02:00:00:00:00:02"}},
+		{"method":"PATCH","path":"/v1/reservations/{host:b}","body":{"fixed_addresses":["192.0.2.5"],"mac":"02:00:00:00:00:01"}}]`))
 	if code != 200 {
 		t.Fatalf("batch: %d %s", code, body)
 	}
@@ -163,7 +163,7 @@ func TestBatchIdentityEffects(t *testing.T) {
 		t.Errorf("effects %v, want %v", got, want)
 	}
 	f, tag = batchFixture(t)
-	code, m = f.write(t, "PATCH", "/v1/reservations/a", tag, `{"client_id":"01:aa:bb"}`)
+	code, m = f.write(t, "PATCH", f.at(t, "/v1/reservations/{host:a}"), tag, `{"client_id":"01:aa:bb"}`)
 	if got := effectKeys(m); code != 200 || !slices.Equal(got, []string{"host a client-id"}) {
 		t.Errorf("client_id PATCH: %d %v", code, got)
 	}
@@ -182,8 +182,8 @@ func TestBatchLimitAndCodes(t *testing.T) {
 	if !strings.Contains(string(body), `"code":"set_twice"`) {
 		t.Errorf("PUT then DELETE: %s", body)
 	}
-	code, _, body = f.batch(t, tag, `[{"method":"PATCH","path":"/v1/reservations/a","body":{"mac":"zz"}},
-		{"method":"POST","path":"/v1/global/statements","body":{"statement":"no-such-statement 1"}}]`)
+	code, _, body = f.batch(t, tag, f.at(t, `[{"method":"PATCH","path":"/v1/reservations/{host:a}","body":{"mac":"zz"}},
+		{"method":"POST","path":"/v1/global/statements","body":{"statement":"no-such-statement 1"}}]`))
 	if code != 422 {
 		t.Errorf("L1 and L2 mixed: %d %s", code, body)
 	}
@@ -214,7 +214,7 @@ const scopeSrc = "subnet 192.0.2.0 netmask 255.255.255.0 {\n\toption domain-name
 // when the deleted item is the target or one of its ancestors, not a
 // sibling in the same subnet or host.
 func TestBatchDeletedTargetsOnlyAncestors(t *testing.T) {
-	sn, h := "/v1/subnets/192.0.2.0_24", "/v1/reservations/a"
+	sn, h := "/v1/subnets/{subnet:192.0.2.0_24}", "/v1/reservations/{host:a}"
 	for _, tc := range []struct {
 		name, ops string
 		code      int
@@ -241,7 +241,7 @@ func TestBatchDeletedTargetsOnlyAncestors(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, tag := subnetFixture(t, scopeSrc)
-			code, _, body := f.batch(t, tag, tc.ops)
+			code, _, body := f.batch(t, tag, f.at(t, tc.ops))
 			paths, _ := problemOf(t, body)
 			if code != tc.code || !slices.Equal(paths, tc.paths) {
 				t.Errorf("got %d %v, want %d %v: %s", code, paths, tc.code, tc.paths, body)

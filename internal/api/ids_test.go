@@ -108,14 +108,14 @@ func TestViewsCarryID(t *testing.T) {
 		kind model.Kind
 		path string
 	}{
-		{model.KindHost, "/v1/reservations/a"}, {model.KindSubnet, "/v1/subnets/192.0.2.0_24"},
-		{model.KindPool, "/v1/subnets/192.0.2.0_24/pools/192.0.2.100-192.0.2.120"},
-		{model.KindSharedNetwork, "/v1/shared-networks/sn"}, {model.KindClass, "/v1/classes/c"},
-		{model.KindSubclass, "/v1/classes/c/subclasses/%22x%22"}, {model.KindKey, "/v1/keys/k"},
-		{model.KindZone, "/v1/zones/z.example"}, {model.KindFailoverPeer, "/v1/failover-peers/fp"},
-		{model.KindOptionSpace, "/v1/option-spaces/sp"}, {model.KindOptionDef, "/v1/option-definitions/sp.x"},
+		{model.KindHost, "/v1/reservations/{host:a}"}, {model.KindSubnet, "/v1/subnets/{subnet:192.0.2.0_24}"},
+		{model.KindPool, "/v1/pools/{pool:192.0.2.0_24/192.0.2.100-192.0.2.120}"},
+		{model.KindSharedNetwork, "/v1/shared-networks/{shared-network:sn}"}, {model.KindClass, "/v1/classes/{class:c}"},
+		{model.KindSubclass, `/v1/subclasses/{subclass:c/"x"}`}, {model.KindKey, "/v1/keys/{key:k}"},
+		{model.KindZone, "/v1/zones/{zone:z.example}"}, {model.KindFailoverPeer, "/v1/failover-peers/{failover-peer:fp}"},
+		{model.KindOptionSpace, "/v1/option-spaces/{option-space:sp}"}, {model.KindOptionDef, "/v1/option-definitions/{option-definition:sp.x}"},
 	} {
-		w := f.do("GET", tc.path, f.authHdr(), "")
+		w := f.do("GET", f.at(t, tc.path), f.authHdr(), "")
 		v := decodeObject(t, w)
 		if w.Code != 200 || byKind[tc.kind] == "" || v["id"] != byKind[tc.kind] {
 			t.Errorf("%s: %d id %v, model %q", tc.path, w.Code, v["id"], byKind[tc.kind])
@@ -133,8 +133,8 @@ func TestPatchIDReadOnly(t *testing.T) {
 	f, tag := subnetFixture(t, idsSrc)
 	m := headModel(t, f)
 	sub := m.Global.Body[2].(*model.Subnet)
-	for _, path := range []string{"/v1/subnets/192.0.2.0_24", "/v1/reservations/a"} {
-		w := f.do("PATCH", path, f.authHdr(), `{"id":"`+sub.ID+`"}`, "If-Match", tag)
+	for _, path := range []string{"/v1/subnets/{subnet:192.0.2.0_24}", "/v1/reservations/{host:a}"} {
+		w := f.do("PATCH", f.at(t, path), f.authHdr(), `{"id":"`+sub.ID+`"}`, "If-Match", tag)
 		p, c := errAt(t, w.Body.Bytes())
 		if w.Code != 400 || p != "id" || c != "read_only" {
 			t.Errorf("%s: %d %s", path, w.Code, w.Body.String())
@@ -188,7 +188,7 @@ func TestParentByID(t *testing.T) {
 	if code != 201 || v["parent"] != sub.ID {
 		t.Fatalf("create: %d %v", code, v)
 	}
-	got := decodeObject(t, f.do("GET", "/v1/reservations/c", f.authHdr(), ""))
+	got := decodeObject(t, f.do("GET", f.at(t, "/v1/reservations/{host:c}"), f.authHdr(), ""))
 	if got["parent"] != sub.ID {
 		t.Errorf("get: %v", got["parent"])
 	}
