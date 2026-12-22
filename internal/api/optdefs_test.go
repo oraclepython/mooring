@@ -47,7 +47,7 @@ func TestOptionDefsListAndGet(t *testing.T) {
 	if m["key"] != "dhcp.site-code" || m["space"] != "dhcp" {
 		t.Errorf("dhcp def: %v", m)
 	}
-	for _, p := range []string{"/v1/option-spaces/{none:option-space}", "/v1/option-definitions/{none:option-definition}", "/v1/option-definitions/{none:option-definition}"} {
+	for _, p := range []string{"/v1/option-spaces/{none:option-space}", "/v1/option-definitions/{none:option-definition}"} {
 		if w := f.do("GET", f.at(t, p), f.authHdr(), ""); w.Code != 404 {
 			t.Errorf("%s: %d", p, w.Code)
 		}

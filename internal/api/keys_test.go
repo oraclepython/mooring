@@ -73,7 +73,6 @@ func TestKeysAndZonesRead(t *testing.T) {
 	if k["name"] != "rndc-key" || k["algorithm"] != "hmac-sha256" || k["secret"] != model.Redacted || k["parent"] != "global" {
 		t.Fatalf("key %v", k)
 	}
-	// dhcpd looks key names up case-insensitively.
 	if w := f.do("GET", f.at(t, "/v1/keys/{key:rndc-key}"), f.authHdr(), ""); w.Code != 200 || w.Header().Get("ETag") == "" || decodeObject(t, w)["name"] != "rndc-key" {
 		t.Fatalf("get: %d %s", w.Code, w.Body.String())
 	}
@@ -88,11 +87,9 @@ func TestKeysAndZonesRead(t *testing.T) {
 	if z["name"] != "wifi.example.net." || z["key"] != k["id"] || z["key_name"] != "rndc-key" || !slices.Equal(anyStrings(z["primary"]), []string{"192.168.10.10"}) || len(anyStrings(z["secondary"])) != 0 {
 		t.Fatalf("zone %v", z)
 	}
-	// The trailing dot and case do not matter to dhcpd's zone lookup.
-	for _, p := range []string{"/v1/zones/{zone:wifi.example.net.}", "/v1/zones/{zone:wifi.example.net.}"} {
-		if w := f.do("GET", f.at(t, p), f.authHdr(), ""); w.Code != 200 || decodeObject(t, w)["name"] != "wifi.example.net." {
-			t.Fatalf("%s: %d %s", p, w.Code, w.Body.String())
-		}
+	p := "/v1/zones/{zone:wifi.example.net.}"
+	if w := f.do("GET", f.at(t, p), f.authHdr(), ""); w.Code != 200 || decodeObject(t, w)["name"] != "wifi.example.net." {
+		t.Fatalf("%s: %d %s", p, w.Code, w.Body.String())
 	}
 	if w := f.do("GET", f.at(t, "/v1/zones/{none:zone}"), f.authHdr(), ""); w.Code != 404 {
 		t.Fatalf("unknown zone: %d", w.Code)

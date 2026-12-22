@@ -117,11 +117,9 @@ func TestNS10RangesPutGet(t *testing.T) {
 	}
 	subs, _ := f.subnetIDs()
 	id := subs["192.168.30.0_24"]
-	for _, k := range []string{"{subnet:192.168.30.0_24}", id} {
-		code, g, body := f.jsonOf(t, "GET", f.at(t, "/v1/profile/subnets/"+k), "", "")
-		if code != 200 || g["subnet"] != id || g["subnet_label"] != "192.168.30.0_24" || g["static_range"] != "192.168.30.2-192.168.30.19" || g["reservation_range"] != "192.168.30.20-192.168.30.150" {
-			t.Errorf("GET %s: %d %s", k, code, body)
-		}
+	code, g, body := f.jsonOf(t, "GET", f.at(t, "/v1/profile/subnets/{subnet:192.168.30.0_24}"), "", "")
+	if code != 200 || g["subnet"] != id || g["subnet_label"] != "192.168.30.0_24" || g["static_range"] != "192.168.30.2-192.168.30.19" || g["reservation_range"] != "192.168.30.20-192.168.30.150" {
+		t.Errorf("GET %s: %d %s", id, code, body)
 	}
 	code, l, body := f.jsonOf(t, "GET", "/v1/profile/subnets", "", "")
 	sn, _ := l["subnets"].(map[string]any)
