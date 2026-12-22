@@ -33,6 +33,7 @@ type fx struct {
 	changes   []dhcpgate.State
 	logs      strings.Builder
 	g         *dhcpgate.Gate
+	blockCtx  bool          // when set, Status blocks until its context ends
 	hold      chan struct{} // when set, Status waits for it to close
 	entered   chan struct{} // closed when Status starts waiting
 }
@@ -46,10 +47,14 @@ func newFx() *fx {
 		haveDep:  true,
 	}
 	f.g = dhcpgate.New(dhcpgate.Inputs{
-		Status: func(context.Context) (*helperproto.TargetStatus, error) {
+		Status: func(ctx context.Context) (*helperproto.TargetStatus, error) {
 			f.mu.Lock()
-			hold, entered := f.hold, f.entered
+			block, hold, entered := f.blockCtx, f.hold, f.entered
 			f.mu.Unlock()
+			if block {
+				<-ctx.Done()
+				return nil, ctx.Err()
+			}
 			if hold != nil {
 				close(entered)
 				<-hold
@@ -301,8 +306,25 @@ func TestRunningNotReadyStaysClosed(t *testing.T) {
 	f := newFx()
 	f.status.Ready = false
 	f.g.Connected(ctx, t0)
-	f.want(t, false, dhcpgate.NotRunning)
+	f.want(t, false, dhcpgate.NotReady)
 	f.status.Ready = true
 	f.g.Recheck(ctx)
 	f.want(t, true, "")
+}
+
+func TestCheckBounded(t *testing.T) {
+	defer dhcpgate.SetCheckTimeout(50 * time.Millisecond)()
+	f := newFx()
+	f.blockCtx = true
+	done := make(chan struct{})
+	go func() {
+		f.g.Connected(ctx, t0)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("check did not return within 1s")
+	}
+	f.want(t, false, dhcpgate.Unknown)
 }

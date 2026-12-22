@@ -24,10 +24,13 @@ const (
 	Died              Reason = "dhcpd-died"
 	ConfigError       Reason = "dhcpd-config-error"
 	NotRunning        Reason = "not-running"
+	NotReady          Reason = "not-ready" // running, start marker not seen since StartedAt (leg 21)
 	Drift             Reason = "drift"
 	EventsUnavailable Reason = "events-unavailable"
 	Unknown           Reason = "unknown"
 )
+
+var checkTimeout = 10 * time.Second // bound of one gate evaluation; a stall reads as unknown (leg 21)
 
 // State is the gate's state. Since is when the current Open/Reason began;
 // CheckedAt is the last check.
@@ -160,6 +163,8 @@ func (g *Gate) check(ctx context.Context, cause string) {
 		g.set(false, EventsUnavailable, cause)
 		return
 	}
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
 	open, reason := g.evaluate(ctx)
 	g.set(open, reason, cause)
 }
@@ -173,8 +178,11 @@ func (g *Gate) evaluate(ctx context.Context) (bool, Reason) {
 		g.in.Log.Warn("dhcpd gate: status failed", "err", err)
 		return false, Unknown
 	}
-	if !ts.Running || !ts.Ready { // Ready: the start marker was seen since StartedAt
+	if !ts.Running {
 		return false, NotRunning
+	}
+	if !ts.Ready { // Ready: the start marker was seen since StartedAt
+		return false, NotReady
 	}
 	kind, have, err := g.in.DriftKind(ctx)
 	if err != nil {

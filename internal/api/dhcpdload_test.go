@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oraclepython/mooring/internal/dhcpevent"
 	"github.com/oraclepython/mooring/internal/dhcpgate"
 	"github.com/oraclepython/mooring/internal/events"
 	"github.com/oraclepython/mooring/internal/helperproto"
@@ -149,6 +150,29 @@ func TestGateChangedPublishes(t *testing.T) {
 	}
 	if !got["dhcpd"] || !got["dhcpd-gate"] {
 		t.Errorf("%v", got)
+	}
+}
+
+func TestDhcpdEventPublishes(t *testing.T) {
+	d := newDepFixture(t)
+	hub := events.NewHub()
+	d.srv.SetHub(hub)
+	ch, cancel := hub.Subscribe()
+	defer cancel()
+	d.srv.DhcpdEvent(dhcpevent.Event{Type: dhcpevent.Started})
+	select {
+	case e := <-ch:
+		if e.Name != "dhcpd" {
+			t.Fatalf("event %q", e.Name)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no dhcpd event")
+	}
+	d.srv.DhcpdEvent(dhcpevent.Event{Type: dhcpevent.DHCPAck})
+	select {
+	case e := <-ch:
+		t.Fatalf("event %q for a DHCPACK", e.Name)
+	case <-time.After(200 * time.Millisecond):
 	}
 }
 

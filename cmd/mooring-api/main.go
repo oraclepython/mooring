@@ -779,16 +779,7 @@ func wireEvents(ctx context.Context, cfg api.Config, st store.Store, pipe *draft
 			return ev.Kind, true, nil
 		},
 		LastDeployment: func(c context.Context) (store.Deployment, bool, error) {
-			ds, err := st.DeploymentList(c) // newest first
-			if err != nil {
-				return store.Deployment{}, false, err
-			}
-			for _, d := range ds {
-				if d.Status == store.DeploymentApplied && !d.RecordOnly {
-					return d, true, nil
-				}
-			}
-			return store.Deployment{}, false, nil
+			return st.DeploymentLatestApplied(c)
 		},
 		Deploying: pipe.Deploying,
 		OnChange:  handler.GateChanged,
@@ -800,6 +791,7 @@ func wireEvents(ctx context.Context, cfg api.Config, st store.Store, pipe *draft
 		handler.LifecycleEvent(e)
 		handler.DNSEvent(e)
 		handler.LeasesEvent(e)
+		handler.DhcpdEvent(e)
 		handler.FirstAckEvent(e)
 	}}
 	handler.SetEventSources(g, sub)
