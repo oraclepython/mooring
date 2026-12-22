@@ -1,12 +1,25 @@
-<script lang="ts">
+<script module lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { components } from '../api/schema';
+	/** what the Blocks tab adds to a card; without it a card only shows */
+	export type BlockUi = {
+		controls: Snippet<[components['schemas']['Block']]>;
+		form: Snippet<[components['schemas']['Block']]>;
+		below: Snippet<[components['schemas']['Block']]>;
+		editing: string | null;
+		/** a nested block was read at another ETag than the list */
+		stale: () => void;
+	};
+</script>
+
+<script lang="ts">
+	import { headerOf } from '../blockform';
 	import NestedBlock from './NestedBlock.svelte';
 	type Block = components['schemas']['Block'];
 	type Branch = components['schemas']['BlockBranch'];
 	type Item = components['schemas']['BodyItem'];
-	let { block, depth = 0 }: { block: Block; depth?: number } = $props();
+	let { block, depth = 0, ui, etag }: { block: Block; depth?: number; ui?: BlockUi; etag?: string } = $props();
 
-	const header = (b: Block) => b.expr_text || (b.events?.length ? b.events.join(' or ') : (b.name ?? ''));
 	// The branches of a block, labelled; their bodies are shown as the backend returns them.
 	function branches(b: Block): { label: string; head: string; branch: Branch }[] {
 		const out: { label: string; head: string; branch: Branch }[] = [];
@@ -21,19 +34,24 @@
 {#snippet body(items: Item[])}
 	<ul class="body">
 		{#each items as it, i (it.block ?? i)}
-			{#if it.block}<li><NestedBlock id={it.block} kind={it.kind ?? ''} {depth} /></li>
+			{#if it.block}<li><NestedBlock id={it.block} kind={it.kind ?? ''} {depth} {ui} {etag} /></li>
 			{:else if it.text}<li><code>{it.text}</code></li>{/if}
 		{/each}
 	</ul>
 {/snippet}
 
 <section class="block">
-	<p class="head"><strong>{block.kind}</strong> <code>{header(block)}</code></p>
-	{@render body(block.body ?? [])}
-	{#each branches(block) as br}
-		<p class="head"><strong>{br.label}</strong>{#if br.head} <code>{br.head}</code>{/if}</p>
-		{@render body(br.branch.body ?? [])}
-	{/each}
+	{#if ui && ui.editing === block.id}
+		{@render ui.form(block)}
+	{:else}
+		<p class="head"><strong>{block.kind}</strong> <code>{headerOf(block)}</code>{#if ui}{' '}{@render ui.controls(block)}{/if}</p>
+		{@render body(block.body ?? [])}
+		{#each branches(block) as br}
+			<p class="head"><strong>{br.label}</strong>{#if br.head} <code>{br.head}</code>{/if}</p>
+			{@render body(br.branch.body ?? [])}
+		{/each}
+		{@render ui?.below(block)}
+	{/if}
 </section>
 
 <style>

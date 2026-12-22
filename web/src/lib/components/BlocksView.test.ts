@@ -30,7 +30,6 @@ it('shows an on block by its events and a define by its name', () => {
 it('says so when there are no blocks', () => {
 	render(BlocksView, { blocks: [] });
 	expect(screen.getByText('No blocks.')).toBeInTheDocument();
-	expect(screen.getByText('Blocks are edited through the API for now.')).toBeInTheDocument();
 });
 
 const NID = 'if=01a2421f-1f6d-7173-ac8f-e711a9bf8401';

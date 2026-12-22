@@ -48,13 +48,12 @@
 	import HistoryList from './HistoryList.svelte';
 	import HandMark from './HandMark.svelte';
 	import Tabs from './Tabs.svelte';
-	import BlocksView from './BlocksView.svelte';
+	import BlocksTab from './BlocksTab.svelte';
 	import OtherItems from './OtherItems.svelte';
 	import type { Scope } from '../stores/catalogue';
 
 	type Effect = components['schemas']['Effect'];
 	type Finding = components['schemas']['Finding'];
-	type Block = components['schemas']['Block'];
 
 	let {
 		collection,
@@ -107,8 +106,6 @@
 	let confirming = $state(false);
 	let deleting = $state(false);
 	let deleteProblem = $state<Problem | null>(null);
-	let blocks = $state<Block[] | null>(null);
-	let tabProblem = $state<Problem | null>(null);
 	let left = $state<{ name: string; problem: Problem } | null>(null);
 
 	// Only the latest GET for the current id may apply; an older or other-id answer is dropped.
@@ -129,8 +126,6 @@
 		entity = null;
 		loadProblem = null;
 		answer = null;
-		blocks = null;
-		tabProblem = null;
 		deleteProblem = null;
 		confirming = false;
 		deleting = false;
@@ -141,9 +136,12 @@
 	});
 	// An answer waits on the tab its write was made on and is gone once that tab is left.
 	let shownTab = untrack(() => tab);
+	// counts tab changes: a form that was left is gone, even when its tab is shown again
+	let visit = 0;
 	$effect(() => {
 		const was = shownTab;
 		shownTab = tab;
+		if (was !== tab) visit++;
 		if (was !== tab && untrack(() => answer?.tab) === was) answer = null;
 	});
 	function reload() {
@@ -221,23 +219,20 @@
 	const addStatement = (body: StatementBody, replace?: string) => write('POST', `${base}/statements`, { ...body, ...(replace ? { replace } : {}) });
 	const deleteStatement = (body: StatementBody) => write('DELETE', `${base}/statements`, body);
 
-	// Blocks are read when their tab is shown.
-	let blockSeq = 0;
-	$effect(() => {
-		const t = tab;
-		const path = base;
-		void reloads;
-		const mine = ++blockSeq;
-		tabProblem = null;
-		if (t === 'blocks') {
-			blocks = null;
-			void entityCall('GET', `${path}/blocks`).then(({ data, response, error }) => {
-				if (mine !== blockSeq) return;
-				tabProblem = problemOf(response, error);
-				if (data) blocks = (data as { blocks?: Block[] }).blocks ?? [];
-			});
+	async function blockWrite(method: 'POST' | 'PATCH' | 'DELETE', path: string, etag: string, body?: unknown): Promise<Problem | null> {
+		const at = origin();
+		const seen = visit;
+		const r = await entityCall(method, path, { etag, body });
+		const p = r.data ? null : (problemOf(r.response, r.error) ?? { status: r.response.status, title: 'The API sent an empty answer; reload and check' });
+		if (p) {
+			if (at.epoch !== epoch || at.tab !== tab || seen !== visit) left = { name: at.name, problem: p };
+			return p;
 		}
-	});
+		if (at.epoch !== epoch) return null;
+		const w = r.data as { effects?: Effect[]; warnings?: Finding[] };
+		answer = { effects: w.effects ?? [], warnings: w.warnings ?? [], tab: at.tab };
+		return null;
+	}
 	const tabItems = $derived(
 		tabs.map((t) => ({
 			label: tabLabels[t] ?? t[0].toUpperCase() + t.slice(1),
@@ -290,7 +285,6 @@
 	<div class="problems" role="alert">The change to {left.name} was not saved: {left.problem.title ?? `error ${left.problem.status}`} <button type="button" onclick={() => (left = null)}>Dismiss</button></div>
 {/if}
 <Tabs label="Sections" items={tabItems} active={`${uiBase}/${idPath(id)}/${tab}`} />
-<ProblemList problem={tabProblem} />
 {#if answer && answer.tab === tab && (answer.warnings.length || answer.effects.length)}
 	<section class="answer" role="status">
 		{#if answer.warnings.length}
@@ -308,11 +302,7 @@
 {#if !tabs.includes(tab)}
 	<p role="status">This {noun} has no “{tab}” page.</p>
 {:else if tab === 'blocks'}
-	{#if blocks}
-		<BlocksView {blocks} />
-	{:else if !tabProblem}
-		<p class="muted" role="status">Loading…</p>
-	{/if}
+	{#key id}<BlocksTab {base} write={blockWrite} />{/key}
 {:else if tab === 'history'}
 	{#key id}<HistoryList entity={id} />{/key}
 {:else if tab === 'other'}

@@ -13,12 +13,12 @@
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import Tabs from '../../../../lib/components/Tabs.svelte';
-	import BlocksView from '../../../../lib/components/BlocksView.svelte';
+	import BlocksTab from '../../../../lib/components/BlocksTab.svelte';
+	import { entityCall } from '../../../../lib/api/entity';
 
 	type Global = components['schemas']['Global'];
 	type Effect = components['schemas']['Effect'];
 	type Finding = components['schemas']['Finding'];
-	type Block = components['schemas']['Block'];
 	type Written = Global & components['schemas']['WriteResult'];
 	let global = $state<Global | null>(null);
 	let etag = $state<string | null>(null);
@@ -38,16 +38,6 @@
 		void load();
 	});
 	const tab = $derived(page.params.tab ?? 'options');
-	let blocks = $state<Block[] | null>(null);
-	let tabProblem = $state<Problem | null>(null);
-	$effect(() => {
-		if (tab !== 'blocks') return;
-		tabProblem = null;
-		void api.GET('/v1/global/blocks').then(({ data, response, error }) => {
-			tabProblem = problemOf(response, error);
-			if (data) blocks = data.blocks ?? [];
-		});
-	});
 	const tabItems = $derived(
 		(['options', 'statements', 'blocks', 'other'] as const).map((t) => ({
 			label: t[0].toUpperCase() + t.slice(1),
@@ -66,9 +56,13 @@
 	}
 	// An answer waits on the tab its write was made on and is gone once that tab is left.
 	let shownTab = untrack(() => tab);
+	// counts tab changes: a form that was left is gone, even when its tab is shown again
+	let visit = 0;
+	let left = $state<Problem | null>(null);
 	$effect(() => {
 		const was = shownTab;
 		shownTab = tab;
+		if (was !== tab) visit++;
 		if (was !== tab && untrack(() => result?.tab) === was) result = null;
 	});
 	function reload() {
@@ -103,6 +97,21 @@
 		return take(r.data, r.response, r.error, at);
 	}
 
+	async function blockWrite(method: 'POST' | 'PATCH' | 'DELETE', path: string, read: string, body?: unknown): Promise<Problem | null> {
+		const at = tab;
+		const seen = visit;
+		const r = await entityCall(method, path, { etag: read, body });
+		const p = r.data ? null : (problemOf(r.response, r.error) ?? { status: r.response.status, title: 'The API sent an empty answer; reload and check' });
+		if (p) {
+			if (at !== tab || seen !== visit) left = p;
+			return p;
+		}
+		etag = r.response.headers.get('ETag') ?? etag;
+		const w = r.data as { effects?: Effect[]; warnings?: Finding[] };
+		result = { tab: at, effects: w.effects ?? [], warnings: w.warnings ?? [] };
+		return null;
+	}
+
 	const st = $derived(stepState());
 	const row = $derived(rowStep(st));
 	// The queued ops are exactly what Apply would send alone (ruling 10c-1).
@@ -120,7 +129,9 @@
 <StepBanner {st} />
 <ProblemList problem={loadProblem} />
 <Tabs label="Sections" items={tabItems} active={`/config/global/${tab}`} />
-<ProblemList problem={tabProblem} />
+{#if left}
+	<div class="problems" role="alert">The change to Global was not saved: {left.title ?? `error ${left.status}`} <button type="button" onclick={() => (left = null)}>Dismiss</button></div>
+{/if}
 {#if result && result.tab === tab && (result.warnings.length || result.effects.length)}
 	<section class="answer" role="status">
 		{#if result.warnings.length}
@@ -136,7 +147,7 @@
 	</section>
 {/if}
 {#if tab === 'blocks'}
-	<BlocksView blocks={blocks ?? []} />
+	<BlocksTab base="/v1/global" write={blockWrite} />
 {:else if global}
 	{#if tab === 'options'}
 		{#key reloads}

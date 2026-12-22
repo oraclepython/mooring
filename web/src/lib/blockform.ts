@@ -167,3 +167,6 @@ export function errorsElsewhere(p: Problem | null, paths: string[]): Problem | n
 	const errors = p.errors.filter((e) => !paths.some((path) => under(e.path, path)));
 	return errors.length || p.findings?.length || p.detail ? { ...p, errors } : null;
 }
+
+/** what a block's first line shows after its kind */
+export const headerOf = (b: Block) => b.expr_text || (b.events?.length ? b.events.join(' or ') : (b.name ?? ''));

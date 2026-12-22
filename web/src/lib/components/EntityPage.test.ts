@@ -507,3 +507,47 @@ it('Delete… is disabled while a delete runs', async () => {
 	release(Response.json({ effects: [], warnings: [] }));
 	await waitFor(() => expect(goto).toHaveBeenCalled());
 });
+
+const B = 'if=01a2421f-1f6d-7173-ac8f-e711a9bf8401';
+function withBlocks(reply: () => Response | Promise<Response>) {
+	const inner = fetch;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		if (!req.url.includes('/blocks')) return inner(req);
+		if (req.method === 'GET') return Response.json({ blocks: [{ id: B, kind: 'if', expr_text: 'known', body: [] }] }, { headers: { ETag: '"d1"' } });
+		return reply();
+	});
+}
+async function addBlock() {
+	await fireEvent.click(await screen.findByRole('button', { name: '+ block' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
+}
+
+it('the warnings of a block write show on Blocks and the title stays', async () => {
+	withBlocks(() => Response.json({ id: B, kind: 'if', effects: [], warnings: [{ check: 'C1', subject: 'block', message: 'careful' }] }));
+	at('blocks');
+	render(Harness);
+	await addBlock();
+	expect(await screen.findByText(/careful/)).toBeVisible();
+	expect(screen.getByRole('heading', { name: 'phones' })).toBeVisible();
+});
+
+for (const back of [false, true]) {
+	it(`a block write refused after the tab was left${back ? ' and shown again' : ''} is said`, async () => {
+		let release: (r: Response) => void = () => {};
+		let sent = false;
+		withBlocks(() => new Promise<Response>((r) => ((release = r), (sent = true))));
+		at('blocks');
+		render(Harness);
+		await screen.findByRole('heading', { name: 'phones' });
+		await addBlock();
+		await waitFor(() => expect(sent).toBe(true));
+		at('other');
+		await tick();
+		if (back) {
+			at('blocks');
+			await tick();
+		}
+		release(Response.json({ status: 409, title: 'refused late' }, { status: 409 }));
+		expect(await screen.findByText('The change to phones was not saved: refused late')).toBeVisible();
+	});
+}
