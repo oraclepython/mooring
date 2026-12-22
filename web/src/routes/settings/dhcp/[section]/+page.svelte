@@ -81,7 +81,7 @@
 	});
 	let catState = $state<'loading' | 'ok' | 'error'>('loading');
 	// once the catalogue has answered (or failed) the editors stay mounted on a retry
-	let everLoaded = false;
+	let everLoaded = $state(false);
 	async function loadCatalogue() {
 		const wasError = untrack(() => catState) === 'error';
 		catState = 'loading';
