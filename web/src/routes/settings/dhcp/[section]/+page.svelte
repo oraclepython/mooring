@@ -76,8 +76,7 @@
 			return;
 		}
 		notesWere = on;
-		if (on) void loadImpact();
-		else void loadImpact();
+		void loadImpact(); // off: clears the notes and their messages
 	});
 	let catState = $state<'loading' | 'ok' | 'error'>('loading');
 	async function loadCatalogue() {
