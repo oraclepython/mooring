@@ -1,19 +1,15 @@
 <script lang="ts">
 	import type { components } from '../api/schema';
 	import BlockCard from './BlockCard.svelte';
+	import type { BlockUi } from './BlockCard.svelte';
 	type Block = components['schemas']['Block'];
-	let { blocks }: { blocks: Block[] } = $props();
+	let { blocks, ui, etag }: { blocks: Block[]; ui?: BlockUi; etag?: string } = $props();
 </script>
 
 {#if blocks.length === 0}
 	<p>No blocks.</p>
-	<p class="muted">Blocks are edited through the API for now.</p>
 {:else}
 	{#each blocks as b (b.id ?? b)}
-		<BlockCard block={b} />
+		<BlockCard block={b} {ui} {etag} />
 	{/each}
 {/if}
-
-<style>
-	.muted { color: var(--muted); }
-</style>

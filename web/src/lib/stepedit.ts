@@ -51,24 +51,26 @@ export function stepState(): StepState {
 /** The queued body, as a plain object (empty when there is none). */
 export const bodyOf = (s: Step): Record<string, unknown> => (s.op.body && typeof s.op.body === 'object' ? (s.op.body as Record<string, unknown>) : {});
 
-export type Row = { kind: 'option'; name: string } | { kind: 'statement' };
-/** rowOf reads the ?edit= marker of the form: which option or statement row of the entity page the step is. */
+export type Row = { kind: 'option'; name: string } | { kind: 'statement' } | { kind: 'block'; id?: string };
+/** rowOf reads the ?edit= marker of the form: which option, statement or block of the entity page the step is. */
 export function rowOf(s: Step): Row | null {
 	const e = new URL(s.form, 'http://x').searchParams.get('edit');
 	if (e === 'statement') return { kind: 'statement' };
 	if (e?.startsWith('option:')) return { kind: 'option', name: e.slice('option:'.length) };
+	if (e === 'block') return { kind: 'block' };
+	if (e?.startsWith('block:')) return { kind: 'block', id: e.slice('block:'.length) };
 	return null;
 }
-/** entityStep is the step when it is the entity's own form (not an option or statement row). */
+/** entityStep is the step when it is the entity's own form (not an option, statement or block). */
 export const entityStep = (st: StepState): Step | null => (st.kind === 'edit' && !rowOf(st.step) ? st.step : null);
-/** rowStep is the step when it is an option or statement row of this page. */
+/** rowStep is the step when it is an option, statement or block of this page. */
 export const rowStep = (st: StepState): Step | null => (st.kind === 'edit' && rowOf(st.step) ? st.step : null);
 
 /** finishStep asks the backend to check the step; accepted: it replaces the step in place and returns to the Batch page. Refused: the problem, nothing changed. */
-export async function finishStep(step: Step, op: BatchOp): Promise<Problem | null> {
+export async function finishStep(step: Step, op: BatchOp, ifMatch?: string): Promise<Problem | null> {
 	const typed = (op.body as { secret?: unknown } | undefined)?.secret;
 	const ref = !typed && step.op.secretRef ? { secretRef: step.op.secretRef } : {};
-	const ans = await stage({ ...op, form: op.form ?? step.form, ...ref }, step.n);
+	const ans = await stage({ ...op, form: op.form ?? step.form, ...ref }, step.n, ifMatch);
 	if (!ans.ok) return ans.problem;
 	await goto('/operations/batch');
 	return null;

@@ -3,7 +3,10 @@
 	import type { Entity, GeneralCtx } from '../../../../../lib/components/EntityPage.svelte';
 	import PeerForm from '../../../../../lib/components/PeerForm.svelte';
 
-	const title = (e: Entity | null) => (e && typeof e.name === 'string' ? e.name : '');
+	const title = (e: Entity | null, c: Record<string, unknown> | null) => {
+		const v = (e ?? c)?.name;
+		return typeof v === 'string' ? v : '';
+	};
 	const tabs = ['general', 'history'];
 </script>
 

@@ -20,3 +20,7 @@ it('StatusChip renders its text with the tone class', () => {
 	render(StatusChip, { tone: 'warn', children: createRawSnippet(() => ({ render: () => '<span>careful</span>' })) });
 	expect(screen.getByText('careful').parentElement).toHaveClass('chip', 'warn');
 });
+it('Card content does not take the layout class of the app', () => {
+	const { container } = render(Card, { title: 'X', children: body });
+	expect(container.querySelector('.body')).toBeNull();
+});

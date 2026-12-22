@@ -1,3 +1,4 @@
+import { groupSteps } from '../../../lib/batchgroups';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -306,4 +307,21 @@ it('a dry-run warning names its step', async () => {
 	expect(msg).toHaveLength(2);
 	expect(msg.some((m) => m.closest('tr') === dataRows()[1])).toBe(true);
 	expect(msg.some((m) => m.closest('li')?.textContent?.startsWith('step 2: '))).toBe(true);
+});
+
+it('a block step is grouped under its block and links to its page', () => {
+	const b = 'if=01a2435d-53ed-7831-89f0-f4f9cf8e7976';
+	const c = 'on=01a2435d-53ed-7831-89f0-f4f9cf8e7977';
+	const form = `/config/groups/x/blocks?edit=block:${b}`;
+	const groups = groupSteps([
+		{ method: 'DELETE', path: `/v1/blocks/${b}` },
+		{ method: 'PATCH', path: `/v1/blocks/${b}`, body: {}, form },
+		{ method: 'POST', path: `/v1/blocks/${c}/blocks`, body: {} },
+		{ method: 'POST', path: '/v1/global/blocks', body: {} }
+	]);
+	expect(groups.map((g) => [g.title, g.steps, g.created, g.href])).toEqual([
+		[`if block ${b}`, [0, 1], false, '/config/groups/x/blocks'],
+		[`on block ${c}`, [2], false, null],
+		['Global and comments', [3], false, null]
+	]);
 });
