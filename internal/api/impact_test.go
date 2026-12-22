@@ -487,6 +487,11 @@ func TestImpactUnknownPermit(t *testing.T) {
 	}
 }
 
+// TestImpactRedaction is a guard only. Impact notes carry names, values and
+// counts, never key statements, and the draft model the handler reads holds
+// the key's secret as "[REDACTED]" (a mutation that appends the secret to a
+// note cannot produce fakeSecretA). The test fails only if a future note
+// starts to carry key text that is not redacted at its source.
 func TestImpactRedaction(t *testing.T) {
 	f := newImpactFx(t)
 	f.apply(t, func(m *model.Model) error {
@@ -539,4 +544,36 @@ func memImpactScope(t *testing.T, conf string) (*impactor, []impactNote) {
 		t.Fatal(err)
 	}
 	return im, ns
+}
+
+// TestImpactNilLogSkips: an impactor built without a logger counts a bad
+// target and does not panic.
+func TestImpactNilLogSkips(t *testing.T) {
+	m, _, err := model.FromFile("subnet 10.0.0.0 netmask 255.255.255.0 {\n pool {\n  range 10.0.0.10 10.0.0.20;\n }\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	real := effective
+	t.Cleanup(func() { effective = real })
+	effective = func(*model.Model, any) (map[string]semantic.Value, error) { return nil, errors.New("boom") }
+	im := &impactor{m: m, ids: model.MooringIDs(m)}
+	if err := im.load(); err != nil || im.skipped != 1 {
+		t.Errorf("skipped %d, err %v", im.skipped, err)
+	}
+}
+
+// TestImpactEffectiveNotPlaced: ErrNotPlaced from effective is left out
+// silently, as from Chain: not counted.
+func TestImpactEffectiveNotPlaced(t *testing.T) {
+	m, _, err := model.FromFile("subnet 10.0.0.0 netmask 255.255.255.0 {\n pool {\n  range 10.0.0.10 10.0.0.20;\n }\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	real := effective
+	t.Cleanup(func() { effective = real })
+	effective = func(*model.Model, any) (map[string]semantic.Value, error) { return nil, semantic.ErrNotPlaced }
+	im := &impactor{m: m, ids: model.MooringIDs(m)}
+	if err := im.load(); err != nil || im.skipped != 0 || len(im.targets) != 0 {
+		t.Errorf("skipped %d targets %d err %v", im.skipped, len(im.targets), err)
+	}
 }

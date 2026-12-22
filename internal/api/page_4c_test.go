@@ -130,7 +130,7 @@ func TestPoolQCIDR(t *testing.T) {
 }
 
 func TestSubnetUsageOverlap(t *testing.T) {
-	src := "subnet 10.0.5.0 netmask 255.255.255.0 {\n\trange 10.0.5.10 10.0.5.20;\n\trange 10.0.5.15 10.0.5.25;\n\trange 10.0.5.30;\n\tpool {\n\t\trange 10.0.5.20 10.0.5.22;\n\t}\n}\n"
+	src := "subnet 10.0.5.0 netmask 255.255.255.0 {\n\trange 10.0.5.10 10.0.5.20;\n\trange 10.0.5.15 10.0.5.25;\n\trange 10.0.5.30;\n\trange 10.0.5.90 10.0.5.80;\n\tpool {\n\t\trange 10.0.5.20 10.0.5.22;\n\t}\n}\n"
 	m, _, err := model.FromFileNoSemantic(src)
 	if err != nil {
 		t.Fatal(err)

@@ -303,7 +303,7 @@ it('items do not show under Other while the catalogue loads', async () => {
 	expect(tabs().querySelector('.c')).toBeNull();
 	slow.go(Response.json({ parameters: [par('default-lease-time', 'leases'), par('ddns-updates', 'ddns'), par('log-facility', 'logging')] }));
 	expect(await screen.findByText('foo-bar')).toBeVisible();
-	expect(screen.queryByText('default-lease-time')).toBeNull();
+	await vi.waitFor(() => expect(screen.queryByText('default-lease-time')).toBeNull());
 	expect(screen.queryByText('Loading the settings catalogue…')).toBeNull();
 });
 
@@ -319,7 +319,26 @@ it('a failed catalogue says so and lists everything under Other', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 	await vi.waitFor(() => expect(screen.queryByText(/settings catalogue could not be read/)).toBeNull());
 	expect(await screen.findByText('foo-bar')).toBeVisible();
-	expect(screen.queryByText('default-lease-time')).toBeNull();
+	await vi.waitFor(() => expect(screen.queryByText('default-lease-time')).toBeNull());
+});
+
+it('Try again after a failed catalogue keeps the editors mounted', async () => {
+	let broken = true;
+	const slow = later();
+	wrapFetch((_r, p) => {
+		if (p !== '/v1/catalogue/parameters') return undefined;
+		return broken ? new Response(null, { status: 500 }) : slow.p;
+	});
+	at('other');
+	render(Page);
+	expect(await screen.findByText(/settings catalogue could not be read/)).toBeVisible();
+	expect(await screen.findByText('foo-bar')).toBeVisible();
+	broken = false;
+	await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+	// the retry is pending: no loading text, the editors are still there
+	expect(screen.queryByText('Loading the settings catalogue…')).toBeNull();
+	expect(screen.getByText('foo-bar')).toBeVisible();
+	slow.go(new Response(null, { status: 500 }));
 });
 
 it('skipped targets are named', async () => {
@@ -327,4 +346,11 @@ it('skipped targets are named', async () => {
 	at('leases');
 	render(Page);
 	expect(await screen.findByText(/3 pools or reservations could not be evaluated/)).toBeVisible();
+});
+
+it('one skipped target is said in the singular', async () => {
+	wrapFetch((_r, p) => (p === '/v1/impact' ? Response.json({ ...impact, skipped: 1 }) : undefined));
+	at('leases');
+	render(Page);
+	expect(await screen.findByText('1 pool or reservation could not be evaluated; the notes leave it out.')).toBeVisible();
 });

@@ -203,7 +203,7 @@ func TestRunAuditResetsInterval(t *testing.T) {
 		t.Fatalf("%d %s", c, b)
 	}
 	old := auditHour
-	auditHour = time.Millisecond
+	auditHour = 100 * time.Millisecond // old interval 16.8 s, new 100 ms
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { f.srv.RunAudit(ctx); close(done) }()

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Subject from '../../../../lib/components/Subject.svelte';
 	import { answered, api, noRead, problemOf, type Problem } from '../../../../lib/api/client';
 	import type { components } from '../../../../lib/api/schema';
@@ -79,16 +80,22 @@
 		void loadImpact(); // off: clears the notes and their messages
 	});
 	let catState = $state<'loading' | 'ok' | 'error'>('loading');
+	// once the catalogue has answered (or failed) the editors stay mounted on a retry
+	let everLoaded = false;
 	async function loadCatalogue() {
+		const wasError = untrack(() => catState) === 'error';
 		catState = 'loading';
 		try {
 			const [p, o] = await Promise.all([parameters('global'), loadOptions('global')]);
 			paramCat = p;
 			optCat = o;
+			// the editors were mounted with the failed (everything-Other) split: mount them anew
+			if (wasError) reloads++;
 			catState = 'ok';
 		} catch {
 			catState = 'error';
 		}
+		everLoaded = true;
 	}
 	$effect(() => {
 		void loadCatalogue();
@@ -217,7 +224,7 @@
 {#if notesProblem}
 	<p role="alert" class="muted">The effect notes could not be read: {notesProblem.title ?? `error ${notesProblem.status}`} <button type="button" onclick={() => void loadImpact()}>Try again</button></p>
 {:else if skipped}
-	<p role="status" class="muted">{skipped} pools or reservations could not be evaluated; the notes leave them out.</p>
+	<p role="status" class="muted">{skipped === 1 ? '1 pool or reservation could not be evaluated; the notes leave it out.' : `${skipped} pools or reservations could not be evaluated; the notes leave them out.`}</p>
 {/if}
 {#if catState === 'error'}
 	<p role="alert">The settings catalogue could not be read, so every item is listed under Other global settings. <button type="button" onclick={() => void loadCatalogue()}>Try again</button></p>
@@ -236,7 +243,7 @@
 		{/if}
 	</section>
 {/if}
-{#if global && catState === 'loading'}
+{#if global && catState === 'loading' && !everLoaded}
 	<p class="muted">Loading the settings catalogue…</p>
 {:else if global}
 	{#key reloads}

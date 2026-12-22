@@ -6,8 +6,8 @@ import (
 )
 
 // qCase checks ?q= on one list: a match in another case, no match, and q
-// with limit=1 (total counts every match).
-func qCase(t *testing.T, f *fixture, path, key, hit string, wantIn string, minTotal int) {
+// with limit=1 (total counts every match, exactly `total`).
+func qCase(t *testing.T, f *fixture, path, key, hit string, wantIn string, total int) {
 	t.Helper()
 	m, code := pageGet(t, f, path+"?q="+strings.ToUpper(hit))
 	if code != 200 {
@@ -27,7 +27,7 @@ func qCase(t *testing.T, f *fixture, path, key, hit string, wantIn string, minTo
 	}
 	m, _ = pageGet(t, f, path+"?limit=1&q="+hit)
 	pg := m["page"].(map[string]any)
-	if len(m[key].([]any)) != 1 || int(pg["total"].(float64)) < minTotal {
+	if len(m[key].([]any)) != 1 || int(pg["total"].(float64)) != total {
 		t.Errorf("limit=1: %v", m)
 	}
 }
@@ -55,8 +55,17 @@ func TestCommentListQ(t *testing.T) {
 func TestDeploymentListQ(t *testing.T) {
 	d := newDepFixture(t)
 	id1, tag := d.deployChange(t, d.tag, "first.example")
-	d.deployChange(t, tag, "second.example")
+	id2, _ := d.deployChange(t, tag, "second.example")
+	// both deployments are "applied": total 2 under limit=1
+	qCase(t, d.fixture, "/v1/deployments", "deployments", "applied", "applied", 2)
 	qCase(t, d.fixture, "/v1/deployments", "deployments", id1, id1, 1)
+	// whichever order the list has, one of the two ids is not the first entry
+	for _, id := range []string{id1, id2} {
+		m, _ := pageGet(t, d.fixture, "/v1/deployments?limit=1&q="+id)
+		if got := pageField(t, m, "deployments", "id"); len(got) != 1 || got[0] != id {
+			t.Errorf("limit=1 by id %s: %v", id, got)
+		}
+	}
 	m, _ := pageGet(t, d.fixture, "/v1/deployments?q="+id1)
 	if got := pageField(t, m, "deployments", "id"); len(got) != 1 || got[0] != id1 {
 		t.Errorf("by id: %v", got)
@@ -66,7 +75,12 @@ func TestDeploymentListQ(t *testing.T) {
 func TestRevisionListQ(t *testing.T) {
 	d := newDepFixture(t)
 	d.deployChange(t, d.tag, "first.example")
-	qCase(t, d.fixture, "/v1/revisions", "revisions", "import", "import", 1)
+	// two draft revisions match "draft", one import (the oldest, not the first entry)
+	qCase(t, d.fixture, "/v1/revisions", "revisions", "draft", "draft", 2)
+	m, _ := pageGet(t, d.fixture, "/v1/revisions?limit=1&q=import")
+	if got := pageField(t, m, "revisions", "cause"); len(got) != 1 || got[0] != "import" || m["page"].(map[string]any)["total"].(float64) != 1 {
+		t.Errorf("import only: %v", m)
+	}
 }
 
 func TestWatchListQ(t *testing.T) {
@@ -79,8 +93,14 @@ func TestWatchListQ(t *testing.T) {
 			t.Fatalf("create: %d %s", w.Code, w.Body.String())
 		}
 	}
-	qCase(t, f.fixture, "/v1/watches", "items", "dhcp", "dhcp", 1)
-	m, _ := pageGet(t, f.fixture, "/v1/watches?q=AA:BB")
+	// both ids carry "watch=": total 2 under limit=1
+	qCase(t, f.fixture, "/v1/watches", "items", "watch=", "watch=", 2)
+	// only the second watch is a dhcp one: a filter after the page would find none
+	m, _ := pageGet(t, f.fixture, "/v1/watches?limit=1&q=dhcp")
+	if len(m["items"].([]any)) != 1 || m["page"].(map[string]any)["total"].(float64) != 1 {
+		t.Errorf("dhcp only: %v", m)
+	}
+	m, _ = pageGet(t, f.fixture, "/v1/watches?q=AA:BB")
 	if len(m["items"].([]any)) != 1 {
 		t.Errorf("by target: %v", m)
 	}

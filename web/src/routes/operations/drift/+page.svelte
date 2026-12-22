@@ -21,29 +21,38 @@
 	let busy = $state(false);
 	let leasesLost = $state(false);
 	let driftSeq = 0;
-	async function loadDrift() {
+	// true when the read gave an answer (or was superseded by a later one)
+	async function loadDrift(): Promise<boolean> {
 		const mine = ++driftSeq;
 		const { data, response, error } = await answered(api.GET('/v1/drift'), noRead);
-		if (mine !== driftSeq) return;
+		if (mine !== driftSeq) return true;
 		if (data) {
 			drift = data;
 			dhcpdLoad.set(data.dhcpd);
 			readProblem = null;
-		} else readProblem = problemOf(response, error);
+			return true;
+		}
+		readProblem = problemOf(response, error);
+		return false;
+	}
+	let leaseSeq = 0;
+	async function loadLeases() {
+		const mine = ++leaseSeq;
+		const { data } = await answered(api.GET('/v1/leases'), noRead);
+		if (mine !== leaseSeq) return;
+		if (data && Array.isArray(data.findings)) {
+			mirror = data;
+			leasesLost = false;
+		} else leasesLost = true;
+	}
+	function loadAll() {
+		void loadDrift();
+		void loadLeases();
 	}
 	$effect(() => {
-		void loadDrift();
+		loadAll();
 	});
-	onMount(() => onDrift(() => void loadDrift()));
-
-	$effect(() => {
-		void answered(api.GET('/v1/leases'), noRead).then(({ data }) => {
-			if (data && Array.isArray(data.findings)) {
-				mirror = data;
-				leasesLost = false;
-			} else leasesLost = true;
-		});
-	});
+	onMount(() => onDrift(loadAll));
 
 	const countLine = (code: string, n: number) =>
 		`${code}: ${n}${code === 'W-id-missing' ? ' (expected before the first deployment that writes markers)' : ''}`;
@@ -66,7 +75,9 @@
 				const n: Record<string, number> = {};
 				for (const i of data.identities ?? []) n[i.outcome] = (n[i.outcome] ?? 0) + 1;
 				identities = ['kept', 'matched', 'new'].filter((o) => n[o]).map((o) => `${o} ${n[o]}`).join(', ');
-				await loadDrift();
+				const [ok] = await Promise.all([loadDrift(), loadLeases()]);
+				// the alert says why; a stale diff beside an enabled Reconcile would mislead
+				if (!ok) drift = null;
 			}
 		} finally {
 			busy = false;

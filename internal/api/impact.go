@@ -291,6 +291,9 @@ func (im *impactor) load() error {
 		if err == nil {
 			var eff map[string]semantic.Value
 			eff, err = effective(im.m, e.Item)
+			if errors.Is(err, semantic.ErrNotPlaced) {
+				continue
+			}
 			if err == nil {
 				t := impactTarget{item: e.Item, chain: chain, inKeys: map[string]bool{}, eff: eff}
 				for _, c := range chain {
@@ -301,7 +304,13 @@ func (im *impactor) load() error {
 			}
 		}
 		im.skipped++
-		im.log.Warn("impact: a target was left out", "id", *e.ID, "err_type", errType(err))
+		if im.log != nil {
+			id := ""
+			if e.ID != nil {
+				id = *e.ID
+			}
+			im.log.Warn("impact: a target was left out", "id", id, "err_type", errType(err))
+		}
 	}
 	return nil
 }
