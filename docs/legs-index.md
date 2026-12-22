@@ -37,7 +37,7 @@ Work moves in one direction: backlog timeline → Next → Now → done.
   stays with its finished items struck out. Refill Next from the backlog
   timeline and re-estimate the timeline's dates.
 
-Last swept 2026-12-22: main and ns10 0be8c81 (code).
+Last swept 2026-12-22: main and ns10 d3ce080 (code).
 
 **Each item is its own file** in [`02.legs-index/`](02.legs-index/)
 (`N<n>-<slug>.md` for candidates and legs, `HK-…` for housekeeping). This
@@ -48,9 +48,10 @@ finished item.
 
 ## Now
 
+Nothing in progress: leg 21 is done, Dan picks from Next.
+
 | # | Item |
 | --- | --- |
-| [N5](02.legs-index/N5-event-and-history-edges.md) | Leg 21: 21a and 21b ✅ done 2026-12-18 (PRs #115–#117); 21c ✅ done 2026-12-22 (PR #147, ns10 0be8c81); 21d (web and test minors) next, its briefs to write — event and history edges |
 
 ## Next (not approved; Dan chooses)
 

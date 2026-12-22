@@ -18,7 +18,7 @@ after they are done; the plan of record for work not yet started is the
   were written while each leg was being built and are often out of date,
   so this page gives the final state.
 
-Last swept 2026-12-22: main and ns10 1bb209c (code).
+Last swept 2026-12-22: main and ns10 d3ce080 (code).
 
 ## Legs
 
@@ -63,6 +63,7 @@ Every row is merged into main and deployed on ns10.
 | [19](03.legs-done/leg-19-session-event-stream.md) | Session event stream (N8a): the GUI stream ends on logout, expiry and token deletion; PR #104, on ns10 c1fb6b4 |
 | [20](03.legs-done/leg-20-event-pipeline-reliability.md) | Event pipeline reliability (N1): spool epoch, self-healing cursor and spool, helper health, #77/#96/#97; PRs #105–#107, #110, on ns10 500da1c |
 | [22](03.legs-done/leg-22-ui-polish.md) | UI polish (N8, N12): silent failures, one entity-page shell, serving and wording, batch, API and Settings minors, blocks editor; last PR #145, on ns10 1bb209c |
+| [21](03.legs-done/leg-21-event-history-edges.md) | Event and history edges (N5): history gaps, restore wording, spool healing, gate reasons, slow browsers keep the stream, test gaps; last PR #150, on ns10 d3ce080 |
 
 ## Other finished items
 

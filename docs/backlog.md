@@ -22,10 +22,10 @@ number, a row in its area table here, and a place in a timeline group.
 
 Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 **done in leg-NN** (or "done", with a date), **dropped**. Last swept
-2026-12-22 (leg 22), 2026-12-18 (legs 19, 20; 17d, 17e, 18b; N11 and N4 done), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b), 2026-12-11 (leg 15e; leg 15d; again after the live DNS session and fixes #52/#53), 2026-12-10 (also legs 15a, 15b-1, 15b-2, 15b-3 and 15c; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
+2026-12-22 (legs 21, 22), 2026-12-18 (legs 19, 20; 17d, 17e, 18b; N11 and N4 done), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b), 2026-12-11 (leg 15e; leg 15d; again after the live DNS session and fixes #52/#53), 2026-12-10 (also legs 15a, 15b-1, 15b-2, 15b-3 and 15c; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
 architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
-Last swept 2026-12-22: main and ns10 1bb209c (code).
+Last swept 2026-12-22: main and ns10 d3ce080 (code).
 
 ## Timeline
 
@@ -36,13 +36,13 @@ or two groups are also listed as **Next** in the legs index.
 | # | When (approx.) | Group | Items | Why / size |
 | --- | --- | --- | --- | --- |
 | N1 | done 2026-12-18 (legs 20a/20b) | **Event pipeline reliability** ✅ | B-139, B-137, B-135, B-140/B-154, B-141, B-170, B-179 | B-139 can skip events with no gap reported (silent-failure rule): a spool epoch in the events protocol and cursor. Self-healing spool/cursor, helper health beyond sockets, the load-dependent flaky tests. Medium. |
-| N5 | leg 21, from 2026-12-18 (Dan's go); 21d left | **Event and history edges** (Now) | B-142, B-143, B-144, B-145, B-146, B-147, B-148, B-149, B-150, B-151, B-132, B-133, B-134, B-136, B-138, B-181, B-182, B-186 | Leftovers from the 15b–15c reviews. Start with B-146 (MAC filter is case-sensitive), B-150 (history gaps only logged) and B-149 (restore drops comments). Medium, can be split. |
+| N5 | done 2026-12-22 (leg 21) | **Event and history edges** ✅ | B-142, B-143, B-144, B-145, B-146, B-147, B-148, B-149, B-150, B-151, B-132, B-133, B-134, B-136, B-138, B-182, B-186 | Leftovers from the 15b–15c reviews. Start with B-146 (MAC filter is case-sensitive), B-150 (history gaps only logged) and B-149 (restore drops comments). Medium, can be split. |
 | N8a | done 2026-12-18 (leg 19) | **Session event stream (security)** ✅ | B-113 | The GUI event stream outlives its session. Small; split from N8 so it is not left until January. |
-| N6 | January 2027, after N5 | **API refactor (structure only)** | B-095, B-106, B-115, B-118, B-119, B-120 | Move about 230 legacy tests off the name→id translation; split `internal/api/blocks.go` (about 1,900 lines); share one `listen()` helper; fix the Stage and batch order issues. No behaviour change apart from B-118–B-120. Medium. |
+| N6 | January 2027 | **API refactor (structure only)** | B-095, B-106, B-115, B-118, B-119, B-120 | Move about 230 legacy tests off the name→id translation; split `internal/api/blocks.go` (about 1,900 lines); share one `listen()` helper; fix the Stage and batch order issues. No behaviour change apart from B-118–B-120. Medium. |
 | N7 | January 2027 | **Conf and semantics edges** | B-100, B-126, B-127, B-128, B-129, B-130, B-131, B-123 | Scope chain for shared-network pools, case-only rename, `wrong_kind` codes, a content hash for the dhcpd load check. Small items, together. |
 | N12 | done 2026-12-22 (leg 22, with N8) | **UI redesign leftovers** ✅ | B-168, B-169, B-171, B-172, B-174 | Blocks editor, the 17b pages onto `EntityPage`, and the 17b/17b2/17c1/17c2 review minors. Medium; can be split by page area. |
 | N8 | done 2026-12-22 (leg 22) | **UI polish** ✅ | B-107, B-108, B-122, B-080, B-081, B-082, B-083, B-084, B-085, B-086, B-087, B-094, B-097, B-180 | Grid, reserve-from-lease form, CSP, static assets, schema tests. Small items. |
-| N9 | when convenient, alongside a leg in the same area | **Small API, model and ops minors** | B-077, B-088, B-089, B-093, B-096, B-098, B-099, B-104, B-105, B-114, B-152, B-163, B-164, B-165, B-173, B-177, B-178, B-183, B-184, B-185 | Open items that had no group until 2026-12-12 (B-163–B-165: leg 16b review minors): session pruning, panics on unknown kinds, summary and effect wording, lease-sync bookkeeping, `drift_events` pruning, 15d minors. Small; take them with N5/N6/N7. |
+| N9 | when convenient, alongside a leg in the same area | **Small API, model and ops minors** | B-077, B-088, B-089, B-093, B-096, B-098, B-099, B-104, B-105, B-114, B-152, B-163, B-164, B-165, B-173, B-177, B-178, B-183, B-184, B-185, B-181, B-187 | Open items that had no group until 2026-12-12 (B-163–B-165: leg 16b review minors): session pruning, panics on unknown kinds, summary and effect wording, lease-sync bookkeeping, `drift_events` pruning, 15d minors. B-187 (issue #149) waits for Dan's choice of defence. Small; take them with N5/N6/N7. |
 | N10 | distant: February 2027 or later; **not now** (Dan 2026-12-12) | **Leg 11: cut-over note** | B-057 | Write the leg-11 (cut-over from dhcpres) leg note: what the cut-over did on 2026-11-29/30, that dhcpres is no longer used for writes, `template/` kept as an archive. Leg 12 recorded leg 11 done in the architecture (§11, §13, c9462ba); this leg gives it its own note, linked from `legs-done.md`. Small. |
 | — | no date | **Parked by Dan** (do not start without asking) | B-059 `moor` laptop client, B-039 DHCPv6, B-049 Postgres, B-050 clustering, B-018 named tokens, B-019 mTLS, B-020 several drafts, B-021 three-way merge, B-063 licence and public repo, B-064 the name | Ideas Dan keeps for later. |
 | — | no date | **Parked minors** (revisit when touching that area) | B-001, B-004, B-007, B-013, B-014, B-015, B-016, B-017, B-022, B-023, B-024, B-025, B-026, B-034, B-035, B-037, B-038, B-040, B-048, B-052, B-055, B-068, B-069, B-070, B-071, B-074, B-075, B-078 | Known and harmless today; each entry says why it was parked. |
@@ -139,25 +139,25 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-051](01.legs-backlog/B-051-ddns-feedback-is-pull-only.md) | DDNS feedback is pull only | done in leg-15b3 |
 | [B-065](01.legs-backlog/B-065-confirm-first-hand-install-no-longer.md) | Confirm: first hand install no longer required before the first deployment | done (confirmed by Dan 2026-12-01) |
 | [B-052](01.legs-backlog/B-052-reconciled-hand-layout-stays-on-ns10.md) | Reconciled hand layout stays on ns10 until the next deployment | parked |
-| [B-132](01.legs-backlog/B-132-dhcpd-log-parsing-edges.md) | dhcpd log parsing edges | open (IPv4 check and `in-addr.arpa` any case done in leg 21c, PR #147; left for 21d: the probe of the MDL prefix and of an embedded newline) |
+| [B-132](01.legs-backlog/B-132-dhcpd-log-parsing-edges.md) | dhcpd log parsing edges | done in leg-21d (PR #150, 2026-12-22); the newline in DDNS lines → B-187 |
 | [B-133](01.legs-backlog/B-133-spool-edges.md) | Spool edges | done in leg-21c (PR #147, 2026-12-22) |
 | [B-134](01.legs-backlog/B-134-follower-edges.md) | Follower edges | done in leg-21c (PR #147, 2026-12-22); the stall skip of the real-Docker test accepted |
 | [B-135](01.legs-backlog/B-135-helper-health-beyond-sockets.md) | Helper health beyond sockets | done in leg-20 (PR #110, 2026-12-18): Docker or target unreachable; wedged follower → B-181 |
-| [B-136](01.legs-backlog/B-136-event-publisher-test-gaps.md) | Event publisher test gaps | open (connect-and-close is covered by `TestServerSilentClose`; the rest in 21d) |
+| [B-136](01.legs-backlog/B-136-event-publisher-test-gaps.md) | Event publisher test gaps | done in leg-21d (PR #150, 2026-12-22) |
 | [B-137](01.legs-backlog/B-137-corrupt-cursor-or-spool-crash-loops.md) | Corrupt cursor or spool crash-loops the publisher | done in leg-20 (PR #110, 2026-12-18) |
 | [B-138](01.legs-backlog/B-138-dhcpd-nak-and-uid-duplicate-lines.md) | dhcpd NAK and uid-duplicate lines as events | dropped |
 | [B-139](01.legs-backlog/B-139-helper-spool-reset-past-the-api.md) | Helper spool reset past the API cursor skips events silently | done in leg-20 (PR #110, 2026-12-18) |
 | [B-140](01.legs-backlog/B-140-flaky-dhcpevent-timing-tests.md) | Flaky dhcpevent timing tests | done (PR #105, issue #77, 2026-12-18) |
 | [B-141](01.legs-backlog/B-141-recreated-container-two-overlapping-gaps.md) | Recreated container: two overlapping gaps | done in leg-20 (PR #110, 2026-12-18) |
 | [B-142](01.legs-backlog/B-142-event-store-edges.md) | Event store edges | done in leg-21 (retention PR #116, 2026-12-18; the rest PR #147, 2026-12-22) |
-| [B-143](01.legs-backlog/B-143-gate-and-subscriber-edges.md) | Gate and subscriber edges | open (done but for slow SSE clients evicted by live event volume, left for 21d; leg 20 and 21c, PR #147; the OnDeployEnd order accepted) |
-| [B-144](01.legs-backlog/B-144-15b-2-test-gaps.md) | 15b-2 test gaps | open (`retry_in` done in leg 21c, PR #147; the test gaps in 21d) |
+| [B-143](01.legs-backlog/B-143-gate-and-subscriber-edges.md) | Gate and subscriber edges | done in leg-21d (PR #150, 2026-12-22); earlier parts in leg 20 and 21c; the OnDeployEnd order accepted |
+| [B-144](01.legs-backlog/B-144-15b-2-test-gaps.md) | 15b-2 test gaps | done in leg-21d (PR #150, 2026-12-22); `retry_in` in leg 21c; `serve` defer order accepted |
 | [B-146](01.legs-backlog/B-146-events-mac-filter-is-case-sensitive.md) | Events MAC filter is case-sensitive | done in leg-21 |
-| [B-147](01.legs-backlog/B-147-15b-3-web-and-api-minors.md) | 15b-3 web and API minors | open (web parts done in leg 22a, PR #130, and 22c, PR #139; left for leg 21: "restart audited as a deployment") |
-| [B-148](01.legs-backlog/B-148-15b-3-test-gaps.md) | 15b-3 test gaps | open (RangesPanel with the real `onDrift` and `reloadEvents` after a filter change done in leg 22c, PR #139; the Go and e2e gaps in leg 21) |
+| [B-147](01.legs-backlog/B-147-15b-3-web-and-api-minors.md) | 15b-3 web and API minors | done in leg-21d (PR #150, 2026-12-22); web parts in legs 22a and 22c |
+| [B-148](01.legs-backlog/B-148-15b-3-test-gaps.md) | 15b-3 test gaps | done in leg-21d (PR #150, 2026-12-22); web parts in leg 22c |
 | [B-149](01.legs-backlog/B-149-restore-as-draft-brings-no-comments.md) | Restore-as-draft brings no comments back | done in leg-21 |
 | [B-150](01.legs-backlog/B-150-history-gaps-are-only-logged.md) | History gaps are only logged | done in leg-21 |
-| [B-151](01.legs-backlog/B-151-15c-minors.md) | 15c minors | open (done in leg 21b, PR #117, but for its test gaps: 21d) |
+| [B-151](01.legs-backlog/B-151-15c-minors.md) | 15c minors | done in leg-21d (PR #150, 2026-12-22); the rest in leg 21b (PR #117) |
 | [B-152](01.legs-backlog/B-152-15d-minors-core.md) | 15d minors (core) | open |
 | [B-153](01.legs-backlog/B-153-15d-minors-store-api-web-e2e.md) | 15d minors (store, API, web, e2e) | done in leg-18b |
 | [B-159](01.legs-backlog/B-159-15e-residuals-engine-recorder.md) | 15e residuals (engine, recorder) | done in leg-18b |
@@ -171,7 +171,8 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-179](01.legs-backlog/B-179-e2e-failures-96-97.md) | Two end-to-end failures (#96, #97) | done (PRs #106, #107; #97 on ns10 2026-12-18) |
 | [B-181](01.legs-backlog/B-181-wedged-follower-stream-detection.md) | Wedged follower/stream detection | open |
 | [B-182](01.legs-backlog/B-182-leg-20-review-minors.md) | Leg 20 review minors | done in leg-21c (PR #147, 2026-12-22) |
-| [B-186](01.legs-backlog/B-186-dhcpsub-tests-race-on-the-back-off.md) | dhcpsub tests race on the back-off variables | open |
+| [B-186](01.legs-backlog/B-186-dhcpsub-tests-race-on-the-back-off.md) | dhcpsub tests race on the back-off variables | done in leg-21d (PR #150, 2026-12-22) |
+| [B-187](01.legs-backlog/B-187-client-name-can-forge-log-lines.md) | A client name with a newline can forge dhcpd log lines | open |
 | [B-145](01.legs-backlog/B-145-15b-2-residuals.md) | 15b-2 residuals | done in leg-21c (PR #147, 2026-12-22); the ctime case accepted |
 
 ## ns10
