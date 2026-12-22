@@ -35,32 +35,63 @@ const (
 // openSpool opens the publisher's spool. A damaged spool (ErrSpoolCorrupt)
 // is moved to spool.corrupt (replacing an older copy), a new spool is
 // started and its first event is a spool-corrupt gap (leg 20, B-137).
+// An empty spool beside an existing spool.corrupt gets the spool-corrupt gap
+// too (an interrupted quarantine).
 // Other errors, and a second failure, are returned.
 func openSpool(stateDir string, log *slog.Logger) (*dhcpevent.Spool, error) {
 	dir := filepath.Join(stateDir, "spool")
-	o := dhcpevent.SpoolOptions{KeepAge: spoolKeepAge, KeepMax: spoolKeepMax, SegmentMax: spoolSegmentMax}
+	o := dhcpevent.SpoolOptions{KeepAge: spoolKeepAge, KeepMax: spoolKeepMax, SegmentMax: spoolSegmentMax, Log: log}
 	sp, err := dhcpevent.OpenSpool(dir, o)
-	if !errors.Is(err, dhcpevent.ErrSpoolCorrupt) {
-		return sp, err
+	if err != nil && !errors.Is(err, dhcpevent.ErrSpoolCorrupt) {
+		return nil, err
 	}
 	aside := filepath.Join(stateDir, "spool.corrupt")
-	if rerr := os.RemoveAll(aside); rerr != nil {
-		return nil, fmt.Errorf("%w (and removing the old %s: %v)", err, aside, rerr)
+	if err == nil {
+		if _, serr := os.Stat(aside); serr == nil && sp.Last() == 0 {
+			// A quarantine was interrupted before its gap was stored (leg 21, B-182.1).
+			log.Warn("resuming an interrupted spool quarantine")
+			if err := appendCorruptGap(sp); err != nil {
+				sp.Close()
+				return nil, err
+			}
+		}
+		return sp, nil
 	}
-	if rerr := os.Rename(dir, aside); rerr != nil {
-		return nil, fmt.Errorf("%w (and moving it aside: %v)", err, rerr)
+	if err := quarantineSpool(stateDir, log, err); err != nil {
+		return nil, err
 	}
-	log.Error("spool damaged; moved to spool.corrupt and started a new spool", "err", err.Error())
 	sp, err = dhcpevent.OpenSpool(dir, o)
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now().UTC()
-	if _, _, err := sp.Append(dhcpevent.GapEvent(now, nil, now, dhcpevent.GapSpoolCorrupt)); err != nil {
+	if err := appendCorruptGap(sp); err != nil {
 		sp.Close()
 		return nil, err
 	}
 	return sp, nil
+}
+
+// appendCorruptGap records in sp that the spool before it was damaged.
+func appendCorruptGap(sp *dhcpevent.Spool) error {
+	now := time.Now().UTC()
+	_, _, err := sp.Append(dhcpevent.GapEvent(now, nil, now, dhcpevent.GapSpoolCorrupt))
+	return err
+}
+
+// quarantineSpool moves stateDir/spool to spool.corrupt (replacing an older
+// copy) and logs cause at Error (leg 20 ruling 6, leg 21 ruling 10). The spool
+// must be closed.
+func quarantineSpool(stateDir string, log *slog.Logger, cause error) error {
+	dir := filepath.Join(stateDir, "spool")
+	aside := filepath.Join(stateDir, "spool.corrupt")
+	if err := os.RemoveAll(aside); err != nil {
+		return fmt.Errorf("%w (and removing the old %s: %v)", cause, aside, err)
+	}
+	if err := os.Rename(dir, aside); err != nil {
+		return fmt.Errorf("%w (and moving it aside: %v)", cause, err)
+	}
+	log.Error("spool damaged; moved to spool.corrupt and started a new spool", "err", cause.Error())
+	return nil
 }
 
 // publishEvents follows the target into the spool and serves it on the
@@ -96,6 +127,17 @@ func publishEvents(ctx context.Context, getenv func(string) string, stdout io.Wr
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	damaged := make(chan error, 1)
+	go func() {
+		select {
+		case <-sp.Damaged():
+			err := sp.DamageErr()
+			log.Error("spool damaged while streaming; restarting the publisher to move it aside", "err", err.Error())
+			damaged <- err // before cancel: the return below must see it
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
 	go func() { <-ctx.Done(); l.Close() }()
 	serveErr := make(chan error, 1)
 	go func() {
@@ -108,6 +150,15 @@ func publishEvents(ctx context.Context, getenv func(string) string, stdout io.Wr
 	l.Close()
 	if e := <-serveErr; ferr == nil {
 		ferr = e
+	}
+	select {
+	case derr := <-damaged:
+		sp.Close() // idempotent; the deferred Close is then a no-op
+		if qerr := quarantineSpool(c.stateDir, log, derr); qerr != nil {
+			return fmt.Errorf("spool damaged while streaming: %w (and %v)", derr, qerr)
+		}
+		return fmt.Errorf("spool damaged while streaming: %w", derr)
+	default:
 	}
 	return ferr
 }
