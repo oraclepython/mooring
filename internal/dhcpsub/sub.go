@@ -16,10 +16,10 @@ import (
 	"github.com/oraclepython/mooring/internal/store"
 )
 
-// Back-off between connection attempts; package vars so tests can shorten them.
-var (
-	backoffMin = time.Second
-	backoffMax = 60 * time.Second
+// Default back-off between connection attempts.
+const (
+	defaultBackoffMin = time.Second
+	defaultBackoffMax = 60 * time.Second
 )
 
 // stableAfter is how long a connection must stay up to reset the back-off.
@@ -57,6 +57,9 @@ type Subscriber struct {
 	Now    func() time.Time // nil: time.Now
 	// OnEvent, when set, is called once for each newly stored event.
 	OnEvent func(dhcpevent.Event)
+
+	// Back-off bounds, zero = default; fields so tests can shorten them.
+	backoffMin, backoffMax time.Duration
 
 	mu sync.Mutex
 	st Status
@@ -99,7 +102,9 @@ func (s *Subscriber) update(f func(*Status)) {
 // Run subscribes until ctx is done, reconnecting with back-off; it returns
 // nil then.
 func (s *Subscriber) Run(ctx context.Context) error {
-	delay := backoffMin
+	minDelay := cmp.Or(s.backoffMin, defaultBackoffMin)
+	maxDelay := cmp.Or(s.backoffMax, defaultBackoffMax)
+	delay := minDelay
 	for ctx.Err() == nil {
 		start := s.now()
 		delivered, err := s.once(ctx)
@@ -108,9 +113,9 @@ func (s *Subscriber) Run(ctx context.Context) error {
 		}
 		s.Gate.Disconnected()
 		s.update(func(st *Status) { st.Connected = false; st.LastError = err.Error() })
-		wait := pause(delay, delivered, s.now().Sub(start))
+		wait := pause(delay, minDelay, delivered, s.now().Sub(start))
 		s.Log.Warn("helper events: disconnected", "err", err, "retry_in", wait.String())
-		delay = min(wait*2, backoffMax)
+		delay = min(wait*2, maxDelay)
 		t := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
@@ -123,11 +128,11 @@ func (s *Subscriber) Run(ctx context.Context) error {
 	return nil
 }
 
-// pause is the pause before the next attempt: backoffMin after a
-// connection that delivered an event or stayed up stableAfter, else cur.
-func pause(cur time.Duration, delivered bool, up time.Duration) time.Duration {
+// pause is the pause before the next attempt: min after a connection that
+// delivered an event or stayed up stableAfter, else cur.
+func pause(cur, min time.Duration, delivered bool, up time.Duration) time.Duration {
 	if delivered || up >= stableAfter {
-		return backoffMin
+		return min
 	}
 	return cur
 }
@@ -230,7 +235,8 @@ func (s *Subscriber) handle(ctx context.Context, basis time.Time, epoch string, 
 	}
 	s.update(func(st *Status) { st.LastEventAt = received })
 	if stored && !e.Time.Before(basis) && s.Hub != nil {
-		s.Hub.Publish(events.Event{Name: "dhcp-event", Data: s.view(e, received)})
+		s.Hub.Publish(events.Event{Name: "dhcp-event", Data: s.view(e, received),
+			Lossy: true, Missed: "dhcp-events-missed"})
 	}
 	if stored && s.OnEvent != nil {
 		s.OnEvent(e)

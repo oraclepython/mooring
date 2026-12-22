@@ -124,6 +124,22 @@ it('a dhcp-event goes to the events store; reconnect re-reads the events once', 
 	close();
 });
 
+it('a dhcp-events-missed re-reads the events and the ddns baseline once', async () => {
+	const ev = await import('./events');
+	GET.mockReset();
+	GET.mockResolvedValue({ data: { items: [], next: '', subscriber: {} }, response: { ok: true } });
+	ev.resetEvents();
+	await ev.loadEvents({ types: [], ip: '', mac: '' });
+	GET.mockClear();
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	FakeES.made[0].fire('dhcp-events-missed', {});
+	await vi.waitFor(() => expect(GET.mock.calls.filter((c) => c[0] === '/v1/dhcp-events')).toHaveLength(2));
+	const calls = GET.mock.calls.filter((c) => c[0] === '/v1/dhcp-events');
+	expect(calls.filter(isBaseline)).toHaveLength(1);
+	expect(calls.filter((c) => !isBaseline(c))).toHaveLength(1);
+	close();
+});
+
 it('a malformed dhcp-event is dropped with a warning and counted', async () => {
 	const ev = await import('./events');
 	ev.resetEvents();

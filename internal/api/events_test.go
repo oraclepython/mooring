@@ -382,3 +382,113 @@ func TestEventsSessionStreamDeregisters(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+// blockedWriter is a client that stops reading: every Write after the
+// first (the retry line) blocks until release is closed.
+type blockedWriter struct {
+	header  http.Header
+	release chan struct{}
+	blocked chan struct{} // closed when the first Write blocks
+
+	mu     sync.Mutex
+	buf    strings.Builder
+	writes int
+}
+
+func (w *blockedWriter) Header() http.Header              { return w.header }
+func (w *blockedWriter) WriteHeader(int)                  {}
+func (w *blockedWriter) Flush()                           {}
+func (w *blockedWriter) SetWriteDeadline(time.Time) error { return nil }
+
+func (w *blockedWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	w.writes++
+	n := w.writes
+	w.mu.Unlock()
+	if n == 2 {
+		close(w.blocked)
+	}
+	if n >= 2 {
+		<-w.release
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.buf.Write(p)
+}
+
+func (w *blockedWriter) body() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.buf.String()
+}
+
+// TestEventsMissedNotice: a client too slow for a burst of lossy events is
+// told once that it missed some, and keeps its stream (leg 21d). The last
+// buffered event cannot be encoded, so the notice must not depend on it.
+func TestEventsMissedNotice(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		last any
+	}{{"last event written", 1}, {"last event unencodable", make(chan int)}} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newDepFixture(t)
+			hub := events.NewHub()
+			d.srv.SetHub(hub)
+			w := &blockedWriter{header: http.Header{}, release: make(chan struct{}), blocked: make(chan struct{})}
+			ctx, cancel := context.WithCancel(context.Background())
+			req := httptest.NewRequestWithContext(ctx, "GET", "/v1/events", nil)
+			req.Header.Set("Authorization", d.authHdr())
+			done := make(chan struct{})
+			go func() { defer close(done); d.srv.ServeHTTP(w, req) }()
+			release := sync.OnceFunc(func() { close(w.release) })
+			defer func() { cancel(); release(); <-done }()
+			waitSubscribers(t, hub, 1)
+			missable := func(data any) {
+				hub.Publish(events.Event{Name: "dhcp-event", Data: data, Lossy: true, Missed: "dhcp-events-missed"})
+			}
+			missable(0)
+			<-w.blocked // the handler holds event 0; the buffer is empty
+			for i := 0; i < 255; i++ {
+				missable(1)
+			}
+			missable(tc.last) // the 256th fills the buffer
+			for i := 0; i < 20; i++ {
+				missable(1) // skipped
+			}
+			release()
+			const notice = "event: dhcp-events-missed\ndata: {}\n\n"
+			waitBody(t, w, notice)
+			hub.Publish(events.Event{Name: "deploy-result", Data: 1})
+			waitBody(t, w, "event: deploy-result\n")
+			body := w.body()
+			if n := strings.Count(body, "event: dhcp-events-missed\n"); n != 1 {
+				t.Fatalf("%d notices", n)
+			}
+			if strings.LastIndex(body, "event: dhcp-event\n") > strings.Index(body, notice) {
+				t.Fatal("notice before the last dhcp-event")
+			}
+		})
+	}
+}
+
+func waitSubscribers(t *testing.T, hub *events.Hub, n int) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for hub.Subscribers() != n {
+		if time.Now().After(deadline) {
+			t.Fatalf("subscribers %d, want %d", hub.Subscribers(), n)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func waitBody(t *testing.T, w *blockedWriter, want string) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for !strings.Contains(w.body(), want) {
+		if time.Now().After(deadline) {
+			t.Fatalf("no %q in stream", want)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}

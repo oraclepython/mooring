@@ -249,6 +249,11 @@ function start(): void {
 			eventsDropped.update((n) => n + 1);
 		}
 	});
+	// the server skipped some dhcp-event: this client was too slow
+	src.addEventListener('dhcp-events-missed', () => {
+		void reloadEvents();
+		void syncDdns();
+	});
 	src.addEventListener('dns', () => {
 		for (const f of dnsListeners) f();
 	});

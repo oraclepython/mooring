@@ -48,7 +48,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	rc := http.NewResponseController(w)
 	// The server's WriteTimeout must not cut a stream.
 	_ = rc.SetWriteDeadline(time.Time{})
-	ch, cancel := s.hub.Subscribe()
+	ch, owed, cancel := s.hub.SubscribeOwed()
 	defer cancel()
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream")
@@ -92,12 +92,21 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				return
 			}
-			b, err := json.Marshal(e.Data)
-			if err != nil {
-				continue
+			// An unencodable event is left out, but the owed check still runs.
+			if b, err := json.Marshal(e.Data); err == nil {
+				if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", e.Name, b); err != nil {
+					return
+				}
 			}
-			if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", e.Name, b); err != nil {
-				return
+			// An event is skipped only while the buffer is full, so a receive
+			// always follows it: telling the client once the buffer is empty
+			// needs no timer.
+			if len(ch) == 0 {
+				for _, n := range owed() {
+					if _, err := fmt.Fprintf(w, "event: %s\ndata: {}\n\n", n); err != nil {
+						return
+					}
+				}
 			}
 		}
 		if rc.Flush() != nil {
