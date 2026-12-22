@@ -18,7 +18,7 @@ after they are done; the plan of record for work not yet started is the
   were written while each leg was being built and are often out of date,
   so this page gives the final state.
 
-Last swept 2026-12-18: main 053f780, code 500da1c, the same code as on ns10.
+Last swept 2026-12-22: main and ns10 1bb209c (code).
 
 ## Legs
 
@@ -62,6 +62,7 @@ Every row is merged into main and deployed on ns10.
 | [18](03.legs-done/leg-18-lifecycle-dns-follow-ups.md) | Lifecycle and DNS follow-ups (N4): 18a deletion safety (PR #90), 18b minors (PR #100); on ns10 fa39812 |
 | [19](03.legs-done/leg-19-session-event-stream.md) | Session event stream (N8a): the GUI stream ends on logout, expiry and token deletion; PR #104, on ns10 c1fb6b4 |
 | [20](03.legs-done/leg-20-event-pipeline-reliability.md) | Event pipeline reliability (N1): spool epoch, self-healing cursor and spool, helper health, #77/#96/#97; PRs #105–#107, #110, on ns10 500da1c |
+| [22](03.legs-done/leg-22-ui-polish.md) | UI polish (N8, N12): silent failures, one entity-page shell, serving and wording, batch, API and Settings minors, blocks editor; last PR #145, on ns10 1bb209c |
 
 ## Other finished items
 
