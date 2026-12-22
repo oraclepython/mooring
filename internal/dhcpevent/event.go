@@ -32,6 +32,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"net/netip"
 	"regexp"
 	"strings"
 	"time"
@@ -99,7 +100,7 @@ var (
 	reRemFwd   = regexp.MustCompile(`^Removed forward map from (\S+) to ` + ipRE + `$`)
 	reRemRev   = regexp.MustCompile(`^Removed reverse map on (\S+)$`)
 	reFirstIP  = regexp.MustCompile(`\b\d{1,3}(?:\.\d{1,3}){3}\b`)
-	reArpaName = regexp.MustCompile(`\S*in-addr\.arpa\.?`)
+	reArpaName = regexp.MustCompile(`(?i)\S*in-addr\.arpa\.?`)
 	reFwdTo    = regexp.MustCompile(`^(?:Unable to add forward map|Forward map) from \S+ to ` + ipRE)
 	// reFailStart anchors the failure text at the start of the message, after
 	// the optional "<file>(<line>): " prefix dhcpd's log macros print.
@@ -116,7 +117,7 @@ var (
 		`dns_client_setservers failed)`)
 	reClientVerb = regexp.MustCompile(`^(?:DHCP|BOOTREQUEST|BOOTREPLY|uid lease|reuse_lease)`)
 	reClientName = regexp.MustCompile(`\(.*\) via `)
-	rePTR        = regexp.MustCompile(`^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.in-addr\.arpa\.?$`)
+	rePTR        = regexp.MustCompile(`(?i)^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.in-addr\.arpa\.?$`)
 	configErrs   = "Configuration file errors encountered"
 )
 
@@ -149,6 +150,11 @@ func Parse(ts time.Time, msg, marker string) (Event, bool) {
 	ev.Time = ts.UTC()
 	ev.Source = SourceLog
 	ev.MAC = strings.ToLower(ev.MAC)
+	if ev.IP != "" {
+		if a, err := netip.ParseAddr(ev.IP); err != nil || !a.Is4() {
+			ev.IP = "" // not an IPv4 address (e.g. an octet > 255): keep the event, drop the IP (B-132)
+		}
+	}
 	ev.Line = helperproto.CutLine(helperproto.Mask(msg))
 	return ev, true
 }
