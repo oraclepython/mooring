@@ -140,7 +140,8 @@ func (s *Server) mergeSteps(draftOps []store.Op, batch []batchOp) draft.MergeSte
 
 // opEntity is the entity an operation targets (ruling R7): the first
 // <kind>=<uuid> segment of its path; "" for the global scope; a create's
-// own id.
+// own id. A path with a name in the entity's place gives "" too, which is
+// harmless: every write route refuses a name (TestWriteRoutesRefuseNames).
 func opEntity(path, createdID string) string {
 	if p, err := url.PathUnescape(path); err == nil {
 		path = p

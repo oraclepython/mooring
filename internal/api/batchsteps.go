@@ -18,11 +18,11 @@ const maxAttributedSteps = 200
 // it, and the server's WriteTimeout is one minute. A variable for the tests.
 var attributionBudget = 3 * time.Second
 
-// attributeFindings sets Step on fs: it replays the batch in body on the head
+// attributeFindings sets Step on fs: it replays the batch ops on the head
 // revision and analyses after every step. A finding belongs to the first step
 // after which it is present until the end. It never fails: without an answer
 // the findings keep no step. fs must be the caller's own copy.
-func (s *Server) attributeFindings(ctx context.Context, headID string, body []byte, fs []model.SemanticFinding) {
+func (s *Server) attributeFindings(ctx context.Context, headID string, ops []batchOp, fs []model.SemanticFinding) {
 	if len(fs) == 0 || headID == "" {
 		return
 	}
@@ -31,7 +31,7 @@ func (s *Server) attributeFindings(ctx context.Context, headID string, body []by
 			s.log.Error("batch findings: replay panicked", "type", fmt.Sprintf("%T", r))
 		}
 	}()
-	plan, _, err := s.planBatch(ctx, body)
+	plan, _, err := s.planBatch(ctx, ops)
 	if err != nil {
 		s.noStep("replay_failed", len(plan))
 		return
@@ -104,13 +104,13 @@ func (s *Server) noStep(reason string, steps int) {
 
 // attributeRefusal returns err with the steps named on the findings of a
 // refusal. The refusal may be shared, so a copy carries them.
-func (s *Server) attributeRefusal(ctx context.Context, err error, headID string, body []byte) error {
+func (s *Server) attributeRefusal(ctx context.Context, err error, headID string, ops []batchOp) error {
 	var ref *draft.Refusal
 	if !errors.As(err, &ref) || len(ref.Findings) == 0 {
 		return err
 	}
 	c := *ref
 	c.Findings = slices.Clone(ref.Findings)
-	s.attributeFindings(ctx, headID, body, c.Findings)
+	s.attributeFindings(ctx, headID, ops, c.Findings)
 	return &c
 }

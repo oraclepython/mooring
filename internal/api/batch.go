@@ -103,20 +103,19 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	plan, steps, perr := s.planBatch(r.Context(), b)
+	// A body that does not decode is refused below, through the pipeline.
+	ops, perr := decodeBatch(b)
+	var plan []plannedOp
+	var steps []stepIDs
+	if perr == nil {
+		plan, steps, perr = s.planBatch(r.Context(), ops)
+	}
 	headID := ""
 	if d, err := s.store.Draft(r.Context()); err == nil {
 		headID = d.HeadID
 	}
 	var warn *model.SemanticFinding
 	if perr == nil {
-		var ops []batchOp
-		var req struct {
-			Operations []batchOp `json:"operations"`
-		}
-		if err := decodeStrict(b, &req); err == nil {
-			ops = req.Operations
-		}
 		if warn, perr = s.driftGate(r.Context(), ops, false); perr != nil {
 			plan, steps = nil, nil
 		}
@@ -143,17 +142,17 @@ func (s *Server) handleBatch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if dry {
-		s.dryRunBatch(w, r, tag, headID, b, desc, edit, results, func() *model.Model { return before }, steps, warn)
+		s.dryRunBatch(w, r, tag, headID, ops, desc, edit, results, func() *model.Model { return before }, steps, warn)
 		return
 	}
 	res, err := s.pipeline.Apply(r.Context(), tag, desc, edit)
 	if err != nil {
-		err = s.attributeRefusal(r.Context(), err, headID, b)
+		err = s.attributeRefusal(r.Context(), err, headID, ops)
 		s.failStore(w, r, err)
 		return
 	}
 	res.Warnings = slices.Clone(res.Warnings)
-	s.attributeFindings(r.Context(), headID, b, res.Warnings)
+	s.attributeFindings(r.Context(), headID, ops, res.Warnings)
 	if warn != nil {
 		res.Warnings = append(res.Warnings, *warn)
 	}
@@ -173,26 +172,31 @@ func nameSummaries(results []map[string]any, before, after *model.Model) {
 	}
 }
 
-// planBatch is phase one: it decodes the batch and runs L1 and L2 on every
-// operation, collecting all errors with their operation index, then applies
-// the refusal rules (checkTargets). Nothing touches the model.
-func (s *Server) planBatch(ctx context.Context, body []byte) ([]plannedOp, []stepIDs, error) {
+// decodeBatch is the operations of a batch request body.
+func decodeBatch(body []byte) ([]batchOp, error) {
 	var req struct {
 		Operations []batchOp `json:"operations"`
 	}
 	if err := decodeStrict(body, &req); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	if len(req.Operations) > maxBatchOps {
+	return req.Operations, nil
+}
+
+// planBatch is phase one: it runs L1 and L2 on every
+// operation, collecting all errors with their operation index, then applies
+// the refusal rules (checkTargets). Nothing touches the model.
+func (s *Server) planBatch(ctx context.Context, ops []batchOp) ([]plannedOp, []stepIDs, error) {
+	if len(ops) > maxBatchOps {
 		return nil, nil, validate.Errors{{Path: "operations", Code: "too_many", Message: "a batch takes at most 1000 operations"}}
 	}
-	if len(req.Operations) == 0 {
+	if len(ops) == 0 {
 		return nil, nil, validate.Errors{{Path: "operations", Code: "required", Message: "a batch needs at least one operation"}}
 	}
-	plan := make([]plannedOp, len(req.Operations))
+	plan := make([]plannedOp, len(ops))
 	status := 0
 	var errs validate.Errors
-	for i, op := range req.Operations {
+	for i, op := range ops {
 		p, err := s.planOp(op)
 		if err != nil {
 			st, e := indexed(i, err)
@@ -207,7 +211,7 @@ func (s *Server) planBatch(ctx context.Context, body []byte) ([]plannedOp, []ste
 	}
 	steps := make([]stepIDs, len(plan))
 	for i, p := range plan {
-		steps[i] = idsOfStep(req.Operations[i], p)
+		steps[i] = idsOfStep(ops[i], p)
 	}
 	if st, errs := checkStepIDs(steps); len(errs) > 0 {
 		// steps ride along: the base check (R7-c) adds its errors to these.
@@ -594,15 +598,15 @@ func overlaps(a, b []string) bool {
 // the effects and findings it would give, the masked diff from the draft's
 // base to the would-be head, and a dhcpd -t run on that head's rendering
 // when a helper is there. Nothing is stored and no deployment is recorded.
-func (s *Server) dryRunBatch(w http.ResponseWriter, r *http.Request, tag, headID string, body []byte, desc draft.ChangeDesc, edit func(*model.Model) error, results []map[string]any, beforeHead func() *model.Model, steps []stepIDs, warn *model.SemanticFinding) {
+func (s *Server) dryRunBatch(w http.ResponseWriter, r *http.Request, tag, headID string, ops []batchOp, desc draft.ChangeDesc, edit func(*model.Model) error, results []map[string]any, beforeHead func() *model.Model, steps []stepIDs, warn *model.SemanticFinding) {
 	res, err := s.pipeline.Preview(r.Context(), tag, desc, edit)
 	if err != nil {
-		err = s.attributeRefusal(r.Context(), err, headID, body)
+		err = s.attributeRefusal(r.Context(), err, headID, ops)
 		s.failStore(w, r, err)
 		return
 	}
 	res.Warnings = slices.Clone(res.Warnings)
-	s.attributeFindings(r.Context(), headID, body, res.Warnings)
+	s.attributeFindings(r.Context(), headID, ops, res.Warnings)
 	if warn != nil {
 		res.Warnings = append(res.Warnings, *warn)
 	}

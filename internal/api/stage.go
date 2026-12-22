@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"net/http"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
@@ -52,14 +51,7 @@ func (s *Server) handleStage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, validate.Errors{{Path: "step", Code: "invalid_value", Message: "step must be an index of operations"}})
 		return
 	}
-	opsJSON, err := json.Marshal(struct {
-		Operations []batchOp `json:"operations"`
-	}{req.Operations})
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	plan, steps, perr := s.planBatch(ctx, opsJSON)
+	plan, steps, perr := s.planBatch(ctx, req.Operations)
 	// R7-c, as the Prepare hook of handleBatch does it.
 	if steps != nil {
 		base, _, err := s.pipeline.Revision(ctx, d.BaseID)

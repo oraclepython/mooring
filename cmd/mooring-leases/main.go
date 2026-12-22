@@ -32,9 +32,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
-	"net"
 	"net/url"
 	"os"
 	"os/signal"
@@ -46,6 +44,7 @@ import (
 
 	"github.com/oraclepython/mooring/internal/helperproto"
 	"github.com/oraclepython/mooring/internal/leasewatch"
+	"github.com/oraclepython/mooring/internal/unixsock"
 )
 
 // version is the build version, set with -ldflags "-X main.version=...".
@@ -159,7 +158,7 @@ func serve(ctx context.Context, getenv func(string) string, stdout io.Writer) er
 	if err != nil {
 		return err
 	}
-	l, err := listen(c.socket)
+	l, err := unixsock.Listen(c.socket)
 	if err != nil {
 		return err
 	}
@@ -191,35 +190,4 @@ func serve(ctx context.Context, getenv func(string) string, stdout io.Writer) er
 		err = e
 	}
 	return err
-}
-
-// listen creates the Unix socket at path with mode 0660 (umask 0117 while it
-// is created) and the process's GID. A stale socket left by a crash is
-// removed first; any other file there is an error.
-func listen(path string) (net.Listener, error) {
-	if fi, err := os.Lstat(path); err == nil {
-		if fi.Mode().Type() != fs.ModeSocket {
-			return nil, fmt.Errorf("%s exists and is not a socket", path)
-		}
-		if err := os.Remove(path); err != nil {
-			return nil, err
-		}
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
-	}
-	old := syscall.Umask(0o117)
-	l, err := net.Listen("unix", path)
-	syscall.Umask(old)
-	if err != nil {
-		return nil, err
-	}
-	if err := os.Chown(path, -1, os.Getgid()); err != nil {
-		l.Close()
-		return nil, err
-	}
-	if err := os.Chmod(path, 0o660); err != nil {
-		l.Close()
-		return nil, err
-	}
-	return l, nil
 }

@@ -20,6 +20,7 @@ import (
 
 	"github.com/oraclepython/mooring/internal/dhcpevent"
 	"github.com/oraclepython/mooring/internal/helperproto"
+	"github.com/oraclepython/mooring/internal/unixsock"
 )
 
 // newDocker builds the follower's Docker client; tests replace it.
@@ -109,7 +110,7 @@ func publishEvents(ctx context.Context, getenv func(string) string, stdout io.Wr
 		return err
 	}
 	defer sp.Close()
-	l, err := listen(c.eventsSocket)
+	l, err := unixsock.Listen(c.eventsSocket)
 	if err != nil {
 		return err
 	}
