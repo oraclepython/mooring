@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -388,13 +389,13 @@ func TestDhcpEventSeqBeyondInt64(t *testing.T) {
 	ctx := context.Background()
 	s, _ := openTest(t)
 	big := uint64(math.MaxInt64) + 1
-	if _, err := s.DhcpEventRecordAt(ctx, ev("big", big, "dhcpack", evT0), nil); err == nil {
-		t.Error("record: no error")
+	if _, err := s.DhcpEventRecordAt(ctx, ev("big", big, "dhcpack", evT0), nil); err == nil || !strings.Contains(err.Error(), "beyond int64") {
+		t.Errorf("record: %v", err)
 	}
 	if _, err := s.DhcpEventGet(ctx, "big"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("get: %v", err)
 	}
-	if err := s.DhcpEventCursorSet(ctx, HelperCursor{After: big}); err == nil {
-		t.Error("cursor set: no error")
+	if err := s.DhcpEventCursorSet(ctx, HelperCursor{After: big}); err == nil || !strings.Contains(err.Error(), "beyond int64") {
+		t.Errorf("cursor set: %v", err)
 	}
 }
