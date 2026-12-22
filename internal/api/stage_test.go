@@ -256,3 +256,27 @@ func TestStageLaterStepRefused(t *testing.T) {
 	}
 	f.unchanged(t, tag)
 }
+
+// TestStageNoBodyAsBatch: an operation without a body is the same to Stage as
+// to the batch.
+func TestStageNoBodyAsBatch(t *testing.T) {
+	f, tag, _, pool := stageFx(t)
+	for _, tc := range []struct{ method, path string }{
+		{"POST", "/v1/pools"},
+		{"PATCH", "/v1/pools/" + pool},
+		{"DELETE", "/v1/pools/" + pool},
+	} {
+		ops := `[{"method":"` + tc.method + `","path":"` + tc.path + `"}]`
+		code, m, body := f.stage(tag, ops, "0")
+		w := f.do("POST", "/v1/draft/batch?dry_run=true", f.authHdr(), `{"operations":`+ops+`}`, "If-Match", tag)
+		var dry map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &dry)
+		if code != w.Code {
+			t.Errorf("%s: stage %d %s, dry run %d %s", tc.method, code, body, w.Code, w.Body.String())
+		}
+		if code >= 300 && !reflect.DeepEqual(m["errors"], dry["errors"]) {
+			t.Errorf("%s: stage errors %s, dry run %s", tc.method, body, w.Body.String())
+		}
+	}
+	f.unchanged(t, tag)
+}
