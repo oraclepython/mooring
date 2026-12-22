@@ -1,6 +1,6 @@
 # B-174: Leg 17c2 review minors
 
-- **Status:** open (the gate and `schema.d.ts` done in leg 22c, PR #139; the rest in leg 22e)
+- **Status:** done 2026-12-21 (leg 22e, PR #143)
 - **Area:** Client and UI
 - **Timeline group:** N12
 - **Source:** leg-17c2 task and whole-branch reviews (2026-12-17)
@@ -14,3 +14,5 @@ production); the Leases list formats `ends` when it loads, so a time-display cha
 after a reload; `scripts/gate.sh`'s web step fails while a regenerated `schema.d.ts` is
 uncommitted (note it in the `mooring-brief` template). Details:
 [`../design/leg-17c2-mooring-options.md`](../design/leg-17c2-mooring-options.md) §5–§6.
+
+Outcome: the gate and `schema.d.ts` in leg 22c (PR #139); the rest in leg 22e. `staleFinding`'s caller was already tested; one `RunAudit` hook per call accepted (ruling 22-23); no DNS-sweep reset test (the sweep has no interval loop in `internal/api`).

@@ -265,6 +265,18 @@ with its old version). The slice review (sonnet) found nothing critical; two imp
 - Verified: gate green on the last commit; full e2e green before 11b, web e2e again after it; in Chromium every tab of the three
   pages, Delete… from Leases, creates that are only in the batch, a failed load on Options, focus and Escape in the dialog.
   ns10: healthy, drift false, 70 leases pushed, dhcpd not restarted.
+
+**22e (2026-12-21, main and ns10 6dbbd20, PR #143).** Tasks 24–27 as planned. The slice review (sonnet) found nothing critical; its four
+important points were tests that could not fail (audit interval reset, `?q=` paging, the drift page's busy guard, impact redaction) and
+eight minor ones; all but one note are fixed in 27b, so no backlog entry.
+- **Ruling 22-31:** `TestImpactRedaction` stays as a guard: the draft the impact handler reads already holds key secrets masked, so no
+  mutation of the notes can reveal one. Cost if wrong: one test.
+- **Ruling 22-32:** after a successful Reconcile whose re-read fails, the drift page drops the old differences (the alert says why); a
+  catalogue read that succeeds on Try again re-mounts the editors, so items move to their sections. List pages reload only when the page
+  size changes, not on any other setting.
+- B-173's three open points (§5) move to the backend group N9.
+- Verified: gate green on the final code; Go e2e (40 tests) green on the final backend, the browser suite (16 specs) and the ranges panel
+  on the final commit. ns10: healthy, drift false, dhcpd loaded, 70 leases pushed, `GET /v1/impact` answers `skipped` 0, no WARN/ERROR.
 - Known limit of 22-7: a write that fails after the user went to a page without the shell (a list, Overview) is not reported there.
 
 **22c (2026-12-21, main and ns10 5c4c077, PR #139).** Tasks 12–19b as planned. The slice review (sonnet) found nothing critical or
