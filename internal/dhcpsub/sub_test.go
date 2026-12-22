@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -24,10 +25,12 @@ type fakeRec struct {
 	epoch    string
 	sets     []store.HelperCursor
 	failLeft int
-	cursors  []uint64
-	curTimes []time.Time
-	got      []store.DhcpEvent
-	seen     map[string]bool
+	// setFailLeft is failLeft for DhcpEventCursorSet.
+	setFailLeft int
+	cursors     []uint64
+	curTimes    []time.Time
+	got         []store.DhcpEvent
+	seen        map[string]bool
 }
 
 func (f *fakeRec) DhcpEventRecordAt(_ context.Context, e store.DhcpEvent, cur *store.HelperCursor) (bool, error) {
@@ -63,6 +66,12 @@ func (f *fakeRec) DhcpEventHelperCursor(context.Context) (store.HelperCursor, er
 func (f *fakeRec) DhcpEventCursorSet(_ context.Context, c store.HelperCursor) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.setFailLeft != 0 { // negative: always fail
+		if f.setFailLeft > 0 {
+			f.setFailLeft--
+		}
+		return os.ErrInvalid
+	}
 	f.cursor, f.epoch = c.After, c.Epoch
 	f.sets = append(f.sets, c)
 	return nil
@@ -263,6 +272,82 @@ func TestStoreErrorRetries(t *testing.T) {
 	}
 	if r.gate.disconnects() < 1 {
 		t.Fatal("no Disconnected")
+	}
+	if !strings.Contains(r.logs.String(), "retry_in=") {
+		t.Fatalf("no retry_in: %s", r.logs.String())
+	}
+}
+
+func (f *fakeRec) setFails(n int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.failLeft, f.setFailLeft = n, n
+}
+
+func connects(calls []string) (n int) {
+	for _, c := range calls {
+		if c == "connected" {
+			n++
+		}
+	}
+	return n
+}
+
+func TestZeroTimeUsesReceived(t *testing.T) {
+	r := newRig(t, true)
+	r.add(t, "z", time.Time{})
+	stop := r.run(t)
+	defer stop()
+	waitFor(t, "stored", func() bool { return r.rec.count() == 1 })
+	r.rec.mu.Lock()
+	at := r.rec.got[0].Time
+	r.rec.mu.Unlock()
+	if at.IsZero() || time.Since(at).Abs() > 5*time.Second {
+		t.Fatalf("time %v", at)
+	}
+	if !strings.Contains(r.logs.String(), "event without time") {
+		t.Fatalf("no warning: %s", r.logs.String())
+	}
+}
+
+func TestStoreFailingKeepsGateClosed(t *testing.T) {
+	r := newRig(t, true)
+	r.add(t, "a", time.Now())
+	r.rec.setFails(-1)
+	stop := r.run(t)
+	defer stop()
+	waitFor(t, "reconnects", func() bool { return r.gate.disconnects() >= 2 })
+	if c := r.gate.list(); connects(c) != 1 {
+		t.Fatalf("gate opened while the store fails: %v", c)
+	}
+	r.rec.setFails(0)
+	waitFor(t, "stored", func() bool { return r.rec.count() == 1 })
+	waitFor(t, "gate event", func() bool { return slices.Contains(r.gate.list(), "event:a") })
+	if c := r.gate.list(); connects(c) != 2 {
+		t.Fatalf("gate calls %v", c)
+	}
+	if !strings.Contains(r.logs.String(), "store still failing") {
+		t.Fatalf("no probe log: %s", r.logs.String())
+	}
+}
+
+func TestStoreRecoveredFirstEventReachesGate(t *testing.T) {
+	r := newRig(t, true)
+	if _, ok, err := r.sp.Append(dhcpevent.Event{ID: "d1", Type: dhcpevent.Died, Time: time.Now(), Source: dhcpevent.SourceLog}); err != nil || !ok {
+		t.Fatalf("append: %v %v", ok, err)
+	}
+	r.rec.setFails(-1)
+	stop := r.run(t)
+	defer stop()
+	waitFor(t, "reconnects", func() bool { return r.gate.disconnects() >= 2 })
+	r.gate.mu.Lock()
+	r.gate.calls = nil
+	r.gate.mu.Unlock()
+	r.rec.setFails(0)
+	waitFor(t, "stored", func() bool { return r.rec.count() == 1 })
+	waitFor(t, "gate calls", func() bool { return len(r.gate.list()) >= 2 })
+	if c := r.gate.list(); !reflect.DeepEqual(c, []string{"connected", "event:d1"}) {
+		t.Fatalf("gate calls %v", c)
 	}
 }
 
