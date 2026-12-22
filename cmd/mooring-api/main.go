@@ -781,9 +781,10 @@ func wireEvents(ctx context.Context, cfg api.Config, st store.Store, pipe *draft
 		LastDeployment: func(c context.Context) (store.Deployment, bool, error) {
 			return st.DeploymentLatestApplied(c)
 		},
-		Deploying: pipe.Deploying,
-		OnChange:  handler.GateChanged,
-		Log:       log,
+		Deploying:  pipe.Deploying,
+		Restarting: pipe.Restarting,
+		OnChange:   handler.GateChanged,
+		Log:        log,
 	})
 	pipe.OnDeployStart(g.DeployStarted)
 	pipe.OnDeployEnd(func(string) { bg.run(func() { recheck(ctx, g) }) })

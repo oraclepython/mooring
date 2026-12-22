@@ -133,9 +133,10 @@ type Pipeline struct {
 	mu          sync.Mutex
 	hookMu      sync.Mutex                             // guards applied (runApplied runs under mu in a reconcile)
 	deployEnd   []func(string)                         // OnDeployEnd hooks
-	deployStart []func()                               // OnDeployStart hooks
+	deployStart []func(string)                         // OnDeployStart hooks
 	applied     []func(context.Context, Applied) error // OnApplied hooks
-	deploying   atomic.Bool                            // a Deploy is running
+	deploying   atomic.Bool                            // a Deploy, Restore or restart is running
+	restarting  atomic.Bool                            // the running operation is a restart
 	snaps       map[string]*snapshot                   // decoded revisions by ID
 }
 

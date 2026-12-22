@@ -25,6 +25,10 @@ let filter: EventFilter = noFilter;
 let loaded = false;
 /** Bumped by every loadEvents; an answer to an older request is dropped. */
 let gen = 0;
+/** a loadEvents is waiting for its answer */
+let loading = false;
+/** ids of the live rows added while refetchEvents reads; null when it does not */
+let arrived: Set<string> | null = null;
 let counted = new Set<string>();
 /** the known failures were read once; until then a read only fills counted */
 let primed = false;
@@ -36,6 +40,7 @@ export function resetEvents(): void {
 	ddns.set(null);
 	filter = noFilter;
 	loaded = false;
+	loading = false;
 	gen++;
 	gapNotice.set(false);
 	eventsDropped.set(0);
@@ -74,6 +79,7 @@ function merge(have: DhcpEvent[], add: DhcpEvent[]): DhcpEvent[] {
 /** leaveEvents: the Events page is gone; stop collecting rows until it loads again. */
 export function leaveEvents(): void {
 	loaded = false;
+	loading = false;
 	gen++;
 	events.set([]);
 	nextCursor.set('');
@@ -87,9 +93,12 @@ export const appliedFilter = () => filter;
 export async function loadEvents(f: EventFilter): Promise<void> {
 	filter = f;
 	loaded = true;
+	loading = true;
+	arrived = null;
 	const my = ++gen;
 	const r = await getPage(f);
 	if (my !== gen) return;
+	loading = false;
 	gapNotice.set(false);
 	if (!r?.data) {
 		eventsError.set(r ? problemOf(r.response, r.error) : readFailure);
@@ -107,7 +116,7 @@ export async function loadMore(): Promise<void> {
 	if (!cursor) return;
 	const my = gen;
 	const r = await getPage(filter, cursor);
-	if (my !== gen) return;
+	if (my !== gen || get(nextCursor) !== cursor) return; // the list was rebuilt meanwhile: this page would leave a hole
 	if (!r?.data) {
 		eventsError.set(r ? problemOf(r.response, r.error) : readFailure);
 		return;
@@ -136,6 +145,29 @@ export async function reloadEvents(): Promise<void> {
 	events.update((l) => merge(l, data.items));
 }
 
+/** refetchEvents rebuilds the list from its first page after the server skipped events: rows older than the page go
+ * ("load more" reads them again), so no hole is left; live rows newer than the page stay. A no-op until a page was loaded. */
+export async function refetchEvents(): Promise<void> {
+	if (!loaded) return;
+	if (loading) return loadEvents(filter); // the rows shown may still be another filter's: replace them all
+	const my = ++gen; // an older load-more answer must not be added after this page
+	const live = (arrived ??= new Set<string>());
+	const r = await getPage(filter);
+	if (my !== gen) return;
+	arrived = null;
+	if (!r?.data) {
+		gapNotice.set(true); // some rows are known to be missing
+		eventsError.set(r ? problemOf(r.response, r.error) : readFailure);
+		return;
+	}
+	const data = r.data;
+	eventsError.set(null);
+	gapNotice.set(false);
+	const page = [...data.items].sort(newest);
+	events.update((l) => merge(page, page.length ? l.filter((e) => newest(e, page[0]) < 0 || live.has(e.id)) : l));
+	nextCursor.set(data.next);
+}
+
 /** syncDdns runs at every (re)open of the stream: the first read notes the failures already there, later ones count those missed while the stream was down. */
 export async function syncDdns(): Promise<void> {
 	const r = await getPage({ types: ['ddns-failure'], ip: '', mac: '' });
@@ -162,7 +194,10 @@ export function onDhcpEvent(e: DhcpEvent): void {
 		counted.add(e.id);
 		ddns.update((d) => ({ count: (d?.count ?? 0) + 1, latest: e }));
 	}
-	if (loaded && matches(filter, e)) events.update((l) => merge(l, [e]));
+	if (loaded && matches(filter, e)) {
+		arrived?.add(e.id);
+		events.update((l) => merge(l, [e]));
+	}
 }
 
 /** dismissDdns clears the band until the next new failure. */

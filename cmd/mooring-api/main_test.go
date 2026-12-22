@@ -26,7 +26,13 @@ import (
 	"github.com/oraclepython/mooring/internal/api"
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/conf/render"
+	"github.com/oraclepython/mooring/internal/deploy"
+	"github.com/oraclepython/mooring/internal/deploy/deploytest"
+	"github.com/oraclepython/mooring/internal/dhcpevent"
+	"github.com/oraclepython/mooring/internal/dhcpgate"
 	"github.com/oraclepython/mooring/internal/draft"
+	"github.com/oraclepython/mooring/internal/events"
+	"github.com/oraclepython/mooring/internal/helperproto"
 	"github.com/oraclepython/mooring/internal/store"
 )
 
@@ -1012,6 +1018,81 @@ func TestNoEventsSocketWarns(t *testing.T) {
 	}
 	if n != 1 {
 		t.Errorf("%d events-socket warnings, want 1: %s", n, out.String())
+	}
+}
+
+// statusHelper answers helper status requests on a Unix socket: dhcpd
+// running, ready and started after any deployment.
+func statusHelper(t *testing.T) string {
+	t.Helper()
+	sock := filepath.Join(t.TempDir(), "s.sock")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				bufio.NewReader(c).ReadBytes('\n')
+				b, _ := json.Marshal(helperproto.Response{OK: true, Status: &helperproto.TargetStatus{Running: true, Ready: true,
+					StartedAt: time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano)}})
+				c.Write(append(b, '\n'))
+			}()
+		}
+	}()
+	return sock
+}
+
+// TestGateFollowsRestart: through the real wiring, a restart closes the
+// gate with its own reason and its end opens it again.
+func TestGateFollowsRestart(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	cfg := api.Config{HelperSocket: statusHelper(t), HelperEventsSocket: filepath.Join(t.TempDir(), "e.sock")}
+	pipe := &draft.Pipeline{Store: st, Log: log}
+	hub := events.NewHub()
+	handler := api.NewServer(cfg, st, pipe, log)
+	handler.SetHub(hub)
+	bg := &bgTasks{}
+	t.Cleanup(bg.stop)
+	g, _ := wireEvents(ctx, cfg, st, pipe, hub, handler, log, bg)
+	g.Connected(ctx, time.Now())
+	if s := g.State(); !s.Open {
+		t.Fatalf("before the restart: %+v", s)
+	}
+	started, release := make(chan struct{}, 1), make(chan struct{})
+	run, err := pipe.BeginRestart(ctx, &deploy.Deployer{Helper: &deploytest.Helper{RestartStarted: started, RestartRelease: release}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-started
+	if s := g.State(); s.Open || s.Reason != dhcpgate.Restarting {
+		t.Errorf("during the restart: %+v", s)
+	}
+	// dhcpd logs its start before the restart ends: the re-check keeps the reason.
+	g.Event(ctx, dhcpevent.Event{Type: dhcpevent.Started, Time: time.Now()})
+	if s := g.State(); s.Open || s.Reason != dhcpgate.Restarting {
+		t.Errorf("after dhcpd-started, still restarting: %+v", s)
+	}
+	close(release)
+	if _, err := run.WaitRestart(); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); !g.State().Open; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("after the restart: %+v", g.State())
+		}
 	}
 }
 

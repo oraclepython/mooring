@@ -47,6 +47,13 @@ var (
 // rendered base in layout only is not drift.
 const CodeDrift = "drift"
 
+// The kinds of operation that take the deploying flag, as passed to the
+// OnDeployStart and OnDeployEnd hooks.
+const (
+	KindDeployment = "deployment"
+	KindRestart    = "restart"
+)
+
 // Deploy runs a deployment of the draft head (architecture §9.1). One runs
 // at a time: another while one runs gets ErrDeploymentRunning at once, and
 // so does every write (Apply, Reset, Adopt) until it ends, so the head
@@ -95,10 +102,10 @@ func (p *Pipeline) BeginDeploy(ctx context.Context, ifMatch string, d *deploy.De
 	started := false // the goroutine owns the flag once started
 	defer func() {
 		if !started {
-			p.endDeploy()
+			p.endDeploy(KindDeployment)
 		}
 	}()
-	p.startDeploy()
+	p.startDeploy(KindDeployment)
 	pr, err := p.prepareDeploy(ctx, ifMatch, d)
 	if err != nil {
 		return nil, err
@@ -154,10 +161,10 @@ func (p *Pipeline) BeginRestore(ctx context.Context, ifMatch, id string, d *depl
 	started := false // the goroutine owns the flag once started
 	defer func() {
 		if !started {
-			p.endDeploy()
+			p.endDeploy(KindDeployment)
 		}
 	}()
-	p.startDeploy()
+	p.startDeploy(KindDeployment)
 	pr, err := p.prepareRestore(ctx, ifMatch, id, d)
 	if err != nil {
 		return nil, err
@@ -225,7 +232,7 @@ func (p *Pipeline) goInstall(ctx context.Context, d *deploy.Deployer, pr prepare
 	ctx = context.WithoutCancel(ctx)
 	go func() {
 		defer close(r.done)
-		defer p.endDeploy()
+		defer p.endDeploy(KindDeployment)
 		defer func() { r.pv = recover() }()
 		r.out, r.err = p.install(ctx, d, pr, finish)
 	}()
@@ -321,7 +328,8 @@ const maxRestartProblems = 20
 // Restart restarts dhcpd through d.Helper and waits for its start marker,
 // one at a time with deployments: it takes Deploy's deploying flag
 // (ErrDeploymentRunning when that fails), runs the start hooks, and the
-// end hooks run when it returns. It needs no draft lock and no If-Match.
+// end hooks run when it returns, both with KindRestart; Restarting reports
+// true meanwhile. It needs no draft lock and no If-Match.
 // A failed Helper.Restart is returned as the error. Any failure of the
 // wait (dhcpd was restarted already) is a result with Ready false and, as
 // Problems, the masked reason of the wait first, then the masked dhcpd -t
@@ -335,7 +343,8 @@ func (p *Pipeline) Restart(ctx context.Context, d *deploy.Deployer) (RestartResu
 }
 
 // BeginRestart takes the deploying flag (ErrDeploymentRunning when that
-// fails) and runs the restart on its own goroutine, reporting through
+// fails), marks the operation as a restart, runs the start hooks with
+// KindRestart and runs the restart on its own goroutine, reporting through
 // d.Step; Run.WaitRestart returns what Restart would have.
 func (p *Pipeline) BeginRestart(ctx context.Context, d *deploy.Deployer) (*Run, error) {
 	if !p.deploying.CompareAndSwap(false, true) {
@@ -344,17 +353,18 @@ func (p *Pipeline) BeginRestart(ctx context.Context, d *deploy.Deployer) (*Run, 
 	started := false // the goroutine owns the flag once started
 	defer func() {
 		if !started {
-			p.endDeploy()
+			p.endDeploy(KindRestart)
 		}
 	}()
-	p.startDeploy()
+	p.restarting.Store(true)
+	p.startDeploy(KindRestart)
 	r := &Run{done: make(chan struct{})}
 	// The restart outlives an asynchronous request (leg 17d): never cancelled by it.
 	ctx = context.WithoutCancel(ctx)
 	started = true
 	go func() {
 		defer close(r.done)
-		defer p.endDeploy()
+		defer p.endDeploy(KindRestart)
 		defer func() { r.pv = recover() }()
 		r.rr, r.err = p.restart(ctx, d)
 	}()
@@ -420,23 +430,25 @@ func (p *Pipeline) restartSecrets(ctx context.Context) []string {
 }
 
 // OnDeployEnd registers f to run, in its own goroutine, whenever the base
-// may have changed: with "deployment" after every Deploy or Restore that
-// took the deploying flag has cleared it (whatever the outcome, refusals
-// before the work included), with "reconcile" after a recorded reconcile.
+// may have changed or dhcpd was restarted: with KindDeployment after every
+// Deploy or Restore that took the deploying flag has cleared it (whatever
+// the outcome, refusals before the work included), with KindRestart the
+// same way after a restart, with "reconcile" after a recorded reconcile.
 // Register before serving: it is not safe to call concurrently with Deploy,
-// Restore or Reconcile.
+// Restore, Restart or Reconcile.
 func (p *Pipeline) OnDeployEnd(f func(reason string)) { p.deployEnd = append(p.deployEnd, f) }
 
 // OnDeployStart registers f to run, synchronously, right after a Deploy or
-// Restore took the deploying flag (before any work, so before a refusal
-// that happens later). Register before serving: it is not safe to call
-// concurrently with Deploy or Restore.
-func (p *Pipeline) OnDeployStart(f func()) { p.deployStart = append(p.deployStart, f) }
+// Restore (with KindDeployment) or a restart (with KindRestart) took the
+// deploying flag (before any work, so before a refusal that happens
+// later). Register before serving: it is not safe to call concurrently with
+// Deploy, Restore or Restart.
+func (p *Pipeline) OnDeployStart(f func(kind string)) { p.deployStart = append(p.deployStart, f) }
 
 // startDeploy calls each registered start hook.
-func (p *Pipeline) startDeploy() {
+func (p *Pipeline) startDeploy(kind string) {
 	for _, f := range p.deployStart {
-		f()
+		f(kind)
 	}
 }
 
@@ -447,19 +459,25 @@ func (p *Pipeline) baseChanged(reason string) {
 	}
 }
 
-// endDeploy clears the deploying flag, then starts the registered hooks.
-func (p *Pipeline) endDeploy() {
+// endDeploy clears the restarting flag, then the deploying flag (the other
+// order could clear the flag of a restart that has just begun), then starts
+// the registered hooks.
+func (p *Pipeline) endDeploy(kind string) {
+	p.restarting.Store(false)
 	p.deploying.Store(false)
-	p.baseChanged("deployment")
+	p.baseChanged(kind)
 }
 
 // SetDeployingForTest sets the deploying flag; tests of other packages use
 // it to stand in for a running deployment.
 func (p *Pipeline) SetDeployingForTest(v bool) { p.deploying.Store(v) }
 
-// Deploying reports whether a Deploy or Restore is running: Apply, Reset, Adopt and Reconcile
-// refuse with ErrDeploymentRunning meanwhile.
+// Deploying reports whether a Deploy, Restore or restart is running: Apply,
+// Reset, Adopt and Reconcile refuse with ErrDeploymentRunning meanwhile.
 func (p *Pipeline) Deploying() bool { return p.deploying.Load() }
+
+// Restarting reports whether the running operation is a restart.
+func (p *Pipeline) Restarting() bool { return p.restarting.Load() }
 
 // ErrRowNotRecorded means the deployment's row could not be updated at the
 // end: the store keeps it running until the next start marks it

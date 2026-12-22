@@ -1,9 +1,14 @@
 package api
 
 import (
+	"bytes"
+	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -90,8 +95,12 @@ func TestDhcpEventsList(t *testing.T) {
 		t.Errorf("paged: %v", all)
 	}
 	bad := base64.RawURLEncoding.EncodeToString([]byte("nonsense"))
+	cursor := func(s string) string { return "?before=" + base64.RawURLEncoding.EncodeToString([]byte(s)) }
 	for q, code := range map[string]string{
-		"?type=bogus": "invalid_type", "?since=x": "invalid_since", "?until=x": "invalid_until",
+		cursor("2026-12-01T10:00:00Z"):  "invalid_cursor", // no "|"
+		cursor("2026-12-01T10:00:00Z|"): "invalid_cursor", // empty id
+		cursor("yesterday|e1"):          "invalid_cursor", // bad time
+		"?type=bogus":                   "invalid_type", "?since=x": "invalid_since", "?until=x": "invalid_until",
 		"?limit=0": "invalid_range", "?limit=1001": "invalid_range", "?limit=x": "invalid_range",
 		"?before=" + bad: "invalid_cursor", "?before=***": "invalid_cursor",
 	} {
@@ -110,8 +119,52 @@ func TestDhcpEventGet(t *testing.T) {
 		t.Errorf("%v", m)
 	}
 	w := f.do("GET", "/v1/dhcp-events/nope", f.authHdr(), "")
-	if w.Code != 404 {
+	// notFound() carries no error code: only the title and the status.
+	want := `{"type":"about:blank","title":"Not Found","status":404}`
+	if w.Code != 404 || strings.TrimSpace(w.Body.String()) != want {
 		t.Errorf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestDhcpEventsLastPageEmpty(t *testing.T) {
+	f := newEventsFx(t)
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	for i := range 4 {
+		f.putEvent(t, store.DhcpEvent{ID: fmt.Sprintf("e%d", i), Seq: uint64(i + 1), Type: "dhcpack", Time: t0.Add(time.Duration(i) * time.Minute)})
+	}
+	q := "?limit=2"
+	for _, want := range []string{"[e3 e2]", "[e1 e0]"} {
+		m := body(t, f.do("GET", "/v1/dhcp-events"+q, f.authHdr(), ""), 200)
+		if got := evIDs(m); fmt.Sprint(got) != want || m["next"] == "" {
+			t.Fatalf("%s: %v next %q, want %s and a next", q, got, m["next"], want)
+		}
+		q = "?limit=2&before=" + url.QueryEscape(m["next"].(string))
+	}
+	m := body(t, f.do("GET", "/v1/dhcp-events"+q, f.authHdr(), ""), 200)
+	items, ok := m["items"].([]any)
+	if !ok || len(items) != 0 || m["next"] != "" || m["page"].(map[string]any)["total"] != float64(4) {
+		t.Fatalf("%v", m)
+	}
+}
+
+// pruneFails is a store whose DhcpEventsPrune fails.
+type pruneFails struct{ store.Store }
+
+func (pruneFails) DhcpEventsPrune(context.Context, time.Time) (int, error) {
+	return 0, errors.New("disk full")
+}
+
+// A failed DHCP event retention does not fail the lease sync (B-144).
+func TestDhcpEventsPruneFailureKeepsSync(t *testing.T) {
+	f := newEventsFx(t)
+	f.srv.cfg.EnvSet = map[string]bool{"MOORING_LEASE_HISTORY_DAYS": true}
+	f.srv.cfg.LeaseHistoryDays = 1
+	f.srv.store = pruneFails{f.srv.store}
+	var logs bytes.Buffer
+	f.srv.log = slog.New(slog.NewTextHandler(&logs, nil))
+	body(t, f.put(snapBody(t, time.Now().UTC().Truncate(time.Second), false, nil)), 200)
+	if !strings.Contains(logs.String(), "dhcp events retention failed") {
+		t.Errorf("log: %s", logs.String())
 	}
 }
 

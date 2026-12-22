@@ -231,7 +231,7 @@ Not built (ruling 15b-18): the stored work queue, in 15d.
 ## 6c. Notes for later legs (from 15b-3)
 
 - `filewatch.Handler.Rearmed` now returns bool (false = retry on the next poll tick).
-- The restart is a pipeline operation: it takes the `deploying` flag, so the audit and the gate see it as a deployment (reason `deploying`); a restart-specific reason is in B-147.
+- The restart is a pipeline operation: it takes the `deploying` flag, so the audit and the gate see it as a deployment (reason `deploying`); a restart-specific reason is in B-147. (leg 21d: a restart has its own reason, `restarting`)
 - The web holds one EventSource (`stores/drift.ts`) dispatching `drift`, `dhcpd`, `dhcpd-gate`, `dhcp-event`; new live features add listeners there.
 - Backlog from reviews: B-146..B-148; B-122 half done (overlapping loads fixed).
 

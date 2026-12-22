@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 
@@ -248,5 +249,68 @@ func TestAppliedHookAutomatic(t *testing.T) {
 	a := (*got)[0]
 	if a.Cause != CauseLifecycle || !a.Automatic || a.Reasons["h"] != "why" || a.Actor != "mooring" || a.Via != "lifecycle" {
 		t.Fatalf("applied %+v", a)
+	}
+}
+
+func TestAppliedHookInterrupted(t *testing.T) {
+	f := setupDeploy(t)
+	got := appliedLog(f.p)
+	f.h.RestartErrs = []error{panicErr{}}
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("no panic")
+			}
+		}()
+		_, _ = f.p.Deploy(context.Background(), f.tag, f.d)
+	}()
+	if rows := f.rows(t); len(rows) != 1 || rows[0].Status != store.DeploymentInterrupted {
+		t.Fatalf("rows %+v", rows)
+	}
+	if len(*got) != 0 {
+		t.Errorf("hook called: %+v", *got)
+	}
+}
+
+func TestAppliedHookNotAdopted(t *testing.T) {
+	f := setupDeploy(t)
+	f.p.Store = failAdopt{f.st}
+	got := appliedLog(f.p)
+	row, err := f.p.Deploy(context.Background(), f.tag, f.d)
+	if !errors.Is(err, ErrNotAdopted) || row.Status != store.DeploymentApplied {
+		t.Fatalf("%+v %v", row, err)
+	}
+	if len(*got) != 1 {
+		t.Errorf("hook calls %d, want 1", len(*got))
+	}
+}
+
+// failSecondUpdate fails the second DeploymentUpdate only.
+type failSecondUpdate struct {
+	store.Store
+	n int
+}
+
+func (s *failSecondUpdate) DeploymentUpdate(ctx context.Context, d store.Deployment) error {
+	if s.n++; s.n == 2 {
+		return errors.New("disk full")
+	}
+	return s.Store.DeploymentUpdate(ctx, d)
+}
+
+func TestAppliedHookSecondUpdateFails(t *testing.T) {
+	f := setupDeploy(t)
+	f.p.Store = &failSecondUpdate{Store: f.st}
+	f.p.OnApplied(func(context.Context, Applied) error { return errors.New("write failed") })
+	row, err := f.p.Deploy(context.Background(), f.tag, f.d)
+	if !errors.Is(err, ErrRowNotRecorded) {
+		t.Fatal(err)
+	}
+	if row.Status != store.DeploymentApplied || !slices.Contains(row.Problems, HistoryProblem) {
+		t.Errorf("returned row %+v", row)
+	}
+	rows := f.rows(t)
+	if len(rows) != 1 || rows[0].Status != store.DeploymentApplied || slices.Contains(rows[0].Problems, HistoryProblem) {
+		t.Errorf("stored rows %+v", rows)
 	}
 }

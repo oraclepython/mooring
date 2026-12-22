@@ -145,6 +145,9 @@ func Parse(ts time.Time, msg, marker string) (Event, bool) {
 	if !ok {
 		return Event{}, false
 	}
+	if ev.Name == unprintableName {
+		ev.Name = ""
+	}
 	ev.Name = cutName(helperproto.Mask(ev.Name))
 	ev.ID = ID(ts, raw)
 	ev.Time = ts.UTC()
@@ -209,6 +212,10 @@ func classify(msg, marker string) (Event, bool) {
 	}
 	return Event{}, false
 }
+
+// unprintableName is what dhcpd logs, as its own text, for a client name with
+// unprintable bytes (4.4.3-P1, probed 2026-12-22): not a name.
+const unprintableName = "Hostname Unsuitable for Printing"
 
 // maxName caps Event.Name (a DNS name is at most 253 bytes).
 const maxName = 253

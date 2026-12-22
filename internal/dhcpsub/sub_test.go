@@ -128,7 +128,6 @@ func newRig(t *testing.T, serve bool) *rig { return newRigHealth(t, serve, nil) 
 
 func newRigHealth(t *testing.T, serve bool, health func() dhcpevent.Health) *rig {
 	t.Helper()
-	backoffMin, backoffMax = 10*time.Millisecond, 20*time.Millisecond
 	sp, err := dhcpevent.OpenSpool(t.TempDir(), dhcpevent.SpoolOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -147,7 +146,8 @@ func newRigHealth(t *testing.T, serve bool, health func() dhcpevent.Health) *rig
 	}
 	r := &rig{sp: sp, sock: sock, rec: &fakeRec{}, gate: &fakeGate{}, hub: events.NewHub(), logs: &syncBuf{}}
 	r.sub = &Subscriber{Socket: sock, Store: r.rec, Gate: r.gate, Hub: r.hub,
-		Log: slog.New(slog.NewTextHandler(r.logs, nil))}
+		Log:        slog.New(slog.NewTextHandler(r.logs, nil)),
+		backoffMin: 10 * time.Millisecond, backoffMax: 20 * time.Millisecond}
 	return r
 }
 
@@ -204,6 +204,9 @@ func TestReplayStoredNotPublished(t *testing.T) {
 	case e := <-ch:
 		if e.Name != "dhcp-event" {
 			t.Fatalf("name %q", e.Name)
+		}
+		if !e.Lossy || e.Missed != "dhcp-events-missed" {
+			t.Fatalf("lossy %v missed %q", e.Lossy, e.Missed)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("no publish")
@@ -441,13 +444,13 @@ func TestBusyNoConnected(t *testing.T) {
 }
 
 func TestBackoffDoublesCapsResets(t *testing.T) {
-	backoffMin, backoffMax = time.Second, 8*time.Second
-	d := backoffMin
+	lo, hi := time.Second, 8*time.Second
+	d := lo
 	var seq []time.Duration
 	for i := 0; i < 6; i++ {
-		w := pause(d, false, 0)
+		w := pause(d, lo, false, 0)
 		seq = append(seq, w)
-		d = min(w*2, backoffMax)
+		d = min(w*2, hi)
 	}
 	want := []time.Duration{1, 2, 4, 8, 8, 8}
 	for i, w := range want {
@@ -455,10 +458,10 @@ func TestBackoffDoublesCapsResets(t *testing.T) {
 			t.Fatalf("waits %v", seq)
 		}
 	}
-	if w := pause(d, true, 0); w != backoffMin {
+	if w := pause(d, lo, true, 0); w != lo {
 		t.Fatalf("after event: %v", w)
 	}
-	if w := pause(d, false, stableAfter); w != backoffMin {
+	if w := pause(d, lo, false, stableAfter); w != lo {
 		t.Fatalf("after stable: %v", w)
 	}
 }
@@ -467,7 +470,7 @@ func TestBackoffDoublesCapsResets(t *testing.T) {
 // failure is not "delivered", so the retry waits grow.
 func TestStoreFailureBacksOff(t *testing.T) {
 	r := newRig(t, true)
-	backoffMin, backoffMax = 40*time.Millisecond, 320*time.Millisecond
+	r.sub.backoffMin, r.sub.backoffMax = 40*time.Millisecond, 320*time.Millisecond
 	r.add(t, "a", time.Now())
 	r.rec.failLeft = -1
 	stop := r.run(t)

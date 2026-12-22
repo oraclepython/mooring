@@ -109,13 +109,21 @@ func TestRestartHooks(t *testing.T) {
 	d := newDepFixture(t)
 	var starts atomic.Int32
 	ends := make(chan string, 4)
-	d.srv.pipeline.OnDeployStart(func() { starts.Add(1) })
+	d.srv.pipeline.OnDeployStart(func(k string) {
+		if k != "restart" {
+			t.Errorf("start hook kind %q", k)
+		}
+		starts.Add(1)
+	})
 	d.srv.pipeline.OnDeployEnd(func(r string) { ends <- r })
 	if code, b := d.restartReq(); code != 200 {
 		t.Fatalf("%d %s", code, b)
 	}
 	select {
-	case <-ends:
+	case r := <-ends:
+		if r != "restart" {
+			t.Errorf("end hook reason %q", r)
+		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("end hook not called")
 	}

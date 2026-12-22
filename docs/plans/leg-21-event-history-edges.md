@@ -93,3 +93,15 @@ Order 7, 8, 9, 10, 11, 12 (9 needs 7; 12 needs 10).
       covered). Rewrite the partly done files to their residuals (B-132 probe, B-136 rest,
       B-143 eviction, B-144 tests, B-151 tests) and keep B-147, B-148, B-138, B-181 open;
       N5 stays in progress until 21d is done; then write the 21d briefs; checkpoint.
+
+## 21d (written 2026-12-22, rulings 23–28) — branch `leg/21d-web-test-minors`
+- [ ] **Task 14** — slow SSE clients keep their stream: lossy `dhcp-event`, owed `dhcp-events-missed`,
+      web re-read; back-off as fields. Commit `events: a slow client misses events, not its stream (leg 21)`.
+- [ ] **Task 15** — gate reason `restarting`; tests: restart error branches, hook on interrupted /
+      not adopted / failing row updates, gate through the real wiring.
+      Commit `gate: a restart has its own reason (leg 21)`.
+- [ ] **Task 16** — unprintable client name dropped, prefix tests; tests: first-run baseline, last page,
+      cursors, failed prune, backfill; e2e: dead publisher is unhealthy, restart test cleans up.
+      Commit `tests: event, history and e2e gaps (leg 21)`.
+- [ ] **Controller** — join, gate `--web`, sonnet review of the whole branch, full e2e, PR, merge,
+      deploy (no migration, no compose or env change), tracking; N5 closes.

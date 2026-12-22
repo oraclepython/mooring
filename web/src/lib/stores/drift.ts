@@ -4,7 +4,7 @@ import type { components } from '../api/schema';
 import { loadMooring } from './mooring';
 import { loadInstance } from './instance';
 import { loadOperation, onDeployResult, onDeployStep, operation } from './operations';
-import { eventsDropped, onDhcpEvent, reloadEvents, syncDdns, type DhcpEvent } from './events';
+import { eventsDropped, onDhcpEvent, refetchEvents, reloadEvents, syncDdns, type DhcpEvent } from './events';
 
 export type DriftState = {
 	id: string;
@@ -28,7 +28,8 @@ export const gateWords: Record<string, string> = {
 	'dhcpd-config-error': 'dhcpd refused its configuration',
 	'not-running': 'dhcpd is not running',
 	'not-ready': 'dhcpd is running but has not reported ready',
-	deploying: 'a deployment or restart is running',
+	deploying: 'a deployment is running',
+	restarting: 'dhcpd is being restarted',
 	drift: 'dhcpd.conf was changed outside Mooring',
 	'events-unavailable': "Mooring cannot see dhcpd's events",
 	unknown: 'its state cannot be read'
@@ -248,6 +249,11 @@ function start(): void {
 			console.warn('dhcp-event dropped', { error: err instanceof Error ? err.name : 'error', type: ev?.type, id: ev?.id });
 			eventsDropped.update((n) => n + 1);
 		}
+	});
+	// the server skipped some dhcp-event: this client was too slow
+	src.addEventListener('dhcp-events-missed', () => {
+		void refetchEvents();
+		void syncDdns();
 	});
 	src.addEventListener('dns', () => {
 		for (const f of dnsListeners) f();

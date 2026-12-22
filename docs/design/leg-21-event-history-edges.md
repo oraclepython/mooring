@@ -144,6 +144,32 @@ B-134, B-142, B-143, B-144, B-151).
 22. **21d is built right after 21c** (Claude's call, covered by Dan's go for N5): B-147,
     B-148, the B-144/B-136/B-151 test gaps, the B-132 probe and B-143's SSE eviction. Its
     briefs are written after 21c's review. N5 closes after 21d.
+23. **B-143, slow SSE clients (21d): a live event is skipped, not the client dropped.** `dhcp-event`
+    becomes a lossy hub event: it is skipped once a client is 192 events behind; the other 64
+    places of the buffer stay free for normal events (a deployment's result, the gate). A client
+    that missed any is owed one SSE event `dhcp-events-missed` with `{}`, written as soon as its
+    buffer has drained; the web then rebuilds the events list from its first page (no hole; "load
+    more" goes on from there) and re-reads the DDNS failures. No timer. Accepted: the DDNS band
+    counts at most the newest 100 failures of one burst. Cost if wrong: one extra read.
+24. **B-147, restart (21d): its own gate reason.** The gate reason of a restart is `restarting`
+    (new value in the OpenAPI enum), not `deploying`; the start and end hooks get the kind
+    (`deployment` or `restart`). The one-at-a-time flag stays shared: 409 `deployment_running`
+    as before. The drift check after a restart resolves an open drift as `edit-back` (a restart
+    writes no file). The HTTP audit row already names `/v1/dhcpd/restart`. Cost: one enum value.
+25. **B-132 probe (21d, 2026-12-22, pinned dhcpd 4.4.3-P1).** The `<file>(<line>): ` prefix is
+    confirmed (`%s(%d): ` in the binary, file names bare: `ddns.c`). In DHCP lines dhcpd replaces a
+    client name with unprintable bytes by `Hostname Unsuitable for Printing`: the event then
+    has no name. In DDNS lines it does **not**: with a DDNS name built from the client's own
+    host-name, a newline in it splits `Unable to add forward map from …`, and the client can
+    forge any whole line (a start marker, a DHCPACK). ns10 names every client itself
+    (`ddns-hostname`, `deny client-updates`; leg 15a), so its lines carry no client bytes. The parser
+    cannot tell a forged line from a real one; the choice of defence is Dan's: B-187.
+26. **B-186 (21d):** the back-off bounds become fields of the subscriber.
+27. **Accepted, closed (21d):** `serve`'s defer order has no test seam (B-144: a seam for the test
+    alone is not worth it, e2e stops the container in every run); the idle wording of `events`
+    is what leg 15b's notes describe (B-136).
+28. **21d is built in parallel:** tasks 14, 15 and 16 touch separate code, each in its own worktree
+    with focused tests; the controller joins them and runs one full gate and e2e on the result.
 
 ## 4. Tasks
 
@@ -162,7 +188,9 @@ B-134, B-142, B-143, B-144, B-151).
 | 11 | 21c | same | `internal/dhcpsub` | 15, 17, 19 | B-142, B-145, B-144 |
 | 12 | 21c | same | `internal/dhcpgate` + `internal/api` + `cmd/mooring-api` + web label | 16, 17, 18 | B-143, B-145, B-182.4 |
 | 13 | — | — | controller | | review, PRs, merge, deploy, tracking |
-| — | 21d | later | web + tests | 22 | briefs after 21c's review |
+| 14 | 21d | `leg/21d-web-test-minors` | `internal/events` + `internal/dhcpsub` + SSE + web | 23, 26 | B-143, B-186 |
+| 15 | 21d | same | `internal/draft` + `internal/dhcpgate` + wiring + web label | 24 | B-147, B-148, B-151 (hook tests) |
+| 16 | 21d | same | `internal/dhcpevent` + API tests + e2e | 25 | B-132, B-136, B-144, B-148 (e2e), B-151 (backfill tests) |
 
 ### Progress (2026-12-22)
 
@@ -171,7 +199,7 @@ B-134, B-142, B-143, B-144, B-151).
 | 1–2 (21a) | done, PRs #115, #116 (issues #113, #114) |
 | 3–6 (21b) | done, PR #117 (review fixes 0553913), deployed ns10 e99c822 |
 | 7–12 (21c) | done, PR #147 (review fixes 28acdad), deployed ns10 0be8c81 |
-| 21d | next: briefs to write (ruling 22) |
+| 14–16 (21d) | briefs written 2026-12-22, building |
 
 Gate on this laptop: the `internal/api` tests take ~9 min, so run
 `GOFLAGS=-timeout=40m scripts/gate.sh` (Go's default 10 min timeout is too close).

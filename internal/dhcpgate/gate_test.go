@@ -21,21 +21,22 @@ var _ dhcpsub.Gate = (*dhcpgate.Gate)(nil)
 var t0 = time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 
 type fx struct {
-	mu        sync.Mutex
-	status    helperproto.TargetStatus
-	statusErr error
-	kind      store.DriftKind
-	haveKind  bool
-	kindErr   error
-	dep       store.Deployment
-	haveDep   bool
-	deploying bool
-	changes   []dhcpgate.State
-	logs      strings.Builder
-	g         *dhcpgate.Gate
-	blockCtx  bool          // when set, Status blocks until its context ends
-	hold      chan struct{} // when set, Status waits for it to close
-	entered   chan struct{} // closed when Status starts waiting
+	mu         sync.Mutex
+	status     helperproto.TargetStatus
+	statusErr  error
+	kind       store.DriftKind
+	haveKind   bool
+	kindErr    error
+	dep        store.Deployment
+	haveDep    bool
+	deploying  bool
+	restarting bool
+	changes    []dhcpgate.State
+	logs       strings.Builder
+	g          *dhcpgate.Gate
+	blockCtx   bool          // when set, Status blocks until its context ends
+	hold       chan struct{} // when set, Status waits for it to close
+	entered    chan struct{} // closed when Status starts waiting
 }
 
 func newFx() *fx {
@@ -77,10 +78,11 @@ func newFx() *fx {
 			defer f.mu.Unlock()
 			return f.dep, f.haveDep, nil
 		},
-		Deploying: func() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.deploying },
-		Now:       func() time.Time { return t0.Add(2 * time.Minute) },
-		OnChange:  func(s dhcpgate.State) { f.mu.Lock(); f.changes = append(f.changes, s); f.mu.Unlock() },
-		Log:       slog.New(slog.NewTextHandler(&f.logs, nil)),
+		Deploying:  func() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.deploying },
+		Restarting: func() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.restarting },
+		Now:        func() time.Time { return t0.Add(2 * time.Minute) },
+		OnChange:   func(s dhcpgate.State) { f.mu.Lock(); f.changes = append(f.changes, s); f.mu.Unlock() },
+		Log:        slog.New(slog.NewTextHandler(&f.logs, nil)),
 	})
 	return f
 }
@@ -138,12 +140,25 @@ func TestDeployWindow(t *testing.T) {
 	f := newFx()
 	f.g.Connected(ctx, t0)
 	f.deploying = true
-	f.g.DeployStarted()
+	f.g.DeployStarted("deployment")
 	f.want(t, false, dhcpgate.Deploying)
 	f.g.Event(ctx, dhcpevent.Event{Type: dhcpevent.Started, Time: t0.Add(time.Second)})
 	f.want(t, false, dhcpgate.Deploying)
 	f.deploying = false
 	f.dep.Started = t0.Add(30 * time.Second)
+	f.g.Recheck(ctx)
+	f.want(t, true, "")
+}
+
+func TestRestartWindow(t *testing.T) {
+	f := newFx()
+	f.g.Connected(ctx, t0)
+	f.deploying, f.restarting = true, true
+	f.g.DeployStarted("restart")
+	f.want(t, false, dhcpgate.Restarting)
+	f.g.Event(ctx, dhcpevent.Event{Type: dhcpevent.Started, Time: t0.Add(time.Second)})
+	f.want(t, false, dhcpgate.Restarting)
+	f.deploying, f.restarting = false, false
 	f.g.Recheck(ctx)
 	f.want(t, true, "")
 }
@@ -259,7 +274,7 @@ func TestOnChangeOrdered(t *testing.T) {
 			case 2:
 				f.g.Recheck(ctx)
 			default:
-				f.g.DeployStarted()
+				f.g.DeployStarted("deployment")
 			}
 		}()
 	}
@@ -298,7 +313,7 @@ func TestGapChecks(t *testing.T) {
 
 func TestDeployStartedWhileDisconnected(t *testing.T) {
 	f := newFx()
-	f.g.DeployStarted()
+	f.g.DeployStarted("deployment")
 	f.want(t, false, dhcpgate.EventsUnavailable)
 }
 

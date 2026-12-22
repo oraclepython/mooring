@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const GET = vi.fn();
 vi.mock('../api/client', () => ({ api: { GET: (...a: unknown[]) => GET(...a) }, problemOf: () => ({ title: 'bad' }) }));
-import { leaveEvents, dismissDdns, ddns, events, eventsError, gapNotice, loadEvents, loadMore, nextCursor, onDhcpEvent, reloadEvents, resetEvents, syncDdns } from './events';
+import { leaveEvents, dismissDdns, ddns, events, eventsError, gapNotice, loadEvents, loadMore, nextCursor, onDhcpEvent, refetchEvents, reloadEvents, resetEvents, syncDdns } from './events';
 
 const ev = (n: number, over: Record<string, unknown> = {}) => ({
 	seq: n,
@@ -285,4 +285,91 @@ it('leaveEvents clears the read error', async () => {
 	expect(get(eventsError)).not.toBeNull();
 	leaveEvents();
 	expect(get(eventsError)).toBeNull();
+});
+
+it('refetchEvents leaves no hole: rows older than the page go, newer live ones stay, load more goes on from the page', async () => {
+	GET.mockResolvedValueOnce(page([ev(2), ev(1)], 'old'));
+	await loadEvents({ types: [], ip: '', mac: '' });
+	onDhcpEvent(ev(8) as never); // delivered after the skipped 3 to 7
+	let answer: (v: unknown) => void = () => {};
+	GET.mockReturnValueOnce(new Promise((r) => (answer = r)));
+	const done = refetchEvents();
+	onDhcpEvent(ev(9) as never); // arrives while the page is read
+	answer(page([ev(8), ev(7), ev(6)], 'c6'));
+	await done;
+	expect(get(events).map((e) => e.id)).toEqual(['e9', 'e8', 'e7', 'e6']);
+	expect(get(nextCursor)).toBe('c6');
+	expect(get(gapNotice)).toBe(false);
+});
+
+it('refetchEvents drops an older load-more answer and does nothing before a page was loaded', async () => {
+	await refetchEvents();
+	expect(GET).not.toHaveBeenCalled();
+	GET.mockResolvedValueOnce(page([ev(5)], 'c5'));
+	await loadEvents({ types: [], ip: '', mac: '' });
+	let more: (v: unknown) => void = () => {};
+	GET.mockReturnValueOnce(new Promise((r) => (more = r)));
+	const older = loadMore();
+	GET.mockResolvedValueOnce(page([ev(9), ev(8)], 'c8'));
+	await refetchEvents();
+	more(page([ev(4)], 'c4'));
+	await older;
+	expect(get(events).map((e) => e.id)).toEqual(['e9', 'e8']);
+	expect(get(nextCursor)).toBe('c8');
+});
+
+it('refetchEvents keeps the rows and reports when the read fails', async () => {
+	GET.mockResolvedValueOnce(page([ev(1)]));
+	await loadEvents({ types: [], ip: '', mac: '' });
+	GET.mockRejectedValueOnce(new Error('down'));
+	await refetchEvents();
+	expect(get(events).map((e) => e.id)).toEqual(['e1']);
+	expect(get(eventsError)).not.toBeNull();
+	expect(get(gapNotice)).toBe(true);
+});
+
+/** later returns a promise for GET and its answer function. */
+const later = () => {
+	let answer: (v: unknown) => void = () => {};
+	GET.mockReturnValueOnce(new Promise((r) => (answer = r)));
+	return (v: unknown) => answer(v);
+};
+
+it('refetchEvents during a filter load reads that filter again and keeps no row of the old one', async () => {
+	GET.mockResolvedValueOnce(page([ev(9), ev(8)]));
+	await loadEvents({ types: [], ip: '', mac: '' });
+	const first = later();
+	const load = loadEvents({ types: ['decline'], ip: '', mac: '' });
+	GET.mockResolvedValueOnce(page([ev(3, { type: 'decline' })]));
+	await refetchEvents();
+	first(page([ev(2, { type: 'decline' })]));
+	await load;
+	expect(get(events).map((e) => e.id)).toEqual(['e3']);
+	expect(GET.mock.calls[2][1].params.query.type).toEqual(['decline']);
+});
+
+it('load more pressed during a refetch, answered after it, is dropped', async () => {
+	GET.mockResolvedValueOnce(page([ev(5), ev(4)], 'c4'));
+	await loadEvents({ types: [], ip: '', mac: '' });
+	const top = later();
+	const refetch = refetchEvents();
+	const deep = later();
+	const more = loadMore();
+	top(page([ev(9), ev(8)], 'c8'));
+	await refetch;
+	deep(page([ev(3)], 'c3'));
+	await more;
+	expect(get(events).map((e) => e.id)).toEqual(['e9', 'e8']);
+	expect(get(nextCursor)).toBe('c8');
+});
+
+it('a live row that arrives during a refetch stays, even when it is not the newest', async () => {
+	GET.mockResolvedValueOnce(page([ev(1)]));
+	await loadEvents({ types: [], ip: '', mac: '' });
+	const top = later();
+	const refetch = refetchEvents();
+	onDhcpEvent(ev(7) as never);
+	top(page([ev(9), ev(8)], 'c8'));
+	await refetch;
+	expect(get(events).map((e) => e.id)).toEqual(['e9', 'e8', 'e7']);
 });

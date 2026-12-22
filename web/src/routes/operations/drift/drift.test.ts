@@ -129,7 +129,8 @@ it('an unrecognised gate reason is shown in words, never raw', async () => {
 });
 
 it.each([
-	['deploying', 'a deployment or restart is running'],
+	['deploying', 'a deployment is running'],
+	['restarting', 'dhcpd is being restarted'],
 	['drift', 'dhcpd.conf was changed outside Mooring'],
 	['events-unavailable', "Mooring cannot see dhcpd's events"]
 ])('gate reason %s is shown as %s', async (reason, words) => {

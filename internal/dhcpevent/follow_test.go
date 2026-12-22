@@ -756,3 +756,48 @@ func TestContainerRecreatedOneGap(t *testing.T) {
 		t.Errorf("cursor = %+v", c)
 	}
 }
+
+// The log loop may save a baseline between the events loop's snapshot and its
+// own update: the first one stays (B-136).
+func TestFirstRunOneBaselineEventsLoop(t *testing.T) {
+	r := newRig(t, helperproto.State{ID: "c1"})
+	first := t0.Add(30 * time.Minute)
+	var once sync.Once
+	r.f.Now = func() time.Time {
+		once.Do(func() {
+			if err := r.f.update(true, func(c *Cursor) { c.EventTime = first }); err != nil {
+				t.Error(err)
+			}
+		})
+		return t0.Add(time.Hour)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- r.f.eventsLoop(ctx, "") }()
+	r.waitFor("events stream", func() bool {
+		r.d.mu.Lock()
+		defer r.d.mu.Unlock()
+		return len(r.d.evSince) > 0
+	})
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if got := r.loadCursor().EventTime; !got.Equal(first) {
+		t.Errorf("EventTime = %v, want %v", got, first)
+	}
+}
+
+// planLogs keeps a baseline the events loop has already saved (B-136).
+func TestFirstRunOneBaselineLogLoop(t *testing.T) {
+	r := newRig(t, helperproto.State{ID: "c1"})
+	first := t0.Add(30 * time.Minute)
+	r.f.cur = Cursor{EventTime: first}
+	if _, _, err := r.f.planLogs(r.d.state); err != nil {
+		t.Fatal(err)
+	}
+	c := r.loadCursor()
+	if !c.EventTime.Equal(first) || c.ContainerID != "c1" || !c.LogTime.Equal(t0.Add(time.Hour)) {
+		t.Errorf("cursor = %+v", c)
+	}
+}

@@ -839,3 +839,79 @@ func TestRestoreEqualCommentsNoNotice(t *testing.T) {
 		t.Fatalf("not_restored in %v", m)
 	}
 }
+
+// A failed deployment changed nothing, so the backfill skips it (B-151).
+func TestBackfillSkipsFailedDeployment(t *testing.T) {
+	d := newDepFixture(t)
+	real := d.srv.store
+	d.srv.store = dropHistory{real}
+	tag := d.addHost(t, d.tag, "bfok", "02:00:00:00:00:d2", "192.168.30.62")
+	w := d.deploy(tag)
+	applied := body(t, w, 201)["id"]
+	tag = d.addHost(t, w.Header().Get("ETag"), "bfbad", "02:00:00:00:00:d3", "192.168.30.63")
+	d.h.TestResp = helperproto.Response{RC: 1, Output: "bad"}
+	body(t, d.deploy(tag), 422)
+	d.srv.store = real
+	ctx := context.Background()
+	deps, err := real.DeploymentList(ctx)
+	if err != nil || len(deps) != 2 {
+		t.Fatalf("want one applied and one failed deployment: %+v %v", deps, err)
+	}
+	run, err := d.srv.HistoryBackfill(ctx)
+	if err != nil || run == nil {
+		t.Fatal(run != nil, err)
+	}
+	if err := run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	es := d.history(t)
+	if len(es) == 0 {
+		t.Fatal("no entries")
+	}
+	for _, e := range es {
+		if e.DeploymentID != applied || e.Name == "bfbad" {
+			t.Fatalf("entry not of the applied deployment: %+v", e)
+		}
+	}
+}
+
+// A backfill that fails leaves the history empty, so the next start runs it
+// again (B-151).
+func TestBackfillRetriesAfterFailure(t *testing.T) {
+	for name, broken := range map[string]func(store.Store) store.Store{
+		"read revision": func(s store.Store) store.Store { return revisionsFail{s} },
+		"store entries": func(s store.Store) store.Store { return recordFails{s} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDepFixture(t)
+			ctx := context.Background()
+			real := d.srv.store
+			d.srv.store = dropHistory{real}
+			body(t, d.deploy(d.addHost(t, d.tag, "bfre", "02:00:00:00:00:d4", "192.168.30.64")), 201)
+			d.srv.store = broken(real)
+			run, err := d.srv.HistoryBackfill(ctx)
+			if err != nil || run == nil {
+				t.Fatal(run != nil, err)
+			}
+			if err := run(ctx); err == nil {
+				t.Fatal("no error")
+			}
+			d.srv.store = real
+			if es := d.history(t); len(es) != 0 {
+				t.Fatalf("history after the failure: %+v", es)
+			}
+			gs, err := real.HistoryGaps(ctx, 10)
+			if err != nil || len(gs) != 1 || gs[0].Kind != store.HistoryGapBackfillFailed {
+				t.Fatalf("gaps %+v %v", gs, err)
+			}
+			run, err = d.srv.HistoryBackfill(ctx)
+			if err != nil || run == nil {
+				t.Fatal("no second run:", err)
+			}
+			if err := run(ctx); err != nil {
+				t.Fatal(err)
+			}
+			d.entry(t, "bfre", "created")
+		})
+	}
+}
