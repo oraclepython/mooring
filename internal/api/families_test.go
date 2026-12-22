@@ -30,7 +30,6 @@ func famFixture(t *testing.T) (*fixture, string) {
 	f.srv.RegisterClasses()
 	f.srv.RegisterFailoverPeers()
 	f.srv.RegisterBlocks()
-	f.byID = true
 	return f, tag
 }
 

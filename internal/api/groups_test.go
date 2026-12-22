@@ -278,7 +278,6 @@ func TestSubnetAndSharedNetMoves(t *testing.T) {
 // Mooring keeps networks out of them.
 func TestNestedNetworkParentRefused(t *testing.T) {
 	f, tag := groupFixture(t)
-	f.byID = true
 	sub, sn := idOf(t, f, "subnet:10.0.0.0_24"), idOf(t, f, "shared-network:sn")
 	const sn2, sub2 = "shared-network=01a24152-7c3e-7a10-9f2b-5d8e1c0a0005", "subnet=01a24152-7c3e-7a10-9f2b-5d8e1c0a0006"
 	const inSub, inSN, deep, holder = "group=01a24152-7c3e-7a10-9f2b-5d8e1c0a0001", "group=01a24152-7c3e-7a10-9f2b-5d8e1c0a0002",

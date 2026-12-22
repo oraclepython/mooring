@@ -328,7 +328,6 @@ func TestSubnetByID(t *testing.T) {
 	f.srv.RegisterGroups()
 	f.srv.RegisterComments()
 	f.srv.RegisterBlocks()
-	f.byID = true
 	id := firstSubnetID(t, f)
 	if w := f.do("GET", "/v1/subnets/"+id, f.authHdr(), ""); w.Code != 200 || decodeObject(t, w)["id"] != id {
 		t.Fatalf("get by id: %d %s", w.Code, w.Body.String())
@@ -366,7 +365,6 @@ func TestSubnetByID(t *testing.T) {
 // Location by that id; the same id again 409 id_taken; no id gets a new one.
 func TestSubnetCreateWithID(t *testing.T) {
 	f, tag := subnetFixture(t, "")
-	f.byID = true
 	id := model.NewID(model.KindSubnet)
 	w := f.do("POST", "/v1/subnets", f.authHdr(), `{"id":"`+id+`","network":"192.168.35.0/24"}`, "If-Match", tag)
 	if w.Code != 201 || w.Header().Get("Location") != "/v1/subnets/"+id || decodeObject(t, w)["id"] != id {
@@ -396,7 +394,6 @@ func TestSubnetCreateWithID(t *testing.T) {
 // TestSubnetPatchSummary pins that the change list names a subnet by its key.
 func TestSubnetPatchSummary(t *testing.T) {
 	f, tag := subnetFixture(t, "")
-	f.byID = true
 	id := firstSubnetID(t, f)
 	if w := f.do("PATCH", "/v1/subnets/"+id, f.authHdr(), `{"statements":[{"text":"default-lease-time 600"}]}`, "If-Match", tag); w.Code != 200 {
 		t.Fatalf("patch: %d %s", w.Code, w.Body.String())

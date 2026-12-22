@@ -97,7 +97,6 @@ func TestPoolPostAndPlacement(t *testing.T) {
 		}
 		f.unchanged(t, tag)
 	}
-	f.byID = true
 	if w := f.do("POST", "/v1/pools", f.authHdr(), `{"subnet":"`+model.NewID(model.KindSubnet)+`","ranges":[{"low":"10.0.0.70","high":"10.0.0.71"}]}`, "If-Match", f.etagNow(t)); w.Code != 422 {
 		t.Errorf("unknown subnet: %d", w.Code)
 	}
@@ -243,7 +242,6 @@ func TestPoolBatch(t *testing.T) {
 // PATCH and DELETE by id.
 func TestPoolsFlat(t *testing.T) {
 	f, tag := subnetFixture(t, poolSrc)
-	f.byID = true
 	subs, pools := f.subnetIDs()
 	sn0, sn1 := subs["10.0.0.0_24"], subs["10.0.1.0_24"]
 	list := func(q string) []any {

@@ -619,7 +619,6 @@ func TestHostByID(t *testing.T) {
 	if m["id"] != id || m["name"] != "host004" {
 		t.Errorf("by id: %v", m)
 	}
-	f.byID = true
 	for _, tc := range []struct {
 		path string
 		code int

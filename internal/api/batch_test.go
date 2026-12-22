@@ -300,7 +300,6 @@ func TestBatchWrongKindPath(t *testing.T) {
 // in the same batch.
 func TestBatchSubnetThenPool(t *testing.T) {
 	f, tag := subnetFixture(t, poolSrc)
-	f.byID = true
 	sid, pid := model.NewID(model.KindSubnet), model.NewID(model.KindPool)
 	code, m, body := f.batch(t, tag, `[
 		{"method":"POST","path":"/v1/subnets","body":{"id":"`+sid+`","network":"192.168.35.0/24"}},
@@ -329,7 +328,6 @@ func TestBatchSubnetThenPool(t *testing.T) {
 // TestBatchCreateThenDeleteUndo: deleting what the batch created is an undo.
 func TestBatchCreateThenDeleteUndo(t *testing.T) {
 	f, tag := subnetFixture(t, poolSrc)
-	f.byID = true
 	sn := f.subnetIDsOnly()["10.0.1.0_24"]
 	pid := model.NewID(model.KindPool)
 	code, _, body := f.batch(t, tag, `[
@@ -345,7 +343,6 @@ func TestBatchCreateThenDeleteUndo(t *testing.T) {
 // the first range changes.
 func TestBatchPoolTwice(t *testing.T) {
 	f, tag := subnetFixture(t, poolSrc)
-	f.byID = true
 	_, pools := f.subnetIDs()
 	id := pools["10.0.0.0_24/10.0.0.200-10.0.0.210"]
 	code, _, body := f.batch(t, tag, `[
@@ -377,7 +374,6 @@ func errorAt(t *testing.T, body []byte, path string) (code, msg string) {
 func TestBatchCreatedLater(t *testing.T) {
 	f, tag := subnetFixture(t, batchSrc)
 	f.srv.RegisterGroups()
-	f.byID = true
 	h, g := model.NewID(model.KindHost), model.NewID(model.KindGroup)
 	for _, tc := range []struct{ name, id, step0, step1 string }{
 		{"path", h, `{"method":"PUT","path":"/v1/reservations/` + h + `/options/domain-name","body":{"value":"\"n.example\""}}`,
@@ -412,7 +408,6 @@ func TestBatchCreatedLaterOnlyReferences(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f, tag := subnetFixture(t, batchSrc)
 			f.srv.RegisterGroups()
-			f.byID = true
 			code, _, body := f.batch(t, tag, `[`+tc.step0+`,`+tc.step1+`]`)
 			c, _ := errorAt(t, body, "operations[0]")
 			if (c == "created_later") != tc.later || tc.later && code != 422 {
@@ -448,7 +443,6 @@ func TestStepIDsReferenceFieldsOnly(t *testing.T) {
 // TestBatchCreateTwice: a second create of one id is id_taken on the second.
 func TestBatchCreateTwice(t *testing.T) {
 	f, tag := subnetFixture(t, batchSrc)
-	f.byID = true
 	h := model.NewID(model.KindHost)
 	code, _, body := f.batch(t, tag, `[
 		{"method":"POST","path":"/v1/reservations","body":{"id":"`+h+`","name":"n","mac":"02:00:00:00:00:07"}},
@@ -464,7 +458,6 @@ func TestBatchCreateTwice(t *testing.T) {
 // the draft deleted its entity, in a single write and in a batch.
 func TestBatchIDTakenInBase(t *testing.T) {
 	f, tag := subnetFixture(t, batchSrc)
-	f.byID = true
 	a := f.hostIDs()["a"]
 	w := f.do("DELETE", "/v1/reservations/"+a, f.authHdr(), "", "If-Match", tag)
 	if w.Code != 200 {
@@ -487,7 +480,6 @@ func TestBatchIDTakenInBase(t *testing.T) {
 // steps create or use, with kind, name, steps, creating and deleting step.
 func TestBatchEntities(t *testing.T) {
 	f, tag := subnetFixture(t, batchSrc)
-	f.byID = true
 	sid, pid := model.NewID(model.KindSubnet), model.NewID(model.KindPool)
 	e := f.hostIDs()["a"]
 	ops := `{"operations":[

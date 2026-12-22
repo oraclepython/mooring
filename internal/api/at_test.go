@@ -1,9 +1,7 @@
 package api
 
 import (
-	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -35,30 +33,6 @@ func (f *fixture) at(t *testing.T, s string) string {
 		}
 		return model.DerivedID(k, "no such")
 	})
-}
-
-// translatedFiles are the test files that still have requests by name, which
-// do translates into ids. The list only shrinks.
-var translatedFiles = map[string]bool{}
-
-// refuseByName panics when the outermost test file of the call is not one of
-// translatedFiles.
-func refuseByName() {
-	pc := make([]uintptr, 64)
-	frames := runtime.CallersFrames(pc[:runtime.Callers(2, pc)])
-	file := ""
-	for {
-		fr, more := frames.Next()
-		if strings.HasSuffix(fr.File, "_test.go") {
-			file = filepath.Base(fr.File)
-		}
-		if !more {
-			break
-		}
-	}
-	if !translatedFiles[file] {
-		panic(file + ": request by name; use f.at")
-	}
 }
 
 const atSrc = "host a {\n\tfixed-address 192.0.2.5;\n}\n" +

@@ -77,7 +77,6 @@ func (f *fixture) firstID(t *testing.T, path string) string {
 func answerFixture(t *testing.T) (*leaseFx, string) {
 	t.Helper()
 	f := newLeaseFx(t)
-	f.byID = true
 	ns10, _ := profile.Lookup("ns10")
 	f.srv.cfg.Profile = ns10
 	s := f.srv
@@ -137,7 +136,6 @@ type blockIDs struct{ ifID, switchID, restartID string }
 func richFixture(t *testing.T) (*fixture, blockIDs) {
 	t.Helper()
 	f, tag := subnetFixture(t, richSrc)
-	f.byID = true
 	ns10, _ := profile.Lookup("ns10")
 	f.srv.cfg.Profile = ns10
 	s := f.srv
@@ -241,7 +239,6 @@ func TestOpenAPIAnswersMatchSchemas(t *testing.T) {
 	b, blocks := richFixture(t)
 	blocks.restartID = restartID
 	c, ctag := ns10Fixture(t)
-	c.byID = true
 	var subs struct {
 		Subnets []struct{ ID, Key string }
 	}

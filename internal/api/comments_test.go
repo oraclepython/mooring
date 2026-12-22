@@ -162,7 +162,7 @@ func TestCommentPlacementRefused(t *testing.T) {
 		{`{"anchor":"{host:host005}","position":"before","text":"#####"}`, "subnet:192.168.30.0_24"},
 	} {
 		code, m, _ := f.cwrite(t, "POST", "/v1/comments", tag, f.at(t, tc.body))
-		if code != 422 || errCode(m) != "anchor_moved" || !strings.Contains(errMessage(m), f.anchorFor(tc.lands)) {
+		if code != 422 || errCode(m) != "anchor_moved" || !strings.Contains(errMessage(m), f.anchorFor(t, tc.lands)) {
 			t.Errorf("%s: %d %v, want 422 anchor_moved naming %s", tc.body, code, m, tc.lands)
 		}
 		f.unchanged(t, tag)
@@ -379,7 +379,7 @@ func TestNonCommentWriteMovingComment(t *testing.T) {
 	const src = "subnet 10.0.0.0 netmask 255.255.255.0\n{\n}\n\n####\n# X\n\nsubnet 10.0.1.0 netmask 255.255.255.0\n{\n}\n\n# note\nhost a\n{\n\tfixed-address 10.0.0.5;\n}\n"
 	f, tag := commentFixture(t, src)
 	f.srv.RegisterSubnets()
-	lands := f.anchorFor("subnet:10.0.0.0_24") + " (section)"
+	lands := f.anchorFor(t, "subnet:10.0.0.0_24") + " (section)"
 	code, m, _ := f.cwrite(t, "DELETE", f.at(t, "/v1/subnets/{subnet:10.0.1.0_24}"), tag, "")
 	if code != 422 || errCode(m) != "anchor_moved" || !strings.Contains(errMessage(m), lands) {
 		t.Errorf("DELETE: %d %v, want 422 anchor_moved naming subnet:10.0.0.0_24 (section)", code, m)
@@ -428,7 +428,6 @@ if option host-name = "x"
 // the readable form; an old-form anchor is refused like any unknown one.
 func TestCommentAnchorsByID(t *testing.T) {
 	f, tag := commentFixture(t, entityIDsSrc)
-	f.byID = true
 	var hostID, subnetID, ifID string
 	for _, x := range model.MooringIDs(headModel(t, f)) {
 		switch n := x.Item.(type) {
@@ -470,7 +469,6 @@ func TestCommentAnchorsByID(t *testing.T) {
 // rename leaves it unchanged.
 func TestCommentIDSurvivesRename(t *testing.T) {
 	f, tag := commentFixture(t, entityIDsSrc)
-	f.byID = true
 	before := find(f.listComments(t, ""), "# before a")
 	if len(before) != 1 {
 		t.Fatalf("%v", before)
@@ -507,10 +505,16 @@ func TestReservedComment(t *testing.T) {
 
 // anchorFor is the id-form anchor of the item with readable label (an
 // anchor_label), in the draft head.
-func (f *fixture) anchorFor(label string) string {
-	b, _ := json.Marshal(label)
-	_, body := f.legacyAnchors("", `{"anchor":`+string(b)+`}`)
-	var out struct{ Anchor string }
-	_ = json.Unmarshal([]byte(body), &out)
-	return out.Anchor
+func (f *fixture) anchorFor(t *testing.T, label string) string {
+	t.Helper()
+	var found []string
+	for _, h := range holdersOf(headModel(t, f)) {
+		if _, free := h.it.(*model.FreeComment); !free && h.label == label {
+			found = append(found, h.anchorOf())
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("%d holders are labelled %q", len(found), label)
+	}
+	return found[0]
 }

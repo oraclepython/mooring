@@ -63,7 +63,6 @@ func namesFixture(t *testing.T) (*fixture, string) {
 	f.srv.RegisterKeysZones()
 	f.srv.RegisterComments()
 	f.srv.RegisterBlocks()
-	f.byID = true
 	return f, tag
 }
 

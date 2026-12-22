@@ -383,7 +383,6 @@ const famBlocksSrc = "shared-network sn {\n\tsubnet 198.51.100.0 netmask 255.255
 func TestBlocksUnderEveryFamily(t *testing.T) {
 	f, _ := subnetFixture(t, famBlocksSrc)
 	f.srv.RegisterBlocks()
-	f.byID = true
 	paths := map[string]string{}
 	for _, x := range model.MooringIDs(headModel(t, f)) {
 		switch n := x.Item.(type) {
