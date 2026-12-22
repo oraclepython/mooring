@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -204,16 +205,31 @@ func TestParentByID(t *testing.T) {
 
 // idOf is the id of the subnet ("subnet:10.0.0.0_24"), shared network
 // ("shared-network:NAME"), named group ("group:NAME"), host, class,
-// failover peer or subclass ("subclass:DATA", as the API shows it) of the
-// draft head.
+// failover peer, subclass ("subclass:DATA", any spelling of the bytes, or
+// "subclass:CLASS/DATA"), key, zone (name case and trailing dot ignored),
+// option space, option definition ("option-definition:space.name") or pool
+// ("pool:SUBNETKEY/LOW-HIGH") of the draft head.
 func idOf(t *testing.T, f *fixture, ref string) string {
 	t.Helper()
 	kind, key, _ := strings.Cut(ref, ":")
+	if kind == "option-definition" {
+		kind = "option-def"
+	}
+	class, data, _ := strings.Cut(key, "/")
+	sameData := func(sc *model.Subclass, class, key string) bool {
+		v, ok := parseSubclassData(key)
+		return ok && (class == "" || string(sc.Class) == class) && bytes.Equal(dataBytes(sc.Data), dataBytes(v))
+	}
 	for _, e := range model.MooringIDs(headModel(t, f)) {
 		switch n := e.Item.(type) {
 		case *model.Subnet:
 			if kind == "subnet" && model.SubnetKey(n) == key {
 				return n.ID
+			}
+			for _, it := range n.Body {
+				if p, ok := it.(*model.Pool); ok && kind == "pool" && model.SubnetKey(n)+"/"+model.PoolKey(p) == key {
+					return p.ID
+				}
 			}
 		case *model.SharedNetwork:
 			if kind == "shared-network" && n.Name == key {
@@ -236,7 +252,7 @@ func idOf(t *testing.T, f *fixture, ref string) string {
 				return n.ID
 			}
 		case *model.Subclass:
-			if kind == "subclass" && n.Data.Canonical() == key {
+			if kind == "subclass" && (sameData(n, "", key) || sameData(n, class, data)) {
 				return n.ID
 			}
 		case *model.Key:
@@ -244,7 +260,7 @@ func idOf(t *testing.T, f *fixture, ref string) string {
 				return n.ID
 			}
 		case *model.Zone:
-			if kind == "zone" && n.Name == key {
+			if kind == "zone" && zoneID(n.Name) == zoneID(key) {
 				return n.ID
 			}
 		case *model.OptionSpace:

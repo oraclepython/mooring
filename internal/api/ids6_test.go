@@ -132,7 +132,7 @@ func (f *fixture) legacyAnchors(path, body string) (string, string) {
 	body = anchorBodyRe.ReplaceAllStringFunc(body, func(s string) string {
 		g := anchorBodyRe.FindStringSubmatch(s)
 		var label string
-		if json.Unmarshal([]byte(g[1]), &label) != nil {
+		if json.Unmarshal([]byte(g[1]), &label) != nil || conv(label) == label {
 			return s
 		}
 		b, _ := json.Marshal(conv(label))
@@ -141,7 +141,7 @@ func (f *fixture) legacyAnchors(path, body string) (string, string) {
 	path = anchorQueryRe.ReplaceAllStringFunc(path, func(s string) string {
 		g := anchorQueryRe.FindStringSubmatch(s)
 		label, err := url.QueryUnescape(g[2])
-		if err != nil {
+		if err != nil || conv(label) == label {
 			return s
 		}
 		return g[1] + url.QueryEscape(conv(label))
