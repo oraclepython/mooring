@@ -302,6 +302,9 @@ func TestServerSilentClose(t *testing.T) {
 }
 
 func TestServerBusy(t *testing.T) {
+	old := overCapWait
+	overCapWait = 100 * time.Millisecond
+	t.Cleanup(func() { overCapWait = old })
 	r := newSrv(t, opts(), 0)
 	var held []net.Conn
 	for i := 0; i < 8; i++ {
@@ -934,5 +937,34 @@ func TestSubscribeEpochServerError(t *testing.T) {
 	err := SubscribeEpoch(context.Background(), sock, "", 0, func(string) { called = true }, func(Event) error { return nil })
 	if err == nil || err.Error() != "events: server: busy" || called {
 		t.Fatalf("err %v called %v", err, called)
+	}
+}
+
+func TestServerBusyHealthStillAnswers(t *testing.T) {
+	r := newSrvHealth(t, opts(), time.Hour, func() Health { return Health{} })
+	fill(t, r.sp, 2)
+	var held []net.Conn
+	for i := 0; i < 8; i++ {
+		c, err := net.Dial("unix", r.sock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		held = append(held, c)
+	}
+	defer func() {
+		for _, c := range held {
+			c.Close()
+		}
+	}()
+	time.Sleep(100 * time.Millisecond)
+	h, err := Probe(context.Background(), r.sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.Last != 2 || h.Epoch != r.sp.Epoch() {
+		t.Fatalf("health %+v", h)
+	}
+	if line := rawExchange(t, r.sock, "{\"op\":\"subscribe\",\"after\":0}\n"); line != "{\"error\":\"busy\"}\n" {
+		t.Fatalf("got %q", line)
 	}
 }

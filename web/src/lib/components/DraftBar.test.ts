@@ -93,6 +93,7 @@ it.each([
 	['dhcpd-died', 'dhcpd died'],
 	['dhcpd-config-error', 'dhcpd refused its configuration'],
 	['not-running', 'dhcpd is not running'],
+	['not-ready', 'dhcpd is running but has not reported ready'],
 	['unknown', 'its state cannot be read']
 ])('gate closed (%s): band with the reason in words and the button', (reason, words) => {
 	drift.set({ id: 'a', kind: 'clear', detected_at: 'x' });

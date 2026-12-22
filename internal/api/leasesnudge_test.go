@@ -137,9 +137,9 @@ func (l *lockedBuf) count(s string) int {
 	return bytes.Count(l.b.Bytes(), []byte(s))
 }
 
-func TestLeasesNudgeSocketMissing(t *testing.T) {
+func TestLeasesNudgeFailureWarnsOnce(t *testing.T) {
 	f := newLeaseFx(t)
-	f.srv.cfg.LeasesSocket = filepath.Join(t.TempDir(), "none.sock")
+	f.srv.cfg.LeasesSocket, _ = countSock(t, "not json", nil)
 	f.srv.cfg.LeasesWait = 200 * time.Millisecond
 	var buf lockedBuf
 	f.srv.log = slog.New(slog.NewTextHandler(&buf, nil))
@@ -150,5 +150,29 @@ func TestLeasesNudgeSocketMissing(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	if c := buf.count("leases nudge failed"); c != 1 {
 		t.Fatalf("warnings = %d, want 1", c)
+	}
+}
+
+func TestLeasesNudgeNotListening(t *testing.T) {
+	f := newLeaseFx(t)
+	f.srv.cfg.LeasesSocket = filepath.Join(t.TempDir(), "none.sock")
+	var buf lockedBuf
+	f.srv.log = slog.New(slog.NewTextHandler(&buf, nil))
+	f.srv.GateChanged(dhcpgate.State{Open: true})
+	eventually(t, func() bool { return buf.count("leases nudge skipped") == 1 })
+	if buf.count("level=WARN") != 0 {
+		t.Fatal("a service that is not listening was warned about")
+	}
+	eventually(t, func() bool {
+		f.srv.leasesNudge.mu.Lock()
+		defer f.srv.leasesNudge.mu.Unlock()
+		return !f.srv.leasesNudge.running
+	})
+	var n *atomic.Int32
+	f.srv.cfg.LeasesSocket, n = countSock(t, nudgeReply, nil)
+	f.srv.GateChanged(dhcpgate.State{Open: true})
+	eventually(t, func() bool { return n.Load() == 1 && buf.count("msg=\"leases nudge\"") == 1 })
+	if buf.count("leases nudge recovered") != 0 {
+		t.Fatal("a skipped nudge started a failure streak")
 	}
 }

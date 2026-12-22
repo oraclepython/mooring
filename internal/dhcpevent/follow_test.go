@@ -545,6 +545,75 @@ func TestDiedReplayedNotDuplicated(t *testing.T) {
 	}
 }
 
+func lateDieRig(t *testing.T, dies ...helperproto.DockerEvent) (*rig, func() error, chan struct{}) {
+	fin := t0.Add(5 * time.Minute)
+	r := newRig(t, helperproto.State{ID: "c1", Running: false, StartedAt: t0, FinishedAt: fin, ExitCode: 137})
+	r.saveCursor(Cursor{ContainerID: "c1", EventTime: t0.Add(time.Minute)})
+	gate := make(chan struct{})
+	r.d.evScripts = []evScript{{wait: gate, events: dies, hold: make(chan struct{})}}
+	return r, r.run(), gate
+}
+
+func lateDie(at time.Duration, code int) helperproto.DockerEvent {
+	return helperproto.DockerEvent{Action: "die", Time: t0.Add(5*time.Minute + at), ContainerID: "c1", ExitCode: code, HasExit: true}
+}
+
+func TestLateDieNotDuplicated(t *testing.T) {
+	r, stop, gate := lateDieRig(t, lateDie(time.Millisecond, 137))
+	r.waitFor("died", func() bool { return r.count(Died) == 1 })
+	close(gate)
+	time.Sleep(300 * time.Millisecond)
+	stop()
+	if n := r.count(Died); n != 1 {
+		t.Fatalf("died events = %d, want 1", n)
+	}
+	for _, e := range r.events() {
+		if e.Type == Died && !strings.Contains(string(e.Detail), `"from_inspect":true`) {
+			t.Errorf("detail = %s", e.Detail)
+		}
+	}
+}
+
+func TestLateDieOtherDeathKept(t *testing.T) {
+	for name, die := range map[string]helperproto.DockerEvent{
+		"later":      lateDie(5*time.Second, 137),
+		"other code": lateDie(time.Millisecond, 1),
+	} {
+		r, stop, gate := lateDieRig(t, die)
+		r.waitFor(name+" inspect died", func() bool { return r.count(Died) == 1 })
+		close(gate)
+		r.waitFor(name+" second died", func() bool { return r.count(Died) == 2 })
+		stop()
+		if n := r.count(Died); n != 2 {
+			t.Errorf("%s: died events = %d, want 2", name, n)
+		}
+	}
+}
+
+func TestLateDieOnlyOnce(t *testing.T) {
+	r, stop, gate := lateDieRig(t, lateDie(time.Millisecond, 137), lateDie(-200*time.Millisecond, 137))
+	r.waitFor("died", func() bool { return r.count(Died) == 1 })
+	close(gate)
+	r.waitFor("second died", func() bool { return r.count(Died) == 2 })
+	time.Sleep(200 * time.Millisecond)
+	stop()
+	if n := r.count(Died); n != 2 {
+		t.Errorf("died events = %d, want 2", n)
+	}
+}
+
+func TestLateDieAfterStartKept(t *testing.T) {
+	start := helperproto.DockerEvent{Action: "start", Time: t0.Add(5*time.Minute + 500*time.Millisecond), ContainerID: "c1"}
+	r, stop, gate := lateDieRig(t, start, lateDie(time.Second, 137))
+	r.waitFor("inspect died", func() bool { return r.count(Died) == 1 })
+	close(gate)
+	r.waitFor("second died", func() bool { return r.count(Died) == 2 })
+	stop()
+	if n := r.count(Died); n != 2 {
+		t.Errorf("died events = %d, want 2", n)
+	}
+}
+
 func TestStoppedContainerWaitsForStartEvent(t *testing.T) {
 	r := newRig(t, helperproto.State{ID: "c1", Running: false, StartedAt: t0})
 	r.saveCursor(Cursor{ContainerID: "c1", LogTime: t0.Add(10 * time.Second), LogHash: lineHash(ackMsg), EventTime: t0})

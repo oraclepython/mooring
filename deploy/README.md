@@ -858,7 +858,10 @@ down`).
 Troubleshooting: since leg 20 the helper heals damaged state by itself. A damaged
 `cursor.json` is renamed to `cursor.json.corrupt` and the events show a `cursor-corrupt` gap; a
 damaged spool is moved to `spool.corrupt` (one copy kept, an older one is replaced), a new spool
-starts with a `spool-corrupt` gap, and the API reports a `spool-reset` gap. Both are logged at
+starts with a `spool-corrupt` gap, and the API reports a `spool-reset` gap. Damage found later,
+while the helper reads its spool, makes `publish-events` move the spool to `spool.corrupt` itself and
+restart on purpose (ERROR `spool damaged while streaming`); the new spool starts with a
+`spool-corrupt` gap (leg 21). Cursor and spool damage are both logged at
 ERROR (`docker compose logs mooring-helper`). The copies are for diagnosis only and may be
 deleted. If `publish-events` still crash-loops (`child exited` in the logs), the error is not
 damage (for example permissions or a full disk): fix that cause.

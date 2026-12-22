@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -568,5 +569,138 @@ func TestSupervisorLogsExitDuringShutdown(t *testing.T) {
 	defer r.mu.Unlock()
 	if !strings.Contains(r.logs.String(), `"child exited"`) || !strings.Contains(r.logs.String(), `"child":"a"`) {
 		t.Fatalf("shutdown exit not logged: %s", r.logs.String())
+	}
+}
+
+// wantCorruptGap fails unless the spool holds exactly one event, a spool-corrupt gap.
+func wantCorruptGap(t *testing.T, sp *dhcpevent.Spool) {
+	t.Helper()
+	var got []string
+	if err := sp.After(0, func(e dhcpevent.Event) bool {
+		b, err := json.Marshal(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, string(b))
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if sp.Last() != 1 || len(got) != 1 || !strings.Contains(got[0], `"type":"gap"`) || !strings.Contains(got[0], `"reason":"spool-corrupt"`) {
+		t.Fatalf("last %d, events %q", sp.Last(), got)
+	}
+}
+
+func TestOpenSpoolResumesQuarantine(t *testing.T) {
+	state := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(state, "spool.corrupt"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&buf, nil))
+	for i := 0; i < 2; i++ { // the second open adds no second gap
+		sp, err := openSpool(state, log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantCorruptGap(t, sp)
+		sp.Close()
+	}
+	if n := strings.Count(buf.String(), "new spool beside spool.corrupt; recording the spool-corrupt gap"); n != 1 {
+		t.Fatalf("%d resume warnings: %s", n, buf.String())
+	}
+}
+
+func TestOpenSpoolNoQuarantineNoGap(t *testing.T) {
+	sp, err := openSpool(t.TempDir(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sp.Close()
+	if sp.Last() != 0 {
+		t.Fatalf("last %d, want 0", sp.Last())
+	}
+}
+
+func TestPublishEventsDamagedWhileStreaming(t *testing.T) {
+	old := newDocker
+	newDocker = func(string) dhcpevent.DockerAPI { return noDocker{} }
+	t.Cleanup(func() { newDocker = old })
+	oldIdle := eventsIdle
+	eventsIdle = 300 * time.Millisecond
+	t.Cleanup(func() { eventsIdle = oldIdle })
+
+	env, state, sock := corruptEnv(t)
+	dir := filepath.Join(state, "spool")
+	sp, err := dhcpevent.OpenSpool(dir, dhcpevent.SpoolOptions{KeepAge: time.Hour, KeepMax: 10, SegmentMax: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"pre-1", "pre-2", "pre-3"} {
+		if _, _, err := sp.Append(dhcpevent.Event{ID: id, Type: dhcpevent.Started, Time: time.Now().UTC(), Source: dhcpevent.SourceDocker}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	epoch := sp.Epoch()
+	sp.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	var logs bytes.Buffer
+	var mu sync.Mutex
+	go func() { done <- publishEvents(ctx, env, &lockedBuf{&mu, &logs}) }()
+	waitFor(t, "socket", func() bool { _, err := os.Stat(sock); return err == nil })
+
+	// Damage the last line in place: a reopen alone would cut it as a torn tail.
+	segs, err := filepath.Glob(filepath.Join(dir, "seg-*.jsonl"))
+	if err != nil || len(segs) != 1 {
+		t.Fatalf("segments %v, %v", segs, err)
+	}
+	b, err := os.ReadFile(segs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := bytes.SplitAfter(b, []byte("\n"))
+	if len(lines) != 4 { // three lines and the empty rest
+		t.Fatalf("segment: %q", b)
+	}
+	copy(lines[2], bytes.Repeat([]byte("x"), len(lines[2])-1))
+	damaged := bytes.Join(lines, nil)
+	if err := os.WriteFile(segs[0], damaged, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, serr bytes.Buffer
+	_ = eventsCmd(context.Background(), []string{"--after", "0"}, env, &out, &serr)
+
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "spool damaged while streaming") {
+			t.Fatalf("publish-events: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("publish-events did not return")
+	}
+	mu.Lock()
+	text := logs.String()
+	mu.Unlock()
+	if !strings.Contains(text, "spool damaged while streaming") {
+		t.Fatalf("no damage log: %s", text)
+	}
+	got, err := os.ReadFile(filepath.Join(state, "spool.corrupt", filepath.Base(segs[0])))
+	if err != nil || !bytes.Equal(got, damaged) {
+		t.Fatalf("quarantined segment %q, %v", got, err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("spool still there: %v", err)
+	}
+	sp, err = openSpool(state, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sp.Close()
+	wantCorruptGap(t, sp)
+	if sp.Epoch() == epoch {
+		t.Fatalf("epoch unchanged: %s", epoch)
 	}
 }

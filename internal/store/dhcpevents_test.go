@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -357,5 +359,43 @@ func TestMigrate0018KeepsCursor(t *testing.T) {
 	}
 	if c := mustHelperCursor(t, s); c != (HelperCursor{"", 42}) {
 		t.Fatalf("cursor %+v", c)
+	}
+}
+
+func TestDhcpEventReceivedAtKept(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	e := ev("kept", 1, "dhcpack", evT0)
+	e.ReceivedAt = evT0.Add(time.Hour)
+	mustRecord(t, s, e)
+	got, err := s.DhcpEventGet(ctx, "kept")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.ReceivedAt.Equal(e.ReceivedAt) {
+		t.Fatalf("ReceivedAt %v, want %v", got.ReceivedAt, e.ReceivedAt)
+	}
+	mustRecord(t, s, ev("zero", 2, "dhcpack", evT0))
+	got, err = s.DhcpEventGet(ctx, "zero")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(got.ReceivedAt); d < -5*time.Second || d > 5*time.Second {
+		t.Fatalf("zero ReceivedAt stored as %v", got.ReceivedAt)
+	}
+}
+
+func TestDhcpEventSeqBeyondInt64(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	big := uint64(math.MaxInt64) + 1
+	if _, err := s.DhcpEventRecordAt(ctx, ev("big", big, "dhcpack", evT0), nil); err == nil || !strings.Contains(err.Error(), "beyond int64") {
+		t.Errorf("record: %v", err)
+	}
+	if _, err := s.DhcpEventGet(ctx, "big"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("get: %v", err)
+	}
+	if err := s.DhcpEventCursorSet(ctx, HelperCursor{After: big}); err == nil || !strings.Contains(err.Error(), "beyond int64") {
+		t.Errorf("cursor set: %v", err)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/oraclepython/mooring/internal/dhcpevent"
 	"github.com/oraclepython/mooring/internal/dhcpgate"
 	"github.com/oraclepython/mooring/internal/dhcpsub"
 	"github.com/oraclepython/mooring/internal/events"
@@ -45,6 +46,14 @@ func (s *Server) SetEventSources(g *dhcpgate.Gate, sub *dhcpsub.Subscriber) {
 	}
 	if sub != nil {
 		s.subStatus = sub.Status
+	}
+}
+
+// DhcpdEvent is the events subscriber's OnEvent for the dhcpd block: a stored
+// dhcpd-started changes loaded_at, so SSE clients re-read it (leg 21).
+func (s *Server) DhcpdEvent(e dhcpevent.Event) {
+	if e.Type == dhcpevent.Started {
+		s.publishDhcpd()
 	}
 }
 

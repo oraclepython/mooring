@@ -51,6 +51,7 @@ type Health struct {
 const (
 	cursorSaveEvery = 5 * time.Second
 	defaultReplay   = 5 * time.Second
+	lateDieWindow   = 2 * time.Second // a streamed die this close to an inspect-built one is the same death (leg 21)
 )
 
 // Follower reads dhcpd's container log and Docker's start/die events into
@@ -68,6 +69,12 @@ type Follower struct {
 	// ReplayWait is how long a Docker events replay may take to show the
 	// start of a container started while unwatched; 0 = 5 s.
 	ReplayWait time.Duration
+
+	inspectDie struct { // the last inspect-built die; events loop goroutine only (leg 21)
+		id   string
+		at   time.Time
+		code int
+	}
 
 	mu        sync.Mutex
 	cur       Cursor
@@ -538,9 +545,7 @@ func (f *Follower) streamEvents(ctx context.Context, st helperproto.State, since
 				}
 			}
 			if chk.died && !sawDie {
-				// This ID can differ from a streamed die's (other time, other source),
-				// so a late Docker die may report the death twice: an over-report,
-				// never a silent miss.
+				// A late streamed die for the same death is dropped (lateDie).
 				code := strconv.Itoa(st.ExitCode)
 				ev := Event{Type: Died, Time: st.FinishedAt, Source: SourceDocker,
 					ID:     ID(st.FinishedAt, "docker die "+st.ID+" "+code),
@@ -548,6 +553,7 @@ func (f *Follower) streamEvents(ctx context.Context, st helperproto.State, since
 				if err := f.appendEvent(ev); err != nil {
 					return progressed, err
 				}
+				f.inspectDie.id, f.inspectDie.at, f.inspectDie.code = st.ID, st.FinishedAt, st.ExitCode
 				f.logf("died event from inspect")
 			}
 			if err := f.update(true, func(c *Cursor) {
@@ -576,7 +582,9 @@ func (f *Follower) streamEvents(ctx context.Context, st helperproto.State, since
 func (f *Follower) handleDockerEvent(e helperproto.DockerEvent) error {
 	t := e.Time.UTC()
 	save := false
-	if e.Action == "die" {
+	if e.Action == "die" && f.lateDie(e, t) {
+		f.logf("late docker die already reported from inspect")
+	} else if e.Action == "die" {
 		code := "-"
 		ev := Event{Type: Died, Time: t, Source: SourceDocker}
 		if e.HasExit {
@@ -590,6 +598,9 @@ func (f *Follower) handleDockerEvent(e helperproto.DockerEvent) error {
 		save = true
 	}
 	if e.Action == "start" {
+		if t.After(f.inspectDie.at) {
+			f.inspectDie.id = "" // started again: the next die is a new death
+		}
 		select { // a start cuts the log loop's back-off short
 		case f.wake <- struct{}{}:
 		default:
@@ -600,4 +611,21 @@ func (f *Follower) handleDockerEvent(e helperproto.DockerEvent) error {
 			c.EventTime = t
 		}
 	})
+}
+
+// lateDie reports whether a streamed die is the death already reported from
+// inspect (same container, within lateDieWindow, same exit code when it has
+// one). A match clears the remembered die: at most one drop per inspect die.
+// A later start clears it too: the next die is a new death.
+func (f *Follower) lateDie(e helperproto.DockerEvent, t time.Time) bool {
+	d := t.Sub(f.inspectDie.at)
+	if d < 0 {
+		d = -d
+	}
+	if f.inspectDie.id == "" || e.ContainerID != f.inspectDie.id || d > lateDieWindow ||
+		(e.HasExit && e.ExitCode != f.inspectDie.code) {
+		return false
+	}
+	f.inspectDie.id = ""
+	return true
 }

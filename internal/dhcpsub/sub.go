@@ -3,6 +3,7 @@
 package dhcpsub
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"log/slog"
@@ -59,6 +60,20 @@ type Subscriber struct {
 
 	mu sync.Mutex
 	st Status
+	// a store write failed and none succeeded since (leg 21); under mu
+	storeFailing bool
+}
+
+func (s *Subscriber) failing() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.storeFailing
+}
+
+func (s *Subscriber) setFailing(v bool) {
+	s.mu.Lock()
+	s.storeFailing = v
+	s.mu.Unlock()
 }
 
 func (s *Subscriber) now() time.Time {
@@ -93,8 +108,8 @@ func (s *Subscriber) Run(ctx context.Context) error {
 		}
 		s.Gate.Disconnected()
 		s.update(func(st *Status) { st.Connected = false; st.LastError = err.Error() })
-		s.Log.Warn("helper events: disconnected", "err", err)
 		wait := pause(delay, delivered, s.now().Sub(start))
+		s.Log.Warn("helper events: disconnected", "err", err, "retry_in", wait.String())
 		delay = min(wait*2, backoffMax)
 		t := time.NewTimer(wait)
 		select {
@@ -126,21 +141,43 @@ func (s *Subscriber) once(ctx context.Context) (delivered bool, err error) {
 	}
 	var basis time.Time
 	epoch := cur.Epoch
+	gateOpen := false
 	connected := func(helloEpoch string) {
 		if cur.Epoch == "" && helloEpoch != "" {
 			// A cursor from before leg 20: the helper accepted our after
 			// under its epoch, so keep the pair from now on.
 			if err := s.Store.DhcpEventCursorSet(ctx, store.HelperCursor{Epoch: helloEpoch, After: cur.After}); err != nil {
 				s.Log.Error("helper events: store epoch", "err", err)
+				s.setFailing(true)
 			}
 		}
 		epoch = helloEpoch
 		basis = s.now()
 		s.update(func(st *Status) { st.Connected = true; st.Since = basis; st.LastError = "" })
+		if s.failing() {
+			// A write probe: open the gate only once the store takes writes again.
+			probe := store.HelperCursor{Epoch: cmp.Or(cur.Epoch, helloEpoch), After: cur.After}
+			if err := s.Store.DhcpEventCursorSet(ctx, probe); err != nil {
+				s.Log.Error("helper events: store still failing; the gate stays closed", "err", err)
+				s.update(func(st *Status) { st.LastError = "store: " + err.Error() })
+				return
+			}
+			s.setFailing(false)
+		}
+		gateOpen = true
 		s.Gate.Connected(ctx, basis)
 	}
+	// open is called for a stored event: the store works, so the gate may open.
+	open := func() {
+		if !gateOpen {
+			s.setFailing(false)
+			s.update(func(st *Status) { st.LastError = "" })
+			gateOpen = true
+			s.Gate.Connected(ctx, basis)
+		}
+	}
 	err = dhcpevent.SubscribeEpoch(ctx, s.Socket, cur.Epoch, cur.After, connected, func(e dhcpevent.Event) error {
-		if err := s.handle(ctx, basis, epoch, e); err != nil {
+		if err := s.handle(ctx, basis, epoch, e, open); err != nil {
 			return err // a store failure is not a delivery: the back-off grows
 		}
 		delivered = true
@@ -170,10 +207,14 @@ func cursorFor(epoch string, e dhcpevent.Event) *store.HelperCursor {
 	return &store.HelperCursor{Epoch: epoch, After: d.FirstSeq - 1}
 }
 
-func (s *Subscriber) handle(ctx context.Context, basis time.Time, epoch string, e dhcpevent.Event) error {
+func (s *Subscriber) handle(ctx context.Context, basis time.Time, epoch string, e dhcpevent.Event, open func()) error {
 	e.Line = helperproto.Mask(e.Line)
 	e.Name = helperproto.Mask(e.Name)
 	received := s.now().UTC()
+	if e.Time.IsZero() {
+		s.Log.Warn("helper events: event without time; using the receive time", "id", e.ID)
+		e.Time = received
+	}
 	stored, err := s.Store.DhcpEventRecordAt(ctx, store.DhcpEvent{
 		ID: e.ID, Seq: e.Seq, Type: e.Type, Time: e.Time, Source: e.Source,
 		IP: e.IP, MAC: e.MAC, Name: e.Name, Line: e.Line, Detail: e.Detail,
@@ -181,7 +222,11 @@ func (s *Subscriber) handle(ctx context.Context, basis time.Time, epoch string, 
 	}, cursorFor(epoch, e))
 	if err != nil {
 		s.Log.Error("helper events: store event", "id", e.ID, "seq", e.Seq, "err", err)
+		s.setFailing(true)
 		return err
+	}
+	if open != nil {
+		open()
 	}
 	s.update(func(st *Status) { st.LastEventAt = received })
 	if stored && !e.Time.Before(basis) && s.Hub != nil {

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/oraclepython/mooring/internal/store/ent"
@@ -61,15 +62,22 @@ func (s *SQLite) DhcpEventRecordAt(ctx context.Context, e DhcpEvent, cur *Helper
 }
 
 func recordTx(ctx context.Context, tx *ent.Tx, e DhcpEvent, cur *HelperCursor) (bool, error) {
+	if e.Seq > math.MaxInt64 {
+		return false, fmt.Errorf("store: dhcp event %s: seq %d beyond int64", e.ID, e.Seq)
+	}
 	stored := false
 	exists, err := tx.DhcpEvent.Query().Where(dhcpevent.ID(e.ID)).Exist(ctx)
 	if err != nil {
 		return false, err
 	}
 	if !exists {
+		received := e.ReceivedAt
+		if received.IsZero() {
+			received = time.Now()
+		}
 		c := tx.DhcpEvent.Create().SetID(e.ID).SetSeq(e.Seq).SetType(e.Type).SetTime(e.Time.UTC()).
 			SetSource(e.Source).SetIP(e.IP).SetMAC(e.MAC).SetName(e.Name).SetLine(e.Line).
-			SetReceivedAt(time.Now().UTC())
+			SetReceivedAt(received.UTC())
 		if len(e.Detail) > 0 {
 			c.SetDetail(e.Detail)
 		}
@@ -85,6 +93,9 @@ func recordTx(ctx context.Context, tx *ent.Tx, e DhcpEvent, cur *HelperCursor) (
 }
 
 func setCursor(ctx context.Context, tx *ent.Tx, c HelperCursor) error {
+	if c.After > math.MaxInt64 {
+		return fmt.Errorf("store: helper cursor %d beyond int64", c.After)
+	}
 	now := time.Now().UTC()
 	n, err := tx.EventCursor.Update().Where(eventcursor.ID(helperCursorID)).
 		SetAfter(c.After).SetEpoch(c.Epoch).SetUpdatedAt(now).Save(ctx)

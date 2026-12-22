@@ -2,6 +2,9 @@ package api
 
 import (
 	"context"
+	"errors"
+	"io/fs"
+	"syscall"
 
 	"github.com/oraclepython/mooring/internal/dhcpevent"
 )
@@ -50,6 +53,11 @@ func (s *Server) leasesNudgeOnce(cause string) {
 		wait = defaultLeasesWait
 	}
 	res, err := s.readNow(context.Background(), wait)
+	if err != nil && (errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED)) {
+		// mooring-leases reads at its own start; L-stale reports a service that stays down (leg 21, B-182.4).
+		s.log.Info("leases nudge skipped: mooring-leases is not listening (it reads at its own start)", "cause", cause)
+		return
+	}
 	s.leasesNudge.mu.Lock()
 	wasFailing := s.leasesNudge.failing
 	s.leasesNudge.failing = err != nil
