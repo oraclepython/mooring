@@ -54,6 +54,10 @@ See the [plan](../plans/leg-23-api-refactor.md).
 
 ## 5. Results
 
+**23a** (task 1; 956026a, 508b8ec, af5b5a8; PRs #155, #156, #157, merged and deployed 2026-12-22): Stage compares the ETag first, runs the
+base-id check of the batch, and runs every step. Built by one sonnet agent, no fix round; full diff read by the controller, no separate review.
+Gate and full e2e green at af5b5a8. ns10: healthy, drift false, gate open, no WARN or ERROR, dhcpd not restarted.
+
 ## 6. Notes for later legs
 
 ## 7. Decision log

@@ -25,7 +25,7 @@ Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 2026-12-22 (legs 21, 22), 2026-12-18 (legs 19, 20; 17d, 17e, 18b; N11 and N4 done), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b), 2026-12-11 (leg 15e; leg 15d; again after the live DNS session and fixes #52/#53), 2026-12-10 (also legs 15a, 15b-1, 15b-2, 15b-3 and 15c; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
 architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
-Last swept 2026-12-22: main and ns10 d3ce080 (code).
+Last swept 2026-12-22: main and ns10 f26362f (code).
 
 ## Timeline
 
@@ -230,9 +230,9 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-115](01.legs-backlog/B-115-batch-body-decoded-twice-legacy-name.md) | Batch body decoded twice; legacy name paths in opEntity | open |
 | [B-116](01.legs-backlog/B-116-filewatch-rearmed-does-not-refresh-last.md) | filewatch: `Rearmed` does not refresh `last` | done in leg-15b3 |
 | [B-117](01.legs-backlog/B-117-drift-watch-a-failed-start-up.md) | Drift watch: a failed start-up check is not retried | done in leg-14b |
-| [B-118](01.legs-backlog/B-118-stage-skips-the-batch-s-base.md) | Stage skips the batch's base-id check | open |
-| [B-119](01.legs-backlog/B-119-stage-stale-etag-with-an-invalid.md) | Stage: stale ETag with an invalid batch answers 422, not 412 | open |
-| [B-120](01.legs-backlog/B-120-stage-applies-steps-0-step-only.md) | Stage applies steps 0..step only | open |
+| [B-118](01.legs-backlog/B-118-stage-skips-the-batch-s-base.md) | Stage skips the batch's base-id check | done in leg-23a (PR #156, issue #153, 2026-12-22) |
+| [B-119](01.legs-backlog/B-119-stage-stale-etag-with-an-invalid.md) | Stage: stale ETag with an invalid batch answers 422, not 412 | done in leg-23a (PR #155, issue #152, 2026-12-22) |
+| [B-120](01.legs-backlog/B-120-stage-applies-steps-0-step-only.md) | Stage applies steps 0..step only | done in leg-23a (PR #157, issue #154, 2026-12-22) |
 | [B-121](01.legs-backlog/B-121-ranges-panel-does-not-refresh-on.md) | Ranges panel does not refresh on drift or draft change | done in leg-15b3 |
 | [B-122](01.legs-backlog/B-122-ranges-panel-overlapping-loads-and-a.md) | Ranges panel: overlapping loads and a thrown Stage | done 2026-12-21 (overlapping loads in leg-15b3; thrown Stage in leg 22a, PR #127) |
 | [B-123](01.legs-backlog/B-123-dhcpd-load-check-false-stale-and.md) | dhcpd load check: false `stale` and a missed edit | open |
