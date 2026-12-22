@@ -107,7 +107,7 @@ func hasWarning(m map[string]any, check string) bool {
 
 func TestNS10RangesPutGet(t *testing.T) {
 	f, tag := ns10Fixture(t)
-	code, m, body := f.jsonOf(t, "PUT", "/v1/profile/subnets/192.168.30.0_24", r30, tag)
+	code, m, body := f.jsonOf(t, "PUT", f.at(t, "/v1/profile/subnets/{subnet:192.168.30.0_24}"), r30, tag)
 	if code != 200 {
 		t.Fatalf("PUT: %d %s", code, body)
 	}
@@ -117,18 +117,16 @@ func TestNS10RangesPutGet(t *testing.T) {
 	}
 	subs, _ := f.subnetIDs()
 	id := subs["192.168.30.0_24"]
-	for _, k := range []string{"192.168.30.0_24", id} {
-		code, g, body := f.jsonOf(t, "GET", "/v1/profile/subnets/"+k, "", "")
-		if code != 200 || g["subnet"] != id || g["subnet_label"] != "192.168.30.0_24" || g["static_range"] != "192.168.30.2-192.168.30.19" || g["reservation_range"] != "192.168.30.20-192.168.30.150" {
-			t.Errorf("GET %s: %d %s", k, code, body)
-		}
+	code, g, body := f.jsonOf(t, "GET", f.at(t, "/v1/profile/subnets/{subnet:192.168.30.0_24}"), "", "")
+	if code != 200 || g["subnet"] != id || g["subnet_label"] != "192.168.30.0_24" || g["static_range"] != "192.168.30.2-192.168.30.19" || g["reservation_range"] != "192.168.30.20-192.168.30.150" {
+		t.Errorf("GET %s: %d %s", id, code, body)
 	}
 	code, l, body := f.jsonOf(t, "GET", "/v1/profile/subnets", "", "")
 	sn, _ := l["subnets"].(map[string]any)
 	if e, ok := sn[id].(map[string]any); code != 200 || !ok || e["subnet_label"] != "192.168.30.0_24" || sn["192.168.30.0_24"] != nil {
 		t.Errorf("list: %d %s", code, body)
 	}
-	code, m, body = f.jsonOf(t, "PUT", "/v1/profile/subnets/192.168.30.0_24", r30, tag2)
+	code, m, body = f.jsonOf(t, "PUT", f.at(t, "/v1/profile/subnets/{subnet:192.168.30.0_24}"), r30, tag2)
 	if code != 200 || m["changed"] != false {
 		t.Errorf("repeat PUT: %d %s", code, body)
 	}
@@ -147,16 +145,16 @@ func TestNS10PutErrors(t *testing.T) {
 	}{
 		{"/v1/profile/subnets/bogus", r30, 400, "invalid_id"},
 		{"/v1/profile/subnets/" + model.NewID(model.KindHost), r30, 400, "wrong_kind"},
-		{"/v1/profile/subnets/192.168.30.0_24", `{"reservation_range":"x"}`, 400, "invalid_range"},
-		{"/v1/profile/subnets/192.168.30.0_24", `{"nope":"x"}`, 400, "invalid_body"},
+		{"/v1/profile/subnets/{subnet:192.168.30.0_24}", `{"reservation_range":"x"}`, 400, "invalid_range"},
+		{"/v1/profile/subnets/{subnet:192.168.30.0_24}", `{"nope":"x"}`, 400, "invalid_body"},
 		{"/v1/profile/subnets/" + model.NewID(model.KindSubnet), r30, 404, "not_found"},
 	} {
-		code, _, body := f.jsonOf(t, "PUT", c.path, c.body, tag)
+		code, _, body := f.jsonOf(t, "PUT", f.at(t, c.path), c.body, tag)
 		if code != c.code || problemCode(t, body) != c.want {
 			t.Errorf("PUT %s %s: %d %s; want %d %s", c.path, c.body, code, body, c.code, c.want)
 		}
 	}
-	code, _, body := f.jsonOf(t, "GET", "/v1/profile/subnets/192.168.30.0_24", "", "")
+	code, _, body := f.jsonOf(t, "GET", f.at(t, "/v1/profile/subnets/{subnet:192.168.30.0_24}"), "", "")
 	if code != 404 || problemCode(t, body) != "not_found" {
 		t.Errorf("GET without entry: %d %s", code, body)
 	}
@@ -168,7 +166,7 @@ func TestNS10PutErrors(t *testing.T) {
 	if code != 400 || problemCode(t, body) != "wrong_kind" || !strings.Contains(body, "this path takes a subnet id, not a pool id") {
 		t.Errorf("GET wrong kind: %d %s", code, body)
 	}
-	code, _, body = f.jsonOf(t, "DELETE", "/v1/profile/subnets/192.168.30.0_24", "", tag)
+	code, _, body = f.jsonOf(t, "DELETE", f.at(t, "/v1/profile/subnets/{subnet:192.168.30.0_24}"), "", tag)
 	if code != 404 || problemCode(t, body) != "not_found" {
 		t.Errorf("DELETE without entry: %d %s", code, body)
 	}
@@ -179,7 +177,7 @@ const resv160 = `{"name":"h","mac":"02:00:00:00:01:60","fixed_addresses":["192.1
 
 func TestNS10C2Refusal(t *testing.T) {
 	f, tag := ns10Fixture(t)
-	if code, _, body := f.jsonOf(t, "PUT", "/v1/profile/subnets/192.168.30.0_24", r30, tag); code != 200 {
+	if code, _, body := f.jsonOf(t, "PUT", f.at(t, "/v1/profile/subnets/{subnet:192.168.30.0_24}"), r30, tag); code != 200 {
 		t.Fatal(code, body)
 	}
 	tag = f.etagNow(t)
@@ -201,7 +199,7 @@ func TestNS10C2Refusal(t *testing.T) {
 
 func TestNS10RangeShrinkRefused(t *testing.T) {
 	f, tag := ns10Fixture(t)
-	code, _, body := f.jsonOf(t, "PUT", "/v1/profile/subnets/192.168.40.0_24", `{"reservation_range":"192.168.40.20-192.168.40.100"}`, tag)
+	code, _, body := f.jsonOf(t, "PUT", f.at(t, "/v1/profile/subnets/{subnet:192.168.40.0_24}"), `{"reservation_range":"192.168.40.20-192.168.40.100"}`, tag)
 	var p struct {
 		Findings []struct{ Check, Subject string }
 	}
@@ -221,23 +219,23 @@ func TestNS10RangeShrinkRefused(t *testing.T) {
 
 func TestNS10SubnetDeleteNeedsRanges(t *testing.T) {
 	f, tag := ns10Fixture(t)
-	if code, _, body := f.jsonOf(t, "PUT", "/v1/profile/subnets/192.168.40.0_24", r40, tag); code != 200 {
+	if code, _, body := f.jsonOf(t, "PUT", f.at(t, "/v1/profile/subnets/{subnet:192.168.40.0_24}"), r40, tag); code != 200 {
 		t.Fatal(code, body)
 	}
 	tag = f.etagNow(t)
 	for _, h := range []string{"t1", "t2"} {
-		if code, _, body := f.jsonOf(t, "DELETE", "/v1/reservations/"+h, "", tag); code != 200 {
+		if code, _, body := f.jsonOf(t, "DELETE", f.at(t, "/v1/reservations/{host:"+h+"}"), "", tag); code != 200 {
 			t.Fatalf("delete %s: %d %s", h, code, body)
 		}
 		tag = f.etagNow(t)
 	}
-	code, _, body := f.jsonOf(t, "DELETE", "/v1/subnets/192.168.40.0_24", "", tag)
+	code, _, body := f.jsonOf(t, "DELETE", f.at(t, "/v1/subnets/{subnet:192.168.40.0_24}"), "", tag)
 	if code != 422 || !strings.Contains(body, "ns10-orphan") {
 		t.Fatalf("DELETE subnet alone: %d %s", code, body)
 	}
-	code, _, body = f.batch2(t, tag, `[
-		{"method":"DELETE","path":"/v1/profile/subnets/192.168.40.0_24"},
-		{"method":"DELETE","path":"/v1/subnets/192.168.40.0_24"}]`)
+	code, _, body = f.batch2(t, tag, f.at(t, `[
+		{"method":"DELETE","path":"/v1/profile/subnets/{subnet:192.168.40.0_24}"},
+		{"method":"DELETE","path":"/v1/subnets/{subnet:192.168.40.0_24}"}]`))
 	if code != 200 {
 		t.Fatalf("batch: %d %s", code, body)
 	}
@@ -259,12 +257,12 @@ func TestNS10NoPairWarnings(t *testing.T) {
 		return true
 	}
 	f, tag := ns10Fixture(t)
-	code, m, body := f.jsonOf(t, "DELETE", "/v1/reservations/p", "", tag)
+	code, m, body := f.jsonOf(t, "DELETE", f.at(t, "/v1/reservations/{host:p}"), "", tag)
 	if code != 200 || !none(m) {
 		t.Fatalf("delete p: %d %s", code, body)
 	}
 	f, tag = ns10Fixture(t)
-	code, m, body = f.jsonOf(t, "DELETE", "/v1/reservations/pads/options/domain-name-servers", "", tag)
+	code, m, body = f.jsonOf(t, "DELETE", f.at(t, "/v1/reservations/{host:pads}/options/domain-name-servers"), "", tag)
 	if code != 200 || !none(m) {
 		t.Fatalf("remove dns: %d %s", code, body)
 	}
@@ -272,8 +270,8 @@ func TestNS10NoPairWarnings(t *testing.T) {
 
 func TestNS10Batch400(t *testing.T) {
 	f, tag := ns10Fixture(t)
-	code, _, body := f.batch2(t, tag, `[
-		{"method":"PUT","path":"/v1/profile/subnets/192.168.30.0_24","body":{"static_range":"nope"}}]`)
+	code, _, body := f.batch2(t, tag, f.at(t, `[
+		{"method":"PUT","path":"/v1/profile/subnets/{subnet:192.168.30.0_24}","body":{"static_range":"nope"}}]`))
 	if code != 400 || problemCode(t, body) != "invalid_range" || !strings.Contains(body, "operations[0]") {
 		t.Fatalf("batch: %d %s", code, body)
 	}

@@ -32,7 +32,6 @@ func refFixture(t *testing.T) (*fixture, string) {
 	f.srv.RegisterKeysZones()
 	f.srv.RegisterClasses()
 	f.srv.RegisterFailoverPeers()
-	f.byID = true
 	return f, tag
 }
 

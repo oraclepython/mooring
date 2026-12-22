@@ -21,7 +21,6 @@ func TestBatchNestedRegions(t *testing.T) {
 	f.srv.RegisterSharedNetworks()
 	f.srv.RegisterGroups()
 	f.srv.RegisterClasses()
-	f.byID = true
 	before := rendered(t, f)
 	const gid = "group=01a24152-7c3e-7a10-9f2b-5d8e1c0ac0ff"
 	const nestID, subID = "shared-network=01a24152-7c3e-7a10-9f2b-5d8e1c0ac001", "subnet=01a24152-7c3e-7a10-9f2b-5d8e1c0ac002"

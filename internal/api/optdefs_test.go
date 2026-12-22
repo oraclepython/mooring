@@ -29,7 +29,7 @@ func TestOptionDefsListAndGet(t *testing.T) {
 	if len(sp) != 1 || sp[0].(map[string]any)["name"] != "corp" || sp[0].(map[string]any)["code_width"] != float64(2) {
 		t.Fatalf("spaces: %v", m)
 	}
-	w := f.do("GET", "/v1/option-spaces/corp", f.authHdr(), "")
+	w := f.do("GET", f.at(t, "/v1/option-spaces/{option-space:corp}"), f.authHdr(), "")
 	m = decodeObject(t, w)
 	if w.Code != 200 || m["name"] != "corp" || m["length_width"] != float64(1) || w.Header().Get("ETag") == "" {
 		t.Fatalf("space: %d %v", w.Code, m)
@@ -38,17 +38,17 @@ func TestOptionDefsListAndGet(t *testing.T) {
 	if l, _ := m["option_definitions"].([]any); len(l) != 3 {
 		t.Fatalf("defs: %v", m)
 	}
-	w = f.do("GET", "/v1/option-definitions/corp.num", f.authHdr(), "")
+	w = f.do("GET", f.at(t, "/v1/option-definitions/{option-definition:corp.num}"), f.authHdr(), "")
 	m = decodeObject(t, w)
 	if w.Code != 200 || m["key"] != "corp.num" || m["space"] != "corp" || m["name"] != "num" || m["code"] != float64(2) || m["format"] != "unsigned integer 8" {
 		t.Fatalf("def: %d %v", w.Code, m)
 	}
-	m = decodeObject(t, f.do("GET", "/v1/option-definitions/dhcp.site-code", f.authHdr(), ""))
+	m = decodeObject(t, f.do("GET", f.at(t, "/v1/option-definitions/{option-definition:dhcp.site-code}"), f.authHdr(), ""))
 	if m["key"] != "dhcp.site-code" || m["space"] != "dhcp" {
 		t.Errorf("dhcp def: %v", m)
 	}
-	for _, p := range []string{"/v1/option-spaces/nope", "/v1/option-definitions/corp.nope", "/v1/option-definitions/nodot"} {
-		if w := f.do("GET", p, f.authHdr(), ""); w.Code != 404 {
+	for _, p := range []string{"/v1/option-spaces/{none:option-space}", "/v1/option-definitions/{none:option-definition}"} {
+		if w := f.do("GET", f.at(t, p), f.authHdr(), ""); w.Code != 404 {
 			t.Errorf("%s: %d", p, w.Code)
 		}
 	}
@@ -79,28 +79,28 @@ func TestOptionSpacePostPatchDelete(t *testing.T) {
 		{"POST", "/v1/option-spaces", `{"name":"x","hash_size":-1}`, 400},
 		{"POST", "/v1/option-spaces", `{"name":"x","comments":["# c"]}`, 400},
 		{"POST", "/v1/option-spaces", `{"name":"x","bogus":1}`, 400},
-		{"PATCH", "/v1/option-spaces/acme", `{"name":"other"}`, 400},
-		{"PATCH", "/v1/option-spaces/acme", `{"comments":[]}`, 400},
-		{"PATCH", "/v1/option-spaces/acme", `{"code_width":3}`, 422},
-		{"PATCH", "/v1/option-spaces/nope", `{"code_width":2}`, 404},
-		{"DELETE", "/v1/option-spaces/nope", ``, 404},
-		{"DELETE", "/v1/option-spaces/corp", ``, 409},
+		{"PATCH", "/v1/option-spaces/{option-space:acme}", `{"name":"other"}`, 400},
+		{"PATCH", "/v1/option-spaces/{option-space:acme}", `{"comments":[]}`, 400},
+		{"PATCH", "/v1/option-spaces/{option-space:acme}", `{"code_width":3}`, 422},
+		{"PATCH", "/v1/option-spaces/{none:option-space}", `{"code_width":2}`, 404},
+		{"DELETE", "/v1/option-spaces/{none:option-space}", ``, 404},
+		{"DELETE", "/v1/option-spaces/{option-space:corp}", ``, 409},
 	} {
-		w := f.do(tc.method, tc.path, f.authHdr(), tc.body, "If-Match", tag)
+		w := f.do(tc.method, f.at(t, tc.path), f.authHdr(), tc.body, "If-Match", tag)
 		if w.Code != tc.code {
 			t.Errorf("%s %s %s: %d %s", tc.method, tc.path, tc.body, w.Code, w.Body.String())
 		}
 		f.unchanged(t, tag)
 	}
-	if w := f.do("DELETE", "/v1/option-spaces/corp", f.authHdr(), "", "If-Match", tag); !strings.Contains(w.Body.String(), "corp.foo") {
+	if w := f.do("DELETE", f.at(t, "/v1/option-spaces/{option-space:corp}"), f.authHdr(), "", "If-Match", tag); !strings.Contains(w.Body.String(), "corp.foo") {
 		t.Errorf("409 does not name the definitions: %s", w.Body.String())
 	}
-	w = f.do("PATCH", "/v1/option-spaces/acme", f.authHdr(), `{"code_width":4,"hash_size":9}`, "If-Match", tag)
+	w = f.do("PATCH", f.at(t, "/v1/option-spaces/{option-space:acme}"), f.authHdr(), `{"code_width":4,"hash_size":9}`, "If-Match", tag)
 	m = decodeObject(t, w)
 	if w.Code != 200 || m["code_width"] != float64(4) || m["hash_size"] != float64(9) || m["length_width"] != float64(2) || !strings.Contains(rendered(t, f), "option space acme code width 4 length width 2 hash size 9;") {
 		t.Fatalf("patch: %d %s", w.Code, w.Body.String())
 	}
-	w = f.do("DELETE", "/v1/option-spaces/acme", f.authHdr(), "", "If-Match", w.Header().Get("ETag"))
+	w = f.do("DELETE", f.at(t, "/v1/option-spaces/{option-space:acme}"), f.authHdr(), "", "If-Match", w.Header().Get("ETag"))
 	if w.Code != 200 || strings.Contains(rendered(t, f), "acme") {
 		t.Fatalf("delete: %d %s", w.Code, w.Body.String())
 	}
@@ -141,36 +141,37 @@ func TestOptionDefinitionPostPatchDelete(t *testing.T) {
 		{"POST", "/v1/option-definitions", `{"space":"corp","name":"a","code":-5,"format":"text"}`, 400},
 		{"POST", "/v1/option-definitions", `{"space":"corp","name":"a","code":5,"format":"text","comments":[]}`, 400},
 		{"POST", "/v1/option-definitions", `{"space":"corp","name":"a","code":5,"format":"text","key":"x"}`, 400},
-		{"PATCH", "/v1/option-definitions/corp.extra", `{"name":"z"}`, 400},
-		{"PATCH", "/v1/option-definitions/corp.extra", `{"space":"dhcp"}`, 400},
-		{"PATCH", "/v1/option-definitions/corp.extra", `{"code":1}`, 422},
-		{"PATCH", "/v1/option-definitions/corp.nope", `{"code":8}`, 404},
-		{"DELETE", "/v1/option-definitions/corp.nope", ``, 404},
+		{"PATCH", "/v1/option-definitions/{option-definition:corp.extra}", `{"name":"z"}`, 400},
+		{"PATCH", "/v1/option-definitions/{option-definition:corp.extra}", `{"space":"dhcp"}`, 400},
+		{"PATCH", "/v1/option-definitions/{option-definition:corp.extra}", `{"code":1}`, 422},
+		{"PATCH", "/v1/option-definitions/{none:option-definition}", `{"code":8}`, 404},
+		{"DELETE", "/v1/option-definitions/{none:option-definition}", ``, 404},
 		// Still used by an option of the subnet.
-		{"DELETE", "/v1/option-definitions/corp.foo", ``, 409},
+		{"DELETE", "/v1/option-definitions/{option-definition:corp.foo}", ``, 409},
 		// The existing value "x" is not an integer.
-		{"PATCH", "/v1/option-definitions/corp.foo", `{"format":"unsigned integer 8"}`, 422},
+		{"PATCH", "/v1/option-definitions/{option-definition:corp.foo}", `{"format":"unsigned integer 8"}`, 422},
 	} {
-		w := f.do(tc.method, tc.path, f.authHdr(), tc.body, "If-Match", tag)
+		w := f.do(tc.method, f.at(t, tc.path), f.authHdr(), tc.body, "If-Match", tag)
 		if w.Code != tc.code {
 			t.Errorf("%s %s %s: %d %s", tc.method, tc.path, tc.body, w.Code, w.Body.String())
 		}
 		f.unchanged(t, tag)
 	}
-	if w := f.do("DELETE", "/v1/option-definitions/corp.foo", f.authHdr(), "", "If-Match", tag); !strings.Contains(w.Body.String(), "Subnet") {
+	if w := f.do("DELETE", f.at(t, "/v1/option-definitions/{option-definition:corp.foo}"), f.authHdr(), "", "If-Match", tag); !strings.Contains(w.Body.String(), "Subnet") {
 		t.Errorf("409 does not name the user: %s", w.Body.String())
 	}
 	// A change every use still parses under, and a code change.
-	w = f.do("PATCH", "/v1/option-definitions/corp.foo", f.authHdr(), `{"format":"string","code":5}`, "If-Match", tag)
+	w = f.do("PATCH", f.at(t, "/v1/option-definitions/{option-definition:corp.foo}"), f.authHdr(), `{"format":"string","code":5}`, "If-Match", tag)
 	m = decodeObject(t, w)
 	if w.Code != 200 || m["code"] != float64(5) || m["format"] != "string" || !strings.Contains(rendered(t, f), "option corp.foo code 5 = string;") {
 		t.Fatalf("patch: %d %s", w.Code, w.Body.String())
 	}
-	w = f.do("DELETE", "/v1/option-definitions/corp.extra", f.authHdr(), "", "If-Match", w.Header().Get("ETag"))
+	extra := f.at(t, "/v1/option-definitions/{option-definition:corp.extra}")
+	w = f.do("DELETE", extra, f.authHdr(), "", "If-Match", w.Header().Get("ETag"))
 	if w.Code != 200 || strings.Contains(rendered(t, f), "corp.extra") {
 		t.Fatalf("delete: %d %s", w.Code, w.Body.String())
 	}
-	if w := f.do("DELETE", "/v1/option-definitions/corp.extra", f.authHdr(), "", "If-Match", w.Header().Get("ETag")); w.Code != http.StatusNotFound {
+	if w := f.do("DELETE", extra, f.authHdr(), "", "If-Match", w.Header().Get("ETag")); w.Code != http.StatusNotFound {
 		t.Errorf("second delete: %d", w.Code)
 	}
 }
@@ -179,25 +180,25 @@ func TestOptionDefinitionPostPatchDelete(t *testing.T) {
 // batch, and a space with its definitions is created in one.
 func TestOptionDefsBatch(t *testing.T) {
 	f, tag := defFixture(t)
-	code, _, body := f.batch(t, tag, `[{"method":"DELETE","path":"/v1/subnets/10.0.0.0_24/options/corp.foo"},
+	code, _, body := f.batch(t, tag, f.at(t, `[{"method":"DELETE","path":"/v1/subnets/{subnet:10.0.0.0_24}/options/corp.foo"},
 		{"method":"DELETE","path":"/v1/global/options/corp.num"},
-		{"method":"DELETE","path":"/v1/option-definitions/corp.foo"},
-		{"method":"DELETE","path":"/v1/option-definitions/corp.num"},
-		{"method":"DELETE","path":"/v1/option-spaces/corp"}]`)
+		{"method":"DELETE","path":"/v1/option-definitions/{option-definition:corp.foo}"},
+		{"method":"DELETE","path":"/v1/option-definitions/{option-definition:corp.num}"},
+		{"method":"DELETE","path":"/v1/option-spaces/{option-space:corp}"}]`))
 	if out := rendered(t, f); code != 200 || strings.Contains(out, "corp") {
 		t.Fatalf("deletes: %d %s\n%s", code, body, out)
 	}
 	tag = f.etagNow(t)
-	code, _, body = f.batch(t, tag, `[{"method":"POST","path":"/v1/option-definitions","body":{"space":"n","name":"a","code":1,"format":"text"}},
+	code, _, body = f.batch(t, tag, f.at(t, `[{"method":"POST","path":"/v1/option-definitions","body":{"space":"n","name":"a","code":1,"format":"text"}},
 		{"method":"POST","path":"/v1/option-spaces","body":{"name":"n"}},
-		{"method":"POST","path":"/v1/option-definitions","body":{"space":"n","name":"b","code":2,"format":"text"}}]`)
+		{"method":"POST","path":"/v1/option-definitions","body":{"space":"n","name":"b","code":2,"format":"text"}}]`))
 	out := rendered(t, f)
 	if i := strings.Index(out, "option space n code width 1 length width 1;"); code != 200 || i < 0 || i > strings.Index(out, "option n.a code 1") || i > strings.Index(out, "option n.b code 2") {
 		t.Fatalf("creates: %d %s\n%s", code, body, out)
 	}
 	tag = f.etagNow(t)
-	code, _, body = f.batch(t, tag, `[{"method":"PATCH","path":"/v1/option-spaces/n","body":{"hash_size":5}},
-		{"method":"PATCH","path":"/v1/option-spaces/n","body":{"hash_size":6}}]`)
+	code, _, body = f.batch(t, tag, f.at(t, `[{"method":"PATCH","path":"/v1/option-spaces/{option-space:n}","body":{"hash_size":5}},
+		{"method":"PATCH","path":"/v1/option-spaces/{option-space:n}","body":{"hash_size":6}}]`))
 	if code < 400 || !strings.Contains(string(body), codeBatchTwice) {
 		t.Errorf("twice: %d %s", code, body)
 	}
@@ -245,8 +246,8 @@ const customDefs = `{"method":"POST","path":"/v1/option-spaces","body":{"name":"
 // customSets set local.foo at global, subnet and host level, and through a
 // whole-list PATCH of the host.
 const customSets = `{"method":"PUT","path":"/v1/global/options/local.foo","body":{"value":"\"g\""}},
-	{"method":"PUT","path":"/v1/subnets/192.0.2.0_24/options/local.foo","body":{"value":"\"s\""}},
-	{"method":"PATCH","path":"/v1/reservations/a","body":{"options":[{"op":"option","name":"local.foo","value":"\"h\""}]}}`
+	{"method":"PUT","path":"/v1/subnets/{subnet:192.0.2.0_24}/options/local.foo","body":{"value":"\"s\""}},
+	{"method":"PATCH","path":"/v1/reservations/{host:a}","body":{"options":[{"op":"option","name":"local.foo","value":"\"h\""}]}}`
 
 // TestCustomOptionWritable pins D4: an option defined through the API is
 // set through the options routes, after the definition or later in the
@@ -264,16 +265,16 @@ func TestCustomOptionWritable(t *testing.T) {
 	}
 	t.Run("separate", func(t *testing.T) {
 		f, tag := customFixture(t)
-		if code, _, body := f.batch(t, tag, "["+customDefs+"]"); code != 200 {
+		if code, _, body := f.batch(t, tag, f.at(t, "["+customDefs+"]")); code != 200 {
 			t.Fatalf("define: %d %s", code, body)
 		}
 		tag = f.etagNow(t)
 		for _, tc := range []struct{ method, path, body string }{
 			{"PUT", "/v1/global/options/local.foo", `{"value":"\"g\""}`},
-			{"PUT", "/v1/subnets/192.0.2.0_24/options/local.foo", `{"value":"\"s\""}`},
-			{"PUT", "/v1/reservations/a/options/local.foo", `{"value":"\"h\""}`},
+			{"PUT", "/v1/subnets/{subnet:192.0.2.0_24}/options/local.foo", `{"value":"\"s\""}`},
+			{"PUT", "/v1/reservations/{host:a}/options/local.foo", `{"value":"\"h\""}`},
 		} {
-			w := f.do(tc.method, tc.path, f.authHdr(), tc.body, "If-Match", tag)
+			w := f.do(tc.method, f.at(t, tc.path), f.authHdr(), tc.body, "If-Match", tag)
 			if w.Code != 200 {
 				t.Fatalf("%s %s: %d %s", tc.method, tc.path, w.Code, w.Body.String())
 			}
@@ -281,28 +282,28 @@ func TestCustomOptionWritable(t *testing.T) {
 		}
 		check(t, f)
 		// The definition is now in use: DELETE names the users.
-		w := f.do("DELETE", "/v1/option-definitions/local.foo", f.authHdr(), "", "If-Match", tag)
+		w := f.do("DELETE", f.at(t, "/v1/option-definitions/{option-definition:local.foo}"), f.authHdr(), "", "If-Match", tag)
 		if w.Code != 409 || !strings.Contains(w.Body.String(), "Global") {
 			t.Errorf("delete in use: %d %s", w.Code, w.Body.String())
 		}
 	})
 	t.Run("one batch", func(t *testing.T) {
 		f, tag := customFixture(t)
-		if code, _, body := f.batch(t, tag, "["+customDefs+","+customSets+"]"); code != 200 {
+		if code, _, body := f.batch(t, tag, f.at(t, "["+customDefs+","+customSets+"]")); code != 200 {
 			t.Fatalf("batch: %d %s", code, body)
 		}
 		check(t, f)
 	})
 	t.Run("global patch list", func(t *testing.T) {
 		f, tag := customFixture(t)
-		code, _, body := f.batch(t, tag, "["+customDefs+`,{"method":"PATCH","path":"/v1/global","body":{"options":[{"op":"option","name":"local.foo","value":"\"g\""}]}}]`)
+		code, _, body := f.batch(t, tag, f.at(t, "["+customDefs+`,{"method":"PATCH","path":"/v1/global","body":{"options":[{"op":"option","name":"local.foo","value":"\"g\""}]}}]`))
 		if code != 200 || !strings.Contains(rendered(t, f), "option local.foo \"g\";") {
 			t.Fatalf("patch: %d %s", code, body)
 		}
 	})
 	t.Run("set before definition", func(t *testing.T) {
 		f, tag := customFixture(t)
-		code, _, body := f.batch(t, tag, "["+customSets+","+customDefs+"]")
+		code, _, body := f.batch(t, tag, f.at(t, "["+customSets+","+customDefs+"]"))
 		if code != 422 || !strings.Contains(string(body), `"operations[0]`) {
 			t.Errorf("got %d %s", code, body)
 		}
@@ -312,12 +313,12 @@ func TestCustomOptionWritable(t *testing.T) {
 		f, tag := customFixture(t)
 		for _, tc := range []struct{ method, path, body string }{
 			{"PUT", "/v1/global/options/local.foo", `{"value":"\"g\""}`},
-			{"PUT", "/v1/subnets/192.0.2.0_24/options/local.foo", `{"value":"\"s\""}`},
-			{"PUT", "/v1/reservations/a/options/local.foo", `{"value":"\"h\""}`},
-			{"PATCH", "/v1/reservations/a", `{"options":[{"op":"option","name":"local.foo","value":"\"h\""}]}`},
+			{"PUT", "/v1/subnets/{subnet:192.0.2.0_24}/options/local.foo", `{"value":"\"s\""}`},
+			{"PUT", "/v1/reservations/{host:a}/options/local.foo", `{"value":"\"h\""}`},
+			{"PATCH", "/v1/reservations/{host:a}", `{"options":[{"op":"option","name":"local.foo","value":"\"h\""}]}`},
 			{"PUT", "/v1/global/options/no-such-option", `{"value":"1"}`},
 		} {
-			if w := f.do(tc.method, tc.path, f.authHdr(), tc.body, "If-Match", tag); w.Code != 422 {
+			if w := f.do(tc.method, f.at(t, tc.path), f.authHdr(), tc.body, "If-Match", tag); w.Code != 422 {
 				t.Errorf("%s %s: %d %s", tc.method, tc.path, w.Code, w.Body.String())
 			}
 			f.unchanged(t, tag)
@@ -325,7 +326,7 @@ func TestCustomOptionWritable(t *testing.T) {
 	})
 	t.Run("wrong value for definition", func(t *testing.T) {
 		f, tag := customFixture(t)
-		code, _, body := f.batch(t, tag, "["+customDefs+`,{"method":"PUT","path":"/v1/global/options/local.foo","body":{"value":"1 2"}}]`)
+		code, _, body := f.batch(t, tag, f.at(t, "["+customDefs+`,{"method":"PUT","path":"/v1/global/options/local.foo","body":{"value":"1 2"}}]`))
 		if code != 422 {
 			t.Errorf("got %d %s", code, body)
 		}
@@ -361,13 +362,13 @@ func TestDefinitionUsesEverywhere(t *testing.T) {
 		"corp.classexpr": "Class(c class)#0 (1)",
 		"corp.cfgopt":    "On",
 	} {
-		w := f.do("DELETE", "/v1/option-definitions/"+key, f.authHdr(), "", "If-Match", tag)
+		w := f.do("DELETE", f.at(t, "/v1/option-definitions/{option-definition:"+key+"}"), f.authHdr(), "", "If-Match", tag)
 		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), region) {
 			t.Errorf("%s: %d %s", key, w.Code, w.Body.String())
 		}
 		f.unchanged(t, tag)
 	}
-	if w := f.do("DELETE", "/v1/option-definitions/corp.unused", f.authHdr(), "", "If-Match", tag); w.Code != 200 {
+	if w := f.do("DELETE", f.at(t, "/v1/option-definitions/{option-definition:corp.unused}"), f.authHdr(), "", "If-Match", tag); w.Code != 200 {
 		t.Errorf("unused: %d %s", w.Code, w.Body.String())
 	}
 }
@@ -434,19 +435,18 @@ func TestGlobalCustomOptionAfterDefinition(t *testing.T) {
 // TestCustomOptionOnPool pins B-006: a custom option is settable, listed and
 // deletable on a pool, also inside the batch that defines it.
 func TestCustomOptionOnPool(t *testing.T) {
-	const net = "/v1/subnets/192.0.2.0_24"
 	const rng = "192.0.2.50-192.0.2.60"
-	const pool = net + "/pools/" + rng
-	addPool := `{"method":"POST","path":"` + net + `/pools","body":{"ranges":[{"low":"192.0.2.50","high":"192.0.2.60"}]}}`
+	const pool = "/v1/pools/{pool:192.0.2.0_24/" + rng + "}"
+	addPool := `{"method":"POST","path":"/v1/pools","body":{"subnet":"{subnet:192.0.2.0_24}","ranges":[{"low":"192.0.2.50","high":"192.0.2.60"}]}}`
 	setOpt := `{"method":"PUT","path":"` + pool + `/options/local.foo","body":{"value":"\"p\""}}`
 	const want = "option local.foo \"p\";"
 	t.Run("separate", func(t *testing.T) {
 		f, tag := customFixture(t)
-		if code, _, body := f.batch(t, tag, "["+customDefs+","+addPool+"]"); code != 200 {
+		if code, _, body := f.batch(t, tag, f.at(t, "["+customDefs+","+addPool+"]")); code != 200 {
 			t.Fatalf("define: %d %s", code, body)
 		}
 		tag = f.etagNow(t)
-		w := f.do("PUT", pool+"/options/local.foo", f.authHdr(), `{"value":"\"p\""}`, "If-Match", tag)
+		w := f.do("PUT", f.at(t, pool+"/options/local.foo"), f.authHdr(), `{"value":"\"p\""}`, "If-Match", tag)
 		if w.Code != 200 {
 			t.Fatalf("put: %d %s", w.Code, w.Body.String())
 		}
@@ -456,20 +456,20 @@ func TestCustomOptionOnPool(t *testing.T) {
 		if j := strings.Index(out, want); i < 0 || j < i {
 			t.Errorf("option not inside the pool:\n%s", out)
 		}
-		if g := f.do("GET", pool, f.authHdr(), ""); g.Code != 200 || !strings.Contains(g.Body.String(), `"space":"local","name":"foo","op":"option","value":"\"p\""`) {
+		if g := f.do("GET", f.at(t, pool), f.authHdr(), ""); g.Code != 200 || !strings.Contains(g.Body.String(), `"space":"local","name":"foo","op":"option","value":"\"p\""`) {
 			t.Errorf("get: %d %s", g.Code, g.Body.String())
 		}
-		if d := f.do("DELETE", pool+"/options/local.foo", f.authHdr(), "", "If-Match", tag); d.Code != 200 {
+		if d := f.do("DELETE", f.at(t, pool+"/options/local.foo"), f.authHdr(), "", "If-Match", tag); d.Code != 200 {
 			t.Errorf("delete: %d %s", d.Code, d.Body.String())
 		}
 	})
 	t.Run("one batch", func(t *testing.T) {
 		f, tag := customFixture(t)
 		// A pool added and set in one batch is set_twice; add it first.
-		if code, _, body := f.batch(t, tag, "["+addPool+"]"); code != 200 {
+		if code, _, body := f.batch(t, tag, f.at(t, "["+addPool+"]")); code != 200 {
 			t.Fatalf("pool: %d %s", code, body)
 		}
-		if code, _, body := f.batch(t, f.etagNow(t), "["+customDefs+","+setOpt+"]"); code != 200 {
+		if code, _, body := f.batch(t, f.etagNow(t), f.at(t, "["+customDefs+","+setOpt+"]")); code != 200 {
 			t.Fatalf("batch: %d %s", code, body)
 		}
 		if !strings.Contains(rendered(t, f), want) {
@@ -486,14 +486,14 @@ func TestCustomOptionInExpressions(t *testing.T) {
 	ifBlock := `{"kind":"if","expr":{"op":"=","left":{"option":"local.foo"},"right":{"string":"a"}},"body":[{"text":"default-lease-time 600"}]}`
 	for _, tc := range []struct{ name, op, want string }{
 		{"global if", `{"method":"POST","path":"/v1/global/blocks","body":` + ifBlock + `}`, `if option local.foo = "a"`},
-		{"subnet if", `{"method":"POST","path":"/v1/subnets/192.0.2.0_24/blocks","body":` + ifBlock + `}`, `if option local.foo = "a"`},
+		{"subnet if", `{"method":"POST","path":"/v1/subnets/{subnet:192.0.2.0_24}/blocks","body":` + ifBlock + `}`, `if option local.foo = "a"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, tag := customFixture(t)
 			f.srv.RegisterGroups()
 			f.srv.RegisterComments()
 			f.srv.RegisterBlocks()
-			code, _, body := f.batch(t, tag, "["+customDefs+","+tc.op+"]")
+			code, _, body := f.batch(t, tag, f.at(t, "["+customDefs+","+tc.op+"]"))
 			if code != 200 {
 				t.Fatalf("batch: %d %s", code, body)
 			}

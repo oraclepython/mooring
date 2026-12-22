@@ -19,7 +19,6 @@ host t1 { hardware ethernet 02:00:00:00:01:01; fixed-address 192.168.40.101; }
 func stageFx(t *testing.T) (f *fixture, tag, sub, pool string) {
 	t.Helper()
 	f, tag = ns10FixtureSrc(t, stageCheckSrc)
-	f.byID = true
 	subs, pools := f.subnetIDs()
 	sub = subs["192.168.40.0_24"]
 	pool = pools["192.168.40.0_24/192.168.40.151-192.168.40.253"]

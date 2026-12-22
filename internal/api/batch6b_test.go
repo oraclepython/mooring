@@ -22,14 +22,14 @@ func TestBatchDeleteSubnetHostsPools(t *testing.T) {
 	f, tag := subnetFixture(t, regionSrc)
 	f.srv.RegisterKeysZones()
 	f.srv.RegisterOptionDefs()
-	if w := f.do("DELETE", "/v1/subnets/192.0.2.0_24", f.authHdr(), "", "If-Match", tag); w.Code != 409 {
+	if w := f.do("DELETE", f.at(t, "/v1/subnets/{subnet:192.0.2.0_24}"), f.authHdr(), "", "If-Match", tag); w.Code != 409 {
 		t.Fatalf("single delete: %d %s", w.Code, w.Body.String())
 	}
-	code, _, body := f.batch(t, tag, `[
-		{"method":"DELETE","path":"/v1/reservations/a"},
-		{"method":"DELETE","path":"/v1/reservations/b"},
-		{"method":"DELETE","path":"/v1/subnets/192.0.2.0_24/pools/192.0.2.100-192.0.2.200"},
-		{"method":"DELETE","path":"/v1/subnets/192.0.2.0_24"}]`)
+	code, _, body := f.batch(t, tag, f.at(t, `[
+		{"method":"DELETE","path":"/v1/reservations/{host:a}"},
+		{"method":"DELETE","path":"/v1/reservations/{host:b}"},
+		{"method":"DELETE","path":"/v1/pools/{pool:192.0.2.0_24/192.0.2.100-192.0.2.200}"},
+		{"method":"DELETE","path":"/v1/subnets/{subnet:192.0.2.0_24}"}]`))
 	if code != 200 {
 		t.Fatalf("batch: %d %s", code, body)
 	}
@@ -67,7 +67,7 @@ func TestBatchAddKeyAndZone(t *testing.T) {
 	if strings.Contains(string(body), fakeSecretA) {
 		t.Errorf("secret in the batch answer")
 	}
-	if w := f.do("GET", "/v1/zones/new.example.", f.authHdr(), ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"k9"`) {
+	if w := f.do("GET", f.at(t, "/v1/zones/{zone:new.example.}"), f.authHdr(), ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"k9"`) {
 		t.Errorf("zone: %d %s", w.Code, w.Body.String())
 	}
 }
@@ -79,22 +79,22 @@ func TestBatchAddKeyAndZone(t *testing.T) {
 // 422 unknown_subnet for a pool). A re-added pool or zone is the deleted one only
 // when the request gives its id (POOLID, ZONEID); a new id is a new entity.
 func TestBatchDeleteThenCode(t *testing.T) {
-	sn, pl := "/v1/subnets/192.0.2.0_24", "/v1/subnets/192.0.2.0_24/pools/192.0.2.100-192.0.2.200"
+	sn, pl := "/v1/subnets/{subnet:192.0.2.0_24}", "/v1/pools/{pool:192.0.2.0_24/192.0.2.100-192.0.2.200}"
 	for _, tc := range []struct{ name, ops, code string }{
-		{"host delete, patch", `[{"method":"DELETE","path":"/v1/reservations/a"},
-			{"method":"PATCH","path":"/v1/reservations/a","body":{"client_id":"01:aa"}}]`, "targets_deleted"},
+		{"host delete, patch", `[{"method":"DELETE","path":"/v1/reservations/{host:a}"},
+			{"method":"PATCH","path":"/v1/reservations/{host:a}","body":{"client_id":"01:aa"}}]`, "targets_deleted"},
 		{"pool delete, patch", `[{"method":"DELETE","path":"` + pl + `"},
-			{"method":"PATCH","path":"` + pl + `","body":{"permits":["allow known-clients"]}}]`, "targets_deleted"},
+			{"method":"PATCH","path":"` + pl + `","body":{"permits":[{"permit":"allow","text":"known-clients"}]}}]`, "targets_deleted"},
 		{"pool delete, re-add", `[{"method":"DELETE","path":"` + pl + `"},
 			{"method":"POST","path":"/v1/pools","body":{"id":"POOLID","subnet":"SUBID","ranges":[{"low":"192.0.2.100","high":"192.0.2.200"}]}}]`, "id_taken"},
-		{"subnet delete, pool add (422: the subnet is gone)", `[{"method":"DELETE","path":"/v1/reservations/a"},{"method":"DELETE","path":"/v1/reservations/b"},
+		{"subnet delete, pool add (422: the subnet is gone)", `[{"method":"DELETE","path":"/v1/reservations/{host:a}"},{"method":"DELETE","path":"/v1/reservations/{host:b}"},
 			{"method":"DELETE","path":"` + pl + `"},{"method":"DELETE","path":"` + sn + `"},
 			{"method":"POST","path":"/v1/pools","body":{"subnet":"SUBID","ranges":[{"low":"192.0.2.10","high":"192.0.2.20"}]}}]`, "unknown_subnet"},
 		{"subnet delete, patch", `[{"method":"DELETE","path":"` + sn + `"},
 			{"method":"PATCH","path":"` + sn + `","body":{"statements":[]}}]`, "targets_deleted"},
-		{"key delete, patch", `[{"method":"DELETE","path":"/v1/zones/example.org."},{"method":"DELETE","path":"/v1/keys/k1"},
-			{"method":"PATCH","path":"/v1/keys/k1","body":{"algorithm":"hmac-sha512"}}]`, "targets_deleted"},
-		{"zone delete, re-add", `[{"method":"DELETE","path":"/v1/zones/example.org."},
+		{"key delete, patch", `[{"method":"DELETE","path":"/v1/zones/{zone:example.org.}"},{"method":"DELETE","path":"/v1/keys/{key:k1}"},
+			{"method":"PATCH","path":"/v1/keys/{key:k1}","body":{"algorithm":"hmac-sha512"}}]`, "targets_deleted"},
+		{"zone delete, re-add", `[{"method":"DELETE","path":"/v1/zones/{zone:example.org.}"},
 			{"method":"POST","path":"/v1/zones","body":{"id":"ZONEID","name":"example.org.","primary":["192.168.10.10"],"key":"K1ID"}}]`, "id_taken"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -102,7 +102,7 @@ func TestBatchDeleteThenCode(t *testing.T) {
 			f.srv.RegisterKeysZones()
 			subs, pools := f.subnetIDs()
 			ops := strings.NewReplacer("K1ID", idOf(t, f, "key:k1"), "ZONEID", idOf(t, f, "zone:example.org."), "SUBID", subs["192.0.2.0_24"], "POOLID", pools["192.0.2.0_24/192.0.2.100-192.0.2.200"]).Replace(tc.ops)
-			code, _, body := f.batch(t, tag, ops)
+			code, _, body := f.batch(t, tag, f.at(t, ops))
 			_, checks := problemOf(t, body)
 			want := 422
 			if tc.code == "id_taken" {

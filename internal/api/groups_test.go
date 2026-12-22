@@ -66,7 +66,7 @@ func TestGroupListAndGet(t *testing.T) {
 	if v := decodeObject(t, w); w.Code != 200 || v["id"] != id || w.Header().Get("ETag") == "" {
 		t.Errorf("get by id: %d %s", w.Code, w.Body.String())
 	}
-	w = f.do("GET", "/v1/groups/named", f.authHdr(), "")
+	w = f.do("GET", f.at(t, "/v1/groups/{group:named}"), f.authHdr(), "")
 	if v := decodeObject(t, w); w.Code != 200 || v["id"] != gs[2]["id"] {
 		t.Errorf("get by name: %d %s", w.Code, w.Body.String())
 	}
@@ -194,7 +194,7 @@ func TestGroupIDsStable(t *testing.T) {
 func TestHostMoveIntoGroup(t *testing.T) {
 	f, tag := groupFixture(t)
 	id := groupList(t, f)[2]["id"].(string)
-	code, m := f.write(t, "PATCH", "/v1/reservations/h1", tag, `{"parent":"`+id+`"}`)
+	code, m := f.write(t, "PATCH", f.at(t, "/v1/reservations/{host:h1}"), tag, `{"parent":"`+id+`"}`)
 	if code != 200 || m["parent"] != id {
 		t.Fatalf("move: %d %v", code, m)
 	}
@@ -208,7 +208,7 @@ func TestHostMoveIntoGroup(t *testing.T) {
 	if !moved {
 		t.Errorf("no move effect: %v", m["effects"])
 	}
-	w := f.do("GET", "/v1/reservations/h1", f.authHdr(), "")
+	w := f.do("GET", f.at(t, "/v1/reservations/{host:h1}"), f.authHdr(), "")
 	if v := decodeObject(t, w); w.Code != 200 || v["parent"] != id {
 		t.Errorf("get after move: %d %s", w.Code, w.Body.String())
 	}
@@ -217,15 +217,15 @@ func TestHostMoveIntoGroup(t *testing.T) {
 	}
 	tag = m["etag"].(string)
 	// Same parent again: no change.
-	if code, m = f.write(t, "PATCH", "/v1/reservations/h1", tag, `{"parent":"`+idOf(t, f, "group:named")+`"}`); code != 200 || m["changed"] != false {
+	if code, m = f.write(t, "PATCH", f.at(t, "/v1/reservations/{host:h1}"), tag, `{"parent":"`+idOf(t, f, "group:named")+`"}`); code != 200 || m["changed"] != false {
 		t.Errorf("same parent: %d %v", code, m)
 	}
 	// A host is not declared in a shared network through the API.
-	if w := f.do("PATCH", "/v1/reservations/h1", f.authHdr(), `{"parent":"`+idOf(t, f, "shared-network:sn")+`"}`, "If-Match", tag); w.Code != 422 {
+	if w := f.do("PATCH", f.at(t, "/v1/reservations/{host:h1}"), f.authHdr(), `{"parent":"`+idOf(t, f, "shared-network:sn")+`"}`, "If-Match", tag); w.Code != 422 {
 		t.Errorf("host into shared network: %d %s", w.Code, w.Body.String())
 	}
 	// Back to the top level, and a new host straight into a group.
-	code, m = f.write(t, "PATCH", "/v1/reservations/h1", tag, `{"parent":"global"}`)
+	code, m = f.write(t, "PATCH", f.at(t, "/v1/reservations/{host:h1}"), tag, `{"parent":"global"}`)
 	if code != 200 || m["parent"] != "global" {
 		t.Fatalf("back: %d %v", code, m)
 	}
@@ -245,11 +245,11 @@ func TestSubnetAndSharedNetMoves(t *testing.T) {
 	if code != 201 || m["parent"] != sn {
 		t.Fatalf("subnet post: %d %v", code, m)
 	}
-	code, m = f.write(t, "PATCH", "/v1/subnets/10.0.0.0_24", m["etag"].(string), `{"parent":"`+sn+`"}`)
+	code, m = f.write(t, "PATCH", f.at(t, "/v1/subnets/{subnet:10.0.0.0_24}"), m["etag"].(string), `{"parent":"`+sn+`"}`)
 	if code != 200 || m["parent"] != sn {
 		t.Fatalf("subnet patch: %d %v", code, m)
 	}
-	code, m = f.write(t, "PATCH", "/v1/shared-networks/sn", m["etag"].(string), `{"parent":"`+id+`"}`)
+	code, m = f.write(t, "PATCH", f.at(t, "/v1/shared-networks/{shared-network:sn}"), m["etag"].(string), `{"parent":"`+id+`"}`)
 	if code != 200 || m["parent"] != id {
 		t.Fatalf("shared network into group: %d %v", code, m)
 	}
@@ -261,11 +261,11 @@ func TestSubnetAndSharedNetMoves(t *testing.T) {
 	}
 	tag = m["etag"].(string)
 	inSN := idOf(t, f, "group:in-sn")
-	w := f.do("PATCH", "/v1/shared-networks/sn", f.authHdr(), `{"parent":"`+inSN+`"}`, "If-Match", tag)
+	w := f.do("PATCH", f.at(t, "/v1/shared-networks/{shared-network:sn}"), f.authHdr(), `{"parent":"`+inSN+`"}`, "If-Match", tag)
 	if w.Code != 422 || problemCode(t, w.Body.String()) != "invalid_parent" {
 		t.Errorf("cycle: %d %s", w.Code, w.Body.String())
 	}
-	if w := f.do("PATCH", "/v1/groups/in-sn", f.authHdr(), `{"parent":"`+inSN+`"}`, "If-Match", tag); w.Code != 422 {
+	if w := f.do("PATCH", f.at(t, "/v1/groups/{group:in-sn}"), f.authHdr(), `{"parent":"`+inSN+`"}`, "If-Match", tag); w.Code != 422 {
 		t.Errorf("group into itself: %d %s", w.Code, w.Body.String())
 	}
 	f.unchanged(t, tag)
@@ -278,7 +278,6 @@ func TestSubnetAndSharedNetMoves(t *testing.T) {
 // Mooring keeps networks out of them.
 func TestNestedNetworkParentRefused(t *testing.T) {
 	f, tag := groupFixture(t)
-	f.byID = true
 	sub, sn := idOf(t, f, "subnet:10.0.0.0_24"), idOf(t, f, "shared-network:sn")
 	const sn2, sub2 = "shared-network=01a24152-7c3e-7a10-9f2b-5d8e1c0a0005", "subnet=01a24152-7c3e-7a10-9f2b-5d8e1c0a0006"
 	const inSub, inSN, deep, holder = "group=01a24152-7c3e-7a10-9f2b-5d8e1c0a0001", "group=01a24152-7c3e-7a10-9f2b-5d8e1c0a0002",
@@ -336,8 +335,8 @@ func TestBatchSharedNetWithFirstSubnet(t *testing.T) {
 	// Groups take part in batches too: created with a client id, named
 	// by it in the next operation.
 	const bg = "group=01a24152-7c3e-7a10-9f2b-5d8e1c0a00bb"
-	code, _, body = f.batch(t, tag, `[{"method":"POST","path":"/v1/groups","body":{"id":"`+bg+`","name":"bg"}},
-		{"method":"PATCH","path":"/v1/reservations/h1","body":{"parent":"`+bg+`"}}]`)
+	code, _, body = f.batch(t, tag, f.at(t, `[{"method":"POST","path":"/v1/groups","body":{"id":"`+bg+`","name":"bg"}},
+		{"method":"PATCH","path":"/v1/reservations/{host:h1}","body":{"parent":"`+bg+`"}}]`))
 	if code != 200 {
 		t.Fatalf("group batch: %d %s", code, body)
 	}
@@ -348,20 +347,20 @@ func TestBatchSharedNetWithFirstSubnet(t *testing.T) {
 func TestParentEchoIsNoOp(t *testing.T) {
 	f, tag := groupFixture(t)
 	id := groupList(t, f)[1]["id"].(string)
-	for _, path := range []string{"/v1/reservations/h1", "/v1/reservations/a", "/v1/subnets/10.1.0.0_24", "/v1/shared-networks/sn", "/v1/groups/" + id} {
-		v := decodeObject(t, f.do("GET", path, f.authHdr(), ""))
+	for _, path := range []string{"/v1/reservations/{host:h1}", "/v1/reservations/{host:a}", "/v1/subnets/{subnet:10.1.0.0_24}", "/v1/shared-networks/{shared-network:sn}", "/v1/groups/" + id} {
+		v := decodeObject(t, f.do("GET", f.at(t, path), f.authHdr(), ""))
 		p, _ := v["parent"].(string)
-		code, m := f.write(t, "PATCH", path, tag, `{"parent":"`+p+`"}`)
+		code, m := f.write(t, "PATCH", f.at(t, path), tag, `{"parent":"`+p+`"}`)
 		if code != 200 || m["changed"] != false {
 			t.Errorf("%s parent %q: %d %v", path, p, code, m)
 		}
 	}
 	sub := idOf(t, f, "subnet:10.0.0.0_24")
-	code, m := f.write(t, "PATCH", "/v1/reservations/h1", tag, `{"parent":"`+sub+`"}`)
+	code, m := f.write(t, "PATCH", f.at(t, "/v1/reservations/{host:h1}"), tag, `{"parent":"`+sub+`"}`)
 	if code != 200 || m["parent"] != sub {
 		t.Fatalf("host into subnet: %d %v", code, m)
 	}
-	if code, m := f.write(t, "PATCH", "/v1/reservations/h1", m["etag"].(string), `{"parent":"`+sub+`"}`); code != 200 || m["changed"] != false {
+	if code, m := f.write(t, "PATCH", f.at(t, "/v1/reservations/{host:h1}"), m["etag"].(string), `{"parent":"`+sub+`"}`); code != 200 || m["changed"] != false {
 		t.Errorf("echo subnet parent: %d %v", code, m)
 	}
 }
@@ -371,12 +370,12 @@ func TestParentEchoIsNoOp(t *testing.T) {
 func TestBatchGroupWithClientID(t *testing.T) {
 	f, tag := groupFixture(t)
 	const gid = "group=01a24152-7c3e-7a10-9f2b-5d8e1c0acafe"
-	code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/groups","body":{"id":"`+gid+`"}},
-		{"method":"PATCH","path":"/v1/reservations/h1","body":{"parent":"`+gid+`"}}]`)
+	code, _, body := f.batch(t, tag, f.at(t, `[{"method":"POST","path":"/v1/groups","body":{"id":"`+gid+`"}},
+		{"method":"PATCH","path":"/v1/reservations/{host:h1}","body":{"parent":"`+gid+`"}}]`))
 	if code != 200 {
 		t.Fatalf("batch: %d %s", code, body)
 	}
-	w := f.do("GET", "/v1/reservations/h1", f.authHdr(), "")
+	w := f.do("GET", f.at(t, "/v1/reservations/{host:h1}"), f.authHdr(), "")
 	if v := decodeObject(t, w); v["parent"] != gid {
 		t.Errorf("host: %s", w.Body.String())
 	}
@@ -395,7 +394,7 @@ func TestGroupMembers(t *testing.T) {
 	f, _ := subnetFixture(t, memberGroupSrc)
 	f.srv.RegisterSharedNetworks()
 	f.srv.RegisterGroups()
-	w := f.do("GET", "/v1/groups/outer", f.authHdr(), "")
+	w := f.do("GET", f.at(t, "/v1/groups/{group:outer}"), f.authHdr(), "")
 	if w.Code != 200 {
 		t.Fatalf("get: %d %s", w.Code, w.Body.String())
 	}
@@ -415,12 +414,12 @@ func TestGroupMembers(t *testing.T) {
 			t.Errorf("member %d: %v, want %v", i, g, want[i])
 		}
 	}
-	w = f.do("GET", "/v1/groups/empty", f.authHdr(), "")
+	w = f.do("GET", f.at(t, "/v1/groups/{group:empty}"), f.authHdr(), "")
 	if e, ok := decodeObject(t, w)["members"].([]any); !ok || len(e) != 0 {
 		t.Errorf("empty group members: %s", w.Body.String())
 	}
 	tag := w.Header().Get("ETag")
-	w = f.do("PATCH", "/v1/groups/empty", f.authHdr(), `{"members":[]}`, "If-Match", tag)
+	w = f.do("PATCH", f.at(t, "/v1/groups/{group:empty}"), f.authHdr(), `{"members":[]}`, "If-Match", tag)
 	if w.Code != 400 || !strings.Contains(w.Body.String(), "read_only") {
 		t.Errorf("patch members: %d %s", w.Code, w.Body.String())
 	}

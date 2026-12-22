@@ -18,7 +18,6 @@ const exportSrc = "key k1 { algorithm hmac-sha256; secret \"RmFrZVNlY3JldEFBQUFB
 func exportFixture(t *testing.T) *fixture {
 	t.Helper()
 	f, _ := subnetFixture(t, exportSrc)
-	f.byID = true // paths are ids; the legacy name rewrite would take "export" for a name
 	f.srv.RegisterKeysZones()
 	f.srv.RegisterLeases()
 	f.srv.RegisterOptionDefs()

@@ -24,7 +24,6 @@ func kzoFixture(t *testing.T) (*fixture, string) {
 	f.srv.RegisterKeysZones()
 	f.srv.RegisterOptionDefs()
 	f.srv.RegisterBatch()
-	f.byID = true
 	return f, tag
 }
 

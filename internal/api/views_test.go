@@ -180,7 +180,7 @@ func TestSecretSweep(t *testing.T) {
 	f.srv.RegisterBatch()
 	write := func(method, path, body string, want int) {
 		t.Helper()
-		w := f.do(method, path, auth, body, "If-Match", draft.ETag(head))
+		w := f.do(method, f.at(t, path), auth, f.at(t, body), "If-Match", draft.ETag(head))
 		add(w, want)
 		if want < 300 {
 			head = strings.Trim(w.Header().Get("ETag"), `"`)
@@ -189,16 +189,16 @@ func TestSecretSweep(t *testing.T) {
 	write("POST", "/v1/keys", `{"name":"k2","algorithm":"hmac-sha256","secret":"`+fakeSecretB+`"}`, 201)
 	write("POST", "/v1/keys", `{"name":"k2","algorithm":"hmac-sha256","secret":"`+fakeSecretB+`"}`, 409)
 	write("POST", "/v1/keys", `{"name":"k3","algorithm":"nope","secret":"`+fakeSecretB+`"}`, 400)
-	write("PATCH", "/v1/keys/rndc-key", `{"secret":"`+fakeSecretA+`"}`, 200)
-	write("PATCH", "/v1/keys/rndc-key", `{"algorithm":"hmac-sha512"}`, 200)
-	write("PATCH", "/v1/keys/rndc-key", `{"secret":"[REDACTED]"}`, 400)
-	write("POST", "/v1/zones", `{"name":"new.example.","primary":["192.168.10.10"],"key":"k2"}`, 201)
-	write("PATCH", "/v1/zones/new.example.", `{"secondary":["192.168.10.11"]}`, 200)
-	write("PATCH", "/v1/zones/new.example.", `{"key":"nope"}`, 422)
-	write("DELETE", "/v1/keys/k2", "", 409)
-	write("POST", "/v1/draft/batch", `{"operations":[{"method":"PATCH","path":"/v1/keys/rndc-key","body":{"secret":"`+fakeSecretB+`"}},
-		{"method":"DELETE","path":"/v1/zones/new.example."},{"method":"DELETE","path":"/v1/keys/k2"}]}`, 200)
-	write("PATCH", "/v1/keys/rndc-key", `{"secret":"`+changedSecret+`"}`, 200)
+	write("PATCH", "/v1/keys/{key:rndc-key}", `{"secret":"`+fakeSecretA+`"}`, 200)
+	write("PATCH", "/v1/keys/{key:rndc-key}", `{"algorithm":"hmac-sha512"}`, 200)
+	write("PATCH", "/v1/keys/{key:rndc-key}", `{"secret":"[REDACTED]"}`, 400)
+	write("POST", "/v1/zones", `{"name":"new.example.","primary":["192.168.10.10"],"key":"{key:k2}"}`, 201)
+	write("PATCH", "/v1/zones/{zone:new.example.}", `{"secondary":["192.168.10.11"]}`, 200)
+	write("PATCH", "/v1/zones/{zone:new.example.}", `{"key":"{none:key}"}`, 422)
+	write("DELETE", "/v1/keys/{key:k2}", "", 409)
+	write("POST", "/v1/draft/batch", `{"operations":[{"method":"PATCH","path":"/v1/keys/{key:rndc-key}","body":{"secret":"`+fakeSecretB+`"}},
+		{"method":"DELETE","path":"/v1/zones/{zone:new.example.}"},{"method":"DELETE","path":"/v1/keys/{key:k2}"}]}`, 200)
+	write("PATCH", "/v1/keys/{key:rndc-key}", `{"secret":"`+changedSecret+`"}`, 200)
 	// Subnet, pool and option-definition writes: their answers carry the
 	// draft's secret-changed effect, which must not leak the secret either.
 	f.srv.RegisterSubnets()
@@ -227,29 +227,29 @@ func TestSecretSweep(t *testing.T) {
 	// Group routes too.
 	f.srv.RegisterGroups()
 	write("POST", "/v1/groups", `{"name":"sweep","statements":[{"text":"default-lease-time 60"}]}`, 201)
-	write("PUT", "/v1/groups/sweep/options/routers", `{"value":"10.0.0.1"}`, 200)
-	write("DELETE", "/v1/groups/nope", "", 404)
+	write("PUT", "/v1/groups/{group:sweep}/options/routers", `{"value":"10.0.0.1"}`, 200)
+	write("DELETE", "/v1/groups/{none:group}", "", 404)
 	// Class and subclass routes too.
 	f.srv.RegisterClasses()
 	write("POST", "/v1/classes", `{"name":"sweep","statements":[{"text":"match if option vendor-class-identifier = \"x\""}]}`, 201)
-	write("POST", "/v1/classes/sweep/subclasses", `{"data":"\"k\""}`, 201)
-	write("PUT", "/v1/classes/sweep/subclasses/%22k%22/options/routers", `{"value":"10.0.0.1"}`, 200)
-	write("POST", "/v1/classes/sweep/statements", `{"statement":"match if 1 + \"a\""}`, 422)
-	write("DELETE", "/v1/classes/nope", "", 404)
+	write("POST", "/v1/subclasses", `{"class":"{class:sweep}","data":"\"k\""}`, 201)
+	write("PUT", `/v1/subclasses/{subclass:sweep/"k"}/options/routers`, `{"value":"10.0.0.1"}`, 200)
+	write("POST", "/v1/classes/{class:sweep}/statements", `{"statement":"match if 1 + \"a\""}`, 422)
+	write("DELETE", "/v1/classes/{none:class}", "", 404)
 	// Failover peer routes too.
 	f.srv.RegisterFailoverPeers()
 	sweepPeer := model.NewID(model.KindFailoverPeer)
 	write("POST", "/v1/failover-peers", `{"name":"sweep","statements":[{"text":"secondary"},{"text":"peer address 10.0.0.2"}]}`, 422) // S-peer-unused
 	write("POST", "/v1/draft/batch", `{"operations":[{"method":"POST","path":"/v1/failover-peers","body":{"id":"`+sweepPeer+`","name":"sweep","statements":[{"text":"secondary"},{"text":"peer address 10.0.0.2"}]}},`+
-		`{"method":"POST","path":"/v1/subnets/192.168.35.0_24/pools","body":{"ranges":[{"low":"192.168.35.30","high":"192.168.35.40"}],"failover_peer":"`+sweepPeer+`"}}]}`, 200)
-	write("PATCH", "/v1/failover-peers/sweep", `{"statements":[{"text":"port abc"}]}`, 422)
-	write("DELETE", "/v1/failover-peers/nope", "", 404)
+		`{"method":"POST","path":"/v1/pools","body":{"subnet":"{subnet:192.168.35.0_24}","ranges":[{"low":"192.168.35.30","high":"192.168.35.40"}],"failover_peer":"`+sweepPeer+`"}}]}`, 200)
+	write("PATCH", "/v1/failover-peers/{failover-peer:sweep}", `{"statements":[{"text":"port abc"}]}`, 422)
+	write("DELETE", "/v1/failover-peers/{none:failover-peer}", "", 404)
 	// Comment routes: anchors in a key name a statement by keyword only.
 	f.srv.RegisterComments()
 	f.srv.RegisterDeployments(nil)
-	write("POST", "/v1/comments", `{"anchor":"statement:key:rndc-key/secret","position":"inline","text":"# rotated"}`, 201)
-	write("POST", "/v1/comments", `{"anchor":"key:rndc-key","position":"section","text":"# x"}`, 422)
-	write("POST", "/v1/comments", `{"anchor":"key:rndc-key","position":"before","text":"no hash"}`, 400)
+	write("POST", "/v1/comments", `{"anchor":"statement:{key:rndc-key}/secret","position":"inline","text":"# rotated"}`, 201)
+	write("POST", "/v1/comments", `{"anchor":"{key:rndc-key}","position":"section","text":"# x"}`, 422)
+	write("POST", "/v1/comments", `{"anchor":"{key:rndc-key}","position":"before","text":"no hash"}`, 400)
 	// Block routes too (leg 7b).
 	f.srv.RegisterBlocks()
 	write("POST", "/v1/global/blocks", `{"id":"if=01a24152-7c3e-7a10-9f2b-5d8e1c0aaaaa","kind":"if","expr":{"call":"known"},"body":[{"text":"default-lease-time 60"}]}`, 201)
@@ -261,10 +261,10 @@ func TestSecretSweep(t *testing.T) {
 	exported := len(bodies)
 	for _, p := range []string{
 		"/v1/export", "/v1/export?view=deployed", "/v1/revisions", "/v1/revisions/" + rid, "/v1/revisions/" + head,
-		"/v1/draft", "/v1/draft/diff", "/v1/shared-networks", "/v1/shared-networks/sweep", "/v1/shared-networks/sweep/subnets", "/v1/groups", "/v1/groups/sweep", "/v1/classes", "/v1/classes/sweep", "/v1/classes/sweep/subclasses", "/v1/classes/sweep/subclasses/%22k%22", "/v1/failover-peers", "/v1/failover-peers/sweep", "/v1/keys", "/v1/keys/rndc-key", "/v1/zones", "/v1/zones/wifi.example.net.",
-		"/v1/comments", "/v1/comments?anchor=key:rndc-key", "/v1/global/blocks", "/v1/blocks/if=01a24152-7c3e-7a10-9f2b-5d8e1c0aaaaa", "/v1/blocks/if=01a24152-7c3e-7a10-9f2b-5d8e1c0aaaaa/elsif/0", "/v1/blocks/if=01a24152-7c3e-7a10-9f2b-5d8e1c0aaaaa/blocks", "/v1/blocks/switch=01a24152-7c3e-7a10-9f2b-5d8e1c0abbbb/cases/0", "/v1/blocks/switch=01a24152-7c3e-7a10-9f2b-5d8e1c0abbbb/default", "/v1/live", "/v1/drift", "/v1/deployments",
+		"/v1/draft", "/v1/draft/diff", "/v1/shared-networks", "/v1/shared-networks/{shared-network:sweep}", "/v1/shared-networks/{shared-network:sweep}/subnets", "/v1/groups", "/v1/groups/{group:sweep}", "/v1/classes", "/v1/classes/{class:sweep}", "/v1/subclasses?class={class:sweep}", `/v1/subclasses/{subclass:sweep/"k"}`, "/v1/failover-peers", "/v1/failover-peers/{failover-peer:sweep}", "/v1/keys", "/v1/keys/{key:rndc-key}", "/v1/zones", "/v1/zones/{zone:wifi.example.net.}",
+		"/v1/comments", "/v1/comments?anchor={key:rndc-key}", "/v1/global/blocks", "/v1/blocks/if=01a24152-7c3e-7a10-9f2b-5d8e1c0aaaaa", "/v1/blocks/if=01a24152-7c3e-7a10-9f2b-5d8e1c0aaaaa/elsif/0", "/v1/blocks/if=01a24152-7c3e-7a10-9f2b-5d8e1c0aaaaa/blocks", "/v1/blocks/switch=01a24152-7c3e-7a10-9f2b-5d8e1c0abbbb/cases/0", "/v1/blocks/switch=01a24152-7c3e-7a10-9f2b-5d8e1c0abbbb/default", "/v1/live", "/v1/drift", "/v1/deployments",
 	} {
-		add(f.do("GET", p, auth, ""), 200)
+		add(f.do("GET", f.at(t, p), auth, ""), 200)
 	}
 	add(f.do("DELETE", "/v1/draft", auth, "", "If-Match", draft.ETag(head)), 200)
 	for _, e := range f.audit.entries {

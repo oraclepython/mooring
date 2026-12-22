@@ -1,10 +1,6 @@
 package api
 
 import (
-	"context"
-	"encoding/json"
-	"net/url"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -21,7 +17,6 @@ const findingsSrc = "subnet 10.0.0.0 netmask 255.255.255.0 {\n\tpool {\n\t\trang
 // whose path names no entity has none.
 func TestFindingsCarryID(t *testing.T) {
 	f, tag := hostFixture(t, findingsSrc)
-	f.byID = true
 	code, b := f.write(t, "PUT", "/v1/global/options/domain-name-servers", tag, `{"value":"192.168.10.11"}`)
 	if code != 200 {
 		t.Fatalf("write: %d %v", code, b)
@@ -49,7 +44,6 @@ func TestFindingsCarryID(t *testing.T) {
 // rename's reference effects the holder's.
 func TestEffectsCarryID(t *testing.T) {
 	f, tag := hostFixture(t, findingsSrc)
-	f.byID = true
 	var poolID string
 	for _, x := range model.MooringIDs(headModel(t, f)) {
 		if p, ok := x.Item.(*model.Pool); ok {
@@ -91,60 +85,4 @@ func TestEffectsCarryID(t *testing.T) {
 	if w.Code != 200 || !ok {
 		t.Errorf("rename: %d %v", w.Code, m["effects"])
 	}
-}
-
-var (
-	anchorBodyRe  = regexp.MustCompile(`"anchor"\s*:\s*("(?:[^"\\]|\\.)*")`)
-	anchorQueryRe = regexp.MustCompile(`([?&]anchor=)([^&]*)`)
-)
-
-// legacyAnchors turns the readable anchor labels ("reservation:a",
-// "subnet:10.0.0.0_24", "block:ID", ...) of a comment request, in a body or
-// a ?anchor= query, into the id-form anchors the API takes: the legacy
-// tests are written with labels. A label that names no holder (or several)
-// stays as written, so refusals of unknown anchors still show.
-func (f *fixture) legacyAnchors(path, body string) (string, string) {
-	if f.byID || !strings.Contains(body+path, "anchor") {
-		return path, body
-	}
-	d, err := f.srv.store.Draft(context.Background())
-	if err != nil {
-		return path, body
-	}
-	m, _, err := f.srv.pipeline.Revision(context.Background(), d.HeadID)
-	if err != nil {
-		return path, body
-	}
-	byLabel := map[string][]string{}
-	for _, h := range holdersOf(m) {
-		if _, ok := h.it.(*model.FreeComment); ok {
-			continue
-		}
-		a := h.anchorOf()
-		byLabel[h.label] = append(byLabel[h.label], a)
-	}
-	conv := func(label string) string {
-		if as := byLabel[label]; len(as) == 1 {
-			return as[0]
-		}
-		return label
-	}
-	body = anchorBodyRe.ReplaceAllStringFunc(body, func(s string) string {
-		g := anchorBodyRe.FindStringSubmatch(s)
-		var label string
-		if json.Unmarshal([]byte(g[1]), &label) != nil {
-			return s
-		}
-		b, _ := json.Marshal(conv(label))
-		return `"anchor":` + string(b)
-	})
-	path = anchorQueryRe.ReplaceAllStringFunc(path, func(s string) string {
-		g := anchorQueryRe.FindStringSubmatch(s)
-		label, err := url.QueryUnescape(g[2])
-		if err != nil {
-			return s
-		}
-		return g[1] + url.QueryEscape(conv(label))
-	})
-	return path, body
 }

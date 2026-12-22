@@ -73,11 +73,10 @@ func TestKeysAndZonesRead(t *testing.T) {
 	if k["name"] != "rndc-key" || k["algorithm"] != "hmac-sha256" || k["secret"] != model.Redacted || k["parent"] != "global" {
 		t.Fatalf("key %v", k)
 	}
-	// dhcpd looks key names up case-insensitively.
-	if w := f.do("GET", "/v1/keys/RNDC-Key", f.authHdr(), ""); w.Code != 200 || w.Header().Get("ETag") == "" || decodeObject(t, w)["name"] != "rndc-key" {
+	if w := f.do("GET", f.at(t, "/v1/keys/{key:rndc-key}"), f.authHdr(), ""); w.Code != 200 || w.Header().Get("ETag") == "" || decodeObject(t, w)["name"] != "rndc-key" {
 		t.Fatalf("get: %d %s", w.Code, w.Body.String())
 	}
-	if w := f.do("GET", "/v1/keys/nope", f.authHdr(), ""); w.Code != 404 {
+	if w := f.do("GET", f.at(t, "/v1/keys/{none:key}"), f.authHdr(), ""); w.Code != 404 {
 		t.Fatalf("unknown key: %d", w.Code)
 	}
 	zones := decodeObject(t, f.do("GET", "/v1/zones", f.authHdr(), ""))["zones"].([]any)
@@ -88,13 +87,11 @@ func TestKeysAndZonesRead(t *testing.T) {
 	if z["name"] != "wifi.example.net." || z["key"] != k["id"] || z["key_name"] != "rndc-key" || !slices.Equal(anyStrings(z["primary"]), []string{"192.168.10.10"}) || len(anyStrings(z["secondary"])) != 0 {
 		t.Fatalf("zone %v", z)
 	}
-	// The trailing dot and case do not matter to dhcpd's zone lookup.
-	for _, p := range []string{"/v1/zones/wifi.example.net.", "/v1/zones/WIFI.example.net"} {
-		if w := f.do("GET", p, f.authHdr(), ""); w.Code != 200 || decodeObject(t, w)["name"] != "wifi.example.net." {
-			t.Fatalf("%s: %d %s", p, w.Code, w.Body.String())
-		}
+	p := "/v1/zones/{zone:wifi.example.net.}"
+	if w := f.do("GET", f.at(t, p), f.authHdr(), ""); w.Code != 200 || decodeObject(t, w)["name"] != "wifi.example.net." {
+		t.Fatalf("%s: %d %s", p, w.Code, w.Body.String())
 	}
-	if w := f.do("GET", "/v1/zones/nope.example.", f.authHdr(), ""); w.Code != 404 {
+	if w := f.do("GET", f.at(t, "/v1/zones/{none:zone}"), f.authHdr(), ""); w.Code != 404 {
 		t.Fatalf("unknown zone: %d", w.Code)
 	}
 }
@@ -163,14 +160,14 @@ func TestKeyRefusals(t *testing.T) {
 		{"POST", "/v1/keys", `{"name":"k\"2","algorithm":"hmac-sha256","secret":"` + fakeSecretA + `"}`, 400, "name"},
 		{"POST", "/v1/keys", `{"name":"RNDC-KEY","algorithm":"hmac-sha256","secret":"` + fakeSecretA + `"}`, 409, "name"},
 		{"POST", "/v1/keys", `{"name":"k2","algorithm":"hmac-sha256","secret":"[REDACTED]"}`, 400, "secret"},
-		{"PATCH", "/v1/keys/rndc-key", `{"secret":"[REDACTED]"}`, 400, "secret"},
-		{"PATCH", "/v1/keys/rndc-key", `{"secret":"%%%"}`, 400, "secret"},
-		{"PATCH", "/v1/keys/rndc-key", `{"name":"bad\"name"}`, 400, "name"},
-		{"PATCH", "/v1/keys/rndc-key", `{"comments":["# c"]}`, 400, "comments"},
-		{"PATCH", "/v1/keys/nope", `{"algorithm":"hmac-sha1"}`, 404, ""},
-		{"DELETE", "/v1/keys/nope", ``, 404, ""},
+		{"PATCH", "/v1/keys/{key:rndc-key}", `{"secret":"[REDACTED]"}`, 400, "secret"},
+		{"PATCH", "/v1/keys/{key:rndc-key}", `{"secret":"%%%"}`, 400, "secret"},
+		{"PATCH", "/v1/keys/{key:rndc-key}", `{"name":"bad\"name"}`, 400, "name"},
+		{"PATCH", "/v1/keys/{key:rndc-key}", `{"comments":["# c"]}`, 400, "comments"},
+		{"PATCH", "/v1/keys/{none:key}", `{"algorithm":"hmac-sha1"}`, 404, ""},
+		{"DELETE", "/v1/keys/{none:key}", ``, 404, ""},
 	} {
-		w := f.do(tc.method, tc.path, f.authHdr(), tc.body, "If-Match", tag)
+		w := f.do(tc.method, f.at(t, tc.path), f.authHdr(), f.at(t, tc.body), "If-Match", tag)
 		paths, _ := problemOf(t, w.Body.Bytes())
 		if w.Code != tc.code || tc.at != "" && !slices.Contains(paths, tc.at) {
 			t.Errorf("%s %s %s: %d %s", tc.method, tc.path, tc.body, w.Code, w.Body.String())
@@ -180,14 +177,14 @@ func TestKeyRefusals(t *testing.T) {
 		}
 		f.unchanged(t, tag)
 	}
-	if w := f.do("PATCH", "/v1/keys/rndc-key", f.authHdr(), `{"algorithm":"hmac-sha1"}`); w.Code != 428 {
+	if w := f.do("PATCH", f.at(t, "/v1/keys/{key:rndc-key}"), f.authHdr(), `{"algorithm":"hmac-sha1"}`); w.Code != 428 {
 		t.Errorf("no If-Match: %d", w.Code)
 	}
 }
 
 func TestKeyPatchKeepsSecret(t *testing.T) {
 	f, tag := keyFixture(t)
-	w := f.do("PATCH", "/v1/keys/rndc-key", f.authHdr(), `{"algorithm":"hmac-sha512"}`, "If-Match", tag)
+	w := f.do("PATCH", f.at(t, "/v1/keys/{key:rndc-key}"), f.authHdr(), `{"algorithm":"hmac-sha512"}`, "If-Match", tag)
 	if w.Code != 200 {
 		t.Fatalf("patch: %d %s", w.Code, w.Body.String())
 	}
@@ -202,7 +199,7 @@ func TestKeyPatchKeepsSecret(t *testing.T) {
 
 func TestKeyRotationSecretChanged(t *testing.T) {
 	f, tag := keyFixture(t)
-	w := f.do("PATCH", "/v1/keys/rndc-key", f.authHdr(), `{"secret":"`+fakeSecretA+`"}`, "If-Match", tag)
+	w := f.do("PATCH", f.at(t, "/v1/keys/{key:rndc-key}"), f.authHdr(), `{"secret":"`+fakeSecretA+`"}`, "If-Match", tag)
 	if w.Code != 200 {
 		t.Fatalf("patch: %d %s", w.Code, w.Body.String())
 	}
@@ -218,7 +215,7 @@ func TestKeyRotationSecretChanged(t *testing.T) {
 	}
 	// The same secret again changes nothing.
 	tag = f.etagNow(t)
-	w = f.do("PATCH", "/v1/keys/rndc-key", f.authHdr(), `{"secret":"`+fakeSecretA+`"}`, "If-Match", tag)
+	w = f.do("PATCH", f.at(t, "/v1/keys/{key:rndc-key}"), f.authHdr(), `{"secret":"`+fakeSecretA+`"}`, "If-Match", tag)
 	if b := decodeObject(t, w); w.Code != 200 || b["changed"] != false || w.Header().Get("ETag") != tag {
 		t.Fatalf("same secret: %d %s", w.Code, w.Body.String())
 	}
@@ -237,11 +234,11 @@ func TestGroupKeySecretChanged(t *testing.T) {
 	src = strings.Replace(src, "group {\n", "group {\n"+key, 1)
 	f, tag := hostFixture(t, src)
 	f.srv.RegisterKeysZones()
-	k := decodeObject(t, f.do("GET", "/v1/keys/demo-key", f.authHdr(), ""))
+	k := decodeObject(t, f.do("GET", f.at(t, "/v1/keys/{key:demo-key}"), f.authHdr(), ""))
 	if !strings.HasPrefix(k["parent"].(string), "group=") {
 		t.Fatalf("key %v", k)
 	}
-	w := f.do("PATCH", "/v1/keys/demo-key", f.authHdr(), `{"secret":"`+fakeSecretB+`"}`, "If-Match", tag)
+	w := f.do("PATCH", f.at(t, "/v1/keys/{key:demo-key}"), f.authHdr(), `{"secret":"`+fakeSecretB+`"}`, "If-Match", tag)
 	if b := decodeObject(t, w); w.Code != 200 || b["changed"] != true || secretEffects(t, b, "Global/Group#0/Key(demo-key)#0/secret") != 1 {
 		t.Fatalf("patch: %d %s", w.Code, w.Body.String())
 	}
@@ -261,7 +258,7 @@ func readFile(t *testing.T, p string) string {
 
 func TestKeyDeleteInUse(t *testing.T) {
 	f, tag := keyFixture(t)
-	w := f.do("DELETE", "/v1/keys/rndc-key", f.authHdr(), "", "If-Match", tag)
+	w := f.do("DELETE", f.at(t, "/v1/keys/{key:rndc-key}"), f.authHdr(), "", "If-Match", tag)
 	if w.Code != 409 || !strings.Contains(w.Body.String(), "wifi.example.net.") {
 		t.Fatalf("delete in use: %d %s", w.Code, w.Body.String())
 	}
@@ -273,21 +270,21 @@ func TestKeyDeleteInUse(t *testing.T) {
 		t.Fatalf("setup: %d %s", code, body)
 	}
 	tag = f.etagNow(t)
-	if w := f.do("DELETE", "/v1/keys/K2", f.authHdr(), "", "If-Match", tag); w.Code != 409 || !strings.Contains(w.Body.String(), "new.example.") {
+	if w := f.do("DELETE", f.at(t, "/v1/keys/{key:k2}"), f.authHdr(), "", "If-Match", tag); w.Code != 409 || !strings.Contains(w.Body.String(), "new.example.") {
 		t.Fatalf("delete k2 in use: %d %s", w.Code, w.Body.String())
 	}
 	f.unchanged(t, tag)
-	if code, _, body := f.batch(t, tag, `[{"method":"DELETE","path":"/v1/zones/new.example."},{"method":"DELETE","path":"/v1/keys/k2"}]`); code != 200 {
+	if code, _, body := f.batch(t, tag, f.at(t, `[{"method":"DELETE","path":"/v1/zones/{zone:new.example.}"},{"method":"DELETE","path":"/v1/keys/{key:k2}"}]`)); code != 200 {
 		t.Fatalf("batch: %d %s", code, body)
 	}
-	if w := f.do("GET", "/v1/keys/k2", f.authHdr(), ""); w.Code != 404 {
+	if w := f.do("GET", "/v1/keys/"+k2, f.authHdr(), ""); w.Code != 404 {
 		t.Fatalf("key still there: %d", w.Code)
 	}
 }
 
 func TestZoneWrites(t *testing.T) {
 	f, tag := keyFixture(t)
-	w := f.do("POST", "/v1/zones", f.authHdr(), `{"name":"new.example.","primary":["192.168.10.10","ns.example.net"],"key":"RNDC-KEY"}`, "If-Match", tag)
+	w := f.do("POST", "/v1/zones", f.authHdr(), f.at(t, `{"name":"new.example.","primary":["192.168.10.10","ns.example.net"],"key":"{key:rndc-key}"}`), "If-Match", tag)
 	b0 := decodeObject(t, w)
 	if w.Code != 201 || w.Header().Get("Location") != "/v1/zones/"+b0["id"].(string) {
 		t.Fatalf("post: %d %s", w.Code, w.Body.String())
@@ -300,31 +297,32 @@ func TestZoneWrites(t *testing.T) {
 		method, path, body string
 		code               int
 	}{
-		{"POST", "/v1/zones", `{"name":"x.example.","primary":["192.168.10.10"],"key":"nope"}`, 422},
+		{"POST", "/v1/zones", `{"name":"x.example.","primary":["192.168.10.10"],"key":"{none:key}"}`, 422},
 		{"POST", "/v1/zones", `{"name":"NEW.example","primary":["192.168.10.10"]}`, 409},
 		{"POST", "/v1/zones", `{"name":"bad name"}`, 400},
 		{"POST", "/v1/zones", `{"primary":["192.168.10.10"]}`, 400},
 		{"POST", "/v1/zones", `{"name":"y.example.","primary":["192.168.10.10;"]}`, 400},
-		{"PATCH", "/v1/zones/new.example.", `{"key":"nope"}`, 422},
-		{"PATCH", "/v1/zones/new.example.", `{"name":"z.example."}`, 400},
-		{"PATCH", "/v1/zones/nope.example.", `{"primary":[]}`, 404},
+		{"PATCH", "/v1/zones/{zone:new.example.}", `{"key":"{none:key}"}`, 422},
+		{"PATCH", "/v1/zones/{zone:new.example.}", `{"name":"z.example."}`, 400},
+		{"PATCH", "/v1/zones/{none:zone}", `{"primary":[]}`, 404},
 	} {
-		w := f.do(tc.method, tc.path, f.authHdr(), tc.body, "If-Match", tag)
+		w := f.do(tc.method, f.at(t, tc.path), f.authHdr(), f.at(t, tc.body), "If-Match", tag)
 		if w.Code != tc.code {
 			t.Errorf("%s %s %s: %d %s", tc.method, tc.path, tc.body, w.Code, w.Body.String())
 		}
 		f.unchanged(t, tag)
 	}
-	w = f.do("PATCH", "/v1/zones/new.example", f.authHdr(), `{"primary":["192.168.10.11"],"secondary":["192.168.10.12"],"key":null}`, "If-Match", tag)
+	w = f.do("PATCH", f.at(t, "/v1/zones/{zone:new.example}"), f.authHdr(), `{"primary":["192.168.10.11"],"secondary":["192.168.10.12"],"key":null}`, "If-Match", tag)
 	b := decodeObject(t, w)
 	if w.Code != 200 || !slices.Equal(anyStrings(b["primary"]), []string{"192.168.10.11"}) || !slices.Equal(anyStrings(b["secondary"]), []string{"192.168.10.12"}) || b["key"] != nil {
 		t.Fatalf("patch: %d %s", w.Code, w.Body.String())
 	}
 	tag = f.etagNow(t)
-	if w := f.do("DELETE", "/v1/zones/new.example.", f.authHdr(), "", "If-Match", tag); w.Code != 200 {
+	zone := f.at(t, "/v1/zones/{zone:new.example.}")
+	if w := f.do("DELETE", zone, f.authHdr(), "", "If-Match", tag); w.Code != 200 {
 		t.Fatalf("delete: %d %s", w.Code, w.Body.String())
 	}
-	if w := f.do("GET", "/v1/zones/new.example.", f.authHdr(), ""); w.Code != 404 {
+	if w := f.do("GET", zone, f.authHdr(), ""); w.Code != 404 {
 		t.Fatalf("zone still there: %d", w.Code)
 	}
 }
@@ -346,16 +344,17 @@ func TestKeyDeleteOmapiKeyInUse(t *testing.T) {
 		t.Fatalf("key k5 at %d, omapi-key at %d: the key must come first", ki, oi)
 	}
 	tag = f.etagNow(t)
-	w := f.do("DELETE", "/v1/keys/K5", f.authHdr(), "", "If-Match", tag)
+	w := f.do("DELETE", f.at(t, "/v1/keys/{key:k5}"), f.authHdr(), "", "If-Match", tag)
 	if w.Code != 409 || !strings.Contains(w.Body.String(), "in_use") || !strings.Contains(w.Body.String(), "omapi-key") {
 		t.Fatalf("delete in use: %d %s", w.Code, w.Body.String())
 	}
 	f.unchanged(t, tag)
-	if code, _, body := f.batch(t, tag, `[{"method":"DELETE","path":"/v1/global/statements","body":{"statement":"omapi-key k5"}},
-		{"method":"DELETE","path":"/v1/keys/k5"}]`); code != 200 {
+	k5 := f.at(t, "/v1/keys/{key:k5}")
+	if code, _, body := f.batch(t, tag, f.at(t, `[{"method":"DELETE","path":"/v1/global/statements","body":{"statement":"omapi-key k5"}},
+		{"method":"DELETE","path":"/v1/keys/{key:k5}"}]`)); code != 200 {
 		t.Fatalf("batch: %d %s", code, body)
 	}
-	if w := f.do("GET", "/v1/keys/k5", f.authHdr(), ""); w.Code != 404 {
+	if w := f.do("GET", k5, f.authHdr(), ""); w.Code != 404 {
 		t.Fatalf("key still there: %d", w.Code)
 	}
 }
@@ -365,18 +364,18 @@ func TestKeyDeleteOmapiKeyInUse(t *testing.T) {
 func TestZoneNeedsServer(t *testing.T) {
 	f, tag := keyFixture(t)
 	for _, tc := range []struct{ method, path, body string }{
-		{"POST", "/v1/zones", `{"name":"x.example.","key":"rndc-key"}`},
+		{"POST", "/v1/zones", `{"name":"x.example.","key":"{key:rndc-key}"}`},
 		{"POST", "/v1/zones", `{"name":"x.example.","primary":[],"secondary":[]}`},
-		{"PATCH", "/v1/zones/wifi.example.net.", `{"primary":[],"secondary":[]}`},
+		{"PATCH", "/v1/zones/{zone:wifi.example.net.}", `{"primary":[],"secondary":[]}`},
 	} {
-		w := f.do(tc.method, tc.path, f.authHdr(), tc.body, "If-Match", tag)
+		w := f.do(tc.method, f.at(t, tc.path), f.authHdr(), f.at(t, tc.body), "If-Match", tag)
 		if w.Code != 422 || !strings.Contains(w.Body.String(), codeZoneNoServer) {
 			t.Errorf("%s %s %s: %d %s", tc.method, tc.path, tc.body, w.Code, w.Body.String())
 		}
 		f.unchanged(t, tag)
 	}
 	// Moving the zone from primary to secondary in one PATCH is fine.
-	if w := f.do("PATCH", "/v1/zones/wifi.example.net.", f.authHdr(), `{"primary":[],"secondary":["192.168.10.12"]}`, "If-Match", tag); w.Code != 200 {
+	if w := f.do("PATCH", f.at(t, "/v1/zones/{zone:wifi.example.net.}"), f.authHdr(), `{"primary":[],"secondary":["192.168.10.12"]}`, "If-Match", tag); w.Code != 200 {
 		t.Fatalf("patch: %d %s", w.Code, w.Body.String())
 	}
 }
@@ -423,7 +422,7 @@ func TestKeyUnknownAlgorithmReportedNotBlocking(t *testing.T) {
 	if code = w.Code; code != 201 || !hasFinding(b, "warnings") {
 		t.Fatalf("new key: %d %v", code, b)
 	}
-	w = f.do("PATCH", "/v1/keys/odd", f.authHdr(), `{"algorithm":"hmac-sha256"}`, "If-Match", b["etag"].(string))
+	w = f.do("PATCH", f.at(t, "/v1/keys/{key:odd}"), f.authHdr(), `{"algorithm":"hmac-sha256"}`, "If-Match", b["etag"].(string))
 	b = decodeObject(t, w)
 	if code = w.Code; code != 200 || hasFinding(b, "warnings") {
 		t.Fatalf("correcting the key: %d %v", code, b)

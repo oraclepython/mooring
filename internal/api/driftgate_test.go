@@ -18,7 +18,6 @@ import (
 func gateFixture(t *testing.T, edit func(string) string) (f *fixture, tag, pool, sub1 string) {
 	t.Helper()
 	f, tag = subnetFixture(t, poolSrc)
-	f.byID = true
 	subs, pools := f.subnetIDs()
 	pool = pools["10.0.0.0_24/10.0.0.200-10.0.0.210"]
 	sub1 = subs["10.0.1.0_24"]

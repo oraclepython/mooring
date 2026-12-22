@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -107,14 +108,14 @@ func TestViewsCarryID(t *testing.T) {
 		kind model.Kind
 		path string
 	}{
-		{model.KindHost, "/v1/reservations/a"}, {model.KindSubnet, "/v1/subnets/192.0.2.0_24"},
-		{model.KindPool, "/v1/subnets/192.0.2.0_24/pools/192.0.2.100-192.0.2.120"},
-		{model.KindSharedNetwork, "/v1/shared-networks/sn"}, {model.KindClass, "/v1/classes/c"},
-		{model.KindSubclass, "/v1/classes/c/subclasses/%22x%22"}, {model.KindKey, "/v1/keys/k"},
-		{model.KindZone, "/v1/zones/z.example"}, {model.KindFailoverPeer, "/v1/failover-peers/fp"},
-		{model.KindOptionSpace, "/v1/option-spaces/sp"}, {model.KindOptionDef, "/v1/option-definitions/sp.x"},
+		{model.KindHost, "/v1/reservations/{host:a}"}, {model.KindSubnet, "/v1/subnets/{subnet:192.0.2.0_24}"},
+		{model.KindPool, "/v1/pools/{pool:192.0.2.0_24/192.0.2.100-192.0.2.120}"},
+		{model.KindSharedNetwork, "/v1/shared-networks/{shared-network:sn}"}, {model.KindClass, "/v1/classes/{class:c}"},
+		{model.KindSubclass, `/v1/subclasses/{subclass:c/"x"}`}, {model.KindKey, "/v1/keys/{key:k}"},
+		{model.KindZone, "/v1/zones/{zone:z.example}"}, {model.KindFailoverPeer, "/v1/failover-peers/{failover-peer:fp}"},
+		{model.KindOptionSpace, "/v1/option-spaces/{option-space:sp}"}, {model.KindOptionDef, "/v1/option-definitions/{option-definition:sp.x}"},
 	} {
-		w := f.do("GET", tc.path, f.authHdr(), "")
+		w := f.do("GET", f.at(t, tc.path), f.authHdr(), "")
 		v := decodeObject(t, w)
 		if w.Code != 200 || byKind[tc.kind] == "" || v["id"] != byKind[tc.kind] {
 			t.Errorf("%s: %d id %v, model %q", tc.path, w.Code, v["id"], byKind[tc.kind])
@@ -132,8 +133,8 @@ func TestPatchIDReadOnly(t *testing.T) {
 	f, tag := subnetFixture(t, idsSrc)
 	m := headModel(t, f)
 	sub := m.Global.Body[2].(*model.Subnet)
-	for _, path := range []string{"/v1/subnets/192.0.2.0_24", "/v1/reservations/a"} {
-		w := f.do("PATCH", path, f.authHdr(), `{"id":"`+sub.ID+`"}`, "If-Match", tag)
+	for _, path := range []string{"/v1/subnets/{subnet:192.0.2.0_24}", "/v1/reservations/{host:a}"} {
+		w := f.do("PATCH", f.at(t, path), f.authHdr(), `{"id":"`+sub.ID+`"}`, "If-Match", tag)
 		p, c := errAt(t, w.Body.Bytes())
 		if w.Code != 400 || p != "id" || c != "read_only" {
 			t.Errorf("%s: %d %s", path, w.Code, w.Body.String())
@@ -187,7 +188,7 @@ func TestParentByID(t *testing.T) {
 	if code != 201 || v["parent"] != sub.ID {
 		t.Fatalf("create: %d %v", code, v)
 	}
-	got := decodeObject(t, f.do("GET", "/v1/reservations/c", f.authHdr(), ""))
+	got := decodeObject(t, f.do("GET", f.at(t, "/v1/reservations/{host:c}"), f.authHdr(), ""))
 	if got["parent"] != sub.ID {
 		t.Errorf("get: %v", got["parent"])
 	}
@@ -204,59 +205,78 @@ func TestParentByID(t *testing.T) {
 
 // idOf is the id of the subnet ("subnet:10.0.0.0_24"), shared network
 // ("shared-network:NAME"), named group ("group:NAME"), host, class,
-// failover peer or subclass ("subclass:DATA", as the API shows it) of the
-// draft head.
+// failover peer, subclass ("subclass:DATA", any spelling of the bytes, or
+// "subclass:CLASS/DATA"), key, zone (name case and trailing dot ignored),
+// option space, option definition ("option-definition:space.name") or pool
+// ("pool:SUBNETKEY/LOW-HIGH") of the draft head; it fails the test unless
+// exactly one entity matches.
 func idOf(t *testing.T, f *fixture, ref string) string {
 	t.Helper()
 	kind, key, _ := strings.Cut(ref, ":")
+	if kind == "option-definition" {
+		kind = "option-def"
+	}
+	class, data, _ := strings.Cut(key, "/")
+	sameData := func(sc *model.Subclass, class, key string) bool {
+		v, ok := parseSubclassData(key)
+		return ok && (class == "" || string(sc.Class) == class) && bytes.Equal(dataBytes(sc.Data), dataBytes(v))
+	}
+	var found []string
 	for _, e := range model.MooringIDs(headModel(t, f)) {
 		switch n := e.Item.(type) {
 		case *model.Subnet:
 			if kind == "subnet" && model.SubnetKey(n) == key {
-				return n.ID
+				found = append(found, n.ID)
+			}
+			for _, it := range n.Body {
+				if p, ok := it.(*model.Pool); ok && kind == "pool" && model.SubnetKey(n)+"/"+model.PoolKey(p) == key {
+					found = append(found, p.ID)
+				}
 			}
 		case *model.SharedNetwork:
 			if kind == "shared-network" && n.Name == key {
-				return n.ID
+				found = append(found, n.ID)
 			}
 		case *model.Group:
 			if kind == "group" && n.Name == key {
-				return n.ID
+				found = append(found, n.ID)
 			}
 		case *model.Host:
 			if kind == "host" && n.Name == key {
-				return n.ID
+				found = append(found, n.ID)
 			}
 		case *model.Class:
 			if kind == "class" && string(n.Name) == key {
-				return n.ID
+				found = append(found, n.ID)
 			}
 		case *model.FailoverPeer:
 			if kind == "failover-peer" && string(n.Name) == key {
-				return n.ID
+				found = append(found, n.ID)
 			}
 		case *model.Subclass:
-			if kind == "subclass" && n.Data.Canonical() == key {
-				return n.ID
+			if kind == "subclass" && (sameData(n, "", key) || sameData(n, class, data)) {
+				found = append(found, n.ID)
 			}
 		case *model.Key:
 			if kind == "key" && n.Name == key {
-				return n.ID
+				found = append(found, n.ID)
 			}
 		case *model.Zone:
-			if kind == "zone" && n.Name == key {
-				return n.ID
+			if kind == "zone" && zoneID(n.Name) == zoneID(key) {
+				found = append(found, n.ID)
 			}
 		case *model.OptionSpace:
 			if kind == "option-space" && n.Name == key {
-				return n.ID
+				found = append(found, n.ID)
 			}
 		case *model.OptionDefinition:
 			if kind == "option-def" && defKey(n) == key {
-				return n.ID
+				found = append(found, n.ID)
 			}
 		}
 	}
-	t.Fatalf("no %s in the draft head", ref)
-	return ""
+	if len(found) != 1 {
+		t.Fatalf("%d entities are %s in the draft head, want one", len(found), ref)
+	}
+	return found[0]
 }

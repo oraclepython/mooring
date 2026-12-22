@@ -126,18 +126,18 @@ func TestCommentsReadOnly(t *testing.T) {
 	f, tag := hostFixture(t, "")
 	f.srv.RegisterBatch()
 	for _, tc := range []struct{ method, path, body string }{
-		{"PATCH", "/v1/reservations/host001", `{"comments":["# probe comment"]}`},
+		{"PATCH", "/v1/reservations/{host:host001}", `{"comments":["# probe comment"]}`},
 		{"POST", "/v1/reservations", `{"name":"x1","mac":"02:00:00:00:00:a1","comments":["# c"]}`},
 		{"PATCH", "/v1/global", `{"comments":["# c"]}`},
 	} {
-		w := f.do(tc.method, tc.path, f.authHdr(), tc.body, "If-Match", tag)
+		w := f.do(tc.method, f.at(t, tc.path), f.authHdr(), tc.body, "If-Match", tag)
 		if w.Code != 400 || !strings.Contains(w.Body.String(), `"read_only"`) || !strings.Contains(w.Body.String(), "/v1/comments") {
 			t.Errorf("%s %s: %d %s", tc.method, tc.path, w.Code, w.Body.String())
 		}
 		f.unchanged(t, tag)
 	}
-	code, _, body := f.batch(t, tag, `[{"method":"PATCH","path":"/v1/reservations/host001","body":{"fixed_addresses":["192.168.30.99"]}},
-		{"method":"PATCH","path":"/v1/reservations/host001","body":{"comments":["# probe comment"]}}]`)
+	code, _, body := f.batch(t, tag, f.at(t, `[{"method":"PATCH","path":"/v1/reservations/{host:host001}","body":{"fixed_addresses":["192.168.30.99"]}},
+		{"method":"PATCH","path":"/v1/reservations/{host:host001}","body":{"comments":["# probe comment"]}}]`))
 	if paths, _ := problemOf(t, body); code != 400 || !slices.Contains(paths, "operations[1].body.comments") && !slices.Contains(paths, "operations[1].comments") {
 		t.Errorf("batch: %d %s", code, body)
 	}

@@ -16,7 +16,7 @@ func stepFixture(t *testing.T) (*fixture, string) {
 }
 
 const (
-	harmlessOp = `{"method":"PATCH","path":"/v1/reservations/host002","body":{"comments":null}}`
+	harmlessOp = `{"method":"PATCH","path":"/v1/reservations/{host:host002}","body":{"comments":null}}`
 	dupMacOp   = `{"method":"POST","path":"/v1/reservations","body":{"name":"x1","mac":"02:00:00:00:00:01","fixed_addresses":["192.168.30.40"]}}`
 )
 
@@ -55,14 +55,14 @@ func wantStep(t *testing.T, got map[string]int, check string, step int) {
 
 func TestBatchFindingStep(t *testing.T) {
 	f, tag := stepFixture(t)
-	code, m, body := f.batch(t, tag, `[`+harmlessOp+`,`+dupMacOp+`]`)
+	code, m, body := f.batch(t, tag, f.at(t, `[`+harmlessOp+`,`+dupMacOp+`]`))
 	if code != 422 {
 		t.Fatalf("%d %s", code, body)
 	}
 	wantStep(t, findingSteps(t, m, "findings"), "S-dup-mac", 1)
 	f.unchanged(t, tag)
 
-	w := f.do("POST", "/v1/draft/batch?dry_run=true", f.authHdr(), `{"operations":[`+harmlessOp+`,`+dupMacOp+`]}`, "If-Match", tag)
+	w := f.do("POST", "/v1/draft/batch?dry_run=true", f.authHdr(), f.at(t, `{"operations":[`+harmlessOp+`,`+dupMacOp+`]}`), "If-Match", tag)
 	if w.Code != 422 {
 		t.Fatalf("dry: %d %s", w.Code, w.Body.String())
 	}
@@ -71,10 +71,10 @@ func TestBatchFindingStep(t *testing.T) {
 
 func TestBatchFindingStepLastCause(t *testing.T) {
 	f, tag := stepFixture(t)
-	code, m, body := f.batch(t, tag, `[
+	code, m, body := f.batch(t, tag, f.at(t, `[
 		{"method":"POST","path":"/v1/reservations","body":{"name":"x1","mac":"02:00:00:00:00:01","fixed_addresses":["192.168.30.40"]}},
-		{"method":"PATCH","path":"/v1/reservations/host003","body":{"mac":"02:00:00:00:00:b1"}},
-		{"method":"POST","path":"/v1/reservations","body":{"name":"x2","mac":"02:00:00:00:00:b1","fixed_addresses":["192.168.30.41"]}}]`)
+		{"method":"PATCH","path":"/v1/reservations/{host:host003}","body":{"mac":"02:00:00:00:00:b1"}},
+		{"method":"POST","path":"/v1/reservations","body":{"name":"x2","mac":"02:00:00:00:00:b1","fixed_addresses":["192.168.30.41"]}}]`))
 	if code != 422 {
 		t.Fatalf("%d %s", code, body)
 	}
@@ -88,7 +88,7 @@ func TestBatchFindingStepLastCause(t *testing.T) {
 func TestBatchFindingPreExisting(t *testing.T) {
 	f, tag := stepFixture(t)
 	// host005 and host006 already share a MAC.
-	code, m, body := f.batch(t, tag, `[`+harmlessOp+`,`+dupMacOp+`]`)
+	code, m, body := f.batch(t, tag, f.at(t, `[`+harmlessOp+`,`+dupMacOp+`]`))
 	if code != 422 {
 		t.Fatalf("%d %s", code, body)
 	}
@@ -99,7 +99,7 @@ func TestBatchFindingPreExisting(t *testing.T) {
 		}
 	}
 	// An applied batch: the standing warnings carry no step.
-	code, m, body = f.batch(t, tag, `[`+harmlessOp+`]`)
+	code, m, body = f.batch(t, tag, f.at(t, `[`+harmlessOp+`]`))
 	if code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}
@@ -137,7 +137,7 @@ func TestBatchFindingStepBudget(t *testing.T) {
 	attributionBudget = 0
 	t.Cleanup(func() { attributionBudget = old })
 	f, tag := stepFixture(t)
-	code, m, body := f.batch(t, tag, `[`+harmlessOp+`,`+dupMacOp+`]`)
+	code, m, body := f.batch(t, tag, f.at(t, `[`+harmlessOp+`,`+dupMacOp+`]`))
 	if code != 422 {
 		t.Fatalf("%d %s", code, body)
 	}
@@ -149,8 +149,8 @@ func TestBatchFindingStepBudget(t *testing.T) {
 
 func TestBatchWarningStep(t *testing.T) {
 	f, tag := stepFixture(t)
-	code, m, body := f.batch(t, tag, `[`+harmlessOp+`,
-		{"method":"PUT","path":"/v1/reservations/host002/options/dhcp-requested-address","body":{"value":"192.168.30.77"}}]`)
+	code, m, body := f.batch(t, tag, f.at(t, `[`+harmlessOp+`,
+		{"method":"PUT","path":"/v1/reservations/{host:host002}/options/dhcp-requested-address","body":{"value":"192.168.30.77"}}]`))
 	if code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}
@@ -163,7 +163,7 @@ func TestAttributeNeverWrites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code, _, body := f.batch(t, tag, `[`+harmlessOp+`,`+dupMacOp+`]`); code != 422 {
+	if code, _, body := f.batch(t, tag, f.at(t, `[`+harmlessOp+`,`+dupMacOp+`]`)); code != 422 {
 		t.Fatalf("%d %s", code, body)
 	}
 	f.unchanged(t, tag)
@@ -174,20 +174,20 @@ func TestAttributeNeverWrites(t *testing.T) {
 }
 
 const (
-	harmfulOp  = `{"method":"PUT","path":"/v1/reservations/host002/options/dhcp-requested-address","body":{"value":"192.168.30.77"}}`
-	otherOp    = `{"method":"PATCH","path":"/v1/reservations/host004","body":{"comments":null}}`
-	renameOp   = `{"method":"PATCH","path":"/v1/reservations/host002","body":{"name":"host002b"}}`
+	harmfulOp  = `{"method":"PUT","path":"/v1/reservations/{host:host002}/options/dhcp-requested-address","body":{"value":"192.168.30.77"}}`
+	otherOp    = `{"method":"PATCH","path":"/v1/reservations/{host:host004}","body":{"comments":null}}`
+	renameOp   = `{"method":"PATCH","path":"/v1/reservations/{host:host002}","body":{"name":"host002b"}}`
 	harmfulChk = "S-harmful-option"
 )
 
 func TestBatchFindingStepRenamedStanding(t *testing.T) {
 	f, tag := stepFixture(t)
-	code, m, body := f.batch(t, tag, `[`+harmfulOp+`]`)
+	code, m, body := f.batch(t, tag, f.at(t, `[`+harmfulOp+`]`))
 	if code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}
 	tag, _ = m["etag"].(string)
-	ops := `{"operations":[` + otherOp + `,` + renameOp + `]}`
+	ops := f.at(t, `{"operations":[`+otherOp+`,`+renameOp+`]}`)
 	w := f.do("POST", "/v1/draft/batch?dry_run=true", f.authHdr(), ops, "If-Match", tag)
 	if w.Code != 200 {
 		t.Fatalf("dry: %d %s", w.Code, w.Body.String())
@@ -202,7 +202,7 @@ func TestBatchFindingStepRenamedStanding(t *testing.T) {
 
 func TestBatchFindingStepThenRenamed(t *testing.T) {
 	f, tag := stepFixture(t)
-	code, m, body := f.batch(t, tag, `[`+harmfulOp+`,`+renameOp+`]`)
+	code, m, body := f.batch(t, tag, f.at(t, `[`+harmfulOp+`,`+renameOp+`]`))
 	if code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}

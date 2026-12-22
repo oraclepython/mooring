@@ -157,7 +157,7 @@ func TestOpenAPIListSchemasMatchResponses(t *testing.T) {
 		t.Errorf("only %d list routes checked", n)
 	}
 	// the nested pool list
-	w := f.do("GET", "/v1/subnets/192.0.2.0_24/pools", f.authHdr(), "")
+	w := f.do("GET", f.at(t, "/v1/pools?subnet={subnet:192.0.2.0_24}"), f.authHdr(), "")
 	var pl struct{ Pools []any }
 	if json.Unmarshal(w.Body.Bytes(), &pl) != nil || len(pl.Pools) != 1 {
 		t.Errorf("pools: %d %s", w.Code, w.Body.String())

@@ -66,22 +66,22 @@ func stmtFor(m map[string]any, text string) map[string]any {
 
 func TestHostStatementNameValue(t *testing.T) {
 	f, tag := hostFixture(t, "")
-	code, _ := f.write(t, "POST", "/v1/reservations/host001/statements", tag, `{"name":"default-lease-time","value":"600"}`)
+	code, _ := f.write(t, "POST", f.at(t, "/v1/reservations/{host:host001}/statements"), tag, `{"name":"default-lease-time","value":"600"}`)
 	if code != 200 {
 		t.Fatal(code)
 	}
-	m := decodeObject(t, f.do("GET", "/v1/reservations/host001", f.authHdr(), ""))
+	m := decodeObject(t, f.do("GET", f.at(t, "/v1/reservations/{host:host001}"), f.authHdr(), ""))
 	s := stmtFor(m, "default-lease-time 600")
 	if s == nil || s["name"] != "default-lease-time" || s["value"] != "600" {
 		t.Fatalf("%v", m["statements"])
 	}
 	tag = f.etagNow(t)
-	w := f.do("POST", "/v1/reservations/host001/statements", f.authHdr(), `{"statement":"default-lease-time 600","name":"default-lease-time","value":"700"}`, "If-Match", tag)
+	w := f.do("POST", f.at(t, "/v1/reservations/{host:host001}/statements"), f.authHdr(), `{"statement":"default-lease-time 600","name":"default-lease-time","value":"700"}`, "If-Match", tag)
 	if w.Code != 400 || !contains(w.Body.String(), "invalid_value") {
 		t.Errorf("disagree: %d %s", w.Code, w.Body.String())
 	}
 	f.unchanged(t, tag)
-	if code, _ := f.write(t, "DELETE", "/v1/reservations/host001/statements", tag, `{"name":"default-lease-time","value":"600"}`); code != 200 {
+	if code, _ := f.write(t, "DELETE", f.at(t, "/v1/reservations/{host:host001}/statements"), tag, `{"name":"default-lease-time","value":"600"}`); code != 200 {
 		t.Error("delete", code)
 	}
 }
@@ -100,7 +100,7 @@ func indexOf(s, sub string) int {
 
 func TestSubnetPatchStatementsNameValue(t *testing.T) {
 	f, tag := subnetFixture(t, "")
-	p := "/v1/subnets/192.168.30.0_24"
+	p := f.at(t, "/v1/subnets/{subnet:192.168.30.0_24}")
 	code, m := f.write(t, "PATCH", p, tag, `{"statements":[{"name":"max-lease-time","value":"7200"}]}`)
 	if code != 200 || !hasStatement(m, "max-lease-time 7200") {
 		t.Fatal(code, m)
@@ -134,7 +134,7 @@ func TestBatchStatementNameValue(t *testing.T) {
 
 func TestOptionItems(t *testing.T) {
 	f, tag := hostFixture(t, "")
-	code, m := f.write(t, "PUT", "/v1/reservations/host001/options/domain-name-servers", tag, `{"items":["10.0.0.1","10.0.0.2"]}`)
+	code, m := f.write(t, "PUT", f.at(t, "/v1/reservations/{host:host001}/options/domain-name-servers"), tag, `{"items":["10.0.0.1","10.0.0.2"]}`)
 	if code != 200 {
 		t.Fatal(code, m)
 	}
@@ -153,14 +153,14 @@ func TestOptionItems(t *testing.T) {
 	if it, _ := items(m, "domain-name-servers"); len(it.([]any)) != 2 || it.([]any)[1] != "10.0.0.2" {
 		t.Errorf("items %v", it)
 	}
-	code, m = f.write(t, "PUT", "/v1/reservations/host001/options/routers", f.etagNow(t), `{"value":"192.168.30.1"}`)
+	code, m = f.write(t, "PUT", f.at(t, "/v1/reservations/{host:host001}/options/routers"), f.etagNow(t), `{"value":"192.168.30.1"}`)
 	if code != 200 {
 		t.Fatal(code, m)
 	}
 	if it, _ := items(m, "routers"); len(it.([]any)) != 1 || it.([]any)[0] != "192.168.30.1" {
 		t.Errorf("routers items %v", it)
 	}
-	code, m = f.write(t, "PUT", "/v1/reservations/host001/options/host-name", f.etagNow(t), `{"value":"\"h1\""}`)
+	code, m = f.write(t, "PUT", f.at(t, "/v1/reservations/{host:host001}/options/host-name"), f.etagNow(t), `{"value":"\"h1\""}`)
 	if code != 200 {
 		t.Fatal(code, m)
 	}
@@ -169,14 +169,14 @@ func TestOptionItems(t *testing.T) {
 	}
 	tag = f.etagNow(t)
 	for _, body := range []string{`{"value":"10.0.0.1","items":["10.0.0.2"]}`, `{"items":["10.0.0.1",""]}`} {
-		w := f.do("PUT", "/v1/reservations/host001/options/domain-name-servers", f.authHdr(), body, "If-Match", tag)
+		w := f.do("PUT", f.at(t, "/v1/reservations/{host:host001}/options/domain-name-servers"), f.authHdr(), body, "If-Match", tag)
 		if w.Code != 400 || !contains(w.Body.String(), "invalid_value") {
 			t.Errorf("%s: %d %s", body, w.Code, w.Body.String())
 		}
 	}
-	g := decodeObject(t, f.do("GET", "/v1/reservations/host001", f.authHdr(), ""))
+	g := decodeObject(t, f.do("GET", f.at(t, "/v1/reservations/{host:host001}"), f.authHdr(), ""))
 	b, _ := json.Marshal(map[string]any{"options": g["options"], "statements": g["statements"]})
-	if code, m := f.write(t, "PATCH", "/v1/reservations/host001", tag, string(b)); code != 200 {
+	if code, m := f.write(t, "PATCH", f.at(t, "/v1/reservations/{host:host001}"), tag, string(b)); code != 200 {
 		t.Fatal("round trip", code, m)
 	}
 }
