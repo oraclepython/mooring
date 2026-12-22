@@ -50,7 +50,7 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| [N6](02.legs-index/N6-api-refactor.md) | Leg 23, API refactor: 23a (three Stage bugs) ✅ done 2026-12-22 (PRs #155–#157, ns10 f26362f); 23b (structure) and 23c (tests) await approval of the plan |
+| [N6](02.legs-index/N6-api-refactor.md) | Leg 23, API refactor: 23a (three Stage bugs) ✅ done 2026-12-22 (PRs #155–#157, ns10 f26362f); 23b (structure) and 23c (tests) approved 2026-12-22, building |
 
 ## Next (not approved; Dan chooses)
 
