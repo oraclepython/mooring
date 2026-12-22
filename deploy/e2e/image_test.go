@@ -321,6 +321,49 @@ func TestHelperImage(t *testing.T) {
 	}
 }
 
+// TestHelperUnhealthyWithoutState runs the helper without its state volume:
+// under a read-only root the publisher cannot keep its spool, so the
+// container stays up and reports unhealthy (B-136).
+func TestHelperUnhealthyWithoutState(t *testing.T) {
+	tag, _ := helperImage(t)
+	name := "mooring-e2e-helper-nostate"
+	vol, vol2 := name+"-run", name+"-status"
+	docker(t, "rm", "-f", name)
+	for _, v := range []string{vol, vol2} {
+		docker(t, "volume", "rm", "-f", v)
+		t.Cleanup(func() { docker(t, "volume", "rm", "-f", v) })
+	}
+	if out, err := docker(t, "run", "-d", "--name", name, "--network", "none", "--read-only", "--cap-drop", "ALL",
+		"-v", vol+":/run/mooring", "-v", vol2+":/run/mooring-status", "-e", "MOORING_TARGET=none-such", tag); err != nil {
+		t.Fatalf("run helper: %v\n%s", err, out)
+	}
+	// Registered after the volumes', so it runs first and frees them.
+	t.Cleanup(func() { docker(t, "rm", "-f", name) })
+	check := func() (string, error) { return docker(t, "exec", name, "/mooring-helper", "healthcheck") }
+	var out string
+	var err error
+	for stop := time.Now().Add(20 * time.Second); ; time.Sleep(time.Second) {
+		out, err = check()
+		if (err != nil && strings.Contains(out, "unhealthy")) || time.Now().After(stop) {
+			break
+		}
+	}
+	for try := 1; try <= 2; try++ {
+		if err == nil || !strings.Contains(out, "unhealthy") {
+			logs, _ := docker(t, "logs", name)
+			t.Fatalf("healthcheck %d: err %v, output %q; want a failure saying unhealthy\n%s", try, err, out, logs)
+		}
+		if try == 1 {
+			time.Sleep(3 * time.Second)
+			out, err = check()
+		}
+	}
+	if running, _ := docker(t, "inspect", "-f", "{{.State.Running}}", name); running != "true" {
+		logs, _ := docker(t, "logs", name)
+		t.Fatalf("helper exited:\n%s", logs)
+	}
+}
+
 // TestLeasesImage checks the leases image: user 1000, no shell, a version
 // command that matches the tag, its labels and no healthcheck.
 func TestLeasesImage(t *testing.T) {

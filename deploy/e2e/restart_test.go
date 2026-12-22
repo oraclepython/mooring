@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -83,6 +84,21 @@ func TestAPIRestartEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A failure below must not leave the refused file live. Cleanups run last
+	// first, so this one runs before the stack is taken down.
+	t.Cleanup(func() {
+		if now, err := os.ReadFile(live); err == nil && bytes.Equal(now, good) {
+			return
+		}
+		tmp := live + ".e2e-tmp"
+		if err := os.WriteFile(tmp, good, e2eDeployMode); err != nil {
+			t.Logf("live file not restored: %v", err)
+			return
+		}
+		if err := os.Rename(tmp, live); err != nil {
+			t.Logf("live file not restored: %v", err)
+		}
+	})
 	e.renameOver(append(append([]byte{}, good...), []byte("\nthis is not valid;\n")...))
 	code, a, raw = restart()
 	if code != 502 || a.Result != "not_ready" || len(a.Problems) == 0 {
