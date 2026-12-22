@@ -5,6 +5,7 @@ type Block = components['schemas']['Block'];
 type BodyItem = components['schemas']['BodyItem'];
 
 export type BlockKind = 'if' | 'switch' | 'on' | 'define';
+export const KINDS: BlockKind[] = ['if', 'switch', 'on', 'define'];
 /** a body line: a statement's text, or a nested block (by id), which is only placed here */
 export type Line = { key: number; text: string; block?: string };
 /** a branch; from is the index of the branch it was read as (undefined: new) */

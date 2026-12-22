@@ -6,18 +6,37 @@
 
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { problemOf } from '../api/client';
+	import { answered as sure, api, noRead, problemOf } from '../api/client';
 	import { entityCall } from '../api/entity';
 	import { idPath } from '../api/paths';
 	import type { components } from '../api/schema';
-	import { branchesOf, emptyBlock, fromBlock, headerOf } from '../blockform';
+	import { KINDS, branchesOf, emptyBlock, fromBlock, fromBody, headerOf, type BlockKind, type BlockModel } from '../blockform';
+	import { batch } from '../stores/batch';
+	import { bodyOf, rowOf, type Step } from '../stepedit';
+	import AddToBatch from './AddToBatch.svelte';
+	import BlockStep from './BlockStep.svelte';
 	import BlockForm from './BlockForm.svelte';
 	import BlocksView from './BlocksView.svelte';
 	import Confirm from './Confirm.svelte';
 	import ProblemList from './ProblemList.svelte';
 	type Block = components['schemas']['Block'];
 
-	let { base, write }: { base: string; write: BlockWrite } = $props();
+	let {
+		base,
+		ui,
+		batchOnly = false,
+		step,
+		write
+	}: {
+		base: string;
+		/** the app route of this tab: the form of the steps it queues */
+		ui: string;
+		/** the entity is only in the batch: the draft has no blocks of it */
+		batchOnly?: boolean;
+		/** the queued block step being edited (?step=N): only its form is shown */
+		step: Step | null;
+		write: BlockWrite;
+	} = $props();
 
 	let answered = $state(false);
 	let blocks = $state<Block[] | null>(null);
@@ -26,7 +45,7 @@
 	let loadProblem = $state<Problem | null>(null);
 	let reading = $state(false);
 	let busy = $state(false);
-	let open = $state<{ mode: 'new' } | { mode: 'edit' | 'nested'; id: string } | null>(null);
+	let open = $state<{ mode: 'new' } | { mode: 'edit' | 'nested' | 'queued'; id: string } | null>(null);
 	// The ETag is taken when Delete is clicked: the question is about the block as shown then.
 	let asking = $state<{ block: Block; etag: string } | null>(null);
 	let refused = $state<{ id: string; problem: Problem } | null>(null);
@@ -35,6 +54,49 @@
 	let changing = $state(false);
 	let retried = false;
 	const off = $derived(open !== null || busy || reading);
+	const missing = $derived(batchOnly && loadProblem?.status === 404);
+	const shown = $derived(missing ? [] : blocks);
+	/** what the last Add to batch answered; its form is closed by then */
+	let note = $state<{ n: number; warnings: { check: string; message: string }[] } | null>(null);
+
+	// The id of a queued create, asked for while its form is open. Only the latest kind's answer counts.
+	let newId = $state<string | null>(null);
+	let idProblem = $state<Problem | null>(null);
+	let asked = 0;
+	async function ask(kind: BlockKind) {
+		const mine = ++asked;
+		newId = idProblem = null;
+		const r = await sure(api.POST('/v1/ids', { body: { kind } }), noRead);
+		if (mine !== asked) return;
+		if (r.data?.id) newId = r.data.id;
+		else idProblem = problemOf(r.response, r.error) ?? { status: 0, title: 'No id could be had for the new block' };
+	}
+
+	const added = (form: typeof open) => (warnings: { check: string; message: string }[]) => {
+		note = { n: $batch.length, warnings };
+		if (open === form) open = null;
+	};
+
+	const ID = /^[a-z0-9-]+=[0-9a-f-]+$/;
+	const headerOfModel = (m: BlockModel) => (m.kind === 'on' ? m.events.join(' or ') : m.kind === 'define' ? m.name : m.expr);
+	// The queued steps of this tab. Bodies and forms come from localStorage.
+	const queued = $derived(
+		$batch.flatMap((op, n) => {
+			if (!op.form || new URL(op.form, 'http://x').pathname !== ui) return [];
+			const s = { n, op, form: op.form };
+			if (rowOf(s)?.kind !== 'block') return [];
+			const href = `${op.form}&step=${n}`;
+			if (op.method === 'POST') {
+				const body = bodyOf(s);
+				const kind = KINDS.find((k) => k === body.kind);
+				const m = kind ? fromBody(kind, body) : null;
+				const id = typeof body.id === 'string' && ID.test(body.id) ? body.id : null;
+				return [{ n, href, create: true, kind: kind ?? '', header: m ? headerOfModel(m) : '', parent: m && id ? { id, branches: branchesOf(m) } : null }];
+			}
+			const id = op.path.slice(op.path.lastIndexOf('/') + 1);
+			return [{ n, href, create: false, kind: ID.test(id) ? id.slice(0, id.indexOf('=')) : '', header: id, parent: null }];
+		})
+	);
 
 	// Only the latest read may apply.
 	let seq = 0;
@@ -51,12 +113,16 @@
 			blocks = (data as { blocks?: Block[] }).blocks ?? [];
 			etag = response.headers.get('ETag') ?? '';
 			version++;
-		} else blocks = null;
+		} else {
+			blocks = null;
+			etag = '';
+		}
 	}
 	onMount(() => void load());
 
 	function reload() {
 		open = null;
+		note = null;
 		retried = false;
 		changing = false;
 		void load();
@@ -73,6 +139,7 @@
 	async function send(method: 'POST' | 'PATCH' | 'DELETE', path: string, read: string, body?: unknown): Promise<Problem | null> {
 		busy = true;
 		late = null;
+		note = null;
 		try {
 			const p = await write(method, path, read, body);
 			if (!p) reload();
@@ -101,6 +168,7 @@
 	function show(next: NonNullable<typeof open>) {
 		refused = null;
 		late = null;
+		note = null;
 		open = next;
 	}
 	const whatOf = (b: Block) => `${b.kind} block ${headerOf(b)}`;
@@ -110,44 +178,95 @@
 {#snippet controls(b: Block)}
 	{@const what = whatOf(b)}
 	<button type="button" aria-label={`Edit ${what}`} disabled={off} onclick={() => show({ mode: 'edit', id: b.id! })}>✎</button>
-	<button type="button" aria-label={`Delete ${what}`} disabled={off} onclick={() => (asking = { block: b, etag })}>✕</button>
+	<button type="button" aria-label={`Delete ${what}`} disabled={off} onclick={() => { note = null; asking = { block: b, etag }; }}>✕</button>
+	<AddToBatch label={`Add delete of ${what} to batch`} ifMatch={etag} disabled={off} op={() => ({ method: 'DELETE', path: `/v1/blocks/${idPath(b.id!)}` })} onadded={() => (note = null)} />
 	{#if branchesOf(fromBlock(b)).length}
 		<button type="button" aria-label={`Add a block inside ${what}`} disabled={off} onclick={() => show({ mode: 'nested', id: b.id! })}>+ nested block</button>
 	{/if}
 {/snippet}
 
+{#snippet queueCreate(path: string, body: () => Record<string, unknown>)}
+	<AddToBatch ifMatch={etag || undefined} disabled={!newId} op={() => ({ method: 'POST', path, body: { ...body(), id: newId }, form: `${ui}?edit=block` })} onadded={added(open)} />
+	<ProblemList problem={idProblem} />
+{/snippet}
+
 {#snippet form(b: Block)}
 	{#key `${b.id} ${version}`}
-		<BlockForm initial={fromBlock(b)} was={fromBlock(b)} apply={(body) => submit('PATCH', `/v1/blocks/${idPath(b.id!)}`, body)} oncancel={close} onreload={reload} />
+		<BlockForm initial={fromBlock(b)} was={fromBlock(b)} apply={(body) => submit('PATCH', `/v1/blocks/${idPath(b.id!)}`, body)} oncancel={close} onreload={reload}>
+			{#snippet extra({ body, unchanged })}
+				<AddToBatch ifMatch={etag} disabled={unchanged} op={() => ({ method: 'PATCH', path: `/v1/blocks/${idPath(b.id!)}`, body: body(), form: `${ui}?edit=block:${b.id}` })} onadded={added(open)} />
+			{/snippet}
+		</BlockForm>
 	{/key}
 {/snippet}
 
 {#snippet below(b: Block)}
 	{#if open?.mode === 'nested' && open.id === b.id}
 		{#key `${b.id} ${version}`}
-			<BlockForm initial={emptyBlock('if')} kinds branches={branchesOf(fromBlock(b))} apply={(body) => submit('POST', `/v1/blocks/${idPath(b.id!)}/blocks`, body)} oncancel={close} onreload={reload} />
+			<BlockForm initial={emptyBlock('if')} kinds branches={branchesOf(fromBlock(b))} apply={(body) => submit('POST', `/v1/blocks/${idPath(b.id!)}/blocks`, body)} oncancel={close} onreload={reload} onkind={ask}>
+				{#snippet extra({ body })}{@render queueCreate(`/v1/blocks/${idPath(b.id!)}/blocks`, body)}{/snippet}
+			</BlockForm>
 		{/key}
 	{/if}
 	{#if refused && refused.id === b.id}<ProblemList problem={refused.problem} />{/if}
 {/snippet}
 
-<ProblemList problem={loadProblem} />
-<ProblemList problem={late} />
-{#if changing}
-	<div class="problems" role="alert">The draft is changing; reload the page <button type="button" onclick={reload}>Reload</button></div>
-{/if}
-{#if !answered}
-	<p class="muted" role="status">Loading…</p>
-{:else if blocks}
-	{#key version}
-		<BlocksView {blocks} {etag} ui={{ controls, form, below, editing: open?.mode === 'edit' ? open.id : null, stale }} />
-	{/key}
-	{#if open?.mode === 'new'}
+{#if step}
+	{#key step}<BlockStep {step} />{/key}
+{:else}
+	<ProblemList problem={missing ? null : loadProblem} />
+	<ProblemList problem={late} />
+	{#if changing}
+		<div class="problems" role="alert">The draft is changing; reload the page <button type="button" onclick={reload}>Reload</button></div>
+	{/if}
+	{#if note}
+		<div role="status">
+			<p>Added to the batch as step {note.n}</p>
+			{#if note.warnings.length}
+				<ul class="warn">
+					{#each note.warnings as w}<li>{w.check}: {w.message}</li>{/each}
+				</ul>
+			{/if}
+		</div>
+	{/if}
+	{#if !answered}
+		<p class="muted" role="status">Loading…</p>
+	{:else if shown}
 		{#key version}
-			<BlockForm initial={emptyBlock('if')} kinds apply={(body) => submit('POST', `${base}/blocks`, body)} oncancel={close} onreload={reload} />
+			<BlocksView blocks={shown} {etag} ui={{ controls, form, below, editing: open?.mode === 'edit' ? open.id : null, stale }} />
 		{/key}
-	{:else}
-		<button type="button" disabled={off} onclick={() => show({ mode: 'new' })}>+ block</button>
+		{#if open?.mode === 'new'}
+			{#key version}
+				<BlockForm initial={emptyBlock('if')} kinds apply={missing ? undefined : (body) => submit('POST', `${base}/blocks`, body)} oncancel={close} onreload={reload} onkind={ask}>
+					{#snippet extra({ body })}{@render queueCreate(`${base}/blocks`, body)}{/snippet}
+				</BlockForm>
+			{/key}
+		{:else}
+			<button type="button" disabled={off} onclick={() => show({ mode: 'new' })}>+ block</button>
+		{/if}
+	{/if}
+	{#if queued.length}
+		<ul class="queued">
+			{#each queued as s (s.n)}
+				<li>
+					{#if s.create}
+						Step {s.n + 1} (only in the batch): new {s.kind} block <code>{s.header}</code>
+					{:else}
+						Step {s.n + 1} changes {s.kind} block <code>{s.header}</code>
+					{/if}
+					<a href={s.href}>Edit step {s.n + 1}</a>
+					{#if s.parent?.branches.length}
+						<button type="button" aria-label={`Add a block inside step ${s.n + 1}`} disabled={off} onclick={() => show({ mode: 'queued', id: s.parent!.id })}>+ nested block</button>
+						{#if open?.mode === 'queued' && open.id === s.parent.id}
+							<!-- its parent is not in the draft: it can only be queued -->
+							<BlockForm initial={emptyBlock('if')} kinds branches={s.parent.branches} oncancel={close} onkind={ask}>
+								{#snippet extra({ body })}{@render queueCreate(`/v1/blocks/${s.parent!.id}/blocks`, body)}{/snippet}
+							</BlockForm>
+						{/if}
+					{/if}
+				</li>
+			{/each}
+		</ul>
 	{/if}
 {/if}
 {#if asking}
@@ -156,4 +275,7 @@
 
 <style>
 	.muted { color: var(--muted); }
+	.warn { color: var(--warn-text); background: var(--warn-bg); }
+	.queued { list-style: none; padding: 0; }
+	.queued li { padding: 4px 0; }
 </style>

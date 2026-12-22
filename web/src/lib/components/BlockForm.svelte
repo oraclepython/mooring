@@ -1,7 +1,7 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import type { Problem } from '../api/client';
-	import { armIndex, armPath, emptyBlock, errorsAt, errorsElsewhere, newKey, toCreate, toPatch, type Arm, type BlockKind, type BlockModel } from '../blockform';
+	import { KINDS, armIndex, armPath, emptyBlock, errorsAt, errorsElsewhere, newKey, toCreate, toPatch, type Arm, type BlockKind, type BlockModel } from '../blockform';
 	import BodyLines from './BodyLines.svelte';
 	import ProblemList from './ProblemList.svelte';
 
@@ -14,6 +14,7 @@
 		apply,
 		oncancel,
 		onreload,
+		onkind,
 		extra
 	}: {
 		initial: BlockModel;
@@ -25,8 +26,11 @@
 		branches?: { value: string; label: string }[];
 		branch?: string;
 		apply?: (body: Record<string, unknown>) => Promise<Problem | null>;
-		oncancel: () => void;
+		/** absent: the buttons of `extra` bring their own Cancel */
+		oncancel?: () => void;
 		onreload?: () => void;
+		/** the kind the form is on: once at the start, then at every change */
+		onkind?: (k: BlockKind) => void;
 		/** the batch buttons */
 		extra?: Snippet<[{ body: () => Record<string, unknown>; unchanged: boolean; kind: BlockKind }]>;
 	} = $props();
@@ -35,6 +39,7 @@
 	let chosen = $state(branch ?? branches?.[0]?.value ?? '');
 	let problem = $state<Problem | null>(null);
 	let busy = $state(false);
+	onMount(() => onkind?.(m.kind));
 
 	const request = (): Record<string, unknown> => (was ? toPatch(m, was) : { ...toCreate(m), ...(branches ? { branch: chosen } : {}) });
 	const unchanged = $derived(!!was && Object.keys(toPatch(m, was)).length === 0);
@@ -62,6 +67,7 @@
 		if (kind !== 'switch' && m.kind !== 'switch') next.lines = m.lines;
 		m = next;
 		restructured();
+		onkind?.(kind);
 	}
 	function toggle(event: string, on: boolean) {
 		m.events = on ? [...m.events, event] : m.events.filter((e) => e !== event);
@@ -106,7 +112,7 @@
 	{#if kinds}
 		<div class="field">
 			<select aria-label="Block kind" value={m.kind} onchange={(e) => setKind(e.currentTarget.value as BlockKind)}>
-				{#each ['if', 'switch', 'on', 'define'] as k}<option value={k}>{k}</option>{/each}
+				{#each KINDS as k}<option value={k}>{k}</option>{/each}
 			</select>
 		</div>
 	{/if}
@@ -180,7 +186,7 @@
 	<div class="actions">
 		{#if apply}<button type="button" class="primary" disabled={busy || unchanged} onclick={run}>Apply to draft</button>{/if}
 		{@render extra?.({ body: request, unchanged, kind: m.kind })}
-		<button type="button" onclick={oncancel}>Cancel</button>
+		{#if oncancel}<button type="button" onclick={oncancel}>Cancel</button>{/if}
 	</div>
 </div>
 

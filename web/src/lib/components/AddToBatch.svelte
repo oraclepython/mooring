@@ -3,7 +3,20 @@
 	import { stage } from '../stage';
 	import type { Problem } from '../api/client';
 	import ProblemList from './ProblemList.svelte';
-	let { op, label, disabled = false, onadded }: { op: () => BatchOp; label?: string; disabled?: boolean; onadded?: () => void } = $props();
+	let {
+		op,
+		label,
+		disabled = false,
+		ifMatch,
+		onadded
+	}: {
+		op: () => BatchOp;
+		label?: string;
+		disabled?: boolean;
+		/** the draft ETag the data of the op was read at; absent: the current one */
+		ifMatch?: string;
+		onadded?: (warnings: { check: string; message: string }[]) => void;
+	} = $props();
 	let added = $state(false);
 	let busy = $state(false);
 	let problem = $state<Problem | null>(null);
@@ -13,24 +26,26 @@
 	// One click per form state: an identical op is not queued twice. A new op is queued only after the backend's Stage check accepts it.
 	async function click() {
 		const o = op();
+		// taken now: the form holding this button may be gone when the answer arrives
+		const done = onadded;
 		// An op with a secret is never "the same": the secret is not compared, so it is not remembered either.
 		const secret = (o.body as { secret?: unknown } | undefined)?.secret;
 		const j = secret ? null : JSON.stringify(o);
 		if (j !== null && j === last) {
 			added = true;
-			onadded?.();
+			done?.([]);
 			return;
 		}
 		busy = true;
 		problem = null;
 		warnings = [];
-		const ans = await stage(o);
+		const ans = await stage(o, undefined, ifMatch);
 		busy = false;
 		if (ans.ok) {
 			last = j;
 			added = true;
 			warnings = ans.warnings;
-			onadded?.();
+			done?.(ans.warnings);
 		} else {
 			problem = ans.problem;
 		}

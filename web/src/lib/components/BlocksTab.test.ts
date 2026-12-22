@@ -1,7 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { get } from 'svelte/store';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/state', () => ({ page: { params: {}, url: new URL('http://x/') } }));
 import { problemOf } from '../api/client';
 import { entityCall } from '../api/entity';
+import { batch, clear, queue, type BatchOp } from '../stores/batch';
+import { checked } from '../testing';
 import BlocksTab from './BlocksTab.svelte';
 import type { BlockWrite } from './BlocksTab.svelte';
 
@@ -16,6 +21,14 @@ let listReads: number;
 let writes: { method: string; path: string; ifMatch: string | null; body: unknown }[];
 let writeReply: () => Response | Promise<Response>;
 let listReply: (() => Response) | null;
+let kinds: string[];
+let idReply: (kind: string) => Response | Promise<Response>;
+let checks: { ifMatch: string | null; step: number; operations: BatchOp[] }[];
+let warnings: { check: string; message: string }[];
+let blockReply: (() => Response) | null;
+
+const UI = '/config/global/blocks';
+const UUID = '01a2421f-1f6d-7173-ac8f-e711a9bf85';
 
 beforeEach(() => {
 	list = [{ id: A, kind: 'if', expr_text: 'known', body: [{ text: 'a;' }], elsifs: [{ expr_text: 'static', body: [] }] }];
@@ -26,6 +39,12 @@ beforeEach(() => {
 	writes = [];
 	writeReply = () => Response.json({ effects: [], warnings: [] });
 	listReply = null;
+	kinds = [];
+	idReply = (kind) => Response.json({ id: `${kind}=${UUID}0${kinds.length}` });
+	checks = [];
+	warnings = [];
+	blockReply = null;
+	clear();
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const path = decodeURIComponent(new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname);
 		const etag = `"e${version}"`;
@@ -33,6 +52,18 @@ beforeEach(() => {
 			listReads++;
 			return listReply ? listReply() : Response.json({ blocks: list }, { headers: { ETag: etag } });
 		}
+		if (req.method === 'GET' && path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
+		if (path === '/v1/ids') {
+			const { kind } = await req.json();
+			kinds.push(kind);
+			return idReply(kind);
+		}
+		if (path === '/v1/draft/batch/check') {
+			const sent = await req.json();
+			checks.push({ ifMatch: req.headers.get('If-Match'), ...sent });
+			return Response.json({ step: sent.step, warnings });
+		}
+		if (req.method === 'GET' && path === `/v1/blocks/${A}`) return blockReply ? blockReply() : Response.json(list[0], { headers: { ETag: etag } });
 		if (req.method === 'GET' && path === `/v1/blocks/${N}`) return Response.json(nested, { headers: { ETag: nestedEtag ?? etag } });
 		const text = await req.text();
 		writes.push({ method: req.method, path, ifMatch: req.headers.get('If-Match'), body: text ? JSON.parse(text) : undefined });
@@ -48,7 +79,7 @@ const write: BlockWrite = async (method, path, etag, body) => {
 	const r = await entityCall(method, path, { etag, body });
 	return r.data ? null : problemOf(r.response, r.error);
 };
-const show = () => render(BlocksTab, { base: '/v1/global', write });
+const show = (extra: Record<string, unknown> = {}) => render(BlocksTab, { base: '/v1/global', ui: UI, step: null, write, ...extra });
 const flush = () => new Promise((r) => setTimeout(r, 30));
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const click = async (name: string | RegExp) => fireEvent.click(await screen.findByRole('button', { name }));
@@ -225,4 +256,159 @@ it('a delete after the draft changed elsewhere says so and reads the list again'
 	expect(await screen.findByText('theirs;')).toBeVisible();
 	expect(screen.getByText(/nothing was deleted/)).toBeVisible();
 	expect(writes.map((w) => w.ifMatch)).toEqual(['"e1"']);
+});
+
+const add = async () => {
+	await waitFor(() => expect(button('Add to batch')).toBeEnabled());
+	await fireEvent.click(button('Add to batch'));
+	await checked();
+};
+/** queues op and renders the tab in step mode on it */
+const showStep = (op: BatchOp) => {
+	queue(op);
+	return show({ step: { n: 0, op, form: op.form! } });
+};
+const Q = `if=${UUID}77`;
+const queued: BatchOp = { method: 'POST', path: '/v1/global/blocks', body: { kind: 'if', expr: { text: 'exists q' }, body: [{ text: 'q;' }], else: { body: [] }, id: Q }, form: `${UI}?edit=block` };
+const change: BatchOp = { method: 'PATCH', path: `/v1/blocks/${A}`, body: { expr: { text: 'queued' } }, form: `${UI}?edit=block:${A}` };
+
+it('Add to batch queues the create with an id, its form and the ETag of the read', async () => {
+	show();
+	await click('+ block');
+	await type('Condition', 'exists x');
+	await add();
+	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/global/blocks', body: { kind: 'if', expr: { text: 'exists x' }, body: [{ text: '' }], id: `if=${UUID}01` }, form: `${UI}?edit=block` }]);
+	expect(checks.map((c) => c.ifMatch)).toEqual(['"e1"']);
+	expect(screen.queryByLabelText('Condition')).toBeNull();
+	expect(screen.getByText('Added to the batch as step 1')).toBeVisible();
+	expect(writes).toHaveLength(0);
+	expect(listReads).toBe(1);
+});
+
+it('an edit is queued as a change of the block, and a delete without a form', async () => {
+	show();
+	await click('Edit if block known');
+	expect(button('Add to batch')).toBeDisabled();
+	await type('Condition', 'unknown');
+	await add();
+	await click('Add delete of if block known to batch');
+	await checked();
+	expect(get(batch)).toEqual([
+		{ method: 'PATCH', path: `/v1/blocks/${A}`, body: { expr: { text: 'unknown' } }, form: `${UI}?edit=block:${A}` },
+		{ method: 'DELETE', path: `/v1/blocks/${A}` }
+	]);
+	expect(screen.queryByText(/Added to the batch as step/)).toBeNull();
+	expect(screen.getByRole('link', { name: 'Edit step 1' })).toHaveAttribute('href', `${UI}?edit=block:${A}&step=0`);
+	expect(screen.getByText(/Step 1 changes if block/)).toBeVisible();
+	expect(screen.queryByText(/Step 2/)).toBeNull();
+	expect(kinds).toEqual([]);
+});
+
+it('a warning of the check is still shown after the form closed', async () => {
+	warnings = [{ check: 'C9', message: 'careful' }];
+	show();
+	await click('+ block');
+	await type('Condition', 'x');
+	await add();
+	expect(screen.queryByLabelText('Condition')).toBeNull();
+	expect(screen.getByText('C9: careful')).toBeVisible();
+	await click('+ block');
+	expect(screen.queryByText('C9: careful')).toBeNull();
+});
+
+it('a changed kind asks for a new id', async () => {
+	let release: () => void = () => {};
+	const held = new Promise<void>((r) => (release = r));
+	idReply = async (kind) => {
+		if (kind === 'if') await held;
+		return Response.json({ id: `${kind}=${UUID}0${kind === 'if' ? 1 : 2}` });
+	};
+	show();
+	await click('+ block');
+	await waitFor(() => expect(kinds).toEqual(['if']));
+	await fireEvent.change(screen.getByLabelText('Block kind'), { target: { value: 'on' } });
+	await waitFor(() => expect(kinds).toEqual(['if', 'on']));
+	release();
+	await flush();
+	await add();
+	expect(get(batch)[0].body).toMatchObject({ kind: 'on', id: `on=${UUID}02` });
+});
+
+it('without an id nothing can be queued', async () => {
+	idReply = () => Response.json({ status: 500, title: 'no ids today' }, { status: 500 });
+	show();
+	await click('+ block');
+	expect(await screen.findByText('no ids today')).toBeVisible();
+	expect(button('Add to batch')).toBeDisabled();
+	await apply();
+	await waitFor(() => expect(writes).toHaveLength(1));
+	expect(writes[0].body).not.toHaveProperty('id');
+});
+
+it('a queued block can get a nested one in the same batch', async () => {
+	queue(queued);
+	show();
+	await screen.findByText('a;');
+	expect(screen.getByText(/Step 1 \(only in the batch\): new if block/)).toHaveTextContent('exists q');
+	await click('Add a block inside step 1');
+	expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+	await fireEvent.change(screen.getByLabelText('Branch'), { target: { value: 'else' } });
+	await type('Condition', 'inner');
+	await add();
+	expect(get(batch)[1]).toMatchObject({ method: 'POST', path: `/v1/blocks/${Q}/blocks`, body: { kind: 'if', branch: 'else', expr: { text: 'inner' }, id: `if=${UUID}01` }, form: `${UI}?edit=block` });
+	expect(screen.getByText('Added to the batch as step 2')).toBeVisible();
+});
+
+it('step edit of a create keeps id and branch', async () => {
+	showStep({ ...queued, path: `/v1/blocks/${A}/blocks`, body: { ...(queued.body as object), branch: 'else' } });
+	expect(screen.getByLabelText('Condition')).toHaveValue('exists q');
+	expect(screen.queryByLabelText('Block kind')).toBeNull();
+	expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+	expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);
+	await type('Condition', 'exists r');
+	await click('Update step');
+	await waitFor(() => expect(get(batch)[0].body).toMatchObject({ kind: 'if', branch: 'else', id: Q, expr: { text: 'exists r' }, body: [{ text: 'q;' }] }));
+	expect(get(batch)).toHaveLength(1);
+	expect(kinds).toEqual([]);
+});
+
+it('step edit of a change shows the queued text and sends the difference to the draft', async () => {
+	showStep(change);
+	expect(await screen.findByLabelText('Condition')).toHaveValue('queued');
+	expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+	await type('Condition', 'known');
+	expect(button('Update step')).toBeDisabled();
+	await type('Condition', 'other');
+	await click('Update step');
+	await waitFor(() => expect(get(batch)[0]).toEqual({ ...change, body: { expr: { text: 'other' } } }));
+	expect(checks.map((c) => c.step)).toEqual([0]);
+});
+
+it('step edit of a block that is gone says so', async () => {
+	blockReply = () => Response.json({ status: 404, title: 'no such block' }, { status: 404 });
+	showStep(change);
+	expect(await screen.findByText(/exists only in the batch; remove it/)).toBeVisible();
+	expect(screen.queryByLabelText('Condition')).toBeNull();
+});
+
+it('a malformed step does not break the page', async () => {
+	queue({ method: 'POST', path: '/v1/global/blocks', body: 'nonsense', form: `${UI}?edit=block` });
+	queue({ method: 'POST', path: '/v1/global/blocks', body: { kind: 'if', expr: 5, elsifs: [null], id: '../x' }, form: `${UI}?edit=block` });
+	show();
+	await screen.findByText('a;');
+	expect(screen.getByRole('link', { name: 'Edit step 1' })).toBeVisible();
+	expect(screen.getByRole('link', { name: 'Edit step 2' })).toBeVisible();
+	expect(screen.queryByRole('button', { name: /Add a block inside step/ })).toBeNull();
+});
+
+it('a step of an unknown kind or with a bad id cannot be edited', async () => {
+	for (const op of [
+		{ method: 'POST', path: '/v1/global/blocks', body: { kind: 'nope' }, form: `${UI}?edit=block` },
+		{ method: 'PATCH', path: '/v1/blocks/NOT-AN-ID', body: {}, form: `${UI}?edit=block:x` }
+	] as BatchOp[]) {
+		const r = showStep(op);
+		expect(await screen.findByText(/exists only in the batch; remove it/)).toBeVisible();
+		r.unmount();
+		clear();
+	}
 });

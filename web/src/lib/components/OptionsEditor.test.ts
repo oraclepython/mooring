@@ -113,3 +113,9 @@ it('section limits the name picker; after and heading render', async () => {
 	expect(opts).toContain('time-offset');
 	expect(opts).not.toContain('domain-name-servers');
 });
+
+it('a block step is not theirs', () => {
+	const op = { method: 'POST' as const, path: '/v1/global/blocks', body: {} };
+	render(OptionsEditor, props({ step: { n: 0, op, form: '/config/global/blocks?edit=block' } }));
+	expect(screen.queryByRole('button', { name: 'Update step' })).toBeNull();
+});

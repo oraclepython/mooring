@@ -42,7 +42,7 @@
 	import type { StatementBody } from './StatementsEditor.svelte';
 	import AddToBatch from './AddToBatch.svelte';
 	import { batch } from '../stores/batch';
-	import { entityStep, rowStep, stepState } from '../stepedit';
+	import { entityStep, rowOf, rowStep, stepState } from '../stepedit';
 	import StepBanner from './StepBanner.svelte';
 	import BatchOnly from './BatchOnly.svelte';
 	import HistoryList from './HistoryList.svelte';
@@ -302,7 +302,8 @@
 {#if !tabs.includes(tab)}
 	<p role="status">This {noun} has no “{tab}” page.</p>
 {:else if tab === 'blocks'}
-	{#key id}<BlocksTab {base} write={blockWrite} />{/key}
+	<StepBanner {st} />
+	{#key id}<BlocksTab {base} ui={`${uiBase}/${idPath(id)}/blocks`} batchOnly={!!created && !entity && loadProblem?.status === 404} step={row} write={blockWrite} />{/key}
 {:else if tab === 'history'}
 	{#key id}<HistoryList entity={id} />{/key}
 {:else if tab === 'other'}
@@ -323,8 +324,9 @@
 	{@render tabBody({ tab, entity, reload, refresh: () => void load() })}
 {/if}
 <ProblemList problem={(st.kind === 'edit' || created) && loadProblem?.status === 404 ? null : loadProblem} />
-{#if st.kind === 'edit' && loadProblem?.status === 404 && !(editsQueued && own)}<BatchOnly />{/if}
-{#if (tab === 'options' || tab === 'statements') && !entity && created && loadProblem?.status === 404 && st.kind !== 'edit'}{@render batchNote(created.n)}{/if}
+<!-- A block step says for itself whether what it edits is there. -->
+{#if st.kind === 'edit' && loadProblem?.status === 404 && !(editsQueued && own) && rowOf(st.step)?.kind !== 'block'}<BatchOnly />{/if}
+{#if (tab === 'options' || tab === 'statements' || tab === 'blocks') && !entity && created && loadProblem?.status === 404 && st.kind !== 'edit'}{@render batchNote(created.n)}{/if}
 <!-- The details stay mounted (only hidden) so unsaved edits survive a look at another tab. -->
 <div hidden={tab !== 'general'}>
 	{#if !row}<StepBanner {st} />{/if}

@@ -148,7 +148,7 @@
 	</section>
 {/if}
 {#if tab === 'blocks'}
-	<BlocksTab base="/v1/global" write={blockWrite} />
+	<BlocksTab base="/v1/global" ui="/config/global/blocks" step={row} write={blockWrite} />
 {:else if global}
 	{#if tab === 'options'}
 		{#key reloads}

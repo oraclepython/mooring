@@ -6,7 +6,8 @@ vi.mock('$app/state', async () => await import('../testing-page.svelte'));
 import { goto } from '$app/navigation';
 import { page as pg } from '../testing-page.svelte';
 import Harness from './EntityPageHarness.svelte';
-import { batch } from '../stores/batch';
+import { batch, clear, queue } from '../stores/batch';
+import { get } from 'svelte/store';
 
 const G = 'group=01a2421f-1f6d-7173-ac8f-e711a9bf8320';
 let group: Record<string, unknown>;
@@ -551,3 +552,38 @@ for (const back of [false, true]) {
 		expect(await screen.findByText('The change to phones was not saved: refused late')).toBeVisible();
 	});
 }
+
+it('a block can be queued for a group that is only in the batch', async () => {
+	const made = 'if=01a2421f-1f6d-7173-ac8f-e711a9bf8401';
+	const sent: { ifMatch: string | null }[] = [];
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const path = decodeURIComponent(new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname);
+		if (path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
+		if (path === '/v1/ids') return Response.json({ id: made });
+		if (path === '/v1/draft/batch/check') {
+			sent.push({ ifMatch: req.headers.get('If-Match') });
+			return Response.json({ step: 1, warnings: [] });
+		}
+		return Response.json({ status: 404, title: 'no such group' }, { status: 404 });
+	});
+	clear();
+	queue({ method: 'POST', path: '/v1/groups', body: { id: G, name: 'new-g' }, form: '/config/groups/new' });
+	at('blocks');
+	render(Harness);
+	expect((await screen.findAllByText(/exists only in the batch \(step 1\)/)).some((e) => !e.closest('[hidden]'))).toBe(true);
+	await fireEvent.click(await screen.findByRole('button', { name: '+ block' }));
+	expect(screen.queryByText(/no such group/)).toBeNull();
+	expect(screen.queryByRole('button', { name: 'Apply to draft' })).toBeNull();
+	await fireEvent.input(screen.getByLabelText('Condition'), { target: { value: 'x' } });
+	await waitFor(() => expect(screen.getByRole('button', { name: 'Add to batch' })).toBeEnabled());
+	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
+	await waitFor(() => expect(get(batch)).toHaveLength(2));
+	expect(get(batch)[1]).toMatchObject({ method: 'POST', path: `/v1/groups/${G}/blocks`, body: { id: made }, form: `/config/groups/${G}/blocks?edit=block` });
+	expect(sent).toEqual([{ ifMatch: '"d1"' }]);
+
+	// Edit step on the same page: the form, without the note of a block that cannot be read.
+	pg.url = new URL(`http://x/config/groups/${G}/blocks?edit=block&step=1`);
+	expect(await screen.findByRole('button', { name: 'Update step' })).toBeVisible();
+	expect(screen.getByLabelText('Condition')).toHaveValue('x');
+	expect(screen.queryByText(/exists only in the batch; remove it/)).toBeNull();
+});
