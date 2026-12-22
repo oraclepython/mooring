@@ -27092,7 +27092,8 @@
     "required": [
      "id",
      "kind",
-     "notes"
+     "notes",
+     "skipped"
     ],
     "properties": {
      "id": {
@@ -27111,6 +27112,10 @@
       "items": {
        "$ref": "#/components/schemas/ImpactNote"
       }
+     },
+     "skipped": {
+      "type": "integer",
+      "description": "How many pools and reservations could not be evaluated; the notes leave them out"
      }
     }
    },

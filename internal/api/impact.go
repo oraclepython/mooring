@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"sort"
@@ -77,7 +78,7 @@ func (s *Server) handleImpact(w http.ResponseWriter, r *http.Request) {
 		k, _ := model.KindOf(it)
 		sc = impactScope{id: id, kind: string(k), item: it, path: path, sc: impactCatScope[k]}
 	}
-	im := &impactor{m: mm, sc: sc, ids: model.MooringIDs(mm)}
+	im := &impactor{m: mm, sc: sc, ids: model.MooringIDs(mm), log: s.log}
 	notes, err := im.run()
 	if err != nil {
 		s.fail(w, r, err)
@@ -88,7 +89,7 @@ func (s *Server) handleImpact(w http.ResponseWriter, r *http.Request) {
 		id = sc.id
 	}
 	w.Header().Set("ETag", tag)
-	writeJSON(w, http.StatusOK, map[string]any{"id": id, "kind": sc.kind, "notes": notes})
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "kind": sc.kind, "notes": notes, "skipped": im.skipped})
 }
 
 // target is a host or pool with its chain keys and effective values.
@@ -99,6 +100,9 @@ type impactTarget struct {
 	eff    map[string]semantic.Value
 }
 
+// effective is semantic.Effective; tests replace it.
+var effective = semantic.Effective
+
 type impactor struct {
 	m       *model.Model
 	sc      impactScope
@@ -106,6 +110,8 @@ type impactor struct {
 	targets []impactTarget
 	loaded  bool
 	defs    []model.GlobalItem
+	skipped int
+	log     *slog.Logger
 }
 
 func (im *impactor) run() ([]impactNote, error) {
@@ -233,7 +239,11 @@ func (im *impactor) hereNote(it any, key, path string) (string, error) {
 		if im.sc.sc == catalogue.Pool {
 			return "Controls which clients may get an address from this pool.", nil
 		}
-		entry, _, _ = catalogue.Lookup(strings.Fields(v.Keyword), false)
+		var found bool
+		entry, _, found = catalogue.Lookup(strings.Fields(v.Keyword), false)
+		if !found {
+			return "Mooring does not know this permit's effect.", nil
+		}
 	case *model.Param:
 		entry, _, _ = catalogue.Lookup(strings.Fields(v.Name), false)
 	case *model.Option:
@@ -278,18 +288,20 @@ func (im *impactor) load() error {
 		if errors.Is(err, semantic.ErrNotPlaced) {
 			continue
 		}
-		if err != nil {
-			return err
+		if err == nil {
+			var eff map[string]semantic.Value
+			eff, err = effective(im.m, e.Item)
+			if err == nil {
+				t := impactTarget{item: e.Item, chain: chain, inKeys: map[string]bool{}, eff: eff}
+				for _, c := range chain {
+					t.inKeys[c.Key] = true
+				}
+				im.targets = append(im.targets, t)
+				continue
+			}
 		}
-		eff, err := semantic.Effective(im.m, e.Item)
-		if err != nil {
-			return err
-		}
-		t := impactTarget{item: e.Item, chain: chain, inKeys: map[string]bool{}, eff: eff}
-		for _, c := range chain {
-			t.inKeys[c.Key] = true
-		}
-		im.targets = append(im.targets, t)
+		im.skipped++
+		im.log.Warn("impact: a target was left out", "id", *e.ID, "err_type", errType(err))
 	}
 	return nil
 }

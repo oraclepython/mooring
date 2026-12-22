@@ -111,6 +111,8 @@ type Config struct {
 	// often the drift watcher re-checks the live file besides inotify; 0 is
 	// off.
 	DriftSafetyPoll time.Duration
+	// DriftSafetyPollSeconds is MOORING_DRIFT_SAFETY_POLL_S (or 60), kept also when the poll is off.
+	DriftSafetyPollSeconds int
 	// LeasesSocket is the read-now socket of mooring-leases
 	// (MOORING_LEASES_SOCKET, default DefaultLeasesSocket); LeasesWait is
 	// how long POST /v1/leases/sync waits for it (0: 10 s).
@@ -242,6 +244,7 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 		}
 		poll = time.Duration(n) * time.Second
 	}
+	c.DriftSafetyPollSeconds = int(poll / time.Second)
 	switch v := getenv("MOORING_DRIFT_SAFETY_POLL"); v {
 	case "", "on":
 		c.DriftSafetyPoll = poll

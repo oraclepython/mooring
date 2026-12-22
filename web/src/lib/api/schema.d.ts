@@ -19389,6 +19389,8 @@ export interface components {
             /** @description global, or the kind of the entity. */
             kind: string;
             notes: components["schemas"]["ImpactNote"][];
+            /** @description How many pools and reservations could not be evaluated; the notes leave them out */
+            skipped: number;
         };
         /** @description Provenance (design G10): the newest history entry of the entity as {revision, cause, at}; the property is null when the entity has none (never applied, or pruned). cause reconcile means a hand edit of dhcpd.conf that Mooring adopted. */
         LastChange: {

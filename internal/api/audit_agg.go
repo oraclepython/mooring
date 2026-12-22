@@ -97,6 +97,9 @@ func (s *Server) FlushAudit(ctx context.Context) {
 // read at each sweep, and a change of the interval restarts the sweep timer
 // at once (a hook signals the loop; nothing is polled). Nothing but audit
 // rows is ever deleted.
+// auditHour is the unit of audit_prune_hours; tests shorten it.
+var auditHour = time.Hour
+
 func (s *Server) RunAudit(ctx context.Context) {
 	prune := func() {
 		retentionDays := s.Mooring().AuditRetentionDays
@@ -115,7 +118,7 @@ func (s *Server) RunAudit(ctx context.Context) {
 			s.log.Info("audit rows pruned", "deleted", n, "retention_days", retentionDays)
 		}
 	}
-	interval := func() time.Duration { return time.Duration(s.Mooring().AuditPruneHours) * time.Hour }
+	interval := func() time.Duration { return time.Duration(s.Mooring().AuditPruneHours) * auditHour }
 	changed := make(chan struct{}, 1)
 	s.OnMooringSettings(func(store.MooringSettings) {
 		select {

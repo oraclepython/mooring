@@ -79,8 +79,8 @@ func (s *Server) envMooring() (store.MooringSettings, []string) {
 			v.RestartWaitSeconds = 30
 		}
 	}
-	if set["MOORING_DRIFT_SAFETY_POLL_S"] && c.DriftSafetyPoll > 0 {
-		v.DriftSafetyPollSeconds = int(c.DriftSafetyPoll / time.Second)
+	if set["MOORING_DRIFT_SAFETY_POLL_S"] && c.DriftSafetyPollSeconds > 0 {
+		v.DriftSafetyPollSeconds = c.DriftSafetyPollSeconds
 	}
 	if set["MOORING_DRIFT_SAFETY_POLL"] {
 		v.DriftSafetyPoll = c.DriftSafetyPoll > 0
