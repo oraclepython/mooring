@@ -598,6 +598,9 @@ func (f *Follower) handleDockerEvent(e helperproto.DockerEvent) error {
 		save = true
 	}
 	if e.Action == "start" {
+		if t.After(f.inspectDie.at) {
+			f.inspectDie.id = "" // started again: the next die is a new death
+		}
 		select { // a start cuts the log loop's back-off short
 		case f.wake <- struct{}{}:
 		default:
@@ -613,6 +616,7 @@ func (f *Follower) handleDockerEvent(e helperproto.DockerEvent) error {
 // lateDie reports whether a streamed die is the death already reported from
 // inspect (same container, within lateDieWindow, same exit code when it has
 // one). A match clears the remembered die: at most one drop per inspect die.
+// A later start clears it too: the next die is a new death.
 func (f *Follower) lateDie(e helperproto.DockerEvent, t time.Time) bool {
 	d := t.Sub(f.inspectDie.at)
 	if d < 0 {

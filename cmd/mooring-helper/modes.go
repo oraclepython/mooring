@@ -48,8 +48,9 @@ func openSpool(stateDir string, log *slog.Logger) (*dhcpevent.Spool, error) {
 	aside := filepath.Join(stateDir, "spool.corrupt")
 	if err == nil {
 		if _, serr := os.Stat(aside); serr == nil && sp.Last() == 0 {
-			// A quarantine was interrupted before its gap was stored (leg 21, B-182.1).
-			log.Warn("resuming an interrupted spool quarantine")
+			// The publisher moved a damaged spool aside while streaming, or a
+			// quarantine was interrupted, before the gap was stored (leg 21, B-182.1).
+			log.Warn("new spool beside spool.corrupt; recording the spool-corrupt gap")
 			if err := appendCorruptGap(sp); err != nil {
 				sp.Close()
 				return nil, err
@@ -149,6 +150,9 @@ func publishEvents(ctx context.Context, getenv func(string) string, stdout io.Wr
 	}
 	// Asked of the spool itself, so damage found during a shutdown counts too.
 	if derr := sp.DamageErr(); derr != nil {
+		if ferr != nil && !errors.Is(ferr, context.Canceled) && !errors.Is(ferr, dhcpevent.ErrSpoolCorrupt) {
+			log.Error("publisher stopped with an error beside the spool damage", "err", ferr.Error())
+		}
 		log.Error("spool damaged while streaming; restarting the publisher to move it aside", "err", derr.Error())
 		sp.Close() // idempotent; the deferred Close is then a no-op
 		if qerr := quarantineSpool(c.stateDir, log, derr); qerr != nil {

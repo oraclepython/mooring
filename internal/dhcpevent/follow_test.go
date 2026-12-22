@@ -602,6 +602,18 @@ func TestLateDieOnlyOnce(t *testing.T) {
 	}
 }
 
+func TestLateDieAfterStartKept(t *testing.T) {
+	start := helperproto.DockerEvent{Action: "start", Time: t0.Add(5*time.Minute + 500*time.Millisecond), ContainerID: "c1"}
+	r, stop, gate := lateDieRig(t, start, lateDie(time.Second, 137))
+	r.waitFor("inspect died", func() bool { return r.count(Died) == 1 })
+	close(gate)
+	r.waitFor("second died", func() bool { return r.count(Died) == 2 })
+	stop()
+	if n := r.count(Died); n != 2 {
+		t.Errorf("died events = %d, want 2", n)
+	}
+}
+
 func TestStoppedContainerWaitsForStartEvent(t *testing.T) {
 	r := newRig(t, helperproto.State{ID: "c1", Running: false, StartedAt: t0})
 	r.saveCursor(Cursor{ContainerID: "c1", LogTime: t0.Add(10 * time.Second), LogHash: lineHash(ackMsg), EventTime: t0})

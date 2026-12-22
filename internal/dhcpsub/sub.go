@@ -148,6 +148,7 @@ func (s *Subscriber) once(ctx context.Context) (delivered bool, err error) {
 			// under its epoch, so keep the pair from now on.
 			if err := s.Store.DhcpEventCursorSet(ctx, store.HelperCursor{Epoch: helloEpoch, After: cur.After}); err != nil {
 				s.Log.Error("helper events: store epoch", "err", err)
+				s.setFailing(true)
 			}
 		}
 		epoch = helloEpoch
@@ -170,6 +171,7 @@ func (s *Subscriber) once(ctx context.Context) (delivered bool, err error) {
 	open := func() {
 		if !gateOpen {
 			s.setFailing(false)
+			s.update(func(st *Status) { st.LastError = "" })
 			gateOpen = true
 			s.Gate.Connected(ctx, basis)
 		}

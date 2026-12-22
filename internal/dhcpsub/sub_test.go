@@ -313,6 +313,7 @@ func TestZeroTimeUsesReceived(t *testing.T) {
 func TestStoreFailingKeepsGateClosed(t *testing.T) {
 	r := newRig(t, true)
 	r.add(t, "a", time.Now())
+	r.rec.epoch = r.sp.Epoch() // no epoch write: the first connection opens the gate
 	r.rec.setFails(-1)
 	stop := r.run(t)
 	defer stop()
@@ -348,6 +349,33 @@ func TestStoreRecoveredFirstEventReachesGate(t *testing.T) {
 	waitFor(t, "gate calls", func() bool { return len(r.gate.list()) >= 2 })
 	if c := r.gate.list(); !reflect.DeepEqual(c, []string{"connected", "event:d1"}) {
 		t.Fatalf("gate calls %v", c)
+	}
+}
+
+func TestStoreRecoveredFirstEventClearsLastError(t *testing.T) {
+	r := newRig(t, true)
+	if _, ok, err := r.sp.Append(dhcpevent.Event{ID: "d1", Type: dhcpevent.Died, Time: time.Now(), Source: dhcpevent.SourceLog}); err != nil || !ok {
+		t.Fatalf("append: %v %v", ok, err)
+	}
+	r.rec.epoch = r.sp.Epoch() // no epoch write: the failed set is the probe
+	r.rec.failLeft, r.rec.setFailLeft = 1, 1
+	stop := r.run(t)
+	defer stop()
+	waitFor(t, "gate event", func() bool { return slices.Contains(r.gate.list(), "event:d1") })
+	waitFor(t, "clean status", func() bool { st := r.sub.Status(); return st.Connected && st.LastError == "" })
+	if !strings.Contains(r.logs.String(), "store still failing") {
+		t.Fatalf("no probe log: %s", r.logs.String())
+	}
+}
+
+func TestEpochWriteFailureKeepsGateClosed(t *testing.T) {
+	r := newRig(t, true)
+	r.rec.setFailLeft = -1
+	stop := r.run(t)
+	defer stop()
+	waitFor(t, "probe log", func() bool { return strings.Contains(r.logs.String(), "store still failing") })
+	if c := r.gate.list(); connects(c) != 0 {
+		t.Fatalf("gate opened while the store fails: %v", c)
 	}
 }
 

@@ -606,7 +606,7 @@ func TestOpenSpoolResumesQuarantine(t *testing.T) {
 		wantCorruptGap(t, sp)
 		sp.Close()
 	}
-	if n := strings.Count(buf.String(), "resuming an interrupted spool quarantine"); n != 1 {
+	if n := strings.Count(buf.String(), "new spool beside spool.corrupt; recording the spool-corrupt gap"); n != 1 {
 		t.Fatalf("%d resume warnings: %s", n, buf.String())
 	}
 }
