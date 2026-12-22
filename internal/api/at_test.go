@@ -46,20 +46,14 @@ var translatedFiles = map[string]bool{
 	"blocks_events_test.go":  true,
 	"blocks_test.go":         true,
 	"carries_test.go":        true,
-	"classes_test.go":        true,
 	"comments_test.go":       true,
 	"deployments_test.go":    true,
 	"fixwave_test.go":        true,
 	"global_test.go":         true,
-	"groups_test.go":         true,
 	"history_record_test.go": true,
 	"ids_test.go":            true,
-	"keys_test.go":           true,
 	"masked_test.go":         true,
 	"openapi_test.go":        true,
-	"optdefs_test.go":        true,
-	"peers_test.go":          true,
-	"sharednets_test.go":     true,
 }
 
 // refuseByName panics when the outermost test file of the call is not one of

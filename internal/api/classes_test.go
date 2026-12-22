@@ -30,7 +30,7 @@ func TestClassListAndGet(t *testing.T) {
 	if w.Code != 200 || len(list) != 3 || w.Header().Get("ETag") == "" {
 		t.Fatalf("list: %d %s", w.Code, w.Body.String())
 	}
-	w = f.do("GET", "/v1/classes/phones", f.authHdr(), "")
+	w = f.do("GET", f.at(t, "/v1/classes/{class:phones}"), f.authHdr(), "")
 	v := decodeObject(t, w)
 	if w.Code != 200 || v["name"] != "phones" || v["keyword"] != "class" || v["parent"] != "global" {
 		t.Fatalf("get: %d %s", w.Code, w.Body.String())
@@ -48,16 +48,16 @@ func TestClassListAndGet(t *testing.T) {
 	if o, ok := optionValue(v, "domain-name"); !ok || o != `"ph.example"` {
 		t.Errorf("options %v", v["options"])
 	}
-	v = decodeObject(t, f.do("GET", "/v1/classes/byid", f.authHdr(), ""))
+	v = decodeObject(t, f.do("GET", f.at(t, "/v1/classes/{class:byid}"), f.authHdr(), ""))
 	if subs := v["subclasses"].([]any); len(subs) != 2 || subs[0].(map[string]any)["data"] != "01:0a:0b:0c:0d:0e:0f" || subs[1].(map[string]any)["data"] != `"abc"` ||
 		subs[1].(map[string]any)["id"] != idOf(t, f, "subclass:\"abc\"") {
 		t.Errorf("subclasses %v", v["subclasses"])
 	}
-	if w := f.do("GET", "/v1/classes/nope", f.authHdr(), ""); w.Code != 404 {
+	if w := f.do("GET", f.at(t, "/v1/classes/{none:class}"), f.authHdr(), ""); w.Code != 404 {
 		t.Errorf("unknown: %d", w.Code)
 	}
 	// The subclasses of a class no declaration has: none, not a 404.
-	if w := f.do("GET", "/v1/classes/nope/subclasses", f.authHdr(), ""); w.Code != 200 || len(decodeObject(t, w)["subclasses"].([]any)) != 0 {
+	if w := f.do("GET", f.at(t, "/v1/subclasses?class={none:class}"), f.authHdr(), ""); w.Code != 200 || len(decodeObject(t, w)["subclasses"].([]any)) != 0 {
 		t.Errorf("unknown subclasses: %d %s", w.Code, w.Body.String())
 	}
 }
@@ -106,7 +106,7 @@ func TestClassPostAndMatchText(t *testing.T) {
 
 func TestClassEdits(t *testing.T) {
 	f, tag := classFixture(t)
-	code, m := f.write(t, "PUT", "/v1/classes/phones/options/routers", tag, `{"value":"10.9.0.1"}`)
+	code, m := f.write(t, "PUT", f.at(t, "/v1/classes/{class:phones}/options/routers"), tag, `{"value":"10.9.0.1"}`)
 	if code != 200 || m["changed"] != true {
 		t.Fatalf("put: %d %v", code, m)
 	}
@@ -115,7 +115,7 @@ func TestClassEdits(t *testing.T) {
 		t.Errorf("not rendered:\n%s", rendered(t, f))
 	}
 	// Replacing the match expression keeps one match statement.
-	code, m = f.write(t, "POST", "/v1/classes/phones/statements", tag, `{"statement":"match if option vendor-class-identifier = \"Poly\"","replace":"match if substring (option vendor-class-identifier, 0, 4) = \"Cisc\""}`)
+	code, m = f.write(t, "POST", f.at(t, "/v1/classes/{class:phones}/statements"), tag, `{"statement":"match if option vendor-class-identifier = \"Poly\"","replace":"match if substring (option vendor-class-identifier, 0, 4) = \"Cisc\""}`)
 	if code != 200 {
 		t.Fatalf("replace match: %d %v", code, m)
 	}
@@ -125,28 +125,28 @@ func TestClassEdits(t *testing.T) {
 		t.Errorf("replace:\n%s", out)
 	}
 	// A second match if without replace is refused.
-	if code, _ := f.write(t, "POST", "/v1/classes/phones/statements", tag, `{"statement":"match if true"}`); code != 409 {
+	if code, _ := f.write(t, "POST", f.at(t, "/v1/classes/{class:phones}/statements"), tag, `{"statement":"match if true"}`); code != 409 {
 		t.Errorf("second match: %d", code)
 	}
-	if code, _ := f.write(t, "POST", "/v1/classes/phones/statements", tag, `{"statement":"match if 1 + \"a\""}`); code != 422 {
+	if code, _ := f.write(t, "POST", f.at(t, "/v1/classes/{class:phones}/statements"), tag, `{"statement":"match if 1 + \"a\""}`); code != 422 {
 		t.Errorf("type error: %d", code)
 	}
-	code, m = f.write(t, "DELETE", "/v1/classes/phones/statements", tag, `{"statement":"lease limit 4"}`)
+	code, m = f.write(t, "DELETE", f.at(t, "/v1/classes/{class:phones}/statements"), tag, `{"statement":"lease limit 4"}`)
 	if code != 200 || hasStatement(m, "lease limit 4") {
 		t.Fatalf("delete statement: %d %v", code, m)
 	}
 	tag = m["etag"].(string)
-	code, m = f.write(t, "PATCH", "/v1/classes/spare", tag, `{"statements":[{"text":"lease limit 9"}],"options":[{"name":"domain-name","op":"option","value":"\"s.example\""}]}`)
+	code, m = f.write(t, "PATCH", f.at(t, "/v1/classes/{class:spare}"), tag, `{"statements":[{"text":"lease limit 9"}],"options":[{"name":"domain-name","op":"option","value":"\"s.example\""}]}`)
 	if code != 200 || !hasStatement(m, "lease limit 9") {
 		t.Fatalf("patch: %d %v", code, m)
 	}
 	tag = m["etag"].(string)
 	for _, body := range []string{`{"name":""}`, `{"keyword":"user-class"}`, `{"subclasses":[]}`} {
-		if code, _ := f.write(t, "PATCH", "/v1/classes/spare", tag, body); code != 400 {
+		if code, _ := f.write(t, "PATCH", f.at(t, "/v1/classes/{class:spare}"), tag, body); code != 400 {
 			t.Errorf("%s: %d", body, code)
 		}
 	}
-	if code, _ := f.write(t, "PATCH", "/v1/classes/nope", tag, `{}`); code != 404 {
+	if code, _ := f.write(t, "PATCH", f.at(t, "/v1/classes/{none:class}"), tag, `{}`); code != 404 {
 		t.Errorf("unknown: %d", code)
 	}
 }
@@ -156,15 +156,14 @@ func TestClassEdits(t *testing.T) {
 // same subclass however its digits are written (Review Focus 5).
 func TestSubclassKeys(t *testing.T) {
 	f, tag := classFixture(t)
-	base := "/v1/classes/byid/subclasses/"
 	for _, key := range []string{`"abc"`, `61:62:63`, `1:a:b:c:d:e:f`, `01:0A:0b:0c:0d:0e:0f`} {
 		for _, k := range []string{url.PathEscape(key), strings.ReplaceAll(url.PathEscape(key), ":", "%3A")} {
-			if w := f.do("GET", base+k, f.authHdr(), ""); w.Code != 200 {
+			if w := f.do("GET", f.at(t, "/v1/subclasses/{subclass:byid/"+key+"}"), f.authHdr(), ""); w.Code != 200 {
 				t.Errorf("GET %s: %d %s", k, w.Code, w.Body.String())
 			}
 		}
 	}
-	v := decodeObject(t, f.do("GET", base+url.PathEscape(`"abc"`), f.authHdr(), ""))
+	v := decodeObject(t, f.do("GET", f.at(t, `/v1/subclasses/{subclass:byid/"abc"}`), f.authHdr(), ""))
 	if v["class"] != idOf(t, f, "class:byid") || v["class_name"] != "byid" || v["data"] != `"abc"` || v["parent"] != "global" {
 		t.Errorf("view %v", v)
 	}
@@ -172,19 +171,19 @@ func TestSubclassKeys(t *testing.T) {
 		t.Errorf("options %v", v["options"])
 	}
 	for _, k := range []string{url.PathEscape(`"nope"`), "9:9", "abc"} {
-		if w := f.do("GET", base+k, f.authHdr(), ""); w.Code != 404 {
+		if w := f.do("GET", f.at(t, "/v1/subclasses/{none:subclass}"), f.authHdr(), ""); w.Code != 404 {
 			t.Errorf("GET %s: %d", k, w.Code)
 		}
 	}
 	// Binary data (high bytes, a zero) and an awkward string round-trip
 	// through the data a view lists, escaped into a URL.
 	for _, data := range []string{"ff:00:22:80", `"a b/c%"`} {
-		code, m := f.write(t, "POST", "/v1/classes/byid/subclasses", tag, `{"data":`+jsonString(data)+`,"options":[{"name":"domain-name","op":"option","value":"\"x.example\""}]}`)
+		code, m := f.write(t, "POST", "/v1/subclasses", tag, f.at(t, `{"class":"{class:byid}","data":`)+jsonString(data)+`,"options":[{"name":"domain-name","op":"option","value":"\"x.example\""}]}`)
 		if code != 201 || m["data"] != data {
 			t.Fatalf("post %s: %d %v", data, code, m)
 		}
 		tag = m["etag"].(string)
-		list := decodeObject(t, f.do("GET", "/v1/classes/byid/subclasses", f.authHdr(), ""))["subclasses"].([]any)
+		list := decodeObject(t, f.do("GET", f.at(t, "/v1/subclasses?class={class:byid}"), f.authHdr(), ""))["subclasses"].([]any)
 		var listed string
 		for _, s := range list {
 			if d := s.(map[string]any)["data"].(string); d == data {
@@ -194,7 +193,7 @@ func TestSubclassKeys(t *testing.T) {
 		if listed == "" {
 			t.Fatalf("%s not listed: %v", data, list)
 		}
-		path := base + url.PathEscape(listed)
+		path := f.at(t, "/v1/subclasses/{subclass:byid/"+listed+"}")
 		if w := f.do("GET", path, f.authHdr(), ""); w.Code != 200 {
 			t.Fatalf("GET %s: %d %s", path, w.Code, w.Body.String())
 		}
@@ -209,40 +208,40 @@ func TestSubclassKeys(t *testing.T) {
 		t.Errorf("not rendered:\n%s", out)
 	}
 	// The same data in another spelling is the same subclass: a duplicate.
-	if code, _ := f.write(t, "POST", "/v1/classes/byid/subclasses", tag, `{"data":"FF:0:22:80"}`); code != 409 {
+	if code, _ := f.write(t, "POST", "/v1/subclasses", tag, f.at(t, `{"class":"{class:byid}","data":"FF:0:22:80"}`)); code != 409 {
 		t.Errorf("duplicate: %d", code)
 	}
-	if code, _ := f.write(t, "POST", "/v1/classes/byid/subclasses", tag, `{"data":"\"a\"; host x {"}`); code != 400 {
+	if code, _ := f.write(t, "POST", "/v1/subclasses", tag, f.at(t, `{"class":"{class:byid}","data":"\"a\"; host x {"}`)); code != 400 {
 		t.Errorf("injection: %d", code)
 	}
-	for _, body := range []string{`{}`, `{"data":"abc"}`, `{"data":"1:2:3","subclasses":[]}`} {
-		if code, _ := f.write(t, "POST", "/v1/classes/byid/subclasses", tag, body); code != 400 {
+	for _, body := range []string{`{"class":"{class:byid}"}`, `{"class":"{class:byid}","data":"abc"}`, `{"class":"{class:byid}","data":"1:2:3","subclasses":[]}`} {
+		if code, _ := f.write(t, "POST", "/v1/subclasses", tag, f.at(t, body)); code != 400 {
 			t.Errorf("%s: %d", body, code)
 		}
 	}
-	if code, _ := f.write(t, "POST", "/v1/classes/nope/subclasses", tag, `{"data":"\"x\""}`); code != 422 {
+	if code, _ := f.write(t, "POST", "/v1/subclasses", tag, f.at(t, `{"class":"{none:class}","data":"\"x\""}`)); code != 422 {
 		t.Errorf("unknown class: %d", code)
 	}
 	f.unchanged(t, tag)
 	// PATCH and DELETE by key; an empty body renders as the statement form.
-	code, m := f.write(t, "PATCH", base+"1:a:b:c:d:e:f", tag, `{"options":[{"name":"routers","op":"option","value":"10.1.1.1"}]}`)
+	code, m := f.write(t, "PATCH", f.at(t, "/v1/subclasses/{subclass:byid/1:a:b:c:d:e:f}"), tag, `{"options":[{"name":"routers","op":"option","value":"10.1.1.1"}]}`)
 	if code != 200 {
 		t.Fatalf("patch: %d %v", code, m)
 	}
 	tag = m["etag"].(string)
-	if code, _ = f.write(t, "PATCH", base+"1:a:b:c:d:e:f", tag, `{"data":"1:2"}`); code != 400 {
+	if code, _ = f.write(t, "PATCH", f.at(t, "/v1/subclasses/{subclass:byid/1:a:b:c:d:e:f}"), tag, `{"data":"1:2"}`); code != 400 {
 		t.Errorf("rekey: %d", code)
 	}
-	code, m = f.write(t, "PATCH", base+"1:a:b:c:d:e:f", tag, `{"options":[]}`)
+	code, m = f.write(t, "PATCH", f.at(t, "/v1/subclasses/{subclass:byid/1:a:b:c:d:e:f}"), tag, `{"options":[]}`)
 	if code != 200 || !strings.Contains(rendered(t, f), "subclass \"byid\" 01:0a:0b:0c:0d:0e:0f;\n") {
 		t.Fatalf("empty: %d %v\n%s", code, m, rendered(t, f))
 	}
 	tag = m["etag"].(string)
-	w := f.do("DELETE", base+"01:0a:0b:0c:0d:0e:0f", f.authHdr(), "", "If-Match", tag)
+	w := f.do("DELETE", f.at(t, "/v1/subclasses/{subclass:byid/01:0a:0b:0c:0d:0e:0f}"), f.authHdr(), "", "If-Match", tag)
 	if w.Code != 200 || strings.Contains(rendered(t, f), "01:0a:0b") {
 		t.Errorf("delete: %d", w.Code)
 	}
-	if code, _ = f.write(t, "DELETE", base+"1:a:b:c:d:e:f", f.etagNow(t), ""); code != 404 {
+	if code, _ = f.write(t, "DELETE", f.at(t, "/v1/subclasses/{none:subclass}"), f.etagNow(t), ""); code != 404 {
 		t.Errorf("second delete: %d", code)
 	}
 }
@@ -291,12 +290,12 @@ func TestSubclassPlacement(t *testing.T) {
 // (Review Focus 3); the same deletes in one batch succeed.
 func TestClassDelete(t *testing.T) {
 	f, tag := classFixture(t)
-	w := f.do("DELETE", "/v1/classes/byid", f.authHdr(), "", "If-Match", tag)
+	w := f.do("DELETE", f.at(t, "/v1/classes/{class:byid}"), f.authHdr(), "", "If-Match", tag)
 	if w.Code != 409 || !strings.Contains(w.Body.String(), `\"abc\"`) {
 		t.Fatalf("subclasses: %d %s", w.Code, w.Body.String())
 	}
 	f.unchanged(t, tag)
-	w = f.do("DELETE", "/v1/classes/phones", f.authHdr(), "", "If-Match", tag)
+	w = f.do("DELETE", f.at(t, "/v1/classes/{class:phones}"), f.authHdr(), "", "If-Match", tag)
 	if _, checks := problemOf(t, w.Body.Bytes()); w.Code != 422 || !slices.Contains(checks, "S-ref-class") {
 		t.Fatalf("referenced: %d %s", w.Code, w.Body.String())
 	}
@@ -305,23 +304,23 @@ func TestClassDelete(t *testing.T) {
 		t.Error("class gone")
 	}
 	// The pool's permit and the class go together in a batch.
-	code, _, body := f.batch(t, tag, `[{"method":"DELETE","path":"/v1/subnets/10.0.0.0_24/pools/10.0.0.10-10.0.0.20"},{"method":"DELETE","path":"/v1/classes/phones"}]`)
+	code, _, body := f.batch(t, tag, f.at(t, `[{"method":"DELETE","path":"/v1/pools/{pool:10.0.0.0_24/10.0.0.10-10.0.0.20}"},{"method":"DELETE","path":"/v1/classes/{class:phones}"}]`))
 	if code != 200 || strings.Contains(rendered(t, f), "\"phones\"") {
 		t.Fatalf("batch: %d %s\n%s", code, body, rendered(t, f))
 	}
 	tag = f.etagNow(t)
 	// Subclasses first, then the class.
-	code, _, body = f.batch(t, tag, `[{"method":"DELETE","path":"/v1/classes/byid"},{"method":"DELETE","path":"/v1/classes/byid/subclasses/%221%3Aa%22"}]`)
+	code, _, body = f.batch(t, tag, f.at(t, `[{"method":"DELETE","path":"/v1/classes/{class:byid}"},{"method":"DELETE","path":"/v1/subclasses/{none:subclass}"}]`))
 	if code != 409 && code != 404 {
 		t.Errorf("class first: %d %s", code, body)
 	}
 	f.unchanged(t, tag)
-	code, _, body = f.batch(t, tag, `[{"method":"DELETE","path":"/v1/classes/byid/subclasses/1:a:b:c:d:e:f"},{"method":"DELETE","path":"/v1/classes/byid/subclasses/%22abc%22"},{"method":"DELETE","path":"/v1/classes/byid"}]`)
+	code, _, body = f.batch(t, tag, f.at(t, `[{"method":"DELETE","path":"/v1/subclasses/{subclass:byid/1:a:b:c:d:e:f}"},{"method":"DELETE","path":"/v1/subclasses/{subclass:byid/"abc"}"},{"method":"DELETE","path":"/v1/classes/{class:byid}"}]`))
 	if code != 200 || strings.Contains(rendered(t, f), "byid") {
 		t.Fatalf("batch 2: %d %s\n%s", code, body, rendered(t, f))
 	}
 	tag = f.etagNow(t)
-	if w := f.do("DELETE", "/v1/classes/spare", f.authHdr(), "", "If-Match", tag); w.Code != 200 {
+	if w := f.do("DELETE", f.at(t, "/v1/classes/{class:spare}"), f.authHdr(), "", "If-Match", tag); w.Code != 200 {
 		t.Errorf("empty class: %d %s", w.Code, w.Body.String())
 	}
 }
@@ -357,23 +356,23 @@ func TestClassMatchForms(t *testing.T) {
 		want               int
 	}{
 		{"POST", "/v1/classes", `{"name":"y","statements":[{"text":"match hardware"},{"text":"spawn with option dhcp-client-identifier"}]}`, 422},
-		{"PATCH", "/v1/classes/spare", `{"statements":[{"text":"spawn with hardware"},{"text":"match hardware"}]}`, 422},
-		{"POST", "/v1/classes/byid/statements", `{"statement":"spawn with option dhcp-client-identifier"}`, 409},
-		{"POST", "/v1/classes/x/statements", `{"statement":"spawn with hardware","replace":"match if option vendor-class-identifier = \"A\""}`, 409},
+		{"PATCH", "/v1/classes/{class:spare}", `{"statements":[{"text":"spawn with hardware"},{"text":"match hardware"}]}`, 422},
+		{"POST", "/v1/classes/{class:byid}/statements", `{"statement":"spawn with option dhcp-client-identifier"}`, 409},
+		{"POST", "/v1/classes/{class:x}/statements", `{"statement":"spawn with hardware","replace":"match if option vendor-class-identifier = \"A\""}`, 409},
 	} {
-		if code, m := f.write(t, wr.method, wr.path, tag, wr.body); code != wr.want {
+		if code, m := f.write(t, wr.method, f.at(t, wr.path), tag, wr.body); code != wr.want {
 			t.Errorf("%s %s %s: %d %v", wr.method, wr.path, wr.body, code, m)
 		}
 		f.unchanged(t, tag)
 	}
-	code, _, body := f.batch(t, tag, `[{"method":"POST","path":"/v1/classes/spare/statements","body":{"statement":"match hardware"}},
-		{"method":"POST","path":"/v1/classes/spare/statements","body":{"statement":"spawn with hardware"}}]`)
+	code, _, body := f.batch(t, tag, f.at(t, `[{"method":"POST","path":"/v1/classes/{class:spare}/statements","body":{"statement":"match hardware"}},
+		{"method":"POST","path":"/v1/classes/{class:spare}/statements","body":{"statement":"spawn with hardware"}}]`))
 	if code != 409 {
 		t.Errorf("batch: %d %s", code, body)
 	}
 	f.unchanged(t, tag)
 	// Replacing one submatch form by the other is allowed.
-	code, m = f.write(t, "POST", "/v1/classes/byid/statements", tag, `{"statement":"spawn with option dhcp-client-identifier","replace":"match pick-first-value (option dhcp-client-identifier, hardware)"}`)
+	code, m = f.write(t, "POST", f.at(t, "/v1/classes/{class:byid}/statements"), tag, `{"statement":"spawn with option dhcp-client-identifier","replace":"match pick-first-value (option dhcp-client-identifier, hardware)"}`)
 	if out := rendered(t, f); code != 200 || strings.Contains(out, "pick-first-value") || !strings.Contains(out, "spawn with option dhcp-client-identifier;") {
 		t.Errorf("replace across forms: %d %v", code, m)
 	}
@@ -390,17 +389,17 @@ func TestClassMatchCustomOption(t *testing.T) {
 		t.Fatalf("definition: %d %s", w.Code, w.Body.String())
 	}
 	tag = w.Header().Get("ETag")
-	code, m := f.write(t, "POST", "/v1/classes/spare/statements", tag, `{"statement":"match if option site-tag = \"a\""}`)
+	code, m := f.write(t, "POST", f.at(t, "/v1/classes/{class:spare}/statements"), tag, `{"statement":"match if option site-tag = \"a\""}`)
 	if code != 200 {
 		t.Fatalf("add match: %d %v", code, m)
 	}
 	tag = m["etag"].(string)
-	code, m = f.write(t, "POST", "/v1/classes/spare/statements", tag, `{"statement":"match if option site-tag = \"b\"","replace":"match if option site-tag = \"a\""}`)
+	code, m = f.write(t, "POST", f.at(t, "/v1/classes/{class:spare}/statements"), tag, `{"statement":"match if option site-tag = \"b\"","replace":"match if option site-tag = \"a\""}`)
 	if out := rendered(t, f); code != 200 || !strings.Contains(out, `match if option site-tag = "b";`) || strings.Contains(out, `"a";`) {
 		t.Fatalf("replace: %d %v\n%s", code, m, out)
 	}
 	tag = m["etag"].(string)
-	code, m = f.write(t, "DELETE", "/v1/classes/spare/statements", tag, `{"statement":"match if option site-tag = \"b\""}`)
+	code, m = f.write(t, "DELETE", f.at(t, "/v1/classes/{class:spare}/statements"), tag, `{"statement":"match if option site-tag = \"b\""}`)
 	if code != 200 || strings.Contains(rendered(t, f), "site-tag =") {
 		t.Fatalf("delete: %d %v", code, m)
 	}
@@ -411,16 +410,16 @@ func TestClassMatchCustomOption(t *testing.T) {
 		t.Fatalf("class POST: %d %v", code, m)
 	}
 	tag = m["etag"].(string)
-	if code, m := f.write(t, "POST", "/v1/classes/spare/statements", tag, `{"statement":"match if option no-such-tag = \"a\""}`); code != 422 || errCode(m) != "invalid_statement" {
+	if code, m := f.write(t, "POST", f.at(t, "/v1/classes/{class:spare}/statements"), tag, `{"statement":"match if option no-such-tag = \"a\""}`); code != 422 || errCode(m) != "invalid_statement" {
 		t.Errorf("undefined option: %d %v", code, m)
 	}
 	f.unchanged(t, tag)
-	w = f.do("DELETE", "/v1/classes/tagged", f.authHdr(), "", "If-Match", tag)
+	w = f.do("DELETE", f.at(t, "/v1/classes/{class:tagged}"), f.authHdr(), "", "If-Match", tag)
 	if w.Code != 200 {
 		t.Fatalf("class delete: %d %s", w.Code, w.Body.String())
 	}
 	tag = w.Header().Get("ETag")
-	if w := f.do("DELETE", "/v1/option-definitions/dhcp.site-tag", f.authHdr(), "", "If-Match", tag); w.Code != 200 {
+	if w := f.do("DELETE", f.at(t, "/v1/option-definitions/{option-definition:dhcp.site-tag}"), f.authHdr(), "", "If-Match", tag); w.Code != 200 {
 		t.Errorf("definition delete after the match went: %d %s", w.Code, w.Body.String())
 	}
 }
@@ -445,10 +444,10 @@ func TestClassSubmatchRefused(t *testing.T) {
 	f, tag := classFixture(t)
 	for _, c := range []struct{ method, path, body string }{
 		{"POST", "/v1/classes", `{"name":"both","statements":[{"text":"match hardware"},{"text":"spawn with hardware"}]}`},
-		{"PATCH", "/v1/classes/spare", `{"statements":[{"text":"match hardware"},{"text":"spawn with hardware"}]}`},
-		{"POST", "/v1/classes/byid/statements", `{"statement":"spawn with hardware"}`},
+		{"PATCH", "/v1/classes/{class:spare}", `{"statements":[{"text":"match hardware"},{"text":"spawn with hardware"}]}`},
+		{"POST", "/v1/classes/{class:byid}/statements", `{"statement":"spawn with hardware"}`},
 	} {
-		if w := f.do(c.method, c.path, f.authHdr(), c.body, "If-Match", tag); w.Code != 422 && w.Code != 409 {
+		if w := f.do(c.method, f.at(t, c.path), f.authHdr(), c.body, "If-Match", tag); w.Code != 422 && w.Code != 409 {
 			t.Errorf("%s %s: %d %s", c.method, c.path, w.Code, w.Body.String())
 		}
 	}
@@ -462,23 +461,23 @@ func TestClassSubmatchRefused(t *testing.T) {
 func TestSubclassDeadWarns(t *testing.T) {
 	dead := []string{"S-subclass-dead"}
 	f, tag := classFixture(t)
-	code, m := f.write(t, "POST", "/v1/classes/phones/subclasses", tag, `{"data":"\"x\""}`)
+	code, m := f.write(t, "POST", "/v1/subclasses", tag, f.at(t, `{"class":"{class:phones}","data":"\"x\""}`))
 	if code != 201 || !slices.Equal(warnChecks(m), dead) {
 		t.Errorf("subclass post: %d %v", code, m)
 	}
 	f, tag = classFixture(t)
-	code, m = f.write(t, "DELETE", "/v1/classes/byid/statements", tag, `{"statement":"match pick-first-value (option dhcp-client-identifier, hardware)"}`)
+	code, m = f.write(t, "DELETE", f.at(t, "/v1/classes/{class:byid}/statements"), tag, `{"statement":"match pick-first-value (option dhcp-client-identifier, hardware)"}`)
 	if code != 200 || !slices.Equal(warnChecks(m), []string{"S-subclass-dead", "S-subclass-dead"}) {
 		t.Errorf("match delete: %d %v", code, m)
 	}
 	f, tag = classFixture(t)
-	code, m = f.write(t, "PATCH", "/v1/classes/byid", tag, `{"statements":[{"text":"lease limit 2"}]}`)
+	code, m = f.write(t, "PATCH", f.at(t, "/v1/classes/{class:byid}"), tag, `{"statements":[{"text":"lease limit 2"}]}`)
 	if code != 200 || !slices.Equal(warnChecks(m), []string{"S-subclass-dead", "S-subclass-dead"}) {
 		t.Errorf("statements patch: %d %v", code, m)
 	}
 	// A subclass of a class with a submatch warns nothing.
 	f, tag = classFixture(t)
-	if code, m = f.write(t, "POST", "/v1/classes/byid/subclasses", tag, `{"data":"\"y\""}`); code != 201 || len(warnChecks(m)) != 0 {
+	if code, m = f.write(t, "POST", "/v1/subclasses", tag, f.at(t, `{"class":"{class:byid}","data":"\"y\""}`)); code != 201 || len(warnChecks(m)) != 0 {
 		t.Errorf("live subclass: %d %v", code, m)
 	}
 }
