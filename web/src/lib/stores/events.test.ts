@@ -325,4 +325,51 @@ it('refetchEvents keeps the rows and reports when the read fails', async () => {
 	await refetchEvents();
 	expect(get(events).map((e) => e.id)).toEqual(['e1']);
 	expect(get(eventsError)).not.toBeNull();
+	expect(get(gapNotice)).toBe(true);
+});
+
+/** later returns a promise for GET and its answer function. */
+const later = () => {
+	let answer: (v: unknown) => void = () => {};
+	GET.mockReturnValueOnce(new Promise((r) => (answer = r)));
+	return (v: unknown) => answer(v);
+};
+
+it('refetchEvents during a filter load reads that filter again and keeps no row of the old one', async () => {
+	GET.mockResolvedValueOnce(page([ev(9), ev(8)]));
+	await loadEvents({ types: [], ip: '', mac: '' });
+	const first = later();
+	const load = loadEvents({ types: ['decline'], ip: '', mac: '' });
+	GET.mockResolvedValueOnce(page([ev(3, { type: 'decline' })]));
+	await refetchEvents();
+	first(page([ev(2, { type: 'decline' })]));
+	await load;
+	expect(get(events).map((e) => e.id)).toEqual(['e3']);
+	expect(GET.mock.calls[2][1].params.query.type).toEqual(['decline']);
+});
+
+it('load more pressed during a refetch, answered after it, is dropped', async () => {
+	GET.mockResolvedValueOnce(page([ev(5), ev(4)], 'c4'));
+	await loadEvents({ types: [], ip: '', mac: '' });
+	const top = later();
+	const refetch = refetchEvents();
+	const deep = later();
+	const more = loadMore();
+	top(page([ev(9), ev(8)], 'c8'));
+	await refetch;
+	deep(page([ev(3)], 'c3'));
+	await more;
+	expect(get(events).map((e) => e.id)).toEqual(['e9', 'e8']);
+	expect(get(nextCursor)).toBe('c8');
+});
+
+it('a live row that arrives during a refetch stays, even when it is not the newest', async () => {
+	GET.mockResolvedValueOnce(page([ev(1)]));
+	await loadEvents({ types: [], ip: '', mac: '' });
+	const top = later();
+	const refetch = refetchEvents();
+	onDhcpEvent(ev(7) as never);
+	top(page([ev(9), ev(8)], 'c8'));
+	await refetch;
+	expect(get(events).map((e) => e.id)).toEqual(['e9', 'e8', 'e7']);
 });
