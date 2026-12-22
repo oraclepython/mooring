@@ -192,3 +192,35 @@ func TestRunAuditZeroKeeps(t *testing.T) {
 		t.Fatalf("cuts %v, want one near %v", p.cuts, want)
 	}
 }
+
+// TestRunAuditResetsInterval: a change of audit_prune_hours takes effect at
+// once, not after the old interval.
+func TestRunAuditResetsInterval(t *testing.T) {
+	f := moptFx(t)
+	p := &auditProbe{auditRecorder: &auditRecorder{Store: f.srv.store}}
+	f.srv.store = p
+	if c, b, _ := f.patchMooring(`"0"`, `{"audit_prune_hours":168}`); c != 200 {
+		t.Fatalf("%d %s", c, b)
+	}
+	old := auditHour
+	auditHour = 100 * time.Millisecond // old interval 16.8 s, new 100 ms
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { f.srv.RunAudit(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done; auditHour = old })
+	count := func() int { p.mu.Lock(); defer p.mu.Unlock(); return len(p.cuts) }
+	time.Sleep(50 * time.Millisecond)
+	if n := count(); n != 1 {
+		t.Fatalf("prunes before the patch = %d, want 1 (the one at start)", n)
+	}
+	if c, b, _ := f.patchMooring(`"1"`, `{"audit_prune_hours":1}`); c != 200 {
+		t.Fatalf("%d %s", c, b)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for count() < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if count() < 2 {
+		t.Fatal("no prune after the interval was shortened")
+	}
+}

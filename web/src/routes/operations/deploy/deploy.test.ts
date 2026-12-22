@@ -57,7 +57,7 @@ it('a failed-at-test problem shows the step and message, never Applied', async (
 	await screen.findByText('dhcpd -t passed');
 	await fireEvent.click(screen.getByRole('button', { name: 'Deploy now' }));
 	s.release();
-	expect(await screen.findByText(/Deployment failed at step test/)).toBeInTheDocument();
+	expect(await screen.findByText(/Failed at step test/)).toBeInTheDocument();
 	expect(screen.getByText(/dhcpd -t refused the file/)).toBeInTheDocument();
 	expect(screen.getByText(/line 3: bad/)).toBeInTheDocument();
 	expect(screen.queryByText('Applied')).toBeNull();
@@ -221,7 +221,7 @@ it('a 422 result shows the problem under the steps', async () => {
 	await start();
 	onDeployStep({ id: 'd9', kind: 'deployment', step: 'test', state: 'failed', at: '2026-12-03T10:00:01Z' });
 	onDeployResult({ id: 'd9', kind: 'deployment', status: 'failed', http_status: 422, body: { title: 'deployment failed', step: 'test', deployment_status: 'failed', problems: ['line 3: bad'] } });
-	expect(await screen.findByText(/Deployment failed at step test/)).toBeInTheDocument();
+	expect(await screen.findByText(/Failed at step test/)).toBeInTheDocument();
 	expect(screen.getByText(/line 3: bad/)).toBeInTheDocument();
 	expect(screen.getByText('test')).toBeInTheDocument();
 	expect(screen.queryByText('Applied')).toBeNull();
@@ -241,4 +241,37 @@ it('?op= of a deployment the API no longer knows shows its row, not a blank cons
 	render(Page);
 	expect(await screen.findByText(/The deployment ended as failed; details are on the Deployments page/)).toBeInTheDocument();
 	window.history.pushState({}, '', '/');
+});
+
+function stubReads(diff: () => Response | Promise<Response>, draft: () => Response | Promise<Response>) {
+	operation.set(null);
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
+		if (u.pathname === '/v1/draft/diff') return diff();
+		if (u.pathname === '/v1/draft/validate') return Response.json({ ok: true, problems: [] });
+		if (u.pathname === '/v1/draft') return draft();
+		return new Response(null, { status: 500 });
+	});
+}
+const okDraft = () => Response.json({ head: 'h', base: 'b', changes: [{}], effects: [], warnings: [], pre_existing: [] }, { headers: { ETag: '"h1"' } });
+
+it('a failed diff read is said and blocks Deploy', async () => {
+	stubReads(() => new Response(null, { status: 500 }), okDraft);
+	render(Page);
+	expect(await screen.findByText(/could not be read; reload before deploying/)).toBeInTheDocument();
+	expect(await screen.findByText('dhcpd -t passed')).toBeInTheDocument();
+	expect(screen.getByRole('button', { name: 'Deploy now' })).toBeDisabled();
+});
+
+it('a thrown draft read is said, and Testing… ends', async () => {
+	stubReads(
+		() => Response.json({ text: '+a', semantic: [] }),
+		() => {
+			throw new TypeError('network');
+		}
+	);
+	render(Page);
+	expect(await screen.findByText(/could not be read; reload before deploying/)).toBeInTheDocument();
+	const btn = await screen.findByRole('button', { name: 'Deploy now' });
+	expect(btn).toBeDisabled();
 });

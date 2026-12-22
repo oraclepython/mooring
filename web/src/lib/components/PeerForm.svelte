@@ -57,7 +57,7 @@
 	let empty = $derived(!!initial && Object.keys(body).length === 0);
 
 	async function apply() {
-		if (busy || step) return;
+		if (busy || step || batchOnly) return;
 		busy = true;
 		problem = await onapply(body);
 		busy = false;

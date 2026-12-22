@@ -5,7 +5,10 @@
 	import { idPath } from '../../../../../lib/api/paths';
 
 	type Sub = { id: string; data: string };
-	const title = (e: Entity | null) => (e && typeof e.name === 'string' ? e.name : '');
+	const title = (e: Entity | null, c: Record<string, unknown> | null) => {
+		const v = (e ?? c)?.name;
+		return typeof v === 'string' ? v : '';
+	};
 	const tabs = ['general', 'subclasses', 'options', 'statements', 'blocks', 'other', 'history'];
 </script>
 

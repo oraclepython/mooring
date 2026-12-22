@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { api, problemOf, type Problem } from '../../../../lib/api/client';
+	import { answered, api, noRead, problemOf, type Problem } from '../../../../lib/api/client';
 	import { draftEtag } from '../../../../lib/api/etag';
 	import { idPath } from '../../../../lib/api/paths';
 	import type { components } from '../../../../lib/api/schema';
@@ -21,7 +21,7 @@
 	$effect(() => {
 		if (id) return;
 		void (async () => {
-			const r = await api.POST('/v1/ids', { body: { kind: 'subnet' } });
+			const r = await answered(api.POST('/v1/ids', { body: { kind: 'subnet' } }), noRead);
 			if (r.data?.id) id = r.data.id;
 			else idProblem = problemOf(r.response, r.error) ?? { status: 0, title: 'No id could be had for the new subnet' };
 		})();
@@ -31,7 +31,7 @@
 	async function create(body: Record<string, unknown>): Promise<Problem | null> {
 		const etag = await draftEtag();
 		if (!etag) return { status: 0, title: 'The draft ETag could not be read; reload the page' };
-		const { data, response, error } = await api.POST('/v1/subnets', { params: { header: { 'If-Match': etag } }, body: body as Subnet });
+		const { data, response, error } = await answered(api.POST('/v1/subnets', { params: { header: { 'If-Match': etag } }, body: body as Subnet }));
 		if (!data?.id) return problemOf(response, error);
 		await goto(`/network/subnets/${idPath(data.id)}/general`);
 		return null;

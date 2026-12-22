@@ -1,6 +1,14 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+const driftListeners = new Set<(s: unknown) => void>();
+vi.mock('../../../lib/stores/drift', async (orig) => ({
+	...(await orig<typeof import('../../../lib/stores/drift')>()),
+	onDrift: (f: (s: unknown) => void) => {
+		driftListeners.add(f);
+		return () => driftListeners.delete(f);
+	}
+}));
 import Page from './+page.svelte';
 
 const base = { rendered_equal: true, semantic_diff: [], live_sha256: 'aaa111', deployed_sha256: 'bbb222' };
@@ -129,4 +137,93 @@ it.each([
 	vi.stubGlobal('fetch', async () => Response.json({ ...base, drift: false, dhcpd }));
 	const { container } = render(Page);
 	await vi.waitFor(() => expect(container.querySelector('section.dhcpd')?.textContent).toContain(`Gate: closed (${words})`));
+});
+
+const reconcileBody = { changed: true, head: 'h', base: 'b', changes: [], effects: [], warnings: [], pre_existing: [] };
+function reconcileFetch(opts: { driftAfter?: 'clear' | 'fail'; posts?: string[]; gets?: string[] } = {}) {
+	let reconciled = false;
+	return async (req: Request) => {
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
+		if (u.pathname === '/v1/drift') {
+			opts.gets?.push('drift');
+			if (reconciled && opts.driftAfter === 'fail') return new Response(null, { status: 500 });
+			if (reconciled) return Response.json({ ...base, drift: false });
+			return Response.json({ ...base, drift: true, rendered_equal: false, semantic_diff: [{ subject: 'subnet 10.0.0.0/24', change: 'changed' }] });
+		}
+		if (u.pathname === '/v1/reconcile') {
+			opts.posts?.push('x');
+			reconciled = true;
+			await new Promise((r) => setTimeout(r, 20));
+			return Response.json(reconcileBody);
+		}
+		if (u.pathname === '/v1/leases') {
+			opts.gets?.push('leases');
+			return Response.json({ as_of: '2026-12-05T10:00:00Z', sync: null, dhcpd: null, leases: [], findings: [] });
+		}
+		if (u.pathname === '/v1/draft') return Response.json(reconcileBody, { headers: { ETag: '"h2"' } });
+		return new Response(null, { status: 500 });
+	};
+}
+async function reconcileNow() {
+	await fireEvent.click(await screen.findByRole('button', { name: 'Reconcile' }));
+	await fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
+}
+
+it('after Reconcile the differences are read again and gone', async () => {
+	vi.stubGlobal('fetch', reconcileFetch());
+	render(Page);
+	await reconcileNow();
+	expect(await screen.findByText('No drift')).toBeInTheDocument();
+	expect(screen.queryByRole('button', { name: 'Reconcile' })).toBeNull();
+	expect(screen.getByText('Recorded: the live file is the new base.')).toBeInTheDocument();
+});
+
+it('a failed re-read is said, the Recorded message stays and the stale diff goes', async () => {
+	vi.stubGlobal('fetch', reconcileFetch({ driftAfter: 'fail' }));
+	render(Page);
+	await reconcileNow();
+	expect(await screen.findByText(/Recorded: the live file is the new base/)).toBeInTheDocument();
+	// the leases answer is fine, so the only alert is the failed drift read
+	await vi.waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(1));
+	expect(screen.getByRole('alert').textContent).not.toMatch(/lease findings/);
+	expect(screen.getByRole('alert').textContent?.length).toBeGreaterThan(0);
+	expect(screen.queryByText(/subnet 10\.0\.0\.0\/24/)).toBeNull();
+	expect(screen.queryByRole('button', { name: 'Reconcile' })).toBeNull();
+});
+
+it('a drift event reads the page again', async () => {
+	const gets: string[] = [];
+	vi.stubGlobal('fetch', reconcileFetch({ gets }));
+	render(Page);
+	await screen.findByRole('button', { name: 'Reconcile' });
+	await vi.waitFor(() => expect([...gets].sort()).toEqual(['drift', 'leases']));
+	driftListeners.forEach((f) => f(null));
+	await vi.waitFor(() => expect([...gets].sort()).toEqual(['drift', 'drift', 'leases', 'leases']));
+});
+
+it('two clicks send one request: Reconcile is disabled while the POST is pending', async () => {
+	const posts: string[] = [];
+	vi.stubGlobal('fetch', reconcileFetch({ posts }));
+	render(Page);
+	await reconcileNow();
+	// the POST has a 20 ms delay: the button is still there, and disabled
+	const btn = screen.getByRole('button', { name: 'Reconcile' });
+	expect(btn).toBeDisabled();
+	// jsdom delivers a synthetic click to a disabled button's handler, so the
+	// busy guard in reconcile() is what stops the second request
+	await fireEvent.click(btn);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
+	await screen.findByText('No drift');
+	expect(posts).toEqual(['x']);
+});
+
+it('Reconcile reads the lease findings again with the drift', async () => {
+	const gets: string[] = [];
+	vi.stubGlobal('fetch', reconcileFetch({ gets }));
+	render(Page);
+	await screen.findByRole('button', { name: 'Reconcile' });
+	await vi.waitFor(() => expect(gets.filter((g) => g === 'leases')).toHaveLength(1));
+	await reconcileNow();
+	await screen.findByText('No drift');
+	await vi.waitFor(() => expect(gets.filter((g) => g === 'leases')).toHaveLength(2));
 });

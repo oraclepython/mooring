@@ -79,3 +79,15 @@ it('the gap notice has a Reload button that reads the list again', async () => {
 	await fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
 	await vi.waitFor(() => expect(urls).toHaveLength(2));
 });
+
+it('Reload of the gap notice reads the applied filter, not what is typed', async () => {
+	stub({ '': { items: [ev(1)], next: '' } });
+	render(Page);
+	await screen.findByText('host1');
+	const { gapNotice } = await import('../../../lib/stores/events');
+	await fireEvent.input(screen.getByLabelText('IP'), { target: { value: '10.0.0.7' } });
+	gapNotice.set(true);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Reload' }));
+	await vi.waitFor(() => expect(urls).toHaveLength(2));
+	expect(urls[1].searchParams.has('ip')).toBe(false);
+});

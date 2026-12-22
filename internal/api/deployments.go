@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -137,8 +138,34 @@ type deployProblem struct {
 	RestartedAt  *time.Time          `json:"restarted_at,omitempty"`
 }
 
+// deployTitles are the titles of the deployment problems by code; the code
+// itself is in errors[].code.
+var deployTitles = map[string]string{
+	"already_current":      "This revision is already deployed",
+	"ddns_log_failed":      "The DNS update log could not be read",
+	"deploy_failed":        "The deployment failed",
+	"deploy_unrecorded":    "The deployment ran but could not be recorded",
+	"deployment_running":   "A deployment or restart is already running",
+	"dhcpd_not_ready":      "dhcpd restarted but is not ready",
+	"dhcpd_restart_failed": "dhcpd could not be restarted",
+	"dhcpd_test_failed":    "dhcpd refuses the configuration",
+	"draft_not_empty":      "The draft has changes",
+	"draft_unreadable":     "The restore was applied, but the draft could not be read",
+	"drift":                "dhcpd.conf was changed outside Mooring",
+	"empty_draft":          "The draft has no changes to deploy",
+	"helper_busy":          "The helper is busy",
+	"helper_timeout":       "The helper did not answer in time",
+	"helper_unavailable":   "The helper cannot be reached",
+	"internal_error":       "Internal error",
+	"live_unreadable":      "The live dhcpd.conf could not be read",
+	"not_found":            "Not found",
+	"not_imported":         "No configuration has been imported yet",
+	"not_restorable":       "This deployment cannot be restored",
+	"restore_failed":       "The deployment failed and the previous file could not be restored",
+}
+
 func newDeployProblem(status int, code, msg string) deployProblem {
-	return deployProblem{problem: problem{Type: "about:blank", Title: code, Status: status,
+	return deployProblem{problem: problem{Type: "about:blank", Title: cmp.Or(deployTitles[code], code), Status: status,
 		Errors: validate.Errors{{Code: code, Message: msg}}}}
 }
 
@@ -378,8 +405,11 @@ func (s *Server) handleDeployments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := make([]deploymentView, 0, len(list))
+	q := r.URL.Query().Get("q")
 	for _, d := range list {
-		out = append(out, viewOfDeployment(d))
+		if matchQ(q, d.ID, d.RevisionID, string(d.Status), d.Backup) {
+			out = append(out, viewOfDeployment(d))
+		}
 	}
 	out, page := applyPage(out, pg)
 	writeJSON(w, http.StatusOK, map[string]any{"deployments": out, "page": page})
@@ -459,6 +489,9 @@ func (s *Server) handleValidate(w http.ResponseWriter, r *http.Request) {
 		p.Errors[0].Message = "validate could not run dhcpd -t: step " + de.Step + " failed; nothing was changed"
 		p.Problems = maskLines(res.Problems)
 		p.DeployStatus = "" // validate records no deployment
+		if p.Errors[0].Code == "deploy_failed" {
+			p.Title = "The validation could not run" // validate never speaks of a deployment
+		}
 		s.writeDeployProblem(w, r, p)
 	default:
 		s.fail(w, r, err)

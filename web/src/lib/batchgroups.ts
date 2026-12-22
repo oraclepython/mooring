@@ -32,6 +32,8 @@ type Own = { id?: string; kind: string } | null;
 /** ownOf is the entity a step is on: the path's id, the created id of a create (or a new, unnamed one), null for the global scope and comments. */
 function ownOf(op: BatchOp): Own {
 	const seg = op.path.replace(/^\/v1\//, '').split('/');
+	// A block is its own: its path does not say which scope holds it.
+	if (seg[0] === 'blocks') return ID.test(seg[1] ?? '') ? { id: seg[1], kind: seg[1].slice(0, seg[1].indexOf('=')) } : null;
 	const kind = FAMILY[seg[0]];
 	if (!kind) return null;
 	if (seg.length === 1) {
@@ -64,7 +66,7 @@ export function groupSteps(ops: BatchOp[], entities: Entity[] = []): Group[] {
 			const created = op.method === 'POST' && !!own && op.path.replace(/^\/v1\//, '').indexOf('/') < 0;
 			const name = (created ? bodyName(op.body) : undefined) ?? entities.find((e) => e.id === own?.id)?.name ?? own?.id;
 			g = own
-				? { key, id: own.id, kind: own.kind, title: `${own.kind} ${name ?? '(new)'}`, steps: [], created, href: null }
+				? { key, id: own.id, kind: own.kind, title: op.path.startsWith('/v1/blocks/') ? `${own.kind} block ${own.id}` : `${own.kind} ${name ?? '(new)'}`, steps: [], created, href: null }
 				: { key, kind: '', title: GLOBAL_TITLE, steps: [], created: false, href: null };
 			// A group links to the entity's page when the draft already has it: not one a step creates.
 			if (own?.id && !created) g.href = entityRoute(own.id);
@@ -72,6 +74,8 @@ export function groupSteps(ops: BatchOp[], entities: Entity[] = []): Group[] {
 			groups.push(g);
 		}
 		g.steps.push(i);
+		// A block's page is the one a step on it was queued from.
+		if (!g.href && g.id && op.form && op.path.startsWith('/v1/blocks/')) g.href = new URL(op.form, 'http://x').pathname;
 	});
 	return groups;
 }

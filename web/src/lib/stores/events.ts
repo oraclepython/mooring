@@ -14,11 +14,11 @@ const noFilter: EventFilter = { types: [], ip: '', mac: '' };
 export const events = writable<DhcpEvent[]>([]);
 export const nextCursor = writable('');
 export const eventsError = writable<Problem | null>(null);
-/** Live ddns-failure events since the last dismiss; driven only by SSE, never by a page read. */
 /** Set when a reconnect read suggests events were missed; cleared by the next loadEvents. */
 export const gapNotice = writable(false);
 /** Live events that could not be read (malformed payload or a handler error) since the page was reset. */
 export const eventsDropped = writable(0);
+/** ddns-failure events since the last dismiss: live ones, and those missed while the stream was down. */
 export const ddns = writable<{ count: number; latest: DhcpEvent } | null>(null);
 
 let filter: EventFilter = noFilter;
@@ -26,6 +26,8 @@ let loaded = false;
 /** Bumped by every loadEvents; an answer to an older request is dropped. */
 let gen = 0;
 let counted = new Set<string>();
+/** the known failures were read once; until then a read only fills counted */
+let primed = false;
 
 export function resetEvents(): void {
 	events.set([]);
@@ -38,6 +40,7 @@ export function resetEvents(): void {
 	gapNotice.set(false);
 	eventsDropped.set(0);
 	counted = new Set();
+	primed = false;
 }
 
 function query(f: EventFilter, cursor?: string) {
@@ -67,6 +70,18 @@ function merge(have: DhcpEvent[], add: DhcpEvent[]): DhcpEvent[] {
 	const fresh = add.filter((e) => !ids.has(e.id));
 	return fresh.length ? [...have, ...fresh].sort(newest) : have;
 }
+
+/** leaveEvents: the Events page is gone; stop collecting rows until it loads again. */
+export function leaveEvents(): void {
+	loaded = false;
+	gen++;
+	events.set([]);
+	nextCursor.set('');
+	eventsError.set(null);
+	gapNotice.set(false);
+}
+
+export const appliedFilter = () => filter;
 
 /** loadEvents reads the first page for a filter and replaces the rows. */
 export async function loadEvents(f: EventFilter): Promise<void> {
@@ -107,6 +122,7 @@ export async function loadMore(): Promise<void> {
 export async function reloadEvents(): Promise<void> {
 	if (!loaded) return;
 	const my = gen;
+	const heldIds = new Set(get(events).map((e) => e.id));
 	const r = await getPage(filter);
 	if (my !== gen) return;
 	if (!r?.data) {
@@ -115,10 +131,22 @@ export async function reloadEvents(): Promise<void> {
 	}
 	const data = r.data;
 	eventsError.set(null);
-	const held = get(events);
-	// every event on the first page is newer than all we hold: some in between may be missing
-	if (held.length && data.items.length && Date.parse(data.items[data.items.length - 1].time) > Date.parse(held[0].time)) gapNotice.set(true);
+	// a full page sharing no row with what we held: some in between may be missing (no next: the page is everything there is)
+	if (heldIds.size && data.next && !data.items.some((e) => heldIds.has(e.id))) gapNotice.set(true);
 	events.update((l) => merge(l, data.items));
+}
+
+/** syncDdns runs at every (re)open of the stream: the first read notes the failures already there, later ones count those missed while the stream was down. */
+export async function syncDdns(): Promise<void> {
+	const r = await getPage({ types: ['ddns-failure'], ip: '', mac: '' });
+	if (!r?.data?.items) return; // the next reopen tries again (test stubs answer without items)
+	const fresh = r.data.items.filter((e) => !counted.has(e.id));
+	for (const e of fresh) counted.add(e.id);
+	const first = !primed;
+	primed = true;
+	if (first || !fresh.length) return;
+	const latest = [...fresh].sort(newest)[0];
+	ddns.update((d) => ({ count: (d?.count ?? 0) + fresh.length, latest: d && newest(d.latest, latest) < 0 ? d.latest : latest }));
 }
 
 function matches(f: EventFilter, e: DhcpEvent): boolean {

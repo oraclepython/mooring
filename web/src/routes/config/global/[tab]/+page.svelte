@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Subject from '../../../../lib/components/Subject.svelte';
-	import { api, problemOf, type Problem } from '../../../../lib/api/client';
+	import { answered, api, problemOf, type Problem } from '../../../../lib/api/client';
 	import type { components } from '../../../../lib/api/schema';
 	import OptionsEditor from '../../../../lib/components/OptionsEditor.svelte';
 	import type { OptionBody } from '../../../../lib/components/OptionsEditor.svelte';
@@ -10,18 +10,19 @@
 	import ProblemList from '../../../../lib/components/ProblemList.svelte';
 	import StepBanner from '../../../../lib/components/StepBanner.svelte';
 	import { rowStep, stepState } from '../../../../lib/stepedit';
+	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import Tabs from '../../../../lib/components/Tabs.svelte';
-	import BlocksView from '../../../../lib/components/BlocksView.svelte';
+	import BlocksTab from '../../../../lib/components/BlocksTab.svelte';
+	import { entityCall } from '../../../../lib/api/entity';
 
 	type Global = components['schemas']['Global'];
 	type Effect = components['schemas']['Effect'];
 	type Finding = components['schemas']['Finding'];
-	type Block = components['schemas']['Block'];
 	type Written = Global & components['schemas']['WriteResult'];
 	let global = $state<Global | null>(null);
 	let etag = $state<string | null>(null);
-	let result = $state<{ effects: Effect[]; warnings: Finding[] } | null>(null);
+	let result = $state<{ tab: string; effects: Effect[]; warnings: Finding[] } | null>(null);
 	let reloads = $state(0);
 	let loadProblem = $state<Problem | null>(null);
 
@@ -37,16 +38,6 @@
 		void load();
 	});
 	const tab = $derived(page.params.tab ?? 'options');
-	let blocks = $state<Block[] | null>(null);
-	let tabProblem = $state<Problem | null>(null);
-	$effect(() => {
-		if (tab !== 'blocks') return;
-		tabProblem = null;
-		void api.GET('/v1/global/blocks').then(({ data, response, error }) => {
-			tabProblem = problemOf(response, error);
-			if (data) blocks = data.blocks ?? [];
-		});
-	});
 	const tabItems = $derived(
 		(['options', 'statements', 'blocks', 'other'] as const).map((t) => ({
 			label: t[0].toUpperCase() + t.slice(1),
@@ -56,13 +47,24 @@
 	);
 
 	// take applies a write's answer: the page shows the API's new state and keeps the new ETag.
-	function take(data: Written | undefined, response: Response, error: unknown): Problem | null {
+	function take(data: Written | undefined, response: Response, error: unknown, at: string): Problem | null {
 		if (!data) return problemOf(response, error);
 		global = data;
-		result = { effects: data.effects, warnings: data.warnings };
+		result = { tab: at, effects: data.effects, warnings: data.warnings };
 		etag = response.headers.get('ETag') ?? etag;
 		return null;
 	}
+	// An answer waits on the tab its write was made on and is gone once that tab is left.
+	let shownTab = untrack(() => tab);
+	// counts tab changes: a form that was left is gone, even when its tab is shown again
+	let visit = 0;
+	let left = $state<Problem | null>(null);
+	$effect(() => {
+		const was = shownTab;
+		shownTab = tab;
+		if (was !== tab) visit++;
+		if (was !== tab && untrack(() => result?.tab) === was) result = null;
+	});
 	function reload() {
 		result = null;
 		reloads++;
@@ -72,23 +74,43 @@
 
 	async function setOption(name: string, body: OptionBody) {
 		if (!etag) return noEtag;
-		const r = await api.PUT('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } }, body });
-		return take(r.data, r.response, r.error);
+		const at = tab;
+		const r = await answered(api.PUT('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } }, body }));
+		return take(r.data, r.response, r.error, at);
 	}
 	async function deleteOption(name: string) {
 		if (!etag) return noEtag;
-		const r = await api.DELETE('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } } });
-		return take(r.data, r.response, r.error);
+		const at = tab;
+		const r = await answered(api.DELETE('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } } }));
+		return take(r.data, r.response, r.error, at);
 	}
 	async function addStatement(body: StatementBody, replace?: string) {
 		if (!etag) return noEtag;
-		const r = await api.POST('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body: { ...body, ...(replace ? { replace } : {}) } });
-		return take(r.data, r.response, r.error);
+		const at = tab;
+		const r = await answered(api.POST('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body: { ...body, ...(replace ? { replace } : {}) } }));
+		return take(r.data, r.response, r.error, at);
 	}
 	async function deleteStatement(body: StatementBody) {
 		if (!etag) return noEtag;
-		const r = await api.DELETE('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body });
-		return take(r.data, r.response, r.error);
+		const at = tab;
+		const r = await answered(api.DELETE('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body }));
+		return take(r.data, r.response, r.error, at);
+	}
+
+	async function blockWrite(method: 'POST' | 'PATCH' | 'DELETE', path: string, read: string, body?: unknown): Promise<Problem | null> {
+		const at = tab;
+		const seen = visit;
+		const r = await entityCall(method, path, { etag: read, body });
+		const p = r.data ? null : (problemOf(r.response, r.error) ?? { status: r.response.status, title: 'The API sent an empty answer; reload and check' });
+		if (p) {
+			if (at !== tab || seen !== visit) left = p;
+			return p;
+		}
+		// Its ETag alone would be newer than the options shown here, and hide a change made elsewhere: read both.
+		void load();
+		const w = r.data as { effects?: Effect[]; warnings?: Finding[] };
+		result = { tab: at, effects: w.effects ?? [], warnings: w.warnings ?? [] };
+		return null;
 	}
 
 	const st = $derived(stepState());
@@ -108,8 +130,10 @@
 <StepBanner {st} />
 <ProblemList problem={loadProblem} />
 <Tabs label="Sections" items={tabItems} active={`/config/global/${tab}`} />
-<ProblemList problem={tabProblem} />
-{#if result && (result.warnings.length || result.effects.length)}
+{#if left}
+	<div class="problems" role="alert">The change to Global was not saved: {left.title ?? `error ${left.status}`} <button type="button" onclick={() => (left = null)}>Dismiss</button></div>
+{/if}
+{#if result && result.tab === tab && (result.warnings.length || result.effects.length)}
 	<section class="answer" role="status">
 		{#if result.warnings.length}
 			<ul class="warn">
@@ -124,7 +148,7 @@
 	</section>
 {/if}
 {#if tab === 'blocks'}
-	<BlocksView blocks={blocks ?? []} />
+	<BlocksTab base="/v1/global" ui="/config/global/blocks" step={row} write={blockWrite} />
 {:else if global}
 	{#if tab === 'options'}
 		{#key reloads}

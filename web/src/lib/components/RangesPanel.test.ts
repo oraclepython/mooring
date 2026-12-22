@@ -119,6 +119,20 @@ it('a refusal shows under the row and queues nothing', async () => {
 	expect(get(batch)).toHaveLength(0);
 });
 
+it('a thrown Stage shows on the row', async () => {
+	mock({
+		check: () => {
+			throw new TypeError('Failed to fetch');
+		}
+	});
+	render(RangesPanel, props);
+	await waitFor(() => expect(screen.getByLabelText('Pool 192.168.40.151 · range #0 high')).toBeInTheDocument());
+	await set('Pool 192.168.40.151 · range #0 high', '192.168.40.255');
+	await stageBtn('Pool 192.168.40.151 · range #0');
+	expect(await screen.findByText(/nothing was queued/)).toBeInTheDocument();
+	expect(screen.getByRole('button', { name: 'Stage Pool 192.168.40.151 · range #0' })).toBeEnabled();
+});
+
 it('a queued step supplies the value and a marker', async () => {
 	mock();
 	queue({ method: 'PUT', path: PROFILE, body: { static_range: '192.168.40.2-192.168.40.25', reservation_range: '192.168.40.30-192.168.40.99' }, form: '/subnets/' + SN });
@@ -326,4 +340,43 @@ it('overlapping loads answered out of order keep the newer data and etag', async
 	expect(screen.queryByText('Pool OLDPOOL · range #0')).toBeNull();
 	await stageBtn('Static');
 	await waitFor(() => expect(ifMatch).toBe('"new"'));
+});
+
+it('a refresh keeps the table and the focus', async () => {
+	mock();
+	render(RangesPanel, props);
+	await waitFor(() => expect(screen.getByLabelText('Static low')).toHaveValue('192.168.40.2'));
+	const inner = globalThis.fetch;
+	let release!: () => void;
+	const gate = new Promise<void>((r) => (release = r));
+	vi.stubGlobal('fetch', async (req: Request) => {
+		if (new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname === '/v1/pools') await gate;
+		return inner(req);
+	});
+	const input = screen.getByLabelText('Static low') as HTMLInputElement;
+	input.focus();
+	emitDrift();
+	await new Promise((r) => setTimeout(r, 20));
+	expect(screen.getByLabelText('Static low')).toBe(input);
+	expect(document.body.contains(input)).toBe(true);
+	expect(document.activeElement).toBe(input);
+	expect(screen.getByRole('button', { name: 'Stage Static' })).toBeEnabled();
+	release();
+	await new Promise((r) => setTimeout(r, 20));
+	expect(screen.getByLabelText('Static low')).toBe(input);
+	expect(document.activeElement).toBe(input);
+});
+
+it('another subnet shows no rows of the first while loading', async () => {
+	mock();
+	const { rerender } = render(RangesPanel, props);
+	await waitFor(() => expect(screen.getByLabelText('Static low')).toBeInTheDocument());
+	const inner = globalThis.fetch;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		if (new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname === '/v1/pools') await new Promise(() => {});
+		return inner(req);
+	});
+	await rerender({ subnetId: 'subnet=01a2421f-1f6d-7173-ac8f-e711a9bf8399', network: '192.168.41.0/24' });
+	await new Promise((r) => setTimeout(r, 20));
+	expect(screen.queryByLabelText('Static low')).not.toBeInTheDocument();
 });

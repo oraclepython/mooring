@@ -32,3 +32,15 @@ it('shows no export link without exportPath', () => {
 	render(ListPage, base);
 	expect(screen.queryByRole('link', { name: /Export/ })).toBeNull();
 });
+it('format changes the text, the row link still gets the raw row', async () => {
+	pg.url = new URL('http://x/network/reservations');
+	const hrefs: unknown[] = [];
+	render(ListPage, {
+		...base,
+		load: async () => ({ rows: [{ name: 'raw', id: 7 }], total: 1, problem: null }),
+		format: (_k: string, v: unknown) => `<${String(v)}>`,
+		rowHref: (r: Record<string, unknown>) => { hrefs.push(r); return '/x/' + String(r.id); }
+	});
+	expect(await screen.findByText('<raw>')).toBeTruthy();
+	expect(hrefs).toContainEqual({ name: 'raw', id: 7 });
+});

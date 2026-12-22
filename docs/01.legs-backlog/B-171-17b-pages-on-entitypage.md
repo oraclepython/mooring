@@ -1,6 +1,6 @@
 # B-171: Move the 17b entity pages onto EntityPage
 
-- **Status:** open
+- **Status:** done 2026-12-21 (leg 22b, PR #137)
 - **Area:** Client and UI
 - **Timeline group:** N12
 - **Source:** leg-17b2 notes, ruling 2 (2026-12-12)

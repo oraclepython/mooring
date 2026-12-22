@@ -14,14 +14,12 @@ export async function routeDeploy(page: Page) {
 	});
 }
 
-// No CSP violation may reach the console. SvelteKit's own route announcer
-// carries an inline style (hash S8qMpv...) that cannot be avoided; it is
-// hidden by theme.css instead, so that one message is tolerated.
+// No CSP violation may reach the console.
 export function watchCsp(page: Page): string[] {
 	const csp: string[] = [];
 	page.on('console', (m) => {
 		const t = m.text();
-		if (t.includes('Content Security Policy') && !t.includes('sha256-S8qMpvo')) csp.push(t.slice(0, 200));
+		if (t.includes('Content Security Policy')) csp.push(t.slice(0, 200));
 	});
 	return csp;
 }
@@ -108,7 +106,7 @@ export async function addToBatch(page: Page): Promise<void> {
 	}, before);
 }
 
-const areaOf: Record<string, string> = { Subnets: 'Network', Pools: 'Network', Reservations: 'Network', Leases: 'Network', Draft: 'Operations', Batch: 'Operations', Deploy: 'Operations', Deployments: 'Operations', Drift: 'Operations', Groups: 'DHCP config', Classes: 'DHCP config', 'Failover peers': 'DHCP config' };
+const areaOf: Record<string, string> = { Subnets: 'Network', Pools: 'Network', Reservations: 'Network', Leases: 'Network', Draft: 'Operations', Batch: 'Operations', Deploy: 'Operations', Deployments: 'Operations', Drift: 'Operations', Groups: 'DHCP config', Classes: 'DHCP config', 'Failover peers': 'DHCP config', Keys: 'DHCP config', Zones: 'DHCP config', Global: 'DHCP config' };
 
 /** openTab opens a tab by clicking it (client-side navigation, as a user would); when its tab row is not showing, the area bar goes first. */
 export async function openTab(page: Page, label: string): Promise<void> {

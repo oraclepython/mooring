@@ -76,6 +76,48 @@ func TestMooringEnvOrigin(t *testing.T) {
 	}
 }
 
+func TestMooringEnvPollOff(t *testing.T) {
+	f := moptFx(t, func(c *Config) {
+		c.EnvSet = map[string]bool{"MOORING_DRIFT_SAFETY_POLL": true, "MOORING_DRIFT_SAFETY_POLL_S": true}
+		c.DriftSafetyPoll, c.DriftSafetyPollSeconds = 0, 90
+	})
+	m := body(t, f.do("GET", "/v1/settings/mooring", f.authHdr(), ""), 200)
+	set := m["settings"].(map[string]any)
+	if set["drift_safety_poll"] != false || set["drift_safety_poll_seconds"] != float64(90) {
+		t.Errorf("%v", set)
+	}
+}
+
+// TestMooringStoredRow: every setting survives the store: a second server on
+// the same store reads back what the patch wrote.
+func TestMooringStoredRow(t *testing.T) {
+	f := moptFx(t)
+	patch := `{"impact_notes":false,"page_size":100,"time_display":"utc","session_idle_minutes":31,"session_max_hours":13,` +
+		`"drift_safety_poll":false,"drift_safety_poll_seconds":90,"restart_wait_seconds":31,"leases_stale_minutes":13,` +
+		`"dns_writes":true,"dns_sweep_hours":25,"history_days":181,"lease_history_days":91,"audit_retention_days":366,` +
+		`"audit_prune_hours":25,"leases_debounce_ms":2001,"leases_safety_net_seconds":301}`
+	if c, b, _ := f.patchMooring(`"0"`, patch); c != 200 {
+		t.Fatalf("%d %s", c, b)
+	}
+	want := f.srv.Mooring()
+	def := store.DefaultMooringSettings()
+	for _, fl := range moptFields {
+		if fieldValue(fl, &want) == fieldValue(fl, &def) {
+			t.Errorf("%s still has its default", fl.name)
+		}
+	}
+	s2 := NewServer(f.srv.cfg, f.srv.store, nil, f.srv.log)
+	if err := s2.LoadMooringSettings(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	got := s2.Mooring()
+	for _, fl := range moptFields {
+		if fieldValue(fl, &got) != fieldValue(fl, &want) {
+			t.Errorf("%s: %v, want %v", fl.name, fieldValue(fl, &got), fieldValue(fl, &want))
+		}
+	}
+}
+
 func TestMooringPatchStores(t *testing.T) {
 	f := moptFx(t, func(c *Config) { c.EnvSet = map[string]bool{"MOORING_DNS_SWEEP_HOURS": true}; c.DNSSweepHours = 6 })
 	hub := events.NewHub()

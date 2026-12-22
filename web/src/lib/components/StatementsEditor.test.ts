@@ -78,3 +78,9 @@ it('section limits the name picker to that section; after renders per row', asyn
 	expect(opts).toContain('default-lease-time');
 	expect(opts).not.toContain('ddns-hostname');
 });
+
+it('a block step is not theirs', () => {
+	const op = { method: 'POST' as const, path: '/v1/global/blocks', body: {} };
+	render(StatementsEditor, props({ step: { n: 0, op, form: '/config/global/blocks?edit=block' } }));
+	expect(screen.queryByRole('button', { name: 'Update step' })).toBeNull();
+});

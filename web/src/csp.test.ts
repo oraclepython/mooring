@@ -23,3 +23,12 @@ it('no .svelte file uses a style attribute or style: directive (CSP blocks inlin
 		expect(text, f).not.toMatch(/\sstyle\s*[=:]/);
 	}
 });
+
+it("the announcer style in webui.go is the kit's", () => {
+	const svelte = readFileSync('node_modules/@sveltejs/kit/src/runtime/components/root.svelte', 'utf8');
+	const el = svelte.match(/<div[^>]*id="svelte-announcer"[^>]*>/);
+	const kit = el?.[0].match(/style="([^"]*)"/)?.[1];
+	const go = readFileSync('../internal/webui/webui.go', 'utf8').match(/announcerStyle = "([^"]*)"/)?.[1];
+	expect(kit).toBeTruthy();
+	expect(go).toBe(kit);
+});

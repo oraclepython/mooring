@@ -8,6 +8,7 @@
 	import { bodyOf, type Step } from '../stepedit';
 	import FieldError from './FieldError.svelte';
 	import type { BatchOp } from '../stores/batch';
+	import { heldRefs, secretLost } from '../stores/secrets';
 
 	type Key = components['schemas']['Key'];
 	let {
@@ -43,6 +44,11 @@
 	let busy = $state(false);
 	let body = $derived(initial ? keyPatchBody(initial, f) : keyCreateBody(f));
 	let empty = $derived(!!initial && Object.keys(body).length === 0);
+	// The step's secret is gone from this tab (reload, session end): it has to be typed again.
+	const lost = $derived($heldRefs && !!step && secretLost(step.op));
+	// A queued create is not queued twice: after an add the button stays off until the form changes.
+	let addedAs = $state('');
+	const shape = () => JSON.stringify({ ...body, secret: undefined });
 	// An imported long-form algorithm is not in the list: keep it as an extra selected option.
 	let algs = $derived<string[]>(f.algorithm && !(ALGORITHMS as string[]).includes(f.algorithm) ? [f.algorithm, ...ALGORITHMS] : ALGORITHMS);
 
@@ -76,22 +82,20 @@
 	</div>
 	<div class="field">
 		<label for="k-secret">Secret</label>
-		<input id="k-secret" class="mono" type="password" autocomplete="new-password" placeholder="unchanged — type to replace" bind:value={f.secret} />
+		<input id="k-secret" class="mono" type="password" autocomplete="new-password" placeholder={initial ? 'unchanged — type to replace' : 'Base64'} bind:value={f.secret} />
 		<small class="hint">Base64. Write-only: the stored secret is never shown.</small>
 		<FieldError problem={mine('secret')} path="secret" />
 	</div>
 	{#if loose || problem?.status === 412}<FieldError problem={loose ?? problem} path="" onreload={onreload} />{/if}
 	<div class="buttons">
 		{#if step}
-			<StepActions {step} op={() => onqueue(body)} disabled={empty || !!f.secret} />
-			{#if f.secret}<small class="hint">A secret is never stored in the batch queue</small>{/if}
+			<StepActions {step} op={() => onqueue(body)} disabled={(empty && !lost) || (lost && !f.secret)} />
+			{#if lost}<small class="hint">The secret of this step was not kept (page reloaded or session ended); type it again</small>
+			{:else if step.op.secretRef}<small class="hint">The secret typed before is kept in this tab; type a new one to replace it</small>{/if}
 		{:else}
 			{#if !batchOnly}<button class="primary" type="submit" disabled={busy || empty}>{applyLabel}</button>{/if}
-			{#if f.secret}
-				<small class="hint">Apply to draft only — secrets are not stored in the batch queue</small>
-			{:else}
-				<AddToBatch op={() => onqueue(body)} disabled={empty || disabled} {onadded} />
-			{/if}
+			<AddToBatch op={() => onqueue(body)} disabled={empty || disabled || (addedAs === shape() && !f.secret)} onadded={() => { addedAs = shape(); f.secret = ''; onadded?.(); }} />
+			{#if f.secret}<small class="hint">In a batch the secret is kept in this tab's memory only; it is lost on reload</small>{/if}
 			{@render children?.()}
 		{/if}
 	</div>

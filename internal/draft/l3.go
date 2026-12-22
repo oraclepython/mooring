@@ -14,7 +14,7 @@ import (
 // Host(old) to Host(new) in the base IDs before comparing, so renaming a host
 // never makes its pre-existing findings count as new.
 func NewFindings(base, next []model.SemanticFinding, renames map[string]string) []model.SemanticFinding {
-	seen := baseIDs(base, renames)
+	seen := FindingIDs(base, renames)
 	var out []model.SemanticFinding
 	for _, f := range next {
 		if f.Severity == model.SeverityError && !seen[f.ID] {
@@ -27,7 +27,7 @@ func NewFindings(base, next []model.SemanticFinding, renames map[string]string) 
 // split returns next's Warning findings and its Error findings that the base
 // already had (after renames).
 func split(base, next []model.SemanticFinding, renames map[string]string) (warn, pre []model.SemanticFinding) {
-	seen := baseIDs(base, renames)
+	seen := FindingIDs(base, renames)
 	for _, f := range next {
 		switch {
 		case f.Severity == model.SeverityWarning:
@@ -39,8 +39,8 @@ func split(base, next []model.SemanticFinding, renames map[string]string) (warn,
 	return warn, pre
 }
 
-// baseIDs is the set of base finding IDs with renames applied.
-func baseIDs(base []model.SemanticFinding, renames map[string]string) map[string]bool {
+// FindingIDs is the set of the IDs of fs with renames applied.
+func FindingIDs(base []model.SemanticFinding, renames map[string]string) map[string]bool {
 	r := renamer(renames)
 	seen := make(map[string]bool, len(base))
 	for _, f := range base {

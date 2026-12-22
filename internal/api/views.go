@@ -50,7 +50,7 @@ type findingView = problemFinding
 func findingViews(fs []model.SemanticFinding) []findingView {
 	out := []findingView{}
 	for _, f := range fs {
-		out = append(out, findingView{ID: f.EntityID, Check: string(f.Check), Subject: f.Path, Severity: f.Severity.String(), Message: f.Msg})
+		out = append(out, findingView{ID: f.EntityID, Check: string(f.Check), Subject: f.Path, Severity: f.Severity.String(), Message: f.Msg, Step: f.Step})
 	}
 	return out
 }
@@ -129,8 +129,11 @@ func (s *Server) handleRevisions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []revisionMeta{}
+	q := r.URL.Query().Get("q")
 	for _, rv := range revs {
-		out = append(out, metaOf(rv))
+		if matchQ(q, rv.ID, string(rv.Cause), rv.Summary) {
+			out = append(out, metaOf(rv))
+		}
 	}
 	out, page := applyPage(out, pg)
 	writeJSON(w, http.StatusOK, map[string]any{"revisions": out, "page": page})

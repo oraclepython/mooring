@@ -15,7 +15,10 @@
 			default: return `/config/groups/${i}/general`;
 		}
 	};
-	const title = (e: Entity | null) => (e ? (typeof e.name === 'string' && e.name ? e.name : '(anonymous group)') : '');
+	const title = (e: Entity | null, c: Record<string, unknown> | null) => {
+		const g = e ?? c;
+		return g ? (typeof g.name === 'string' && g.name ? g.name : '(anonymous group)') : '';
+	};
 	const tabs = ['general', 'members', 'options', 'statements', 'blocks', 'other', 'history'];
 </script>
 

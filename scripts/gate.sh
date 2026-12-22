@@ -33,7 +33,7 @@ for arg in "$@"; do
 	esac
 done
 
-out=$(mktemp); trap 'rm -f "$out"' EXIT
+out=$(mktemp); schema=$(mktemp); trap 'rm -f "$out" "$schema"' EXIT
 step() {
 	local name=$1; shift
 	if "$@" >"$out" 2>&1; then
@@ -58,8 +58,12 @@ webstep() {
 	(
 		cd web
 		npm ci --no-audit --no-fund &&
+			cp src/lib/api/schema.d.ts "$schema" &&
 			npm run gen:api &&
-			git diff --exit-code -- src/lib/api/schema.d.ts &&
+			{ cmp -s "$schema" src/lib/api/schema.d.ts || {
+				echo "web/src/lib/api/schema.d.ts did not match internal/api/openapi.json; it was regenerated just now: check and commit it"
+				false
+			}; } &&
 			npm run check &&
 			npm run test &&
 			npm run build

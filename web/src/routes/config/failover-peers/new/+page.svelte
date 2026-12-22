@@ -6,6 +6,6 @@
 <NewEntity collection="failover-peers" kind="failover-peer" uiBase="/config/failover-peers" noun="failover peer">
 	{#snippet crumb()}<a href="/config/failover-peers">Failover peers</a>{/snippet}
 	{#snippet form(ctx)}
-		<PeerForm initial={null} step={ctx.step} applyLabel="Create in draft" onapply={ctx.create} onqueue={ctx.op} onadded={ctx.added} disabled={ctx.disabled} />
+		<PeerForm initial={null} step={ctx.step} applyLabel="Create in draft" batchOnly onapply={ctx.create} onqueue={ctx.op} onadded={ctx.added} disabled={ctx.disabled} />
 	{/snippet}
 </NewEntity>

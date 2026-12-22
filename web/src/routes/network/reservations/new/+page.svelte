@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api, problemOf, type Problem } from '../../../../lib/api/client';
+	import { answered, api, noRead, problemOf, type Problem } from '../../../../lib/api/client';
 	import { draftEtag } from '../../../../lib/api/etag';
 	import { idPath } from '../../../../lib/api/paths';
 	import type { components } from '../../../../lib/api/schema';
@@ -22,7 +22,7 @@
 	$effect(() => {
 		if (id) return;
 		void (async () => {
-			const r = await api.POST('/v1/ids', { body: { kind: 'host' } });
+			const r = await answered(api.POST('/v1/ids', { body: { kind: 'host' } }), noRead);
 			if (r.data?.id) id = r.data.id;
 			else idProblem = problemOf(r.response, r.error) ?? { status: 0, title: 'No id could be had for the new reservation' };
 		})();
@@ -32,7 +32,7 @@
 	async function create(body: Record<string, unknown>): Promise<Problem | null> {
 		const etag = await draftEtag();
 		if (!etag) return { status: 0, title: 'The draft ETag could not be read; reload the page' };
-		const { data, response, error } = await api.POST('/v1/reservations', { params: { header: { 'If-Match': etag } }, body: body as Reservation });
+		const { data, response, error } = await answered(api.POST('/v1/reservations', { params: { header: { 'If-Match': etag } }, body: body as Reservation }));
 		if (!data?.id) return problemOf(response, error);
 		await goto(`/network/reservations/${idPath(data.id)}/general`);
 		return null;
@@ -49,7 +49,6 @@
 	let lease = $state<Lease | null>(null);
 	let freeAddrs = $state<string[] | null>(null);
 	let chosen = $state('');
-	let carried = $state<{ name: string; mac: string } | null>(null);
 	let loadError = $state('');
 	$effect(() => {
 		if (!leaseId) return;
@@ -79,19 +78,13 @@
 			loadError = e instanceof Error ? e.message : String(e);
 		});
 	});
-	// Changing the address re-seeds the form (keyed on it); the name and MAC typed so far are carried over.
-	function pick(a: string) {
-		const v = (i: string) => (document.getElementById(i) as HTMLInputElement | null)?.value ?? '';
-		carried = { name: v('r-name'), mac: v('r-mac') };
-		chosen = a;
-	}
 	const leasePrefill = $derived.by(() => {
 		if (!lease) return null;
 		const hardware = lease.hardware ?? '';
 		const [type, addr] = hardware.split(' ');
-		const hw = hardware.startsWith('ethernet ') ? { mac: carried?.mac || addr } : type && addr ? { hardware: { type, address: addr } } : {};
-		const name = carried ? carried.name : lease.client_hostname;
-		return { ...(name ? { name } : {}), ...hw, ...(parent ? { parent } : {}), fixed_addresses: chosen ? [chosen] : [] };
+		const hw = hardware.startsWith('ethernet ') ? { mac: addr } : type && addr ? { hardware: { type, address: addr } } : {};
+		const name = lease.client_hostname;
+		return { ...(name ? { name } : {}), ...hw, ...(parent ? { parent } : {}), fixed_addresses: freeAddrs?.[0] ? [freeAddrs[0]] : [] };
 	});
 	const prefill = $derived(leaseId ? leasePrefill : addrPrefill);
 	let outside = $state(false);
@@ -124,16 +117,14 @@
 		{#if freeAddrs.length}
 			<p>
 				<label for="lease-addr">Address from the reservation range</label>
-				<select id="lease-addr" class="mono" value={chosen} onchange={(e) => pick(e.currentTarget.value)}>
+				<select id="lease-addr" class="mono" value={chosen} onchange={(e) => (chosen = e.currentTarget.value)}>
 					{#each freeAddrs as a (a)}<option value={a}>{a}</option>{/each}
 				</select>
 			</p>
 		{:else}
 			<p class="warn" role="status">No free address in the reservation range</p>
 		{/if}
-		{#key chosen}
-			<ReservationForm initial={null} step={own} {prefill} applyLabel="Create in draft" onapply={create} onqueue={op} onadded={added} disabled={!id} />
-		{/key}
+		<ReservationForm initial={null} step={own} {prefill} address={chosen} applyLabel="Create in draft" onapply={create} onqueue={op} onadded={added} disabled={!id} />
 	{/if}
 {:else}
 	<ReservationForm initial={null} step={own} {prefill} applyLabel="Create in draft" onapply={create} onqueue={op} onadded={added} disabled={!id} />

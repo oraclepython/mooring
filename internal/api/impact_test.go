@@ -1,8 +1,11 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/netip"
 	"slices"
 	"strings"
@@ -429,5 +432,148 @@ func TestImpactOccurrence(t *testing.T) {
 		if !slices.Equal(got[k], want) {
 			t.Errorf("%s: occurrences %v, want %v", k, got[k], want)
 		}
+	}
+}
+
+// TestImpactSkipsBadTarget: one target that cannot be evaluated is left
+// out, counted in "skipped" and logged without the error's text.
+func TestImpactSkipsBadTarget(t *testing.T) {
+	f := newImpactFx(t)
+	var buf bytes.Buffer
+	f.srv.log = slog.New(slog.NewTextHandler(&buf, nil))
+	var bad string
+	for _, e := range model.MooringIDs(f.m) {
+		if h, ok := e.Item.(*model.Host); ok {
+			bad = h.ID
+			break
+		}
+	}
+	real := effective
+	t.Cleanup(func() { effective = real })
+	effective = func(m *model.Model, target any) (map[string]semantic.Value, error) {
+		if h, ok := target.(*model.Host); ok && h.ID == bad {
+			return nil, errors.New("boom-secret-text")
+		}
+		return real(m, target)
+	}
+	w := f.do("GET", "/v1/impact", f.authHdr(), "")
+	if w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	var body struct {
+		Skipped int
+		Notes   []tNote
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Skipped != 1 || len(body.Notes) == 0 {
+		t.Errorf("skipped %d, notes %d", body.Skipped, len(body.Notes))
+	}
+	if !strings.Contains(buf.String(), "impact: a target was left out") || strings.Contains(buf.String(), "boom-secret-text") {
+		t.Errorf("log: %s", buf.String())
+	}
+}
+
+func TestImpactUnknownPermit(t *testing.T) {
+	m, _, err := model.FromFile("max-lease-time 100;\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	im := &impactor{m: m, sc: impactScope{kind: "global", item: m.Global, path: "Global", sc: catalogue.Global}, ids: model.MooringIDs(m)}
+	got, err := im.hereNote(&model.Permit{Keyword: "made-up"}, "", "Global")
+	if err != nil || got != "Mooring does not know this permit's effect." {
+		t.Errorf("%q %v", got, err)
+	}
+}
+
+// TestImpactRedaction is a guard only. Impact notes carry names, values and
+// counts, never key statements, and the draft model the handler reads holds
+// the key's secret as "[REDACTED]" (a mutation that appends the secret to a
+// note cannot produce fakeSecretA). The test fails only if a future note
+// starts to carry key text that is not redacted at its source.
+func TestImpactRedaction(t *testing.T) {
+	f := newImpactFx(t)
+	f.apply(t, func(m *model.Model) error {
+		k, _, err := model.FromFile("key k9 {\n algorithm hmac-sha256;\n secret \"" + fakeSecretA + "\";\n}\n")
+		if err != nil {
+			return err
+		}
+		m.Global.Body = append(m.Global.Body, k.Global.Body...)
+		m.Global.Body = append(m.Global.Body, ltParam("min-lease-time", 777))
+		return nil
+	})
+	w := f.do("GET", "/v1/impact", f.authHdr(), "")
+	if w.Code != 200 || strings.Contains(w.Body.String(), fakeSecretA) || !strings.Contains(w.Body.String(), "min-lease-time") {
+		t.Errorf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestImpactPoolCounts(t *testing.T) {
+	_, ns := memImpactScope(t, "subnet 10.0.0.0 netmask 255.255.255.0 {\n max-lease-time 100;\n pool {\n  range 10.0.0.10 10.0.0.20;\n }\n pool {\n  range 10.0.0.30 10.0.0.40;\n  max-lease-time 200;\n }\n}\n")
+	var got []string
+	for _, n := range ns {
+		if n.Name == "max-lease-time" && n.Origin == "here" {
+			got = append(got, n.Note)
+		}
+	}
+	all := strings.Join(got, " | ")
+	if !strings.Contains(all, "Takes effect for 1 pool") || !strings.Contains(all, "Overridden for 1 pool by") {
+		t.Errorf("%q", all)
+	}
+}
+
+// memImpactScope runs the impact of the first subnet of conf.
+func memImpactScope(t *testing.T, conf string) (*impactor, []impactNote) {
+	t.Helper()
+	m, _, err := model.FromFile(conf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sub *model.Subnet
+	for _, e := range model.MooringIDs(m) {
+		if s, ok := e.Item.(*model.Subnet); ok {
+			sub = s
+			break
+		}
+	}
+	_, path, _ := model.FindByID(m, sub.ID)
+	im := &impactor{m: m, sc: impactScope{id: sub.ID, kind: "subnet", item: sub, path: path, sc: catalogue.Subnet}, ids: model.MooringIDs(m)}
+	ns, err := im.run()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return im, ns
+}
+
+// TestImpactNilLogSkips: an impactor built without a logger counts a bad
+// target and does not panic.
+func TestImpactNilLogSkips(t *testing.T) {
+	m, _, err := model.FromFile("subnet 10.0.0.0 netmask 255.255.255.0 {\n pool {\n  range 10.0.0.10 10.0.0.20;\n }\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	real := effective
+	t.Cleanup(func() { effective = real })
+	effective = func(*model.Model, any) (map[string]semantic.Value, error) { return nil, errors.New("boom") }
+	im := &impactor{m: m, ids: model.MooringIDs(m)}
+	if err := im.load(); err != nil || im.skipped != 1 {
+		t.Errorf("skipped %d, err %v", im.skipped, err)
+	}
+}
+
+// TestImpactEffectiveNotPlaced: ErrNotPlaced from effective is left out
+// silently, as from Chain: not counted.
+func TestImpactEffectiveNotPlaced(t *testing.T) {
+	m, _, err := model.FromFile("subnet 10.0.0.0 netmask 255.255.255.0 {\n pool {\n  range 10.0.0.10 10.0.0.20;\n }\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	real := effective
+	t.Cleanup(func() { effective = real })
+	effective = func(*model.Model, any) (map[string]semantic.Value, error) { return nil, semantic.ErrNotPlaced }
+	im := &impactor{m: m, ids: model.MooringIDs(m)}
+	if err := im.load(); err != nil || im.skipped != 0 || len(im.targets) != 0 {
+		t.Errorf("skipped %d targets %d err %v", im.skipped, len(im.targets), err)
 	}
 }

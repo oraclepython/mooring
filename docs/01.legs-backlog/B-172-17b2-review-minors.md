@@ -1,6 +1,6 @@
 # B-172: Leg 17b2 review minors
 
-- **Status:** open
+- **Status:** done 2026-12-21 (leg 22b, PR #137)
 - **Area:** Client and UI
 - **Timeline group:** N12
 - **Source:** leg-17b2 task and whole-branch reviews (2026-12-12)

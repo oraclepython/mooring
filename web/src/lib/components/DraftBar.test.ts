@@ -20,7 +20,7 @@ it('no changes: Deploy and Test disabled', () => {
 	expect(screen.getByRole('button', { name: 'Diff' })).toBeEnabled();
 });
 
-import { dhcpdLoad, drift, lastRestart } from '../stores/drift';
+import { dhcpdLoad, drift, lastRestart, live } from '../stores/drift';
 it('drift: red band with time and Diff/Reconcile links', () => {
 	draft.set({ changes: 0, warnings: 0 });
 	drift.set({ id: 'a', kind: 'drift', detected_at: '2026-12-05T10:07:00Z', summary: 's' });
@@ -175,4 +175,19 @@ it('ddns: a burst of 5 gives one band with the count; Dismiss clears until the n
 	onDhcpEvent(failure(6));
 	expect(await screen.findByText(/for 10\.0\.0\.6 at .* \(1 failure\)/)).toBeInTheDocument();
 	dismissDdns();
+});
+
+it('live updates: interrupted shows a status band without a button', () => {
+	live.set('retrying');
+	render(DraftBar);
+	expect(screen.getByRole('status')).toHaveTextContent('Live updates are interrupted; reconnecting. What you see may be out of date.');
+	expect(screen.queryByRole('button', { name: 'Reconnect' })).toBeNull();
+	live.set('ok');
+});
+it('live updates: stopped shows an alert with Reconnect', () => {
+	live.set('stopped');
+	render(DraftBar);
+	expect(screen.getByRole('alert')).toHaveTextContent('Live updates stopped; this page does not follow changes any more.');
+	expect(screen.getByRole('button', { name: 'Reconnect' })).toBeEnabled();
+	live.set('ok');
 });

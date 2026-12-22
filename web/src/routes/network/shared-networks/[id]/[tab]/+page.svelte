@@ -6,7 +6,10 @@
 	import { idPath } from '../../../../../lib/api/paths';
 	import ProblemList from '../../../../../lib/components/ProblemList.svelte';
 
-	const title = (e: Entity | null) => (e && typeof e.name === 'string' ? e.name : '');
+	const title = (e: Entity | null, c: Record<string, unknown> | null) => {
+		const v = (e ?? c)?.name;
+		return typeof v === 'string' ? v : '';
+	};
 	const tabs = ['general', 'subnets', 'options', 'statements', 'blocks', 'other', 'history'];
 
 	type Sub = { id: string; network?: string };

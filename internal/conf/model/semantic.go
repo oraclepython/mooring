@@ -51,6 +51,8 @@ type SemanticFinding struct {
 	// EntityID is the id of the entity at Path (EntityAt), set by the draft
 	// pipeline once it knows the model; "" for a path no entity holds.
 	EntityID string
+	// Step is the batch step (0-based) that brought the finding, set by the API for a batch; nil otherwise.
+	Step *int
 }
 
 // SemanticError is the refusal of an import for the semantic findings that

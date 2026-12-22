@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const GET = vi.fn();
 vi.mock('../api/client', () => ({ api: { GET: (...a: unknown[]) => GET(...a) } }));
-import { connectDrift, dhcpdLoad, drift, onDns, onDrift, onSessionEnded } from './drift';
+import { connectDrift, dhcpdLoad, drift, live, onDns, onDrift, onSessionEnded, reconnect } from './drift';
 
 class FakeES {
 	static made: FakeES[] = [];
@@ -26,7 +26,8 @@ class FakeES {
 	}
 }
 // the calls other than the log catch-up the stream's open makes
-const otherCalls = () => GET.mock.calls.filter((c) => c[0] !== '/v1/log').length;
+const isBaseline = (c: unknown[]) => c[0] === '/v1/dhcp-events' && (c[1] as { params?: { query?: { type?: string[] } } })?.params?.query?.type?.[0] === 'ddns-failure';
+const otherCalls = () => GET.mock.calls.filter((c) => c[0] !== '/v1/log' && !isBaseline(c)).length;
 const cur = { id: 'a', kind: 'drift', detected_at: '2026-12-05T10:00:00Z', changed: [], parse_error: '' };
 
 beforeEach(() => {
@@ -35,6 +36,7 @@ beforeEach(() => {
 	GET.mockReset();
 	GET.mockResolvedValue({ data: { current: cur } });
 	drift.set(null);
+	live.set('ok');
 });
 
 it('open reads GET /v1/drift once and holds current; reconnect reads again', async () => {
@@ -118,7 +120,7 @@ it('a dhcp-event goes to the events store; reconnect re-reads the events once', 
 	expect(get(ev.events).map((e) => e.id)).toEqual(['x1']);
 	es.onopen?.();
 	await vi.waitFor(() => expect(GET).toHaveBeenCalledWith('/v1/dhcp-events', expect.anything()));
-	expect(GET.mock.calls.filter((c) => c[0] === '/v1/dhcp-events')).toHaveLength(1);
+	expect(GET.mock.calls.filter((c) => c[0] === '/v1/dhcp-events' && !isBaseline(c))).toHaveLength(1);
 	close();
 });
 
@@ -255,19 +257,160 @@ it('a refused stream with no session reports expired', async () => {
 	off();
 });
 
-it('a refused stream with a live session reports nothing', async () => {
-	GET.mockImplementation((p: string) => Promise.resolve(p === '/v1/session' ? { response: { status: 200 } } : { data: { current: cur } }));
+const live200 = () => GET.mockImplementation((p: string) => Promise.resolve(p === '/v1/session' ? { response: { status: 200 } } : { data: { current: cur } }));
+const refuse = (es: FakeES) => {
+	es.readyState = 2;
+	es.onerror?.();
+};
+const last = () => FakeES.made[FakeES.made.length - 1];
+
+it('a refused stream with a live session is opened again after 5 s, with no session-ended report', async () => {
+	vi.useFakeTimers();
+	live200();
 	const close = connectDrift(mkES);
 	const got: string[] = [];
 	const off = onSessionEnded((r) => got.push(r));
-	const es = FakeES.made[0];
-	es.readyState = 2;
-	es.onerror?.();
-	await vi.waitFor(() => expect(GET).toHaveBeenCalledWith('/v1/session'));
+	refuse(FakeES.made[0]);
+	await vi.advanceTimersByTimeAsync(4900);
+	expect(FakeES.made.length).toBe(1);
+	await vi.advanceTimersByTimeAsync(100);
+	expect(FakeES.made.length).toBe(2);
 	expect(got).toEqual([]);
-	expect(es.closed).toBe(true);
+	expect(FakeES.made[0].closed).toBe(true);
 	close();
 	off();
+	vi.useRealTimers();
+});
+
+it('five refusals in a row stop it; reconnect starts again', async () => {
+	vi.useFakeTimers();
+	live200();
+	const close = connectDrift(mkES);
+	refuse(FakeES.made[0]);
+	for (const s of [5, 15, 30, 60, 120]) {
+		await vi.advanceTimersByTimeAsync(s * 1000);
+		refuse(last());
+	}
+	await vi.advanceTimersByTimeAsync(0);
+	expect(FakeES.made.length).toBe(6);
+	expect(get(live)).toBe('stopped');
+	await vi.advanceTimersByTimeAsync(600_000);
+	expect(FakeES.made.length).toBe(6);
+	reconnect();
+	expect(FakeES.made.length).toBe(7);
+	expect(get(live)).toBe('retrying');
+	last().onopen?.();
+	expect(get(live)).toBe('ok');
+	close();
+	vi.useRealTimers();
+});
+
+it('the band waits 10 s', async () => {
+	vi.useFakeTimers();
+	const close = connectDrift(mkES);
+	const es = FakeES.made[0];
+	es.readyState = 0;
+	es.onerror?.();
+	await vi.advanceTimersByTimeAsync(9900);
+	expect(get(live)).toBe('ok');
+	await vi.advanceTimersByTimeAsync(100);
+	expect(get(live)).toBe('retrying');
+	es.onopen?.();
+	expect(get(live)).toBe('ok');
+	close();
+	vi.useRealTimers();
+});
+
+it('a stream that opens and drops at once does not start the count again', async () => {
+	vi.useFakeTimers();
+	live200();
+	const close = connectDrift(mkES);
+	FakeES.made[0].onopen?.();
+	refuse(FakeES.made[0]);
+	for (const s of [5, 15, 30, 60, 120]) {
+		await vi.advanceTimersByTimeAsync(s * 1000);
+		last().onopen?.();
+		refuse(last());
+	}
+	await vi.advanceTimersByTimeAsync(600_000);
+	expect(FakeES.made.length).toBe(6);
+	expect(get(live)).toBe('stopped');
+	close();
+	vi.useRealTimers();
+});
+
+it('a stream that stayed open for a minute starts the count again', async () => {
+	vi.useFakeTimers();
+	live200();
+	const close = connectDrift(mkES);
+	refuse(FakeES.made[0]);
+	for (const s of [5, 15, 30, 60]) {
+		await vi.advanceTimersByTimeAsync(s * 1000);
+		refuse(last());
+	}
+	await vi.advanceTimersByTimeAsync(120_000);
+	last().onopen?.();
+	await vi.advanceTimersByTimeAsync(60_000);
+	refuse(last());
+	const n = FakeES.made.length;
+	await vi.advanceTimersByTimeAsync(5000);
+	expect(FakeES.made.length).toBe(n + 1);
+	expect(get(live)).toBe('ok');
+	close();
+	vi.useRealTimers();
+});
+
+it('close cancels a pending retry', async () => {
+	vi.useFakeTimers();
+	live200();
+	const close = connectDrift(mkES);
+	refuse(FakeES.made[0]);
+	await vi.advanceTimersByTimeAsync(0);
+	close();
+	await vi.advanceTimersByTimeAsync(600_000);
+	expect(FakeES.made.length).toBe(1);
+	expect(get(live)).toBe('ok');
+	vi.useRealTimers();
+});
+
+it('the online event reconnects at once', async () => {
+	vi.useFakeTimers();
+	live200();
+	const close = connectDrift(mkES);
+	refuse(FakeES.made[0]);
+	await vi.advanceTimersByTimeAsync(0);
+	window.dispatchEvent(new Event('online'));
+	expect(FakeES.made.length).toBe(2);
+	close();
+	window.dispatchEvent(new Event('online'));
+	expect(FakeES.made.length).toBe(2);
+	vi.useRealTimers();
+});
+
+it('a session read that fails still retries', async () => {
+	vi.useFakeTimers();
+	GET.mockImplementation((p: string) => (p === '/v1/session' ? Promise.reject(new Error('offline')) : Promise.resolve({ data: { current: cur } })));
+	const close = connectDrift(mkES);
+	refuse(FakeES.made[0]);
+	await vi.advanceTimersByTimeAsync(5000);
+	expect(FakeES.made.length).toBe(2);
+	close();
+	vi.useRealTimers();
+});
+
+it('an expired session is not retried', async () => {
+	vi.useFakeTimers();
+	GET.mockImplementation((p: string) => Promise.resolve(p === '/v1/session' ? { response: { status: 401 } } : { data: { current: cur } }));
+	const close = connectDrift(mkES);
+	const got: string[] = [];
+	const off = onSessionEnded((r) => got.push(r));
+	refuse(FakeES.made[0]);
+	await vi.advanceTimersByTimeAsync(600_000);
+	expect(got).toEqual(['expired']);
+	expect(FakeES.made.length).toBe(1);
+	close();
+	off();
+	vi.useRealTimers();
 });
 
 it('a transient error leaves the stream to the browser', () => {
@@ -277,5 +420,82 @@ it('a transient error leaves the stream to the browser', () => {
 	es.onerror?.();
 	expect(es.closed).toBe(false);
 	expect(GET).not.toHaveBeenCalledWith('/v1/session');
+	close();
+});
+
+it('a failure stored while the stream was down reaches the band after the reopen', async () => {
+	const ev = await import('./events');
+	ev.resetEvents();
+	GET.mockReset();
+	GET.mockResolvedValue({ data: { current: cur, items: [], next: '', subscriber: {} }, response: { ok: true } });
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	const es = FakeES.made[0];
+	es.onopen?.();
+	await vi.waitFor(() => expect(GET.mock.calls.filter(isBaseline)).toHaveLength(1));
+	await new Promise((r) => setTimeout(r, 0));
+	const failure = { seq: 1, id: 'e1', type: 'ddns-failure', time: '2026-12-10T10:00:00Z', ip: '', mac: '', name: '', line: '', detail: {} };
+	GET.mockResolvedValue({ data: { current: cur, items: [failure], next: '', subscriber: {} }, response: { ok: true } });
+	es.onopen?.();
+	await vi.waitFor(() => expect(get(ev.ddns)?.count).toBe(1));
+	close();
+});
+
+it('a session check answered after a new login is ignored', async () => {
+	vi.useFakeTimers();
+	let answer!: (v: unknown) => void;
+	let firstCheck = true;
+	GET.mockImplementation((p: string) => {
+		if (p !== '/v1/session') return Promise.resolve({ data: { current: cur } });
+		if (firstCheck) {
+			firstCheck = false;
+			return new Promise((r) => (answer = r));
+		}
+		return Promise.resolve({ response: { status: 200 } });
+	});
+	const close = connectDrift(mkES);
+	const got: string[] = [];
+	const off = onSessionEnded((r) => got.push(r));
+	refuse(FakeES.made[0]); // its session check hangs
+	close(); // logged out
+	const close2 = connectDrift(mkES); // logged in again
+	expect(FakeES.made.length).toBe(2);
+	answer({ response: { status: 401 } }); // the old check answers late
+	await vi.advanceTimersByTimeAsync(0);
+	expect(got).toEqual([]);
+	refuse(FakeES.made[1]);
+	await vi.advanceTimersByTimeAsync(5000);
+	expect(FakeES.made.length).toBe(3);
+	expect(got).toEqual([]);
+	close2();
+	off();
+	vi.useRealTimers();
+});
+
+it('an older drift answer does not replace a newer one', async () => {
+	const rel: ((v: unknown) => void)[] = [];
+	GET.mockImplementation((path: string) => (path === '/v1/drift' ? new Promise((r) => rel.push(r)) : Promise.resolve({ data: { lines: [] } })));
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	const es = FakeES.made[0];
+	es.fire('drift', { id: 'a', kind: 'drift', detected_at: 'x' });
+	es.fire('drift', { id: 'b', kind: 'clear', detected_at: 'x' });
+	await vi.waitFor(() => expect(rel).toHaveLength(2));
+	rel[1]({ data: { current: { ...cur, id: 'b', kind: 'clear' } } });
+	await vi.waitFor(() => expect(get(drift)?.id).toBe('b'));
+	rel[0]({ data: { current: { ...cur, id: 'a', kind: 'drift' } } });
+	await new Promise((r) => setTimeout(r, 10));
+	expect(get(drift)?.id).toBe('b');
+	close();
+});
+
+it('a failed drift read is no unhandled rejection', async () => {
+	const seen: unknown[] = [];
+	const h = (e: unknown) => seen.push(e);
+	process.on('unhandledRejection', h);
+	GET.mockImplementation((path: string) => (path === '/v1/drift' ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve({ data: { lines: [] } })));
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	FakeES.made[0].fire('drift', { id: 'a', kind: 'drift', detected_at: 'x' });
+	await new Promise((r) => setTimeout(r, 20));
+	process.off('unhandledRejection', h);
+	expect(seen).toEqual([]);
 	close();
 });

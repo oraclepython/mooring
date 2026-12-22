@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { api, problemOf, type Problem } from '../../../lib/api/client';
+	import { answered, api, problemOf, type Problem } from '../../../lib/api/client';
 	import { draftEtag } from '../../../lib/api/etag';
 	import type { components } from '../../../lib/api/schema';
 	import AddToBatch from '../../../lib/components/AddToBatch.svelte';
@@ -82,7 +82,7 @@
 			busy = false;
 			return;
 		}
-		const r = await api.PATCH('/v1/comments/{id}', { params: { path: { id: c.id ?? '' }, header: { 'If-Match': etag } }, body: editOf(c) });
+		const r = await answered(api.PATCH('/v1/comments/{id}', { params: { path: { id: c.id ?? '' }, header: { 'If-Match': etag } }, body: editOf(c) }));
 		busy = false;
 		if (!r.data) {
 			editProblem = problemOf(r.response, r.error);
@@ -102,7 +102,7 @@
 			deleteProblem = noEtag;
 			return;
 		}
-		const r = await api.DELETE('/v1/comments/{id}', { params: { path: { id: c.id ?? '' }, header: { 'If-Match': etag } } });
+		const r = await answered(api.DELETE('/v1/comments/{id}', { params: { path: { id: c.id ?? '' }, header: { 'If-Match': etag } } }));
 		deleteProblem = problemOf(r.response, r.error);
 		if (r.data) {
 			result = r.data;
@@ -123,7 +123,7 @@
 			busy = false;
 			return;
 		}
-		const r = await api.POST('/v1/comments', { params: { header: { 'If-Match': etag } }, body: newBody() });
+		const r = await answered(api.POST('/v1/comments', { params: { header: { 'If-Match': etag } }, body: newBody() }));
 		busy = false;
 		if (!r.data) {
 			newProblem = problemOf(r.response, r.error);

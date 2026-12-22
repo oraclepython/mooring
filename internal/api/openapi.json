@@ -888,6 +888,15 @@
     ],
     "parameters": [
      {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only entries whose id, cause or summary contain this text (case-insensitive)"
+     },
+     {
       "$ref": "#/components/parameters/Limit"
      },
      {
@@ -905,7 +914,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/Revision"
+         "$ref": "#/components/schemas/RevisionDetail"
         }
        }
       },
@@ -1446,6 +1455,15 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only entries whose name or id contain this text (case-insensitive)"
      },
      {
       "$ref": "#/components/parameters/Limit"
@@ -3151,14 +3169,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -4335,14 +4346,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -5534,14 +5538,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -6727,14 +6724,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -7998,14 +7988,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -9182,14 +9165,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -9783,14 +9759,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -10365,14 +10334,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -10947,14 +10909,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -11126,6 +11081,15 @@
        ]
       },
       "description": "deployed reads the base instead of the draft."
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only entries whose text, anchor or holder label contain this text (case-insensitive)"
      },
      {
       "$ref": "#/components/parameters/Limit"
@@ -12011,6 +11975,15 @@
      }
     ],
     "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only entries whose id, revision id, status or backup file contain this text (case-insensitive)"
+     },
      {
       "$ref": "#/components/parameters/Limit"
      },
@@ -13259,14 +13232,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -14471,14 +14437,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -15654,14 +15613,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -17993,14 +17945,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "allOf": [
-          {
-           "$ref": "#/components/schemas/Draft"
-          },
-          {
-           "$ref": "#/components/schemas/WriteResult"
-          }
-         ]
+         "$ref": "#/components/schemas/DeleteResult"
         }
        }
       },
@@ -18694,6 +18639,10 @@
           "reservation_range": {
            "type": "string",
            "description": "a.b.c.d-e.f.g.h"
+          },
+          "subnet_label": {
+           "type": "string",
+           "description": "The subnet's key (<network>_<prefix>)"
           }
          },
          "required": [
@@ -20495,7 +20444,7 @@
         "subclass"
        ]
       },
-      "description": "Drop the built-in options dhcpd ignores in this scope."
+      "description": "Validate the scope; options dhcpd ignores in it stay listed with that scope in no_effect."
      },
      {
       "name": "space",
@@ -23072,6 +23021,14 @@
      },
      "other": {
       "$ref": "#/components/schemas/Other"
+     },
+     "comments": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "readOnly": true,
+      "description": "The comments embedded in the global scope, as text; read-only (write them through /v1/comments)"
      }
     }
    },
@@ -23401,6 +23358,11 @@
       "pattern": "^subnet=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
       "description": "Stable Mooring id (subnet=<lower-case uuid>), kept across revisions and never rendered into dhcpd.conf. Read-only except on POST /v1/subnets, where it is optional: absent, the server assigns one; malformed is 400 invalid_id, another kind's id is 400 wrong_kind, a uuid an entity already has (any kind) is 409 id_taken. A PATCH that sends it is 400 read_only."
      },
+     "key": {
+      "type": "string",
+      "readOnly": true,
+      "description": "The subnet's key, e.g. 192.0.2.0_24; for display, never an identifier"
+     },
      "network": {
       "type": "string",
       "description": "IPv4 network in CIDR form (192.168.30.0/24); required on create, read-only on PATCH. Host bits are refused by L3 (S-subnet-mask, 422); an overlap is refused (S-subnet-overlap, 422). For a non-contiguous netmask (import only) the network address alone, with netmask."
@@ -23460,7 +23422,7 @@
      "usage": {
       "type": "object",
       "readOnly": true,
-      "description": "Address counts of the subnet. size: addresses in the prefix; pool: addresses in its ranges and pools (overlaps counted twice); reserved: distinct fixed addresses of hosts in the draft inside the prefix; leased: its leases with no end or an end in the future.",
+      "description": "Address counts of the subnet. size: addresses in the prefix; pool: distinct addresses in its ranges and pools (overlapping ranges count once); reserved: distinct fixed addresses of hosts in the draft inside the prefix; leased: its leases with no end or an end in the future.",
       "properties": {
        "size": {
         "type": "integer"
@@ -25515,6 +25477,10 @@
      },
      "message": {
       "type": "string"
+     },
+     "step": {
+      "type": "integer",
+      "description": "In a batch answer: the 0-based index of the operation that brings the finding; absent when it was there before, or when the batch is too large to tell"
      }
     }
    },
@@ -27126,7 +27092,8 @@
     "required": [
      "id",
      "kind",
-     "notes"
+     "notes",
+     "skipped"
     ],
     "properties": {
      "id": {
@@ -27145,6 +27112,10 @@
       "items": {
        "$ref": "#/components/schemas/ImpactNote"
       }
+     },
+     "skipped": {
+      "type": "integer",
+      "description": "How many pools and reservations could not be evaluated; the notes leave them out"
      }
     }
    },
@@ -27786,6 +27757,42 @@
       "description": "Why the name is the label; omitted when fqdn_source is ptr"
      }
     }
+   },
+   "RevisionDetail": {
+    "type": "object",
+    "properties": {
+     "revision": {
+      "$ref": "#/components/schemas/Revision"
+     },
+     "model": {
+      "type": "object",
+      "description": "The revision's model, with secrets masked"
+     }
+    },
+    "required": [
+     "revision",
+     "model"
+    ]
+   },
+   "DeleteResult": {
+    "description": "The answer of the delete of an entity: the write result and the id that was deleted.",
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/WriteResult"
+     },
+     {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "description": "The id of the deleted entity"
+       }
+      },
+      "required": [
+       "id"
+      ]
+     }
+    ]
    }
   },
   "parameters": {

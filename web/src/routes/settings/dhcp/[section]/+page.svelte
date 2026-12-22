@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Subject from '../../../../lib/components/Subject.svelte';
-	import { api, problemOf, type Problem } from '../../../../lib/api/client';
+	import { answered, api, noRead, problemOf, type Problem } from '../../../../lib/api/client';
 	import type { components } from '../../../../lib/api/schema';
 	import OptionsEditor from '../../../../lib/components/OptionsEditor.svelte';
 	import type { OptionBody } from '../../../../lib/components/OptionsEditor.svelte';
@@ -33,17 +34,30 @@
 	let paramCat = $state<CatalogueParameter[]>([]);
 	let optCat = $state<CatalogueOption[]>([]);
 
+	let loadSeq = 0;
+	let impactSeq = 0;
+	let notesProblem = $state<Problem | null>(null);
+	let skipped = $state(0);
+
 	const notesOn = $derived($mooring?.settings.impact_notes !== false);
 	async function loadImpact() {
+		const mine = ++impactSeq;
 		if (!notesOn) {
 			notes = [];
+			notesProblem = null;
+			skipped = 0;
 			return;
 		}
-		const { data } = await api.GET('/v1/impact', { params: { query: {} } });
-		if (data) notes = data.notes ?? [];
+		const { data, response, error } = await answered(api.GET('/v1/impact', { params: { query: {} } }), noRead);
+		if (mine !== impactSeq) return;
+		notesProblem = problemOf(response, error);
+		notes = data?.notes ?? []; // old notes may describe values that are gone
+		skipped = data?.skipped ?? 0;
 	}
 	async function load() {
-		const { data, response, error } = await api.GET('/v1/global');
+		const mine = ++loadSeq;
+		const { data, response, error } = await answered(api.GET('/v1/global'), noRead);
+		if (mine !== loadSeq) return;
 		loadProblem = problemOf(response, error);
 		if (data) {
 			global = data;
@@ -63,12 +77,28 @@
 			return;
 		}
 		notesWere = on;
-		if (on) void loadImpact();
-		else notes = [];
+		void loadImpact(); // off: clears the notes and their messages
 	});
+	let catState = $state<'loading' | 'ok' | 'error'>('loading');
+	// once the catalogue has answered (or failed) the editors stay mounted on a retry
+	let everLoaded = $state(false);
+	async function loadCatalogue() {
+		const wasError = untrack(() => catState) === 'error';
+		catState = 'loading';
+		try {
+			const [p, o] = await Promise.all([parameters('global'), loadOptions('global')]);
+			paramCat = p;
+			optCat = o;
+			// the editors were mounted with the failed (everything-Other) split: mount them anew
+			if (wasError) reloads++;
+			catState = 'ok';
+		} catch {
+			catState = 'error';
+		}
+		everLoaded = true;
+	}
 	$effect(() => {
-		parameters('global').then((c) => (paramCat = c), () => {});
-		loadOptions('global').then((c) => (optCat = c), () => {});
+		void loadCatalogue();
 	});
 
 	const SECTIONS = [
@@ -91,9 +121,11 @@
 			label: t.label,
 			href: `/settings/dhcp/${t.key}`,
 			count:
-				(global?.options ?? []).filter((o) => optSection(o) === t.key).length +
-				(global?.statements ?? []).filter((s) => stmtSection(s) === t.key).length +
-				(t.key === 'other' ? (global?.other ?? []).length : 0)
+				catState === 'loading'
+					? undefined
+					: (global?.options ?? []).filter((o) => optSection(o) === t.key).length +
+						(global?.statements ?? []).filter((s) => stmtSection(s) === t.key).length +
+						(t.key === 'other' ? (global?.other ?? []).length : 0)
 		}))
 	);
 
@@ -127,6 +159,7 @@
 	// take applies a write's answer: the page shows the API's new state and keeps the new ETag.
 	function take(data: Written | undefined, response: Response, error: unknown): Problem | null {
 		if (!data) return problemOf(response, error);
+		loadSeq++;
 		global = data;
 		result = { effects: data.effects, warnings: data.warnings };
 		etag = response.headers.get('ETag') ?? etag;
@@ -143,22 +176,22 @@
 
 	async function setOption(name: string, body: OptionBody) {
 		if (!etag) return noEtag;
-		const r = await api.PUT('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } }, body });
+		const r = await answered(api.PUT('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } }, body }));
 		return take(r.data, r.response, r.error);
 	}
 	async function deleteOption(name: string) {
 		if (!etag) return noEtag;
-		const r = await api.DELETE('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } } });
+		const r = await answered(api.DELETE('/v1/global/options/{name}', { params: { path: { name }, header: { 'If-Match': etag } } }));
 		return take(r.data, r.response, r.error);
 	}
 	async function addStatement(body: StatementBody, replace?: string) {
 		if (!etag) return noEtag;
-		const r = await api.POST('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body: { ...body, ...(replace ? { replace } : {}) } });
+		const r = await answered(api.POST('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body: { ...body, ...(replace ? { replace } : {}) } }));
 		return take(r.data, r.response, r.error);
 	}
 	async function deleteStatement(body: StatementBody) {
 		if (!etag) return noEtag;
-		const r = await api.DELETE('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body });
+		const r = await answered(api.DELETE('/v1/global/statements', { params: { header: { 'If-Match': etag } }, body }));
 		return take(r.data, r.response, r.error);
 	}
 
@@ -188,6 +221,14 @@
 <StepBanner {st} />
 <ProblemList problem={loadProblem} />
 <Tabs label="Sections" items={tabItems} active={`/settings/dhcp/${section}`} />
+{#if notesProblem}
+	<p role="alert" class="muted">The effect notes could not be read: {notesProblem.title ?? `error ${notesProblem.status}`} <button type="button" onclick={() => void loadImpact()}>Try again</button></p>
+{:else if skipped}
+	<p role="status" class="muted">{skipped === 1 ? '1 pool or reservation could not be evaluated; the notes leave it out.' : `${skipped} pools or reservations could not be evaluated; the notes leave them out.`}</p>
+{/if}
+{#if catState === 'error'}
+	<p role="alert">The settings catalogue could not be read, so every item is listed under Other global settings. <button type="button" onclick={() => void loadCatalogue()}>Try again</button></p>
+{/if}
 {#if result && (result.warnings.length || result.effects.length)}
 	<section class="answer" role="status">
 		{#if result.warnings.length}
@@ -202,7 +243,9 @@
 		{/if}
 	</section>
 {/if}
-{#if global}
+{#if global && catState === 'loading' && !everLoaded}
+	<p class="muted">Loading the settings catalogue…</p>
+{:else if global}
 	{#key reloads}
 		<StatementsEditor scope="global" {section} statements={placedStatements} heading="Settings" after={stmtAfter} onadd={addStatement} ondelete={deleteStatement} onreload={reload} onqueue={statementOp} step={row} />
 		<OptionsEditor scope="global" {section} options={placedOptions} heading="Options" after={optAfter} onset={setOption} ondelete={deleteOption} onreload={reload} onqueue={optionOp} step={row} />

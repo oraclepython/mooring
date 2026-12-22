@@ -1,8 +1,9 @@
 import { get } from 'svelte/store';
-import { api, problemOf, type Problem } from './api/client';
+import { answered, api, problemOf, type Problem } from './api/client';
 import { draftEtag } from './api/etag';
 import type { components } from './api/schema';
 import { batch, queue, replace, type BatchOp } from './stores/batch';
+import { forgetSecrets, forSending, secretEpoch, secretLost, strip } from './stores/secrets';
 
 type Finding = components['schemas']['Finding'];
 export type StageAnswer = { ok: true; warnings: Finding[] } | { ok: false; problem: Problem };
@@ -40,17 +41,29 @@ export function stage(op: BatchOp, at?: number, ifMatch?: string): Promise<Stage
 }
 
 async function stageNow(op: BatchOp, at?: number, ifMatch?: string): Promise<StageAnswer> {
+	const at0 = secretEpoch();
 	const etag = ifMatch ?? (await draftEtag());
 	if (etag === null) return { ok: false, problem: { status: 0, title: 'The draft ETag could not be read; reload the page' } };
 	const c = candidate(get(batch), op, at);
-	const { data, response, error } = await api.POST('/v1/draft/batch/check', {
+	const lost = c.operations.findIndex(secretLost);
+	// Typing a lost secret again while another step's is lost too: the API would refuse the batch for that other step, so no
+	// step could ever be repaired. The step is otherwise the one accepted before; Test checks the whole batch later.
+	const old = at === undefined ? undefined : get(batch)[at];
+	const plain = (o: BatchOp) => JSON.stringify([o.method, o.path, strip(o).body]);
+	if (lost >= 0 && old && secretLost(old) && !op.secretRef && plain(op) === plain(old)) {
+		replace(at!, op);
+		return { ok: true, warnings: [] };
+	}
+	if (lost >= 0) return { ok: false, problem: { status: 0, title: `Step ${lost + 1} of the batch holds a key secret that was not kept; edit that step and type it again, or remove it` } };
+	const { data, response, error } = await answered(api.POST('/v1/draft/batch/check', {
 		params: { header: { 'If-Match': etag } },
-		body: { operations: c.operations.map(({ method, path, body }) => ({ method, path, body })), step: c.step }
-	});
+		body: { operations: c.operations.map(forSending), step: c.step }
+	}), { status: 0, title: 'No answer from the API; nothing was queued. Try again.' });
 	if (response.ok && data) {
 		const staged = c.operations[c.step];
 		if (c.replaces >= 0) replace(c.replaces, staged);
 		else queue(staged);
+		if (secretEpoch() !== at0) forgetSecrets();
 		return { ok: true, warnings: data.warnings ?? [] };
 	}
 	return { ok: false, problem: problemOf(response, error) ?? { status: response.status } };

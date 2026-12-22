@@ -341,10 +341,15 @@ func TestDriftSafetyPollConfig(t *testing.T) {
 	for _, tc := range []struct {
 		on, secs string
 		want     time.Duration
-	}{{"", "", 60 * time.Second}, {"on", "", 60 * time.Second}, {"off", "", 0}, {"", "90", 90 * time.Second},
+	}{{"", "", 60 * time.Second}, {"on", "", 60 * time.Second}, {"off", "", 0}, {"", "90", 90 * time.Second}, {"off", "90", 0},
 		{"", "60", 60 * time.Second}, {"", "120", 120 * time.Second}} {
 		if c, err := LoadConfig(nil, get(tc.on, tc.secs)); err != nil || c.DriftSafetyPoll != tc.want {
 			t.Fatalf("%+v: %v %v", tc, err, c.DriftSafetyPoll)
+		}
+		if tc.on == "off" && tc.secs == "90" {
+			if c, _ := LoadConfig(nil, get(tc.on, tc.secs)); c.DriftSafetyPollSeconds != 90 {
+				t.Fatalf("off keeps the seconds: %d", c.DriftSafetyPollSeconds)
+			}
 		}
 	}
 	for _, secs := range []string{"59", "121", "abc"} {

@@ -11,7 +11,8 @@ import PoolNew from '../routes/network/pools/new/+page.svelte';
 import SubnetEntity from '../routes/network/subnets/[id]/[tab]/+page.svelte';
 import Global from '../routes/config/global/[tab]/+page.svelte';
 import { batch, clear, queue } from './stores/batch';
-import { canonicalForm } from './stepedit';
+import { canonicalForm, entityStep, finishStep, rowOf, rowStep, type StepState } from './stepedit';
+import { forSending } from './stores/secrets';
 
 const NAS = 'host=01a2421f-1f6d-7173-ac8f-e711a9bf8295';
 const NEW = 'host=01a2421f-1f6d-7173-ac8f-e711a9bf8297';
@@ -256,4 +257,34 @@ it('a step queued with an old reservation form is still edited on the new page',
 	at(`/network/reservations/${NAS}/general?step=0`, { id: NAS, tab: 'general' });
 	render(ResEntity);
 	expect(await screen.findByLabelText('Fixed addresses')).toHaveValue('192.0.2.99');
+});
+
+it('finishStep keeps the secret when none is typed and replaces it when one is', async () => {
+	const sent: { operations: { body?: { secret?: string } }[] }[] = [];
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const p = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname;
+		if (p === '/v1/draft/batch/check') {
+			sent.push(await req.json());
+			return Response.json({ step: 0, warnings: [] });
+		}
+		return Response.json({}, { headers: { ETag: '"d1"' } });
+	});
+	clear();
+	queue({ method: 'POST', path: '/v1/keys', body: { name: 'k', algorithm: 'hmac-sha256', secret: 'ZXhhbXBsZS1vbmx5' }, form: '/config/keys/new' });
+	const step = { n: 0, op: get(batch)[0], form: '/config/keys/new' };
+	expect(await finishStep(step, { method: 'POST', path: '/v1/keys', body: { name: 'k2', algorithm: 'hmac-sha256' } })).toBeNull();
+	expect(sent[0].operations[0].body?.secret).toBe('ZXhhbXBsZS1vbmx5');
+	expect(forSending(get(batch)[0]).body).toMatchObject({ name: 'k2', secret: 'ZXhhbXBsZS1vbmx5' });
+	const step2 = { n: 0, op: get(batch)[0], form: '/config/keys/new' };
+	expect(await finishStep(step2, { method: 'POST', path: '/v1/keys', body: { name: 'k2', algorithm: 'hmac-sha256', secret: 'bmV3LXNlY3JldA' } })).toBeNull();
+	expect(sent[1].operations[0].body?.secret).toBe('bmV3LXNlY3JldA');
+});
+
+it('block rows', () => {
+	const of = (form: string) => ({ n: 0, op: { method: 'POST' as const, path: '/v1/global/blocks' }, form });
+	expect(rowOf(of('/config/global/blocks?edit=block'))).toEqual({ kind: 'block' });
+	expect(rowOf(of('/config/global/blocks?edit=block:if=01ab'))).toEqual({ kind: 'block', id: 'if=01ab' });
+	const st: StepState = { kind: 'edit', step: of('/config/groups/x/blocks?edit=block') };
+	expect(entityStep(st)).toBeNull();
+	expect(rowStep(st)).toBe(st.step);
 });

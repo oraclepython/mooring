@@ -1,7 +1,11 @@
 import { writable } from 'svelte/store';
+import { hold, keepOnly, strip } from './secrets';
 
 /** form is the app route (path + query) of the page that queued the step; it is never sent to the API. */
-export type BatchOp = { method: 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string; body?: unknown; form?: string };
+export type BatchOp = { method: 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string; body?: unknown; form?: string;
+	/** a key step whose secret is held in memory only (stores/secrets.ts); never sent */
+	secretRef?: string;
+};
 
 const KEY = 'mooring-batch-v2';
 const OLD_KEY = 'mooring-batch';
@@ -15,20 +19,36 @@ function wellShaped(o: unknown): o is BatchOp {
 	return typeof method === 'string' && METHODS.includes(method) && typeof path === 'string' && path.startsWith('/v1/');
 }
 
+/** A link to it stays on this site: the URL parser reads `\` as `/` and drops tabs. */
+const local = (f: string): boolean => {
+	try {
+		return new URL(f, 'http://x').origin === 'http://x';
+	} catch {
+		return false;
+	}
+};
+
 /** validForm: an app route, starting with / and never the API's /v1/. */
-const validForm = (f: unknown): f is string => typeof f === 'string' && f.startsWith('/') && !f.startsWith('//') && !/^\/v1(\/|\?|$)/.test(f);
+const validForm = (f: unknown): f is string => typeof f === 'string' && f.startsWith('/') && !f.startsWith('//') && local(f) && !/^\/v1(\/|\?|$)/.test(f);
 
 /** clean drops a form that is not an app route, keeping the op. */
 function clean(o: BatchOp): BatchOp {
-	if (!('form' in o) || validForm(o.form)) return o;
-	const { form: _form, ...rest } = o;
-	return rest;
+	let r = o;
+	if ('form' in r && !validForm(r.form)) {
+		const { form: _form, ...rest } = r;
+		r = rest;
+	}
+	if ('secretRef' in r && !(typeof r.secretRef === 'string' && /^[0-9a-f]{32}$/.test(r.secretRef))) {
+		const { secretRef: _ref, ...rest } = r;
+		r = rest;
+	}
+	return r;
 }
 
 function parse(raw: string | null | undefined): BatchOp[] {
 	try {
 		const v = JSON.parse(raw ?? '[]');
-		return Array.isArray(v) ? v.filter(wellShaped).map(clean) : [];
+		return Array.isArray(v) ? v.filter(wellShaped).map(clean).map(strip) : [];
 	} catch {
 		return [];
 	}
@@ -51,11 +71,13 @@ try {
 export const batch = writable<BatchOp[]>(load());
 
 batch.subscribe((ops) => {
+	const safe = ops.map(strip);
 	try {
-		globalThis.localStorage?.setItem(KEY, JSON.stringify(ops));
+		globalThis.localStorage?.setItem(KEY, JSON.stringify(safe));
 	} catch {
 		/* storage full or blocked: the queue still works for this session */
 	}
+	keepOnly(ops);
 });
 
 // Another tab wrote the queue: follow it, so no tab resurrects a staged batch.
@@ -66,11 +88,13 @@ if (typeof window !== 'undefined') {
 }
 
 export function queue(op: BatchOp): void {
-	batch.update((ops) => [...ops, op]);
+	const kept = hold(op);
+	batch.update((ops) => [...ops, kept]);
 }
 /** replace puts op at index i, keeping the step's position. */
 export function replace(i: number, op: BatchOp): void {
-	batch.update((ops) => (i < 0 || i >= ops.length ? ops : ops.map((o, k) => (k === i ? op : o))));
+	const kept = hold(op);
+	batch.update((ops) => (i < 0 || i >= ops.length ? ops : ops.map((o, k) => (k === i ? kept : o))));
 }
 export function remove(i: number): void {
 	batch.update((ops) => ops.filter((_, k) => k !== i));

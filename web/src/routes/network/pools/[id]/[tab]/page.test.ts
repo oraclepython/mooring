@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 const SN = 'subnet=01a2421f-1f6d-7173-ac8f-e711a9bf8310';
@@ -72,4 +72,60 @@ it('the step state follows the URL: leaving ?step=0 for another tab ends step mo
 	expect(await screen.findByLabelText('Low')).toBeVisible();
 	expect(screen.queryByText('Editing batch step 1')).toBeNull();
 	batch.set([]);
+});
+
+const PL2 = 'pool=01a2421f-1f6d-7173-ac8f-e711a9bf8399';
+it('an id change shows the other pool, never the first one', async () => {
+	const inner = fetch;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const path = decodeURIComponent(new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname);
+		if (path === `/v1/pools/${PL2}`) return Response.json({ ...pool, id: PL2, key: '192.168.36.10-192.168.36.20', ranges: [{ low: '192.168.36.10', high: '192.168.36.20' }] });
+		return inner(req);
+	});
+	at('general');
+	render(Page);
+	expect(await screen.findByRole('heading', { name: '192.168.35.10-192.168.35.20' })).toBeVisible();
+	pg.params = { id: PL2, tab: 'general' };
+	await tick();
+	expect(await screen.findByRole('heading', { name: '192.168.36.10-192.168.36.20' })).toBeVisible();
+	await waitFor(() => expect(screen.getByLabelText('Low')).toHaveValue('192.168.36.10'));
+	expect(screen.queryByRole('heading', { name: '192.168.35.10-192.168.35.20' })).toBeNull();
+});
+
+it('a write answer shows only on its tab', async () => {
+	const inner = fetch;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const path = decodeURIComponent(new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname);
+		if (path === `/v1/pools/${PL}` && req.method === 'PATCH') return Response.json({ ...pool, effects: [], warnings: [{ check: 'C1', id: PL, subject: 'p', message: 'careful' }] });
+		return inner(req);
+	});
+	at('general');
+	render(Page);
+	await fireEvent.input(await screen.findByLabelText('Low'), { target: { value: '192.168.35.11' } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
+	expect(await screen.findByText(/careful/)).toBeVisible();
+	at('options');
+	await tick();
+	await waitFor(() => expect(screen.queryByText(/careful/)).toBeNull());
+});
+
+it('before the second pool answers nothing of the first one shows', async () => {
+	const inner = fetch;
+	let release: (r: Response) => void = () => {};
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const path = decodeURIComponent(new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname);
+		if (path === `/v1/pools/${PL2}`) return new Promise<Response>((r) => (release = r));
+		return inner(req);
+	});
+	at('general');
+	render(Page);
+	expect(await screen.findByRole('heading', { name: '192.168.35.10-192.168.35.20' })).toBeVisible();
+	pg.params = { id: PL2, tab: 'general' };
+	await tick();
+	await new Promise((r) => setTimeout(r, 30));
+	expect(screen.queryByRole('heading', { name: '192.168.35.10-192.168.35.20' })).toBeNull();
+	expect(screen.queryByDisplayValue('192.168.35.10')).toBeNull();
+	release(Response.json({ ...pool, id: PL2, key: '192.168.36.10-192.168.36.20', ranges: [{ low: '192.168.36.10', high: '192.168.36.20' }] }));
+	expect(await screen.findByRole('heading', { name: '192.168.36.10-192.168.36.20' })).toBeVisible();
+	await waitFor(() => expect(screen.getByLabelText('Low')).toHaveValue('192.168.36.10'));
 });

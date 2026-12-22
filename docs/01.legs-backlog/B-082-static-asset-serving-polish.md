@@ -1,6 +1,6 @@
 # B-082: Static asset serving polish
 
-- **Status:** open
+- **Status:** done 2026-12-21 (leg 22c, PR #139)
 - **Area:** Client and UI
 - **Timeline group:** N8
 - **Source:** leg-10b review M6

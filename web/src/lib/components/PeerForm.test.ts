@@ -56,3 +56,13 @@ it('on create, hints that a peer must be named by a pool', () => {
 	render(PeerForm, { initial: null, onapply: async () => null, onqueue: q });
 	expect(screen.getByText(/named by a pool: add it to a batch with the pool that uses it/)).toBeVisible();
 });
+
+it('batch only: no Create in draft, and a submit sends nothing', async () => {
+	const onapply = vi.fn(async () => null);
+	const { container } = render(PeerForm, { initial: null, batchOnly: true, applyLabel: 'Create in draft', onapply, onqueue: q });
+	expect(screen.queryByRole('button', { name: 'Create in draft' })).toBeNull();
+	expect(screen.getByRole('button', { name: 'Add to batch' })).toBeVisible();
+	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'ha' } });
+	await fireEvent.submit(container.querySelector('form')!);
+	expect(onapply).not.toHaveBeenCalled();
+});

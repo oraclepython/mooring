@@ -2,10 +2,12 @@ package api
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
+	"github.com/oraclepython/mooring/internal/conf/render"
 	"github.com/oraclepython/mooring/internal/store"
 )
 
@@ -124,5 +126,57 @@ func TestPoolQCIDR(t *testing.T) {
 	m := mustGet(t, f, "/v1/pools?q=10.0.10.0/24")
 	if got := pageField(t, m, "pools", "key"); !slices.Equal(got, []string{"10.0.10.100-10.0.10.150"}) {
 		t.Errorf("%v", got)
+	}
+}
+
+func TestSubnetUsageOverlap(t *testing.T) {
+	src := "subnet 10.0.5.0 netmask 255.255.255.0 {\n\trange 10.0.5.10 10.0.5.20;\n\trange 10.0.5.15 10.0.5.25;\n\trange 10.0.5.30;\n\trange 10.0.5.90 10.0.5.80;\n\tpool {\n\t\trange 10.0.5.20 10.0.5.22;\n\t}\n}\n"
+	m, _, err := model.FromFileNoSemantic(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sid string
+	for _, it := range m.Global.Body {
+		if s, ok := it.(*model.Subnet); ok {
+			sid = s.ID
+		}
+	}
+	if got := subnetUsage(m, nil, time.Now())[sid]["pool"]; got != 17 {
+		t.Errorf("pool = %d, want 17", got)
+	}
+}
+
+func TestDistinctSpans(t *testing.T) {
+	const top = 0xffffffff
+	tests := []struct {
+		name string
+		in   []span
+		want int
+	}{
+		{"empty", nil, 0},
+		{"last address", []span{{top, top}}, 1},
+		{"whole space", []span{{0, top}}, 1 << 32},
+		{"adjacent", []span{{1, 5}, {6, 10}}, 10},
+		{"gap", []span{{1, 5}, {7, 10}}, 9},
+		{"nested", []span{{1, 10}, {3, 4}}, 10},
+		{"unsorted", []span{{20, 22}, {1, 2}, {2, 3}}, 6},
+	}
+	for _, tc := range tests {
+		if got := distinct(tc.in); got != tc.want {
+			t.Errorf("%s: %d, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestPingTimeoutInfiniteStillImports: the grammar keeps reading infinite
+// for ping-timeout although the catalogue no longer offers it.
+func TestPingTimeoutInfiniteStillImports(t *testing.T) {
+	m, _, err := model.FromFileNoSemantic("ping-timeout infinite;\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := render.Render(m)
+	if err != nil || !strings.Contains(string(out), "ping-timeout infinite;") {
+		t.Errorf("render: %q, %v", out, err)
 	}
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Subject from '../../../lib/components/Subject.svelte';
-	import { api, problemOf, type Problem } from '../../../lib/api/client';
+	import { answered, api, noRead, problemOf, type Problem } from '../../../lib/api/client';
 	import { refreshDrift } from '../../../lib/stores/drift';
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
@@ -19,6 +19,7 @@
 	let warnings = $state<components['schemas']['Draft']['warnings']>([]);
 	let changes = $state(0);
 	let validation = $state<components['schemas']['Validation'] | null>(null);
+	let diffProblem = $state<Problem | null>(null);
 	let loadProblem = $state<Problem | null>(null);
 	let pending = false;
 	let deploying = $state(false);
@@ -49,10 +50,11 @@
 
 	async function loadAll() {
 		{
-			const d = await api.GET('/v1/draft/diff');
+			diffProblem = null;
+			const [d, dr] = await Promise.all([answered(api.GET('/v1/draft/diff'), noRead), answered(api.GET('/v1/draft'), noRead)]);
+			diffProblem = problemOf(d.response, d.error) ?? problemOf(dr.response, dr.error);
 			text = d.data?.text ?? '';
 			semantic = d.data?.semantic ?? [];
-			const dr = await api.GET('/v1/draft');
 			warnings = dr.data?.warnings ?? [];
 			changes = dr.data?.changes.length ?? 0;
 			try {
@@ -130,7 +132,12 @@
 		<li>Deploy.</li>
 	</ol>
 	<p>Deploying tests again, backs up the live file, installs, restarts dhcpd and verifies. Rollback is possible from Deployments.</p>
-	<DiffView {text} {semantic} />
+	{#if diffProblem}
+		<p role="alert" class="error">The differences or the warnings could not be read; reload before deploying.</p>
+		<ProblemList problem={diffProblem} />
+	{:else}
+		<DiffView {text} {semantic} />
+	{/if}
 	<ProblemList problem={loadProblem} />
 	{#if validation?.findings?.length}
 		<div class="problems" role="alert">
@@ -148,7 +155,7 @@
 		<ul>{#each warnings as w}<li>{w.check} · <Subject id={w.id} text={w.subject} />: {w.message}</li>{/each}</ul>
 	{/if}
 	{@const testing = !validation && !loadProblem}
-	<button class="deploy" disabled={deploying || !validation?.ok} onclick={deploy}>{testing ? 'Testing…' : deploying ? 'Deploying…' : 'Deploy now'}</button>
+	<button class="deploy" disabled={deploying || !validation?.ok || !!diffProblem} onclick={deploy}>{testing ? 'Testing…' : deploying ? 'Deploying…' : 'Deploy now'}</button>
 {/if}
 
 <style>

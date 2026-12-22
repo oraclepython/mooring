@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const GET = vi.fn();
 vi.mock('../api/client', () => ({ api: { GET: (...a: unknown[]) => GET(...a) }, problemOf: () => ({ title: 'bad' }) }));
-import { dismissDdns, ddns, events, eventsError, gapNotice, loadEvents, loadMore, nextCursor, onDhcpEvent, reloadEvents, resetEvents } from './events';
+import { leaveEvents, dismissDdns, ddns, events, eventsError, gapNotice, loadEvents, loadMore, nextCursor, onDhcpEvent, reloadEvents, resetEvents, syncDdns } from './events';
 
 const ev = (n: number, over: Record<string, unknown> = {}) => ({
 	seq: n,
@@ -147,7 +147,7 @@ it('a loadMore answer for an older filter is ignored', async () => {
 it('reconnect with a page entirely newer than what is held shows the gap notice; reload clears it', async () => {
 	GET.mockResolvedValueOnce(page([ev(2), ev(1)]));
 	await loadEvents({ types: [], ip: '', mac: '' });
-	GET.mockResolvedValueOnce(page([ev(5), ev(4), ev(3)]));
+	GET.mockResolvedValueOnce(page([ev(5), ev(4), ev(3)], 'c'));
 	await reloadEvents();
 	expect(get(gapNotice)).toBe(true);
 	GET.mockResolvedValueOnce(page([ev(5), ev(4)]));
@@ -198,4 +198,91 @@ it('the MAC filter ignores case, in the query and for live events', async () => 
 	expect(get(events).map((e) => e.id)).toEqual(['e1']);
 	onDhcpEvent(ev(2, { mac: 'aa:bb:cc:00:00:02' }) as never);
 	expect(get(events).map((e) => e.id)).toEqual(['e1']);
+});
+
+const f = (n: number) => ev(n, { type: 'ddns-failure' });
+
+it('the first syncDdns raises nothing; a later one counts only new failures', async () => {
+	GET.mockResolvedValueOnce(page([f(1)]));
+	await syncDdns();
+	expect(get(ddns)).toBeNull();
+	GET.mockResolvedValueOnce(page([f(3), f(2), f(1)]));
+	await syncDdns();
+	expect(get(ddns)?.count).toBe(2);
+	expect(get(ddns)?.latest.id).toBe('e3');
+});
+
+it('a failure seen live is not counted again by syncDdns', async () => {
+	GET.mockResolvedValueOnce(page([]));
+	await syncDdns();
+	onDhcpEvent(f(1) as never);
+	GET.mockResolvedValueOnce(page([f(1)]));
+	await syncDdns();
+	expect(get(ddns)?.count).toBe(1);
+});
+
+it('dismissed failures stay dismissed', async () => {
+	GET.mockResolvedValueOnce(page([]));
+	await syncDdns();
+	onDhcpEvent(f(1) as never);
+	dismissDdns();
+	GET.mockResolvedValueOnce(page([f(1)]));
+	await syncDdns();
+	expect(get(ddns)).toBeNull();
+});
+
+it('a failed first read leaves the baseline to the next one', async () => {
+	GET.mockRejectedValueOnce(new Error('down'));
+	await syncDdns();
+	GET.mockResolvedValueOnce(page([f(1)]));
+	await syncDdns();
+	expect(get(ddns)).toBeNull();
+});
+
+it('a full page ending exactly at the time of the newest held row, without it, shows the notice', async () => {
+	GET.mockResolvedValueOnce(page([ev(2), ev(1)]));
+	await loadEvents({ types: [], ip: '', mac: '' });
+	GET.mockResolvedValueOnce(page([ev(9), ev(8, { time: ev(2).time })], 'c'));
+	await reloadEvents();
+	expect(get(gapNotice)).toBe(true);
+});
+
+it('a page with everything there is shows no notice', async () => {
+	GET.mockResolvedValueOnce(page([ev(2), ev(1)]));
+	await loadEvents({ types: [], ip: '', mac: '' });
+	GET.mockResolvedValueOnce(page([ev(5), ev(4), ev(3)], ''));
+	await reloadEvents();
+	expect(get(gapNotice)).toBe(false);
+});
+
+it('live events after leaveEvents are not collected, the DNS band still counts', async () => {
+	GET.mockResolvedValueOnce(page([ev(1)]));
+	await loadEvents({ types: [], ip: '', mac: '' });
+	leaveEvents();
+	expect(get(events)).toEqual([]);
+	onDhcpEvent(ev(2) as never);
+	onDhcpEvent(ev(3, { type: 'ddns-failure' }) as never);
+	expect(get(events)).toEqual([]);
+	expect(get(ddns)?.count).toBe(1);
+});
+
+it('a reloadEvents answer after a filter change is dropped', async () => {
+	GET.mockResolvedValueOnce(page([ev(1)]));
+	await loadEvents({ types: [], ip: '', mac: '' });
+	let release!: (v: unknown) => void;
+	GET.mockReturnValueOnce(new Promise((r) => (release = r)));
+	const reload = reloadEvents();
+	GET.mockResolvedValueOnce(page([ev(7)]));
+	await loadEvents({ types: [], ip: '10.0.0.7', mac: '' });
+	release(page([ev(9)]));
+	await reload;
+	expect(get(events).map((e) => e.id)).toEqual(['e7']);
+});
+
+it('leaveEvents clears the read error', async () => {
+	GET.mockResolvedValueOnce({ data: undefined, response: { status: 500 }, error: {} });
+	await loadEvents({ types: [], ip: '', mac: '' });
+	expect(get(eventsError)).not.toBeNull();
+	leaveEvents();
+	expect(get(eventsError)).toBeNull();
 });

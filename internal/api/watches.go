@@ -136,9 +136,11 @@ func (s *Server) handleWatchList(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	items := make([]map[string]any, len(ws))
-	for i, x := range ws {
-		items[i] = watchView(x)
+	items := []map[string]any{}
+	for _, x := range ws {
+		if matchQ(q.Get("q"), watchName(x), x.ID) {
+			items = append(items, watchView(x))
+		}
 	}
 	items, page := applyPage(items, pg)
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "page": page})
