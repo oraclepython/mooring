@@ -1,6 +1,6 @@
 # B-142: Event store edges
 
-- **Status:** open
+- **Status:** done in leg-21 (retention PR #116, 2026-12-18; the rest PR #147, 2026-12-22)
 - **Area:** Deploy and ops
 - **Timeline group:** N5
 - **Source:** leg-15b2 reviews

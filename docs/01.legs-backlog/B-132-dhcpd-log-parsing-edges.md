@@ -1,6 +1,6 @@
 # B-132: dhcpd log parsing edges
 
-- **Status:** open
+- **Status:** open (IPv4 check and `in-addr.arpa` any case done in leg 21c, PR #147; left for 21d: the probe of the MDL prefix and of an embedded newline)
 - **Area:** Deploy and ops
 - **Timeline group:** N5
 - **Source:** leg-15b1 reviews

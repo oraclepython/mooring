@@ -1,6 +1,6 @@
 # B-143: Gate and subscriber edges
 
-- **Status:** open
+- **Status:** open (done but for slow SSE clients evicted by live event volume, left for 21d; leg 20 and 21c, PR #147; the OnDeployEnd order accepted)
 - **Area:** Deploy and ops
 - **Timeline group:** N5
 - **Source:** leg-15b2 reviews

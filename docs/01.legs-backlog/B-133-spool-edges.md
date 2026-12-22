@@ -1,6 +1,6 @@
 # B-133: Spool edges
 
-- **Status:** open
+- **Status:** done in leg-21c (PR #147, 2026-12-22)
 - **Area:** Deploy and ops
 - **Timeline group:** N5
 - **Source:** leg-15b1 reviews

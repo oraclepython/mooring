@@ -1,6 +1,6 @@
 # B-182: Leg 20 review minors
 
-- **Status:** open
+- **Status:** done in leg-21c (PR #147, 2026-12-22)
 - **Area:** Deploy and ops
 - **Timeline group:** N5
 - **Source:** leg-20 whole-branch review and plan (2026-12-18)

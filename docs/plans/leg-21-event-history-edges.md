@@ -45,23 +45,23 @@ Order 7, 8, 9, 10, 11, 12 (9 needs 7; 12 needs 10).
 - [ ] HistoryList: gaps band, backfilling line, comments notice (rulings 6, 7).
       Commit `web: history shows gaps, backfill and comment notices (leg 21)`. Gate `--web`.
 ## Task 7 — `internal/dhcpevent` spool + server (21c)
-- [ ] Rollover cleanup, torn-tail log, docs; damage while reading → `ErrSpoolCorrupt` +
+- [x] Rollover cleanup, torn-tail log, docs; damage while reading → `ErrSpoolCorrupt` +
       `Damaged()`; health over the cap (rulings 9, 10, 12).
       Commit `dhcpevent: spool damage heals, health passes the connection cap (leg 21)`.
 ## Task 8 — `internal/dhcpevent` parser + follower (21c)
-- [ ] Invalid IPv4 dropped, `in-addr.arpa` any case; late die dropped (rulings 13, 14).
+- [x] Invalid IPv4 dropped, `in-addr.arpa` any case; late die dropped (rulings 13, 14).
       Commit `dhcpevent: stricter IPs, one death per die (leg 21)`.
 ## Task 9 — `cmd/mooring-helper` + `deploy/README.md` (21c)
-- [ ] Spool log wired; interrupted quarantine resumes; on `Damaged()` the publisher stops, quarantines the spool (`quarantineSpool`) and exits
+- [x] Spool log wired; interrupted quarantine resumes; on `Damaged()` the publisher stops, quarantines the spool (`quarantineSpool`) and exits
       (rulings 10, 11). Commit `helper: spool damage found while streaming heals (leg 21)`.
 ## Task 10 — `internal/store` (21c)
-- [ ] `ReceivedAt` kept; int64 guard; `BeforeID` doc; `DeploymentLatestApplied` (rulings 15, 16).
+- [x] `ReceivedAt` kept; int64 guard; `BeforeID` doc; `DeploymentLatestApplied` (rulings 15, 16).
       Commit `store: event store edges, latest applied deployment (leg 21)`.
 ## Task 11 — `internal/dhcpsub` (21c)
-- [ ] Zero time → receive time; `retry_in`; gate stays closed while the store fails
+- [x] Zero time → receive time; `retry_in`; gate stays closed while the store fails
       (rulings 15, 17, 19). Commit `dhcpsub: no gate while the store fails (leg 21)`.
 ## Task 12 — `internal/dhcpgate` + `internal/api` + `cmd/mooring-api` + web label (21c)
-- [ ] Reason `not-ready`; check bound; `DeploymentLatestApplied` wiring; SSE `dhcpd` on start;
+- [x] Reason `not-ready`; check bound; `DeploymentLatestApplied` wiring; SSE `dhcpd` on start;
       quiet nudge when leases is not listening (rulings 16, 17, 18).
       Commit `gate: not-ready reason, bounded check; quiet leases nudge (leg 21)`. Gate `--web`.
 ## Task 13 — controller

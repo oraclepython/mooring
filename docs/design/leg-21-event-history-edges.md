@@ -164,16 +164,14 @@ B-134, B-142, B-143, B-144, B-151).
 | 13 | — | — | controller | | review, PRs, merge, deploy, tracking |
 | — | 21d | later | web + tests | 22 | briefs after 21c's review |
 
-### Progress (checkpoint 2026-12-18, break)
+### Progress (2026-12-22)
 
 | Task | State |
 | --- | --- |
 | 1–2 (21a) | done, PRs #115, #116 (issues #113, #114) |
 | 3–6 (21b) | done, PR #117 (review fixes 0553913), deployed ns10 e99c822 |
-| 7 | done, 18c6f57 on `leg/21c-event-edges`; controller read the full diff and mutation-checked all 5 new tests |
-| 8 | started, not committed: the implementer was stopped at the break; its unverified diff is kept in the gitignored scratch ledger (`task-8-wip.patch`). Restart task 8 (fresh, or from the patch after reading it) |
-| 9–12 | not started; then the whole-21c review, full e2e, PR, deploy |
-| 21d | briefs written after the 21c review (ruling 22) |
+| 7–12 (21c) | done, PR #147 (review fixes 28acdad), deployed ns10 0be8c81 |
+| 21d | next: briefs to write (ruling 22) |
 
 Gate on this laptop: the `internal/api` tests take ~9 min, so run
 `GOFLAGS=-timeout=40m scripts/gate.sh` (Go's default 10 min timeout is too close).
@@ -224,3 +222,12 @@ minor; M1, M4, M5, M6 fixed. Accepted: **M2** a gap that cannot be written is lo
 only (a hook-failed deployment still shows its problem line; backfill-failed and not-recorded
 are found again at the next start); **M3** `HistoryCheckUnrecorded` stops at the first store
 error (ERROR logged) and runs again at the next start. Full e2e green (933 s).
+
+**21c** (tasks 7–12, commits 18c6f57, 34c0a05, 30d0d83, 061b952, 03a953d, 7cac560; PR #147, merged and
+deployed 2026-12-22): rulings 9–19 as written. Controller fixes: 50c59dc (the publisher asks the spool for damage when it
+stops, so damage found during a shutdown is quarantined too), 94322ee (the int64 test pins the store's own error).
+Whole-21c review (sonnet): 5 minor, all fixed in 28acdad: a failed first epoch write keeps the gate closed; `last_error` is
+cleared on recovery; a later start ends the late-die memory, so a second real death is kept; the follower's error is logged
+beside spool damage; the log wording of a new spool beside `spool.corrupt`. Accepted: the subscriber's write probe is a cursor
+write only (same database file as the events). Full e2e green at 7cac560 (977 s), the pipeline e2e again at 28acdad.
+ns10: healthy, drift false, gate open, no gaps, no WARN or ERROR; the start-up nudge now logs Info. dhcpd was not restarted.
