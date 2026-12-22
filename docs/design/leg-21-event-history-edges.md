@@ -1,6 +1,6 @@
 # Leg 21: Event and history edges — notes
 
-Status: **planned 2026-12-18**, on Dan's go of 2026-12-18 (plan N1, N5 and N8 with an opus
+Status: **done 2026-12-22**, all four parts merged and on ns10 (d3ce080). Planned 2026-12-18 on Dan's go of 2026-12-18 (plan N1, N5 and N8 with an opus
 planner and an opus reviewer, implement with sonnet, open PRs, merge and deploy).
 Item: N5 (B-142, B-143, B-144, B-145, B-146, B-147, B-148, B-149, B-150, B-151, B-132, B-133,
 B-134, B-136, B-138, B-181, B-182). Plan:
@@ -199,7 +199,7 @@ B-134, B-142, B-143, B-144, B-151).
 | 1–2 (21a) | done, PRs #115, #116 (issues #113, #114) |
 | 3–6 (21b) | done, PR #117 (review fixes 0553913), deployed ns10 e99c822 |
 | 7–12 (21c) | done, PR #147 (review fixes 28acdad), deployed ns10 0be8c81 |
-| 14–16 (21d) | briefs written 2026-12-22, building |
+| 14–16 (21d) | done, PR #150 (review fixes a35e94e, 2df3fd1), deployed ns10 d3ce080 |
 
 Gate on this laptop: the `internal/api` tests take ~9 min, so run
 `GOFLAGS=-timeout=40m scripts/gate.sh` (Go's default 10 min timeout is too close).
@@ -259,3 +259,22 @@ cleared on recovery; a later start ends the late-die memory, so a second real de
 beside spool damage; the log wording of a new spool beside `spool.corrupt`. Accepted: the subscriber's write probe is a cursor
 write only (same database file as the events). Full e2e green at 7cac560 (977 s), the pipeline e2e again at 28acdad.
 ns10: healthy, drift false, gate open, no gaps, no WARN or ERROR; the start-up nudge now logs Info. dhcpd was not restarted.
+
+**21d** (tasks 14–16, commits 8f6d4ad, 570e4d2, eb437e4; PR #150, merged and deployed 2026-12-22): rulings 23–28.
+The whole-21d review (sonnet) said not ready, twice; the gate had been green each time. Fixed in a35e94e: a restart passed
+the hook reason `restart` to `DriftResolve`, which refuses it, so a file put back during a restart left its drift open and
+could leave the gate closed (the brief had wrongly said driftwatch needs no change); the re-read of the events list could leave a
+hole without a notice; a full buffer still dropped the client at the next normal event. Fixed in 2df3fd1: four timing cases of
+the list re-read beside a filter load, "Load more" or a live event. Third look: ready. Each fix had a test seen red first.
+Gate checks green at a35e94e (run in parallel parts); after 2df3fd1, which touches two web files only, the web tests, check and
+build again. Full e2e at a35e94e: all green but the two browser tests, which could not start (no `node_modules` in the
+worktree); both green at 2df3fd1, with the event and restart e2e.
+ns10: healthy, drift false, gate open, no gaps, latest deployment unchanged, no WARN or ERROR. dhcpd was not restarted.
+
+## 8. Notes for later legs
+
+- A browser e2e in a fresh worktree needs `npm ci` in `web/` first.
+- `resolved_by` of a drift event is an enum (`reconcile`, `deployment`, `edit-back`): a new hook reason needs a mapping.
+- Lossy hub events may fill 192 of a client's 256 buffer places. A new high-volume event should be `Lossy`, with a `Missed`
+  notice if the client must re-read something.
+- Open: B-187 (forged log lines, issue #149: Dan chooses the defence) and B-181 (wedged follower).

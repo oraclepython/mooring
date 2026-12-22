@@ -1,6 +1,6 @@
 # B-136: Event publisher test gaps
 
-- **Status:** open (connect-and-close is covered by `TestServerSilentClose`; the rest in 21d)
+- **Status:** done in leg-21d (PR #150, 2026-12-22)
 - **Area:** Deploy and ops
 - **Timeline group:** N5
 - **Source:** leg-15b1 reviews

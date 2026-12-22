@@ -1,6 +1,6 @@
 # B-148: 15b-3 test gaps
 
-- **Status:** open (RangesPanel with the real `onDrift` and `reloadEvents` after a filter change done in leg 22c, PR #139; the Go and e2e gaps in leg 21)
+- **Status:** done in leg-21d (PR #150, 2026-12-22); web parts in leg 22c
 - **Area:** Deploy and ops
 - **Timeline group:** N5
 - **Source:** leg-15b3 reviews

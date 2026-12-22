@@ -1,6 +1,6 @@
 # B-186: dhcpsub tests race on the back-off variables
 
-- **Status:** open
+- **Status:** done in leg-21d (PR #150, 2026-12-22)
 - **Area:** Deploy and ops
 - **Timeline group:** N5
 - **Source:** leg 21c task 11 (2026-12-22)

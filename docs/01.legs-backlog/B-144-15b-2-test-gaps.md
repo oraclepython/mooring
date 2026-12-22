@@ -1,6 +1,6 @@
 # B-144: 15b-2 test gaps
 
-- **Status:** open (`retry_in` done in leg 21c, PR #147; the test gaps in 21d)
+- **Status:** done in leg-21d (PR #150, 2026-12-22); `retry_in` in leg 21c; `serve` defer order accepted
 - **Area:** Deploy and ops
 - **Timeline group:** N5
 - **Source:** leg-15b2 reviews

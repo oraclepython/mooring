@@ -1,6 +1,6 @@
 # B-151: 15c minors
 
-- **Status:** open (done in leg 21b, PR #117, but for its test gaps: 21d)
+- **Status:** done in leg-21d (PR #150, 2026-12-22); the rest in leg 21b (PR #117)
 - **Area:** Deploy and ops
 - **Timeline group:** N5
 - **Source:** leg-15c reviews

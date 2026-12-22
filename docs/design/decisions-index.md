@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-22 (leg 22), 2026-12-18 (legs 19, 20; 17d, 17e, 18b), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
+2026-12-22 (legs 21, 22), 2026-12-18 (legs 19, 20; 17d, 17e, 18b), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
 
 ## Architecture (Dan's decisions only)
 
@@ -659,6 +659,24 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 20-13 | Unit tests, not e2e, for 20b; upgrade path proven by the ns10 post-deploy check | Claude's call | [leg-20 §3](leg-20-event-pipeline-reliability.md#3-rulings-claudes-calls-open-to-dans-correction) |
 | 20-14 | Plan review fixes applied (opus reviewer) | Claude's call | [leg-20 §9](leg-20-event-pipeline-reliability.md#9-decision-log) |
 | 20-15 | Fix round 1: emptied spool gets a new epoch; recreate replay starts 1 s early | Claude's call | [leg-20 §9](leg-20-event-pipeline-reliability.md#9-decision-log) |
+
+## Leg 21: event and history edges (2026-12-18/22)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 21-3 | Retention never deletes the newest `dhcpd-started` event | Claude's call | [leg-21 §3](leg-21-event-history-edges.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 21-4 | History gaps are recorded in `history_gaps`, not reconstructed; no dismissal, pruned with the history | Claude → Dan, 2026-12-18 | [leg-21 §3](leg-21-event-history-edges.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 21-5 | An applied deployment or reconcile without a history entry gets a `not-recorded` gap at start; over-reporting is accepted | Claude's call | [leg-21 §3](leg-21-event-history-edges.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 21-7 | A restore says that comments are not brought back (`not_restored`); no comment restore | Claude → Dan, 2026-12-18 | [leg-21 §3](leg-21-event-history-edges.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 21-10 | Spool damage found while streaming: the publisher stops, moves the spool aside and restarts | Claude's call | [leg-21 §3](leg-21-event-history-edges.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 21-12 | The helper answers `health` even over its connection cap | Claude's call | [leg-21 §3](leg-21-event-history-edges.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 21-14 | A late streamed die that matches an inspect-built one within 2 s is dropped, at most once | Claude's call | [leg-21 §3](leg-21-event-history-edges.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 21-17 | After a store failure the gate opens only once a store write succeeds; new gate reason `not-ready` | Claude's call | [leg-21 §3](leg-21-event-history-edges.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 21-23 | A slow browser misses live DHCP events and is told once (`dhcp-events-missed`), instead of losing the stream; 64 buffer places stay free for normal events | Claude's call | [leg-21 §3](leg-21-event-history-edges.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 21-24 | A restart has its own gate reason `restarting`; drift put back during it resolves as `edit-back` | Claude's call | [leg-21 §3](leg-21-event-history-edges.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 21-25 | dhcpd prints a client name raw in DDNS lines, so a newline can forge a log line; the defence is Dan's choice (B-187) | open (Dan) | [leg-21 §3](leg-21-event-history-edges.md#3-rulings-claudes-calls-open-to-dans-correction) |
+| 21-Q1 | No events for DHCPNAK or uid-duplicate lines (B-138 dropped) | Dan, 2026-12-18 | [leg-21 §6](leg-21-event-history-edges.md#6-open-questions-for-dan-left-out-of-the-build) |
+| 21-Q4 | No periodic Docker query for a wedged follower; B-181 stays open | Dan, 2026-12-18 | [leg-21 §6](leg-21-event-history-edges.md#6-open-questions-for-dan-left-out-of-the-build) |
 
 ## Leg 22: UI polish (2026-12-21/22)
 
