@@ -102,7 +102,7 @@ it.each([
 	expect(gateBand(container)?.textContent).toContain(`dhcpd is not ready: ${words}`);
 	expect(screen.getByRole('button', { name: 'Restart dhcpd' })).toBeInTheDocument();
 });
-it.each(['deploying', 'drift'])('gate closed (%s): no gate band', (reason) => {
+it.each(['deploying', 'restarting', 'drift'])('gate closed (%s): no gate band', (reason) => {
 	drift.set({ id: 'a', kind: 'clear', detected_at: 'x' });
 	dhcpdLoad.set(dh('unknown', reason) as never);
 	const { container } = render(DraftBar);

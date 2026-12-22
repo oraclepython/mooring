@@ -18600,7 +18600,7 @@ export interface components {
                      * @description Why the gate is closed; empty when open
                      * @enum {string}
                      */
-                    reason: "" | "deploying" | "dhcpd-died" | "dhcpd-config-error" | "not-running" | "not-ready" | "drift" | "events-unavailable" | "unknown";
+                    reason: "" | "deploying" | "restarting" | "dhcpd-died" | "dhcpd-config-error" | "not-running" | "not-ready" | "drift" | "events-unavailable" | "unknown";
                     /** @description When the gate took its current state, RFC3339Nano UTC; empty when unknown */
                     since: string;
                 };

@@ -21,6 +21,7 @@ type Reason string
 // The closed set of reasons.
 const (
 	Deploying         Reason = "deploying"
+	Restarting        Reason = "restarting" // dhcpd is only being restarted (leg 21)
 	Died              Reason = "dhcpd-died"
 	ConfigError       Reason = "dhcpd-config-error"
 	NotRunning        Reason = "not-running"
@@ -47,6 +48,7 @@ type Inputs struct {
 	DriftKind      func(context.Context) (store.DriftKind, bool, error)  // false: no record yet
 	LastDeployment func(context.Context) (store.Deployment, bool, error) // latest applied, not record-only
 	Deploying      func() bool
+	Restarting     func() bool // the running operation is a restart; nil: never
 	Now            func() time.Time
 	OnChange       func(State) // called on every Open/Reason change, outside the lock
 	Log            *slog.Logger
@@ -135,14 +137,22 @@ func (g *Gate) Event(ctx context.Context, e dhcpevent.Event) {
 	}
 }
 
-// DeployStarted closes the gate, deploying.
-func (g *Gate) DeployStarted() {
+// restartKind is the start hook's kind for a restart (draft.KindRestart).
+const restartKind = "restart"
+
+// DeployStarted closes the gate: restarting for kind "restart", else
+// deploying.
+func (g *Gate) DeployStarted(kind string) {
 	g.opMu.Lock()
 	defer g.opMu.Unlock()
 	g.mu.Lock()
 	connected := g.connected
 	g.mu.Unlock()
 	if !connected { // events-unavailable is checked first of all
+		return
+	}
+	if kind == restartKind {
+		g.set(false, Restarting, "restart-start")
 		return
 	}
 	g.set(false, Deploying, "deploy-start")
@@ -171,6 +181,9 @@ func (g *Gate) check(ctx context.Context, cause string) {
 
 func (g *Gate) evaluate(ctx context.Context) (bool, Reason) {
 	if g.in.Deploying() {
+		if g.in.Restarting != nil && g.in.Restarting() {
+			return false, Restarting
+		}
 		return false, Deploying
 	}
 	ts, err := g.in.Status(ctx)

@@ -218,7 +218,7 @@ func (w *Watcher) run(ctx context.Context) bool {
 }
 
 // HookDeployEnd registers the base-change hook: CheckAfter with the hook's
-// reason ("deployment" or "reconcile"). Call it before the server serves;
+// reason ("deployment", "restart" or "reconcile"). Call it before the server serves;
 // Pipeline.OnDeployEnd is not safe to call concurrently with Deploy.
 func (c *Checker) HookDeployEnd(ctx context.Context) {
 	c.Pipeline.OnDeployEnd(func(reason string) {

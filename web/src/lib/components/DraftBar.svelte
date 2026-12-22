@@ -8,9 +8,9 @@
 	import RestartDhcpd from './RestartDhcpd.svelte';
 	import RestartResult from './RestartResult.svelte';
 	const hhmm = (t: string) => fmtClock(t, $mooring);
-	// deploying and drift have their own bands; events-unavailable is shown below.
+	// deploying, restarting and drift have their own bands; events-unavailable is shown below.
 	const gateReason = $derived($dhcpdLoad?.gate && !$dhcpdLoad.gate.open ? $dhcpdLoad.gate.reason : '');
-	const notReady = $derived(gateReason !== '' && !['deploying', 'drift', 'events-unavailable'].includes(gateReason));
+	const notReady = $derived(gateReason !== '' && !['deploying', 'restarting', 'drift', 'events-unavailable'].includes(gateReason));
 </script>
 
 {#if $live === 'retrying'}

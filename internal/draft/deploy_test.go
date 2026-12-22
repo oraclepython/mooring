@@ -689,7 +689,7 @@ func TestOnDeployStartCalled(t *testing.T) {
 	st := open(t)
 	p, d := setup(t, st)
 	var n atomic.Int32
-	p.OnDeployStart(func() {
+	p.OnDeployStart(func(string) {
 		if !p.Deploying() {
 			t.Error("start hook ran while not Deploying()")
 		}
@@ -715,7 +715,7 @@ func TestOnDeployStartCalledByRestore(t *testing.T) {
 	st := open(t)
 	p, d := setup(t, st)
 	var n atomic.Int32
-	p.OnDeployStart(func() { n.Add(1) })
+	p.OnDeployStart(func(string) { n.Add(1) })
 	_, _ = p.Restore(context.Background(), ETag(d.HeadID), "no-such-revision", nil)
 	if n.Load() != 1 {
 		t.Fatalf("start hook calls %d, want 1", n.Load())
@@ -847,7 +847,7 @@ func TestBeginRestartSteps(t *testing.T) {
 // A panic in a start hook never leaves the deploying flag set.
 func TestBeginClearsDeployingOnPanic(t *testing.T) {
 	f := setupDeploy(t)
-	f.p.OnDeployStart(func() { panic("boom") })
+	f.p.OnDeployStart(func(string) { panic("boom") })
 	cases := map[string]func() error{
 		"deploy":  func() error { _, err := f.p.BeginDeploy(context.Background(), f.tag, f.d); return err },
 		"restore": func() error { _, err := f.p.BeginRestore(context.Background(), f.tag, "x", f.d); return err },
@@ -862,9 +862,98 @@ func TestBeginClearsDeployingOnPanic(t *testing.T) {
 			}()
 			_ = begin()
 		}()
+		if f.p.Restarting() {
+			t.Errorf("%s: restarting still set after a panic", name)
+		}
 		if f.p.Deploying() {
 			t.Errorf("%s: deploying still set after a panic", name)
 			f.p.SetDeployingForTest(false)
 		}
+	}
+}
+
+func TestRestartHelperFails(t *testing.T) {
+	f := setupDeploy(t)
+	got := f.stepLog()
+	boom := errors.New("docker down")
+	f.h.RestartErrs = []error{boom}
+	res, err := f.p.Restart(context.Background(), f.d)
+	if !errors.Is(err, boom) || !res.RestartedAt.IsZero() || res.Ready || res.Problems != nil {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if f.p.Deploying() || f.p.Restarting() {
+		t.Errorf("deploying %v restarting %v", f.p.Deploying(), f.p.Restarting())
+	}
+	if s := strings.Join(*got, " "); s != "restart:start restart:failed" {
+		t.Errorf("steps %q", s)
+	}
+}
+
+// restartNotReady restarts with a failing WaitReady.
+func restartNotReady(t *testing.T, f *deployFixture) RestartResult {
+	t.Helper()
+	f.h.WaitErrs = []error{errors.New("no start marker")}
+	res, err := f.p.Restart(context.Background(), f.d)
+	if err != nil || res.Ready {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if len(res.Problems) < 2 || !strings.HasPrefix(res.Problems[0], "dhcpd did not report ready after the restart: ") {
+		t.Fatalf("problems %q", res.Problems)
+	}
+	return res
+}
+
+func TestRestartNotReadyTestRefuses(t *testing.T) {
+	f := setupDeploy(t)
+	f.h.TestResp = helperproto.Response{RC: 1, Output: ns10Secret + "\n" + strings.Repeat("bad line\n", 29)}
+	res := restartNotReady(t, f)
+	if len(res.Problems) != 20 {
+		t.Errorf("%d problems", len(res.Problems))
+	}
+	if strings.Contains(strings.Join(res.Problems, "\n"), ns10Secret) {
+		t.Error("secret in the problems")
+	}
+}
+
+func TestRestartNotReadyTestAccepts(t *testing.T) {
+	res := restartNotReady(t, setupDeploy(t))
+	if res.Problems[1] != "dhcpd -t accepts the live file; see dhcpd's log or the events page" {
+		t.Errorf("problems %q", res.Problems)
+	}
+}
+
+func TestRestartNotReadyTestErrors(t *testing.T) {
+	f := setupDeploy(t)
+	f.h.TestErr = errors.New("helper gone")
+	if res := restartNotReady(t, f); res.Problems[1] != "helper gone" {
+		t.Errorf("problems %q", res.Problems)
+	}
+}
+
+func TestRestartHookKinds(t *testing.T) {
+	f := setupDeploy(t)
+	starts, ends := make(chan string, 4), make(chan string, 4)
+	f.p.OnDeployStart(func(k string) { starts <- k })
+	f.p.OnDeployEnd(func(r string) { ends <- r })
+	next := func(c chan string) string {
+		select {
+		case v := <-c:
+			return v
+		case <-time.After(2 * time.Second):
+			t.Fatal("hook not called")
+			return ""
+		}
+	}
+	if _, err := f.p.Restart(context.Background(), f.d); err != nil {
+		t.Fatal(err)
+	}
+	if s, e := next(starts), next(ends); s != KindRestart || e != "restart" {
+		t.Errorf("restart: start %q end %q", s, e)
+	}
+	if _, err := f.p.Deploy(context.Background(), `"wrong"`, f.d); !errors.Is(err, ErrPrecondition) {
+		t.Fatal(err)
+	}
+	if s, e := next(starts), next(ends); s != KindDeployment || e != "deployment" {
+		t.Errorf("deploy: start %q end %q", s, e)
 	}
 }

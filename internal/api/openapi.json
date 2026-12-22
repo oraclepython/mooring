@@ -24456,6 +24456,7 @@
           "enum": [
            "",
            "deploying",
+           "restarting",
            "dhcpd-died",
            "dhcpd-config-error",
            "not-running",
