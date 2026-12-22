@@ -399,6 +399,9 @@ func (f *fixture) poolRefs(s string) string {
 }
 
 func (f *fixture) do(method, path, auth, body string, hdr ...string) *httptest.ResponseRecorder {
+	if atRe.MatchString(path) || atRe.MatchString(body) {
+		panic("unresolved {kind:key}; use f.at")
+	}
 	var rd io.Reader
 	asWritten := [2]string{path, body}
 	path, body = f.legacyAnchors(path, body)

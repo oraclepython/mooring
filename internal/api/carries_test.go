@@ -44,7 +44,7 @@ func TestLookupsWalkBranches(t *testing.T) {
 // id, not a key path.
 func TestPoolParentLabel(t *testing.T) {
 	f, _ := subnetFixture(t, poolSrc)
-	m := decodeObject(t, f.do("GET", pool1, f.authHdr(), ""))
+	m := decodeObject(t, f.do("GET", f.at(t, pool1), f.authHdr(), ""))
 	if m["parent"] != idOf(t, f, "subnet:10.0.0.0_24") {
 		t.Errorf("pool parent %v", m["parent"])
 	}
