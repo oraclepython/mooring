@@ -10,6 +10,7 @@
 	import { entityCall } from '../api/entity';
 	import { idPath } from '../api/paths';
 	import type { components } from '../api/schema';
+	import { branchPatch, nestedSteps } from '../blockbatch';
 	import { KINDS, branchesOf, emptyBlock, fromBlock, fromBody, headerOf, type BlockKind, type BlockModel } from '../blockform';
 	import { batch } from '../stores/batch';
 	import { bodyOf, rowOf, type Step } from '../stepedit';
@@ -73,8 +74,16 @@
 
 	const added = (form: typeof open) => (warnings: { check: string; message: string }[]) => {
 		note = { n: $batch.length, warnings };
-		if (open === form) open = null;
+		if (open === form) leave();
 	};
+
+	// A closed form hands the focus back to the button that opened it, once that can take it.
+	const opener = (o: NonNullable<typeof open>) => (o.mode === 'new' ? 'new' : `${o.mode}:${o.id}`);
+	let back = $state<string | null>(null);
+	function leave() {
+		if (open) back = opener(open);
+		open = null;
+	}
 
 	const ID = /^[a-z0-9-]+=[0-9a-f-]+$/;
 	const headerOfModel = (m: BlockModel) => (m.kind === 'on' ? m.events.join(' or ') : m.kind === 'define' ? m.name : m.expr);
@@ -100,6 +109,11 @@
 	// The form inside a queued block goes with its step, which another browser tab may remove.
 	const formOpen = $derived(open !== null && !(open.mode === 'queued' && !queued.some((s) => s.parent?.id === (open as { id: string }).id)));
 	const off = $derived(formOpen || busy || reading);
+	$effect(() => {
+		if (!back || off) return;
+		(document.querySelector<HTMLElement>(`[data-opens="${back}"]`) ?? document.querySelector<HTMLElement>('[data-opens="new"]'))?.focus();
+		back = null;
+	});
 
 	// Only the latest read may apply.
 	let seq = 0;
@@ -124,7 +138,7 @@
 	onMount(() => void load());
 
 	function reload() {
-		open = null;
+		leave();
 		note = null;
 		retried = false;
 		changing = false;
@@ -175,29 +189,36 @@
 		open = next;
 	}
 	const whatOf = (b: Block) => `${b.kind} block ${headerOf(b)}`;
-	const close = () => (open = null);
+	// keys of a patch that leave a block's nested blocks where they are
+	const KEEPS = ['expr', 'events', 'name', 'params'];
 </script>
 
 {#snippet controls(b: Block)}
 	{@const what = whatOf(b)}
-	<button type="button" aria-label={`Edit ${what}`} disabled={off} onclick={() => show({ mode: 'edit', id: b.id! })}>✎</button>
+	<button type="button" data-opens={`edit:${b.id}`} aria-label={`Edit ${what}`} disabled={off} onclick={() => show({ mode: 'edit', id: b.id! })}>✎</button>
 	<button type="button" aria-label={`Delete ${what}`} disabled={off} onclick={() => { note = null; asking = { block: b, etag }; }}>✕</button>
 	<AddToBatch label="Add delete to batch" about={what} onreload={reload} ifMatch={etag} disabled={off} op={() => ({ method: 'DELETE', path: `/v1/blocks/${idPath(b.id!)}` })} onadded={() => (note = null)} />
 	{#if branchesOf(fromBlock(b)).length}
-		<button type="button" aria-label={`Add a block inside ${what}`} disabled={off} onclick={() => show({ mode: 'nested', id: b.id! })}>+ nested block</button>
+		<button type="button" data-opens={`nested:${b.id}`} aria-label={`Add a block inside ${what}`} disabled={off} onclick={() => show({ mode: 'nested', id: b.id! })}>+ nested block</button>
 	{/if}
 {/snippet}
 
-{#snippet queueCreate(path: string, body: () => Record<string, unknown>)}
-	<AddToBatch onreload={reload} ifMatch={etag || undefined} disabled={!newId} op={() => ({ method: 'POST', path, body: { ...body(), id: newId }, form: `${ui}?edit=block` })} onadded={added(open)} />
+{#snippet queueCreate(path: string, body: () => Record<string, unknown>, lock: (on: boolean) => void, off: boolean)}
+	<AddToBatch onreload={reload} reloadLabel="Reload (drops what you typed)" onbusy={lock} ifMatch={etag || undefined} disabled={off || !newId} op={() => ({ method: 'POST', path, body: { ...body(), id: newId }, form: `${ui}?edit=block` })} onadded={added(open)} />
 	<ProblemList problem={idProblem} />
 {/snippet}
 
 {#snippet form(b: Block)}
 	{#key `${b.id} ${version}`}
-		<BlockForm initial={fromBlock(b)} was={fromBlock(b)} apply={(body) => submit('PATCH', `/v1/blocks/${idPath(b.id!)}`, body)} oncancel={close} onreload={reload}>
-			{#snippet extra({ body, unchanged })}
-				<AddToBatch onreload={reload} ifMatch={etag} disabled={unchanged} op={() => ({ method: 'PATCH', path: `/v1/blocks/${idPath(b.id!)}`, body: body(), form: `${ui}?edit=block:${b.id}` })} onadded={added(open)} />
+		{@const held = nestedSteps($batch, b.id!)}
+		<BlockForm initial={fromBlock(b)} was={fromBlock(b)} {held} apply={(body) => submit('PATCH', `/v1/blocks/${idPath(b.id!)}`, body)} oncancel={leave} focus onreload={reload}>
+			{#snippet extra({ body, unchanged, conflict, busy: applying, lock })}
+				<!-- the change is sent whole: a block queued inside is not in it, so the API would refuse the batch -->
+				{@const drops = held.length > 0 && Object.keys(body()).some((k) => !KEEPS.includes(k))}
+				<AddToBatch onreload={reload} reloadLabel="Reload (drops what you typed)" onbusy={lock} ifMatch={etag} disabled={unchanged || conflict || drops || applying} op={() => ({ method: 'PATCH', path: `/v1/blocks/${idPath(b.id!)}`, body: body(), form: `${ui}?edit=block:${b.id}` })} onadded={added(open)} />
+				{#if drops && !conflict}
+					<div class="error field-error" role="alert">Step {held[0].n + 1} of the batch puts a block inside this one; remove that step first, queue this change, then queue it again</div>
+				{/if}
 			{/snippet}
 		</BlockForm>
 	{/key}
@@ -206,8 +227,14 @@
 {#snippet below(b: Block)}
 	{#if open?.mode === 'nested' && open.id === b.id}
 		{#key `${b.id} ${version}`}
-			<BlockForm initial={emptyBlock('if')} kinds branches={branchesOf(fromBlock(b))} apply={(body) => submit('POST', `/v1/blocks/${idPath(b.id!)}/blocks`, body)} oncancel={close} onreload={reload} onkind={ask}>
-				{#snippet extra({ body })}{@render queueCreate(`/v1/blocks/${idPath(b.id!)}/blocks`, body)}{/snippet}
+			<BlockForm initial={emptyBlock('if')} kinds branches={branchesOf(fromBlock(b))} apply={(body) => submit('POST', `/v1/blocks/${idPath(b.id!)}/blocks`, body)} oncancel={leave} focus onreload={reload} onkind={ask}>
+				{#snippet extra({ body, branch, busy: applying, lock })}
+					{@const moved = branch === '' ? null : branchPatch($batch, b.id!)}
+					{@render queueCreate(`/v1/blocks/${idPath(b.id!)}/blocks`, body, lock, applying || moved !== null)}
+					{#if moved !== null}
+						<div class="error field-error" role="alert">Step {moved + 1} of the batch changes the branches of this block; stage the batch first, or remove that step</div>
+					{/if}
+				{/snippet}
 			</BlockForm>
 		{/key}
 	{/if}
@@ -240,12 +267,12 @@
 		{/key}
 		{#if open?.mode === 'new'}
 			{#key version}
-				<BlockForm initial={emptyBlock('if')} kinds apply={missing ? undefined : (body) => submit('POST', `${base}/blocks`, body)} oncancel={close} onreload={reload} onkind={ask}>
-					{#snippet extra({ body })}{@render queueCreate(`${base}/blocks`, body)}{/snippet}
+				<BlockForm initial={emptyBlock('if')} kinds apply={missing ? undefined : (body) => submit('POST', `${base}/blocks`, body)} oncancel={leave} focus onreload={reload} onkind={ask}>
+					{#snippet extra({ body, busy: applying, lock })}{@render queueCreate(`${base}/blocks`, body, lock, applying)}{/snippet}
 				</BlockForm>
 			{/key}
 		{:else}
-			<button type="button" disabled={off} onclick={() => show({ mode: 'new' })}>+ block</button>
+			<button type="button" data-opens="new" disabled={off} onclick={() => show({ mode: 'new' })}>+ block</button>
 		{/if}
 	{/if}
 	{#if queued.length}
@@ -259,11 +286,11 @@
 					{/if}
 					<a href={s.href}>Edit step {s.n + 1}</a>
 					{#if s.parent?.branches.length}
-						<button type="button" aria-label={`Add a block inside step ${s.n + 1}`} disabled={off} onclick={() => show({ mode: 'queued', id: s.parent!.id })}>+ nested block</button>
+						<button type="button" data-opens={`queued:${s.parent.id}`} aria-label={`Add a block inside step ${s.n + 1}`} disabled={off} onclick={() => show({ mode: 'queued', id: s.parent!.id })}>+ nested block</button>
 						{#if open?.mode === 'queued' && open.id === s.parent.id}
 							<!-- its parent is not in the draft: it can only be queued -->
-							<BlockForm initial={emptyBlock('if')} kinds branches={s.parent.branches} oncancel={close} onkind={ask}>
-								{#snippet extra({ body })}{@render queueCreate(`/v1/blocks/${s.parent!.id}/blocks`, body)}{/snippet}
+							<BlockForm initial={emptyBlock('if')} kinds branches={s.parent.branches} oncancel={leave} focus onkind={ask}>
+								{#snippet extra({ body, lock })}{@render queueCreate(`/v1/blocks/${s.parent!.id}/blocks`, body, lock, false)}{/snippet}
 							</BlockForm>
 						{/if}
 					{/if}

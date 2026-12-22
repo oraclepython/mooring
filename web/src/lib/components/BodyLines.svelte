@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import type { Problem } from '../api/client';
 	import { errorsAt, newKey, type Line } from '../blockform';
 
@@ -10,21 +11,28 @@
 		onstructure
 	}: { lines: Line[]; label: string; path: string; problem: Problem | null; onstructure: () => void } = $props();
 
-	function add() {
+	let list: HTMLUListElement;
+	let plus: HTMLButtonElement;
+	// The focus follows: into the new line, or to + line when the focused button went with its line.
+	async function add() {
 		lines.push({ key: newKey(), text: '' });
 		onstructure();
+		await tick();
+		list.querySelector<HTMLInputElement>('li:last-child input')?.focus();
 	}
 	function move(i: number, by: number) {
 		[lines[i], lines[i + by]] = [lines[i + by], lines[i]];
 		onstructure();
 	}
-	function remove(i: number) {
+	async function remove(i: number) {
 		lines.splice(i, 1);
 		onstructure();
+		await tick();
+		plus.focus();
 	}
 </script>
 
-<ul class="rows">
+<ul class="rows" bind:this={list}>
 	{#each lines as l, i (l.key)}
 		{@const errors = errorsAt(problem, `${path}[${i}]`)}
 		<li>
@@ -40,7 +48,7 @@
 		</li>
 	{/each}
 </ul>
-<button type="button" aria-label={`Add line to ${label}`} onclick={add}>+ line</button>
+<button bind:this={plus} type="button" aria-label={`Add line to ${label}`} onclick={add}>+ line</button>
 
 <style>
 	.rows { list-style: none; padding: 0; margin: 0; }

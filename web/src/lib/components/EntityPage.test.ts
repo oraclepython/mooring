@@ -6,6 +6,8 @@ vi.mock('$app/state', async () => await import('../testing-page.svelte'));
 import { goto } from '$app/navigation';
 import { page as pg } from '../testing-page.svelte';
 import Harness from './EntityPageHarness.svelte';
+import GroupPage from '../../routes/config/groups/[id]/[tab]/+page.svelte';
+import PeerPage from '../../routes/config/failover-peers/[id]/[tab]/+page.svelte';
 import { batch, clear, queue } from '../stores/batch';
 import { get } from 'svelte/store';
 
@@ -586,4 +588,29 @@ it('a block can be queued for a group that is only in the batch', async () => {
 	expect(await screen.findByRole('button', { name: 'Update step' })).toBeVisible();
 	expect(screen.getByLabelText('Condition')).toHaveValue('x');
 	expect(screen.queryByText(/exists only in the batch; remove it/)).toBeNull();
+});
+
+/** the page of an entity that the draft does not have and the batch creates */
+const queuedPage = (collection: string, id: string, body: Record<string, unknown>) => {
+	vi.stubGlobal('fetch', async () => Response.json({ status: 404, title: 'not there' }, { status: 404 }));
+	clear();
+	queue({ method: 'POST', path: `/v1/${collection}`, body: { id, ...body } });
+	pg.params = { id, tab: 'general' };
+	pg.url = new URL(`http://x/config/${collection}/${id}/general`);
+};
+
+it('the page of a queued group shows its queued name', async () => {
+	queuedPage('groups', G, { name: 'new-g' });
+	const r = render(GroupPage);
+	expect(await screen.findByRole('heading', { level: 1, name: 'new-g' })).toBeVisible();
+	r.unmount();
+	queuedPage('groups', G, {});
+	render(GroupPage);
+	expect(await screen.findByRole('heading', { level: 1, name: '(anonymous group)' })).toBeVisible();
+});
+
+it('the page of a queued failover peer shows its queued name', async () => {
+	queuedPage('failover-peers', 'failover-peer=01a2421f-1f6d-7173-ac8f-e711a9bf8321', { name: 'fp' });
+	render(PeerPage);
+	expect(await screen.findByRole('heading', { level: 1, name: 'fp' })).toBeVisible();
 });

@@ -19,8 +19,17 @@ function wellShaped(o: unknown): o is BatchOp {
 	return typeof method === 'string' && METHODS.includes(method) && typeof path === 'string' && path.startsWith('/v1/');
 }
 
+/** A link to it stays on this site: the URL parser reads `\` as `/` and drops tabs. */
+const local = (f: string): boolean => {
+	try {
+		return new URL(f, 'http://x').origin === 'http://x';
+	} catch {
+		return false;
+	}
+};
+
 /** validForm: an app route, starting with / and never the API's /v1/. */
-const validForm = (f: unknown): f is string => typeof f === 'string' && f.startsWith('/') && !f.startsWith('//') && !/^\/v1(\/|\?|$)/.test(f);
+const validForm = (f: unknown): f is string => typeof f === 'string' && f.startsWith('/') && !f.startsWith('//') && local(f) && !/^\/v1(\/|\?|$)/.test(f);
 
 /** clean drops a form that is not an app route, keeping the op. */
 function clean(o: BatchOp): BatchOp {

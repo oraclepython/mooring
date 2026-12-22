@@ -113,3 +113,9 @@ it('a storage event never lets a key step keep its secret', async () => {
 	expect(get(m.batch)).toHaveLength(1);
 	expect(JSON.stringify(get(m.batch))).not.toContain('c2VjcmV0');
 });
+
+it('a form that leads off the site is dropped', async () => {
+	localStorage.setItem('mooring-batch-v2', JSON.stringify([{ ...A, form: '/\\evil.example/x' }, { ...A, form: '/\t/evil.example/x' }, { ...A, form: '/config/global/blocks?edit=block' }]));
+	const m = await import('./batch');
+	expect(get(m.batch)).toEqual([A, A, { ...A, form: '/config/global/blocks?edit=block' }]);
+});

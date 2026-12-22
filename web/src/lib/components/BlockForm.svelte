@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { onMount, type Snippet } from 'svelte';
+	import { onMount, tick, type Snippet } from 'svelte';
 	import type { Problem } from '../api/client';
-	import { KINDS, armIndex, armPath, emptyBlock, errorsAt, errorsElsewhere, newKey, toCreate, toPatch, type Arm, type BlockKind, type BlockModel } from '../blockform';
+	import { KINDS, armAt, armIndex, armPath, emptyBlock, errorsAt, errorsElsewhere, newKey, toCreate, toPatch, type Arm, type BlockKind, type BlockModel } from '../blockform';
 	import BodyLines from './BodyLines.svelte';
 	import ProblemList from './ProblemList.svelte';
 
@@ -15,6 +15,8 @@
 		oncancel,
 		onreload,
 		onkind,
+		held = [],
+		focus = false,
 		extra
 	}: {
 		initial: BlockModel;
@@ -31,15 +33,28 @@
 		onreload?: () => void;
 		/** the kind the form is on: once at the start, then at every change */
 		onkind?: (k: BlockKind) => void;
-		/** the batch buttons */
-		extra?: Snippet<[{ body: () => Record<string, unknown>; unchanged: boolean; kind: BlockKind }]>;
+		/** queued creates inside this block, by the branch each goes into */
+		held?: { n: number; branch: string }[];
+		/** focus the first field on opening */
+		focus?: boolean;
+		/** the batch buttons; `lock` disables the form while their check runs */
+		extra?: Snippet<[{ body: () => Record<string, unknown>; unchanged: boolean; kind: BlockKind; branch: string; conflict: boolean; busy: boolean; lock: (on: boolean) => void }]>;
 	} = $props();
 
 	let m = $state($state.snapshot(initial));
 	let chosen = $state(branch ?? branches?.[0]?.value ?? '');
 	let problem = $state<Problem | null>(null);
 	let busy = $state(false);
-	onMount(() => onkind?.(m.kind));
+	let locked = $state(false);
+	let root: HTMLDivElement;
+	onMount(() => {
+		onkind?.(m.kind);
+		if (focus) root.querySelector<HTMLElement>('input, select')?.focus();
+	});
+
+	// A queued nested block names its branch by position: that position must keep its arm.
+	const start = $state.snapshot(initial);
+	const conflicts = $derived(held.filter((s) => s.branch !== '' && armAt(m, s.branch) !== armAt(start, s.branch)));
 
 	const request = (): Record<string, unknown> => (was ? toPatch(m, was) : { ...toCreate(m), ...(branches ? { branch: chosen } : {}) });
 	const unchanged = $derived(!!was && Object.keys(toPatch(m, was)).length === 0);
@@ -72,12 +87,14 @@
 	function toggle(event: string, on: boolean) {
 		m.events = on ? [...m.events, event] : m.events.filter((e) => e !== event);
 	}
-	function addArm(kind: Arm['kind']) {
+	async function addArm(kind: Arm['kind']) {
 		const a: Arm = { key: newKey(), kind, head: '', lines: [{ key: newKey(), text: '' }] };
 		const other = kind === 'elsif' ? m.arms.findIndex((x) => x.kind === 'else') : -1;
 		if (other < 0) m.arms.push(a);
 		else m.arms.splice(other, 0, a);
 		restructured();
+		await tick();
+		root.querySelector<HTMLInputElement>(`[data-arm="${a.key}"] input`)?.focus();
 	}
 	function moveArm(i: number, by: number) {
 		[m.arms[i], m.arms[i + by]] = [m.arms[i + by], m.arms[i]];
@@ -108,9 +125,11 @@
 	</div>
 {/snippet}
 
-<div class="form">
+<div class="form" bind:this={root}>
+<fieldset class="all" disabled={locked}>
 	{#if kinds}
 		<div class="field">
+			<span aria-hidden="true">Kind</span>
 			<select aria-label="Block kind" value={m.kind} onchange={(e) => setKind(e.currentTarget.value as BlockKind)}>
 				{#each KINDS as k}<option value={k}>{k}</option>{/each}
 			</select>
@@ -118,6 +137,7 @@
 	{/if}
 	{#if branches}
 		<div class="field">
+			<span aria-hidden="true">Goes into</span>
 			<select aria-label="Branch" bind:value={chosen}>
 				{#each branches as b}<option value={b.value}>{b.label}</option>{/each}
 			</select>
@@ -151,20 +171,22 @@
 		{@const single = a.kind === 'else' || a.kind === 'default'}
 		{@const label = single ? a.kind : `${a.kind} ${armIndex(m, i) + 1}`}
 		{@const path = armPath(m, i)}
-		<fieldset>
+		<fieldset data-arm={a.key}>
 			<legend>{a.kind}</legend>
-			{#if !single}
-				<input class="mono" aria-label={`${label} ${headLabel(a)}`} aria-invalid={errorsAt(problem, `${path}.${headKey(a)}`).length ? 'true' : undefined} bind:value={a.head} />
-				{@render errorsOf(`${path}.${headKey(a)}`)}
-			{/if}
-			<BodyLines bind:lines={a.lines} {label} path={`${path}.body`} {problem} onstructure={restructured} />
-			<div class="arm-actions">
-				{#if a.kind !== 'else'}
-					<button type="button" aria-label={`Move ${label} up`} disabled={i === 0} onclick={() => moveArm(i, -1)}>↑</button>
-					<button type="button" aria-label={`Move ${label} down`} disabled={i === m.arms.length - 1 || m.arms[i + 1].kind === 'else'} onclick={() => moveArm(i, 1)}>↓</button>
+			<!-- the arm's own controls stand at its head, so they are not taken for those of its last line -->
+			<div class="arm-head">
+				{#if !single}
+					<span aria-hidden="true">{a.kind === 'elsif' ? 'Condition' : 'Value'}</span>
+					<input class="mono" aria-label={`${label} ${headLabel(a)}`} aria-invalid={errorsAt(problem, `${path}.${headKey(a)}`).length ? 'true' : undefined} bind:value={a.head} />
 				{/if}
-				<button type="button" aria-label={`Remove ${label}`} onclick={() => removeArm(i)}>✕</button>
+				{#if a.kind !== 'else'}
+					<button type="button" aria-label={`Move ${label} up`} disabled={i === 0} onclick={() => moveArm(i, -1)}>Move up</button>
+					<button type="button" aria-label={`Move ${label} down`} disabled={i === m.arms.length - 1 || m.arms[i + 1].kind === 'else'} onclick={() => moveArm(i, 1)}>Move down</button>
+				{/if}
+				<button type="button" aria-label={`Remove ${label}`} onclick={() => removeArm(i)}>Remove {a.kind}</button>
 			</div>
+			{#if !single}{@render errorsOf(`${path}.${headKey(a)}`)}{/if}
+			<BodyLines bind:lines={a.lines} {label} path={`${path}.body`} {problem} onstructure={restructured} />
 		</fieldset>
 	{/each}
 
@@ -183,17 +205,23 @@
 		<ProblemList problem={errorsElsewhere(problem, paths)} />
 	{/if}
 
+	{#each conflicts as s (s.n)}
+		<div class="error field-error" role="alert">Step {s.n + 1} of the batch puts a block into a branch that this change moves or removes; remove that step first and queue it again afterwards</div>
+	{/each}
+
 	<div class="actions">
-		{#if apply}<button type="button" class="primary" disabled={busy || unchanged} onclick={run}>Apply to draft</button>{/if}
-		{@render extra?.({ body: request, unchanged, kind: m.kind })}
+		{#if apply}<button type="button" class="primary" disabled={busy || unchanged || conflicts.length > 0} onclick={run}>Apply to draft</button>{/if}
+		{@render extra?.({ body: request, unchanged, kind: m.kind, branch: chosen, conflict: conflicts.length > 0, busy, lock: (on) => (locked = on) })}
 		{#if oncancel}<button type="button" onclick={oncancel}>Cancel</button>{/if}
 	</div>
+</fieldset>
 </div>
 
 <style>
-	.field { padding: 4px 0; }
+	.field, .arm-head { padding: 4px 0; }
 	.mono { font-family: ui-monospace, monospace; min-width: 28em; }
 	.event { margin-right: 1em; }
 	fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 8px 0; }
+	fieldset.all { border: 0; margin: 0; padding: 0; min-width: 0; }
 	.actions { margin-top: 8px; }
 </style>

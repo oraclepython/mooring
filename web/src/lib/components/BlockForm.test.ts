@@ -179,3 +179,25 @@ it('the block as read is not changed by typing', async () => {
 	await click('Remove elsif 1');
 	expect(JSON.stringify([initial, was])).toBe(before);
 });
+
+it('kind, branch and arms have visible labels and an arm has its controls at its head', async () => {
+	form({ kinds: true, branches: [{ value: '', label: 'if' }] });
+	expect(screen.getByText('Kind')).toBeVisible();
+	expect(screen.getByText('Goes into')).toBeVisible();
+	await click('+ elsif');
+	await click('+ else');
+	const [elsif, other] = [...document.querySelectorAll('fieldset[data-arm]')] as HTMLElement[];
+	expect(within(elsif).getByText('Condition')).toBeVisible();
+	expect([...elsif.querySelectorAll('input, button')].map((e) => e.getAttribute('aria-label')).slice(0, 4)).toEqual(['elsif 1 condition', 'Move elsif 1 up', 'Move elsif 1 down', 'Remove elsif 1']);
+	for (const t of ['Move up', 'Move down', 'Remove elsif']) expect(within(elsif).getByText(t)).toBeVisible();
+	expect(other.querySelector('input, button')).toHaveAccessibleName('Remove else');
+	expect(within(other).getByText('Remove else')).toBeVisible();
+	await click('Cancel');
+});
+
+it('the value of a case is labelled Value', async () => {
+	form({ kinds: true });
+	await pick('Block kind', 'switch');
+	await click('+ case');
+	expect(within(document.querySelector('fieldset[data-arm]') as HTMLElement).getByText('Value')).toBeVisible();
+});

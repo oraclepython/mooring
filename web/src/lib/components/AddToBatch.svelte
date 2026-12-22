@@ -10,7 +10,9 @@
 		ifMatch,
 		about,
 		onadded,
-		onreload
+		onreload,
+		reloadLabel = 'Reload',
+		onbusy
 	}: {
 		op: () => BatchOp;
 		label?: string;
@@ -21,6 +23,9 @@
 		about?: string;
 		/** offered when the draft changed since that read */
 		onreload?: () => void;
+		reloadLabel?: string;
+		/** true while the check runs */
+		onbusy?: (busy: boolean) => void;
 		onadded?: (warnings: { check: string; message: string }[]) => void;
 	} = $props();
 	let added = $state(false);
@@ -42,11 +47,18 @@
 			done?.([]);
 			return;
 		}
+		const lock = onbusy;
 		busy = true;
+		lock?.(true);
 		problem = null;
 		warnings = [];
-		const ans = await stage(o, undefined, ifMatch);
-		busy = false;
+		let ans;
+		try {
+			ans = await stage(o, undefined, ifMatch);
+		} finally {
+			busy = false;
+			lock?.(false);
+		}
 		if (ans.ok) {
 			last = j;
 			added = true;
@@ -59,7 +71,7 @@
 </script>
 
 <button type="button" disabled={disabled || busy} onclick={click}>{busy ? 'Checking…' : added ? `Added (${$batch.length} in batch)` : (label ?? 'Add to batch')}{#if about}<span class="about">: {about}</span>{/if}</button>
-{#if problem?.status === 412 && onreload}<button type="button" onclick={onreload}>Reload</button>{/if}
+{#if problem?.status === 412 && onreload}<button type="button" onclick={onreload}>{reloadLabel}</button>{/if}
 {#if warnings.length}
 	<ul class="warn">
 		{#each warnings as w}

@@ -58,3 +58,10 @@ it('a nested block that cannot be read says so', async () => {
 	expect(await screen.findByText(/no such block/)).toBeInTheDocument();
 	expect(screen.getByText('Nested if block')).toBeInTheDocument();
 });
+
+it('keeps each statement on its own line and the space after a branch label', () => {
+	const { container } = render(BlocksView, { blocks: [{ kind: 'switch', expr_text: 'x', cases: [{ value_text: '"port-1"', body: [{ text: 'a;' }, { text: 'break;' }] }] }] });
+	// .body is the app layout's flex row (theme.css)
+	expect(container.querySelector('.body')).toBeNull();
+	expect(screen.getByText('case').parentElement).toHaveTextContent('case "port-1"');
+});

@@ -426,7 +426,7 @@ it('Add to batch after the draft changed elsewhere offers Reload, which reads th
 	expect(screen.getByLabelText('Condition')).toHaveValue('x');
 	version = 7;
 	checkStatus = 0;
-	await click('Reload');
+	await click('Reload (drops what you typed)');
 	await waitFor(() => expect(listReads).toBe(2));
 	await waitFor(() => expect(button('Add delete to batch: if block known')).toBeEnabled());
 	await click('Add delete to batch: if block known');
@@ -442,4 +442,183 @@ it('a queued parent removed in another tab frees the buttons', async () => {
 	expect(button('+ block')).toBeDisabled();
 	clear();
 	await waitFor(() => expect(button('+ block')).toBeEnabled());
+});
+
+const HELD = 'Step 1 of the batch puts a block into a branch that this change moves or removes; remove that step first and queue it again afterwards';
+const nestedInto = (parent: string, branch: unknown): BatchOp => ({ method: 'POST', path: `/v1/blocks/${parent}/blocks`, body: { kind: 'if', branch, id: `if=${UUID}88` }, form: `${UI}?edit=block` });
+const twoElsifs = () => (list = [{ id: A, kind: 'if', expr_text: 'known', body: [{ text: 'a;' }], elsifs: [{ expr_text: 'first', body: [] }, { expr_text: 'second', body: [] }] }]);
+
+it('an elsif cannot be moved while a queued block goes into it; moving it back frees the buttons', async () => {
+	twoElsifs();
+	queue(nestedInto(A, 'elsif/0'));
+	show();
+	await click('Edit if block known');
+	await click('Move elsif 1 down');
+	expect(screen.getByRole('alert')).toHaveTextContent(HELD);
+	expect(button('Apply to draft')).toBeDisabled();
+	expect(button('Add to batch')).toBeDisabled();
+	await click('Move elsif 2 up');
+	expect(screen.queryByRole('alert')).toBeNull();
+	await type('Condition', 'other');
+	expect(button('Apply to draft')).toBeEnabled();
+	await click('Remove elsif 1');
+	expect(screen.getByRole('alert')).toHaveTextContent(HELD);
+});
+
+it('a queued parent cannot lose the branch of its queued nested block in its step', async () => {
+	const op: BatchOp = { ...queued, body: { kind: 'if', expr: { text: 'q' }, body: [], elsifs: [{ expr: { text: 'first' }, body: [] }, { expr: { text: 'second' }, body: [] }], id: Q } };
+	queue(op);
+	queue(nestedInto(Q, 'elsif/0'));
+	show({ step: { n: 0, op, form: op.form! } });
+	expect(button('Update step')).toBeEnabled();
+	await click('Move elsif 1 down');
+	expect(screen.getByRole('alert')).toHaveTextContent('Step 2 of the batch puts a block into a branch');
+	expect(button('Update step')).toBeDisabled();
+	await click('Move elsif 2 up');
+	expect(button('Update step')).toBeEnabled();
+});
+
+it('the step edit of a change holds the branches of the nested creates of its block', async () => {
+	twoElsifs();
+	queue(change);
+	queue(nestedInto(A, 'elsif/1'));
+	show({ step: { n: 0, op: change, form: change.form! } });
+	await click('Remove elsif 2');
+	expect(screen.getByRole('alert')).toHaveTextContent('Step 2 of the batch puts a block into a branch');
+	expect(button('Update step')).toBeDisabled();
+});
+
+it('a text change in the same branch can still be applied', async () => {
+	twoElsifs();
+	queue(nestedInto(A, 'elsif/0'));
+	show();
+	await click('Edit if block known');
+	await type('elsif 1 condition', 'changed');
+	await type('elsif 2 condition', 'changed too');
+	expect(screen.queryByText(HELD)).toBeNull();
+	expect(button('Apply to draft')).toBeEnabled();
+});
+
+it('adding a new elsif at the end is allowed', async () => {
+	queue(nestedInto(A, 'elsif/0'));
+	show();
+	await click('Edit if block known');
+	await click('+ elsif');
+	expect(screen.queryByText(HELD)).toBeNull();
+	expect(button('Apply to draft')).toBeEnabled();
+});
+
+it('an edit of the body is not queued after a nested create', async () => {
+	queue(nestedInto(A, 5));
+	show();
+	await click('Edit if block known');
+	await type('Condition', 'other');
+	expect(button('Add to batch')).toBeEnabled();
+	await type('Body line 1', 'b;');
+	expect(button('Add to batch')).toBeDisabled();
+	expect(screen.getByRole('alert')).toHaveTextContent('Step 1 of the batch puts a block inside this one; remove that step first, queue this change, then queue it again');
+	expect(button('Apply to draft')).toBeEnabled();
+});
+
+it('a nested block is not queued into a branch when a queued step changes the branches', async () => {
+	queue({ ...change, body: { elsifs: [] } });
+	show();
+	await click('Add a block inside if block known');
+	await waitFor(() => expect(button('Add to batch')).toBeEnabled());
+	await fireEvent.change(screen.getByLabelText('Branch'), { target: { value: 'elsif/0' } });
+	expect(button('Add to batch')).toBeDisabled();
+	expect(screen.getByRole('alert')).toHaveTextContent('Step 1 of the batch changes the branches of this block; stage the batch first, or remove that step');
+});
+
+/** holds the Stage check until release is called */
+const holdCheck = () => {
+	let release: () => void = () => {};
+	const held = new Promise<void>((r) => (release = r));
+	const inner = fetch;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		if (req.url.includes('/batch/check')) await held;
+		return inner(req);
+	});
+	return () => release();
+};
+
+it('the form is locked while the check runs', async () => {
+	const release = holdCheck();
+	show();
+	await click('Edit if block known');
+	await type('Condition', 'x');
+	await click('Add to batch');
+	for (const n of ['Apply to draft', 'Cancel', '+ elsif', 'Add line to Body']) expect(button(n)).toBeDisabled();
+	expect(screen.getByLabelText('Condition')).toBeDisabled();
+	release();
+	await checked();
+	expect(screen.queryByLabelText('Condition')).toBeNull();
+});
+
+it('a step form is locked while the check runs', async () => {
+	const release = holdCheck();
+	showStep(queued);
+	await type('Condition', 'x');
+	await click('Update step');
+	expect(screen.getByLabelText('Condition')).toBeDisabled();
+	expect(button('Cancel')).toBeDisabled();
+	release();
+	await waitFor(() => expect(screen.getByLabelText('Condition')).toBeEnabled());
+});
+
+it('Add to batch is off while Apply runs', async () => {
+	let release: (r: Response) => void = () => {};
+	writeReply = () => new Promise<Response>((r) => (release = r));
+	show();
+	await click('Edit if block known');
+	await type('Condition', 'x');
+	await apply();
+	await waitFor(() => expect(writes).toHaveLength(1));
+	expect(button('Add to batch')).toBeDisabled();
+	expect(button('Cancel')).toBeEnabled();
+	release(Response.json({ status: 409, title: 'no' }, { status: 409 }));
+	await waitFor(() => expect(button('Add to batch')).toBeEnabled());
+});
+
+it('Update step sends the ETag of the read; 412 offers Reload', async () => {
+	checkStatus = 412;
+	showStep(change);
+	await screen.findByLabelText('Condition');
+	await type('Condition', 'other');
+	await click('Update step');
+	expect(await screen.findByRole('button', { name: 'Reload (drops what you typed)' })).toBeVisible();
+	expect(checks.map((c) => c.ifMatch)).toEqual(['"e1"']);
+	list = [{ id: A, kind: 'if', expr_text: 'theirs', body: [{ text: 'theirs;' }] }];
+	version = 7;
+	checkStatus = 0;
+	await click('Reload (drops what you typed)');
+	await waitFor(() => expect(screen.getByLabelText('Body line 1')).toHaveValue('theirs;'));
+	expect(screen.getByLabelText('Condition')).toHaveValue('queued');
+	expect(screen.queryByRole('button', { name: 'Reload (drops what you typed)' })).toBeNull();
+	await click('Update step');
+	await waitFor(() => expect(checks.map((c) => c.ifMatch)).toEqual(['"e1"', '"e7"']));
+});
+
+it('opening, closing and adding a line keep the focus in the page', async () => {
+	show();
+	await click('+ block');
+	await waitFor(() => expect(screen.getByLabelText('Block kind')).toHaveFocus());
+	await click('Cancel');
+	await waitFor(() => expect(button('+ block')).toHaveFocus());
+	await click('Edit if block known');
+	await waitFor(() => expect(screen.getByLabelText('Condition')).toHaveFocus());
+	await click('Add line to Body');
+	await waitFor(() => expect(screen.getByLabelText('Body line 2')).toHaveFocus());
+	await click('Remove Body line 2');
+	await waitFor(() => expect(button('Add line to Body')).toHaveFocus());
+	await click('+ else');
+	await waitFor(() => expect(screen.getByLabelText('else line 1')).toHaveFocus());
+	await click('+ elsif');
+	await waitFor(() => expect(screen.getByLabelText('elsif 2 condition')).toHaveFocus());
+	await click('Cancel');
+	await waitFor(() => expect(button('Edit if block known')).toHaveFocus());
+	await click('Add a block inside if block known');
+	await type('Condition', 'x');
+	await apply();
+	await waitFor(() => expect(button('Add a block inside if block known')).toHaveFocus());
 });

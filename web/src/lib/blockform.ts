@@ -144,13 +144,22 @@ export function armPath(m: BlockModel, i: number): string {
 	return k === 'else' || k === 'default' ? k : `${k}s[${armIndex(m, i)}]`;
 }
 
+/** the value that names arm i as the place of a nested block */
+function branchOf(m: BlockModel, i: number): string {
+	const k = m.arms[i].kind;
+	return k === 'elsif' || k === 'case' ? `${k === 'case' ? 'cases' : 'elsif'}/${armIndex(m, i)}` : k;
+}
+
+/** the key of the arm a branch value names; null for the block's own body and for a branch it has not */
+export const armAt = (m: BlockModel, branch: string): number | null => m.arms.find((_, i) => branchOf(m, i) === branch)?.key ?? null;
+
 /** where a nested block can go */
 export function branchesOf(m: BlockModel): { value: string; label: string }[] {
 	const own = m.kind === 'switch' ? [] : [{ value: '', label: m.kind }];
 	return [
 		...own,
 		...m.arms.map((a, i) => ({
-			value: a.kind === 'elsif' || a.kind === 'case' ? `${a.kind === 'case' ? 'cases' : 'elsif'}/${armIndex(m, i)}` : a.kind,
+			value: branchOf(m, i),
 			label: a.head ? `${a.kind} ${a.head}` : a.kind
 		}))
 	];

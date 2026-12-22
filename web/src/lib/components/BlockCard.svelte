@@ -32,7 +32,7 @@
 </script>
 
 {#snippet body(items: Item[])}
-	<ul class="body">
+	<ul class="lines">
 		{#each items as it, i (it.block ?? i)}
 			{#if it.block}<li><NestedBlock id={it.block} kind={it.kind ?? ''} {depth} {ui} {etag} /></li>
 			{:else if it.text}<li><code>{it.text}</code></li>{/if}
@@ -47,7 +47,7 @@
 		<p class="head"><strong>{block.kind}</strong> <code>{headerOf(block)}</code>{#if ui}{' '}{@render ui.controls(block)}{/if}</p>
 		{@render body(block.body ?? [])}
 		{#each branches(block) as br}
-			<p class="head"><strong>{br.label}</strong>{#if br.head} <code>{br.head}</code>{/if}</p>
+			<p class="head"><strong>{br.label}</strong>{#if br.head}{' '}<code>{br.head}</code>{/if}</p>
 			{@render body(br.branch.body ?? [])}
 		{/each}
 		{@render ui?.below(block)}
@@ -57,6 +57,6 @@
 <style>
 	.block { margin-bottom: 1rem; }
 	.head { margin: 0.25rem 0; }
-	.body { list-style: none; padding: 0 0 0 1.5rem; margin: 0; }
+	.lines { list-style: none; padding: 0 0 0 1.5rem; margin: 0; }
 	code { font-family: ui-monospace, monospace; }
 </style>
