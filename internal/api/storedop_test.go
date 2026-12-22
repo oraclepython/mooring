@@ -74,7 +74,7 @@ func TestStoredOpKeySecretVerbatim(t *testing.T) {
 func TestStoredOpDeleteNoBody(t *testing.T) {
 	f, tag := subnetFixture(t, poolSrc)
 	before := len(storedOps(t, f))
-	if w := f.do("DELETE", "/v1/subnets/10.0.0.0_24/pools/10.0.0.200-10.0.0.210", f.authHdr(), "", "If-Match", tag); w.Code != 200 && w.Code != 204 {
+	if w := f.do("DELETE", f.at(t, "/v1/pools/{pool:10.0.0.0_24/10.0.0.200-10.0.0.210}"), f.authHdr(), "", "If-Match", tag); w.Code != 200 && w.Code != 204 {
 		t.Fatalf("delete: %d %s", w.Code, w.Body)
 	}
 	ops := storedOps(t, f)
@@ -110,7 +110,7 @@ func TestStoredOpsBatch(t *testing.T) {
 func TestStoredOpProfilePut(t *testing.T) {
 	f, tag := ns10Fixture(t)
 	before := len(storedOps(t, f))
-	if code, _, body := f.jsonOf(t, "PUT", "/v1/profile/subnets/192.168.30.0_24", r30, tag); code != 200 {
+	if code, _, body := f.jsonOf(t, "PUT", f.at(t, "/v1/profile/subnets/{subnet:192.168.30.0_24}"), r30, tag); code != 200 {
 		t.Fatalf("PUT: %d %s", code, body)
 	}
 	ops := storedOps(t, f)

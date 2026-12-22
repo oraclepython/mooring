@@ -58,16 +58,8 @@ var translatedFiles = map[string]bool{
 	"masked_test.go":         true,
 	"openapi_test.go":        true,
 	"optdefs_test.go":        true,
-	"page_more_test.go":      true,
 	"peers_test.go":          true,
-	"pools_test.go":          true,
-	"profile_ns10_test.go":   true,
-	"reservations_test.go":   true,
 	"sharednets_test.go":     true,
-	"storedop_test.go":       true,
-	"structured_test.go":     true,
-	"subnets_test.go":        true,
-	"views_test.go":          true,
 }
 
 // refuseByName panics when the outermost test file of the call is not one of

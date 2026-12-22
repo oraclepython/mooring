@@ -46,7 +46,7 @@ func TestSubnetListAndGet(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &list); w.Code != 200 || err != nil || len(list.Subnets) != 4 {
 		t.Fatalf("list: %d %s", w.Code, w.Body.String())
 	}
-	w = f.do("GET", "/v1/subnets/192.168.30.0_24", f.authHdr(), "")
+	w = f.do("GET", f.at(t, "/v1/subnets/{subnet:192.168.30.0_24}"), f.authHdr(), "")
 	m := decodeObject(t, w)
 	if w.Code != 200 || m["network"] != "192.168.30.0/24" || m["parent"] != "global" || w.Header().Get("ETag") == "" {
 		t.Fatalf("get: %d %v", w.Code, m)
@@ -90,7 +90,7 @@ func TestSubnetPostPlacement(t *testing.T) {
 // TestSubnetKey pins that a subnet answer carries its key, read-only like other.
 func TestSubnetKey(t *testing.T) {
 	f, tag := subnetFixture(t, "")
-	w := f.do("GET", "/v1/subnets/192.168.30.0_24", f.authHdr(), "")
+	w := f.do("GET", f.at(t, "/v1/subnets/{subnet:192.168.30.0_24}"), f.authHdr(), "")
 	if m := decodeObject(t, w); w.Code != 200 || m["key"] != "192.168.30.0_24" {
 		t.Fatalf("get: %d %v", w.Code, m["key"])
 	}
@@ -109,11 +109,11 @@ func TestSubnetKey(t *testing.T) {
 		t.Errorf("list has no key 192.168.30.0_24: %s", w.Body.String())
 	}
 	for _, tc := range []struct{ method, path, body string }{
-		{"PATCH", "/v1/subnets/192.168.30.0_24", `{"key":"x"}`},
+		{"PATCH", "/v1/subnets/{subnet:192.168.30.0_24}", `{"key":"x"}`},
 		{"POST", "/v1/subnets", `{"network":"192.168.60.0/24","key":"x"}`},
 	} {
-		key := f.do(tc.method, tc.path, f.authHdr(), tc.body, "If-Match", tag)
-		oth := f.do(tc.method, tc.path, f.authHdr(), strings.Replace(tc.body, `"key":"x"`, `"other":[]`, 1), "If-Match", tag)
+		key := f.do(tc.method, f.at(t, tc.path), f.authHdr(), tc.body, "If-Match", tag)
+		oth := f.do(tc.method, f.at(t, tc.path), f.authHdr(), strings.Replace(tc.body, `"key":"x"`, `"other":[]`, 1), "If-Match", tag)
 		if key.Code != oth.Code || key.Code < 400 || !slices.Contains(problemCodes(t, key.Body.Bytes()), "read_only") || !strings.Contains(key.Body.String(), `"key"`) {
 			t.Errorf("%s key: %d %s vs other %d", tc.method, key.Code, key.Body.String(), oth.Code)
 		}
@@ -153,7 +153,7 @@ func TestSubnetDeleteRefusesNonEmpty(t *testing.T) {
 		{"192.168.30.0_24", "192.168.30.151-192.168.30.253"},
 		{"192.168.50.0_24", "inh"},
 	} {
-		w := f.do("DELETE", "/v1/subnets/"+tc.key, f.authHdr(), "", "If-Match", tag)
+		w := f.do("DELETE", f.at(t, "/v1/subnets/{subnet:"+tc.key+"}"), f.authHdr(), "", "If-Match", tag)
 		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), tc.want) {
 			t.Errorf("%s: %d %s", tc.key, w.Code, w.Body.String())
 		}
@@ -182,29 +182,29 @@ const subnetBatchSrc = "subnet 10.0.0.0 netmask 255.255.255.0 {\n\tpool { range 
 // in one batch, which a single delete refuses.
 func TestSubnetBatchDeleteWithHosts(t *testing.T) {
 	f, tag := subnetFixture(t, subnetBatchSrc)
-	if w := f.do("DELETE", "/v1/subnets/10.0.1.0_24", f.authHdr(), "", "If-Match", tag); w.Code != 409 || !strings.Contains(w.Body.String(), `a`) {
+	if w := f.do("DELETE", f.at(t, "/v1/subnets/{subnet:10.0.1.0_24}"), f.authHdr(), "", "If-Match", tag); w.Code != 409 || !strings.Contains(w.Body.String(), `a`) {
 		t.Fatalf("single: %d %s", w.Code, w.Body.String())
 	}
-	code, _, body := f.batch(t, tag, `[{"method":"DELETE","path":"/v1/reservations/a"},{"method":"DELETE","path":"/v1/subnets/10.0.1.0_24"}]`)
+	code, _, body := f.batch(t, tag, f.at(t, `[{"method":"DELETE","path":"/v1/reservations/{host:a}"},{"method":"DELETE","path":"/v1/subnets/{subnet:10.0.1.0_24}"}]`))
 	if code != 200 || strings.Contains(rendered(t, f), "10.0.1.0") {
 		t.Fatalf("batch: %d %s", code, body)
 	}
 	tag = f.etagNow(t)
 	// A subnet with its pool: refused alone, accepted in one batch.
-	if w := f.do("DELETE", "/v1/subnets/10.0.0.0_24", f.authHdr(), "", "If-Match", tag); w.Code != 409 || !strings.Contains(w.Body.String(), "10.0.0.100-10.0.0.200") {
+	if w := f.do("DELETE", f.at(t, "/v1/subnets/{subnet:10.0.0.0_24}"), f.authHdr(), "", "If-Match", tag); w.Code != 409 || !strings.Contains(w.Body.String(), "10.0.0.100-10.0.0.200") {
 		t.Fatalf("single with pool: %d %s", w.Code, w.Body.String())
 	}
-	code, _, body = f.batch(t, tag, `[{"method":"DELETE","path":"/v1/subnets/10.0.0.0_24/pools/10.0.0.100-10.0.0.200"},{"method":"DELETE","path":"/v1/subnets/10.0.0.0_24"}]`)
+	code, _, body = f.batch(t, tag, f.at(t, `[{"method":"DELETE","path":"/v1/pools/{pool:10.0.0.0_24/10.0.0.100-10.0.0.200}"},{"method":"DELETE","path":"/v1/subnets/{subnet:10.0.0.0_24}"}]`))
 	if code != 200 || strings.Contains(rendered(t, f), "10.0.0.100") || strings.Contains(rendered(t, f), "subnet 10.0.0.0 ") {
 		t.Fatalf("pool and subnet batch: %d %s", code, body)
 	}
 	f, tag = subnetFixture(t, subnetBatchSrc)
-	code, _, body = f.batch(t, tag, `[{"method":"PUT","path":"/v1/subnets/10.0.0.0_24/options/routers","body":{"value":"10.0.0.1"}},
-		{"method":"PUT","path":"/v1/subnets/10.0.0.0_24/options/routers","body":{"value":"10.0.0.2"}}]`)
+	code, _, body = f.batch(t, tag, f.at(t, `[{"method":"PUT","path":"/v1/subnets/{subnet:10.0.0.0_24}/options/routers","body":{"value":"10.0.0.1"}},
+		{"method":"PUT","path":"/v1/subnets/{subnet:10.0.0.0_24}/options/routers","body":{"value":"10.0.0.2"}}]`))
 	if code != 400 && code != 409 && code != 422 || !strings.Contains(string(body), codeBatchTwice) {
 		t.Errorf("twice: %d %s", code, body)
 	}
-	code, _, body = f.batch(t, tag, `[{"method":"DELETE","path":"/v1/subnets/10.0.1.0_24"},{"method":"PUT","path":"/v1/subnets/10.0.1.0_24/options/routers","body":{"value":"10.0.1.1"}}]`)
+	code, _, body = f.batch(t, tag, f.at(t, `[{"method":"DELETE","path":"/v1/subnets/{subnet:10.0.1.0_24}"},{"method":"PUT","path":"/v1/subnets/{subnet:10.0.1.0_24}/options/routers","body":{"value":"10.0.1.1"}}]`))
 	if code != 422 {
 		t.Errorf("after delete: %d %s", code, body)
 	}
@@ -215,7 +215,7 @@ func TestSubnetBatchDeleteWithHosts(t *testing.T) {
 // shared network in place through the scope-generic sub-resources.
 func TestSubnetOptionsAndStatements(t *testing.T) {
 	f, tag := subnetFixture(t, subnetBatchSrc)
-	code, m := f.write(t, "PUT", "/v1/subnets/10.1.0.0_24/options/dhcp.routers", tag, `{"value":"10.1.0.2"}`)
+	code, m := f.write(t, "PUT", f.at(t, "/v1/subnets/{subnet:10.1.0.0_24}/options/dhcp.routers"), tag, `{"value":"10.1.0.2"}`)
 	if v, _ := optionValue(m, "routers"); code != 200 || v != "10.1.0.2" || m["parent"] != idOf(t, f, "shared-network:sn") {
 		t.Fatalf("put nested: %d %v", code, m)
 	}
@@ -223,40 +223,40 @@ func TestSubnetOptionsAndStatements(t *testing.T) {
 		strings.Index(out, "routers 10.1.0.2") < strings.Index(out, "subnet 10.1.0.0") {
 		t.Errorf("not in place:\n%s", out)
 	}
-	code, m = f.write(t, "POST", "/v1/subnets/10.0.0.0_24/statements", m["etag"].(string), `{"statement":"default-lease-time 600"}`)
+	code, m = f.write(t, "POST", f.at(t, "/v1/subnets/{subnet:10.0.0.0_24}/statements"), m["etag"].(string), `{"statement":"default-lease-time 600"}`)
 	if code != 200 || !hasStatement(m, "default-lease-time 600") {
 		t.Fatalf("post statement: %d %v", code, m)
 	}
-	code, m = f.write(t, "POST", "/v1/subnets/10.0.0.0_24/statements", m["etag"].(string), `{"statement":"default-lease-time 900","replace":"default-lease-time 600"}`)
+	code, m = f.write(t, "POST", f.at(t, "/v1/subnets/{subnet:10.0.0.0_24}/statements"), m["etag"].(string), `{"statement":"default-lease-time 900","replace":"default-lease-time 600"}`)
 	if code != 200 || !hasStatement(m, "default-lease-time 900") {
 		t.Fatalf("replace statement: %d %v", code, m)
 	}
 	cur := m["etag"].(string)
 	for _, tc := range []struct{ method, path, body string }{
-		{"POST", "/v1/subnets/10.0.0.0_24/statements", `{"statement":"default-lease-time 100"}`},
-		{"POST", "/v1/subnets/10.0.0.0_24/statements", `{"statement":"range 10.0.0.5 10.0.0.6"}`},
-		{"PUT", "/v1/subnets/10.0.0.0_24/options/routers", `{"value":"[REDACTED]"}`},
+		{"POST", "/v1/subnets/{subnet:10.0.0.0_24}/statements", `{"statement":"default-lease-time 100"}`},
+		{"POST", "/v1/subnets/{subnet:10.0.0.0_24}/statements", `{"statement":"range 10.0.0.5 10.0.0.6"}`},
+		{"PUT", "/v1/subnets/{subnet:10.0.0.0_24}/options/routers", `{"value":"[REDACTED]"}`},
 		{"PUT", "/v1/subnets/10.9.0.0_24/options/routers", `{"value":"10.9.0.1"}`},
-		{"DELETE", "/v1/subnets/10.0.0.0_24/options/routers", ``},
-		{"PATCH", "/v1/subnets/10.0.0.0_24", `{"network":"10.0.2.0/24"}`},
-		{"PATCH", "/v1/subnets/10.0.0.0_24", `{"pools":[]}`},
-		{"PATCH", "/v1/subnets/10.0.0.0_24", `{"other":[]}`},
-		{"PATCH", "/v1/subnets/10.0.0.0_24", `{"comments":[]}`},
+		{"DELETE", "/v1/subnets/{subnet:10.0.0.0_24}/options/routers", ``},
+		{"PATCH", "/v1/subnets/{subnet:10.0.0.0_24}", `{"network":"10.0.2.0/24"}`},
+		{"PATCH", "/v1/subnets/{subnet:10.0.0.0_24}", `{"pools":[]}`},
+		{"PATCH", "/v1/subnets/{subnet:10.0.0.0_24}", `{"other":[]}`},
+		{"PATCH", "/v1/subnets/{subnet:10.0.0.0_24}", `{"comments":[]}`},
 	} {
-		if w := f.do(tc.method, tc.path, f.authHdr(), tc.body, "If-Match", cur); w.Code < 400 {
+		if w := f.do(tc.method, f.at(t, tc.path), f.authHdr(), tc.body, "If-Match", cur); w.Code < 400 {
 			t.Errorf("%s %s %s: %d", tc.method, tc.path, tc.body, w.Code)
 		}
 		f.unchanged(t, cur)
 	}
-	w := f.do("DELETE", "/v1/subnets/10.0.0.0_24/statements", f.authHdr(), `{"statement":"default-lease-time 900"}`, "If-Match", cur)
+	w := f.do("DELETE", f.at(t, "/v1/subnets/{subnet:10.0.0.0_24}/statements"), f.authHdr(), `{"statement":"default-lease-time 900"}`, "If-Match", cur)
 	if w.Code != 200 || strings.Contains(rendered(t, f), "default-lease-time") {
 		t.Fatalf("delete statement: %d %s", w.Code, w.Body.String())
 	}
-	code, m = f.write(t, "PATCH", "/v1/subnets/10.1.0.0_24", w.Header().Get("ETag"), `{"options":[{"name":"routers","op":"option","value":"10.1.0.3"},{"name":"domain-name","op":"option","value":"\"x.example\""}]}`)
+	code, m = f.write(t, "PATCH", f.at(t, "/v1/subnets/{subnet:10.1.0.0_24}"), w.Header().Get("ETag"), `{"options":[{"name":"routers","op":"option","value":"10.1.0.3"},{"name":"domain-name","op":"option","value":"\"x.example\""}]}`)
 	if v, _ := optionValue(m, "domain-name"); code != 200 || v != `"x.example"` {
 		t.Fatalf("patch: %d %v", code, m)
 	}
-	w = f.do("DELETE", "/v1/subnets/10.1.0.0_24/options/routers", f.authHdr(), "", "If-Match", m["etag"].(string))
+	w = f.do("DELETE", f.at(t, "/v1/subnets/{subnet:10.1.0.0_24}/options/routers"), f.authHdr(), "", "If-Match", m["etag"].(string))
 	if w.Code != 200 || strings.Contains(rendered(t, f), "routers") {
 		t.Errorf("delete option: %d %s", w.Code, w.Body.String())
 	}
@@ -266,12 +266,12 @@ func TestSubnetOptionsAndStatements(t *testing.T) {
 // and addresses the subnet by it.
 func TestSubnetNonContiguousMask(t *testing.T) {
 	f, tag := subnetFixture(t, "subnet 10.0.0.0 netmask 255.0.255.0 {\n}\n")
-	w := f.do("GET", "/v1/subnets/10.0.0.0_255.0.255.0", f.authHdr(), "")
+	w := f.do("GET", f.at(t, "/v1/subnets/{subnet:10.0.0.0_255.0.255.0}"), f.authHdr(), "")
 	m := decodeObject(t, w)
 	if w.Code != 200 || m["network"] != "10.0.0.0" || m["netmask"] != "255.0.255.0" {
 		t.Fatalf("get: %d %v", w.Code, m)
 	}
-	if code, m := f.write(t, "PUT", "/v1/subnets/10.0.0.0_255.0.255.0/options/routers", tag, `{"value":"10.0.0.1"}`); code != 200 {
+	if code, m := f.write(t, "PUT", f.at(t, "/v1/subnets/{subnet:10.0.0.0_255.0.255.0}/options/routers"), tag, `{"value":"10.0.0.1"}`); code != 200 {
 		t.Errorf("put: %d %v", code, m)
 	}
 }
@@ -288,7 +288,7 @@ func TestSubnetNs10RoundTrip(t *testing.T) {
 	for _, s := range list.Subnets {
 		key := strings.Replace(s["network"].(string), "/", "_", 1)
 		body, _ := json.Marshal(map[string]any{"options": s["options"], "statements": s["statements"]})
-		code, m := f.write(t, "PATCH", "/v1/subnets/"+key, tag, string(body))
+		code, m := f.write(t, "PATCH", f.at(t, "/v1/subnets/{subnet:"+key+"}"), tag, string(body))
 		if code != 200 || m["changed"] != false || m["etag"] != tag {
 			t.Errorf("%s: %d %v", key, code, m)
 		}
@@ -300,12 +300,12 @@ func TestSubnetNs10RoundTrip(t *testing.T) {
 // (S-sharednet-empty) and the draft is unchanged.
 func TestSubnetDeleteLastOfSharedNetwork(t *testing.T) {
 	f, tag := subnetFixture(t, subnetBatchSrc)
-	w := f.do("DELETE", "/v1/subnets/10.1.0.0_24", f.authHdr(), "", "If-Match", tag)
+	w := f.do("DELETE", f.at(t, "/v1/subnets/{subnet:10.1.0.0_24}"), f.authHdr(), "", "If-Match", tag)
 	if _, checks := problemOf(t, w.Body.Bytes()); w.Code != 422 || !slices.Contains(checks, "S-sharednet-empty") {
 		t.Errorf("delete: %d %s", w.Code, w.Body.String())
 	}
 	f.unchanged(t, tag)
-	w = f.do("DELETE", "/v1/subnets/10.0.1.0_24", f.authHdr(), "", "If-Match", tag)
+	w = f.do("DELETE", f.at(t, "/v1/subnets/{subnet:10.0.1.0_24}"), f.authHdr(), "", "If-Match", tag)
 	if w.Code != 409 {
 		t.Fatalf("setup: %d", w.Code)
 	}
@@ -346,7 +346,7 @@ func TestSubnetByID(t *testing.T) {
 		{"POST", "/v1/subnets/" + hostID + "/statements", `{"statement":"default-lease-time 5"}`, "wrong_kind"},
 		{"GET", "/v1/subnets/" + hostID + "/blocks", "", "wrong_kind"},
 	} {
-		w := f.do(tc.method, tc.path, f.authHdr(), tc.body, "If-Match", tag)
+		w := f.do(tc.method, f.at(t, tc.path), f.authHdr(), tc.body, "If-Match", tag)
 		if w.Code != 400 || !slices.Contains(problemCodes(t, w.Body.Bytes()), tc.code) {
 			t.Errorf("%s %s: %d %s, want 400 %s", tc.method, tc.path, w.Code, w.Body.String(), tc.code)
 		}

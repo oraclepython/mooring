@@ -120,8 +120,8 @@ func TestMoreListsPageWatchLifecycle(t *testing.T) {
 
 func TestMoreListsPageComments(t *testing.T) {
 	f, tag := commentFixture(t, regionSrc)
-	_, _, tag = f.cwrite(t, "POST", "/v1/comments", tag, `{"anchor":"reservation:a","position":"before","text":"# one"}`)
-	f.cwrite(t, "POST", "/v1/comments", tag, `{"anchor":"reservation:b","position":"before","text":"# two"}`)
+	_, _, tag = f.cwrite(t, "POST", "/v1/comments", tag, f.at(t, `{"anchor":"{host:a}","position":"before","text":"# one"}`))
+	f.cwrite(t, "POST", "/v1/comments", tag, f.at(t, `{"anchor":"{host:b}","position":"before","text":"# two"}`))
 	m, code := pageGet(t, f, "/v1/comments?limit=1&offset=1")
 	if code != 200 || len(m["comments"].([]any)) != 1 {
 		t.Fatalf("%d %v", code, m)
