@@ -89,6 +89,9 @@ func (s *Server) FlushAudit(ctx context.Context) {
 	s.log.Warn("unauthenticated requests refused", "count", count, "remotes", remotes)
 }
 
+// auditHour is the unit of audit_prune_hours; tests shorten it.
+var auditHour = time.Hour
+
 // RunAudit runs the audit housekeeping until ctx ends: it flushes the
 // unauthenticated aggregate every minute and once more on return, and, when
 // the audit_retention_days setting is above 0, deletes audit rows older than
@@ -97,9 +100,6 @@ func (s *Server) FlushAudit(ctx context.Context) {
 // read at each sweep, and a change of the interval restarts the sweep timer
 // at once (a hook signals the loop; nothing is polled). Nothing but audit
 // rows is ever deleted.
-// auditHour is the unit of audit_prune_hours; tests shorten it.
-var auditHour = time.Hour
-
 func (s *Server) RunAudit(ctx context.Context) {
 	prune := func() {
 		retentionDays := s.Mooring().AuditRetentionDays
