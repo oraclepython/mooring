@@ -1,6 +1,6 @@
 # B-115: Batch body decoded twice; legacy name paths in opEntity
 
-- **Status:** open
+- **Status:** done in leg-23b (PR #161, 2026-12-22)
 - **Area:** Client and UI
 - **Timeline group:** N6
 - **Source:** leg-14a 6b minors

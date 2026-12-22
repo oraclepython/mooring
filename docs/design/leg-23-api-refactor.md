@@ -58,6 +58,13 @@ See the [plan](../plans/leg-23-api-refactor.md).
 base-id check of the batch, and runs every step. Built by one sonnet agent, no fix round; full diff read by the controller, no separate review.
 Gate and full e2e green at af5b5a8. ns10: healthy, drift false, gate open, no WARN or ERROR, dhcpd not restarted.
 
+**23b** (tasks 2 to 4; d0424ad, cb70ddd, 5664160, a13694c, 3773420; PR #161, merged and deployed 2026-12-22): `internal/unixsock.Listen`
+replaces both copies; the batch body is decoded once and `planBatch` takes the operations; `TestWriteRoutesRefuseNames` sends a name to every
+write route with an entity in its path, alone and in a batch, and wants `invalid_id` (404 for blocks and comments, whose ids are looked up);
+no route accepts one. `blocks.go` (1,899 lines) is seven files, moved only: every line is the same before and after. One review, one fix round
+(the names test accepted a 404 that 14 DELETE routes give for a real id too). Gate and full e2e green at a13694c; the last commit is test only.
+ns10: healthy, drift false, gate open, no WARN or ERROR, 70 leases pushed, dhcpd not restarted.
+
 ## 6. Notes for later legs
 
 ## 7. Decision log

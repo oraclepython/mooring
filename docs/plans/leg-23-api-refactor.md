@@ -16,9 +16,9 @@ controller. Every part: whole gate, one sonnet review, full e2e, then PR.
 
 ## 23b: structure, branch `leg/23-api-refactor` (ships once, no behaviour change)
 
-- [ ] **Task 2** (`cmd`, new `internal/unixsock`): one `Listen`; test moved (decision 3).
-- [ ] **Task 3** (`internal/api`): `decodeBatch`, `planBatch` on operations; the names test (decisions 4, 5).
-- [ ] **Task 4** (`internal/api`): split `blocks.go` by moving only (decision 6). After task 3.
+- [x] **Task 2** (`cmd`, new `internal/unixsock`): one `Listen`; test moved (decision 3).
+- [x] **Task 3** (`internal/api`): `decodeBatch`, `planBatch` on operations; the names test (decisions 4, 5).
+- [x] **Task 4** (`internal/api`): split `blocks.go` by moving only (decision 6). After task 3.
 
 ## 23c: tests, branch `leg/23c-test-ids` (nothing to deploy)
 
