@@ -277,7 +277,7 @@ func TestKeyDeleteInUse(t *testing.T) {
 	if code, _, body := f.batch(t, tag, f.at(t, `[{"method":"DELETE","path":"/v1/zones/{zone:new.example.}"},{"method":"DELETE","path":"/v1/keys/{key:k2}"}]`)); code != 200 {
 		t.Fatalf("batch: %d %s", code, body)
 	}
-	if w := f.do("GET", f.at(t, "/v1/keys/{none:key}"), f.authHdr(), ""); w.Code != 404 {
+	if w := f.do("GET", "/v1/keys/"+k2, f.authHdr(), ""); w.Code != 404 {
 		t.Fatalf("key still there: %d", w.Code)
 	}
 }
@@ -318,10 +318,11 @@ func TestZoneWrites(t *testing.T) {
 		t.Fatalf("patch: %d %s", w.Code, w.Body.String())
 	}
 	tag = f.etagNow(t)
-	if w := f.do("DELETE", f.at(t, "/v1/zones/{zone:new.example.}"), f.authHdr(), "", "If-Match", tag); w.Code != 200 {
+	zone := f.at(t, "/v1/zones/{zone:new.example.}")
+	if w := f.do("DELETE", zone, f.authHdr(), "", "If-Match", tag); w.Code != 200 {
 		t.Fatalf("delete: %d %s", w.Code, w.Body.String())
 	}
-	if w := f.do("GET", f.at(t, "/v1/zones/{none:zone}"), f.authHdr(), ""); w.Code != 404 {
+	if w := f.do("GET", zone, f.authHdr(), ""); w.Code != 404 {
 		t.Fatalf("zone still there: %d", w.Code)
 	}
 }
@@ -348,11 +349,12 @@ func TestKeyDeleteOmapiKeyInUse(t *testing.T) {
 		t.Fatalf("delete in use: %d %s", w.Code, w.Body.String())
 	}
 	f.unchanged(t, tag)
+	k5 := f.at(t, "/v1/keys/{key:k5}")
 	if code, _, body := f.batch(t, tag, f.at(t, `[{"method":"DELETE","path":"/v1/global/statements","body":{"statement":"omapi-key k5"}},
 		{"method":"DELETE","path":"/v1/keys/{key:k5}"}]`)); code != 200 {
 		t.Fatalf("batch: %d %s", code, body)
 	}
-	if w := f.do("GET", f.at(t, "/v1/keys/{none:key}"), f.authHdr(), ""); w.Code != 404 {
+	if w := f.do("GET", k5, f.authHdr(), ""); w.Code != 404 {
 		t.Fatalf("key still there: %d", w.Code)
 	}
 }

@@ -184,6 +184,7 @@ func TestSharedNetDelete(t *testing.T) {
 		t.Errorf("container first: %d %s", code, body)
 	}
 	f.unchanged(t, tag)
+	sn := f.at(t, "/v1/shared-networks/{shared-network:sn}")
 	code, _, body = f.batch(t, tag, f.at(t, `[{"method":"DELETE","path":"/v1/subnets/{subnet:10.3.0.0_24}"},{"method":"DELETE","path":"/v1/shared-networks/{shared-network:other}"},
 		{"method":"DELETE","path":"/v1/subnets/{subnet:10.1.0.0_24}"},{"method":"DELETE","path":"/v1/subnets/{subnet:10.2.0.0_24}"},{"method":"DELETE","path":"/v1/shared-networks/{shared-network:sn}"}]`))
 	out := rendered(t, f)
@@ -191,7 +192,7 @@ func TestSharedNetDelete(t *testing.T) {
 		t.Fatalf("batch: %d %s\n%s", code, body, out)
 	}
 	tag = f.etagNow(t)
-	if w := f.do("DELETE", f.at(t, "/v1/shared-networks/{none:shared-network}"), f.authHdr(), "", "If-Match", tag); w.Code != 404 {
+	if w := f.do("DELETE", sn, f.authHdr(), "", "If-Match", tag); w.Code != 404 {
 		t.Errorf("second delete: %d", w.Code)
 	}
 }

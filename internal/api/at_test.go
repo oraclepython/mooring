@@ -14,8 +14,9 @@ import (
 var atRe = regexp.MustCompile(`\{([a-z][a-z-]*):([^{}]*)\}`)
 
 // at is s with each {kind:key} replaced by the id of that entity of the draft
-// head (kinds and keys as idOf takes them); it fails the test when there is
-// none. {none:KIND} is a well-formed id of the kind that no entity has.
+// head (kinds and keys as idOf takes them); it fails the test unless
+// exactly one entity matches.
+// {none:KIND} is a well-formed id of the kind that no entity has.
 func (f *fixture) at(t *testing.T, s string) string {
 	t.Helper()
 	return atRe.ReplaceAllStringFunc(s, func(m string) string {
@@ -70,15 +71,15 @@ func TestAt(t *testing.T) {
 		t.Fatalf("fixture: classes %v subclasses %v", classes, subclasses)
 	}
 	for in, want := range map[string]string{
-		"/v1/reservations/{host:a}":                                         "/v1/reservations/" + host,
-		"/v1/pools?subnet={subnet:192.0.2.0_24}":                            "/v1/pools?subnet=" + sub,
-		"/v1/pools/{pool:192.0.2.0_24/192.0.2.100-192.0.2.120}":             "/v1/pools/" + pool,
-		`{"class":"{class:d}","key":"{zone:z.example}"}`:                    `{"class":"` + classes[1] + `","key":"` + zone + `"}`,
-		`{subclass:"x"} {subclass:d/"x"} {subclass:1:2} {subclass:d/01:02}`: subclasses[0] + " " + subclasses[1] + " " + subclasses[2] + " " + subclasses[2],
-		"{option-space:sp} {option-definition:sp.x}":                        space + " " + def,
-		"{none:host} {none:option-definition}":                              model.DerivedID(model.KindHost, "no such") + " " + model.DerivedID(model.KindOptionDef, "no such"),
-		`{"a":{"b":1},"c":[{}],"anchor": "x:y"}`:                            `{"a":{"b":1},"c":[{}],"anchor": "x:y"}`,
-		"option:{host:a}/routers":                                           "option:" + host + "/routers",
+		"/v1/reservations/{host:a}":                                           "/v1/reservations/" + host,
+		"/v1/pools?subnet={subnet:192.0.2.0_24}":                              "/v1/pools?subnet=" + sub,
+		"/v1/pools/{pool:192.0.2.0_24/192.0.2.100-192.0.2.120}":               "/v1/pools/" + pool,
+		`{"class":"{class:d}","key":"{zone:z.example}"}`:                      `{"class":"` + classes[1] + `","key":"` + zone + `"}`,
+		`{subclass:c/"x"} {subclass:d/"x"} {subclass:1:2} {subclass:d/01:02}`: subclasses[0] + " " + subclasses[1] + " " + subclasses[2] + " " + subclasses[2],
+		"{option-space:sp} {option-definition:sp.x}":                          space + " " + def,
+		"{none:host} {none:option-definition}":                                model.DerivedID(model.KindHost, "no such") + " " + model.DerivedID(model.KindOptionDef, "no such"),
+		`{"a":{"b":1},"c":[{}],"anchor": "x:y"}`:                              `{"a":{"b":1},"c":[{}],"anchor": "x:y"}`,
+		"option:{host:a}/routers":                                             "option:" + host + "/routers",
 	} {
 		if got := f.at(t, in); got != want {
 			t.Errorf("at(%s) = %s, want %s", in, got, want)

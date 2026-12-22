@@ -159,10 +159,11 @@ func TestPeerDelete(t *testing.T) {
 		t.Fatalf("last pool: %d %s", w.Code, w.Body.String())
 	}
 	f.unchanged(t, tag)
+	spare := f.at(t, "/v1/failover-peers/{failover-peer:spare}")
 	if code, _, body := f.batch(t, tag, f.at(t, `[{"method":"DELETE","path":"/v1/failover-peers/{failover-peer:spare}"},{"method":"DELETE","path":"`+sparePool+`"}]`)); code != 200 {
 		t.Fatalf("batch spare: %d %s", code, body)
 	}
-	if w := f.do("DELETE", f.at(t, "/v1/failover-peers/{none:failover-peer}"), f.authHdr(), "", "If-Match", f.etagNow(t)); w.Code != 404 {
+	if w := f.do("DELETE", spare, f.authHdr(), "", "If-Match", f.etagNow(t)); w.Code != 404 {
 		t.Errorf("gone: %d", w.Code)
 	}
 }
@@ -218,7 +219,7 @@ func TestPeerNameEscapes(t *testing.T) {
 			t.Fatalf("DELETE %s: %d %s", p, w.Code, w.Body.String())
 		}
 		f.unchanged(t, tag)
-		// Batch: PATCH by its escaped path.
+		// Batch: PATCH by id.
 		jp, _ := json.Marshal(p)
 		code, _, body = f.batch(t, tag, `[{"method":"PATCH","path":`+string(jp)+`,"body":{"statements":[{"text":"secondary"},{"text":"address 10.0.0.6"},{"text":"peer address 10.0.0.8"},{"text":"max-response-delay 30"},{"text":"max-unacked-updates 10"}]}}]`)
 		if code != 200 || strings.Count(rendered(t, f), "address 10.0.0.6;") != 1 {
@@ -229,7 +230,7 @@ func TestPeerNameEscapes(t *testing.T) {
 			t.Fatalf("batch PATCH %s: %d %s", p, code, body)
 		}
 	}
-	// Batch DELETE by escaped path, each with its pool.
+	// Batch DELETE by id, each with its pool.
 	code, _, body = f.batch(t, f.etagNow(t), f.at(t, `[{"method":"DELETE","path":"/v1/pools/{pool:10.0.0.0_24/10.0.0.50-10.0.0.60}"},{"method":"DELETE","path":"/v1/failover-peers/{failover-peer:a/b}"},`+
 		`{"method":"DELETE","path":"/v1/pools/{pool:10.0.0.0_24/10.0.0.70-10.0.0.80}"},{"method":"DELETE","path":"/v1/failover-peers/{failover-peer:q"x}"}]`))
 	if out := rendered(t, f); code != 200 || strings.Contains(out, "a/b") || strings.Contains(out, `q\"x`) {

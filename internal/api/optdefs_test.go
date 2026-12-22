@@ -166,11 +166,12 @@ func TestOptionDefinitionPostPatchDelete(t *testing.T) {
 	if w.Code != 200 || m["code"] != float64(5) || m["format"] != "string" || !strings.Contains(rendered(t, f), "option corp.foo code 5 = string;") {
 		t.Fatalf("patch: %d %s", w.Code, w.Body.String())
 	}
-	w = f.do("DELETE", f.at(t, "/v1/option-definitions/{option-definition:corp.extra}"), f.authHdr(), "", "If-Match", w.Header().Get("ETag"))
+	extra := f.at(t, "/v1/option-definitions/{option-definition:corp.extra}")
+	w = f.do("DELETE", extra, f.authHdr(), "", "If-Match", w.Header().Get("ETag"))
 	if w.Code != 200 || strings.Contains(rendered(t, f), "corp.extra") {
 		t.Fatalf("delete: %d %s", w.Code, w.Body.String())
 	}
-	if w := f.do("DELETE", f.at(t, "/v1/option-definitions/{none:option-definition}"), f.authHdr(), "", "If-Match", w.Header().Get("ETag")); w.Code != http.StatusNotFound {
+	if w := f.do("DELETE", extra, f.authHdr(), "", "If-Match", w.Header().Get("ETag")); w.Code != http.StatusNotFound {
 		t.Errorf("second delete: %d", w.Code)
 	}
 }

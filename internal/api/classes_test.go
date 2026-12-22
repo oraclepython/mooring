@@ -151,9 +151,9 @@ func TestClassEdits(t *testing.T) {
 	}
 }
 
-// TestSubclassKeys pins the subclass URL key: the data in its dhcpd text
-// form (a quoted string or colon-separated hex), URL-encoded; hex finds the
-// same subclass however its digits are written (Review Focus 5).
+// TestSubclassKeys reads, creates, patches and deletes subclasses by id;
+// the test finds each by its data, a quoted string or colon-separated hex
+// (Review Focus 5).
 func TestSubclassKeys(t *testing.T) {
 	f, tag := classFixture(t)
 	for _, key := range []string{`"abc"`, `1:a:b:c:d:e:f`} {
@@ -172,7 +172,7 @@ func TestSubclassKeys(t *testing.T) {
 		t.Errorf("GET unknown: %d", w.Code)
 	}
 	// Binary data (high bytes, a zero) and an awkward string round-trip
-	// through the data a view lists, escaped into a URL.
+	// through the data a view lists.
 	for _, data := range []string{"ff:00:22:80", `"a b/c%"`} {
 		code, m := f.write(t, "POST", "/v1/subclasses", tag, f.at(t, `{"class":"{class:byid}","data":`)+jsonString(data)+`,"options":[{"name":"domain-name","op":"option","value":"\"x.example\""}]}`)
 		if code != 201 || m["data"] != data {
@@ -219,7 +219,7 @@ func TestSubclassKeys(t *testing.T) {
 		t.Errorf("unknown class: %d", code)
 	}
 	f.unchanged(t, tag)
-	// PATCH and DELETE by key; an empty body renders as the statement form.
+	// PATCH and DELETE; an empty body renders as the statement form.
 	code, m := f.write(t, "PATCH", f.at(t, "/v1/subclasses/{subclass:byid/1:a:b:c:d:e:f}"), tag, `{"options":[{"name":"routers","op":"option","value":"10.1.1.1"}]}`)
 	if code != 200 {
 		t.Fatalf("patch: %d %v", code, m)
@@ -233,11 +233,12 @@ func TestSubclassKeys(t *testing.T) {
 		t.Fatalf("empty: %d %v\n%s", code, m, rendered(t, f))
 	}
 	tag = m["etag"].(string)
-	w := f.do("DELETE", f.at(t, "/v1/subclasses/{subclass:byid/01:0a:0b:0c:0d:0e:0f}"), f.authHdr(), "", "If-Match", tag)
+	hexSub := f.at(t, "/v1/subclasses/{subclass:byid/01:0a:0b:0c:0d:0e:0f}")
+	w := f.do("DELETE", hexSub, f.authHdr(), "", "If-Match", tag)
 	if w.Code != 200 || strings.Contains(rendered(t, f), "01:0a:0b") {
 		t.Errorf("delete: %d", w.Code)
 	}
-	if code, _ = f.write(t, "DELETE", f.at(t, "/v1/subclasses/{none:subclass}"), f.etagNow(t), ""); code != 404 {
+	if code, _ = f.write(t, "DELETE", hexSub, f.etagNow(t), ""); code != 404 {
 		t.Errorf("second delete: %d", code)
 	}
 }

@@ -208,7 +208,8 @@ func TestParentByID(t *testing.T) {
 // failover peer, subclass ("subclass:DATA", any spelling of the bytes, or
 // "subclass:CLASS/DATA"), key, zone (name case and trailing dot ignored),
 // option space, option definition ("option-definition:space.name") or pool
-// ("pool:SUBNETKEY/LOW-HIGH") of the draft head.
+// ("pool:SUBNETKEY/LOW-HIGH") of the draft head; it fails the test unless
+// exactly one entity matches.
 func idOf(t *testing.T, f *fixture, ref string) string {
 	t.Helper()
 	kind, key, _ := strings.Cut(ref, ":")
@@ -220,59 +221,62 @@ func idOf(t *testing.T, f *fixture, ref string) string {
 		v, ok := parseSubclassData(key)
 		return ok && (class == "" || string(sc.Class) == class) && bytes.Equal(dataBytes(sc.Data), dataBytes(v))
 	}
+	var found []string
 	for _, e := range model.MooringIDs(headModel(t, f)) {
 		switch n := e.Item.(type) {
 		case *model.Subnet:
 			if kind == "subnet" && model.SubnetKey(n) == key {
-				return n.ID
+				found = append(found, n.ID)
 			}
 			for _, it := range n.Body {
 				if p, ok := it.(*model.Pool); ok && kind == "pool" && model.SubnetKey(n)+"/"+model.PoolKey(p) == key {
-					return p.ID
+					found = append(found, p.ID)
 				}
 			}
 		case *model.SharedNetwork:
 			if kind == "shared-network" && n.Name == key {
-				return n.ID
+				found = append(found, n.ID)
 			}
 		case *model.Group:
 			if kind == "group" && n.Name == key {
-				return n.ID
+				found = append(found, n.ID)
 			}
 		case *model.Host:
 			if kind == "host" && n.Name == key {
-				return n.ID
+				found = append(found, n.ID)
 			}
 		case *model.Class:
 			if kind == "class" && string(n.Name) == key {
-				return n.ID
+				found = append(found, n.ID)
 			}
 		case *model.FailoverPeer:
 			if kind == "failover-peer" && string(n.Name) == key {
-				return n.ID
+				found = append(found, n.ID)
 			}
 		case *model.Subclass:
 			if kind == "subclass" && (sameData(n, "", key) || sameData(n, class, data)) {
-				return n.ID
+				found = append(found, n.ID)
 			}
 		case *model.Key:
 			if kind == "key" && n.Name == key {
-				return n.ID
+				found = append(found, n.ID)
 			}
 		case *model.Zone:
 			if kind == "zone" && zoneID(n.Name) == zoneID(key) {
-				return n.ID
+				found = append(found, n.ID)
 			}
 		case *model.OptionSpace:
 			if kind == "option-space" && n.Name == key {
-				return n.ID
+				found = append(found, n.ID)
 			}
 		case *model.OptionDefinition:
 			if kind == "option-def" && defKey(n) == key {
-				return n.ID
+				found = append(found, n.ID)
 			}
 		}
 	}
-	t.Fatalf("no %s in the draft head", ref)
-	return ""
+	if len(found) != 1 {
+		t.Fatalf("%d entities are %s in the draft head, want one", len(found), ref)
+	}
+	return found[0]
 }
