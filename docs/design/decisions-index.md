@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-22 (legs 21, 22), 2026-12-18 (legs 19, 20; 17d, 17e, 18b), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
+2026-12-22 (legs 21, 22, 23), 2026-12-18 (legs 19, 20; 17d, 17e, 18b), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
 
 ## Architecture (Dan's decisions only)
 
@@ -693,6 +693,17 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 22-35 | One block form open at a time; after a write all blocks are read again | Claude's call | [leg-22 §9](leg-22-ui-polish.md#9-results) |
 | 22-36 | Steps on a block are grouped under that block on the Batch page | Claude's call | [leg-22 §9](leg-22-ui-polish.md#9-results) |
 | 22-37 | A change that would re-aim a queued nested block is refused, not rewritten | Claude's call | [leg-22 §9](leg-22-ui-polish.md#9-results) |
+
+## Leg 23: API refactor (2026-12-22)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 23-2 | Stage checks in the order If-Match, request, planning, base ids, edits, drift gate; with a drift overlap and a taken id it may name another reason than the batch test, both refuse | Claude's call | [leg-23 §3](leg-23-api-refactor.md#3-decisions-claudes-calls-open-to-dans-correction) |
+| 23-3 | `internal/unixsock` holds the one socket helper | Claude's call | [leg-23 §3](leg-23-api-refactor.md#3-decisions-claudes-calls-open-to-dans-correction) |
+| 23-4 | `planBatch` takes decoded operations; the body is decoded once | Claude's call | [leg-23 §3](leg-23-api-refactor.md#3-decisions-claudes-calls-open-to-dans-correction) |
+| 23-5 | A permanent test: every write route refuses a name with `invalid_id` | Claude's call | [leg-23 §7](leg-23-api-refactor.md#7-decision-log) |
+| 23-7 | Tests name entities as `{kind:key}` through a strict lookup; the fixture translates nothing | Claude's call | [leg-23 §7](leg-23-api-refactor.md#7-decision-log) |
+| 23-Q1 | Plan of 23b and 23c, with merges and the deploy, approved | Dan, 2026-12-22 | [leg-23 §7](leg-23-api-refactor.md#7-decision-log) |
 
 ## Tracking and process (2026-12-11/12)
 
