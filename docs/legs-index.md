@@ -48,16 +48,14 @@ finished item.
 
 ## Now
 
-Nothing in progress: leg 21 is done, Dan picks from Next.
-
 | # | Item |
 | --- | --- |
+| [N6](02.legs-index/N6-api-refactor.md) | Leg 23, API refactor: 23a (three Stage bugs) building; 23b (structure) and 23c (tests) await approval of the plan |
 
 ## Next (not approved; Dan chooses)
 
 | # | Item |
 | --- | --- |
-| [N6](02.legs-index/N6-api-refactor.md) | API refactor (structure only) |
 | [N7](02.legs-index/N7-conf-and-semantics-edges.md) | Conf and semantics edges |
 
 ## Housekeeping, not legs
