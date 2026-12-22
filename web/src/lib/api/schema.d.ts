@@ -1316,7 +1316,7 @@ export interface paths {
         put?: never;
         /**
          * Check one staged step with the batch queued so far
-         * @description Checks one staged step with the batch queued so far: the batch plans and applies up to the step, the step's ranges lie inside their subnet and avoid its network and broadcast addresses, and while dhcpd.conf has drifted the trial merge does not overlap. Writes nothing. Overlap between ranges is the batch test's job.
+         * @description Checks one staged step with the batch queued so far: every step of the batch plans and applies, the step's ranges lie inside their subnet and avoid its network and broadcast addresses, and while dhcpd.conf has drifted the trial merge does not overlap. Writes nothing. Overlap between ranges is the batch test's job.
          */
         post: {
             parameters: {
