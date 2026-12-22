@@ -83,7 +83,8 @@ func entityVar(pattern string) (family string, rest []string, ok bool) {
 }
 
 // TestWriteRoutesRefuseNames: every write route refuses the name of an
-// existing entity in place of its id, alone and as a batch operation.
+// existing entity in place of its id, alone and as a batch operation: 400
+// invalid_id, or for a block or a comment, whose id is looked up, 404.
 func TestWriteRoutesRefuseNames(t *testing.T) {
 	f, tag := namesFixture(t)
 	registered := f.srv.Routes()
@@ -127,9 +128,23 @@ func TestWriteRoutesRefuseNames(t *testing.T) {
 			continue
 		}
 		n++
+		want, lookedUp := http.StatusBadRequest, family == "blocks" || family == "comments"
+		if lookedUp {
+			want = http.StatusNotFound
+			// The 404 is about the id only if the real one does not get it.
+			g, gtag := namesFixture(t)
+			p := strings.Replace(path, "/"+url.PathEscape(fam.name), "/"+url.PathEscape(realID(t, g, family)), 1)
+			if w := g.do(rt.method, p, g.authHdr(), body, "If-Match", gtag); w.Code == http.StatusNotFound {
+				t.Errorf("%s: %s: %d %s with the real id", route, p, w.Code, w.Body.String())
+			}
+		}
+		// refused reports whether an answer refuses the name as a name.
+		refused := func(code int, got []byte) bool {
+			return code == want && (lookedUp || slices.Contains(problemCodes(t, got), "invalid_id"))
+		}
 		w := f.do(rt.method, path, f.authHdr(), body, "If-Match", tag)
-		if w.Code != 400 && w.Code != 404 {
-			t.Errorf("%s: %s: %d %s, want 400 or 404", route, path, w.Code, w.Body.String())
+		if !refused(w.Code, w.Body.Bytes()) {
+			t.Errorf("%s: %s: %d %s, want %d", route, path, w.Code, w.Body.String(), want)
 		}
 		op := map[string]any{"method": rt.method, "path": path}
 		if body != "" {
@@ -139,8 +154,10 @@ func TestWriteRoutesRefuseNames(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if code, _, got := f.batch(t, tag, string(ops)); code != 400 && code != 404 {
-			t.Errorf("%s: batch of %s: %d %s, want 400 or 404", route, path, code, got)
+		code, _, got := f.batch(t, tag, string(ops))
+		paths, _ := problemOf(t, got)
+		if !refused(code, got) || (!lookedUp && (len(paths) == 0 || !strings.HasPrefix(paths[0], "operations[0]"))) {
+			t.Errorf("%s: batch of %s: %d %s, want %d at operations[0]", route, path, code, got, want)
 		}
 		f.unchanged(t, tag)
 		tag = f.etagNow(t) // so that one accepted write does not refuse the rest
@@ -148,6 +165,23 @@ func TestWriteRoutesRefuseNames(t *testing.T) {
 	if n < 40 {
 		t.Errorf("only %d routes checked", n)
 	}
+}
+
+// realID is the id of the fixture's if block or comment.
+func realID(t *testing.T, f *fixture, family string) string {
+	t.Helper()
+	if family == "comments" {
+		l, _ := f.getJSON(t, "/v1/comments")["comments"].([]any)
+		if len(l) != 1 {
+			t.Fatalf("comments: %v", l)
+		}
+		return l[0].(map[string]any)["id"].(string)
+	}
+	bs := model.Blocks(headModel(t, f))
+	if len(bs) != 1 {
+		t.Fatalf("blocks: %d", len(bs))
+	}
+	return model.BlockID(bs[0].Block)
 }
 
 // TestWriteRoutesRefuseNamesBlockBody: the body TestWriteRoutesRefuseNames
