@@ -1,6 +1,6 @@
 # B-106: Shared socket listen helper
 
-- **Status:** open
+- **Status:** done in leg-23b (PR #161, 2026-12-22)
 - **Area:** Client and UI
 - **Timeline group:** N6
 - **Source:** leg-9b §6
