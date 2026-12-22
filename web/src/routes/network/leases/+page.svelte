@@ -29,9 +29,9 @@
 		return {
 			problem: problemOf(response, error),
 			total: data?.page?.total ?? 0,
-			rows: (data?.leases ?? []).map((l) => ({ id: l.id, address: l.address, mac: l.hardware ?? '', name: l.client_hostname ?? '', ends: l.ends ? fmtTime(l.ends, $mooring) : 'never' }))
+			rows: (data?.leases ?? []).map((l) => ({ id: l.id, address: l.address, mac: l.hardware ?? '', name: l.client_hostname ?? '', ends: l.ends ?? '' }))
 		};
 	}
 </script>
 
-<ListPage title="Leases" noun="leases" {fields} {columns} {load} exportPath="leases" />
+<ListPage title="Leases" noun="leases" {fields} {columns} {load} exportPath="leases" format={(k, v) => (k === 'ends' ? (v ? fmtTime(String(v), $mooring) : 'never') : v == null ? '' : String(v))} />

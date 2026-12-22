@@ -1,11 +1,12 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { mooring } from '../../../lib/stores/mooring';
 	import { fmtTime } from '../../../lib/time';
-	import { answered, api, problemOf, type Problem } from '../../../lib/api/client';
+	import { answered, api, noRead, problemOf, type Problem } from '../../../lib/api/client';
 	import { draftEtag } from '../../../lib/api/etag';
 	import type { components } from '../../../lib/api/schema';
 	import Confirm from '../../../lib/components/Confirm.svelte';
-	import { dhcpdLoad, gateWords } from '../../../lib/stores/drift';
+	import { dhcpdLoad, gateWords, onDrift } from '../../../lib/stores/drift';
 	import RestartDhcpd from '../../../lib/components/RestartDhcpd.svelte';
 	import ProblemList from '../../../lib/components/ProblemList.svelte';
 
@@ -16,19 +17,31 @@
 	let answer = $state('');
 	let identities = $state('');
 
+	let readProblem = $state<Problem | null>(null);
+	let busy = $state(false);
+	let leasesLost = $state(false);
+	let driftSeq = 0;
+	async function loadDrift() {
+		const mine = ++driftSeq;
+		const { data, response, error } = await answered(api.GET('/v1/drift'), noRead);
+		if (mine !== driftSeq) return;
+		if (data) {
+			drift = data;
+			dhcpdLoad.set(data.dhcpd);
+			readProblem = null;
+		} else readProblem = problemOf(response, error);
+	}
 	$effect(() => {
-		void api.GET('/v1/drift').then(({ data, response, error }) => {
-			if (data) {
-				drift = data;
-				dhcpdLoad.set(data.dhcpd);
-			}
-			else problem = problemOf(response, error);
-		});
+		void loadDrift();
 	});
+	onMount(() => onDrift(() => void loadDrift()));
 
 	$effect(() => {
-		void api.GET('/v1/leases').then(({ data }) => {
-			if (data && Array.isArray(data.findings)) mirror = data;
+		void answered(api.GET('/v1/leases'), noRead).then(({ data }) => {
+			if (data && Array.isArray(data.findings)) {
+				mirror = data;
+				leasesLost = false;
+			} else leasesLost = true;
 		});
 	});
 
@@ -37,25 +50,33 @@
 
 	async function reconcile() {
 		confirming = false;
-		problem = null;
-		const etag = await draftEtag();
-		if (!etag) {
-			problem = { status: 0, title: 'The draft ETag could not be read' };
-			return;
-		}
-		const { data, response, error } = await answered(api.POST('/v1/reconcile', { params: { header: { 'If-Match': etag } } }));
-		problem = problemOf(response, error);
-		if (data) {
-			answer = data.changed ? 'Recorded: the live file is the new base.' : 'No drift: nothing recorded.';
-			const n: Record<string, number> = {};
-			for (const i of data.identities ?? []) n[i.outcome] = (n[i.outcome] ?? 0) + 1;
-			identities = ['kept', 'matched', 'new'].filter((o) => n[o]).map((o) => `${o} ${n[o]}`).join(', ');
+		if (busy) return;
+		busy = true;
+		try {
+			problem = null;
+			const etag = await draftEtag();
+			if (!etag) {
+				problem = { status: 0, title: 'The draft ETag could not be read' };
+				return;
+			}
+			const { data, response, error } = await answered(api.POST('/v1/reconcile', { params: { header: { 'If-Match': etag } } }));
+			problem = problemOf(response, error);
+			if (data) {
+				answer = data.changed ? 'Recorded: the live file is the new base.' : 'No drift: nothing recorded.';
+				const n: Record<string, number> = {};
+				for (const i of data.identities ?? []) n[i.outcome] = (n[i.outcome] ?? 0) + 1;
+				identities = ['kept', 'matched', 'new'].filter((o) => n[o]).map((o) => `${o} ${n[o]}`).join(', ');
+				await loadDrift();
+			}
+		} finally {
+			busy = false;
 		}
 	}
 </script>
 
 <h1>Drift</h1>
 <ProblemList {problem} />
+<ProblemList problem={readProblem} />
 {#if answer}<p class="ok-line" role="status">{answer}</p>{/if}
 {#if identities}<p role="status">Identities: {identities}</p>{/if}
 {#if drift}
@@ -67,7 +88,7 @@
 		<ul class="mono">
 			{#each drift.semantic_diff as d}<li>{Object.entries(d).map(([k, v]) => `${k}: ${v}`).join(' · ')}</li>{/each}
 		</ul>
-		<button onclick={() => (confirming = true)}>Reconcile</button>
+		<button disabled={busy} onclick={() => (confirming = true)}>Reconcile</button>
 	{/if}
 	{#each Object.entries(drift.id_counts ?? {}) as [code, n]}
 		<p class="id-count">{countLine(code, n)}</p>
@@ -107,6 +128,9 @@
 			<p class="ok-line">No lease findings</p>
 		{/if}
 	</section>
+{/if}
+{#if leasesLost && !mirror}
+	<p role="alert">The lease findings could not be read.</p>
 {/if}
 {#if confirming}
 	<Confirm message="Record the live file as the new base? Nothing is deployed." onconfirm={reconcile} oncancel={() => (confirming = false)} />
