@@ -138,3 +138,20 @@ func TestCatalogueOptions(t *testing.T) {
 		t.Errorf("scope=nope: %d", w.Code)
 	}
 }
+
+// TestCatalogueOptionsNoEffectListed: an option dhcpd ignores in the scope
+// stays in the list, with the scope in no_effect.
+func TestCatalogueOptionsNoEffectListed(t *testing.T) {
+	f := catalogueFixture(t)
+	m, code := pageGet(t, f, "/v1/catalogue/options?scope=host&space=dhcp&q=dhcp-message-type")
+	if code != 200 {
+		t.Fatalf("status %d", code)
+	}
+	it := catItem(t, m, "options", "dhcp-message-type", "dhcp")
+	if it == nil {
+		t.Fatalf("dhcp-message-type dropped: %v", m)
+	}
+	if ne, _ := it["no_effect"].([]any); !slices.Contains(ne, any("host")) {
+		t.Errorf("no_effect = %v, want host in it", it["no_effect"])
+	}
+}

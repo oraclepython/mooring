@@ -892,6 +892,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    /** @description Only entries whose id, cause or summary contain this text (case-insensitive) */
+                    q?: string;
                     /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
                     limit?: components["parameters"]["Limit"];
                     /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
@@ -1433,6 +1435,8 @@ export interface paths {
                     type?: string;
                     target_kind?: string;
                     target?: string;
+                    /** @description Only entries whose name or id contain this text (case-insensitive) */
+                    q?: string;
                     /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
                     limit?: components["parameters"]["Limit"];
                     /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
@@ -8921,6 +8925,8 @@ export interface paths {
                     anchor?: string;
                     /** @description deployed reads the base instead of the draft. */
                     view?: "draft" | "deployed";
+                    /** @description Only entries whose text, anchor or holder label contain this text (case-insensitive) */
+                    q?: string;
                     /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
                     limit?: components["parameters"]["Limit"];
                     /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
@@ -9534,6 +9540,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    /** @description Only entries whose id, revision id, status or backup file contain this text (case-insensitive) */
+                    q?: string;
                     /** @description Page size, 1..500; without it every item is returned. Out of range is a 400 invalid_range. */
                     limit?: components["parameters"]["Limit"];
                     /** @description Items to skip, 0 or more (after filter and order). Past the end gives an empty list. Negative is a 400 invalid_range. */
@@ -16549,7 +16557,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description Drop the built-in options dhcpd ignores in this scope. */
+                    /** @description Validate the scope; options dhcpd ignores in it stay listed with that scope in no_effect. */
                     scope?: "global" | "shared-network" | "subnet" | "pool" | "group" | "host" | "class" | "subclass";
                     /** @description Only the options of this option space (case-insensitive). */
                     space?: string;
@@ -18284,7 +18292,7 @@ export interface components {
             other?: components["schemas"]["Other"];
             /** @description On write answers: false when the write equalled the head (Ruling R16). */
             changed?: boolean;
-            /** @description Address counts of the subnet. size: addresses in the prefix; pool: addresses in its ranges and pools (overlaps counted twice); reserved: distinct fixed addresses of hosts in the draft inside the prefix; leased: its leases with no end or an end in the future. */
+            /** @description Address counts of the subnet. size: addresses in the prefix; pool: distinct addresses in its ranges and pools (overlapping ranges count once); reserved: distinct fixed addresses of hosts in the draft inside the prefix; leased: its leases with no end or an end in the future. */
             readonly usage?: {
                 size?: number;
                 pool?: number;
@@ -19381,6 +19389,8 @@ export interface components {
             /** @description global, or the kind of the entity. */
             kind: string;
             notes: components["schemas"]["ImpactNote"][];
+            /** @description How many pools and reservations could not be evaluated; the notes leave them out */
+            skipped: number;
         };
         /** @description Provenance (design G10): the newest history entry of the entity as {revision, cause, at}; the property is null when the entity has none (never applied, or pruned). cause reconcile means a hand edit of dhcpd.conf that Mooring adopted. */
         LastChange: {
