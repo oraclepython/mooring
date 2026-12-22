@@ -1,0 +1,61 @@
+# Leg 23: API refactor — notes
+
+Status: **planned 2026-12-22**. Dan, 2026-12-22: "start N6, including fixing the bugs." Read as the go for the three bug
+fixes (23a); 23b and 23c wait for Dan's approval of the [plan](../plans/leg-23-api-refactor.md).
+Item: N6 (B-095, B-106, B-115, B-118, B-119, B-120).
+
+## 1. Scope
+
+- **23a, bugs:** Stage (`POST /v1/draft/batch/check`) refuses what the batch test would refuse (B-118, B-119, B-120).
+- **23b, structure:** one listen helper (B-106), a batch body decoded once and names refused everywhere (B-115), `blocks.go` split.
+- **23c, tests:** the API tests send ids themselves; the test fixture no longer translates names (B-095).
+
+Out of scope: any behaviour change in 23b and 23c, new endpoints, the web.
+
+## 2. Findings (main cbf345e)
+
+- **Translation.** `fixture.do` rewrites a request's path or body when it holds a name. Measured by logging every call of the whole
+  `internal/api` test run: 5,127 calls, 549 translated (424 paths, 159 bodies), from 357 source lines in 130 tests of 27
+  files. The backlog's "about 230 tests" is out of date. Most lines: classes 48, reservations 35, optdefs 29, keys 26, subnets 23, views 22,
+  sharednets 21, groups 20.
+- **Names on write routes.** A throwaway test sent an existing entity's name to every write route with an id in its path (64), alone
+  and as a batch operation: none accepted it. 52 answered 400 `invalid_id`, comment and block ids 404. Not proven: the eight
+  `POST …/blocks` routes, which refused the test's body first.
+- **`opEntity`** answers "" (the global scope) for a name path; the drift gate then compares the wrong entity, but the
+  operation itself is refused, so nothing gets through.
+- **Batch body.** `handleBatch` decodes it in `planBatch` and again for the drift gate; Stage encodes its operations back to JSON so that
+  `planBatch` can decode them; `attributeFindings` decodes a third time. Planning afresh there is needed (an edit runs once), decoding is not.
+- **`listen()`** is the same code in `cmd/mooring-helper` and `cmd/mooring-leases` but for a comment; only the helper's copy has a test.
+- **`blocks.go`** has 1,899 lines: routes, request parsing, the builder, reference checks, writes and views.
+
+## 3. Decisions (Claude's calls, open to Dan's correction)
+
+1. **Bugs first, one issue and branch each** (Dan's bug rule): #152 (B-119), #153 (B-118), #154 (B-120), stacked because all
+   three change `handleStage`.
+2. **Order in Stage:** If-Match, then the request, planning, ids of the base, edits up to the staged step, that step's own ranges,
+   the later edits, the drift gate. Accepted: with a drift overlap **and** a taken id the batch test names the overlap and Stage the
+   id; both refuse.
+3. **`internal/unixsock`** holds the one `Listen(path)`; the helper's test moves there.
+4. **`planBatch` takes decoded operations.** One `decodeBatch` for the body; Stage passes its operations directly.
+5. **A permanent test** sends a name to every write route, alone and in a batch, with a body the route takes, and wants a 4xx. If
+   a route accepts one, that is a bug with its own issue and branch, not part of the refactor. `opEntity` keeps its code; its comment
+   says why a name is harmless.
+6. **`blocks.go` is only moved, not rewritten:** `blocks.go` (documentation, routes, scopes), `blocks_find.go` (lookups in the model),
+   `blocks_parse.go` (request), `blocks_build.go` (builder), `blocks_refs.go` (define callers, unbound reads), `blocks_write.go`
+   (POST, PATCH, DELETE), `blocks_view.go` (views and GET handlers). Proof: the declarations before and after are the same text.
+7. **Tests name entities through a strict lookup:** the existing `idOf(t, f, "subnet:192.0.2.0_24")`, which fails the test for an
+   unknown name. No assertion changes; a test that needs one stops the task.
+8. **Shrinking list:** while files move, a translation in a file that is already done fails its test. At the end the list, the
+   translation code and `byID` go, and `do` sends exactly what the test wrote.
+
+## 4. Progress
+
+See the [plan](../plans/leg-23-api-refactor.md).
+
+## 5. Results
+
+## 6. Notes for later legs
+
+## 7. Decision log
+
+1. Start, 2026-12-22, Dan: "start N6, including fixing the bugs."
