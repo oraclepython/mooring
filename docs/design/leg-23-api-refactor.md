@@ -1,6 +1,6 @@
 # Leg 23: API refactor — notes
 
-Status: **planned 2026-12-22**. Dan, 2026-12-22: "start N6, including fixing the bugs." 23a (the three bug fixes) went ahead on
+Status: **done 2026-12-22**, on ns10 at 4fe522a. Dan, 2026-12-22: "start N6, including fixing the bugs." 23a (the three bug fixes) went ahead on
 that; Dan approved the [plan](../plans/leg-23-api-refactor.md) for 23b and 23c, with the merges and the deploy, the same day.
 Item: N6 (B-095, B-106, B-115, B-118, B-119, B-120).
 
@@ -65,7 +65,19 @@ no route accepts one. `blocks.go` (1,899 lines) is seven files, moved only: ever
 (the names test accepted a 404 that 14 DELETE routes give for a real id too). Gate and full e2e green at a13694c; the last commit is test only.
 ns10: healthy, drift false, gate open, no WARN or ERROR, 70 leases pushed, dhcpd not restarted.
 
+**23c** (tasks 5 to 7; 31be5db to 7b5920f; PR #163, merged 2026-12-22; tests only, nothing to deploy): every request in the API tests names
+its entity as `{kind:key}`, resolved by `f.at`; the translation, `byID` and the shrinking list are gone. Expected results on the changed
+lines are the same; dumps of all requests differ by 11 removed duplicates. Two weaknesses found on the way and fixed: a request with an
+unresolved placeholder now panics, and seven checks after a delete asked for an id that never existed (review). `idOf` fails unless exactly
+one entity matches. Fix rounds: task 3: 1, task 5: 1 (in task 6), task 7: 1. Gate green at 7b5920f; full e2e green at ad5622c, one commit
+earlier (the last commit changes unit tests only). Dispatches of the leg: sonnet 8, opus 0.
+
 ## 6. Notes for later legs
+
+- After a delete, ask for the entity by the id taken before it; `{none:KIND}` is only for an entity that never existed.
+- With the translation gone, a request by name simply gets the API's 400 or 404. A test that expects a refusal checks the error code.
+- Comparing requests before and after does not show that a test lost its point: read what each refusal is about.
+- Open test minors: B-188.
 
 ## 7. Decision log
 
@@ -73,3 +85,6 @@ ns10: healthy, drift false, gate open, no WARN or ERROR, 70 leases pushed, dhcpd
 2. Plan of 23b and 23c, 2026-12-22, Dan: "approved, merge, deploy."
 3. Tests, 2026-12-22, Claude: an entity in a test request is written `{kind:key}` and resolved by `f.at` when the request is sent, on top of
    `idOf` (decision 7), so that table tests stay readable.
+4. Names test, 2026-12-22, Claude: it wants 400 `invalid_id`, not any 4xx (404 only for blocks and comments, checked against the real id);
+   this tightens decision 5.
+5. Tests, 2026-12-22, Claude: loops that had become the same request sent twice keep one pass; the only assertion code that was reshaped.

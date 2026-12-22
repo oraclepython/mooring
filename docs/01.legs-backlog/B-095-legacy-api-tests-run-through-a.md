@@ -1,6 +1,6 @@
 # B-095: Legacy API tests run through a name→id path translation
 
-- **Status:** open
+- **Status:** done in leg-23c (PR #163, 2026-12-22)
 - **Area:** Process
 - **Timeline group:** N6
 - **Source:** leg-13b §6 (Task 4)
