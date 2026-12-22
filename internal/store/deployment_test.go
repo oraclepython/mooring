@@ -53,6 +53,36 @@ func TestDeploymentCRUD(t *testing.T) {
 	}
 }
 
+func TestDeploymentLatestApplied(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTest(t)
+	t0 := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	want := func(id string) {
+		t.Helper()
+		got, ok, err := s.DeploymentLatestApplied(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ok != (id != "") || got.ID != id {
+			t.Fatalf("latest applied %q %v, want %q", got.ID, ok, id)
+		}
+	}
+	create := func(rev string, status DeploymentStatus, recordOnly bool, at time.Duration) string {
+		t.Helper()
+		d, err := s.DeploymentCreate(ctx, Deployment{RevisionID: rev, Status: status, RecordOnly: recordOnly, RenderedSHA256: "aa", Started: t0.Add(at)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.ID
+	}
+	want("")
+	d1 := create("r1", DeploymentApplied, false, 0)
+	create("r2", DeploymentApplied, true, time.Minute)
+	create("r3", DeploymentFailed, false, 2*time.Minute)
+	want(d1)
+	want(create("r4", DeploymentApplied, false, 3*time.Minute))
+}
+
 // TestMigrate0004KeepsData: a database at schema 3 with revisions, a draft,
 // tokens and audit rows keeps them all through 0004, and the deployments
 // table starts empty.

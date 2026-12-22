@@ -684,6 +684,21 @@ func (s *SQLite) DeploymentList(ctx context.Context) ([]Deployment, error) {
 	return out, nil
 }
 
+// DeploymentLatestApplied returns the newest (by Started, then ID) applied
+// deployment that installed a file (not record-only); false when none.
+func (s *SQLite) DeploymentLatestApplied(ctx context.Context) (Deployment, bool, error) {
+	r, err := s.client.Deployment.Query().
+		Where(deployment.StatusEQ(deployment.Status(DeploymentApplied)), deployment.RecordOnly(false)).
+		Order(ent.Desc(deployment.FieldStarted), ent.Desc(deployment.FieldID)).First(ctx)
+	if ent.IsNotFound(err) {
+		return Deployment{}, false, nil
+	}
+	if err != nil {
+		return Deployment{}, false, err
+	}
+	return deploymentFromEnt(r), true, nil
+}
+
 // deploymentFromEnt converts an ent deployment to the store type.
 func deploymentFromEnt(r *ent.Deployment) Deployment {
 	d := Deployment{ID: r.ID, RevisionID: r.RevisionID, Status: DeploymentStatus(r.Status), RenderedSHA256: r.RenderedSha256,

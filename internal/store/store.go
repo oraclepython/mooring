@@ -244,8 +244,8 @@ type DhcpEventQuery struct {
 	Since      time.Time // inclusive
 	Until      time.Time // exclusive
 	BeforeTime time.Time // page cursor: rows strictly older than (BeforeTime, BeforeID)
-	BeforeID   string
-	Limit      int // 1..1000
+	BeforeID   string    // used only together with BeforeTime (ignored when BeforeTime is zero)
+	Limit      int       // 1..1000
 }
 
 // HistoryChange is one field change of a history entry, masked.
@@ -271,8 +271,8 @@ type HistoryQuery struct {
 	Since                                          time.Time // inclusive
 	Until                                          time.Time // exclusive
 	BeforeTime                                     time.Time // page cursor: rows strictly older than (BeforeTime, BeforeID)
-	BeforeID                                       string
-	Limit                                          int // 1..1000
+	BeforeID                                       string    // used only together with BeforeTime (ignored when BeforeTime is zero)
+	Limit                                          int       // 1..1000
 }
 
 // HistoryGap records that the change history may be incomplete (leg 21).
@@ -446,10 +446,12 @@ type Store interface {
 	// DhcpEventRecord stores a helper event unless its id exists (then
 	// stored is false). When e.Seq > 0 the cursor's after becomes e.Seq (its
 	// epoch is kept) in the same transaction, also for a duplicate.
+	// ReceivedAt is stored as given (now when zero).
 	DhcpEventRecord(ctx context.Context, e DhcpEvent) (stored bool, err error)
 	// DhcpEventRecordAt stores e unless its id exists and, when cur is not
 	// nil, sets the cursor to *cur in the same transaction (also for a
-	// duplicate). cur nil leaves the cursor alone.
+	// duplicate). cur nil leaves the cursor alone. ReceivedAt is stored as
+	// given (now when zero).
 	DhcpEventRecordAt(ctx context.Context, e DhcpEvent, cur *HelperCursor) (stored bool, err error)
 	// DhcpEventHelperCursor returns the stored cursor; zero when none.
 	DhcpEventHelperCursor(ctx context.Context) (HelperCursor, error)
@@ -556,6 +558,9 @@ type Store interface {
 	DeploymentGet(ctx context.Context, id string) (Deployment, error)
 	// DeploymentList lists the deployments newest first.
 	DeploymentList(ctx context.Context) ([]Deployment, error)
+	// DeploymentLatestApplied returns the newest (by Started, then ID) applied
+	// deployment that installed a file (not record-only); false when none.
+	DeploymentLatestApplied(ctx context.Context) (Deployment, bool, error)
 	// WatchCreate stores w with a new ID and Created; ErrDuplicate on type+target_kind+target.
 	WatchCreate(ctx context.Context, w Watch) (Watch, error)
 	// WatchGet returns one watch; ErrNotFound if absent.
