@@ -1,6 +1,6 @@
 # B-118: Stage skips the batch's base-id check
 
-- **Status:** open
+- **Status:** done in leg-23a (PR #156, issue #153, 2026-12-22)
 - **Area:** Client and UI
 - **Timeline group:** N6
 - **Source:** leg-14b T2 minor, final review M6

@@ -37,7 +37,7 @@ Work moves in one direction: backlog timeline → Next → Now → done.
   stays with its finished items struck out. Refill Next from the backlog
   timeline and re-estimate the timeline's dates.
 
-Last swept 2026-12-22: main and ns10 d3ce080 (code).
+Last swept 2026-12-22: main and ns10 f26362f (code).
 
 **Each item is its own file** in [`02.legs-index/`](02.legs-index/)
 (`N<n>-<slug>.md` for candidates and legs, `HK-…` for housekeeping). This
@@ -50,7 +50,7 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| [N6](02.legs-index/N6-api-refactor.md) | Leg 23, API refactor: 23a (three Stage bugs) building; 23b (structure) and 23c (tests) await approval of the plan |
+| [N6](02.legs-index/N6-api-refactor.md) | Leg 23, API refactor: 23a (three Stage bugs) ✅ done 2026-12-22 (PRs #155–#157, ns10 f26362f); 23b (structure) and 23c (tests) await approval of the plan |
 
 ## Next (not approved; Dan chooses)
 

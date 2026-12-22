@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development (Mooring: sonnet subagents, briefs per skill `mooring-brief`).
 
-**Progress:** 23a building (Dan's go, 2026-12-22). **23b and 23c await Dan's approval.**
+**Progress:** 23a done 2026-12-22 (PRs #155, #156, #157; on ns10 at f26362f). **23b and 23c await Dan's approval.**
 
 **Goal:** Stage and the batch test agree; the API package is easier to change; its tests no longer hide a route that would accept a name.
 Notes and decisions: [`leg-23-api-refactor.md`](../design/leg-23-api-refactor.md).
@@ -12,7 +12,7 @@ controller. Every part: whole gate, one sonnet review, full e2e, then PR.
 
 ## 23a: bugs (ships alone)
 
-- [ ] **Task 1** (`internal/api`): #152, #153, #154, three stacked branches and PRs, each test seen red first.
+- [x] **Task 1** (`internal/api`): #152, #153, #154, three stacked branches and PRs, each test seen red first.
 
 ## 23b: structure, branch `leg/23-api-refactor` (ships once, no behaviour change)
 

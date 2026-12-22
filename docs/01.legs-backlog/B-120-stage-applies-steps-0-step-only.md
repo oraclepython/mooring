@@ -1,6 +1,6 @@
 # B-120: Stage applies steps 0..step only
 
-- **Status:** open
+- **Status:** done in leg-23a (PR #157, issue #154, 2026-12-22)
 - **Area:** Client and UI
 - **Timeline group:** N6
 - **Source:** leg-14b final review M4
