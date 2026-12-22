@@ -1,7 +1,7 @@
 # Leg 23: API refactor — notes
 
-Status: **planned 2026-12-22**. Dan, 2026-12-22: "start N6, including fixing the bugs." Read as the go for the three bug
-fixes (23a); 23b and 23c wait for Dan's approval of the [plan](../plans/leg-23-api-refactor.md).
+Status: **planned 2026-12-22**. Dan, 2026-12-22: "start N6, including fixing the bugs." 23a (the three bug fixes) went ahead on
+that; Dan approved the [plan](../plans/leg-23-api-refactor.md) for 23b and 23c, with the merges and the deploy, the same day.
 Item: N6 (B-095, B-106, B-115, B-118, B-119, B-120).
 
 ## 1. Scope
@@ -63,3 +63,6 @@ Gate and full e2e green at af5b5a8. ns10: healthy, drift false, gate open, no WA
 ## 7. Decision log
 
 1. Start, 2026-12-22, Dan: "start N6, including fixing the bugs."
+2. Plan of 23b and 23c, 2026-12-22, Dan: "approved, merge, deploy."
+3. Tests, 2026-12-22, Claude: an entity in a test request is written `{kind:key}` and resolved by `f.at` when the request is sent, on top of
+   `idOf` (decision 7), so that table tests stay readable.

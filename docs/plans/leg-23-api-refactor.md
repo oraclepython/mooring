@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development (Mooring: sonnet subagents, briefs per skill `mooring-brief`).
 
-**Progress:** 23a done 2026-12-22 (PRs #155, #156, #157; on ns10 at f26362f). **23b and 23c await Dan's approval.**
+**Progress:** 23a done 2026-12-22 (PRs #155, #156, #157; on ns10 at f26362f). 23b and 23c approved by Dan 2026-12-22 ("approved, merge, deploy"), building.
 
 **Goal:** Stage and the batch test agree; the API package is easier to change; its tests no longer hide a route that would accept a name.
 Notes and decisions: [`leg-23-api-refactor.md`](../design/leg-23-api-refactor.md).
