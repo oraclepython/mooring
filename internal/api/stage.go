@@ -10,9 +10,10 @@ import (
 )
 
 // handleStage is POST /v1/draft/batch/check: it checks one staged step with
-// the batch queued so far (planning and applying up to the step, the step's
-// own range values, and the drift gate's trial merge). It writes nothing;
-// overlap between ranges is the batch test's job on the final state.
+// the batch queued so far (every step of the batch plans and applies, the
+// staged step's own range values, and the drift gate's trial merge). It
+// writes nothing; overlap between ranges is the batch test's job on the
+// final state.
 func (s *Server) handleStage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	tag, err := ifMatch(r)
@@ -81,15 +82,19 @@ func (s *Server) handleStage(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, r, err)
 		return
 	}
-	for k := 0; k <= step; k++ {
+	for k := range plan {
 		if err := plan[k].edit(m); err != nil {
 			s.fail(w, r, indexedRefusal(k, err))
 			return
 		}
-	}
-	if errs := stageRangeErrors(m, req.Operations[step], step); len(errs) > 0 {
-		s.fail(w, r, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: errs})
-		return
+		// The staged step's values are judged on the model right after it.
+		if k != step {
+			continue
+		}
+		if errs := stageRangeErrors(m, req.Operations[step], step); len(errs) > 0 {
+			s.fail(w, r, &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: errs})
+			return
+		}
 	}
 	warn, err := s.driftGate(ctx, req.Operations, false)
 	if err != nil {

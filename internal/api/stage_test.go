@@ -233,3 +233,26 @@ func TestStageBaseIDTaken(t *testing.T) {
 	}
 	f.unchanged(t, tag)
 }
+
+func TestStageLaterStepRefused(t *testing.T) {
+	f, tag, sub, pool := stageFx(t)
+	bad := poolOp(strings.Replace(pool, pool[strings.Index(pool, "=")+1:], "00000000-0000-0000-0000-000000000000", 1), "192.168.40.151", "192.168.40.253")
+	good := poolOp(pool, "192.168.40.151", "192.168.40.253")
+
+	code, _, body := f.stage(tag, `[`+good+`,`+bad+`]`, "0")
+	paths, _ := problemOf(t, body)
+	if (code != 404 && code != 422) || len(paths) == 0 || !strings.HasPrefix(paths[0], "operations[1]") {
+		t.Errorf("later step: %d %s", code, body)
+	}
+
+	code, _, body = f.stage(tag, `[`+poolOp(pool, "192.168.40.151", "192.168.40.255")+`,`+bad+`]`, "0")
+	if code != 422 || !hasPathCode(t, body, "operations[0].ranges[0]", "range_broadcast_address") || strings.Contains(string(body), "operations[1]") {
+		t.Errorf("own errors first: %d %s", code, body)
+	}
+
+	other := profOp(sub, "192.168.40.2-192.168.40.19", "192.168.40.20-192.168.40.150")
+	if code, _, body = f.stage(tag, `[`+good+`,`+other+`]`, "0"); code != 200 {
+		t.Errorf("both good: %d %s", code, body)
+	}
+	f.unchanged(t, tag)
+}
