@@ -136,6 +136,25 @@ export async function reloadEvents(): Promise<void> {
 	events.update((l) => merge(l, data.items));
 }
 
+/** refetchEvents rebuilds the list from its first page after the server skipped events: rows older than the page go
+ * ("load more" reads them again), so no hole is left; live rows newer than the page stay. A no-op until a page was loaded. */
+export async function refetchEvents(): Promise<void> {
+	if (!loaded) return;
+	const my = ++gen; // an older load-more answer must not be added after this page
+	const r = await getPage(filter);
+	if (my !== gen) return;
+	if (!r?.data) {
+		eventsError.set(r ? problemOf(r.response, r.error) : readFailure);
+		return;
+	}
+	const data = r.data;
+	eventsError.set(null);
+	gapNotice.set(false);
+	const page = [...data.items].sort(newest);
+	events.update((l) => merge(page, page.length ? l.filter((e) => newest(e, page[0]) < 0) : l));
+	nextCursor.set(data.next);
+}
+
 /** syncDdns runs at every (re)open of the stream: the first read notes the failures already there, later ones count those missed while the stream was down. */
 export async function syncDdns(): Promise<void> {
 	const r = await getPage({ types: ['ddns-failure'], ip: '', mac: '' });

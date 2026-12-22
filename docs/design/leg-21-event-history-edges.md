@@ -145,14 +145,17 @@ B-134, B-142, B-143, B-144, B-151).
     B-148, the B-144/B-136/B-151 test gaps, the B-132 probe and B-143's SSE eviction. Its
     briefs are written after 21c's review. N5 closes after 21d.
 23. **B-143, slow SSE clients (21d): a live event is skipped, not the client dropped.** `dhcp-event`
-    becomes a lossy hub event. A client that missed any is owed one SSE event `dhcp-events-missed`
-    with `{}`, written as soon as its buffer has drained; the web then re-reads the events list and
-    the DDNS failures, as at a reconnect. So nothing is lost silently and a deployment's result
-    is not cut off by a burst of leases. No timer. Cost if wrong: one extra re-read.
+    becomes a lossy hub event: it is skipped once a client is 192 events behind; the other 64
+    places of the buffer stay free for normal events (a deployment's result, the gate). A client
+    that missed any is owed one SSE event `dhcp-events-missed` with `{}`, written as soon as its
+    buffer has drained; the web then rebuilds the events list from its first page (no hole; "load
+    more" goes on from there) and re-reads the DDNS failures. No timer. Accepted: the DDNS band
+    counts at most the newest 100 failures of one burst. Cost if wrong: one extra read.
 24. **B-147, restart (21d): its own gate reason.** The gate reason of a restart is `restarting`
     (new value in the OpenAPI enum), not `deploying`; the start and end hooks get the kind
     (`deployment` or `restart`). The one-at-a-time flag stays shared: 409 `deployment_running`
-    as before. The HTTP audit row already names `/v1/dhcpd/restart`. Cost: one enum value.
+    as before. The drift check after a restart resolves an open drift as `edit-back` (a restart
+    writes no file). The HTTP audit row already names `/v1/dhcpd/restart`. Cost: one enum value.
 25. **B-132 probe (21d, 2026-12-22, pinned dhcpd 4.4.3-P1).** The `<file>(<line>): ` prefix is
     confirmed (`%s(%d): ` in the binary, file names bare: `ddns.c`). In DHCP lines dhcpd replaces a
     client name with unprintable bytes by `Hostname Unsuitable for Printing`: the event then

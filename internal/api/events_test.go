@@ -448,10 +448,10 @@ func TestEventsMissedNotice(t *testing.T) {
 			}
 			missable(0)
 			<-w.blocked // the handler holds event 0; the buffer is empty
-			for i := 0; i < 255; i++ {
+			for i := 0; i < 191; i++ {
 				missable(1)
 			}
-			missable(tc.last) // the 256th fills the buffer
+			missable(tc.last) // the 192nd: from here on lossy events are skipped
 			for i := 0; i < 20; i++ {
 				missable(1) // skipped
 			}

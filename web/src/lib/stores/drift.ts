@@ -4,7 +4,7 @@ import type { components } from '../api/schema';
 import { loadMooring } from './mooring';
 import { loadInstance } from './instance';
 import { loadOperation, onDeployResult, onDeployStep, operation } from './operations';
-import { eventsDropped, onDhcpEvent, reloadEvents, syncDdns, type DhcpEvent } from './events';
+import { eventsDropped, onDhcpEvent, refetchEvents, reloadEvents, syncDdns, type DhcpEvent } from './events';
 
 export type DriftState = {
 	id: string;
@@ -252,7 +252,7 @@ function start(): void {
 	});
 	// the server skipped some dhcp-event: this client was too slow
 	src.addEventListener('dhcp-events-missed', () => {
-		void reloadEvents();
+		void refetchEvents();
 		void syncDdns();
 	});
 	src.addEventListener('dns', () => {

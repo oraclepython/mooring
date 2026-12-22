@@ -5,12 +5,15 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"github.com/oraclepython/mooring/internal/deploy"
+	"github.com/oraclepython/mooring/internal/deploy/deploytest"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -276,6 +279,50 @@ func TestHookDeployEnd(t *testing.T) {
 	if *n != 1 {
 		t.Fatalf("checks %d, want 1", *n)
 	}
+}
+
+// TestHookRestartResolvesDrift: a file put back during a restart (the
+// watcher stands down meanwhile) is resolved by the check at its end, as an
+// edit back: a restart writes no file.
+func TestHookRestartResolvesDrift(t *testing.T) {
+	f := newFx(t, true)
+	ctx := context.Background()
+	f.set(strings.Replace(f.base, "192.168.1.10", "192.168.1.99", 1))
+	if e, err := f.c.Check(ctx); err != nil || e.Kind != store.DriftDrift {
+		t.Fatalf("%+v %v", e, err)
+	}
+	f.nEvents()
+	recorded := make(chan store.DriftEvent, 1)
+	f.c.OnRecord = func(e store.DriftEvent) { recorded <- e }
+	var by atomic.Value
+	f.c.Store = resolveLog{f.st, &by}
+	f.c.HookDeployEnd(ctx)
+	f.set(f.base)
+	if _, err := f.p.Restart(ctx, &deploy.Deployer{Helper: &deploytest.Helper{}}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case e := <-recorded:
+		if e.Kind != store.DriftClear {
+			t.Errorf("recorded %+v", e)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the check after the restart reported nothing")
+	}
+	if by.Load() != ReasonEditBack {
+		t.Errorf("resolved by %v", by.Load())
+	}
+}
+
+// resolveLog notes the reason of each DriftResolve.
+type resolveLog struct {
+	store.Store
+	by *atomic.Value
+}
+
+func (s resolveLog) DriftResolve(ctx context.Context, by string) (int, error) {
+	s.by.Store(by)
+	return s.Store.DriftResolve(ctx, by)
 }
 
 // failOnce fails the first DriftRecord.

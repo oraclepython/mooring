@@ -101,7 +101,7 @@ func TestLossyEventsSkipFullSubscriber(t *testing.T) {
 	if h.Subscribers() != 1 {
 		t.Fatalf("subscriber dropped by lossy events")
 	}
-	for i := 0; i < subBuffer; i++ {
+	for i := 0; i < lossyLimit; i++ {
 		<-ch
 	}
 	h.Publish(Event{Name: "deploy-result"})
@@ -128,7 +128,7 @@ func TestSkippedEventIsOwedOnce(t *testing.T) {
 	h := NewHub()
 	_, owed, cancel := h.SubscribeOwed()
 	defer cancel()
-	for i := 0; i < subBuffer; i++ {
+	for i := 0; i < lossyLimit; i++ {
 		h.Publish(Event{Name: "dhcp-event", Lossy: true, Missed: "dhcp-events-missed"})
 	}
 	if got := owed(); got != nil {
@@ -185,5 +185,26 @@ func TestOwedPerSubscriber(t *testing.T) {
 	}
 	if got := slowOwed(); !slices.Equal(got, []string{"dhcp-events-missed"}) {
 		t.Fatalf("slow owed %v", got)
+	}
+}
+
+// TestBurstLeavesRoomForNormalEvents: a burst of lossy events never fills
+// the buffer, so a deployment's result still gets through (leg 21d).
+func TestBurstLeavesRoomForNormalEvents(t *testing.T) {
+	h := NewHub()
+	ch, cancel := h.Subscribe()
+	defer cancel()
+	for i := 0; i < subBuffer+50; i++ {
+		h.Publish(Event{Name: "dhcp-event", Lossy: true})
+	}
+	h.Publish(Event{Name: "deploy-result"})
+	if h.Subscribers() != 1 {
+		t.Fatal("subscriber dropped after a burst of lossy events")
+	}
+	for i := 0; i < lossyLimit; i++ {
+		<-ch
+	}
+	if e := <-ch; e.Name != "deploy-result" {
+		t.Fatalf("got %+v", e)
 	}
 }

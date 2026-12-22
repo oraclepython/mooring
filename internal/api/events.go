@@ -98,7 +98,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 			}
-			// An event is skipped only while the buffer is full, so a receive
+			// An event is skipped only while the buffer holds many, so a receive
 			// always follows it: telling the client once the buffer is empty
 			// needs no timer.
 			if len(ch) == 0 {
