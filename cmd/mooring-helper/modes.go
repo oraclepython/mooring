@@ -127,14 +127,10 @@ func publishEvents(ctx context.Context, getenv func(string) string, stdout io.Wr
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	damaged := make(chan error, 1)
 	go func() {
 		select {
 		case <-sp.Damaged():
-			err := sp.DamageErr()
-			log.Error("spool damaged while streaming; restarting the publisher to move it aside", "err", err.Error())
-			damaged <- err // before cancel: the return below must see it
-			cancel()
+			cancel() // the return below moves the spool aside
 		case <-ctx.Done():
 		}
 	}()
@@ -151,14 +147,14 @@ func publishEvents(ctx context.Context, getenv func(string) string, stdout io.Wr
 	if e := <-serveErr; ferr == nil {
 		ferr = e
 	}
-	select {
-	case derr := <-damaged:
+	// Asked of the spool itself, so damage found during a shutdown counts too.
+	if derr := sp.DamageErr(); derr != nil {
+		log.Error("spool damaged while streaming; restarting the publisher to move it aside", "err", derr.Error())
 		sp.Close() // idempotent; the deferred Close is then a no-op
 		if qerr := quarantineSpool(c.stateDir, log, derr); qerr != nil {
 			return fmt.Errorf("spool damaged while streaming: %w (and %v)", derr, qerr)
 		}
 		return fmt.Errorf("spool damaged while streaming: %w", derr)
-	default:
 	}
 	return ferr
 }
