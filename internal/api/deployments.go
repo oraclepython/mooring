@@ -405,8 +405,11 @@ func (s *Server) handleDeployments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := make([]deploymentView, 0, len(list))
+	q := r.URL.Query().Get("q")
 	for _, d := range list {
-		out = append(out, viewOfDeployment(d))
+		if matchQ(q, d.ID, d.RevisionID, string(d.Status), d.Backup) {
+			out = append(out, viewOfDeployment(d))
+		}
 	}
 	out, page := applyPage(out, pg)
 	writeJSON(w, http.StatusOK, map[string]any{"deployments": out, "page": page})

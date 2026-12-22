@@ -888,6 +888,15 @@
     ],
     "parameters": [
      {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only entries whose id, cause or summary contain this text (case-insensitive)"
+     },
+     {
       "$ref": "#/components/parameters/Limit"
      },
      {
@@ -1446,6 +1455,15 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only entries whose name or id contain this text (case-insensitive)"
      },
      {
       "$ref": "#/components/parameters/Limit"
@@ -11065,6 +11083,15 @@
       "description": "deployed reads the base instead of the draft."
      },
      {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only entries whose text, anchor or holder label contain this text (case-insensitive)"
+     },
+     {
       "$ref": "#/components/parameters/Limit"
      },
      {
@@ -11948,6 +11975,15 @@
      }
     ],
     "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Only entries whose id, revision id, status or backup file contain this text (case-insensitive)"
+     },
      {
       "$ref": "#/components/parameters/Limit"
      },
@@ -20408,7 +20444,7 @@
         "subclass"
        ]
       },
-      "description": "Drop the built-in options dhcpd ignores in this scope."
+      "description": "Validate the scope; options dhcpd ignores in it stay listed with that scope in no_effect."
      },
      {
       "name": "space",
@@ -23386,7 +23422,7 @@
      "usage": {
       "type": "object",
       "readOnly": true,
-      "description": "Address counts of the subnet. size: addresses in the prefix; pool: addresses in its ranges and pools (overlaps counted twice); reserved: distinct fixed addresses of hosts in the draft inside the prefix; leased: its leases with no end or an end in the future.",
+      "description": "Address counts of the subnet. size: addresses in the prefix; pool: distinct addresses in its ranges and pools (overlapping ranges count once); reserved: distinct fixed addresses of hosts in the draft inside the prefix; leased: its leases with no end or an end in the future.",
       "properties": {
        "size": {
         "type": "integer"

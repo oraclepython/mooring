@@ -98,7 +98,7 @@ func (s *Server) handleCatalogueOptions(w http.ResponseWriter, r *http.Request) 
 		s.fail(w, r, err)
 		return
 	}
-	sc, scoped, err := scopeParam(r)
+	_, _, err = scopeParam(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -118,7 +118,7 @@ func (s *Server) handleCatalogueOptions(w http.ResponseWriter, r *http.Request) 
 			continue
 		}
 		for _, o := range catalogue.BuiltinOptions(sp.Name) {
-			if o.Unsupported != "" || !keep(sp.Name, o.Name) || (scoped && o.NoEffect&sc != 0) {
+			if o.Unsupported != "" || !keep(sp.Name, o.Name) {
 				continue
 			}
 			list = append(list, map[string]any{

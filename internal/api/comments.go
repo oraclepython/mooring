@@ -736,7 +736,8 @@ func editCommentDelete(id string) (func(*model.Model) error, draft.ChangeDesc) {
 }
 
 // handleCommentList answers every comment of the draft (or the base) in
-// model order; ?anchor= keeps those at one anchor.
+// model order; ?anchor= keeps those at one anchor, ?q= those whose text,
+// holder label or anchor contain it.
 func (s *Server) handleCommentList(w http.ResponseWriter, r *http.Request) {
 	pg, ok := s.parsePageOrFail(w, r)
 	if !ok {
@@ -747,9 +748,10 @@ func (s *Server) handleCommentList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	want, filter := r.URL.Query()["anchor"]
+	q := r.URL.Query().Get("q")
 	list := []map[string]any{}
 	for _, c := range commentRefs(m) {
-		if !filter || slices.Contains(want, c.anchor) {
+		if (!filter || slices.Contains(want, c.anchor)) && matchQ(q, c.text, c.h.label, c.anchor) {
 			list = append(list, commentView(c))
 		}
 	}

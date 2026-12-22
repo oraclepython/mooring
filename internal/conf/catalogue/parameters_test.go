@@ -272,3 +272,18 @@ func TestParameterExpressions(t *testing.T) {
 func startupMsg(line string) string {
 	return "set by an expression: dhcpd -t computes it at startup and exits when it has the wrong length or is invalid (server/dhcpd.c:" + line + ")"
 }
+
+// TestInfiniteOnlyWhereItMeans: ddns-ttl, ping-timeout and ping-cltt-secs
+// are plain durations; max-lease-time keeps infinite. The grammar still
+// reads infinite, since a file may hold it.
+func TestInfiniteOnlyWhereItMeans(t *testing.T) {
+	ps := parameters()
+	for _, kw := range []string{"ddns-ttl", "ping-timeout", "ping-cltt-secs"} {
+		if ps[kw].Value.Infinite {
+			t.Errorf("%s: Infinite is set", kw)
+		}
+	}
+	if !ps["max-lease-time"].Value.Infinite {
+		t.Error("max-lease-time: Infinite is not set")
+	}
+}

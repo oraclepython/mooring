@@ -129,8 +129,11 @@ func (s *Server) handleRevisions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []revisionMeta{}
+	q := r.URL.Query().Get("q")
 	for _, rv := range revs {
-		out = append(out, metaOf(rv))
+		if matchQ(q, rv.ID, string(rv.Cause), rv.Summary) {
+			out = append(out, metaOf(rv))
+		}
 	}
 	out, page := applyPage(out, pg)
 	writeJSON(w, http.StatusOK, map[string]any{"revisions": out, "page": page})
