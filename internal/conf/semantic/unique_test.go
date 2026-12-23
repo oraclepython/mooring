@@ -181,6 +181,11 @@ func TestDDNSZonesComputedPerHost(t *testing.T) {
 		{"option domain-name computed", ddnsBase + "subnet 10.0.0.0 netmask 255.255.255.0 { option domain-name = " + e + "; " + hostA + " }\n", []string{warn}},
 		{"ddns-updates off literal", "ddns-update-style standard;\nupdate-static-leases on;\nddns-updates off;\nddns-hostname = " + e + ";\n" + ddnsSub, nil},
 		{"no update-static-leases", "ddns-update-style standard;\nddns-hostname = " + e + ";\n" + ddnsSub, nil},
+		{"ddns-updates off, update-static-leases computed", "ddns-update-style standard;\nddns-updates off;\nupdate-static-leases = " + e + ";\n" + ddnsSub, nil},
+		{"ddns-updates computed, update-static-leases off", "ddns-update-style standard;\nddns-updates = " + e + ";\nupdate-static-leases off;\n" + ddnsSub, nil},
+		{"ddns-updates computed, update-static-leases unset", "ddns-update-style standard;\nddns-updates = " + e + ";\n" + ddnsSub, nil},
+		{"ddns-updates computed, update-static-leases on", ddnsBase + "ddns-updates = " + e + ";\n" + ddnsSub, []string{warn}},
+		{"update-static-leases computed, ddns-updates unset", "ddns-update-style standard;\nupdate-static-leases = " + e + ";\n" + ddnsSub, []string{warn}},
 		{"host literal overrides computed", ddnsBase + "ddns-hostname = " + e + ";\n" +
 			subnet("host a { hardware ethernet 00:11:22:33:44:55; fixed-address 10.0.0.5; ddns-hostname \"a\"; }"), nil},
 	}
