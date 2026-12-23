@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { watchCsp } from './helpers';
+import { loginClean, watchCsp } from './helpers';
 
 const token = process.env.MOORING_E2E_TOKEN ?? '';
 
@@ -62,4 +62,39 @@ test('log in, edit a global option, test, deploy, log out', async ({ page }) => 
 	await page.reload();
 	await expect(page).toHaveURL(/\/login/);
 	expect(csp).toEqual([]);
+});
+
+test('Settings stays at the bottom of the window, whatever the page length', async ({ page }) => {
+	test.skip(token === '', 'MOORING_E2E_TOKEN not set');
+	await loginClean(page);
+	const areas = page.getByRole('navigation', { name: 'Areas' });
+	for (const height of [1080, 720]) {
+		await page.setViewportSize({ width: 1920, height });
+		const bottomGap = async () => {
+			const b = (await areas.getByRole('link', { name: 'Settings' }).boundingBox())!;
+			return height - (b.y + b.height);
+		};
+		const expectAtBottom = async () => {
+			const gap = await bottomGap();
+			expect(gap).toBeGreaterThanOrEqual(0);
+			expect(gap).toBeLessThanOrEqual(16);
+		};
+		await expectAtBottom();
+		// a page longer than the window, at its top, middle and end
+		await page.evaluate(() => {
+			const d = document.createElement('div');
+			d.id = 'long';
+			d.style.height = '3000px';
+			document.querySelector('main')!.append(d);
+		});
+		for (const y of [0, 1000, 99999]) {
+			await page.evaluate((to) => window.scrollTo(0, to), y);
+			await expectAtBottom();
+			await expect(areas.getByRole('link', { name: 'Overview' })).toBeInViewport({ ratio: 1 });
+		}
+		await page.evaluate(() => {
+			document.getElementById('long')!.remove();
+			window.scrollTo(0, 0);
+		});
+	}
 });
