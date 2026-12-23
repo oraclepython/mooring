@@ -37,7 +37,7 @@ Work moves in one direction: backlog timeline → Next → Now → done.
   stays with its finished items struck out. Refill Next from the backlog
   timeline and re-estimate the timeline's dates.
 
-Last swept 2026-12-23: ns10 a045093 = main (documents only since).
+Last swept 2026-12-23: ns10 d3abab9 = main (documents only since).
 
 **Each item is its own file** in [`02.legs-index/`](02.legs-index/)
 (`N<n>-<slug>.md` for candidates and legs, `HK-…` for housekeeping). This
@@ -54,7 +54,7 @@ Nothing.
 
 | # | Item |
 | --- | --- |
-| [N14](02.legs-index/N14-empty-switch-branch.md) | A nested block cannot be added to an empty switch branch (bug #214) |
+| [N14](02.legs-index/N14-empty-switch-branch.md) | A nested block cannot be added to an empty switch branch (bug #214) ✅ done 2026-12-23 (PR #222) |
 
 What else is left in the [backlog timeline](backlog.md#timeline) is distant or parked.
 
