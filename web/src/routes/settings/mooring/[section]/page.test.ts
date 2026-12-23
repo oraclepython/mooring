@@ -140,3 +140,11 @@ it('drift & deploy shows the leases timing fields and saves a changed debounce',
 	await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
 	expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ leases_debounce_ms: 3000 });
 });
+
+it('DNS clean-up says where the lifecycle settings are, without a second way in', async () => {
+	at('lifecycle-dns');
+	render(Page);
+	expect(await screen.findByRole('heading', { name: 'DNS clean-up' })).toBeTruthy();
+	expect(screen.getByText('Stale and delete thresholds are under Monitoring › Lifecycle.')).toBeTruthy();
+	expect(document.querySelector('a[href="/monitoring/lifecycle"]')).toBeNull();
+});

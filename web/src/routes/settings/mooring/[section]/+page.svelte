@@ -29,7 +29,7 @@
 			{ key: 'leases_debounce_ms', label: 'Leases debounce (milliseconds)', kind: 'number' },
 			{ key: 'leases_safety_net_seconds', label: 'Leases safety-net interval (seconds)', kind: 'number', help: 'The leases service picks these up at its next report.' }
 		] },
-		{ id: 'lifecycle-dns', label: 'Lifecycle & DNS clean-up', fields: [
+		{ id: 'lifecycle-dns', label: 'DNS clean-up', fields: [
 			{ key: 'dns_writes', label: 'DNS writes', kind: 'bool' },
 			{ key: 'dns_sweep_hours', label: 'DNS safety-net sweep (hours)', kind: 'number' }
 		] },
@@ -167,7 +167,7 @@
 				<FieldError problem={hasPath(f.key) ? problem : null} path={f.key} />
 			</div>
 		{/each}
-		{#if section.id === 'lifecycle-dns'}<p><a href="/monitoring/lifecycle">Host lifecycle settings</a></p>{/if}
+		{#if section.id === 'lifecycle-dns'}<p class="help">Stale and delete thresholds are under Monitoring › Lifecycle.</p>{/if}
 		<ProblemList problem={general} />
 		<div class="actions">
 			<button type="button" onclick={() => void run(true)}>Check</button>
