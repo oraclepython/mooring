@@ -374,6 +374,9 @@ func TestNS10DNSLifecycle(t *testing.T) {
 		{"host update-static-leases off", nameless("update-static-leases off;"), nil},
 		{"host update-static-leases unset", strings.Replace(nameless(""), "update-static-leases on;", "", 1), nil},
 		{"host update-static-leases computed", nameless(`update-static-leases = concat("o", "n");`), []string{noName}},
+		{"host ddns-updates off in a class only", mk(deny+` class "c" { match if true; ddns-updates off; }`, poolHN, "", host("h", 1, "192.168.30.30", "")), []string{noName}},
+		{"host update-static-leases off in an if only", mk(deny+" if exists user-class { update-static-leases off; }", poolHN, "", host("h", 1, "192.168.30.30", "")), []string{noName}},
+		{"pool ddns-updates off in an if only", mk(deny, "if exists user-class { ddns-updates off; }", "", ""), []string{subPool}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

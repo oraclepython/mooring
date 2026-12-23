@@ -387,18 +387,25 @@ func globalDDNS(m *model.Model) bool {
 	return st != "" && st != "none"
 }
 
-// ddnsUpdatesOn reports whether eff leaves ddns-updates on (the default). A
-// computed value may turn out on, so it counts as on.
+// possiblyOn reports whether the switch v may be on for some client: it is
+// on, computed at run time, or conditional, that is applying only to some
+// clients, so the others do not get it.
+func possiblyOn(v semantic.Value) bool {
+	return v.Computed || v.Conditional || v.Value == "on" || v.Value == "true"
+}
+
+// ddnsUpdatesOn reports whether eff leaves ddns-updates on (the default) for
+// some client.
 func ddnsUpdatesOn(eff map[string]semantic.Value) bool {
 	v, ok := eff["ddns-updates"]
-	return !ok || v.Computed || v.Value == "on" || v.Value == "true"
+	return !ok || possiblyOn(v)
 }
 
 // registersStatic reports whether dhcpd may register a fixed address with
 // eff: ddns-updates on and update-static-leases, off by default, on.
 func registersStatic(eff map[string]semantic.Value) bool {
 	v, ok := eff["update-static-leases"]
-	return ddnsUpdatesOn(eff) && ok && (v.Computed || v.Value == "on" || v.Value == "true")
+	return ddnsUpdatesOn(eff) && ok && possiblyOn(v)
 }
 
 func hasDDNSHostname[T any](body []T) bool {
