@@ -3,6 +3,9 @@
 /dist/
 *.test
 *.out
+/cmd/mooring-api/mooring-api
+/cmd/mooring-helper/mooring-helper
+/cmd/mooring-leases/mooring-leases
 
 # Local state: databases, live config copies, tokens. They hold the TSIG
 # secret and real host data. Never commit.
