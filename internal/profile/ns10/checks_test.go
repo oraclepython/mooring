@@ -226,7 +226,7 @@ func TestDecodeUpgradesKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	subs, _, _ := semantic.Places(m)
+	subs, _, _, _ := semantic.Places(m)
 	id30, id10 := subs[0].Subnet.ID, subs[1].Subnet.ID
 	r1, r2 := `"static_range":"192.168.30.2-192.168.30.19"`, `"static_range":"192.168.30.3-192.168.30.19"`
 	for _, c := range []struct {
@@ -261,7 +261,7 @@ func TestDecodeKeyConflict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	subs, _, _ := semantic.Places(m)
+	subs, _, _, _ := semantic.Places(m)
 	id30 := subs[0].Subnet.ID
 	r1, r2 := `"static_range":"192.168.30.2-192.168.30.19"`, `"static_range":"192.168.30.3-192.168.30.19"`
 	// Equal: dropped, no finding.
@@ -310,14 +310,33 @@ func TestDecodeKeyConflict(t *testing.T) {
 func TestNS10DNSLifecycle(t *testing.T) {
 	const poolHN = `ddns-hostname = concat("dyn-", binary-to-ascii(10, 8, "-", leased-address));`
 	mk := func(global, subnetExtra, poolExtra, hosts string) string {
-		return "ddns-updates on; ddns-update-style standard;\n" + global + "\n" +
+		return "ddns-updates on; ddns-update-style standard; update-static-leases on;\n" + global + "\n" +
 			"subnet 192.168.30.0 netmask 255.255.255.0 { " + subnetExtra + "\n  pool { " + poolExtra + " range 192.168.30.151 192.168.30.253; } }\n" + hosts
 	}
 	deny := "deny client-updates;"
-	mkSN := func(global, poolExtra string) string {
-		return "ddns-updates on; ddns-update-style standard;\n" + global + "\n" +
+	// mkSN puts a shared network with one pool and one subnet between open
+	// and shut (the braces of enclosing groups).
+	mkSN := func(global, poolExtra, subnetBody, open, shut string) string {
+		return "ddns-updates on; ddns-update-style standard; update-static-leases on;\n" + global + "\n" + open +
 			"shared-network sn { pool { " + poolExtra + " range 192.168.40.151 192.168.40.253; }\n" +
-			"  subnet 192.168.40.0 netmask 255.255.255.0 { ddns-hostname \"x\"; } }\n"
+			"  subnet 192.168.40.0 netmask 255.255.255.0 { " + subnetBody + " } }\n" + shut
+	}
+	const (
+		name     = `ddns-hostname "x";`
+		computed = `ddns-updates = concat("o", "n");`
+		sibling  = "shared-network sn { pool { range 192.168.40.151 192.168.40.253; }\n" +
+			"  subnet 192.168.40.0 netmask 255.255.255.0 { }\n" +
+			"  subnet 192.168.41.0 netmask 255.255.255.0 { ddns-hostname \"x\"; } }\n"
+		snPool  = "ns10-dyn-name-missing:Global/SharedNetwork(sn)#0 pool#0"
+		subPool = "ns10-dyn-name-missing:Global/Subnet(192.168.30.0 255.255.255.0)#0 pool#0"
+		noName  = "ns10-ddns-hostname-missing:Host(h)"
+	)
+	nameless := func(extra string) string { return mk(deny, poolHN, "", host("h", 1, "192.168.30.30", extra)) }
+	// rangeless is a shared-network pool that no subnet can be found for.
+	rangeless := func(snBody string) string {
+		return "ddns-updates on; ddns-update-style standard;\n" + deny + "\n" +
+			"shared-network sn { " + snBody + " pool { allow unknown-clients; }\n" +
+			"  subnet 192.168.40.0 netmask 255.255.255.0 { } }\n"
 	}
 	hostNoFix := "host n { hardware ethernet 02:00:00:00:00:09; }\n"
 	cases := []struct {
@@ -336,8 +355,25 @@ func TestNS10DNSLifecycle(t *testing.T) {
 		{"pool without", mk(deny, "", "", ""), []string{"ns10-dyn-name-missing:Global/Subnet(192.168.30.0 255.255.255.0)#0 pool#0"}},
 		{"pool with", mk(deny, "", poolHN, ""), nil},
 		{"subnet with", mk(deny, poolHN, "", ""), nil},
-		{"shared-network pool without", mkSN(deny, ""), []string{"ns10-dyn-name-missing:Global/SharedNetwork(sn)#0 pool#0"}},
-		{"shared-network pool with", mkSN(deny, poolHN), nil},
+		{"shared-network pool without", mkSN(deny, "", "", "", ""), []string{snPool}},
+		{"shared-network pool with", mkSN(deny, poolHN, "", "", ""), nil},
+		{"shared-network name in the pool's subnet", mkSN(deny, "", name, "", ""), nil},
+		{"shared-network name in global", mkSN(deny+name, "", "", "", ""), nil},
+		{"shared-network name in the enclosing group", mkSN(deny, "", "", "group { "+name, "}"), nil},
+		{"shared-network name only in a sibling subnet", mk(deny, poolHN, "", "") + sibling, []string{snPool}},
+		{"shared-network id in a named group", mkSN(deny, "", "", "group g { ", "}"),
+			[]string{"ns10-dyn-name-missing:Global/Group(g)#0/SharedNetwork(sn)#0 pool#0"}},
+		{"shared-network id in an unnamed group", mkSN(deny, "", "", "group { ", "}"), []string{snPool}},
+		{"shared-network ddns-updates off", mkSN(deny, "ddns-updates off;", "", "", ""), nil},
+		{"rangeless pool without", rangeless(""), []string{snPool}},
+		{"rangeless pool with", rangeless(name), nil},
+		{"pool ddns-updates off", mk(deny, "", "ddns-updates off;", ""), nil},
+		{"pool ddns-updates computed", mk(deny, "", computed, ""), []string{subPool}},
+		{"host ddns-updates off", nameless("ddns-updates off;"), nil},
+		{"host ddns-updates computed", nameless(computed), []string{noName}},
+		{"host update-static-leases off", nameless("update-static-leases off;"), nil},
+		{"host update-static-leases unset", strings.Replace(nameless(""), "update-static-leases on;", "", 1), nil},
+		{"host update-static-leases computed", nameless(`update-static-leases = concat("o", "n");`), []string{noName}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

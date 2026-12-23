@@ -129,7 +129,7 @@ func TestWatchMatchNotifies(t *testing.T) {
 	s, st, m, _ := lcServer(t)
 	ctx := context.Background()
 	h1 := resv(t, m, "h1")
-	subs, _, _ := semantic.Places(m)
+	subs, _, _, _ := semantic.Places(m)
 	subID := subs[0].Subnet.ID
 	mk := func(typ, kind, target string, notify bool) string {
 		w, err := st.WatchCreate(ctx, store.Watch{Type: typ, TargetKind: kind, Target: target, Notify: notify})

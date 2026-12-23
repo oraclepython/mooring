@@ -316,3 +316,28 @@ func TestEffectiveOptionExprComputed(t *testing.T) {
 		t.Fatalf("appended = %+v", v)
 	}
 }
+
+// B-126: a pool of a shared network takes the statements of the subnet that
+// holds its first range, never a sibling subnet's.
+func TestEffectivePoolSubnetInSharedNetwork(t *testing.T) {
+	m := load(t, `
+shared-network sn {
+  subnet 10.0.1.0 netmask 255.255.255.0 { ddns-hostname "one"; }
+  subnet 10.0.2.0 netmask 255.255.255.0 { }
+  pool { range 10.0.2.10 10.0.2.20; }
+  pool { range 10.0.1.10 10.0.1.20; }
+}
+`)
+	var pools []*model.Pool
+	for _, it := range m.Global.Body[0].(*model.SharedNetwork).Body {
+		if p, ok := it.(*model.Pool); ok {
+			pools = append(pools, p)
+		}
+	}
+	if v, ok := effective(t, m, pools[0])["ddns-hostname"]; ok {
+		t.Errorf("pool in 10.0.2.0 has ddns-hostname %+v", v)
+	}
+	if v := effective(t, m, pools[1])["ddns-hostname"]; v.Value != text("one") {
+		t.Errorf("pool in 10.0.1.0: ddns-hostname %+v", v)
+	}
+}

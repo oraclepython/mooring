@@ -26,8 +26,15 @@ type RangePlace struct {
 	Low, High netip.Addr
 }
 
-// Places lists the subnets, ranges and hosts of m in file order.
-func Places(m *model.Model) (subnets []SubnetPlace, ranges []RangePlace, hosts []HostPlace) {
+// SharedNetworkPlace locates a shared network; see HostPlace.
+type SharedNetworkPlace struct {
+	Path, ID string
+	Network  *model.SharedNetwork
+}
+
+// Places lists the subnets, ranges, hosts and shared networks of m in file
+// order.
+func Places(m *model.Model) (subnets []SubnetPlace, ranges []RangePlace, hosts []HostPlace, networks []SharedNetworkPlace) {
 	walk(m, func(v *visit) {
 		switch it := v.it.(type) {
 		case *model.Subnet:
@@ -40,6 +47,8 @@ func Places(m *model.Model) (subnets []SubnetPlace, ranges []RangePlace, hosts [
 			ranges = append(ranges, RangePlace{v.path, v.id, it.Low, hi})
 		case *model.Host:
 			hosts = append(hosts, HostPlace{v.path, v.id, it})
+		case *model.SharedNetwork:
+			networks = append(networks, SharedNetworkPlace{v.path, v.id, it})
 		}
 	}, func(*visit) {})
 	return

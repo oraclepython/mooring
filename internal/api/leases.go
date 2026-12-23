@@ -65,7 +65,7 @@ func subnetPrefixes(m *model.Model) ([]netip.Prefix, []string) {
 	var prefixes []netip.Prefix
 	var ids []string
 	if m != nil {
-		subs, _, _ := semantic.Places(m)
+		subs, _, _, _ := semantic.Places(m)
 		for _, sp := range subs {
 			n := sp.Subnet
 			if !n.Network.IsValid() || !n.Netmask.IsValid() || !n.Netmask.Is4() {
@@ -284,7 +284,7 @@ func derivedLeaseFindings(m *model.Model, rows []store.LeaseRow) []leaseFinding 
 	if m == nil {
 		return out
 	}
-	_, _, hosts := semantic.Places(m)
+	_, _, hosts, _ := semantic.Places(m)
 	for _, hp := range hosts {
 		var cid, hw string
 		var fixed []string

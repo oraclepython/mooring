@@ -138,7 +138,7 @@ func (nsProfile) Writes() []profile.Write {
 					return nil, "", profile.Target{}, err
 				}
 				edit := func(m *model.Model) error {
-					subnets, _, _ := semantic.Places(m)
+					subnets, _, _, _ := semantic.Places(m)
 					if !slices.ContainsFunc(subnets, func(s semantic.SubnetPlace) bool { return s.Subnet.ID == key }) {
 						return refusal(http.StatusNotFound, "", "not_found", "no subnet has this id")
 					}

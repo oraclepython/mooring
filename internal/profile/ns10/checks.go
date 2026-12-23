@@ -103,7 +103,7 @@ func upgradeKeys(m *model.Model, in map[string]Ranges) (map[string]Ranges, map[s
 	if len(in) == 0 {
 		return in, nil
 	}
-	subnets, _, _ := semantic.Places(m)
+	subnets, _, _, _ := semantic.Places(m)
 	byKey := map[string][]string{}
 	for _, s := range subnets {
 		if s.Subnet.ID != "" {
@@ -259,7 +259,7 @@ func Check(m *model.Model) ([]model.SemanticFinding, error) {
 	if err != nil {
 		return nil, err
 	}
-	subnets, ranges, hosts := semantic.Places(m)
+	subnets, ranges, hosts, networks := semantic.Places(m)
 	f := &finder{}
 
 	keys := map[string]bool{}
@@ -369,7 +369,7 @@ func Check(m *model.Model) ([]model.SemanticFinding, error) {
 		}
 	}
 
-	if err := dnsLifecycle(m, f, subnets, hosts); err != nil {
+	if err := dnsLifecycle(m, f, subnets, hosts, networks); err != nil {
 		return nil, err
 	}
 	return f.out, nil
@@ -387,10 +387,18 @@ func globalDDNS(m *model.Model) bool {
 	return st != "" && st != "none"
 }
 
-// ddnsUpdatesOn reports whether eff leaves ddns-updates on (the default).
+// ddnsUpdatesOn reports whether eff leaves ddns-updates on (the default). A
+// computed value may turn out on, so it counts as on.
 func ddnsUpdatesOn(eff map[string]semantic.Value) bool {
 	v, ok := eff["ddns-updates"]
-	return !ok || v.Value == "on" || v.Value == "true"
+	return !ok || v.Computed || v.Value == "on" || v.Value == "true"
+}
+
+// registersStatic reports whether dhcpd may register a fixed address with
+// eff: ddns-updates on and update-static-leases, off by default, on.
+func registersStatic(eff map[string]semantic.Value) bool {
+	v, ok := eff["update-static-leases"]
+	return ddnsUpdatesOn(eff) && ok && (v.Computed || v.Value == "on" || v.Value == "true")
 }
 
 func hasDDNSHostname[T any](body []T) bool {
@@ -403,7 +411,7 @@ func hasDDNSHostname[T any](body []T) bool {
 }
 
 // dnsLifecycle adds the three DNS lifecycle warnings (design §8).
-func dnsLifecycle(m *model.Model, f *finder, subnets []semantic.SubnetPlace, hosts []semantic.HostPlace) error {
+func dnsLifecycle(m *model.Model, f *finder, subnets []semantic.SubnetPlace, hosts []semantic.HostPlace, networks []semantic.SharedNetworkPlace) error {
 	if !globalDDNS(m) {
 		return nil
 	}
@@ -414,7 +422,14 @@ func dnsLifecycle(m *model.Model, f *finder, subnets []semantic.SubnetPlace, hos
 				fixed = true
 			}
 		}
-		if fixed && !hasDDNSHostname(hp.Host.Body) {
+		if !fixed || hasDDNSHostname(hp.Host.Body) {
+			continue
+		}
+		eff, err := semantic.Effective(m, hp.Host)
+		if err != nil && !errors.Is(err, semantic.ErrNotPlaced) {
+			return err
+		}
+		if err != nil || registersStatic(eff) {
 			f.add(CheckDDNSHostnameMissing, model.SeverityWarning, hp.Path, hp.ID,
 				"host "+hp.Host.Name+" has no ddns-hostname; dhcpd would register the client's own name", srcDNSLifecycle)
 		}
@@ -437,84 +452,54 @@ func dnsLifecycle(m *model.Model, f *finder, subnets []semantic.SubnetPlace, hos
 			f.add(CheckClientUpdates, model.SeverityWarning, "Global", "global", "dhcpd lets clients write their own A record; use deny client-updates", srcDNSLifecycle)
 		}
 	}
-	pool := func(p *model.Pool, extra []bool, trustEff bool, path, id, where string, i int) error {
-		peff, err := semantic.Effective(m, p)
-		if err != nil {
-			return err
-		}
-		if !ddnsUpdatesOn(peff) {
-			return nil
-		}
-		_, inherited := peff["ddns-hostname"]
-		if !(inherited && trustEff) && !hasDDNSHostname(p.Body) && !slices.Contains(extra, true) {
-			f.add(CheckDynNameMissing, model.SeverityWarning, fmt.Sprintf("%s/Pool#%d", path, i), fmt.Sprintf("%s pool#%d", id, i),
-				"a pool in "+where+" has no ddns-hostname; dynamic leases get the client's own name", srcDNSLifecycle)
+	// pools warns for each pool directly in body, the body of the subnet or
+	// shared network at path.
+	pools := func(body []any, path, id, where string) error {
+		i := 0
+		for _, it := range body {
+			p, ok := it.(*model.Pool)
+			if !ok {
+				continue
+			}
+			named := false
+			switch eff, err := semantic.Effective(m, p); {
+			case errors.Is(err, semantic.ErrNotPlaced):
+				// No subnet to inherit from: judge the pool and its enclosing body.
+				named = hasDDNSHostname(p.Body) || hasDDNSHostname(body)
+			case err != nil:
+				return err
+			default:
+				_, named = eff["ddns-hostname"]
+				named = named || !ddnsUpdatesOn(eff)
+			}
+			if !named {
+				f.add(CheckDynNameMissing, model.SeverityWarning, fmt.Sprintf("%s/Pool#%d", path, i), fmt.Sprintf("%s pool#%d", id, i),
+					"a pool in "+where+" has no ddns-hostname; dynamic leases get the client's own name", srcDNSLifecycle)
+			}
+			i++
 		}
 		return nil
 	}
 	for _, s := range subnets {
-		i := 0
-		for _, it := range s.Subnet.Body {
-			if p, ok := it.(*model.Pool); ok {
-				if err := pool(p, []bool{hasDDNSHostname(s.Subnet.Body)}, true, s.Path, s.ID, "subnet "+model.SubnetKey(s.Subnet), i); err != nil {
-					return err
-				}
-				i++
-			}
+		if err := pools(anys(s.Subnet.Body), s.Path, s.ID, "subnet "+model.SubnetKey(s.Subnet)); err != nil {
+			return err
 		}
 	}
-	// Pools directly in a shared-network body. Effective(pool) there also
-	// sees the sibling subnets' statements, so its ddns-hostname is not
-	// trusted; only the pool's and the shared network's bodies count.
-	return walk0(m, pool)
+	for _, n := range networks {
+		if err := pools(anys(n.Network.Body), n.Path, n.ID, "shared-network "+n.Network.Name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-// walk0 finds the shared networks of m (at the top level or inside groups)
-// and calls pool for each pool directly in one. IDs follow semantic's walk:
-// a shared network is named, so it anchors the ids below it.
-func walk0(m *model.Model, pool func(p *model.Pool, extra []bool, trustEff bool, path, id, where string, i int) error) error {
-	var visit func(body []any, path, anchorID string, seen map[string]int) error
-	visit = func(body []any, path, anchorID string, seen map[string]int) error {
-		segSeen := map[string]int{}
-		for _, it := range body {
-			seg := model.Segment(it)
-			p := fmt.Sprintf("%s/%s#%d", path, seg, segSeen[seg])
-			segSeen[seg]++
-			switch n := it.(type) {
-			case *model.SharedNetwork:
-				id := fmt.Sprintf("%s/%s#%d", anchorID, seg, seen[seg])
-				seen[seg]++
-				i := 0
-				for _, sit := range n.Body {
-					if pl, ok := sit.(*model.Pool); ok {
-						if err := pool(pl, []bool{hasDDNSHostname(n.Body)}, false, p, id, "shared-network "+n.Name, i); err != nil {
-							return err
-						}
-						i++
-					}
-				}
-			case *model.Group:
-				aid, as := anchorID, seen
-				if n.Name != "" {
-					aid, as = fmt.Sprintf("%s/%s#%d", anchorID, seg, seen[seg]), map[string]int{}
-					seen[seg]++
-				}
-				items := make([]any, len(n.Body))
-				for k, g := range n.Body {
-					items[k] = g
-				}
-				if err := visit(items, p, aid, as); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
+// anys returns the items of a region's body as a []any.
+func anys[T any](body []T) []any {
+	out := make([]any, len(body))
+	for i, it := range body {
+		out[i] = it
 	}
-	items := make([]any, len(m.Global.Body))
-	for k, g := range m.Global.Body {
-		items[k] = g
-	}
-	return visit(items, "Global", "Global", map[string]int{})
+	return out
 }
 
 func inAnyRange(ranges []semantic.RangePlace, a netip.Addr) bool {
