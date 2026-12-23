@@ -18,7 +18,7 @@ after they are done; the plan of record for work not yet started is the
   were written while each leg was being built and are often out of date,
   so this page gives the final state.
 
-Last swept 2026-12-23: ns10 29bc261 = main (documents only since).
+Last swept 2026-12-23: ns10 76e458d = main (documents only since).
 
 ## Legs
 
@@ -86,3 +86,4 @@ Finished outside a numbered leg; never shipped to ns10.
 | [Housekeeping: brief template, URI reference, old worktrees](03.legs-done/item-2026-12-23-housekeeping.md) | 2026-12-23 · PR #184 |
 | [One screen, one menu: Settings and DHCP config](03.legs-done/item-2026-12-23-one-screen-one-menu.md) | 2026-12-23 · PRs #188, #189, #190 |
 | [DHCP config above Network in the area bar](03.legs-done/item-2026-12-23-dhcp-config-above-network.md) | 2026-12-23 · PR #192 |
+| [One look for edit, delete and batch buttons](03.legs-done/item-2026-12-23-unified-buttons.md) | 2026-12-23 · PR #194 |
