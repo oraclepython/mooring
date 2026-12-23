@@ -47,6 +47,7 @@
 	let busy = $state(false);
 	let locked = $state(false);
 	let root: HTMLDivElement;
+	let plus = $state<HTMLButtonElement>();
 	onMount(() => {
 		onkind?.(m.kind);
 		if (focus) root.querySelector<HTMLElement>('input, select')?.focus();
@@ -76,7 +77,15 @@
 		})
 	]);
 
-	const restructured = () => (problem = null);
+	// Lines and arms moved since a request make the paths of its answer point elsewhere.
+	let changes = 0;
+	let outdated = $state(false);
+	/** the problem as far as its paths still fit the form */
+	const placed = $derived(outdated ? null : problem);
+	const restructured = () => {
+		changes++;
+		problem = null;
+	};
 	const has = (kind: Arm['kind']) => m.arms.some((a) => a.kind === kind);
 
 	function setKind(kind: BlockKind) {
@@ -104,15 +113,22 @@
 		[m.arms[i], m.arms[i + by]] = [m.arms[i + by], m.arms[i]];
 		restructured();
 	}
-	function removeArm(i: number) {
+	async function removeArm(i: number) {
 		m.arms.splice(i, 1);
 		restructured();
+		const next = m.arms[Math.min(i, m.arms.length - 1)];
+		await tick();
+		if (next) root.querySelector<HTMLElement>(`[data-arm="${next.key}"] .arm-head .danger`)?.focus();
+		else plus?.focus();
 	}
 	async function run() {
 		if (busy || !apply) return;
 		busy = true;
+		const sent = changes;
 		try {
-			problem = await apply(request());
+			const answer = await apply(request());
+			outdated = changes !== sent;
+			problem = answer;
 		} finally {
 			busy = false;
 		}
@@ -120,11 +136,11 @@
 </script>
 
 {#snippet errorsOf(path: string)}
-	{#each errorsAt(problem, path) as e}<div class="error field-error" role="alert">{e}</div>{/each}
+	{#each errorsAt(placed, path) as e}<div class="error field-error" role="alert">{e}</div>{/each}
 {/snippet}
 {#snippet field(text: string, path: string, value: string, set: (v: string) => void)}
 	<div class="field">
-		<label>{text} <input class="mono" aria-invalid={errorsAt(problem, path).length ? 'true' : undefined} {value} oninput={(e) => set(e.currentTarget.value)} /></label>
+		<label>{text} <input class="mono" aria-invalid={errorsAt(placed, path).length ? 'true' : undefined} {value} oninput={(e) => set(e.currentTarget.value)} /></label>
 		{@render errorsOf(path)}
 	</div>
 {/snippet}
@@ -156,7 +172,7 @@
 		<div class="field">
 			{#each ['commit', 'release', 'expiry'] as ev}
 				<label class="event">
-					<input type="checkbox" checked={m.events.includes(ev)} aria-invalid={errorsAt(problem, 'events').length ? 'true' : undefined} onchange={(e) => toggle(ev, e.currentTarget.checked)} />
+					<input type="checkbox" checked={m.events.includes(ev)} aria-invalid={errorsAt(placed, 'events').length ? 'true' : undefined} onchange={(e) => toggle(ev, e.currentTarget.checked)} />
 					{ev}
 				</label>
 			{/each}
@@ -168,7 +184,7 @@
 	{/if}
 
 	{#if m.kind !== 'switch'}
-		<BodyLines bind:lines={m.lines} label="Body" path="body" {problem} onstructure={restructured} />
+		<BodyLines bind:lines={m.lines} label="Body" path="body" problem={placed} onstructure={restructured} />
 	{/if}
 
 	{#each m.arms as a, i (a.key)}
@@ -181,7 +197,7 @@
 			<div class="arm-head">
 				{#if !single}
 					<span aria-hidden="true">{a.kind === 'elsif' ? 'Condition' : 'Value'}</span>
-					<input class="mono" aria-label={`${label} ${headLabel(a)}`} aria-invalid={errorsAt(problem, `${path}.${headKey(a)}`).length ? 'true' : undefined} bind:value={a.head} />
+					<input class="mono" aria-label={`${label} ${headLabel(a)}`} aria-invalid={errorsAt(placed, `${path}.${headKey(a)}`).length ? 'true' : undefined} bind:value={a.head} />
 				{/if}
 				{#if a.kind !== 'else'}
 					<button type="button" aria-label={`Move ${label} up`} disabled={i === 0} onclick={() => moveArm(i, -1)}>Move up</button>
@@ -190,15 +206,15 @@
 				<button type="button" class="danger" aria-label={`Remove ${label}`} onclick={() => removeArm(i)}>Remove {a.kind}</button>
 			</div>
 			{#if !single}{@render errorsOf(`${path}.${headKey(a)}`)}{/if}
-			<BodyLines bind:lines={a.lines} {label} path={`${path}.body`} {problem} onstructure={restructured} />
+			<BodyLines bind:lines={a.lines} {label} path={`${path}.body`} problem={placed} onstructure={restructured} />
 		</fieldset>
 	{/each}
 
 	{#if m.kind === 'if'}
-		<button type="button" onclick={() => addArm('elsif')}>+ elsif</button>
+		<button type="button" bind:this={plus} onclick={() => addArm('elsif')}>+ elsif</button>
 		{#if !has('else')}<button type="button" onclick={() => addArm('else')}>+ else</button>{/if}
 	{:else if m.kind === 'switch'}
-		<button type="button" onclick={() => addArm('case')}>+ case</button>
+		<button type="button" bind:this={plus} onclick={() => addArm('case')}>+ case</button>
 		{#if !has('default')}<button type="button" onclick={() => addArm('default')}>+ default</button>{/if}
 	{/if}
 
@@ -206,7 +222,7 @@
 		<div class="error field-error" role="alert">The draft changed since this block was read</div>
 		<button type="button" onclick={() => onreload?.()}>Reload (drops what you typed)</button>
 	{:else}
-		<ProblemList problem={errorsElsewhere(problem, paths)} />
+		<ProblemList problem={outdated ? problem : errorsElsewhere(problem, paths)} />
 	{/if}
 
 	{#each conflicts as s (s.n)}

@@ -50,10 +50,17 @@
 	// Keys created by queued steps are offered too: the zone's step then comes after the key's.
 	const queuedKeys = $derived($batch.flatMap((o) => {
 		const b = o.body as { id?: unknown; name?: unknown } | undefined;
-		return o.method === 'POST' && o.path === '/v1/keys' && typeof b?.id === 'string' && typeof b.name === 'string' ? [{ id: b.id, name: `${b.name} (in the batch)` }] : [];
+		return o.method === 'POST' && o.path === '/v1/keys' && typeof b?.id === 'string' && typeof b.name === 'string' ? [{ id: b.id, name: b.name }] : [];
 	}));
-	const known = $derived([...keys, ...queuedKeys.filter((q) => !keys.some((k) => k.id === q.id))]);
-	let options = $derived(f.key && !known.some((k) => k.id === f.key) ? [...known, { id: f.key, name: f.key }] : known);
+	// The names of the queued keys seen while the form is open: a chosen one keeps its name when its step is removed.
+	const seen = new Map<string, string>();
+	const offered = $derived(queuedKeys.map((q) => {
+		seen.set(q.id, q.name);
+		return { id: q.id, name: `${q.name} (in the batch)` };
+	}));
+	const gone = (id: string) => (seen.has(id) ? `${seen.get(id)} (no longer in the batch)` : id);
+	const known = $derived([...keys, ...offered.filter((q) => !keys.some((k) => k.id === q.id))]);
+	let options = $derived(f.key && !known.some((k) => k.id === f.key) ? [...known, { id: f.key, name: gone(f.key) }] : known);
 	const onlyQueued = $derived(!!f.key && !keys.some((k) => k.id === f.key) && queuedKeys.some((q) => q.id === f.key));
 
 	$effect(() => {

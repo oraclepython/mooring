@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { expect, it, vi } from 'vitest';
 import type { Problem } from '../api/client';
 import type { components } from '../api/schema';
@@ -200,4 +200,63 @@ it('the value of a case is labelled Value', async () => {
 	await pick('Block kind', 'switch');
 	await click('+ case');
 	expect(within(document.querySelector('fieldset[data-arm]') as HTMLElement).getByText('Value')).toBeVisible();
+});
+
+const focused = (name: string) => waitFor(() => expect(screen.getByRole('button', { name })).toHaveFocus());
+
+it('after removing a branch the focus goes to the Remove of the arm now there, else of the last, else to + elsif', async () => {
+	form();
+	await click('+ elsif');
+	await click('+ elsif');
+	await click('+ elsif');
+	await type('elsif 3 condition', 'third');
+	await click('Remove elsif 2');
+	await focused('Remove elsif 2');
+	expect(screen.getByLabelText('elsif 2 condition')).toHaveValue('third');
+	await click('Remove elsif 2');
+	await focused('Remove elsif 1');
+	await click('Remove elsif 1');
+	await focused('+ elsif');
+});
+
+it('after removing the only case the focus goes to + case', async () => {
+	form({ initial: emptyBlock('switch') });
+	await click('+ case');
+	await click('Remove case 1');
+	await focused('+ case');
+});
+
+// An apply whose answer the test gives, after it has changed the form.
+const held = () => {
+	const answers: ((p: Problem) => void)[] = [];
+	return { apply: () => new Promise<Problem>((r) => answers.push(r)), answer: (p: Problem) => answers.at(-1)!(p) };
+};
+
+it('a refusal that arrives after lines were moved stands at no line; the next request places it again', async () => {
+	const h = held();
+	form({ apply: h.apply });
+	await click('Add line to Body');
+	await click('Apply to draft');
+	await click('Move Body line 2 up');
+	h.answer(bad(err('body[0]', 'bad line'), err('expr', 'bad condition')));
+	const list = await screen.findByRole('alert');
+	expect(list).toHaveClass('problems');
+	expect(list).toHaveTextContent('body[0]:bad line');
+	expect(list).toHaveTextContent('expr:bad condition');
+	for (const l of ['Condition', 'Body line 1', 'Body line 2']) expect(screen.getByLabelText(l)).not.toHaveAttribute('aria-invalid');
+
+	await waitFor(() => expect(apply()).toBeEnabled());
+	await click('Apply to draft');
+	h.answer(bad(err('body[0]', 'bad line')));
+	await waitFor(() => expect(screen.getByLabelText('Body line 1')).toHaveAttribute('aria-invalid', 'true'));
+	expect(screen.getByRole('alert')).not.toHaveClass('problems');
+});
+
+it('typing while the answer is awaited leaves the refusal at its line', async () => {
+	const h = held();
+	form({ apply: h.apply });
+	await click('Apply to draft');
+	await type('Body line 1', 'typed;');
+	h.answer(bad(err('body[0]', 'bad line')));
+	await waitFor(() => expect(screen.getByLabelText('Body line 1')).toHaveAttribute('aria-invalid', 'true'));
 });

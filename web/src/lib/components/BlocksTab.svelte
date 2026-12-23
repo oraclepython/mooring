@@ -189,7 +189,14 @@
 		note = null;
 		open = next;
 	}
-	const whatOf = (b: Block) => `${b.kind} block ${headerOf(b)}`;
+	const plain = (b: Block) => `${b.kind} block ${headerOf(b)}`;
+	// Buttons of blocks that read the same are numbered. Nested blocks are loaded by their cards only, so they are not counted.
+	const whatOf = (b: Block) => {
+		const what = plain(b);
+		const same = (shown ?? []).filter((x) => plain(x) === what);
+		const at = same.findIndex((x) => x.id === b.id);
+		return same.length > 1 && at >= 0 ? `${what} (${at + 1} of ${same.length})` : what;
+	};
 	// keys of a patch that leave a block's nested blocks where they are
 	const KEEPS = ['expr', 'events', 'name', 'params'];
 </script>

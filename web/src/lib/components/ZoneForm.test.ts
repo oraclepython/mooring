@@ -40,3 +40,19 @@ it('a failed key read is said', async () => {
 	mount();
 	expect(await screen.findByRole('alert')).toHaveTextContent('The keys could not be read');
 });
+
+it('a queued key whose step is removed keeps its name in the select', async () => {
+	api(Response.json({ keys: [] }));
+	mount();
+	await screen.findByRole('option', { name: 'e2e-key (in the batch)' });
+	await fireEvent.change(screen.getByLabelText('Key'), { target: { value: 'kid-1' } });
+	clear();
+	expect(await screen.findByRole('option', { name: 'e2e-key (no longer in the batch)' })).toBeInTheDocument();
+	expect(screen.getByLabelText('Key')).toHaveValue('kid-1');
+});
+
+it('a key id that was never seen shows as the id', async () => {
+	api(Response.json({ keys: [] }));
+	render(ZoneForm, { initial: { name: 'z.example.test', primary: ['192.0.2.53'], key: 'kid-9' }, onapply: async () => null, onqueue: () => ({ method: 'PATCH' as const, path: '/v1/zones/z' }) });
+	expect(await screen.findByRole('option', { name: 'kid-9' })).toBeInTheDocument();
+});
