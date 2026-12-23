@@ -1,6 +1,6 @@
 # B-177: `cmd/mooring-api/mooring-api` is not gitignored
 
-- **Status:** open
+- **Status:** done in leg-25 (PR #220)
 - **Area:** Process
 - **Timeline group:** N9
 - **Source:** leg-18a task 2

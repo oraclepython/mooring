@@ -1,6 +1,6 @@
 # B-183: Schema test sees many lists empty
 
-- **Status:** open
+- **Status:** done in leg-25 (three lists, the rest closed, decision 11; PR #220)
 - **Area:** Client and UI
 - **Timeline group:** N9
 - **Source:** leg-22c tasks 19b, 19c (2026-12-21)

@@ -25,7 +25,7 @@ Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 2026-12-22 (legs 21, 22, 23, 24), 2026-12-18 (legs 19, 20; 17d, 17e, 18b; N11 and N4 done), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b), 2026-12-11 (leg 15e; leg 15d; again after the live DNS session and fixes #52/#53), 2026-12-10 (also legs 15a, 15b-1, 15b-2, 15b-3 and 15c; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
 architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
-Last swept 2026-12-23: ns10 7beab64 = main (documents only since).
+Last swept 2026-12-23: ns10 a045093 = main (documents only since).
 
 ## Timeline
 
@@ -42,11 +42,12 @@ or two groups are also listed as **Next** in the legs index.
 | N7 | done 2026-12-22 (leg 24) | **Conf and semantics edges** ✅ | B-100, B-126, B-127, B-128, B-129, B-130, B-131, B-123 | Scope chain for shared-network pools, case-only rename, `wrong_kind` codes, a content hash for the dhcpd load check. Small items, together. |
 | N12 | done 2026-12-22 (leg 22, with N8) | **UI redesign leftovers** ✅ | B-168, B-169, B-171, B-172, B-174 | Blocks editor, the 17b pages onto `EntityPage`, and the 17b/17b2/17c1/17c2 review minors. Medium; can be split by page area. |
 | N8 | done 2026-12-22 (leg 22) | **UI polish** ✅ | B-107, B-108, B-122, B-080, B-081, B-082, B-083, B-084, B-085, B-086, B-087, B-094, B-097, B-180 | Grid, reserve-from-lease form, CSP, static assets, schema tests. Small items. |
-| N9 | in progress: leg 25 | **Small API, model and ops minors** | B-077, B-088, B-089, B-093, B-096, B-098, B-099, B-104, B-105, B-114, B-152, B-163, B-164, B-165, B-173, B-177, B-178, B-183, B-184, B-185, B-188, B-190, B-192, B-193, B-194 | Open items that had no group until 2026-12-12 (B-163–B-165: leg 16b review minors): session pruning, panics on unknown kinds, summary and effect wording, lease-sync bookkeeping, `drift_events` pruning, 15d minors. Small; in slices by area. |
+| N9 | done 2026-12-23 (leg 25) | **Small API, model and ops minors** ✅ | B-077, B-088, B-089, B-093, B-096, B-098, B-099, B-104, B-105, B-114, B-152, B-163, B-164, B-165, B-173, B-177, B-178, B-183, B-184, B-185, B-188, B-190, B-192, B-193, B-194 | Open items that had no group until 2026-12-12 (B-163–B-165: leg 16b review minors): session pruning, panics on unknown kinds, summary and effect wording, lease-sync bookkeeping, `drift_events` pruning, 15d minors. Small; in slices by area. |
+| N14 | when Dan picks it | **Nested block in an empty switch branch** | B-195 | Bug #214: answers 500 and stores nothing. Small. |
 | N13 | no date; needs a design with Dan first | **Helper progress signal** | B-181 | Notice a hung log or event stream, or a stuck follower, while Docker still answers; without polling. Moved out of N9 on 2026-12-23. |
 | N10 | distant: February 2027 or later; **not now** (Dan 2026-12-12) | **Leg 11: cut-over note** | B-057 | Write the leg-11 (cut-over from dhcpres) leg note: what the cut-over did on 2026-11-29/30, that dhcpres is no longer used for writes, `template/` kept as an archive. Leg 12 recorded leg 11 done in the architecture (§11, §13, c9462ba); this leg gives it its own note, linked from `legs-done.md`. Small. |
 | — | no date | **Parked by Dan** (do not start without asking) | B-059 `moor` laptop client, B-039 DHCPv6, B-049 Postgres, B-050 clustering, B-018 named tokens, B-019 mTLS, B-020 several drafts, B-021 three-way merge, B-063 licence and public repo, B-064 the name | Ideas Dan keeps for later. |
-| — | no date | **Parked minors** (revisit when touching that area) | B-001, B-004, B-007, B-013, B-014, B-015, B-016, B-017, B-022, B-023, B-024, B-025, B-026, B-034, B-035, B-037, B-038, B-040, B-048, B-052, B-055, B-068, B-069, B-070, B-071, B-074, B-075, B-078, B-191 | Known and harmless today; each entry says why it was parked. |
+| — | no date | **Parked minors** (revisit when touching that area) | B-001, B-004, B-007, B-013, B-014, B-015, B-016, B-017, B-022, B-023, B-024, B-025, B-026, B-034, B-035, B-037, B-038, B-040, B-048, B-052, B-055, B-068, B-069, B-070, B-071, B-074, B-075, B-078, B-191, B-196 | Known and harmless today; each entry says why it was parked. |
 
 Housekeeping items (B-053) are in the legs index.
 
@@ -96,19 +97,21 @@ Housekeeping items (B-053) are in the legs index.
 | [B-073](01.legs-backlog/B-073-warnings-repeat-on-every-write.md) | Warnings repeat on every write | done, leg 16a (2026-12-12): every kind came from the retired checks |
 | [B-074](01.legs-backlog/B-074-leg-9a-profile-api-polish.md) | Leg 9a profile API polish | parked |
 | [B-075](01.legs-backlog/B-075-record-only-polish.md) | Record-only polish | parked |
-| [B-093](01.legs-backlog/B-093-patch-with-an-unchanged-name-summarises.md) | PATCH with an unchanged name summarises as "rename a to a" | open |
-| [B-096](01.legs-backlog/B-096-lone-post-of-a-shared-network.md) | Lone POST of a shared network or failover peer asserted only via batch | open |
-| [B-098](01.legs-backlog/B-098-effect-and-anchor-label-polish.md) | Effect and anchor label polish | open |
-| [B-099](01.legs-backlog/B-099-added-effects-of-creates-without-an.md) | `added` effects of creates without an id get a fresh id per run | open |
+| [B-093](01.legs-backlog/B-093-patch-with-an-unchanged-name-summarises.md) | PATCH with an unchanged name summarises as "rename a to a" | done in leg-25 (PR #220) |
+| [B-096](01.legs-backlog/B-096-lone-post-of-a-shared-network.md) | Lone POST of a shared network or failover peer asserted only via batch | dropped (leg-25 decision 9: a lone 201 cannot happen) |
+| [B-098](01.legs-backlog/B-098-effect-and-anchor-label-polish.md) | Effect and anchor label polish | done in leg-25 (rest closed, leg-25 decision 9; PR #220) |
+| [B-099](01.legs-backlog/B-099-added-effects-of-creates-without-an.md) | `added` effects of creates without an id get a fresh id per run | dropped (leg-25 decision 9: explained in the OpenAPI text, PR #220) |
 | [B-100](01.legs-backlog/B-100-reference-effects-for-holders-with-no.md) | Reference effects for holders with no entity id | dropped (leg 24: label only, too rare) |
 | [B-129](01.legs-backlog/B-129-wrong-kind-read-only-codes-are.md) | `wrong_kind` / `read_only` codes are mixed | done in leg-24 (PR #174, 2026-12-22) |
 | [B-130](01.legs-backlog/B-130-case-only-rename-leaves-ddns-hostname.md) | Case-only rename leaves `ddns-hostname` in the old case | done in leg-24 (PR #173, 2026-12-22) |
 | [B-131](01.legs-backlog/B-131-ddns-hostname-test-gaps.md) | `ddns_hostname` test gaps | done in leg-24 (PR #174, 2026-12-22) |
-| [B-163](01.legs-backlog/B-163-a-failed-leases-nudge-is-not.md) | A failed leases nudge is not retried | open |
-| [B-164](01.legs-backlog/B-164-leases-nudge-logs-a-read-error.md) | Leases nudge logs a read error at Info | open |
+| [B-163](01.legs-backlog/B-163-a-failed-leases-nudge-is-not.md) | A failed leases nudge is not retried | dropped (leg-25 decision 9: the safety-net read covers it) |
+| [B-164](01.legs-backlog/B-164-leases-nudge-logs-a-read-error.md) | Leases nudge logs a read error at Info | done in leg-25 (PR #219) |
 | [B-165](01.legs-backlog/B-165-replayed-dhcpd-started-events-nudge-mooring.md) | Replayed `dhcpd-started` events nudge mooring-leases | dropped (Dan, 2026-12-23: one harmless extra read) |
-| [B-192](01.legs-backlog/B-192-leg-24-review-minors.md) | Leg 24 review minors | open |
-| [B-194](01.legs-backlog/B-194-stale-openapi-summaries-by-name.md) | OpenAPI summaries still say "by name" | open |
+| [B-192](01.legs-backlog/B-192-leg-24-review-minors.md) | Leg 24 review minors | done in leg-25 (rest closed, leg-25 decision 9; PR #220) |
+| [B-194](01.legs-backlog/B-194-stale-openapi-summaries-by-name.md) | OpenAPI summaries still say "by name" | done in leg-25 (PR #220) |
+| [B-195](01.legs-backlog/B-195-nested-create-into-an-empty-switch-branch.md) | A nested block cannot be added to an empty switch branch | open |
+| [B-196](01.legs-backlog/B-196-leg-25-review-minors.md) | Leg 25 review minors | parked |
 
 ## Conf and semantics
 
@@ -162,7 +165,7 @@ Housekeeping items (B-053) are in the legs index.
 | [B-149](01.legs-backlog/B-149-restore-as-draft-brings-no-comments.md) | Restore-as-draft brings no comments back | done in leg-21 |
 | [B-150](01.legs-backlog/B-150-history-gaps-are-only-logged.md) | History gaps are only logged | done in leg-21 |
 | [B-151](01.legs-backlog/B-151-15c-minors.md) | 15c minors | done in leg-21d (PR #150, 2026-12-22); the rest in leg 21b (PR #117) |
-| [B-152](01.legs-backlog/B-152-15d-minors-core.md) | 15d minors (core) | open |
+| [B-152](01.legs-backlog/B-152-15d-minors-core.md) | 15d minors (core) | done in leg-25 (rest closed, leg-25 decision 9; PR #218) |
 | [B-153](01.legs-backlog/B-153-15d-minors-store-api-web-e2e.md) | 15d minors (store, API, web, e2e) | done in leg-18b |
 | [B-159](01.legs-backlog/B-159-15e-residuals-engine-recorder.md) | 15e residuals (engine, recorder) | done in leg-18b |
 | [B-160](01.legs-backlog/B-160-outage-table-can-grow.md) | Outage table can grow | done in leg-18a |
@@ -171,13 +174,13 @@ Housekeeping items (B-053) are in the legs index.
 | [B-170](01.legs-backlog/B-170-tight-append-loop-disk-speed.md) | TestServerTightAppendLoop depends on disk sync speed | done (PR #105, issue #77, 2026-12-18) |
 | [B-175](01.legs-backlog/B-175-per-host-race-leaves-deletions-in-draft.md) | Per-host deletion race leaves deletions in the draft | done in leg-18b |
 | [B-176](01.legs-backlog/B-176-outage-compaction-delay-start-only.md) | Outage compaction delays deletion, runs at start only | done in leg-18b |
-| [B-178](01.legs-backlog/B-178-17d-review-minors.md) | 17d review minors | open |
+| [B-178](01.legs-backlog/B-178-17d-review-minors.md) | 17d review minors | done in leg-25 (PR #217) |
 | [B-179](01.legs-backlog/B-179-e2e-failures-96-97.md) | Two end-to-end failures (#96, #97) | done (PRs #106, #107; #97 on ns10 2026-12-18) |
 | [B-181](01.legs-backlog/B-181-wedged-follower-stream-detection.md) | Wedged follower/stream detection | open |
 | [B-182](01.legs-backlog/B-182-leg-20-review-minors.md) | Leg 20 review minors | done in leg-21c (PR #147, 2026-12-22) |
 | [B-186](01.legs-backlog/B-186-dhcpsub-tests-race-on-the-back-off.md) | dhcpsub tests race on the back-off variables | done in leg-21d (PR #150, 2026-12-22) |
 | [B-187](01.legs-backlog/B-187-client-name-can-forge-log-lines.md) | A client name with a newline can forge dhcpd log lines | done (PR #182, 2026-12-23) |
-| [B-190](01.legs-backlog/B-190-foreign-peer-refusal-can-be-a-broken-pipe.md) | A refused helper peer can see a broken pipe | open |
+| [B-190](01.legs-backlog/B-190-foreign-peer-refusal-can-be-a-broken-pipe.md) | A refused helper peer can see a broken pipe | done in leg-25 (PR #215) |
 | [B-145](01.legs-backlog/B-145-15b-2-residuals.md) | 15b-2 residuals | done in leg-21c (PR #147, 2026-12-22); the ctime case accepted |
 
 ## ns10
@@ -204,7 +207,7 @@ Housekeeping items (B-053) are in the legs index.
 | --- | --- | --- |
 | [B-058](01.legs-backlog/B-058-front-end-web-ui.md) | Front end (web UI) | promoted to leg-10a–10d |
 | [B-059](01.legs-backlog/B-059-leg-10-moor-client.md) | Leg 10: `moor` client | parked |
-| [B-077](01.legs-backlog/B-077-expired-sessions-are-never-pruned.md) | Expired sessions are never pruned | open |
+| [B-077](01.legs-backlog/B-077-expired-sessions-are-never-pruned.md) | Expired sessions are never pruned | done in leg-25 (PR #219) |
 | [B-078](01.legs-backlog/B-078-dry-run-polish.md) | Dry-run polish | parked |
 | [B-079](01.legs-backlog/B-079-deploy-leg-10a-to-ns10.md) | Deploy leg 10a to ns10 | done (2026-12-03, 10a–10c on ns10 at 7436c77) |
 | [B-080](01.legs-backlog/B-080-sveltekit-route-announcer-trips-the-csp.md) | SvelteKit route announcer trips the CSP | done 2026-12-21 (leg 22c, PR #139) |
@@ -222,8 +225,8 @@ Housekeeping items (B-053) are in the legs index.
 | [B-092](01.legs-backlog/B-092-read-only-leases-view-per-subnet.md) | Read-only leases view per subnet | promoted to leg-9b |
 | [B-094](01.legs-backlog/B-094-openapi-fetch-percent-encodes-in-typed.md) | openapi-fetch percent-encodes `=` in typed path params | done 2026-12-21 (leg 22b, PR #137) |
 | [B-097](01.legs-backlog/B-097-a-queued-key-create-carries-no.md) | A queued key create carries no secret | done 2026-12-21 (leg 22d, PR #141) |
-| [B-104](01.legs-backlog/B-104-truncated-snapshot-leaves-subnet-ids.md) | Truncated snapshot leaves subnet ids | open |
-| [B-105](01.legs-backlog/B-105-lease-sync-bookkeeping.md) | Lease sync bookkeeping | open |
+| [B-104](01.legs-backlog/B-104-truncated-snapshot-leaves-subnet-ids.md) | Truncated snapshot leaves subnet ids | done in leg-25 (PR #219) |
+| [B-105](01.legs-backlog/B-105-lease-sync-bookkeeping.md) | Lease sync bookkeeping | done in leg-25 (PR #219) |
 | [B-106](01.legs-backlog/B-106-shared-socket-listen-helper.md) | Shared socket listen helper | done in leg-23b (PR #161, 2026-12-22) |
 | [B-107](01.legs-backlog/B-107-grid-polish.md) | Grid polish | done 2026-12-21 (leg 22c, PR #139); large subnets show counts, no drawn summary (ruling 22-16) |
 | [B-108](01.legs-backlog/B-108-reserve-device-re-seed-keeps-only.md) | Reserve device: re-seed keeps only name and MAC | done 2026-12-21 (leg 22a, PR #131) |
@@ -232,7 +235,7 @@ Housekeeping items (B-053) are in the legs index.
 | [B-111](01.legs-backlog/B-111-leases-watcher-polling.md) | Leases watcher polling | done, leg 16b (2026-12-12): API triggers the reads; 5-min safety net kept |
 | [B-112](01.legs-backlog/B-112-drift-overlap-with-the-draft-itself.md) | Drift overlap with the draft itself: no way-out hint | done in leg-14b |
 | [B-113](01.legs-backlog/B-113-event-stream-outlives-its-session.md) | Event stream outlives its session | done in leg-19 (PR #104, 2026-12-18) |
-| [B-114](01.legs-backlog/B-114-drift-events-pruning-and-atomic-record.md) | `drift_events` pruning and atomic record+resolve | open |
+| [B-114](01.legs-backlog/B-114-drift-events-pruning-and-atomic-record.md) | `drift_events` pruning and atomic record+resolve | done in leg-25 (PR #219) |
 | [B-115](01.legs-backlog/B-115-batch-body-decoded-twice-legacy-name.md) | Batch body decoded twice; legacy name paths in opEntity | done in leg-23b (PR #161, 2026-12-22) |
 | [B-116](01.legs-backlog/B-116-filewatch-rearmed-does-not-refresh-last.md) | filewatch: `Rearmed` does not refresh `last` | done in leg-15b3 |
 | [B-117](01.legs-backlog/B-117-drift-watch-a-failed-start-up.md) | Drift watch: a failed start-up check is not retried | done in leg-14b |
@@ -250,12 +253,12 @@ Housekeeping items (B-053) are in the legs index.
 | [B-169](01.legs-backlog/B-169-17b-review-minors.md) | Leg 17b review minors | done 2026-12-21 (leg 22e, PR #143) |
 | [B-171](01.legs-backlog/B-171-17b-pages-on-entitypage.md) | Move the 17b entity pages onto EntityPage | done 2026-12-21 (leg 22b, PR #137) |
 | [B-172](01.legs-backlog/B-172-17b2-review-minors.md) | Leg 17b2 review minors | done 2026-12-21 (leg 22b, PR #137) |
-| [B-173](01.legs-backlog/B-173-17c1-review-minors.md) | Leg 17c1 review minors | open (22e part done, PR #143; three points left, N9) |
+| [B-173](01.legs-backlog/B-173-17c1-review-minors.md) | Leg 17c1 review minors | done (22e part, PR #143; the rest closed, leg-25 decision 9) |
 | [B-174](01.legs-backlog/B-174-17c2-review-minors.md) | Leg 17c2 review minors | done 2026-12-21 (leg 22e, PR #143) |
 | [B-180](01.legs-backlog/B-180-event-stream-dead-on-non-401.md) | Event stream closed for good on a non-401 error | done 2026-12-21 (leg 22a, PR #129) |
-| [B-183](01.legs-backlog/B-183-schema-test-thin-coverage.md) | Schema test sees many lists empty | open |
-| [B-184](01.legs-backlog/B-184-22d-review-minors.md) | Leg 22d review minors (batch) | open |
-| [B-185](01.legs-backlog/B-185-22f-review-minors.md) | Leg 22f review minors (blocks editor) | open |
+| [B-183](01.legs-backlog/B-183-schema-test-thin-coverage.md) | Schema test sees many lists empty | done in leg-25 (three lists, the rest closed, decision 11; PR #220) |
+| [B-184](01.legs-backlog/B-184-22d-review-minors.md) | Leg 22d review minors (batch) | done in leg-25 (rest closed, leg-25 decision 9; PR #220) |
+| [B-185](01.legs-backlog/B-185-22f-review-minors.md) | Leg 22f review minors (blocks editor) | done in leg-25 (PRs #216, #220) |
 
 ## Process
 
@@ -270,6 +273,6 @@ Housekeeping items (B-053) are in the legs index.
 | [B-102](01.legs-backlog/B-102-subagent-habits-to-correct-in-briefs.md) | Subagent habits to correct in briefs | done (PR #184, 2026-12-23) |
 | [B-154](01.legs-backlog/B-154-flaky-testservertightappendloop.md) | Flaky `TestServerTightAppendLoop` | done (PR #105, issue #77, 2026-12-18) |
 | [B-157](01.legs-backlog/B-157-53-minors.md) | #53 minors | done in leg-18b |
-| [B-177](01.legs-backlog/B-177-build-output-not-gitignored.md) | `cmd/mooring-api/mooring-api` is not gitignored | open |
-| [B-188](01.legs-backlog/B-188-leg-23-test-minors.md) | Leg 23 test minors | open |
-| [B-193](01.legs-backlog/B-193-moor-sh-gate-misses-dns-and-settings.md) | `moor.sh` does not gate DNS and settings writes | open |
+| [B-177](01.legs-backlog/B-177-build-output-not-gitignored.md) | `cmd/mooring-api/mooring-api` is not gitignored | done in leg-25 (PR #220) |
+| [B-188](01.legs-backlog/B-188-leg-23-test-minors.md) | Leg 23 test minors | done in leg-25 (PR #220) |
+| [B-193](01.legs-backlog/B-193-moor-sh-gate-misses-dns-and-settings.md) | `moor.sh` does not gate DNS and settings writes | done in leg-25 (PR #220) |

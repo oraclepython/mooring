@@ -721,6 +721,14 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 24-Q2 | Automatic deletion of stale reservations must not be enabled; `delete_enabled` turned off on ns10 | Dan, 2026-12-22 | [leg-24 §7](leg-24-conf-edges.md#7-decision-log) |
 | ui-1 | A screen is reached from one menu only: a tab opens a page of its own area. DHCP server settings live in DHCP config › Global settings; Settings holds Mooring and Account | Dan, 2026-12-23 | [UI redesign §2](2026-12-12-ui-redesign-design.md#2-decisions-from-the-session) |
 | res-1 | A reservation's fields are edited independently: renaming never changes the DNS hostname (replaces 24-1 and the rename part of 15a-R-a..R-j and #6 of the DNS lifecycle design) | Dan, 2026-12-23 | [issue #198](https://github.com/oraclepython/mooring/issues/198) |
+| 25-1 | `Call` reads the helper's answer after a failed write; the helper goes on refusing before it reads | Claude's call | [leg-25 §3](leg-25-small-minors.md#3-decisions-claudes-calls-open-to-dans-correction) |
+| 25-2 | Optional `branch_text` on a nested block create; 409 `branch_changed` when the branch at that position has another text | Claude's call | [leg-25 §3](leg-25-small-minors.md#3-decisions-claudes-calls-open-to-dans-correction) |
+| 25-3 | After a panic the deployment's status is read back from the store | Claude's call | [leg-25 §3](leg-25-small-minors.md#3-decisions-claudes-calls-open-to-dans-correction) |
+| 25-5 | Expired sessions are deleted at start and at the audit sweep, whatever the retention | Claude's call | [leg-25 §3](leg-25-small-minors.md#3-decisions-claudes-calls-open-to-dans-correction) |
+| 25-6 | Drift events follow `audit_retention_days`; the newest always stays; record and resolve are one transaction | Claude's call | [leg-25 §3](leg-25-small-minors.md#3-decisions-claudes-calls-open-to-dans-correction) |
+| 25-8 | `moor.sh` needs `--go` for the DNS sweep and removal, settings PATCHes that are no dry run, and writes with an encoded path | Claude's call | [leg-25 §7](leg-25-small-minors.md#7-decision-log) |
+| 25-9 | Eleven leftovers closed without code | Claude's call | [leg-25 §3](leg-25-small-minors.md#3-decisions-claudes-calls-open-to-dans-correction) |
+| 25-Q1 | Plan, PRs, merges and the deploy approved | Dan, 2026-12-23 | [leg-25 §7](leg-25-small-minors.md#7-decision-log) |
 
 ## Tracking and process (2026-12-11/12)
 

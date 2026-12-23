@@ -1,6 +1,6 @@
 # B-178: 17d review minors
 
-- **Status:** open
+- **Status:** done in leg-25 (PR #217)
 - **Area:** Deploy and ops
 - **Timeline group:** N9
 - **Source:** leg-17d whole-branch review (2026-12-18)

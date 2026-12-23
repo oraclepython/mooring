@@ -1,6 +1,6 @@
 # B-194: OpenAPI summaries still say "by name"
 
-- **Status:** open
+- **Status:** done in leg-25 (PR #220)
 - **Area:** API
 - **Timeline group:** N9
 - **Source:** housekeeping, 2026-12-23 (PR #184)

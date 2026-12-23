@@ -1,6 +1,6 @@
 # B-164: Leases nudge logs a read error at Info
 
-- **Status:** open
+- **Status:** done in leg-25 (PR #219)
 - **Area:** API
 - **Timeline group:** N9
 - **Source:** leg-16b review

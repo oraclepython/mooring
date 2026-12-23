@@ -1,6 +1,6 @@
 # Leg 25: small API, model and ops minors — notes
 
-Status: **in progress**, plan approved by Dan 2026-12-23 ([plan](../plans/leg-25-small-minors.md)). Dan, 2026-12-23: "go ahead" to writing these notes and the plan,
+Status: **done 2026-12-23**, on ns10 at a045093. Plan approved by Dan 2026-12-23 ([plan](../plans/leg-25-small-minors.md)). Dan, 2026-12-23: "go ahead" to writing these notes and the plan,
 to moving B-181 out of N9 and to closing B-088, B-089 and B-165.
 Item: N9 (26 backlog entries; 22 left after those four).
 
@@ -72,7 +72,34 @@ any change to the rendered file, ns10's configuration, a store migration.
 
 See the [plan](../plans/leg-25-small-minors.md).
 
-## 5. Decision log
+## 5. Results
+
+| Task | Built | PR |
+| --- | --- | --- |
+| 1 (B-190, #172) | `Call` reads the answer after a failed write; `TestPeerCredChecked` failed 435 of 3000 runs before, 0 after | #215 |
+| 2, 3 (B-185, #211) | `branch_text` and 409 `branch_changed`; the web sends it on Apply, in a batch and in a step edit | #216 |
+| 4 (B-178, #212) | the result of a deployment that panicked carries the stored status | #217 |
+| 5 (B-152, #213) | every failed zone check shows in the zone's status | #218 |
+| 6, 7 (B-077, B-114, B-104, B-105, B-164) | `SessionPrune`, `DriftPrune`, record and resolve in one transaction; lease subnets after adopt and import, no stored `pruned`, one Warn per streak | #219 |
+| 8 to 11 (B-093, B-098, B-099, B-194, B-184, B-185, B-193, B-177, B-188, B-183, B-192) | no "rename a to a", effect kinds and id wording, form details, the `moor.sh` gate, tests | #220 |
+
+One review of the joined branches: no Critical or Important finding, 4 Minor (B-196), no fix round; one fix round in task 10 (odd paths). Gate (848 API
+tests) and full e2e green on the joined code. Task 7's agent was stopped by Dan and the task finished by the controller. Dispatches: sonnet 12, opus 0.
+
+ns10 after the deploy: healthy, drift false, gate open, no WARN or ERROR, dhcpd not restarted, 0 warnings, 1 lease and no zone error before and after; 28 expired
+sessions deleted at the first start, no drift event old enough. Images by ID equal; backup `data.bak-7beab64`, `.env.7beab64`.
+
+## 6. Notes for later legs
+
+- A stored draft change keeps its `branch_text`, so its replay onto a hand-edited live file is refused when that branch's condition was edited.
+- `moor.sh` gates every write with a `%` in its path, since the server decodes it and the gate does not.
+- `counts.pruned` is right only in the answer of `PUT /v1/leases` and of a read-now; stored syncs before this leg still hold a 0.
+
+## 7. Decision log
 
 1. Start, 2026-12-23, Dan: "go ahead" (notes, plan, B-181 out of N9, B-088, B-089 and B-165 closed).
 2. Plan, 2026-12-23, Dan: "approved. Build, open prs, merge and deploy."
+3. Task 7, 2026-12-23, Dan: "finish it", after its agent had been stopped.
+4. Task 10, 2026-12-23, Claude: `moor.sh` sends paths as written and gates any write with an encoded path; this extends decision 8.
+5. Task 8, 2026-12-23, Claude: the "edit" wording is made where ids become names, compared with the model before the write (or the whole batch).
+6. Task 2, 2026-12-23, Claude: a `branch_text` without an elsif or case branch is 400, like the other faults of the body's shape.

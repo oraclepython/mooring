@@ -1,6 +1,6 @@
 # B-184: Leg 22d review minors (batch)
 
-- **Status:** open
+- **Status:** done in leg-25 (rest closed, leg-25 decision 9; PR #220)
 - **Area:** Client and UI
 - **Timeline group:** N9
 - **Source:** slice review of leg 22d (2026-12-21)

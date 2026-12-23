@@ -1,6 +1,6 @@
 # B-188: Leg 23 test minors
 
-- **Status:** open
+- **Status:** done in leg-25 (PR #220)
 - **Area:** Process
 - **Timeline group:** N9
 - **Source:** leg 23c review (M-4, M-5), 2026-12-22
