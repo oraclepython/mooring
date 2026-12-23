@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"time"
@@ -190,6 +191,15 @@ func (s *SQLite) DhcpEventGet(ctx context.Context, id string) (DhcpEvent, error)
 		return DhcpEvent{}, err
 	}
 	return fromDhcpEvent(r), nil
+}
+
+// DhcpEventDetailSet sets the detail of one event.
+func (s *SQLite) DhcpEventDetailSet(ctx context.Context, id string, detail json.RawMessage) error {
+	err := s.client.DhcpEvent.UpdateOneID(id).SetDetail(detail).Exec(ctx)
+	if ent.IsNotFound(err) {
+		return ErrNotFound
+	}
+	return err
 }
 
 // DhcpEventLatest returns the newest event of typ with time >= notBefore.

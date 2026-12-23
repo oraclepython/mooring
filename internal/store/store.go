@@ -470,6 +470,8 @@ type Store interface {
 	// DhcpEventLatest returns the newest event of a type with time >=
 	// notBefore (zero = any); false when there is none.
 	DhcpEventLatest(ctx context.Context, typ string, notBefore time.Time) (DhcpEvent, bool, error)
+	// DhcpEventDetailSet sets the detail of one event; ErrNotFound if none.
+	DhcpEventDetailSet(ctx context.Context, id string, detail json.RawMessage) error
 	// DhcpEventBefore returns the event with the newest received_at strictly
 	// before receivedAt; false when there is none.
 	DhcpEventBefore(ctx context.Context, receivedAt time.Time) (DhcpEvent, bool, error)
