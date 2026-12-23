@@ -998,3 +998,132 @@ func TestRunnerExcludeRemovesOwned(t *testing.T) {
 		}
 	}
 }
+
+// failStore fails the store method named in fail; hook, when set, runs first.
+type failStore struct {
+	store.Store
+	fail string
+	hook func()
+}
+
+func (s *failStore) err(method string) error {
+	if s.fail != method {
+		return nil
+	}
+	if s.hook != nil {
+		s.hook()
+	}
+	return errors.New(method + " broke")
+}
+
+func (s *failStore) DNSOwned(ctx context.Context, zone string) ([]store.DNSOwned, error) {
+	if err := s.err("DNSOwned"); err != nil {
+		return nil, err
+	}
+	return s.Store.DNSOwned(ctx, zone)
+}
+
+func (s *failStore) DNSOwnedSet(ctx context.Context, zone string, set []store.DNSOwned) error {
+	if err := s.err("DNSOwnedSet"); err != nil {
+		return err
+	}
+	return s.Store.DNSOwnedSet(ctx, zone, set)
+}
+
+func (s *failStore) DNSFindingsResolveExcept(ctx context.Context, zone string, keep []string, at time.Time) error {
+	if err := s.err("DNSFindingsResolveExcept"); err != nil {
+		return err
+	}
+	return s.Store.DNSFindingsResolveExcept(ctx, zone, keep, at)
+}
+
+func (s *failStore) DNSFindingUpsert(ctx context.Context, f store.DNSFinding) (store.DNSFinding, error) {
+	if err := s.err("DNSFindingUpsert"); err != nil {
+		return store.DNSFinding{}, err
+	}
+	return s.Store.DNSFindingUpsert(ctx, f)
+}
+
+func TestZoneStatusShowsEveryFailure(t *testing.T) {
+	for _, method := range []string{"DNSOwned", "DNSOwnedSet", "DNSFindingsResolveExcept", "DNSFindingUpsert"} {
+		t.Run(method, func(t *testing.T) {
+			g := newRig(t, rConf, false)
+			fs := &failStore{Store: g.st, fail: method}
+			g.r.Store = fs
+			g.runOne(t)
+			z := zoneStatus(g, zFwd)
+			if !strings.Contains(z.LastError, method+" broke") || !z.LastCheck.Equal(rNow) ||
+				z.Server != "192.0.2.1" || z.Mode != "transfer" || z.Updates != "conditional" {
+				t.Fatalf("status %+v", z)
+			}
+			fs.fail = ""
+			g.runOne(t)
+			if z := zoneStatus(g, zFwd); z.LastError != "" || !z.LastCheck.Equal(rNow) {
+				t.Fatalf("status after recovery %+v", z)
+			}
+		})
+	}
+}
+
+func TestZoneStatusErrorKeepsMode(t *testing.T) {
+	g := newRig(t, rConf, false)
+	fs := &failStore{Store: g.st}
+	g.r.Store = fs
+	g.fake.xferErr = dnsclient.ErrTransferRefused
+	g.runOne(t)
+	g.r.setUncond(zFwd)
+	g.runOne(t)
+	fs.fail = "DNSOwned"
+	g.runOne(t)
+	if z := zoneStatus(g, zFwd); z.LastError == "" || z.Mode != "per-name" || z.Updates != "unconditional" {
+		t.Fatalf("status %+v", z)
+	}
+}
+
+func TestZoneStatusUnchangedOnShutdown(t *testing.T) {
+	g := newRig(t, rConf, false)
+	g.runOne(t)
+	before := g.r.Status().Zones
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	g.r.Store = &failStore{Store: g.st, fail: "DNSOwned", hook: cancel}
+	g.r.Now = func() time.Time { return rNow.Add(time.Hour) }
+	if _, err := g.r.sweepJob(ctx, ""); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err %v", err)
+	}
+	if after := g.r.Status().Zones; !slices.Equal(before, after) {
+		t.Fatalf("status %+v, was %+v", after, before)
+	}
+}
+
+// historyFails fails RecordHistory and the upsert that notes it on the finding.
+type historyFails struct{ store.Store }
+
+func (historyFails) RecordHistory(context.Context, []store.HistoryEntry) error {
+	return errors.New("history broke")
+}
+
+func (s historyFails) DNSFindingUpsert(ctx context.Context, f store.DNSFinding) (store.DNSFinding, error) {
+	if strings.Contains(f.Detail, "history not recorded") {
+		return store.DNSFinding{}, errors.New("upsert broke")
+	}
+	return s.Store.DNSFindingUpsert(ctx, f)
+}
+
+func TestHistoryAndFindingFailureLogged(t *testing.T) {
+	g := newRig(t, rConf, true)
+	g.r.Store = historyFails{g.st}
+	g.runOne(t)
+	log := g.logText()
+	for _, want := range []string{`msg="dns history not recorded"`, `msg="dns finding not stored"`, `error="upsert broke"`} {
+		if !strings.Contains(log, want) {
+			t.Fatalf("log lacks %s: %s", want, log)
+		}
+	}
+	if js, err := g.st.DNSJobs(context.Background()); err != nil || len(js) != 0 {
+		t.Fatalf("jobs %+v %v", js, err)
+	}
+	if z := zoneStatus(g, zFwd); z.LastError != "" {
+		t.Fatalf("status %+v", z)
+	}
+}
