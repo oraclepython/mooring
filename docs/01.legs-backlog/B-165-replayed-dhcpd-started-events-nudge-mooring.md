@@ -1,6 +1,6 @@
 # B-165: Replayed `dhcpd-started` events nudge mooring-leases
 
-- **Status:** open
+- **Status:** dropped (Dan, 2026-12-23: one harmless extra read)
 - **Area:** API
 - **Timeline group:** N9
 - **Source:** leg-16b review

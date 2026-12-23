@@ -1,6 +1,6 @@
 # B-088: `render.SetRenderHook` is exported
 
-- **Status:** open
+- **Status:** dropped (Dan, 2026-12-23: a test seam, production never calls it)
 - **Area:** Client and UI
 - **Timeline group:** N9
 - **Source:** leg-13a §6

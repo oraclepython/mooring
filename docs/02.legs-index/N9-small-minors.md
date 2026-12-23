@@ -1,6 +1,6 @@
 # N9: Small API, model and ops minors
 
-- **State:** Next (not approved; Dan chooses)
+- **State:** Next: planned as leg 25, the plan awaits Dan's approval; notes [`leg-25-small-minors.md`](../design/leg-25-small-minors.md) · plan [`leg-25-small-minors.md`](../plans/leg-25-small-minors.md)
 - **Backlog:** the N9 group of the [backlog timeline](../backlog.md#timeline)
 
-Many small open items, best taken in slices by area.
+Three slices: 25a bugs, 25b retention and leases, 25c wording, web, tools and tests.
