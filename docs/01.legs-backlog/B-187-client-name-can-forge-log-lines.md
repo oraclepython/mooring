@@ -13,3 +13,9 @@ its live config was not rechecked for this.
 
 The parser cannot tell a forged line from a real one, so **Dan chooses the defence** before anything is built. Claude's suggestion: a
 finding (warning) when DDNS is on in a scope with no `ddns-hostname`, so that the config that makes it possible is reported.
+
+**Dan, 2026-12-23:** "do not accept a newline in the client name." dhcpd reads the name before Mooring sees anything, so the refusal has to stand in
+`dhcpd.conf`. Claude's proposal, not approved yet: a guard such as
+`if option host-name ~= "[\n\r]" or option fqdn.hostname ~= "[\n\r]" { ddns-updates off; }`, so that such a name never reaches a DDNS line; the client
+still gets its address. The pinned dhcpd accepts the syntax (`dhcpd -t`: rc 0); that it stops the forged line is still to be shown with a
+real client.
