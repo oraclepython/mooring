@@ -48,13 +48,13 @@ finished item.
 
 ## Now
 
-Nothing in progress. Dan picks from Next.
+| # | Item |
+| --- | --- |
+| [N9](02.legs-index/N9-small-minors.md) | Small API, model and ops minors ([leg 25](plans/leg-25-small-minors.md)) |
 
 ## Next (not approved; Dan chooses)
 
-| # | Item |
-| --- | --- |
-| [N9](02.legs-index/N9-small-minors.md) | Small API, model and ops minors (leg 25: [plan](plans/leg-25-small-minors.md) awaits approval) |
+Empty until the leg 25 checkpoint; what is left in the [backlog timeline](backlog.md#timeline) is distant or parked.
 
 ## Housekeeping, not legs
 
