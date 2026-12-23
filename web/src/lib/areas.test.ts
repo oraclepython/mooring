@@ -21,8 +21,8 @@ it('puts /config/global/... in the config area with Global settings active', () 
 	expect(activeTab(cfg, '/global')).toBe('/config/global');
 	expect(cfg.tabs[0].href).toBe('/config/global');
 });
-it('has the six areas, settings last', () => {
-	expect(AREAS.map((a) => a.key)).toEqual(['overview', 'network', 'config', 'operations', 'monitoring', 'settings']);
+it('has the six areas: DHCP config above Network, settings last', () => {
+	expect(AREAS.map((a) => a.key)).toEqual(['overview', 'config', 'network', 'operations', 'monitoring', 'settings']);
 	expect(AREAS.at(-1)?.bottom).toBe(true);
 });
 it('picks the active tab', () => {

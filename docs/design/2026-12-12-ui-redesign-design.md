@@ -68,6 +68,8 @@ known device). Inspired by, not copied (Dan).
     The DHCP server sections are in DHCP config › Global settings, together
     with the global blocks; Settings holds only Mooring and Account, and
     Lifecycle is under Monitoring only.
+    DHCP config stands above Network in the area bar, following the natural
+    scope of changes (Dan, same day).
 - **G3. Overview is the home page** (`/`): dhcpd state, drift, draft,
   things needing attention, subnet usage, recent deployments, latest events.
 - **G4. Entity pages with tabs.** Reservation: General · Options ·
