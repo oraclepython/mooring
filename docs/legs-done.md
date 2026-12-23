@@ -18,7 +18,7 @@ after they are done; the plan of record for work not yet started is the
   were written while each leg was being built and are often out of date,
   so this page gives the final state.
 
-Last swept 2026-12-23: ns10 524163e = main (documents only since).
+Last swept 2026-12-23: ns10 5242d97 = main (documents only since).
 
 ## Legs
 
@@ -82,3 +82,4 @@ Finished outside a numbered leg; never shipped to ns10.
 | [B-057 as a distant leg](03.legs-done/item-2026-12-12-b057-distant-leg.md) | 2026-12-12 · PR #70 |
 | [Tracking records auto-approved](03.legs-done/item-2026-12-12-tracking-auto-approval.md) | 2026-12-12 · PR #71 |
 | [Address outside every subnet is refused](03.legs-done/item-2026-12-23-address-outside-subnets.md) | 2026-12-23 · PR #180 |
+| [Warning when a client's name can forge dhcpd log lines](03.legs-done/item-2026-12-23-client-name-line-break.md) | 2026-12-23 · PR #182 |
