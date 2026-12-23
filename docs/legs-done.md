@@ -18,7 +18,7 @@ after they are done; the plan of record for work not yet started is the
   were written while each leg was being built and are often out of date,
   so this page gives the final state.
 
-Last swept 2026-12-23: ns10 5864a6f = main (documents only since).
+Last swept 2026-12-23: ns10 8855e8b = main (documents only since).
 
 ## Legs
 
@@ -88,3 +88,4 @@ Finished outside a numbered leg; never shipped to ns10.
 | [DHCP config above Network in the area bar](03.legs-done/item-2026-12-23-dhcp-config-above-network.md) | 2026-12-23 · PR #192 |
 | [One look for edit, delete and batch buttons](03.legs-done/item-2026-12-23-unified-buttons.md) | 2026-12-23 · PRs #194, #196 |
 | [A rename leaves the DNS hostname alone](03.legs-done/item-2026-12-23-rename-keeps-dns-hostname.md) | 2026-12-23 · PR #199 |
+| [The Deploy page follows the draft](03.legs-done/item-2026-12-23-deploy-page-follows-draft.md) | 2026-12-23 · PR #202 |
