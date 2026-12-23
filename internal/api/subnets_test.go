@@ -232,19 +232,23 @@ func TestSubnetOptionsAndStatements(t *testing.T) {
 		t.Fatalf("replace statement: %d %v", code, m)
 	}
 	cur := m["etag"].(string)
-	for _, tc := range []struct{ method, path, body string }{
-		{"POST", "/v1/subnets/{subnet:10.0.0.0_24}/statements", `{"statement":"default-lease-time 100"}`},
-		{"POST", "/v1/subnets/{subnet:10.0.0.0_24}/statements", `{"statement":"range 10.0.0.5 10.0.0.6"}`},
-		{"PUT", "/v1/subnets/{subnet:10.0.0.0_24}/options/routers", `{"value":"[REDACTED]"}`},
-		{"PUT", "/v1/subnets/10.9.0.0_24/options/routers", `{"value":"10.9.0.1"}`},
-		{"DELETE", "/v1/subnets/{subnet:10.0.0.0_24}/options/routers", ``},
-		{"PATCH", "/v1/subnets/{subnet:10.0.0.0_24}", `{"network":"10.0.2.0/24"}`},
-		{"PATCH", "/v1/subnets/{subnet:10.0.0.0_24}", `{"pools":[]}`},
-		{"PATCH", "/v1/subnets/{subnet:10.0.0.0_24}", `{"other":[]}`},
-		{"PATCH", "/v1/subnets/{subnet:10.0.0.0_24}", `{"comments":[]}`},
+	for _, tc := range []struct {
+		method, path, body string
+		status             int
+		code               string // "" for a problem without errors
+	}{
+		{"POST", "/v1/subnets/{subnet:10.0.0.0_24}/statements", `{"statement":"default-lease-time 100"}`, 409, "exists"},
+		{"POST", "/v1/subnets/{subnet:10.0.0.0_24}/statements", `{"statement":"range 10.0.0.5 10.0.0.6"}`, 422, "wrong_kind"},
+		{"PUT", "/v1/subnets/{subnet:10.0.0.0_24}/options/routers", `{"value":"[REDACTED]"}`, 400, "masked_secret"},
+		{"PUT", "/v1/subnets/{none:subnet}/options/routers", `{"value":"10.9.0.1"}`, 404, ""},
+		{"DELETE", "/v1/subnets/{subnet:10.0.0.0_24}/options/routers", ``, 404, ""},
+		{"PATCH", "/v1/subnets/{subnet:10.0.0.0_24}", `{"network":"10.0.2.0/24"}`, 400, "read_only"},
+		{"PATCH", "/v1/subnets/{subnet:10.0.0.0_24}", `{"pools":[]}`, 400, "read_only"},
+		{"PATCH", "/v1/subnets/{subnet:10.0.0.0_24}", `{"other":[]}`, 400, "read_only"},
+		{"PATCH", "/v1/subnets/{subnet:10.0.0.0_24}", `{"comments":[]}`, 400, "read_only"},
 	} {
-		if w := f.do(tc.method, f.at(t, tc.path), f.authHdr(), tc.body, "If-Match", cur); w.Code < 400 {
-			t.Errorf("%s %s %s: %d", tc.method, tc.path, tc.body, w.Code)
+		if w := f.do(tc.method, f.at(t, tc.path), f.authHdr(), tc.body, "If-Match", cur); w.Code != tc.status || strings.Join(problemCodes(t, w.Body.Bytes()), ",") != tc.code {
+			t.Errorf("%s %s %s: %d %s", tc.method, tc.path, tc.body, w.Code, w.Body.String())
 		}
 		f.unchanged(t, cur)
 	}

@@ -49,53 +49,6 @@ type fixture struct {
 	dir   string // the store's folder
 }
 
-// hostIDs is the id of each host of the draft head, by name.
-func (f *fixture) hostIDs() map[string]string {
-	ctx := context.Background()
-	d, err := f.srv.store.Draft(ctx)
-	if err != nil {
-		return nil
-	}
-	m, _, err := f.srv.pipeline.Revision(ctx, d.HeadID)
-	if err != nil {
-		return nil
-	}
-	out := map[string]string{}
-	for _, h := range findHosts(m) {
-		out[h.host.Name] = h.host.ID
-	}
-	return out
-}
-
-// subnetIDs is the id of each subnet of the draft head by key, and of each
-// pool by "subnet key/pool key".
-func (f *fixture) subnetIDs() (subs, pools map[string]string) {
-	ctx := context.Background()
-	d, err := f.srv.store.Draft(ctx)
-	if err != nil {
-		return nil, nil
-	}
-	m, _, err := f.srv.pipeline.Revision(ctx, d.HeadID)
-	if err != nil {
-		return nil, nil
-	}
-	subs, pools = map[string]string{}, map[string]string{}
-	for _, sa := range findSubnets(m) {
-		k := model.SubnetKey(sa.subnet)
-		if _, dup := subs[k]; !dup {
-			subs[k] = sa.subnet.ID
-		}
-		for _, it := range sa.subnet.Body {
-			if p, ok := it.(*model.Pool); ok {
-				pools[k+"/"+model.PoolKey(p)] = p.ID
-			}
-		}
-	}
-	return subs, pools
-}
-
-func (f *fixture) subnetIDsOnly() map[string]string { subs, _ := f.subnetIDs(); return subs }
-
 func newFixture(t *testing.T, maxBody int64) *fixture {
 	t.Helper()
 	ctx := context.Background()

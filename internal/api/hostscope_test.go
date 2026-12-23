@@ -37,25 +37,23 @@ func hasScope(fs []map[string]any, id string) bool {
 
 func TestMoveHostIntoForeignSubnet(t *testing.T) {
 	f, tag := hostFixture(t, hostScopeSrc)
-	subs, _ := f.subnetIDs()
-	ids := f.hostIDs()
-	w := f.do("PATCH", "/v1/reservations/"+ids["a"], f.authHdr(), `{"parent":"`+subs["198.51.100.0_24"]+`"}`, "If-Match", tag)
-	if w.Code != 422 || !hasScope(scopeProblem(t, w.Body.Bytes()), ids["a"]) {
+	a, b := idOf(t, f, "host:a"), idOf(t, f, "host:b")
+	w := f.do("PATCH", "/v1/reservations/"+a, f.authHdr(), `{"parent":"`+idOf(t, f, "subnet:198.51.100.0_24")+`"}`, "If-Match", tag)
+	if w.Code != 422 || !hasScope(scopeProblem(t, w.Body.Bytes()), a) {
 		t.Fatalf("move into foreign subnet: %d %s", w.Code, w.Body.String())
 	}
 	if m := w.Body.String(); !strings.Contains(m, "host a is declared in subnet 198.51.100.0/24 but its fixed address 192.0.2.5 is not in that subnet") {
 		t.Errorf("message: %s", m)
 	}
-	if code, m := f.write(t, "PATCH", "/v1/reservations/"+ids["b"], tag, `{"parent":"global"}`); code != 200 {
+	if code, m := f.write(t, "PATCH", "/v1/reservations/"+b, tag, `{"parent":"global"}`); code != 200 {
 		t.Errorf("move to global: %d %v", code, m)
 	}
 }
 
 func TestCreateHostInForeignSubnet(t *testing.T) {
 	f, tag := hostFixture(t, hostScopeSrc)
-	subs, _ := f.subnetIDs()
 	w := f.do("POST", "/v1/reservations", f.authHdr(),
-		`{"name":"n","mac":"02:00:00:00:00:09","fixed_addresses":["192.0.2.9"],"parent":"`+subs["198.51.100.0_24"]+`"}`, "If-Match", tag)
+		`{"name":"n","mac":"02:00:00:00:00:09","fixed_addresses":["192.0.2.9"],"parent":"`+idOf(t, f, "subnet:198.51.100.0_24")+`"}`, "If-Match", tag)
 	if w.Code != 422 || !strings.Contains(w.Body.String(), "S-host-scope") {
 		t.Fatalf("create: %d %s", w.Code, w.Body.String())
 	}
@@ -63,7 +61,7 @@ func TestCreateHostInForeignSubnet(t *testing.T) {
 
 func TestEditFixedAddressOutOfSubnet(t *testing.T) {
 	f, tag := hostFixture(t, hostScopeSrc)
-	id := f.hostIDs()["c"]
+	id := idOf(t, f, "host:c")
 	w := f.do("PATCH", "/v1/reservations/"+id, f.authHdr(), `{"fixed_addresses":["198.51.100.9"]}`, "If-Match", tag)
 	if w.Code != 422 || !hasScope(scopeProblem(t, w.Body.Bytes()), id) {
 		t.Fatalf("edit: %d %s", w.Code, w.Body.String())
@@ -73,9 +71,8 @@ func TestEditFixedAddressOutOfSubnet(t *testing.T) {
 func TestBatchHostScope(t *testing.T) {
 	f, tag := hostFixture(t, hostScopeSrc)
 	f.srv.RegisterBatch()
-	subs, _ := f.subnetIDs()
-	id := f.hostIDs()["a"]
-	ops := `{"operations":[{"method":"PATCH","path":"/v1/reservations/` + id + `","body":{"parent":"` + subs["198.51.100.0_24"] + `"}}]}`
+	id := idOf(t, f, "host:a")
+	ops := `{"operations":[{"method":"PATCH","path":"/v1/reservations/` + id + `","body":{"parent":"` + idOf(t, f, "subnet:198.51.100.0_24") + `"}}]}`
 	for _, path := range []string{"/v1/draft/batch?dry_run=true", "/v1/draft/batch"} {
 		w := f.do("POST", path, f.authHdr(), ops, "If-Match", tag)
 		if w.Code != 422 || !hasScope(scopeProblem(t, w.Body.Bytes()), id) {
@@ -97,7 +94,7 @@ func TestValidateFindings(t *testing.T) {
 	f.srv.cfg.DataDir = t.TempDir()
 	f.srv.RegisterReservations()
 	f.srv.RegisterDeployments(&deploytest.Helper{Dir: filepath.Dir(path), Live: "dhcpd.conf"})
-	id := f.hostIDs()["m"]
+	id := idOf(t, f, "host:m")
 	w = f.do("POST", "/v1/draft/validate", f.authHdr(), "")
 	var v struct {
 		Ok       bool

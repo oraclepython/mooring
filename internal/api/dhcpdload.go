@@ -103,6 +103,9 @@ func (s *Server) NoteLoadedFile(ctx context.Context) {
 		s.log.Warn("loaded file not hashed", "err_type", errType(err))
 		return
 	}
+	if s.loadedReadHook != nil {
+		s.loadedReadHook()
+	}
 	after, err := fileChangedAt(s.cfg.LiveFile)
 	if err != nil {
 		s.log.Warn("loaded file not hashed", "err_type", errType(err))

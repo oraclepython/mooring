@@ -198,8 +198,7 @@ func gridFx(t *testing.T) (*fixture, string, string) {
 	t.Helper()
 	f, tag := ns10FixtureSrc(t, gridSrc)
 	f.srv.RegisterLeases()
-	subs, _ := f.subnetIDs()
-	id := subs["192.168.30.0_24"]
+	id := idOf(t, f, "subnet:192.168.30.0_24")
 	if code, _, body := f.jsonOf(t, "PUT", "/v1/profile/subnets/"+id, r30, tag); code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}
@@ -321,8 +320,7 @@ func TestSubnetGrid(t *testing.T) {
 
 func TestSubnetGridNoProfile(t *testing.T) {
 	f := newLeaseFx(t)
-	subs, _ := f.subnetIDs()
-	id := subs["192.168.30.0_24"]
+	id := idOf(t, f.fixture, "subnet:192.168.30.0_24")
 	m := body(t, f.do("GET", "/v1/subnets/"+id+"/grid", f.authHdr(), ""), 200)
 	if m["ranges"].(map[string]any)["static"] != nil {
 		t.Fatalf("%v", m["ranges"])
@@ -361,8 +359,7 @@ func TestSubnetGridErrors(t *testing.T) {
 	}
 	g, _ := ns10FixtureSrc(t, "subnet 10.1.0.0 netmask 255.255.0.0 { }\n")
 	g.srv.RegisterLeases()
-	subs, _ := g.subnetIDs()
-	w := g.do("GET", "/v1/subnets/"+subs["10.1.0.0_16"]+"/grid", g.authHdr(), "")
+	w := g.do("GET", "/v1/subnets/"+idOf(t, g, "subnet:10.1.0.0_16")+"/grid", g.authHdr(), "")
 	if w.Code != 422 || problemCode(t, w.Body.String()) != "grid_too_large" || !strings.Contains(w.Body.String(), "grids are drawn for /22 and smaller subnets") {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}

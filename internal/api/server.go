@@ -363,6 +363,9 @@ type Server struct {
 	logSrc      *logsub.Subscriber
 	inst        instanceState
 	instanceDNS func(server string, key dnsclient.Key) instanceQuerier
+	// loadedReadHook is a test seam: NoteLoadedFile calls it right after it
+	// has read the live file (nil: nothing).
+	loadedReadHook func()
 
 	// mopts is the current Mooring settings (LoadMooringSettings); nil: not
 	// loaded. moptsHooks run after a stored change.
