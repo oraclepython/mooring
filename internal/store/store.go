@@ -383,13 +383,15 @@ type Store interface {
 	// body NULL and no ops). An empty draft is replayable with no ops.
 	DraftOps(ctx context.Context) (ops []Op, replayable bool, err error)
 	// DriftRecord stores e (ID and DetectedAt set by the store when empty)
-	// and returns it.
-	DriftRecord(ctx context.Context, e DriftEvent) (DriftEvent, error)
+	// and returns it. With resolveBy not empty, every unresolved
+	// drift/unparseable event is marked resolved now with it, in the same
+	// transaction: on an error nothing is stored or resolved.
+	DriftRecord(ctx context.Context, e DriftEvent, resolveBy string) (DriftEvent, error)
 	// DriftCurrent returns the latest event, or ErrNotFound when none.
 	DriftCurrent(ctx context.Context) (DriftEvent, error)
-	// DriftResolve marks every unresolved drift/unparseable event resolved
-	// now with by; it returns how many it marked.
-	DriftResolve(ctx context.Context, by string) (int, error)
+	// DriftPrune deletes the events detected before before, except the one
+	// DriftCurrent returns, and returns how many.
+	DriftPrune(ctx context.Context, before time.Time) (int, error)
 	// Revision returns one revision with its model.
 	Revision(ctx context.Context, id string) (Revision, error)
 	// Revisions lists all revisions newest first, without their models.
@@ -555,6 +557,10 @@ type Store interface {
 	SessionCheck(ctx context.Context, plaintext string, now time.Time, touch bool, idle, max time.Duration) (tokenID string, expires time.Time, ok bool, err error)
 	// SessionDelete ends a session; no error if it does not exist.
 	SessionDelete(ctx context.Context, plaintext string) error
+	// SessionPrune deletes the sessions SessionCheck would refuse: last seen
+	// at or before idleBefore, or created at or before createdBefore. It
+	// returns how many.
+	SessionPrune(ctx context.Context, idleBefore, createdBefore time.Time) (int, error)
 	// DeploymentCreate stores d with a new ID and returns it.
 	DeploymentCreate(ctx context.Context, d Deployment) (Deployment, error)
 	// DeploymentUpdate stores d's Status, Backup, Problems and Finished;

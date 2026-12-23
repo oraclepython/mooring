@@ -93,30 +93,45 @@ func (s *Server) FlushAudit(ctx context.Context) {
 var auditHour = time.Hour
 
 // RunAudit runs the audit housekeeping until ctx ends: it flushes the
-// unauthenticated aggregate every minute and once more on return, and, when
-// the audit_retention_days setting is above 0, deletes audit rows older than
-// that many days at start and then every audit_prune_hours hours (within
-// auditOpTimeout, a failure logged; the store deletes in batches). Both are
-// read at each sweep, and a change of the interval restarts the sweep timer
-// at once (a hook signals the loop; nothing is polled). Nothing but audit
-// rows is ever deleted.
+// unauthenticated aggregate every minute and once more on return, and, at
+// start and then every audit_prune_hours hours, deletes the expired sessions
+// and, when the audit_retention_days setting is above 0, the audit rows and
+// drift events older than that many days (the newest drift event stays).
+// Each deletion is within auditOpTimeout and logs its own failure; the store
+// deletes audit rows in batches. The settings are read at each sweep, and a
+// change of the interval restarts the sweep timer at once (a hook signals
+// the loop; nothing is polled).
 func (s *Server) RunAudit(ctx context.Context) {
-	prune := func() {
-		retentionDays := s.Mooring().AuditRetentionDays
-		if retentionDays <= 0 {
-			return
-		}
-		cut := time.Now().AddDate(0, 0, -retentionDays)
+	// sweep1 runs one deletion on its own deadline, so one failing or slow
+	// never stops the others
+	sweep1 := func(del func(context.Context) (int, error), failed, done string, attrs ...any) {
 		pctx, cancel := boundedAudit(ctx)
 		defer cancel()
-		n, err := s.store.AuditPrune(pctx, cut)
+		n, err := del(pctx)
 		if err != nil {
-			s.log.Error("audit retention failed", "err_type", errType(err))
+			s.log.Error(failed, "err_type", errType(err))
 			return
 		}
 		if n > 0 {
-			s.log.Info("audit rows pruned", "deleted", n, "retention_days", retentionDays)
+			s.log.Info(done, append([]any{"deleted", n}, attrs...)...)
 		}
+	}
+	prune := func() {
+		ms, now := s.Mooring(), time.Now()
+		// a session nobody presents again is never seen by SessionCheck; the
+		// limits are those auth.go checks with
+		sweep1(func(c context.Context) (int, error) {
+			return s.store.SessionPrune(c, now.Add(-time.Duration(ms.SessionIdleMinutes)*time.Minute),
+				now.Add(-time.Duration(ms.SessionMaxHours)*time.Hour))
+		}, "session pruning failed", "expired sessions pruned")
+		if ms.AuditRetentionDays <= 0 {
+			return
+		}
+		cut, days := now.AddDate(0, 0, -ms.AuditRetentionDays), []any{"retention_days", ms.AuditRetentionDays}
+		sweep1(func(c context.Context) (int, error) { return s.store.AuditPrune(c, cut) },
+			"audit retention failed", "audit rows pruned", days...)
+		sweep1(func(c context.Context) (int, error) { return s.store.DriftPrune(c, cut) },
+			"drift event retention failed", "drift events pruned", days...)
 	}
 	interval := func() time.Duration { return time.Duration(s.Mooring().AuditPruneHours) * auditHour }
 	changed := make(chan struct{}, 1)

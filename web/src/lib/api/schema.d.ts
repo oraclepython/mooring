@@ -19417,6 +19417,7 @@ export interface components {
             dns_sweep_hours: number;
             history_days: number;
             lease_history_days: number;
+            /** @description Days that audit rows and drift events are kept (the newest drift event always stays); 0 keeps all. */
             audit_retention_days: number;
             audit_prune_hours: number;
             leases_debounce_ms: number;
@@ -19474,6 +19475,7 @@ export interface components {
             dns_sweep_hours?: number;
             history_days?: number;
             lease_history_days?: number;
+            /** @description Days that audit rows and drift events are kept (the newest drift event always stays); 0 keeps all. */
             audit_retention_days?: number;
             audit_prune_hours?: number;
             leases_debounce_ms?: number;

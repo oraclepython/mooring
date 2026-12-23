@@ -27233,6 +27233,7 @@
       "maximum": 3650
      },
      "audit_retention_days": {
+      "description": "Days that audit rows and drift events are kept (the newest drift event always stays); 0 keeps all.",
       "type": "integer",
       "minimum": 0,
       "maximum": 3650
@@ -27485,6 +27486,7 @@
       "maximum": 3650
      },
      "audit_retention_days": {
+      "description": "Days that audit rows and drift events are kept (the newest drift event always stays); 0 keeps all.",
       "type": "integer",
       "minimum": 0,
       "maximum": 3650

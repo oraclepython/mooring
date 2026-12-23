@@ -155,7 +155,7 @@ func TestDriftCurrent(t *testing.T) {
 		t.Fatalf("current %v (present %v), want null", v, ok)
 	}
 	_, err := d.srv.store.DriftRecord(context.Background(), store.DriftEvent{Kind: store.DriftDrift,
-		Changed: []store.DriftChange{{EntityID: "e1", Field: "routers"}}})
+		Changed: []store.DriftChange{{EntityID: "e1", Field: "routers"}}}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

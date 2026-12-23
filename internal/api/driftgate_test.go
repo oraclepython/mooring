@@ -42,7 +42,7 @@ func recordDrift(t *testing.T, f *fixture, e store.DriftEvent) {
 		}
 		e.BaseRevision = d.BaseID
 	}
-	if _, err := f.srv.store.DriftRecord(context.Background(), e); err != nil {
+	if _, err := f.srv.store.DriftRecord(context.Background(), e, ""); err != nil {
 		t.Fatal(err)
 	}
 }

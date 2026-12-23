@@ -114,15 +114,16 @@ func (c *Checker) check(ctx context.Context, reason string) (store.DriftEvent, e
 			return prev, nil
 		}
 	}
-	rec, err := c.Store.DriftRecord(ctx, ev)
+	// the record and the resolve of what it ends are one write: a failure
+	// stores neither, and the next check does both
+	resolveBy := ""
+	open := prev.Kind == store.DriftDrift || prev.Kind == store.DriftUnparseable
+	if open && (ev.Kind == store.DriftClear || ev.Kind == store.DriftReformatted) {
+		resolveBy = reason
+	}
+	rec, err := c.Store.DriftRecord(ctx, ev, resolveBy)
 	if err != nil {
 		return store.DriftEvent{}, fmt.Errorf("drift check: record: %w", err)
-	}
-	open := prev.Kind == store.DriftDrift || prev.Kind == store.DriftUnparseable
-	if open && (rec.Kind == store.DriftClear || rec.Kind == store.DriftReformatted) {
-		if _, err := c.Store.DriftResolve(ctx, reason); err != nil {
-			return rec, fmt.Errorf("drift check: resolve: %w", err)
-		}
 	}
 	if c.OnRecord != nil {
 		c.OnRecord(rec)

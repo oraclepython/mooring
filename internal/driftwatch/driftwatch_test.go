@@ -192,15 +192,17 @@ func TestWatcherStandsDownWhileDeploying(t *testing.T) {
 	}
 }
 
-// spy records the reasons DriftResolve is called with.
+// spy records the reasons DriftRecord resolves with.
 type spy struct {
 	store.Store
 	by []string
 }
 
-func (s *spy) DriftResolve(ctx context.Context, by string) (int, error) {
-	s.by = append(s.by, by)
-	return s.Store.DriftResolve(ctx, by)
+func (s *spy) DriftRecord(ctx context.Context, e store.DriftEvent, by string) (store.DriftEvent, error) {
+	if by != "" {
+		s.by = append(s.by, by)
+	}
+	return s.Store.DriftRecord(ctx, e, by)
 }
 
 func TestResolveReasons(t *testing.T) {
@@ -314,15 +316,17 @@ func TestHookRestartResolvesDrift(t *testing.T) {
 	}
 }
 
-// resolveLog notes the reason of each DriftResolve.
+// resolveLog notes the reason of each resolving DriftRecord.
 type resolveLog struct {
 	store.Store
 	by *atomic.Value
 }
 
-func (s resolveLog) DriftResolve(ctx context.Context, by string) (int, error) {
-	s.by.Store(by)
-	return s.Store.DriftResolve(ctx, by)
+func (s resolveLog) DriftRecord(ctx context.Context, e store.DriftEvent, by string) (store.DriftEvent, error) {
+	if by != "" {
+		s.by.Store(by)
+	}
+	return s.Store.DriftRecord(ctx, e, by)
 }
 
 // failOnce fails the first DriftRecord.
@@ -331,12 +335,43 @@ type failOnce struct {
 	failed bool
 }
 
-func (s *failOnce) DriftRecord(ctx context.Context, e store.DriftEvent) (store.DriftEvent, error) {
+func (s *failOnce) DriftRecord(ctx context.Context, e store.DriftEvent, by string) (store.DriftEvent, error) {
 	if !s.failed {
 		s.failed = true
 		return store.DriftEvent{}, io.ErrUnexpectedEOF
 	}
-	return s.Store.DriftRecord(ctx, e)
+	return s.Store.DriftRecord(ctx, e, by)
+}
+
+// TestRecordFailureAnnouncesNothing: a check that cannot record (and resolve)
+// runs no OnRecord and publishes nothing; the next check does it all.
+func TestRecordFailureAnnouncesNothing(t *testing.T) {
+	f := newFx(t, true)
+	ctx := context.Background()
+	f.set(strings.Replace(f.base, "192.168.1.10", "192.168.1.99", 1))
+	if _, err := f.c.Check(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.nEvents()
+	records := 0
+	f.c.OnRecord = func(store.DriftEvent) { records++ }
+	f.c.Store = &failOnce{Store: f.st}
+	f.set(f.base)
+	if _, err := f.c.Check(ctx); !errors.Is(err, io.ErrUnexpectedEOF) || !strings.HasPrefix(err.Error(), "drift check: record: ") {
+		t.Fatalf("err = %v", err)
+	}
+	if n := f.nEvents(); records != 0 || n != 0 {
+		t.Fatalf("after a failed record: %d OnRecord, %d events", records, n)
+	}
+	if e, err := f.st.DriftCurrent(ctx); err != nil || e.Kind != store.DriftDrift || e.ResolvedAt != nil {
+		t.Fatalf("%+v %v", e, err)
+	}
+	if e, err := f.c.Check(ctx); err != nil || e.Kind != store.DriftClear {
+		t.Fatalf("%+v %v", e, err)
+	}
+	if n := f.nEvents(); records != 1 || n != 1 {
+		t.Fatalf("next check: %d OnRecord, %d events", records, n)
+	}
 }
 
 func TestWatcherChangedReportsFailureForRetry(t *testing.T) {

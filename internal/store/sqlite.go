@@ -546,6 +546,12 @@ func (s *SQLite) SessionDelete(ctx context.Context, plaintext string) error {
 	return err
 }
 
+// SessionPrune deletes the idle and the over-age sessions.
+func (s *SQLite) SessionPrune(ctx context.Context, idleBefore, createdBefore time.Time) (int, error) {
+	return s.client.Session.Delete().Where(session.Or(
+		session.LastSeenLTE(idleBefore.UTC()), session.CreatedAtLTE(createdBefore.UTC()))).Exec(ctx)
+}
+
 // tx runs fn in a transaction, rolling back on any error.
 func (s *SQLite) tx(ctx context.Context, fn func(*ent.Tx) error) error {
 	tx, err := s.client.Tx(ctx)
@@ -751,8 +757,8 @@ func (s *SQLite) DraftOps(ctx context.Context) ([]Op, bool, error) {
 	return out, true, nil
 }
 
-// DriftRecord stores e.
-func (s *SQLite) DriftRecord(ctx context.Context, e DriftEvent) (DriftEvent, error) {
+// DriftRecord stores e and, with resolveBy, resolves the open events.
+func (s *SQLite) DriftRecord(ctx context.Context, e DriftEvent, resolveBy string) (DriftEvent, error) {
 	if e.ID == "" {
 		id, err := newID()
 		if err != nil {
@@ -764,7 +770,29 @@ func (s *SQLite) DriftRecord(ctx context.Context, e DriftEvent) (DriftEvent, err
 		e.DetectedAt = time.Now()
 	}
 	e.DetectedAt = e.DetectedAt.UTC()
-	c := s.client.DriftEvent.Create().SetID(e.ID).SetDetectedAt(e.DetectedAt).SetKind(driftevent.Kind(e.Kind)).
+	var rec DriftEvent
+	err := s.tx(ctx, func(tx *ent.Tx) error {
+		r, err := driftCreate(tx, e).Save(ctx)
+		if err != nil {
+			return err
+		}
+		rec = driftFromEnt(r)
+		if resolveBy == "" {
+			return nil
+		}
+		return tx.DriftEvent.Update().
+			Where(driftevent.ResolvedAtIsNil(), driftevent.KindIn(driftevent.KindDrift, driftevent.KindUnparseable)).
+			SetResolvedAt(time.Now().UTC()).SetResolvedBy(driftevent.ResolvedBy(resolveBy)).Exec(ctx)
+	})
+	if err != nil {
+		return DriftEvent{}, err
+	}
+	return rec, nil
+}
+
+// driftCreate builds the insert of e.
+func driftCreate(tx *ent.Tx, e DriftEvent) *ent.DriftEventCreate {
+	c := tx.DriftEvent.Create().SetID(e.ID).SetDetectedAt(e.DetectedAt).SetKind(driftevent.Kind(e.Kind)).
 		SetLiveSha256(e.LiveSHA256).SetInode(e.Inode).SetBaseRevision(e.BaseRevision).SetParseError(e.ParseError)
 	if e.Diff != nil {
 		c.SetDiff(e.Diff)
@@ -782,11 +810,7 @@ func (s *SQLite) DriftRecord(ctx context.Context, e DriftEvent) (DriftEvent, err
 	if e.ResolvedBy != "" {
 		c.SetResolvedBy(driftevent.ResolvedBy(e.ResolvedBy))
 	}
-	r, err := c.Save(ctx)
-	if err != nil {
-		return DriftEvent{}, err
-	}
-	return driftFromEnt(r), nil
+	return c
 }
 
 // DriftCurrent returns the latest drift event.
@@ -802,11 +826,27 @@ func (s *SQLite) DriftCurrent(ctx context.Context) (DriftEvent, error) {
 	return driftFromEnt(r), nil
 }
 
-// DriftResolve marks the unresolved drift and unparseable events resolved.
-func (s *SQLite) DriftResolve(ctx context.Context, by string) (int, error) {
-	return s.client.DriftEvent.Update().
-		Where(driftevent.ResolvedAtIsNil(), driftevent.KindIn(driftevent.KindDrift, driftevent.KindUnparseable)).
-		SetResolvedAt(time.Now().UTC()).SetResolvedBy(driftevent.ResolvedBy(by)).Save(ctx)
+// DriftPrune deletes the old drift events but never the current one, however
+// old: it is the state of the live file.
+func (s *SQLite) DriftPrune(ctx context.Context, before time.Time) (int, error) {
+	n := 0
+	err := s.tx(ctx, func(tx *ent.Tx) error {
+		newest, err := tx.DriftEvent.Query().
+			Order(ent.Desc(driftevent.FieldDetectedAt), ent.Desc(driftevent.FieldID)).FirstID(ctx)
+		if ent.IsNotFound(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		n, err = tx.DriftEvent.Delete().
+			Where(driftevent.DetectedAtLT(before.UTC()), driftevent.IDNEQ(newest)).Exec(ctx)
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return n, nil
 }
 
 func driftFromEnt(r *ent.DriftEvent) DriftEvent {

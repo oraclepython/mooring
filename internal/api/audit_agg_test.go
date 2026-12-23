@@ -193,6 +193,98 @@ func TestRunAuditZeroKeeps(t *testing.T) {
 	}
 }
 
+// pruneSetup opens one idle-expired and one live session and records three
+// drift events, 60 days, 10 days and 1 hour old.
+func pruneSetup(t *testing.T, f *fixture) (expired, live string) {
+	t.Helper()
+	ctx := context.Background()
+	id, _, err := f.srv.store.TokenCreate(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if expired, err = f.srv.store.SessionCreate(ctx, id, now.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if live, err = f.srv.store.SessionCreate(ctx, id, now); err != nil {
+		t.Fatal(err)
+	}
+	for _, age := range []time.Duration{60 * 24 * time.Hour, 10 * 24 * time.Hour, time.Hour} {
+		e := store.DriftEvent{Kind: store.DriftClear, LiveSHA256: "aa", BaseRevision: "r", DetectedAt: now.Add(-age)}
+		if _, err := f.srv.store.DriftRecord(ctx, e, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return expired, live
+}
+
+// sessionKept reports whether the session's row exists: under huge limits
+// only a deleted one is refused.
+func sessionKept(t *testing.T, f *fixture, plain string) bool {
+	t.Helper()
+	_, _, ok, err := f.srv.store.SessionCheck(context.Background(), plain, time.Now(), false, 1000*time.Hour, 1000*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ok
+}
+
+// olderDrift counts the drift events besides the newest, by pruning them.
+func olderDrift(t *testing.T, f *fixture) int {
+	t.Helper()
+	n, err := f.srv.store.DriftPrune(context.Background(), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// TestRunAuditPrunesSessionsAndDrift: expired sessions go whatever the
+// retention is; old drift events go with the audit rows' cut.
+func TestRunAuditPrunesSessionsAndDrift(t *testing.T) {
+	for retention, older := range map[int]int{0: 2, 30: 1} {
+		f := newFixture(t, 0)
+		expired, live := pruneSetup(t, f)
+		runAuditStopped(t, f, retention)
+		if sessionKept(t, f, expired) || !sessionKept(t, f, live) {
+			t.Errorf("retention %d: expired kept or live gone", retention)
+		}
+		if n := olderDrift(t, f); n != older {
+			t.Errorf("retention %d: %d older drift events left, want %d", retention, n, older)
+		}
+		logs := f.logs.String()
+		if !strings.Contains(logs, "expired sessions pruned") || strings.Contains(logs, "drift events pruned") != (retention > 0) {
+			t.Errorf("retention %d: logs %s", retention, logs)
+		}
+	}
+}
+
+// sweepFails fails the session and drift pruning.
+type sweepFails struct{ store.Store }
+
+func (sweepFails) SessionPrune(context.Context, time.Time, time.Time) (int, error) {
+	return 0, errors.New("database is locked")
+}
+
+func (sweepFails) DriftPrune(context.Context, time.Time) (int, error) {
+	return 0, errors.New("database is locked")
+}
+
+// TestRunAuditPruneFailuresIndependent: each pruning runs and is logged
+// though the others fail.
+func TestRunAuditPruneFailuresIndependent(t *testing.T) {
+	f := newFixture(t, 0)
+	p := &auditProbe{auditRecorder: f.audit, pruneErr: errors.New("database is locked")}
+	f.srv.store = sweepFails{p}
+	runAuditStopped(t, f, 30)
+	logs := f.logs.String()
+	for _, want := range []string{"session pruning failed", "audit retention failed", "drift event retention failed"} {
+		if !strings.Contains(logs, want) {
+			t.Errorf("%q not logged: %s", want, logs)
+		}
+	}
+}
+
 // TestRunAuditResetsInterval: a change of audit_prune_hours takes effect at
 // once, not after the old interval.
 func TestRunAuditResetsInterval(t *testing.T) {
