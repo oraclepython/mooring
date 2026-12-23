@@ -270,7 +270,7 @@ func (s *Server) handleSubnetGrid(w http.ResponseWriter, r *http.Request) {
 		if mm == nil {
 			return out
 		}
-		_, _, hosts := semantic.Places(mm)
+		_, _, hosts, _ := semantic.Places(mm)
 		for _, hp := range hosts {
 			for _, hi := range hp.Host.Body {
 				if fa, ok := hi.(*model.FixedAddress); ok {

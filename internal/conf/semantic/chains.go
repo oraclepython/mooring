@@ -142,7 +142,10 @@ func HostSubnet(m *model.Model, host *model.Host) (*model.Subnet, bool) {
 // pool declared in a shared network, the subnet of that shared network
 // that holds the start of its first range (dhcpd finds each range's subnet
 // by address, server/mdb.c:952 find_grouped_subnet, called from
-// new_address_range). ok is false when there is none.
+// new_address_range). ok is false when there is none. dhcpd accepts a pool
+// whose ranges lie in several subnets of the shared network and then applies
+// each address's own subnet; Mooring judges such a pool by the first range's
+// subnet only.
 func PoolSubnet(m *model.Model, pool *model.Pool) (*model.Subnet, bool) {
 	ix := buildIndex(m)
 	p := ix.byPtr[pool]
