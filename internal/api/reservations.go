@@ -729,10 +729,11 @@ func (p hostFields) applyDDNS(h *model.Host) error {
 }
 
 // followRename moves the text ddns-hostname of h along with a rename of the
-// host from old to its current name, when it equals old.
+// host from old to its current name, when it equals old ignoring case (DNS
+// names have no case).
 func followRename(h *model.Host, old string) {
 	for _, x := range h.Body {
-		if p, ok := x.(*model.Param); ok && isTextDDNSHostname(x) && string(p.Args[0].(model.Text)) == old {
+		if p, ok := x.(*model.Param); ok && isTextDDNSHostname(x) && strings.EqualFold(string(p.Args[0].(model.Text)), old) {
 			p.Args = []model.Value{model.Text(h.Name)}
 		}
 	}
