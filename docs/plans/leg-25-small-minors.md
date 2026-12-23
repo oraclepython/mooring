@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development (Mooring: sonnet subagents, briefs per skill `mooring-brief`).
 
-**Progress:** awaits Dan's approval; nothing built.
+**Progress:** approved by Dan 2026-12-23; in progress.
 
 **Goal:** the real faults among the N9 leftovers are fixed, the others closed with a reason.
 Notes and decisions: [`leg-25-small-minors.md`](../design/leg-25-small-minors.md).

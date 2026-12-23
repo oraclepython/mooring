@@ -1,6 +1,6 @@
 # Leg 25: small API, model and ops minors — notes
 
-Status: **plan awaits Dan's approval** ([plan](../plans/leg-25-small-minors.md)). Dan, 2026-12-23: "go ahead" to writing these notes and the plan,
+Status: **in progress**, plan approved by Dan 2026-12-23 ([plan](../plans/leg-25-small-minors.md)). Dan, 2026-12-23: "go ahead" to writing these notes and the plan,
 to moving B-181 out of N9 and to closing B-088, B-089 and B-165.
 Item: N9 (26 backlog entries; 22 left after those four).
 
@@ -75,3 +75,4 @@ See the [plan](../plans/leg-25-small-minors.md).
 ## 5. Decision log
 
 1. Start, 2026-12-23, Dan: "go ahead" (notes, plan, B-181 out of N9, B-088, B-089 and B-165 closed).
+2. Plan, 2026-12-23, Dan: "approved. Build, open prs, merge and deploy."
