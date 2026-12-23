@@ -141,6 +141,9 @@ const ddnsHostnameParam = "ddns-hostname"
 // CodeInvalidDDNSHostname is the 422 for an empty ddns_hostname.
 const CodeInvalidDDNSHostname = "invalid_ddns_hostname"
 
+// CodeSetByExpression is the 422 for a ddns_hostname set on a host whose ddns-hostname is an expression.
+const CodeSetByExpression = "set_by_expression"
+
 // isDDNSHostname is any ddns-hostname statement of a host.
 func isDDNSHostname(x model.HostItem) bool {
 	p, ok := x.(*model.Param)
@@ -715,7 +718,7 @@ func (p hostFields) applyDDNS(h *model.Host) error {
 			if p.ddnsImplicit {
 				return nil
 			}
-			return &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "ddns_hostname", Code: validate.CodeWrongKind, Message: "set by expression; edit the statement"}}}
+			return &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "ddns_hostname", Code: CodeSetByExpression, Message: "set by expression; edit the statement"}}}
 		}
 	}
 	val := p.ddns

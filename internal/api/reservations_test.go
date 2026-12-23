@@ -805,7 +805,7 @@ func TestReservationDDNSHostnameExpressionReadOnly(t *testing.T) {
 	if !hasStatement(m, `ddns-hostname = concat("h-", "x")`) {
 		t.Errorf("statements: %v", m["statements"])
 	}
-	for body, want := range map[string]string{`{"ddns_hostname":"y"}`: "wrong_kind", `{"ddns_hostname":{"expression":"x"}}`: "read_only"} {
+	for body, want := range map[string]string{`{"ddns_hostname":"y"}`: "set_by_expression", `{"ddns_hostname":{"expression":"x"}}`: "read_only"} {
 		w := f.do("PATCH", "/v1/reservations/"+id, f.authHdr(), body, "If-Match", tag)
 		wantStatus := 422
 		if want == "read_only" {
@@ -857,15 +857,38 @@ func TestReservationDDNSHostnameExpressionReplacesText(t *testing.T) {
 	f2, tag2 := hostFixture(t, "")
 	id2 := f2.hostIDs()["host003"]
 	w := f2.do("PATCH", "/v1/reservations/"+id2, f2.authHdr(), st+`,"ddns_hostname":"x"}`, "If-Match", tag2)
-	if p, c := ddnsErr(t, w.Body.Bytes()); w.Code != 422 || p != "ddns_hostname" || c != "wrong_kind" {
+	if p, c := ddnsErr(t, w.Body.Bytes()); w.Code != 422 || p != "ddns_hostname" || c != "set_by_expression" {
 		t.Errorf("%d %s", w.Code, w.Body.String())
 	}
 	f2.unchanged(t, tag2)
 	// POST /statements cannot add a second one.
 	f3, tag3 := hostFixture(t, "")
 	id3 := f3.hostIDs()["host003"]
-	if w := f3.do("POST", "/v1/reservations/"+id3+"/statements", f3.authHdr(), `{"statement":"ddns-hostname = concat(\"a\", \"b\")"}`, "If-Match", tag3); w.Code < 400 && ddnsCount(t, f3, id3) != 1 {
-		t.Errorf("duplicate via /statements: %d", w.Code)
+	w = f3.do("POST", "/v1/reservations/"+id3+"/statements", f3.authHdr(), `{"statement":"ddns-hostname = concat(\"a\", \"b\")"}`, "If-Match", tag3)
+	if p, c := ddnsErr(t, w.Body.Bytes()); w.Code != 409 || p != "statement" || c != "exists" {
+		t.Errorf("duplicate via /statements: %d %s", w.Code, w.Body.String())
+	}
+	f3.unchanged(t, tag3)
+}
+
+func TestReservationDDNSHostnamePostTextAndExpression(t *testing.T) {
+	f, tag := hostFixture(t, "")
+	w := f.do("POST", "/v1/reservations", f.authHdr(), `{"name":"pt","mac":"02:00:00:00:00:96","fixed_addresses":["192.168.30.96"],"ddns_hostname":"q","statements":[{"text":"ddns-hostname = concat(\"a\", \"b\")"}]}`, "If-Match", tag)
+	if p, c := ddnsErr(t, w.Body.Bytes()); w.Code != 422 || p != "ddns_hostname" || c != "set_by_expression" {
+		t.Errorf("%d %s", w.Code, w.Body.String())
+	}
+	f.unchanged(t, tag)
+}
+
+func TestReservationDDNSHostnameWrongJSONType(t *testing.T) {
+	f, tag := hostFixture(t, "")
+	id := f.hostIDs()["host003"]
+	for _, v := range []string{`5`, `true`, `["a"]`} {
+		w := f.do("PATCH", "/v1/reservations/"+id, f.authHdr(), `{"ddns_hostname":`+v+`}`, "If-Match", tag)
+		if p, c := ddnsErr(t, w.Body.Bytes()); w.Code != 400 || p != "body" || c != "invalid_body" {
+			t.Errorf("%s: %d %s", v, w.Code, w.Body.String())
+		}
+		f.unchanged(t, tag)
 	}
 }
 
@@ -882,7 +905,7 @@ func TestReservationDDNSHostnameNullOnExpressionRefused(t *testing.T) {
 	f, tag := hostFixture(t, readFixture(t)+inheriting+"\nhost xh { fixed-address 192.168.50.7; hardware ethernet 02:00:00:00:00:77; ddns-hostname = concat(\"h-\", \"x\"); }\n")
 	id := f.hostIDs()["xh"]
 	w := f.do("PATCH", "/v1/reservations/"+id, f.authHdr(), `{"ddns_hostname":null}`, "If-Match", tag)
-	if p, c := ddnsErr(t, w.Body.Bytes()); w.Code != 422 || p != "ddns_hostname" || c != "wrong_kind" {
+	if p, c := ddnsErr(t, w.Body.Bytes()); w.Code != 422 || p != "ddns_hostname" || c != "set_by_expression" {
 		t.Errorf("%d %s", w.Code, w.Body.String())
 	}
 }
