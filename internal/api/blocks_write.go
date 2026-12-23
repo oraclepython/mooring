@@ -77,6 +77,11 @@ func blockPost(body []byte, path, parent string, region func(*model.Model) (any,
 		if err != nil {
 			return err
 		}
+		if req.BranchText != nil {
+			if err := checkBranchText(m, parent, branch, *req.BranchText); err != nil {
+				return err
+			}
+		}
 		bd, err := newBuilder(m, nil, pb)
 		if err != nil {
 			return err
@@ -104,6 +109,26 @@ func blockPost(body []byte, path, parent string, region func(*model.Model) (any,
 func branchRefusal() error {
 	return &draft.Refusal{Status: http.StatusUnprocessableEntity, Errors: validate.Errors{{Path: "branch", Code: "unknown_branch",
 		Message: `branch must name a branch of the block: "" (an if's body), "elsif/N", "else", "cases/N" or "default"`}}}
+}
+
+// checkBranchText refuses a create whose branch br of block id has another
+// text than want, the one a GET showed: the branches changed since the read.
+// A branch the block does not have is left to placeInBranch.
+func checkBranchText(m *model.Model, id, br, want string) error {
+	// The view reads the masked copy, so compare with that.
+	bv, err := newBlockViewer(m)
+	if err != nil {
+		return err
+	}
+	b, err := findBlock(bv.mm, id)
+	if err != nil {
+		return err
+	}
+	if have, ok := branchText(b, br); ok && have != want {
+		return &draft.Refusal{Status: http.StatusConflict, Errors: validate.Errors{{Path: "branch_text", Code: "branch_changed",
+			Message: "the branch at this position is not the one named by branch_text; read the block again"}}}
+	}
+	return nil
 }
 
 // placeInBranch appends it to the body of branch br of block b.
