@@ -23090,7 +23090,7 @@
         "type": "string"
        }
       },
-      "description": "DNS host name dhcpd registers for this reservation (ddns-hostname). Defaults to name on create; follows a rename when it equals the old name. null on POST or PATCH sets it to the name; \"\" is a 422 invalid_ddns_hostname. Read as {\"expression\": text} when set by an expression: read-only here, edited as a statement."
+      "description": "DNS host name dhcpd registers for this reservation (ddns-hostname). Defaults to name on create; follows a rename when it equals the old name ignoring case. null on POST or PATCH sets it to the name; \"\" is a 422 invalid_ddns_hostname. Read as {\"expression\": text} when set by an expression: read-only here, edited as a statement."
      },
      "fixed_addresses": {
       "type": "array",

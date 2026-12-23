@@ -745,6 +745,23 @@ func TestReservationDDNSHostnameFollowsRename(t *testing.T) {
 	}
 }
 
+func TestReservationDDNSHostnameFollowsRenameIgnoringCase(t *testing.T) {
+	for _, c := range []struct{ host, ddns, rename, want string }{
+		{"Host2", "host2", "other", "other"},
+		{"Host1", "Host1", "host1", "host1"},
+		{"Host1", "custom", "other", "custom"},
+	} {
+		t.Run(c.host+"/"+c.ddns, func(t *testing.T) {
+			f, tag := hostFixture(t, readFixture(t)+inheriting+fmt.Sprintf("\nhost %s { fixed-address 192.168.50.7; hardware ethernet 02:00:00:00:00:77; ddns-hostname %q; }\n", c.host, c.ddns))
+			id := f.hostIDs()[c.host]
+			code, m := f.write(t, "PATCH", "/v1/reservations/"+id, tag, fmt.Sprintf(`{"name":%q}`, c.rename))
+			if code != 200 || m["ddns_hostname"] != c.want {
+				t.Errorf("%d %v, want %q", code, m["ddns_hostname"], c.want)
+			}
+		})
+	}
+}
+
 func TestReservationDDNSHostnameKeepsDifferentOnRename(t *testing.T) {
 	f, tag := hostFixture(t, "")
 	id := f.hostIDs()["host003"]
