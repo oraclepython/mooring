@@ -31,7 +31,7 @@ func opBody(t *testing.T, o store.Op) map[string]any {
 func TestStoredOpCreateGetsAssignedID(t *testing.T) {
 	f, tag := subnetFixture(t, poolSrc)
 	before := len(storedOps(t, f))
-	code, b := f.write(t, "POST", "/v1/pools", tag, `{"subnet":"`+f.subnetIDsOnly()["10.0.1.0_24"]+`","ranges":[{"low":"10.0.1.5","high":"10.0.1.9"}]}`)
+	code, b := f.write(t, "POST", "/v1/pools", tag, `{"subnet":"`+idOf(t, f, "subnet:10.0.1.0_24")+`","ranges":[{"low":"10.0.1.5","high":"10.0.1.9"}]}`)
 	if code != 201 {
 		t.Fatalf("post: %d %v", code, b)
 	}
@@ -86,7 +86,7 @@ func TestStoredOpDeleteNoBody(t *testing.T) {
 func TestStoredOpsBatch(t *testing.T) {
 	f, tag := subnetFixture(t, poolSrc)
 	before := len(storedOps(t, f))
-	sub := f.subnetIDsOnly()["10.0.1.0_24"]
+	sub := idOf(t, f, "subnet:10.0.1.0_24")
 	req := `{"operations":[
 	{"method":"POST","path":"/v1/pools","body":{"subnet":"` + sub + `","ranges":[{"low":"10.0.1.5","high":"10.0.1.9"}]}},
 	{"method":"POST","path":"/v1/reservations","body":{"name":"bx1","mac":"02:00:00:00:00:b1"}},
@@ -114,7 +114,7 @@ func TestStoredOpProfilePut(t *testing.T) {
 		t.Fatalf("PUT: %d %s", code, body)
 	}
 	ops := storedOps(t, f)
-	if len(ops) != before+1 || ops[before].Method != "PUT" || ops[before].Path != "/v1/profile/subnets/"+f.subnetIDsOnly()["192.168.30.0_24"] || string(ops[before].Body) != r30 {
+	if len(ops) != before+1 || ops[before].Method != "PUT" || ops[before].Path != "/v1/profile/subnets/"+idOf(t, f, "subnet:192.168.30.0_24") || string(ops[before].Body) != r30 {
 		t.Errorf("ops %+v", ops)
 	}
 }
@@ -122,7 +122,7 @@ func TestStoredOpProfilePut(t *testing.T) {
 func TestStoredOpRefusedWriteNotStored(t *testing.T) {
 	f, tag := subnetFixture(t, poolSrc)
 	before := storedOps(t, f)
-	if code, b := f.write(t, "POST", "/v1/pools", tag, `{"subnet":"`+f.subnetIDsOnly()["10.0.1.0_24"]+`","ranges":[{"low":"10.9.9.5","high":"10.9.9.9"}]}`); code < 400 {
+	if code, b := f.write(t, "POST", "/v1/pools", tag, `{"subnet":"`+idOf(t, f, "subnet:10.0.1.0_24")+`","ranges":[{"low":"10.9.9.5","high":"10.9.9.9"}]}`); code < 400 {
 		t.Fatalf("not refused: %d %v", code, b)
 	}
 	if after := storedOps(t, f); len(after) != len(before) {

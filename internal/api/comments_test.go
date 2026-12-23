@@ -473,7 +473,7 @@ func TestCommentIDSurvivesRename(t *testing.T) {
 	if len(before) != 1 {
 		t.Fatalf("%v", before)
 	}
-	hostID := f.hostIDs()["a"]
+	hostID := idOf(t, f, "host:a")
 	if code, m, _ := f.cwrite(t, "PATCH", "/v1/reservations/"+hostID, tag, `{"name":"b"}`); code != 200 {
 		t.Fatalf("rename: %d %v", code, m)
 	}
@@ -486,7 +486,7 @@ func TestCommentIDSurvivesRename(t *testing.T) {
 // TestReservedComment: marker-shaped text is reserved for entity ids.
 func TestReservedComment(t *testing.T) {
 	f, tag := commentFixture(t, entityIDsSrc)
-	hostID := f.hostIDs()["a"]
+	hostID := idOf(t, f, "host:a")
 	for _, text := range []string{"# mooring-id: host=x", "#mooring-id:  y"} {
 		code, m, _ := f.cwrite(t, "POST", "/v1/comments", tag, `{"anchor":"`+hostID+`","position":"before","text":"`+text+`"}`)
 		if code != 400 || errCode(m) != "reserved_comment" || errPaths(m)[0] != "text reserved_comment" {

@@ -2,19 +2,13 @@ package api
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
 )
-
-// poolID is the id of the pool with first range key in the subnet with key
-// netKey, in the draft head.
-func (f *fixture) poolID(netKey, key string) string {
-	_, pools := f.subnetIDs()
-	return pools[netKey+"/"+key]
-}
 
 const poolSrc = "failover peer \"fp\" {\nprimary;\naddress 192.0.2.1;\nport 647;\npeer address 192.0.2.2;\npeer port 647;\n" +
 	"max-response-delay 60;\nmax-unacked-updates 10;\nmclt 3600;\nsplit 128;\nload balance max seconds 3;\n}\n" +
@@ -47,10 +41,16 @@ func TestPoolListAndGet(t *testing.T) {
 	if !hasStatement(m, "max-lease-time 600") {
 		t.Errorf("statements %v", m["statements"])
 	}
-	for _, p := range []string{"/v1/subnets/{subnet:10.0.0.0_24}/pools/10.0.0.101-10.0.0.150", "/v1/subnets/{subnet:10.0.1.0_24}/pools/10.0.0.100-10.0.0.150", "/v1/subnets/10.0.9.0_24/pools", "/v1/subnets/{subnet:10.0.0.0_24}/pools/nonsense"} {
-		if w := f.do("GET", f.at(t, p), f.authHdr(), ""); w.Code != 404 {
-			t.Errorf("%s: %d", p, w.Code)
-		}
+	// The mux's 404 has the same body as the handler's, so ask the mux too.
+	unknown := f.at(t, "/v1/pools/{none:pool}")
+	if _, pattern := f.srv.mux.Handler(httptest.NewRequest("GET", unknown, nil)); pattern != "GET /v1/pools/{id}" {
+		t.Errorf("unknown pool: route %q", pattern)
+	}
+	if w := f.do("GET", unknown, f.authHdr(), ""); w.Code != 404 || w.Body.String() != `{"type":"about:blank","title":"Not Found","status":404}`+"\n" {
+		t.Errorf("unknown pool: %d %s", w.Code, w.Body.String())
+	}
+	if w := f.do("GET", f.at(t, "/v1/pools/{subnet:10.0.0.0_24}"), f.authHdr(), ""); w.Code != 400 || problemCode(t, w.Body.String()) != "wrong_kind" {
+		t.Errorf("a subnet id: %d %s", w.Code, w.Body.String())
 	}
 	// A single-address key finds the pool too.
 	f.write(t, "POST", "/v1/pools", f.etagNow(t), f.at(t, `{"subnet":"{subnet:10.0.1.0_24}","ranges":[{"low":"10.0.1.5","high":"10.0.1.5"}]}`))
@@ -176,7 +176,7 @@ func TestPoolPatch(t *testing.T) {
 
 func TestPoolDeleteAndSubResources(t *testing.T) {
 	f, tag := subnetFixture(t, poolSrc)
-	p2 := "/v1/pools/" + f.poolID("10.0.0.0_24", "10.0.0.200-10.0.0.210")
+	p2 := "/v1/pools/" + idOf(t, f, "pool:10.0.0.0_24/10.0.0.200-10.0.0.210")
 	code, m := f.write(t, "PUT", p2+"/options/routers", tag, `{"value":"10.0.0.9"}`)
 	if v, _ := optionValue(m, "routers"); code != 200 || v != "10.0.0.9" {
 		t.Fatalf("put option: %d %v", code, m)
@@ -242,8 +242,7 @@ func TestPoolBatch(t *testing.T) {
 // PATCH and DELETE by id.
 func TestPoolsFlat(t *testing.T) {
 	f, tag := subnetFixture(t, poolSrc)
-	subs, pools := f.subnetIDs()
-	sn0, sn1 := subs["10.0.0.0_24"], subs["10.0.1.0_24"]
+	sn0, sn1 := idOf(t, f, "subnet:10.0.0.0_24"), idOf(t, f, "subnet:10.0.1.0_24")
 	list := func(q string) []any {
 		w := f.do("GET", "/v1/pools"+q, f.authHdr(), "")
 		if w.Code != 200 {
@@ -316,7 +315,7 @@ func TestPoolsFlat(t *testing.T) {
 	if w := f.do("GET", "/v1/pools/"+model.NewID(model.KindPool), f.authHdr(), ""); w.Code != 404 {
 		t.Errorf("unknown pool: %d", w.Code)
 	}
-	if w := f.do("DELETE", "/v1/pools/"+pools["10.0.0.0_24/10.0.0.200-10.0.0.210"], f.authHdr(), "", "If-Match", tag); w.Code != 200 {
+	if w := f.do("DELETE", "/v1/pools/"+idOf(t, f, "pool:10.0.0.0_24/10.0.0.200-10.0.0.210"), f.authHdr(), "", "If-Match", tag); w.Code != 200 {
 		t.Errorf("delete: %d %s", w.Code, w.Body.String())
 	}
 	d, _ := f.srv.store.Draft(t.Context())

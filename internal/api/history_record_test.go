@@ -57,7 +57,7 @@ func TestDeployRecordsHistory(t *testing.T) {
 		t.Fatal(rows, err)
 	}
 	revID := rows[0].RevisionID
-	if host.Entity != d.hostIDs()["hist1"] || host.Action != "created" || host.Cause != draft.CauseDeploy || host.By != "manual" ||
+	if host.Entity != idOf(t, d.fixture, "host:hist1") || host.Action != "created" || host.Cause != draft.CauseDeploy || host.By != "manual" ||
 		host.Actor != d.tokID || host.Via != "bearer" || host.DeploymentID != m["id"] || host.RevisionID != revID || host.Before != nil {
 		t.Fatalf("entry %+v (token %s)", *host, d.tokID)
 	}
@@ -331,7 +331,7 @@ func (d *depFixture) deleteHost(t *testing.T, id, tag string) string {
 func TestRestoreDeletedHost(t *testing.T) {
 	d := newRestoreFx(t)
 	tag := d.deployedHost(t)
-	id := d.hostIDs()["web01"]
+	id := idOf(t, d.fixture, "host:web01")
 	tag = d.deleteHost(t, id, tag)
 	w := d.deploy(tag)
 	body(t, w, 201)
@@ -357,7 +357,7 @@ func TestRestoreDeletedHost(t *testing.T) {
 func TestRestoreDeletedIDTaken(t *testing.T) {
 	d := newRestoreFx(t)
 	tag := d.deployedHost(t)
-	id := d.hostIDs()["web01"]
+	id := idOf(t, d.fixture, "host:web01")
 	tag = d.deleteHost(t, id, tag)
 	w := d.deploy(tag)
 	body(t, w, 201)
@@ -377,7 +377,7 @@ func TestRestoreDeletedIDTaken(t *testing.T) {
 func TestRestoreChangedHost(t *testing.T) {
 	d := newRestoreFx(t)
 	tag := d.deployedHost(t)
-	id := d.hostIDs()["web01"]
+	id := idOf(t, d.fixture, "host:web01")
 	p := d.do("PATCH", "/v1/reservations/"+id, d.authHdr(), `{"name":"web02","fixed_addresses":["192.168.30.56"]}`,
 		"If-Match", tag, "Content-Type", "application/json")
 	if p.Code != 200 {
@@ -434,7 +434,7 @@ func TestRestoreUnsupported(t *testing.T) {
 func TestRestoreEntityGone(t *testing.T) {
 	d := newRestoreFx(t)
 	tag := d.deployedHost(t)
-	id := d.hostIDs()["web01"]
+	id := idOf(t, d.fixture, "host:web01")
 	p := d.do("PATCH", "/v1/reservations/"+id, d.authHdr(), `{"name":"web02"}`, "If-Match", tag, "Content-Type", "application/json")
 	w := d.deploy(p.Header().Get("ETag"))
 	body(t, w, 201)
@@ -454,7 +454,7 @@ func TestRestoreEntityGone(t *testing.T) {
 func TestRestoreIPConflict(t *testing.T) {
 	d := newRestoreFx(t)
 	tag := d.deployedHost(t)
-	id := d.hostIDs()["web01"]
+	id := idOf(t, d.fixture, "host:web01")
 	tag = d.deleteHost(t, id, tag)
 	w := d.deploy(tag)
 	body(t, w, 201)
@@ -503,7 +503,7 @@ func histProblemCode(t *testing.T, w *httptest.ResponseRecorder) string {
 func TestRestorePreconditions(t *testing.T) {
 	d := newRestoreFx(t)
 	tag := d.deployedHost(t)
-	id := d.hostIDs()["web01"]
+	id := idOf(t, d.fixture, "host:web01")
 	tag2 := d.deleteHost(t, id, tag)
 	w := d.deploy(tag2)
 	body(t, w, 201)
@@ -526,8 +526,15 @@ func TestRestoreNotFound(t *testing.T) {
 
 func (d *depFixture) seedHost(t *testing.T, id, action, before string) {
 	t.Helper()
+	// web01 may be deleted by now: its entry then names no entity.
+	var entity string
+	for _, h := range findHosts(headModel(t, d.fixture)) {
+		if h.host.Name == "web01" {
+			entity = h.host.ID
+		}
+	}
 	if err := d.srv.store.RecordHistory(t.Context(), []store.HistoryEntry{{
-		ID: id, Time: time.Now(), Entity: d.hostIDs()["web01"], Kind: "host", Name: "web01", Action: action, Before: json.RawMessage(before)}}); err != nil {
+		ID: id, Time: time.Now(), Entity: entity, Kind: "host", Name: "web01", Action: action, Before: json.RawMessage(before)}}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -571,7 +578,7 @@ func TestRestoreChangedOptionsStatementsParent(t *testing.T) {
 		t.Fatalf("group: %d %s", g.Code, g.Body.String())
 	}
 	gid := decodeObject(t, g)["id"].(string)
-	id := d.hostIDs()["web01"]
+	id := idOf(t, d.fixture, "host:web01")
 	p := d.do("PATCH", "/v1/reservations/"+id, d.authHdr(),
 		`{"options":[{"name":"routers","op":"option","value":"192.168.30.1"}],"statements":[{"text":"default-lease-time 300"}]}`,
 		"If-Match", g.Header().Get("ETag"), "Content-Type", "application/json")
@@ -772,7 +779,7 @@ func TestHistoryCheckUnrecordedEmptyHistory(t *testing.T) {
 func TestRestoreDeletedNotRestoredComments(t *testing.T) {
 	d := newRestoreFx(t)
 	tag := d.deployedHost(t)
-	id := d.hostIDs()["web01"]
+	id := idOf(t, d.fixture, "host:web01")
 	tag = d.deleteHost(t, id, tag)
 	w := d.deploy(tag)
 	body(t, w, 201)

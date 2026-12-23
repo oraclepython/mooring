@@ -115,8 +115,7 @@ func TestNS10RangesPutGet(t *testing.T) {
 	if tag2 == tag || m["changed"] != true || !hasEffect(m, "subnet 192.168.30.0/24", "reservation_range", "added") {
 		t.Fatalf("PUT answer: %s", body)
 	}
-	subs, _ := f.subnetIDs()
-	id := subs["192.168.30.0_24"]
+	id := idOf(t, f, "subnet:192.168.30.0_24")
 	code, g, body := f.jsonOf(t, "GET", f.at(t, "/v1/profile/subnets/{subnet:192.168.30.0_24}"), "", "")
 	if code != 200 || g["subnet"] != id || g["subnet_label"] != "192.168.30.0_24" || g["static_range"] != "192.168.30.2-192.168.30.19" || g["reservation_range"] != "192.168.30.20-192.168.30.150" {
 		t.Errorf("GET %s: %d %s", id, code, body)
@@ -315,8 +314,7 @@ func TestNS10UnplacedReservation(t *testing.T) {
 // ranges drops it (#31).
 func TestNS10KeyConflictDroppedByWrite(t *testing.T) {
 	f, tag := ns10Fixture(t)
-	subs, _ := f.subnetIDs()
-	id := subs["192.168.30.0_24"]
+	id := idOf(t, f, "subnet:192.168.30.0_24")
 	r, err := f.srv.pipeline.Apply(context.Background(), tag,
 		draft.ChangeDesc{Method: "PUT", Path: "/v1/test", Summary: "seed"},
 		func(m *model.Model) error {

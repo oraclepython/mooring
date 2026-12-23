@@ -100,8 +100,7 @@ func TestBatchDeleteThenCode(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f, tag := subnetFixture(t, regionSrc)
 			f.srv.RegisterKeysZones()
-			subs, pools := f.subnetIDs()
-			ops := strings.NewReplacer("K1ID", idOf(t, f, "key:k1"), "ZONEID", idOf(t, f, "zone:example.org."), "SUBID", subs["192.0.2.0_24"], "POOLID", pools["192.0.2.0_24/192.0.2.100-192.0.2.200"]).Replace(tc.ops)
+			ops := strings.NewReplacer("K1ID", idOf(t, f, "key:k1"), "ZONEID", idOf(t, f, "zone:example.org."), "SUBID", idOf(t, f, "subnet:192.0.2.0_24"), "POOLID", idOf(t, f, "pool:192.0.2.0_24/192.0.2.100-192.0.2.200")).Replace(tc.ops)
 			code, _, body := f.batch(t, tag, f.at(t, ops))
 			_, checks := problemOf(t, body)
 			want := 422

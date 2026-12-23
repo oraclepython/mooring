@@ -37,11 +37,18 @@ moor --go POST /v1/deployments          (gated routes, below)
   first write, `moor GET /v1/draft`: if `changes` is not empty, the draft
   holds work you didn't make, so tell Dan before you add to it or reset it
   (`DELETE /v1/draft`).
+- **Not draft writes:** watches (`/v1/watches`), marking notifications read
+  and `POST /v1/leases/sync` act at once in Mooring. They are not gated; make
+  them only when Dan asked.
 - **Gated routes need Dan's go for that step, in this conversation:**
   `POST /v1/deployments`, `…/restore`, `/v1/reconcile`, `/v1/live/adopt`,
-  `/v1/import[/live]` and `PUT /v1/leases`. `moor` refuses them without
-  `--go`. Ask "Go to deploy draft <head> to ns10?" and wait for the answer.
-  For rollback, reconcile and recovery, use the `mooring-deploy` skill.
+  `/v1/import[/live]`, `PUT /v1/leases`, `POST /v1/dhcpd/restart`,
+  `POST /v1/dns/sweep`, `POST /v1/dns/findings/<id>/remove` and
+  `PATCH /v1/settings/mooring` or `…/lifecycle` (not gated with
+  `?dry_run=true`). A write with `%` in its path is gated too. `moor`
+  refuses them without `--go`. Ask "Go to deploy draft <head> to ns10?" and
+  wait for the answer. For rollback, reconcile and recovery, use the
+  `mooring-deploy` skill.
 - **Ids, not names, in paths** (`host=<uuid>`, `subnet=<uuid>`,
   `pool=<uuid>`, …). To get an id, list the collection and pick with `jq`.
 - Don't guess a body. Run `moor spec` for the route (the regex matches the

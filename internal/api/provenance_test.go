@@ -83,8 +83,7 @@ func TestReservationOriginLifecycleFilters(t *testing.T) {
 	tag = f.addHost(t, tag, "oh2", "02:00:00:00:00:d2", "192.168.30.62")
 	tag = f.addHost(t, tag, "oh3", "02:00:00:00:00:d3", "192.168.30.63")
 	body(t, f.deploy(tag), 201)
-	hid := f.hostIDs()
-	ids := []string{hid["oh1"], hid["oh2"], hid["oh3"]}
+	ids := []string{idOf(t, f.fixture, "host:oh1"), idOf(t, f.fixture, "host:oh2"), idOf(t, f.fixture, "host:oh3")}
 	for i, id := range ids {
 		if _, err := f.srv.store.HostLifecycleEnsure(t.Context(), id, time.Now().Add(-30*day)); err != nil {
 			t.Fatal(err)

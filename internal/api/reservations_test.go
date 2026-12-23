@@ -145,7 +145,7 @@ func TestReservationRefusals(t *testing.T) {
 
 func TestReservationGet(t *testing.T) {
 	f, tag := hostFixture(t, "")
-	h004 := f.hostIDs()["host004"]
+	h004 := idOf(t, f, "host:host004")
 	m := decodeObject(t, f.do("GET", f.at(t, "/v1/reservations/{host:host004}"), f.authHdr(), ""))
 	if m["client_id"] != `"client-003"` || m["mac"] != "" || m["parent"] != "global" {
 		t.Errorf("host004: %v", m)
@@ -255,7 +255,7 @@ func TestReservationNestedInGroup(t *testing.T) {
 
 func TestReservationDeleteLastOfSubnet(t *testing.T) {
 	f, tag := hostFixture(t, "")
-	inh := f.hostIDs()["inh"]
+	inh := idOf(t, f, "host:inh")
 	w := f.do("DELETE", f.at(t, "/v1/reservations/{host:inh}"), f.authHdr(), "", "If-Match", tag)
 	if w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
@@ -614,7 +614,7 @@ func problemCodes(t *testing.T, body []byte) []string {
 
 func TestHostByID(t *testing.T) {
 	f, _ := hostFixture(t, "")
-	id := f.hostIDs()["host004"]
+	id := idOf(t, f, "host:host004")
 	m := decodeObject(t, f.do("GET", "/v1/reservations/"+id, f.authHdr(), ""))
 	if m["id"] != id || m["name"] != "host004" {
 		t.Errorf("by id: %v", m)
@@ -667,7 +667,7 @@ func TestHostCreateWithID(t *testing.T) {
 func TestHostRenameKeepsID(t *testing.T) {
 	f, tag := hostFixture(t, "")
 	// inh has a pre-existing S-host-no-identity error.
-	id := f.hostIDs()["inh"]
+	id := idOf(t, f, "host:inh")
 	code, m := f.write(t, "PATCH", "/v1/reservations/"+id, tag, `{"name":"inh2"}`)
 	if code != 200 || m["id"] != id || m["name"] != "inh2" {
 		t.Fatal(code, m)
@@ -691,12 +691,12 @@ func TestHostRenameKeepsID(t *testing.T) {
 func TestHostSubnetIDAndLabel(t *testing.T) {
 	src := readFixture(t) + inheriting
 	f, tag := hostFixture(t, src)
-	m := decodeObject(t, f.do("GET", "/v1/reservations/"+f.hostIDs()["inh"], f.authHdr(), ""))
+	m := decodeObject(t, f.do("GET", "/v1/reservations/"+idOf(t, f, "host:inh"), f.authHdr(), ""))
 	sn, ok := m["subnet"].(string)
 	if k, pok := model.ParseID(sn); !ok || !pok || k != model.KindSubnet || m["subnet_label"] != "192.168.50.0_24" {
 		t.Errorf("subnet %v label %v", m["subnet"], m["subnet_label"])
 	}
-	w := f.do("PATCH", "/v1/reservations/"+f.hostIDs()["inh"], f.authHdr(), `{"subnet_label":"x"}`, "If-Match", tag)
+	w := f.do("PATCH", "/v1/reservations/"+idOf(t, f, "host:inh"), f.authHdr(), `{"subnet_label":"x"}`, "If-Match", tag)
 	if w.Code != 400 || !slices.Contains(problemCodes(t, w.Body.Bytes()), "read_only") {
 		t.Errorf("write subnet_label: %d %s", w.Code, w.Body.String())
 	}
@@ -746,7 +746,7 @@ func TestReservationRenameKeepsDDNSHostname(t *testing.T) {
 	} {
 		t.Run(c.host+"/"+c.ddns, func(t *testing.T) {
 			f, tag := hostFixture(t, readFixture(t)+inheriting+fmt.Sprintf("\nhost %s { fixed-address 192.168.50.7; hardware ethernet 02:00:00:00:00:77; ddns-hostname %q; }\n", c.host, c.ddns))
-			id := f.hostIDs()[c.host]
+			id := idOf(t, f, "host:"+c.host)
 			code, m := f.write(t, "PATCH", "/v1/reservations/"+id, tag, fmt.Sprintf(`{"name":%q}`, c.rename))
 			if code != 200 || m["name"] != c.rename || m["ddns_hostname"] != c.ddns {
 				t.Errorf("%d name %v ddns_hostname %v, want %q and %q", code, m["name"], m["ddns_hostname"], c.rename, c.ddns)
@@ -757,7 +757,7 @@ func TestReservationRenameKeepsDDNSHostname(t *testing.T) {
 
 func TestReservationDDNSHostnameKeepsDifferentOnRename(t *testing.T) {
 	f, tag := hostFixture(t, "")
-	id := f.hostIDs()["host003"]
+	id := idOf(t, f, "host:host003")
 	if code, m := f.write(t, "PATCH", "/v1/reservations/"+id, tag, `{"ddns_hostname":"custom"}`); code != 200 || m["ddns_hostname"] != "custom" {
 		t.Fatal(code, m["ddns_hostname"])
 	}
@@ -774,7 +774,7 @@ func TestReservationDDNSHostnameKeepsDifferentOnRename(t *testing.T) {
 
 func TestReservationDDNSHostnameEmptyRefused(t *testing.T) {
 	f, tag := hostFixture(t, "")
-	id := f.hostIDs()["host003"]
+	id := idOf(t, f, "host:host003")
 	for _, c := range []struct{ method, path, body string }{
 		{"POST", "/v1/reservations", `{"name":"e1","mac":"02:00:00:00:00:98","fixed_addresses":["192.168.30.98"],"ddns_hostname":""}`},
 		{"PATCH", "/v1/reservations/" + id, `{"ddns_hostname":""}`},
@@ -789,7 +789,7 @@ func TestReservationDDNSHostnameEmptyRefused(t *testing.T) {
 
 func TestReservationDDNSHostnameExpressionReadOnly(t *testing.T) {
 	f, tag := hostFixture(t, readFixture(t)+inheriting+"\nhost xh { fixed-address 192.168.50.7; hardware ethernet 02:00:00:00:00:77; ddns-hostname = concat(\"h-\", \"x\"); }\n")
-	id := f.hostIDs()["xh"]
+	id := idOf(t, f, "host:xh")
 	w := f.do("GET", "/v1/reservations/"+id, f.authHdr(), "")
 	m := decodeObject(t, w)
 	if d, _ := m["ddns_hostname"].(map[string]any); d["expression"] != `concat("h-", "x")` {
@@ -816,7 +816,7 @@ func TestReservationDDNSHostnameExpressionReadOnly(t *testing.T) {
 
 func TestReservationDDNSHostnameStatementRefused(t *testing.T) {
 	f, tag := hostFixture(t, "")
-	id := f.hostIDs()["host003"]
+	id := idOf(t, f, "host:host003")
 	w := f.do("PATCH", "/v1/reservations/"+id, f.authHdr(), `{"statements":[{"text":"ddns-hostname \"x\""}]}`, "If-Match", tag)
 	if p, code := ddnsErr(t, w.Body.Bytes()); w.Code != 422 || p != "statements[0]" || code != "wrong_kind" {
 		t.Errorf("%d %s", w.Code, w.Body.String())
@@ -840,7 +840,7 @@ func ddnsCount(t *testing.T, f *fixture, id string) int {
 
 func TestReservationDDNSHostnameExpressionReplacesText(t *testing.T) {
 	f, tag := hostFixture(t, "")
-	id := f.hostIDs()["host003"]
+	id := idOf(t, f, "host:host003")
 	const st = `{"statements":[{"text":"ddns-hostname = concat(\"a\", \"b\")"}]`
 	code, m := f.write(t, "PATCH", "/v1/reservations/"+id, tag, st+`}`)
 	if d, _ := m["ddns_hostname"].(map[string]any); code != 200 || d["expression"] != `concat("a", "b")` || ddnsCount(t, f, id) != 1 {
@@ -848,7 +848,7 @@ func TestReservationDDNSHostnameExpressionReplacesText(t *testing.T) {
 	}
 	// With a text ddns_hostname in the same request: refused.
 	f2, tag2 := hostFixture(t, "")
-	id2 := f2.hostIDs()["host003"]
+	id2 := idOf(t, f2, "host:host003")
 	w := f2.do("PATCH", "/v1/reservations/"+id2, f2.authHdr(), st+`,"ddns_hostname":"x"}`, "If-Match", tag2)
 	if p, c := ddnsErr(t, w.Body.Bytes()); w.Code != 422 || p != "ddns_hostname" || c != "set_by_expression" {
 		t.Errorf("%d %s", w.Code, w.Body.String())
@@ -856,7 +856,7 @@ func TestReservationDDNSHostnameExpressionReplacesText(t *testing.T) {
 	f2.unchanged(t, tag2)
 	// POST /statements cannot add a second one.
 	f3, tag3 := hostFixture(t, "")
-	id3 := f3.hostIDs()["host003"]
+	id3 := idOf(t, f3, "host:host003")
 	w = f3.do("POST", "/v1/reservations/"+id3+"/statements", f3.authHdr(), `{"statement":"ddns-hostname = concat(\"a\", \"b\")"}`, "If-Match", tag3)
 	if p, c := ddnsErr(t, w.Body.Bytes()); w.Code != 409 || p != "statement" || c != "exists" {
 		t.Errorf("duplicate via /statements: %d %s", w.Code, w.Body.String())
@@ -875,7 +875,7 @@ func TestReservationDDNSHostnamePostTextAndExpression(t *testing.T) {
 
 func TestReservationDDNSHostnameWrongJSONType(t *testing.T) {
 	f, tag := hostFixture(t, "")
-	id := f.hostIDs()["host003"]
+	id := idOf(t, f, "host:host003")
 	for _, v := range []string{`5`, `true`, `["a"]`} {
 		w := f.do("PATCH", "/v1/reservations/"+id, f.authHdr(), `{"ddns_hostname":`+v+`}`, "If-Match", tag)
 		if p, c := ddnsErr(t, w.Body.Bytes()); w.Code != 400 || p != "body" || c != "invalid_body" {
@@ -887,7 +887,7 @@ func TestReservationDDNSHostnameWrongJSONType(t *testing.T) {
 
 func TestReservationRenameWithDDNSHostname(t *testing.T) {
 	f, tag := hostFixture(t, "")
-	id := f.hostIDs()["host003"]
+	id := idOf(t, f, "host:host003")
 	code, m := f.write(t, "PATCH", "/v1/reservations/"+id, tag, `{"name":"nn","ddns_hostname":"keepme"}`)
 	if code != 200 || m["ddns_hostname"] != "keepme" {
 		t.Fatal(code, m["ddns_hostname"])
@@ -896,7 +896,7 @@ func TestReservationRenameWithDDNSHostname(t *testing.T) {
 
 func TestReservationDDNSHostnameNullOnExpressionRefused(t *testing.T) {
 	f, tag := hostFixture(t, readFixture(t)+inheriting+"\nhost xh { fixed-address 192.168.50.7; hardware ethernet 02:00:00:00:00:77; ddns-hostname = concat(\"h-\", \"x\"); }\n")
-	id := f.hostIDs()["xh"]
+	id := idOf(t, f, "host:xh")
 	w := f.do("PATCH", "/v1/reservations/"+id, f.authHdr(), `{"ddns_hostname":null}`, "If-Match", tag)
 	if p, c := ddnsErr(t, w.Body.Bytes()); w.Code != 422 || p != "ddns_hostname" || c != "set_by_expression" {
 		t.Errorf("%d %s", w.Code, w.Body.String())

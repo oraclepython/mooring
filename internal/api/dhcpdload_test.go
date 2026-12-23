@@ -321,6 +321,17 @@ func TestNoteLoadedFileTooLate(t *testing.T) {
 	wantState(t, d, "stale")
 }
 
+// A file rewritten while NoteLoadedFile reads it gets no hash: what was read
+// may not be what dhcpd loaded.
+func TestNoteLoadedFileRewrittenDuringRead(t *testing.T) {
+	d := loadedFx(t)
+	d.srv.loadedReadHook = func() { rewrite(t, d.path, append(bytes.Clone(d.old), "# changed\n"...)) }
+	d.srv.NoteLoadedFile(t.Context())
+	if got := eventSHA(t, d, "ev-1"); got != "" {
+		t.Errorf("stored hash %q", got)
+	}
+}
+
 // A second start of dhcpd has its own hash; the first one is not used for it.
 func TestNoteLoadedFileSecondStart(t *testing.T) {
 	d := loadedFx(t)

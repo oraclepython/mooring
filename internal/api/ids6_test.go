@@ -21,7 +21,7 @@ func TestFindingsCarryID(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("write: %d %v", code, b)
 	}
-	hostID := f.hostIDs()["a"]
+	hostID := idOf(t, f, "host:a")
 	found := false
 	for _, w := range b["warnings"].([]any) {
 		w := w.(map[string]any)
@@ -50,7 +50,7 @@ func TestEffectsCarryID(t *testing.T) {
 			poolID = p.ID
 		}
 	}
-	hostA, hostB := f.hostIDs()["a"], f.hostIDs()["b"]
+	hostA, hostB := idOf(t, f, "host:a"), idOf(t, f, "host:b")
 	code, b := f.write(t, "PUT", "/v1/global/options/domain-name-servers", tag, `{"value":"192.168.10.11"}`)
 	if code != 200 {
 		t.Fatalf("write: %d %v", code, b)

@@ -706,3 +706,19 @@ it('a moved branch is said on Add to batch', async () => {
 	expect(await screen.findByText(MOVED, { exact: false })).toBeVisible();
 	expect(get(batch)).toHaveLength(0);
 });
+
+it('blocks with the same kind and header are numbered in the order shown', async () => {
+	const other = `if=${UUID}11`;
+	const third = `if=${UUID}12`;
+	list = [
+		{ id: A, kind: 'if', expr_text: 'known', body: [] },
+		{ id: other, kind: 'if', expr_text: 'static', body: [] },
+		{ id: third, kind: 'if', expr_text: 'known', body: [] }
+	];
+	show();
+	expect(await screen.findByRole('button', { name: 'Edit if block known (1 of 2)' })).toBeVisible();
+	expect(button('Edit if block known (2 of 2)')).toBeVisible();
+	expect(button('Delete if block known (2 of 2)')).toBeVisible();
+	expect(button('Add a block inside if block known (2 of 2)')).toBeVisible();
+	expect(button('Edit if block static')).toBeVisible();
+});

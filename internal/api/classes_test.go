@@ -306,12 +306,14 @@ func TestClassDelete(t *testing.T) {
 		t.Fatalf("batch: %d %s\n%s", code, body, rendered(t, f))
 	}
 	tag = f.etagNow(t)
-	// Subclasses first, then the class.
-	code, _, body = f.batch(t, tag, f.at(t, `[{"method":"DELETE","path":"/v1/classes/{class:byid}"},{"method":"DELETE","path":"/v1/subclasses/{none:subclass}"}]`))
-	if code != 409 && code != 404 {
+	// The class first: each step is checked as it runs, so a class that still
+	// has subclasses is not_empty even when the batch deletes them next.
+	code, _, body = f.batch(t, tag, f.at(t, `[{"method":"DELETE","path":"/v1/classes/{class:byid}"},{"method":"DELETE","path":"/v1/subclasses/{subclass:byid/1:a:b:c:d:e:f}"},{"method":"DELETE","path":"/v1/subclasses/{subclass:byid/"abc"}"}]`))
+	if code != 409 || strings.Join(problemCodes(t, body), ",") != "not_empty" {
 		t.Errorf("class first: %d %s", code, body)
 	}
 	f.unchanged(t, tag)
+	// Subclasses first, then the class.
 	code, _, body = f.batch(t, tag, f.at(t, `[{"method":"DELETE","path":"/v1/subclasses/{subclass:byid/1:a:b:c:d:e:f}"},{"method":"DELETE","path":"/v1/subclasses/{subclass:byid/"abc"}"},{"method":"DELETE","path":"/v1/classes/{class:byid}"}]`))
 	if code != 200 || strings.Contains(rendered(t, f), "byid") {
 		t.Fatalf("batch 2: %d %s\n%s", code, body, rendered(t, f))

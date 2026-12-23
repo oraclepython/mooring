@@ -1278,7 +1278,7 @@
       "name": "dry_run",
       "in": "query",
       "required": false,
-      "description": "true runs every check of the batch, including dhcpd -t through the helper, and stores nothing (the 200 body is BatchDryRun); false or absent applies the batch. Any other value is 400 invalid_value.",
+      "description": "true runs every check of the batch, including dhcpd -t through the helper, and stores nothing (the 200 body is BatchDryRun); false or absent applies the batch. Any other value is 400 invalid_value. A create without an id draws a new one in each run, so a dry run and the write that follows show different ids; send the id to get the same.",
       "schema": {
        "type": "string",
        "enum": [
@@ -7745,7 +7745,7 @@
   },
   "/v1/groups/{id}": {
    "get": {
-    "summary": "One group, by id or name",
+    "summary": "One group, by id",
     "responses": {
      "200": {
       "description": "Success",
@@ -10666,7 +10666,7 @@
   },
   "/v1/zones/{id}": {
    "get": {
-    "summary": "One DNS zone, by name at any depth (case-insensitive; the trailing dot is optional)",
+    "summary": "One DNS zone, by id",
     "responses": {
      "200": {
       "description": "Success",
@@ -15962,7 +15962,7 @@
       }
      },
      "404": {
-      "description": "Unknown group",
+      "description": "Unknown subnet",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -16205,7 +16205,7 @@
       }
      },
      "404": {
-      "description": "Unknown group",
+      "description": "Unknown pool id",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -16934,7 +16934,7 @@
       }
      },
      "404": {
-      "description": "Unknown group",
+      "description": "Unknown host",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -17663,7 +17663,7 @@
       }
      },
      "404": {
-      "description": "Unknown group",
+      "description": "Unknown block",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -18007,7 +18007,7 @@
       }
      },
      "404": {
-      "description": "Unknown group",
+      "description": "Unknown block",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -18242,7 +18242,7 @@
       }
      },
      "404": {
-      "description": "Unknown group",
+      "description": "Unknown block, or no such branch",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -18331,7 +18331,7 @@
       }
      },
      "404": {
-      "description": "Unknown group",
+      "description": "Unknown block, or no such branch",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -18410,7 +18410,7 @@
       }
      },
      "404": {
-      "description": "Unknown group",
+      "description": "Unknown block, or no such branch",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -18499,7 +18499,7 @@
       }
      },
      "404": {
-      "description": "Unknown group",
+      "description": "Unknown block, or no such branch",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -25456,7 +25456,16 @@
      },
      "kind": {
       "type": "string",
-      "description": "changed, added, removed, moved-subnet, moved, secret-changed, or reference (a structural reference followed a rename: key says which of key, omapi-key, class, permit or failover peer; old and new are the names)."
+      "description": "changed, added, removed, moved-subnet, moved, secret-changed, or reference (a structural reference followed a rename: key says which of key, omapi-key, class, permit or failover peer; old and new are the names).",
+      "enum": [
+       "changed",
+       "added",
+       "removed",
+       "moved-subnet",
+       "moved",
+       "secret-changed",
+       "reference"
+      ]
      }
     }
    },

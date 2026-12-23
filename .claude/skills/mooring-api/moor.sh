@@ -8,10 +8,10 @@
 #   bash moor.sh host   <name>                 reservation(s) by exact name
 #   bash moor.sh etag   [path]                 ETag a write to path needs (default: the draft head)
 #
-# Writes that touch dhcpd or the store's history (deploy, restore,
-# reconcile, adopt, import, leases snapshot, dhcpd restart) are refused
-# unless --go is the first argument: pass it only after Dan's explicit go
-# for that step.
+# Writes that take effect at once on ns10 (deploy, restore, reconcile,
+# adopt, import, leases snapshot, dhcpd restart, DNS sweep and finding
+# removal, mooring and lifecycle settings unless ?dry_run=true) are refused
+# unless --go is the first argument: pass it only after Dan's explicit go.
 #
 # Status line goes to stderr; exit 1 on HTTP >= 400, 2 on usage errors.
 # Env: MOORING_URL, MOORING_AUTH (header file), MOORING_PIN_FILE.
@@ -37,7 +37,8 @@ curl_base() {
 	local pin
 	pin=$(<"$PINFILE")
 	# -k only skips the CA chain check; the public-key pin is still enforced.
-	CURL=(curl -sS -k --pinnedpubkey "$pin" -H @"$AUTH" --max-time 300)
+	# As written: gated() judges the path, so curl must not rewrite or expand it.
+	CURL=(curl -sS -k --path-as-is --globoff --pinnedpubkey "$pin" -H @"$AUTH" --max-time 300)
 }
 
 # call METHOD PATH [BODYFILE] [extra curl args...]
@@ -64,13 +65,33 @@ etag() { # [PATH] the tag a write to PATH needs: a settings page has its own, al
 	"${CURL[@]}" -o /dev/null -D - "$URL/api$p" | grep -i '^etag:' | cut -d' ' -f2- | tr -d '\r'
 }
 
+dry_run() { # QUERY -> 0 when the server reads a dry run: its first dry_run is true or 1
+	local kv params=()
+	IFS='&' read -ra params <<<"$1"
+	for kv in ${params[@]+"${params[@]}"}; do
+		# The server decodes names, so an encoded one may be an earlier dry_run.
+		[[ ${kv%%=*} != *%* ]] || return 1
+		case $kv in
+		dry_run=true | dry_run=1) return 0 ;;
+		dry_run | dry_run=*) return 1 ;;
+		esac
+	done
+	return 1
+}
+
 gated() { # METHOD PATH -> 0 when the route needs Dan's go
-	local m=$1 p=${2%%\?*}
+	local m=$1 p=${2%%#*} q= # curl doesn't send a #fragment
+	[[ $p != *\?* ]] || q=${p#*\?}
+	p=${p%%\?*}
+	# The server decodes %xx and this gate does not: ask for the go.
+	[[ $p != *%* ]] || return 0
 	case "$m $p" in
 	"POST /v1/deployments" | "POST /v1/deployments/"*/restore | \
 		"POST /v1/reconcile" | "POST /v1/live/adopt" | \
 		"POST /v1/import" | "POST /v1/import/live" | "PUT /v1/leases" | \
-		"POST /v1/dhcpd/restart") return 0 ;;
+		"POST /v1/dhcpd/restart" | \
+		"POST /v1/dns/sweep" | "POST /v1/dns/findings/"*/remove) return 0 ;;
+	"PATCH /v1/settings/mooring" | "PATCH /v1/settings/lifecycle") ! dry_run "$q" || return 1; return 0 ;;
 	esac
 	return 1
 }
@@ -115,7 +136,7 @@ POST | PUT | PATCH | DELETE | post | put | patch | delete)
 	[[ $# -ge 1 && $# -le 2 ]] || die "$method <path> [json | @file | -]"
 	path=$1
 	if gated "$method" "$path" && [[ $GO -ne 1 ]]; then
-		die "$method $path changes ns10 (dhcpd or the store's history): needs Dan's explicit go in this conversation, then --go"
+		die "$method $path takes effect at once on ns10 (dhcpd, the store's history, DNS or settings): needs Dan's explicit go in this conversation, then --go"
 	fi
 	curl_base
 	bodyfile=

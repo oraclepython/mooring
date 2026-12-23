@@ -79,11 +79,11 @@ func TestBatchSwapsFixedAddresses(t *testing.T) {
 
 func TestBatchRenameSwapsNames(t *testing.T) {
 	f, tag := batchFixture(t)
-	ids := f.hostIDs()
+	a, b := idOf(t, f, "host:a"), idOf(t, f, "host:b")
 	code, _, body := f.batch(t, tag, `[
-		{"method":"PATCH","path":"/v1/reservations/`+ids["a"]+`","body":{"name":"t"}},
-		{"method":"PATCH","path":"/v1/reservations/`+ids["b"]+`","body":{"name":"a"}},
-		{"method":"PATCH","path":"/v1/reservations/`+ids["a"]+`","body":{"name":"b"}}]`)
+		{"method":"PATCH","path":"/v1/reservations/`+a+`","body":{"name":"t"}},
+		{"method":"PATCH","path":"/v1/reservations/`+b+`","body":{"name":"a"}},
+		{"method":"PATCH","path":"/v1/reservations/`+a+`","body":{"name":"b"}}]`)
 	if code != 200 {
 		t.Fatalf("batch: %d %s", code, body)
 	}
@@ -191,7 +191,7 @@ func TestBatchLimitAndCodes(t *testing.T) {
 
 func TestBatchRenamesDropped(t *testing.T) {
 	f, tag := batchFixture(t)
-	a, n := f.hostIDs()["a"], model.NewID(model.KindHost)
+	a, n := idOf(t, f, "host:a"), model.NewID(model.KindHost)
 	code, _, body := f.batch(t, tag, `[
 		{"method":"PATCH","path":"/v1/reservations/`+a+`","body":{"name":"z"}},
 		{"method":"DELETE","path":"/v1/reservations/`+a+`"},
@@ -276,7 +276,7 @@ func TestBatchHostByIDConflicts(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, tag := batchFixture(t)
-			code, _, body := f.batch(t, tag, fmt.Sprintf(tc.ops, f.hostIDs()["a"]))
+			code, _, body := f.batch(t, tag, fmt.Sprintf(tc.ops, idOf(t, f, "host:a")))
 			if code != tc.code || (tc.want != "" && !slices.Contains(problemCodes(t, body), tc.want)) {
 				t.Errorf("got %d, want %d %s: %s", code, tc.code, tc.want, body)
 			}
@@ -328,7 +328,7 @@ func TestBatchSubnetThenPool(t *testing.T) {
 // TestBatchCreateThenDeleteUndo: deleting what the batch created is an undo.
 func TestBatchCreateThenDeleteUndo(t *testing.T) {
 	f, tag := subnetFixture(t, poolSrc)
-	sn := f.subnetIDsOnly()["10.0.1.0_24"]
+	sn := idOf(t, f, "subnet:10.0.1.0_24")
 	pid := model.NewID(model.KindPool)
 	code, _, body := f.batch(t, tag, `[
 		{"method":"POST","path":"/v1/pools","body":{"id":"`+pid+`","subnet":"`+sn+`","ranges":[{"low":"10.0.1.10","high":"10.0.1.20"}]}},
@@ -343,8 +343,7 @@ func TestBatchCreateThenDeleteUndo(t *testing.T) {
 // the first range changes.
 func TestBatchPoolTwice(t *testing.T) {
 	f, tag := subnetFixture(t, poolSrc)
-	_, pools := f.subnetIDs()
-	id := pools["10.0.0.0_24/10.0.0.200-10.0.0.210"]
+	id := idOf(t, f, "pool:10.0.0.0_24/10.0.0.200-10.0.0.210")
 	code, _, body := f.batch(t, tag, `[
 		{"method":"PATCH","path":"/v1/pools/`+id+`","body":{"ranges":[{"low":"10.0.0.201","high":"10.0.0.210"}]}},
 		{"method":"PATCH","path":"/v1/pools/`+id+`","body":{"ranges":[{"low":"10.0.0.202","high":"10.0.0.210"}]}}]`)
@@ -458,7 +457,7 @@ func TestBatchCreateTwice(t *testing.T) {
 // the draft deleted its entity, in a single write and in a batch.
 func TestBatchIDTakenInBase(t *testing.T) {
 	f, tag := subnetFixture(t, batchSrc)
-	a := f.hostIDs()["a"]
+	a := idOf(t, f, "host:a")
 	w := f.do("DELETE", "/v1/reservations/"+a, f.authHdr(), "", "If-Match", tag)
 	if w.Code != 200 {
 		t.Fatalf("delete: %d %s", w.Code, w.Body.String())
@@ -481,7 +480,7 @@ func TestBatchIDTakenInBase(t *testing.T) {
 func TestBatchEntities(t *testing.T) {
 	f, tag := subnetFixture(t, batchSrc)
 	sid, pid := model.NewID(model.KindSubnet), model.NewID(model.KindPool)
-	e := f.hostIDs()["a"]
+	e := idOf(t, f, "host:a")
 	ops := `{"operations":[
 		{"method":"POST","path":"/v1/subnets","body":{"id":"` + sid + `","network":"192.168.35.0/24"}},
 		{"method":"POST","path":"/v1/pools","body":{"id":"` + pid + `","subnet":"` + sid + `","ranges":[{"low":"192.168.35.10","high":"192.168.35.20"}]}},

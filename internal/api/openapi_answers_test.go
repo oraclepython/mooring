@@ -12,6 +12,7 @@ import (
 
 	"github.com/oraclepython/mooring/internal/dhcpevent"
 	"github.com/oraclepython/mooring/internal/dnsrec"
+	"github.com/oraclepython/mooring/internal/helperproto"
 	"github.com/oraclepython/mooring/internal/logsub"
 	"github.com/oraclepython/mooring/internal/profile"
 	"github.com/oraclepython/mooring/internal/store"
@@ -113,6 +114,11 @@ func answerFixture(t *testing.T) (*leaseFx, string) {
 	rm := body(t, f.do("POST", "/v1/dhcpd/restart", f.authHdr(), "", "Prefer", "respond-async"), 202)
 	restartID, _ := rm["id"].(string)
 	ev.until(t) // the restart has finished
+	// One row each in lists that are otherwise empty, to exercise their items:
+	// another lease has taken the first one's place, a notification, a DDNS failure.
+	body(t, f.put(snapBody(t, now, false, nil, fl("192.168.30.101", "active", lt(now.Add(time.Hour)), "", "aa:00:00:00:00:02"))), 200)
+	s.Notify(t.Context(), "host-stale", "warning", "t", "host=h", map[string]any{"k": "v"})
+	f.h.DDNSLines = []helperproto.LogLine{{Time: at(time.Now(), 0), Line: "Unable to add forward map from a.example. to 10.0.0.2: timed out"}}
 	f.srv.SetDNS(&statusDNS{st: dnsrec.Status{Zones: []dnsrec.ZoneStatus{{Name: "example.org.", Server: "192.0.2.1", Mode: "transfer", Updates: "conditional", LastCheck: now}}, LastSweep: now}})
 	t0 := now.Add(-time.Hour)
 	f.putFinding(t, "dns-finding=0190a000-0000-7000-8000-000000000001", "example.org.", "unattributed", t0, nil)
