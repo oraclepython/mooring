@@ -176,3 +176,31 @@ func TestLeasesNudgeNotListening(t *testing.T) {
 		t.Fatal("a skipped nudge started a failure streak")
 	}
 }
+
+// An answer that carries an error is a failed read: one Warn per streak,
+// shared with failed calls, and the next good answer recovers it.
+func TestLeasesNudgeErrorAnswer(t *testing.T) {
+	f := newLeaseFx(t)
+	var buf lockedBuf
+	f.srv.log = slog.New(slog.NewTextHandler(&buf, nil))
+	f.srv.cfg.LeasesWait = 200 * time.Millisecond
+	nudge := func(reply string) { // one whole nudge against a service that answers reply
+		f.srv.cfg.LeasesSocket, _ = countSock(t, reply, nil)
+		f.srv.leasesNudgeOnce("test")
+	}
+	const bad = `{"stored":false,"error":"boom"}`
+	nudge(bad)
+	nudge(bad)
+	if c := buf.count("level=WARN msg=\"leases nudge failed\" cause=test stored=false preview=false error=boom"); c != 1 || buf.count("level=WARN") != 1 {
+		t.Fatalf("two error answers: %d matching, %d warnings", c, buf.count("level=WARN"))
+	}
+	nudge(nudgeReply)
+	if buf.count("leases nudge recovered") != 1 {
+		t.Fatal("no recovery after a good answer")
+	}
+	nudge("not json")
+	nudge(bad)
+	if c := buf.count("level=WARN"); c != 2 {
+		t.Fatalf("warnings after a failed call then an error answer = %d, want 2", c)
+	}
+}

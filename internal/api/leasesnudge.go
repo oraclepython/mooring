@@ -60,20 +60,22 @@ func (s *Server) leasesNudgeOnce(cause string) {
 	}
 	s.leasesNudge.mu.Lock()
 	wasFailing := s.leasesNudge.failing
-	s.leasesNudge.failing = err != nil
+	// An answer that carries an error is a failed read too: one streak.
+	failed := err != nil || res.Error != ""
+	s.leasesNudge.failing = failed
 	s.leasesNudge.mu.Unlock()
-	if err != nil {
+	if failed {
 		if !wasFailing {
-			s.log.Warn("leases nudge failed", "cause", cause, "err", err)
+			if err != nil {
+				s.log.Warn("leases nudge failed", "cause", cause, "err", err)
+			} else {
+				s.log.Warn("leases nudge failed", "cause", cause, "stored", res.Stored, "preview", res.Preview, "error", res.Error)
+			}
 		}
 		return
 	}
 	if wasFailing {
 		s.log.Info("leases nudge recovered")
-	}
-	if res.Error != "" {
-		s.log.Info("leases nudge", "cause", cause, "stored", res.Stored, "preview", res.Preview, "error", res.Error)
-		return
 	}
 	s.log.Info("leases nudge", "cause", cause, "stored", res.Stored, "preview", res.Preview)
 }

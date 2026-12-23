@@ -119,6 +119,7 @@ func (s *Server) importText(w http.ResponseWriter, r *http.Request, src string) 
 	if err := s.autoSeed(r.Context()); err != nil {
 		s.log.Error("lifecycle seeding failed", "err_type", errType(err))
 	}
+	s.recomputeLeaseSubnets(r.Context()) // leases may be stored before the first import
 	verb := []posView{}
 	warns := []map[string]any{}
 	for _, p := range rep.Verbatim {
