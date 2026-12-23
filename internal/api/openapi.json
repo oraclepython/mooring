@@ -26918,7 +26918,7 @@
        "logging",
        "other"
       ],
-      "description": "The Settings › DHCP server section that shows it (leg 17c1)."
+      "description": "The DHCP config › Global settings section that shows it (leg 17c1)."
      }
     }
    },
@@ -26971,7 +26971,7 @@
        "logging",
        "other"
       ],
-      "description": "The Settings › DHCP server section that shows it (leg 17c1)."
+      "description": "The DHCP config › Global settings section that shows it (leg 17c1)."
      }
     }
    },

@@ -2,7 +2,7 @@ package catalogue
 
 import "strings"
 
-// Section is the Settings › DHCP server page a setting is shown on (leg 17c1).
+// Section is the DHCP config › Global settings page a setting is shown on (leg 17c1).
 type Section string
 
 const (

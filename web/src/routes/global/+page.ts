@@ -1,6 +1,7 @@
 import { redirect } from '@sveltejs/kit';
+import { globalHref } from '../../lib/globaltabs';
 
-// The Global page moved (leg 17b); an old link opens the tab its ?edit= marker names and keeps the whole query.
+// The Global page moved (leg 17b); an old link keeps its whole query.
 export function load({ url }: { url: URL }) {
-	redirect(307, `/config/global/${url.searchParams.get('edit') === 'statement' ? 'statements' : 'options'}` + url.search);
+	redirect(307, globalHref(undefined, url.search));
 }

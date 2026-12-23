@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
+import { resetCatalogue } from '../../../../lib/stores/catalogue';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/state', async () => await import('../../../../lib/testing-page.svelte'));
@@ -8,10 +9,14 @@ import Page from './+page.svelte';
 
 const global = { options: [{ name: 'routers', op: 'option', value: '1' }], statements: [{ keyword: 'ddns-updates', text: 'ddns-updates on;' }], other: [{ kind: 'include', text: 'include "x";' }] };
 beforeEach(() => {
+	resetCatalogue();
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const path = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname;
 		if (path === '/v1/global') return Response.json(global, { headers: { ETag: '"g1"' } });
 		if (req.method === 'PUT' && path === '/v1/global/options/routers') return Response.json({ ...global, warnings: [{ check: 'C9', subject: 'routers', message: 'careful' }], effects: [] }, { headers: { ETag: '"g2"' } });
+		if (path === '/v1/catalogue/parameters') return Response.json({ parameters: [{ name: 'ddns-updates', kind: 'parameter', type: { kind: 'text' }, allowed: [], no_effect: [], section: 'ddns' }] });
+		if (path === '/v1/catalogue/options') return Response.json({ options: [{ space: 'dhcp', name: 'routers', code: 3, type: { kind: 'text' }, source: 'builtin', no_effect: [], section: 'other' }] });
+		if (path === '/v1/impact') return Response.json({ notes: [] });
 		if (path === '/v1/global/blocks') return Response.json({ blocks: [] });
 		return new Response(null, { status: 500 });
 	});
@@ -22,17 +27,13 @@ const at = (tab: string) => {
 	st.url = new URL(`http://x/config/global/${tab}`);
 };
 
-it('tab=statements shows the statements editor', async () => {
-	at('statements');
-	render(Page);
-	expect(await screen.findByRole('button', { name: '+ statement' })).toBeVisible();
-	expect(screen.queryByRole('button', { name: 'Edit routers' })).toBeNull();
-});
-
-it('tab=options shows the options editor', async () => {
-	at('options');
+it('a section shows its settings and options together, on one page', async () => {
+	at('other');
 	render(Page);
 	expect(await screen.findByRole('button', { name: 'Edit routers' })).toBeVisible();
+	expect(screen.getByRole('button', { name: '+ statement' })).toBeVisible();
+	expect(screen.getByRole('button', { name: '+ option' })).toBeVisible();
+	expect(screen.queryByText('ddns-updates')).toBeNull();
 });
 
 it('tab=other shows what Mooring does not edit', async () => {
@@ -42,22 +43,22 @@ it('tab=other shows what Mooring does not edit', async () => {
 });
 
 it('the tab links point at the tabbed routes', async () => {
-	at('options');
+	at('other');
 	render(Page);
 	const nav = await screen.findByRole('navigation', { name: 'Sections' });
-	for (const t of ['options', 'statements', 'blocks', 'other']) expect(nav.querySelector(`a[href="/config/global/${t}"]`)).not.toBeNull();
+	for (const t of ['server', 'leases', 'ddns', 'logging', 'other', 'blocks']) expect(nav.querySelector(`a[href="/config/global/${t}"]`)).not.toBeNull();
 });
 
-it('a warning of an option write shows on Options only and is gone after a look at Statements', async () => {
-	at('options');
+it('a warning of an option write shows on its section only and is gone after a look at another', async () => {
+	at('other');
 	render(Page);
 	await fireEvent.click(await screen.findByRole('button', { name: 'Edit routers' }));
 	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
 	expect(await screen.findByText(/careful/)).toBeVisible();
-	at('statements');
+	at('ddns');
 	await screen.findByRole('button', { name: '+ statement' });
 	expect(screen.queryByText(/careful/)).toBeNull();
-	at('options');
+	at('other');
 	await screen.findByRole('button', { name: 'Edit routers' });
 	expect(screen.queryByText(/careful/)).toBeNull();
 });
@@ -90,10 +91,10 @@ it('after a block write Global is read again: its options and its ETag', async (
 	at('blocks');
 	render(Page);
 	await screen.findByRole('navigation', { name: 'Sections' });
-	await waitFor(() => expect(screen.getByRole('link', { name: /Options/ })).toHaveTextContent('1'));
+	await waitFor(() => expect(screen.getByRole('link', { name: /Other global settings/ })).toHaveTextContent('2'));
 	await addBlock();
 	await waitFor(() => expect(written).toBe(true));
-	at('options');
+	at('other');
 	expect(await screen.findByRole('button', { name: 'Edit theirs' })).toBeVisible();
 	await fireEvent.click(screen.getByRole('button', { name: 'Edit routers' }));
 	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
@@ -109,7 +110,7 @@ for (const back of [false, true]) {
 		render(Page);
 		await addBlock();
 		await waitFor(() => expect(sent).toBe(true));
-		at('statements');
+		at('ddns');
 		await tick();
 		if (back) {
 			at('blocks');

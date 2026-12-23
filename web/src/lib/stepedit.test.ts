@@ -146,9 +146,9 @@ const global = { options: [{ name: 'routers', op: 'option', value: '1' }], state
 it('option step on the Global page: the set row holds the queued value and op; Update replaces the op', async () => {
 	mock({ 'GET /v1/global': () => Response.json(global, { headers: { ETag: '"g1"' } }) });
 	queue({ ...other });
-	const form = '/config/global/options?edit=option:domain-name-servers';
+	const form = '/config/global/other?edit=option:domain-name-servers';
 	queue({ method: 'PUT', path: '/v1/global/options/domain-name-servers', body: { value: '192.0.2.1', op: 'supersede' }, form });
-	at('/config/global/options?edit=option:domain-name-servers&step=1', { tab: 'options' });
+	at('/config/global/other?edit=option:domain-name-servers&step=1', { tab: 'other' });
 	// step is not in the form's own query: the page URL carries both
 	render(Global);
 	expect(await screen.findByLabelText('New option name')).toHaveValue('domain-name-servers');
@@ -163,9 +163,9 @@ it('option step on the Global page: the set row holds the queued value and op; U
 
 it('statement step on the Global page holds the queued statement', async () => {
 	mock({ 'GET /v1/global': () => Response.json(global, { headers: { ETag: '"g1"' } }) });
-	const form = '/config/global/statements?edit=statement';
+	const form = '/config/global/leases?edit=statement';
 	queue({ method: 'POST', path: '/v1/global/statements', body: { statement: 'ddns-updates on' }, form });
-	at('/config/global/statements?step=0', { tab: 'statements' });
+	at('/config/global/leases?step=0', { tab: 'leases' });
 	render(Global);
 	expect(await screen.findByLabelText('New statement')).toHaveValue('ddns-updates on');
 	await fireEvent.input(screen.getByLabelText('New statement'), { target: { value: 'ddns-updates off' } });
@@ -174,11 +174,24 @@ it('statement step on the Global page holds the queued statement', async () => {
 	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/global/statements', body: { statement: 'ddns-updates off' }, form }]);
 });
 
+for (const [form, opened, tab] of [
+	['/config/global/statements?edit=statement', '/config/global/other?edit=statement&step=0', 'other'],
+	['/settings/dhcp/leases?edit=statement', '/config/global/leases?edit=statement&step=0', 'leases']
+]) {
+	it(`a step queued from ${form.split('?')[0]} is still edited on Global settings`, async () => {
+		mock({ 'GET /v1/global': () => Response.json(global, { headers: { ETag: '"g1"' } }) });
+		queue({ method: 'POST', path: '/v1/global/statements', body: { statement: 'ddns-updates on' }, form });
+		at(opened, { tab });
+		render(Global);
+		expect(await screen.findByLabelText('New statement')).toHaveValue('ddns-updates on');
+	});
+}
+
 it('a statement edit step shows what it replaces and keeps replace on update', async () => {
 	mock({ 'GET /v1/global': () => Response.json(global, { headers: { ETag: '"g1"' } }) });
-	const form = '/config/global/statements?edit=statement';
+	const form = '/config/global/leases?edit=statement';
 	queue({ method: 'POST', path: '/v1/global/statements', body: { statement: 'ddns-updates on;', replace: 'ddns-updates off;' }, form });
-	at('/config/global/statements?step=0', { tab: 'statements' });
+	at('/config/global/leases?step=0', { tab: 'leases' });
 	render(Global);
 	expect(await screen.findByLabelText('New statement')).toHaveValue('ddns-updates on;');
 	expect(screen.getByText('replaces')).toBeInTheDocument();
@@ -230,9 +243,13 @@ it('canonicalForm maps old subnet, pool and Global forms to the tabbed pages', (
 	expect(canonicalForm(`/pools/${PL}`)).toBe(`/network/pools/${PL}/general`);
 	expect(canonicalForm(`/pools/${PL}?edit=option:routers`)).toBe(`/network/pools/${PL}/options?edit=option:routers`);
 	expect(canonicalForm(`/network/pools/new?subnet=${SN}`)).toBe(`/network/pools/new?subnet=${SN}`);
-	expect(canonicalForm('/global?edit=statement')).toBe('/config/global/statements?edit=statement');
-	expect(canonicalForm('/global?edit=option:routers')).toBe('/config/global/options?edit=option:routers');
-	expect(canonicalForm('/global')).toBe('/config/global/options');
+	expect(canonicalForm('/global?edit=statement')).toBe('/config/global/other?edit=statement');
+	expect(canonicalForm('/global?edit=option:routers')).toBe('/config/global/other?edit=option:routers');
+	expect(canonicalForm('/global')).toBe('/config/global/server');
+	expect(canonicalForm('/config/global/options?edit=option:routers')).toBe('/config/global/other?edit=option:routers');
+	expect(canonicalForm('/config/global/statements?edit=statement')).toBe('/config/global/other?edit=statement');
+	expect(canonicalForm('/settings/dhcp/leases?edit=statement')).toBe('/config/global/leases?edit=statement');
+	expect(canonicalForm('/config/global/blocks?edit=block')).toBe('/config/global/blocks?edit=block');
 });
 
 it('canonicalForm maps old key, zone and option definition forms to /config', () => {

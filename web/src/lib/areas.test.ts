@@ -14,10 +14,10 @@ it('maps paths to areas', () => {
 	expect(areaOf('/config/comments')).toBe('config');
 	expect(areaOf('/nonsense')).toBe('overview');
 });
-it('puts /config/global/... in the config area with Global active', () => {
-	expect(areaOf('/config/global/options')).toBe('config');
+it('puts /config/global/... in the config area with Global settings active', () => {
+	expect(areaOf('/config/global/leases')).toBe('config');
 	const cfg = AREAS.find((a) => a.key === 'config')!;
-	expect(activeTab(cfg, '/config/global/options')).toBe('/config/global');
+	expect(activeTab(cfg, '/config/global/leases')).toBe('/config/global');
 	expect(activeTab(cfg, '/global')).toBe('/config/global');
 	expect(cfg.tabs[0].href).toBe('/config/global');
 });
@@ -45,7 +45,7 @@ it('puts /config/classes and /config/subclasses in the config area with Classes 
 it('the DHCP config tabs are final and the old paths still highlight them', () => {
 	const cfg = AREAS.find((a) => a.key === 'config')!;
 	expect(cfg.tabs.map((t) => [t.label, t.href])).toEqual([
-		['Global', '/config/global'],
+		['Global settings', '/config/global'],
 		['Classes', '/config/classes'],
 		['Groups', '/config/groups'],
 		['Option definitions', '/config/option-defs'],
@@ -61,17 +61,14 @@ it('the DHCP config tabs are final and the old paths still highlight them', () =
 	for (const p of ['/keys', '/keys/x', '/zones/new', '/option-defs', '/option-defs/spaces/x']) expect(areaOf(p)).toBe('config');
 });
 
-it('Settings has DHCP server, Mooring and Account; /settings/dhcp/... highlights DHCP server', () => {
+it('Settings has Mooring and Account only; the DHCP server settings are in DHCP config', () => {
 	const s = AREAS.find((a) => a.key === 'settings')!;
 	expect(s.tabs.map((t) => [t.label, t.href])).toEqual([
-		['DHCP server', '/settings/dhcp'],
 		['Mooring', '/settings/mooring'],
 		['Account', '/settings/account']
 	]);
-	expect(areaOf('/settings/dhcp/leases')).toBe('settings');
 	expect(areaOf('/settings')).toBe('settings');
 	expect(areaOf('/monitoring/lifecycle')).toBe('monitoring');
-	expect(activeTab(s, '/settings/dhcp/ddns')).toBe('/settings/dhcp');
 });
 
 it('Operations has Revisions before Drift and Monitoring starts with Live log', () => {

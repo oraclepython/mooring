@@ -22,7 +22,7 @@ export const AREAS: Area[] = [
 		label: 'DHCP config',
 		icon: '☰',
 		tabs: [
-			{ label: 'Global', href: '/config/global' },
+			{ label: 'Global settings', href: '/config/global' },
 			{ label: 'Classes', href: '/config/classes' },
 			{ label: 'Groups', href: '/config/groups' },
 			{ label: 'Option definitions', href: '/config/option-defs' },
@@ -61,7 +61,6 @@ export const AREAS: Area[] = [
 		]
 	},
 	{ key: 'settings', label: 'Settings', icon: '⚙', tabs: [
-			{ label: 'DHCP server', href: '/settings/dhcp' },
 			{ label: 'Mooring', href: '/settings/mooring' },
 			{ label: 'Account', href: '/settings/account' }
 		],

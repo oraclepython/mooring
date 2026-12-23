@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { checked } from '../../../lib/testing';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-const st = vi.hoisted(() => ({ page: { params: { tab: 'options' } as Record<string, string>, url: new URL('http://x/config/global/options') } }));
+const st = vi.hoisted(() => ({ page: { params: { tab: 'other' } as Record<string, string>, url: new URL('http://x/config/global/other') } }));
 vi.mock('$app/state', () => st);
 const tab = (t: string) => {
 	st.page.params = { tab: t };
@@ -27,6 +27,7 @@ const fixture = {
 type Call = { method: string; path: string; ifMatch: string | null; body: unknown };
 function mock(handler: (c: Call) => Response | undefined) {
 	const calls: Call[] = [];
+	let now: { body: unknown; etag: string } = { body: fixture, etag: '"e1"' };
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
 		const text = await req.text();
@@ -34,28 +35,23 @@ function mock(handler: (c: Call) => Response | undefined) {
 		if (c.method === 'POST' && c.path === '/v1/draft/batch/check') return Response.json({ step: (c.body as { step: number }).step, warnings: [] });
 		calls.push(c);
 		if (c.method === 'GET' && c.path === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
-		if (c.method === 'GET' && c.path === '/v1/global') return Response.json(fixture, { headers: { ETag: '"e1"' } });
-		return handler(c) ?? new Response(null, { status: 500 });
+		if (c.method === 'GET' && c.path === '/v1/global') return Response.json(now.body, { headers: { ETag: now.etag } });
+		const r = handler(c) ?? new Response(null, { status: 500 });
+		if (r.ok) now = { body: await r.clone().json(), etag: r.headers.get('ETag') ?? now.etag };
+		return r;
 	});
 	return calls;
 }
-beforeEach(() => tab('options'));
+beforeEach(() => tab('other'));
 afterEach(() => vi.unstubAllGlobals());
 
-it('renders options, statements and read-only other items, each on its tab', async () => {
+it('without the catalogue, options, statements and read-only items are all under Other', async () => {
 	mock(() => undefined);
-	const { unmount } = render(Page);
+	render(Page);
 	expect(await screen.findByText('domain-name')).toBeInTheDocument();
 	expect(screen.getByText('"lan.example"')).toBeInTheDocument();
-	unmount();
-	unmount();
-	tab('statements');
-	const second = render(Page);
-	expect(await screen.findByText('default-lease-time 86400;')).toBeInTheDocument();
-	second.unmount();
-	tab('other');
-	render(Page);
-	expect(await screen.findByText('include "/etc/dhcp/x.conf";')).toBeInTheDocument();
+	expect(screen.getByText('default-lease-time 86400;')).toBeInTheDocument();
+	expect(screen.getByText('include "/etc/dhcp/x.conf";')).toBeInTheDocument();
 	expect(screen.getByText('Not edited by Mooring')).toBeInTheDocument();
 });
 
@@ -108,9 +104,9 @@ it('a 412 says the draft changed and keeps the typed value', async () => {
 	expect(screen.getByLabelText('Value of routers')).toHaveValue('10.9.9.9');
 });
 
-it('adds an option and a statement (own tabs), deleting needs a confirmation', async () => {
+it('adds an option and a statement , deleting needs a confirmation', async () => {
 	const calls = mock((c) => Response.json(fixture, { headers: { ETag: '"e3"' } }));
-	const first = render(Page);
+	render(Page);
 	await fireEvent.click(await screen.findByRole('button', { name: '+ option' }));
 	await fireEvent.input(screen.getByLabelText('New option name'), { target: { value: 'ntp-servers' } });
 	await fireEvent.input(screen.getByLabelText('New option value'), { target: { value: '10.0.0.5' } });
@@ -124,17 +120,12 @@ it('adds an option and a statement (own tabs), deleting needs a confirmation', a
 	await vi.waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true));
 	expect(calls.find((c) => c.method === 'DELETE')!.path).toBe('/v1/global/options/routers');
 
-	first.unmount();
-	tab('statements');
-	const second = render(Page);
 	await fireEvent.click(await screen.findByRole('button', { name: '+ statement' }));
 	await fireEvent.click(screen.getByRole('button', { name: 'as text' }));
 	await fireEvent.input(screen.getByLabelText('New statement'), { target: { value: 'default-lease-time 600;' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
 	await vi.waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
 	expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ statement: 'default-lease-time 600;' });
-
-	second.unmount();
 });
 
 it('shows the write answer warnings and effects', async () => {
@@ -204,14 +195,13 @@ it('Add to batch on an option queues the PUT Apply would send, without calling t
 	await fireEvent.input(screen.getByLabelText('Value of routers'), { target: { value: '10.0.0.254' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
 	await checked();
-	expect(get(batch)).toEqual([{ method: 'PUT', path: '/v1/global/options/routers', body: { value: '10.0.0.254' }, form: '/config/global/options?edit=option:routers' }]);
+	expect(get(batch)).toEqual([{ method: 'PUT', path: '/v1/global/options/routers', body: { value: '10.0.0.254' }, form: '/config/global/other?edit=option:routers' }]);
 	expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(0);
 });
 
 const OLD = 'default-lease-time 86400;';
 const NEW = 'default-lease-time 3600;';
 it('edits a statement in place', async () => {
-	tab('statements');
 	const calls = mock((c) => (c.method === 'POST' ? Response.json(fixture, { headers: { ETag: '"e2"' } }) : undefined));
 	render(Page);
 	await fireEvent.click(await screen.findByRole('button', { name: `Edit statement ${OLD}` }));
@@ -225,7 +215,6 @@ it('edits a statement in place', async () => {
 });
 
 it('queues a statement edit', async () => {
-	tab('statements');
 	const { batch, clear } = await import('../../../lib/stores/batch');
 	const { get } = await import('svelte/store');
 	clear();
@@ -235,12 +224,11 @@ it('queues a statement edit', async () => {
 	await fireEvent.input(screen.getByLabelText(`Statement ${OLD}`), { target: { value: NEW } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
 	await checked();
-	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/global/statements', body: { statement: NEW, replace: OLD }, form: '/config/global/statements?edit=statement' }]);
+	expect(get(batch)).toEqual([{ method: 'POST', path: '/v1/global/statements', body: { statement: NEW, replace: OLD }, form: '/config/global/other?edit=statement' }]);
 	expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
 });
 
 it('Cancel on a statement edit restores the row without a request', async () => {
-	tab('statements');
 	const calls = mock(() => undefined);
 	render(Page);
 	await fireEvent.click(await screen.findByRole('button', { name: `Edit statement ${OLD}` }));

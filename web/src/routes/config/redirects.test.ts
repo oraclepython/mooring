@@ -9,6 +9,12 @@ import { load as defNew } from '../option-defs/new/+page';
 import { load as defId } from '../option-defs/[id]/+page';
 import { load as spaceNew } from '../option-defs/spaces/new/+page';
 import { load as spaceId } from '../option-defs/spaces/[id]/+page';
+import { load as global } from '../global/+page';
+import { load as cfgGlobal } from './global/+page';
+import { load as cfgTab } from './global/[tab]/+page';
+import { load as settings } from '../settings/+page';
+import { load as dhcp } from '../settings/dhcp/+page';
+import { load as dhcpSection } from '../settings/dhcp/[section]/+page';
 
 const go = (fn: (a: never) => unknown, arg: unknown) => {
 	try {
@@ -32,4 +38,18 @@ it('old key, zone and option definition URLs redirect, keeping the query', () =>
 	expect(go(defId, { params: { id: 'option-def=a' }, url: u('/option-defs/option-def=a') })).toEqual([307, '/config/option-defs/option-def=a/general']);
 	expect(go(spaceNew, { url: u('/option-defs/spaces/new') })).toEqual([307, '/config/option-spaces/new']);
 	expect(go(spaceId, { params: { id: 'option-space=a' }, url: u('/option-defs/spaces/option-space=a?step=3') })).toEqual([307, '/config/option-spaces/option-space=a/general?step=3']);
+});
+
+it('every old address of the global settings opens DHCP config › Global settings', () => {
+	expect(go(global, { url: u('/global') })).toEqual([307, '/config/global/server']);
+	expect(go(global, { url: u('/global?edit=statement&step=1') })).toEqual([307, '/config/global/other?edit=statement&step=1']);
+	expect(go(cfgGlobal, { url: u('/config/global') })).toEqual([307, '/config/global/server']);
+	expect(go(cfgTab, { params: { tab: 'options' }, url: u('/config/global/options') })).toEqual([307, '/config/global/server']);
+	expect(go(cfgTab, { params: { tab: 'options' }, url: u('/config/global/options?edit=option:routers&step=2') })).toEqual([307, '/config/global/other?edit=option:routers&step=2']);
+	expect(go(cfgTab, { params: { tab: 'statements' }, url: u('/config/global/statements?step=0') })).toEqual([307, '/config/global/other?step=0']);
+	for (const tab of ['server', 'leases', 'ddns', 'logging', 'other', 'blocks']) expect(go(cfgTab, { params: { tab }, url: u(`/config/global/${tab}`) })).toBeNull();
+	expect(go(dhcp, { url: u('/settings/dhcp') })).toEqual([307, '/config/global/server']);
+	expect(go(dhcpSection, { params: { section: 'leases' }, url: u('/settings/dhcp/leases?edit=statement&step=1') })).toEqual([307, '/config/global/leases?edit=statement&step=1']);
+	expect(go(dhcpSection, { params: { section: 'nope' }, url: u('/settings/dhcp/nope') })).toEqual([307, '/config/global/server']);
+	expect(go(settings, { url: u('/settings') })).toEqual([307, '/settings/mooring/interface']);
 });

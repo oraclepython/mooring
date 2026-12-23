@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { token, watchCsp, loginClean, openTab, section, handEdit, restoreLive } from './helpers';
 
-// Leg 17c1 acceptance: Settings › DHCP server (typed edit with its impact note)
+// Leg 17c1 acceptance: DHCP config › Global settings (typed edit with its impact note)
 // and the "set by hand" marks after a hand edit has been reconciled.
 
 async function reconcile(page: Page) {
@@ -13,14 +13,13 @@ async function reconcile(page: Page) {
 	await expect(page.getByText('No drift')).toBeVisible({ timeout: 15_000 });
 }
 
-test('settings: DHCP server typed edit with its impact note', async ({ page }) => {
+test('global settings: typed edit with its impact note', async ({ page }) => {
 	test.skip(token === '', 'MOORING_E2E_TOKEN not set');
 	const csp = watchCsp(page);
 	await loginClean(page);
 
-	await page.getByRole('navigation', { name: 'Areas' }).getByRole('link', { name: 'Settings' }).click();
-	await page.getByRole('navigation', { name: 'Tabs' }).getByRole('link', { name: 'DHCP server' }).click();
-	await expect(page).toHaveURL(/\/settings\/dhcp\/server$/);
+	await openTab(page, 'Global settings');
+	await expect(page).toHaveURL(/\/config\/global\/server$/);
 
 	await section(page, 'Leases').click();
 	const row = page.locator('li').filter({ has: page.locator('code.name', { hasText: /^default-lease-time$/ }) });
