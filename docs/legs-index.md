@@ -37,7 +37,7 @@ Work moves in one direction: backlog timeline → Next → Now → done.
   stays with its finished items struck out. Refill Next from the backlog
   timeline and re-estimate the timeline's dates.
 
-Last swept 2026-12-22: ns10 76e8e5c = main (documents only since).
+Last swept 2026-12-23: ns10 524163e = main (documents only since).
 
 **Each item is its own file** in [`02.legs-index/`](02.legs-index/)
 (`N<n>-<slug>.md` for candidates and legs, `HK-…` for housekeeping). This
