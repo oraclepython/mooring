@@ -122,7 +122,7 @@ func TestReferencesCase(t *testing.T) {
 	}
 }
 
-// ns10 imports, and Analyze finds nothing on it.
+// ns10 imports, and Analyze finds only the client-name warning on it.
 func TestNS10Analyze(t *testing.T) {
 	b, err := os.ReadFile("../../../testdata/conf/ns10-anon.conf")
 	if err != nil {
@@ -136,7 +136,9 @@ func TestNS10Analyze(t *testing.T) {
 	for _, f := range rep.Semantic {
 		counts[f.Check]++
 	}
-	if len(counts) != 0 {
+	// The copy still has "allow client-updates", which lets a client's own
+	// name into dhcpd's log (issue #149); ns10 denies it since 2026-12-10.
+	if len(counts) != 1 || counts[CheckDDNSClientName] != 1 {
 		t.Errorf("ns10 semantic findings by check: %v", counts)
 	}
 }

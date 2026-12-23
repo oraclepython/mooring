@@ -4712,6 +4712,8 @@ sem:S-authoritative-group:no-subnet accept
 sem:S-class-submatch:match-if-spawn accept
 sem:S-class-submatch:match-spawn reject
 sem:S-contradiction:authoritative accept
+sem:S-ddns-client-name:exposed accept
+sem:S-ddns-client-name:guarded accept
 sem:S-ddns-zone:no-zones accept
 sem:S-ddns-zone:static-leases-absent accept
 sem:S-ddns-zone:static-leases-off accept
