@@ -1,0 +1,7 @@
+# Leg 24: conf and semantics edges (N7)
+
+- **Delivered:** DNS warnings that follow the effective values (no false ones for shared-network pools or hosts with DDNS off), a DNS name that follows a rename whatever its case, `set_by_expression`, and a "restart needed" state that compares content
+- **State:** merged and deployed on ns10: ✅ done 2026-12-22 (PRs #173 to #177, ns10 76e8e5c; no migration, compose or env change); notes [`leg-24-conf-edges.md`](../design/leg-24-conf-edges.md) · plan [`leg-24-conf-edges.md`](../plans/leg-24-conf-edges.md)
+- **Backlog:** ~~[B-100](../01.legs-backlog/B-100-reference-effects-for-holders-with-no.md)~~, ~~[B-123](../01.legs-backlog/B-123-dhcpd-load-check-false-stale-and.md)~~, ~~[B-126](../01.legs-backlog/B-126-effective-pool-for-a-shared-network.md)~~, ~~[B-127](../01.legs-backlog/B-127-s-computed-param-noise.md)~~, ~~[B-128](../01.legs-backlog/B-128-ns10-dns-lifecycle-checks-edges.md)~~, ~~[B-129](../01.legs-backlog/B-129-wrong-kind-read-only-codes-are.md)~~, ~~[B-130](../01.legs-backlog/B-130-case-only-rename-leaves-ddns-hostname.md)~~, ~~[B-131](../01.legs-backlog/B-131-ddns-hostname-test-gaps.md)~~; new: [B-189](../01.legs-backlog/B-189-address-outside-every-subnet-is-a-500.md), [B-190](../01.legs-backlog/B-190-foreign-peer-refusal-can-be-a-broken-pipe.md), [B-191](../01.legs-backlog/B-191-pool-judged-by-one-subnet-and-any-name.md), [B-192](../01.legs-backlog/B-192-leg-24-review-minors.md)
+
+Dan, 2026-12-22: "start N7"; plan: "approved, open pr when done, merge, deploy."

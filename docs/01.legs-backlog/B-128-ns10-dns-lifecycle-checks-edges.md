@@ -1,6 +1,6 @@
 # B-128: ns10 DNS-lifecycle checks: edges
 
-- **Status:** open
+- **Status:** done in leg-24 (PR #176, 2026-12-22)
 - **Area:** ns10
 - **Timeline group:** N7
 - **Source:** leg-15a reviews

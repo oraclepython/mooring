@@ -18,7 +18,7 @@ after they are done; the plan of record for work not yet started is the
   were written while each leg was being built and are often out of date,
   so this page gives the final state.
 
-Last swept 2026-12-22: ns10 4fe522a; main 2446c63 (tests only since).
+Last swept 2026-12-22: ns10 76e8e5c = main (documents only since).
 
 ## Legs
 
@@ -65,6 +65,7 @@ Every row is merged into main and deployed on ns10.
 | [22](03.legs-done/leg-22-ui-polish.md) | UI polish (N8, N12): silent failures, one entity-page shell, serving and wording, batch, API and Settings minors, blocks editor; last PR #145, on ns10 1bb209c |
 | [21](03.legs-done/leg-21-event-history-edges.md) | Event and history edges (N5): history gaps, restore wording, spool healing, gate reasons, slow browsers keep the stream, test gaps; last PR #150, on ns10 d3ce080 |
 | [23](03.legs-done/leg-23-api-refactor.md) | API refactor (N6): Stage agrees with the batch test, one socket helper, batch body decoded once, `blocks.go` split, tests send ids; last PR #163, on ns10 4fe522a |
+| [24](03.legs-done/leg-24-conf-edges.md) | Conf and semantics edges (N7): DNS warnings by effective values, renames ignoring case, `set_by_expression`, loaded file compared by content; PRs #173–#177, on ns10 76e8e5c |
 
 ## Other finished items
 

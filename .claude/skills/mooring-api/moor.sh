@@ -6,7 +6,7 @@
 #   bash moor.sh DELETE <path> [body]          (body: JSON text, @file or -)
 #   bash moor.sh spec   <path-regex> [method]  route docs from openapi.json
 #   bash moor.sh host   <name>                 reservation(s) by exact name
-#   bash moor.sh etag                          current draft head ETag
+#   bash moor.sh etag   [path]                 ETag a write to path needs (default: the draft head)
 #
 # Writes that touch dhcpd or the store's history (deploy, restore,
 # reconcile, adopt, import, leases snapshot, dhcpd restart) are refused
@@ -58,8 +58,10 @@ call() {
 	[[ $status -lt 400 ]]
 }
 
-etag() {
-	"${CURL[@]}" -o /dev/null -D - "$URL/api/v1/draft" | grep -i '^etag:' | cut -d' ' -f2- | tr -d '\r'
+etag() { # [PATH] the tag a write to PATH needs: a settings page has its own, all else the draft's
+	local p=/v1/draft
+	case "${1:-}" in /v1/settings/*) p=$1 ;; esac
+	"${CURL[@]}" -o /dev/null -D - "$URL/api$p" | grep -i '^etag:' | cut -d' ' -f2- | tr -d '\r'
 }
 
 gated() { # METHOD PATH -> 0 when the route needs Dan's go
@@ -101,7 +103,7 @@ host)
 	;;
 etag)
 	curl_base
-	etag
+	etag "${1:-}"
 	;;
 GET | get)
 	[[ $# -eq 1 ]] || die "GET <path>"
@@ -126,8 +128,8 @@ POST | PUT | PATCH | DELETE | post | put | patch | delete)
 		esac
 		jq -e . "$bodyfile" >/dev/null 2>&1 || die "body is not valid JSON"
 	fi
-	tag=${MOOR_ETAG:-$(etag)}
-	[[ -n $tag ]] || die "could not read the draft ETag"
+	tag=${MOOR_ETAG:-$(etag "$path")}
+	[[ -n $tag ]] || die "could not read the ETag for $path"
 	call "$method" "$path" "$bodyfile" -H "If-Match: $tag"
 	;;
 *) die "unknown command $cmd (GET POST PUT PATCH DELETE spec host etag)" ;;

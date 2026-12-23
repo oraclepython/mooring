@@ -1,6 +1,6 @@
 # B-100: Reference effects for holders with no entity id
 
-- **Status:** open
+- **Status:** dropped (leg 24: label only, too rare)
 - **Area:** API
 - **Timeline group:** N7
 - **Source:** leg-13b §6 (#27)
