@@ -17,22 +17,25 @@ import (
 type (
 	// blockRequest is the body of POST and PATCH of a block.
 	blockRequest struct {
-		ID        json.RawMessage `json:"id"`
-		Kind      *string         `json:"kind"`
-		Branch    *string         `json:"branch"`
-		Expr      json.RawMessage `json:"expr"`
-		Body      *[]bodyEntry    `json:"body"`
-		Elsifs    *[]elsifEntry   `json:"elsifs"`
-		Else      json.RawMessage `json:"else"`
-		Cases     *[]caseEntry    `json:"cases"`
-		Default   json.RawMessage `json:"default"`
-		DefaultAt *int            `json:"default_at"`
-		Events    *[]string       `json:"events"`
-		Name      *string         `json:"name"`
-		Params    *[]string       `json:"params"`
-		ExprText  json.RawMessage `json:"expr_text"`
-		Parent    json.RawMessage `json:"parent"`
-		Comments  json.RawMessage `json:"comments"`
+		ID     json.RawMessage `json:"id"`
+		Kind   *string         `json:"kind"`
+		Branch *string         `json:"branch"`
+		// BranchText is the expr_text or value_text the branch was read
+		// with: another text at that position refuses the create.
+		BranchText *string         `json:"branch_text"`
+		Expr       json.RawMessage `json:"expr"`
+		Body       *[]bodyEntry    `json:"body"`
+		Elsifs     *[]elsifEntry   `json:"elsifs"`
+		Else       json.RawMessage `json:"else"`
+		Cases      *[]caseEntry    `json:"cases"`
+		Default    json.RawMessage `json:"default"`
+		DefaultAt  *int            `json:"default_at"`
+		Events     *[]string       `json:"events"`
+		Name       *string         `json:"name"`
+		Params     *[]string       `json:"params"`
+		ExprText   json.RawMessage `json:"expr_text"`
+		Parent     json.RawMessage `json:"parent"`
+		Comments   json.RawMessage `json:"comments"`
 	}
 	// bodyEntry is one item of a body: a statement's text or a nested
 	// block's ID (kind, as a view shows it, is ignored).
@@ -68,7 +71,7 @@ type (
 func isNull(raw json.RawMessage) bool { return bytes.Equal(bytes.TrimSpace(raw), []byte("null")) }
 
 // parseBlock runs L1 on a block body: shapes and read-only fields. post
-// allows id and kind, nested allows branch.
+// allows id and kind, nested allows branch and branch_text.
 func parseBlock(body []byte, post, nested bool) (blockRequest, *branchEntry, *branchEntry, error) {
 	var req blockRequest
 	if err := decodeStrict(body, &req); err != nil {
@@ -78,13 +81,18 @@ func parseBlock(body []byte, post, nested bool) (blockRequest, *branchEntry, *br
 	for _, ro := range []struct {
 		name string
 		set  bool
-	}{{"id", !post && req.ID != nil}, {"expr_text", req.ExprText != nil}, {"parent", req.Parent != nil}, {"branch", !nested && req.Branch != nil}} {
+	}{{"id", !post && req.ID != nil}, {"expr_text", req.ExprText != nil}, {"parent", req.Parent != nil}, {"branch", !nested && req.Branch != nil},
+		{"branch_text", !nested && req.BranchText != nil}} {
 		if ro.set {
 			errs = append(errs, readOnly(ro.name))
 		}
 	}
 	if req.Comments != nil {
 		errs = append(errs, commentsReadOnly())
+	}
+	if nested && req.BranchText != nil && (req.Branch == nil ||
+		!strings.HasPrefix(*req.Branch, "elsif/") && !strings.HasPrefix(*req.Branch, "cases/")) {
+		errs = append(errs, invalidValue("branch_text", `branch_text belongs to a branch "elsif/N" or "cases/N"`))
 	}
 	kind := ""
 	if req.Kind != nil {
