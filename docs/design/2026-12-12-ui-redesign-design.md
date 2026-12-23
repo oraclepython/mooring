@@ -64,6 +64,10 @@ known device). Inspired by, not copied (Dan).
     Logging · Other global settings), Mooring (Interface · Sessions · Drift
     & deploy · Lifecycle & DNS clean-up · Retention · Host-managed,
     read-only), Account (API tokens, read-only).
+  - **Changed 2026-12-23 (Dan, issues #186, #187): one screen, one menu.**
+    The DHCP server sections are in DHCP config › Global settings, together
+    with the global blocks; Settings holds only Mooring and Account, and
+    Lifecycle is under Monitoring only.
 - **G3. Overview is the home page** (`/`): dhcpd state, drift, draft,
   things needing attention, subnet usage, recent deployments, latest events.
 - **G4. Entity pages with tabs.** Reservation: General · Options ·
@@ -86,7 +90,8 @@ known device). Inspired by, not copied (Dan).
   of addresses as one input per address). Statement: parameter picked from
   dhcpd's parameter list, **filtered to those allowed in the scope**, value
   in a typed input; durations as number + unit.
-- **G8. Settings › DHCP server** is a friendly view of the global scope;
+- **G8. Settings › DHCP server** (since 2026-12-23 DHCP config › Global
+  settings) is a friendly view of the global scope;
   its edits go into the draft like any other edit. **Impact notes (Dan):**
   each setting, option and statement can show a note describing its
   effect **on the current configuration, not an example**; the notes can be

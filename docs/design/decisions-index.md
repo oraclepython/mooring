@@ -719,6 +719,7 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 24-8 | B-100 dropped | Claude's call | [leg-24 §3](leg-24-conf-edges.md#3-decisions-claudes-calls-open-to-dans-correction) |
 | 24-Q1 | Plan, merges and the deploy approved | Dan, 2026-12-22 | [leg-24 §7](leg-24-conf-edges.md#7-decision-log) |
 | 24-Q2 | Automatic deletion of stale reservations must not be enabled; `delete_enabled` turned off on ns10 | Dan, 2026-12-22 | [leg-24 §7](leg-24-conf-edges.md#7-decision-log) |
+| ui-1 | A screen is reached from one menu only: a tab opens a page of its own area. DHCP server settings live in DHCP config › Global settings; Settings holds Mooring and Account | Dan, 2026-12-23 | [UI redesign §2](2026-12-12-ui-redesign-design.md#2-decisions-from-the-session) |
 
 ## Tracking and process (2026-12-11/12)
 
