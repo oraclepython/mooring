@@ -252,6 +252,48 @@ func TestNestedBlocks(t *testing.T) {
 	}
 }
 
+// TestNestedBlockAfterLabel: a block goes into a switch branch without a
+// statement, so it comes right after the branch's label, and keeps its id,
+// also through later writes and when labels run together (issue #214).
+func TestNestedBlockAfterLabel(t *testing.T) {
+	for _, tc := range []struct{ branch, kind, want string }{
+		{"cases/0", "if", `case "a": if known`},
+		{"cases/1", "if", `case "a": case "b": if known`},
+		{"default", "if", `default: if known`},
+		{"cases/0", "switch", `case "a": switch (known)`},
+		{"default", "switch", `default: switch (known)`},
+	} {
+		t.Run(tc.branch+" "+tc.kind, func(t *testing.T) {
+			f, tag := blockFixture(t)
+			code, m, tag := f.bwrite(t, "POST", "/v1/global/blocks", tag, `{"kind":"switch","expr":{"option":"host-name"},
+				"cases":[{"value":{"string":"a"}},{"value":{"string":"b"}}],"default":{"body":[]}}`)
+			if code != 201 {
+				t.Fatalf("POST switch: %d %v", code, m)
+			}
+			outer := m["id"].(string)
+			expr := `{"call":"known"}`
+			if tc.kind == "switch" {
+				expr = `{"option":"host-name"}`
+				tc.want = strings.Replace(tc.want, "known", "option host-name", 1)
+			}
+			code, m, tag = f.bwrite(t, "POST", "/v1/blocks/"+outer+"/blocks", tag, `{"kind":"`+tc.kind+`","branch":"`+tc.branch+`","expr":`+expr+`}`)
+			if code != 201 || m["parent"] != outer+"/"+tc.branch {
+				t.Fatalf("nested POST: %d %v", code, m)
+			}
+			inner := m["id"].(string)
+			if out := f.export(t); !hasText(out, tc.want) {
+				t.Errorf("export:\n%s", out)
+			}
+			if code, m, _ := f.bwrite(t, "POST", "/v1/global/blocks", tag, `{"kind":"if","expr":{"call":"known"}}`); code != 201 {
+				t.Errorf("next write: %d %v", code, m)
+			}
+			if p := f.getJSON(t, "/v1/blocks/"+inner)["parent"]; p != outer+"/"+tc.branch {
+				t.Errorf("parent after the next write: %v", p)
+			}
+		})
+	}
+}
+
 // TestBlockBodyInContext: body statements are parsed in the block's
 // scope, so a statement the scope forbids is refused; a masked secret is
 // refused; a reservation takes blocks.

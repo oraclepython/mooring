@@ -518,6 +518,38 @@ func TestImportMarkerInElse(t *testing.T) {
 	}
 }
 
+// TestImportMarkerAfterLabel: a block right after case or default labels
+// keeps the id of its marker (issue #214), and one without a marker is
+// reported at its own keyword, not at the label.
+func TestImportMarkerAfterLabel(t *testing.T) {
+	swID := "switch=01a24152-7c3e-7a10-9f2b-5d8e1c0a4b77"
+	ifID := "if=01a24152-7c3e-7a10-9f2b-5d8e1c0a4b78"
+	for _, label := range []string{`case "a":`, `case "a" :`, "default:", "default :", "case \"a\":\n  case \"b\":\n  default:"} {
+		head := "switch (option host-name) {\n  # mooring-id: " + swID + "\n  " + label + "\n  "
+		m, rep, err := FromFileNoSemantic(head + "if known {\n    # mooring-id: " + ifID + "\n    break;\n  }\n}\n")
+		if err != nil {
+			t.Fatalf("%s: %v", label, err)
+		}
+		if got := idCodes(rep); len(got) != 0 {
+			t.Errorf("%s: findings %v", label, got)
+		}
+		body := m.Global.Body[0].(*Switch).Body
+		if id := body[len(body)-1].(*If).ID; id != ifID || !rep.Marked[ifID] {
+			t.Errorf("%s: if id = %q, marked %v", label, id, rep.Marked)
+		}
+
+		_, rep, err = FromFileNoSemantic(head + "if known {\n    break;\n  }\n}\n")
+		if err != nil {
+			t.Fatalf("%s: %v", label, err)
+		}
+		if got := idCodes(rep); !reflect.DeepEqual(got, []string{"W-id-missing"}) {
+			t.Errorf("%s: findings without a marker %v", label, got)
+		} else if want := strings.Count(head, "\n") + 1; rep.IDs[0].Pos.Line != want {
+			t.Errorf("%s: missing finding at line %d, want %d", label, rep.IDs[0].Pos.Line, want)
+		}
+	}
+}
+
 func TestImportDuplicateMarker(t *testing.T) {
 	src := "host a {\n  # mooring-id: " + markerHostID + "\n}\nhost b {\n  # mooring-id: " + markerHostID + "\n}\n"
 	m, rep, err := FromFileNoSemantic(src)

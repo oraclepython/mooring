@@ -1249,7 +1249,8 @@ func findMarkers(f *cst.File) markerScan {
 			if !ok {
 				continue
 			}
-			if _, carrier := markerKinds[strings.ToLower(b.Keyword())]; carrier {
+			kw := entityWord(b)
+			if _, carrier := markerKinds[strings.ToLower(kw.Text)]; carrier {
 				runs := []cst.Trivia{b.OpenTail}
 				key := b.Close.Pos.Offset
 				if len(b.Body) == 0 {
@@ -1277,7 +1278,7 @@ func findMarkers(f *cst.File) markerScan {
 					}
 				}
 				if !good && len(lines) > 0 {
-					add(b.Pos(), "W-id-missing", b, key)
+					add(kw.Pos, "W-id-missing", b, key)
 				}
 			}
 			walk(b.Body)
@@ -1293,6 +1294,25 @@ func findMarkers(f *cst.File) markerScan {
 	return sc
 }
 
+// entityWord returns the header word that says what block b makes: its first
+// word after any case and default labels, which the parser keeps in the
+// header of the block they head ("case 1: if known {"). It is the zero Token
+// when there is none.
+func entityWord(b *cst.Block) lexer.Token {
+	w := b.HeaderWords()
+	for {
+		_, rest, ok := catalogue.SplitLabel(w)
+		if !ok {
+			break
+		}
+		w = rest
+	}
+	if len(w) == 0 {
+		return lexer.Token{}
+	}
+	return w[0]
+}
+
 // markerKinds maps a block keyword to the kind of entity it makes; elsif
 // and else are not entities.
 var markerKinds = map[string]Kind{
@@ -1306,7 +1326,7 @@ var markerKinds = map[string]Kind{
 // of the kind b makes and its uuid is not in taken (the first block with an
 // id keeps it; the uuid is then recorded in taken), else the finding code.
 func markerFits(b *cst.Block, id string, taken map[string]bool) string {
-	want := markerKinds[strings.ToLower(b.Keyword())]
+	want := markerKinds[strings.ToLower(entityWord(b).Text)]
 	k, valid := ParseID(id)
 	switch {
 	case !valid || k != want:
