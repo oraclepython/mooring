@@ -127,11 +127,14 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .rowlist > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding: 4px 0; }
 .rowlist > li + li { border-top: 1px solid var(--border); }
 .rowlist code { overflow-wrap: anywhere; }
+/* with the column gap: 32px between a value and its buttons, as in a table */
+.rowlist .rowactions { margin-left: 16px; }
 .rowlist .editrow { grid-column: 2 / -1; }
 .rowlist .wide, .rowlist > li > :is(.field-error, button) { grid-column: 1 / -1; justify-self: start; }
 @media (max-width: 800px) {
 	.rowlist > li { display: block; }
 	.rowactions { flex-wrap: wrap; }
+	.rowlist .rowactions { margin-left: 0; }
 }
 input { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
 .shell { display: grid; grid-template-rows: auto 1fr; min-height: 100vh; }
