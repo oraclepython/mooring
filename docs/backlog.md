@@ -42,7 +42,8 @@ or two groups are also listed as **Next** in the legs index.
 | N7 | done 2026-12-22 (leg 24) | **Conf and semantics edges** ✅ | B-100, B-126, B-127, B-128, B-129, B-130, B-131, B-123 | Scope chain for shared-network pools, case-only rename, `wrong_kind` codes, a content hash for the dhcpd load check. Small items, together. |
 | N12 | done 2026-12-22 (leg 22, with N8) | **UI redesign leftovers** ✅ | B-168, B-169, B-171, B-172, B-174 | Blocks editor, the 17b pages onto `EntityPage`, and the 17b/17b2/17c1/17c2 review minors. Medium; can be split by page area. |
 | N8 | done 2026-12-22 (leg 22) | **UI polish** ✅ | B-107, B-108, B-122, B-080, B-081, B-082, B-083, B-084, B-085, B-086, B-087, B-094, B-097, B-180 | Grid, reserve-from-lease form, CSP, static assets, schema tests. Small items. |
-| N9 | when convenient, alongside a leg in the same area | **Small API, model and ops minors** | B-077, B-088, B-089, B-093, B-096, B-098, B-099, B-104, B-105, B-114, B-152, B-163, B-164, B-165, B-173, B-177, B-178, B-183, B-184, B-185, B-181, B-188, B-190, B-192, B-193, B-194 | Open items that had no group until 2026-12-12 (B-163–B-165: leg 16b review minors): session pruning, panics on unknown kinds, summary and effect wording, lease-sync bookkeeping, `drift_events` pruning, 15d minors. Small; in slices by area. |
+| N9 | next: leg 25, plan awaits approval | **Small API, model and ops minors** | B-077, B-088, B-089, B-093, B-096, B-098, B-099, B-104, B-105, B-114, B-152, B-163, B-164, B-165, B-173, B-177, B-178, B-183, B-184, B-185, B-188, B-190, B-192, B-193, B-194 | Open items that had no group until 2026-12-12 (B-163–B-165: leg 16b review minors): session pruning, panics on unknown kinds, summary and effect wording, lease-sync bookkeeping, `drift_events` pruning, 15d minors. Small; in slices by area. |
+| N13 | no date; needs a design with Dan first | **Helper progress signal** | B-181 | Notice a hung log or event stream, or a stuck follower, while Docker still answers; without polling. Moved out of N9 on 2026-12-23. |
 | N10 | distant: February 2027 or later; **not now** (Dan 2026-12-12) | **Leg 11: cut-over note** | B-057 | Write the leg-11 (cut-over from dhcpres) leg note: what the cut-over did on 2026-11-29/30, that dhcpres is no longer used for writes, `template/` kept as an archive. Leg 12 recorded leg 11 done in the architecture (§11, §13, c9462ba); this leg gives it its own note, linked from `legs-done.md`. Small. |
 | — | no date | **Parked by Dan** (do not start without asking) | B-059 `moor` laptop client, B-039 DHCPv6, B-049 Postgres, B-050 clustering, B-018 named tokens, B-019 mTLS, B-020 several drafts, B-021 three-way merge, B-063 licence and public repo, B-064 the name | Ideas Dan keeps for later. |
 | — | no date | **Parked minors** (revisit when touching that area) | B-001, B-004, B-007, B-013, B-014, B-015, B-016, B-017, B-022, B-023, B-024, B-025, B-026, B-034, B-035, B-037, B-038, B-040, B-048, B-052, B-055, B-068, B-069, B-070, B-071, B-074, B-075, B-078, B-191 | Known and harmless today; each entry says why it was parked. |
@@ -105,7 +106,7 @@ Housekeeping items (B-053) are in the legs index.
 | [B-131](01.legs-backlog/B-131-ddns-hostname-test-gaps.md) | `ddns_hostname` test gaps | done in leg-24 (PR #174, 2026-12-22) |
 | [B-163](01.legs-backlog/B-163-a-failed-leases-nudge-is-not.md) | A failed leases nudge is not retried | open |
 | [B-164](01.legs-backlog/B-164-leases-nudge-logs-a-read-error.md) | Leases nudge logs a read error at Info | open |
-| [B-165](01.legs-backlog/B-165-replayed-dhcpd-started-events-nudge-mooring.md) | Replayed `dhcpd-started` events nudge mooring-leases | open |
+| [B-165](01.legs-backlog/B-165-replayed-dhcpd-started-events-nudge-mooring.md) | Replayed `dhcpd-started` events nudge mooring-leases | dropped (Dan, 2026-12-23: one harmless extra read) |
 | [B-192](01.legs-backlog/B-192-leg-24-review-minors.md) | Leg 24 review minors | open |
 | [B-194](01.legs-backlog/B-194-stale-openapi-summaries-by-name.md) | OpenAPI summaries still say "by name" | open |
 
@@ -214,8 +215,8 @@ Housekeeping items (B-053) are in the legs index.
 | [B-085](01.legs-backlog/B-085-subnet-answer-carries-its-key-e2e.md) | Subnet answer carries its key; e2e on a reused stack | done 2026-12-21 (leg 22c, PR #139) |
 | [B-086](01.legs-backlog/B-086-key-zone-in-one-batch.md) | Key + zone in one batch | done 2026-12-21 (leg 22d, PR #141) |
 | [B-087](01.legs-backlog/B-087-attribute-l3-findings-to-batch-steps.md) | Attribute L3 findings to batch steps | done 2026-12-21 (leg 22d, PR #141) |
-| [B-088](01.legs-backlog/B-088-render-setrenderhook-is-exported.md) | `render.SetRenderHook` is exported | open |
-| [B-089](01.legs-backlog/B-089-model-newblockid-panics-on-an-unknown.md) | `model.NewBlockID` panics on an unknown kind | open |
+| [B-088](01.legs-backlog/B-088-render-setrenderhook-is-exported.md) | `render.SetRenderHook` is exported | dropped (Dan, 2026-12-23: a test seam, production never calls it) |
+| [B-089](01.legs-backlog/B-089-model-newblockid-panics-on-an-unknown.md) | `model.NewBlockID` panics on an unknown kind | dropped (Dan, 2026-12-23: unreachable, the kind is validated first) |
 | [B-090](01.legs-backlog/B-090-entity-ids-in-the-api-leg.md) | Entity ids in the API (leg 13b) | done in leg-13b (ns10 af813f6, 2026-12-05; 13c marker deployment done) |
 | [B-091](01.legs-backlog/B-091-bugs-and-ui-fixes-from-first.md) | Bugs and UI fixes from first use of the web UI | done (2026-12-04, ns10 at 20fc479) |
 | [B-092](01.legs-backlog/B-092-read-only-leases-view-per-subnet.md) | Read-only leases view per subnet | promoted to leg-9b |

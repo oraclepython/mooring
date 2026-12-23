@@ -54,7 +54,7 @@ Nothing in progress. Dan picks from Next.
 
 | # | Item |
 | --- | --- |
-| [N9](02.legs-index/N9-small-minors.md) | Small API, model and ops minors |
+| [N9](02.legs-index/N9-small-minors.md) | Small API, model and ops minors (leg 25: [plan](plans/leg-25-small-minors.md) awaits approval) |
 
 ## Housekeeping, not legs
 
