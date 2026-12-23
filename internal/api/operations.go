@@ -239,8 +239,7 @@ func (s *Server) startAsyncDeploy(w http.ResponseWriter, r *http.Request, d *dep
 		var row store.Deployment
 		err := s.guardWait(func() (e error) { row, e = run.Wait(); return })
 		if err != nil && row.ID == "" {
-			row = run.Row
-			row.Status = store.DeploymentFailed
+			row = s.rowAfterPanic(rr.Context(), run.Row)
 		}
 		cw := newCaptureWriter()
 		tail(cw, rr, row, err)
@@ -253,6 +252,22 @@ func (s *Server) startAsyncDeploy(w http.ResponseWriter, r *http.Request, d *dep
 		}
 		s.finishOp(op, status, cw)
 	})
+}
+
+// rowAfterPanic reads back the row of a run that panicked: the pipeline
+// stored its real status (interrupted once the live file was touched). A row
+// that cannot be read, or is not finished, is reported as failed.
+func (s *Server) rowAfterPanic(ctx context.Context, row store.Deployment) store.Deployment {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	got, err := s.store.DeploymentGet(ctx, row.ID)
+	if err != nil {
+		s.log.Warn("deployment row not read back", "deployment", row.ID, "err_type", errType(err))
+	} else if got.Status != "" && got.Status != store.DeploymentRunning {
+		return got
+	}
+	row.Status = store.DeploymentFailed
+	return row
 }
 
 // startAsyncRestart is startAsyncDeploy for a restart.
