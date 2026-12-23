@@ -11,7 +11,7 @@
 	import { idPath } from '../api/paths';
 	import type { components } from '../api/schema';
 	import { branchPatch, nestedSteps } from '../blockbatch';
-	import { KINDS, branchesOf, emptyBlock, fromBlock, fromBody, headerOf, type BlockKind, type BlockModel } from '../blockform';
+	import { KINDS, branchesOf, emptyBlock, fromBlock, fromBody, headerOf, withTexts, type BlockKind, type BlockModel } from '../blockform';
 	import { batch } from '../stores/batch';
 	import { bodyOf, rowOf, type Step } from '../stepedit';
 	import AddToBatch from './AddToBatch.svelte';
@@ -227,7 +227,7 @@
 {#snippet below(b: Block)}
 	{#if open?.mode === 'nested' && open.id === b.id}
 		{#key `${b.id} ${version}`}
-			<BlockForm initial={emptyBlock('if')} kinds branches={branchesOf(fromBlock(b))} apply={(body) => submit('POST', `/v1/blocks/${idPath(b.id!)}/blocks`, body)} oncancel={leave} focus onreload={reload} onkind={ask}>
+			<BlockForm initial={emptyBlock('if')} kinds branches={withTexts(branchesOf(fromBlock(b)), b)} apply={(body) => submit('POST', `/v1/blocks/${idPath(b.id!)}/blocks`, body)} oncancel={leave} focus onreload={reload} onkind={ask}>
 				{#snippet extra({ body, branch, busy: applying, lock })}
 					{@const moved = branch === '' ? null : branchPatch($batch, b.id!)}
 					{@render queueCreate(`/v1/blocks/${idPath(b.id!)}/blocks`, body, lock, applying || moved !== null)}

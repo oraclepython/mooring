@@ -153,8 +153,19 @@ function branchOf(m: BlockModel, i: number): string {
 /** the key of the arm a branch value names; null for the block's own body and for a branch it has not */
 export const armAt = (m: BlockModel, branch: string): number | null => m.arms.find((_, i) => branchOf(m, i) === branch)?.key ?? null;
 
+/** a place for a nested block; text: the API's own text of that branch, sent back so that a moved one is refused */
+export type BranchChoice = { value: string; label: string; text?: string };
+
+/** the choices with the texts of `b`, the block as read, verbatim */
+export const withTexts = (choices: BranchChoice[], b: Block): BranchChoice[] =>
+	choices.map((c) => {
+		const [list, i] = c.value.split('/');
+		const text = list === 'elsif' ? b.elsifs?.[Number(i)]?.expr_text : list === 'cases' ? b.cases?.[Number(i)]?.value_text : undefined;
+		return text === undefined ? c : { ...c, text };
+	});
+
 /** where a nested block can go */
-export function branchesOf(m: BlockModel): { value: string; label: string }[] {
+export function branchesOf(m: BlockModel): BranchChoice[] {
 	const own = m.kind === 'switch' ? [] : [{ value: '', label: m.kind }];
 	return [
 		...own,

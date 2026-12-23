@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick, type Snippet } from 'svelte';
 	import type { Problem } from '../api/client';
-	import { KINDS, armAt, armIndex, armPath, emptyBlock, errorsAt, errorsElsewhere, newKey, toCreate, toPatch, type Arm, type BlockKind, type BlockModel } from '../blockform';
+	import { KINDS, armAt, armIndex, armPath, emptyBlock, errorsAt, errorsElsewhere, newKey, toCreate, toPatch, type Arm, type BlockKind, type BlockModel, type BranchChoice } from '../blockform';
 	import BodyLines from './BodyLines.svelte';
 	import ProblemList from './ProblemList.svelte';
 
@@ -25,7 +25,7 @@
 		/** offer the kind (new block only) */
 		kinds?: boolean;
 		/** where a new nested block goes */
-		branches?: { value: string; label: string }[];
+		branches?: BranchChoice[];
 		branch?: string;
 		apply?: (body: Record<string, unknown>) => Promise<Problem | null>;
 		/** absent: the buttons of `extra` bring their own Cancel */
@@ -56,7 +56,11 @@
 	const start = $state.snapshot(initial);
 	const conflicts = $derived(held.filter((s) => s.branch !== '' && armAt(m, s.branch) !== armAt(start, s.branch)));
 
-	const request = (): Record<string, unknown> => (was ? toPatch(m, was) : { ...toCreate(m), ...(branches ? { branch: chosen } : {}) });
+	const place = () => {
+		const text = branches?.find((b) => b.value === chosen)?.text;
+		return { branch: chosen, ...(text === undefined ? {} : { branch_text: text }) };
+	};
+	const request = (): Record<string, unknown> => (was ? toPatch(m, was) : { ...toCreate(m), ...(branches ? place() : {}) });
 	const unchanged = $derived(!!was && Object.keys(toPatch(m, was)).length === 0);
 
 	const headKey = (a: Arm) => (a.kind === 'elsif' ? 'expr' : 'value');
