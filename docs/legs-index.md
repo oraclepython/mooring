@@ -48,13 +48,14 @@ finished item.
 
 ## Now
 
-Nothing in progress. Dan picks from Next.
+| # | Item |
+| --- | --- |
+| [N7](02.legs-index/N7-conf-and-semantics-edges.md) | Conf and semantics edges |
 
 ## Next (not approved; Dan chooses)
 
 | # | Item |
 | --- | --- |
-| [N7](02.legs-index/N7-conf-and-semantics-edges.md) | Conf and semantics edges |
 | [N9](02.legs-index/N9-small-minors.md) | Small API, model and ops minors |
 
 ## Housekeeping, not legs
