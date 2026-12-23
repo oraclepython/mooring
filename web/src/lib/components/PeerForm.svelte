@@ -88,7 +88,7 @@
 		{#each shown as row, i (i)}
 			<div class="row">
 				<input class="mono" aria-label={`Statement ${i + 1}`} value={row} oninput={(e) => set(i, (e.currentTarget as HTMLInputElement).value)} />
-				<button type="button" aria-label={`Remove statement ${i + 1}`} onclick={() => (rows = shown.filter((_, j) => j !== i))}>✕</button>
+				<button type="button" class="danger" aria-label={`Remove statement ${i + 1}`} onclick={() => (rows = shown.filter((_, j) => j !== i))}>✕</button>
 			</div>
 			<FieldError problem={rowProblem(i)} path={`statements.${i}`} />
 		{/each}
@@ -116,5 +116,4 @@
 	.row input { flex: 1; }
 	.hint { color: var(--muted); margin: 0; }
 	.mono { font-family: ui-monospace, monospace; }
-	.buttons { display: flex; gap: 0.5rem; align-items: center; }
 </style>

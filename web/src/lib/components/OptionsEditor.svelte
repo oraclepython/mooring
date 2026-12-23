@@ -9,6 +9,7 @@
 	import Confirm from './Confirm.svelte';
 	import FieldError from './FieldError.svelte';
 	import AddToBatch from './AddToBatch.svelte';
+	import RowActions from './RowActions.svelte';
 	import type { BatchOp } from '../stores/batch';
 	import StepActions from './StepActions.svelte';
 	import TypedField from './TypedField.svelte';
@@ -150,7 +151,7 @@
 	{#if row?.kind === 'option' && onqueue}
 		<section>
 			<h2>Options</h2>
-			<div class="add">
+			<div class="editrow">
 				{@render newRow()}
 				<StepActions {step} disabled={nameless} op={() => onqueue('set', newName.trim(), newBody())} />
 			</div>
@@ -160,11 +161,12 @@
 <section>
 	<h2>{heading}</h2>
 	{#if unavailable}<small class="muted">option list unavailable</small>{/if}
-	<ul class="rows">
+	<ul class="rowlist">
 		{#each options as o (full(o))}
 			<li>
 				<code class="name">{full(o)}</code>
 				{#if editing === full(o)}
+					<div class="editrow">
 					<select aria-label={`Op of ${full(o)}`} bind:value={editOp}>{#each OPS as x}<option>{x}</option>{/each}</select>
 					{#if editMode === 'list' && editEntry?.type.of}
 						<ListField of={editEntry.type.of} {items} label={`Value of ${full(o)}`} onchange={(v) => (items = v)} />
@@ -177,20 +179,18 @@
 					<button class="primary" onclick={() => applyEdit(full(o))}>Apply to draft</button>
 					{#if onqueue}<AddToBatch op={() => onqueue('set', full(o), editBody())} />{/if}
 					<button onclick={() => (editing = null)}>Cancel</button>
+					</div>
 				{:else}
-					{#if o.op && o.op !== 'option'}<small class="muted">{o.op}</small>{/if}
-					<code class="mono">{o.value}</code>
-					<button aria-label={`Edit ${full(o)}`} onclick={() => edit(o)}>✎</button>
-					<button aria-label={`Delete ${full(o)}`} onclick={() => (confirmDelete = full(o))}>✕</button>
-					{#if onqueue}<AddToBatch label={`Add delete of ${full(o)} to batch`} op={() => onqueue('delete', full(o))} />{/if}
-					{#if after}<div class="after">{@render after(o)}</div>{/if}
+					<span>{#if o.op && o.op !== 'option'}<small class="muted">{o.op}</small>{' '}{/if}<code class="mono">{o.value}</code></span>
+					<RowActions what={full(o)} onedit={() => edit(o)} ondelete={() => (confirmDelete = full(o))} queue={onqueue && (() => onqueue('delete', full(o)))} />
+					{#if after}<div class="wide">{@render after(o)}</div>{/if}
 				{/if}
 				{#if target === full(o)}<FieldError {problem} path="value" {onreload} />{/if}
 			</li>
 		{/each}
 	</ul>
 	{#if adding}
-		<div class="add">
+		<div class="editrow">
 			{@render newRow()}
 			<button class="primary" disabled={nameless} onclick={applyNew}>Apply to draft</button>
 			{#if onqueue}<AddToBatch disabled={nameless} op={() => onqueue('set', newName.trim(), newBody())} />{/if}
@@ -207,9 +207,5 @@
 {/if}
 
 <style>
-	.rows { list-style: none; padding: 0; }
-	.rows li { padding: 4px 0; }
 	.mono { font-family: ui-monospace, monospace; }
-	.after { margin-left: 2px; }
-	.name { display: inline-block; min-width: 14em; }
 </style>

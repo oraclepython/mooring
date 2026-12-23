@@ -84,10 +84,10 @@
 			<div class="row">
 				<label for={`p-low-${i}`}>Low</label><input id={`p-low-${i}`} class="mono" bind:value={r.low} />
 				<label for={`p-high-${i}`}>High</label><input id={`p-high-${i}`} class="mono" bind:value={r.high} />
-				<button type="button" aria-label={`Remove range ${i + 1}`} onclick={() => (f.ranges = f.ranges.filter((_, j) => j !== i))}>✕</button>
+				<button type="button" class="danger" aria-label={`Remove range ${i + 1}`} onclick={() => (f.ranges = f.ranges.filter((_, j) => j !== i))}>✕</button>
 			</div>
 		{/each}
-		<div><button type="button" onclick={() => (f.ranges = [...f.ranges, { low: '', high: '' }])}>+ Range</button></div>
+		<div><button type="button" onclick={() => (f.ranges = [...f.ranges, { low: '', high: '' }])}>+ range</button></div>
 		<FieldError problem={mine('ranges')} path="ranges" />
 	</div>
 	<div class="field">
@@ -109,10 +109,10 @@
 				{:else}
 					<input aria-label={`Permit ${i + 1} text`} class="mono" bind:value={r.text} placeholder="unknown-clients" />
 				{/if}
-				<button type="button" aria-label={`Remove permit ${i + 1}`} onclick={() => (f.permits = f.permits.filter((_, j) => j !== i))}>✕</button>
+				<button type="button" class="danger" aria-label={`Remove permit ${i + 1}`} onclick={() => (f.permits = f.permits.filter((_, j) => j !== i))}>✕</button>
 			</div>
 		{/each}
-		<div><button type="button" onclick={() => (f.permits = [...f.permits, newRow()])}>Add permit</button></div>
+		<div><button type="button" onclick={() => (f.permits = [...f.permits, newRow()])}>+ permit</button></div>
 		<FieldError problem={mine('permits')} path="permits" />
 	</div>
 	<div class="field">
@@ -141,5 +141,4 @@
 	.field { display: grid; gap: 0.2rem; }
 	.row { display: flex; gap: 0.4rem; align-items: center; }
 	.mono { font-family: ui-monospace, monospace; }
-	.buttons { display: flex; gap: 0.5rem; align-items: center; }
 </style>

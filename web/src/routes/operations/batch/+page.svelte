@@ -148,7 +148,7 @@
 <div class="bar">
 	<button disabled={busy || !$batch.length} onclick={() => send(true)}>Test batch</button>
 	<button class="primary" disabled={busy || !$batch.length} onclick={() => send(false)}>Stage batch</button>
-	<button disabled={!$batch.length} onclick={() => (confirmClear = true)}>Clear</button>
+	<button class="danger" disabled={!$batch.length} onclick={() => (confirmClear = true)}>Clear</button>
 </div>
 
 {#if stale}

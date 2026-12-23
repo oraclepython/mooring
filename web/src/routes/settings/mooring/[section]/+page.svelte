@@ -169,7 +169,7 @@
 		{/each}
 		{#if section.id === 'lifecycle-dns'}<p class="help">Stale and delete thresholds are under Monitoring › Lifecycle.</p>{/if}
 		<ProblemList problem={general} />
-		<div class="actions">
+		<div class="buttons foot">
 			<button type="button" onclick={() => void run(true)}>Check</button>
 			<button type="submit" class="primary">Save</button>
 		</div>
@@ -194,5 +194,5 @@
 	.field { margin: 8px 0; }
 	.chip { font-size: 11px; background: var(--code-bg); border-radius: 9px; padding: 1px 8px; margin-left: 6px; }
 	.help { font-size: 12px; color: var(--muted); }
-	.actions { margin-top: 12px; display: flex; gap: 8px; }
+	.foot { margin-top: 12px; }
 </style>

@@ -94,5 +94,4 @@
 	.field { display: grid; gap: 0.2rem; }
 	.hint { color: var(--muted); margin: 0; }
 	.mono { font-family: ui-monospace, monospace; }
-	.buttons { display: flex; gap: 0.5rem; align-items: center; }
 </style>

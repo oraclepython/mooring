@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { token, watchCsp, loginClean, openTab, section, addListOption, addDuration } from './helpers';
+import { token, watchCsp, loginClean, openTab, section, addListOption, addDuration, rowsLineUp } from './helpers';
 
 // Leg 17b2 acceptance: groups, classes, subclasses and failover peers through the real API.
 test('DHCP config entity pages', async ({ page }) => {
@@ -18,6 +18,9 @@ test('DHCP config entity pages', async ({ page }) => {
 	await addListOption(page, 'domain-name-servers', ['192.168.30.53']);
 	await addDuration(page, 'default-lease-time', '2', 'hours');
 	await expect(page.getByText('7200').first()).toBeVisible();
+	await addDuration(page, 'max-lease-time', '100', 'hours');
+	await expect(page.getByRole('button', { name: /^Edit statement/ })).toHaveCount(2);
+	await rowsLineUp(page, 2);
 	await section(page, 'Members').click();
 	await expect(page.getByText('No members')).toBeVisible();
 

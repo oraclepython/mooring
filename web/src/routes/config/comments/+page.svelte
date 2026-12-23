@@ -8,6 +8,7 @@
 	import ProblemList from '../../../lib/components/ProblemList.svelte';
 	import WriteAnswer from '../../../lib/components/WriteAnswer.svelte';
 	import type { BatchOp } from '../../../lib/stores/batch';
+	import RowActions from '../../../lib/components/RowActions.svelte';
 	import StepActions from '../../../lib/components/StepActions.svelte';
 	import StepBanner from '../../../lib/components/StepBanner.svelte';
 	import { bodyOf, entityStep, stepState } from '../../../lib/stepedit';
@@ -151,7 +152,6 @@
 <div class="bar">
 	<label for="c-filter">Filter</label>
 	<input id="c-filter" bind:value={filter} />
-	<button type="button" onclick={() => (adding = !adding)}>+ Comment</button>
 </div>
 
 {#if own && stepMissing}
@@ -161,39 +161,6 @@
 		<div class="field"><label for="s-pos">Position</label><select id="s-pos" bind:value={editPos}><option value=""></option>{#each POSITIONS as p}<option value={p}>{p}</option>{/each}</select></div>
 		<div class="buttons"><StepActions step={own} op={() => ({ method: 'PATCH', path: own.op.path, body: { ...(editText ? { text: editText } : {}), ...(editPos ? { position: editPos } : {}) }, form: '/config/comments' })} /></div>
 	</section>
-{/if}
-
-{#if adding}
-	<form class="grid" onsubmit={(e) => { e.preventDefault(); void create(); }}>
-		<div class="field">
-			<label for="n-anchor">Anchor</label>
-			<input id="n-anchor" class="mono" bind:value={nf.anchor} />
-			<small class="hint">global; an entity id (host=…, subnet=…, …); &lt;id&gt;/fixed-address; &lt;id&gt;/hardware; &lt;id&gt;/else, &lt;id&gt;/elsif/N, &lt;id&gt;/cases/N, &lt;id&gt;/default; option:OWNER/NAME; statement:OWNER/TEXT. The API says which anchors and positions fit.</small>
-			<FieldError problem={hit(newProblem, 'anchor')} path="anchor" />
-		</div>
-		<div class="field">
-			<label for="n-pos">Position</label>
-			<select id="n-pos" bind:value={nf.position}>{#each POSITIONS as p}<option value={p}>{p}</option>{/each}</select>
-			<FieldError problem={hit(newProblem, 'position')} path="position" />
-		</div>
-		<div class="field">
-			<label for="n-text">Text</label>
-			<input id="n-text" class="mono" bind:value={nf.text} />
-			<small class="hint">One line, starting with #.</small>
-			<FieldError problem={hit(newProblem, 'text')} path="text" />
-		</div>
-		{#if loose(newProblem, ['anchor', 'position', 'text']) || newProblem?.status === 412}
-			<FieldError problem={newProblem} path="" onreload={() => { newProblem = null; void load(); }} />
-		{/if}
-		<div class="buttons">
-			{#if own}
-				<StepActions step={own} op={() => ({ method: 'POST', path: '/v1/comments', body: newBody(), form: '/config/comments' })} />
-			{:else}
-			<button class="primary" type="submit" disabled={busy}>Create in draft</button>
-			<AddToBatch op={() => ({ method: 'POST', path: '/v1/comments', body: newBody(), form: '/config/comments' })} />
-			{/if}
-		</div>
-	</form>
 {/if}
 
 {#if deleteProblem}<ProblemList problem={deleteProblem} />{/if}
@@ -235,18 +202,47 @@
 					</td>
 				{:else}
 					<td class="mono">{c.text}</td>
-					<td class="buttons">
-						{#if !c.read_only}
-							<button type="button" onclick={() => startEdit(c)}>Edit</button>
-							<AddToBatch label="Add delete to batch" op={() => ({ method: 'DELETE', path: commentPath(c) })} />
-							<button type="button" class="danger" onclick={() => (deleting = c)}>Delete…</button>
-						{/if}
-					</td>
+					<td>{#if !c.read_only}<RowActions what={`comment ${c.text ?? ''}`} onedit={() => startEdit(c)} ondelete={() => (deleting = c)} queue={() => ({ method: 'DELETE', path: commentPath(c) })} />{/if}</td>
 				{/if}
 			</tr>
 		{/each}
 	</tbody>
 </table>
+{#if adding}
+	<form class="grid" onsubmit={(e) => { e.preventDefault(); void create(); }}>
+		<div class="field">
+			<label for="n-anchor">Anchor</label>
+			<input id="n-anchor" class="mono" bind:value={nf.anchor} />
+			<small class="hint">global; an entity id (host=…, subnet=…, …); &lt;id&gt;/fixed-address; &lt;id&gt;/hardware; &lt;id&gt;/else, &lt;id&gt;/elsif/N, &lt;id&gt;/cases/N, &lt;id&gt;/default; option:OWNER/NAME; statement:OWNER/TEXT. The API says which anchors and positions fit.</small>
+			<FieldError problem={hit(newProblem, 'anchor')} path="anchor" />
+		</div>
+		<div class="field">
+			<label for="n-pos">Position</label>
+			<select id="n-pos" bind:value={nf.position}>{#each POSITIONS as p}<option value={p}>{p}</option>{/each}</select>
+			<FieldError problem={hit(newProblem, 'position')} path="position" />
+		</div>
+		<div class="field">
+			<label for="n-text">Text</label>
+			<input id="n-text" class="mono" bind:value={nf.text} />
+			<small class="hint">One line, starting with #.</small>
+			<FieldError problem={hit(newProblem, 'text')} path="text" />
+		</div>
+		{#if loose(newProblem, ['anchor', 'position', 'text']) || newProblem?.status === 412}
+			<FieldError problem={newProblem} path="" onreload={() => { newProblem = null; void load(); }} />
+		{/if}
+		<div class="buttons">
+			{#if own}
+				<StepActions step={own} op={() => ({ method: 'POST', path: '/v1/comments', body: newBody(), form: '/config/comments' })} />
+			{:else}
+			<button class="primary" type="submit" disabled={busy}>Apply to draft</button>
+			<AddToBatch op={() => ({ method: 'POST', path: '/v1/comments', body: newBody(), form: '/config/comments' })} />
+			<button type="button" onclick={() => (adding = false)}>Cancel</button>
+			{/if}
+		</div>
+	</form>
+{:else if !own}
+	<button type="button" class="plus" onclick={() => { adding = true; newProblem = null; }}>+ comment</button>
+{/if}
 {#if deleting}
 	{@const d = deleting}
 	<Confirm message={`Delete comment ${d.text ?? ''}?`} confirmLabel="Delete" onconfirm={() => remove(d)} oncancel={() => (deleting = null)} />
@@ -256,8 +252,8 @@
 	.crumb, .muted { color: var(--muted); }
 	.mono { font-family: ui-monospace, monospace; }
 	.bar { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.6rem; }
-	.grid { display: grid; gap: 0.6rem; max-width: 40rem; margin-bottom: 1rem; }
+	.grid { display: grid; gap: 0.6rem; max-width: 40rem; margin: 1rem 0; }
+	td { vertical-align: middle; overflow-wrap: anywhere; }
+	.plus { margin-top: 8px; }
 	.field { display: grid; gap: 0.2rem; }
-	.buttons { display: flex; gap: 0.5rem; align-items: center; }
-	.danger { color: var(--error); }
 </style>

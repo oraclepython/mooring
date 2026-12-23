@@ -98,5 +98,4 @@
 <style>
 	.grid { display: grid; gap: 0.6rem; max-width: 40rem; }
 	.field { display: grid; gap: 0.2rem; }
-	.buttons { display: flex; gap: 0.5rem; align-items: center; }
 </style>

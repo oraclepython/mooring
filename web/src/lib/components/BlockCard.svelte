@@ -44,7 +44,7 @@
 	{#if ui && ui.editing === block.id}
 		{@render ui.form(block)}
 	{:else}
-		<p class="head"><strong>{block.kind}</strong> <code>{headerOf(block)}</code>{#if ui}{' '}{@render ui.controls(block)}{/if}</p>
+		<div class="head top"><span><strong>{block.kind}</strong> <code>{headerOf(block)}</code></span>{#if ui}{@render ui.controls(block)}{/if}</div>
 		{@render body(block.body ?? [])}
 		{#each branches(block) as br}
 			<p class="head"><strong>{br.label}</strong>{#if br.head}{' '}<code>{br.head}</code>{/if}</p>
@@ -55,7 +55,9 @@
 </section>
 
 <style>
-	.block { margin-bottom: 1rem; }
+	.block { margin-bottom: 1rem; max-width: 72rem; }
+	.top { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: 4px 16px; align-items: center; overflow-wrap: anywhere; }
+	@media (max-width: 800px) { .top { display: block; } }
 	.head { margin: 0.25rem 0; }
 	.lines { list-style: none; padding: 0 0 0 1.5rem; margin: 0; }
 	code { font-family: ui-monospace, monospace; }

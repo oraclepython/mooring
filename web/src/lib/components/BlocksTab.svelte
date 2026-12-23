@@ -15,6 +15,7 @@
 	import { batch } from '../stores/batch';
 	import { bodyOf, rowOf, type Step } from '../stepedit';
 	import AddToBatch from './AddToBatch.svelte';
+	import RowActions from './RowActions.svelte';
 	import BlockStep from './BlockStep.svelte';
 	import BlockForm from './BlockForm.svelte';
 	import BlocksView from './BlocksView.svelte';
@@ -195,12 +196,11 @@
 
 {#snippet controls(b: Block)}
 	{@const what = whatOf(b)}
-	<button type="button" data-opens={`edit:${b.id}`} aria-label={`Edit ${what}`} disabled={off} onclick={() => show({ mode: 'edit', id: b.id! })}>✎</button>
-	<button type="button" aria-label={`Delete ${what}`} disabled={off} onclick={() => { note = null; asking = { block: b, etag }; }}>✕</button>
-	<AddToBatch label="Add delete to batch" about={what} onreload={reload} ifMatch={etag} disabled={off} op={() => ({ method: 'DELETE', path: `/v1/blocks/${idPath(b.id!)}` })} onadded={() => (note = null)} />
-	{#if branchesOf(fromBlock(b)).length}
-		<button type="button" data-opens={`nested:${b.id}`} aria-label={`Add a block inside ${what}`} disabled={off} onclick={() => show({ mode: 'nested', id: b.id! })}>+ nested block</button>
-	{/if}
+	<RowActions {what} opens={`edit:${b.id}`} disabled={off} onedit={() => show({ mode: 'edit', id: b.id! })} ondelete={() => { note = null; asking = { block: b, etag }; }} queue={() => ({ method: 'DELETE', path: `/v1/blocks/${idPath(b.id!)}` })} ifMatch={etag} onreload={reload} onadded={() => (note = null)}>
+		{#if branchesOf(fromBlock(b)).length}
+			<button type="button" data-opens={`nested:${b.id}`} aria-label={`Add a block inside ${what}`} disabled={off} onclick={() => show({ mode: 'nested', id: b.id! })}>+ nested block</button>
+		{/if}
+	</RowActions>
 {/snippet}
 
 {#snippet queueCreate(path: string, body: () => Record<string, unknown>, lock: (on: boolean) => void, off: boolean)}

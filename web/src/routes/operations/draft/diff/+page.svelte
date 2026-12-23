@@ -53,7 +53,7 @@
 <h1>Draft diff</h1>
 <ProblemList {problem} />
 <DiffView {text} {semantic} />
-<button disabled={count === 0 && $draft.changes === 0} onclick={() => (confirming = true)}>Discard</button>
+<button class="danger" disabled={count === 0 && $draft.changes === 0} onclick={() => (confirming = true)}>Discard</button>
 {#if confirming}
 	<Confirm message={`Discard all ${count || $draft.changes} draft changes?`} confirmLabel="Confirm" onconfirm={discard} oncancel={() => (confirming = false)} />
 {/if}

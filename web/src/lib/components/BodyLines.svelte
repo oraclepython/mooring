@@ -43,7 +43,7 @@
 			{/if}
 			<button type="button" aria-label={`Move ${label} line ${i + 1} up`} disabled={i === 0} onclick={() => move(i, -1)}>↑</button>
 			<button type="button" aria-label={`Move ${label} line ${i + 1} down`} disabled={i === lines.length - 1} onclick={() => move(i, 1)}>↓</button>
-			{#if !l.block}<button type="button" aria-label={`Remove ${label} line ${i + 1}`} onclick={() => remove(i)}>✕</button>{/if}
+			{#if !l.block}<button type="button" class="danger" aria-label={`Remove ${label} line ${i + 1}`} onclick={() => remove(i)}>✕</button>{/if}
 			{#each errors as e}<div class="error field-error" role="alert">{e}</div>{/each}
 		</li>
 	{/each}

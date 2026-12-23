@@ -46,7 +46,7 @@ it('read-only comments show no actions', async () => {
 	await screen.findByText('# inner');
 	const r = within(row('# inner'));
 	expect(r.queryByRole('button')).not.toBeInTheDocument();
-	expect(within(row('# top')).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+	expect(within(row('# top')).getByRole('button', { name: 'Edit comment # top' })).toBeInTheDocument();
 });
 
 it('filter narrows by anchor and text', async () => {
@@ -62,7 +62,7 @@ it('a comment edit sends PATCH with If-Match and only the text', async () => {
 	const calls = mock((c) => (c.method === 'PATCH' ? Response.json({ ...c1, text: '# new', ...written }) : undefined));
 	render(Page);
 	await screen.findByText('# top');
-	await fireEvent.click(within(row('# top')).getByRole('button', { name: 'Edit' }));
+	await fireEvent.click(within(row('# top')).getByRole('button', { name: 'Edit comment # top' }));
 	await fireEvent.input(screen.getByLabelText('Text'), { target: { value: '# new' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
 	await vi.waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
@@ -76,7 +76,7 @@ it('edit Add to batch queues the PATCH', async () => {
 	mock(() => undefined);
 	render(Page);
 	await screen.findByText('# top');
-	await fireEvent.click(within(row('# top')).getByRole('button', { name: 'Edit' }));
+	await fireEvent.click(within(row('# top')).getByRole('button', { name: 'Edit comment # top' }));
 	await fireEvent.input(screen.getByLabelText('Text'), { target: { value: '# new' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
 	await checked();
@@ -87,7 +87,7 @@ it('edit 422 shows under the text field', async () => {
 	mock((c) => (c.method === 'PATCH' ? Response.json({ title: 'invalid', errors: [{ path: 'text', message: 'must start with #' }] }, { status: 422 }) : undefined));
 	render(Page);
 	await screen.findByText('# top');
-	await fireEvent.click(within(row('# top')).getByRole('button', { name: 'Edit' }));
+	await fireEvent.click(within(row('# top')).getByRole('button', { name: 'Edit comment # top' }));
 	await fireEvent.input(screen.getByLabelText('Text'), { target: { value: 'bad' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
 	expect(await screen.findByText('must start with #')).toBeInTheDocument();
@@ -97,7 +97,7 @@ it('delete confirms then DELETEs with If-Match', async () => {
 	const calls = mock((c) => (c.method === 'DELETE' ? Response.json({ ...c1, ...written }) : undefined));
 	render(Page);
 	await screen.findByText('# top');
-	await fireEvent.click(within(row('# top')).getByRole('button', { name: 'Delete…' }));
+	await fireEvent.click(within(row('# top')).getByRole('button', { name: 'Delete comment # top' }));
 	await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 	await vi.waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true));
 	const d = calls.find((c) => c.method === 'DELETE')!;
@@ -105,31 +105,44 @@ it('delete confirms then DELETEs with If-Match', async () => {
 	expect(d.ifMatch).toBe('"d1"');
 });
 
-it('+ Comment posts anchor, position and text', async () => {
+it('+ comment posts anchor, position and text', async () => {
 	const calls = mock((c) => (c.method === 'POST' ? Response.json({ ...c1, ...written }) : undefined));
 	render(Page);
 	await screen.findByText('# top');
-	await fireEvent.click(screen.getByRole('button', { name: '+ Comment' }));
+	await fireEvent.click(screen.getByRole('button', { name: '+ comment' }));
 	await fireEvent.input(screen.getByLabelText('Anchor'), { target: { value: 'key=0190a7d2-2222-7000-8000-00000000c0de' } });
 	await fireEvent.change(screen.getByLabelText('Position'), { target: { value: 'trailing' } });
 	await fireEvent.input(screen.getByLabelText('Text'), { target: { value: '# k' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Add to batch' }));
 	await checked();
 	expect(get(batch)[0]).toMatchObject({ method: 'POST', path: '/v1/comments', body: { anchor: 'key=0190a7d2-2222-7000-8000-00000000c0de', position: 'trailing', text: '# k' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Create in draft' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
 	await vi.waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
 	const p = calls.find((c) => c.method === 'POST')!;
 	expect(p.ifMatch).toBe('"d1"');
 	expect(p.body).toEqual({ anchor: 'key=0190a7d2-2222-7000-8000-00000000c0de', position: 'trailing', text: '# k' });
 });
 
-it('+ Comment 422 shows under the anchor field', async () => {
+it('+ comment 422 shows under the anchor field', async () => {
 	mock((c) => (c.method === 'POST' ? Response.json({ title: 'invalid', errors: [{ path: 'anchor', message: 'unknown anchor' }] }, { status: 422 }) : undefined));
 	render(Page);
 	await screen.findByText('# top');
-	await fireEvent.click(screen.getByRole('button', { name: '+ Comment' }));
+	await fireEvent.click(screen.getByRole('button', { name: '+ comment' }));
 	await fireEvent.input(screen.getByLabelText('Anchor'), { target: { value: 'zzz' } });
 	await fireEvent.input(screen.getByLabelText('Text'), { target: { value: '# k' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Create in draft' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));
 	expect(await screen.findByText('unknown anchor')).toBeInTheDocument();
+});
+
+it('the add form opens below the list and Cancel closes it, as on Global settings', async () => {
+	mock(() => undefined);
+	render(Page);
+	await screen.findByText('# top');
+	const add = screen.getByRole('button', { name: '+ comment' });
+	expect(screen.getByRole('table').compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	await fireEvent.click(add);
+	expect(screen.queryByRole('button', { name: '+ comment' })).toBeNull();
+	await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+	expect(screen.queryByLabelText('Anchor')).toBeNull();
+	expect(screen.getByRole('button', { name: '+ comment' })).toBeVisible();
 });
