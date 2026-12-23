@@ -1,6 +1,6 @@
 # B-126: `Effective(pool)` for a shared-network pool sees sibling subnets
 
-- **Status:** open
+- **Status:** dropped (leg 24: not a bug, pinned by a test; limits in B-191)
 - **Area:** Conf and semantics
 - **Timeline group:** N7
 - **Source:** leg-15a Task 3

@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-22 (legs 21, 22, 23), 2026-12-18 (legs 19, 20; 17d, 17e, 18b), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
+2026-12-22 (legs 21, 22, 23, 24), 2026-12-18 (legs 19, 20; 17d, 17e, 18b), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
 
 ## Architecture (Dan's decisions only)
 
@@ -418,10 +418,10 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 15a-1 | The three ns10 DNS-lifecycle findings are Warnings, never Errors | Claude's call | [leg-15a §2](leg-15a-config-prep.md#2-rulings-claudes-calls) |
 | 15a-2 | B-116, B-121, B-125 move to 15b | Claude's call | [leg-15a §2](leg-15a-config-prep.md#2-rulings-claudes-calls) |
 | 15a-3 | An expression `ddns-hostname` is read-only through the reservation field | Claude's call | [leg-15a §2](leg-15a-config-prep.md#2-rulings-claudes-calls) |
-| 15a-R-a..R-j | `ddns_hostname`: text pulled out of `statements`; expression stays a statement; `null` = the name; `""` refused 422; rename follows only an exact equal value | Claude's call | [leg-15a §7](leg-15a-config-prep.md#7-decision-log) |
+| 15a-R-a..R-j | `ddns_hostname`: text pulled out of `statements`; expression stays a statement; `null` = the name; `""` refused 422; rename follows only an exact equal value (changed by 24-1) | Claude's call | [leg-15a §7](leg-15a-config-prep.md#7-decision-log) |
 | 15a-4 | An expression `ddns-hostname` in `statements` replaces the host's text one; kept for now to see in practice | Claude → Dan | [leg-15a §7](leg-15a-config-prep.md#7-decision-log) |
 | 15a-5 | Object `ddns_hostname` is 400 `read_only` (corrects R-e's 422) | Claude's call | [leg-15a §7](leg-15a-config-prep.md#7-decision-log) |
-| 15a-6 | Shared-network pools get `ns10-dyn-name-missing`; host check only with global DDNS on; inherited name silences the pool check | Claude's call | [leg-15a §7](leg-15a-config-prep.md#7-decision-log) |
+| 15a-6 | Shared-network pools get `ns10-dyn-name-missing`; host check only with global DDNS on; inherited name silences the pool check (pools changed by 24-3, hosts by 24-4) | Claude's call | [leg-15a §7](leg-15a-config-prep.md#7-decision-log) |
 | 15a-7 | Computed values: `S-computed-param` Warning per subnet, decided per host, only when the value matters | Claude's call | [leg-15a §7](leg-15a-config-prep.md#7-decision-log) |
 
 ## Leg 15b: event generator (2026-12-10)
@@ -704,6 +704,21 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 23-5 | A permanent test: every write route refuses a name with `invalid_id` | Claude's call | [leg-23 §7](leg-23-api-refactor.md#7-decision-log) |
 | 23-7 | Tests name entities as `{kind:key}` through a strict lookup; the fixture translates nothing | Claude's call | [leg-23 §7](leg-23-api-refactor.md#7-decision-log) |
 | 23-Q1 | Plan of 23b and 23c, with merges and the deploy, approved | Dan, 2026-12-22 | [leg-23 §7](leg-23-api-refactor.md#7-decision-log) |
+
+## Leg 24: conf and semantics edges (2026-12-22)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 24-1 | A DNS name equal to the old name ignoring case follows a rename (changes 15a-R-a..R-j's exact match) | Claude's call | [leg-24 §3](leg-24-conf-edges.md#3-decisions-claudes-calls-open-to-dans-correction) |
+| 24-2 | A literal gate that turns DDNS off decides before a computed one | Claude's call | [leg-24 §3](leg-24-conf-edges.md#3-decisions-claudes-calls-open-to-dans-correction) |
+| 24-3 | Every pool, shared-network ones too, is judged by its effective values (replaces 15a-6 for pools) | Claude's call | [leg-24 §3](leg-24-conf-edges.md#3-decisions-claudes-calls-open-to-dans-correction) |
+| 24-4 | No host warning when dhcpd would not register the host; computed or conditional gates count as possibly on | Claude's call | [leg-24 §7](leg-24-conf-edges.md#7-decision-log) |
+| 24-5 | `Effective(pool)` is right: B-126 closed; its limits are B-191 | Claude's call | [leg-24 §3](leg-24-conf-edges.md#3-decisions-claudes-calls-open-to-dans-correction) |
+| 24-6 | The loaded file's SHA-256 is kept in the `dhcpd-started` event; without it the state stays `stale` when in doubt | Claude's call | [leg-24 §7](leg-24-conf-edges.md#7-decision-log) |
+| 24-7 | 422 `set_by_expression` for `ddns_hostname` on an expression host; `wrong_kind` keeps its two uses | Claude's call | [leg-24 §3](leg-24-conf-edges.md#3-decisions-claudes-calls-open-to-dans-correction) |
+| 24-8 | B-100 dropped | Claude's call | [leg-24 §3](leg-24-conf-edges.md#3-decisions-claudes-calls-open-to-dans-correction) |
+| 24-Q1 | Plan, merges and the deploy approved | Dan, 2026-12-22 | [leg-24 §7](leg-24-conf-edges.md#7-decision-log) |
+| 24-Q2 | Automatic deletion of stale reservations must not be enabled; `delete_enabled` turned off on ns10 | Dan, 2026-12-22 | [leg-24 §7](leg-24-conf-edges.md#7-decision-log) |
 
 ## Tracking and process (2026-12-11/12)
 

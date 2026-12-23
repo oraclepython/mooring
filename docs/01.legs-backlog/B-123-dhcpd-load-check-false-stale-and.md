@@ -1,6 +1,6 @@
 # B-123: dhcpd load check: false `stale` and a missed edit
 
-- **Status:** open
+- **Status:** done in leg-24 (PR #177, 2026-12-22)
 - **Area:** Client and UI
 - **Timeline group:** N7
 - **Source:** #37; leg-14b §6

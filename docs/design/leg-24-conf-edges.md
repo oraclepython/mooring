@@ -1,6 +1,6 @@
 # Leg 24: conf and semantics edges — notes
 
-Status: **in progress**; Dan approved the [plan](../plans/leg-24-conf-edges.md) on 2026-12-22. Dan, 2026-12-22: "start N7".
+Status: **done 2026-12-22**, on ns10 at 76e8e5c. Dan approved the [plan](../plans/leg-24-conf-edges.md) on 2026-12-22. Dan, 2026-12-22: "start N7".
 Item: N7 (B-100, B-123, B-126, B-127, B-128, B-129, B-130, B-131).
 
 ## 1. Scope
@@ -45,8 +45,33 @@ Read in the code and tried with throwaway tests; dhcpd 4.4.3-P1 (the pinned imag
 
 See the [plan](../plans/leg-24-conf-edges.md).
 
+## 5. Results
+
+| Task | Built | PR |
+| --- | --- | --- |
+| 1 (B-130, #166) | `followRename` ignores case | #173 |
+| 2 (B-127, #167) | a closed literal gate decides before a computed one; the desired DNS records are the same | #175 |
+| 3 (B-128, B-126, #168) | one rule for every pool, hosts judged by their gates; `walk0` gone, ids unchanged; fix round: a gate off for some clients only (class, `if`) still warns | #176 |
+| 4 (B-123, #169) | `NoteLoadedFile` stores the loaded file's hash; the drift view compares it, and guards against a write while it reads | #177 |
+| 5 (B-129, B-131) | `set_by_expression`; tests for `exists`, text with expression, wrong JSON types | #174 |
+
+Skipped: B-100 (decision 8). One review of the joined branches (1 Important, 5 Minor), one fix round (task 3). Gate (833 API tests) and full e2e
+green on the joined code, which is the merged tree. Dispatches: sonnet 6 (and 1 resume), opus 0.
+
+ns10 after the deploy: healthy, drift false, gate open, no WARN or ERROR, dhcpd not restarted, 0 warnings before and after, and the hash
+stored at API start equals the live file's.
+
+## 6. Notes for later legs
+
+- `Effective` marks a computed parameter Conditional too. A switch that is Conditional is "possibly on", never off.
+- A state that pairs a file's content with its ctime must read the ctime before **and** after the content.
+- Two older bugs found on the way: #171 (B-189, waits for Dan) and #172 (B-190, a test that fails under load). Minors: B-191, B-192.
+
 ## 7. Decision log
 
 1. Start, 2026-12-22, Dan: "start N7".
 2. Plan, 2026-12-22, Dan: "approved, open pr when done, merge, deploy."
 3. Automatic deletion of stale reservations, 2026-12-22, Dan: must not be enabled. It was on since 2026-12-12; `delete_enabled` was turned off on ns10 the same day, on his choice. Stale marking and tracking stay on.
+4. Task 3, 2026-12-22, Claude (review): a conditional gate counts as possibly on, like a computed one; this completes decision 4.
+5. Task 3, 2026-12-22, Claude: a `ddns-hostname` set only in a class or `if` counts as naming a shared-network pool, as it did for subnet pools (B-191).
+6. Task 4, 2026-12-22, Claude: the drift view uses the live hash only if the ctime was the same before and after the read; this tightens decision 6.

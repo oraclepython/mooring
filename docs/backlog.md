@@ -22,10 +22,10 @@ number, a row in its area table here, and a place in a timeline group.
 
 Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 **done in leg-NN** (or "done", with a date), **dropped**. Last swept
-2026-12-22 (legs 21, 22, 23), 2026-12-18 (legs 19, 20; 17d, 17e, 18b; N11 and N4 done), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b), 2026-12-11 (leg 15e; leg 15d; again after the live DNS session and fixes #52/#53), 2026-12-10 (also legs 15a, 15b-1, 15b-2, 15b-3 and 15c; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
+2026-12-22 (legs 21, 22, 23, 24), 2026-12-18 (legs 19, 20; 17d, 17e, 18b; N11 and N4 done), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b), 2026-12-11 (leg 15e; leg 15d; again after the live DNS session and fixes #52/#53), 2026-12-10 (also legs 15a, 15b-1, 15b-2, 15b-3 and 15c; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
 architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
-Last swept 2026-12-22: ns10 4fe522a; main 2446c63 (tests only since).
+Last swept 2026-12-22: ns10 76e8e5c = main (documents only since).
 
 ## Timeline
 
@@ -39,13 +39,13 @@ or two groups are also listed as **Next** in the legs index.
 | N5 | done 2026-12-22 (leg 21) | **Event and history edges** ✅ | B-142, B-143, B-144, B-145, B-146, B-147, B-148, B-149, B-150, B-151, B-132, B-133, B-134, B-136, B-138, B-182, B-186 | Leftovers from the 15b–15c reviews. Start with B-146 (MAC filter is case-sensitive), B-150 (history gaps only logged) and B-149 (restore drops comments). Medium, can be split. |
 | N8a | done 2026-12-18 (leg 19) | **Session event stream (security)** ✅ | B-113 | The GUI event stream outlives its session. Small; split from N8 so it is not left until January. |
 | N6 | done 2026-12-22 (leg 23) | **API refactor (structure only)** ✅ | B-095, B-106, B-115, B-118, B-119, B-120 | Tests off the name→id translation; `blocks.go` split; one socket helper; the Stage and batch order bugs fixed. Medium. |
-| N7 | January 2027 | **Conf and semantics edges** | B-100, B-126, B-127, B-128, B-129, B-130, B-131, B-123 | Scope chain for shared-network pools, case-only rename, `wrong_kind` codes, a content hash for the dhcpd load check. Small items, together. |
+| N7 | done 2026-12-22 (leg 24) | **Conf and semantics edges** ✅ | B-100, B-126, B-127, B-128, B-129, B-130, B-131, B-123 | Scope chain for shared-network pools, case-only rename, `wrong_kind` codes, a content hash for the dhcpd load check. Small items, together. |
 | N12 | done 2026-12-22 (leg 22, with N8) | **UI redesign leftovers** ✅ | B-168, B-169, B-171, B-172, B-174 | Blocks editor, the 17b pages onto `EntityPage`, and the 17b/17b2/17c1/17c2 review minors. Medium; can be split by page area. |
 | N8 | done 2026-12-22 (leg 22) | **UI polish** ✅ | B-107, B-108, B-122, B-080, B-081, B-082, B-083, B-084, B-085, B-086, B-087, B-094, B-097, B-180 | Grid, reserve-from-lease form, CSP, static assets, schema tests. Small items. |
-| N9 | when convenient, alongside a leg in the same area | **Small API, model and ops minors** | B-077, B-088, B-089, B-093, B-096, B-098, B-099, B-104, B-105, B-114, B-152, B-163, B-164, B-165, B-173, B-177, B-178, B-183, B-184, B-185, B-181, B-187, B-188 | Open items that had no group until 2026-12-12 (B-163–B-165: leg 16b review minors): session pruning, panics on unknown kinds, summary and effect wording, lease-sync bookkeeping, `drift_events` pruning, 15d minors. B-187 (issue #149) waits for Dan's choice of defence. Small; take them with N7. |
+| N9 | when convenient, alongside a leg in the same area | **Small API, model and ops minors** | B-077, B-088, B-089, B-093, B-096, B-098, B-099, B-104, B-105, B-114, B-152, B-163, B-164, B-165, B-173, B-177, B-178, B-183, B-184, B-185, B-181, B-187, B-188, B-189, B-190, B-192 | Open items that had no group until 2026-12-12 (B-163–B-165: leg 16b review minors): session pruning, panics on unknown kinds, summary and effect wording, lease-sync bookkeeping, `drift_events` pruning, 15d minors. B-187 (issue #149) waits for Dan's choice of defence. B-189 (issue #171) too. Small; in slices by area. |
 | N10 | distant: February 2027 or later; **not now** (Dan 2026-12-12) | **Leg 11: cut-over note** | B-057 | Write the leg-11 (cut-over from dhcpres) leg note: what the cut-over did on 2026-11-29/30, that dhcpres is no longer used for writes, `template/` kept as an archive. Leg 12 recorded leg 11 done in the architecture (§11, §13, c9462ba); this leg gives it its own note, linked from `legs-done.md`. Small. |
 | — | no date | **Parked by Dan** (do not start without asking) | B-059 `moor` laptop client, B-039 DHCPv6, B-049 Postgres, B-050 clustering, B-018 named tokens, B-019 mTLS, B-020 several drafts, B-021 three-way merge, B-063 licence and public repo, B-064 the name | Ideas Dan keeps for later. |
-| — | no date | **Parked minors** (revisit when touching that area) | B-001, B-004, B-007, B-013, B-014, B-015, B-016, B-017, B-022, B-023, B-024, B-025, B-026, B-034, B-035, B-037, B-038, B-040, B-048, B-052, B-055, B-068, B-069, B-070, B-071, B-074, B-075, B-078 | Known and harmless today; each entry says why it was parked. |
+| — | no date | **Parked minors** (revisit when touching that area) | B-001, B-004, B-007, B-013, B-014, B-015, B-016, B-017, B-022, B-023, B-024, B-025, B-026, B-034, B-035, B-037, B-038, B-040, B-048, B-052, B-055, B-068, B-069, B-070, B-071, B-074, B-075, B-078, B-191 | Known and harmless today; each entry says why it was parked. |
 
 Housekeeping items (B-053, B-102) are in the legs index.
 
@@ -99,13 +99,14 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-096](01.legs-backlog/B-096-lone-post-of-a-shared-network.md) | Lone POST of a shared network or failover peer asserted only via batch | open |
 | [B-098](01.legs-backlog/B-098-effect-and-anchor-label-polish.md) | Effect and anchor label polish | open |
 | [B-099](01.legs-backlog/B-099-added-effects-of-creates-without-an.md) | `added` effects of creates without an id get a fresh id per run | open |
-| [B-100](01.legs-backlog/B-100-reference-effects-for-holders-with-no.md) | Reference effects for holders with no entity id | open |
-| [B-129](01.legs-backlog/B-129-wrong-kind-read-only-codes-are.md) | `wrong_kind` / `read_only` codes are mixed | open |
-| [B-130](01.legs-backlog/B-130-case-only-rename-leaves-ddns-hostname.md) | Case-only rename leaves `ddns-hostname` in the old case | open |
-| [B-131](01.legs-backlog/B-131-ddns-hostname-test-gaps.md) | `ddns_hostname` test gaps | open |
+| [B-100](01.legs-backlog/B-100-reference-effects-for-holders-with-no.md) | Reference effects for holders with no entity id | dropped (leg 24: label only, too rare) |
+| [B-129](01.legs-backlog/B-129-wrong-kind-read-only-codes-are.md) | `wrong_kind` / `read_only` codes are mixed | done in leg-24 (PR #174, 2026-12-22) |
+| [B-130](01.legs-backlog/B-130-case-only-rename-leaves-ddns-hostname.md) | Case-only rename leaves `ddns-hostname` in the old case | done in leg-24 (PR #173, 2026-12-22) |
+| [B-131](01.legs-backlog/B-131-ddns-hostname-test-gaps.md) | `ddns_hostname` test gaps | done in leg-24 (PR #174, 2026-12-22) |
 | [B-163](01.legs-backlog/B-163-a-failed-leases-nudge-is-not.md) | A failed leases nudge is not retried | open |
 | [B-164](01.legs-backlog/B-164-leases-nudge-logs-a-read-error.md) | Leases nudge logs a read error at Info | open |
 | [B-165](01.legs-backlog/B-165-replayed-dhcpd-started-events-nudge-mooring.md) | Replayed `dhcpd-started` events nudge mooring-leases | open |
+| [B-192](01.legs-backlog/B-192-leg-24-review-minors.md) | Leg 24 review minors | open |
 
 ## Conf and semantics
 
@@ -124,8 +125,9 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-043](01.legs-backlog/B-043-vendor-option-space-site-option-space.md) | `vendor-option-space` / `site-option-space` declared-space check | dropped |
 | [B-044](01.legs-backlog/B-044-l3-reference-check-for-omapi-key.md) | L3 reference check for `omapi-key` | dropped |
 | [B-045](01.legs-backlog/B-045-zone-with-no-servers-on-import.md) | Zone with no servers on import | dropped |
-| [B-126](01.legs-backlog/B-126-effective-pool-for-a-shared-network.md) | `Effective(pool)` for a shared-network pool sees sibling subnets | open |
-| [B-127](01.legs-backlog/B-127-s-computed-param-noise.md) | `S-computed-param` noise | open |
+| [B-126](01.legs-backlog/B-126-effective-pool-for-a-shared-network.md) | `Effective(pool)` for a shared-network pool sees sibling subnets | dropped (leg 24: not a bug, pinned by a test; limits in B-191) |
+| [B-127](01.legs-backlog/B-127-s-computed-param-noise.md) | `S-computed-param` noise | done in leg-24 (PR #175, 2026-12-22) |
+| [B-191](01.legs-backlog/B-191-pool-judged-by-one-subnet-and-any-name.md) | A pool is judged by one subnet and by any name | parked |
 
 ## Deploy and ops
 
@@ -173,6 +175,7 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-182](01.legs-backlog/B-182-leg-20-review-minors.md) | Leg 20 review minors | done in leg-21c (PR #147, 2026-12-22) |
 | [B-186](01.legs-backlog/B-186-dhcpsub-tests-race-on-the-back-off.md) | dhcpsub tests race on the back-off variables | done in leg-21d (PR #150, 2026-12-22) |
 | [B-187](01.legs-backlog/B-187-client-name-can-forge-log-lines.md) | A client name with a newline can forge dhcpd log lines | open |
+| [B-190](01.legs-backlog/B-190-foreign-peer-refusal-can-be-a-broken-pipe.md) | A refused helper peer can see a broken pipe | open |
 | [B-145](01.legs-backlog/B-145-15b-2-residuals.md) | 15b-2 residuals | done in leg-21c (PR #147, 2026-12-22); the ctime case accepted |
 
 ## ns10
@@ -190,7 +193,8 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-057](01.legs-backlog/B-057-leg-11-cut-over.md) | Leg 11: cut-over | open (planned as a distant leg, Dan 2026-12-12) |
 | [B-101](01.legs-backlog/B-101-prune-ns10-backups-and-old-images.md) | Prune ns10 backups and old images | done 2026-12-05 (kept data.bak-d7fe883, .env.d7fe883, d7fe883 images) |
 | [B-103](01.legs-backlog/B-103-retire-the-pair-era-ns10-checks.md) | Retire the pair-era ns10 checks | done, leg 16a (2026-12-12) |
-| [B-128](01.legs-backlog/B-128-ns10-dns-lifecycle-checks-edges.md) | ns10 DNS-lifecycle checks: edges | open |
+| [B-128](01.legs-backlog/B-128-ns10-dns-lifecycle-checks-edges.md) | ns10 DNS-lifecycle checks: edges | done in leg-24 (PR #176, 2026-12-22) |
+| [B-189](01.legs-backlog/B-189-address-outside-every-subnet-is-a-500.md) | Reserving an address outside every subnet answers 500 | open |
 
 ## Client and UI
 
@@ -235,7 +239,7 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-120](01.legs-backlog/B-120-stage-applies-steps-0-step-only.md) | Stage applies steps 0..step only | done in leg-23a (PR #157, issue #154, 2026-12-22) |
 | [B-121](01.legs-backlog/B-121-ranges-panel-does-not-refresh-on.md) | Ranges panel does not refresh on drift or draft change | done in leg-15b3 |
 | [B-122](01.legs-backlog/B-122-ranges-panel-overlapping-loads-and-a.md) | Ranges panel: overlapping loads and a thrown Stage | done 2026-12-21 (overlapping loads in leg-15b3; thrown Stage in leg 22a, PR #127) |
-| [B-123](01.legs-backlog/B-123-dhcpd-load-check-false-stale-and.md) | dhcpd load check: false `stale` and a missed edit | open |
+| [B-123](01.legs-backlog/B-123-dhcpd-load-check-false-stale-and.md) | dhcpd load check: false `stale` and a missed edit | done in leg-24 (PR #177, 2026-12-22) |
 | [B-124](01.legs-backlog/B-124-restart-dhcpd-from-the-web.md) | Restart dhcpd from the web | done in leg-15b3 |
 | [B-125](01.legs-backlog/B-125-ns10-c3-refusal-does-not-say.md) | ns10-C3 refusal does not say where | done in leg-15b3 |
 | [B-166](01.legs-backlog/B-166-ui-redesign.md) | UI redesign | promoted to leg-17a–17e |
