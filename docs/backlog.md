@@ -42,12 +42,12 @@ or two groups are also listed as **Next** in the legs index.
 | N7 | done 2026-12-22 (leg 24) | **Conf and semantics edges** ✅ | B-100, B-126, B-127, B-128, B-129, B-130, B-131, B-123 | Scope chain for shared-network pools, case-only rename, `wrong_kind` codes, a content hash for the dhcpd load check. Small items, together. |
 | N12 | done 2026-12-22 (leg 22, with N8) | **UI redesign leftovers** ✅ | B-168, B-169, B-171, B-172, B-174 | Blocks editor, the 17b pages onto `EntityPage`, and the 17b/17b2/17c1/17c2 review minors. Medium; can be split by page area. |
 | N8 | done 2026-12-22 (leg 22) | **UI polish** ✅ | B-107, B-108, B-122, B-080, B-081, B-082, B-083, B-084, B-085, B-086, B-087, B-094, B-097, B-180 | Grid, reserve-from-lease form, CSP, static assets, schema tests. Small items. |
-| N9 | when convenient, alongside a leg in the same area | **Small API, model and ops minors** | B-077, B-088, B-089, B-093, B-096, B-098, B-099, B-104, B-105, B-114, B-152, B-163, B-164, B-165, B-173, B-177, B-178, B-183, B-184, B-185, B-181, B-188, B-190, B-192 | Open items that had no group until 2026-12-12 (B-163–B-165: leg 16b review minors): session pruning, panics on unknown kinds, summary and effect wording, lease-sync bookkeeping, `drift_events` pruning, 15d minors. Small; in slices by area. |
+| N9 | when convenient, alongside a leg in the same area | **Small API, model and ops minors** | B-077, B-088, B-089, B-093, B-096, B-098, B-099, B-104, B-105, B-114, B-152, B-163, B-164, B-165, B-173, B-177, B-178, B-183, B-184, B-185, B-181, B-188, B-190, B-192, B-193, B-194 | Open items that had no group until 2026-12-12 (B-163–B-165: leg 16b review minors): session pruning, panics on unknown kinds, summary and effect wording, lease-sync bookkeeping, `drift_events` pruning, 15d minors. Small; in slices by area. |
 | N10 | distant: February 2027 or later; **not now** (Dan 2026-12-12) | **Leg 11: cut-over note** | B-057 | Write the leg-11 (cut-over from dhcpres) leg note: what the cut-over did on 2026-11-29/30, that dhcpres is no longer used for writes, `template/` kept as an archive. Leg 12 recorded leg 11 done in the architecture (§11, §13, c9462ba); this leg gives it its own note, linked from `legs-done.md`. Small. |
 | — | no date | **Parked by Dan** (do not start without asking) | B-059 `moor` laptop client, B-039 DHCPv6, B-049 Postgres, B-050 clustering, B-018 named tokens, B-019 mTLS, B-020 several drafts, B-021 three-way merge, B-063 licence and public repo, B-064 the name | Ideas Dan keeps for later. |
 | — | no date | **Parked minors** (revisit when touching that area) | B-001, B-004, B-007, B-013, B-014, B-015, B-016, B-017, B-022, B-023, B-024, B-025, B-026, B-034, B-035, B-037, B-038, B-040, B-048, B-052, B-055, B-068, B-069, B-070, B-071, B-074, B-075, B-078, B-191 | Known and harmless today; each entry says why it was parked. |
 
-Housekeeping items (B-053, B-102) are in the legs index.
+Housekeeping items (B-053) are in the legs index.
 
 ## API
 
@@ -107,6 +107,7 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-164](01.legs-backlog/B-164-leases-nudge-logs-a-read-error.md) | Leases nudge logs a read error at Info | open |
 | [B-165](01.legs-backlog/B-165-replayed-dhcpd-started-events-nudge-mooring.md) | Replayed `dhcpd-started` events nudge mooring-leases | open |
 | [B-192](01.legs-backlog/B-192-leg-24-review-minors.md) | Leg 24 review minors | open |
+| [B-194](01.legs-backlog/B-194-stale-openapi-summaries-by-name.md) | OpenAPI summaries still say "by name" | open |
 
 ## Conf and semantics
 
@@ -265,8 +266,9 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-063](01.legs-backlog/B-063-licence-and-public-private-repo.md) | Licence and public/private repo | parked |
 | [B-064](01.legs-backlog/B-064-the-name.md) | The name | parked |
 | [B-095](01.legs-backlog/B-095-legacy-api-tests-run-through-a.md) | Legacy API tests run through a name→id path translation | done in leg-23c (PR #163, 2026-12-22) |
-| [B-102](01.legs-backlog/B-102-subagent-habits-to-correct-in-briefs.md) | Subagent habits to correct in briefs | open |
+| [B-102](01.legs-backlog/B-102-subagent-habits-to-correct-in-briefs.md) | Subagent habits to correct in briefs | done (PR #184, 2026-12-23) |
 | [B-154](01.legs-backlog/B-154-flaky-testservertightappendloop.md) | Flaky `TestServerTightAppendLoop` | done (PR #105, issue #77, 2026-12-18) |
 | [B-157](01.legs-backlog/B-157-53-minors.md) | #53 minors | done in leg-18b |
 | [B-177](01.legs-backlog/B-177-build-output-not-gitignored.md) | `cmd/mooring-api/mooring-api` is not gitignored | open |
 | [B-188](01.legs-backlog/B-188-leg-23-test-minors.md) | Leg 23 test minors | open |
+| [B-193](01.legs-backlog/B-193-moor-sh-gate-misses-dns-and-settings.md) | `moor.sh` does not gate DNS and settings writes | open |

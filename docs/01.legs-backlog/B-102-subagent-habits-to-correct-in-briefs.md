@@ -1,6 +1,6 @@
 # B-102: Subagent habits to correct in briefs
 
-- **Status:** open
+- **Status:** done (PR #184, 2026-12-23)
 - **Area:** Process
 - **Timeline group:** housekeeping (legs index)
 - **Source:** leg-13b §6

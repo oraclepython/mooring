@@ -61,8 +61,6 @@ Nothing in progress. Dan picks from Next.
 | # | Item |
 | --- | --- |
 | [HK B-053](02.legs-index/HK-B-053-remove-test-host.md) | remove the test host `mooring-test-imaginary` from ns10 |
-| [HK B-102](02.legs-index/HK-B-102-brief-template-habits.md) | co-author trailer and test-first order in the `mooring-brief` template |
-| [HK](02.legs-index/HK-old-agent-worktrees.md) | delete the 3 old agent worktrees |
 
 ## How a leg runs
 

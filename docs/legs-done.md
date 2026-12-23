@@ -83,3 +83,4 @@ Finished outside a numbered leg; never shipped to ns10.
 | [Tracking records auto-approved](03.legs-done/item-2026-12-12-tracking-auto-approval.md) | 2026-12-12 · PR #71 |
 | [Address outside every subnet is refused](03.legs-done/item-2026-12-23-address-outside-subnets.md) | 2026-12-23 · PR #180 |
 | [Warning when a client's name can forge dhcpd log lines](03.legs-done/item-2026-12-23-client-name-line-break.md) | 2026-12-23 · PR #182 |
+| [Housekeeping: brief template, URI reference, old worktrees](03.legs-done/item-2026-12-23-housekeeping.md) | 2026-12-23 · PR #184 |
