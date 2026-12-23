@@ -43,8 +43,8 @@
 {#if created}
 	<BlockForm initial={created} {held}>
 		{#snippet extra({ body, conflict, lock })}
-			<!-- id and branch are those of the step: a queued create is changed, not queued anew -->
-			<StepActions {step} disabled={conflict} onbusy={lock} op={() => ({ method: 'POST', path: step.op.path, body: { ...body(), ...(q.branch === undefined ? {} : { branch: q.branch }), ...(q.id === undefined ? {} : { id: q.id }) }, form: step.form })} />
+			<!-- id, branch and branch_text are those of the step: a queued create is changed, not queued anew -->
+			<StepActions {step} disabled={conflict} onbusy={lock} op={() => ({ method: 'POST', path: step.op.path, body: { ...body(), ...(q.branch === undefined ? {} : { branch: q.branch }), ...(q.branch_text === undefined ? {} : { branch_text: q.branch_text }), ...(q.id === undefined ? {} : { id: q.id }) }, form: step.form })} />
 		{/snippet}
 	</BlockForm>
 {:else if !target || problem?.status === 404}

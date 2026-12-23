@@ -622,3 +622,87 @@ it('opening, closing and adding a line keep the focus in the page', async () => 
 	await apply();
 	await waitFor(() => expect(button('Add a block inside if block known')).toHaveFocus());
 });
+
+// The branch is also named by the API's own text, so that one moved in the meantime is refused.
+// The texts have spaces a re-typed or trimmed copy would lose.
+const ELSIF = ' option host-name  =  "x" ';
+const CASE = ' "a b" ';
+const chains = {
+	if: { list: { id: A, kind: 'if', expr_text: 'known', body: [], elsifs: [{ expr_text: 'first', body: [] }, { expr_text: ELSIF, body: [] }], else: { body: [] } }, name: 'if block known' },
+	switch: { list: { id: A, kind: 'switch', expr_text: 'x', cases: [{ value_text: '"z"', body: [] }, { value_text: CASE, body: [] }], default: { body: [] } }, name: 'switch block x' }
+};
+const openNested = async (kind: 'if' | 'switch', branch: string) => {
+	list = [chains[kind].list];
+	show();
+	await click(`Add a block inside ${chains[kind].name}`);
+	await fireEvent.change(screen.getByLabelText('Branch'), { target: { value: branch } });
+	await type('Condition', 'x');
+};
+
+for (const [kind, branch, text] of [['if', 'elsif/1', ELSIF], ['switch', 'cases/1', CASE]] as const) {
+	it(`Apply to draft names the ${branch} branch by its text`, async () => {
+		await openNested(kind, branch);
+		await apply();
+		await waitFor(() => expect(writes).toHaveLength(1));
+		expect(writes[0].body).toMatchObject({ branch, branch_text: text });
+	});
+
+	it(`Add to batch names the ${branch} branch by its text`, async () => {
+		await openNested(kind, branch);
+		await add();
+		expect(get(batch)[0].body).toMatchObject({ branch, branch_text: text });
+	});
+}
+
+for (const [kind, branch] of [['if', ''], ['if', 'else'], ['switch', 'default']] as const) {
+	it(`the branch "${branch}" has no text to send`, async () => {
+		await openNested(kind, branch);
+		await add();
+		await click(`Add a block inside ${chains[kind].name}`);
+		await fireEvent.change(screen.getByLabelText('Branch'), { target: { value: branch } });
+		await apply();
+		await waitFor(() => expect(writes).toHaveLength(1));
+		for (const body of [get(batch)[0].body, writes[0].body]) {
+			expect(body).toHaveProperty('branch', branch);
+			expect(body).not.toHaveProperty('branch_text');
+		}
+	});
+}
+
+it('a nested block in a queued parent has no text of the API to send', async () => {
+	queue({ ...queued, body: { kind: 'if', expr: { text: 'q' }, body: [], elsifs: [{ expr: { text: 'first' }, body: [] }], id: Q } });
+	show();
+	await click('Add a block inside step 1');
+	await fireEvent.change(screen.getByLabelText('Branch'), { target: { value: 'elsif/0' } });
+	await type('Condition', 'inner');
+	await add();
+	expect(get(batch)[1].body).toHaveProperty('branch', 'elsif/0');
+	expect(get(batch)[1].body).not.toHaveProperty('branch_text');
+});
+
+it('step edit of a nested create keeps the text of its branch', async () => {
+	showStep({ ...queued, path: `/v1/blocks/${A}/blocks`, body: { ...(queued.body as object), branch: 'elsif/0', branch_text: ELSIF } });
+	await type('Condition', 'exists r');
+	await click('Update step');
+	await waitFor(() => expect(get(batch)[0].body).toMatchObject({ branch: 'elsif/0', branch_text: ELSIF, expr: { text: 'exists r' } }));
+});
+
+const MOVED = 'the branch at elsif/1 is not the one named';
+const refusal = () => ({ status: 409, title: 'branch_changed', errors: [{ path: 'branch_text', message: MOVED }] });
+
+it('a moved branch is said on Apply to draft', async () => {
+	writeReply = () => Response.json(refusal(), { status: 409 });
+	await openNested('if', 'elsif/1');
+	await apply();
+	expect(await screen.findByText(MOVED, { exact: false })).toBeVisible();
+});
+
+it('a moved branch is said on Add to batch', async () => {
+	await openNested('if', 'elsif/1');
+	const inner = fetch;
+	vi.stubGlobal('fetch', async (req: Request) => (req.url.includes('/batch/check') ? Response.json(refusal(), { status: 409 }) : inner(req)));
+	await waitFor(() => expect(button('Add to batch')).toBeEnabled());
+	await fireEvent.click(button('Add to batch'));
+	expect(await screen.findByText(MOVED, { exact: false })).toBeVisible();
+	expect(get(batch)).toHaveLength(0);
+});
