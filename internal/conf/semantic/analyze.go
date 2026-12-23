@@ -22,7 +22,7 @@ var checkOrder = []CheckID{
 	CheckShareEmpty, CheckPoolNoRange,
 	CheckDupHostName, CheckDupHostNameCase, CheckDupFixedAddress, CheckDupClientID, CheckDupMAC, CheckIDShadow, CheckHostNoIdentity,
 	CheckKeyAlgorithm,
-	CheckDDNSZone,
+	CheckDDNSZone, CheckDDNSClientName,
 	CheckGlobalOnly, CheckContradiction, CheckGroupHostsNoEffect, CheckAuthoritativeGroup, CheckHarmfulOption,
 	CheckSubnetGroupShare, CheckDupGroupName, CheckComputedParam,
 }
@@ -52,7 +52,7 @@ var dhcpdRefused = map[CheckID]bool{
 func DhcpdRefuses(c CheckID) bool { return dhcpdRefused[c] }
 
 // Analyze runs every semantic check on m: References, Declarations, Executables, Containment,
-// Uniqueness, KeyAlgorithms, DDNSZones and Policy. Findings are ordered by check (as
+// Uniqueness, KeyAlgorithms, DDNSZones, DDNSClientNames and Policy. Findings are ordered by check (as
 // checkOrder lists them), then by ID; they carry no source text or secret.
 func Analyze(m *model.Model) ([]Finding, error) {
 	if m == nil || m.Global == nil {
@@ -63,7 +63,7 @@ func Analyze(m *model.Model) ([]Finding, error) {
 		rank[c] = i
 	}
 	var out []Finding
-	for _, check := range []func(*model.Model) []Finding{References, Declarations, Executables, Containment, Uniqueness, KeyAlgorithms, DDNSZones, Policy} {
+	for _, check := range []func(*model.Model) []Finding{References, Declarations, Executables, Containment, Uniqueness, KeyAlgorithms, DDNSZones, DDNSClientNames, Policy} {
 		out = append(out, check(m)...)
 	}
 	for _, f := range out {

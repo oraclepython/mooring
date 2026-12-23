@@ -97,13 +97,21 @@ type Value struct {
 // (common/execute.c:84-125 stores them in the lease's on_star) and are left
 // out. The authoritative flag is a group field, not a statement
 // (server/confpars.c:682-697), and is left out, as are pool permits and
-// declarations (range, fixed-address, ...).
+// declarations (range, fixed-address, ...). So is the ddns-updates of a guard
+// against line breaks in client names (lineBreakGuards): it holds only for a
+// client that sends one, and as a candidate it would read as DDNS off for all.
 func Effective(m *model.Model, target any) (map[string]Value, error) {
 	chain, err := Chain(m, target)
 	if err != nil {
 		return nil, err
 	}
-	e := &evaluator{out: map[string]*slot{}, formats: userFormats(m)}
+	return effectiveOf(m, chain, lineBreakGuards(m))
+}
+
+// effectiveOf is Effective over the scopes of chain, without the statements
+// at the paths of skip.
+func effectiveOf(m *model.Model, chain []Scope, skip map[string]bool) (map[string]Value, error) {
+	e := &evaluator{out: map[string]*slot{}, formats: userFormats(m), skip: skip}
 	for _, sc := range chain {
 		if sc.Kind != KindConditionalClasses {
 			e.body(sc.Key, regionItems(sc.Node), false, sc.Kind == KindPool)
@@ -153,6 +161,7 @@ type evaluator struct {
 	out     map[string]*slot
 	formats map[string]string
 	commits []pending
+	skip    map[string]bool // paths of statements left out
 	err     error
 }
 
@@ -169,6 +178,9 @@ func (e *evaluator) body(path string, its []any, cond, pool bool) {
 		case *model.Option:
 			e.option(n, p, cond)
 		case *model.Param:
+			if e.skip[p] {
+				continue
+			}
 			en, k, ok := catalogue.Lookup(strings.Fields(n.Name), false)
 			if !ok || en.Kind != catalogue.Parameter || k != len(strings.Fields(n.Name)) || n.Name == "authoritative" {
 				continue

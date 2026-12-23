@@ -370,6 +370,7 @@ func semWarnings(fx catalogue.Fixture) []semantic.CheckID {
 
 // semWarn names the accepted sem: fixtures whose own check is a Warning.
 var semWarn = map[string]bool{
+	"sem:S-ddns-client-name:exposed":   true,
 	"sem:S-define-hex-param:ab":        true,
 	"sem:S-define-unbound-read:px":     true,
 	"sem:S-dup-group-name:dup":         true,

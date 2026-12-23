@@ -147,6 +147,9 @@ func semCorpus() []corpusItem {
 		f("S-host-no-identity:none", semSubnet+"host a {\nfixed-address 192.0.2.5;\n}\n"),
 		f("S-subnet-overlap:overlap", semSubnet+"subnet 192.0.2.0 netmask 255.255.255.128 {\n}\n"),
 		f("S-ddns-zone:no-zones", "ddns-update-style standard;\nupdate-static-leases on;\n"+semDDNSSub),
+		// dhcpd takes a client's name with a line break and logs it raw (issue #149).
+		f("S-ddns-client-name:exposed", "ddns-update-style standard;\nsubnet 192.0.2.0 netmask 255.255.255.0 {\nrange 192.0.2.10 192.0.2.20;\n}\n"),
+		f("S-ddns-client-name:guarded", "ddns-update-style standard;\nclass \"line-break-name\" {\nmatch if option host-name ~= \"[\\n\\r]\" or option fqdn.fqdn ~= \"[\\n\\r]\";\nddns-updates off;\n}\nsubnet 192.0.2.0 netmask 255.255.255.0 {\nrange 192.0.2.10 192.0.2.20;\n}\n"),
 		f("S-contradiction:authoritative", "authoritative;\nnot authoritative;\n"+semSubnet),
 		f("S-group-hosts-noeffect:hosts-only", semSubnet+"group {\nmin-secs 5;\n"+semHostAt("a", 1, "192.0.2.5")+"}\n"),
 		f("S-authoritative-group:no-subnet", "group {\nauthoritative;\n}\n"),
