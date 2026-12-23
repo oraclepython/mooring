@@ -1,6 +1,7 @@
 import { get, writable } from 'svelte/store';
 import { api, type Problem } from '../api/client';
 import type { components } from '../api/schema';
+import { refreshDraft } from './draft';
 import { loadMooring } from './mooring';
 import { loadInstance } from './instance';
 import { loadOperation, onDeployResult, onDeployStep, operation } from './operations';
@@ -160,6 +161,7 @@ function start(): void {
 		openedAt = Date.now();
 		live.set('ok');
 		for (const f of openListeners) f();
+		void refreshDraft(); // it may have moved while the stream was down
 		void refreshDrift();
 		void reloadEvents();
 		void syncDdns();
@@ -226,6 +228,7 @@ function start(): void {
 		lastLogSeq = l.seq;
 		for (const f of logListeners) f(l);
 	});
+	src.addEventListener('draft', () => void refreshDraft());
 	src.addEventListener('instance', () => void loadInstance());
 	src.addEventListener('drift', (e) => {
 		let s: DriftState;

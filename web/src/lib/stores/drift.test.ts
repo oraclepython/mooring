@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const GET = vi.fn();
 vi.mock('../api/client', () => ({ api: { GET: (...a: unknown[]) => GET(...a) } }));
+import { draft } from './draft';
 import { connectDrift, dhcpdLoad, drift, live, onDns, onDrift, onSessionEnded, reconnect } from './drift';
 
 class FakeES {
@@ -25,9 +26,9 @@ class FakeES {
 		for (const f of this.listeners[n] ?? []) f({ data: JSON.stringify(data) });
 	}
 }
-// the calls other than the log catch-up the stream's open makes
+// the calls other than the log catch-up and the draft read the stream's open makes
 const isBaseline = (c: unknown[]) => c[0] === '/v1/dhcp-events' && (c[1] as { params?: { query?: { type?: string[] } } })?.params?.query?.type?.[0] === 'ddns-failure';
-const otherCalls = () => GET.mock.calls.filter((c) => c[0] !== '/v1/log' && !isBaseline(c)).length;
+const otherCalls = () => GET.mock.calls.filter((c) => c[0] !== '/v1/log' && c[0] !== '/v1/draft' && !isBaseline(c)).length;
 const cur = { id: 'a', kind: 'drift', detected_at: '2026-12-05T10:00:00Z', changed: [], parse_error: '' };
 
 beforeEach(() => {
@@ -513,5 +514,17 @@ it('a failed drift read is no unhandled rejection', async () => {
 	await new Promise((r) => setTimeout(r, 20));
 	process.off('unhandledRejection', h);
 	expect(seen).toEqual([]);
+	close();
+});
+
+it('a draft event and every (re)open read the draft again', async () => {
+	const close = connectDrift((u) => new FakeES(u) as unknown as EventSource);
+	const drafts = () => GET.mock.calls.filter((c) => c[0] === '/v1/draft').length;
+	FakeES.made[0].onopen?.();
+	expect(drafts()).toBe(1);
+	GET.mockResolvedValue({ data: { head: 'h2', base: 'b', changes: [{}], warnings: [] } });
+	FakeES.made[0].fire('draft', {});
+	expect(drafts()).toBe(2);
+	await vi.waitFor(() => expect(get(draft)).toEqual({ changes: 1, warnings: 0, key: 'b/h2' }));
 	close();
 });

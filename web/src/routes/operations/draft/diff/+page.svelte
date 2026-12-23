@@ -2,7 +2,8 @@
 	import { api, problemOf, type Problem } from '../../../../lib/api/client';
 	import { draftEtag } from '../../../../lib/api/etag';
 	import { refreshDrift } from '../../../../lib/stores/drift';
-	import { draft } from '../../../../lib/stores/draft';
+	import { untrack } from 'svelte';
+	import { draft, refreshDraft } from '../../../../lib/stores/draft';
 	import DiffView from '../../../../lib/components/DiffView.svelte';
 	import Confirm from '../../../../lib/components/Confirm.svelte';
 	import ProblemList from '../../../../lib/components/ProblemList.svelte';
@@ -11,20 +12,29 @@
 	let semantic = $state<NonNullable<Awaited<ReturnType<typeof load>>>['semantic']>([]);
 	let problem = $state<Problem | null>(null);
 	let confirming = $state(false);
-	let count = $state(0);
 
 	async function load() {
 		const { data, response, error } = await api.GET('/v1/draft/diff');
-		if (data) return data;
+		if (data) {
+			problem = null;
+			return data;
+		}
 		problem = problemOf(response, error);
 		return null;
 	}
+	let asked = 0;
+	async function show() {
+		const mine = ++asked;
+		const [d] = await Promise.all([load(), refreshDraft()]);
+		if (mine !== asked) return; // the draft moved again: a later read has the say
+		text = d?.text ?? '';
+		semantic = d?.semantic ?? [];
+	}
+	// On opening, and whenever the draft moved, here or elsewhere.
+	const key = $derived($draft.key);
 	$effect(() => {
-		void load().then((d) => {
-			text = d?.text ?? '';
-			semantic = d?.semantic ?? [];
-		});
-		void api.GET('/v1/draft').then(({ data }) => (count = data?.changes.length ?? 0));
+		void key;
+		untrack(() => void show());
 	});
 
 	async function discard() {
@@ -44,7 +54,7 @@
 		if (!problem) {
 			text = '';
 			semantic = [];
-			count = 0;
+			void refreshDraft();
 			void refreshDrift();
 		}
 	}
@@ -53,7 +63,7 @@
 <h1>Draft diff</h1>
 <ProblemList {problem} />
 <DiffView {text} {semantic} />
-<button class="danger" disabled={count === 0 && $draft.changes === 0} onclick={() => (confirming = true)}>Discard</button>
+<button class="danger" disabled={$draft.changes === 0} onclick={() => (confirming = true)}>Discard</button>
 {#if confirming}
-	<Confirm message={`Discard all ${count || $draft.changes} draft changes?`} confirmLabel="Confirm" onconfirm={discard} oncancel={() => (confirming = false)} />
+	<Confirm message={`Discard all ${$draft.changes} draft changes?`} confirmLabel="Confirm" onconfirm={discard} oncancel={() => (confirming = false)} />
 {/if}

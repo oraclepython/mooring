@@ -372,6 +372,11 @@ type Store interface {
 	Import(ctx context.Context, rev Revision) (Revision, error)
 	// Draft returns the draft, or ErrNotFound before the first import.
 	Draft(ctx context.Context) (Draft, error)
+	// OnDraftChange registers f to run, synchronously, after every committed
+	// transaction that moved the draft's base or head (Import, Commit, Reset,
+	// Adopt, Rollback, Reconcile, ReconcileRebase); f must not block.
+	// Register before serving: it is not safe to call concurrently with them.
+	OnDraftChange(f func())
 	// DraftOps returns the draft's stored operations since the base, in
 	// order (a batch change expands to its ops), and whether every change is
 	// replayable (false when any change predates the stored operations:

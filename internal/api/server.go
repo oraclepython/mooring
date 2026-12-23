@@ -454,9 +454,14 @@ func New(cfg Config, st store.Store, p *draft.Pipeline, log *slog.Logger) http.H
 	return NewServer(cfg, st, p, log)
 }
 
-// SetHub gives the server the hub the GUI event stream reads; call it
-// before serving.
-func (s *Server) SetHub(h *events.Hub) { s.hub = h }
+// SetHub gives the server the hub the GUI event stream reads, and announces
+// every move of the draft on it (event `draft`); call it before serving.
+func (s *Server) SetHub(h *events.Hub) {
+	s.hub = h
+	if s.store != nil {
+		s.store.OnDraftChange(func() { h.Publish(events.Event{Name: "draft", Data: map[string]any{}}) })
+	}
+}
 
 // NewServer returns a Server with the health route registered. Resource
 // routes are added with Handle or HandleFunc before the server starts.

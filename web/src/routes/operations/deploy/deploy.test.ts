@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { expect, it, vi } from 'vitest';
-vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+const nav = vi.hoisted(() => ({ after: [] as ((n: unknown) => void)[] }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: (f: (n: unknown) => void) => nav.after.push(f) }));
 import Page from './+page.svelte';
 
 function stub(deployAnswer: () => Response) {
@@ -9,7 +10,7 @@ function stub(deployAnswer: () => Response) {
 	const gate = new Promise<void>((r) => (release = r));
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
-		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', semantic: [] });
+		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', semantic: [] }, { headers: { ETag: '"h1"' } });
 		if (u.pathname === '/v1/draft/validate') return Response.json({ ok: true, problems: [] });
 		if (u.pathname === '/v1/draft')
 			return Response.json(
@@ -66,7 +67,7 @@ it('a failed-at-test problem shows the step and message, never Applied', async (
 function stubValidate(validate: () => Promise<Response>, deploy?: () => Promise<Response>) {
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
-		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', semantic: [] });
+		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', semantic: [] }, { headers: { ETag: '"h1"' } });
 		if (u.pathname === '/v1/draft/validate') return validate();
 		if (u.pathname === '/v1/draft')
 			return Response.json({ head: 'h', base: 'b', changes: [{}], effects: [], warnings: [], pre_existing: [] }, { headers: { ETag: '"h1"' } });
@@ -127,19 +128,8 @@ it('a lost answer is reported and the button stays locked', async () => {
 	expect(screen.queryByRole('button', { name: 'Deploy now' })).toBeNull();
 });
 
-it('a failed ETag read is a normal problem, not a lost answer', async () => {
-	let draftGets = 0;
-	vi.stubGlobal('fetch', async (req: Request) => {
-		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
-		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', semantic: [] });
-		if (u.pathname === '/v1/draft/validate') return Response.json({ ok: true, problems: [] });
-		if (u.pathname === '/v1/draft') {
-			draftGets++;
-			if (draftGets > 1) throw new TypeError('network');
-			return Response.json({ head: 'h', base: 'b', changes: [{}], effects: [], warnings: [], pre_existing: [] }, { headers: { ETag: '"h1"' } });
-		}
-		return new Response(null, { status: 500 });
-	});
+it('a diff without an ETag cannot be deployed: a normal problem, not a lost answer', async () => {
+	stubReads(() => Response.json({ text: '+a', semantic: [] }), okDraft);
 	render(Page);
 	const btn = await screen.findByRole('button', { name: 'Deploy now' });
 	await waitFor(() => expect(btn).toBeEnabled());
@@ -152,7 +142,7 @@ it('after a 412 a Back button returns to the confirmation with a fresh test', as
 	let validates = 0;
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
-		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', semantic: [] });
+		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', semantic: [] }, { headers: { ETag: '"h1"' } });
 		if (u.pathname === '/v1/draft/validate') {
 			validates++;
 			return Response.json({ ok: true, problems: [] });
@@ -179,7 +169,7 @@ function stub202() {
 	const headers: (string | null)[] = [];
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
-		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', semantic: [] });
+		if (u.pathname === '/v1/draft/diff') return Response.json({ text: '+a', semantic: [] }, { headers: { ETag: '"h1"' } });
 		if (u.pathname === '/v1/draft/validate') return Response.json({ ok: true, problems: [] });
 		if (u.pathname === '/v1/draft')
 			return Response.json({ head: 'h', base: 'b', changes: [{}], effects: [], warnings: [], pre_existing: [] }, { headers: { ETag: '"h1"' } });
@@ -274,4 +264,126 @@ it('a thrown draft read is said, and Testing… ends', async () => {
 	expect(await screen.findByText(/could not be read; reload before deploying/)).toBeInTheDocument();
 	const btn = await screen.findByRole('button', { name: 'Deploy now' });
 	expect(btn).toBeDisabled();
+});
+
+// Issue 201: the page follows the draft and the URL, never what an earlier visit left.
+import { draft, refreshDraft } from '../../../lib/stores/draft';
+
+const world = { head: 'h1', base: 'b', changes: 1, text: '+first', validates: 0, ifMatch: [] as (string | null)[], deploy: () => new Response(null, { status: 500 }) };
+function serve(over: Partial<typeof world> = {}) {
+	Object.assign(world, { head: 'h1', base: 'b', changes: 1, text: '+first', validates: 0, ifMatch: [], deploy: () => new Response(null, { status: 500 }) }, over);
+	draft.set({ changes: 0, warnings: 0, key: '' });
+	nav.after.length = 0;
+	window.history.pushState({}, '', '/operations/deploy');
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const p = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname;
+		const headers = { ETag: `"${world.head}"` };
+		if (p === '/v1/draft/diff') return Response.json({ text: world.text, semantic: [] }, { headers });
+		if (p === '/v1/draft/validate') {
+			world.validates++;
+			return Response.json({ ok: true, problems: [] });
+		}
+		if (p === '/v1/draft') return Response.json({ head: world.head, base: world.base, changes: Array(world.changes).fill({}), effects: [], warnings: [], pre_existing: [] }, { headers });
+		if (p === '/v1/deployments') {
+			world.ifMatch.push(req.headers.get('If-Match'));
+			return world.deploy();
+		}
+		return Response.json({});
+	});
+}
+const ended = (http_status: number, seen = false) => ({ id: 'old', kind: 'deployment', steps: [], seen, result: { http_status, body: http_status === 201 ? { id: 'old', status: 'applied', problems: [] } : { title: 'deployment failed' } } });
+const enabled = async () => {
+	const b = await screen.findByRole('button', { name: 'Deploy now' });
+	await waitFor(() => expect(b).toBeEnabled());
+	return b;
+};
+
+it('a finished deployment of an earlier visit does not hide the new draft', async () => {
+	serve({ text: '+staged' });
+	operation.set(ended(201));
+	render(Page);
+	await enabled();
+	expect(screen.getByText('+staged')).toBeInTheDocument();
+	expect(screen.queryByText('Applied')).toBeNull();
+});
+
+it('a deployment that failed while the page was closed is shown once', async () => {
+	serve();
+	operation.set(ended(422));
+	const { unmount } = render(Page);
+	expect(await screen.findByText('deployment failed')).toBeInTheDocument();
+	unmount();
+	render(Page);
+	await enabled();
+	expect(screen.queryByText('deployment failed')).toBeNull();
+});
+
+it('a deployment still running is shown again', async () => {
+	serve();
+	operation.set({ id: 'run', kind: 'deployment', steps: [{ step: 'backup', state: 'start', at: '2026-12-03T10:00:02Z' }] });
+	render(Page);
+	expect(await screen.findByText('backup')).toBeInTheDocument();
+	expect(screen.queryByRole('button', { name: /Deploy now|Testing/ })).toBeNull();
+});
+
+it('Deploy pressed again on the result goes to the draft', async () => {
+	serve();
+	window.history.pushState({}, '', '/operations/deploy?op=old');
+	operation.set(ended(201, true));
+	vi.stubGlobal('fetch', ((f) => async (req: Request) => (req.url.endsWith('/v1/deployments/old') ? Response.json({ id: 'old', status: 'applied', steps: [], result: ended(201).result }) : f(req)))(globalThis.fetch as unknown as (r: Request) => Promise<Response>));
+	render(Page);
+	expect(await screen.findByText('Applied')).toBeInTheDocument();
+	const at = (q: string) => ({ url: new URL('http://x/operations/deploy' + q) });
+	for (const f of nav.after) f({ from: at('?op=old'), to: at('') });
+	await enabled();
+	expect(screen.queryByText('Applied')).toBeNull();
+});
+
+it('a draft that moves while the page is open is shown, said and tested again', async () => {
+	serve();
+	operation.set(null);
+	render(Page);
+	await enabled();
+	Object.assign(world, { head: 'h2', text: '+second' });
+	await refreshDraft();
+	expect(await screen.findByText('+second')).toBeInTheDocument();
+	expect(screen.getByText(/The draft changed while this page was open/)).toBeInTheDocument();
+	await enabled();
+	expect(world.validates).toBe(2);
+});
+
+it('sends the ETag of the diff on screen, and a 412 says the draft changed', async () => {
+	serve({ deploy: () => Response.json({ status: 412, title: 'precondition failed' }, { status: 412 }) });
+	operation.set(null);
+	render(Page);
+	const b = await enabled();
+	world.head = 'h2'; // changed elsewhere; this page has not heard of it
+	await fireEvent.click(b);
+	expect(await screen.findByText(/The draft changed after you reviewed it; nothing was deployed/)).toBeInTheDocument();
+	expect(world.ifMatch).toEqual(['"h1"']);
+});
+
+it('the result stays when the deployment empties the draft, and goes when something new is staged', async () => {
+	serve({ deploy: () => Response.json({ id: 'd1', status: 'applied', problems: [] }, { status: 201 }) });
+	operation.set(null);
+	render(Page);
+	await fireEvent.click(await enabled());
+	expect(await screen.findByText('Applied')).toBeInTheDocument();
+	Object.assign(world, { base: 'h1', changes: 0, text: '' });
+	await refreshDraft();
+	await new Promise((r) => setTimeout(r, 20));
+	expect(screen.getByText('Applied')).toBeInTheDocument();
+	Object.assign(world, { head: 'h3', changes: 1, text: '+third' });
+	await refreshDraft();
+	expect(await screen.findByText('+third')).toBeInTheDocument();
+	expect(screen.queryByText('Applied')).toBeNull();
+});
+
+it('an empty draft says there is nothing to deploy and is not tested', async () => {
+	serve({ changes: 0, text: '' });
+	operation.set(null);
+	render(Page);
+	expect(await screen.findByText(/Nothing to deploy/)).toBeInTheDocument();
+	expect(screen.queryByRole('button', { name: /Deploy now|Testing/ })).toBeNull();
+	expect(world.validates).toBe(0);
 });

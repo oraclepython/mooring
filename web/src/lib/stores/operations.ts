@@ -7,6 +7,8 @@ export type Operation = {
   kind: string;
   steps: Step[];
   result?: { http_status: number; body: unknown };
+  /** the user was shown how it ended */
+  seen?: boolean;
 } | null;
 export type StepEvent = {
   id: string;
@@ -71,13 +73,14 @@ export async function loadOperation(
       result?: { http_status: number; body: unknown };
     };
     const cur = get(operation);
-    const mine = cur?.id === id ? cur : null;
-    let result = d.result ?? mine?.result;
+    if (cur?.id !== id) return; // its console was closed, or another one opened, meanwhile
+    const mine = cur;
+    let result = d.result ?? mine.result;
     // Unknown to the API's ring (an API restart, or older than 20 operations): the row alone tells how it ended.
     if (
       !result &&
       kind === "deployment" &&
-      !(d.steps?.length || mine?.steps.length) &&
+      !(d.steps?.length || mine.steps.length) &&
       d.status &&
       d.status !== "running"
     )
@@ -93,8 +96,9 @@ export async function loadOperation(
     operation.set({
       id,
       kind,
-      steps: mergeSteps(d.steps ?? [], mine?.steps ?? []),
+      steps: mergeSteps(d.steps ?? [], mine.steps),
       result,
+      seen: mine.seen,
     });
   } catch {
     // the console keeps what it has; the next event or reconnect tries again

@@ -88,3 +88,17 @@ it('a successful discard re-reads GET /v1/drift', async () => {
 	await confirmDiscard();
 	await vi.waitFor(() => expect(drifts).toBe(1));
 });
+
+import { draft } from '../../../../lib/stores/draft';
+
+it('follows a draft that moves elsewhere', async () => {
+	let text = '+one';
+	let head = 'h1';
+	vi.stubGlobal('fetch', async (req: Request) => (req.url.endsWith('/v1/draft/diff') ? Response.json({ text, semantic: [] }) : Response.json({ head, base: 'b', changes: [{}], warnings: [] })));
+	render(Page);
+	expect(await screen.findByText('+one')).toBeInTheDocument();
+	text = '+two';
+	head = 'h2';
+	draft.set({ changes: 1, warnings: 0, key: 'b/h2' });
+	expect(await screen.findByText('+two')).toBeInTheDocument();
+});
