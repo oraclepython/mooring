@@ -4,8 +4,8 @@ import { token, watchCsp, loginClean, addToBatch, openTab, section } from './hel
 const card = (page: Page) => page.locator('section.block').first();
 
 async function globalBlocks(page: Page) {
-	await openTab(page, 'Global');
-	await expect(page.getByRole('heading', { name: 'Global', level: 1 })).toBeVisible();
+	await openTab(page, 'Global settings');
+	await expect(page.getByRole('heading', { name: 'Global settings', level: 1 })).toBeVisible();
 	await section(page, 'Blocks').click();
 	await expect(page.getByRole('button', { name: '+ block' })).toBeVisible();
 }

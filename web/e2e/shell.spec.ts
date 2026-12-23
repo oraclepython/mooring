@@ -19,7 +19,7 @@ test('log in, edit a global option, test, deploy, log out', async ({ page }) => 
 	await page.getByLabel('API token').fill(token);
 	await page.getByRole('button', { name: 'Log in' }).click();
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
-	await page.goto('/config/global/options');
+	await page.goto('/config/global/other');
 	await expect(page.getByText('No changes')).toBeVisible();
 
 	// Global: add domain-name (absent from the fixture).

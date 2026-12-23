@@ -55,7 +55,7 @@ test('settings: impact notes switch', async ({ page }) => {
 	const csp = watchCsp(page);
 	await loginClean(page);
 	const dhcpLeases = async () => {
-		await page.goto('/settings/dhcp/server');
+		await page.goto('/config/global/server');
 		await section(page, 'Leases').click();
 		await expect(page.locator('li').filter({ has: page.locator('code.name', { hasText: /^default-lease-time$/ }) })).toBeVisible();
 	};

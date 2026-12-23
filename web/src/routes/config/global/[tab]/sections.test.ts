@@ -57,8 +57,8 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 const at = (section: string) => {
-	st.page.params = { section };
-	st.page.url = new URL(`http://x/settings/dhcp/${section}`);
+	st.page.params = { tab: section };
+	st.page.url = new URL(`http://x/config/global/${section}`);
 };
 const tabs = () => screen.getByRole('navigation', { name: 'Sections' });
 
@@ -99,7 +99,7 @@ it('every statement and option appears in exactly one section', async () => {
 		cleanup();
 		at(s);
 		render(Page);
-		await screen.findByRole('heading', { name: 'DHCP server' });
+		await screen.findByRole('heading', { name: 'Global settings' });
 		await vi.waitFor(() => expect(calls.filter((c) => c === '/v1/catalogue/options').length).toBeGreaterThan(0));
 		await new Promise((r) => setTimeout(r, 20));
 		for (const n of names) seen[n] += document.querySelectorAll('code.name').length ? [...document.querySelectorAll('code.name')].filter((e) => e.textContent === n).length : 0;
@@ -110,7 +110,7 @@ it('every statement and option appears in exactly one section', async () => {
 it('tab counts match the placement', async () => {
 	at('server');
 	render(Page);
-	await screen.findByRole('heading', { name: 'DHCP server' });
+	await screen.findByRole('heading', { name: 'Global settings' });
 	const count = async (label: string) => {
 		const a = [...tabs().querySelectorAll('a')].find((x) => x.textContent?.startsWith(label))!;
 		return a.querySelector('.c')?.textContent;
@@ -120,17 +120,17 @@ it('tab counts match the placement', async () => {
 	expect(await count('Leases')).toBe('1');
 	expect(await count('Dynamic DNS')).toBe('1');
 	expect(await count('Logging')).toBe('1');
-	expect(tabs().querySelector('a[href="/settings/dhcp/ddns"]')).not.toBeNull();
+	expect(tabs().querySelector('a[href="/config/global/ddns"]')).not.toBeNull();
 });
 
 it('an unknown section redirects to server and keeps the query', () => {
 	expect.assertions(2);
 	try {
-		load({ params: { section: 'nope' }, url: new URL('http://x/settings/dhcp/nope?edit=x') });
+		load({ params: { tab: 'nope' }, url: new URL('http://x/config/global/nope?x=1') });
 	} catch (e) {
 		const r = e as { status: number; location: string };
 		expect(r.status).toBe(307);
-		expect(r.location).toBe('/settings/dhcp/server?edit=x');
+		expect(r.location).toBe('/config/global/server?x=1');
 	}
 });
 

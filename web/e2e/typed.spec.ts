@@ -34,6 +34,6 @@ test('typed options and statements on a host and a subnet', async ({ page }) => 
 
 	// Old URLs land on the new tabs.
 	await page.goto('/global');
-	await expect(page).toHaveURL(/\/config\/global\/options$/);
+	await expect(page).toHaveURL(/\/config\/global\/server$/);
 	expect(csp).toEqual([]);
 });

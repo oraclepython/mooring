@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
 
 export function load() {
-	redirect(307, '/settings/dhcp/server');
+	redirect(307, '/settings/mooring/interface');
 }

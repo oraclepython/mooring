@@ -13,7 +13,7 @@
 	const sizes = [10, 25, 50, 100, 200].map((n) => ({ value: n, label: String(n) }));
 	const SECTIONS: { id: string; label: string; fields: Field[] }[] = [
 		{ id: 'interface', label: 'Interface', fields: [
-			{ key: 'impact_notes', label: 'Impact notes', kind: 'bool', help: 'Show on Settings › DHCP server what each setting does to this configuration.' },
+			{ key: 'impact_notes', label: 'Impact notes', kind: 'bool', help: 'Show on DHCP config › Global settings what each setting does to this configuration.' },
 			{ key: 'page_size', label: 'Default page size', kind: 'select', options: sizes },
 			{ key: 'time_display', label: 'Time display', kind: 'select', options: [{ value: 'local', label: 'Local time' }, { value: 'utc', label: 'UTC' }] }
 		] },

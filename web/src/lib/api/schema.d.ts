@@ -19327,7 +19327,7 @@ export interface components {
             meaning?: string;
             sample?: string;
             /**
-             * @description The Settings › DHCP server section that shows it (leg 17c1).
+             * @description The DHCP config › Global settings section that shows it (leg 17c1).
              * @enum {string}
              */
             section?: "server" | "leases" | "ddns" | "logging" | "other";
@@ -19347,7 +19347,7 @@ export interface components {
             /** @description Scopes where dhcpd accepts the option and ignores it (built-ins only). */
             no_effect?: string[];
             /**
-             * @description The Settings › DHCP server section that shows it (leg 17c1).
+             * @description The DHCP config › Global settings section that shows it (leg 17c1).
              * @enum {string}
              */
             section?: "server" | "leases" | "ddns" | "logging" | "other";
