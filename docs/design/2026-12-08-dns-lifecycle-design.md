@@ -504,6 +504,7 @@ From the sonnet builder check (`.superpowers/sdd/dns-lifecycle/builder-check.md`
   file equals the applied revision; otherwise closed until `dhcpd-started`.
 - #6 `ddns-hostname` defaults to the reservation name and follows a rename
   when it equalled the old name; a deliberately different value stays.
+  (Changed 2026-12-23, issue #198: a rename never changes it.)
 - #7 Helper → API channel (direction, auth): builder's choice, internal
   socket, no new external port.
 - #9 Reservations with no fixed address, several addresses, or in a subnet

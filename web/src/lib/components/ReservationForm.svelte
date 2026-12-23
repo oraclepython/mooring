@@ -84,7 +84,7 @@
 		{#if f.ddnsExpr}
 			<code id="r-ddns">{f.ddnsExpr}</code><small class="hint">set by an expression; edit it as a statement</small>
 		{:else}
-			<input id="r-ddns" class="mono" bind:value={f.ddns} /><small class="hint">defaults to the name</small>
+			<input id="r-ddns" class="mono" bind:value={f.ddns} /><small class="hint">{initial ? 'a change of name leaves this as it is; empty sets it to the name' : 'defaults to the name'}</small>
 		{/if}
 		<FieldError problem={mine('ddns_hostname')} path="ddns_hostname" />
 	</div>

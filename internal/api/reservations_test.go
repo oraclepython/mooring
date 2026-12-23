@@ -736,27 +736,20 @@ func TestReservationDDNSHostnameDefault(t *testing.T) {
 	}
 }
 
-func TestReservationDDNSHostnameFollowsRename(t *testing.T) {
-	f, tag := hostFixture(t, "")
-	id := f.hostIDs()["host003"]
-	code, m := f.write(t, "PATCH", "/v1/reservations/"+id, tag, `{"name":"renamed"}`)
-	if code != 200 || m["ddns_hostname"] != "renamed" {
-		t.Fatal(code, m["ddns_hostname"])
-	}
-}
-
-func TestReservationDDNSHostnameFollowsRenameIgnoringCase(t *testing.T) {
-	for _, c := range []struct{ host, ddns, rename, want string }{
-		{"Host2", "host2", "other", "other"},
-		{"Host1", "Host1", "host1", "host1"},
-		{"Host1", "custom", "other", "custom"},
+// A rename edits the name only: the DNS hostname stays, equal to the old name or not.
+func TestReservationRenameKeepsDDNSHostname(t *testing.T) {
+	for _, c := range []struct{ host, ddns, rename string }{
+		{"host1", "host1", "other"},
+		{"Host2", "host2", "other"},
+		{"Host1", "Host1", "host1"},
+		{"Host1", "custom", "other"},
 	} {
 		t.Run(c.host+"/"+c.ddns, func(t *testing.T) {
 			f, tag := hostFixture(t, readFixture(t)+inheriting+fmt.Sprintf("\nhost %s { fixed-address 192.168.50.7; hardware ethernet 02:00:00:00:00:77; ddns-hostname %q; }\n", c.host, c.ddns))
 			id := f.hostIDs()[c.host]
 			code, m := f.write(t, "PATCH", "/v1/reservations/"+id, tag, fmt.Sprintf(`{"name":%q}`, c.rename))
-			if code != 200 || m["ddns_hostname"] != c.want {
-				t.Errorf("%d %v, want %q", code, m["ddns_hostname"], c.want)
+			if code != 200 || m["name"] != c.rename || m["ddns_hostname"] != c.ddns {
+				t.Errorf("%d name %v ddns_hostname %v, want %q and %q", code, m["name"], m["ddns_hostname"], c.rename, c.ddns)
 			}
 		})
 	}
@@ -892,7 +885,7 @@ func TestReservationDDNSHostnameWrongJSONType(t *testing.T) {
 	}
 }
 
-func TestReservationDDNSHostnameFieldWinsOverFollow(t *testing.T) {
+func TestReservationRenameWithDDNSHostname(t *testing.T) {
 	f, tag := hostFixture(t, "")
 	id := f.hostIDs()["host003"]
 	code, m := f.write(t, "PATCH", "/v1/reservations/"+id, tag, `{"name":"nn","ddns_hostname":"keepme"}`)
