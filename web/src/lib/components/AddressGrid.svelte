@@ -4,6 +4,7 @@
 	import { answered, api, problemOf, type Problem } from '../api/client';
 	import { entityRoute, idPath } from '../api/paths';
 	import type { components } from '../api/schema';
+	import { fromQuery } from '../fromsubnet';
 	import ProblemList from './ProblemList.svelte';
 
 	type Grid = components['schemas']['SubnetGrid'];
@@ -128,7 +129,7 @@
 				<span class="rowlabel mono">{label(row[0].address)}</span>
 				{#each row as c (c.address)}
 					{#if c.state === 'reserved' && c.host && entityRoute(c.host.id)}
-						<a class={classes(c)} href={entityRoute(c.host.id)} title={title(c)}>{octet(c.address)}</a>
+						<a class={classes(c)} href={entityRoute(c.host.id) + fromQuery(subnetId)} title={title(c)}>{octet(c.address)}</a>
 					{:else if c.state === 'leased' && c.lease}
 						<button type="button" class={classes(c)} title={title(c)} onclick={() => onselectlease?.(c.lease!.id)}>{octet(c.address)}</button>
 					{:else if c.flags?.includes('clickable')}

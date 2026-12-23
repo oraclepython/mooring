@@ -4,6 +4,7 @@
 	import { answered, api, noRead, problemOf, type Problem } from '../api/client';
 	import { idPath } from '../api/paths';
 	import type { components } from '../api/schema';
+	import { fromQuery } from '../fromsubnet';
 	import { readQuery, writeQuery } from '../listquery';
 	import { mooring } from '../stores/mooring';
 	import DataTable from './DataTable.svelte';
@@ -40,7 +41,7 @@
 <DataTable
 	columns={[{ key: 'name', label: 'Name' }, { key: 'mac', label: 'MAC', mono: true }, { key: 'fixed', label: 'Fixed addresses', mono: true }]}
 	rows={rows.map((r) => ({ id: r.id, name: r.name, mac: r.mac ?? '', fixed: (r.fixed_addresses ?? []).join(', ') }))}
-	rowHref={(r) => `/network/reservations/${idPath(String(r.id))}/general`}
+	rowHref={(r) => `/network/reservations/${idPath(String(r.id))}/general${fromQuery(subnetId)}`}
 	empty={problem ? 'Could not be read.' : read ? 'No reservations in this subnet.' : 'Loading…'}
 />
 {#if total > 0}<Pager {total} offset={q.offset} limit={q.limit} onpage={(o) => goPage(o, q.limit)} onsize={(l) => goPage(0, l)} />{/if}

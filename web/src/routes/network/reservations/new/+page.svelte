@@ -9,6 +9,8 @@
 	import ReservationForm from '../../../../lib/components/ReservationForm.svelte';
 	import type { BatchOp } from '../../../../lib/stores/batch';
 	import { bodyOf, entityStep, stepState } from '../../../../lib/stepedit';
+	import ReservationCrumb from '../../../../lib/components/ReservationCrumb.svelte';
+	import { fromQuery, subnetParam } from '../../../../lib/fromsubnet';
 	import StepBanner from '../../../../lib/components/StepBanner.svelte';
 
 	type Reservation = components['schemas']['Reservation'];
@@ -34,13 +36,15 @@
 		if (!etag) return { status: 0, title: 'The draft ETag could not be read; reload the page' };
 		const { data, response, error } = await answered(api.POST('/v1/reservations', { params: { header: { 'If-Match': etag } }, body: body as Reservation }));
 		if (!data?.id) return problemOf(response, error);
-		await goto(`/network/reservations/${idPath(data.id)}/general`);
+		await goto(`/network/reservations/${idPath(data.id)}/general${fromQuery(from)}`);
 		return null;
 	}
 
 	// A clicked grid cell opens the form with its IP filled in and the subnet as parent (not when a queued step is being edited).
 	const address = own ? null : page.url.searchParams.get('address');
 	const parent = own ? null : page.url.searchParams.get('parent');
+	// Only a subnet's pages link here with ?parent=, so it is also where the user started.
+	const from = own ? null : subnetParam(page.url, 'parent');
 	const leaseId = own ? null : page.url.searchParams.get('lease');
 	const addrPrefill = address ? { fixed_addresses: [address], ...(parent ? { parent } : {}) } : null;
 
@@ -98,11 +102,11 @@
 	const op = (body: Record<string, unknown>): BatchOp => ({ form, method: 'POST', path: '/v1/reservations', body: { ...body, id: id ?? '' } });
 	// The queued create is an entity of its own: open its page, so more steps can be queued against it.
 	const added = () => {
-		if (id) void goto(`/network/reservations/${idPath(id)}/general`);
+		if (id) void goto(`/network/reservations/${idPath(id)}/general${fromQuery(from)}`);
 	};
 </script>
 
-<nav class="crumb"><a href="/network/reservations">Reservations</a> › <span>New</span></nav>
+<nav class="crumb"><ReservationCrumb {from} /> <span>New</span></nav>
 <h1>New reservation</h1>
 <StepBanner {st} />
 <ProblemList problem={idProblem} />

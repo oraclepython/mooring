@@ -8,6 +8,8 @@
 	import LifecycleBlock from '../../../../../lib/components/LifecycleBlock.svelte';
 	import StatusChip from '../../../../../lib/components/StatusChip.svelte';
 	import { page } from '$app/state';
+	import ReservationCrumb from '../../../../../lib/components/ReservationCrumb.svelte';
+	import { fromQuery, reservationsHref, subnetParam } from '../../../../../lib/fromsubnet';
 	import { bodyOf } from '../../../../../lib/stepedit';
 	import type { LifecycleStatus } from '../../../../../lib/stores/lifecycle';
 
@@ -15,13 +17,15 @@
 	const tabs = ['general', 'options', 'statements', 'blocks', 'leases', 'dns', 'lifecycle', 'history'];
 	const str = (v: unknown) => (typeof v === 'string' ? v : '');
 	const id = $derived(page.params.id ?? '');
+	// The subnet whose page opened this one (?from=).
+	const from = $derived(subnetParam(page.url, 'from'));
 	const title = (e: Entity | null, c: Created) => str(e?.name) || str(c?.name);
 	const fixed = (e: Entity) => (e.fixed_addresses as string[] | undefined) ?? [];
 </script>
 
-<EntityPage collection="reservations" uiBase="/network/reservations" noun="reservation" scope="host" {tabs} tabLabels={{ dns: 'DNS' }} {title} headerDelete editsQueued deleteTo={() => '/network/reservations'}>
+<EntityPage collection="reservations" uiBase="/network/reservations" noun="reservation" scope="host" {tabs} tabLabels={{ dns: 'DNS' }} {title} headerDelete editsQueued deleteTo={() => reservationsHref(from)} keep={fromQuery(from)}>
 	{#snippet crumb()}
-		<a href="/network/reservations">Reservations</a> › 
+		<ReservationCrumb {from} />
 	{/snippet}
 	{#snippet badge(e: Entity)}
 		{@const state = (e.lifecycle as LifecycleStatus | null | undefined)?.state}

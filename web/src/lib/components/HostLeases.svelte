@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { answered, api, noRead, problemOf, type Problem } from '../api/client';
 	import type { components } from '../api/schema';
+	import { subnetParam } from '../fromsubnet';
 	import { readQuery, writeQuery } from '../listquery';
 	import { mooring } from '../stores/mooring';
 	import { fmtTime } from '../time';
@@ -33,7 +34,7 @@
 			}
 		});
 	});
-	const goPage = (offset: number, limit: number) => goto(page.url.pathname + writeQuery({}, offset, limit, $mooring?.settings.page_size ?? 25), { reset: false });
+	const goPage = (offset: number, limit: number) => goto(page.url.pathname + writeQuery({ from: subnetParam(page.url, 'from') ?? '' }, offset, limit, $mooring?.settings.page_size ?? 25), { reset: false });
 	const when = (v: unknown) => (typeof v === 'string' && v ? fmtTime(v, $mooring) : '');
 </script>
 

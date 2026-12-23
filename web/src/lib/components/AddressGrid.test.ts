@@ -85,7 +85,7 @@ it('a reserved cell links to its host; a leased cell selects its lease', async (
 	const onselectlease = vi.fn();
 	const { container } = render(AddressGrid, { subnetId: SN, revision: 'draft', onselectlease });
 	await vi.waitFor(() => expect(container.querySelectorAll('.cell').length).toBe(256));
-	expect(container.querySelector('.cell[title^="192.168.30.50"]')).toHaveAttribute('href', `/network/reservations/${HOST}/general`);
+	expect(container.querySelector('.cell[title^="192.168.30.50"]')).toHaveAttribute('href', `/network/reservations/${HOST}/general?from=${SN}`);
 	await fireEvent.click(container.querySelector('.cell[title^="192.168.30.60"]') as HTMLElement);
 	expect(onselectlease).toHaveBeenCalledWith(LEASE);
 });

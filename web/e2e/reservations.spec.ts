@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { token, routeDeploy, watchCsp, loginClean, openTab } from './helpers';
+import { token, routeDeploy, watchCsp, loginClean, openTab, addToBatch, section } from './helpers';
 
 // Fixture host: host001. 192.168.30.100 and .99 are free (the spec takes whichever is not deployed yet, so it can run twice on one stack), outside the pool, and its reverse
 // and forward names are under declared zones (a 172.31.250.x address would trip
@@ -36,5 +36,34 @@ test('reservations: filter, edit fixed address, test, deploy', async ({ page }) 
 	await expect(page.getByRole('button', { name: 'Deploy now' })).toBeEnabled();
 	await page.getByRole('button', { name: 'Deploy now' }).click();
 	await expect(page.getByText('Applied', { exact: true })).toBeVisible({ timeout: 60_000 });
+	expect(csp).toEqual([]);
+});
+
+// Issue #206: "Reservations" in the crumb leads back to the list the user started from, also after Add to batch.
+test('reservations: the crumb returns to the subnet, or to the overall list', async ({ page }) => {
+	test.skip(token === '', 'MOORING_E2E_TOKEN not set');
+	const csp = watchCsp(page);
+	await loginClean(page);
+	const crumb = page.locator('nav.crumb');
+
+	await openTab(page, 'Subnets');
+	await page.getByRole('link', { name: /^192\.168\.30\.0/ }).first().click();
+	await section(page, 'Reservations').click();
+	await page.getByRole('link', { name: 'host001', exact: true }).click();
+	await expect(crumb).toContainText('host001');
+	await page.getByLabel('Fixed addresses').fill('192.168.30.98');
+	await addToBatch(page);
+	await section(page, 'Leases').click();
+	await expect(page).toHaveURL(/\/leases\?from=subnet=/);
+	await expect(crumb).toHaveText(/Subnets\s*›\s*192\.168\.30\.0\/24\s*›\s*Reservations\s*›\s*host001/);
+	await crumb.getByRole('link', { name: 'Reservations' }).click();
+	await expect(page).toHaveURL(/\/network\/subnets\/subnet=[0-9a-f-]+\/reservations$/);
+	await page.evaluate(() => localStorage.removeItem('mooring-batch-v2'));
+
+	await openTab(page, 'Reservations');
+	await page.getByRole('link', { name: 'host001', exact: true }).click();
+	await expect(crumb).toHaveText(/^\s*Reservations\s*›\s*host001/);
+	await crumb.getByRole('link', { name: 'Reservations' }).click();
+	await expect(page).toHaveURL(/\/network\/reservations$/);
 	expect(csp).toEqual([]);
 });

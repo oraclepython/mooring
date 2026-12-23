@@ -70,6 +70,7 @@
 		count,
 		editsQueued = false,
 		deleteTo,
+		keep = '',
 		general,
 		tab: tabBody
 	}: {
@@ -92,6 +93,8 @@
 		/** a queued step of an entity that is only in the batch opens in the form instead of the "only in the batch" note */
 		editsQueued?: boolean;
 		deleteTo: (e: Entity | null) => string;
+		/** the query string ('' or '?a=b') every tab link carries */
+		keep?: string;
 		general: Snippet<[GeneralCtx]>;
 		tab?: Snippet<[TabCtx]>;
 	} = $props();
@@ -236,7 +239,7 @@
 	const tabItems = $derived(
 		tabs.map((t) => ({
 			label: tabLabels[t] ?? t[0].toUpperCase() + t.slice(1),
-			href: `${uiBase}/${idPath(id)}/${t}`,
+			href: `${uiBase}/${idPath(id)}/${t}${keep}`,
 			...(t === 'options' ? { count: entity?.options?.length ?? 0 } : t === 'statements' ? { count: entity?.statements?.length ?? 0 } : count?.(t, entity) !== undefined ? { count: count(t, entity) } : {})
 		}))
 	);
@@ -274,7 +277,7 @@
 <nav class="crumb">{@render crumb(entity, created?.body ?? null)}{' '}<span>{heading}</span></nav>
 <header class="head">
 	<div>
-		<h1>{heading}{#if entity && badge}{' '}{@render badge(entity)}{/if} <HandMark change={entity?.last_change as { revision: string; cause: string; at: string } | null | undefined} href={tabs.includes('history') ? `${uiBase}/${idPath(id)}/history` : undefined} /></h1>
+		<h1>{heading}{#if entity && badge}{' '}{@render badge(entity)}{/if} <HandMark change={entity?.last_change as { revision: string; cause: string; at: string } | null | undefined} href={tabs.includes('history') ? `${uiBase}/${idPath(id)}/history${keep}` : undefined} /></h1>
 		{#if entity && subtitle}{@render subtitle(entity)}{/if}
 	</div>
 	{#if headerDelete && entity && st.kind !== 'edit'}{@render deleteControls()}{/if}
@@ -283,7 +286,7 @@
 {#if left}
 	<div class="problems" role="alert">The change to {left.name} was not saved: {left.problem.title ?? `error ${left.problem.status}`} <button type="button" onclick={() => (left = null)}>Dismiss</button></div>
 {/if}
-<Tabs label="Sections" items={tabItems} active={`${uiBase}/${idPath(id)}/${tab}`} />
+<Tabs label="Sections" items={tabItems} active={`${uiBase}/${idPath(id)}/${tab}${keep}`} />
 {#if answer && answer.tab === tab && (answer.warnings.length || answer.effects.length)}
 	<section class="answer" role="status">
 		{#if answer.warnings.length}
