@@ -143,7 +143,9 @@ func maskLines(ls []LogLine) []LogLine {
 
 // Call sends req to the helper listening on socket and returns its answer,
 // one request per connection. ctx bounds the whole exchange. The answer's
-// Output is masked again on arrival.
+// Output is masked again on arrival. A helper that refuses a peer answers
+// before it reads, so the answer is read even when the request cannot be
+// written.
 func Call(ctx context.Context, socket string, req Request) (Response, error) {
 	var d net.Dialer
 	c, err := d.DialContext(ctx, "unix", socket)
@@ -151,6 +153,11 @@ func Call(ctx context.Context, socket string, req Request) (Response, error) {
 		return Response{}, fmt.Errorf("helper: %w", err)
 	}
 	defer c.Close()
+	return callConn(ctx, c, req)
+}
+
+// callConn is Call's exchange on an already dialled connection.
+func callConn(ctx context.Context, c net.Conn, req Request) (Response, error) {
 	stop := context.AfterFunc(ctx, func() { c.Close() })
 	defer stop()
 	if dl, ok := ctx.Deadline(); ok {
@@ -160,12 +167,14 @@ func Call(ctx context.Context, socket string, req Request) (Response, error) {
 	if err != nil {
 		return Response{}, err
 	}
-	if _, err := c.Write(append(line, '\n')); err != nil {
-		return Response{}, fmt.Errorf("helper: %w", err)
-	}
+	_, werr := c.Write(append(line, '\n'))
 	r := bufio.NewReader(io.LimitReader(c, maxResponse))
 	b, err := r.ReadBytes('\n')
 	if err != nil {
+		// Without an answer, the failed write is the cause to report.
+		if werr != nil {
+			return Response{}, fmt.Errorf("helper: %w", werr)
+		}
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		}
@@ -173,6 +182,9 @@ func Call(ctx context.Context, socket string, req Request) (Response, error) {
 	}
 	var resp Response
 	if err := decodeStrict(b, &resp); err != nil {
+		if werr != nil {
+			return Response{}, fmt.Errorf("helper: %w", werr)
+		}
 		return Response{}, fmt.Errorf("helper: bad answer: %w", err)
 	}
 	resp.Output = Mask(resp.Output)
