@@ -45,8 +45,10 @@ moor --go POST /v1/deployments          (gated routes, below)
   `/v1/import[/live]`, `PUT /v1/leases`, `POST /v1/dhcpd/restart`,
   `POST /v1/dns/sweep`, `POST /v1/dns/findings/<id>/remove` and
   `PATCH /v1/settings/mooring` or `…/lifecycle` (not gated with
-  `?dry_run=true`). `moor` refuses them without `--go`. Ask "Go to deploy draft <head> to ns10?" and wait for the answer.
-  For rollback, reconcile and recovery, use the `mooring-deploy` skill.
+  `?dry_run=true`). A write with `%` in its path is gated too. `moor`
+  refuses them without `--go`. Ask "Go to deploy draft <head> to ns10?" and
+  wait for the answer. For rollback, reconcile and recovery, use the
+  `mooring-deploy` skill.
 - **Ids, not names, in paths** (`host=<uuid>`, `subnet=<uuid>`,
   `pool=<uuid>`, …). To get an id, list the collection and pick with `jq`.
 - Don't guess a body. Run `moor spec` for the route (the regex matches the

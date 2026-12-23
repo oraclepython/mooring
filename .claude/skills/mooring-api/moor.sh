@@ -37,7 +37,8 @@ curl_base() {
 	local pin
 	pin=$(<"$PINFILE")
 	# -k only skips the CA chain check; the public-key pin is still enforced.
-	CURL=(curl -sS -k --pinnedpubkey "$pin" -H @"$AUTH" --max-time 300)
+	# As written: gated() judges the path, so curl must not rewrite or expand it.
+	CURL=(curl -sS -k --path-as-is --globoff --pinnedpubkey "$pin" -H @"$AUTH" --max-time 300)
 }
 
 # call METHOD PATH [BODYFILE] [extra curl args...]
@@ -82,6 +83,8 @@ gated() { # METHOD PATH -> 0 when the route needs Dan's go
 	local m=$1 p=${2%%#*} q= # curl doesn't send a #fragment
 	[[ $p != *\?* ]] || q=${p#*\?}
 	p=${p%%\?*}
+	# The server decodes %xx and this gate does not: ask for the go.
+	[[ $p != *%* ]] || return 0
 	case "$m $p" in
 	"POST /v1/deployments" | "POST /v1/deployments/"*/restore | \
 		"POST /v1/reconcile" | "POST /v1/live/adopt" | \
