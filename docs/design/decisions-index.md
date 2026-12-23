@@ -709,7 +709,7 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 
 | ID | Decision | Who | Link |
 | --- | --- | --- | --- |
-| 24-1 | A DNS name equal to the old name ignoring case follows a rename (changes 15a-R-a..R-j's exact match) | Claude's call | [leg-24 §3](leg-24-conf-edges.md#3-decisions-claudes-calls-open-to-dans-correction) |
+| 24-1 | A DNS name equal to the old name ignoring case follows a rename (changes 15a-R-a..R-j's exact match); replaced by res-1 | Claude's call | [leg-24 §3](leg-24-conf-edges.md#3-decisions-claudes-calls-open-to-dans-correction) |
 | 24-2 | A literal gate that turns DDNS off decides before a computed one | Claude's call | [leg-24 §3](leg-24-conf-edges.md#3-decisions-claudes-calls-open-to-dans-correction) |
 | 24-3 | Every pool, shared-network ones too, is judged by its effective values (replaces 15a-6 for pools) | Claude's call | [leg-24 §3](leg-24-conf-edges.md#3-decisions-claudes-calls-open-to-dans-correction) |
 | 24-4 | No host warning when dhcpd would not register the host; computed or conditional gates count as possibly on | Claude's call | [leg-24 §7](leg-24-conf-edges.md#7-decision-log) |
@@ -720,6 +720,7 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 24-Q1 | Plan, merges and the deploy approved | Dan, 2026-12-22 | [leg-24 §7](leg-24-conf-edges.md#7-decision-log) |
 | 24-Q2 | Automatic deletion of stale reservations must not be enabled; `delete_enabled` turned off on ns10 | Dan, 2026-12-22 | [leg-24 §7](leg-24-conf-edges.md#7-decision-log) |
 | ui-1 | A screen is reached from one menu only: a tab opens a page of its own area. DHCP server settings live in DHCP config › Global settings; Settings holds Mooring and Account | Dan, 2026-12-23 | [UI redesign §2](2026-12-12-ui-redesign-design.md#2-decisions-from-the-session) |
+| res-1 | A reservation's fields are edited independently: renaming never changes the DNS hostname (replaces 24-1 and the rename part of 15a-R-a..R-j and #6 of the DNS lifecycle design) | Dan, 2026-12-23 | [issue #198](https://github.com/oraclepython/mooring/issues/198) |
 
 ## Tracking and process (2026-12-11/12)
 

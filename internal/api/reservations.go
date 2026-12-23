@@ -731,17 +731,6 @@ func (p hostFields) applyDDNS(h *model.Host) error {
 	return err
 }
 
-// followRename moves the text ddns-hostname of h along with a rename of the
-// host from old to its current name, when it equals old ignoring case (DNS
-// names have no case).
-func followRename(h *model.Host, old string) {
-	for _, x := range h.Body {
-		if p, ok := x.(*model.Param); ok && isTextDDNSHostname(x) && strings.EqualFold(string(p.Args[0].(model.Text)), old) {
-			p.Args = []model.Value{model.Text(h.Name)}
-		}
-	}
-}
-
 // placeHost inserts h at the top level after the host with the nearest
 // lower fixed address, else after the last host, else at the end. The new
 // host is placed by its first IPv4 fixed address; every address of a
@@ -877,9 +866,7 @@ func editHostPatch(id string, body []byte) (func(*model.Model) error, draft.Chan
 			if _, ok := findHost(m, p.name); ok {
 				return hostExists()
 			}
-			old := h.host.Name
-			h.host.Name = p.name
-			followRename(h.host, old)
+			h.host.Name = p.name // the name only: the DNS hostname is a field of its own (issue 198)
 		}
 		if err := p.late.resolve(m); err != nil {
 			return err
