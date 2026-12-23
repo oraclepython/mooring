@@ -1,6 +1,7 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+import { goto } from '$app/navigation';
 vi.mock('$app/state', async () => await import('../testing-page.svelte'));
 import { page as pg } from '../testing-page.svelte';
 import HostLeases from './HostLeases.svelte';
@@ -46,4 +47,15 @@ it('a slow page 1 does not replace page 2, and the host is requested', async () 
 	await new Promise((r) => setTimeout(r, 20));
 	expect(screen.queryByText('192.0.2.1')).toBeNull();
 	expect(host).toBe(H);
+});
+
+it('paging keeps the subnet the reservation was opened from', async () => {
+	const SN = 'subnet=01a2421f-1f6d-7173-ac8f-e711a9bf8001';
+	vi.stubGlobal('fetch', async () => Response.json({ leases: [lease('192.0.2.1')], page: { total: 60, offset: 0, limit: 25 } }));
+	pg.url = new URL(`http://x/n/${H}/leases?from=${SN}`);
+	render(HostLeases, { hostId: H });
+	await fireEvent.click(await screen.findByRole('button', { name: /next/i }));
+	const to = new URL(String(vi.mocked(goto).mock.lastCall![0]), 'http://x');
+	expect(to.searchParams.get('from')).toBe(SN);
+	expect(to.searchParams.get('offset')).toBe('25');
 });

@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+import { goto } from '$app/navigation';
 const st = vi.hoisted(() => ({ page: { params: {} as Record<string, string>, url: new URL('http://x/network/reservations/new') } }));
 vi.mock('$app/state', () => st);
 import New from './+page.svelte';
@@ -158,4 +159,28 @@ it('?lease= picking back the first address sets it again', async () => {
 	await fireEvent.change(picker, { target: { value: '192.168.30.22' } });
 	await fireEvent.change(picker, { target: { value: '192.168.30.21' } });
 	expect(screen.getByLabelText('Fixed addresses')).toHaveValue('192.168.30.21');
+});
+
+it.each([
+	['', '/network/reservations', ''],
+	[`?parent=${SN}`, `/network/subnets/${SN}/reservations`, `?from=${SN}`]
+])('opened with %j, the crumb and the page after creating keep where it started', async (query, list, kept) => {
+	const H = 'host=01a2421f-1f6d-7173-ac8f-e711a9bf8297';
+	vi.mocked(goto).mockClear();
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const p = decodeURIComponent(new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname);
+		if (p === '/v1/ids') return Response.json({ id: H });
+		if (p === '/v1/draft') return Response.json({}, { headers: { ETag: '"d1"' } });
+		if (p === `/v1/subnets/${SN}`) return Response.json({ id: SN, network: '192.168.30.0/24' });
+		if (p === '/v1/reservations' && req.method === 'POST') return Response.json({ id: H }, { status: 201 });
+		return new Response(null, { status: 500 });
+	});
+	st.page.url = new URL(`http://x/network/reservations/new${query}`);
+	render(New);
+	expect(screen.getByRole('link', { name: 'Reservations' })).toHaveAttribute('href', list);
+	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'pc-a' } });
+	await fireEvent.input(screen.getByLabelText('MAC address'), { target: { value: '02:00:00:00:00:61' } });
+	await waitFor(() => expect(screen.getByRole('button', { name: 'Create in draft' })).toBeEnabled());
+	await fireEvent.click(screen.getByRole('button', { name: 'Create in draft' }));
+	await waitFor(() => expect(goto).toHaveBeenCalledWith(`/network/reservations/${H}/general${kept}`));
 });
