@@ -103,3 +103,21 @@ it('edit: an expression hostname is read-only text and never sent', async () => 
 	expect(b.name).toBe('h2');
 	expect('ddns_hostname' in b).toBe(false);
 });
+
+const outside = { check: 'S-host-outside', subject: 'Global/Host(tv)#0', severity: 'error', message: 'fixed address 192.168.3.25 is in none of the declared subnets (192.168.30.0/24)' };
+it('an address in no subnet is reported once, at the address field (#171)', async () => {
+	render(ReservationForm, { initial: null, onapply: async () => ({ status: 422, title: 'Unprocessable Entity', findings: [outside] }) as any, onqueue });
+	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'tv' } });
+	await fireEvent.submit(screen.getByLabelText('Name').closest('form')!);
+	const alert = await screen.findByRole('alert');
+	expect(alert).toHaveTextContent('S-host-outside: fixed address 192.168.3.25 is in none of the declared subnets');
+	expect(alert.closest('.field')).toContainElement(screen.getByLabelText('Fixed addresses'));
+});
+
+it('with another finding beside it, all findings are shown together', async () => {
+	const other = { ...outside, check: 'S-dup-mac', message: 'the MAC is used twice' };
+	render(ReservationForm, { initial: null, onapply: async () => ({ status: 422, title: 'Unprocessable Entity', findings: [outside, other] }) as any, onqueue });
+	await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'tv' } });
+	await fireEvent.submit(screen.getByLabelText('Name').closest('form')!);
+	expect(await screen.findAllByRole('alert')).toHaveLength(2);
+});

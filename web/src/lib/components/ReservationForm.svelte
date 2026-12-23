@@ -58,10 +58,16 @@
 	let body = $derived(initial ? patchBody(initial, f, mac) : createBody(f, mac));
 	let empty = $derived(!!initial && Object.keys(body).length === 0);
 
+	// An address in no subnet is a finding, not an error with a path: when that is all, it goes to its field (issue 171).
+	function placed(p: Problem | null): Problem | null {
+		const fs = p?.findings ?? [];
+		if (!p || p.errors?.length || !fs.length || fs.some((x) => x.check !== 'S-host-outside')) return p;
+		return { ...p, errors: fs.map((x) => ({ path: 'fixed_addresses', code: x.check, message: `${x.check}: ${x.message}` })) };
+	}
 	async function apply() {
 		if (busy || step) return;
 		busy = true;
-		problem = await onapply(body);
+		problem = placed(await onapply(body));
 		busy = false;
 	}
 	// A 422 whose paths name none of the fields is shown once, at the top.

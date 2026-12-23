@@ -133,7 +133,7 @@ func Containment(m *model.Model) []Finding {
 				case !ok:
 					add(CheckHostUnresolved, Warning, path, id, "fixed-address is a host name; placement can't be checked without DNS", srcHostName)
 				case !inAnySubnet(u32(ip.IP), subnets):
-					add(CheckHostOutside, Error, path, id, "fixed-address is not inside any declared subnet", srcHost)
+					add(CheckHostOutside, Error, path, id, outsideMsg(ip.IP, subnets), srcHost)
 				case declSub != nil && !inNet(u32(ip.IP), declSub):
 					add(CheckHostScope, Error, path, id, fmt.Sprintf("host %s is declared in subnet %s but its fixed address %s is not in that subnet; declare it in its own subnet or at global",
 						host.Name, strings.Replace(model.SubnetKey(declSub), "_", "/", 1), ip.IP), srcHostScope)
@@ -200,6 +200,24 @@ func inAnySubnet(a uint32, subnets []subnetAt) bool {
 		}
 	}
 	return false
+}
+
+// outsideMsg says that ip lies in no declared subnet, and names up to eight
+// of them (issue #171).
+func outsideMsg(ip netip.Addr, subnets []subnetAt) string {
+	if len(subnets) == 0 {
+		return fmt.Sprintf("fixed address %s is in no subnet: none is declared", ip)
+	}
+	const limit = 8
+	var names []string
+	for _, s := range subnets[:min(limit, len(subnets))] {
+		names = append(names, strings.Replace(model.SubnetKey(s.s), "_", "/", 1))
+	}
+	more := ""
+	if n := len(subnets) - limit; n > 0 {
+		more = fmt.Sprintf(" and %d more", n)
+	}
+	return fmt.Sprintf("fixed address %s is in none of the declared subnets (%s%s)", ip, strings.Join(names, ", "), more)
 }
 
 // inNet reports whether a lies in s, as dhcpd's subnet_number test does.
