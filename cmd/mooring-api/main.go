@@ -621,6 +621,10 @@ func serve(ctx context.Context, args []string, getenv func(string) string, stdou
 		return nil
 	})
 	bg.run(func() { handler.ResolveInstance(ctx) })
+	if cfg.HelperEventsSocket != "" {
+		// dhcpd may have started while the API was down.
+		bg.run(func() { handler.NoteLoadedFile(ctx) })
+	}
 	if cfg.LiveFile != "" {
 		checker := &driftwatch.Checker{Store: st, Pipeline: pipe, Hub: hub, Log: log,
 			Path: cfg.LiveFile, ReadLive: func() ([]byte, error) { return api.ReadLiveFile(cfg) }}

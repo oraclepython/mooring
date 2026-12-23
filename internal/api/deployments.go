@@ -528,6 +528,7 @@ var liveFromFile = model.FromFile
 // (rendered_equal), the masked semantic diff from that revision to the
 // live file, and both SHA-256s.
 func (s *Server) handleDrift(w http.ResponseWriter, r *http.Request) {
+	before, berr := fileChangedAt(s.cfg.LiveFile)
 	b, err := s.readLive()
 	if err != nil {
 		s.fail(w, r, err)
@@ -597,7 +598,16 @@ func (s *Server) handleDrift(w http.ResponseWriter, r *http.Request) {
 	sum := sha256.Sum256(b)
 	changed, cerr := fileChangedAt(s.cfg.LiveFile)
 	hst := s.dhcpdStatus(r.Context())
-	v := driftView{Dhcpd: dhcpdLoad(hst, changed, cerr, s.dhcpdLoadedAt(r.Context(), hst), s.gate()), Current: cur, Drift: !eq, RenderedEqual: same, SemanticDiff: []map[string]string{}, LiveSHA256: hex.EncodeToString(sum[:]), DeployedSHA256: rev.RenderedSHA256,
+	// The file is read first and its change time later, so a write in between
+	// pairs the old content's hash with a new time: equal to the loaded hash,
+	// it would read as loaded. The hash counts only if the time was the same
+	// before the read.
+	liveSHA := ""
+	if berr == nil && before.Equal(changed) {
+		liveSHA = hex.EncodeToString(sum[:])
+	}
+	started, _ := s.dhcpdStarted(r.Context(), hst)
+	v := driftView{Dhcpd: dhcpdLoad(hst, changed, cerr, started.Time, s.gate(), loadedFileSHA(started), liveSHA), Current: cur, Drift: !eq, RenderedEqual: same, SemanticDiff: []map[string]string{}, LiveSHA256: hex.EncodeToString(sum[:]), DeployedSHA256: rev.RenderedSHA256,
 		IDFindings: idFindingViews(idf), IDCounts: map[string]int{}}
 	for _, f := range idf {
 		v.IDCounts[f.Code]++

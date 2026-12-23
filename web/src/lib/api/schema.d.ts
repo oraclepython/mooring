@@ -18583,7 +18583,7 @@ export interface components {
             findings: components["schemas"]["Finding"][];
         };
         Drift: {
-            /** @description Whether dhcpd has loaded the live file: stale when the file's inode change time is later than dhcpd's own dhcpd-started event (loaded_at; with no such event it is never stale), loaded when the dhcpd-ready gate is open, not_running, or unknown (no helper, no answer, the gate closed, or a time that cannot be read) */
+            /** @description Whether dhcpd has loaded the live file: stale when the file's inode change time is later than dhcpd's own dhcpd-started event (loaded_at; with no such event it is never stale) and its content is not known to be what dhcpd loaded at that start (a chmod or an identical rewrite is not stale), loaded when the dhcpd-ready gate is open, not_running, or unknown (no helper, no answer, the gate closed, or a time that cannot be read) */
             dhcpd: {
                 /** @enum {string} */
                 state: "loaded" | "stale" | "not_running" | "unknown";

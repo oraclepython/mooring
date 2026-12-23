@@ -50,9 +50,14 @@ func (s *Server) SetEventSources(g *dhcpgate.Gate, sub *dhcpsub.Subscriber) {
 }
 
 // DhcpdEvent is the events subscriber's OnEvent for the dhcpd block: a stored
-// dhcpd-started changes loaded_at, so SSE clients re-read it (leg 21).
+// dhcpd-started changes loaded_at, so SSE clients re-read it (leg 21), after
+// the hash of the file it loaded is stored. It runs in the subscriber's
+// goroutine, hence the time limit.
 func (s *Server) DhcpdEvent(e dhcpevent.Event) {
 	if e.Type == dhcpevent.Started {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		s.NoteLoadedFile(ctx)
 		s.publishDhcpd()
 	}
 }
@@ -218,23 +223,20 @@ func (s *Server) pruneDhcpEvents(ctx context.Context, before time.Time) {
 	s.log.Debug("dhcp events pruned", "deleted", n, "retention_days", days)
 }
 
-// dhcpdLoadedAt is the time of the latest stored dhcpd-started event at or
-// after the container's StartedAt; zero if there is none.
-func (s *Server) dhcpdLoadedAt(ctx context.Context, st *helperproto.TargetStatus) time.Time {
+// dhcpdStarted is the latest stored dhcpd-started event at or after the
+// container's StartedAt; false if there is none.
+func (s *Server) dhcpdStarted(ctx context.Context, st *helperproto.TargetStatus) (store.DhcpEvent, bool) {
 	if st == nil {
-		return time.Time{}
+		return store.DhcpEvent{}, false
 	}
 	started, err := time.Parse(time.RFC3339Nano, st.StartedAt)
 	if err != nil {
-		return time.Time{}
+		return store.DhcpEvent{}, false
 	}
 	e, ok, err := s.store.DhcpEventLatest(ctx, "dhcpd-started", started)
 	if err != nil {
 		s.log.Error("dhcpd loaded_at not read", "err_type", errType(err))
-		return time.Time{}
+		return store.DhcpEvent{}, false
 	}
-	if !ok {
-		return time.Time{}
-	}
-	return e.Time
+	return e, ok
 }

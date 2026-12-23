@@ -399,3 +399,18 @@ func TestDhcpEventSeqBeyondInt64(t *testing.T) {
 		t.Errorf("cursor set: %v", err)
 	}
 }
+
+func TestDhcpEventDetailSet(t *testing.T) {
+	s, _ := openTest(t)
+	mustRecord(t, s, ev("d1", 0, "dhcpd-started", time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)))
+	if err := s.DhcpEventDetailSet(context.Background(), "d1", json.RawMessage(`{"file_sha256":"ab"}`)); err != nil {
+		t.Fatal(err)
+	}
+	e, err := s.DhcpEventGet(context.Background(), "d1")
+	if err != nil || string(e.Detail) != `{"file_sha256":"ab"}` {
+		t.Fatalf("%q %v", e.Detail, err)
+	}
+	if err := s.DhcpEventDetailSet(context.Background(), "none", json.RawMessage(`{}`)); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown id: %v", err)
+	}
+}
