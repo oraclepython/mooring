@@ -15,10 +15,23 @@ schema and nearly all queries carry over. The code around ent is SQLite-only,
 so it is a piece of work, not a setting. The findings come from reading the
 code at `2c05772`; **nothing has been run against Postgres yet**.
 
-**Recommendation (Claude, 2026-12-23):** stay on SQLite while Mooring is a
-single instance on ns10. Postgres would add a service Mooring depends on for
-little gain. Reasons to pick this up: a centrally managed database, or several
-API instances (which also need coordination above the database, see below).
+## Decisions (Dan, 2026-12-23)
+
+1. **Why:** a more solid database option for the project, as is pretty much
+   standard for open-source projects.
+2. **SQLite stays, at 1-to-1 parity with Postgres.** Both are supported ways
+   to deploy Mooring.
+3. **ns10 does not move.** It stays on SQLite.
+
+What follows from them (Claude):
+
+- Every feature, schema change and migration ships for both databases, and the
+  gate runs the store tests on both. A feature that works on only one is a bug.
+- The database is chosen at install time by configuration. SQLite needs no new
+  setting, so ns10 upgrades without a change.
+- No SQLite-to-Postgres data copy is needed for ns10. A general conversion tool
+  for other users would be a separate item.
+- Several API instances are not a goal here.
 
 ## What already helps
 
@@ -52,7 +65,8 @@ API instances (which also need coordination above the database, see below).
 3. **Migrations** (`internal/store/migrations/`). All 19 files are SQLite SQL
    (backticks, `AUTOINCREMENT`, `PRAGMA`, table rebuilds). Postgres needs its
    own directory; it can start from one baseline file of the current schema.
-   After that, every schema change needs a migration for each dialect.
+   After that, every schema change needs a migration for each dialect, and a
+   test that both end at the same ent schema.
 4. **Migration runner and generator** (`internal/store/migrate.go`,
    `internal/store/gen/main.go`). The runner uses `strftime` and `?`
    placeholders, and relies on the write lock when two processes open the
@@ -75,11 +89,10 @@ API instances (which also need coordination above the database, see below).
    Postgres container. Several tests open `mooring.db` directly or use
    SQLite-only SQL (`group_concat`, `?`) in `internal/store`, `internal/api`
    and `internal/draft`. `scripts/gate.sh` needs a Postgres step.
-8. **Deployment and data.** Compose service or external server, credentials,
-   startup order, backup and restore, and what Mooring does when the database
-   is unreachable (with SQLite that case hardly exists). If ns10's data must
-   move, a one-off copy from SQLite that also sets the sequences of the
-   auto-increment tables (such as `audit_log` and `lease_sync`).
+8. **Deployment.** A documented Postgres option beside the SQLite one: Compose
+   service or external server, credentials, startup order, backup and restore,
+   supported Postgres versions, and what Mooring does when the database is
+   unreachable (with SQLite that case hardly exists).
 
 ## Not solved by Postgres
 
@@ -90,12 +103,6 @@ API instances (which also need coordination above the database, see below).
   application-layer protocol, not a database feature (Dan, leg-06a §1.1).
 - The data directory stays: the TLS certificate and `serve.lock` live there.
 
-## Decisions for Dan before it starts
-
-1. Why Postgres: a managed database, several instances, or something else?
-2. Is SQLite kept as the default (two dialects to maintain) or replaced?
-3. Does ns10 move, and does its existing data move with it?
-
 ## Suggested order
 
 1. Dialect choice in `Open`, DSN setting, baseline migration, runner and
@@ -103,4 +110,4 @@ API instances (which also need coordination above the database, see below).
 2. Transaction locking, with concurrency tests on both dialects.
 3. History search, JSON, time and ordering differences; store tests green on
    both.
-4. Compose, backup, documentation and, if wanted, the data copy.
+4. Compose option, backup and restore, documentation for both databases.
