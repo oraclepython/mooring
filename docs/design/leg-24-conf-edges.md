@@ -1,6 +1,6 @@
 # Leg 24: conf and semantics edges — notes
 
-Status: **planned 2026-12-22, waiting for Dan's approval** of the [plan](../plans/leg-24-conf-edges.md). Dan, 2026-12-22: "start N7".
+Status: **in progress**; Dan approved the [plan](../plans/leg-24-conf-edges.md) on 2026-12-22. Dan, 2026-12-22: "start N7".
 Item: N7 (B-100, B-123, B-126, B-127, B-128, B-129, B-130, B-131).
 
 ## 1. Scope
@@ -48,3 +48,5 @@ See the [plan](../plans/leg-24-conf-edges.md).
 ## 7. Decision log
 
 1. Start, 2026-12-22, Dan: "start N7".
+2. Plan, 2026-12-22, Dan: "approved, open pr when done, merge, deploy."
+3. Automatic deletion of stale reservations, 2026-12-22, Dan: must not be enabled. It was on since 2026-12-12; `delete_enabled` was turned off on ns10 the same day, on his choice. Stale marking and tracking stay on.

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development (Mooring: sonnet subagents, briefs per skill `mooring-brief`).
 
-**Progress:** waiting for Dan's approval.
+**Progress:** approved 2026-12-22, building.
 
 **Goal:** the DNS warnings and the "restart needed" state are right at the edges listed in N7.
 Notes and decisions: [`leg-24-conf-edges.md`](../design/leg-24-conf-edges.md).
