@@ -321,7 +321,9 @@ func Check(m *model.Model) ([]model.SemanticFinding, error) {
 			continue // unplaced: no gateway to compute, nothing to place (#15)
 		}
 		var gw netip.Addr
-		if l, err := effList(m, hp.Host, "dhcp.routers"); err != nil {
+		if l, err := effList(m, hp.Host, "dhcp.routers"); errors.Is(err, semantic.ErrNotPlaced) {
+			continue // in no declared subnet: S-host-outside refuses it (#171)
+		} else if err != nil {
 			return nil, err
 		} else if len(l) > 0 {
 			gw, _ = netip.ParseAddr(l[0])

@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -39,6 +40,27 @@ func TestContainment(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { eq(t, ids(Containment(load(t, c.src))), c.want) })
+	}
+}
+
+// TestHostOutsideMessage (issue #171): the refusal names the address and the
+// declared subnets, at most eight of them.
+func TestHostOutsideMessage(t *testing.T) {
+	const host = "host h { hardware ethernet 02:00:00:00:00:01; fixed-address 10.9.0.5; }"
+	var many strings.Builder
+	for i := range 10 {
+		fmt.Fprintf(&many, "subnet 10.0.%d.0 netmask 255.255.255.0 { }\n", i)
+	}
+	for _, c := range []struct{ src, want string }{
+		{"subnet 10.0.0.0 netmask 255.255.255.0 { }\nsubnet 10.0.1.0 netmask 255.255.255.128 { }\n",
+			"fixed address 10.9.0.5 is in none of the declared subnets (10.0.0.0/24, 10.0.1.0/25)"},
+		{"", "fixed address 10.9.0.5 is in no subnet: none is declared"},
+		{many.String(), "fixed address 10.9.0.5 is in none of the declared subnets (10.0.0.0/24, 10.0.1.0/24, 10.0.2.0/24, 10.0.3.0/24, 10.0.4.0/24, 10.0.5.0/24, 10.0.6.0/24, 10.0.7.0/24 and 2 more)"},
+	} {
+		fs := Containment(load(t, c.src+host))
+		if len(fs) != 1 || fs[0].Check != CheckHostOutside || fs[0].Msg != c.want {
+			t.Errorf("got %+v\nwant %s", fs, c.want)
+		}
 	}
 }
 
