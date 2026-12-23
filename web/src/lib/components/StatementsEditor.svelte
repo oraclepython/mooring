@@ -9,6 +9,7 @@
 	import Confirm from './Confirm.svelte';
 	import FieldError from './FieldError.svelte';
 	import AddToBatch from './AddToBatch.svelte';
+	import RowActions from './RowActions.svelte';
 	import type { BatchOp } from '../stores/batch';
 	import StepActions from './StepActions.svelte';
 	import TypedField from './TypedField.svelte';
@@ -135,7 +136,7 @@
 		<section>
 			<h2>Statements</h2>
 			{#if replaced}<small class="muted">replaces <code class="mono">{replaced}</code></small>{/if}
-			<div class="add">
+			<div class="editrow">
 				{@render newRow('New statement')}
 				<StepActions {step} op={() => (replaced ? onqueue('add', newBody(), replaced) : onqueue('add', newBody()))} />
 			</div>
@@ -144,11 +145,12 @@
 {:else}
 <section>
 	<h2>{heading}</h2>
-	<ul class="rows">
+	<ul class="rowlist">
 		{#each statements as s (s.text)}
 			<li>
 				{#if editing === s.text}
 					<code class="name">{rowName(s)}</code>
+					<div class="editrow">
 					{#if editEntry}
 						<TypedField type={editEntry.type} value={editValue} label={`Statement ${s.name}`} onchange={(v) => (editValue = v)} />
 					{:else}
@@ -157,20 +159,19 @@
 					<button class="primary" onclick={() => applyEdit(s.text)}>Apply to draft</button>
 					{#if onqueue}<AddToBatch op={() => onqueue('add', editBody(), s.text)} />{/if}
 					<button onclick={() => (editing = null)}>Cancel</button>
+					</div>
 				{:else}
 					<code class="name">{rowName(s)}</code>
 					<code class="mono">{rowValue(s)}</code>
-					<button aria-label={`Edit statement ${s.text}`} onclick={() => startEdit(s)}>✎</button>
-					<button aria-label={`Delete statement ${s.text}`} onclick={() => (confirmDelete = s.text)}>✕</button>
-					{#if onqueue}<AddToBatch label={`Add delete of statement ${s.text} to batch`} op={() => onqueue('delete', { statement: s.text })} />{/if}
-					{#if after}<div class="after">{@render after(s)}</div>{/if}
+					<RowActions what={`statement ${s.text}`} onedit={() => startEdit(s)} ondelete={() => (confirmDelete = s.text)} queue={onqueue && (() => onqueue('delete', { statement: s.text }))} />
+					{#if after}<div class="wide">{@render after(s)}</div>{/if}
 				{/if}
 				{#if target === s.text}<FieldError {problem} path="statement" {onreload} />{/if}
 			</li>
 		{/each}
 	</ul>
 	{#if adding}
-		<div class="add">
+		<div class="editrow">
 			{@render newRow('New statement')}
 			<button class="primary" onclick={applyNew}>Apply to draft</button>
 			{#if onqueue}<AddToBatch op={() => onqueue('add', newBody())} />{/if}
@@ -187,10 +188,5 @@
 {/if}
 
 <style>
-	.rows { list-style: none; padding: 0; }
-	.rows li { padding: 4px 0; }
 	.mono { font-family: ui-monospace, monospace; }
-	.after { margin-left: 2px; }
-	.name { display: inline-block; min-width: 14em; }
-	.link { border: 0; background: none; color: var(--accent, inherit); text-decoration: underline; cursor: pointer; padding: 0 4px; }
 </style>

@@ -10,7 +10,7 @@
 	{#each shown as it, i (i)}
 		<span class="item">
 			<TypedField type={of} value={it} label={`${label} ${i + 1}`} onchange={(v) => onchange(shown.map((x, j) => (j === i ? v : x)))} />
-			<button type="button" aria-label={`Remove item ${i + 1} of ${label}`} onclick={() => onchange(shown.filter((_, j) => j !== i))}>✕</button>
+			<button type="button" class="danger" aria-label={`Remove item ${i + 1} of ${label}`} onclick={() => onchange(shown.filter((_, j) => j !== i))}>✕</button>
 		</span>
 	{/each}
 	<button type="button" aria-label={`Add item to ${label}`} onclick={() => onchange([...shown, ''])}>+ item</button>

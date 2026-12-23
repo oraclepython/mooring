@@ -75,7 +75,7 @@
 				<td>{local(f.first_seen)}</td><td>{local(f.last_seen)}</td><td>{f.detail}</td>
 				<td>
 					{#if f.removable}
-						<button disabled={!writesOn} title={writesOn ? undefined : 'Writes are off'} onclick={() => (target = f)}>Remove</button>
+						<button class="danger" disabled={!writesOn} title={writesOn ? undefined : 'Writes are off'} onclick={() => (target = f)}>Remove</button>
 					{/if}
 				</td>
 			</tr>

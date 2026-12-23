@@ -35,10 +35,12 @@
 					{#each r?.findings ?? [] as f}<div class={f.severity === 'error' ? 'error' : 'warn'} role={f.severity === 'error' ? 'alert' : undefined}>{f.check} · <Subject id={f.id} text={f.subject} />: {f.message}</div>{/each}
 				</td>
 				<td>
+					<div class="buttons rowactions">
 					<button aria-label={`Move step ${i + 1} up`} disabled={i === 0} onclick={() => move(i, i - 1)}>↑</button>
 					<button aria-label={`Move step ${i + 1} down`} disabled={i === ops.length - 1} onclick={() => move(i, i + 1)}>↓</button>
-					{#if op.form}<a href={editHref(op.form, i)} aria-label={`Edit step ${i + 1}`}>Edit</a>{/if}
-					<button aria-label={`Remove step ${i + 1}`} onclick={() => remove(i)}>✕</button>
+					{#if op.form}<a class="button" href={editHref(op.form, i)} aria-label={`Edit step ${i + 1}`}>Edit</a>{:else}<span class="noedit"></span>{/if}
+					<button type="button" class="danger" aria-label={`Remove step ${i + 1}`} onclick={() => remove(i)}>Remove</button>
+					</div>
 				</td>
 			</tr>
 		{/each}
@@ -48,6 +50,7 @@
 
 <style>
 	.steps { width: 100%; }
+	.noedit { width: 52px; }
 	.mono { font-family: ui-monospace, monospace; }
 	.group th { text-align: left; background: var(--panel-bg, transparent); }
 	.warn { color: var(--warn-text); background: var(--warn-bg); }

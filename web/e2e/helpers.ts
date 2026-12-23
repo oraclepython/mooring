@@ -139,3 +139,17 @@ export async function addDuration(page: Page, name: string, n: string, unit: str
 	await page.getByRole('button', { name: 'Apply to draft' }).click();
 }
 
+
+// The buttons of a list stand in columns: each kind has one left edge over all rows, and one height and top within a row.
+export async function rowsLineUp(page: Page, rows: number) {
+	const runs = page.locator('main .rowactions:visible').filter({ has: page.getByRole('button', { name: /^Edit/ }) });
+	await expect(runs).toHaveCount(rows);
+	const boxes = await runs.evaluateAll((els) =>
+		els.map((el) => [...el.querySelectorAll('button')].slice(-3).map((b) => ({ x: Math.round(b.getBoundingClientRect().x), top: Math.round(b.getBoundingClientRect().top), h: Math.round(b.getBoundingClientRect().height) })))
+	);
+	for (const row of boxes) {
+		expect(row.map((b) => b.x)).toEqual(boxes[0].map((b) => b.x));
+		expect(new Set(row.map((b) => `${b.top}/${b.h}`)).size).toBe(1);
+	}
+	expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+}

@@ -183,7 +183,7 @@
 					<button type="button" aria-label={`Move ${label} up`} disabled={i === 0} onclick={() => moveArm(i, -1)}>Move up</button>
 					<button type="button" aria-label={`Move ${label} down`} disabled={i === m.arms.length - 1 || m.arms[i + 1].kind === 'else'} onclick={() => moveArm(i, 1)}>Move down</button>
 				{/if}
-				<button type="button" aria-label={`Remove ${label}`} onclick={() => removeArm(i)}>Remove {a.kind}</button>
+				<button type="button" class="danger" aria-label={`Remove ${label}`} onclick={() => removeArm(i)}>Remove {a.kind}</button>
 			</div>
 			{#if !single}{@render errorsOf(`${path}.${headKey(a)}`)}{/if}
 			<BodyLines bind:lines={a.lines} {label} path={`${path}.body`} {problem} onstructure={restructured} />
@@ -209,7 +209,7 @@
 		<div class="error field-error" role="alert">Step {s.n + 1} of the batch puts a block into a branch that this change moves or removes; remove that step first and queue it again afterwards</div>
 	{/each}
 
-	<div class="actions">
+	<div class="buttons foot">
 		{#if apply}<button type="button" class="primary" disabled={busy || unchanged || conflicts.length > 0} onclick={run}>Apply to draft</button>{/if}
 		{@render extra?.({ body: request, unchanged, kind: m.kind, branch: chosen, conflict: conflicts.length > 0, busy, lock: (on) => (locked = on) })}
 		{#if oncancel}<button type="button" onclick={oncancel}>Cancel</button>{/if}
@@ -223,5 +223,5 @@
 	.event { margin-right: 1em; }
 	fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 8px 0; }
 	fieldset.all { border: 0; margin: 0; padding: 0; min-width: 0; }
-	.actions { margin-top: 8px; }
+	.foot { margin-top: 8px; }
 </style>

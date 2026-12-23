@@ -78,12 +78,12 @@ it('pool page: ranges, permits, failover peer filled; PATCH sends only changed w
 	await vi.waitFor(() => expect(screen.getByLabelText('Failover peer')).toHaveValue(FP1));
 	await fireEvent.change(screen.getByLabelText('Permit 1 kind'), { target: { value: 'other' } });
 	await fireEvent.input(screen.getByLabelText('Permit 1 text'), { target: { value: ' unknown-clients ' } });
-	await fireEvent.click(screen.getByRole('button', { name: 'Add permit' }));
+	await fireEvent.click(screen.getByRole('button', { name: '+ permit' }));
 	await fireEvent.change(screen.getByLabelText('Permit 2 verb'), { target: { value: 'deny' } });
 	await fireEvent.change(screen.getByLabelText('Permit 2 kind'), { target: { value: 'other' } });
 	await fireEvent.input(screen.getByLabelText('Permit 2 text'), { target: { value: 'known-clients' } });
 	await fireEvent.change(screen.getByLabelText('Failover peer'), { target: { value: '' } });
-	await fireEvent.click(screen.getByRole('button', { name: '+ Range' }));
+	await fireEvent.click(screen.getByRole('button', { name: '+ range' }));
 	const lows = screen.getAllByLabelText('Low');
 	await fireEvent.input(lows[1], { target: { value: '192.168.35.30' } });
 	await fireEvent.click(screen.getByRole('button', { name: 'Apply to draft' }));

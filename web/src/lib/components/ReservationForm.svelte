@@ -125,5 +125,4 @@
 	.grid { display: grid; gap: 0.6rem; max-width: 40rem; }
 	.field { display: grid; gap: 0.2rem; }
 	.mono { font-family: ui-monospace, monospace; }
-	.buttons { display: flex; gap: 0.5rem; align-items: center; }
 </style>

@@ -40,7 +40,7 @@
 	import ProblemList from './ProblemList.svelte';
 	import StatementsEditor from './StatementsEditor.svelte';
 	import type { StatementBody } from './StatementsEditor.svelte';
-	import AddToBatch from './AddToBatch.svelte';
+	import RowActions from './RowActions.svelte';
 	import { batch } from '../stores/batch';
 	import { entityStep, rowOf, rowStep, stepState } from '../stepedit';
 	import StepBanner from './StepBanner.svelte';
@@ -263,8 +263,7 @@
 </script>
 
 {#snippet deleteControls()}
-	<AddToBatch label="Add delete to batch" op={() => ({ method: 'DELETE', path: base })} />
-	<button type="button" class="danger" disabled={deleting} onclick={() => (confirming = true)}>Delete…</button>
+	<RowActions {deleting} ondelete={() => (confirming = true)} queue={() => ({ method: 'DELETE', path: base })} />
 {/snippet}
 
 {#snippet batchNote(n: number)}
@@ -278,7 +277,7 @@
 		<h1>{heading}{#if entity && badge}{' '}{@render badge(entity)}{/if} <HandMark change={entity?.last_change as { revision: string; cause: string; at: string } | null | undefined} href={tabs.includes('history') ? `${uiBase}/${idPath(id)}/history` : undefined} /></h1>
 		{#if entity && subtitle}{@render subtitle(entity)}{/if}
 	</div>
-	{#if headerDelete && entity && st.kind !== 'edit'}<div class="actions">{@render deleteControls()}</div>{/if}
+	{#if headerDelete && entity && st.kind !== 'edit'}{@render deleteControls()}{/if}
 </header>
 {#if headerDelete}<ProblemList problem={deleteProblem} />{/if}
 {#if left}
@@ -361,6 +360,4 @@
 	.warn { color: var(--warn-text); background: var(--warn-bg); }
 	.crumb, .muted { color: var(--muted); }
 	.head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
-	.actions { display: flex; gap: 0.5rem; }
-	.danger { color: var(--error); }
 </style>

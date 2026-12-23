@@ -70,7 +70,7 @@
 	}
 </script>
 
-<button type="button" disabled={disabled || busy} onclick={click}>{busy ? 'Checking…' : added ? `Added (${$batch.length} in batch)` : (label ?? 'Add to batch')}{#if about}<span class="about">: {about}</span>{/if}</button>
+<button type="button" class="batch" disabled={disabled || busy} onclick={click}>{busy ? 'Checking…' : added ? `Added (${$batch.length} in batch)` : (label ?? 'Add to batch')}{#if about}<span class="sr">: {about}</span>{/if}</button>
 {#if problem?.status === 412 && onreload}<button type="button" onclick={onreload}>{reloadLabel}</button>{/if}
 {#if warnings.length}
 	<ul class="warn">
@@ -80,7 +80,3 @@
 	</ul>
 {/if}
 <ProblemList {problem} />
-
-<style>
-	.about { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-</style>
