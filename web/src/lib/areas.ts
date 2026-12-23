@@ -5,19 +5,6 @@ export type Area = { key: string; label: string; icon: string; tabs: Tab[]; extr
 export const AREAS: Area[] = [
 	{ key: 'overview', label: 'Overview', icon: '⌂', tabs: [] },
 	{
-		key: 'network',
-		label: 'Network',
-		icon: '⇄',
-		tabs: [
-			{ label: 'Subnets', href: '/network/subnets' },
-			{ label: 'Pools', href: '/network/pools' },
-			{ label: 'Reservations', href: '/network/reservations' },
-			{ label: 'Leases', href: '/network/leases' },
-			{ label: 'Shared networks', href: '/network/shared-networks' }
-		],
-		extra: ['/subnets', '/pools', '/reservations']
-	},
-	{
 		key: 'config',
 		label: 'DHCP config',
 		icon: '☰',
@@ -32,6 +19,19 @@ export const AREAS: Area[] = [
 			{ label: 'Comments', href: '/config/comments' }
 		],
 		extra: ['/global', '/config/subclasses', '/config/option-spaces', '/keys', '/zones', '/option-defs']
+	},
+	{
+		key: 'network',
+		label: 'Network',
+		icon: '⇄',
+		tabs: [
+			{ label: 'Subnets', href: '/network/subnets' },
+			{ label: 'Pools', href: '/network/pools' },
+			{ label: 'Reservations', href: '/network/reservations' },
+			{ label: 'Leases', href: '/network/leases' },
+			{ label: 'Shared networks', href: '/network/shared-networks' }
+		],
+		extra: ['/subnets', '/pools', '/reservations']
 	},
 	{
 		key: 'operations',
