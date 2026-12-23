@@ -80,7 +80,7 @@ test('settings: DNS writes need a confirmation', async ({ page }) => {
 	test.skip(token === '', 'MOORING_E2E_TOKEN not set');
 	const csp = watchCsp(page);
 	await loginClean(page);
-	await openMooring(page, 'Lifecycle & DNS clean-up');
+	await openMooring(page, 'DNS clean-up');
 	const box = page.getByLabel('DNS writes');
 	await expect(box).not.toBeChecked();
 	await box.check();

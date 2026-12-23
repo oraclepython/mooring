@@ -1,6 +1,7 @@
 export type Tab = { label: string; href: string };
 export type Area = { key: string; label: string; icon: string; tabs: Tab[]; extra?: string[]; bottom?: boolean };
 
+/** One screen, one menu (Dan, 2026-12-23): a tab opens a page of its own area, and no page is listed twice. */
 export const AREAS: Area[] = [
 	{ key: 'overview', label: 'Overview', icon: '⌂', tabs: [] },
 	{
@@ -59,11 +60,9 @@ export const AREAS: Area[] = [
 			{ label: 'Notifications', href: '/monitoring/notifications' }
 		]
 	},
-	// /monitoring/lifecycle highlights Monitoring; this link only opens it (17a).
 	{ key: 'settings', label: 'Settings', icon: '⚙', tabs: [
 			{ label: 'DHCP server', href: '/settings/dhcp' },
 			{ label: 'Mooring', href: '/settings/mooring' },
-			{ label: 'Host lifecycle', href: '/monitoring/lifecycle' },
 			{ label: 'Account', href: '/settings/account' }
 		],
 		bottom: true }

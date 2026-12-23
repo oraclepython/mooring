@@ -61,12 +61,11 @@ it('the DHCP config tabs are final and the old paths still highlight them', () =
 	for (const p of ['/keys', '/keys/x', '/zones/new', '/option-defs', '/option-defs/spaces/x']) expect(areaOf(p)).toBe('config');
 });
 
-it('Settings has DHCP server, Mooring, Host lifecycle and Account; /settings/dhcp/... highlights DHCP server', () => {
+it('Settings has DHCP server, Mooring and Account; /settings/dhcp/... highlights DHCP server', () => {
 	const s = AREAS.find((a) => a.key === 'settings')!;
 	expect(s.tabs.map((t) => [t.label, t.href])).toEqual([
 		['DHCP server', '/settings/dhcp'],
 		['Mooring', '/settings/mooring'],
-		['Host lifecycle', '/monitoring/lifecycle'],
 		['Account', '/settings/account']
 	]);
 	expect(areaOf('/settings/dhcp/leases')).toBe('settings');
@@ -92,4 +91,10 @@ it('Operations has Revisions before Drift and Monitoring starts with Live log', 
 	]);
 	expect(areaOf('/operations/revisions')).toBe('operations');
 	expect(areaOf('/monitoring/log')).toBe('monitoring');
+});
+
+it('a screen is reached from one menu only: every tab opens its own area, and none is listed twice', () => {
+	for (const a of AREAS) for (const t of a.tabs) expect(areaOf(t.href), `${a.label} › ${t.label}`).toBe(a.key);
+	const hrefs = AREAS.flatMap((a) => a.tabs.map((t) => t.href));
+	expect(new Set(hrefs).size).toBe(hrefs.length);
 });
