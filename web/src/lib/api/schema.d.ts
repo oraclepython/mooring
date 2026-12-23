@@ -1192,7 +1192,7 @@ export interface paths {
         post: {
             parameters: {
                 query?: {
-                    /** @description true runs every check of the batch, including dhcpd -t through the helper, and stores nothing (the 200 body is BatchDryRun); false or absent applies the batch. Any other value is 400 invalid_value. */
+                    /** @description true runs every check of the batch, including dhcpd -t through the helper, and stores nothing (the 200 body is BatchDryRun); false or absent applies the batch. Any other value is 400 invalid_value. A create without an id draws a new one in each run, so a dry run and the write that follows show different ids; send the id to get the same. */
                     dry_run?: "true" | "false";
                 };
                 header: {
@@ -6367,7 +6367,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One group, by id or name */
+        /** One group, by id */
         get: {
             parameters: {
                 query?: {
@@ -8633,7 +8633,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One DNS zone, by name at any depth (case-insensitive; the trailing dot is optional) */
+        /** One DNS zone, by id */
         get: {
             parameters: {
                 query?: {
@@ -12969,7 +12969,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown group */
+                /** @description Unknown subnet */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -13157,7 +13157,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown group */
+                /** @description Unknown pool id */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -13721,7 +13721,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown group */
+                /** @description Unknown host */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -14276,7 +14276,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown group */
+                /** @description Unknown block */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -14542,7 +14542,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown group */
+                /** @description Unknown block */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -14723,7 +14723,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown group */
+                /** @description Unknown block, or no such branch */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -14791,7 +14791,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown group */
+                /** @description Unknown block, or no such branch */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -14861,7 +14861,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown group */
+                /** @description Unknown block, or no such branch */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -14929,7 +14929,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown group */
+                /** @description Unknown block, or no such branch */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -18913,8 +18913,11 @@ export interface components {
             old?: string;
             new?: string;
             conditional?: boolean;
-            /** @description changed, added, removed, moved-subnet, moved, secret-changed, or reference (a structural reference followed a rename: key says which of key, omapi-key, class, permit or failover peer; old and new are the names). */
-            kind?: string;
+            /**
+             * @description changed, added, removed, moved-subnet, moved, secret-changed, or reference (a structural reference followed a rename: key says which of key, omapi-key, class, permit or failover peer; old and new are the names).
+             * @enum {string}
+             */
+            kind?: "changed" | "added" | "removed" | "moved-subnet" | "moved" | "secret-changed" | "reference";
         };
         Finding: {
             /** @description The id of the entity the subject is in (the deepest one); absent for a subject no entity holds */

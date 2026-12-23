@@ -2,6 +2,7 @@ package draft
 
 import (
 	"regexp"
+	"strings"
 
 	"github.com/oraclepython/mooring/internal/conf/model"
 )
@@ -41,10 +42,34 @@ func HostRenames(from, to *model.Model) map[string]string {
 
 var idInText = regexp.MustCompile(`[a-z][a-z-]*=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 
+var renameInText = regexp.MustCompile(`rename (reservation|key|class|failover peer) (` + idInText.String() + `) to `)
+
+// editSameNames turns "rename WHAT ID to NAME" into "edit WHAT ID" where NAME
+// is the entity's name in before: a PATCH sends the name it already has, and
+// the routes word the summary before the model is read. NAME runs to the end
+// of s or to "; ", and may itself hold either, so it is compared, not parsed.
+func editSameNames(s string, before *model.Model) string {
+	if before == nil {
+		return s
+	}
+	// From the last match, so the earlier offsets stay good.
+	found := renameInText.FindAllStringSubmatchIndex(s, -1)
+	for i := len(found) - 1; i >= 0; i-- {
+		at := found[i]
+		what, id, rest := s[at[2]:at[3]], s[at[4]:at[5]], s[at[1]:]
+		name, ok := model.NameByID(before, id)
+		if ok && (rest == name || strings.HasPrefix(rest, name+"; ")) {
+			s = s[:at[0]] + "edit " + what + " " + id + rest[len(name):]
+		}
+	}
+	return s
+}
+
 // nameIDs replaces each entity id in the summary s by the entity's name,
-// looked up in before, then in after; an id found in neither stays.
+// looked up in before, then in after; an id found in neither stays. A rename
+// to the name the entity already has reads as an edit.
 func nameIDs(s string, before, after *model.Model) string {
-	return idInText.ReplaceAllStringFunc(s, func(id string) string {
+	return idInText.ReplaceAllStringFunc(editSameNames(s, before), func(id string) string {
 		for _, m := range []*model.Model{before, after} {
 			if m == nil {
 				continue
