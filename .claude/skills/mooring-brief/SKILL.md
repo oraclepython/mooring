@@ -35,11 +35,19 @@ Leg NN, part i of k. Branch `leg/NN-…`, in place. Base: <hash>. Runs after <ta
 ## 1. <item>
 - What: <behaviour, exact values: status, code, path, message>
 - Where: <file:line, function names>
-- Test first: <test name, file, input, expected>; watch it fail.
+- Test first: <test name, file, input, expected, failure expected>.
+  Order: write the test, run it, see it fail for that reason, only then
+  write the code.
 - Edge cases: <listed>
 
 ## Done when
-`scripts/gate.sh` prints `gate: green`. One commit: `<area>: <summary> (leg NN)`.
+- `scripts/gate.sh` prints `gate: green`.
+- Report names each new test and the failure seen before the code existed.
+- Mutation check: for each new test, remove or disable the guard it covers,
+  see the test fail, put the guard back; list this in the report.
+- `git status --short` before committing; stage explicit paths only; no
+  build output (e.g. a compiled binary) in the commit.
+- One commit: `<area>: <summary> (leg NN)`.
 ```
 
 Keep rulings binding and verbatim in the brief, not in the dispatch.
@@ -55,11 +63,14 @@ A task that changes `internal/api/openapi.json` runs `npm run gen:api` in
 3. Facts from earlier tasks the brief cannot know (probe verdicts, renamed
    functions).
 4. Rules: never read `template/`; no secrets in output; never touch ns10,
-   push or merge; commit locally, explicit paths, never stage `CLAUDE.md`,
-   `.claude/`, `scripts/` unless the task is about them; no subagents;
-   test-first; gate is `scripts/gate.sh`; commit trailer
-   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; economise
-   tokens (read only named files/ranges, quiet tests, no re-reads).
+   push or merge; commit locally, never stage `CLAUDE.md`, `.claude/`,
+   `scripts/` unless the task is about them; no subagents; test-first and
+   the rest of the brief's "Done when"; gate is `scripts/gate.sh`;
+   economise tokens (read only named files/ranges, quiet tests, no
+   re-reads).
+   Commit trailer: paste your own session's current attribution trailer
+   here verbatim; the implementer uses exactly that line, never one naming
+   its own model.
 5. Report contract: full report to `task-N-report.md` next to the brief;
    return only status (DONE / DONE_WITH_CONCERNS / BLOCKED /
    NEEDS_CONTEXT), commit, one-line test summary, concerns.
@@ -69,6 +80,9 @@ covering test to add first, and "append `## Fix round R` to the report".
 
 ## Verification (the controller, after every task)
 
+- Every task: the commit trailer is the one pasted, `git show --stat` lists
+  only the expected files, and the report has the failing-first and
+  mutation evidence.
 - Mechanical/small: `scripts/gate.sh` green + scan the diff
   (`git diff BASE HEAD -- <non-test paths>`). Look for: new code actually
   wired in (called, registered, routed), tests that exercise the real path
