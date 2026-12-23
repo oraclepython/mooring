@@ -1,6 +1,6 @@
 # B-193: `moor.sh` does not gate DNS and settings writes
 
-- **Status:** open
+- **Status:** done in leg-25 (PR #220)
 - **Area:** Process
 - **Timeline group:** N9
 - **Source:** housekeeping, 2026-12-23 (PR #184)

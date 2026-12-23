@@ -1,6 +1,6 @@
 # B-098: Effect and anchor label polish
 
-- **Status:** open
+- **Status:** done in leg-25 (rest closed, leg-25 decision 9; PR #220)
 - **Area:** API
 - **Timeline group:** N9
 - **Source:** leg-13b §6 (Tasks 5b, 6)

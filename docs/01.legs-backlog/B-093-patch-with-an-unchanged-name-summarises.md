@@ -1,6 +1,6 @@
 # B-093: PATCH with an unchanged name summarises as "rename a to a"
 
-- **Status:** open
+- **Status:** done in leg-25 (PR #220)
 - **Area:** API
 - **Timeline group:** N9
 - **Source:** leg-13b §6 (Task 2)

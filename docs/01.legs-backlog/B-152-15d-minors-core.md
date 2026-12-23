@@ -1,6 +1,6 @@
 # B-152: 15d minors (core)
 
-- **Status:** open
+- **Status:** done in leg-25 (rest closed, leg-25 decision 9; PR #218)
 - **Area:** Deploy and ops
 - **Timeline group:** N9
 - **Source:** leg-15d reviews

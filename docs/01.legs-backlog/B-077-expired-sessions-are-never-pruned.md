@@ -1,6 +1,6 @@
 # B-077: Expired sessions are never pruned
 
-- **Status:** open
+- **Status:** done in leg-25 (PR #219)
 - **Area:** Client and UI
 - **Timeline group:** N9
 - **Source:** leg-10a review M3

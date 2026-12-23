@@ -1,6 +1,6 @@
 # B-104: Truncated snapshot leaves subnet ids
 
-- **Status:** open
+- **Status:** done in leg-25 (PR #219)
 - **Area:** Client and UI
 - **Timeline group:** N9
 - **Source:** leg-9b §6

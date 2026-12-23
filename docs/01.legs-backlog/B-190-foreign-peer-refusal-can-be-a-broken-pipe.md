@@ -1,6 +1,6 @@
 # B-190: A refused helper peer can see a broken pipe
 
-- **Status:** open
+- **Status:** done in leg-25 (PR #215)
 - **Area:** Deploy and ops
 - **Timeline group:** N9
 - **Source:** gate of leg 24, 2026-12-22; issue [#172](https://github.com/oraclepython/mooring/issues/172)

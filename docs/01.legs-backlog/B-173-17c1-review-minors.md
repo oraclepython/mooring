@@ -1,6 +1,6 @@
 # B-173: Leg 17c1 review minors
 
-- **Status:** open (22e part done, PR #143; three points left, N9)
+- **Status:** done (22e part, PR #143; the rest closed, leg-25 decision 9)
 - **Area:** Client and UI
 - **Timeline group:** N9
 - **Source:** leg-17c1 task and whole-branch reviews (2026-12-13)

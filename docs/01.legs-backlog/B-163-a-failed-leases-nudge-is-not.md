@@ -1,6 +1,6 @@
 # B-163: A failed leases nudge is not retried
 
-- **Status:** open
+- **Status:** dropped (leg-25 decision 9: the safety-net read covers it)
 - **Area:** API
 - **Timeline group:** N9
 - **Source:** leg-16b review

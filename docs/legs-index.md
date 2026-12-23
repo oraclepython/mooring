@@ -37,7 +37,7 @@ Work moves in one direction: backlog timeline → Next → Now → done.
   stays with its finished items struck out. Refill Next from the backlog
   timeline and re-estimate the timeline's dates.
 
-Last swept 2026-12-23: ns10 7beab64 = main (documents only since).
+Last swept 2026-12-23: ns10 a045093 = main (documents only since).
 
 **Each item is its own file** in [`02.legs-index/`](02.legs-index/)
 (`N<n>-<slug>.md` for candidates and legs, `HK-…` for housekeeping). This
@@ -48,13 +48,15 @@ finished item.
 
 ## Now
 
-| # | Item |
-| --- | --- |
-| [N9](02.legs-index/N9-small-minors.md) | Small API, model and ops minors ([leg 25](plans/leg-25-small-minors.md)) |
+Nothing.
 
 ## Next (not approved; Dan chooses)
 
-Empty until the leg 25 checkpoint; what is left in the [backlog timeline](backlog.md#timeline) is distant or parked.
+| # | Item |
+| --- | --- |
+| [N14](02.legs-index/N14-empty-switch-branch.md) | A nested block cannot be added to an empty switch branch (bug #214) |
+
+What else is left in the [backlog timeline](backlog.md#timeline) is distant or parked.
 
 ## Housekeeping, not legs
 

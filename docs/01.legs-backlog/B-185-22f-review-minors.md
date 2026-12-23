@@ -1,6 +1,6 @@
 # B-185: Leg 22f review minors (blocks editor)
 
-- **Status:** open
+- **Status:** done in leg-25 (PRs #216, #220)
 - **Area:** Client and UI
 - **Timeline group:** N9
 - **Source:** leg 22f slice review and task reports (2026-12-22)
