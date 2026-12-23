@@ -25,7 +25,7 @@ Status values: **open** (action pending), **parked**, **promoted to leg-NN**,
 2026-12-22 (legs 21, 22, 23, 24), 2026-12-18 (legs 19, 20; 17d, 17e, 18b; N11 and N4 done), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b), 2026-12-11 (leg 15e; leg 15d; again after the live DNS session and fixes #52/#53), 2026-12-10 (also legs 15a, 15b-1, 15b-2, 15b-3 and 15c; legs 14a and 14b; also legs 9b, 10a, 10b, 10c, 13a, 13b and issues #13–#32), against leg notes 01 to 08c, 09a and 12, leg 7b's results and the
 architecture doc (§11, §13, §15). 7b's, 12's and 9a's carries are swept.
 
-Last swept 2026-12-23: ns10 524163e = main (documents only since).
+Last swept 2026-12-23: ns10 5242d97 = main (documents only since).
 
 ## Timeline
 
@@ -42,7 +42,7 @@ or two groups are also listed as **Next** in the legs index.
 | N7 | done 2026-12-22 (leg 24) | **Conf and semantics edges** ✅ | B-100, B-126, B-127, B-128, B-129, B-130, B-131, B-123 | Scope chain for shared-network pools, case-only rename, `wrong_kind` codes, a content hash for the dhcpd load check. Small items, together. |
 | N12 | done 2026-12-22 (leg 22, with N8) | **UI redesign leftovers** ✅ | B-168, B-169, B-171, B-172, B-174 | Blocks editor, the 17b pages onto `EntityPage`, and the 17b/17b2/17c1/17c2 review minors. Medium; can be split by page area. |
 | N8 | done 2026-12-22 (leg 22) | **UI polish** ✅ | B-107, B-108, B-122, B-080, B-081, B-082, B-083, B-084, B-085, B-086, B-087, B-094, B-097, B-180 | Grid, reserve-from-lease form, CSP, static assets, schema tests. Small items. |
-| N9 | when convenient, alongside a leg in the same area | **Small API, model and ops minors** | B-077, B-088, B-089, B-093, B-096, B-098, B-099, B-104, B-105, B-114, B-152, B-163, B-164, B-165, B-173, B-177, B-178, B-183, B-184, B-185, B-181, B-187, B-188, B-190, B-192 | Open items that had no group until 2026-12-12 (B-163–B-165: leg 16b review minors): session pruning, panics on unknown kinds, summary and effect wording, lease-sync bookkeeping, `drift_events` pruning, 15d minors. B-187 (issue #149) waits for Dan's go for the guard. Small; in slices by area. |
+| N9 | when convenient, alongside a leg in the same area | **Small API, model and ops minors** | B-077, B-088, B-089, B-093, B-096, B-098, B-099, B-104, B-105, B-114, B-152, B-163, B-164, B-165, B-173, B-177, B-178, B-183, B-184, B-185, B-181, B-188, B-190, B-192 | Open items that had no group until 2026-12-12 (B-163–B-165: leg 16b review minors): session pruning, panics on unknown kinds, summary and effect wording, lease-sync bookkeeping, `drift_events` pruning, 15d minors. Small; in slices by area. |
 | N10 | distant: February 2027 or later; **not now** (Dan 2026-12-12) | **Leg 11: cut-over note** | B-057 | Write the leg-11 (cut-over from dhcpres) leg note: what the cut-over did on 2026-11-29/30, that dhcpres is no longer used for writes, `template/` kept as an archive. Leg 12 recorded leg 11 done in the architecture (§11, §13, c9462ba); this leg gives it its own note, linked from `legs-done.md`. Small. |
 | — | no date | **Parked by Dan** (do not start without asking) | B-059 `moor` laptop client, B-039 DHCPv6, B-049 Postgres, B-050 clustering, B-018 named tokens, B-019 mTLS, B-020 several drafts, B-021 three-way merge, B-063 licence and public repo, B-064 the name | Ideas Dan keeps for later. |
 | — | no date | **Parked minors** (revisit when touching that area) | B-001, B-004, B-007, B-013, B-014, B-015, B-016, B-017, B-022, B-023, B-024, B-025, B-026, B-034, B-035, B-037, B-038, B-040, B-048, B-052, B-055, B-068, B-069, B-070, B-071, B-074, B-075, B-078, B-191 | Known and harmless today; each entry says why it was parked. |
@@ -174,7 +174,7 @@ Housekeeping items (B-053, B-102) are in the legs index.
 | [B-181](01.legs-backlog/B-181-wedged-follower-stream-detection.md) | Wedged follower/stream detection | open |
 | [B-182](01.legs-backlog/B-182-leg-20-review-minors.md) | Leg 20 review minors | done in leg-21c (PR #147, 2026-12-22) |
 | [B-186](01.legs-backlog/B-186-dhcpsub-tests-race-on-the-back-off.md) | dhcpsub tests race on the back-off variables | done in leg-21d (PR #150, 2026-12-22) |
-| [B-187](01.legs-backlog/B-187-client-name-can-forge-log-lines.md) | A client name with a newline can forge dhcpd log lines | open |
+| [B-187](01.legs-backlog/B-187-client-name-can-forge-log-lines.md) | A client name with a newline can forge dhcpd log lines | done (PR #182, 2026-12-23) |
 | [B-190](01.legs-backlog/B-190-foreign-peer-refusal-can-be-a-broken-pipe.md) | A refused helper peer can see a broken pipe | open |
 | [B-145](01.legs-backlog/B-145-15b-2-residuals.md) | 15b-2 residuals | done in leg-21c (PR #147, 2026-12-22); the ctime case accepted |
 
