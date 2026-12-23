@@ -388,6 +388,9 @@ func (r *Runner) sweepJob(ctx context.Context, target string) (outcome, error) {
 		out.findings += o.findings
 		if zerr != nil {
 			failed = append(failed, z.Name+": "+zerr.Error())
+			if ctx.Err() == nil { // shutting down: the job stays queued
+				r.zoneError(z, zerr, now)
+			}
 		}
 		if ctx.Err() != nil {
 			return out, ctx.Err()
@@ -430,6 +433,19 @@ func (r *Runner) zoneFail(ctx context.Context, z semantic.ZoneConf, kind string,
 	if _, e := r.Store.DNSFindingUpsert(ctx, store.DNSFinding{Zone: z.Name, Name: z.Name, Kind: kind, Detail: err.Error(), FirstSeen: now, LastSeen: now}); e != nil {
 		r.log().Error("dns finding not stored", "zone", z.Name, "error", e.Error())
 	}
+}
+
+// zoneError puts a failed check in the zone's status, whatever failed. It
+// stores no finding: the store may be what fails.
+func (r *Runner) zoneError(z semantic.ZoneConf, err error, now time.Time) {
+	r.mu.Lock()
+	st, ok := r.zones[z.Name]
+	r.mu.Unlock()
+	if !ok {
+		st = ZoneStatus{Name: z.Name, Mode: "transfer", Updates: r.updatesMode(z.Name)}
+	}
+	st.Server, st.LastCheck, st.LastError = z.Primary, now, err.Error()
+	r.setZone(st)
 }
 
 // client returns the DNS client for a zone.
@@ -1001,7 +1017,9 @@ func (r *Runner) act(ctx context.Context, zr *zrun, a Action, now time.Time, ret
 	if err := r.history(bctx, a, s, now, "automatic", "mooring"); err != nil {
 		r.log().Error("dns history not recorded", "zone", zone, "record", desc(*rec), "error", err.Error())
 		s.Detail += "; history not recorded: " + err.Error()
-		_, _ = r.Store.DNSFindingUpsert(bctx, s)
+		if _, e := r.Store.DNSFindingUpsert(bctx, s); e != nil {
+			r.log().Error("dns finding not stored", "zone", zone, "error", e.Error())
+		}
 	}
 	return nil
 }
