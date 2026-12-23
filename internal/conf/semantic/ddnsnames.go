@@ -23,14 +23,20 @@ type hostDDNS struct {
 
 // hostDDNSOf computes the names dhcpd would use for host f with effective
 // parameters eff. The gates (ddns-updates, update-static-leases) are
-// judged first: a computed gate sets computed and stops; a closed gate
-// sets skip and stops.
+// judged first: a literal gate that turns DDNS off (an unset
+// update-static-leases is off) sets skip and stops, even if the other gate
+// is computed; otherwise a computed gate sets computed and stops.
 func hostDDNSOf(f hostFacts, eff map[string]Value) hostDDNS {
 	var r hostDDNS
 	note := func(k string) {
 		if r.computed == "" {
 			r.computed = k
 		}
+	}
+	updates, static := eff["ddns-updates"], eff["update-static-leases"]
+	if (!updates.Computed && !ddnsOn(eff)) || (!static.Computed && !isTrue(static)) {
+		r.skip, r.stop = "DDNS off", true
+		return r
 	}
 	for _, k := range []string{"ddns-updates", "update-static-leases"} {
 		if eff[k].Computed {
@@ -39,10 +45,6 @@ func hostDDNSOf(f hostFacts, eff map[string]Value) hostDDNS {
 	}
 	if r.computed != "" {
 		r.stop = true
-		return r
-	}
-	if !ddnsOn(eff) || !isTrue(eff["update-static-leases"]) {
-		r.skip, r.stop = "DDNS off", true
 		return r
 	}
 	r.fwdKnown = true

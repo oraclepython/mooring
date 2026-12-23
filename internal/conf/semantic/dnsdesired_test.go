@@ -75,6 +75,7 @@ func TestDNSDesiredUntracked(t *testing.T) {
 		{"hostname unset", dnsHead + "subnet 10.0.0.0 netmask 255.255.0.0 { ddns-domainname \"wired.example\"; " + hostBlock("h1", "fixed-address 10.0.1.5;") + "}\n", 0, "h1: computed at run time"},
 		{"ddns off", dnsHead + sub(hostBlock("h1", "ddns-updates off; fixed-address 10.0.1.5;")), 0, "h1: DDNS off"},
 		{"static leases off", dnsHead + sub(hostBlock("h1", "update-static-leases off; fixed-address 10.0.1.5;")), 0, "h1: DDNS off"},
+		{"ddns off, static leases computed", dnsHead + sub(hostBlock("h1", "ddns-updates off; update-static-leases = concat(\"o\", \"n\"); fixed-address 10.0.1.5;")), 0, "h1: DDNS off"},
 		{"no domain", dnsHead + "subnet 10.0.0.0 netmask 255.255.0.0 { ddns-hostname \"h1\"; " + hostBlock("h1", "fixed-address 10.0.1.5;") + "}\n", 0, "h1: no zone covers the name"},
 		{"reverse uncovered", "ddns-update-style standard;\nupdate-static-leases on;\nzone wired.example. { primary 192.0.2.1; }\n" + sub(hostBlock("h1", "fixed-address 10.0.1.5;")), 1, "h1: no zone covers the name"},
 		{"forward uncovered", "ddns-update-style standard;\nupdate-static-leases on;\nzone 0.10.in-addr.arpa. { primary 192.0.2.1; }\n" + sub(hostBlock("h1", "fixed-address 10.0.1.5;")), 1, "h1: no zone covers the name"},
