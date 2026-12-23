@@ -1,9 +1,11 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -308,5 +310,71 @@ func TestAsyncTailPanicStillPublishesResult(t *testing.T) {
 	b, _ := json.Marshal(res["body"])
 	if !strings.Contains(string(b), "internal_error") || strings.Contains(string(b), "secret-value") {
 		t.Fatalf("body %s", b)
+	}
+}
+
+// panicOnUse is a helper error that panics when read, inside Install.
+type panicOnUse struct{}
+
+func (panicOnUse) Error() string { panic("helper exploded") }
+
+// panickedDeploy runs an async deployment that panics and returns its id,
+// the deploy-result and the log.
+func panickedDeploy(t *testing.T, d *depFixture) (id string, res map[string]any, log string) {
+	t.Helper()
+	var logs bytes.Buffer
+	d.srv.log = slog.New(slog.NewJSONHandler(&logs, nil))
+	ev := collectEvents(t, d)
+	id, _ = body(t, d.deployAsync(d.tag), 202)["id"].(string)
+	_, res = ev.until(t)
+	b, _ := json.Marshal(res["body"])
+	if res["http_status"] != float64(500) || strings.Contains(string(b)+logs.String(), "helper exploded") {
+		t.Fatalf("result %v, log %s", res, logs.String())
+	}
+	return id, res, logs.String()
+}
+
+// A deployment that panicked reports the status its row was stored with.
+func TestDeployAsyncPanicReportsStoredStatus(t *testing.T) {
+	for _, c := range []struct {
+		name, want string
+		arm        func(*depFixture)
+	}{
+		{"after the rename", "interrupted", func(d *depFixture) { d.h.RestartErrs = []error{panicOnUse{}} }},
+		{"before the file was touched", "failed", func(d *depFixture) { d.h.TestErr = panicOnUse{} }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d := newDepFixture(t)
+			c.arm(d)
+			id, res, _ := panickedDeploy(t, d)
+			if res["status"] != c.want {
+				t.Errorf("result status %v, want %s", res["status"], c.want)
+			}
+			g := body(t, d.do("GET", "/v1/deployments/"+id, d.authHdr(), ""), 200)
+			if g["status"] != c.want || g["result"].(map[string]any)["http_status"] != float64(500) {
+				t.Errorf("GET %v", g)
+			}
+		})
+	}
+}
+
+// noReadBack is a store whose deployments cannot be read.
+type noReadBack struct{ store.Store }
+
+func (noReadBack) DeploymentGet(context.Context, string) (store.Deployment, error) {
+	return store.Deployment{}, errors.New("disk gone")
+}
+
+func TestDeployAsyncPanicRowNotReadBack(t *testing.T) {
+	d := newDepFixture(t)
+	d.h.TestErr = panicOnUse{}
+	d.srv.store = noReadBack{d.srv.store}
+	_, res, log := panickedDeploy(t, d)
+	if res["status"] != "failed" {
+		t.Errorf("result status %v", res["status"])
+	}
+	if strings.Count(log, `"WARN"`) != 1 || !strings.Contains(log, "deployment row not read back") ||
+		!strings.Contains(log, `"err_type"`) {
+		t.Errorf("log %s", log)
 	}
 }
