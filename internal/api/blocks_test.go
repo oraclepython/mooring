@@ -434,3 +434,94 @@ func TestDefineCallerLabelsNoBlockPrefix(t *testing.T) {
 		t.Errorf("DELETE define: %d %q", code, msg)
 	}
 }
+
+// TestNestedCreateBranchText (#211): a nested create that names the text of
+// its branch lands in that branch or is refused when the branch at the
+// position has another text.
+func TestNestedCreateBranchText(t *testing.T) {
+	for _, tc := range []struct{ name, block, list, swap, key, textKey string }{
+		{"elsif", `{"kind":"if","expr":{"call":"known"},"else":{"body":[]},"elsifs":[
+			{"expr":{"op":"=","left":{"option":"host-name"},"right":{"string":"a \"q\" \\ b"}}},{"expr":{"call":"static"}}]}`,
+			"elsifs", `{"elsifs":[{"elsif":1},{"elsif":0}]}`, "elsif", "expr_text"},
+		// The cases have a statement: a block in an empty one is a 500.
+		{"case", `{"kind":"switch","expr":{"option":"host-name"},"cases":[{"value":{"string":"x \"y\" \\ z"},"body":[{"text":"break"}]},{"value":{"string":"b"},"body":[{"text":"break"}]}],"default":{"body":[]}}`,
+			"cases", `{"cases":[{"case":1},{"case":0}]}`, "cases", "value_text"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, tag := blockFixture(t)
+			code, m, tag := f.bwrite(t, "POST", "/v1/global/blocks", tag, tc.block)
+			if code != 201 {
+				t.Fatalf("POST: %d %v", code, m)
+			}
+			id := m["id"].(string)
+			path := "/v1/blocks/" + id + "/blocks"
+			text := func(i int) string {
+				return f.getJSON(t, "/v1/blocks/"+id)[tc.list].([]any)[i].(map[string]any)[tc.textKey].(string)
+			}
+			first, second := text(0), text(1)
+			body := func(branch, branchText string) string {
+				b := map[string]any{"kind": "if", "branch": branch, "expr": map[string]any{"call": "known"}}
+				if branchText != "-" {
+					b["branch_text"] = branchText
+				}
+				raw, _ := json.Marshal(b)
+				return string(raw)
+			}
+
+			code, m, _ = f.bwrite(t, "POST", path, tag, body(tc.key+"/0", second))
+			if got := strings.Join(errPaths(m), ","); code != 409 || got != "branch_text branch_changed" {
+				t.Errorf("other text: %d %v", code, m)
+			}
+			f.unchanged(t, tag)
+			if code, m, _ = f.bwrite(t, "POST", path, tag, body(tc.key+"/2", first)); code != 422 || strings.Join(errPaths(m), ",") != "branch unknown_branch" {
+				t.Errorf("no such index: %d %v", code, m)
+			}
+			for _, branch := range []string{"", "else", "default", "-"} {
+				b := body(branch, first)
+				if branch == "-" {
+					b = strings.Replace(b, `"branch":"-",`, "", 1)
+				}
+				code, m, _ = f.bwrite(t, "POST", path, tag, b)
+				if code != 400 || strings.Join(errPaths(m), ",") != "branch_text invalid_value" {
+					t.Errorf("branch %q: %d %v", branch, code, m)
+				}
+			}
+			top := `{"kind":"if","expr":{"call":"known"},"branch_text":"known"}`
+			if code, m, _ = f.bwrite(t, "POST", "/v1/global/blocks", tag, top); code != 400 || strings.Join(errPaths(m), ",") != "branch_text read_only" {
+				t.Errorf("top-level: %d %v", code, m)
+			}
+			if code, m, _ = f.bwrite(t, "PATCH", "/v1/blocks/"+id, tag, `{"branch_text":"known"}`); code != 400 || strings.Join(errPaths(m), ",") != "branch_text read_only" {
+				t.Errorf("PATCH: %d %v", code, m)
+			}
+			f.unchanged(t, tag)
+
+			step := `{"method":"POST","path":"` + path + `","body":` + body(tc.key+"/0", first) + `}`
+			swapped := `[{"method":"PATCH","path":"/v1/blocks/` + id + `","body":` + tc.swap + `},` + step + `]`
+			code, m, _ = f.batch(t, tag, swapped)
+			if got := strings.Join(errPaths(m), ","); code != 409 || !strings.Contains(got, "branch_changed") {
+				t.Errorf("batch swapped: %d %v", code, m)
+			}
+			w := f.do("POST", "/v1/draft/batch?dry_run=true", f.authHdr(), `{"operations":`+swapped+`}`, "If-Match", tag)
+			if w.Code != 409 || !strings.Contains(w.Body.String(), "branch_changed") {
+				t.Errorf("dry swapped: %d %s", w.Code, w.Body.String())
+			}
+			w = f.do("POST", "/v1/draft/batch?dry_run=true", f.authHdr(), `{"operations":[`+step+`]}`, "If-Match", tag)
+			if w.Code != 200 {
+				t.Errorf("dry unswapped: %d %s", w.Code, w.Body.String())
+			}
+			f.unchanged(t, tag)
+			if code, m, _ = f.batch(t, tag, `[`+step+`]`); code != 200 {
+				t.Errorf("batch unswapped: %d %v", code, m)
+			}
+			tag = f.etagNow(t)
+
+			// The text just read, and no text at all, both land in the branch.
+			for _, tx := range []string{second, "-"} {
+				code, m, tag = f.bwrite(t, "POST", path, tag, body(tc.key+"/1", tx))
+				if code != 201 || m["parent"] != id+"/"+tc.key+"/1" {
+					t.Errorf("text %q: %d %v", tx, code, m)
+				}
+			}
+		})
+	}
+}

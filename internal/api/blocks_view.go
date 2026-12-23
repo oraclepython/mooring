@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/oraclepython/mooring/internal/api/exprjson"
 	"github.com/oraclepython/mooring/internal/conf/expr"
@@ -37,6 +38,32 @@ func exprView(v map[string]any, key string, n expr.Node, ctx expr.Type) {
 		v[key] = j
 	}
 	v[key+"_text"], _ = expr.Format(n, ctx)
+}
+
+// branchText is the expr_text or value_text the view shows for branch br
+// ("elsif/N" or "cases/N") of block b; false when b has no such branch.
+func branchText(b any, br string) (string, bool) {
+	kind, num, _ := strings.Cut(br, "/")
+	n, err := strconv.Atoi(num)
+	if err != nil || n < 0 || strconv.Itoa(n) != num {
+		return "", false
+	}
+	v := map[string]any{}
+	switch x := b.(type) {
+	case *model.If:
+		if kind == "elsif" && n < len(x.Elsifs) {
+			exprView(v, "expr", x.Elsifs[n].Cond, expr.Boolean)
+			return v["expr_text"].(string), true
+		}
+	case *model.Switch:
+		_, arms := splitSwitch(x.Body)
+		cs, _, _ := casesAndDefault(arms)
+		if kind == "cases" && n < len(cs) {
+			exprView(v, "value", cs[n].label.(*model.Case).Value, switchType(x.Expr))
+			return v["value_text"].(string), true
+		}
+	}
+	return "", false
 }
 
 // body is the view of the items of a body of region.

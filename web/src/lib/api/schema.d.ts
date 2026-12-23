@@ -14619,7 +14619,7 @@ export interface paths {
                         "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                /** @description Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name */
+                /** @description branch_changed: the branch at this position is not the one named by branch_text; Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -18825,6 +18825,8 @@ export interface components {
             readonly parent?: string;
             /** @description POST /v1/blocks/{id}/blocks only: the parent's branch */
             branch?: string;
+            /** @description The expr_text (elsif) or value_text (case) of the branch as read; when the branch at that position has another text, the answer is 409 branch_changed. Optional */
+            branch_text?: string;
             expr?: components["schemas"]["Expression"];
             readonly expr_text?: string;
             /** @description The block's body: an if's, on's or define's statements and nested blocks. A switch has no body (dhcpd never runs statements before its first label): sending one, even [], is 400 no_meaning at body */

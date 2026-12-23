@@ -18134,7 +18134,7 @@
       }
      },
      "409": {
-      "description": "Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name",
+      "description": "branch_changed: the branch at this position is not the one named by branch_text; Name or address already used; deployment_running: a deployment is running; writes resume when it ends; drift_overlap, draft_not_replayable, live_unparseable: while dhcpd.conf has drifted, a change that overlaps the drift, a draft that cannot be replayed onto the live file, or a live file that does not parse; exists: another define has the name",
       "content": {
        "application/problem+json": {
         "schema": {
@@ -25139,6 +25139,11 @@
       "type": "string",
       "writeOnly": true,
       "description": "POST /v1/blocks/{id}/blocks only: the parent's branch"
+     },
+     "branch_text": {
+      "type": "string",
+      "writeOnly": true,
+      "description": "The expr_text (elsif) or value_text (case) of the branch as read; when the branch at that position has another text, the answer is 409 branch_changed. Optional"
      },
      "expr": {
       "$ref": "#/components/schemas/Expression"
