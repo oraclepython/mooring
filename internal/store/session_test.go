@@ -184,3 +184,40 @@ func TestSessionShorterMax(t *testing.T) {
 		t.Fatal("session past max 1h ok")
 	}
 }
+
+// TestSessionPrune: the complement of SessionCheck's rule goes (idle or over
+// age, the exact limits included); a live session stays.
+func TestSessionPrune(t *testing.T) {
+	ctx := context.Background()
+	s, id, live, now := sessionSetup(t)
+	const idle, max, huge = 30 * time.Minute, 12 * time.Hour, 1000 * time.Hour
+	open := func(created, seen time.Duration) string {
+		plain, err := s.SessionCreate(ctx, id, now.Add(-created))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, ok, err := s.SessionCheck(ctx, plain, now.Add(-seen), true, huge, huge); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		return plain
+	}
+	gone := map[string]string{
+		"idle":       open(time.Hour, time.Hour),
+		"idle limit": open(idle, idle),
+		"over age":   open(13*time.Hour, time.Minute),
+		"age limit":  open(max, time.Minute),
+	}
+	n, err := s.SessionPrune(ctx, now.Add(-idle), now.Add(-max))
+	if err != nil || n != len(gone) {
+		t.Fatalf("pruned %d, %v, want %d", n, err, len(gone))
+	}
+	for name, plain := range gone {
+		// huge limits: only a deleted row is refused
+		if _, _, ok, _ := s.SessionCheck(ctx, plain, now, false, huge, huge); ok {
+			t.Errorf("%s session kept", name)
+		}
+	}
+	if _, _, ok, err := s.SessionCheck(ctx, live, now, false, idle, max); err != nil || !ok {
+		t.Fatalf("live session: %v %v", ok, err)
+	}
+}

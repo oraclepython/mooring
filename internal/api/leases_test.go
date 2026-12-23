@@ -9,6 +9,7 @@ import (
 
 	"github.com/oraclepython/mooring/internal/conf/model"
 	"github.com/oraclepython/mooring/internal/leases"
+	"github.com/oraclepython/mooring/internal/store"
 )
 
 type leaseFx struct {
@@ -362,5 +363,63 @@ func TestDriftSafetyPollConfig(t *testing.T) {
 	}
 	if _, err := LoadConfig(nil, get("maybe", "")); err == nil || !strings.Contains(err.Error(), `MOORING_DRIFT_SAFETY_POLL must be on or off, got "maybe"`) {
 		t.Fatal(err)
+	}
+}
+
+// An adopt moves the base like a deploy: the lease subnets follow it.
+func TestLeasesSubnetsAfterAdopt(t *testing.T) {
+	f := newLeaseFx(t)
+	w := f.do("POST", "/v1/subnets", f.authHdr(), `{"network":"10.99.0.0/24"}`, "If-Match", f.tag, "Content-Type", "application/json")
+	if w.Code != 201 {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	sn, tag := decodeObject(t, w)["id"].(string), w.Header().Get("ETag")
+	now := time.Now().UTC().Truncate(time.Second)
+	body(t, f.put(snapBody(t, now, false, nil, fl("10.99.0.7", "active", lt(now.Add(time.Hour)), "", "aa:00:00:00:00:07"))), 200)
+	if v := f.list(t, "")["leases"].([]any)[0].(map[string]any); v["subnet_id"] != "" {
+		t.Fatalf("before adopt: %v", v)
+	}
+	writeExport(t, f.fixture, f.path, "")
+	body(t, adopt(f.fixture, tag), 200)
+	if v := f.list(t, "")["leases"].([]any)[0].(map[string]any); v["subnet_id"] != sn {
+		t.Fatalf("after adopt: %v", v)
+	}
+}
+
+// Leases stored before anything was imported get their subnet at the import.
+func TestLeasesSubnetsAfterImport(t *testing.T) {
+	g := newFixture(t, 0)
+	g.srv.RegisterRead()
+	g.srv.RegisterLeases()
+	f := &leaseFx{depFixture: &depFixture{fixture: g}, tok: scopedToken(t, g, "leases")}
+	now := time.Now().UTC().Truncate(time.Second)
+	body(t, f.put(snapBody(t, now, false, nil, fl("10.99.0.7", "active", lt(now.Add(time.Hour)), "", "aa:00:00:00:00:07"))), 200)
+	body(t, g.do("POST", "/v1/import", g.authHdr(), "subnet 10.99.0.0 netmask 255.255.255.0 {\n}\n", "Content-Type", "text/plain"), 201)
+	v := f.list(t, "")["leases"].([]any)[0].(map[string]any)
+	if id, _ := v["subnet_id"].(string); !strings.HasPrefix(id, "subnet=") {
+		t.Fatalf("after import: %v", v)
+	}
+}
+
+// The prune runs after the counts are stored: the stored counts carry no
+// pruned, the PUT's own answer does.
+func TestLeasesStoredCountsHaveNoPruned(t *testing.T) {
+	f := newLeaseFx(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	old := now.AddDate(0, 0, -400)
+	ended := store.LeaseRow{ID: "lease=00000000-0000-4000-8000-000000000001", Address: "192.168.30.100", ClientKey: "addr:192.168.30.100",
+		FirstSeen: old, LastSeen: old, EndedAt: &old, EndState: "expired"}
+	if _, err := f.srv.store.LeasesApply(t.Context(), store.LeaseSync{At: old, ReadAt: old, MTime: old}, nil, []store.LeaseRow{ended}, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	put := body(t, f.put(snapBody(t, now, false, nil)), 200)
+	if c := put["counts"].(map[string]any); c["pruned"] != float64(1) {
+		t.Fatalf("answer counts: %v", c)
+	}
+	for name, m := range map[string]map[string]any{"PUT": put, "GET": f.list(t, "")} {
+		c := m["sync"].(map[string]any)["counts"].(map[string]any)
+		if _, ok := c["pruned"]; ok || c["added"] != float64(0) {
+			t.Fatalf("%s sync counts: %v", name, c)
+		}
 	}
 }

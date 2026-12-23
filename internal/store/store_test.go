@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -644,12 +645,12 @@ func TestDraftOpsEmpty(t *testing.T) {
 func TestDriftRecordCurrentResolve(t *testing.T) {
 	s, _ := imported(t)
 	ctx := context.Background()
-	if _, err := s.DriftRecord(ctx, DriftEvent{Kind: DriftClear, LiveSHA256: "aa", Inode: 7, BaseRevision: "r"}); err != nil {
+	if _, err := s.DriftRecord(ctx, DriftEvent{Kind: DriftClear, LiveSHA256: "aa", Inode: 7, BaseRevision: "r"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	want := []DriftChange{{EntityID: "pool=1", Field: "ranges"}}
 	rec, err := s.DriftRecord(ctx, DriftEvent{Kind: DriftDrift, LiveSHA256: "bb", Inode: 8, BaseRevision: "r",
-		Diff: json.RawMessage(`{"x":1}`), Changed: want})
+		Diff: json.RawMessage(`{"x":1}`), Changed: want}, "")
 	if err != nil || !strings.HasPrefix(rec.ID, "drift=") || rec.DetectedAt.IsZero() {
 		t.Fatalf("rec = %+v err=%v", rec, err)
 	}
@@ -658,14 +659,62 @@ func TestDriftRecordCurrentResolve(t *testing.T) {
 		string(cur.Diff) != `{"x":1}` || cur.ResolvedAt != nil {
 		t.Fatalf("cur = %+v err=%v", cur, err)
 	}
-	n, err := s.DriftResolve(ctx, "reconcile")
-	if err != nil || n != 1 {
-		t.Fatalf("n=%d err=%v", n, err)
+	// a resolve that fails (no such reason) stores nothing
+	clearEv := DriftEvent{Kind: DriftClear, LiveSHA256: "cc", BaseRevision: "r"}
+	if _, err := s.DriftRecord(ctx, clearEv, "bogus"); err == nil {
+		t.Fatal("bogus reason accepted")
 	}
-	cur, err = s.DriftCurrent(ctx)
-	if err != nil || cur.ResolvedAt == nil || cur.ResolvedBy != "reconcile" {
-		t.Fatalf("cur = %+v err=%v", cur, err)
+	if cur, err = s.DriftCurrent(ctx); err != nil || cur.ID != rec.ID || cur.ResolvedAt != nil {
+		t.Fatalf("after a failed resolve: cur = %+v err=%v", cur, err)
 	}
+	after, err := s.DriftRecord(ctx, clearEv, "reconcile")
+	if err != nil || after.ResolvedAt != nil {
+		t.Fatalf("after = %+v err=%v", after, err)
+	}
+	all, err := s.client.DriftEvent.Query().All(ctx)
+	if err != nil || len(all) != 3 {
+		t.Fatalf("%d events, %v", len(all), err)
+	}
+	for _, e := range all {
+		if resolved := e.ID == rec.ID; (e.ResolvedAt != nil) != resolved ||
+			resolved && (e.ResolvedBy == nil || string(*e.ResolvedBy) != "reconcile") {
+			t.Errorf("%s %s resolved at %v by %v", e.ID, e.Kind, e.ResolvedAt, e.ResolvedBy)
+		}
+	}
+}
+
+// TestDriftPrune: events older than the cut go, but never the newest one,
+// which DriftCurrent returns.
+func TestDriftPrune(t *testing.T) {
+	s, _ := imported(t)
+	ctx := context.Background()
+	now := time.Now()
+	record := func(age time.Duration) string {
+		e, err := s.DriftRecord(ctx, DriftEvent{Kind: DriftClear, LiveSHA256: "aa", BaseRevision: "r", DetectedAt: now.Add(-age)}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e.ID
+	}
+	prune := func(want int, keep ...string) {
+		t.Helper()
+		n, err := s.DriftPrune(ctx, now.Add(-24*time.Hour))
+		if err != nil || n != want {
+			t.Fatalf("pruned %d, %v, want %d", n, err, want)
+		}
+		ids, err := s.client.DriftEvent.Query().IDs(ctx)
+		slices.Sort(ids)
+		slices.Sort(keep)
+		if err != nil || !slices.Equal(ids, keep) {
+			t.Fatalf("left %v, %v, want %v", ids, err, keep)
+		}
+	}
+	prune(0)
+	record(72 * time.Hour)
+	newest := record(48 * time.Hour)
+	prune(1, newest)
+	fresh := record(time.Hour)
+	prune(1, fresh)
 }
 
 func TestDriftCurrentNone(t *testing.T) {

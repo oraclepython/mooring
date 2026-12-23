@@ -178,6 +178,9 @@ func (s *Server) handleAdopt(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, r, err)
 		return
 	}
+	if !res.NoChange {
+		s.recomputeLeaseSubnets(r.Context()) // the base moved
+	}
 	v, err := s.draftView(r, res.Draft)
 	if err != nil {
 		s.failStore(w, r, err)

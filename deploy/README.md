@@ -536,9 +536,12 @@ live file is the restored revision, and the reconcile records it.
 file's SHA-256 where it was read). Unauthenticated requests (401) are not
 stored one by one: they are counted into one row per minute (count and
 number of distinct remote addresses) and logged at most once a minute.
-Audit rows older than `MOORING_AUDIT_RETENTION_DAYS` (optional, in `.env`;
-default 365, `0` keeps everything) are deleted at the API's start and then
-daily. Revisions, deployments and backups are never pruned.
+Audit rows and drift events older than `MOORING_AUDIT_RETENTION_DAYS`
+(optional, in `.env`; default 365, `0` keeps everything) are deleted at the
+API's start and then every `audit_prune_hours` hours (a Mooring setting,
+default 24); the newest drift event always stays. Expired login sessions are
+deleted at the same times, whatever the retention is. Revisions, deployments
+and backups are never pruned.
 `MOORING_PROFILE` (optional, in `.env`; `ns10` enables the ns10 checks) is
 passed to the API by `compose.yml`.
 

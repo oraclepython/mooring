@@ -192,7 +192,9 @@ func (s *Server) handleLeasesPut(w http.ResponseWriter, r *http.Request) {
 				Message: "dhcpd abandoned " + l.Address.String() + ": something answered on it before it was leased (an address conflict)"})
 		}
 	}
-	cj, _ := json.Marshal(counts)
+	// The prune runs inside the apply that stores the counts, so they have no
+	// "pruned"; only this PUT's answer does.
+	cj, _ := json.Marshal(map[string]int{"added": counts.Added, "kept": counts.Kept, "ended": counts.Ended})
 	fj, _ := json.Marshal(fs)
 	sync := store.LeaseSync{At: now, ReadAt: readAt, MTime: req.Source.MTime, Inode: req.Source.Inode, Size: req.Source.Size,
 		DhcpdStartedAt: req.Source.DhcpdStartedAt, AuthoringByteOrder: req.AuthoringByteOrder, ServerDUID: req.ServerDUID, Counts: cj, Findings: fj}
@@ -510,8 +512,8 @@ func (s *Server) handleLeasesHistory(w http.ResponseWriter, r *http.Request) {
 }
 
 // recomputeLeaseSubnets sets the subnet id of every lease from the deployed
-// revision (after a deploy, restore or reconcile, and at start). A failure
-// is logged: the next snapshot recomputes them anyway.
+// revision (after a deploy, restore, reconcile, adopt or import, and at
+// start). A failure is logged: the next snapshot recomputes them anyway.
 func (s *Server) recomputeLeaseSubnets(ctx context.Context) {
 	ctx = context.WithoutCancel(ctx)
 	s.leaseMu.Lock()

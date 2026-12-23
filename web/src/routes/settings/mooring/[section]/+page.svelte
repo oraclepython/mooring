@@ -36,7 +36,7 @@
 		{ id: 'retention', label: 'Retention', fields: [
 			{ key: 'history_days', label: 'Change history (days)', kind: 'number' },
 			{ key: 'lease_history_days', label: 'Lease history (days, 0 keeps all)', kind: 'number' },
-			{ key: 'audit_retention_days', label: 'Audit log (days, 0 keeps all)', kind: 'number' },
+			{ key: 'audit_retention_days', label: 'Audit log and drift events (days, 0 keeps all)', kind: 'number' },
 			{ key: 'audit_prune_hours', label: 'Audit clean-up interval (hours)', kind: 'number' }
 		] },
 		{ id: 'host', label: 'Host-managed', fields: [] }
