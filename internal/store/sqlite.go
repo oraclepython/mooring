@@ -50,6 +50,9 @@ type SQLite struct {
 	// afterRevision, when set by tests, runs inside Commit's transaction
 	// right after the revision insert; an error aborts the commit.
 	afterRevision func() error
+	// draftChanged, when set, is called after a transaction moved the
+	// draft's base or head (OnDraftChange).
+	draftChanged func()
 }
 
 var _ Store = (*SQLite)(nil)
@@ -126,10 +129,25 @@ func (s *SQLite) Empty(ctx context.Context) (bool, error) {
 	return !ok, err
 }
 
+// OnDraftChange registers f, replacing an earlier one.
+func (s *SQLite) OnDraftChange(f func()) { s.draftChanged = f }
+
+// draftTx is tx for a transaction that moves the draft's base or head: once
+// it is committed, the OnDraftChange hook runs.
+func (s *SQLite) draftTx(ctx context.Context, fn func(*ent.Tx) error) error {
+	if err := s.tx(ctx, fn); err != nil {
+		return err
+	}
+	if s.draftChanged != nil {
+		s.draftChanged()
+	}
+	return nil
+}
+
 // Import stores rev as the first revision, base and head of the draft.
 func (s *SQLite) Import(ctx context.Context, rev Revision) (Revision, error) {
 	var out Revision
-	err := s.tx(ctx, func(tx *ent.Tx) error {
+	err := s.draftTx(ctx, func(tx *ent.Tx) error {
 		if ok, err := tx.Revision.Query().Exist(ctx); err != nil {
 			return err
 		} else if ok {
@@ -189,7 +207,7 @@ func (s *SQLite) Revisions(ctx context.Context) ([]Revision, error) {
 // Commit stores rev as the new head with change ch, in one transaction.
 func (s *SQLite) Commit(ctx context.Context, expectHead string, rev Revision, ch Change) (Draft, error) {
 	var out Draft
-	err := s.tx(ctx, func(tx *ent.Tx) error {
+	err := s.draftTx(ctx, func(tx *ent.Tx) error {
 		d, err := currentDraft(ctx, tx.Client(), expectHead)
 		if err != nil {
 			return err
@@ -236,7 +254,7 @@ func (s *SQLite) Commit(ctx context.Context, expectHead string, rev Revision, ch
 // Reset sets the head back to the base and clears the changes.
 func (s *SQLite) Reset(ctx context.Context, expectHead string) (Draft, error) {
 	var out Draft
-	err := s.tx(ctx, func(tx *ent.Tx) error {
+	err := s.draftTx(ctx, func(tx *ent.Tx) error {
 		d, err := currentDraft(ctx, tx.Client(), expectHead)
 		if err != nil {
 			return err
@@ -257,7 +275,7 @@ func (s *SQLite) Reset(ctx context.Context, expectHead string) (Draft, error) {
 // transaction; no revision is created or removed.
 func (s *SQLite) Adopt(ctx context.Context, expectHead string) (Draft, error) {
 	var out Draft
-	err := s.tx(ctx, func(tx *ent.Tx) error {
+	err := s.draftTx(ctx, func(tx *ent.Tx) error {
 		d, err := currentDraft(ctx, tx.Client(), expectHead)
 		if err != nil {
 			return err
@@ -291,7 +309,7 @@ func (s *SQLite) Reconcile(ctx context.Context, expectHead string, rev Revision)
 // re-points every draft change to head, in one transaction.
 func (s *SQLite) ReconcileRebase(ctx context.Context, expectHead string, base, head Revision) (Draft, error) {
 	var out Draft
-	err := s.tx(ctx, func(tx *ent.Tx) error {
+	err := s.draftTx(ctx, func(tx *ent.Tx) error {
 		d, err := currentDraft(ctx, tx.Client(), expectHead)
 		if err != nil {
 			return err
@@ -320,7 +338,7 @@ func (s *SQLite) ReconcileRebase(ctx context.Context, expectHead string, base, h
 // the head of an empty draft (Rollback, Reconcile).
 func (s *SQLite) rebase(ctx context.Context, expectHead string, rev Revision, cause Cause) (Revision, error) {
 	var out Revision
-	err := s.tx(ctx, func(tx *ent.Tx) error {
+	err := s.draftTx(ctx, func(tx *ent.Tx) error {
 		d, err := currentDraft(ctx, tx.Client(), expectHead)
 		if err != nil {
 			return err

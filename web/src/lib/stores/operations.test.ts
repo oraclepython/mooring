@@ -69,6 +69,7 @@ it("loadOperation fills steps and result from GET", async () => {
       result: { http_status: 422, body: { title: "x" } },
     },
   });
+  operation.set({ id: "d1", kind: "deployment", steps: [] });
   await loadOperation("d1", "deployment");
   expect(GET).toHaveBeenCalledWith("/v1/deployments/{id}", {
     params: { path: { id: "d1" } },
@@ -80,6 +81,7 @@ it("loadOperation fills steps and result from GET", async () => {
     result: { http_status: 422, body: { title: "x" } },
   });
   GET.mockResolvedValue({ data: { id: "r1", steps: [] } });
+  operation.set({ id: "r1", kind: "restart", steps: [] });
   await loadOperation("r1", "restart");
   expect(GET).toHaveBeenLastCalledWith("/v1/dhcpd/restarts/{id}", {
     params: { path: { id: "r1" } },
@@ -125,15 +127,29 @@ it("a deployment unknown to the ring shows its row as the result", async () => {
   GET.mockResolvedValue({
     data: { id: "d9", status: "failed", steps: [] },
   });
+  operation.set({ id: "d9", kind: "deployment", steps: [] });
   await loadOperation("d9", "deployment");
   expect(get(operation)?.result?.body).toEqual({
     title:
       "The deployment ended as failed; details are on the Deployments page",
   });
   GET.mockResolvedValue({ data: { id: "d8", status: "applied" } });
+  operation.set({ id: "d8", kind: "deployment", steps: [] });
   await loadOperation("d8", "deployment");
   expect(get(operation)?.result?.http_status).toBe(201);
   GET.mockResolvedValue({ data: { id: "d7", status: "running" } });
+  operation.set({ id: "d7", kind: "deployment", steps: [] });
   await loadOperation("d7", "deployment");
   expect(get(operation)?.result).toBeUndefined();
+});
+
+it("an answer that comes after its console was closed is dropped", async () => {
+  let answer: (v: unknown) => void = () => {};
+  GET.mockReturnValue(new Promise((r) => (answer = r)));
+  operation.set({ id: "d1", kind: "deployment", steps: [] });
+  const load = loadOperation("d1", "deployment");
+  operation.set(null);
+  answer({ data: { id: "d1", status: "applied", steps: [] } });
+  await load;
+  expect(get(operation)).toBeNull();
 });

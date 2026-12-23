@@ -188,6 +188,7 @@ func TestDhcpdEventPublishes(t *testing.T) {
 	}
 }
 
+// A deployment moves the draft's base (event draft), then says dhcpd restarted.
 func TestDeployPublishesDhcpdEvent(t *testing.T) {
 	d := newDepFixture(t)
 	hub := events.NewHub()
@@ -195,13 +196,15 @@ func TestDeployPublishesDhcpdEvent(t *testing.T) {
 	ch, cancel := hub.Subscribe()
 	defer cancel()
 	body(t, d.deploy(d.tag), 201)
-	select {
-	case e := <-ch:
-		if e.Name != "dhcpd" {
-			t.Fatalf("event %q", e.Name)
+	for _, want := range []string{"draft", "dhcpd"} {
+		select {
+		case e := <-ch:
+			if e.Name != want {
+				t.Fatalf("event %q, want %q", e.Name, want)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("no %s event", want)
 		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("no dhcpd event")
 	}
 }
 

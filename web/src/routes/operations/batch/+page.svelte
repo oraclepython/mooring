@@ -5,9 +5,10 @@
 	import { batch, clear, legacy, remove } from '../../../lib/stores/batch';
 	import { get } from 'svelte/store';
 	import type { BatchOp } from '../../../lib/stores/batch';
-	import { refreshDraft } from '../../../lib/stores/draft';
+	import { draft, refreshDraft } from '../../../lib/stores/draft';
 	import { forSending, secretLost } from '../../../lib/stores/secrets';
 	import { onDrift } from '../../../lib/stores/drift';
+	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import type { components } from '../../../lib/api/schema';
 	import BatchSteps from '../../../lib/components/BatchSteps.svelte';
@@ -185,6 +186,7 @@
 		<h2>Staged</h2>
 		<ul>{#each results as r}<li>{r.summary}</li>{/each}</ul>
 		{@render report(stagedAnswer?.warnings, stagedAnswer?.effects)}
+		{#if $draft.changes > 0}<button class="primary" onclick={() => goto('/operations/deploy')}>Review and deploy</button>{/if}
 	</section>
 {/if}
 {#if dry}
