@@ -261,6 +261,18 @@ func (f OutageFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, erro
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.OutageMutation", m)
 }
 
+// The PreservedFunc type is an adapter to allow the use of ordinary
+// function as Preserved mutator.
+type PreservedFunc func(context.Context, *ent.PreservedMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f PreservedFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.PreservedMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.PreservedMutation", m)
+}
+
 // The RevisionFunc type is an adapter to allow the use of ordinary
 // function as Revision mutator.
 type RevisionFunc func(context.Context, *ent.RevisionMutation) (ent.Value, error)

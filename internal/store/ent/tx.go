@@ -54,6 +54,8 @@ type Tx struct {
 	Notification *NotificationClient
 	// Outage is the client for interacting with the Outage builders.
 	Outage *OutageClient
+	// Preserved is the client for interacting with the Preserved builders.
+	Preserved *PreservedClient
 	// Revision is the client for interacting with the Revision builders.
 	Revision *RevisionClient
 	// Session is the client for interacting with the Session builders.
@@ -214,6 +216,7 @@ func (tx *Tx) init() {
 	tx.MooringSetting = NewMooringSettingClient(tx.config)
 	tx.Notification = NewNotificationClient(tx.config)
 	tx.Outage = NewOutageClient(tx.config)
+	tx.Preserved = NewPreservedClient(tx.config)
 	tx.Revision = NewRevisionClient(tx.config)
 	tx.Session = NewSessionClient(tx.config)
 	tx.Token = NewTokenClient(tx.config)

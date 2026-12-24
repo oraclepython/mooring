@@ -161,6 +161,7 @@ var deployTitles = map[string]string{
 	"not_found":            "Not found",
 	"not_imported":         "No configuration has been imported yet",
 	"not_restorable":       "This deployment cannot be restored",
+	"preserve_failed":      "The preserved copy could not be written or removed",
 	"restore_failed":       "The deployment failed and the previous file could not be restored",
 }
 

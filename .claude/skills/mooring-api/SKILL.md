@@ -43,6 +43,8 @@ moor --go POST /v1/deployments          (gated routes, below)
 - **Gated routes need Dan's go for that step, in this conversation:**
   `POST /v1/deployments`, `…/restore`, `/v1/reconcile`, `/v1/live/adopt`,
   `/v1/import[/live]`, `PUT /v1/leases`, `POST /v1/dhcpd/restart`,
+  `POST /v1/preserved/<id>/restore`, `DELETE /v1/preserved/<id>`
+  (`POST /v1/preserved` is not gated: it changes nothing live),
   `POST /v1/dns/sweep`, `POST /v1/dns/findings/<id>/remove` and
   `PATCH /v1/settings/mooring` or `…/lifecycle` (not gated with
   `?dry_run=true`). A write with `%` in its path is gated too. `moor`

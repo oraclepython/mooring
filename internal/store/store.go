@@ -285,6 +285,15 @@ type HistoryGap struct {
 	Detail       string    // masked by the caller; cut to 512 bytes
 }
 
+// Preserved is the record of a preserved copy (leg 27). No retention rule
+// reads it, and it outlives the deployment it was taken from.
+type Preserved struct {
+	ID, Note, RevisionID, DeploymentID, RenderedSHA256 string // DeploymentID "" when the state had none
+	ManifestSHA256                                     string // of the copy's manifest.json
+	Created                                            time.Time
+	Size                                               int64
+}
+
 // Kinds of HistoryGap.
 const (
 	HistoryGapBackfillFailed = "backfill-failed"
@@ -365,6 +374,10 @@ type Deployment struct {
 
 // Store is the persistent store used by the API.
 type Store interface {
+	// SnapshotTo writes a consistent copy of the database to the new file
+	// path (mode 0600). An existing file is an error and stays untouched; on
+	// any later failure the file is removed.
+	SnapshotTo(ctx context.Context, path string) error
 	// Empty reports whether the store has no revisions.
 	Empty(ctx context.Context) (bool, error)
 	// Import stores rev as the first revision and makes it the draft's base
@@ -532,6 +545,17 @@ type Store interface {
 	HistoryGaps(ctx context.Context, limit int) ([]HistoryGap, error)
 	// HistoryGapExists reports whether a gap names deploymentID (when non-empty), else revisionID.
 	HistoryGapExists(ctx context.Context, deploymentID, revisionID string) (bool, error)
+	// PreservedAdd stores p under the caller's ID.
+	PreservedAdd(ctx context.Context, p Preserved) error
+	// PreservedGet returns one preserved record; ErrNotFound if it does
+	// not exist.
+	PreservedGet(ctx context.Context, id string) (Preserved, error)
+	// PreservedPage lists the preserved records, newest first (by Created,
+	// then ID), from offset, at most limit of them (0 = all), with the total.
+	PreservedPage(ctx context.Context, limit, offset int) ([]Preserved, int, error)
+	// PreservedDelete removes a preserved record; ErrNotFound if it does
+	// not exist.
+	PreservedDelete(ctx context.Context, id string) error
 	// LatestHistory returns, for each of entities that has history, its newest entry
 	// (time DESC, id DESC). Entities without history are absent from the map.
 	LatestHistory(ctx context.Context, entities []string) (map[string]HistoryEntry, error)

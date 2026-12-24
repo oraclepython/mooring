@@ -1,0 +1,45 @@
+MOORING PRESERVED COPY
+
+This folder is a complete copy of one deployment. It holds secrets (the TSIG
+keys). No retention rule removes it.
+
+BEFORE ANY STEP BY HAND: in this folder, run: sha256sum -c SHA256SUMS
+Every line must say OK. If one does not, do not use that file.
+
+NORMAL WAY: Mooring > Operations > Deployments > Preserved > Restore.
+
+  Item                                        Restore button   By hand
+  ------------------------------------------  ---------------  -------------------
+  dhcpd.conf, with its TSIG keys              yes
+  Mooring's configuration data                yes
+  Backup of the file being replaced           yes
+  dhcpd test and restart                      yes
+  dhcpd.leases                                no               see A
+  Mooring's database (history, settings,
+  tokens)                                     no               see B
+  .env, .env.leases, TLS key                  not in this copy; use your own backup
+
+A. LEASES, only if the current dhcpd.leases is lost or damaged. An old file
+   makes dhcpd forget newer leases, and it can then hand out addresses that
+   are in use.
+   1. Stop the dhcpd container.
+   2. Keep the current dhcpd.leases under another name.
+   3. Copy dhcpd.leases from this folder over it, with the same owner and mode.
+   4. Start the dhcpd container and read its log.
+
+B. DATABASE, only if Mooring's database is lost or damaged.
+   1. Stop Mooring (docker compose stop).
+   2. Move mooring.db, mooring.db-wal and mooring.db-shm out of the data folder.
+   3. Copy mooring.db from this folder into the data folder, mode 600, with the
+      data folder's owner.
+   4. Start Mooring, log in, and look at Operations > Drift: it compares the
+      live dhcpd.conf with the restored data.
+
+C. NO MOORING AT ALL. Everything happens in dhcpd's config folder.
+   1. Test dhcpd.conf from this folder with dhcpd -t, before touching the live
+      file. If the test fails, stop.
+   2. Keep the live dhcpd.conf under another name.
+   3. Copy dhcpd.conf from this folder over it, with the same owner and mode.
+   4. Restart the dhcpd container and read its log.
+
+manifest.json lists every file with its size and SHA-256; SHA256SUMS is the same for sha256sum.

@@ -42,18 +42,18 @@ Three slices, each its own branch, PR and ns10 deployment, in this order: 27a pa
   - Web: `Pager`, `readQuery`/`writeQuery`, default size from `page_size`; the overview sends `limit=5`. An offset past the total goes to the last page.
   - Tests: 0, 1, 25, 26 rows; equal `started` ordered by id; `q` with a `%` matches literally; total with `q`; the request carries limit and offset; the
     URL restores the page; the overview asks for 5.
-- [ ] **Task 2: close 27a**: controller review, e2e (26 deployments, Next, reload), PR, deploy.
+- [x] **Task 2: close 27a**: controller review, e2e (26 deployments, Next, reload), PR, deploy.
 
 ## Slice 27b: preserved copies
 
-- [ ] **Task 3: the copy** (new `internal/preserve/`; `internal/store` `SnapshotTo`)
+- [x] **Task 3: the copy** (new `internal/preserve/`; `internal/store` `SnapshotTo`)
   - Produces: `Create(ctx, dir string, in Input) (Manifest, error)`, `Verify(dir, id string) error`, `Remove(dir, id string) error`;
     `(*SQLite).SnapshotTo(ctx, path string) error` (`VACUUM INTO`).
   - Files: `deployment.json` (absent when there is none), `dhcpd.conf`, `dhcpd.leases`, `model.json`, `mooring.db`, `RESTORE.txt` (the design's table and the
     by-hand steps), `manifest.json` (SHA-256 and size of each, `leases_absent`). Built in `.tmp-<id>`, fsynced, renamed; leftovers removed at start.
   - Tests: every file and mode; the snapshot opens and holds the same rows; a write failure at each file leaves nothing; a changed byte, a missing and an
     extra file fail `Verify`; `Remove` refuses an id that is not a UUID.
-- [ ] **Task 4: store, routes, restore** (migration 0020 `preserved`; new `internal/api/preserved.go`; `internal/draft/deploy.go`)
+- [x] **Task 4: store, routes, restore** (migration 0020 `preserved`; new `internal/api/preserved.go`; `internal/draft/deploy.go`)
   - Row: `id`, `created`, `note` (1 to 200 characters), `revision_id`, `deployment_id` (may be empty), `rendered_sha256`, `size`.
   - `GET /v1/preserved` (paged, with `intact`), `GET /v1/preserved/{id}`, `POST /v1/preserved` `{note}` 201, `DELETE /v1/preserved/{id}` 204,
     `POST /v1/preserved/{id}/restore` with `If-Match`, blocking and asynchronous like a deployment's.
@@ -63,7 +63,7 @@ Three slices, each its own branch, PR and ns10 deployment, in this order: 27a pa
   - `moor.sh` gates restore and delete behind `--go`.
   - Tests: each refusal; a restore after the original row is deleted; already current; a revision of an older model version; no secret in any answer; two
     creates at once: one 409.
-- [ ] **Task 5: web, guide, close 27b** (`operations/deployments/+page.svelte`, new `PreservedList.svelte`; `deploy/README.md` new §8a part and "Upgrade to leg 27b")
+- [x] **Task 5: web, guide, close 27b** (`operations/deployments/+page.svelte`, new `PreservedList.svelte`; `deploy/README.md` new §8a part and "Upgrade to leg 27b")
   - "Preserve current deployment" with a note; the Preserved section above the list; the Restore dialog shows the reminder table; Delete asks for the note to be typed.
   - README: the reminder table; by-hand leases (stop dhcpd, copy, owner and mode, start) and by-hand full recovery.
   - Tests: component tests; e2e preserve, change, deploy, restore; both by-hand procedures run once against the local dhcpd, never ns10.

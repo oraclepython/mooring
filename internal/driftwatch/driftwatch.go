@@ -219,12 +219,12 @@ func (w *Watcher) run(ctx context.Context) bool {
 }
 
 // HookDeployEnd registers the base-change hook: CheckAfter with the hook's
-// reason ("deployment" or "reconcile"); a restart writes no file, so what it
-// finds put back is ReasonEditBack. Call it before the server serves;
+// reason ("deployment" or "reconcile"); a restart and an exclusive hold write
+// no live file, so what it finds put back is ReasonEditBack. Call it before the server serves;
 // Pipeline.OnDeployEnd is not safe to call concurrently with Deploy.
 func (c *Checker) HookDeployEnd(ctx context.Context) {
 	c.Pipeline.OnDeployEnd(func(reason string) {
-		if reason == draft.KindRestart {
+		if reason == draft.KindRestart || reason == draft.KindExclusive {
 			reason = ReasonEditBack
 		}
 		if !c.Pipeline.Deploying() {
