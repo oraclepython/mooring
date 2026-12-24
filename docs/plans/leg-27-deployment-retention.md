@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development (Mooring: sonnet subagents, briefs per skill `mooring-brief`).
 
-**Progress:** waiting for Dan's approval.
+**Progress:** approved by Dan 2026-12-24, including merging and deploying each slice; 27a in progress.
 
 **Goal:** the Deployments list is paged, a deployment can be preserved outside every rule, and old deployments are removed by rule.
 
