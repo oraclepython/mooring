@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { mooring } from '../../../../lib/stores/mooring';
+	import { fmtTime } from '../../../../lib/time';
 	import { api, problemOf, type Problem } from '../../../../lib/api/client';
 	import { refreshDrift } from '../../../../lib/stores/drift';
 	import { draftEtag } from '../../../../lib/api/etag';
@@ -69,8 +71,8 @@
 	<dl>
 		<dt>Status</dt><dd>{dep.status}{#if dep.record_only} (record only){/if}</dd>
 		<dt>Revision</dt><dd><code>{dep.revision_id}</code></dd>
-		<dt>Started</dt><dd>{dep.started}</dd>
-		{#if dep.finished}<dt>Finished</dt><dd>{dep.finished}</dd>{/if}
+		<dt>Started</dt><dd>{fmtTime(dep.started, $mooring)}</dd>
+		{#if dep.finished}<dt>Finished</dt><dd>{fmtTime(dep.finished, $mooring)}</dd>{/if}
 		<dt>Backup</dt><dd><code>{dep.backup ?? ''}</code></dd>
 		<dt>Rendered SHA-256</dt><dd><code>{dep.rendered_sha256}</code></dd>
 	</dl>

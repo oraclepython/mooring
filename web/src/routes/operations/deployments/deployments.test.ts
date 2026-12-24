@@ -67,6 +67,16 @@ it('goes to the last page when the offset is past the total', async () => {
 	await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/operations/deployments?offset=25', { reset: false }));
 });
 
+it('the deployment page shows its times in the one format', async () => {
+	vi.stubGlobal('fetch', async (req: Request) =>
+		new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x').pathname === '/v1/deployments/d1'
+			? Response.json({ ...dep, finished: '2026-12-03T10:00:09Z' })
+			: new Response(null, { status: 500 }));
+	render(Detail);
+	expect(await screen.findByText(fmtTime(dep.started, null))).toBeInTheDocument();
+	expect(screen.getByText(fmtTime('2026-12-03T10:00:09Z', null))).toBeInTheDocument();
+});
+
 it('Restore sends the POST only after confirming', async () => {
 	const posts: (string | null)[] = [];
 	vi.stubGlobal('fetch', async (req: Request) => {

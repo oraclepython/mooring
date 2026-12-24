@@ -194,8 +194,8 @@ func NextDue(sts []Status, now time.Time) time.Duration {
 // Reason is the human text for why a host is stale.
 func Reason(h Host, deleteAfterDays int) string {
 	if h.LastSeen == nil {
-		return "stale: never seen since tracking began " + h.TrackedSince.UTC().Format("2006-01-02")
+		return "stale: never seen since tracking began " + h.TrackedSince.UTC().Format("02 Jan 2006 MST")
 	}
 	return fmt.Sprintf("stale: not seen for %d days (last DHCPACK %s from %s)",
-		deleteAfterDays, h.LastSeen.UTC().Format("2006-01-02 15:04"), h.LastMAC)
+		deleteAfterDays, h.LastSeen.UTC().Format("02 Jan 2006, 15:04 MST"), h.LastMAC)
 }

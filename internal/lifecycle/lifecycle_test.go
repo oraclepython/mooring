@@ -127,11 +127,11 @@ func TestNextDueClamp(t *testing.T) {
 func TestReasonText(t *testing.T) {
 	seen := time.Date(2026, 9, 9, 14, 2, 30, 0, time.UTC)
 	h := Host{TrackedSince: time.Date(2026, 12, 12, 8, 0, 0, 0, time.UTC), LastSeen: &seen, LastMAC: "02:aa:bb:cc:dd:ee"}
-	if got, want := Reason(h, 90), "stale: not seen for 90 days (last DHCPACK 2026-09-09 14:02 from 02:aa:bb:cc:dd:ee)"; got != want {
+	if got, want := Reason(h, 90), "stale: not seen for 90 days (last DHCPACK 09 Sep 2026, 14:02 UTC from 02:aa:bb:cc:dd:ee)"; got != want {
 		t.Errorf("%q", got)
 	}
 	h.LastSeen = nil
-	if got, want := Reason(h, 90), "stale: never seen since tracking began 2026-12-12"; got != want {
+	if got, want := Reason(h, 90), "stale: never seen since tracking began 12 Dec 2026 UTC"; got != want {
 		t.Errorf("%q", got)
 	}
 }

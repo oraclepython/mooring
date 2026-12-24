@@ -780,7 +780,7 @@ func TestHealthStuckAfterInspectFails(t *testing.T) {
 	now = now.Add(2 * time.Minute)
 	mu.Unlock()
 	h := r.f.Health()
-	if !h.Stuck || !strings.Contains(h.Problem, "docker inspect of dhcpd failing since 2026-12-10T10:00:00Z") || !strings.Contains(h.Problem, "docker down") {
+	if !h.Stuck || !strings.Contains(h.Problem, "docker inspect of dhcpd failing since 10 Dec 2026, 10:00:00 UTC") || !strings.Contains(h.Problem, "docker down") {
 		t.Errorf("health = %+v", h)
 	}
 	r.d.mu.Lock()
