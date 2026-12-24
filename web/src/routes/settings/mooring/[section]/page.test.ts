@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 const st = vi.hoisted(() => ({ page: { params: {} as Record<string, string>, url: new URL('http://x/') } }));
@@ -9,7 +9,8 @@ import { mooring } from '../../../../lib/stores/mooring';
 const settings = {
 	impact_notes: true, page_size: 50, time_display: 'local', session_idle_minutes: 60, session_max_hours: 24,
 	drift_safety_poll: false, drift_safety_poll_seconds: 300, restart_wait_seconds: 10, leases_stale_minutes: 15, leases_debounce_ms: 2000, leases_safety_net_seconds: 300,
-	dns_writes: false, dns_sweep_hours: 24, history_days: 90, lease_history_days: 30, audit_retention_days: 0, audit_prune_hours: 24
+	dns_writes: false, dns_sweep_hours: 24, history_days: 90, lease_history_days: 30, audit_retention_days: 0, audit_prune_hours: 24,
+	deployment_days: 90, deployment_keep: 10, deployment_max_months: 12
 };
 const origin = Object.fromEntries(Object.keys(settings).map((k) => [k, 'default']));
 origin.page_size = 'saved';
@@ -18,9 +19,11 @@ origin.time_display = 'environment';
 type Call = { method: string; path: string; search: string; ifMatch: string | null; body: unknown };
 let calls: Call[] = [];
 let patchAnswer: () => Response;
+let previewAnswer: () => Response;
 beforeEach(() => {
 	calls = [];
 	mooring.set(null);
+	previewAnswer = () => Response.json({ would_remove: 0, days: 90, keep: 10, max_months: 12 });
 	patchAnswer = () => Response.json({ settings, origin, version: 4, warnings: ['WARN-ONE'] }, { headers: { ETag: '"v4"' } });
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
@@ -28,6 +31,7 @@ beforeEach(() => {
 		calls.push({ method: req.method, path: u.pathname, search: u.search, ifMatch: req.headers.get('If-Match'), body });
 		if (u.pathname === '/v1/settings/mooring' && req.method === 'GET') return Response.json({ settings, origin, version: 3 }, { headers: { ETag: '"v3"' } });
 		if (u.pathname === '/v1/settings/mooring' && req.method === 'PATCH') return patchAnswer();
+		if (u.pathname === '/v1/deployments/retention') return previewAnswer();
 		if (u.pathname === '/v1/settings/host')
 			return Response.json({ items: [{ name: 'listen', value: ':8080', env: 'MOORING_LISTEN' }, { name: 'tls_hosts', value: ['a.example', 'b.example'], env: 'MOORING_TLS_HOSTS' }, { name: 'sock', value: null, env: 'MOORING_SOCK' }] });
 		return new Response(null, { status: 500 });
@@ -147,4 +151,90 @@ it('DNS clean-up says where the lifecycle settings are, without a second way in'
 	expect(await screen.findByRole('heading', { name: 'DNS clean-up' })).toBeTruthy();
 	expect(screen.getByText('Stale and delete thresholds are under Monitoring › Lifecycle.')).toBeTruthy();
 	expect(document.querySelector('a[href="/monitoring/lifecycle"]')).toBeNull();
+});
+
+const previews = () => calls.filter((c) => c.path === '/v1/deployments/retention');
+const patches = () => calls.filter((c) => c.method === 'PATCH');
+const removing = (n: number) => () => Response.json({ would_remove: n, oldest: '2026-01-03T10:00:00Z', days: 30, keep: 10, max_months: 12 });
+async function saveRetention(label: string, value: string) {
+	at('retention');
+	render(Page);
+	await fireEvent.input(await screen.findByLabelText(label), { target: { value } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+}
+const days = 'Keep deployments (days, 0 = no normal rule)';
+
+for (const [label, key, value, query] of [
+	[days, 'deployment_days', 30, '?days=30&keep=10&max_months=12'],
+	['Always keep before the current one (deployments)', 'deployment_keep', 3, '?days=90&keep=3&max_months=12'],
+	['Hard limit (months, 0 = none)', 'deployment_max_months', 6, '?days=90&keep=10&max_months=6']
+] as const) {
+	it(`${key} is read in the preview with all three values, then saved`, async () => {
+		await saveRetention(label, String(value));
+		await waitFor(() => expect(patches().length).toBe(1));
+		expect(previews().map((c) => c.search)).toEqual([query]);
+		expect(patches()[0].body).toEqual({ [key]: value });
+	});
+}
+
+it('the three deployment fields follow the audit log days', async () => {
+	at('retention');
+	render(Page);
+	await screen.findByLabelText('Change history (days)');
+	const labels = [...document.querySelectorAll('form .field label')].map((l) => l.textContent?.trim());
+	expect(labels.slice(2, 6)).toEqual(['Audit log and drift events (days, 0 keeps all)', days, 'Always keep before the current one (deployments)', 'Hard limit (months, 0 = none)']);
+});
+
+it('rules that remove deployments ask with the count before saving', async () => {
+	previewAnswer = removing(4);
+	await saveRetention(days, '30');
+	expect(await screen.findByText('These rules remove 4 deployments now, with their backup files. This cannot be undone. Preserved copies stay.')).toBeTruthy();
+	expect(patches()).toEqual([]);
+	await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
+	await waitFor(() => expect(patches().length).toBe(1));
+	expect(patches()[0].body).toEqual({ deployment_days: 30 });
+	expect(patches()[0].search).not.toContain('dry_run');
+});
+
+it('one deployment is asked about in the singular', async () => {
+	previewAnswer = removing(1);
+	await saveRetention(days, '30');
+	expect(await screen.findByText('These rules remove 1 deployment now, with its backup files. This cannot be undone. Preserved copies stay.')).toBeTruthy();
+});
+
+it('Cancel on the count saves nothing', async () => {
+	previewAnswer = removing(4);
+	await saveRetention(days, '30');
+	await fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+	expect(screen.queryByRole('dialog')).toBeNull();
+	expect(patches()).toEqual([]);
+});
+
+it('a preview that removes nothing saves without asking', async () => {
+	await saveRetention(days, '30');
+	expect(await screen.findByText('Saved.')).toBeTruthy();
+	expect(previews().length).toBe(1);
+	expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('a failed preview shows its problem and saves nothing', async () => {
+	previewAnswer = () => Response.json({ status: 500, title: 'PREVIEW-FAILED' }, { status: 500, headers: { 'Content-Type': 'application/problem+json' } });
+	await saveRetention(days, '30');
+	expect(await screen.findByText('PREVIEW-FAILED')).toBeTruthy();
+	expect(patches()).toEqual([]);
+});
+
+it('a preview with no answer saves nothing', async () => {
+	previewAnswer = () => {
+		throw new TypeError('network');
+	};
+	await saveRetention(days, '30');
+	expect(await screen.findByText(/No answer from the API/)).toBeTruthy();
+	expect(patches()).toEqual([]);
+});
+
+it('a change of another retention field reads no preview', async () => {
+	await saveRetention('Change history (days)', '10');
+	await waitFor(() => expect(patches().length).toBe(1));
+	expect(previews()).toEqual([]);
 });

@@ -162,3 +162,46 @@ it('the list is read again after a preserved copy is restored', async () => {
 	await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restore' }));
 	await vi.waitFor(() => expect(reads).toBe(2));
 });
+
+it('the page has Clean up now below the preserved copies, and reads the list again after it', async () => {
+	let reads = 0;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
+		if (u.pathname === '/v1/deployments/retention') return Response.json({ would_remove: 1, oldest: dep.started, days: 90, keep: 10, max_months: 12 });
+		if (u.pathname === '/v1/deployments/cleanup') return Response.json({ removed: 1, failed: [] });
+		if (u.pathname === '/v1/deployments') {
+			reads++;
+			return Response.json({ deployments: [dep], page: { total: 1, offset: 0, limit: 25 } });
+		}
+		return new Response(null, { status: 500 });
+	});
+	render(List);
+	await screen.findByText('bak-1');
+	const button = screen.getByRole('button', { name: 'Clean up now' });
+	expect(screen.getByRole('heading', { name: 'Preserved' }).compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	await fireEvent.click(button);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Clean up' }));
+	await vi.waitFor(() => expect(reads).toBe(2));
+});
+
+const problemAnswer = (status: number, title: string) => () => Response.json({ status, title }, { status, headers: { 'Content-Type': 'application/problem+json' } });
+function stubDetail(answer: () => Response) {
+	vi.stubGlobal('fetch', async () => answer());
+}
+
+it('a removed deployment says so, with a link to all, no error box and no Restore', async () => {
+	stubDetail(problemAnswer(404, 'NOT-FOUND-TITLE'));
+	render(Detail);
+	expect(await screen.findByText('Removed by retention, or never existed.')).toBeInTheDocument();
+	expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Deployment d1');
+	expect(screen.getByRole('link', { name: 'All deployments' })).toHaveAttribute('href', '/operations/deployments');
+	expect(screen.queryByText('NOT-FOUND-TITLE')).toBeNull();
+	expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
+});
+
+it('another problem on the deployment page is shown as a problem', async () => {
+	stubDetail(problemAnswer(500, 'STORE-FAILED'));
+	render(Detail);
+	expect(await screen.findByText('STORE-FAILED')).toBeInTheDocument();
+	expect(screen.queryByText('Removed by retention, or never existed.')).toBeNull();
+});

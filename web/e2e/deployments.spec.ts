@@ -101,3 +101,34 @@ test('a preserved copy brings back the state it was taken of', async ({ page }) 
 	await deploy(page);
 	expect(readLive()).not.toContain('example.test');
 });
+
+test('clean up now says what it removes, and a removed deployment has its page', async ({ page }) => {
+	test.skip(token === '', 'MOORING_E2E_TOKEN not set');
+	await loginClean(page);
+	await openTab(page, 'Deployments');
+	const cleanup = page.locator('section.cleanup');
+	const button = cleanup.getByRole('button', { name: 'Clean up now' });
+
+	// The real API: the deployments of this stack are new, none is due.
+	await button.click();
+	await expect(cleanup.getByText('Nothing to clean up.')).toBeVisible();
+
+	// Answered here: making a deployment old needs the server's clock.
+	await page.route(/\/v1\/deployments\/retention/, (route) =>
+		route.fulfill({ json: { would_remove: 2, oldest: '2026-01-03T10:00:00Z', days: 90, keep: 10, max_months: 12 } })
+	);
+	await page.route('**/v1/deployments/cleanup', (route) => route.fulfill({ json: { removed: 2, failed: [] } }));
+	await button.click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog).toContainText('Remove 2 deployments and their backup files?');
+	const reread = page.waitForRequest((r) => r.method() === 'GET' && /\/v1\/deployments\?/.test(r.url()));
+	await dialog.getByRole('button', { name: 'Clean up' }).click();
+	await expect(cleanup.getByText('Removed 2.')).toBeVisible();
+	await reread;
+	expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+
+	await page.goto('/operations/deployments/01a26000-0000-7000-8000-ffffffffffff');
+	await expect(page.getByText('Removed by retention, or never existed.')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'All deployments' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Restore' })).toHaveCount(0);
+});

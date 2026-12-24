@@ -4,7 +4,7 @@
 	import ProblemList from '../../../../lib/components/ProblemList.svelte';
 	import Tabs from '../../../../lib/components/Tabs.svelte';
 	import DataTable from '../../../../lib/components/DataTable.svelte';
-	import { api, problemOf, type Problem } from '../../../../lib/api/client';
+	import { api, noRead, problemOf, type Problem } from '../../../../lib/api/client';
 	import { loadMooring, mooring, saveMooring, type MooringPatch, type MooringSettings } from '../../../../lib/stores/mooring';
 	import { page } from '$app/state';
 
@@ -37,6 +37,9 @@
 			{ key: 'history_days', label: 'Change history (days)', kind: 'number' },
 			{ key: 'lease_history_days', label: 'Lease history (days, 0 keeps all)', kind: 'number' },
 			{ key: 'audit_retention_days', label: 'Audit log and drift events (days, 0 keeps all)', kind: 'number' },
+			{ key: 'deployment_days', label: 'Keep deployments (days, 0 = no normal rule)', kind: 'number' },
+			{ key: 'deployment_keep', label: 'Always keep before the current one (deployments)', kind: 'number' },
+			{ key: 'deployment_max_months', label: 'Hard limit (months, 0 = none)', kind: 'number' },
 			{ key: 'audit_prune_hours', label: 'Audit clean-up interval (hours)', kind: 'number' }
 		] },
 		{ id: 'host', label: 'Host-managed', fields: [] }
@@ -51,6 +54,8 @@
 	let warnings = $state<string[] | null>(null);
 	let note = $state('');
 	let confirm = $state(false);
+	let checking = $state(false); // the preview of new retention rules is read
+	let due = $state<{ count: number; body: MooringPatch } | null>(null); // what the rules would remove, waiting for Save
 	let hostRows = $state<{ name: string; value: string; env: string }[]>([]);
 	let hostProblem = $state<Problem | null>(null);
 
@@ -95,18 +100,21 @@
 	const hasPath = (p: string) => !!problem?.errors?.some((e) => e.path === p);
 	const general = $derived(problem && problem.status !== 412 && !problem.errors?.some((e) => e.path && section.fields.some((f) => f.key === e.path)) ? problem : null);
 
-	async function run(dry: boolean) {
+	const emptyFields = () => section.fields.filter((f) => f.kind === 'number' && (form[f.key] === null || form[f.key] === undefined || form[f.key] === '' || Number.isNaN(Number(form[f.key]))));
+
+	/** run checks or saves body: the form's changes, or the ones a preview was read for. */
+	async function run(dry: boolean, body?: MooringPatch) {
 		const m = $mooring;
 		if (!m) return;
 		note = '';
 		// An emptied number field would be sent as 0 (for retention: keep all).
-		const empty = section.fields.filter((f) => f.kind === 'number' && (form[f.key] === null || form[f.key] === undefined || form[f.key] === '' || Number.isNaN(Number(form[f.key]))));
+		const empty = emptyFields();
 		if (empty.length) {
 			warnings = null;
 			problem = { status: 422, title: 'Some values are missing', errors: empty.map((f) => ({ path: f.key, code: 'invalid_setting', message: 'Enter a number.' })) };
 			return;
 		}
-		const body = patch();
+		body ??= patch();
 		if (Object.keys(body).length === 0) {
 			problem = null;
 			warnings = null;
@@ -133,8 +141,29 @@
 		}
 	}
 	function trySave() {
-		if (patch().dns_writes === true) confirm = true;
+		const body = patch();
+		if (body.dns_writes === true) confirm = true;
+		else if (!emptyFields().length && ('deployment_days' in body || 'deployment_keep' in body || 'deployment_max_months' in body)) void preview(body);
 		else void run(false);
+	}
+	/** preview saves body, asking first when its retention rules remove deployments now. */
+	async function preview(body: MooringPatch) {
+		if (checking) return;
+		checking = true;
+		note = '';
+		const query = { days: Number(form.deployment_days), keep: Number(form.deployment_keep), max_months: Number(form.deployment_max_months) };
+		let count: number | null = null;
+		try {
+			const { data, response, error } = await api.GET('/v1/deployments/retention', { params: { query } });
+			if (data) count = data.would_remove;
+			else problem = problemOf(response, error);
+		} catch {
+			problem = noRead;
+		}
+		checking = false;
+		if (count === null) warnings = null;
+		else if (count > 0) due = { count, body };
+		else await run(false, body);
 	}
 	const idOf = (k: string) => 'mf-' + k;
 </script>
@@ -171,7 +200,7 @@
 		<ProblemList problem={general} />
 		<div class="buttons foot">
 			<button type="button" onclick={() => void run(true)}>Check</button>
-			<button type="submit" class="primary">Save</button>
+			<button type="submit" class="primary" disabled={checking}>Save</button>
 		</div>
 	</form>
 	{#if note}<p role="status">{note}</p>{/if}
@@ -187,6 +216,14 @@
 		message="Turn on DNS writes? Mooring will add and remove records in the zones it manages."
 		onconfirm={() => { confirm = false; void run(false); }}
 		oncancel={() => (confirm = false)}
+	/>
+{/if}
+{#if due}
+	<Confirm
+		message={`These rules remove ${due.count === 1 ? '1 deployment now, with its' : `${due.count} deployments now, with their`} backup files. This cannot be undone. Preserved copies stay.`}
+		confirmLabel="Save"
+		onconfirm={() => { const body = due?.body; due = null; void run(false, body); }}
+		oncancel={() => (due = null)}
 	/>
 {/if}
 
