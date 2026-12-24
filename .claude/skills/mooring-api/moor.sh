@@ -90,7 +90,8 @@ gated() { # METHOD PATH -> 0 when the route needs Dan's go
 		"POST /v1/reconcile" | "POST /v1/live/adopt" | \
 		"POST /v1/import" | "POST /v1/import/live" | "PUT /v1/leases" | \
 		"POST /v1/dhcpd/restart" | \
-		"POST /v1/dns/sweep" | "POST /v1/dns/findings/"*/remove) return 0 ;;
+		"POST /v1/dns/sweep" | "POST /v1/dns/findings/"*/remove | \
+		"POST /v1/preserved/"*/restore | "DELETE /v1/preserved/"*) return 0 ;;
 	"PATCH /v1/settings/mooring" | "PATCH /v1/settings/lifecycle") ! dry_run "$q" || return 1; return 0 ;;
 	esac
 	return 1

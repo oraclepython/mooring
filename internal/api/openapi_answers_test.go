@@ -81,6 +81,7 @@ func answerFixture(t *testing.T) (*leaseFx, string) {
 	ns10, _ := profile.Lookup("ns10")
 	f.srv.cfg.Profile = ns10
 	s := f.srv
+	s.RegisterPreserved()
 	s.RegisterGroups()
 	s.RegisterSharedNetworks()
 	s.RegisterClasses()
@@ -110,6 +111,7 @@ func answerFixture(t *testing.T) (*leaseFx, string) {
 		body(t, f.do("POST", "/v1/watches", f.authHdr(), `{"type":"dhcpack","target_kind":"host","target":"`+hid+`"}`), 201)
 	}
 	body(t, f.deploy(f.tag), 201)
+	body(t, f.keep("answers"), 201)
 	ev := collectEvents(t, f.depFixture)
 	rm := body(t, f.do("POST", "/v1/dhcpd/restart", f.authHdr(), "", "Prefer", "respond-async"), 202)
 	restartID, _ := rm["id"].(string)
@@ -146,6 +148,7 @@ func richFixture(t *testing.T) (*fixture, blockIDs) {
 	f.srv.cfg.Profile = ns10
 	s := f.srv
 	s.RegisterSharedNetworks()
+	s.RegisterPreserved()
 	s.RegisterGroups()
 	s.RegisterClasses()
 	s.RegisterFailoverPeers()
