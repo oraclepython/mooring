@@ -542,6 +542,9 @@ func TestDeploySecretSweep(t *testing.T) {
 	for _, r := range rows {
 		get("GET", "/v1/deployments/"+r.ID)
 		get("GET", "/v1/deployments/"+r.ID+"?ddns=1")
+		get("GET", "/v1/deployments/"+r.ID+"/file")
+		get("GET", "/v1/deployments/"+r.ID+"/diff")
+		get("GET", "/v1/deployments/"+r.ID+"/diff?against=live")
 		j, _ := json.Marshal(r)
 		bodies = append(bodies, string(j))
 	}

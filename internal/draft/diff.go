@@ -88,32 +88,109 @@ type op struct {
 	text string
 }
 
-// unified returns the hunks of the line diff of a to b with ctx lines of
-// context (LCS based; configs are small).
-func unified(a, b []string, ctx int) string {
-	n, m := len(a), len(b)
-	l := make([][]int32, n+1)
-	for i := range l {
-		l[i] = make([]int32, m+1)
+// Line is one line of a line difference: Op is ' ' (in both texts), '-' (in
+// the first only) or '+' (in the second only). Old and New are its 1-based
+// numbers in the two texts, 0 where it is not in that one.
+type Line struct {
+	Op       byte
+	Old, New int
+	Text     string
+}
+
+// LineDiff returns every line of a and of b, in order, as the edit script
+// from a to b. An empty text has no lines. The result is never nil.
+func LineDiff(a, b string) []Line {
+	split := func(s string) []string {
+		if s == "" {
+			return nil
+		}
+		return lines(s)
 	}
-	for i := n - 1; i >= 0; i-- {
-		for j := m - 1; j >= 0; j-- {
-			if a[i] == b[j] {
-				l[i][j] = l[i+1][j+1] + 1
-			} else {
-				l[i][j] = max(l[i+1][j], l[i][j+1])
-			}
+	ops := script(split(a), split(b))
+	out := make([]Line, len(ops))
+	old, now := 0, 0
+	for k, o := range ops {
+		out[k] = Line{Op: o.c, Text: o.text}
+		if o.c != '+' {
+			old++
+			out[k].Old = old
+		}
+		if o.c != '-' {
+			now++
+			out[k].New = now
 		}
 	}
+	return out
+}
+
+// maxCells bounds the table of script (rows times columns).
+const maxCells = 25_000_000
+
+// script is the edit script of a to b (LCS based). The common prefix is
+// taken as it is; when the rest is above maxCells the common suffix is too,
+// and when it still is, the middle is removed whole and added whole.
+func script(a, b []string) []op {
 	var ops []op
+	for len(a) > 0 && len(b) > 0 && a[0] == b[0] {
+		ops = append(ops, op{' ', a[0]})
+		a, b = a[1:], b[1:]
+	}
+	var suffix []string
+	if len(a)*len(b) > maxCells {
+		k := 0
+		for k < len(a) && k < len(b) && a[len(a)-1-k] == b[len(b)-1-k] {
+			k++
+		}
+		suffix = a[len(a)-k:]
+		a, b = a[:len(a)-k], b[:len(b)-k]
+	}
+	if len(a)*len(b) > maxCells {
+		for _, t := range a {
+			ops = append(ops, op{'-', t})
+		}
+		for _, t := range b {
+			ops = append(ops, op{'+', t})
+		}
+	} else {
+		ops = appendLCS(ops, a, b)
+	}
+	for _, t := range suffix {
+		ops = append(ops, op{' ', t})
+	}
+	return ops
+}
+
+// appendLCS appends the longest-common-subsequence script of a to b to ops.
+func appendLCS(ops []op, a, b []string) []op {
+	n, m := len(a), len(b)
+	// The walk below only asks, where two lines differ, whether adding b's is
+	// at least as good as removing a's: one bit a cell and two rows of lengths,
+	// not a table of lengths (BenchmarkLineDiff, 5,000 lines: 102 MB to 3 MB).
+	add := make([]uint64, (n*m+63)/64)
+	row, below := make([]int32, m+1), make([]int32, m+1)
+	for i := n - 1; i >= 0; i-- {
+		for j := m - 1; j >= 0; j-- {
+			if row[j+1] >= below[j] {
+				c := i*m + j
+				add[c/64] |= 1 << (c % 64)
+			}
+			if a[i] == b[j] {
+				row[j] = below[j+1] + 1
+			} else {
+				row[j] = max(below[j], row[j+1])
+			}
+		}
+		row, below = below, row
+	}
 	i, j := 0, 0
 	for i < n || j < m {
+		c := i*m + j
 		switch {
 		case i < n && j < m && a[i] == b[j]:
 			ops = append(ops, op{' ', a[i]})
 			i++
 			j++
-		case j < m && (i == n || l[i][j+1] >= l[i+1][j]):
+		case j < m && (i == n || add[c/64]&(1<<(c%64)) != 0):
 			ops = append(ops, op{'+', b[j]})
 			j++
 		default:
@@ -121,6 +198,13 @@ func unified(a, b []string, ctx int) string {
 			i++
 		}
 	}
+	return ops
+}
+
+// unified returns the hunks of the line diff of a to b with ctx lines of
+// context.
+func unified(a, b []string, ctx int) string {
+	ops := script(a, b)
 	// Mark the ops within ctx of a change, then emit runs of them.
 	keep := make([]bool, len(ops))
 	for k, o := range ops {

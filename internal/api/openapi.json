@@ -12073,6 +12073,176 @@
     ]
    }
   },
+  "/v1/deployments/{id}/file": {
+   "get": {
+    "summary": "The dhcpd.conf a deployment installed, secrets masked (read-only; needs no helper)",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeploymentFile"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "Unknown deployment, or no_live_file: no live file is configured",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "file_unavailable: the file of this deployment cannot be shown: its configuration cannot be written again and no backup holds it",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
+  "/v1/deployments/{id}/diff": {
+   "get": {
+    "summary": "Line difference to the dhcpd.conf a deployment installed, secrets masked (read-only; needs no helper)",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "against",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "before",
+        "live"
+       ],
+       "default": "before"
+      },
+      "description": "before (default): from the deployment's backup, the file before it. live: from the live file as it is now; it need not parse"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeploymentDiff"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "invalid_against: against must be before or live",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Missing or wrong bearer token (no details)"
+     },
+     "404": {
+      "description": "Unknown deployment, or no_live_file: no live file is configured",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "no_backup (against=before): the deployment only recorded the configuration, or there is no backup, or it cannot be read; file_unavailable: the file of this deployment cannot be shown: its configuration cannot be written again and no backup holds it",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Internal error",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "live_unreadable (against=live): the live file cannot be read",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "bearer": []
+     },
+     {
+      "cookieAuth": []
+     }
+    ]
+   }
+  },
   "/v1/deployments/{id}/restore": {
    "post": {
     "summary": "Return to the state deployment {id} installed (or to the import revision, addressed by its revision id): the same pipeline as a deployment (drift check, dhcpd -t, backup, atomic install, restart, wait, restore on failure) on that revision's rendering. Needs an empty draft. On success a new revision with cause rollback (parent: the deployed revision) becomes the base and head; history is never rewound. The ETag is the new head. One deployment runs at a time; the response outlives the server's usual write timeout",
@@ -24954,6 +25124,14 @@
       "type": "string",
       "description": "ddns=1 only: why ddns_failures is absent: not applied, record-only, superseded by a later applied deployment, no helper, a deployment runs, started more than 7 days ago, or the helper failed"
      },
+     "older": {
+      "type": "string",
+      "description": "GET /v1/deployments/{id} only: the id of the next older deployment in the list's order; absent on the oldest"
+     },
+     "newer": {
+      "type": "string",
+      "description": "GET /v1/deployments/{id} only: the id of the next newer deployment in the list's order; absent on the newest"
+     },
      "steps": {
       "type": "array",
       "items": {
@@ -24977,6 +25155,93 @@
      },
      "page": {
       "$ref": "#/components/schemas/Page"
+     }
+    }
+   },
+   "DeploymentFile": {
+    "type": "object",
+    "required": [
+     "text",
+     "exact"
+    ],
+    "properties": {
+     "text": {
+      "type": "string",
+      "description": "The whole file, secrets masked"
+     },
+     "exact": {
+      "type": "boolean",
+      "description": "The installed file shown has the checksum the deployment recorded; false: it is the configuration written again as it is now"
+     }
+    }
+   },
+   "DeploymentDiffLine": {
+    "type": "object",
+    "required": [
+     "op",
+     "text"
+    ],
+    "properties": {
+     "op": {
+      "type": "string",
+      "enum": [
+       " ",
+       "+",
+       "-"
+      ],
+      "description": "In both files, only in the installed one, or only in the other"
+     },
+     "old": {
+      "type": "integer",
+      "description": "1-based line number in the file compared from; absent when the line is not in it"
+     },
+     "new": {
+      "type": "integer",
+      "description": "1-based line number in the installed file; absent when the line is not in it"
+     },
+     "text": {
+      "type": "string"
+     }
+    }
+   },
+   "DeploymentDiff": {
+    "type": "object",
+    "required": [
+     "against",
+     "lines",
+     "added",
+     "removed",
+     "secret_changed",
+     "exact"
+    ],
+    "properties": {
+     "against": {
+      "type": "string",
+      "enum": [
+       "before",
+       "live"
+      ]
+     },
+     "lines": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/DeploymentDiffLine"
+      },
+      "description": "Every line of both files, in order"
+     },
+     "added": {
+      "type": "integer"
+     },
+     "removed": {
+      "type": "integer"
+     },
+     "secret_changed": {
+      "type": "boolean",
+      "description": "A secret differs between the two files, which the masked lines do not show"
+     },
+     "exact": {
+      "type": "boolean",
+      "description": "The installed file shown has the checksum the deployment recorded; false: it is the configuration written again as it is now"
      }
     }
    },
