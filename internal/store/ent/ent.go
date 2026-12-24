@@ -33,6 +33,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/mooringsetting"
 	"github.com/oraclepython/mooring/internal/store/ent/notification"
 	"github.com/oraclepython/mooring/internal/store/ent/outage"
+	"github.com/oraclepython/mooring/internal/store/ent/preserved"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
 	"github.com/oraclepython/mooring/internal/store/ent/session"
 	"github.com/oraclepython/mooring/internal/store/ent/token"
@@ -118,6 +119,7 @@ func checkColumn(t, c string) error {
 			mooringsetting.Table:   mooringsetting.ValidColumn,
 			notification.Table:     notification.ValidColumn,
 			outage.Table:           outage.ValidColumn,
+			preserved.Table:        preserved.ValidColumn,
 			revision.Table:         revision.ValidColumn,
 			session.Table:          session.ValidColumn,
 			token.Table:            token.ValidColumn,

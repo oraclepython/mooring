@@ -52,6 +52,8 @@ const CodeDrift = "drift"
 const (
 	KindDeployment = "deployment"
 	KindRestart    = "restart"
+	// KindExclusive is the end hooks' reason after Exclusive.
+	KindExclusive = "exclusive"
 )
 
 // Deploy runs a deployment of the draft head (architecture §9.1). One runs
@@ -155,6 +157,32 @@ func (p *Pipeline) Restore(ctx context.Context, ifMatch, id string, d *deploy.De
 
 // BeginRestore is Restore's synchronous part, as BeginDeploy is Deploy's.
 func (p *Pipeline) BeginRestore(ctx context.Context, ifMatch, id string, d *deploy.Deployer) (*Run, error) {
+	return p.beginRestore(ctx, ifMatch, p.deploymentTarget(id), d)
+}
+
+// RestoreRevision is Restore of the revision revisionID, whether or not a
+// deployment row names it; what ends the rollback revision's summary
+// ("restore of <what>"). A revision that does not exist is
+// ErrUnknownDeployment.
+func (p *Pipeline) RestoreRevision(ctx context.Context, ifMatch, revisionID, what string, d *deploy.Deployer) (store.Deployment, error) {
+	r, err := p.BeginRestoreRevision(ctx, ifMatch, revisionID, what, d)
+	if err != nil {
+		return store.Deployment{}, err
+	}
+	return r.Wait()
+}
+
+// BeginRestoreRevision is RestoreRevision's synchronous part.
+func (p *Pipeline) BeginRestoreRevision(ctx context.Context, ifMatch, revisionID, what string, d *deploy.Deployer) (*Run, error) {
+	return p.beginRestore(ctx, ifMatch, p.revisionTarget(revisionID, what), d)
+}
+
+// restoreTarget finds the revision a restore installs and what the rollback
+// revision's summary names.
+type restoreTarget func(context.Context) (revID, what string, err error)
+
+// beginRestore is the body of BeginRestore and BeginRestoreRevision.
+func (p *Pipeline) beginRestore(ctx context.Context, ifMatch string, target restoreTarget, d *deploy.Deployer) (*Run, error) {
 	if !p.deploying.CompareAndSwap(false, true) {
 		return nil, ErrDeploymentRunning
 	}
@@ -165,7 +193,7 @@ func (p *Pipeline) BeginRestore(ctx context.Context, ifMatch, id string, d *depl
 		}
 	}()
 	p.startDeploy(KindDeployment)
-	pr, err := p.prepareRestore(ctx, ifMatch, id, d)
+	pr, err := p.prepareRestore(ctx, ifMatch, target, d)
 	if err != nil {
 		return nil, err
 	}
@@ -429,13 +457,29 @@ func (p *Pipeline) restartSecrets(ctx context.Context) []string {
 	return out
 }
 
+// Exclusive runs f on the caller's goroutine while holding the deploying
+// flag: meanwhile every operation that takes or checks the flag refuses with
+// ErrDeploymentRunning. It returns false at once, f not run, when one is
+// running. The end hooks then run with KindExclusive, also when f panics
+// (the panic goes on). The start hooks are not run and Restarting stays
+// false.
+func (p *Pipeline) Exclusive(f func()) bool {
+	if !p.deploying.CompareAndSwap(false, true) {
+		return false
+	}
+	defer p.endDeploy(KindExclusive)
+	f()
+	return true
+}
+
 // OnDeployEnd registers f to run, in its own goroutine, whenever the base
 // may have changed or dhcpd was restarted: with KindDeployment after every
 // Deploy or Restore that took the deploying flag has cleared it (whatever
 // the outcome, refusals before the work included), with KindRestart the
-// same way after a restart, with "reconcile" after a recorded reconcile.
-// Register before serving: it is not safe to call concurrently with Deploy,
-// Restore, Restart or Reconcile.
+// same way after a restart, with KindExclusive the same way after
+// Exclusive, with "reconcile" after a recorded reconcile. Register before
+// serving: it is not safe to call concurrently with Deploy, Restore,
+// Restart, Exclusive or Reconcile.
 func (p *Pipeline) OnDeployEnd(f func(reason string)) { p.deployEnd = append(p.deployEnd, f) }
 
 // OnDeployStart registers f to run, synchronously, right after a Deploy or
@@ -472,8 +516,9 @@ func (p *Pipeline) endDeploy(kind string) {
 // it to stand in for a running deployment.
 func (p *Pipeline) SetDeployingForTest(v bool) { p.deploying.Store(v) }
 
-// Deploying reports whether a Deploy, Restore or restart is running: Apply,
-// Reset, Adopt and Reconcile refuse with ErrDeploymentRunning meanwhile.
+// Deploying reports whether a Deploy, Restore, restart or Exclusive is
+// running: Apply, Reset, Adopt and Reconcile refuse with
+// ErrDeploymentRunning meanwhile.
 func (p *Pipeline) Deploying() bool { return p.deploying.Load() }
 
 // Restarting reports whether the running operation is a restart.
@@ -546,8 +591,49 @@ func (p *Pipeline) prepareDeploy(ctx context.Context, ifMatch string, d *deploy.
 	return pr, err
 }
 
+// deploymentTarget is Restore's lookup: the applied deployment id, or the
+// import revision id.
+func (p *Pipeline) deploymentTarget(id string) restoreTarget {
+	return func(ctx context.Context) (string, string, error) {
+		dep, err := p.Store.DeploymentGet(ctx, id)
+		switch {
+		case err == nil:
+			if dep.Status != store.DeploymentApplied {
+				return "", "", fmt.Errorf("%w: deployment %s is %s", ErrNotRestorable, id, dep.Status)
+			}
+			return dep.RevisionID, "deployment " + id, nil
+		case errors.Is(err, store.ErrNotFound):
+			// The import revision is a deployment without a row.
+			r, err := p.Store.Revision(ctx, id)
+			if errors.Is(err, store.ErrNotFound) || err == nil && r.Cause != store.CauseImport {
+				return "", "", ErrUnknownDeployment
+			}
+			if err != nil {
+				return "", "", err
+			}
+			return r.ID, "the import revision " + id, nil
+		default:
+			return "", "", err
+		}
+	}
+}
+
+// revisionTarget is RestoreRevision's lookup.
+func (p *Pipeline) revisionTarget(revisionID, what string) restoreTarget {
+	return func(ctx context.Context) (string, string, error) {
+		r, err := p.Store.Revision(ctx, revisionID)
+		if errors.Is(err, store.ErrNotFound) {
+			return "", "", ErrUnknownDeployment
+		}
+		if err != nil {
+			return "", "", err
+		}
+		return r.ID, what, nil
+	}
+}
+
 // prepareRestore is Restore's first step, under the pipeline's lock.
-func (p *Pipeline) prepareRestore(ctx context.Context, ifMatch, id string, d *deploy.Deployer) (prepared, error) {
+func (p *Pipeline) prepareRestore(ctx context.Context, ifMatch string, lookup restoreTarget, d *deploy.Deployer) (prepared, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if ifMatch == "" {
@@ -563,25 +649,8 @@ func (p *Pipeline) prepareRestore(ctx context.Context, ifMatch, id string, d *de
 	if dr.HeadID != dr.BaseID {
 		return prepared{}, ErrDraftNotEmpty
 	}
-	revID, what := "", "deployment "+id
-	dep, err := p.Store.DeploymentGet(ctx, id)
-	switch {
-	case err == nil:
-		if dep.Status != store.DeploymentApplied {
-			return prepared{}, fmt.Errorf("%w: deployment %s is %s", ErrNotRestorable, id, dep.Status)
-		}
-		revID = dep.RevisionID
-	case errors.Is(err, store.ErrNotFound):
-		// The import revision is a deployment without a row.
-		r, err := p.Store.Revision(ctx, id)
-		if errors.Is(err, store.ErrNotFound) || err == nil && r.Cause != store.CauseImport {
-			return prepared{}, ErrUnknownDeployment
-		}
-		if err != nil {
-			return prepared{}, err
-		}
-		revID, what = r.ID, "the import revision "+id
-	default:
+	revID, what, err := lookup(ctx)
+	if err != nil {
 		return prepared{}, err
 	}
 	if revID == dr.BaseID {

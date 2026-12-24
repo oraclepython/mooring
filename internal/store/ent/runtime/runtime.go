@@ -24,6 +24,7 @@ import (
 	"github.com/oraclepython/mooring/internal/store/ent/mooringsetting"
 	"github.com/oraclepython/mooring/internal/store/ent/notification"
 	"github.com/oraclepython/mooring/internal/store/ent/outage"
+	"github.com/oraclepython/mooring/internal/store/ent/preserved"
 	"github.com/oraclepython/mooring/internal/store/ent/revision"
 	"github.com/oraclepython/mooring/internal/store/ent/schema"
 	"github.com/oraclepython/mooring/internal/store/ent/session"
@@ -433,6 +434,24 @@ func init() {
 	outageDescID := outageFields[0].Descriptor()
 	// outage.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	outage.IDValidator = outageDescID.Validators[0].(func(string) error)
+	preservedFields := schema.Preserved{}.Fields()
+	_ = preservedFields
+	// preservedDescNote is the schema descriptor for note field.
+	preservedDescNote := preservedFields[1].Descriptor()
+	// preserved.DefaultNote holds the default value on creation for the note field.
+	preserved.DefaultNote = preservedDescNote.Default.(string)
+	// preservedDescDeploymentID is the schema descriptor for deployment_id field.
+	preservedDescDeploymentID := preservedFields[3].Descriptor()
+	// preserved.DefaultDeploymentID holds the default value on creation for the deployment_id field.
+	preserved.DefaultDeploymentID = preservedDescDeploymentID.Default.(string)
+	// preservedDescSize is the schema descriptor for size field.
+	preservedDescSize := preservedFields[6].Descriptor()
+	// preserved.DefaultSize holds the default value on creation for the size field.
+	preserved.DefaultSize = preservedDescSize.Default.(int64)
+	// preservedDescID is the schema descriptor for id field.
+	preservedDescID := preservedFields[0].Descriptor()
+	// preserved.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	preserved.IDValidator = preservedDescID.Validators[0].(func(string) error)
 	revisionHooks := schema.Revision{}.Hooks()
 	revision.Hooks[0] = revisionHooks[0]
 	revisionFields := schema.Revision{}.Fields()

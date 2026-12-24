@@ -69,6 +69,9 @@ type Notification func(*sql.Selector)
 // Outage is the predicate function for outage builders.
 type Outage func(*sql.Selector)
 
+// Preserved is the predicate function for preserved builders.
+type Preserved func(*sql.Selector)
+
 // Revision is the predicate function for revision builders.
 type Revision func(*sql.Selector)
 

@@ -584,6 +584,29 @@ var (
 			},
 		},
 	}
+	// PreservedColumns holds the columns for the "preserved" table.
+	PreservedColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "note", Type: field.TypeString, Default: ""},
+		{Name: "revision_id", Type: field.TypeString},
+		{Name: "deployment_id", Type: field.TypeString, Default: ""},
+		{Name: "rendered_sha256", Type: field.TypeString},
+		{Name: "created", Type: field.TypeTime},
+		{Name: "size", Type: field.TypeInt64, Default: 0},
+	}
+	// PreservedTable holds the schema information for the "preserved" table.
+	PreservedTable = &schema.Table{
+		Name:       "preserved",
+		Columns:    PreservedColumns,
+		PrimaryKey: []*schema.Column{PreservedColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "preserved_created_id",
+				Unique:  false,
+				Columns: []*schema.Column{PreservedColumns[5], PreservedColumns[0]},
+			},
+		},
+	}
 	// RevisionsColumns holds the columns for the "revisions" table.
 	RevisionsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeString},
@@ -693,6 +716,7 @@ var (
 		MooringSettingsTable,
 		NotificationsTable,
 		OutagesTable,
+		PreservedTable,
 		RevisionsTable,
 		SessionsTable,
 		TokensTable,
@@ -754,6 +778,9 @@ func init() {
 	}
 	OutagesTable.Annotation = &entsql.Annotation{
 		Table: "outages",
+	}
+	PreservedTable.Annotation = &entsql.Annotation{
+		Table: "preserved",
 	}
 	WatchesTable.Annotation = &entsql.Annotation{
 		Table: "watches",

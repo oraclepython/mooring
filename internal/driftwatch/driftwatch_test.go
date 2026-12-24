@@ -466,3 +466,42 @@ func TestOnRecordCalled(t *testing.T) {
 		t.Fatalf("OnRecord called for an unchanged check: %d %v", len(got), err)
 	}
 }
+
+// TestHookExclusive: the watcher stands down during an exclusive hold; the
+// check at its end records an edit made meanwhile, and resolves one put
+// back as an edit back.
+func TestHookExclusive(t *testing.T) {
+	f := newFx(t, true)
+	ctx := context.Background()
+	recorded := make(chan store.DriftEvent, 1)
+	f.c.OnRecord = func(e store.DriftEvent) { recorded <- e }
+	var by atomic.Value
+	f.c.Store = resolveLog{f.st, &by}
+	f.c.HookDeployEnd(ctx)
+	w := &Watcher{C: f.c}
+	during := func(live string, want store.DriftKind) {
+		t.Helper()
+		if !f.p.Exclusive(func() {
+			f.set(live)
+			w.Rearmed(ctx)
+			if len(recorded) != 0 {
+				t.Error("recorded during the hold")
+			}
+		}) {
+			t.Fatal("refused")
+		}
+		select {
+		case e := <-recorded:
+			if e.Kind != want {
+				t.Fatalf("recorded %+v, want %v", e, want)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("the check after the hold reported nothing")
+		}
+	}
+	during(strings.Replace(f.base, "192.168.1.10", "192.168.1.99", 1), store.DriftDrift)
+	during(f.base, store.DriftClear)
+	if by.Load() != ReasonEditBack {
+		t.Errorf("resolved by %v", by.Load())
+	}
+}
