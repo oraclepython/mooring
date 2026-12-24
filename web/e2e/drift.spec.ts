@@ -21,7 +21,7 @@ test('drift: a hand edit shows the red band and re-tests the batch', async ({ pa
 		{ timeout: 10_000 }
 	);
 	await handEdit();
-	await expect(page.getByText(/dhcpd\.conf changed on ns10 at \d\d:\d\d, not by Mooring/)).toBeVisible({ timeout: 10_000 });
+	await expect(page.getByText(/dhcpd\.conf changed on ns10 at \d\d:\d\d [A-Z]\S*, not by Mooring/)).toBeVisible({ timeout: 10_000 });
 	await rerun;
 	await expect(page.getByRole('link', { name: 'Reconcile' })).toBeVisible();
 	// Leave the queue empty for the specs that share this stack.
