@@ -1,6 +1,6 @@
 # Leg 26: helper progress signal — notes
 
-Status: **design, awaiting Dan's approval** (2026-12-23). No plan yet; nothing built.
+Status: **design approved by Dan 2026-12-23**; [plan](../plans/leg-26-helper-progress-signal.md) awaiting his approval. Nothing built.
 Item: N13 (B-181). Dan, 2026-12-23: approach B, with the quiet limit of 30 minutes on by default, and this document to be written.
 
 ## 1. Goal
@@ -55,7 +55,7 @@ that can be switched off and has a configurable period.
      back-off (1 s to 30 s) until a line arrives or the bounded read ends empty.
 5. **Blocked follower.** Each loop notes when it starts to handle a line or event and clears the note when done. `Health()` reports stuck when
    one has taken 2 minutes or more. Computed when asked, no timer, like the inspect failures.
-6. **A hang is reported only on proof:** the reopened stream (or inspect, for the event stream) brings something more than 5 s older than the
+6. **A hang is reported only on proof:** the reopened stream (or inspect, for the event stream) brings something more than 2 s older than the
    reopening that the old stream never delivered. Then:
    - a Warn in the helper's log;
    - a new event type `stream-hung` (source `publisher`; detail: which stream, the last time it delivered, when the hang was found), shown
