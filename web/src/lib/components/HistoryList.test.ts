@@ -1,3 +1,4 @@
+import { fmtTime } from '../time';
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const refresh = vi.hoisted(() => vi.fn());
@@ -31,7 +32,7 @@ it('renders rows with local time, actor and joined IPs', async () => {
 	stub(() => Response.json({ items: [entry(1)], next: '' }));
 	render(HistoryList);
 	expect(await screen.findByText('name1')).toBeInTheDocument();
-	expect(screen.getByText(new Date(Date.UTC(2026, 11, 10, 10, 0, 1)).toLocaleString())).toBeInTheDocument();
+	expect(screen.getByText(fmtTime(Date.UTC(2026, 11, 10, 10, 0, 1)))).toBeInTheDocument();
 	expect(screen.getByText('tok1')).toBeInTheDocument();
 	expect(screen.getByText('10.0.0.1, 10.0.1.1')).toBeInTheDocument();
 	expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();

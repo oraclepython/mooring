@@ -1,3 +1,4 @@
+import { fmtTime } from '../time';
 import { get } from 'svelte/store';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -63,7 +64,7 @@ it('502 dhcpd_not_ready shows the sentence, the restart time and the problems', 
 	expect(await screen.findByText('dhcpd did not come back:')).toBeInTheDocument();
 	expect(screen.getByText('line 3: bad option')).toBeInTheDocument();
 	expect(screen.getByText('line 9: <masked>')).toBeInTheDocument();
-	expect(screen.getByText(new RegExp(new Date('2026-12-10T10:00:00Z').toLocaleString()))).toBeInTheDocument();
+	expect(screen.getByText(new RegExp(fmtTime('2026-12-10T10:00:00Z')))).toBeInTheDocument();
 });
 
 it('502 dhcpd_restart_failed shows an error, not the "did not come back" list', async () => {
