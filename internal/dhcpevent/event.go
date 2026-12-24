@@ -53,6 +53,7 @@ const (
 	ConfigError  = "dhcpd-config-error"
 	Died         = "dhcpd-died"
 	Gap          = "gap"
+	StreamHung   = "stream-hung" // a stream had stopped delivering and was reopened
 )
 
 // Event sources.

@@ -21,6 +21,7 @@ type DockerAPI interface {
 	Inspect(ctx context.Context, container string) (helperproto.State, error)
 	FollowLogs(ctx context.Context, container string, since time.Time, fn func(line string) bool) error
 	Events(ctx context.Context, container string, since time.Time, fn func(helperproto.DockerEvent) bool) error
+	LogLines(ctx context.Context, container string, since time.Time, fn func(line string) bool) error
 }
 
 // Gap reasons.
@@ -69,6 +70,9 @@ type Follower struct {
 	// ReplayWait is how long a Docker events replay may take to show the
 	// start of a container started while unwatched; 0 = 5 s.
 	ReplayWait time.Duration
+	// QuietAfter closes and reopens a log stream that delivered no line for
+	// this long, in case it hangs; 0 = off.
+	QuietAfter time.Duration
 
 	inspectDie struct { // the last inspect-built die; events loop goroutine only (leg 21)
 		id   string
@@ -83,6 +87,7 @@ type Follower struct {
 	wake      chan struct{}        // a Docker start event: reconnect the log now
 	failSince map[string]time.Time // per loop: first failed inspect of the current run
 	failErr   map[string]string    // per loop: the latest inspect error
+	stuck     stuckState           // the log stream delivers nothing
 
 	noCursorReason string // reason of the first gap when the cursor is empty; "" = no-cursor
 }
@@ -275,6 +280,7 @@ func lineHash(msg string) string {
 
 func (f *Follower) logsLoop(ctx context.Context) error {
 	attempt := 0
+	forced := false // the last connection that told us anything was closed by us
 	for ctx.Err() == nil {
 		st, ok := f.inspect(ctx, "logs")
 		if !ok {
@@ -284,16 +290,33 @@ func (f *Follower) logsLoop(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		first, progressed := true, false
+		first, progressed, judged := true, false, false
 		var ferr error
-		err = f.Docker.FollowLogs(ctx, f.Target, since, func(line string) bool {
+		cctx, cancel := context.WithCancelCause(ctx)
+		opened := f.now()
+		g := f.guardLog(cctx, cancel, since, opened)
+		err = f.Docker.FollowLogs(cctx, f.Target, since, func(line string) bool {
+			g.heard()
 			stamp, msg := helperproto.SplitStamp(line)
 			ts, perr := time.Parse(time.RFC3339Nano, stamp)
 			if stamp == "" || perr != nil {
-				return ctx.Err() == nil
+				return cctx.Err() == nil
 			}
 			ts = ts.UTC()
 			c := f.snapshot()
+			h := lineHash(msg)
+			seen := ts.Before(c.LogTime) || (ts.Equal(c.LogTime) && h == c.LogHash)
+			// A new line that was already there when a reopened connection
+			// started is one the closed stream should have delivered.
+			if forced && !seen && !judged {
+				judged = true
+				if opened.Sub(ts) > hungProof {
+					f.warnf("log stream had stopped delivering")
+					if ferr = f.appendEvent(StreamHungEvent(f.now(), "log", c.LogTime)); ferr != nil {
+						return false
+					}
+				}
+			}
 			if first {
 				first = false
 				if check && ts.After(c.LogTime) {
@@ -303,9 +326,8 @@ func (f *Follower) logsLoop(ctx context.Context) error {
 					}
 				}
 			}
-			h := lineHash(msg)
-			if ts.Before(c.LogTime) || (ts.Equal(c.LogTime) && h == c.LogHash) {
-				return ctx.Err() == nil
+			if seen {
+				return cctx.Err() == nil
 			}
 			// Lines at the cursor's own timestamp are re-read and
 			// re-processed; that is harmless only because the spool
@@ -325,8 +347,11 @@ func (f *Follower) logsLoop(ctx context.Context) error {
 			if ferr = f.update(saved, func(c *Cursor) { c.LogTime, c.LogHash = ts, h }); ferr != nil {
 				return false
 			}
-			return ctx.Err() == nil
+			return cctx.Err() == nil
 		})
+		cancel(nil)
+		<-g.done
+		cause := context.Cause(cctx) // the first cancel: ours, if the guard closed it
 		if ferr != nil {
 			return ferr
 		}
@@ -336,7 +361,22 @@ func (f *Follower) logsLoop(ctx context.Context) error {
 		if progressed {
 			attempt = 0
 		}
-		if err != nil {
+		closed := errors.Is(cause, errQuiet) || errors.Is(cause, errStuck)
+		if closed {
+			forced = true
+		} else if g.called || g.empty {
+			forced = false
+		}
+		if err == nil && !closed {
+			f.clearStuck()
+		}
+		if errors.Is(cause, errQuiet) {
+			f.logf("log quiet, reopening the stream")
+			continue
+		}
+		if errors.Is(cause, errStuck) {
+			f.warnStuck()
+		} else if err != nil {
 			f.logf("log stream failed, reconnecting", "err", err)
 		} else if st, ok := f.inspect(ctx, "logs"); !ok {
 			return nil
@@ -366,8 +406,8 @@ func (f *Follower) logsLoop(ctx context.Context) error {
 }
 
 // Health reports stuck when docker inspect has failed in one loop for at
-// least stuckAfter (logs checked first, then events). Computed from the
-// stamps on each call: no timer.
+// least stuckAfter (logs checked first, then events), computed from the
+// stamps on each call, or when the log stream is stuck.
 func (f *Follower) Health() Health {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -378,6 +418,9 @@ func (f *Follower) Health() Health {
 			return Health{Stuck: true, Problem: fmt.Sprintf("docker inspect of %s failing since %s (%s loop): %s",
 				f.Target, since.UTC().Format(time.RFC3339), loop, f.failErr[loop])}
 		}
+	}
+	if f.stuck.problem != "" {
+		return Health{Stuck: true, Problem: f.stuck.problem}
 	}
 	return Health{}
 }

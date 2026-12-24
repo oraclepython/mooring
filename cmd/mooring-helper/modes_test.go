@@ -446,6 +446,9 @@ func (noDocker) Inspect(context.Context, string) (helperproto.State, error) {
 func (noDocker) FollowLogs(context.Context, string, time.Time, func(string) bool) error {
 	return errors.New("no docker in test")
 }
+func (noDocker) LogLines(context.Context, string, time.Time, func(string) bool) error {
+	return errors.New("no docker in test")
+}
 func (noDocker) Events(context.Context, string, time.Time, func(helperproto.DockerEvent) bool) error {
 	return errors.New("no docker in test")
 }
