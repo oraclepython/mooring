@@ -1,17 +1,21 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { tick } from 'svelte';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/state', async () => await import('../../../lib/testing-page.svelte'));
 import { goto } from '$app/navigation';
 import { page as pg } from '../../../lib/testing-page.svelte';
 import List from './+page.svelte';
-import Detail from './[id]/+page.svelte';
+import Detail from './[id]/[tab]/+page.svelte';
+import DeploymentPage from '../../../lib/components/DeploymentPage.svelte';
+import { load as bare } from './[id]/+page';
+import { load as tabbed } from './[id]/[tab]/+page';
 import { fmtTime } from '../../../lib/time';
 
 const dep = { id: 'd1', revision_id: 'r1', status: 'applied', rendered_sha256: 'x', backup: 'bak-1', problems: [], started: '2026-12-03T10:00:00Z' };
 
 beforeEach(() => {
-	pg.params = { id: 'd1' };
+	pg.params = { id: 'd1', tab: 'details' };
 	pg.url = new URL('http://x/operations/deployments');
 	vi.mocked(goto).mockClear();
 });
@@ -44,7 +48,7 @@ it('a row links to its deployment, with its time formatted and record-only marke
 	stubList([{ ...dep, record_only: true }]);
 	render(List);
 	expect(await screen.findByText('applied (record only)')).toBeInTheDocument();
-	expect(screen.getByRole('link', { name: fmtTime(dep.started, null) })).toHaveAttribute('href', '/operations/deployments/d1');
+	expect(screen.getByRole('link', { name: fmtTime(dep.started, null) })).toHaveAttribute('href', '/operations/deployments/d1/details');
 });
 it('asks for the first page of 25', async () => {
 	const asked = stubList([dep]);
@@ -204,4 +208,214 @@ it('another problem on the deployment page is shown as a problem', async () => {
 	render(Detail);
 	expect(await screen.findByText('STORE-FAILED')).toBeInTheDocument();
 	expect(screen.queryByText('Removed by retention, or never existed.')).toBeNull();
+});
+
+it('a row carries the list it was opened from', async () => {
+	pg.url = new URL('http://x/operations/deployments?q=applied&offset=50&limit=50');
+	stubList([dep], 120);
+	render(List);
+	expect(await screen.findByRole('link', { name: fmtTime(dep.started, null) })).toHaveAttribute(
+		'href',
+		'/operations/deployments/d1/details?from=' + encodeURIComponent('q=applied&offset=50&limit=50')
+	);
+});
+
+/** redirected returns [status, location] of a load that redirects, or null. */
+function redirected(run: () => unknown) {
+	try {
+		run();
+	} catch (e) {
+		const r = e as { status: number; location: string };
+		return [r.status, r.location];
+	}
+	return null;
+}
+it('no tab and an unknown tab go to details, the search kept', () => {
+	const url = new URL('http://x/operations/deployments/d1?from=offset%3D25');
+	const to = [307, '/operations/deployments/d1/details?from=offset%3D25'];
+	expect(redirected(() => bare({ params: { id: 'd1' }, url }))).toEqual(to);
+	expect(redirected(() => tabbed({ params: { id: 'd1', tab: 'nope' }, url }))).toEqual(to);
+	for (const tab of ['details', 'changes', 'file']) expect(redirected(() => tabbed({ params: { id: 'd1', tab }, url }))).toBeNull();
+});
+
+/** stubOne answers each deployment read with dep, its id and the extra fields. */
+function stubOne(extra: Record<string, unknown> = {}) {
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const m = /\/v1\/deployments\/([^/]+)$/.exec(new URL(req.url).pathname);
+		return m ? Response.json({ ...dep, id: m[1], ...extra }) : new Response(null, { status: 500 });
+	});
+}
+const h1 = () => screen.getByRole('heading', { level: 1 });
+const path = () => screen.getByRole('navigation', { name: 'Path' });
+const tabTo = async (tab: string) => {
+	pg.params = { ...pg.params, tab };
+	await tick();
+};
+
+it('the path leads back to the page of the list it came from', async () => {
+	pg.url = new URL('http://x/operations/deployments/d1/details?from=' + encodeURIComponent('q=applied&offset=50&limit=50'));
+	stubOne();
+	render(Detail);
+	expect(path()).toHaveTextContent('Deployments › d1');
+	await vi.waitFor(() => expect(path()).toHaveTextContent('Deployments › ' + fmtTime(dep.started, null)));
+	expect(within(path()).getByRole('link', { name: 'Deployments' })).toHaveAttribute('href', '/operations/deployments?q=applied&offset=50&limit=50');
+	expect(h1()).toHaveTextContent('Deployment of ' + fmtTime(dep.started, null));
+});
+it('the path without from leads to the plain list', async () => {
+	stubOne();
+	render(Detail);
+	expect(within(path()).getByRole('link', { name: 'Deployments' })).toHaveAttribute('href', '/operations/deployments');
+});
+
+it('older and newer keep the tab and the query', async () => {
+	pg.params = { id: 'd1', tab: 'file' };
+	pg.url = new URL('http://x/operations/deployments/d1/file?from=offset%3D25&x=1');
+	stubOne({ older: 'd0', newer: 'd2' });
+	render(Detail);
+	expect(await screen.findByRole('link', { name: '‹ older' })).toHaveAttribute('href', '/operations/deployments/d0/file?from=offset%3D25&x=1');
+	expect(screen.getByRole('link', { name: 'newer ›' })).toHaveAttribute('href', '/operations/deployments/d2/file?from=offset%3D25&x=1');
+});
+it('at the ends older and newer are text, not links', async () => {
+	stubOne();
+	render(Detail);
+	await screen.findByRole('button', { name: 'Restore' });
+	for (const t of ['‹ older', 'newer ›']) {
+		expect(screen.getByText(t)).toHaveAttribute('aria-disabled', 'true');
+		expect(screen.queryByRole('link', { name: t })).toBeNull();
+	}
+});
+
+it.each([
+	['applied', 'ok', ''],
+	['running', 'info', 'It is still running.'],
+	['interrupted', 'warn', 'Only an applied deployment can be restored.'],
+	['restored', 'warn', 'Only an applied deployment can be restored.'],
+	['failed', 'error', 'Only an applied deployment can be restored.'],
+	['restore_failed', 'error', 'Only an applied deployment can be restored.']
+])('status %s: chip %s, Restore and its reason', async (status, tone, reason) => {
+	stubOne({ status, record_only: true });
+	render(Detail);
+	const button = await screen.findByRole('button', { name: 'Restore' });
+	expect(screen.getByText(`${status} (record only)`, { selector: '.chip' })).toHaveClass(tone);
+	if (reason) {
+		expect(button).toBeDisabled();
+		expect(button).toHaveAccessibleDescription(reason);
+		expect(screen.getByText(reason)).toBeVisible();
+	} else {
+		expect(button).toBeEnabled();
+		expect(button).not.toHaveAttribute('aria-describedby');
+	}
+});
+
+it('Restore is on all three tabs, the id and list on details only', async () => {
+	stubOne();
+	render(Detail);
+	await screen.findByRole('button', { name: 'Restore' });
+	expect(screen.getByText('d1', { selector: 'dd code' })).toBeInTheDocument();
+	for (const tab of ['changes', 'file']) {
+		await tabTo(tab);
+		expect(screen.getByRole('button', { name: 'Restore' })).toBeEnabled();
+		expect(screen.getByText('…')).toBeInTheDocument();
+		expect(screen.queryByText('bak-1')).toBeNull();
+		const name = tab === 'changes' ? 'Changes' : 'File';
+		expect(screen.getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
+	}
+});
+
+it('a restore result survives a tab change, not another deployment', async () => {
+	stubRestore(() => Response.json({ ...dep, id: 'd3' }, { status: 201 }));
+	render(Detail);
+	await restoreNow();
+	await screen.findByText('Applied');
+	await tabTo('file');
+	expect(screen.getByText('Applied')).toBeInTheDocument();
+	pg.params = { id: 'd2', tab: 'file' };
+	await tick();
+	expect(screen.queryByText('Applied')).toBeNull();
+});
+it('a lost answer survives a tab change, not another deployment', async () => {
+	let lose = true;
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const p = new URL(req.url).pathname;
+		if (p.endsWith('/restore') && lose) throw new TypeError('network');
+		if (p.endsWith('/v1/draft')) return Response.json({}, { headers: { ETag: '"h9"' } });
+		return Response.json({ ...dep, id: p.split('/').pop() });
+	});
+	render(Detail);
+	await restoreNow();
+	await screen.findByText(/may or may not have run/);
+	lose = false;
+	await tabTo('changes');
+	expect(screen.getByText(/may or may not have run/)).toBeInTheDocument();
+	expect(screen.getByRole('button', { name: 'Restore' })).toBeDisabled();
+	pg.params = { id: 'd2', tab: 'changes' };
+	await tick();
+	await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Restore' })).toBeEnabled());
+	expect(screen.queryByText(/may or may not have run/)).toBeNull();
+});
+it('a confirmed restore goes to the deployment it was confirmed on', async () => {
+	const posts: string[] = [];
+	let draft = (_: Response) => {};
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const p = new URL(req.url).pathname;
+		if (p.endsWith('/restore')) {
+			posts.push(p.split('/').slice(-2)[0]);
+			return Response.json({ ...dep, id: 'd3' }, { status: 201 });
+		}
+		if (p.endsWith('/v1/draft')) return new Promise<Response>((r) => (draft = r));
+		return Response.json({ ...dep, id: p.split('/').pop() });
+	});
+	render(Detail);
+	await restoreNow();
+	pg.params = { id: 'd2', tab: 'details' };
+	await tick();
+	draft(Response.json({}, { headers: { ETag: '"h9"' } }));
+	await vi.waitFor(() => expect(posts).toEqual(['d1']));
+});
+
+it('a removed deployment has no tabs, older or newer, and leads back to its page of the list', async () => {
+	pg.url = new URL('http://x/operations/deployments/d1/details?from=offset%3D25');
+	stubDetail(problemAnswer(404, 'gone'));
+	render(Detail);
+	await screen.findByText('Removed by retention, or never existed.');
+	expect(screen.getByRole('link', { name: 'All deployments' })).toHaveAttribute('href', '/operations/deployments?offset=25');
+	expect(screen.queryByRole('navigation', { name: 'Tabs' })).toBeNull();
+	expect(screen.queryByText('‹ older')).toBeNull();
+	expect(screen.queryByText('newer ›')).toBeNull();
+});
+
+/** stubSlow holds the read of d1 back; release answers it. */
+function stubSlow() {
+	let release = () => {};
+	const read = vi.fn();
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const id = new URL(req.url).pathname.split('/').pop();
+		if (id === 'd1') await new Promise<void>((r) => (release = r));
+		read(id);
+		return Response.json({ ...dep, id, backup: 'bak-of-' + id });
+	});
+	return {
+		read,
+		release: async () => {
+			release();
+			await vi.waitFor(() => expect(read).toHaveBeenCalledWith('d1'));
+			await new Promise((r) => setTimeout(r, 20));
+		}
+	};
+}
+it('on the page, a slow older answer is dropped', async () => {
+	const s = stubSlow();
+	render(Detail);
+	pg.params = { id: 'd2', tab: 'details' };
+	await screen.findByText('bak-of-d2');
+	await s.release();
+	expect(screen.getByText('bak-of-d2')).toBeInTheDocument();
+});
+it('in the component, a slow older answer is dropped', async () => {
+	const s = stubSlow();
+	const { rerender } = render(DeploymentPage, { id: 'd1', tab: 'details' });
+	await rerender({ id: 'd2', tab: 'details' });
+	await screen.findByText('bak-of-d2');
+	await s.release();
+	expect(screen.getByText('bak-of-d2')).toBeInTheDocument();
 });

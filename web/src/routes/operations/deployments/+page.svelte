@@ -1,15 +1,24 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { mooring } from '../../../lib/stores/mooring';
 	import { fmtTime } from '../../../lib/time';
 	import { api, problemOf } from '../../../lib/api/client';
 	import CleanUp from '../../../lib/components/CleanUp.svelte';
 	import ListPage from '../../../lib/components/ListPage.svelte';
 	import PreservedList from '../../../lib/components/PreservedList.svelte';
+	import { readQuery, writeQuery } from '../../../lib/listquery';
 
 	// a restore of a preserved copy adds a deployment, a clean-up removes some
 	let changes = $state(0);
 
 	const fields = [{ name: 'q', label: 'Id, status, revision or backup', kind: 'text' as const }];
+	// the list as shown, for the way back from a deployment
+	const from = $derived.by(() => {
+		const size = $mooring?.settings.page_size ?? 25;
+		const q = readQuery(page.url, fields.map((f) => f.name), size);
+		return writeQuery(q.filters, q.offset, q.limit, size).slice(1);
+	});
+	const rowHref = (r: Record<string, unknown>) => `/operations/deployments/${r.id}/details` + (from ? `?from=${encodeURIComponent(from)}` : '');
 	const columns = [
 		{ key: 'started', label: 'Started' },
 		{ key: 'status', label: 'Status' },
@@ -33,4 +42,4 @@
 	<CleanUp oncleaned={() => changes++} />
 {/snippet}
 
-<ListPage title="Deployments" noun="deployments" {fields} {columns} {load} {intro} rowHref={(r) => `/operations/deployments/${r.id}`} format={(k, v) => (k === 'started' ? fmtTime(String(v), $mooring) : String(v))} />
+<ListPage title="Deployments" noun="deployments" {fields} {columns} {load} {intro} {rowHref} format={(k, v) => (k === 'started' ? fmtTime(String(v), $mooring) : String(v))} />

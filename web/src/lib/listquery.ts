@@ -30,3 +30,11 @@ export function writeQuery(filters: Record<string, string>, offset: number, limi
 export function exportHref(path: string, format: 'csv' | 'conf', filters: Record<string, string>): string {
 	return '/api/v1/' + path + '/export?' + new URLSearchParams({ format, ...Object.fromEntries(Object.entries(filters).filter(([k]) => k !== 'format')) }).toString();
 }
+
+/** listFrom is the query string ('' or '?…') of the list a detail page was opened from: ?from= parsed and written again, never taken as it is. */
+export function listFrom(url: { searchParams: { get(name: string): string | null } }, names: string[], defLimit: number): string {
+	const from = url.searchParams.get('from');
+	if (!from || from.length > 500) return '';
+	const q = readQuery({ searchParams: new URLSearchParams(from) }, names, defLimit);
+	return writeQuery(q.filters, q.offset, q.limit, defLimit);
+}
