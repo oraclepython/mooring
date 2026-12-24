@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { mooring } from '../stores/mooring';
+	import { operation } from '../stores/operations';
 	import { fmtTime } from '../time';
 	import { api, noRead, problemOf, type Problem } from '../api/client';
 	import type { components } from '../api/schema';
@@ -15,6 +16,8 @@
 	let asking = $state<{ count: number; oldest: string } | null>(null);
 	let busy = $state(false); // from the click to the answer
 	let nothing = $state(false);
+	let behind = $state(false); // the clock is behind a recorded deployment
+	const operating = $derived(!!$operation && !$operation.result);
 	let result = $state<Result | null>(null);
 
 	const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -48,13 +51,15 @@
 		if (busy) return;
 		busy = true;
 		nothing = false;
+		behind = false;
 		result = null;
 		const p = await read();
 		if (p && p.would_remove > 0) {
 			asking = { count: p.would_remove, oldest: p.oldest ?? '' };
 			return;
 		}
-		nothing = !!p;
+		behind = !!p?.clock_behind;
+		nothing = !!p && !behind;
 		busy = false;
 	}
 	function cancel() {
@@ -66,7 +71,8 @@
 		asking = null;
 		try {
 			const { data, response, error } = await api.POST('/v1/deployments/cleanup');
-			if (data) result = data;
+			if (data?.clock_behind) behind = true;
+			else if (data) result = data;
 			else problem = problemOf(response, error);
 		} catch {
 			problem = { status: 0, title: 'No answer from the API. The clean-up may have run; the list shows what is left.' };
@@ -78,8 +84,9 @@
 
 <section class="cleanup">
 	{#if rules}<p class="rules">{line} <a href="/settings/mooring/retention">Change</a></p>{/if}
-	<button type="button" disabled={busy} onclick={start}>Clean up now</button>
+	<button type="button" disabled={busy || operating} onclick={start}>Clean up now</button>
 	{#if nothing}<p role="status">Nothing to clean up.</p>{/if}
+	{#if behind}<p role="status">Nothing is removed for now: a deployment is recorded later than the server's clock.</p>{/if}
 	{#if result}
 		<p role="status">Removed {result.removed}.</p>
 		{#each result.failed as f (f.id)}

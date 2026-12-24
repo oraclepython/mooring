@@ -19980,6 +19980,8 @@ export interface components {
             days: number;
             keep: number;
             max_months: number;
+            /** @description A deployment is recorded later than the server's clock, so nothing can be counted: would_remove is 0 and oldest absent */
+            clock_behind: boolean;
         };
         DeploymentCleanup: {
             removed: number;
@@ -19987,6 +19989,8 @@ export interface components {
                 id: string;
                 reason: string;
             }[];
+            /** @description A deployment is recorded later than the server's clock, so nothing is removed */
+            clock_behind: boolean;
         };
         MooringSettings: {
             impact_notes: boolean;
@@ -20011,7 +20015,7 @@ export interface components {
             leases_safety_net_seconds: number;
             /** @description Days a deployment is kept (the newest applied ones beyond that, see deployment_keep); 0: no normal rule. */
             deployment_days: number;
-            /** @description Applied deployments kept besides the current one, whatever their age. */
+            /** @description Applied deployments kept besides the current one, however old, until the hard limit. */
             deployment_keep: number;
             /** @description Months after which a deployment goes whatever it is; 0: no hard limit. */
             deployment_max_months: number;
@@ -20081,7 +20085,7 @@ export interface components {
             leases_safety_net_seconds?: number;
             /** @description Days a deployment is kept (the newest applied ones beyond that, see deployment_keep); 0: no normal rule. */
             deployment_days?: number;
-            /** @description Applied deployments kept besides the current one, whatever their age. */
+            /** @description Applied deployments kept besides the current one, however old, until the hard limit. */
             deployment_keep?: number;
             /** @description Months after which a deployment goes whatever it is; 0: no hard limit. */
             deployment_max_months?: number;

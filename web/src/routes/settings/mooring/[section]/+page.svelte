@@ -38,7 +38,7 @@
 			{ key: 'lease_history_days', label: 'Lease history (days, 0 keeps all)', kind: 'number' },
 			{ key: 'audit_retention_days', label: 'Audit log and drift events (days, 0 keeps all)', kind: 'number' },
 			{ key: 'deployment_days', label: 'Keep deployments (days, 0 = no normal rule)', kind: 'number' },
-			{ key: 'deployment_keep', label: 'Always keep before the current one (deployments)', kind: 'number' },
+			{ key: 'deployment_keep', label: 'Always keep before the current one (deployments, until the hard limit)', kind: 'number' },
 			{ key: 'deployment_max_months', label: 'Hard limit (months, 0 = none)', kind: 'number' },
 			{ key: 'audit_prune_hours', label: 'Audit clean-up interval (hours)', kind: 'number' }
 		] },
@@ -55,7 +55,8 @@
 	let note = $state('');
 	let confirm = $state(false);
 	let checking = $state(false); // the preview of new retention rules is read
-	let due = $state<{ count: number; body: MooringPatch } | null>(null); // what the rules would remove, waiting for Save
+	// what the rules would remove (behind: it cannot be counted), waiting for Save
+	let due = $state<{ count: number; behind: boolean; body: MooringPatch; etag: string } | null>(null);
 	let hostRows = $state<{ name: string; value: string; env: string }[]>([]);
 	let hostProblem = $state<Problem | null>(null);
 
@@ -102,8 +103,8 @@
 
 	const emptyFields = () => section.fields.filter((f) => f.kind === 'number' && (form[f.key] === null || form[f.key] === undefined || form[f.key] === '' || Number.isNaN(Number(form[f.key]))));
 
-	/** run checks or saves body: the form's changes, or the ones a preview was read for. */
-	async function run(dry: boolean, body?: MooringPatch) {
+	/** run checks or saves body: the form's changes, or the ones a preview was read for, with the ETag of then. */
+	async function run(dry: boolean, body?: MooringPatch, etag?: string) {
 		const m = $mooring;
 		if (!m) return;
 		note = '';
@@ -121,7 +122,7 @@
 			note = 'Nothing changed.';
 			return;
 		}
-		const r = await saveMooring(body, dry, m.etag);
+		const r = await saveMooring(body, dry, etag ?? m.etag);
 		if (r.ok) {
 			problem = null;
 			warnings = r.data.warnings ?? [];
@@ -148,22 +149,23 @@
 	}
 	/** preview saves body, asking first when its retention rules remove deployments now. */
 	async function preview(body: MooringPatch) {
-		if (checking) return;
+		if (checking || !$mooring) return;
+		const etag = $mooring.etag; // the save is of what was previewed
 		checking = true;
 		note = '';
 		const query = { days: Number(form.deployment_days), keep: Number(form.deployment_keep), max_months: Number(form.deployment_max_months) };
-		let count: number | null = null;
+		let answer: { would_remove: number; clock_behind: boolean } | null = null;
 		try {
 			const { data, response, error } = await api.GET('/v1/deployments/retention', { params: { query } });
-			if (data) count = data.would_remove;
+			if (data) answer = data;
 			else problem = problemOf(response, error);
 		} catch {
 			problem = noRead;
 		}
 		checking = false;
-		if (count === null) warnings = null;
-		else if (count > 0) due = { count, body };
-		else await run(false, body);
+		if (!answer) warnings = null;
+		else if (answer.clock_behind || answer.would_remove > 0) due = { count: answer.would_remove, behind: answer.clock_behind, body, etag };
+		else await run(false, body, etag);
 	}
 	const idOf = (k: string) => 'mf-' + k;
 </script>
@@ -220,9 +222,9 @@
 {/if}
 {#if due}
 	<Confirm
-		message={`These rules remove ${due.count === 1 ? '1 deployment now, with its' : `${due.count} deployments now, with their`} backup files. This cannot be undone. Preserved copies stay.`}
+		message={`${due.behind ? "What these rules remove cannot be counted now: a deployment is recorded later than the server's clock. They apply once the clock has passed it." : `These rules remove ${due.count === 1 ? '1 deployment now, with its' : `${due.count} deployments now, with their`} backup files.`} This cannot be undone. Preserved copies stay.`}
 		confirmLabel="Save"
-		onconfirm={() => { const body = due?.body; due = null; void run(false, body); }}
+		onconfirm={() => { const d = due; due = null; void run(false, d?.body, d?.etag); }}
 		oncancel={() => (due = null)}
 	/>
 {/if}

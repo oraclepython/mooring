@@ -34,8 +34,9 @@ type cleanFailure struct {
 }
 
 type cleanResult struct {
-	Removed int            `json:"removed"`
-	Failed  []cleanFailure `json:"failed"`
+	Removed     int            `json:"removed"`
+	Failed      []cleanFailure `json:"failed"`
+	ClockBehind bool           `json:"clock_behind"` // nothing was removed for it
 }
 
 func retentionPolicy(v store.MooringSettings) deploy.Policy {
@@ -54,6 +55,9 @@ func (s *Server) cleanDeployments(ctx context.Context) (res cleanResult, ok bool
 		s.retentionPending.Store(false)
 		err = s.removeExpired(ctx, &res)
 	})
+	if res.ClockBehind {
+		s.retentionSkipped(context.WithoutCancel(ctx))
+	}
 	if n := len(res.Failed); n > 0 {
 		ids := make([]string, n)
 		for i, f := range res.Failed {
@@ -70,6 +74,24 @@ func (s *Server) cleanDeployments(ctx context.Context) (res cleanResult, ok bool
 	return res, ok, err
 }
 
+// retentionSkipped says that nothing is removed while the clock is behind.
+func (s *Server) retentionSkipped(ctx context.Context) {
+	s.notifyDaily(ctx, s.clock(), "deployment-retention-skipped", "warning",
+		"Old deployments are not removed: a deployment is recorded later than the server's clock", "clock", nil)
+}
+
+const clockBehindWarning = "deployments not cleaned: the clock is behind a recorded deployment"
+
+// retentionFailed reports a pass that failed as a whole, unless it was stopped.
+func (s *Server) retentionFailed(ctx context.Context, err error) {
+	if ctx.Err() != nil {
+		return
+	}
+	s.log.Error("deployment retention failed", "err_type", errType(err), "err", err)
+	s.notifyDaily(ctx, s.clock(), "deployment-retention-failed", "warning",
+		"The clean-up of old deployments failed", "pass", nil)
+}
+
 // removeExpired is the clean-up itself, oldest first; it must run under
 // Exclusive. A deployment that cannot be removed is noted in res and stays.
 func (s *Server) removeExpired(ctx context.Context, res *cleanResult) error {
@@ -82,7 +104,8 @@ func (s *Server) removeExpired(ctx context.Context, res *cleanResult) error {
 	}
 	now := s.clock()
 	if deploy.ClockBehind(list, now) {
-		s.log.Warn("deployments not cleaned: the clock is behind a recorded deployment")
+		s.log.Warn(clockBehindWarning)
+		res.ClockBehind = true
 		return nil
 	}
 	// No helper: removing backups needs only the folders and the live name.
@@ -152,19 +175,19 @@ func (s *Server) retentionOnSettings() {
 	})
 }
 
-// retentionWork reports whether a pass has anything to do. It takes no hold,
-// which would refuse the edits and deployments of that moment; the pass itself
-// reads the list again. A clock that is behind counts, for its warning.
-func (s *Server) retentionWork(ctx context.Context) (bool, error) {
+// retentionWork reports whether a pass has anything to do, or cannot tell for a
+// clock that is behind. It takes no hold, which would refuse the edits and
+// deployments of that moment; the pass itself reads the list again.
+func (s *Server) retentionWork(ctx context.Context) (due, behind bool, err error) {
 	if s.store == nil || s.cfg.LiveFile == "" {
-		return false, nil
+		return false, false, nil
 	}
 	list, err := s.store.DeploymentList(ctx)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	now := s.clock()
-	return deploy.ClockBehind(list, now) || len(deploy.Expired(list, retentionPolicy(s.Mooring()), now)) > 0, nil
+	return len(deploy.Expired(list, retentionPolicy(s.Mooring()), now)) > 0, deploy.ClockBehind(list, now), nil
 }
 
 // retentionPass is the loop's clean-up. One skipped because an operation runs
@@ -173,14 +196,23 @@ func (s *Server) retentionPass(ctx context.Context) {
 	if ctx.Err() != nil {
 		return
 	}
-	if due, err := s.retentionWork(ctx); err == nil && !due {
+	due, behind, err := s.retentionWork(ctx)
+	if err != nil {
+		s.retentionFailed(ctx, err)
+		return
+	}
+	if behind {
+		s.log.Warn(clockBehindWarning)
+		s.retentionSkipped(ctx)
+	}
+	if !due {
 		s.retentionPending.Store(false)
 		return
 	}
 	// set before the attempt: the holder may end before the attempt returns
 	s.retentionPending.Store(true)
-	if _, _, err := s.cleanDeployments(ctx); err != nil && ctx.Err() == nil {
-		s.log.Error("deployment retention failed", "err_type", errType(err), "err", err)
+	if _, _, err := s.cleanDeployments(ctx); err != nil {
+		s.retentionFailed(ctx, err)
 	}
 }
 
@@ -191,6 +223,7 @@ type retentionPreview struct {
 	Days        int        `json:"days"`
 	Keep        int        `json:"keep"`
 	MaxMonths   int        `json:"max_months"`
+	ClockBehind bool       `json:"clock_behind"` // nothing can be counted for it
 }
 
 // handleRetention is GET /v1/deployments/retention: what a clean-up would
@@ -220,7 +253,9 @@ func (s *Server) handleRetention(w http.ResponseWriter, r *http.Request) {
 			s.failStore(w, r, err)
 			return
 		}
-		if gone := deploy.Expired(list, policy, s.clock()); len(gone) > 0 {
+		now := s.clock()
+		out.ClockBehind = deploy.ClockBehind(list, now)
+		if gone := deploy.Expired(list, policy, now); len(gone) > 0 {
 			out.WouldRemove, out.Oldest = len(gone), &gone[0].Started
 		}
 	}

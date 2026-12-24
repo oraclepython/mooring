@@ -23,7 +23,7 @@ let previewAnswer: () => Response;
 beforeEach(() => {
 	calls = [];
 	mooring.set(null);
-	previewAnswer = () => Response.json({ would_remove: 0, days: 90, keep: 10, max_months: 12 });
+	previewAnswer = () => Response.json({ would_remove: 0, days: 90, keep: 10, max_months: 12, clock_behind: false });
 	patchAnswer = () => Response.json({ settings, origin, version: 4, warnings: ['WARN-ONE'] }, { headers: { ETag: '"v4"' } });
 	vi.stubGlobal('fetch', async (req: Request) => {
 		const u = new URL(req.url.replace('/api/v1/', '/v1/'), 'http://x');
@@ -155,7 +155,7 @@ it('DNS clean-up says where the lifecycle settings are, without a second way in'
 
 const previews = () => calls.filter((c) => c.path === '/v1/deployments/retention');
 const patches = () => calls.filter((c) => c.method === 'PATCH');
-const removing = (n: number) => () => Response.json({ would_remove: n, oldest: '2026-01-03T10:00:00Z', days: 30, keep: 10, max_months: 12 });
+const removing = (n: number) => () => Response.json({ would_remove: n, oldest: '2026-01-03T10:00:00Z', days: 30, keep: 10, max_months: 12, clock_behind: false });
 async function saveRetention(label: string, value: string) {
 	at('retention');
 	render(Page);
@@ -166,7 +166,7 @@ const days = 'Keep deployments (days, 0 = no normal rule)';
 
 for (const [label, key, value, query] of [
 	[days, 'deployment_days', 30, '?days=30&keep=10&max_months=12'],
-	['Always keep before the current one (deployments)', 'deployment_keep', 3, '?days=90&keep=3&max_months=12'],
+	['Always keep before the current one (deployments, until the hard limit)', 'deployment_keep', 3, '?days=90&keep=3&max_months=12'],
 	['Hard limit (months, 0 = none)', 'deployment_max_months', 6, '?days=90&keep=10&max_months=6']
 ] as const) {
 	it(`${key} is read in the preview with all three values, then saved`, async () => {
@@ -182,7 +182,7 @@ it('the three deployment fields follow the audit log days', async () => {
 	render(Page);
 	await screen.findByLabelText('Change history (days)');
 	const labels = [...document.querySelectorAll('form .field label')].map((l) => l.textContent?.trim());
-	expect(labels.slice(2, 6)).toEqual(['Audit log and drift events (days, 0 keeps all)', days, 'Always keep before the current one (deployments)', 'Hard limit (months, 0 = none)']);
+	expect(labels.slice(2, 6)).toEqual(['Audit log and drift events (days, 0 keeps all)', days, 'Always keep before the current one (deployments, until the hard limit)', 'Hard limit (months, 0 = none)']);
 });
 
 it('rules that remove deployments ask with the count before saving', async () => {
@@ -237,4 +237,44 @@ it('a change of another retention field reads no preview', async () => {
 	await saveRetention('Change history (days)', '10');
 	await waitFor(() => expect(patches().length).toBe(1));
 	expect(previews()).toEqual([]);
+});
+
+it('the save sends the ETag the preview was read under, not a later one', async () => {
+	previewAnswer = removing(4);
+	await saveRetention(days, '30');
+	await screen.findByRole('dialog');
+	mooring.update((m) => ({ ...m!, version: 9, etag: '"v9"' }));
+	await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
+	await waitFor(() => expect(patches().length).toBe(1));
+	expect(patches()[0].ifMatch).toBe('"v3"');
+});
+
+it('a save without the question also sends the ETag of the preview', async () => {
+	previewAnswer = () => {
+		mooring.update((m) => ({ ...m!, etag: '"v9"' }));
+		return Response.json({ would_remove: 0, days: 30, keep: 10, max_months: 12, clock_behind: false });
+	};
+	await saveRetention(days, '30');
+	await waitFor(() => expect(patches().length).toBe(1));
+	expect(patches()[0].ifMatch).toBe('"v3"');
+});
+
+const uncounted = "What these rules remove cannot be counted now: a deployment is recorded later than the server's clock. They apply once the clock has passed it. This cannot be undone. Preserved copies stay.";
+const behind = () => Response.json({ would_remove: 0, days: 30, keep: 10, max_months: 12, clock_behind: true });
+
+it('with the clock behind, saving asks without a count', async () => {
+	previewAnswer = behind;
+	await saveRetention(days, '30');
+	expect(await screen.findByText(uncounted)).toBeTruthy();
+	expect(patches()).toEqual([]);
+	await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
+	await waitFor(() => expect(patches().length).toBe(1));
+	expect(patches()[0].body).toEqual({ deployment_days: 30 });
+});
+
+it('Cancel with the clock behind saves nothing', async () => {
+	previewAnswer = behind;
+	await saveRetention(days, '30');
+	await fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+	expect(patches()).toEqual([]);
 });
