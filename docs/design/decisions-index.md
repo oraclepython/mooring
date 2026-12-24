@@ -10,7 +10,7 @@ Where a leg has none, they are `<leg>-1`, `<leg>-2`, ... in table or list
 order. IDs marked "(session)" come from Dan's 2026-11-29 to 2026-12-01 answers
 and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 "Claude → Dan" (Claude's call later confirmed or changed by Dan). Swept
-2026-12-24 (legs 26, 27), 2026-12-22 (legs 21, 22, 23, 24), 2026-12-18 (legs 19, 20; 17d, 17e, 18b), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
+2026-12-24 (legs 26, 27, 28), 2026-12-22 (legs 21, 22, 23, 24), 2026-12-18 (legs 19, 20; 17d, 17e, 18b), 2026-12-17 (legs 17c2, 18a), 2026-12-12 (legs 16a, 16b, 17b; tracking and process), 2026-12-11 (leg 15e; leg 15d; live DNS session, fixes #52/#53), 2026-12-10 (legs 15a, 15b-1, 15b-2, 15b-3, 15c), 2026-12-05, including legs 7b, 12, 9a, the front-end design, 10a, 10b, 10c, the entity-ids design, 13a, 13b, 9b, 14a and 14b.
 
 ## Architecture (Dan's decisions only)
 
@@ -754,6 +754,18 @@ and are not (all) written in the leg note yet. "Who": Dan, Claude's call, or
 | 27-6 | Nothing is removed while a deployment is recorded later than the clock; notified once a day | Claude's call | [leg-27 §2](leg-27-deployment-retention.md#2-rulings-claudes-calls-open-to-dans-correction) |
 | 27-7 | Backups of an interrupted deployment are found by their name and go with its record | Claude's call | [leg-27 §2](leg-27-deployment-retention.md#2-rulings-claudes-calls-open-to-dans-correction) |
 | 27-8 | Dates read "30 Dec 2026, 08:07:05 EST": 24-hour, padded, timezone always shown, sorted by the moment; stored in UTC | Dan, 2026-12-24 | [leg-27 §2](leg-27-deployment-retention.md#2-rulings-claudes-calls-open-to-dans-correction) |
+
+## Leg 28: deployment details (2026-12-24)
+
+| ID | Decision | Who | Link |
+| --- | --- | --- | --- |
+| 28-1 | A deployment shows two differences: what it changed (first) and what restoring it would change, against the live file now | Dan, 2026-12-24 | [leg-28 §2](leg-28-deployment-details.md#2-rulings-claudes-calls-open-to-dans-correction) |
+| 28-2 | Like a git diff, one column, the changed part inside a line marked | Dan, 2026-12-24 | [leg-28 §2](leg-28-deployment-details.md#2-rulings-claudes-calls-open-to-dans-correction) |
+| 28-3 | Restore on the title line, on every tab; off with the reason unless the deployment was applied | Dan, 2026-12-24 | [leg-28 §2](leg-28-deployment-details.md#2-rulings-claudes-calls-open-to-dans-correction) |
+| 28-4 | The path leads back to the same page, size and filter of the list | Dan, 2026-12-24 | [leg-28 §2](leg-28-deployment-details.md#2-rulings-claudes-calls-open-to-dans-correction) |
+| 28-5 | "Before" is the deployment's own backup, not the previous row's file | Claude's call | [leg-28 §2](leg-28-deployment-details.md#2-rulings-claudes-calls-open-to-dans-correction) |
+| 28-6 | A broken live file is masked by a wider rule, and every known key is masked everywhere | Claude's call | [leg-28 §2](leg-28-deployment-details.md#2-rulings-claudes-calls-open-to-dans-correction) |
+| 28-7 | Merge and ns10 deployment approved with the plan | Dan, 2026-12-24 | [leg-28 §2](leg-28-deployment-details.md#2-rulings-claudes-calls-open-to-dans-correction) |
 
 ## Tracking and process (2026-12-11/12)
 

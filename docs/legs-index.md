@@ -37,7 +37,7 @@ Work moves in one direction: backlog timeline → Next → Now → done.
   stays with its finished items struck out. Refill Next from the backlog
   timeline and re-estimate the timeline's dates.
 
-Last swept 2026-12-24: ns10 249f19e = main (documents only since).
+Last swept 2026-12-24: ns10 7fe8370 = main (documents only since).
 
 **Each item is its own file** in [`02.legs-index/`](02.legs-index/)
 (`N<n>-<slug>.md` for candidates and legs, `HK-…` for housekeeping). This
@@ -50,7 +50,7 @@ finished item.
 
 | # | Item |
 | --- | --- |
-| [N16](02.legs-index/N16-deployment-details.md) | Deployment details: path, file and differences (leg 28; B-201): approved 2026-12-24 |
+| — | Nothing in progress |
 
 ## Next (not approved; Dan chooses)
 

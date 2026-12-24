@@ -18,7 +18,7 @@ after they are done; the plan of record for work not yet started is the
   were written while each leg was being built and are often out of date,
   so this page gives the final state.
 
-Last swept 2026-12-24: ns10 249f19e = main (documents only since).
+Last swept 2026-12-24: ns10 7fe8370 = main (documents only since).
 
 ## Legs
 
@@ -69,6 +69,7 @@ Every row is merged into main and deployed on ns10.
 | [25](03.legs-done/leg-25-small-minors.md) | Small API, model and ops minors (N9): four bugs, pruning of sessions and drift events, lease bookkeeping, wording, web and tests; PRs #215–#220, on ns10 a045093 |
 | [26](03.legs-done/leg-26-helper-progress-signal.md) | Helper progress signal (N13): a hung log or event stream is noticed, repaired and reported; PR #228, on ns10 c06e5d7 |
 | [27](03.legs-done/leg-27-deployment-retention.md) | Deployments pages, preserved copies, retention (N15): old deployments and their backups are removed by rule, a preserved copy stays; PRs #232, #233, #238, on ns10 249f19e |
+| [28](03.legs-done/leg-28-deployment-details.md) | Deployment details (N16): path back to the list, the whole file, what a deployment changed and what restoring it would change; PR #243, on ns10 7fe8370 |
 
 ## Other finished items
 
