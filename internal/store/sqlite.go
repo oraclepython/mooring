@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"entgo.io/ent/dialect"
@@ -706,6 +707,40 @@ func (s *SQLite) DeploymentList(ctx context.Context) ([]Deployment, error) {
 		out[i] = deploymentFromEnt(r)
 	}
 	return out, nil
+}
+
+// DeploymentPage lists one window of the deployments matching q, newest first,
+// and counts all that match.
+func (s *SQLite) DeploymentPage(ctx context.Context, q string, limit, offset int) ([]Deployment, int, error) {
+	query := s.client.Deployment.Query()
+	if q != "" {
+		// status is an enum, which ent cannot search: match its values here
+		var statuses []deployment.Status
+		for _, st := range []DeploymentStatus{DeploymentRunning, DeploymentApplied, DeploymentFailed, DeploymentRestored, DeploymentRestoreFailed, DeploymentInterrupted} {
+			if strings.Contains(string(st), strings.ToLower(q)) {
+				statuses = append(statuses, deployment.Status(st))
+			}
+		}
+		query.Where(deployment.Or(deployment.IDContainsFold(q), deployment.RevisionIDContainsFold(q),
+			deployment.StatusIn(statuses...), deployment.BackupContainsFold(q)))
+	}
+	total, err := query.Clone().Count(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	query.Order(ent.Desc(deployment.FieldStarted), ent.Desc(deployment.FieldID)).Offset(offset)
+	if limit > 0 {
+		query.Limit(limit)
+	}
+	rs, err := query.All(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]Deployment, len(rs))
+	for i, r := range rs {
+		out[i] = deploymentFromEnt(r)
+	}
+	return out, total, nil
 }
 
 // DeploymentLatestApplied returns the newest (by Started, then ID) applied

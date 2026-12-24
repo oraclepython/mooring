@@ -1,6 +1,7 @@
 package api
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -69,6 +70,26 @@ func TestDeploymentListQ(t *testing.T) {
 	m, _ := pageGet(t, d.fixture, "/v1/deployments?q="+id1)
 	if got := pageField(t, m, "deployments", "id"); len(got) != 1 || got[0] != id1 {
 		t.Errorf("by id: %v", got)
+	}
+	// the window: newest first, total of all, limit null when none was sent
+	for _, c := range []struct {
+		query  string
+		ids    []string
+		offset int
+		limit  any
+	}{
+		{"", []string{id2, id1}, 0, nil},
+		{"?limit=1&offset=1", []string{id1}, 1, 1.0},
+		{"?offset=5", []string{}, 5, nil},
+	} {
+		m, _ := pageGet(t, d.fixture, "/v1/deployments"+c.query)
+		if _, ok := m["deployments"].([]any); !ok {
+			t.Fatalf("%q: deployments is not an array: %v", c.query, m)
+		}
+		if got := pageField(t, m, "deployments", "id"); !slices.Equal(got, c.ids) {
+			t.Errorf("%q: ids %v, want %v", c.query, got, c.ids)
+		}
+		wantPage(t, m, 2, c.offset, c.limit)
 	}
 }
 

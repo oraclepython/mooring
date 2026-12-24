@@ -48,8 +48,8 @@
 		})();
 		void (async () => {
 			try {
-				const { data, response, error } = await api.GET('/v1/deployments');
-				if (data) deployments = (data.deployments ?? []).slice(0, 5);
+				const { data, response, error } = await api.GET('/v1/deployments', { params: { query: { limit: 5 } } });
+				if (data) deployments = data.deployments ?? [];
 				else deploymentsProblem = problemOf(response, error);
 			} catch (e) {
 				deploymentsProblem = failure(e);

@@ -14,7 +14,7 @@ function mock(fail: string[] = []) {
 		if (fail.includes(u.pathname)) return Response.json({ status: 500, title: 'Boom ' + u.pathname }, { status: 500, headers: { 'Content-Type': 'application/problem+json' } });
 		if (u.pathname === '/v1/dns/findings') return Response.json({ items: [{ id: 'f1', kind: 'dynamic_leftover', name: 'dyn-1.lan.', zone: 'lan.' }], next: '' });
 		if (u.pathname === '/v1/lifecycle') return Response.json({ items: [], counts: { active: 5, stale: 2, not_tracked: 0, never_seen: 0 } });
-		if (u.pathname === '/v1/deployments') return Response.json({ deployments: [1, 2, 3, 4, 5, 6, 7].map((n) => dep('d' + n, n === 2 ? 'failed' : 'applied')) });
+		if (u.pathname === '/v1/deployments') return Response.json({ deployments: [1, 2, 3, 4, 5, 6, 7].map((n) => dep('d' + n, n === 2 ? 'failed' : 'applied')).slice(0, Number(u.searchParams.get('limit') ?? 7)) });
 		if (u.pathname === '/v1/dhcp-events') return Response.json({ items: [ev(1), ev(2)], next: '', subscriber: { connected: true } });
 		if (u.pathname === '/v1/subnets') return Response.json({ subnets: [{ id: 'subnet=01a2421f-1f6d-7173-ac8f-e711a9bf8310', network: '10.5.0.0/24', usage: { size: 256, pool: 20, reserved: 2, leased: 3 } }], page: { total: 1, offset: 0, limit: 10 } });
 		return new Response(null, { status: 500 });
@@ -43,6 +43,12 @@ it('renders the cards from stores and four GETs', async () => {
 	expect(calls.find((c) => c.startsWith('/v1/dns/findings'))).toContain('open=true');
 	expect(calls.find((c) => c.startsWith('/v1/dns/findings'))).toContain('limit=5');
 	expect(await screen.findByText('dyn-1.lan.')).toBeInTheDocument();
+});
+it('asks the backend for the five newest deployments only', async () => {
+	mock();
+	render(Overview);
+	expect(await screen.findByText('failed')).toBeInTheDocument();
+	expect(calls.find((c) => c.startsWith('/v1/deployments'))).toBe('/v1/deployments?limit=5');
 });
 it('a failing call shows its error in that card only', async () => {
 	mock(['/v1/deployments']);

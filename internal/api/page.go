@@ -49,15 +49,20 @@ func applyPage[T any](list []T, p pageReq) ([]T, map[string]any) {
 	if p.limited {
 		end = min(start+p.limit, total)
 	}
-	var limit any
-	if p.limited {
-		limit = p.limit
-	}
 	out := list[start:end]
 	if out == nil {
 		out = []T{}
 	}
-	return out, map[string]any{"total": total, "offset": p.offset, "limit": limit}
+	return out, pageObject(total, p)
+}
+
+// pageObject is the page object of an answer: total counts the whole list.
+func pageObject(total int, p pageReq) map[string]any {
+	var limit any
+	if p.limited {
+		limit = p.limit
+	}
+	return map[string]any{"total": total, "offset": p.offset, "limit": limit}
 }
 
 // matchQ is true when q is empty or any field contains it, ignoring case.

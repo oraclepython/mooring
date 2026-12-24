@@ -571,6 +571,12 @@ type Store interface {
 	DeploymentGet(ctx context.Context, id string) (Deployment, error)
 	// DeploymentList lists the deployments newest first.
 	DeploymentList(ctx context.Context) ([]Deployment, error)
+	// DeploymentPage lists the deployments matching q, newest first (by
+	// Started, then ID). q empty matches all, else it is a case-insensitive
+	// literal substring of the ID, revision ID, status or backup. It returns
+	// at most limit of them (0 = no limit) from offset, and the number of
+	// all that match.
+	DeploymentPage(ctx context.Context, q string, limit, offset int) ([]Deployment, int, error)
 	// DeploymentLatestApplied returns the newest (by Started, then ID) applied
 	// deployment that installed a file (not record-only); false when none.
 	DeploymentLatestApplied(ctx context.Context) (Deployment, bool, error)
