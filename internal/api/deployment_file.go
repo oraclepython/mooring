@@ -117,7 +117,8 @@ func (s *Server) handleDeploymentFile(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"text": deploy.Mask(string(raw), deploy.Secrets(raw)), "exact": exact})
+	secrets := slices.Concat(deploy.Secrets(raw), s.knownSecrets(r.Context()))
+	writeJSON(w, http.StatusOK, map[string]any{"text": deploy.Mask(string(raw), secrets), "exact": exact})
 }
 
 // diffLine is a draft.Line as shown.
@@ -159,6 +160,10 @@ func (s *Server) handleDeploymentDiff(w http.ResponseWriter, r *http.Request) {
 		}
 	case "live":
 		from, err = ReadLiveFile(s.cfg)
+		if rf, ok := errors.AsType[*draft.Refusal](err); ok && rf.Status == http.StatusServiceUnavailable {
+			// the same refusal without the file's path
+			err = fileRefusal(rf.Status, rf.Errors[0].Code, strings.Replace(rf.Errors[0].Message, s.cfg.LiveFile+" ", "", 1))
+		}
 	default:
 		err = fileRefusal(http.StatusBadRequest, "invalid_against", "against must be before or live")
 	}
@@ -171,7 +176,7 @@ func (s *Server) handleDeploymentDiff(w http.ResponseWriter, r *http.Request) {
 		s.failStore(w, r, err)
 		return
 	}
-	v := diffOfFiles(from, to)
+	v := diffOfFiles(from, to, s.knownSecrets(r.Context()))
 	v.Against, v.Exact = against, exact
 	writeJSON(w, http.StatusOK, v)
 }
@@ -190,10 +195,10 @@ func (s *Server) noBackup(x store.Deployment, err error) error {
 }
 
 // diffOfFiles is the masked difference of two raw files. Both are masked
-// with the secrets of both before they are compared.
-func diffOfFiles(from, to []byte) diffView {
+// with the secrets of both, and known, before they are compared.
+func diffOfFiles(from, to []byte, known []string) diffView {
 	secretsFrom, secretsTo := deploy.Secrets(from), deploy.Secrets(to)
-	secrets := slices.Concat(secretsFrom, secretsTo)
+	secrets := slices.Concat(secretsFrom, secretsTo, known)
 	a, b := deploy.Mask(string(from), secrets), deploy.Mask(string(to), secrets)
 	lines := draft.LineDiff(a, b)
 	v := diffView{Lines: make([]diffLine, len(lines))}
@@ -206,17 +211,15 @@ func diffOfFiles(from, to []byte) diffView {
 			v.Removed++
 		}
 	}
-	// Where masking kept every line in its place, a kept line shows whether
-	// what was masked in it differs; otherwise the secrets are compared.
-	if sameLineCount(string(from), a) && sameLineCount(string(to), b) {
+	// Other secrets alone may only mean that a key came or went. Where masking
+	// kept every line in its place, a kept line shows whether what was masked
+	// in it differs too.
+	v.SecretChanged = !slices.Equal(secretsFrom, secretsTo)
+	if v.SecretChanged && sameLineCount(string(from), a) && sameLineCount(string(to), b) {
 		rawA, rawB := strings.Split(string(from), "\n"), strings.Split(string(to), "\n")
 		v.SecretChanged = slices.ContainsFunc(lines, func(l draft.Line) bool {
 			return l.Op == ' ' && rawA[l.Old-1] != rawB[l.New-1]
 		})
-	} else {
-		slices.Sort(secretsFrom)
-		slices.Sort(secretsTo)
-		v.SecretChanged = !slices.Equal(secretsFrom, secretsTo)
 	}
 	return v
 }

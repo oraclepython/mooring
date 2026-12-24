@@ -269,11 +269,11 @@ it('the path without from leads to the plain list', async () => {
 
 it('older and newer keep the tab and the query', async () => {
 	pg.params = { id: 'd1', tab: 'file' };
-	pg.url = new URL('http://x/operations/deployments/d1/file?from=offset%3D25&x=1');
+	pg.url = new URL('http://x/operations/deployments/d1/file?from=offset%3D25&x=1&against=live&show=nope');
 	stubOne({ older: 'd0', newer: 'd2' });
 	render(Detail);
-	expect(await screen.findByRole('link', { name: '‹ older' })).toHaveAttribute('href', '/operations/deployments/d0/file?from=offset%3D25&x=1');
-	expect(screen.getByRole('link', { name: 'newer ›' })).toHaveAttribute('href', '/operations/deployments/d2/file?from=offset%3D25&x=1');
+	expect(await screen.findByRole('link', { name: '‹ older' })).toHaveAttribute('href', '/operations/deployments/d0/file?from=offset%3D25&against=live');
+	expect(screen.getByRole('link', { name: 'newer ›' })).toHaveAttribute('href', '/operations/deployments/d2/file?from=offset%3D25&against=live');
 });
 it('at the ends older and newer are text, not links', async () => {
 	stubOne();
@@ -352,6 +352,30 @@ it('a lost answer survives a tab change, not another deployment', async () => {
 	await tick();
 	await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Restore' })).toBeEnabled());
 	expect(screen.queryByText(/may or may not have run/)).toBeNull();
+});
+it('older and newer are no links while a restore runs or its answer is lost', async () => {
+	let answer = (_: Response) => {};
+	let fail = (_: Error) => {};
+	vi.stubGlobal('fetch', async (req: Request) => {
+		const p = new URL(req.url).pathname;
+		if (p.endsWith('/restore')) return new Promise<Response>((r, f) => ((answer = r), (fail = f)));
+		if (p.endsWith('/v1/draft')) return Response.json({}, { headers: { ETag: '"h9"' } });
+		return Response.json({ ...dep, id: p.split('/').pop(), older: 'd0', newer: 'd2' });
+	});
+	render(Detail);
+	await screen.findByRole('link', { name: '‹ older' });
+	const links = () => ['‹ older', 'newer ›'].filter((name) => screen.queryByRole('link', { name })).length;
+	await restoreNow();
+	await vi.waitFor(() => expect(links()).toBe(0));
+	await new Promise((r) => setTimeout(r, 20)); // the POST is sent after the draft's ETag is read
+	answer(Response.json({ ...dep, id: 'd3' }, { status: 201 }));
+	await vi.waitFor(() => expect(links()).toBe(2));
+	await restoreNow();
+	await vi.waitFor(() => expect(links()).toBe(0));
+	await new Promise((r) => setTimeout(r, 20));
+	fail(new TypeError('network'));
+	await screen.findByText(/may or may not have run/);
+	expect(links()).toBe(0);
 });
 it('a confirmed restore goes to the deployment it was confirmed on', async () => {
 	const posts: string[] = [];
@@ -490,6 +514,16 @@ it.each(['file', 'changes'])('%s: says when the file is not exact and the deploy
 	await region();
 	expect(screen.getByText(NOT_EXACT)).toBeInTheDocument();
 	expect(screen.getByText(NOT_APPLIED)).toBeInTheDocument();
+});
+it.each([
+	['running', 'This deployment is still running: this is the file it is installing. Reload the page when it has finished.'],
+	['interrupted', 'This deployment was interrupted: this is the file it was installing, which may or may not have become dhcpd.conf.']
+])('%s: the note does not say that it was not applied', async (status, text) => {
+	stubViewer({ dep: { status } });
+	open('file');
+	await region();
+	expect(screen.getByText(text)).toBeInTheDocument();
+	expect(screen.queryByText(NOT_APPLIED)).toBeNull();
 });
 it('Changes: the counts, the removed line first, only the changes, no secret line', async () => {
 	const s = stubViewer();

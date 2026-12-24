@@ -263,6 +263,34 @@ func TestMaskLiteral(t *testing.T) {
 	}
 }
 
+// Secrets finds a key whatever stands around it: what it misses is shown.
+func TestSecretsHardCases(t *testing.T) {
+	const v, w = "QUJDREVGR0g=", "SUpLTE1OT1A="
+	open := "option domain-name \"x;\n" // an unterminated string: the lexer refuses the file
+	for name, tc := range map[string]struct {
+		in   string
+		want []string
+	}{
+		"comment before the value":           {"key k {\n secret # new\n  " + v + ";\n};\n", []string{v}},
+		"the same, does not lex":             {"key k {\n secret # new\n  " + v + ";\n};\n" + open, []string{v}},
+		"two comments, quoted, does not lex": {"secret # a\n # b\n \"" + v + "\";\n" + open, []string{v}},
+		"in two parts":                       {"secret " + v + " " + w + ";", []string{v, w}},
+		"in two parts, does not lex":         {"secret " + v + " " + w + ";\n" + open, []string{v, w}},
+		"inside a string left open":          {open + "secret # new\n " + v + ";\noption domain-name \"y;\n", []string{v}},
+	} {
+		got := Mask(tc.in, Secrets([]byte(tc.in)))
+		for _, s := range tc.want {
+			if strings.Contains(got, s) {
+				t.Errorf("%s: shown: %q", name, got)
+			}
+		}
+	}
+	// A word after "secret" in a comment of a sound file is no key.
+	if got := Secrets([]byte("# the secret for dhcp\nauthoritative;\n")); len(got) != 0 {
+		t.Errorf("comment: %q", got)
+	}
+}
+
 func TestDeployInterruptedOnStart(t *testing.T) {
 	ctx := context.Background()
 	st, err := store.Open(ctx, t.TempDir())

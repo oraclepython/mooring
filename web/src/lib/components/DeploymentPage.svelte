@@ -29,7 +29,16 @@
 
 	const listHref = $derived('/operations/deployments' + listFrom(page.url, ['q'], $mooring?.settings.page_size ?? 25));
 	const when = $derived(dep ? fmtTime(dep.started, $mooring) : id);
-	const href = (other: string, t: string) => `/operations/deployments/${other}/${t}${page.url.search}`;
+	// What the links keep of the address, parsed and written again.
+	const query = $derived.by(() => {
+		const q = new URLSearchParams();
+		const from = listFrom(page.url, ['q'], $mooring?.settings.page_size ?? 25).slice(1);
+		if (from) q.set('from', from);
+		if (page.url.searchParams.get('against') === 'live') q.set('against', 'live');
+		if (page.url.searchParams.get('show') === 'all') q.set('show', 'all');
+		return q.size ? '?' + q : '';
+	});
+	const href = (other: string, t: string) => `/operations/deployments/${other}/${t}${query}`;
 	const tabs = $derived(['details', 'changes', 'file'].map((t) => ({ label: t[0].toUpperCase() + t.slice(1), href: href(id, t) })));
 	const TONES = { applied: 'ok', running: 'info', interrupted: 'warn', restored: 'warn', failed: 'error', restore_failed: 'error' } as const;
 	const status = $derived(dep ? dep.status + (dep.record_only ? ' (record only)' : '') : '');
@@ -89,8 +98,9 @@
 	}
 </script>
 
+<!-- No way on while a restore runs or its answer is lost: another deployment starts afresh and would offer Restore again. -->
 {#snippet step(other: string | undefined, label: string)}
-	{#if other}<a href={href(other, tab)}>{label}</a>{:else}<span class="muted" aria-disabled="true">{label}</span>{/if}
+	{#if other && !busy && !lost}<a href={href(other, tab)}>{label}</a>{:else}<span class="muted" aria-disabled="true">{label}</span>{/if}
 {/snippet}
 
 <div class="top">

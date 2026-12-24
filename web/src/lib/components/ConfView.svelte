@@ -18,16 +18,16 @@
 	let win = $state<HTMLElement>();
 
 	const marked = $derived(marks(lines));
+	const gaps = $derived(lines.some((l) => 'skipped' in l));
 	const changes = $derived(diff ? runs(lines) : []);
 	/** hits lists every place of the query in the rows shown. */
 	const hits = $derived.by(() => {
 		const out: { row: number; from: number; to: number }[] = [];
-		const q = query.toLowerCase();
-		if (!q) return out;
+		if (!query) return out;
+		const q = new RegExp(RegExp.escape(query), 'gi'); // a lower-case copy can be longer than its text
 		lines.forEach((l, row) => {
 			if (!('text' in l)) return;
-			const text = l.text.toLowerCase();
-			for (let i = text.indexOf(q); i >= 0; i = text.indexOf(q, i + q.length)) out.push({ row, from: i, to: i + q.length });
+			for (const m of l.text.matchAll(q)) out.push({ row, from: m.index, to: m.index + m[0].length });
 		});
 		return out;
 	});
@@ -79,9 +79,7 @@
 
 <div class="bar">
 	<input type="search" aria-label="Find in file" placeholder="Find in file" value={query} oninput={(e) => input(e.currentTarget.value)} onkeydown={key} />
-	{#if query}
-		<span class="muted" aria-live="polite">{hits.length ? `${cur + 1} of ${hits.length}` : 'No match.'}</span>
-	{/if}
+	<span class="muted" aria-live="polite">{!query ? '' : hits.length ? `${cur + 1} of ${hits.length}` : gaps ? 'No match in the lines shown.' : 'No match.'}</span>
 	<button disabled={!hits.length} onclick={() => step(1)}>Next</button>
 	<button disabled={!hits.length} onclick={() => step(-1)}>Previous</button>
 	{#if changes.length}

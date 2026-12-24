@@ -247,7 +247,10 @@ func TestDeploymentDiffLive(t *testing.T) {
 	if err := os.Remove(d.path); err != nil {
 		t.Fatal(err)
 	}
-	d.refusedGet(t, "/v1/deployments/"+id+"/diff?against=live", 503, "live_unreadable", "does not exist")
+	d.refusedGet(t, "/v1/deployments/"+id+"/diff?against=live", 503, "live_unreadable", "the live file does not exist")
+	if _, b := d.get("/v1/deployments/" + id + "/diff?against=live"); strings.Contains(b, d.dir) {
+		t.Errorf("a path in %s", b)
+	}
 }
 
 func TestDeploymentDiffSecrets(t *testing.T) {
@@ -282,6 +285,20 @@ func TestDeploymentDiffSecrets(t *testing.T) {
 	}
 	if a := live(other + "garbage {\n"); !a.SecretChanged {
 		t.Error("unparseable: not changed")
+	}
+	if a := live(other + "option domain-name \"x;\n"); !a.SecretChanged {
+		t.Error("does not lex: not changed")
+	}
+	live(strings.Replace(other, "secret ", "secret # new\n", 1) + "option domain-name \"x;\n")
+	// a key without its keyword, known from the installed file or the draft only
+	live(strings.Replace(installed, fixtureSecret, fakeSecretA, 1) + "# was " + fixtureSecret + "\n")
+	unquoted, quoted := "secret "+fixtureSecret+";", "secret \""+fixtureSecret+"\";"
+	requoted := strings.NewReplacer(unquoted, quoted, quoted, unquoted).Replace(installed)
+	if requoted == installed {
+		t.Fatal("setup: nothing requoted")
+	}
+	if a := live(requoted); a.SecretChanged {
+		t.Error("only the quotes differ: changed")
 	}
 	if a := live(installed + "key extra {\n algorithm hmac-md5;\n secret " + fakeSecretB + ";\n};\n"); a.SecretChanged || a.Removed != 4 {
 		t.Errorf("added key: %v %q", a.SecretChanged, a.changes())

@@ -66,7 +66,19 @@ it('a hit across the marked part keeps the text whole', async () => {
 it('no match says so', async () => {
 	view();
 	await type('nothing-like-it');
-	expect(screen.getByText('No match.')).toBeInTheDocument();
+	expect(screen.getByText('No match in the lines shown.')).toBeInTheDocument();
+});
+it('no match in a whole file says so, in a place that was there before', async () => {
+	view([{ op: ' ', new: 1, text: 'a;' }], false);
+	const count = document.querySelector('.bar [aria-live]');
+	expect(count).toHaveTextContent('');
+	await type('nothing-like-it');
+	expect(count).toHaveTextContent('No match.');
+});
+it('a letter that grows in lower case does not shift the hit', async () => {
+	view([{ op: ' ', new: 1, text: '# İİ host nas' }], false);
+	await type('NAS');
+	expect(win().querySelector('mark.hit')).toHaveTextContent('nas');
 });
 it('the change buttons go from run to run and round', async () => {
 	view();
