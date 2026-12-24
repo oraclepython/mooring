@@ -37,7 +37,8 @@ const (
 // inspectTimeout bounds one Docker inspect, so only the two long streams can block.
 var inspectTimeout = 30 * time.Second
 
-// stuckAfter is how long inspect may fail in one loop before Health reports stuck.
+// stuckAfter is how long inspect may fail in one loop, or the handling of one
+// line or event may take, before Health reports stuck.
 var stuckAfter = 2 * time.Minute
 
 // Health is the publisher's state for the events protocol (leg 20). The
@@ -89,6 +90,9 @@ type Follower struct {
 	failErr   map[string]string    // per loop: the latest inspect error
 	stuck     stuckState           // the log stream delivers nothing
 	conn      logConn
+	// busy: per loop, when the handling of the line or event under way began.
+	busy     map[string]time.Time
+	onHandle func(loop string) // test hook, called once that is noted; nil
 	// waitingStart: the log loop waits on wake for a stopped dhcpd.
 	waitingStart bool
 	checkEvents  chan time.Time // inspect showed a change at this time
@@ -169,6 +173,7 @@ func (f *Follower) Run(ctx context.Context) error {
 	f.checkEvents = make(chan time.Time, 1)
 	f.reopenEvents = make(chan struct{}, 1)
 	f.reopenLog = make(chan uint64, 1)
+	f.busy = map[string]time.Time{}
 	f.mu.Unlock()
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -316,6 +321,8 @@ func (f *Follower) logsLoop(ctx context.Context) error {
 		g := f.guardLog(cctx, cancel, f.logOpened(opened), since, opened)
 		err = f.Docker.FollowLogs(cctx, f.Target, since, func(line string) bool {
 			g.heard()
+			defer g.handled()
+			defer f.began("logs")()
 			stamp, msg := helperproto.SplitStamp(line)
 			ts, perr := time.Parse(time.RFC3339Nano, stamp)
 			if stamp == "" || perr != nil {
@@ -429,7 +436,8 @@ func (f *Follower) logsLoop(ctx context.Context) error {
 
 // Health reports stuck when docker inspect has failed in one loop for at
 // least stuckAfter (logs checked first, then events), computed from the
-// stamps on each call, or when the log stream is stuck.
+// stamps on each call, or when the log stream is stuck, or a loop has been
+// handling one line or event that long.
 func (f *Follower) Health() Health {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -444,7 +452,30 @@ func (f *Follower) Health() Health {
 	if f.stuck.problem != "" {
 		return Health{Stuck: true, Problem: f.stuck.problem}
 	}
+	for _, b := range []struct{ loop, what string }{{"logs", "a log line"}, {"events", "a Docker event"}} {
+		since, ok := f.busy[b.loop]
+		if ok && now.Sub(since) >= stuckAfter {
+			return Health{Stuck: true, Problem: fmt.Sprintf("the follower is blocked on %s since %s",
+				b.what, since.UTC().Format(time.RFC3339))}
+		}
+	}
 	return Health{}
+}
+
+// began notes that loop handles a line or event; the returned func that it is
+// done. A follower blocked in between keeps its streams open and looks healthy.
+func (f *Follower) began(loop string) (done func()) {
+	f.mu.Lock()
+	f.busy[loop] = f.now()
+	f.mu.Unlock()
+	if f.onHandle != nil {
+		f.onHandle(loop)
+	}
+	return func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		delete(f.busy, loop)
+	}
 }
 
 // planLogs decides where to read from and appends the gap (if any) that
@@ -643,6 +674,7 @@ func (f *Follower) streamEvents(ctx context.Context, st helperproto.State, since
 	for {
 		select {
 		case e := <-ch:
+			done := f.began("events")
 			res.progressed = res.progressed || e.Time.After(since) // a replayed old event is no progress
 			res.settled = true
 			if e.Time.After(since) && old(e.Time) {
@@ -656,7 +688,9 @@ func (f *Follower) streamEvents(ctx context.Context, st helperproto.State, since
 			if e.Action == "die" && !e.Time.Before(st.FinishedAt) {
 				sawDie = true
 			}
-			if err := f.handleDockerEvent(e); err != nil {
+			err := f.handleDockerEvent(e)
+			done()
+			if err != nil {
 				return res, err
 			}
 			if e.Action == "die" {

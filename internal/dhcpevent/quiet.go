@@ -152,6 +152,7 @@ type logGuard struct {
 	done   chan struct{} // closed once the guard and its read have ended
 
 	called bool // the stream called back; under f.mu
+	busy   bool // a callback is running; under f.mu
 	empty  bool // the bounded read found nothing; read after done
 }
 
@@ -162,16 +163,36 @@ func (f *Follower) guardLog(ctx context.Context, cancel context.CancelCauseFunc,
 	return g
 }
 
-// heard is called on every line callback; it never blocks on the guard.
+// heard is called when a line callback begins, handled when it ends.
 func (g *logGuard) heard() {
 	g.f.mu.Lock()
-	g.called = true
+	defer g.f.mu.Unlock()
+	g.called, g.busy = true, true
 	g.f.stuck = stuckState{}
-	g.f.mu.Unlock()
+}
+
+// handled signals the end of a callback; it never blocks on the guard.
+func (g *logGuard) handled() {
+	g.f.mu.Lock()
+	defer g.f.mu.Unlock()
+	g.busy = false
 	select {
 	case g.beat <- struct{}{}:
 	default:
 	}
+}
+
+// closeIdle closes the connection unless a callback is running, or has ended
+// and the guard has yet to see it: that beat starts the limits over. A follower
+// busy with a line is not a quiet stream.
+func (g *logGuard) closeIdle(cancel context.CancelCauseFunc, cause error) bool {
+	g.f.mu.Lock()
+	defer g.f.mu.Unlock()
+	if g.busy || len(g.beat) > 0 {
+		return false
+	}
+	cancel(cause)
+	return true
 }
 
 type readResult struct {
@@ -191,6 +212,8 @@ func (g *logGuard) run(ctx context.Context, cancel context.CancelCauseFunc) {
 		quietC = quiet.C
 	}
 	var read chan readResult // nil unless the bounded read is running
+	owed := false            // a witness close waits for a callback to end
+	var late <-chan time.Time
 	defer func() {
 		if read != nil {
 			<-read // ctx is done by now, which ends the read
@@ -205,13 +228,23 @@ func (g *logGuard) run(ctx context.Context, cancel context.CancelCauseFunc) {
 			if quiet != nil {
 				quiet.Reset(g.f.QuietAfter)
 			}
+			if owed {
+				late = time.After(witnessWait) // the stream's time to end
+			}
 		case <-quietC:
-			cancel(errQuiet)
-			g.f.reopenEventStream() // it may hang as this one may
-			return
+			if g.closeIdle(cancel, errQuiet) {
+				g.f.reopenEventStream() // it may hang as this one may
+				return
+			}
 		case n := <-g.f.reopenLog:
 			if n == g.n {
-				cancel(errWitness)
+				if g.closeIdle(cancel, errWitness) {
+					return
+				}
+				owed = true
+			}
+		case <-late:
+			if g.closeIdle(cancel, errWitness) {
 				return
 			}
 		case <-silent.C:

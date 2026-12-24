@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -108,37 +109,71 @@ func TestQuietRearmedByLines(t *testing.T) {
 	stop()
 }
 
+// holdRing holds the callback of the first new line under way until release,
+// which is also run when the test fails early (register start's stop first).
+func (r *rig) holdRing() (release func()) {
+	r.f.Lines.mu.Lock()
+	var once sync.Once
+	return func() { once.Do(r.f.Lines.mu.Unlock) }
+}
+
+// A line under way at the limit is stored once; its connection is closed only
+// a whole limit after the callback ended.
 func TestQuietLineAtLimitOnce(t *testing.T) {
 	r := quietRig(t, time.Minute, time.Minute)
-	r.f.QuietAfter = 50 * time.Millisecond
+	const limit = 200 * time.Millisecond
+	r.f.QuietAfter = limit
 	r.f.Lines = &LogRing{Size: 10}
 	lineB := ln(3600, ackMsg2)
-	r.d.logScripts = []logScript{{lines: []string{lineA, lineB}}}
+	r.d.logScripts = []logScript{{lines: []string{lineA, lineB}, hold: forever()}}
 	r.d.repeatLog = &logScript{lines: []string{lineA, lineB}, hold: forever()}
-	r.f.Lines.mu.Lock() // holds the callback of line B under way
-	var unlocked bool
-	unlock := func() {
-		if !unlocked {
-			unlocked = true
-			r.f.Lines.mu.Unlock()
-		}
-	}
+	release := r.holdRing()
 	stop := r.start()
-	t.Cleanup(unlock) // runs before the stop
-	r.waitFor("connection closed", func() bool {
-		r.d.mu.Lock()
-		defer r.d.mu.Unlock()
-		return len(r.d.logCtxs) > 0 && r.d.logCtxs[0].Err() != nil
-	})
-	unlock()
+	t.Cleanup(release) // runs before the stop
+	r.waitFor("first connection", func() bool { return r.d.counts().logs == 1 })
+	time.Sleep(limit * 9 / 4)
+	if r.d.logClosed(0) {
+		t.Error("closed while its callback ran")
+	}
+	released := time.Now()
+	release()
+	r.waitFor("connection closed", func() bool { return r.d.logClosed(0) })
+	if d := time.Since(released); d < limit {
+		t.Errorf("closed %v after the callback ended, want %v", d, limit)
+	}
 	r.waitFor("third connection", func() bool { return r.d.counts().logs >= 3 })
 	stop()
 	if got := r.types(); !slices.Equal(got, []string{DHCPAck}) {
 		t.Errorf("types = %v", got)
 	}
-	if !slices.Contains(r.d.refused, lineB) {
-		t.Errorf("the callback did not end the closed connection: %v", r.d.refused)
+}
+
+// A die seen while a log callback runs closes the log only after it ended.
+func TestWitnessWaitsForCallback(t *testing.T) {
+	r := quietRig(t, time.Minute, time.Minute)
+	const wait = 100 * time.Millisecond
+	shortWitness(t, wait)
+	r.f.Lines = &LogRing{Size: 10}
+	events, feed := liveEvents()
+	r.d.evScripts = []evScript{events}
+	r.d.logScripts = []logScript{{lines: []string{lineA, ln(20, ackMsg2)}, hold: forever()}}
+	release := r.holdRing()
+	stop := r.start()
+	t.Cleanup(release)
+	r.waitFor("streams", func() bool { return r.d.counts().logs == 1 })
+	feed <- dockerEvent("die", t0.Add(time.Hour+time.Second))
+	r.waitFor("died", func() bool { return r.count(Died) == 1 })
+	time.Sleep(3 * wait)
+	if r.d.logClosed(0) {
+		t.Error("closed while its callback ran")
 	}
+	released := time.Now()
+	release()
+	r.waitFor("connection closed", func() bool { return r.d.logClosed(0) })
+	if d := time.Since(released); d < wait {
+		t.Errorf("closed %v after the callback ended, want %v", d, wait)
+	}
+	stop()
 }
 
 func TestQuietHungLogRotated(t *testing.T) {
@@ -623,5 +658,94 @@ func TestStopDuringWitnessWaits(t *testing.T) {
 				t.Errorf("stop took %v", d)
 			}
 		})
+	}
+}
+
+// clockRig is a quietRig with a clock that advance moves on.
+func clockRig(t *testing.T) (r *rig, advance func(time.Duration)) {
+	r = quietRig(t, time.Minute, time.Minute)
+	var off atomic.Int64
+	r.f.Now = func() time.Time { return t0.Add(time.Hour + time.Duration(off.Load())) }
+	return r, func(d time.Duration) { off.Add(int64(d)) }
+}
+
+func TestHealthBlockedHandler(t *testing.T) {
+	for loop, what := range map[string]string{"logs": "a log line", "events": "a Docker event"} {
+		t.Run(loop, func(t *testing.T) {
+			r, advance := clockRig(t)
+			if loop == "logs" {
+				r.d.logScripts = []logScript{{lines: []string{lineA}, hold: forever()}}
+			} else {
+				r.d.evScripts = []evScript{{events: []helperproto.DockerEvent{dockerEvent("die", t0.Add(time.Minute))}, hold: forever()}}
+			}
+			entered, gate := make(chan struct{}), make(chan struct{})
+			var once, opened sync.Once
+			release := func() { opened.Do(func() { close(gate) }) }
+			r.f.onHandle = func(l string) {
+				if l == loop {
+					once.Do(func() { close(entered); <-gate })
+				}
+			}
+			stop := r.start()
+			t.Cleanup(release) // runs before the stop
+			select {
+			case <-entered:
+			case <-time.After(5 * time.Second):
+				t.Fatal("nothing handled")
+			}
+			advance(stuckAfter - time.Second)
+			if h := r.f.Health(); h.Stuck {
+				t.Errorf("health before the limit = %+v", h)
+			}
+			advance(time.Second)
+			want := Health{Stuck: true, Problem: "the follower is blocked on " + what + " since 2026-12-10T11:00:00Z"}
+			if h := r.f.Health(); h != want {
+				t.Errorf("health = %+v, want %+v", h, want)
+			}
+			release()
+			r.waitFor("released", func() bool { return !r.f.Health().Stuck })
+			stop()
+		})
+	}
+}
+
+// Waiting for the next line or event is not being blocked.
+func TestHealthIdleNotBlocked(t *testing.T) {
+	r, advance := clockRig(t)
+	r.d.logScripts = []logScript{{lines: []string{lineA, ln(20, ackMsg2)}, hold: forever()}}
+	r.d.evScripts = []evScript{{events: []helperproto.DockerEvent{dockerEvent("die", t0.Add(time.Minute))}, hold: forever()}}
+	stop := r.start()
+	r.waitTypes(2)
+	advance(2 * stuckAfter)
+	r.waitFor("idle", func() bool { return !r.f.Health().Stuck })
+	stop()
+}
+
+func TestHealthOrder(t *testing.T) {
+	old := t0.Add(-stuckAfter)
+	f := &Follower{
+		Target:    "dhcpd",
+		Now:       func() time.Time { return t0 },
+		failSince: map[string]time.Time{"events": old},
+		failErr:   map[string]string{"events": "docker down"},
+		stuck:     stuckState{problem: "the log stream is stuck"},
+		busy:      map[string]time.Time{"logs": old, "events": old},
+	}
+	for _, c := range []struct {
+		want  string
+		clear func()
+	}{
+		{"docker inspect of dhcpd failing", func() { delete(f.failSince, "events") }},
+		{"the log stream is stuck", func() { f.stuck = stuckState{} }},
+		{"the follower is blocked on a log line", func() { delete(f.busy, "logs") }},
+		{"the follower is blocked on a Docker event", func() { delete(f.busy, "events") }},
+	} {
+		if h := f.Health(); !h.Stuck || !strings.HasPrefix(h.Problem, c.want) {
+			t.Errorf("health = %+v, want %q", h, c.want)
+		}
+		c.clear()
+	}
+	if h := f.Health(); h.Stuck {
+		t.Errorf("health = %+v", h)
 	}
 }

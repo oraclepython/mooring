@@ -968,3 +968,26 @@ func TestServerBusyHealthStillAnswers(t *testing.T) {
 		t.Fatalf("got %q", line)
 	}
 }
+
+// A follower or server blocked on the spool must fail the healthcheck.
+func TestProbeFailsOnHeldSpool(t *testing.T) {
+	r := newSrvHealth(t, opts(), time.Hour, func() Health { return Health{} })
+	old := probeTimeout
+	probeTimeout = 200 * time.Millisecond
+	defer func() { probeTimeout = old }()
+	r.sp.mu.Lock()
+	defer r.sp.mu.Unlock()
+	done := make(chan error, 1)
+	go func() {
+		_, err := Probe(context.Background(), r.sock)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("healthy with the spool's lock held")
+		}
+	case <-time.After(probeTimeout + time.Second):
+		t.Fatal("Probe did not return")
+	}
+}
