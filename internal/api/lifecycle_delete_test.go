@@ -97,7 +97,7 @@ func TestLifecycleDeleteDeploys(t *testing.T) {
 			t.Fatalf("entry %+v", e)
 		}
 	}
-	if r := lifecycle.Reason(rows[0].Host, 100); !strings.HasPrefix(r, "stale: not seen for 100 days (last DHCPACK 2026-08-01 10:30 from 00:11") ||
+	if r := lifecycle.Reason(rows[0].Host, 100); !strings.HasPrefix(r, "stale: not seen for 100 days (last DHCPACK 01 Aug 2026, 10:30 UTC from 00:11") ||
 		!strings.HasPrefix(lifecycle.Reason(rows[1].Host, 100), "stale: never seen since tracking began ") {
 		t.Fatalf("reason forms changed: %q", r)
 	}

@@ -245,7 +245,7 @@ func TestSilentLineRacesRead(t *testing.T) {
 }
 
 func TestSilentStuck(t *testing.T) {
-	const since = "the log stream of dhcpd delivers nothing since 2026-12-10T11:00:00Z, "
+	const since = "the log stream of dhcpd delivers nothing since 10 Dec 2026, 11:00:00 UTC, "
 	for name, c := range map[string]struct {
 		read readScript
 		want string
@@ -382,7 +382,7 @@ func TestStreamHungEventShape(t *testing.T) {
 	}{
 		{"log", last, `{"found":"2026-12-10T11:00:00Z","last":"2026-12-10T10:00:01.5Z","stream":"log"}`,
 			"stream-hung log 2026-12-10T10:00:01.5Z",
-			"the dhcpd log stream had stopped delivering; last delivery 2026-12-10T10:00:01Z; reopened"},
+			"the dhcpd log stream had stopped delivering; last delivery 10 Dec 2026, 10:00:01 UTC; reopened"},
 		{"docker", time.Time{}, `{"found":"2026-12-10T11:00:00Z","last":null,"stream":"docker"}`,
 			"stream-hung docker null",
 			"the Docker event stream had stopped delivering; last delivery unknown; reopened"},
@@ -748,7 +748,7 @@ func TestHealthBlockedHandler(t *testing.T) {
 				t.Errorf("health before the limit = %+v", h)
 			}
 			advance(time.Second)
-			want := Health{Stuck: true, Problem: "the follower is blocked on " + what + " since 2026-12-10T11:00:00Z"}
+			want := Health{Stuck: true, Problem: "the follower is blocked on " + what + " since 10 Dec 2026, 11:00:00 UTC"}
 			if h := r.f.Health(); h != want {
 				t.Errorf("health = %+v, want %+v", h, want)
 			}
