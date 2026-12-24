@@ -36,7 +36,7 @@ Three slices, each its own branch, PR and ns10 deployment, in this order: 27a pa
 
 ## Slice 27a: pages
 
-- [ ] **Task 1: paged list** (`internal/store/store.go`, `sqlite.go`; `internal/api/deployments.go`; web `operations/deployments/+page.svelte`, `routes/+page.svelte`)
+- [x] **Task 1: paged list** (`internal/store/store.go`, `sqlite.go`; `internal/api/deployments.go`; web `operations/deployments/+page.svelte`, `routes/+page.svelte`)
   - Produces: `DeploymentPage(ctx, q string, limit, offset int) ([]Deployment, int, error)`, newest first, total after `q`; limit 0 = all. `q` keeps matching id,
     revision, status and backup, case-insensitively. `DeploymentList` stays for its other readers.
   - Web: `Pager`, `readQuery`/`writeQuery`, default size from `page_size`; the overview sends `limit=5`. An offset past the total goes to the last page.
@@ -67,7 +67,7 @@ Three slices, each its own branch, PR and ns10 deployment, in this order: 27a pa
   - "Preserve current deployment" with a note; the Preserved section above the list; the Restore dialog shows the reminder table; Delete asks for the note to be typed.
   - README: the reminder table; by-hand leases (stop dhcpd, copy, owner and mode, start) and by-hand full recovery.
   - Tests: component tests; e2e preserve, change, deploy, restore; both by-hand procedures run once against the local dhcpd, never ns10.
-  - Review, PR, deploy with a data backup (migration 0020). Then ask Dan whether to preserve the current ns10 state before 27c.
+  - Review, PR, deploy with a data backup (migration 0020). Then preserve the current ns10 state and check the copy, and go on to 27c without a pause (Dan, 2026-12-24).
 
 ## Slice 27c: retention
 
